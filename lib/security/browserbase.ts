@@ -41,8 +41,9 @@ export function parseLedger(text: string | undefined): Ledger | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
+/** Calls inside the window, and calls dated after `now`, which a clock moved back must not erase. */
 const inWindow = (times: readonly number[], now: number): number[] =>
-  times.filter((time) => time > now - LEDGER_WINDOW_MS && time <= now);
+  times.filter((time) => time > now - LEDGER_WINDOW_MS);
 
 /** How many calls of a kind this machine may still make in the window. */
 export function callsLeft(ledger: Ledger, kind: CallKind, now: number): number {

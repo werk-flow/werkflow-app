@@ -165,7 +165,7 @@ test('a refusal never repeats the address it refused, so credentials in it stay 
     ['drive', 'open', `javascript${secret}:alert(1)`],
     ['fetch', 'https://example.com', `--${secret.toLowerCase()}`],
   ])
-    expect(refusalOf(...argv), argv[0]).not.toContain(secret);
+    expect(refusalOf(...argv)?.toLowerCase(), argv[0]).not.toContain(secret.toLowerCase());
 });
 
 test('drive runs local driver commands only, never a cloud or attached browser', () => {
@@ -242,4 +242,7 @@ test('the ledger counts calls over a rolling window and stops at the machine sha
   for (let call = 1; call < MACHINE_CALL_SHARE; call++) ledger = withCall(ledger, 'search', now);
   expect(callsLeft(ledger, 'search', now)).toBe(0);
   expect(callsLeft(ledger, 'fetch', now)).toBe(MACHINE_CALL_SHARE);
+  // A clock moved back keeps every recorded call, so the share is not spent twice.
+  expect(callsLeft(ledger, 'search', now - 60_000)).toBe(0);
+  expect(withCall(ledger, 'fetch', now - 60_000).search).toHaveLength(MACHINE_CALL_SHARE);
 });

@@ -68,15 +68,20 @@ function apiKey(): string {
  * instead of carrying the header elsewhere, nothing retries it, and no body is printed.
  */
 async function api(key: string, path: string, body: unknown): Promise<Response> {
-  return fetch(`${BROWSERBASE_API}${path}`, {
-    method: 'POST',
-    body: JSON.stringify(body),
-    redirect: 'error',
-    headers: { 'X-BB-API-Key': key, 'Content-Type': 'application/json' },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-    // BUN_CONFIG_VERBOSE_FETCH in the environment would print the key's header.
-    verbose: false,
-  });
+  try {
+    return await fetch(`${BROWSERBASE_API}${path}`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+      redirect: 'error',
+      headers: { 'X-BB-API-Key': key, 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      // BUN_CONFIG_VERBOSE_FETCH in the environment would print the key's header.
+      verbose: false,
+    });
+  } catch {
+    // A timeout, a refused redirect or a lost connection; the call stays counted and is not retried.
+    return refuse(`the call to ${path} failed before an answer: timeout, redirect or connection.`);
+  }
 }
 
 /** A call's parsed JSON answer, or a refusal with fixed text: a parse error may quote the body. */
