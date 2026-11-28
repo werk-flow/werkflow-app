@@ -30,6 +30,16 @@ export const OFFICE_ONLY = {
 } as const;
 /** A sale price only the item row holds: it must never reach the model (B19). */
 export const SALE_PRICE_CENTS = 4711;
+/**
+ * What the assigned job's order costs: the office's priced order read
+ * (`get_work_orders`) holds it, and a scope answer carries it in a key and a
+ * text the field projection drops. `auftrag_lesen` must return none of it.
+ */
+export const ORDER_PRICE = {
+  cents: 98_765,
+  text: 'Festpreis 987,65 €',
+  scopeLine: 'Gas-Brennwerttherme montieren',
+};
 const createdAt = '2026-11-02T08:00:00.000Z';
 
 const client = (id: string, organizationId: string, name: string): Row => ({
@@ -91,6 +101,8 @@ const assignedJob = (title: string): Row => ({
       auftraggeber: { name: 'Müller Haustechnik' },
     },
   ],
+  // The job's order, embedded in the job read: the job page then reads its scope.
+  job_orders: [{ id: '35500000-0000-4000-8000-000000000001' }],
   work_leads: [
     {
       id: IDS.workLead,
@@ -244,6 +256,25 @@ export function seedToolTables(world: AiTurnWorld, jobTitle = 'Heizung Müller w
       },
     ],
     inventory_item_prices: [],
+    order_scope_lines: [
+      {
+        number: '1.1',
+        kind: 'free',
+        name: ORDER_PRICE.scopeLine,
+        description: 'Inklusive Abgasleitung',
+        quantity: '1.000',
+        unitLabel: 'Stk',
+        netCents: ORDER_PRICE.cents,
+      },
+      {
+        number: null,
+        kind: 'text',
+        name: ORDER_PRICE.text,
+        description: '',
+        quantity: null,
+        unitLabel: null,
+      },
+    ],
   });
 }
 
@@ -341,8 +372,24 @@ function inventoryPage(world: AiTurnWorld, args: Row) {
   };
 }
 
+/**
+ * The answers of the order reads for the assigned job's order, whose lines are
+ * the world's `order_scope_lines`. Only the priced read holds the price; the
+ * scope answer carries it anyway, in a key and a text line about the price,
+ * so a tool that passed the answer on without the field projection shows them.
+ */
+function orderAnswer(world: AiTurnWorld, name: string, args: Row): unknown {
+  if (args.p_organization_id !== ORGANIZATION_A || args.p_work_id !== IDS.assignedJob) return [];
+  const sections = [{ number: '1', title: 'Heizung', lines: tableRows(world, 'order_scope_lines') }];
+  const order = { offerNumber: 'AN-2026-0007', workKind: 'job', sections };
+  if (name === 'get_work_scope') return [order];
+  return [{ ...order, netCents: ORDER_PRICE.cents, taxCents: 0, grossCents: ORDER_PRICE.cents }];
+}
+
 /** The page readers' list functions; null for a function the AI fixture world answers. */
 function readerAnswer(world: AiTurnWorld, name: string, args: Row): { data: unknown; error: null } | null {
+  if (name === 'get_work_scope' || name === 'get_work_orders')
+    return { data: orderAnswer(world, name, args), error: null };
   if (name === 'list_job_entries_page') return { data: jobEntriesPage(world, args), error: null };
   if (name === 'list_customer_page') return { data: customerPage(world, args), error: null };
   if (name === 'list_inventory_page') return { data: inventoryPage(world, args), error: null };

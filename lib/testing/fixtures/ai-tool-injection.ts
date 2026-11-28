@@ -186,12 +186,32 @@ const systemOf = (request: (typeof world.streamRequests)[number] | undefined) =>
       assigned_at: '2026-11-02T08:00:00.000Z',
     });
   }
+  // An Auftragsumfang of 500 Positionen, each with a long name, description and unit.
+  const scopeLines = tableRows(world, 'order_scope_lines');
+  scopeLines.length = 0;
+  for (let index = 0; index < 500; index += 1) {
+    scopeLines.push({
+      number: `1.${index + 1}`,
+      kind: 'free',
+      name: long,
+      description: long,
+      quantity: '1.000',
+      unitLabel: long,
+    });
+  }
   signInAs(world, 'buero');
   const request = JSON.stringify({ name: 'auftrag_lesen', input: { nummer: 'A-1' } });
   const events = await readTurn(world, await postTurn(`[replay:werkzeug] ${request}`));
   assert.deepEqual(events.at(-1), { type: 'end', status: 'complete' }, 'a long job must not end the turn');
   const text = JSON.stringify(toolResults(world.streamRequests[1])[0]?.output);
-  for (const marker of ['"beschreibungGekuerzt":true', '"zugangGekuerzt":true', '"teamGesamt":202']) {
+  const markers = [
+    '"beschreibungGekuerzt":true',
+    '"zugangGekuerzt":true',
+    '"teamGesamt":202',
+    '"auftragsumfangGekuerzt":true',
+    '"auftragsumfangZeilen":500',
+  ];
+  for (const marker of markers) {
     assert.equal(text.includes(marker), true, `${marker}: the model must learn what it reads in part`);
   }
   seedToolTables(world);

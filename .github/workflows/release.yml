@@ -56,6 +56,7 @@ jobs:
       contents: read
       actions: read # the full runs of GitHub Actions
       checks: read # the CI App's full runs (.github/scripts/check-app.sh)
+      issues: read # a rollback in place
     outputs:
       sha: ${{ steps.candidate.outputs.sha }}
       verified: ${{ steps.candidate.outputs.verified }}
@@ -67,12 +68,22 @@ jobs:
         with:
           fetch-depth: 0
 
+      # rollback.yml opens "Rollback in place" before it switches the domain; a scheduled run holds
+      # while it is open (release-candidate.sh). A release by hand needs no answer.
+      - name: Find a rollback in place
+        id: rollback
+        if: ${{ inputs.dry_run || inputs.scheduled }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash .github/scripts/rollback-in-place.sh
       # The script reads GitHub anonymously; the job token only lifts the shared runner's rate limit.
       - name: Decide the release
         id: candidate
         env:
           GH_TOKEN: ${{ github.token }}
           MODE: ${{ inputs.dry_run && 'dry-run' || inputs.scheduled && 'scheduled' || 'manual' }}
+          ROLLBACK_ISSUE: ${{ steps.rollback.outputs.issue }}
         run: bash .github/scripts/release-candidate.sh "$MODE"
 
   full:
@@ -127,8 +138,13 @@ jobs:
     environment: production
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: read # a rollback in place
     outputs:
       deployment: ${{ steps.promote.outputs.deployment }}
+      hold: ${{ steps.hold.outputs.issue }}
+      hold_attempt: ${{ steps.hold.outputs.attempt }}
     steps:
       # The deploy key is the only actor the production ruleset lets update the branch.
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -137,6 +153,26 @@ jobs:
           fetch-depth: 0
           ssh-key: ${{ secrets.PRODUCTION_DEPLOY_KEY }}
 
+      # A rerun of this job reuses the candidate's decision, which may predate a rollback: a
+      # scheduled release checks again before its first write to PROD. The hold it sees is the one a
+      # shipped release closes, never a newer one.
+      - name: Hold while a rollback is in place
+        id: hold
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SCHEDULED: ${{ inputs.scheduled }}
+        run: |
+          set -o pipefail
+          found="$(GITHUB_OUTPUT=/dev/stdout bash .github/scripts/rollback-in-place.sh)"
+          issue="$(sed -n 's/^issue=//p' <<< "$found")"
+          if test -n "$issue" && test "$SCHEDULED" = true; then
+            echo "::error::A rollback is in place (#${issue}); a scheduled release does not undo it. Release by hand once main holds the fix."
+            exit 1
+          fi
+          echo "issue=${issue}" >> "$GITHUB_OUTPUT"
+          echo "attempt=$(sed -n 's/^attempt=//p' <<< "$found")" >> "$GITHUB_OUTPUT"
+
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
           version: 2.116.0
@@ -144,20 +180,35 @@ jobs:
       # Migrations first, so production code never runs ahead of its schema. They are
       # expand-only, so the running production build keeps working against the new schema.
       # --include-all as on DEV: the job `dev` found every one of them in DEV's ledger.
+      # Before PROD's first migration: rollback.yml's schema guard reads this tag, so a release that
+      # fails after applying some migrations still says how far PROD's schema went.
+      - name: Record the migration attempt
+        env:
+          SHA: ${{ needs.candidate.outputs.sha }}
+        # A stale rerun must not move the tag behind a newer attempt or behind production.
+        run: |
+          git fetch --quiet --force origin production 'refs/tags/prod-migrations-attempt:refs/tags/prod-migrations-attempt' 2> /dev/null \
+            || git fetch --quiet origin production
+          git merge-base --is-ancestor origin/production "$SHA" \
+            || { echo "::error::${SHA} is behind production; a stale release writes nothing to PROD."; exit 1; }
+          if git rev-parse --verify --quiet refs/tags/prod-migrations-attempt > /dev/null; then
+            git merge-base --is-ancestor refs/tags/prod-migrations-attempt "$SHA" \
+              || { echo "::error::A newer release already reached PROD's migrations; ${SHA} writes nothing to PROD."; exit 1; }
+          fi
+          git push --force origin "${SHA}:refs/tags/prod-migrations-attempt"
+
       - name: Apply pending migrations to PROD
         env:
           DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
         run: supabase db push --include-all --db-url "$DATABASE_URL"
 
-      # --use-api bundles on Supabase's side, so the runner pulls no Docker image and meets no registry rate limit.
-      # The functions are named: each checks its own caller (the mail functions a secret key,
-      # health its token), so none needs a JWT. A new function deploys only once it is named here,
-      # and lib/security/edge-functions.test.ts fails until it is. A flag, not supabase/config.toml:
-      # CI's stack-image cache is keyed on that file.
+      # The script names the functions and turns JWT verification off by name; rollback.yml
+      # deploys an older commit's functions through it. A flag, not supabase/config.toml: CI's
+      # stack-image cache is keyed on that file.
       - name: Deploy the edge functions to PROD
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-        run: supabase functions deploy send-invite-email send-email-change-current-otp health --project-ref jbgaqpdjauzoocplgdsn --use-api --no-verify-jwt
+        run: bash .github/scripts/deploy-edge-functions.sh jbgaqpdjauzoocplgdsn
 
       - name: Advance production
         env:
@@ -189,8 +240,8 @@ jobs:
         with:
           persist-credentials: false
 
-      # Data-free reads only (.github/scripts/release-smoke.sh). A red check means: roll back through
-      # Vercel and report (docs/technical/environments.md, "Release and rollback", step 3).
+      # Data-free reads only (.github/scripts/release-smoke.sh). A red check means: run rollback.yml
+      # and report (docs/technical/environments.md, "Release and rollback", step 3).
       - name: Smoke-check production without reading its data
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -240,3 +291,20 @@ jobs:
           SKIP: ${{ needs.candidate.outputs.skip || inputs.alert_proof }}
           SKIP_REASON: ${{ needs.candidate.outputs.skip_reason || 'Proof run.' }}
         run: bash .github/scripts/alert-issue.sh run "$TITLE" "$RESULTS" "$SKIP" "$SKIP_REASON"
+      # A shipped release serves production's head again, so the hold it saw before writing to PROD
+      # ends. Only that issue: a rerun of this job alone must not close a newer rollback's.
+      - name: Close the rollback this release ended
+        if: ${{ needs.release.result == 'success' && needs.smoke.result == 'success' && needs.release.outputs.hold != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HOLD: ${{ needs.release.outputs.hold }}
+          HOLD_ATTEMPT: ${{ needs.release.outputs.hold_attempt }}
+          SHA: ${{ needs.candidate.outputs.sha }}
+        # The issue must still be the rollback attempt this release saw: a later rollback rewrites it.
+        run: |
+          set -o pipefail
+          now="$(GITHUB_OUTPUT=/dev/stdout bash .github/scripts/rollback-in-place.sh)"
+          test "$(sed -n 's/^issue=//p' <<< "$now")" = "$HOLD" || exit 0
+          test "$(sed -n 's/^attempt=//p' <<< "$now")" = "$HOLD_ATTEMPT" || { echo "A newer rollback rewrote #${HOLD}; it stays open."; exit 0; }
+          gh issue close "$HOLD" --comment "Release ${SHA} serves production again."

@@ -19,6 +19,7 @@ import {
 import {
   IDS,
   OFFICE_ONLY,
+  ORDER_PRICE,
   SALE_PRICE_CENTS,
   callTool,
   installAiToolWorld,
@@ -36,6 +37,20 @@ const { AI_TOOLS } = await import('@/lib/ai/tools/registry');
 
 const readerCalls = (name: string) => world.rpcCalls.filter((call) => call.name === name);
 const shows = (output: unknown, text: string) => JSON.stringify(output).includes(text);
+
+/** The Auftragsumfang reaches the role as the field page shows it: what was ordered, never its price (B19). */
+function assertScopeWithoutPrice(output: unknown, role: string): void {
+  assert.equal(
+    shows(output, ORDER_PRICE.scopeLine),
+    true,
+    `${role}: the Auftragsumfang must reach the model`,
+  );
+  assert.equal(shows(output, '"menge":"1"'), true, `${role}: a Position keeps its quantity`);
+  for (const price of [String(ORDER_PRICE.cents), '987,65', ORDER_PRICE.text]) {
+    assert.equal(shows(output, price), false, `${price}: no price of the order may reach ${role}`);
+  }
+  assert.equal(readerCalls('get_work_orders').length, 0, `${role}: the priced order read must never run`);
+}
 
 /** The tool's reader ran once, for the caller's organization only. */
 function assertReadAsCaller(reader: string): void {
@@ -209,6 +224,7 @@ const CASES = {
       assert.equal(shows(own.output, 'Lindenstraße 1'), true, "the office reads the customer's address");
       assert.equal(shows(own.output, 'Max Kollege'), true, 'the team is named');
       assert.equal(shows(own.output, 'max@example.test'), false, 'a teammate is named, never mailed');
+      assertScopeWithoutPrice(own.output, 'the office');
       for (const officeOnly of Object.values(OFFICE_ONLY)) {
         assert.equal(
           shows(own.output, officeOnly),
@@ -231,6 +247,7 @@ const CASES = {
       for (const officeFact of ['Lindenstraße 1', 'K-1001', 'Interne', 'anna@example.test']) {
         assert.equal(shows(own.output, officeFact), false, `${officeFact}: the field view must leave it out`);
       }
+      assertScopeWithoutPrice(own.output, 'an employee');
       const coworkers = await call('auftrag_lesen', { nummer: 'A-2' });
       assert.deepEqual(
         coworkers.output,
