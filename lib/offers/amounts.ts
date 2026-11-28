@@ -79,9 +79,10 @@ function adjustmentParts(adjustment: OfferAdjustment, covered: readonly CoveredL
     ];
   }
   return INVOICE_TAX_RATES.flatMap((rate) => {
-    const base = covered
-      .filter((line) => line.taxRateBasisPoints === rate)
-      .reduce((total, line) => total + line.amountCents, 0);
+    // Exactly, like every other sum here: no order of the covered lines rounds the base.
+    const base = exactCentsSum(
+      covered.filter((line) => line.taxRateBasisPoints === rate).map((line) => line.amountCents),
+    );
     // Hundredths of a percent are ten-thousandths: a quantity in thousandths per price quantity 10.
     const cents = lineAmountCents({ thousandths: BigInt(adjustment.percentHundredths) }, sign * base, 10);
     return cents === 0 ? [] : [{ taxRateBasisPoints: rate, amountCents: cents }];
