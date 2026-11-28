@@ -86,7 +86,7 @@ create table public.order_lines (
   section_title text not null,
   -- The printed number of a priced line; null for a text line.
   number text,
-  -- free (a priced Position) or text, as the Auftragsumfang names it.
+  -- free, text or adjustment, as the Auftragsumfang names it.
   kind text not null,
   name text not null,
   description text not null default '',
@@ -97,6 +97,8 @@ create table public.order_lines (
   price_quantity integer,
   tax_rate_basis_points integer,
   amount_cents bigint,
+  price_adjustment jsonb,
+  tax_split jsonb,
   item_id uuid,
   -- bedarf or alternative for a chosen option; an Alternativposition names the Position it replaces.
   option text,
@@ -269,7 +271,7 @@ begin
   insert into public.order_lines (
     organization_id, order_id, position, section_number, section_title, number, kind, name, description,
     quantity, unit, unit_label, unit_price_cents, price_quantity, tax_rate_basis_points, amount_cents,
-    item_id, option, replaces
+    item_id, option, replaces, price_adjustment, tax_split
   )
   select p_organization_id, v_order_id,
     row_number() over (order by section.ordinality, line.ordinality),
@@ -278,7 +280,7 @@ begin
     line.value ->> 'unit', line.value ->> 'unitLabel', (line.value ->> 'unitPriceCents')::bigint,
     (line.value ->> 'priceQuantity')::integer, (line.value ->> 'taxRateBasisPoints')::integer,
     (line.value ->> 'amountCents')::bigint, (line.value ->> 'itemId')::uuid, line.value ->> 'option',
-    line.value ->> 'replaces'
+    line.value ->> 'replaces', line.value -> 'adjustment', line.value -> 'taxSplit'
   from jsonb_array_elements(v_acceptance.scope) with ordinality section(value, ordinality)
   cross join lateral jsonb_array_elements(section.value -> 'positions') with ordinality line(value, ordinality);
 
@@ -520,6 +522,7 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
               order by line.position) as lines
           from public.order_lines line
           where line.organization_id = p_organization_id and line.order_id = bound.id
+            and line.kind <> 'adjustment'
             and (line.kind = 'text' or (line.kind = 'free' and line.amount_cents >= 0 and line.quantity >= 0))
           group by line.section_number, line.section_title
         ) section

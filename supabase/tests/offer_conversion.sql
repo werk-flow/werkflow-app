@@ -367,7 +367,7 @@ do $$
 declare
   v_granted text[];
 begin
-  if (select count(*) from price_columns where table_name = 'order_lines') <> 4 then
+  if (select count(*) from price_columns where table_name = 'order_lines') <> 6 then
     raise exception 'the price columns of the order lines were not found';
   end if;
   select array_agg(table_name || '.' || column_name) into v_granted from price_columns

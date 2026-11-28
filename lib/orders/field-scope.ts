@@ -8,7 +8,7 @@ import type { FieldScopeLine, FieldScopeOrder } from './types';
 // out, a Position's description about money is left empty, and a Titel named
 // after money shows only its number. The field sees what to do, never what it costs.
 
-const lineSchema = z.object({
+const scopeLineSchema = z.object({
   number: z.string().nullable(),
   kind: z.enum(['free', 'text']),
   name: z.string(),
@@ -16,6 +16,11 @@ const lineSchema = z.object({
   quantity: z.string().nullable(),
   unitLabel: z.string().nullable(),
 });
+
+const lineSchema = z.discriminatedUnion('kind', [
+  scopeLineSchema,
+  z.object({ kind: z.literal('adjustment') }),
+]);
 
 const scopeSchema = z.array(
   z.object({
@@ -34,6 +39,7 @@ const PRICE_TEXT =
   /€|\beuro?\b|\d\s*euro?\b|\beuro?\s*\d|\d\s*,[-–]|\d,\d{2}(?!\d|\s*[a-zäöüµ°%²³])|preis|rabatt|nachlass|skonto|zahlung|zahlbar|netto|brutto|mwst|umsatzsteuer|\bkosten|kosten\b|betrag|zuschlag|stundensatz|stundenlohn|verrechnungssatz/i;
 
 function fieldLine(line: z.infer<typeof lineSchema>): FieldScopeLine[] {
+  if (line.kind === 'adjustment') return [];
   const moneyDescription = PRICE_TEXT.test(line.description);
   if (PRICE_TEXT.test(line.name) || (line.kind === 'text' && moneyDescription)) return [];
   const description = moneyDescription ? '' : line.description;

@@ -35,6 +35,16 @@ const scopeAnswer = [
         number: '1',
         title: 'Wärmeerzeuger',
         lines: [
+          ...['rabatt', 'zuschlag'].map((direction) => ({
+            kind: 'adjustment',
+            number: '1.9',
+            name: 'Vereinbarung',
+            description: '',
+            quantity: null,
+            unitLabel: null,
+            amountCents: direction === 'rabatt' ? -450 : 1500,
+            adjustment: { direction },
+          })),
           {
             number: '1.1',
             kind: 'free',

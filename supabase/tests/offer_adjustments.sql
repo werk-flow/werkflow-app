@@ -332,6 +332,40 @@ begin
   end if;
 end;
 $$;
+-- Conversion preserves both money adjustments and their VAT parts, while the field reads neither.
+do $$
+declare
+  v_answer jsonb := public.convert_offer_to_work('36110000-0000-4000-8000-000000000002',
+    '36110000-0000-4000-8000-000000000010', pg_temp.id('offer'), 4, gen_random_uuid(), 'job', 'Heizungstausch');
+  v_scope jsonb;
+  v_order jsonb;
+begin
+  if (select jsonb_agg(jsonb_build_object('amount', line.amount_cents, 'parts', to_jsonb(line) -> 'tax_split')
+        order by line.position) from public.order_lines line where line.order_id = (v_answer ->> 'orderId')::uuid
+        and line.kind = 'adjustment') is distinct from
+      '[{"amount": -450, "parts": [{"taxRateBasisPoints": 1900, "amountCents": -300},
+         {"taxRateBasisPoints": 700, "amountCents": -150}]},
+        {"amount": 1500, "parts": [{"taxRateBasisPoints": 1900, "amountCents": 1500}]}]'::jsonb then
+    raise exception 'conversion must preserve Nachlass and Zuschlag amounts and VAT parts';
+  end if;
+  v_order := public.get_work_orders('36110000-0000-4000-8000-000000000010', 'job', (v_answer ->> 'workId')::uuid);
+  if v_order #>> '{0,netCents}' is distinct from '36050'
+    or v_order #>> '{0,taxCents}' is distinct from '6848'
+    or v_order #>> '{0,grossCents}' is distinct from '42898'
+    or (select sum(amount_cents) from public.order_lines where order_id = (v_answer ->> 'orderId')::uuid)
+       is distinct from 36050::numeric then
+    raise exception 'converted order totals must equal the accepted scope including adjustments';
+  end if;
+  insert into public.job_assignments (organization_id, job_id, user_id, assigned_by)
+  values ('36110000-0000-4000-8000-000000000010', (v_answer ->> 'workId')::uuid,
+    '36110000-0000-4000-8000-000000000003', '36110000-0000-4000-8000-000000000002');
+  v_scope := public.get_work_scope('36110000-0000-4000-8000-000000000010', 'job', (v_answer ->> 'workId')::uuid);
+  if jsonb_path_query_array(v_scope, '$[*].sections[*].lines[*].number') is distinct from '["1.1", "1.2", "1.3", null]'::jsonb
+    or v_scope::text ~ 'Nachlass|Kleinmengenzuschlag|adjustment' then
+    raise exception 'assigned employee scope must exclude both Nachlass and positive Zuschlag';
+  end if;
+end;
+$$;
 reset role;
 
 rollback;
