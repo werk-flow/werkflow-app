@@ -53,3 +53,9 @@ A decision record is immutable once accepted. The overhaul commit `20c9ca8` of 2
 > The consolidation named above completed in the platform-hardening phase (`../plans/phase-1/consolidation-2026-08/platform-hardening.md`). Remaining conversions stay in the living backlog for later work.
 
 From this amendment on, `docs:check` refuses any change to a decision record other than a new dated amendment section at its end ([decision record growth](../README.md#maintenance-rules)).
+
+## Amendment 2026-11-28: safety nets before rules
+
+The owner decided this on 2026-11-28: "safety nets, not guardrails". A lesson first gets a net, a check that catches the mistake or a way to roll it back, and a new rule of any tier only where a net is not enough. `AGENTS.md` states this above the tiers. A prevention record names the net it landed, or why none fits.
+
+The 2026-10-02 amendment said `docs:check` verifies that every named mechanism exists. It verifies that every repository path `AGENTS.md` names in backticks exists (`lib/docs/inline-code-paths.ts`). A mechanism an owner doc names only in prose stays a reviewer's check.
