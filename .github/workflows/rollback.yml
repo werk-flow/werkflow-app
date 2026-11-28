@@ -131,7 +131,7 @@ jobs:
           SHA: ${{ needs.plan.outputs.sha }}
           DEPLOYMENT: ${{ needs.plan.outputs.deployment }}
         run: |
-          body="$(printf 'rollback.yml switches app.werk-flow.app to %s (%s). Scheduled releases hold while this is open. Repair main by PR, then release by hand (gh workflow run release), which closes this issue.' "$SHA" "$DEPLOYMENT")"
+          body="$(printf 'rollback.yml switches app.werk-flow.app to %s (%s). Scheduled releases hold while this is open. Repair main by PR, then release by hand (gh workflow run release), which closes this issue.\n\nAttempt: %s-%s.' "$SHA" "$DEPLOYMENT" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT")"
           bash .github/scripts/alert-issue.sh open 'Rollback in place' "$body"
 
       # The code first: it is what users see, and the switch takes seconds.
@@ -150,9 +150,10 @@ jobs:
           SHA: ${{ needs.plan.outputs.sha }}
           DEPLOYMENT: ${{ needs.plan.outputs.deployment }}
         run: |
+          set -o pipefail
           issue="$(GITHUB_OUTPUT=/dev/stdout bash .github/scripts/rollback-in-place.sh | sed -n 's/^issue=//p')"
           test -n "$issue" || { echo "::error::The issue Rollback in place is gone."; exit 1; }
-          body="$(printf 'rollback.yml switched app.werk-flow.app to %s. Scheduled releases hold while this is open. Repair main by PR, then release by hand (gh workflow run release), which closes this issue.\n\nSwitched to %s.' "$SHA" "$DEPLOYMENT")"
+          body="$(printf 'rollback.yml switched app.werk-flow.app to %s. Scheduled releases hold while this is open. Repair main by PR, then release by hand (gh workflow run release), which closes this issue.\n\nAttempt: %s-%s.\n\nSwitched to %s.' "$SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$DEPLOYMENT")"
           gh issue edit "$issue" --body "$body"
 
       # A failure here leaves the old code on the new functions: run again with -f target=<sha>,

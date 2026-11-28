@@ -9,9 +9,12 @@ found="$(gh issue list --state open --label ci-alert --limit 100 --json number,t
   --jq '[.[] | select(.title == "Rollback in place")][0] // empty')" \
   || { echo "::error::GitHub did not list the open ci-alert issues."; exit 1; }
 issue="$(jq -r '.number // empty' <<< "${found:-null}")"
-switched="$(jq -r '.body // ""' <<< "${found:-null}" | sed -n 's/^Switched to \(dpl_[A-Za-z0-9]*\)\.$/\1/p' | tail -n 1)"
+body="$(jq -r '.body // ""' <<< "${found:-null}")"
+switched="$(sed -n 's/^Switched to \(dpl_[A-Za-z0-9]*\)\.$/\1/p' <<< "$body" | tail -n 1)"
+attempt="$(sed -n 's/^Attempt: \([0-9][0-9-]*\)\.$/\1/p' <<< "$body" | tail -n 1)"
 test -z "$issue" || echo "A rollback is in place: #${issue}${switched:+, switched to ${switched}}."
 {
   echo "issue=${issue}"
+  echo "attempt=${attempt}"
   echo "switched=${switched}"
 } >> "${GITHUB_OUTPUT:-/dev/stdout}"

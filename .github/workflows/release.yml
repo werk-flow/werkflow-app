@@ -144,6 +144,7 @@ jobs:
     outputs:
       deployment: ${{ steps.promote.outputs.deployment }}
       hold: ${{ steps.hold.outputs.issue }}
+      hold_attempt: ${{ steps.hold.outputs.attempt }}
     steps:
       # The deploy key is the only actor the production ruleset lets update the branch.
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -162,12 +163,15 @@ jobs:
           GH_REPO: ${{ github.repository }}
           SCHEDULED: ${{ inputs.scheduled }}
         run: |
-          issue="$(GITHUB_OUTPUT=/dev/stdout bash .github/scripts/rollback-in-place.sh | sed -n 's/^issue=//p')"
+          set -o pipefail
+          found="$(GITHUB_OUTPUT=/dev/stdout bash .github/scripts/rollback-in-place.sh)"
+          issue="$(sed -n 's/^issue=//p' <<< "$found")"
           if test -n "$issue" && test "$SCHEDULED" = true; then
             echo "::error::A rollback is in place (#${issue}); a scheduled release does not undo it. Release by hand once main holds the fix."
             exit 1
           fi
           echo "issue=${issue}" >> "$GITHUB_OUTPUT"
+          echo "attempt=$(sed -n 's/^attempt=//p' <<< "$found")" >> "$GITHUB_OUTPUT"
 
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
@@ -181,7 +185,17 @@ jobs:
       - name: Record the migration attempt
         env:
           SHA: ${{ needs.candidate.outputs.sha }}
-        run: git push --force origin "${SHA}:refs/tags/prod-migrations-attempt"
+        # A stale rerun must not move the tag behind a newer attempt or behind production.
+        run: |
+          git fetch --quiet --force origin production 'refs/tags/prod-migrations-attempt:refs/tags/prod-migrations-attempt' 2> /dev/null \
+            || git fetch --quiet origin production
+          git merge-base --is-ancestor origin/production "$SHA" \
+            || { echo "::error::${SHA} is behind production; a stale release writes nothing to PROD."; exit 1; }
+          if git rev-parse --verify --quiet refs/tags/prod-migrations-attempt > /dev/null; then
+            git merge-base --is-ancestor refs/tags/prod-migrations-attempt "$SHA" \
+              || { echo "::error::A newer release already reached PROD's migrations; ${SHA} writes nothing to PROD."; exit 1; }
+          fi
+          git push --force origin "${SHA}:refs/tags/prod-migrations-attempt"
 
       - name: Apply pending migrations to PROD
         env:
@@ -285,7 +299,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           HOLD: ${{ needs.release.outputs.hold }}
+          HOLD_ATTEMPT: ${{ needs.release.outputs.hold_attempt }}
           SHA: ${{ needs.candidate.outputs.sha }}
+        # The issue must still be the rollback attempt this release saw: a later rollback rewrites it.
         run: |
-          test "$(gh issue view "$HOLD" --json state --jq .state)" = OPEN || exit 0
+          set -o pipefail
+          now="$(GITHUB_OUTPUT=/dev/stdout bash .github/scripts/rollback-in-place.sh)"
+          test "$(sed -n 's/^issue=//p' <<< "$now")" = "$HOLD" || exit 0
+          test "$(sed -n 's/^attempt=//p' <<< "$now")" = "$HOLD_ATTEMPT" || { echo "A newer rollback rewrote #${HOLD}; it stays open."; exit 0; }
           gh issue close "$HOLD" --comment "Release ${SHA} serves production again."
