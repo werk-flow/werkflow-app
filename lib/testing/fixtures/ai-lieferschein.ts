@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
 import { installInMemoryBucket } from './in-memory-bucket';
 import { AI_MODEL_PRICE, costMicroUsd } from '@/lib/ai/cost';
-import { AI_EXTRACT_LIMITS, maxTurnCostMicroUsd } from '@/lib/ai/limits';
+import { AI_EXTRACT_LIMITS, AI_TURN_LIMITS, maxTurnCostMicroUsd } from '@/lib/ai/limits';
 import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs, tableRows } from './action-boundary-world';
 import {
   THREAD_ID,
@@ -217,6 +217,38 @@ async function readWith(
     output.value.positionen.length + output.value.weggelassenePositionen,
     50,
     'every line left out must be counted',
+  );
+}
+
+// Two long reads share the turn's result room: the second reaches the model with its
+// first lines and the count of those left out, instead of losing a paid extraction.
+{
+  const events = await readWith(
+    { body: lieferscheinPdf('ausfuehrlich'), mimeType: PDF, pages: 1 },
+    'zweimal',
+  );
+  assert.deepEqual(events.at(-1), { type: 'end', status: 'complete' });
+  assert.deepEqual(
+    toolCallOutcomes(world),
+    ['tool_call_lieferschein_lesen_ok', 'tool_call_lieferschein_lesen_ok'],
+    'both paid reads must reach the model, the second trimmed to the turn’s remaining result budget',
+  );
+  assert.equal(extractionRequests(world).length, 2);
+  const outputs = toolResults(chatRequests(world).at(-1)).map(
+    (result) =>
+      z
+        .object({ value: z.object({ positionen: z.array(z.unknown()), weggelassenePositionen: z.number() }) })
+        .parse(result.output).value,
+  );
+  const [first, second] = outputs;
+  assert.ok(first && second, 'the model must read both results');
+  const firstBytes = Buffer.byteLength(JSON.stringify(first));
+  assert.ok(firstBytes > 23_000, 'the first read must use nearly its full per-read budget');
+  assert.ok(second.positionen.length > 0 && second.positionen.length < first.positionen.length);
+  assert.equal(second.positionen.length + second.weggelassenePositionen, 50);
+  assert.ok(
+    firstBytes + Buffer.byteLength(JSON.stringify(second)) <= AI_TURN_LIMITS.chat.maxToolResultBytes - 1_000,
+    'both results must fit the turn’s budget while keeping its refusal margin',
   );
 }
 

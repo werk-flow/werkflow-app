@@ -142,8 +142,10 @@ export const lieferscheinLesen = defineTool({
         lieferschein.weggelassen === null ? null : lieferschein.weggelassen + lines.length - kept,
     });
     // Lines past the result budget are left off from the end and counted, never cut silently.
+    const budget = Math.min(AI_EXTRACT_LIMITS.maxResultBytes, run.remainingResultBytes());
     let kept = lines.length;
-    while (kept > 0 && toolResultBytes(value(kept)) > AI_EXTRACT_LIMITS.maxResultBytes) kept -= 1;
+    while (kept > 0 && toolResultBytes(value(kept)) > budget) kept -= 1;
+    // If even the header cannot fit, the harness returns its readable result-cap refusal.
     return { status: 'ok', value: value(kept) };
   },
 });

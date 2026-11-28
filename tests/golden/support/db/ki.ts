@@ -421,6 +421,18 @@ const LIEFERSCHEINE = {
   ],
 };
 
+/** @internal Decision seam for the Lieferschein capture seed's start verdict. */
+export function startedLieferscheinSeed(data: {
+  verdict: string;
+  run_id: string | null;
+  answer_item_id: string | null;
+}): data is { verdict: 'started'; run_id: string; answer_item_id: string } {
+  if (data.verdict === 'answered') return false;
+  if (data.verdict !== 'started' || !data.run_id || !data.answer_item_id)
+    throw new Error(`The Lieferschein seed could not start a turn (${data.verdict}).`);
+  return true;
+}
+
 /**
  * A finished turn of `role` that read a synthetic Lieferschein
  * (werk-flow/werkflow-planning#535): its tool row holds the validated fields
@@ -449,8 +461,7 @@ export async function kiThreadWithLieferschein(
     .single()
     .throwOnError();
   // A repeat of the seed finds its turn already written.
-  if (data.verdict !== 'started' || !data.run_id || !data.answer_item_id)
-    return { route: `/ki?chat=${threadId}` };
+  if (!startedLieferscheinSeed(data)) return { route: `/ki?chat=${threadId}` };
   await admin
     .rpc('record_ai_tool_item', {
       ...author,

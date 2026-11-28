@@ -238,6 +238,15 @@ export function toolRunFor(
     signal: hooks.signal,
     progress: hooks.progress,
     canCallModel,
+    remainingResultBytes: () =>
+      toolCalls.resultsFull
+        ? 0
+        : Math.max(
+            0,
+            AI_TURN_LIMITS[context.command.entryPoint].maxToolResultBytes -
+              RESULTS_FULL_ROOM_BYTES -
+              toolCalls.resultBytes,
+          ),
     admit,
     async modelCall<T>(call: (record: AiModelCallRecord) => Promise<T>): Promise<T | 'over_cap' | 'stopped'> {
       if (!canCallModel()) return 'over_cap';

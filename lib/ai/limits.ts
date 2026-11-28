@@ -73,9 +73,9 @@ export const AI_EXTRACT_LIMITS = {
   /** Lines of one Lieferschein the extractor keeps; a longer one is marked as cut, never cut silently. */
   maxLines: 50,
   /**
-   * Bytes of one read's result with its matches, as the model reads it. Lines past it are left off
-   * from the end and counted, so a long Lieferschein is never refused whole by the turn's
-   * `maxToolResultBytes`, and the turn's other tools keep room.
+   * Bytes of one read's result with its matches, as the model reads it. The tool uses the smaller
+   * of this cap and the turn's remaining result budget, leaving off trailing lines and counting
+   * them. Only a header with no lines that still cannot fit gets the turn's readable refusal.
    */
   maxResultBytes: 24_000,
 } as const;
