@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { unfinishedSeededRows } from '../../../tests/golden/support/db/ki';
+import { startedLieferscheinSeed, unfinishedSeededRows } from '../../../tests/golden/support/db/ki';
 
 // The KI row captures seed one finished turn through the harness's database calls
 // (tests/golden/support/db/ki.ts). A repeat of the seed finds the turn already started; it may
@@ -26,4 +26,18 @@ test('a repeated KI turn seed accepts only a thread that holds every row its cap
     unfinishedSeededRows(stopped, command),
     'a part-way thread must fail the seed instead of reaching the capture',
   ).toEqual(['c1:plan', 'c1:tool:2', 'c1:assistant', 'c1:tool:4']);
+});
+
+test('a Lieferschein seed reuses only an answered turn and names every other non-starting verdict', () => {
+  expect(startedLieferscheinSeed({ verdict: 'answered', run_id: null, answer_item_id: null })).toBe(false);
+  expect(startedLieferscheinSeed({ verdict: 'started', run_id: 'run', answer_item_id: 'answer' })).toBe(true);
+  for (const verdict of ['run_active', 'disabled', 'budget_exceeded', 'unavailable']) {
+    expect(() => startedLieferscheinSeed({ verdict, run_id: null, answer_item_id: null })).toThrow(verdict);
+  }
+  expect(() =>
+    startedLieferscheinSeed({ verdict: 'started', run_id: null, answer_item_id: 'answer' }),
+  ).toThrow('started');
+  expect(() => startedLieferscheinSeed({ verdict: 'started', run_id: 'run', answer_item_id: null })).toThrow(
+    'started',
+  );
 });
