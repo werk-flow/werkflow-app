@@ -5,7 +5,7 @@
 # release.yml applies a commit's migrations before it advances `production`, and `db push` applies them
 # one file at a time, so a release that failed, even in that step, may have applied migrations
 # `production` lacks. The answer is the newest of the head of `production` and the commit of the newest
-# release run in which any attempt reached "Apply pending migrations to PROD", among the last 50 runs.
+# release run in which any attempt reached "Apply pending migrations to PROD", read newest first through the whole history.
 # The tag prod-migrations-attempt, which release.yml moves before PROD's first migration, answers it;
 # until a release has set it, the release runs do. A failed read, or a commit Git cannot place, fails
 # the step: no target is safe without it.
@@ -24,8 +24,9 @@ if test -n "$attempt"; then
   echo "applied=${applied}" >> "${GITHUB_OUTPUT:-/dev/stdout}"
   exit 0
 fi
-# Until the first release records the tag, the last 50 release runs stand in.
-runs="$(gh api "repos/${GH_REPO}/actions/workflows/release.yml/runs?per_page=50" --jq '.workflow_runs[] | "\(.id) \(.head_sha)"')" \
+# Until the first release records the tag, the release runs stand in: every page, newest first, so no
+# attempt falls outside a window. A failed page fails the step.
+runs="$(gh api --paginate "repos/${GH_REPO}/actions/workflows/release.yml/runs?per_page=100" --jq '.workflow_runs[] | "\(.id) \(.head_sha)"')" \
   || { echo "::error::GitHub did not list the release runs."; exit 1; }
 while read -r run sha; do
   test -n "$run" || continue
