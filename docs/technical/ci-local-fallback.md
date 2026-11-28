@@ -49,9 +49,10 @@ The `local` profile's CI is removed from all three machines. The archive paths b
 
 - **Removed, done:** the conductor; the users `werkflowci` and `werkflowci-publisher`; every CI unit file; and `/srv/werkflowci`, `/etc/werkflowci`, `/usr/local/lib/werkflowci` and `/etc/werkflowci-publisher`.
 - **Archive:** `ops/ci-local-fallback/vm/` (werk-flow/werkflow-planning#548), and werk-flow/werkflow-planning#546's `vm-orchestrator/`: the isolation's `apply.sh`, `verify.sh` and `rollback.sh`.
-- **Kept installed and disabled, with no keys:** `werkflow-release@` and `werkflow-dev-deploy`.
-- **Keys:** every VM key is deleted. The release and DEV paths come back only as in [Put the VM release and DEV keys back](#put-the-vm-release-and-dev-keys-back).
-- **Never** enable a VM timer while its GitHub twin, `release.yml` or `staging.yml`, is enabled.
+- **Retired:** the `werkflow-release@` path, which wrote PROD from the VM. `ops/retire-vm-release.sh` in werkflow-planning removes its user, folders, units and credential files; its scripts are in `ops/archive/retired-vm-release/`. PROD is released and rolled back only by `release.yml` and `rollback.yml`.
+- **Kept installed and disabled, with no keys:** `werkflow-dev-deploy`.
+- **Keys:** every VM key is deleted. The DEV deploy comes back only as in [Put the VM DEV keys back](#put-the-vm-dev-keys-back).
+- **Never** enable `werkflow-dev-deploy.timer` while its GitHub twin, `staging.yml`, is enabled.
 
 ### Order across machines
 
@@ -72,16 +73,15 @@ The runner serves PR integration runs only. Before `local` can carry CI unattend
 7. **The accepted residuals:** a shared Docker daemon within one run, the App key readable by agents on the PC, and no queue-host failover. #603 records each.
 8. **The list growth approval of a batch.** The approval binds a commit to its PR only through GitHub's merge queue or a landed merge (decision 0009, "an approval covers only its own PR's growth"). The runner's local batch commits are in neither, so a batch that grows a shrink-only list fails Fast even for an approved PR alone. The queue must hand the step its batch commits' PRs.
 
-## Put the VM release and DEV keys back
+## Put the VM DEV keys back
 
-For releases the VM is dispatch-only: when Actions works but needs a clock, the VM dispatches `release.yml`. The `werkflow-release@` path (werk-flow/werkflow-planning#517), which writes PROD through its own script, stays off. It could be used only after the owner changes AGENTS.md's rule "Never write to PROD outside the `release` workflow" and that rule's enforcement.
+For releases the VM is dispatch-only: when Actions works but needs a clock, `ops/ci-alert.py` dispatches `release.yml`, which needs no key on the VM.
 
-The VM's release and DEV tokens and its `werkflow-vm-release` deploy key are deleted; their units stay installed and disabled. The steps below restore the VM's credentials for the release dispatch and the DEV deploy, never for `werkflow-release@`:
+The VM's DEV tokens are deleted; `werkflow-dev-deploy` stays installed and disabled. To restore the DEV deploy:
 
-1. Follow the phase 2 runbook `ops/release-credentials.md` in werkflow-planning: four `request_secret` cards with file delivery, a one-hour timeout and the hint "paste". `ops/release-credential-install.sh` installs them.
-2. Run `ops/release-deploy-key.sh` for a new deploy key. The owner adds it to this repository with write access.
-3. Plan about 15 minutes with the owner.
-4. The release dispatch keeps `release.yml` enabled. For the DEV deploy, disable `staging.yml` and drain it before you enable `werkflow-dev-deploy.timer`. The drain reads every page of each status that is not completed. It holds only when the command exits 0 and prints nothing:
+1. Ask for each credential `ops/dev-deploy-install.sh` names with a `request_secret` card (file delivery, a one-hour timeout, the hint "paste"), and install it into `/etc/werkflow-dev-deploy/` as that script says.
+2. Plan about 15 minutes with the owner.
+3. Disable `staging.yml` and drain it before you enable `werkflow-dev-deploy.timer`. The drain reads every page of each status that is not completed. It holds only when the command exits 0 and prints nothing:
 
    ```bash
    (set -euo pipefail
@@ -100,13 +100,13 @@ The VM's release and DEV tokens and its `werkflow-vm-release` deploy key are del
 3. [Rebuild the machines](#rebuild-the-machines), each runner service installed but stopped: the runner refuses to start while `main` names `fleet`.
 4. Set `ci/profile.json` to `{ "profile": "local" }` in a PR, and merge it with a green `fleet` `Check`.
 5. Pause merges: turn auto-merge off on every open PR, and merge nothing by hand.
-6. Retire Actions: `gh workflow disable ci.yml -R werk-flow/werkflow-app`. Drain it as in step 4 of [the keys](#put-the-vm-release-and-dev-keys-back).
+6. Retire Actions: `gh workflow disable ci.yml -R werk-flow/werkflow-app`. Drain it as in step 3 of [the keys](#put-the-vm-dev-keys-back).
 7. In the `main` ruleset, have the owner:
    - turn the merge queue off;
    - pin `Check` to App 5871705;
    - turn on "Require branches to be up to date before merging".
 8. Start both runners. Watch the first PR a machine claims until its App-owned `Check` reaches its verdict.
 9. Resume merges.
-10. For the DEV deploy and the release dispatch, follow [Put the VM release and DEV keys back](#put-the-vm-release-and-dev-keys-back).
+10. For the DEV deploy, follow [Put the VM DEV keys back](#put-the-vm-dev-keys-back).
 
 If Actions is already completely unavailable, the runner's PR and the profile switch cannot get a `Check` from it. Landing them then needs another trusted `Check`, which is the owner's decision.
