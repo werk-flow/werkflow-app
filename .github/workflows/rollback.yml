@@ -112,8 +112,8 @@ jobs:
           SHA: ${{ needs.plan.outputs.sha }}
         run: git restore --source="$SHA" --staged --worktree -- supabase/functions
 
-      # An open "Rollback in place" means an earlier run of this workflow switched the domain, so a
-      # domain that serves the target already is a resume, not a release that never finished.
+      # A "Switched to" line in an open "Rollback in place" means an earlier run finished the Instant
+      # Rollback, so a domain that serves that build already is a resume.
       - name: Find an earlier rollback
         id: earlier
         env:
@@ -139,8 +139,21 @@ jobs:
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           DEPLOYMENT: ${{ needs.plan.outputs.deployment }}
-          ROLLBACK_ACTIVE: ${{ steps.earlier.outputs.issue != '' }}
+          ROLLBACK_SWITCHED: ${{ steps.earlier.outputs.switched }}
         run: bash .github/scripts/rollback-switch.sh "$DEPLOYMENT"
+
+      # Only now does the issue say the switch finished, which a resume needs.
+      - name: Record the switch in "Rollback in place"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          DEPLOYMENT: ${{ needs.plan.outputs.deployment }}
+        run: |
+          issue="$(GITHUB_OUTPUT=/dev/stdout bash .github/scripts/rollback-in-place.sh | sed -n 's/^issue=//p')"
+          test -n "$issue" || { echo "::error::The issue Rollback in place is gone."; exit 1; }
+          body="$(printf 'rollback.yml switched app.werk-flow.app to %s. Scheduled releases hold while this is open. Repair main by PR, then release by hand (gh workflow run release), which closes this issue.\n\nSwitched to %s.' "$SHA" "$DEPLOYMENT")"
+          gh issue edit "$issue" --body "$body"
 
       # A failure here leaves the old code on the new functions: run again with -f target=<sha>,
       # which keeps the domain and deploys the functions again.

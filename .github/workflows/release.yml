@@ -143,6 +143,7 @@ jobs:
       issues: read # a rollback in place
     outputs:
       deployment: ${{ steps.promote.outputs.deployment }}
+      hold: ${{ steps.hold.outputs.issue }}
     steps:
       # The deploy key is the only actor the production ruleset lets update the branch.
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -152,16 +153,21 @@ jobs:
           ssh-key: ${{ secrets.PRODUCTION_DEPLOY_KEY }}
 
       # A rerun of this job reuses the candidate's decision, which may predate a rollback: a
-      # scheduled release checks again before its first write to PROD.
+      # scheduled release checks again before its first write to PROD. The hold it sees is the one a
+      # shipped release closes, never a newer one.
       - name: Hold while a rollback is in place
-        if: ${{ inputs.scheduled }}
+        id: hold
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          SCHEDULED: ${{ inputs.scheduled }}
         run: |
-          GITHUB_OUTPUT="$RUNNER_TEMP/rollback.txt" bash .github/scripts/rollback-in-place.sh
-          issue="$(sed -n 's/^issue=//p' "$RUNNER_TEMP/rollback.txt")"
-          test -z "$issue" || { echo "::error::A rollback is in place (#${issue}); a scheduled release does not undo it. Release by hand once main holds the fix."; exit 1; }
+          issue="$(GITHUB_OUTPUT=/dev/stdout bash .github/scripts/rollback-in-place.sh | sed -n 's/^issue=//p')"
+          if test -n "$issue" && test "$SCHEDULED" = true; then
+            echo "::error::A rollback is in place (#${issue}); a scheduled release does not undo it. Release by hand once main holds the fix."
+            exit 1
+          fi
+          echo "issue=${issue}" >> "$GITHUB_OUTPUT"
 
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
@@ -170,6 +176,13 @@ jobs:
       # Migrations first, so production code never runs ahead of its schema. They are
       # expand-only, so the running production build keeps working against the new schema.
       # --include-all as on DEV: the job `dev` found every one of them in DEV's ledger.
+      # Before PROD's first migration: rollback.yml's schema guard reads this tag, so a release that
+      # fails after applying some migrations still says how far PROD's schema went.
+      - name: Record the migration attempt
+        env:
+          SHA: ${{ needs.candidate.outputs.sha }}
+        run: git push --force origin "${SHA}:refs/tags/prod-migrations-attempt"
+
       - name: Apply pending migrations to PROD
         env:
           DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
@@ -264,11 +277,15 @@ jobs:
           SKIP: ${{ needs.candidate.outputs.skip || inputs.alert_proof }}
           SKIP_REASON: ${{ needs.candidate.outputs.skip_reason || 'Proof run.' }}
         run: bash .github/scripts/alert-issue.sh run "$TITLE" "$RESULTS" "$SKIP" "$SKIP_REASON"
-      # A shipped release serves production's head again, so a rollback is no longer in place.
-      - name: Close a rollback in place
-        if: ${{ needs.release.result == 'success' && needs.smoke.result == 'success' && !inputs.alert_proof }}
+      # A shipped release serves production's head again, so the hold it saw before writing to PROD
+      # ends. Only that issue: a rerun of this job alone must not close a newer rollback's.
+      - name: Close the rollback this release ended
+        if: ${{ needs.release.result == 'success' && needs.smoke.result == 'success' && needs.release.outputs.hold != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          HOLD: ${{ needs.release.outputs.hold }}
           SHA: ${{ needs.candidate.outputs.sha }}
-        run: bash .github/scripts/alert-issue.sh close 'Rollback in place' "Release ${SHA} serves production again." 
+        run: |
+          test "$(gh issue view "$HOLD" --json state --jq .state)" = OPEN || exit 0
+          gh issue close "$HOLD" --comment "Release ${SHA} serves production again."

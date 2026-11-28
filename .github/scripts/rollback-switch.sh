@@ -24,10 +24,10 @@ state="$(vercel_api "${api}/v13/deployments/${id}?${team}" | jq -r '.readyState 
   || { echo "::error::Vercel did not report the build ${id}."; exit 1; }
 test "$state" = READY || { echo "::error::The build ${id} is ${state:-unknown}, not READY; the rollback switches only to a ready build."; exit 1; }
 
-# Only an earlier rollback to this build (ROLLBACK_ACTIVE=true, its issue still open) lets a domain that
-# serves it already stand: a release that timed out may still be building, and only an Instant
-# Rollback stops it taking the traffic.
-if test "${ROLLBACK_ACTIVE:-false}" = true && test "$(served)" = "$id"; then
+# Only a finished Instant Rollback to this build (ROLLBACK_SWITCHED, the "Switched to" line its issue
+# records after the switch) lets a domain that serves it already stand: a release that timed out may
+# still be building, and only an Instant Rollback stops it taking the traffic.
+if test "${ROLLBACK_SWITCHED:-}" = "$id" && test "$(served)" = "$id"; then
   echo "${domain} serves ${id} already, from an earlier rollback."
   exit 0
 fi
