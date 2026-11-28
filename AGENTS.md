@@ -11,7 +11,7 @@ Four independent Git repositories share the parent `Code` directory.
 | [werkflow-app](docs/README.md) | The product, its tests, infrastructure and releases | App work |
 | [werkflow-business](../werkflow-business/docs/README.md) | Offer, avatar, acquisition, beta partner, customer research | Business decisions, commercial promises |
 | [werkflow-website](../werkflow-website/AGENTS.md) | Public website and campaign pages | Marketing pages |
-| `werkflow-planning` (private) | Plans, issues, the machines' `ops/` scripts | Planned scope, operations |
+| `werkflow-planning` (private) | Plans, issues, the machines' operations scripts | Planned scope, operations |
 
 - Work in the repository that owns the task. Read a sibling's `AGENTS.md` and index first; reading never authorizes a change there. Report missing context, never invent it. The [workspace workflow](../werkflow-business/docs/workflow.md) owns source freshness and machine setup.
 
