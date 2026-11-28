@@ -126,6 +126,8 @@ describe('the field scope of an order', () => {
     ['Heizkostenverteiler montieren', true],
     ['Rohr auf 1,50 m kürzen', true],
     ['Anfahrt 45,00 inkl. Montage', false],
+    ['Anfahrt 45,00 pauschal', false],
+    ['Anfahrt 45,00 psch', false],
     ['Pauschal 120,- netto', false],
     ['1,50 m Kupferrohr', true],
     ['2,5 m² Fliesen', true],

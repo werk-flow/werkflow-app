@@ -39,8 +39,13 @@ const scopeSchema = z.array(
 const PRICE_TEXT =
   /€|\beuro?\b|\d\s*euro?\b|\beuro?\s*\d|\d\s*,[-–]|preis|rabatt|nachlass|skonto|zahlung|zahlbar|netto|brutto|mwst|umsatzsteuer|\bkosten|kosten\b|betrag|zuschlag|stundensatz|stundenlohn|verrechnungssatz/i;
 
+// A flat rate („45,00 pauschal“) names a price, never a measurement.
 const MEASUREMENT_UNITS = new Set<string>(
-  INVENTORY_UNITS.flatMap((unit) => [unit.code, unit.label.toLowerCase(), unit.shortLabel.toLowerCase()]),
+  INVENTORY_UNITS.filter((unit) => unit.code !== 'flat_rate').flatMap((unit) => [
+    unit.code,
+    unit.label.toLowerCase(),
+    unit.shortLabel.toLowerCase(),
+  ]),
 );
 
 function hasPriceText(text: string): boolean {
