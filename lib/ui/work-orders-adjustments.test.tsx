@@ -1,0 +1,59 @@
+import { expect, test } from 'bun:test';
+import { renderToStaticMarkup } from 'react-dom/server';
+
+import { AcceptedScopeList } from '@/components/angebote/offer-decision';
+import { WorkOrdersSection } from '@/components/auftraege/job-detail/work-orders-section';
+import type { WorkOrder } from '@/lib/orders/types';
+
+// Job and project pages both render WorkOrdersSection, which shares the offer's scope renderer.
+test('the office work scope renders Nachlass and Zuschlag with the same amounts as the offer', () => {
+  const order: WorkOrder = {
+    id: 'order-1',
+    offerId: 'offer-1',
+    offerNumber: 'ANG-2026-001',
+    revision: 1,
+    acceptedByName: 'Erika Musterfrau',
+    acceptedOn: '2026-11-28',
+    convertedAt: '2026-11-28T09:00:00.000Z',
+    convertedBy: null,
+    totals: { netCents: 1050, taxCents: 200, grossCents: 1250 },
+    scope: [
+      {
+        number: '1',
+        title: 'Heizung',
+        netCents: 1050,
+        positions: [
+          {
+            kind: 'adjustment',
+            number: '1.1',
+            name: 'Stammkunde',
+            description: 'Vereinbart',
+            amountCents: -450,
+            adjustment: { direction: 'rabatt' },
+            taxSplit: [{ taxRateBasisPoints: 1900, amountCents: -450 }],
+          },
+          {
+            kind: 'adjustment',
+            number: '1.2',
+            name: 'Kleinmenge',
+            description: '',
+            amountCents: 1500,
+            adjustment: { direction: 'zuschlag' },
+            taxSplit: [{ taxRateBasisPoints: 1900, amountCents: 1500 }],
+          },
+        ],
+      },
+    ],
+  };
+  const offer = renderToStaticMarkup(<AcceptedScopeList scope={order.scope} totals={order.totals} />);
+  const work = renderToStaticMarkup(<WorkOrdersSection orders={[order]} />);
+  expect(work).toContain(offer);
+  for (const markup of [offer, work]) {
+    expect(markup).toContain('Nachlass');
+    expect(markup).toContain('Zuschlag');
+    expect(markup).toContain('1.1 Stammkunde');
+    expect(markup).toContain('1.2 Kleinmenge');
+    expect(markup).toContain('-4,50');
+    expect(markup).toContain('15,00');
+  }
+});
