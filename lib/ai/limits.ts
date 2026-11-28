@@ -72,6 +72,12 @@ export const AI_EXTRACT_LIMITS = {
   chunkTimeoutMs: 20_000,
   /** Lines of one Lieferschein the extractor keeps; a longer one is marked as cut, never cut silently. */
   maxLines: 50,
+  /**
+   * Bytes of one read's result with its matches, as the model reads it. The tool uses the smaller
+   * of this cap and the turn's remaining result budget, leaving off trailing lines and counting
+   * them. Only a header with no lines that still cannot fit gets the turn's readable refusal.
+   */
+  maxResultBytes: 24_000,
 } as const;
 
 export type AiEntryPoint = keyof typeof AI_TURN_LIMITS;

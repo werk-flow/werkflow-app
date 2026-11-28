@@ -65,6 +65,8 @@ export type AiToolRun = {
   progress: () => void;
   /** Whether the turn has a model call left: a tool checks it before it reads what it would send. */
   canCallModel: () => boolean;
+  /** Bytes a successful result may still use, after earlier results and the refusal margin. */
+  remainingResultBytes: () => number;
   /**
    * Reads the turn's gate (switch, stop, access) and the caller's role again:
    * whether the tool may send anything to a model now. `modelCall` reads it too.
