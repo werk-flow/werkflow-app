@@ -17,7 +17,10 @@ select dblink_connect('convert_race_second', 'dbname=postgres user=postgres');
 
 create temporary table convert_race_cleanup (statement text) on commit drop;
 insert into convert_race_cleanup values
-  ('delete from public.organizations where id = ''38810000-0000-4000-8000-000000000010'''),
+  ($cleanup$do $$ begin
+    perform set_config('app.deleting_organization_ids', '38810000-0000-4000-8000-000000000010', true);
+    delete from public.organizations where id = '38810000-0000-4000-8000-000000000010';
+  end $$;$cleanup$),
   ('delete from auth.users where id in (''38810000-0000-4000-8000-000000000001'', ''38810000-0000-4000-8000-000000000002'')');
 select dblink_exec('convert_race_setup', statement) from convert_race_cleanup;
 

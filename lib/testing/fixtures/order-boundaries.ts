@@ -225,4 +225,21 @@ assert.deepEqual(scopeReads()[0]?.args, {
 world.tables.job_assignments = [];
 leadScope = { projectIds: [project], jobIds: [ownJob] };
 assert.deepEqual(await readWorkScope(jobTarget), expectedScope);
-assert.deepEqual(await readWorkScope({ targetType: 'project', targetId: project }), expectedScope);
+world.rpcCalls.length = 0;
+world.rpc = ({ name, args }) => {
+  if (name === 'read_work_lead_scope') return { data: structuredClone(leadScope), error: null };
+  if (name === 'get_work_scope' && args.p_kind === 'project' && args.p_work_id === project) {
+    return { data: scopeAnswer.map((order) => ({ ...order, workKind: 'project' })), error: null };
+  }
+  return { data: null, error: { code: 'P0001', message: `unexpected_function_${name}` } };
+};
+assert.deepEqual(await readWorkScope({ targetType: 'project', targetId: project }), {
+  ...expectedScope,
+  scope: expectedScope.scope.map((order) => ({ ...order, workKind: 'project' })),
+});
+assert.deepEqual(scopeReads(), [
+  {
+    name: 'get_work_scope',
+    args: { p_kind: 'project', p_work_id: project, p_organization_id: ORGANIZATION_A },
+  },
+]);

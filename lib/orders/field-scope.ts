@@ -1,3 +1,4 @@
+import { INVENTORY_UNITS } from '@/lib/inventory/units';
 import { z } from '@/lib/zod';
 import type { FieldScopeLine, FieldScopeOrder } from './types';
 
@@ -36,12 +37,25 @@ const scopeSchema = z.array(
  * a word or a word's end, so „Heizkostenverteiler“ stays.
  */
 const PRICE_TEXT =
-  /€|\beuro?\b|\d\s*euro?\b|\beuro?\s*\d|\d\s*,[-–]|\d,\d{2}(?!\d|\s*[a-zäöüµ°%²³])|preis|rabatt|nachlass|skonto|zahlung|zahlbar|netto|brutto|mwst|umsatzsteuer|\bkosten|kosten\b|betrag|zuschlag|stundensatz|stundenlohn|verrechnungssatz/i;
+  /€|\beuro?\b|\d\s*euro?\b|\beuro?\s*\d|\d\s*,[-–]|preis|rabatt|nachlass|skonto|zahlung|zahlbar|netto|brutto|mwst|umsatzsteuer|\bkosten|kosten\b|betrag|zuschlag|stundensatz|stundenlohn|verrechnungssatz/i;
+
+const MEASUREMENT_UNITS = new Set<string>(
+  INVENTORY_UNITS.flatMap((unit) => [unit.code, unit.label.toLowerCase(), unit.shortLabel.toLowerCase()]),
+);
+
+function hasPriceText(text: string): boolean {
+  if (PRICE_TEXT.test(text)) return true;
+  return [...text.matchAll(/\d+,\d{2}(?!\d)/g)].some((amount) => {
+    const following = text.slice(amount.index + amount[0].length);
+    const unit = /^\s*([\p{L}\p{N}_]+)/u.exec(following)?.[1];
+    return unit === undefined || !MEASUREMENT_UNITS.has(unit.toLowerCase());
+  });
+}
 
 function fieldLine(line: z.infer<typeof lineSchema>): FieldScopeLine[] {
   if (line.kind === 'adjustment') return [];
-  const moneyDescription = PRICE_TEXT.test(line.description);
-  if (PRICE_TEXT.test(line.name) || (line.kind === 'text' && moneyDescription)) return [];
+  const moneyDescription = hasPriceText(line.description);
+  if (hasPriceText(line.name) || (line.kind === 'text' && moneyDescription)) return [];
   const description = moneyDescription ? '' : line.description;
   if (line.kind === 'text') return [{ kind: 'text', name: line.name, description }];
   if (line.number === null || line.quantity === null || line.unitLabel === null) return [];
@@ -67,7 +81,7 @@ export function fieldScopeFrom(data: unknown): FieldScopeOrder[] {
     sections: order.sections
       .map((section) => ({
         number: section.number,
-        title: PRICE_TEXT.test(section.title) ? `Titel ${section.number}` : section.title,
+        title: hasPriceText(section.title) ? `Titel ${section.number}` : section.title,
         lines: section.lines.flatMap(fieldLine),
       }))
       .filter((section) => section.lines.length > 0),
