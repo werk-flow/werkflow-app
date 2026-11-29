@@ -144,8 +144,8 @@ async function alternativeWithoutPosition(scope: Locator): Promise<void> {
  * „Positionsart“ (Bedarfsposition, Alternativposition with its Position and
  * difference), outside every sum of the editor, „Kalkulation“ and the
  * preview, and a save refused while an Alternativposition names no
- * Normalposition, for Admin and Büro. The editor before the change is
- * `offer-calculation-2026-11-26`.
+ * Normalposition, for Admin and Büro. The editor before the change was
+ * the closed set `offer-calculation-2026-11-26`, whose images stay in its run.
  */
 function roleCaptures(role: 'admin' | 'buero'): OpenSet['captures'] {
   const both = { widths: [1280, 375], schemes: ['light', 'dark'] } as const;
