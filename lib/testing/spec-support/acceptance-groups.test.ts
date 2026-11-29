@@ -136,7 +136,7 @@ const MAX_OPEN_SETS = 15;
 test(`at most ${MAX_OPEN_SETS} set files exist, so the sets group stays short`, () => {
   expect(
     SET_FILES.length,
-    `${SET_FILES.length} set files under acceptance-sets/: delete each set no open issue or review cites (docs/technical/standards-audit.md, "Captures")`,
+    `${SET_FILES.length} set files under acceptance-sets/: delete each set whose review has ended, as docs/technical/standards-audit.md ("Captures") defines it`,
   ).toBeLessThanOrEqual(MAX_OPEN_SETS);
 });
 
