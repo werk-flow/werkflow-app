@@ -27,17 +27,17 @@ async function choose(
 const pdf = (name: string) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') });
 
 /** Answers the oldest held upload as registered. */
-async function finishUpload(page: Page, fileId: string, pages: number): Promise<void> {
+async function finishUpload(page: Page, fileId: string, pages: number, sizeBytes = 2048): Promise<void> {
   await expect.poll(() => page.evaluate(() => window.uiContractKiUploads.length)).toBeGreaterThan(0);
   await page.evaluate(
-    ({ id, count }) => {
+    ({ id, count, size }) => {
       const held = window.uiContractKiUploads.shift();
       held?.answer({
         success: true,
-        file: { fileId: id, name: held.name, mimeType: 'application/pdf', sizeBytes: 2048, pages: count },
+        file: { fileId: id, name: held.name, mimeType: 'application/pdf', sizeBytes: size, pages: count },
       });
     },
-    { id: fileId, count: pages },
+    { id: fileId, count: pages, size: sizeBytes },
   );
 }
 
@@ -517,6 +517,65 @@ test('a removed file keeps its place through a navigation away and back, so a fa
       .getByText('„Lieferschein 5.pdf“ konnte nicht entfernt werden. Versuch es noch einmal.'),
   ).toBeVisible();
 });
+
+for (const cap of [
+  { name: 'file count', count: 5, sizeBytes: 2048 },
+  { name: 'total size', count: 3, sizeBytes: Math.floor((25 * 1024 * 1024) / 3) },
+]) {
+  test(`a moved removal refused after a changed resend cannot exceed the draft's ${cap.name} cap`, async ({
+    page,
+  }) => {
+    await openContractFixture(page, 'ki-chat');
+    const text = 'Welche Teile fehlen?';
+    const first = await sendTwoFiles(page, text);
+    if (!first) throw new Error('The message was not sent.');
+    await page.evaluate((thread) => {
+      window.uiContractKiWindows[thread] = { messages: [], hasOlder: false };
+    }, first.threadId);
+    await page.evaluate(() =>
+      window.uiContractKiTurn.resolve?.({ kind: 'refused', message: 'Gerade nicht.' }),
+    );
+    await page.evaluate(() => {
+      window.uiContractKiHeldDiscards = [];
+    });
+    await attached(page).getByRole('button', { name: 'Skizze.pdf entfernen' }).click();
+
+    // The saved thread has its own full draft while the new-chat draft holds K and P's reservation.
+    await page
+      .getByRole('complementary', { name: 'Chats' })
+      .getByRole('link', { name: text, exact: true })
+      .click();
+    await choose(
+      page,
+      Array.from({ length: cap.count }, (_, index) => pdf(`Ziel ${index + 1}.pdf`)),
+    );
+    for (let index = 0; index < cap.count; index += 1) {
+      await finishUpload(page, `00000000-0000-4000-8000-00000000040${index}`, 1, cap.sizeBytes);
+    }
+    await expect(attached(page).getByRole('listitem')).toHaveCount(cap.count);
+    await page.getByRole('button', { name: 'Neuer Chat', exact: true }).click();
+    await expect(attached(page).getByText('Aufmaß.pdf')).toBeVisible();
+    await composer(page).fill('Welche Teile fehlen fürs Aufmaß?');
+    await page.getByRole('button', { name: 'Senden', exact: true }).click();
+    const [, resent] = await page.evaluate(() => window.uiContractKiTurn.calls);
+    expect(resent?.threadId).toBe(first.threadId);
+    expect(resent?.fileIds).toEqual([KEPT]);
+    await emit(page, {
+      type: 'started',
+      userItem: { id: 'u', sequence: 5 },
+      assistantItem: { id: 'a', sequence: 6 },
+      files: [{ fileId: KEPT, sequence: 4 }],
+    });
+
+    // P follows the draft to T, but the refused discard must not add it over either cap.
+    await page.evaluate(() => window.uiContractKiHeldDiscards?.shift()?.(false));
+    await expect(
+      page.getByRole('main').getByText('wurde nicht in der Nachricht behalten', { exact: false }),
+    ).toBeVisible();
+    await expect(attached(page).getByRole('listitem')).toHaveCount(cap.count);
+    await expect(attached(page).getByText('Skizze.pdf')).toHaveCount(0);
+  });
+}
 
 test('a removal still pending when a sign-out clears the drafts keeps no place in the next draft', async ({
   page,

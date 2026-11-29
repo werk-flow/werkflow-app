@@ -113,6 +113,8 @@ export function attachFile(
     `upload:${fileId}`,
   );
   const storagePath = `${organizationId}/ki/${userId}/${fileId}/original`;
+  // The current file link, as PostgREST embeds it when a tool counts visible files.
+  item.ai_thread_files = [{ item_id: item.id }];
   bucket.set(storagePath, { body: file.body, contentType: file.mimeType });
   world.tables.ai_thread_files = [
     ...tableRows(world, 'ai_thread_files'),

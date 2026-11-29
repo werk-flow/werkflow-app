@@ -1,6 +1,8 @@
 'use client';
 
 import { draftClears, readDraft, writeDraft } from '@/lib/ai/chat-drafts';
+import { AI_UPLOAD_LIMITS } from '@/lib/ai/limits';
+import { describeUploadRefusal } from '@/lib/ai/files/upload-messages';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import type { AiUploadedFile } from '@/lib/ai/files/types';
@@ -110,10 +112,27 @@ export function moveAttachments(from: string, to: string): void {
   for (const listener of moveListeners) listener(from, to);
 }
 
-/** Puts uploads back into a draft, in front of the ones added meanwhile, each once. */
+/** Restores each upload once, before later additions, only while it fits beside them and pending removals. */
 export function restoreAttachments(draft: string, uploads: readonly AiUploadedFile[]): void {
   const added = readAttachments(draft).filter((held) => !uploads.some((file) => file.fileId === held.fileId));
-  writeAttachments(draft, [...uploads, ...added]);
+  const held = [...added, ...pendingRemovals(draft)];
+  const restored: AiUploadedFile[] = [];
+  for (const file of uploads) {
+    const refusal =
+      held.length >= AI_UPLOAD_LIMITS.maxFilesPerMessage
+        ? 'too_many_files'
+        : held.reduce((sum, item) => sum + item.sizeBytes, file.sizeBytes) > AI_UPLOAD_LIMITS.maxMessageBytes
+          ? 'message_too_large'
+          : null;
+    if (refusal) {
+      const reason = removalRefusal(draft) ?? describeUploadRefusal(file.name, refusal);
+      holdRemovalRefusal(draft, `${reason} Die Datei wurde nicht in der Nachricht behalten.`);
+      continue;
+    }
+    restored.push(file);
+    held.push(file);
+  }
+  writeAttachments(draft, [...restored, ...added]);
 }
 
 /** Marks the uploads of a message on its way, kept beside its draft until its turn saved it. */

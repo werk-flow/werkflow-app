@@ -38,14 +38,15 @@ const fileSchema = z.object({ storage_path: z.string(), mime_type: mimeTypeSchem
 
 /**
  * The caller's own upload in the turn's thread before the turn's message,
- * counted back from the newest file item: 1 is the latest. Another person's file is never found: the row
+ * counted back from the newest item with a current file link: 1 is the latest. Another person's file is never found: the row
  * must be the caller's in the caller's organization.
  */
 async function readThreadFile(ctx: ActionContext, run: AiToolRun, position: number) {
   const admin = createSupabaseAdminClient();
   const items = await admin
     .from('ai_thread_items')
-    .select('id, sequence')
+    // A moved file's earlier item stays for the sequence, but is no longer a visible file.
+    .select('id, sequence, ai_thread_files!inner(item_id)')
     .eq('organization_id', ctx.orgId)
     .eq('thread_id', run.threadId)
     .eq('kind', 'file')

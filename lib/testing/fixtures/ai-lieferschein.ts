@@ -158,6 +158,41 @@ async function readWith(
   );
 }
 
+// A moved file keeps its earlier item for the sequence, but only its current item counts
+// in the tool's positions. Position 2 must read the earlier file the chat still shows.
+{
+  await readWith({ body: lieferscheinPdf('sauber'), mimeType: PDF, pages: 1 }, 'werkzeug', 'buero', () => {
+    const movedId = attachFile(world, bucket, { body: lieferscheinPdf('kaputt'), mimeType: PDF, pages: 1 });
+    const file = tableRows(world, 'ai_thread_files').find((row) => row.id === movedId);
+    assert.ok(file, 'the moved file must exist');
+    const retained = tableRows(world, 'ai_thread_items').find((row) => row.id === file.item_id);
+    assert.ok(retained, 'the moved file must retain its earlier item');
+    const current = appendItem(
+      world,
+      { p_thread_id: THREAD_ID, p_organization_id: ORGANIZATION_A },
+      'file',
+      'complete',
+      { fileId: movedId, name: 'lieferschein', origin: 'upload' },
+      'moved:file',
+    );
+    file.item_id = current.id;
+    retained.ai_thread_files = [];
+    current.ai_thread_files = [{ item_id: current.id }];
+  });
+  // Replay a second turn asking for position 2 after the moved file's current item.
+  await readTurn(
+    world,
+    await postTurn(
+      '[replay:werkzeug] ' + JSON.stringify({ name: 'lieferschein_lesen', input: { datei: 2 } }),
+    ),
+  );
+  assert.match(
+    lastOutput(),
+    /LS-2026-1187/,
+    'position 2 must resolve to the visible earlier file, skipping the retained moved item',
+  );
+}
+
 // A phone photo goes to the extractor as an image, for the admin too.
 {
   const events = await readWith(
