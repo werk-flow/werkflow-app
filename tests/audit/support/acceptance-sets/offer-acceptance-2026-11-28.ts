@@ -28,7 +28,8 @@ type SetCapture = OpenSet['captures'][number];
  * erfassen“, „Ablehnung erfassen“ and „Zurückziehen“, the Annahme dialog with
  * its Bedarfs- and Alternativposition, an accepted offer with its frozen
  * Auftragsumfang, and a rejected and a withdrawn offer, for Admin and Büro.
- * The sent page before the change is `offer-revision-2026-11-27`'s `<role>-gesendet`.
+ * The sent page before the change was `offer-revision-2026-11-27`'s
+ * `<role>-gesendet`, a closed set whose images stay in its run.
  */
 function roleCaptures(role: 'admin' | 'buero'): SetCapture[] {
   const both = { widths: [1280, 375], schemes: ['light', 'dark'] } as const;

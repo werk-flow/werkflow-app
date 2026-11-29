@@ -127,6 +127,19 @@ test('every open set file holds one set named after it, and the sets group execu
     ).toEqual([]);
 });
 
+/**
+ * The sets group runs every open set in one browser job. 87 set files that outlived their reviews took
+ * it past 25 min and the date look-ahead's shard past its 45 min timeout (werk-flow/werkflow-app#760).
+ */
+const MAX_OPEN_SETS = 15;
+
+test(`at most ${MAX_OPEN_SETS} set files exist, so the sets group stays short`, () => {
+  expect(
+    SET_FILES.length,
+    `${SET_FILES.length} set files under acceptance-sets/: delete each set whose review has ended, as docs/technical/standards-audit.md ("Captures") defines it`,
+  ).toBeLessThanOrEqual(MAX_OPEN_SETS);
+});
+
 test('without an open set, the directory is absent and the sets are empty', () => {
   expect(acceptanceSetFiles(join(ROOT, 'tests/audit/support/no-such-directory'))).toEqual([]);
 });

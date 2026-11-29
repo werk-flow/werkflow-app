@@ -205,7 +205,7 @@ async function openRedactedReport(page: Page): Promise<Locator> {
  * Links the layout Anlage to the layout job once, as the office does, so the
  * employee's work pack on that job lists it with „Verlauf und Dokumente“.
  */
-export function prepareFieldEquipment(world: TestWorld): Promise<string> {
+function prepareFieldEquipment(world: TestWorld): Promise<string> {
   return surfaceFixture(world, 'service.field-equipment', async () => {
     const details = await prepareLayoutDetails(world);
     const admin = createAdminClient();
