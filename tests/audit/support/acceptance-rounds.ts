@@ -64,7 +64,7 @@ export type AcceptanceSet<Capture extends CaptureSpec = CaptureSpec> = {
   standalone: readonly StandaloneCaptureSpec[];
 };
 
-export function slug(route: string): string {
+function slug(route: string): string {
   return route.replace(/^\//, '').replace(/[[\]]/g, '').replaceAll('/', '-') || 'root';
 }
 
@@ -80,7 +80,7 @@ const OVER_FAILED_PAGE: ReadonlySet<DialogOpenerId> = new Set<DialogOpenerId>(['
  * Every page, tab and dialog of the inventories at the phone and the laptop
  * width in both themes: the before and after pairs of the rendered package.
  */
-export function inventoryCaptures(): CaptureSpec[] {
+function inventoryCaptures(): CaptureSpec[] {
   const both = { widths: [1280, 375], schemes: ['light', 'dark'] } as const;
   return SURFACE_GROUPS.flatMap((group) =>
     surfaceTargets(group).flatMap((target): CaptureSpec[] => {

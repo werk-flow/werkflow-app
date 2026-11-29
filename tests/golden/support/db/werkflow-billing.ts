@@ -103,14 +103,6 @@ export async function seedWerkflowSubscription(
   await issueInvoices(world, today);
 }
 
-/**
- * Gives the world's outsider organization a running subscription without an
- * invoice: no other set seeds there, so its deletion meets no retained record.
- */
-export async function seedOutsiderSubscription(world: TestWorld): Promise<void> {
-  await recordRunningSubscription(world.outsider, false, new Date().toISOString().slice(0, 10));
-}
-
 async function recordRunningSubscription(
   organization: BilledOrganization,
   cancelAtPeriodEnd: boolean,
@@ -123,20 +115,6 @@ async function recordRunningSubscription(
     p_status: 'active',
     p_cancel_at_period_end: cancelAtPeriodEnd,
     p_current_period_end: `${monthsFrom(today, 1)}T09:00:00.000Z`,
-    p_read_at: new Date().toISOString(),
-  });
-  if (error) throw new Error(`subscription state seed failed: ${error.message}`);
-}
-
-/** Gives the world's organization a subscription Stripe ended because its first debit failed, without an invoice. */
-export async function seedSubscriptionEndedAfterFailedDebit(world: TestWorld): Promise<void> {
-  const { error } = await createAdminClient().rpc('record_werkflow_subscription_state', {
-    p_organization_id: world.orgId,
-    p_stripe_customer_id: await beginSubscription(ownOrganization(world)),
-    p_stripe_subscription_id: stripeIdsOf(world.orgId).subscription,
-    p_status: 'canceled',
-    p_cancel_at_period_end: false,
-    p_cancellation_reason: 'payment_failed',
     p_read_at: new Date().toISOString(),
   });
   if (error) throw new Error(`subscription state seed failed: ${error.message}`);
