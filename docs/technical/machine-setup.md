@@ -105,7 +105,7 @@ A thread busy for 30 minutes gets its notices anyway, but never while a `[notifi
 3. **It raises one alert instead of many wakes.** When GitHub Actions has run nothing for 15 minutes while work waits for it, an alert issue goes to its own alert thread, which `ci-alert` starts, and that alert counts as every lead's reason to wait. An open pull request whose threads are all settled wakes their lead, or goes to an alert issue when no lead is left.
 4. **It makes sure the owner's decisions reach the owner.** A lead whose "Owner queue" comment has no question open in T3 is told to ask through the question tool.
 
-A lead that waits on purpose records it where T3 sees it: a question through the question tool, a snooze until a set time, or a `Waiting:` comment. The machine that reads GitHub posts one line a day on the coordination issue: wakes, repeat stalls, open owner questions with the oldest's age, and each machine's last pass. `tail ~/.local/state/notifier.log` shows each pass.
+An owner pause recorded in a trusted author's open epic body as `Paused (owner, YYYY-MM-DD) until <ISO 8601 UTC time>: <threadId>[, <threadId>…]` counts for each named thread's lead tree until that time, beyond the snooze cap. The machine that reads GitHub posts one line a day on the coordination issue: wakes, repeat stalls, open owner questions with the oldest's age, and each machine's last pass. `tail ~/.local/state/notifier.log` shows each pass.
 
 ## Remove a finished worktree
 
