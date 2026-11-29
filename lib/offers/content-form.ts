@@ -1,9 +1,15 @@
 import type { PriceQuantity } from '@/lib/inventory/line-amount';
 import { isInventoryUnitCode } from '@/lib/inventory/units';
-import { emptyLine, parsePricedLine, quantityInput, type DraftLineForm } from '@/lib/invoices/draft-form';
+import {
+  emptyLine,
+  parsePricedLine,
+  percentInput,
+  quantityInput,
+  type DraftLineForm,
+} from '@/lib/invoices/draft-form';
 import type { OfferCatalogLine } from '@/lib/invoices/line-sources';
 import { centsToEuroInput, MAX_PRICE_CENTS, parseEuroCents } from '@/lib/price-catalog/money';
-import { offerAmounts, type OfferAmounts } from './amounts';
+import { MAX_ADJUSTMENT_HUNDREDTHS, offerAmounts, type OfferAmounts } from './amounts';
 import {
   lineCostCents,
   markupPriceCents,
@@ -14,9 +20,11 @@ import {
 } from './calculation';
 import type { PriceSourceClaim } from '@/lib/price-catalog/customer-conditions';
 import type {
+  OfferAdjustment,
   OfferCostedSection,
   OfferPosition,
   OfferPositionCost,
+  OfferPositionType,
   OfferPriceSource,
   OfferSection,
 } from './types';
@@ -31,7 +39,10 @@ import type {
 // kept nor checked by the save. Each refusal is a German sentence keyed by the
 // control's id, so the editor marks the field and focuses the first
 // (focusFirstInvalidField). The server parses the same limits again
-// (action-schemas.ts).
+// (action-schemas.ts). An Alternativposition holds its Position by the
+// editor's key, so moving either keeps the pair; the parse names the place.
+// A Nachlass or Zuschlag keeps its percentage, or its fixed amount in the
+// price field with its own VAT rate.
 
 export type PositionForm = DraftLineForm & {
   kind: OfferPosition['kind'];
@@ -42,14 +53,36 @@ export type PositionForm = DraftLineForm & {
   markup: string;
   /** Where the price came from; „manuell“ once the office types a price or a markup sets one. */
   priceSource: OfferPriceSource;
+  positionType: OfferPositionType['kind'];
+  /** The key of the Position an Alternativposition stands for; null until the office picks one. */
+  alternativeTo: string | null;
+  /** A Nachlass's or Zuschlag's direction and what it is of; its percentage as typed, „3“ or „2,5“. */
+  adjustment: OfferAdjustment['direction'];
+  adjustmentScope: OfferAdjustment['scope'];
+  percent: string;
 };
 
-type PositionField = 'name' | 'quantity' | 'unit' | 'price' | 'cost' | 'markup';
+export type PositionField =
+  | 'name'
+  | 'alternative'
+  | 'quantity'
+  | 'unit'
+  | 'price'
+  | 'cost'
+  | 'markup'
+  | 'percent';
 export type SectionForm = { key: string; title: string; positions: PositionForm[] };
 
 export type ParsedContent =
   | { ok: true; sections: OfferSection[] }
   | { ok: false; errors: Record<string, string> };
+
+/** A priced or text line's Nachlass fields, which a new Nachlass starts with. */
+const NO_ADJUSTMENT: Pick<PositionForm, 'adjustment' | 'adjustmentScope' | 'percent'> = {
+  adjustment: 'rabatt',
+  adjustmentScope: 'titel',
+  percent: '',
+};
 
 /** The control id of a Titel's field, or of a field of one of its positions. */
 export function contentFieldId(
@@ -67,10 +100,12 @@ export function contentFormOf(sections: readonly OfferCostedSection[], keyPrefix
     key: `${keyPrefix}-${sectionIndex}`,
     title: section.title,
     positions: section.positions.map((position, positionIndex) => {
-      const key = `${keyPrefix}-${sectionIndex}-${positionIndex}`;
+      const keyAt = (index: number) => `${keyPrefix}-${sectionIndex}-${index}`;
+      const key = keyAt(positionIndex);
       if (position.kind === 'text') {
         return { ...emptyPosition(key, 'text'), name: position.name, description: position.description };
       }
+      if (position.kind === 'adjustment') return adjustmentForm(key, position);
       return {
         ...costFields(position.cost, position.priceQuantity),
         key,
@@ -84,6 +119,12 @@ export function contentFormOf(sections: readonly OfferCostedSection[], keyPrefix
         taxRateBasisPoints: position.taxRateBasisPoints,
         source: position.source,
         priceSource: position.priceSource,
+        positionType: position.positionType.kind,
+        alternativeTo:
+          position.positionType.kind === 'alternative'
+            ? keyAt(position.positionType.alternativeTo - 1)
+            : null,
+        ...NO_ADJUSTMENT,
       };
     }),
   }));
@@ -98,10 +139,84 @@ function costFields(cost: OfferPositionCost | null, priceQuantity: PriceQuantity
   };
 }
 
-/** A new position of a kind: a free one starts as one piece at the standard rate. */
+/**
+ * A new position of a kind: a free one starts as one piece at the standard
+ * rate, a Nachlass as a percentage of its Titel.
+ */
 export function emptyPosition(key: string, kind: OfferPosition['kind']): PositionForm {
   const line = emptyLine(key);
-  return { ...line, kind, ...costFields(null, line.priceQuantity), priceSource: { kind: 'manuell' } };
+  return {
+    ...line,
+    kind,
+    ...(kind === 'adjustment' && { name: ADJUSTMENT_NAMES.rabatt }),
+    ...costFields(null, line.priceQuantity),
+    priceSource: { kind: 'manuell' },
+    positionType: 'normal',
+    alternativeTo: null,
+    ...NO_ADJUSTMENT,
+  };
+}
+
+/** The Bezeichnung a new Nachlass or Zuschlag starts with. */
+const ADJUSTMENT_NAMES: Record<OfferAdjustment['direction'], string> = {
+  rabatt: 'Nachlass',
+  zuschlag: 'Zuschlag',
+};
+
+function adjustmentForm(key: string, position: Extract<OfferPosition, { kind: 'adjustment' }>): PositionForm {
+  const { adjustment } = position;
+  return {
+    ...emptyPosition(key, 'adjustment'),
+    name: position.name,
+    description: position.description,
+    adjustment: adjustment.direction,
+    adjustmentScope: adjustment.scope,
+    ...(adjustment.scope === 'betrag'
+      ? { price: centsToEuroInput(adjustment.amountCents), taxRateBasisPoints: adjustment.taxRateBasisPoints }
+      : { percent: percentInput(adjustment.percentHundredths) }),
+  };
+}
+
+/**
+ * The Nachlass turned into a Zuschlag or back: a Bezeichnung still at the
+ * other's default follows.
+ */
+export function withAdjustmentDirection(
+  position: PositionForm,
+  direction: OfferAdjustment['direction'],
+): PositionForm {
+  const other = ADJUSTMENT_NAMES[position.adjustment];
+  const name = position.name.trim() === other ? ADJUSTMENT_NAMES[direction] : position.name;
+  return { ...position, adjustment: direction, name };
+}
+
+/** „3“, „2,5“ or „2,25“ percent → hundredths of a percent, from 0,01 to 100; null for anything else. */
+function parsePercentHundredths(text: string): number | null {
+  const match = /^(\d{1,3})(?:[.,](\d{1,2}))?$/.exec(text.trim().replace(/\s*%$/, ''));
+  if (!match) return null;
+  const hundredths = Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+  return hundredths >= 1 && hundredths <= MAX_ADJUSTMENT_HUNDREDTHS ? hundredths : null;
+}
+
+/** A Nachlass or Zuschlag as typed, or null with a sentence on the field at fault. */
+function parseAdjustment(
+  position: PositionForm,
+  fieldId: (field: PositionField) => string,
+  errors: Record<string, string>,
+): OfferAdjustment | null {
+  const direction = position.adjustment;
+  if (position.adjustmentScope === 'betrag') {
+    const amountCents = parseEuroCents(position.price);
+    if (typeof amountCents === 'number' && amountCents > 0) {
+      return { direction, scope: 'betrag', amountCents, taxRateBasisPoints: position.taxRateBasisPoints };
+    }
+    errors[fieldId('price')] = 'Gib den Betrag netto an, zum Beispiel 50,00, bis 1.000.000 €.';
+    return null;
+  }
+  const percentHundredths = parsePercentHundredths(position.percent);
+  if (percentHundredths !== null) return { direction, scope: position.adjustmentScope, percentHundredths };
+  errors[fieldId('percent')] = 'Gib den Prozentsatz von 0,01 bis 100 an, zum Beispiel 3 oder 2,5.';
+  return null;
 }
 
 /**
@@ -125,6 +240,9 @@ export function catalogPositionForm(key: string, line: OfferCatalogLine): Positi
     taxRateBasisPoints: line.taxRateBasisPoints,
     source: line.source,
     priceSource: line.priceSource,
+    positionType: 'normal',
+    alternativeTo: null,
+    ...NO_ADJUSTMENT,
   };
 }
 
@@ -210,7 +328,32 @@ function costCentsOf(text: string): number | null | undefined {
   return parseEuroCents(text, MAX_COST_CENTS);
 }
 
-const PRICED_FIELDS = ['name', 'quantity', 'unit', 'price', 'cost'] as const;
+const PRICED_FIELDS = ['name', 'alternative', 'quantity', 'unit', 'price', 'cost'] as const;
+
+/** Whether a position of the editor counts in the sums: a normal priced one, which an Alternativposition can name. */
+export function isNormalPricedForm(position: PositionForm): boolean {
+  return position.kind === 'free' && position.positionType === 'normal';
+}
+
+/**
+ * A priced position's type with the place of an Alternativposition's
+ * Position in `positions`, its Titel; undefined with a sentence while that
+ * Position is not a normal priced one of the Titel.
+ */
+function parsePositionType(
+  position: PositionForm,
+  positions: readonly PositionForm[],
+  typeError: (sentence: string) => void,
+): OfferPositionType | undefined {
+  if (position.positionType !== 'alternative') return { kind: position.positionType };
+  const index = positions.findIndex((candidate) => candidate.key === position.alternativeTo);
+  const base = positions[index];
+  if (!base || !isNormalPricedForm(base)) {
+    typeError('Wähle die Position, statt der diese Alternative angeboten wird.');
+    return undefined;
+  }
+  return { kind: 'alternative', alternativeTo: index + 1 };
+}
 
 /**
  * The cost of a priced position as typed: null when empty, undefined with a
@@ -251,11 +394,15 @@ function priceSourceClaim(priceSource: OfferPriceSource): PriceSourceClaim {
 
 function parsePosition(
   position: PositionForm,
+  positions: readonly PositionForm[],
   fieldId: (field: PositionField) => string,
   errors: Record<string, string>,
 ): OfferPosition | null {
   if (position.kind === 'free') {
     const lineErrors: Record<string, string> = {};
+    const positionType = parsePositionType(position, positions, (sentence) => {
+      lineErrors[fieldId('alternative')] = sentence;
+    });
     const values = parsePricedLine(position, fieldId, lineErrors);
     const unitKnown = isInventoryUnitCode(position.unit);
     if (!unitKnown) lineErrors[fieldId('unit')] = 'Wähle eine Einheit.';
@@ -268,12 +415,25 @@ function parsePosition(
       if (sentence) errors[fieldId(field)] = sentence;
     }
     const source = position.source ? { kind: position.source.kind, id: position.source.id } : null;
-    return values && unitKnown && cost !== undefined
-      ? { kind: 'free', ...values, source, cost, priceSource: priceSourceClaim(position.priceSource) }
+    return values && unitKnown && cost !== undefined && positionType
+      ? {
+          kind: 'free',
+          ...values,
+          positionType,
+          source,
+          cost,
+          priceSource: priceSourceClaim(position.priceSource),
+        }
       : null;
   }
   const name = position.name.trim();
   if (!name) errors[fieldId('name')] = 'Gib der Position eine Bezeichnung.';
+  if (position.kind === 'adjustment') {
+    const adjustment = parseAdjustment(position, fieldId, errors);
+    return name && adjustment
+      ? { kind: 'adjustment', name, description: position.description.trim(), adjustment }
+      : null;
+  }
   return name ? { kind: 'text', name, description: position.description.trim() } : null;
 }
 
@@ -284,7 +444,12 @@ export function parseContentForm(sections: readonly SectionForm[]): ParsedConten
     const title = section.title.trim();
     if (!title) errors[contentFieldId(sectionIndex, 'title')] = 'Gib dem Titel einen Namen.';
     const positions = section.positions.map((position, index) =>
-      parsePosition(position, (field) => contentFieldId(sectionIndex, { position: index, field }), errors),
+      parsePosition(
+        position,
+        section.positions,
+        (field) => contentFieldId(sectionIndex, { position: index, field }),
+        errors,
+      ),
     );
     return { title, positions: positions.filter((position) => position !== null) };
   });
@@ -301,9 +466,20 @@ export const OFFER_CONTENT_LIMITS = { sections: 100, positionsPerSection: 500, p
  */
 const MAX_CONTENT_BYTES = 900_000;
 
-/** Whether the content fits one save, counted in UTF-8 bytes; the editor and the save's schema both ask. */
+/**
+ * Whether the content fits one save, counted in UTF-8 bytes; the editor and the save's schema both ask.
+ * A normal Position's type is left out of the count, so a draft that fit before the types still fits:
+ * at most 1.000 of them add about 33 kB, inside the room the limit leaves below 1 MB.
+ */
 export function contentFitsOneSave(sections: readonly unknown[]): boolean {
-  return new TextEncoder().encode(JSON.stringify(sections)).length <= MAX_CONTENT_BYTES;
+  const counted = JSON.stringify(sections, (key, value: unknown) =>
+    key === 'positionType' && isNormalType(value) ? undefined : value,
+  );
+  return new TextEncoder().encode(counted).length <= MAX_CONTENT_BYTES;
+}
+
+function isNormalType(value: unknown): boolean {
+  return typeof value === 'object' && value !== null && 'kind' in value && value.kind === 'normal';
 }
 
 /**
@@ -345,11 +521,16 @@ export function liveContentFigures(
     : parseContentForm(
         named.map((section, sectionIndex) => ({
           ...section,
-          positions: section.positions.map((position, index) =>
-            first.errors[contentFieldId(sectionIndex, { position: index, field: 'cost' })]
-              ? { ...position, cost: '' }
-              : position,
-          ),
+          positions: section.positions.map((position, index) => ({
+            ...position,
+            // A cost still being typed counts as none; an Alternativposition still without its Position stays outside the sums.
+            ...(first.errors[contentFieldId(sectionIndex, { position: index, field: 'cost' })] && {
+              cost: '',
+            }),
+            ...(first.errors[contentFieldId(sectionIndex, { position: index, field: 'alternative' })] && {
+              positionType: 'bedarf' as const,
+            }),
+          })),
         })),
       );
   if (!parsed.ok) return null;

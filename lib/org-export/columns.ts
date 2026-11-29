@@ -21,6 +21,7 @@ type ExcludedTable =
   | 'ai_runs'
   | 'ai_run_attempts'
   | 'ai_organization_settings'
+  | 'ai_thread_files'
   // Account-wide sign-in codes of a person, no business record.
   | 'email_change_challenges'
   // Rate-limit state of a person before any membership exists.
@@ -40,6 +41,9 @@ type ExcludedTable =
   | 'problem_report_signals'
   // A person's live signal that their target inputs changed: ids and a timestamp, no record.
   | 'employment_target_signals'
+  // The read index of each approved correction: the span of each person's
+  // facts, derived from the snapshots `time_correction_applications` exports.
+  | 'time_correction_application_spans'
   // The paying account's billing state, not the organization's records.
   | 'subscriptions'
   // The file plan and part state of earlier exports, whose archives are gone
@@ -170,6 +174,8 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   maintenance_service_reports: 'Wartungen_Serviceberichte',
   maintenance_visit_finding_resolutions: 'Wartungen_Befunde_geschlossen',
   maintenance_visit_findings: 'Wartungen_Befunde',
+  offer_acceptance_withdrawals: 'Angebote_Annahmen_zurückgenommen',
+  offer_acceptances: 'Angebote_Annahmen',
   offer_events: 'Angebote_Verlauf',
   offer_positions: 'Angebote_Positionen',
   offer_revisions: 'Angebote_Revisionen',
@@ -178,6 +184,8 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   on_call_shift_events: 'Bereitschaften_Ereignisse',
   on_call_shift_members: 'Bereitschaften_Personen',
   on_call_shifts: 'Bereitschaften',
+  order_lines: 'Auftragsumfänge_Zeilen',
+  orders: 'Auftragsumfänge',
   organization_capabilities: 'Organisation_Qualifikationen',
   organization_closure_days: 'Organisation_Schließtage',
   organization_export_events: 'Datenexporte_Protokoll',

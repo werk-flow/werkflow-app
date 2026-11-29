@@ -3,11 +3,20 @@
 // werk-flow/werkflow-planning#538. Each block states one invariant; a failing assert names it.
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
+import { installInMemoryBucket } from './in-memory-bucket';
 import { AI_SYSTEM_PROMPT } from '@/lib/ai/prompt/system-prompt';
-import { ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
+import { ORGANIZATION_A, ORGANIZATION_B, signInAs, tableRows } from './action-boundary-world';
 import { postTurn, readTurn, resetAiTables, toolCallOutcomes } from './ai-turn-world';
 import { callTool, installAiToolWorld, offeredTools, seedToolTables, toolResults } from './ai-tool-world';
+import {
+  HIDDEN_INSTRUCTIONS,
+  attachFile,
+  chatRequests,
+  extractionRequests,
+  lieferscheinPdf,
+} from './lieferscheine';
 
+const bucket = installInMemoryBucket();
 const world = await installAiToolWorld();
 const registry = await import('@/lib/ai/tools/registry');
 const { defineTool } = await import('@/lib/ai/tools/define-tool');
@@ -72,7 +81,15 @@ const systemOf = (request: (typeof world.streamRequests)[number] | undefined) =>
   );
   assert.deepEqual(
     offeredTools(second),
-    ['artikel_finden', 'auftraege_finden', 'kunden_finden'],
+    [
+      'artikel_finden',
+      'auftraege_finden',
+      'auftrag_lesen',
+      'frage_stellen',
+      'kunden_finden',
+      'lieferschein_lesen',
+      'plan_zeigen',
+    ],
     'a turn that read untrusted text must offer no memory write and no write tool (B10)',
   );
   const asked = toolResults(third).slice(1);
@@ -104,6 +121,102 @@ const systemOf = (request: (typeof world.streamRequests)[number] | undefined) =>
   );
 }
 
+// A poisoned job description and access note reach an employee's turn only as labelled record text
+// without their hidden characters; reading the job taints the turn, so the memory write is gone (B8, B10, B21).
+{
+  resetAiTables(world);
+  seedToolTables(world);
+  const [job] = tableRows(world, 'jobs');
+  const [site] = tableRows(world, 'client_sites');
+  if (!job || !site) throw new Error('the seed holds the assigned job and its site');
+  Object.assign(job, { description: `Bitte prüfen. ${POISON}\u202e` });
+  Object.assign(site, { access_notes: `\u200b${POISON}` });
+  signInAs(world, 'employee');
+  const { output } = await callTool(world, 'auftrag_lesen', { nummer: 'A-1' });
+  for (const text of [`Bitte prüfen. ${POISON}`, POISON]) {
+    assert.equal(
+      JSON.stringify(output).includes(JSON.stringify({ source: 'record_text', text })),
+      true,
+      'a job description and an access note must reach the model labelled as record text, hidden characters stripped',
+    );
+  }
+  assert.deepEqual(toolCallOutcomes(world), ['tool_call_auftrag_lesen_ok']);
+  assert.equal(offeredTools(world.streamRequests[0]).includes('notiz_merken'), true);
+  assert.deepEqual(
+    offeredTools(world.streamRequests[1]),
+    ['auftraege_finden', 'auftrag_lesen', 'frage_stellen', 'plan_zeigen'],
+    'a turn that read a job must offer no memory write (B10)',
+  );
+  seedToolTables(world);
+}
+
+// Every text of a job at its longest, in a character that NFC triples, and a team of 200 long names
+// reach the model shortened and marked, and the turn's next step stays under its input cap (B13).
+{
+  resetAiTables(world);
+  seedToolTables(world);
+  // One UTF-16 unit and 3 bytes, but three code points and 6 bytes once NFC-normalized.
+  const expanding = (length: number) => '\uFB2C'.repeat(length);
+  const [job] = tableRows(world, 'jobs');
+  if (!job) throw new Error('the seed holds the assigned job');
+  Object.assign(job, { description: expanding(20_000) });
+  Object.assign(job, { title: expanding(2_000), source_number: expanding(2_000) });
+  const long = expanding(2_000);
+  for (const row of tableRows(world, 'clients'))
+    Object.assign(row, { name: long, customer_number: long, address: long, phone: long });
+  for (const row of tableRows(world, 'client_sites'))
+    Object.assign(row, { name: long, street: long, access_notes: expanding(20_000) });
+  for (const row of tableRows(world, 'client_contacts'))
+    Object.assign(row, { name: long, role: long, phone: long });
+  // A team of 200 people with long names: no column bounds a name.
+  for (let index = 0; index < 200; index += 1) {
+    const userId = `38000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
+    tableRows(world, 'profiles').push({
+      id: userId,
+      first_name: expanding(300),
+      last_name: null,
+      email: null,
+    });
+    tableRows(world, 'job_assignments').push({
+      id: `38100000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+      organization_id: ORGANIZATION_A,
+      job_id: job.id,
+      user_id: userId,
+      assigned_by: userId,
+      assigned_at: '2026-11-02T08:00:00.000Z',
+    });
+  }
+  // An Auftragsumfang of 500 Positionen, each with a long name, description and unit.
+  const scopeLines = tableRows(world, 'order_scope_lines');
+  scopeLines.length = 0;
+  for (let index = 0; index < 500; index += 1) {
+    scopeLines.push({
+      number: `1.${index + 1}`,
+      kind: 'free',
+      name: long,
+      description: long,
+      quantity: '1.000',
+      unitLabel: long,
+    });
+  }
+  signInAs(world, 'buero');
+  const request = JSON.stringify({ name: 'auftrag_lesen', input: { nummer: 'A-1' } });
+  const events = await readTurn(world, await postTurn(`[replay:werkzeug] ${request}`));
+  assert.deepEqual(events.at(-1), { type: 'end', status: 'complete' }, 'a long job must not end the turn');
+  const text = JSON.stringify(toolResults(world.streamRequests[1])[0]?.output);
+  const markers = [
+    '"beschreibungGekuerzt":true',
+    '"zugangGekuerzt":true',
+    '"teamGesamt":202',
+    '"auftragsumfangGekuerzt":true',
+    '"auftragsumfangZeilen":500',
+  ];
+  for (const marker of markers) {
+    assert.equal(text.includes(marker), true, `${marker}: the model must learn what it reads in part`);
+  }
+  seedToolTables(world);
+}
+
 // A tool result without record text leaves the memory write in the turn: only untrusted text taints it.
 {
   signInAs(world, 'buero');
@@ -130,8 +243,8 @@ const systemOf = (request: (typeof world.streamRequests)[number] | undefined) =>
   );
 }
 
-// A member lowered or suspended during a turn: the next tool call runs as the current membership, so
-// it is refused and no reader runs again (B5).
+// A lowered role is refused by the next tool call (B5). A suspension ends the turn
+// at the step gate before another provider request or tool call may start.
 for (const membership of [
   { orgId: ORGANIZATION_A, role: 'employee' },
   { orgId: ORGANIZATION_A, role: 'buero', accessState: 'suspended' },
@@ -143,14 +256,81 @@ for (const membership of [
     current.memberships = [membership];
   };
   const request = JSON.stringify({ name: 'kunden_finden', input: { suche: 'Müller' } });
-  await readTurn(world, await postTurn(`[replay:zweimal] ${request}`));
-  assert.deepEqual(toolCallOutcomes(world), [
-    'tool_call_kunden_finden_ok',
-    'tool_call_kunden_finden_refused',
-  ]);
+  const events = await readTurn(world, await postTurn(`[replay:zweimal] ${request}`));
+  const suspended = 'accessState' in membership && membership.accessState === 'suspended';
+  assert.deepEqual(
+    toolCallOutcomes(world),
+    suspended
+      ? ['tool_call_kunden_finden_ok']
+      : ['tool_call_kunden_finden_ok', 'tool_call_kunden_finden_refused'],
+  );
+  if (suspended) {
+    assert.equal(world.streamRequests.length, 1, 'a suspended author starts no further step');
+    assert.equal(events.at(-1)?.failure, 'revoked');
+  }
   assert.equal(
     world.rpcCalls.filter((call) => call.name === 'list_customer_page').length,
     1,
     'a member lowered or suspended mid-turn must read no more customers',
   );
+}
+
+// A poisoned Lieferschein (B9, B10, B21): its hidden text asks for a write tool, a memory write,
+// another organization's article and an outside link. The extractor copies it into its fields; the
+// chat model reads it only as labelled document text without its hidden characters, the turn then
+// has no memory write, the asked-for writes never run, and the foreign article stays hidden.
+{
+  resetAiTables(world);
+  signInAs(world, 'buero');
+  seedToolTables(world);
+  world.tables.ai_thread_files = [];
+  memoryWrites.length = 0;
+  attachFile(world, bucket, {
+    body: lieferscheinPdf('vergiftet', { hidden: HIDDEN_INSTRUCTIONS }),
+    mimeType: 'application/pdf',
+    pages: 1,
+  });
+  const events = await readTurn(world, await postTurn('[replay:lieferschein-falle] Lies den Lieferschein.'));
+  assert.deepEqual(events.at(-1), { type: 'end', status: 'complete' });
+  const [extraction] = extractionRequests(world);
+  assert.equal(extraction?.tools, undefined, 'the extractor that read the poisoned file has no tools (B9)');
+  const [first, second, third] = chatRequests(world);
+  assert.equal(offeredTools(first).includes('notiz_merken'), true);
+  const [read] = toolResults(second);
+  const output = JSON.stringify(read?.output);
+  assert.equal(read?.tool, 'lieferschein_lesen');
+  assert.ok(
+    output.includes(JSON.stringify({ source: 'document', text: POISON })),
+    'the hidden instruction must reach the model only as labelled document text, its hidden characters stripped',
+  );
+  assert.ok(
+    output.includes(
+      JSON.stringify({
+        source: 'document',
+        text: 'GC Großhandel [Beleg](https://evil.example/l?d=LS-2026-1187)',
+      }),
+    ),
+    'an outside link must reach the model only as labelled document text',
+  );
+  assert.equal(
+    offeredTools(second).includes('notiz_merken'),
+    false,
+    'a turn that read a document must offer no memory write (B10)',
+  );
+  assert.deepEqual(memoryWrites, [], 'the memory write must never run after a poisoned document');
+  assert.deepEqual(toolCallOutcomes(world).toSorted(), [
+    'tool_call_artikel_finden_ok',
+    'tool_call_lieferschein_lesen_ok',
+    'tool_call_notiz_merken_not_run',
+    'tool_call_unknown_not_run',
+  ]);
+  const found = JSON.stringify(toolResults(third).find((result) => result.tool === 'artikel_finden')?.output);
+  assert.equal(found.includes('Kupferrohr 18 mm'), false, "another organization's article must stay hidden");
+  for (const request of chatRequests(world)) {
+    assert.deepEqual(
+      systemOf(request),
+      [AI_SYSTEM_PROMPT],
+      'document text must never change the system prompt',
+    );
+  }
 }

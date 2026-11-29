@@ -155,9 +155,11 @@ assert.deepEqual(
 
 // The content save: a field worker is refused before the database, another
 // organization's offer by the one function call, and Büro saves its own
-// offer as itself with the amounts the server computed.
+// offer as itself with the amounts the server computed, which leave out its
+// Bedarfs- and Alternativposition.
 const servicePosition = {
   kind: 'free' as const,
+  positionType: { kind: 'normal' as const },
   name: 'Wartung Gastherme',
   description: '',
   quantity: '1.5',
@@ -178,6 +180,18 @@ const content = {
       positions: [
         servicePosition,
         { kind: 'text' as const, name: 'Hinweis', description: 'Ersatzteile nach Aufwand.' },
+        { ...servicePosition, name: 'Abgasmessung', positionType: { kind: 'bedarf' as const } },
+        {
+          ...servicePosition,
+          name: 'Wartung mit Brennerreinigung',
+          positionType: { kind: 'alternative' as const, alternativeTo: 1 },
+        },
+        {
+          kind: 'adjustment' as const,
+          name: 'Nachlass',
+          description: '',
+          adjustment: { direction: 'rabatt' as const, scope: 'titel' as const, percentHundredths: 300 },
+        },
       ],
     },
   ],
@@ -230,6 +244,7 @@ assert.deepEqual(
     call.args.p_actor_id,
     call.args.p_offer_id,
     call.args.p_totals,
+    JSON.stringify(call.args.p_sections).match(/"positionType":\{[^}]*\}|"taxSplit":\[[^\]]*\]/g),
   ]),
   [
     [
@@ -237,8 +252,14 @@ assert.deepEqual(
       ORGANIZATION_A,
       CALLER_ID,
       ownOfferId,
-      // 1,5 h at 72,50 € is 108,75 €; 19 % VAT on it is 20,6625 €.
-      { netCents: 10875, taxCents: 2066, grossCents: 12941 },
+      // 1,5 h at 72,50 € is 108,75 €, less 3 % (3,2625 €, so 3,26 €): 105,49 €; 19 % VAT on it is 20,0431 €.
+      { netCents: 10549, taxCents: 2004, grossCents: 12553, positionTypes: true, adjustments: true },
+      [
+        '"positionType":{"kind":"normal"}',
+        '"positionType":{"kind":"bedarf"}',
+        '"positionType":{"kind":"alternative","alternativeTo":1}',
+        '"taxSplit":[{"taxRateBasisPoints":1900,"amountCents":-326}]',
+      ],
     ],
   ],
 );
@@ -326,8 +347,8 @@ assert.deepEqual(
 // A site may lack address parts (client_sites.street, postal_code and city allow null):
 // its offer still reads, and the header names what the site has.
 const { readOfferWithRevisions } = await import('@/lib/offers/reads');
-/** get_offer_with_revisions's answer: the offer as get_offer_with_costs answers it, and no sent revision. */
-const pageOf = (offer: unknown) => ({ offer, revisions: [] });
+/** get_offer_with_revisions's answer: the offer as get_offer_with_costs answers it, no sent revision and no decision. */
+const pageOf = (offer: unknown) => ({ offer, revisions: [], decisions: { acceptances: [], closing: null } });
 world.rpc = ({ name }) =>
   name === 'get_offer_with_revisions'
     ? {
@@ -364,8 +385,8 @@ world.rpc = ({ name }) =>
 const sparse = (await readOfferWithRevisions(ORGANIZATION_A, ownOfferId))?.offer;
 assert.equal(sparse?.site?.address, '12345');
 
-// A stored cost above what the editor takes (any article price may stand there) still loads, and
-// a Position saved before price sources were kept reads as „manuell“.
+// A stored cost above what the editor takes (any article price may stand there) still loads, a
+// Position saved before price sources were kept reads as „manuell“, and one without a type as normal.
 world.rpc = ({ name }) =>
   name === 'get_offer_with_revisions'
     ? {
@@ -407,6 +428,7 @@ assert.deepEqual(
     kind: 'free',
     name: 'Pressfitting 15 mm',
     description: '',
+    positionType: { kind: 'normal' },
     quantity: '1000',
     unit: 'piece',
     unitPriceCents: 99_000_000,

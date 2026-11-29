@@ -37,6 +37,10 @@ export type AiTurnWorld = ActionWorld & {
   liveSends: Array<{ topic: string; events: unknown[] }>;
   /** Runs at each live send, before it is accepted: what another tab does while the answer is written. */
   onLiveSend: ((events: unknown[]) => Promise<void> | void) | null;
+  /** Each document the replay's token count measured: what reached the provider's free count. */
+  documentCounts: number;
+  /** Runs at each token count, before it answers: what lands while a document is counted. */
+  onDocumentCount: (() => void) | null;
 };
 
 export async function installAiTurnWorld(): Promise<AiTurnWorld> {
@@ -55,13 +59,22 @@ export async function installAiTurnWorld(): Promise<AiTurnWorld> {
     streamRequests: [],
     liveSends: [],
     onLiveSend: null,
+    documentCounts: 0,
+    onDocumentCount: null,
   });
   installLiveChannel(world);
   mock.module('next/server', () => ({ after: (task: Promise<unknown>) => world.pending.push(task) }));
   // The real replay model, watched: each request's abort signal is kept for the fixture to read.
-  const { AI_REPLAY_PROVIDER, createReplayModel } = await import('@/lib/ai/replay');
+  const { AI_REPLAY_PROVIDER, countReplayDocumentTokens, createReplayModel } = await import(
+    '@/lib/ai/replay'
+  );
   mock.module('@/lib/ai/replay', () => ({
     AI_REPLAY_PROVIDER,
+    countReplayDocumentTokens: (request: Parameters<typeof countReplayDocumentTokens>[0]) => {
+      world.documentCounts += 1;
+      world.onDocumentCount?.();
+      return countReplayDocumentTokens(request);
+    },
     createReplayModel: (modelId: string): AiModel => {
       const model = createReplayModel(modelId);
       return {
@@ -123,11 +136,13 @@ export function resetAiTables(world: AiTurnWorld, settings: Row = {}): void {
   world.streamRequests = [];
   world.liveSends = [];
   world.onLiveSend = null;
+  world.documentCounts = 0;
+  world.onDocumentCount = null;
   world.failingTables.clear();
   signInAs(world, 'employee');
 }
 
-function answer(world: AiTurnWorld, name: string, args: Row): Outcome {
+function answer(world: AiTurnWorld, name: string, args: Row): Outcome | Promise<Outcome> {
   const rows = (table: string): Row[] => tableRows(world, table);
   const organizationId = args.p_organization_id;
   switch (name) {
@@ -138,16 +153,37 @@ function answer(world: AiTurnWorld, name: string, args: Row): Outcome {
       return ok(used < Number(args.p_max_attempts));
     }
     case 'start_ai_turn':
+    // A message with files attaches them too (lib/testing/fixtures/ai-file-boundaries.ts models that).
+    case 'start_ai_turn_with_files':
       return startTurn(world, args);
+    case 'read_ai_answer_status': {
+      const item = rows('ai_thread_items').find(
+        (row) => row.id === args.p_item_id && row.organization_id === organizationId,
+      );
+      if (!item) return raise('ai_thread_item_not_found');
+      const member = world.memberships.find((row) => row.orgId === organizationId);
+      if (!member || (member.accessState && member.accessState !== 'active'))
+        return raise('ai_actor_without_access');
+      const thread = rows('ai_threads').find(
+        (row) =>
+          row.id === item.thread_id &&
+          row.organization_id === organizationId &&
+          row.user_id === args.p_user_id,
+      );
+      return thread ? ok(item.status) : raise('ai_thread_not_found');
+    }
     case 'update_ai_thread_item': {
       const item = rows('ai_thread_items').find(
         (row) => row.id === args.p_item_id && row.organization_id === organizationId,
       );
       if (!item) return raise('ai_thread_item_not_found');
+      if (isStopped(item)) return raise('ai_thread_item_stopped');
       if (item.status !== 'streaming') return raise('ai_thread_item_finished');
       Object.assign(item, { status: args.p_status, body: args.p_body });
       return ok(null);
     }
+    case 'cancel_ai_turn':
+      return cancelTurn(world, args);
     case 'record_ai_run_attempt': {
       const existing = rows('ai_run_attempts').find(
         (row) => row.organization_id === organizationId && row.idempotency_key === args.p_idempotency_key,
@@ -162,6 +198,8 @@ function answer(world: AiTurnWorld, name: string, args: Row): Outcome {
       if (!isToolCallRow(args)) world.afterAttempt?.(world);
       return ok('attempt');
     }
+    case 'record_ai_tool_item':
+      return recordToolItem(world, args);
     case 'settle_ai_run': {
       const run = rows('ai_runs').find((row) => row.id === args.p_run_id);
       if (run?.status === 'reserved') run.status = args.p_status;
@@ -170,6 +208,109 @@ function answer(world: AiTurnWorld, name: string, args: Row): Outcome {
     default:
       throw new Error(`${name} is outside this fixture`);
   }
+}
+
+const revisionOf = (body: unknown): number =>
+  z.object({ revision: z.number() }).safeParse(body).data?.revision ?? 0;
+
+/**
+ * `record_ai_tool_item`: a row of the caller's run's thread under its key,
+ * changed only to a higher revision, and with a ledger key the call's ledger
+ * row in the same call. The ledger row goes through `world.rpc` as
+ * `record_ai_run_attempt`, so a case that holds or refuses that write holds
+ * or refuses the whole call, as its one transaction does.
+ */
+async function recordToolItem(world: AiTurnWorld, args: Row): Promise<Outcome> {
+  const run = tableRows(world, 'ai_runs').find(
+    (row) =>
+      row.id === args.p_run_id &&
+      row.organization_id === args.p_organization_id &&
+      row.user_id === args.p_user_id,
+  );
+  if (!run) return raise('ai_run_not_found');
+  if (args.p_ledger_key !== undefined) {
+    const claimed = tableRows(world, 'ai_run_attempts').some(
+      (row) => row.organization_id === args.p_organization_id && row.idempotency_key === args.p_ledger_key,
+    );
+    const ledger = await world.rpc({
+      name: 'record_ai_run_attempt',
+      args: {
+        p_organization_id: args.p_organization_id,
+        p_run_id: args.p_run_id,
+        p_idempotency_key: args.p_ledger_key,
+        p_model_id: args.p_model_id,
+        p_prompt_version: args.p_prompt_version,
+        p_input_tokens: 0,
+        p_output_tokens: 0,
+        p_cache_read_tokens: 0,
+        p_cache_write_tokens: 0,
+        p_cost_micro_usd: 0,
+        p_outcome: args.p_outcome,
+      },
+    });
+    if (ledger.error) return { data: null, error: ledger.error };
+    // The first write under a ledger key claims the call's outcome; a later one writes no row and
+    // finds the row only when the first one saved this very row.
+    if (claimed) {
+      const saved = tableRows(world, 'ai_thread_items').find(
+        (row) =>
+          row.thread_id === run.thread_id &&
+          row.idempotency_key === args.p_item_key &&
+          JSON.stringify(row.body) === JSON.stringify(args.p_body),
+      );
+      return ok(saved?.sequence ?? null);
+    }
+  }
+  const all = tableRows(world, 'ai_thread_items');
+  const items = all.filter((row) => row.thread_id === run.thread_id);
+  const existing = items.find((row) => row.idempotency_key === args.p_item_key);
+  const fields = { status: args.p_status, body: args.p_body, detail: args.p_detail ?? null };
+  if (existing) {
+    if (revisionOf(args.p_body) > revisionOf(existing.body)) Object.assign(existing, fields);
+    return ok(existing.sequence);
+  }
+  all.push({
+    ...fields,
+    id: `item-${all.length + 1}`,
+    organization_id: args.p_organization_id,
+    thread_id: run.thread_id,
+    sequence: items.length + 1,
+    kind: args.p_kind,
+    idempotency_key: args.p_item_key,
+  });
+  return ok(items.length + 1);
+}
+
+const isStopped = (item: Row): boolean =>
+  item.status === 'cancelled' && z.object({ failure: z.literal('stopped') }).safeParse(item.body).success;
+
+/** `cancel_ai_turn`: only the author stops their answer, and only while it is written; a repeat answers again. */
+function cancelTurn(world: AiTurnWorld, args: Row): Outcome {
+  const thread = tableRows(world, 'ai_threads').find(
+    (row) =>
+      row.id === args.p_thread_id &&
+      row.organization_id === args.p_organization_id &&
+      row.user_id === args.p_user_id,
+  );
+  if (!thread) return raise('ai_thread_not_found');
+  const item = tableRows(world, 'ai_thread_items').find(
+    (row) =>
+      row.thread_id === args.p_thread_id && row.idempotency_key === `${String(args.p_command_id)}:assistant`,
+  );
+  if (!item) return ok([{ verdict: 'not_found', text_length: null }]);
+  if (item.status !== 'streaming' && !isStopped(item))
+    return ok([{ verdict: 'finished', text_length: null }]);
+  if (item.status === 'streaming') stopAnswer(item);
+  const { text } = z.object({ text: z.string() }).parse(item.body);
+  return ok([{ verdict: 'stopped', text_length: text.length }]);
+}
+
+/** What a stop leaves: the last saved text, finished as stopped. */
+export function stopAnswer(item: Row): void {
+  Object.assign(item, {
+    status: 'cancelled',
+    body: { ...z.record(z.string(), z.unknown()).parse(item.body), failure: 'stopped' },
+  });
 }
 
 /** A tool call's ledger row: an attempt row with the tool's outcome and nil cost (lib/ai/turn.ts). */
@@ -266,7 +407,7 @@ function startTurn(world: AiTurnWorld, args: Row): Outcome {
   ]);
 }
 
-function appendItem(
+export function appendItem(
   world: AiTurnWorld,
   args: Row,
   kind: string,
@@ -354,6 +495,7 @@ export async function postTurn(
     organizationId?: string;
     threadId?: string;
     headers?: Record<string, string>;
+    fileIds?: string[];
   } = {},
 ): Promise<Response> {
   const { POST } = await import('@/app/api/ki/threads/[threadId]/turns/route');
@@ -366,10 +508,26 @@ export async function postTurn(
         organizationId: options.organizationId ?? ORGANIZATION_A,
         commandId: options.commandId ?? crypto.randomUUID(),
         text,
+        ...(options.fileIds ? { fileIds: options.fileIds } : {}),
       }),
     },
   );
   return POST(request, { params: Promise.resolve({ threadId: options.threadId ?? THREAD_ID }) });
+}
+
+/** Posts „Antwort anhalten“ for one command as the signed-in caller's browser would. */
+export async function postStop(
+  commandId: string,
+  options: { organizationId?: string; threadId?: string } = {},
+): Promise<Response> {
+  const { POST } = await import('@/app/api/ki/threads/[threadId]/stop/route');
+  const threadId = options.threadId ?? THREAD_ID;
+  const request = new Request(`https://app.example.test/api/ki/threads/${threadId}/stop`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' },
+    body: JSON.stringify({ organizationId: options.organizationId ?? ORGANIZATION_A, commandId }),
+  });
+  return POST(request, { params: Promise.resolve({ threadId }) });
 }
 
 /** The streamed events of a started turn, once its run has settled. */

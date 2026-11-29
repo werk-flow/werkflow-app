@@ -1,8 +1,9 @@
 import type { PriceQuantity } from '@/lib/inventory/line-amount';
 import type { InvoiceLineSource, InvoiceLineSourceRef } from '@/lib/invoices/line-sources';
-import type { InvoiceLineValues } from '@/lib/invoices/types';
+import type { InvoiceLineValues, InvoiceTaxRate } from '@/lib/invoices/types';
 import type { CatalogPriceSource, PriceSourceClaim } from '@/lib/price-catalog/customer-conditions';
 import { z } from '@/lib/zod';
+import type { AcceptedScopeSection, ScopeTotals } from './accepted-scope';
 
 // An Angebot: number, title, customer, recipient, validity, texts and the
 // responsible member, and its content of Titel with Positionen
@@ -11,9 +12,11 @@ import { z } from '@/lib/zod';
 // its content in 20270201090000_write_titel_and_positionen_into_an_offer.sql,
 // a Position's article in 20270301090000_take_offer_positions_from_articles.sql,
 // its Leistung and its cost in 20270501090000_calculate_offers_with_leistungen_and_costs.sql,
-// its price source in 20270601100000_price_new_offer_positions_by_customer_conditions.sql).
+// its price source in 20270601100000_price_new_offer_positions_by_customer_conditions.sql,
+// its type in 20270701100000_keep_bedarfs_and_alternativpositionen_out_of_an_offer_total.sql,
+// a Nachlass or Zuschlag in 20270701140000_add_discount_and_surcharge_positions_to_an_offer.sql).
 
-/** Every status the database check allows; this release writes `entwurf` and `gesendet`. */
+/** Every status of an offer. */
 export const OFFER_STATUSES = ['entwurf', 'gesendet', 'angenommen', 'abgelehnt', 'zurueckgezogen'] as const;
 export type OfferStatus = (typeof OFFER_STATUSES)[number];
 export const offerStatusSchema = z.enum(OFFER_STATUSES);
@@ -60,6 +63,18 @@ export type OfferPositionCost = { amountCents: number; priceQuantity: PriceQuant
 export type OfferPriceSource = { kind: 'manuell' } | (CatalogPriceSource & { proof: string });
 
 /**
+ * A priced Position's type. A normal one counts in the sums. A Bedarfsposition
+ * is offered with its price, outside every sum. An Alternativposition is
+ * offered instead of the normal priced Position at place `alternativeTo` of
+ * its Titel (1 for the Titel's first line, text lines counted), with its
+ * price and the difference, outside every sum.
+ */
+export type OfferPositionType =
+  | { kind: 'normal' }
+  | { kind: 'bedarf' }
+  | { kind: 'alternative'; alternativeTo: number };
+
+/**
  * A priced Position: Bezeichnung, Beschreibung, quantity in a unit of the
  * inventory list, a net price per price quantity and a VAT rate, the fields
  * of a priced invoice line. Typed by hand, or taken from an article or a
@@ -67,13 +82,32 @@ export type OfferPriceSource = { kind: 'manuell' } | (CatalogPriceSource & { pro
  * its price came from included.
  */
 export type OfferFreePosition = { kind: 'free' } & InvoiceLineValues & {
+    positionType: OfferPositionType;
     source: InvoiceLineSourceRef | null;
     cost: OfferPositionCost | null;
     priceSource: PriceSourceClaim;
   };
 /** A text line: a note between the positions, without an amount. */
 type OfferTextPosition = { kind: 'text'; name: string; description: string };
-export type OfferPosition = OfferFreePosition | OfferTextPosition;
+
+/**
+ * A Nachlass (`rabatt`, it lowers the sum) or a Zuschlag (`zuschlag`, it
+ * raises it): a percentage, in hundredths of a percent, of the normal priced
+ * Positionen of its Titel (`titel`) or of the whole offer (`angebot`), or a
+ * fixed net amount at a VAT rate of its own (`betrag`).
+ */
+export type OfferAdjustment = { direction: 'rabatt' | 'zuschlag' } & (
+  | { scope: 'titel' | 'angebot'; percentHundredths: number }
+  | { scope: 'betrag'; amountCents: number; taxRateBasisPoints: InvoiceTaxRate }
+);
+/** A Nachlass or Zuschlag Position: counted in its Titel's sum, without quantity, unit or cost. */
+export type OfferAdjustmentPosition = {
+  kind: 'adjustment';
+  name: string;
+  description: string;
+  adjustment: OfferAdjustment;
+};
+export type OfferPosition = OfferFreePosition | OfferTextPosition | OfferAdjustmentPosition;
 /** A Titel: a named section of the offer with its positions in order. */
 export type OfferSection = { title: string; positions: OfferPosition[] };
 
@@ -83,12 +117,14 @@ export type OfferSection = { title: string; positions: OfferPosition[] };
  */
 type OfferStoredPosition =
   | OfferTextPosition
+  | OfferAdjustmentPosition
   | (Omit<OfferFreePosition, 'source' | 'cost' | 'priceSource'> & { source: InvoiceLineSource | null });
 type OfferStoredSection = { title: string; positions: OfferStoredPosition[] };
 
 /** As the office's editor reads it: each priced Position with its cost and price source. */
 type OfferCostedPosition =
   | OfferTextPosition
+  | OfferAdjustmentPosition
   | (Omit<OfferFreePosition, 'source' | 'priceSource'> & {
       source: InvoiceLineSource | null;
       priceSource: OfferPriceSource;
@@ -165,3 +201,49 @@ export function offerSendBlocker(
   if (offer.validUntil < todayIso) return 'offer_expired';
   return null;
 }
+
+/** How the customer accepted, as the office observed it (offer_acceptances.channel). */
+export const ACCEPTANCE_CHANNELS = ['unterschrift', 'email', 'telefon', 'vor_ort'] as const;
+export type AcceptanceChannel = (typeof ACCEPTANCE_CHANNELS)[number];
+
+export const ACCEPTANCE_CHANNEL_LABELS: Record<AcceptanceChannel, string> = {
+  unterschrift: 'Unterschriebenes Angebot',
+  email: 'E-Mail',
+  telefon: 'Telefon',
+  vor_ort: 'Vor Ort',
+};
+
+/**
+ * A recorded Annahme of a sent revision: the person as the office named
+ * them, the day and channel, the chosen options and the frozen
+ * Auftragsumfang. `late`: accepted after the revision's validity date. A
+ * withdrawn Annahme stays, with its withdrawal.
+ */
+export type OfferAcceptance = {
+  id: string;
+  revision: number;
+  acceptedByName: string;
+  /** `YYYY-MM-DD`. */
+  acceptedOn: string;
+  channel: AcceptanceChannel;
+  note: string;
+  chosenOptions: string[];
+  scope: AcceptedScopeSection[];
+  totals: ScopeTotals;
+  late: boolean;
+  /** Who recorded it; null once the person's account is deleted. */
+  recordedBy: string | null;
+  withdrawal: { reason: string; withdrawnAt: string; withdrawnBy: string | null } | null;
+};
+
+/** A closed offer: the customer declined it, or the office withdrew it, with the reason. */
+type OfferClosing = {
+  outcome: Extract<OfferStatus, 'abgelehnt' | 'zurueckgezogen'>;
+  revision: number;
+  reason: string;
+  recordedAt: string;
+  recordedBy: string | null;
+};
+
+/** An offer's Annahmen, the standing one first, and its closing while it is closed. */
+export type OfferDecisions = { acceptances: OfferAcceptance[]; closing: OfferClosing | null };

@@ -176,10 +176,13 @@ export async function createSignedUploadUrl({
   organizationId,
   path,
   contentType,
+  contentLength,
   expiresInSeconds = SIGNED_UPLOAD_URL_EXPIRES_SECONDS,
 }: OrganizationScope & {
   path: string;
   contentType: string;
+  /** The declared size in bytes, pinned like the type: storage refuses a body of any other length. */
+  contentLength?: number;
   expiresInSeconds?: number;
 }): Promise<string> {
   const stagingPath = uploadStagingPath(organizationId, path);
@@ -187,13 +190,16 @@ export async function createSignedUploadUrl({
     Bucket: getR2BucketName(),
     Key: stagingPath,
     ContentType: contentType,
+    ...(contentLength === undefined ? {} : { ContentLength: contentLength }),
   });
 
   // Pin the content type into the signature so the uploading client must send
   // exactly the declared type; otherwise the presigned PUT leaves it unsigned.
   return getSignedUrl(getR2Client(), command, {
     expiresIn: clampExpiry(expiresInSeconds),
-    signableHeaders: new Set(['content-type']),
+    signableHeaders: new Set(
+      contentLength === undefined ? ['content-type'] : ['content-type', 'content-length'],
+    ),
   });
 }
 
@@ -464,17 +470,22 @@ export async function readWerkflowBillingObject(path: string): Promise<Uint8Arra
 }
 
 /**
- * The bytes of one object of the organization, read on the server: only the
+ * The bytes of one object of the organization, read on the server: the
  * organization export (lib/org-export/) packs stored originals into its
- * archive. A missing object throws `storage_object_missing`.
+ * archive, and WerkFlow KI's extractor reads an uploaded file
+ * (lib/ai/tools/lieferschein-lesen.ts). A missing object throws `storage_object_missing`.
  */
 export async function readStorageObject({
   organizationId,
   path,
-}: OrganizationScope & { path: string }): Promise<Uint8Array> {
+  abortSignal,
+}: OrganizationScope & { path: string; abortSignal?: AbortSignal }): Promise<Uint8Array> {
   assertOrganizationStorageKey(organizationId, path);
   try {
-    const result = await getR2Client().send(new GetObjectCommand({ Bucket: getR2BucketName(), Key: path }));
+    const result = await getR2Client().send(
+      new GetObjectCommand({ Bucket: getR2BucketName(), Key: path }),
+      abortSignal ? { abortSignal } : {},
+    );
     if (!result.Body) throw new Error('storage_object_missing');
     return await result.Body.transformToByteArray();
   } catch (error) {

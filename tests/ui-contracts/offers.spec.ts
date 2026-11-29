@@ -467,6 +467,116 @@ test('an article read that ends after „Neu laden“ adds no Position', async (
   await expect(editor.getByRole('textbox', { name: 'Bezeichnung' })).toHaveCount(0);
 });
 
+// A Bedarfs- or Alternativposition counts in no sum; an Alternativposition is
+// preset to the Normalposition above it, and a save stops at „Alternative zu“
+// while it names none.
+test('an Alternativposition names its Position and difference, stays out of the sums and needs a Normalposition', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'offers');
+  const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+  const save = editor.getByRole('button', { name: 'Speichern', exact: true });
+  await editor.getByRole('button', { name: 'Titel hinzufügen', exact: true }).click();
+  await editor.getByRole('textbox', { name: 'Titel 1' }).fill('Wärmeerzeuger');
+  const row = (number: string) => editor.getByRole('listitem', { name: `Position ${number}` });
+  for (const [number, name, price] of [
+    ['1.1', 'Wandgerät 24 kW', '100,00'],
+    ['1.2', 'Wandgerät 18 kW', '80,00'],
+  ] as const) {
+    await editor.getByRole('button', { name: 'Position', exact: true }).click();
+    await row(number).getByRole('textbox', { name: 'Bezeichnung' }).fill(name);
+    await row(number).getByRole('textbox', { name: 'Einzelpreis netto' }).fill(price);
+  }
+  await row('1.2').getByRole('combobox', { name: 'Positionsart' }).click();
+  await page.getByRole('option', { name: 'Alternativposition', exact: true }).click();
+  await expect(row('1.2').getByRole('combobox', { name: 'Alternative zu' })).toContainText(
+    '1.1 · Wandgerät 24 kW',
+  );
+  await expect(
+    editor.getByText('Alternativposition zu 1.1, Minderpreis 20,00 €. Nicht in der Summe.'),
+  ).toBeVisible();
+  await expect(editor.getByText('(80,00 €)')).toBeVisible();
+  await expect(editor.getByText('Summe Titel 1: 100,00 €')).toBeVisible();
+  await expect(editor.getByText('1 Bedarfs- oder Alternativposition zählt nicht mit.')).toBeVisible();
+
+  await row('1.1').getByRole('combobox', { name: 'Positionsart' }).click();
+  await page.getByRole('option', { name: 'Bedarfsposition', exact: true }).click();
+  await save.click();
+  await expect(
+    editor.getByText('Wähle die Position, statt der diese Alternative angeboten wird.'),
+  ).toBeVisible();
+  await expect(row('1.2').getByRole('combobox', { name: 'Alternative zu' })).toBeFocused();
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+
+  // 1.1 normal again: the Alternativposition still holds it.
+  await row('1.1').getByRole('combobox', { name: 'Positionsart' }).click();
+  await page.getByRole('option', { name: 'Normalposition', exact: true }).click();
+  await save.click();
+  await expectHeldWrite(page, 'save-offer-content');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    sections: [
+      {
+        positions: [
+          { name: 'Wandgerät 24 kW', positionType: { kind: 'normal' } },
+          { name: 'Wandgerät 18 kW', positionType: { kind: 'alternative', alternativeTo: 1 } },
+        ],
+      },
+    ],
+  });
+});
+
+// A Nachlass is a percentage of the Titel's normal Positionen, counts in the
+// Titel's sum and „Kalkulation“, and a save stops at its percentage while it
+// does not read.
+test('a Nachlass of a Titel lowers its sum and the margin, and a save stops at an unreadable percentage', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'offers');
+  const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+  const row = (number: string) => editor.getByRole('listitem', { name: `Position ${number}` });
+  await editor.getByRole('button', { name: 'Titel hinzufügen', exact: true }).click();
+  await editor.getByRole('textbox', { name: 'Titel 1' }).fill('Wärmeerzeuger');
+  await editor.getByRole('button', { name: 'Position', exact: true }).click();
+  await row('1.1').getByRole('textbox', { name: 'Bezeichnung' }).fill('Wandgerät 24 kW');
+  await row('1.1').getByRole('textbox', { name: 'Einzelpreis netto' }).fill('100,00');
+  await editor.getByRole('button', { name: 'Nachlass oder Zuschlag', exact: true }).click();
+  await expect(row('1.2').getByRole('textbox', { name: 'Bezeichnung' })).toHaveValue('Nachlass');
+
+  await row('1.2').getByRole('textbox', { name: 'Prozent' }).fill('drei');
+  await editor.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(
+    editor.getByText('Gib den Prozentsatz von 0,01 bis 100 an, zum Beispiel 3 oder 2,5.'),
+  ).toBeVisible();
+  await expect(row('1.2').getByRole('textbox', { name: 'Prozent' })).toBeFocused();
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+
+  await row('1.2').getByRole('textbox', { name: 'Prozent' }).fill('2,5');
+  await expect(row('1.2').getByText('-2,50 €')).toBeVisible();
+  await expect(editor.getByText('Summe Titel 1: 97,50 €')).toBeVisible();
+  const total = page.getByRole('group', { name: 'Angebot gesamt' });
+  await expect(total.getByText('Nachlass/Zuschlag')).toBeVisible();
+  // Verkauf and Marge both drop by the Nachlass; the Position has no cost.
+  await expect(total.getByText('97,50 €')).toHaveCount(2);
+  await expect(total.getByText('-2,50 €')).toBeVisible();
+
+  await editor.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'save-offer-content');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    sections: [
+      {
+        positions: [
+          { name: 'Wandgerät 24 kW' },
+          {
+            kind: 'adjustment',
+            name: 'Nachlass',
+            adjustment: { direction: 'rabatt', scope: 'titel', percentHundredths: 250 },
+          },
+        ],
+      },
+    ],
+  });
+});
+
 // An article without a sale price today adds nothing, so it leaves nothing to
 // save: the untouched text takes another session's content again at once and
 // offers no „Neu laden“, and the preview asks for no save (werk-flow/werkflow-planning#582, S14).
@@ -613,4 +723,102 @@ test('starting revision 2 of a sent offer confirms first and keeps the dialog on
   await answerHeldWrite(page, 'offer_changed');
   await expect(dialog.getByText('Jemand hat das Angebot gerade geändert. Lade die Seite neu.')).toBeVisible();
   await expect(confirm).toBeEnabled();
+});
+
+// „Annahme erfassen“: it records against the version it opened on, its fields wait while it is sent
+// and keep their values after a failure. A
+// press repeated after a failure keeps its retry key, so an Annahme recorded
+// before a lost answer answers again; corrected values take a new key, which a recorded Annahme
+// refuses instead of answering with the first values.
+test('an Annahme keeps the version it opened on and locks its fields; a retry keeps its key, corrected values take a new one', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractOfferSent = true;
+  });
+  await openContractFixture(page, 'offers');
+  await page.getByRole('button', { name: 'Annahme erfassen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Annahme von Revision 1 erfassen' });
+  // The page renders a newer version while the dialog is open: the Annahme stays on what it opened on.
+  await page.evaluate(() => window.uiContractOfferServerRender?.(5));
+  await dialog.getByRole('textbox', { name: 'Angenommen von' }).fill('Erika Musterfrau');
+  await dialog.getByRole('combobox', { name: 'Angenommen per' }).click();
+  await page.getByRole('option', { name: 'Telefon', exact: true }).click();
+  await dialog.getByRole('checkbox', { name: /^1\.2 Neutralisationsbox/ }).check();
+  const record = dialog.getByRole('button', { name: 'Annahme erfassen', exact: true });
+  await record.click();
+  await expectHeldWrite(page, 'accept-offer');
+  // While the Annahme is sent, the fields hold what the server records.
+  const name = dialog.getByRole('textbox', { name: 'Angenommen von' });
+  await expect(name).toBeDisabled();
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    expectedVersion: 1,
+    revision: 1,
+    acceptedByName: 'Erika Musterfrau',
+    channel: 'telefon',
+    chosenOptions: ['1.2'],
+  });
+  await answerHeldWrite(page, 'save_failed');
+  await expect(dialog.getByText('Das konnte nicht festgehalten werden. Versuche es erneut.')).toBeVisible();
+  await expect(name).toBeEnabled();
+  await expect(name).toHaveValue('Erika Musterfrau');
+
+  const keys = () =>
+    page.evaluate(() =>
+      window.uiContractWrites.calls.map((call) =>
+        typeof call.input === 'object' && call.input !== null && 'attemptKey' in call.input
+          ? call.input.attemptKey
+          : null,
+      ),
+    );
+  await record.click();
+  await expect.poll(() => page.evaluate(() => window.uiContractWrites.answer !== null)).toBe(true);
+  await answerHeldWrite(page, 'save_failed');
+  await expect(record).toBeEnabled();
+  await name.fill('Max Mustermann');
+  await record.click();
+  await expect.poll(() => page.evaluate(() => window.uiContractWrites.answer !== null)).toBe(true);
+  const [first, unchanged, corrected] = await keys();
+  expect(unchanged).toBe(first);
+  expect(corrected).not.toBe(first);
+});
+
+// „In Arbeit übernehmen“: a new job without a title marks the field, focuses it and sends nothing.
+// The conversion is sent against the version the dialog opened on. When the page then shows the
+// work, the trigger goes, but the dialog stays until the conversion has settled, and its banner
+// names the article Position it planned as no material.
+test('a conversion keeps its dialog until the page shows the work, then names the material it did not plan', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractOfferAccepted = true;
+  });
+  await openContractFixture(page, 'offers');
+  const trigger = page.getByRole('button', { name: 'In Arbeit übernehmen', exact: true });
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: 'In Arbeit übernehmen' });
+  const title = dialog.getByRole('textbox', { name: 'Titel' });
+  await title.fill('');
+  const submit = dialog.getByRole('button', { name: 'Übernehmen', exact: true });
+  await submit.click();
+  await expect(title).toBeFocused();
+  expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(0);
+
+  await title.fill('Heizung Hofweg 1');
+  await submit.click();
+  await expectHeldWrite(page, 'convert-offer');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    expectedVersion: 1,
+    target: 'job',
+    title: 'Heizung Hofweg 1',
+  });
+  // The revalidated page arrives with the work before the answer: the trigger goes, the dialog stays.
+  await page.evaluate(() => window.uiContractOfferConvertedRender?.(2));
+  await expect(trigger).toBeHidden();
+  await expect(dialog).toBeVisible();
+  await answerHeldWrite(page, null);
+  await expect(
+    visibleText(page, 'ANG-2026-001 ist jetzt in Arbeit. Nicht als Material geplant: 1.3.', true),
+  ).toBeVisible();
+  await expect(dialog).toBeHidden();
 });

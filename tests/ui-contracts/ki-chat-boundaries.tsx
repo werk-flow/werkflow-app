@@ -4,7 +4,7 @@
 // stands in for the thread's live channel (components/ki/use-ki-live.ts): the
 // spec sees which thread the page joined and sends its events. The thread
 // reads go to `/api/background-read`, which the spec routes.
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 import { KiChat } from '@/components/ki/ki-chat';
 import { describeTurnRefusal, type TurnEvent, type TurnOutcome } from '@/components/ki/turn-client';
@@ -15,14 +15,18 @@ import type { AiThreadWindow } from '@/lib/ai/thread-types';
 export { describeTurnRefusal };
 
 type HeldTurn = {
-  calls: { threadId: string; commandId: string; text: string }[];
+  calls: { threadId: string; commandId: string; text: string; fileIds: readonly string[] }[];
   emit: ((event: TurnEvent) => void) | null;
   resolve: ((outcome: TurnOutcome) => void) | null;
+  /** Each „Antwort anhalten“ the page sent, and whether the server takes the next one. */
+  stops: { threadId: string; commandId: string }[];
+  stopTaken: boolean;
 };
 
 declare global {
   interface Window {
     uiContractKiTurn: HeldTurn;
+    uiContractKiHeldStops: { release: (taken: boolean) => void }[] | null;
     /** Set by the spec: every thread read fails with this code, as a lost connection or a refusal does. */
     uiContractKiReadsFail: 'background_read_failed' | 'not_found' | false;
     /** Set by the spec to a list: each thread read waits there, with its answer, until the spec releases it. */
@@ -31,6 +35,10 @@ declare global {
     uiContractKiWindows: Record<string, AiThreadWindow>;
     /** Every thread read's input, in the order the page sent them. */
     uiContractKiReadInputs: unknown[];
+    /** Set by the spec: what an opened tool row's detail read answers, by row key. */
+    uiContractKiToolDetails: Record<string, unknown>;
+    /** Every tool row detail read's input: a row reads its detail only once it is opened. */
+    uiContractKiDetailReads: unknown[];
     /** The live channel the page joined: its thread, null for none, and what the spec sends on it. */
     uiContractKiLive: {
       threadId: string | null;
@@ -38,14 +46,19 @@ declare global {
       emit: ((event: KiLiveEvent) => void) | null;
       join: (() => void) | null;
     };
+    /** Set by the fixture: false takes the chat off the page, as a client-side navigation away does; true brings it back. */
+    uiContractKiShowChat: (shown: boolean) => void;
   }
 }
 
-window.uiContractKiTurn = { calls: [], emit: null, resolve: null };
+window.uiContractKiTurn = { calls: [], emit: null, resolve: null, stops: [], stopTaken: true };
+window.uiContractKiHeldStops = null;
 window.uiContractKiReadsFail = false;
 window.uiContractKiHeldReads = null;
 window.uiContractKiWindows = {};
 window.uiContractKiReadInputs = [];
+window.uiContractKiToolDetails = {};
+window.uiContractKiDetailReads = [];
 window.uiContractKiLive = { threadId: null, joins: [], emit: null, join: null };
 
 /** The live channel's stand-in: it joins at once and hands the spec the thread's event handler. */
@@ -70,12 +83,17 @@ export function useKiLive(input: {
   }, [threadId, onEvent, onJoin]);
 }
 
-/** A listed thread opens with the window the spec set, or empty: the spec drives each turn. Any other thread is not the person’s. */
+/**
+ * A listed thread, or one the spec set a window for, opens with that window, or empty: the spec drives each
+ * turn. Any other thread is not the person’s.
+ */
 function answerKiThreadWindow(threadId: unknown) {
   if (window.uiContractKiReadsFail) return { success: false, error: window.uiContractKiReadsFail };
-  const listed = KI_CONTRACT_THREADS.find((thread) => thread.id === threadId);
-  return listed
-    ? { success: true, window: window.uiContractKiWindows[listed.id] ?? { messages: [], hasOlder: false } }
+  const id = typeof threadId === 'string' ? threadId : '';
+  const known =
+    KI_CONTRACT_THREADS.some((thread) => thread.id === id) || Object.hasOwn(window.uiContractKiWindows, id);
+  return known
+    ? { success: true, window: window.uiContractKiWindows[id] ?? { messages: [], hasOlder: false } }
     : { success: false, error: 'not_found' };
 }
 
@@ -88,15 +106,28 @@ export function readKiThreadWindowContract(input: unknown) {
   return new Promise((resolve) => held.push({ threadId, release: () => resolve(answer) }));
 }
 
+export function readKiToolDetailContract(input: unknown) {
+  window.uiContractKiDetailReads.push(input);
+  const key = input && typeof input === 'object' && 'key' in input ? String(input.key) : '';
+  const detail = window.uiContractKiToolDetails[key];
+  return detail ? { success: true, detail } : { success: false, error: 'not_found' };
+}
+
 export function sendTurn(input: {
   threadId: string;
   commandId: string;
   text: string;
+  fileIds?: readonly string[];
   signal: AbortSignal;
   onEvent: (event: TurnEvent) => void;
 }): Promise<TurnOutcome> {
   const held = window.uiContractKiTurn;
-  held.calls.push({ threadId: input.threadId, commandId: input.commandId, text: input.text });
+  held.calls.push({
+    threadId: input.threadId,
+    commandId: input.commandId,
+    text: input.text,
+    fileIds: input.fileIds ?? [],
+  });
   return new Promise((resolve) => {
     held.emit = input.onEvent;
     held.resolve = (outcome) => {
@@ -106,6 +137,13 @@ export function sendTurn(input: {
     };
     input.signal.addEventListener('abort', () => held.resolve?.({ kind: 'stopped' }));
   });
+}
+
+export function stopTurn(input: { threadId: string; commandId: string }): Promise<boolean> {
+  const held = window.uiContractKiTurn;
+  held.stops.push({ threadId: input.threadId, commandId: input.commandId });
+  const stops = window.uiContractKiHeldStops;
+  return stops ? new Promise((resolve) => stops.push({ release: resolve })) : Promise.resolve(held.stopTaken);
 }
 
 export const KI_CONTRACT_THREADS = [
@@ -118,17 +156,23 @@ export const KI_CONTRACT_THREADS = [
 ];
 
 export function KiChatContractFixture(): React.JSX.Element {
+  const [shown, setShown] = useState(true);
+  useEffect(() => {
+    window.uiContractKiShowChat = setShown;
+  }, []);
   return (
     <BannerProvider>
       <main className="flex h-dvh flex-col">
         <h1>Komponentenverträge</h1>
-        <KiChat
-          organizationId="00000000-0000-4000-8000-0000000000a1"
-          userId="00000000-0000-4000-8000-0000000000b1"
-          initialThreadId={null}
-          initialThreads={{ threads: KI_CONTRACT_THREADS, hasMore: false }}
-          initialWindow={null}
-        />
+        {shown && (
+          <KiChat
+            organizationId="00000000-0000-4000-8000-0000000000a1"
+            userId="00000000-0000-4000-8000-0000000000b1"
+            initialThreadId={null}
+            initialThreads={{ threads: KI_CONTRACT_THREADS, hasMore: false }}
+            initialWindow={null}
+          />
+        )}
       </main>
     </BannerProvider>
   );

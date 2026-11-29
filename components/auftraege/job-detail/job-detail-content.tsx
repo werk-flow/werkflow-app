@@ -1,7 +1,7 @@
 'use client';
 
 import type { OriginRequestLink } from '../shared/origin-request-line';
-import { useState, useCallback, useMemo, useRef } from 'react';
+import { useState, useCallback, useMemo, useRef, type ReactNode } from 'react';
 import { useActiveJobs } from '@/hooks/use-active-jobs';
 
 import { DetailColumns } from '@/components/shared/detail-columns';
@@ -14,6 +14,7 @@ import type { WorkBillingParties } from '@/lib/billing-parties/types';
 
 import { readInBackground } from '@/lib/data/background-read-client';
 import type { JobTimeParticipant, TimeEntry } from '@/lib/time-tracking/types';
+import { isJobTimeEventRelevant, JOB_TIME_LIVE_TABLES } from '@/lib/time-tracking/job-time-live-tables';
 import { useLiveView } from '@/hooks/use-live-view';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import {
@@ -63,7 +64,12 @@ function useJobDetailTimeEntries(jobId: string) {
     entries: TimeEntry[];
     participants: JobTimeParticipant[];
   }>({
-    tables: ['time_entries', 'time_sessions', 'time_segments'],
+    tables: JOB_TIME_LIVE_TABLES,
+    eventFilter: (event): boolean =>
+      isJobTimeEventRelevant(
+        event,
+        timeView.data?.participants.map((participant) => participant.userId) ?? [],
+      ),
     read: async ({ signal }) => {
       const result = await readInBackground('time-entries-for-job', { jobId }, signal);
       if (!result.success) return { ok: false };
@@ -140,6 +146,8 @@ interface JobDetailContentProps {
   billingParties?: WorkBillingParties | undefined;
   /** Admin and Büro on a standalone job: its „Projektleitung“; absent where the screen names none. */
   workLeadPanel?: WorkLeadPanel | 'failed';
+  /** Admin and Büro: the server-rendered „Auftragsumfang“ of the offers the job was converted from. */
+  ordersSection?: ReactNode;
 }
 
 /** Every hook of the job page, in render order: the live job, dialogs, assignments, fields, time and refresh. */
@@ -228,6 +236,7 @@ function JobDetailContentColumns({
         timeEntries={view.timeEntries}
         setShowClientDialog={view.dialogs.setShowClientDialog}
         billingParties={content.billingParties}
+        ordersSection={content.ordersSection}
         openAssignDialog={view.assignment.openAssignDialog}
         isUnassigning={view.assignment.isUnassigning}
         handleUnassign={view.assignment.handleUnassign}

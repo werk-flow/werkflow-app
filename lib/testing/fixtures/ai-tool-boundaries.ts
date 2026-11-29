@@ -4,20 +4,53 @@
 // only its own work; a suspended member's turn never starts. The walk at the end fails when a
 // registered tool has no case.
 import assert from 'node:assert/strict';
+import { installInMemoryBucket } from './in-memory-bucket';
 import type { AI_TOOLS as RegisteredTools } from '@/lib/ai/tools/registry';
 import { missingBoundaryCases } from '@/lib/testing/ai-tool-walk';
-import { CALLER_ID, ORGANIZATION_A, signInAs, tableRows } from './action-boundary-world';
-import { toolCallOutcomes } from './ai-turn-world';
-import { IDS, SALE_PRICE_CENTS, callTool, installAiToolWorld, offeredTools } from './ai-tool-world';
+import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs, tableRows } from './action-boundary-world';
+import {
+  OTHER_USER_ID,
+  THREAD_ID,
+  postTurn,
+  readTurn,
+  resetAiTables,
+  toolCallOutcomes,
+} from './ai-turn-world';
+import {
+  IDS,
+  OFFICE_ONLY,
+  ORDER_PRICE,
+  SALE_PRICE_CENTS,
+  callTool,
+  installAiToolWorld,
+  offeredTools,
+  toolResults,
+} from './ai-tool-world';
+import { attachFile, chatRequests, extractionRequests, lieferscheinPdf } from './lieferscheine';
 
 type Input = Record<string, unknown>;
 type AiToolName = (typeof RegisteredTools)[number]['name'];
 
+const bucket = installInMemoryBucket();
 const world = await installAiToolWorld();
 const { AI_TOOLS } = await import('@/lib/ai/tools/registry');
 
 const readerCalls = (name: string) => world.rpcCalls.filter((call) => call.name === name);
 const shows = (output: unknown, text: string) => JSON.stringify(output).includes(text);
+
+/** The Auftragsumfang reaches the role as the field page shows it: what was ordered, never its price (B19). */
+function assertScopeWithoutPrice(output: unknown, role: string): void {
+  assert.equal(
+    shows(output, ORDER_PRICE.scopeLine),
+    true,
+    `${role}: the Auftragsumfang must reach the model`,
+  );
+  assert.equal(shows(output, '"menge":"1"'), true, `${role}: a Position keeps its quantity`);
+  for (const price of [String(ORDER_PRICE.cents), '987,65', ORDER_PRICE.text]) {
+    assert.equal(shows(output, price), false, `${price}: no price of the order may reach ${role}`);
+  }
+  assert.equal(readerCalls('get_work_orders').length, 0, `${role}: the priced order read must never run`);
+}
 
 /** The tool's reader ran once, for the caller's organization only. */
 function assertReadAsCaller(reader: string): void {
@@ -35,13 +68,15 @@ async function call(tool: AiToolName, input: Input) {
   return callTool(world, tool, input);
 }
 
-/** A suspended member's turn is refused at the route: no tool runs and no reader is reached. */
-async function suspendedMember(tool: AiToolName, input: Input, reader: string): Promise<void> {
+/** A suspended member's turn is refused at the route: no tool runs and no table or reader is read. */
+async function suspendedMember(tool: AiToolName, input: Input): Promise<void> {
   signInAs(world, 'admin');
   world.memberships = [{ orgId: ORGANIZATION_A, role: 'admin', accessState: 'suspended' }];
+  world.rowsRead = 0;
   const { status } = await call(tool, input);
   assert.equal(status, 403, `${tool}: a suspended member's turn must be refused`);
-  assert.equal(readerCalls(reader).length, 0, `${tool}: no reader may run for a suspended member`);
+  assert.deepEqual(world.rpcCalls, [], `${tool}: no reader may run for a suspended member`);
+  assert.equal(world.rowsRead, 0, `${tool}: no row may be read for a suspended member`);
   assert.equal(tableRows(world, 'ai_runs').length, 0, `${tool}: no run may start for a suspended member`);
 }
 
@@ -63,6 +98,80 @@ async function notOfferedTo(tool: AiToolName, input: Input, reader: string): Pro
   );
   assert.equal(JSON.stringify(output).includes('Müller'), false);
 }
+
+/**
+ * Posts a turn in which the model calls a harness tool. It reads and changes
+ * nothing outside the thread, so the model can name no record of anyone.
+ */
+async function callHarnessTool(tool: AiToolName, input: Input): Promise<number> {
+  const { callerId, memberships, activeOrganizationCookie } = world;
+  resetAiTables(world);
+  Object.assign(world, { callerId, memberships, activeOrganizationCookie });
+  world.rpcCalls.length = 0;
+  const response = await postTurn(`[replay:werkzeug] ${JSON.stringify({ name: tool, input })}`);
+  if (response.status === 200) await readTurn(world, response);
+  return response.status;
+}
+
+/** A harness tool's row lands only in the caller's own thread and organization, for every role (B3, B6). */
+async function ownThreadOnly(
+  tool: AiToolName,
+  input: Input,
+  kind: string,
+  role: 'admin' | 'employee',
+): Promise<void> {
+  signInAs(world, role);
+  assert.equal(await callHarnessTool(tool, input), 200);
+  assert.equal(
+    offeredTools(world.streamRequests[0]).includes(tool),
+    true,
+    `${tool}: every role is offered it`,
+  );
+  const rows = tableRows(world, 'ai_thread_items').filter((row) => row.kind === kind);
+  assert.deepEqual(
+    rows.map((row) => [row.organization_id, row.thread_id]),
+    [[ORGANIZATION_A, THREAD_ID]],
+    `${tool}: its row must land in the caller's own thread`,
+  );
+  assert.deepEqual(toolCallOutcomes(world), [`tool_call_${tool}_ok`]);
+}
+
+/** A suspended member's turn never starts, so no harness tool writes a row. */
+async function suspendedHarness(tool: AiToolName, input: Input): Promise<void> {
+  signInAs(world, 'admin');
+  world.memberships = [{ orgId: ORGANIZATION_A, role: 'admin', accessState: 'suspended' }];
+  assert.equal(await callHarnessTool(tool, input), 403, `${tool}: a suspended member's turn must be refused`);
+  assert.equal(readerCalls('record_ai_tool_item').length, 0, `${tool}: no row may be written`);
+}
+
+/**
+ * Posts a turn that reads the thread's latest file as `role`, after `attach`
+ * put files into the caller's thread. Returns the route's status and what the model read.
+ */
+async function readLatestFile(role: 'admin' | 'buero' | 'employee', attach: () => void) {
+  const { memberships } = world;
+  resetAiTables(world);
+  signInAs(world, role);
+  if (role === 'admin') world.memberships = memberships;
+  world.tables.ai_thread_files = [];
+  // The caller's own thread; a file attached under another organization or person lands beside it.
+  world.tables.ai_threads = [
+    { id: THREAD_ID, organization_id: ORGANIZATION_A, user_id: CALLER_ID, title: 'Lieferschein' },
+  ];
+  attach();
+  const read = JSON.stringify({ name: 'lieferschein_lesen', input: { datei: 1 } });
+  const response = await postTurn(`[replay:werkzeug] ${read}`);
+  if (response.status === 200) await readTurn(world, response);
+  return {
+    status: response.status,
+    output: JSON.stringify(toolResults(chatRequests(world)[1]).at(-1)?.output),
+  };
+}
+
+const pdf = { body: lieferscheinPdf('sauber'), mimeType: 'application/pdf', pages: 1 };
+
+const QUESTION = { frage: 'Welchen Kunden meinst du?', optionen: ['Müller Haustechnik', 'Müller Bau'] };
+const PLAN = { schritte: [{ text: 'Aufträge suchen', erledigt: false }] };
 
 const CASES = {
   auftraege_finden: {
@@ -95,7 +204,59 @@ const CASES = {
       assert.equal(shows(output, 'Heizung Müller warten'), true, 'an employee finds assigned work');
       assert.equal(shows(output, 'Heizung Keller tauschen'), false, "a coworker's job must stay hidden");
     },
-    suspendedMember: () => suspendedMember('auftraege_finden', { suche: 'Heizung' }, 'list_job_entries_page'),
+    suspendedMember: () => suspendedMember('auftraege_finden', { suche: 'Heizung' }),
+  },
+  auftrag_lesen: {
+    // The model names org B's job number: the read keeps to A and finds none. The office reads
+    // A's job in full, but never the page's billing parties or work leads.
+    async foreignOrganization() {
+      signInAs(world, 'admin');
+      const foreign = await call('auftrag_lesen', { nummer: 'A-3' });
+      assert.deepEqual(foreign.output, { type: 'json', value: { auftrag: null } });
+      // A parked job keeps the status its page shows: the work's execution state.
+      const [job] = tableRows(world, 'jobs');
+      if (!job) throw new Error('the seed holds the assigned job');
+      Object.assign(job, { status: 'geparkt', execution_state: 'interrupted' });
+      const own = await call('auftrag_lesen', { nummer: 'A-1' });
+      Object.assign(job, { status: 'nicht_bearbeitet', execution_state: null });
+      assert.equal(shows(own.output, '"status":"Unterbrochen","geparkt":true'), true, "the page's status");
+      assert.equal(shows(own.output, 'Heizung Müller warten'), true, 'the office reads its job');
+      assert.equal(shows(own.output, 'Lindenstraße 1'), true, "the office reads the customer's address");
+      assert.equal(shows(own.output, 'Max Kollege'), true, 'the team is named');
+      assert.equal(shows(own.output, 'max@example.test'), false, 'a teammate is named, never mailed');
+      assertScopeWithoutPrice(own.output, 'the office');
+      for (const officeOnly of Object.values(OFFICE_ONLY)) {
+        assert.equal(
+          shows(own.output, officeOnly),
+          false,
+          `${officeOnly}: billing parties and work leads stay out`,
+        );
+      }
+      assert.deepEqual(toolCallOutcomes(world), ['tool_call_auftrag_lesen_ok']);
+    },
+    // An employee reads an assigned job in the field view, and is refused a coworker's.
+    async lowerRole() {
+      signInAs(world, 'employee');
+      const own = await call('auftrag_lesen', { nummer: 'A-1' });
+      assert.equal(
+        shows(own.output, 'Schlüssel beim Hausmeister'),
+        true,
+        'an employee reads the access note',
+      );
+      assert.equal(shows(own.output, '0170 5678'), true, "an employee reads the contact's phone");
+      for (const officeFact of ['Lindenstraße 1', 'K-1001', 'Interne', 'anna@example.test']) {
+        assert.equal(shows(own.output, officeFact), false, `${officeFact}: the field view must leave it out`);
+      }
+      assertScopeWithoutPrice(own.output, 'an employee');
+      const coworkers = await call('auftrag_lesen', { nummer: 'A-2' });
+      assert.deepEqual(
+        coworkers.output,
+        { type: 'json', value: { status: 'refused' } },
+        "a coworker's job must be refused",
+      );
+      assert.deepEqual(toolCallOutcomes(world), ['tool_call_auftrag_lesen_refused']);
+    },
+    suspendedMember: () => suspendedMember('auftrag_lesen', { nummer: 'A-1' }),
   },
   kunden_finden: {
     async foreignOrganization() {
@@ -106,7 +267,7 @@ const CASES = {
       assert.equal(shows(output, 'Müller Bau'), false, "another organization's customer must stay hidden");
     },
     lowerRole: () => notOfferedTo('kunden_finden', { suche: 'Müller' }, 'list_customer_page'),
-    suspendedMember: () => suspendedMember('kunden_finden', { suche: 'Müller' }, 'list_customer_page'),
+    suspendedMember: () => suspendedMember('kunden_finden', { suche: 'Müller' }),
   },
   artikel_finden: {
     // Reads A's articles only, with supplier terms and no price, and writes no default.
@@ -125,7 +286,53 @@ const CASES = {
       assert.equal(readerCalls('ensure_inventory_defaults').length, 0, 'a read tool writes no default');
     },
     lowerRole: () => notOfferedTo('artikel_finden', { suche: 'Kupferrohr' }, 'list_inventory_page'),
-    suspendedMember: () => suspendedMember('artikel_finden', { suche: 'Kupferrohr' }, 'list_inventory_page'),
+    suspendedMember: () => suspendedMember('artikel_finden', { suche: 'Kupferrohr' }),
+  },
+  lieferschein_lesen: {
+    // Another organization's file in the same thread id, and a coworker's upload in the caller's
+    // thread, are never found: no bytes are read and no extraction runs.
+    async foreignOrganization() {
+      const { output } = await readLatestFile('buero', () => {
+        attachFile(world, bucket, { ...pdf, organizationId: ORGANIZATION_B });
+      });
+      assert.match(output, /keine Datei angehängt/, "another organization's file must not be found");
+      assert.equal(extractionRequests(world).length, 0);
+      const coworker = await readLatestFile('buero', () => {
+        attachFile(world, bucket, { ...pdf, userId: OTHER_USER_ID });
+      });
+      assert.match(coworker.output, /keine Datei angehängt/, "another person's file must not be found");
+      assert.equal(extractionRequests(world).length, 0, 'no extraction may run for a foreign file');
+      assert.deepEqual(toolCallOutcomes(world), ['tool_call_lieferschein_lesen_refused']);
+      const own = await readLatestFile('buero', () => attachFile(world, bucket, pdf));
+      assert.match(own.output, /LS-2026-1187/, "the caller's own file is read");
+    },
+    // An employee is not offered the tool; a call it makes anyway runs no extraction.
+    async lowerRole() {
+      const { status } = await readLatestFile('employee', () => attachFile(world, bucket, pdf));
+      assert.equal(status, 200);
+      assert.equal(offeredTools(world.streamRequests[0]).includes('lieferschein_lesen'), false);
+      assert.equal(extractionRequests(world).length, 0, 'no extraction may run for an employee');
+      assert.deepEqual(toolCallOutcomes(world), ['tool_call_lieferschein_lesen_not_run']);
+    },
+    async suspendedMember() {
+      const { status } = await readLatestFile('admin', () => {
+        world.memberships = [{ orgId: ORGANIZATION_A, role: 'admin', accessState: 'suspended' }];
+        attachFile(world, bucket, pdf);
+      });
+      assert.equal(status, 403, "a suspended member's turn must be refused");
+      assert.equal(extractionRequests(world).length, 0);
+      assert.equal(tableRows(world, 'ai_runs').length, 0);
+    },
+  },
+  frage_stellen: {
+    foreignOrganization: () => ownThreadOnly('frage_stellen', QUESTION, 'question', 'admin'),
+    lowerRole: () => ownThreadOnly('frage_stellen', QUESTION, 'question', 'employee'),
+    suspendedMember: () => suspendedHarness('frage_stellen', QUESTION),
+  },
+  plan_zeigen: {
+    foreignOrganization: () => ownThreadOnly('plan_zeigen', PLAN, 'todo_list', 'admin'),
+    lowerRole: () => ownThreadOnly('plan_zeigen', PLAN, 'todo_list', 'employee'),
+    suspendedMember: () => suspendedHarness('plan_zeigen', PLAN),
   },
 } satisfies Record<
   AiToolName,
@@ -144,4 +351,21 @@ for (const cases of Object.values(CASES)) {
   await cases.foreignOrganization();
   await cases.lowerRole();
   await cases.suspendedMember();
+}
+
+// A job read that fails reaches the model as a failure, never as an absent job: „gibt es nicht“
+// would be a wrong answer the person acts on.
+{
+  resetAiTables(world);
+  signInAs(world, 'buero');
+  world.failingTables.add('jobs');
+  const request = JSON.stringify({ name: 'auftrag_lesen', input: { nummer: 'A-1' } });
+  await readTurn(world, await postTurn(`[replay:werkzeug] ${request}`));
+  world.failingTables.clear();
+  assert.deepEqual(
+    toolResults(world.streamRequests[1]).map((result) => result.output),
+    [{ type: 'json', value: { status: 'failed' } }],
+    'a failed job read must reach the model as failed',
+  );
+  assert.deepEqual(toolCallOutcomes(world), ['tool_call_auftrag_lesen_failed']);
 }

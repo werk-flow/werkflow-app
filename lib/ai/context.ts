@@ -56,6 +56,11 @@ export function recordText(text: string | null): UntrustedText | null {
   return text ? untrustedText('record_text', text) : null;
 }
 
+/** A field the quarantined extractor read from a document (B9): labelled `document`, or null when empty. */
+export function documentText(text: string | null): UntrustedText | null {
+  return text ? untrustedText('document', text) : null;
+}
+
 /**
  * A tool's result: values the tool itself controls (ids, numbers, codes,
  * dates, links) as plain values, and every text a person typed into a record
@@ -95,6 +100,11 @@ export function carriesUntrustedText(value: ToolValue): boolean {
  */
 export function untrustedToolOutput(value: ToolValue): ToolResultPart['output'] {
   return { type: 'json', value: serializedToolValue(value) };
+}
+
+/** A tool result's bytes as the model reads it: what the turn counts against `maxToolResultBytes`. */
+export function toolResultBytes(value: ToolValue): number {
+  return Buffer.byteLength(JSON.stringify(serializedToolValue(value)), 'utf8');
 }
 
 /** One saved message of the thread: the person's own words or an earlier answer. */

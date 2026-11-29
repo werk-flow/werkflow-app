@@ -5,9 +5,10 @@ import { INVOICE_TAX_RATES } from '@/lib/invoices/types';
 import { MAX_PRICE_CENTS } from '@/lib/price-catalog/money';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
+import { MAX_ADJUSTMENT_HUNDREDTHS } from './amounts';
 import { MAX_COST_CENTS } from './calculation';
 import { contentFitsOneSave, OFFER_CONTENT_LIMITS } from './content-form';
-import { OFFER_CHANNELS } from './types';
+import { ACCEPTANCE_CHANNELS, OFFER_CHANNELS } from './types';
 
 // The inputs of the offer actions. The forms check title, customer and the
 // header's required fields before they submit; the server parses every input again.
@@ -59,10 +60,25 @@ const priceCents = z.number().int().min(0).max(MAX_PRICE_CENTS);
 /** A base64url HMAC-SHA256 (lib/price-catalog/price-source-proof.ts). */
 const proofSchema = z.string().regex(/^[\w-]{43}$/);
 
+/** A priced Position's type (OfferPositionType); an Alternativposition names a place in its Titel. */
+const positionTypeSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('normal') }),
+  z.object({ kind: z.literal('bedarf') }),
+  z.object({
+    kind: z.literal('alternative'),
+    alternativeTo: z.number().int().min(1).max(OFFER_CONTENT_LIMITS.positionsPerSection),
+  }),
+]);
+
 /** A priced position, with the limits of an invoice line; a negative quantity credits. */
 const freePositionSchema = z.object({
   kind: z.literal('free'),
   ...positionTextSchema,
+  /**
+   * Required like the cost: a payload without the key, from a tab older than
+   * the types, would otherwise count a Bedarfs- or Alternativposition in the sums.
+   */
+  positionType: positionTypeSchema,
   quantity: z.string().regex(/^-?\d{1,9}(?:\.\d{1,3})?$/),
   unit: z.string().refine(isInventoryUnitCode),
   unitPriceCents: priceCents,
@@ -88,22 +104,69 @@ const freePositionSchema = z.object({
 
 const textPositionSchema = z.object({ kind: z.literal('text'), ...positionTextSchema });
 
-/** A Titel with its positions, as the save takes it. */
-const offerSectionSchema = z.object({
-  title: z.string().trim().min(1).max(200),
-  positions: z
-    .array(z.discriminatedUnion('kind', [freePositionSchema, textPositionSchema]))
-    .max(OFFER_CONTENT_LIMITS.positionsPerSection),
+/** A Nachlass or Zuschlag (OfferAdjustment): a percentage of its Titel or the offer, or a fixed amount. */
+const adjustmentPositionSchema = z.object({
+  kind: z.literal('adjustment'),
+  ...positionTextSchema,
+  adjustment: z.discriminatedUnion('scope', [
+    z.object({
+      direction: z.enum(['rabatt', 'zuschlag']),
+      scope: z.enum(['titel', 'angebot']),
+      percentHundredths: z.number().int().min(1).max(MAX_ADJUSTMENT_HUNDREDTHS),
+    }),
+    z.object({
+      direction: z.enum(['rabatt', 'zuschlag']),
+      scope: z.literal('betrag'),
+      amountCents: priceCents.min(1),
+      taxRateBasisPoints: z.literal(INVOICE_TAX_RATES),
+    }),
+  ]),
 });
 
-/** A Titel as `get_offer` answers it: each Position's article or Leistung with its number, name and archive state, and no cost or price source. */
-export const storedSectionSchema = offerSectionSchema.extend({
+const sectionFields = { title: z.string().trim().min(1).max(200) };
+
+/** Whether an Alternativposition's place names a normal priced Position of the same Titel. */
+function namesNormalPosition(
+  positions: ReadonlyArray<
+    { kind: 'text' | 'adjustment' } | { kind: 'free'; positionType: { kind: string } }
+  >,
+  place: number,
+): boolean {
+  const base = positions[place - 1];
+  return base?.kind === 'free' && base.positionType.kind === 'normal';
+}
+
+/** A Titel with its positions, as the save takes it; an Alternativposition names a normal Position of it. */
+const offerSectionSchema = z.object({
+  ...sectionFields,
+  positions: z
+    .array(z.discriminatedUnion('kind', [freePositionSchema, textPositionSchema, adjustmentPositionSchema]))
+    .max(OFFER_CONTENT_LIMITS.positionsPerSection)
+    .refine((positions) =>
+      positions.every(
+        (position) =>
+          position.kind !== 'free' ||
+          position.positionType.kind !== 'alternative' ||
+          namesNormalPosition(positions, position.positionType.alternativeTo),
+      ),
+    ),
+});
+
+/**
+ * A Titel as `get_offer` answers it: each Position's article or Leistung with
+ * its number, name and archive state, its type („normal“ when absent), each
+ * Nachlass and Zuschlag as typed, and no cost or price source.
+ */
+export const storedSectionSchema = z.object({
+  ...sectionFields,
   positions: z.array(
     z.discriminatedUnion('kind', [
-      freePositionSchema
-        .omit({ cost: true, priceSource: true })
-        .extend({ source: invoiceLineSourceSchema.nullable() }),
+      freePositionSchema.omit({ cost: true, priceSource: true }).extend({
+        source: invoiceLineSourceSchema.nullable(),
+        positionType: positionTypeSchema.default({ kind: 'normal' }),
+      }),
       textPositionSchema,
+      adjustmentPositionSchema,
     ]),
   ),
 });
@@ -153,3 +216,35 @@ export const startOfferRevisionSchema = z.object({
 });
 
 export type StartOfferRevisionInput = z.input<typeof startOfferRevisionSchema>;
+
+/** „Annahme erfassen“ of the newest sent revision, as the office observed it. */
+export const acceptOfferSchema = z.object({
+  offerId: uuidSchema,
+  /** The version the page showed: a change since refuses the Annahme. */
+  expectedVersion: z.number().int().positive(),
+  /** One key per opening of the dialog: a press repeated after a lost answer gets the first Annahme. */
+  attemptKey: uuidSchema,
+  revision: z.number().int().positive(),
+  /** Stored exactly as typed; only a blank name is refused. */
+  acceptedByName: z
+    .string()
+    .max(200)
+    .refine((name) => name.trim() !== ''),
+  acceptedOn: z.iso.date(),
+  channel: z.enum(ACCEPTANCE_CHANNELS),
+  note: z.string().trim().max(2000),
+  /** The chosen Bedarfs- and Alternativpositionen by their printed numbers. */
+  chosenOptions: z.array(z.string().regex(/^\d{1,4}\.\d{1,4}$/)).max(OFFER_CONTENT_LIMITS.positions),
+});
+
+export type AcceptOfferInput = z.input<typeof acceptOfferSchema>;
+
+/** „Annahme zurücknehmen“ of a mistaken Annahme, or the closing of a sent offer, with a reason. */
+export const offerDecisionReasonSchema = z.object({
+  offerId: uuidSchema,
+  expectedVersion: z.number().int().positive(),
+  attemptKey: uuidSchema,
+  reason: z.string().trim().min(1).max(2000),
+});
+
+export type OfferDecisionReasonInput = z.input<typeof offerDecisionReasonSchema>;
