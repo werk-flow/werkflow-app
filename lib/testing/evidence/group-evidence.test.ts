@@ -302,9 +302,13 @@ test('an entry-limited import graph parses only the modules its entries reach', 
       'tests/support/live.ts': 'import { value } from "../../lib/people/save";',
       'lib/people/save.ts': 'import { value } from "../inventory/read"; export { value };',
       'lib/inventory/read.ts': 'export const value = 1;',
-      'tests/support/scenario.ts': 'import value from "./missing-module";',
     },
     (root, listed) => {
+      // A listed directory with a source extension throws if traversal tries to read it.
+      const unreachable = 'tests/support/scenario.ts';
+      mkdirSync(join(root, unreachable));
+      listed.push(unreachable);
+      expect(() => sourceImportGraph(root, listed)).toThrow();
       expect([...sourceImportGraph(root, listed, ['tests/support/live.ts'])]).toEqual([
         ['tests/support/live.ts', ['lib/people/save.ts']],
         ['lib/people/save.ts', ['lib/inventory/read.ts']],
