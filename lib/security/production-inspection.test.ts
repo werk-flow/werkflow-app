@@ -1,5 +1,7 @@
 // Rule test: `bun run prod:inspect` reads PROD's structure, never a table row.
+import { Database } from 'bun:sqlite';
 import { expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -8,12 +10,20 @@ import {
   LEDGER_QUERY,
   PROD_DENIED,
   catalogDrift,
+  catalogRowsSchema,
   failureMessage,
   ledgerFindings,
   ledgerRowsSchema,
   projectTokens,
   readProject,
 } from './production-inspection';
+
+// Bun 1.4 supplies scalar functions; the pinned Bun 1.3 declarations do not yet expose them.
+declare module 'bun:sqlite' {
+  interface Database {
+    function(name: string, callback: (...values: unknown[]) => string): this;
+  }
+}
 
 /** Every relation a query reads after `from` or `join`, function calls and subqueries aside. */
 function relationsRead(query: string): string[] {
@@ -64,6 +74,50 @@ test('drift names each object that is missing or differs, never its definition',
     'policy public.jobs.read: only on DEV',
   ]);
   expect(catalogDrift(dev, dev)).toEqual([]);
+});
+
+// Evaluate the query's SQL projection on synthetic definitions. SQLite supplies the shared
+// replace/concatenation operations; PostgreSQL's chr and md5 have matching local functions.
+function definitionDrift(kind: string, dev: string, prod: string): string[] {
+  using database = new Database(':memory:');
+  database.function('chr', (code) => String.fromCharCode(Number(code)));
+  database.function('md5', (value) => createHash('md5').update(String(value)).digest('hex'));
+  const projection = CATALOG_QUERY.slice(
+    CATALOG_QUERY.indexOf('select kind, name,'),
+    CATALOG_QUERY.indexOf('from (') + 'from ('.length,
+  );
+  // Supply both names for the pre-fix hash projection, so reverting normalization exposes drift.
+  const query = `${projection}select ? as kind, 'public.example' as name, ? as definition,
+    md5(?) as hash) objects order by kind, name`;
+  const rows = (definition: string) =>
+    catalogRowsSchema.parse(database.query(query).all(kind, definition, definition));
+  return catalogDrift(rows(dev), rows(prod));
+}
+
+test('catalog function bodies with CRLF or lone CR line endings match LF', () => {
+  for (const newline of ['\r\n', '\r']) {
+    expect(
+      definitionDrift('function', `begin${newline}  select 1;${newline}end`, 'begin\n  select 1;\nend'),
+    ).toEqual([]);
+  }
+});
+
+test('catalog function bodies still report a one-character change', () => {
+  expect(definitionDrift('function', 'begin\r\n  select 1;\r\nend', 'begin\n  select 2;\nend')).toEqual([
+    'function public.example: differs',
+  ]);
+});
+
+test('catalog view and policy definitions with CRLF line endings match LF', () => {
+  for (const kind of ['relation', 'policy']) {
+    expect(definitionDrift(kind, 'select\r\n  true', 'select\n  true')).toEqual([]);
+  }
+});
+
+test('catalog comparison preserves whitespace other than line endings', () => {
+  expect(definitionDrift('function', 'select  1;\r\n', 'select 1;\n')).toEqual([
+    'function public.example: differs',
+  ]);
 });
 
 test('the ledger lists pending versions and refuses versions no committed file holds', () => {

@@ -19,17 +19,17 @@ with ns as (
 ), ext as (
   select d.classid, d.objid from pg_catalog.pg_depend d where d.deptype = 'e'
 )
-select kind, name, hash from (
+select kind, name, md5(replace(replace(definition, chr(13) || chr(10), chr(10)), chr(13), chr(10))) as hash from (
   select 'relation' as kind, ns.nspname || '.' || c.relname as name,
-    md5(concat_ws('|', c.relkind, c.relrowsecurity, c.relforcerowsecurity, c.relacl::text, c.reloptions::text,
-      case when c.relkind in ('v', 'm') then pg_catalog.pg_get_viewdef(c.oid) end)) as hash
+    concat_ws('|', c.relkind, c.relrowsecurity, c.relforcerowsecurity, c.relacl::text, c.reloptions::text,
+      case when c.relkind in ('v', 'm') then pg_catalog.pg_get_viewdef(c.oid) end) as definition
   from pg_catalog.pg_class c join ns on ns.oid = c.relnamespace
   where c.relkind in ('r', 'p', 'v', 'm', 'S', 'f', 'c')
     and not exists (select 1 from ext where ext.classid = 'pg_catalog.pg_class'::regclass and ext.objid = c.oid)
   union all
   select 'column', ns.nspname || '.' || c.relname || '.' || a.attname,
-    md5(concat_ws('|', pg_catalog.format_type(a.atttypid, a.atttypmod), a.attnotnull, a.attidentity,
-      a.attgenerated, pg_catalog.pg_get_expr(d.adbin, d.adrelid), a.attacl::text))
+    concat_ws('|', pg_catalog.format_type(a.atttypid, a.atttypmod), a.attnotnull, a.attidentity,
+      a.attgenerated, pg_catalog.pg_get_expr(d.adbin, d.adrelid), a.attacl::text)
   from pg_catalog.pg_attribute a
   join pg_catalog.pg_class c on c.oid = a.attrelid
   join ns on ns.oid = c.relnamespace
@@ -37,37 +37,37 @@ select kind, name, hash from (
   where a.attnum > 0 and not a.attisdropped and c.relkind in ('r', 'p', 'v', 'm', 'f', 'c')
     and not exists (select 1 from ext where ext.classid = 'pg_catalog.pg_class'::regclass and ext.objid = c.oid)
   union all
-  select 'constraint', ns.nspname || '.' || c.relname || '.' || k.conname, md5(pg_catalog.pg_get_constraintdef(k.oid))
+  select 'constraint', ns.nspname || '.' || c.relname || '.' || k.conname, pg_catalog.pg_get_constraintdef(k.oid)
   from pg_catalog.pg_constraint k join pg_catalog.pg_class c on c.oid = k.conrelid join ns on ns.oid = c.relnamespace
   union all
-  select 'index', ns.nspname || '.' || i.relname, md5(pg_catalog.pg_get_indexdef(i.oid))
+  select 'index', ns.nspname || '.' || i.relname, pg_catalog.pg_get_indexdef(i.oid)
   from pg_catalog.pg_index x join pg_catalog.pg_class i on i.oid = x.indexrelid join ns on ns.oid = i.relnamespace
   union all
   select 'trigger', ns.nspname || '.' || c.relname || '.' || t.tgname,
-    md5(concat_ws('|', pg_catalog.pg_get_triggerdef(t.oid), t.tgenabled))
+    concat_ws('|', pg_catalog.pg_get_triggerdef(t.oid), t.tgenabled)
   from pg_catalog.pg_trigger t join pg_catalog.pg_class c on c.oid = t.tgrelid join ns on ns.oid = c.relnamespace
   where not t.tgisinternal
   union all
   select 'policy', p.schemaname || '.' || p.tablename || '.' || p.policyname,
-    md5(concat_ws('|', p.permissive, p.roles::text, p.cmd, p.qual, p.with_check))
+    concat_ws('|', p.permissive, p.roles::text, p.cmd, p.qual, p.with_check)
   from pg_catalog.pg_policies p where p.schemaname in ('public', 'app_private', 'storage', 'realtime')
   union all
   select 'function', ns.nspname || '.' || p.proname || '(' || pg_catalog.pg_get_function_identity_arguments(p.oid) || ')',
-    md5(concat_ws('|', pg_catalog.pg_get_functiondef(p.oid), p.proacl::text))
+    concat_ws('|', pg_catalog.pg_get_functiondef(p.oid), p.proacl::text)
   from pg_catalog.pg_proc p join ns on ns.oid = p.pronamespace
   where p.prokind in ('f', 'p')
     and not exists (select 1 from ext where ext.classid = 'pg_catalog.pg_proc'::regclass and ext.objid = p.oid)
   union all
-  select 'enum', ns.nspname || '.' || t.typname, md5(string_agg(e.enumlabel, ',' order by e.enumsortorder))
+  select 'enum', ns.nspname || '.' || t.typname, string_agg(e.enumlabel, ',' order by e.enumsortorder)
   from pg_catalog.pg_enum e join pg_catalog.pg_type t on t.oid = e.enumtypid join ns on ns.oid = t.typnamespace
   group by ns.nspname, t.typname
   union all
   select 'publication', p.pubname || ':' || p.schemaname || '.' || p.tablename,
-    md5(concat_ws('|', p.attnames::text, p.rowfilter))
+    concat_ws('|', p.attnames::text, p.rowfilter)
   from pg_catalog.pg_publication_tables p where p.pubname = 'supabase_realtime'
   union all
   select 'publication', p.pubname,
-    md5(concat_ws('|', p.puballtables, p.pubinsert, p.pubupdate, p.pubdelete, p.pubtruncate, p.pubviaroot))
+    concat_ws('|', p.puballtables, p.pubinsert, p.pubupdate, p.pubdelete, p.pubtruncate, p.pubviaroot)
   from pg_catalog.pg_publication p where p.pubname = 'supabase_realtime'
 ) objects order by kind, name`;
 
