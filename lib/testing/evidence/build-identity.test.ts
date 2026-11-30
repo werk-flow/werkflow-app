@@ -7,7 +7,7 @@ import { temporaryDirectory } from '../temporary-directory';
 
 function runtimeToolingImportProblems(repositoryRoot: string): string[] {
   const problems: string[] = [];
-  const excluded = ['lib/testing', 'lib/docs', 'temporary-transcripts'];
+  const excluded = ['lib/testing', 'lib/docs'];
   function visit(directory: string, rootRuntimeEntries = false): void {
     if (!existsSync(directory)) return;
     for (const entry of readdirSync(directory, { withFileTypes: true })) {

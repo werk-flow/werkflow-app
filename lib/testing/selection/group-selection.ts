@@ -32,7 +32,7 @@ const MEASURED_GROUP_PREFIX = 'audit:performance:';
  */
 const VISUAL_REFERENCE_GROUP = 'audit:visual';
 const RENDERS_NOTHING =
-  /^(?:(?:docs|scripts|ci|eslint-rules|\.github|\.claude|\.agents|\.codex|\.t3|temporary-transcripts|supabase\/tests|lib\/docs)\/|(?:bunfig\.toml|eslint\.config\.mjs|knip\.ts|\.prettierrc\.json|\.prettierignore|\.editorconfig|\.coderabbit\.yaml|\.gitattributes|\.gitignore|t3\.json|vercel\.json|package-lock\.json)$)|\.md$/;
+  /^(?:(?:docs|scripts|ci|eslint-rules|\.github|\.claude|\.agents|\.codex|\.t3|supabase\/tests|lib\/docs)\/|(?:bunfig\.toml|eslint\.config\.mjs|knip\.ts|\.prettierrc\.json|\.prettierignore|\.editorconfig|\.coderabbit\.yaml|\.gitattributes|\.gitignore|t3\.json|vercel\.json|package-lock\.json)$)|\.md$/;
 /** The browser groups that prove the runner itself: a runner or tooling change runs them. */
 export const RUNNER_PILOTS: ReadonlySet<string> = new Set(['golden:p1-24a', 'audit:wave-3:p1-24a']);
 const ORCHESTRATION_INPUTS =
