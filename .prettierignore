@@ -19,8 +19,7 @@ supabase/.temp/
 node_modules/
 .agent-logs/
 
-# Agent tooling and transcripts
+# Agent tooling
 .claude/
 .agents/
 .mcp.json
-temporary-transcripts/

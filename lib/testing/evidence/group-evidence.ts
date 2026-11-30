@@ -43,7 +43,7 @@ function isVerificationWiring(file: string): boolean {
   );
 }
 
-/** Runtime Markdown/MDX remains an input; guidance, tooling and isolated research are exempt. */
+/** Runtime Markdown/MDX remains an input; guidance and tooling are exempt. */
 export function isDocumentationInput(file: string): boolean {
   if (isVerificationWiring(file)) return false;
   return (
@@ -51,7 +51,6 @@ export function isDocumentationInput(file: string): boolean {
     /^(AGENTS|CLAUDE|README)\.md$/i.test(file) ||
     file.startsWith('.claude/') ||
     file.startsWith('.agents/') ||
-    file.startsWith('temporary-transcripts/') ||
     AGENT_TOOLING_INPUTS.includes(file) ||
     /(^|\/)\.gitignore$/.test(file)
   );
@@ -207,11 +206,6 @@ function resolveSourceImport(
   const base = posix.normalize(
     name.startsWith('@/') ? name.slice(2) : `${dirname(importer).replaceAll('\\', '/')}/${name}`,
   );
-  if (base === 'temporary-transcripts' || base.startsWith('temporary-transcripts/')) {
-    throw new Error(
-      `${importer} imports isolated research input ${name}. Move adopted implementation into its owning application module before using it.`,
-    );
-  }
   return (
     importCandidates(base).find((candidate) => resolution.available.has(candidate)) ??
     UNKNOWN_IMPORT_DEPENDENCY
