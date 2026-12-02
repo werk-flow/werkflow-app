@@ -56,9 +56,6 @@ test('runtime Markdown remains qualified while agent guidance uses current stati
   expect(isDocumentationInput('docs/technical/testing.md')).toBe(true);
   expect(isDocumentationInput('AGENTS.md')).toBe(true);
   expect(isDocumentationInput('.agents/skills/testing/SKILL.md')).toBe(true);
-  expect(isDocumentationInput('temporary-transcripts/security/video.txt')).toBe(true);
-  expect(isDocumentationInput('temporary-transcripts/check-inventory.mjs')).toBe(true);
-  expect(isDocumentationInput('temporary-transcripts-app/runtime.ts')).toBe(false);
   // Tooling no test executes (2026-09-14: an .mcp.json edit invalidated every browser proof).
   // The files that wire verification and review are inputs (audit finding B10, 2026-10-16).
   for (const file of [
@@ -261,22 +258,6 @@ function withImportFiles<T>(
   return check(root, Object.keys(sources));
 }
 
-test('application and test imports cannot turn isolated research into unqualified runtime inputs', () => {
-  for (const importer of ['app/page.tsx', 'tests/example.ts', 'scripts/example.ts']) {
-    for (const declaration of [
-      'import value from "@/temporary-transcripts/check.mjs";',
-      'import value from "@/lib/../temporary-transcripts/check.mjs";',
-      'export { value } from "../temporary-transcripts/check.mjs";',
-      'const value = require("../temporary-transcripts/check.mjs");',
-      'const value = import("../temporary-transcripts/check.mjs");',
-    ]) {
-      withImportFiles({ [importer]: declaration }, (root, listed) => {
-        expect(() => sourceImportGraph(root, listed)).toThrow('imports isolated research input');
-      });
-    }
-  }
-});
-
 test('computed and unresolved local imports invalidate all group inputs', () => {
   for (const source of [
     'export const load = (name: string) => import(name);',
@@ -321,9 +302,13 @@ test('an entry-limited import graph parses only the modules its entries reach', 
       'tests/support/live.ts': 'import { value } from "../../lib/people/save";',
       'lib/people/save.ts': 'import { value } from "../inventory/read"; export { value };',
       'lib/inventory/read.ts': 'export const value = 1;',
-      'tests/support/scenario.ts': 'import value from "../../temporary-transcripts/check.mjs";',
     },
     (root, listed) => {
+      // A listed directory with a source extension throws if traversal tries to read it.
+      const unreachable = 'tests/support/scenario.ts';
+      mkdirSync(join(root, unreachable));
+      listed.push(unreachable);
+      expect(() => sourceImportGraph(root, listed)).toThrow();
       expect([...sourceImportGraph(root, listed, ['tests/support/live.ts'])]).toEqual([
         ['tests/support/live.ts', ['lib/people/save.ts']],
         ['lib/people/save.ts', ['lib/inventory/read.ts']],

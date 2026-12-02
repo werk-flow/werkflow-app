@@ -103,4 +103,4 @@ bun run review -- findings                              # replay the stored find
 - A useful finding names the behavior, the evidence and the consequence. Prefer bugs, data loss, privacy leaks, security issues and role confusion over style.
 - Zero findings certify nothing. A failed review stays missing; never present a manual review as a CodeRabbit review.
 - Batch related corrections into one push. Stop an unproductive loop.
-- A CodeRabbit Deep Scan is a separately billed whole-repository scan, not part of any required review. Get the owner's approval for the cost first. Its settings live in the dashboard, not in `.coderabbit.yaml`: it skips `temporary-transcripts/**`, `tests/**`, `docs/**` and `.agents/**`, and it has a short repository context.
+- A CodeRabbit Deep Scan is a separately billed whole-repository scan, not part of any required review. Get the owner's approval for the cost first. Its settings live in the dashboard, not in `.coderabbit.yaml`: it skips `tests/**`, `docs/**` and `.agents/**`, and it has a short repository context.

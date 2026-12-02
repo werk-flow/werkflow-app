@@ -25,12 +25,11 @@ export function findDocCitations(text: string): DocCitation[] {
   return citations;
 }
 
-/** Files whose citations are not checked: immutable history and research bookkeeping. */
+/** Files whose citations are not checked: documentation and immutable history. */
 export function isCitationCheckedFile(file: string): boolean {
   return (
     /\.(ts|tsx|mjs|sql|toml|md)$/.test(file) &&
     !file.startsWith('docs/') &&
-    !file.startsWith('supabase/migrations/') &&
-    !file.startsWith('temporary-transcripts/')
+    !file.startsWith('supabase/migrations/')
   );
 }

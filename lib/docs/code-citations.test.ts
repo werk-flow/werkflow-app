@@ -19,12 +19,11 @@ test('captures an anchor with umlauts in full', () => {
   ]);
 });
 
-test('skips docs, applied migrations and research transcripts', () => {
+test('skips docs and applied migrations', () => {
   expect(isCitationCheckedFile('lib/auth/identity-errors.ts')).toBe(true);
   expect(isCitationCheckedFile('eslint.config.mjs')).toBe(true);
   expect(isCitationCheckedFile('supabase/config.toml')).toBe(true);
   expect(isCitationCheckedFile('docs/technical/security.md')).toBe(false);
   expect(isCitationCheckedFile('supabase/migrations/20261001104036_limit.sql')).toBe(false);
-  expect(isCitationCheckedFile('temporary-transcripts/README.md')).toBe(false);
   expect(isCitationCheckedFile('public/logo.svg')).toBe(false);
 });

@@ -95,9 +95,8 @@ const config: KnipConfig = {
     '!lib/invoicing/fixtures/**!',
     '!lib/document-rendering/fixtures/**!',
   ],
-  // Deno functions have their own import graph; the transcript folder is
-  // research bookkeeping outside the product.
-  ignore: ['supabase/functions/**', 'temporary-transcripts/**'],
+  // Deno functions have their own import graph.
+  ignore: ['supabase/functions/**'],
   ignoreIssues: {
     // The shadcn registry keeps its full component API (owner decision, CL-D4).
     'components/ui/**': ['exports', 'types', 'duplicates'],
