@@ -52,6 +52,7 @@ import {
 import { uuidSchema } from '../../lib/validation/uuid';
 import { z } from '../../lib/zod';
 import { hydrated } from '../../tests/golden/support/steps/interaction';
+import { checkoutFailureDetails } from './checkout';
 
 // The staging journey kit (.claude/skills/staging-journey/SKILL.md): a DEV actor, a browser that
 // passes staging's Vercel Authentication, read-only readers, and the cleanup. It reads the machine's
@@ -497,10 +498,12 @@ export type CheckoutMethod = 'card' | 'sepa';
  */
 export async function payInCheckout(page: Page, method: CheckoutMethod): Promise<void> {
   const form = page.frameLocator('iframe[src*="elements-inner"]').first();
-  await namedStep('Checkout loaded', () =>
+  const step = (name: string, run: () => Promise<void>) =>
+    namedStep(name, run, () => checkoutFailureDetails(page));
+  await step('Checkout loaded', () =>
     expect(page).toHaveURL(/^https:\/\/checkout\.stripe\.com\//, { timeout: TIMEOUT_MS }),
   );
-  await namedStep(`${method} selected`, async () => {
+  await step(`${method} selected`, async () => {
     await form
       .getByRole('button', { name: method === 'card' ? 'Karte' : 'SEPA-Lastschrift', exact: true })
       .click({ timeout: TIMEOUT_MS * 2 });
@@ -513,7 +516,7 @@ export async function payInCheckout(page: Page, method: CheckoutMethod): Promise
     }
     await form.getByRole('textbox', { name: 'Vollständiger Name' }).fill('Agenten-Test');
   });
-  await namedStep('address shows postcode and town', async () => {
+  await step('address shows postcode and town', async () => {
     await form.getByRole('combobox', { name: 'Adresse', exact: true }).fill('Teststraße 1');
     // The street moves into the expanded form's first line; postcode and town appear beside it.
     await expect(form.getByRole('combobox', { name: 'Adresszeile 1' })).toHaveValue('Teststraße 1', {
@@ -522,7 +525,7 @@ export async function payInCheckout(page: Page, method: CheckoutMethod): Promise
     await form.getByRole('textbox', { name: 'Postleitzahl' }).fill('10115');
     await form.getByRole('textbox', { name: 'Ort' }).fill('Berlin');
   });
-  await namedStep('submit reached onboarding', async () => {
+  await step('submit reached onboarding', async () => {
     const submit = form.getByRole('button', { name: 'Kostenpflichtig abonnieren' });
     await expect(submit).toBeEnabled({ timeout: TIMEOUT_MS });
     await submit.click();
