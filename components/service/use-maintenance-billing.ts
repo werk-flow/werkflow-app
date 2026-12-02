@@ -6,7 +6,7 @@ import { useLiveView } from '@/hooks/use-live-view';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { readInBackground } from '@/lib/data/background-read-client';
-import type { MaintenanceBillingRow } from '@/lib/maintenance/billing-types';
+import type { MaintenanceBillingPage, MaintenanceBillingRow } from '@/lib/maintenance/billing-types';
 import { parseListPage } from '@/lib/ui/list-pagination';
 
 const emptyRows: MaintenanceBillingRow[] = [];
@@ -17,8 +17,10 @@ export function useMaintenanceBilling(search: string) {
   const page = parseListPage(params.get('billingPage') ?? undefined);
   const settled = params.get('billingState') === 'settled';
   const navigation = useListNavigation();
-  const live = useLiveView({
+  const live = useLiveView<MaintenanceBillingPage>({
     tables: [
+      'profiles',
+      'organization_members',
       'clients',
       'client_sites',
       'installed_equipment',
@@ -29,6 +31,11 @@ export function useMaintenanceBilling(search: string) {
       'documents',
       'invoices',
     ],
+    eventFilter: (event): boolean => {
+      if (event.table !== 'profiles') return true;
+      const id = (event.new ?? event.old)?.id;
+      return typeof id !== 'string' || !live.data || live.data.rows.some((row) => row.actor_id === id);
+    },
     resetKey: `${search}|${page}|${settled}`,
     read: async ({ signal }) => {
       if (!activeOrgId) return { ok: false as const };

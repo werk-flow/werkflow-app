@@ -38,6 +38,7 @@ const billingRowSchema = z.object({
   reason: z.string().nullable(),
   decided_at: z.string().nullable(),
   actor_name: z.string().nullable(),
+  actor_id: uuidSchema.nullable(),
   werkflow_invoice_number: z.string().nullable(),
 });
 export const billingPageSchema = z.object({

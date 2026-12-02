@@ -1,25 +1,29 @@
 import { expect, type Locator } from '@playwright/test';
 import type { TestWorld } from '../../../golden/support/world';
-import { seedCompletedMaintenanceVisit } from '../../../golden/support/db/maintenance-visits';
+import { seedMaintenanceBillingVisit } from '../../../golden/support/db/maintenance-billing';
 import { acceptanceSet } from '../acceptance-sets';
 import { surfaceFixture } from '../surface-fixtures';
 import { testBusinessDate } from '../../../../lib/testing/runner/business-date';
 import { worldName } from '../../../../lib/testing/seed-world-plan';
 
 // werk-flow/werkflow-planning#474: completed visits, settlement and the three reasoned office decisions.
-async function billingPage(world: TestWorld, role = 'admin') {
-  const jobNumber = worldName(`Abrechnung Sonnenberg ${role}`, world.runId);
-  await surfaceFixture(world, `service.billing-capture-${role}`, async () => {
-    const visit = await seedCompletedMaintenanceVisit({
+async function billingPage(world: TestWorld, role = 'admin', settled = false) {
+  const jobNumber = worldName(`Abrechnung Sonnenberg ${role} ${settled ? 'erledigt' : 'offen'}`, world.runId);
+  await surfaceFixture(world, `service.billing-capture-${role}-${settled}`, async () => {
+    const visit = await seedMaintenanceBillingVisit({
       orgId: world.orgId,
       actorId: world.users.admin.id,
       customerName: jobNumber,
       jobNumber,
       businessDate: testBusinessDate(),
+      settled,
     });
     return visit.planNumber;
   });
-  return { route: `/service/wartung?q=${encodeURIComponent(jobNumber)}`, heading: 'Wartung' };
+  return {
+    route: `/service/wartung?q=${jobNumber}${settled ? '&billingState=settled' : ''}`,
+    heading: 'Wartung',
+  };
 }
 
 async function openBilling(scope: Locator): Promise<void> {
@@ -29,15 +33,6 @@ async function openBilling(scope: Locator): Promise<void> {
 
 async function settledBilling(scope: Locator): Promise<void> {
   await scope.getByRole('tab', { name: 'Abrechnung', exact: false }).click();
-  const decision = scope.getByRole('button', { name: 'Nicht abrechnen', exact: true });
-  if (await decision.isVisible()) {
-    await decision.click();
-    const dialog = scope.page().getByRole('dialog');
-    await dialog.getByLabel('Begründung').fill('Im Vertrag enthalten');
-    await dialog.getByRole('button', { name: 'Nicht abrechnen', exact: true }).click();
-    await expect(dialog).toBeHidden();
-  }
-  await scope.getByRole('button', { name: 'Erledigt', exact: true }).click();
   await expect(scope.getByRole('button', { name: 'Zurücknehmen', exact: true })).toBeVisible();
 }
 
@@ -59,7 +54,7 @@ acceptanceSet({
       role: 'admin',
       route: '/service/wartung',
       view: { kind: 'page' },
-      destination: billingPage,
+      destination: (world) => billingPage(world, 'admin', true),
       act: settledBilling,
       widths: [375, 1280],
       schemes: ['light', 'dark'],
@@ -79,7 +74,7 @@ acceptanceSet({
       role: 'buero',
       route: '/service/wartung',
       view: { kind: 'page' },
-      destination: (world) => billingPage(world, 'buero'),
+      destination: (world) => billingPage(world, 'buero', true),
       act: settledBilling,
       widths: [375, 1280],
       schemes: ['light', 'dark'],

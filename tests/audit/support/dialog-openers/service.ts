@@ -61,6 +61,7 @@ import {
   serviceReportEmailStepButton,
 } from '../service-report-steps';
 import { surfaceFixture, type SurfaceContext } from '../surface-fixtures';
+import { seedMaintenanceBillingVisit } from '../../../golden/support/db/maintenance-billing';
 import { worldName } from '../../../../lib/testing/seed-world-plan';
 
 /** The rows these openers seed beside the layout fixtures; the run id keeps them unique. */
@@ -194,31 +195,20 @@ async function deliverableServiceReport({ page, world, businessDate }: SurfaceCo
 async function billingAction(context: SurfaceContext, action: string): Promise<Locator> {
   const jobNumber = worldName(`Layout Abrechnung ${action}`, context.world.runId);
   await surfaceFixture(context.world, `service.billing-${action}`, async () => {
-    const visit = await seedCompletedMaintenanceVisit({
+    const visit = await seedMaintenanceBillingVisit({
       orgId: context.world.orgId,
       actorId: context.world.users.admin.id,
       customerName: jobNumber,
       jobNumber,
       businessDate: context.businessDate,
+      settled: action === 'Zurücknehmen',
     });
     return visit.planNumber;
   });
-  await context.page.goto(`/service/wartung?q=${encodeURIComponent(jobNumber)}`);
+  await context.page.goto(
+    `/service/wartung?q=${encodeURIComponent(jobNumber)}${action === 'Zurücknehmen' ? '&billingState=settled' : ''}`,
+  );
   await context.page.getByRole('tab', { name: 'Abrechnung', exact: false }).click();
-  if (action === 'Zurücknehmen') {
-    await context.page.getByRole('button', { name: 'Erledigt', exact: true }).click();
-    const reverse = context.page.getByRole('button', { name: 'Zurücknehmen', exact: true });
-    const settledRow = context.page.getByText('Keine Wartungsbesuche gefunden', { exact: true });
-    await expect(reverse.or(settledRow)).toBeVisible();
-    if (await reverse.isVisible()) return reverse;
-    await context.page.getByRole('button', { name: 'Offen', exact: false }).click();
-    await context.page.getByRole('button', { name: 'Nicht abrechnen', exact: true }).click();
-    const dialog = context.page.getByRole('dialog');
-    await dialog.getByLabel('Begründung').fill('Im Vertrag enthalten');
-    await dialog.getByRole('button', { name: 'Nicht abrechnen', exact: true }).click();
-    await expect(dialog).toBeHidden();
-    await context.page.getByRole('button', { name: 'Erledigt', exact: true }).click();
-  }
   return context.page.getByRole('button', { name: action, exact: true });
 }
 

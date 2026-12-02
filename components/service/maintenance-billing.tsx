@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { InlinePending } from '@/components/ui/inline-pending';
 import { Button } from '@/components/ui/button';
 import { ListRow } from '@/components/ui/list-row';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -18,19 +19,47 @@ import type { useMaintenanceBilling } from './use-maintenance-billing';
 
 export type BillingView = ReturnType<typeof useMaintenanceBilling>;
 
-function BillingRow({
-  row,
-  onAction,
-}: {
+type BillingRowProps = {
   row: MaintenanceBillingRow;
   onAction: (target: BillingTarget) => void;
-}) {
+  unconfirmed?: boolean;
+};
+
+function BillingSettlement({ row, onAction }: Omit<BillingRowProps, 'unconfirmed'>) {
   return (
-    <ListRow rowId={row.job_id} className="items-start flex-col gap-2">
+    <>
+      {row.werkflow_invoice_number && (
+        <p className="text-sm break-words max-w-full">Rechnung {row.werkflow_invoice_number}</p>
+      )}
+      {row.decision_id && (
+        <p className="text-sm break-words max-w-full">
+          {row.decision_kind === 'in_sykasoft_abgerechnet'
+            ? `In Sykasoft abgerechnet${row.sykasoft_number ? ` · ${row.sykasoft_number}` : ''} · ${formatGermanDate(row.billing_day, { empty: 'Nicht erfasst' })}`
+            : `Nicht abzurechnen · ${row.reason}`}
+        </p>
+      )}
+      {row.decided_at && (
+        <p className="text-xs text-muted-foreground">
+          {row.actor_name || 'Unbekannte Person'} · {formatBerlinDateTime(row.decided_at)}
+        </p>
+      )}
+      {row.decision_id && (
+        <Button size="sm" variant="outline" onClick={() => onAction({ row, kind: 'reversal' })}>
+          Zurücknehmen
+        </Button>
+      )}
+    </>
+  );
+}
+
+function BillingRow({ row, onAction, unconfirmed = false }: BillingRowProps) {
+  return (
+    <ListRow unconfirmed={unconfirmed} rowId={row.job_id} className="items-start flex-col gap-2">
       <div className="flex w-full min-w-0 flex-wrap items-baseline justify-between gap-2">
         <p className="min-w-0 max-w-full break-words font-medium">
           {row.job_number} · {formatGermanDate(row.visit_day)}
         </p>
+        <InlinePending active={unconfirmed} />
         <p className="min-w-0 max-w-full break-words text-sm">
           {row.client_name} · {row.site_name}
         </p>
@@ -43,28 +72,7 @@ function BillingRow({
         {row.has_report ? 'abgelegt' : 'noch nicht abgelegt'}
       </p>
       {row.settled ? (
-        <>
-          {row.werkflow_invoice_number && (
-            <p className="text-sm break-words max-w-full">Rechnung {row.werkflow_invoice_number}</p>
-          )}
-          {row.decision_id && (
-            <p className="text-sm break-words max-w-full">
-              {row.decision_kind === 'in_sykasoft_abgerechnet'
-                ? `In Sykasoft abgerechnet${row.sykasoft_number ? ` · ${row.sykasoft_number}` : ''} · ${formatGermanDate(row.billing_day, { empty: 'Nicht erfasst' })}`
-                : `Nicht abzurechnen · ${row.reason}`}
-            </p>
-          )}
-          {row.decided_at && (
-            <p className="text-xs text-muted-foreground">
-              {row.actor_name || 'Unbekannte Person'} · {formatBerlinDateTime(row.decided_at)}
-            </p>
-          )}
-          {row.decision_id && (
-            <Button size="sm" variant="outline" onClick={() => onAction({ row, kind: 'reversal' })}>
-              Zurücknehmen
-            </Button>
-          )}
-        </>
+        <BillingSettlement row={row} onAction={onAction} />
       ) : (
         <div className="flex flex-wrap gap-2">
           <Button
@@ -83,26 +91,28 @@ function BillingRow({
   );
 }
 
+function BillingReadState({ live }: Pick<BillingView, 'live'>) {
+  if (live.isLoading)
+    return (
+      <div className="space-y-2">
+        {[0, 1, 2].map((key) => (
+          <Skeleton key={key} className="h-36 w-full" />
+        ))}
+      </div>
+    );
+  return (
+    <SectionError onRetry={() => void live.refresh()} retryPending={live.isRefreshing}>
+      Die Abrechnung konnte nicht geladen werden.
+    </SectionError>
+  );
+}
+
 export function MaintenanceBilling({ view }: { view: BillingView }) {
   const { live, rows, page, settled } = view;
   const [target, setTarget] = useState<BillingTarget | null>(null);
   const router = useRouter();
   const { showBanner } = useBanner();
-  if (!live.data) {
-    if (live.isLoading)
-      return (
-        <div className="space-y-2">
-          {[0, 1, 2].map((key) => (
-            <Skeleton key={key} className="h-36 w-full" />
-          ))}
-        </div>
-      );
-    return (
-      <SectionError onRetry={() => void live.refresh()} retryPending={live.isRefreshing}>
-        Die Abrechnung konnte nicht geladen werden.
-      </SectionError>
-    );
-  }
+  if (!live.data) return <BillingReadState live={live} />;
   return (
     <>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Abrechnungsstand">
@@ -114,8 +124,8 @@ export function MaintenanceBilling({ view }: { view: BillingView }) {
         </Button>
       </div>
       <StaleRegion stale={live.isStale} onRetry={live.refresh} className="space-y-2">
-        {rows.items.map(({ item }) => (
-          <BillingRow key={item.job_id} row={item} onAction={setTarget} />
+        {rows.items.map(({ item, isOptimistic }) => (
+          <BillingRow key={item.job_id} row={item} unconfirmed={isOptimistic} onAction={setTarget} />
         ))}
         {rows.items.length === 0 && (
           <EmptyState
@@ -137,7 +147,19 @@ export function MaintenanceBilling({ view }: { view: BillingView }) {
           onClose={() => setTarget(null)}
           onSaving={() => {
             live.invalidate();
-            rows.remove(target.row.job_id);
+            if (target.kind === 'reversal' && target.row.werkflow_invoice_number) {
+              rows.update(target.row.job_id, {
+                ...target.row,
+                decision_id: null,
+                decision_kind: null,
+                sykasoft_number: null,
+                billing_day: null,
+                reason: null,
+                decided_at: null,
+                actor_name: null,
+                actor_id: null,
+              });
+            } else rows.remove(target.row.job_id);
           }}
           onFailed={() => rows.rollback(target.row.job_id)}
           onSaved={() => {

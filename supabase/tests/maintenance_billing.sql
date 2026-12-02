@@ -45,6 +45,7 @@ insert into public.maintenance_due_work(id,organization_id,maintenance_plan_id,m
 ('47400000-0000-4000-8000-000000000072','47400000-0000-4000-8000-000000000010','47400000-0000-4000-8000-000000000060','47400000-0000-4000-8000-000000000061','2026-03-10','2026-03-10','2026-02-28','2026-03-20','visit_created',null,null,'47400000-0000-4000-8000-000000000040',1,'47400000-0000-4000-8000-000000000001','47400000-0000-4000-8000-000000000001'),
 ('47400000-0000-4000-8000-000000000073','47400000-0000-4000-8000-000000000010','47400000-0000-4000-8000-000000000060','47400000-0000-4000-8000-000000000061','2026-02-10','2026-02-10','2026-01-31','2026-02-20','completed','complete','2026-01-12','47400000-0000-4000-8000-000000000040',2,'47400000-0000-4000-8000-000000000001','47400000-0000-4000-8000-000000000001'),
 ('47400000-0000-4000-8000-000000000079','47400000-0000-4000-8000-000000000011','47400000-0000-4000-8000-000000000062','47400000-0000-4000-8000-000000000063','2026-01-10','2026-01-10','2025-12-31','2026-01-20','completed','complete','2026-01-12','47400000-0000-4000-8000-000000000049',2,'47400000-0000-4000-8000-000000000003','47400000-0000-4000-8000-000000000003');
+insert into public.job_assignments(organization_id,job_id,user_id,assigned_by) values ('47400000-0000-4000-8000-000000000010','47400000-0000-4000-8000-000000000040','47400000-0000-4000-8000-000000000002','47400000-0000-4000-8000-000000000001');
 set local session_replication_role = origin;
 
 create function pg_temp.refuse(statement text, expected text) returns void language plpgsql as $$
@@ -71,8 +72,16 @@ begin
     raise exception 'multiple completed items must produce one billing visit';
   end if;
   if (result->'rows'->0->>'visit_day') is distinct from '2026-01-12' then raise exception 'visit day must come from completion'; end if;
+  if (public.read_maintenance_billing_page(org, 'Gas', false, 1, 1)->>'total')::int is distinct from 1
+    or (public.read_maintenance_billing_page(org, 'AN-REPORT', false, 1, 1)->>'total')::int is distinct from 1 then
+    raise exception 'equipment search must apply before count and page';
+  end if;
   first_id := public.record_maintenance_billing_decision(org, actor, job, '47400000-0000-4000-8000-000000000080', 'in_sykasoft_abgerechnet', 'RE-SYN-42', '2026-02-28');
   if first_id is distinct from public.record_maintenance_billing_decision(org, actor, job, '47400000-0000-4000-8000-000000000080', 'in_sykasoft_abgerechnet', 'RE-SYN-42', '2026-02-28') then raise exception 'retry must return the first decision'; end if;
+  perform pg_temp.refuse(format('select public.reverse_maintenance_billing_decision(%L,%L,%L,%L,%L,%L)', org, actor, job, '47400000-0000-4000-8000-000000000080', first_id, 'Andere Operation'), 'maintenance_billing_idempotency_conflict');
+  perform pg_temp.refuse(format('select public.record_maintenance_billing_decision(%L,%L,%L,%L,%L,%L,%L)', org, actor, job, '47400000-0000-4000-8000-000000000080', 'in_sykasoft_abgerechnet', 'ANDERE-NUMMER', '2026-02-28'), 'maintenance_billing_idempotency_conflict');
+  update public.profiles set first_name='Erika Neu' where id=actor;
+  if public.read_maintenance_billing_page(org, '', true, 1, 50)->'rows'->0->>'actor_name' is distinct from 'Erika Neu Musterfrau' then raise exception 'current member name must resolve on read'; end if;
   if (public.read_maintenance_billing_page(org, '', false, 1, 50)->>'total')::int is distinct from 0 then raise exception 'settled job remains open'; end if;
   if (public.read_maintenance_billing_page(org, '', true, 1, 50)->>'total')::int is distinct from 1 then raise exception 'settled job is missing'; end if;
   perform pg_temp.refuse(format('select public.record_maintenance_billing_decision(%L,%L,%L,gen_random_uuid(),%L,null,null,%L)', org, actor, job, 'nicht_abzurechnen', 'Im Vertrag enthalten'), 'maintenance_billing_stale');
@@ -89,7 +98,8 @@ begin
   perform pg_temp.refuse(format('select public.record_maintenance_billing_decision(%L,%L,%L,gen_random_uuid(),%L,null,null,%L)', org, actor, '47400000-0000-4000-8000-000000000049', 'nicht_abzurechnen', 'Im Vertrag enthalten'), 'maintenance_billing_visit_not_found');
   if has_function_privilege('anon', 'public.record_maintenance_billing_decision(uuid,uuid,uuid,uuid,text,text,date,text,uuid)', 'execute')
     or has_function_privilege('authenticated', 'public.reverse_maintenance_billing_decision(uuid,uuid,uuid,uuid,uuid,text)', 'execute')
-    or has_table_privilege('service_role', 'public.maintenance_billing_decisions', 'insert') then raise exception 'billing writes must pass the office function'; end if;
+    or has_table_privilege('service_role', 'public.maintenance_billing_decisions', 'insert')
+    or has_table_privilege('authenticated', 'public.maintenance_billing_decisions', 'select') then raise exception 'billing writes must pass the office function'; end if;
 end $$;
 
 -- The invoice projection reads E2c's authoritative status, never a draft or Storno.
@@ -107,10 +117,22 @@ end $$;
 insert into public.jobs(id,organization_id,created_by,job_number,title) values
 ('47400000-0000-4000-8000-000000000091','47400000-0000-4000-8000-000000000010','47400000-0000-4000-8000-000000000001','AUF-SYN-91','Ohne Wartungsabschluss');
 select pg_temp.refuse($q$select public.record_maintenance_billing_decision('47400000-0000-4000-8000-000000000010','47400000-0000-4000-8000-000000000001','47400000-0000-4000-8000-000000000091',gen_random_uuid(),'nicht_abzurechnen',null,null,'Ohne Besuch')$q$, 'maintenance_billing_visit_not_found');
+-- A former actor's profile belongs to their remaining organization, not this billing history.
+insert into public.organization_members(organization_id,user_id,role) values ('47400000-0000-4000-8000-000000000010','47400000-0000-4000-8000-000000000003','buero');
+select public.record_maintenance_billing_decision('47400000-0000-4000-8000-000000000010','47400000-0000-4000-8000-000000000003','47400000-0000-4000-8000-000000000040','47400000-0000-4000-8000-000000000093','nicht_abzurechnen',null,null,'Im Vertrag enthalten');
+delete from public.organization_members where organization_id='47400000-0000-4000-8000-000000000010' and user_id='47400000-0000-4000-8000-000000000003';
+update public.profiles set first_name='Erika im anderen Team' where id='47400000-0000-4000-8000-000000000003';
+do $$ begin
+  if public.read_maintenance_billing_page('47400000-0000-4000-8000-000000000010','',true,1,50)->'rows'->0->>'actor_name' is distinct from 'Ehemaliges Teammitglied' then raise exception 'departed actor must have a fixed name fallback'; end if;
+end $$;
 select set_config('request.jwt.claim.sub','47400000-0000-4000-8000-000000000002',true);
 set local role authenticated;
 do $$ begin
-  if exists(select 1 from public.maintenance_billing_decisions) then raise exception 'employee must not read billing decisions'; end if;
+  begin
+    perform 1 from public.maintenance_billing_decisions;
+  exception when insufficient_privilege then return;
+  end;
+  raise exception 'authenticated must have no direct ledger read';
 end $$;
 reset role;
 -- Organization teardown may remove its own ledger, while direct deletion above was refused.

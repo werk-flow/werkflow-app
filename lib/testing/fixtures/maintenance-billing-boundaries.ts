@@ -17,13 +17,18 @@ const key = '47400000-0000-4000-8000-000000000003';
 const decision = { jobId, idempotencyKey: key, kind: 'nicht_abzurechnen', reason: 'Im Vertrag enthalten' };
 const reversal = { jobId, decisionId, idempotencyKey: key, reason: 'Falsche Zuordnung' };
 const query = { organizationId: ORGANIZATION_A, search: '', page: 1, settled: false };
-signInAs(world, 'employee');
-for (const result of [
-  await recordMaintenanceBillingDecision(decision),
-  await reverseMaintenanceBillingDecision(reversal),
-  await getMaintenanceBillingPage(query),
-]) {
-  assert.deepEqual(result, { success: false, error: 'not_authorized' });
+for (const assigned of [false, true]) {
+  world.tables.job_assignments = assigned
+    ? [{ organization_id: ORGANIZATION_A, job_id: jobId, user_id: CALLER_ID }]
+    : [];
+  signInAs(world, 'employee');
+  for (const result of [
+    await recordMaintenanceBillingDecision(decision),
+    await reverseMaintenanceBillingDecision(reversal),
+    await getMaintenanceBillingPage(query),
+  ]) {
+    assert.deepEqual(result, { success: false, error: 'not_authorized' });
+  }
 }
 assert.equal(world.adminClientRequests, 0);
 signInAs(world, 'buero');
@@ -54,9 +59,18 @@ assert.deepEqual(await getMaintenanceBillingPage(query), {
   success: true,
   page: { total: 0, openCount: 0, rows: [] },
 });
-world.rpc = ({ args }) => {
+world.rpc = ({ name, args }) => {
   assert.equal(args.p_actor_id, CALLER_ID);
   assert.equal(args.p_organization_id, ORGANIZATION_A);
+  assert.equal(args.p_job_id, jobId);
+  assert.equal(args.p_idempotency_key, key);
+  if (name === 'reverse_maintenance_billing_decision') {
+    assert.equal(args.p_decision_id, decisionId);
+    assert.equal(args.p_reason, reversal.reason);
+  } else {
+    assert.equal(args.p_kind, decision.kind);
+    assert.equal(args.p_reason, decision.reason);
+  }
   return { data: decisionId, error: null };
 };
 assert.deepEqual(await recordMaintenanceBillingDecision(decision), { success: true, decisionId });

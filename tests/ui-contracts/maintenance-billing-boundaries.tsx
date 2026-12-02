@@ -23,7 +23,24 @@ const row: MaintenanceBillingRow = {
   reason: null,
   decided_at: null,
   actor_name: null,
+  actor_id: null,
   werkflow_invoice_number: null,
+};
+const invoicedRow: MaintenanceBillingRow = {
+  ...row,
+  settled: true,
+  decision_id: '47400000-0000-4000-8000-000000000080',
+  decision_kind: 'nicht_abzurechnen',
+  reason: 'Im Vertrag enthalten',
+  decided_at: '2037-11-12T10:00:00Z',
+  actor_name: 'Erika Musterfrau',
+  actor_id: '47400000-0000-4000-8000-000000000001',
+  werkflow_invoice_number: 'RE-2037-42',
+};
+const invoiceOnlyRow: MaintenanceBillingRow = {
+  ...row,
+  settled: true,
+  werkflow_invoice_number: 'RE-2037-42',
 };
 let accepted = false;
 export async function recordMaintenanceBillingDecision(input: unknown) {
@@ -39,13 +56,13 @@ export function useRouter() {
   return { refresh: () => undefined };
 }
 
-export function MaintenanceBillingContractFixture() {
+export function MaintenanceBillingContractFixture({ invoiced = false }: { invoiced?: boolean }) {
   const [data, setData] = useState<MaintenanceBillingPage | undefined>({
     total: 1,
-    openCount: 1,
-    rows: [row],
+    openCount: invoiced ? 0 : 1,
+    rows: [invoiced ? invoicedRow : row],
   });
-  const [settled, setSettled] = useState(false);
+  const [settled, setSettled] = useState(invoiced);
   const rows = useOptimisticList({ items: data?.rows ?? [], getId: (item) => item.job_id });
   const view: BillingView = {
     live: {
@@ -57,7 +74,8 @@ export function MaintenanceBillingContractFixture() {
       invalidate: () => undefined,
       setData,
       refresh: async () => {
-        if (accepted) setData({ total: 0, openCount: 0, rows: [] });
+        if (accepted)
+          setData({ total: invoiced ? 1 : 0, openCount: 0, rows: invoiced ? [invoiceOnlyRow] : [] });
       },
     },
     rows,
