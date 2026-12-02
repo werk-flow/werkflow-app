@@ -117,6 +117,14 @@ describe('invoiceDraftOf', () => {
       expect((await checkEn16931(toEn16931(calculateInvoice(draft)))).errors).toEqual([]);
       expect(invoiceDraftOf({ ...INVOICE, kind, cancels }, ISSUE_SNAPSHOT, issue)?.typeCode).toBe('384');
     }
+    // An Anzahlungsrechnung's one expected day becomes its billing period, which the rules accept too.
+    const oneDay = invoiceDraftOf(
+      { ...INVOICE, kind: 'anzahlungsrechnung', serviceEnd: INVOICE.serviceStart },
+      ISSUE_SNAPSHOT,
+      issue,
+    );
+    if (!oneDay) throw new Error('no draft');
+    expect((await checkEn16931(toEn16931(calculateInvoice(oneDay)))).errors).toEqual([]);
   });
 
   test('every unit of the list has a code the EN 16931 rules accept', async () => {

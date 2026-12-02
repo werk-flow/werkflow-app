@@ -270,8 +270,8 @@ begin
 end;
 $$;
 
--- A deleted work clears its instalments' job, as for any invoice: the issued one is still cancelled,
--- and the draft is refused at issue.
+-- A deleted work clears its instalments' job, as for any invoice: the issued one is still cancelled but
+-- not corrected, and the draft is refused at issue.
 reset role;
 delete from public.jobs where id = '38090000-0000-4000-8000-000000000051';
 set local role service_role;
@@ -285,6 +285,19 @@ begin
     raise exception 'a deleted job left its instalments %',
       (select jsonb_agg(to_jsonb(invoice)) from public.invoices invoice
        where invoice.id in (pg_temp.id('orphan'), pg_temp.id('other_job')));
+  end if;
+  -- „Korrigieren“ would open a draft that can never be issued: refused, and the original stays issued.
+  begin
+    perform public.cancel_invoice('38090000-0000-4000-8000-000000000002', '38090000-0000-4000-8000-000000000010',
+      pg_temp.id('other_job'), gen_random_uuid(), 'Auftrag entfällt', true,
+      public.get_invoice_settings('38090000-0000-4000-8000-000000000010') ->> 'nextInvoiceNumber',
+      (now() at time zone 'Europe/Berlin')::date);
+    raise exception 'a correction of an instalment without its work was not refused';
+  exception when others then
+    if sqlerrm is distinct from 'invoice_work_required' then raise; end if;
+  end;
+  if (select status from public.invoices where id = pg_temp.id('other_job')) is distinct from 'ausgestellt' then
+    raise exception 'a refused correction changed the original';
   end if;
   v_answer := public.cancel_invoice('38090000-0000-4000-8000-000000000002', '38090000-0000-4000-8000-000000000010',
     pg_temp.id('other_job'), gen_random_uuid(), 'Auftrag entfällt', false,

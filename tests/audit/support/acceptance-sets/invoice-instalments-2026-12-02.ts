@@ -53,7 +53,7 @@ const both = { widths: [1280, 375], schemes: ['light', 'dark'] } as const;
  * kind (the dialog before the change is the inventory round's
  * `commercial.invoice` capture), its refusal of an Abschlagsrechnung without
  * an Auftrag or Projekt, and an Abschlagsrechnung's page with every
- * instalment of its job, issued and as a draft, also loading and failed. A
+ * instalment of its job, issued and as a draft, also loading. A
  * field worker reaches no invoice route (lib/testing/fixtures/invoice-boundaries.ts).
  */
 function officeCaptures(role: 'admin' | 'buero'): SetCapture[] {
@@ -81,14 +81,13 @@ function officeCaptures(role: 'admin' | 'buero'): SetCapture[] {
       destination: draftAbschlag,
       reveal: 'Anzahlungen und Abschläge',
     },
-    ...(['loading', 'error'] as const).map(
-      (state): SetCapture => ({
-        id: stateCaptureId(`${role}-abschlagsrechnung`, state),
-        ...page,
-        destination: issuedAbschlag,
-        state,
-      }),
-    ),
+    // The page reads on the server, so it has a loading state and no client read to fail.
+    {
+      id: stateCaptureId(`${role}-abschlagsrechnung`, 'loading'),
+      ...page,
+      destination: issuedAbschlag,
+      state: 'loading',
+    },
   ];
 }
 

@@ -37,6 +37,16 @@ describe('toEn16931', () => {
     }
   });
 
+  test('an Anzahlungsrechnung states its expected day as the billing period, never as an actual delivery', () => {
+    const xml = toEn16931(
+      calculateInvoice({ ...PREPAYMENT_INVOICE, delivery: { kind: 'date', date: '2027-03-15' } }),
+    );
+    expect(xml).not.toContain('ActualDeliverySupplyChainEvent');
+    expect(xml).toMatch(
+      /<ram:BillingSpecifiedPeriod>\s*<ram:StartDateTime>\s*<udt:DateTimeString format="102">20270315<\/udt:DateTimeString>\s*<\/ram:StartDateTime>\s*<ram:EndDateTime>\s*<udt:DateTimeString format="102">20270315</,
+    );
+  });
+
   test('Zahlungsziel and Skonto reach the payment terms, with the structured Skonto line', () => {
     const xml = toEn16931(calculateInvoice(STANDARD_RATE_INVOICE));
     expect(xml).toContain('Zahlbar ohne Abzug bis 28.11.2026.');

@@ -11,7 +11,8 @@
 --    Projekt of its customer when it is created and when it is issued; that
 --    work is its chain, whose instalments the Schlussrechnung deducts later
 --    (werk-flow/werkflow-planning#649). Only a deleted work clears it, as
---    for any invoice; such a draft is then refused at issue.
+--    for any invoice; such a draft is then refused at issue, and so is a
+--    correction of such an issued instalment, while its Storno stands.
 -- 3. create_invoice takes the kind in a new signature; the earlier one, as
 --    the previous release calls it, creates a plain Rechnung through it.
 -- 4. get_invoice_with_line_sources answers the kind and, for an instalment,
@@ -56,6 +57,13 @@ begin
         where referred.id = coalesce(new.cancels_invoice_id, new.corrects_invoice_id)
           and referred.organization_id = new.organization_id
       ), new.kind);
+      -- A correction is a new draft to issue, so an instalment's needs its work: Korrigieren is refused,
+      -- Stornieren stays.
+      if new.corrects_invoice_id is not null and new.kind <> 'rechnung'
+        and num_nonnulls(new.job_id, new.project_id) <> 1
+      then
+        raise exception 'invoice_work_required';
+      end if;
       return new;
     end if;
   elsif new.kind is distinct from old.kind then

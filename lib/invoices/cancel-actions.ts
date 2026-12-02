@@ -17,6 +17,7 @@ import {
   type StoredOriginal,
 } from './original';
 import { readIssuedInvoice } from './reads';
+import { isInstalment } from './types';
 
 // „Stornieren“ and „Korrigieren“
 // (supabase/migrations/20270310090000_cancel_and_correct_issued_invoices.sql).
@@ -40,6 +41,7 @@ const refusal = writeRefusalFor(
     'invoice_not_cancellable',
     'invoice_number_moved',
     'invoice_numbers_exhausted',
+    'invoice_work_required',
   ]),
 );
 
@@ -124,6 +126,10 @@ export async function cancelInvoice(rawInput: CancelInvoiceInput): Promise<Cance
     // A credit's Stornorechnung would ask the customer to pay; the function refuses it too.
     if (original.grossCents < 0) return { success: false, error: 'invoice_not_cancellable' };
     if (!original.issue) return { success: false, error: 'invoice_not_issued' };
+    // A correction of an instalment whose work was deleted could never be issued; the database refuses it too.
+    if (input.correct && isInstalment(original.kind) && !original.work) {
+      return { success: false, error: 'invoice_work_required' };
+    }
 
     const { issue } = original;
     // Storniert already: the function answers a retry of the same press with its first cancel, else
