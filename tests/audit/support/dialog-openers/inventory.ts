@@ -314,6 +314,13 @@ export const INVENTORY_OPENERS = {
     trigger: async ({ page }) => createLocationButton(page),
     layer: (page) => inventoryDialogLayer(page, 'createLocation'),
   },
+  'inventory.transfer': {
+    trigger: async (context) =>
+      inventoryItemRow(context.page, context.world.inventory.itemName)
+        .getByRole('button', { name: 'Umlagern', exact: true })
+        .first(),
+    layer: (page) => page.getByRole('dialog', { name: 'Bestand umlagern', exact: true }),
+  },
   'inventory.stock-adjustment': {
     trigger: (context) =>
       openMenuItem(seededItemActionsButton(context), inventoryRowActionItem(context.page, 'adjustStock')),

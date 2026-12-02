@@ -261,6 +261,9 @@ export const DIALOG_INVENTORY = {
   'components/inventar/article-suppliers-panel.tsx#RemoveSupplierDialog|Lieferant „ {name} “ entfernen?': {
     audits: [{ route: '/inventar', role: 'admin', opener: 'inventory.article-supplier-remove' }],
   },
+  'components/inventar/inventory-transfer-dialog.tsx#InventoryTransferDialog|Bestand umlagern': {
+    audits: [{ route: '/inventar', role: 'admin', opener: 'inventory.transfer' }],
+  },
   'components/inventar/inventory-location-dialog.tsx#LocationDialog|Lager anlegen': {
     audits: [{ route: '/inventar', role: 'admin', opener: 'inventory.location' }],
   },

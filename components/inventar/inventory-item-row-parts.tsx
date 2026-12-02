@@ -1,6 +1,7 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { MoreHorizontal, Pencil, SlidersHorizontal } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
@@ -14,7 +15,7 @@ import {
 import { InlinePending } from '@/components/ui/inline-pending';
 import { TableCell } from '@/components/ui/table';
 import { formatAvailableQuantity } from '@/lib/inventory/stock-facts';
-import type { InventoryOverviewItem } from '@/lib/inventory/types';
+import type { InventoryLocation, InventoryOverviewItem } from '@/lib/inventory/types';
 import {
   formatInventoryQuantity,
   INVENTORY_ITEM_TYPE_LABELS,
@@ -44,10 +45,12 @@ function UnitCheckBadge({ unit }: { unit: string }) {
 export function InventoryItemCardBody({
   item,
   busy,
+  locations,
 }: {
   item: InventoryOverviewItem;
   /** The item's dialog edit is still settling. */
   busy: boolean;
+  locations: InventoryLocation[];
 }) {
   return (
     <div className="min-w-0 flex-1 space-y-1">
@@ -76,17 +79,7 @@ export function InventoryItemCardBody({
           {formatInventoryQuantity(item.plannedQuantity, item.unit)}
         </span>
       </p>
-      {item.stockByLocation.length > 0 && (
-        <p className="text-xs text-muted-foreground">
-          {item.stockByLocation
-            .slice(0, 2)
-            .map(
-              (stock) => `${stock.locationName} ${formatInventoryQuantity(stock.quantityOnHand, item.unit)}`,
-            )
-            .join(' · ')}
-          {item.stockByLocation.length > 2 && ` · +${item.stockByLocation.length - 2} weitere`}
-        </p>
-      )}
+      <StockPlaces item={item} locations={locations} />
     </div>
   );
 }
@@ -117,9 +110,11 @@ export function InventoryItemCells({
   busy,
   onEdit,
   onAdjust,
+  locations,
 }: ItemRowActions & {
   item: InventoryOverviewItem;
   busy: boolean;
+  locations: InventoryLocation[];
 }) {
   return (
     <>
@@ -143,23 +138,7 @@ export function InventoryItemCells({
         </Badge>
       </TableCell>
       <TableCell>
-        {item.stockByLocation.length === 0 ? (
-          <span className="text-muted-foreground">-</span>
-        ) : (
-          <div className="space-y-1">
-            {item.stockByLocation.slice(0, 2).map((stock) => (
-              <div key={stock.locationId} className="text-xs">
-                <span className="font-medium">{stock.locationName}</span>{' '}
-                <span className="text-muted-foreground">
-                  {formatInventoryQuantity(stock.quantityOnHand, item.unit)}
-                </span>
-              </div>
-            ))}
-            {item.stockByLocation.length > 2 && (
-              <p className="text-xs text-muted-foreground">+{item.stockByLocation.length - 2} weitere</p>
-            )}
-          </div>
-        )}
+        <StockPlaces item={item} locations={locations} />
       </TableCell>
       <TableCell className="text-right tabular-nums">
         {formatInventoryQuantity(item.totalOnHand, item.unit)}
@@ -247,5 +226,63 @@ export function ItemActionsMenu({
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+const transferDialog = lazyDialog(() =>
+  import('./inventory-transfer-dialog').then((module) => module.InventoryTransferDialog),
+);
+
+/** A stock row presets its own place, while every active place remains a destination. */
+export function TransferStockButton({
+  item,
+  locations,
+  fromLocationId,
+}: {
+  item: InventoryOverviewItem;
+  locations: InventoryLocation[];
+  fromLocationId: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        onFocus={transferDialog.preload}
+        onMouseEnter={transferDialog.preload}
+        onClick={() => setOpen(true)}
+      >
+        Umlagern
+      </Button>
+      {open && (
+        <transferDialog.Dialog
+          open={open}
+          onOpenChange={setOpen}
+          item={item}
+          locations={locations}
+          fromLocationId={fromLocationId}
+        />
+      )}
+    </>
+  );
+}
+
+function StockPlaces({ item, locations }: { item: InventoryOverviewItem; locations: InventoryLocation[] }) {
+  return (
+    <div className="space-y-2">
+      {item.stockByLocation.map((stock) => (
+        <div key={stock.locationId} className="flex flex-wrap items-center gap-2 text-xs">
+          <span>
+            {stock.locationName} {formatInventoryQuantity(stock.quantityOnHand, item.unit, 3)}
+          </span>
+          {item.isActive &&
+            item.trackQuantity &&
+            locations.some((location) => location.id === stock.locationId && location.isActive) && (
+              <TransferStockButton item={item} locations={locations} fromLocationId={stock.locationId} />
+            )}
+        </div>
+      ))}
+    </div>
   );
 }

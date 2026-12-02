@@ -454,5 +454,6 @@ export const COLUMN_LABELS: Record<LabeledColumn, string> = {
   month_day: 'Tag im Monat',
   movement_type: 'Bewegungsart',
   mutation_scope: 'Änderungsumfang',
+  transfer_id: 'Umlagerung',
   ...COLUMN_LABELS_N_TO_Z,
 };

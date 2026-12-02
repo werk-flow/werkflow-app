@@ -6,7 +6,6 @@ import { scenariosForFiles } from '../measured-scenarios';
 import { changeTrigger, type ChangeTrigger } from './change-triggers';
 import { componentAreaGroups } from './component-areas';
 import * as sql from './sql-file-lists';
-
 export interface TestGroup {
   readonly id: string;
   readonly kind: 'golden' | 'audit' | 'ui' | 'unit' | 'sql' | 'canary' | 'static';
@@ -19,7 +18,6 @@ export interface TestGroup {
   /** Set for golden and audit groups. */
   readonly changeTrigger?: ChangeTrigger;
 }
-
 export interface GroupTimingRequirements {
   readonly requireFreshness: boolean;
   readonly requireReadiness: boolean;
@@ -420,6 +418,8 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
     'inventory-ledger',
     [
       'inventory_ledger.sql',
+      'inventory_transfers.sql',
+      'inventory_transfers_concurrency.sql',
       'inventory_atomic_writes.sql',
       'inventory_import_preview.sql',
       'inventory_article_prices.sql',

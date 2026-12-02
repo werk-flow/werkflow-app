@@ -79,7 +79,7 @@ export function InventoryUnitContractFixture(): React.JSX.Element {
       <section aria-label="Katalogkarten" className="space-y-2">
         {[legacyItem, listedItem].map((item) => (
           <article key={item.id} aria-label={`Karte ${item.name}`} className="rounded-md border p-3">
-            <InventoryItemCardBody item={item} busy={false} />
+            <InventoryItemCardBody locations={[]} item={item} busy={false} />
           </article>
         ))}
       </section>
@@ -87,7 +87,7 @@ export function InventoryUnitContractFixture(): React.JSX.Element {
         <TableBody>
           {[legacyItem, listedItem].map((item) => (
             <TableRow key={item.id} aria-label={`Zeile ${item.name}`}>
-              <InventoryItemCells item={item} busy={false} onEdit={noop} onAdjust={noop} />
+              <InventoryItemCells locations={[]} item={item} busy={false} onEdit={noop} onAdjust={noop} />
             </TableRow>
           ))}
         </TableBody>
