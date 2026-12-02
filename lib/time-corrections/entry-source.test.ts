@@ -1,11 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { TimeEntry } from '@/lib/time-tracking/types';
-import {
-  correctionSource,
-  correctsTimeOnly,
-  entryCorrectionKinds,
-  entryCorrectionTarget,
-} from './entry-source';
+import { correctionSource, correctsTimeOnly, entryCorrectionTarget } from './entry-source';
 import { calendarCorrectionBoundaries } from './calendar-draft';
 import { correctionFactToEntry } from './types';
 
@@ -57,12 +52,6 @@ test('clock and legacy entries keep their correction sources', () => {
 // werk-flow/werkflow-planning#629: a break end of an approved correction also starts the activity
 // after the break, so a correction that names it on its own changes its time only. Otherwise
 // „Zeit entfernen“ on the end of a Pause would remove the work after it.
-test('A boundary corrected on its own offers only a new time', () => {
-  expect(entryCorrectionKinds({ isOffice: true, timeOnly: true })).toEqual(['edit']);
-  expect(entryCorrectionKinds({ isOffice: false, timeOnly: false })).not.toContain('reassign');
-  expect(entryCorrectionKinds({ isOffice: true, timeOnly: false })).toContain('reassign');
-});
-
 test('The entry list corrects only the time of a break boundary of an approved correction', () => {
   const at = (entryType: TimeEntry['entryType']): TimeEntry => ({ ...entry, entryType });
   expect(correctsTimeOnly(at('break_end'))).toBe(true);

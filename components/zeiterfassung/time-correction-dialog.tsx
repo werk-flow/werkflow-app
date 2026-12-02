@@ -31,7 +31,7 @@ type CorrectionDialogProps = {
   hideTrigger?: boolean;
   /** The organization's closed periods: a time in one is marked before the request. */
   closedPeriods: readonly ClosedTimePeriod[];
-  /** The entry is a boundary corrected on its own: only its time changes (`entryCorrectionKinds`). */
+  /** The entry is a boundary corrected on its own: only its time changes, so no kind is chosen. */
   timeOnly?: boolean | undefined;
 };
 

@@ -28,7 +28,7 @@ export type EntryHistoryRowActionProps = {
   align?: 'start' | 'end';
   /** The correction's label: an activity row offers „Ende korrigieren“ on its end. */
   correctLabel?: string;
-  /** The action corrects one boundary on its own: only its time changes (`entryCorrectionKinds`). */
+  /** The action corrects one boundary on its own: only its time changes, so no kind is chosen. */
   timeOnly?: boolean;
 };
 

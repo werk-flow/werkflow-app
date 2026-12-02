@@ -9,8 +9,7 @@ import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
-import { entryCorrectionKinds } from '@/lib/time-corrections/entry-source';
-import { TIME_CORRECTION_KIND_LABELS } from '@/lib/time-corrections/types';
+import { TIME_CORRECTION_KIND_LABELS, type TimeCorrectionKind } from '@/lib/time-corrections/types';
 import type { TimeEntry, TimeSegmentKind } from '@/lib/time-tracking/types';
 import { Constants } from '@/lib/supabase/database.types';
 import { constrainedValue } from '@/lib/validation/constrained-value';
@@ -18,6 +17,15 @@ import { isManagerRole } from '@/lib/roles';
 import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
 import { CorrectionTimelineFields } from './time-correction-dialog-timeline';
 import type { TimeCorrectionDialogForm } from './use-time-correction-dialog';
+
+const SOURCE_KINDS: TimeCorrectionKind[] = [
+  'edit',
+  'delete',
+  'split',
+  'reclassify',
+  'reallocate',
+  'reassign',
+];
 
 const ACTIVITY_OPTIONS: Array<{ value: TimeSegmentKind; label: string }> = [
   { value: 'work', label: 'Arbeit' },
@@ -31,10 +39,9 @@ const ACTIVITY_OPTIONS: Array<{ value: TimeSegmentKind; label: string }> = [
 type TimeCorrectionDialogFieldsProps = {
   entry: TimeEntry | undefined;
   form: TimeCorrectionDialogForm;
+  /** The entry is a boundary corrected on its own: only its time changes, so no kind is chosen. */
+  timeOnly?: boolean | undefined;
 };
-
-/** `timeOnly`: the entry is a boundary corrected on its own, so only its time changes (`entryCorrectionKinds`). */
-type TimeCorrectionDialogFieldsInput = TimeCorrectionDialogFieldsProps & { timeOnly?: boolean | undefined };
 
 /**
  * Whose time the correction changes. Only Admin and Büro correct other
@@ -247,10 +254,8 @@ function TimeCorrectionJobField({
 function TimeCorrectionKindField({
   kind,
   setKind,
-  kinds,
-}: Pick<TimeCorrectionDialogForm, 'kind' | 'setKind'> & {
-  kinds: readonly TimeCorrectionDialogForm['kind'][];
-}) {
+  isOffice,
+}: Pick<TimeCorrectionDialogForm, 'kind' | 'setKind'> & { isOffice: boolean }) {
   return (
     <Field label="Korrektur" className="gap-1.5">
       <Select
@@ -263,7 +268,8 @@ function TimeCorrectionKindField({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {kinds.map((value) => (
+          {/* Only Admin and Büro move an entry to another person. */}
+          {SOURCE_KINDS.filter((value) => value !== 'reassign' || isOffice).map((value) => (
             <SelectItem key={value} value={value}>
               {TIME_CORRECTION_KIND_LABELS[value]}
             </SelectItem>
@@ -278,7 +284,7 @@ export function TimeCorrectionDialogFields({
   entry,
   form,
   timeOnly = false,
-}: TimeCorrectionDialogFieldsInput) {
+}: TimeCorrectionDialogFieldsProps) {
   const {
     loadingOptions,
     options,
@@ -313,11 +319,7 @@ export function TimeCorrectionDialogFields({
         <>
           {/* Added time has one kind („Zeit nachtragen“); only a correction of an entry chooses what changes. */}
           {entry && !timeOnly ? (
-            <TimeCorrectionKindField
-              kind={kind}
-              setKind={setKind}
-              kinds={entryCorrectionKinds({ isOffice, timeOnly })}
-            />
+            <TimeCorrectionKindField kind={kind} setKind={setKind} isOffice={isOffice} />
           ) : null}
 
           <TimeCorrectionPersonFields entry={entry} form={form} canChoosePerson={isOffice} />
