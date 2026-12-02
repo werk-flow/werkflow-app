@@ -43,6 +43,7 @@ const MONTEURSTUNDE: InvoiceLineSource = {
 };
 
 const INVOICE: Parameters<typeof invoiceDraftOf>[0] = {
+  kind: 'rechnung',
   serviceStart: '2037-11-02',
   serviceEnd: '2037-11-06',
   paymentDueDays: 14,
@@ -98,6 +99,26 @@ describe('invoiceDraftOf', () => {
     expect(check.errors).toEqual([]);
   });
 
+  test('each kind is issued under its type code; a Stornorechnung of any kind is 384', async () => {
+    const issue = { number: 'RE-2037-001', issueDate: '2037-11-20' };
+    const cancels = {
+      id: '00000000-0000-4000-8000-000000000072',
+      invoiceNumber: 'RE-2037-000',
+      issueDate: '2037-11-19',
+    };
+    for (const [kind, typeCode] of [
+      ['rechnung', '380'],
+      ['anzahlungsrechnung', '386'],
+      ['abschlagsrechnung', '326'],
+    ] as const) {
+      const draft = invoiceDraftOf({ ...INVOICE, kind }, ISSUE_SNAPSHOT, issue);
+      expect(draft?.typeCode).toBe(typeCode);
+      if (!draft) return;
+      expect((await checkEn16931(toEn16931(calculateInvoice(draft)))).errors).toEqual([]);
+      expect(invoiceDraftOf({ ...INVOICE, kind, cancels }, ISSUE_SNAPSHOT, issue)?.typeCode).toBe('384');
+    }
+  });
+
   test('every unit of the list has a code the EN 16931 rules accept', async () => {
     const draft = invoiceDraftOf(
       { ...INVOICE, lines: INVENTORY_UNITS.map((unit) => line(unit.code, 1900)) },
@@ -123,17 +144,19 @@ describe('invoiceDraftOf', () => {
     ).toBeNull();
   });
 
-  test('the longest references still leave room for the lines on the first page', async () => {
+  test('the longest references still leave room for the lines on the first page, an expected period too', async () => {
     const reference = 'A'.repeat(INVOICE_REFERENCE_MAX_LENGTH);
-    const draft = invoiceDraftOf(
-      { ...INVOICE, orderReference: reference, buyerReference: reference },
-      ISSUE_SNAPSHOT,
-      { number: 'RE-2037-000001', issueDate: '2037-11-20' },
-    );
-    if (!draft) throw new Error('no draft');
     const letterhead = offerLetterhead(ISSUE_SNAPSHOT.profile, {}, ISSUE_SNAPSHOT.organizationName);
-    const bytes = await renderBusinessDocument(invoiceDocument(calculateInvoice(draft), letterhead));
-    expect(bytes.byteLength).toBeGreaterThan(0);
+    for (const kind of ['rechnung', 'anzahlungsrechnung'] as const) {
+      const draft = invoiceDraftOf(
+        { ...INVOICE, kind, orderReference: reference, buyerReference: reference },
+        ISSUE_SNAPSHOT,
+        { number: 'RE-2037-000001', issueDate: '2037-11-20' },
+      );
+      if (!draft) throw new Error('no draft');
+      const bytes = await renderBusinessDocument(invoiceDocument(calculateInvoice(draft), letterhead));
+      expect(bytes.byteLength).toBeGreaterThan(0);
+    }
   });
 });
 

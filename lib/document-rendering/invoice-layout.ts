@@ -45,19 +45,41 @@ function groupedIban(iban: string): string {
   return iban.replaceAll(/(.{4})(?=.)/g, '$1 ');
 }
 
+/** The title of each document type (UNTDID 1001). */
+const TITLES: Record<CalculatedInvoice['typeCode'], string> = {
+  '380': 'Rechnung',
+  '384': 'Stornorechnung',
+  '386': 'Anzahlungsrechnung',
+  '326': 'Abschlagsrechnung',
+};
+
+/**
+ * Leistungsdatum or Leistungszeitraum. An Anzahlungsrechnung bills work not
+ * yet done, so it names the expected date or period instead (UStAE 14.8
+ * Abs. 4 Satz 3 and 4). The word stands in the value, which wraps, and not in
+ * the label, which does not.
+ */
+function deliveryRowOf({ delivery, typeCode }: CalculatedInvoice): BusinessDocument['metaRows'][number] {
+  const expected = typeCode === '386' ? 'voraussichtlich ' : '';
+  return delivery.kind === 'date'
+    ? { label: 'Leistungsdatum', value: `${expected}${formatGermanDate(delivery.date)}` }
+    : {
+        label: 'Leistungszeitraum',
+        value: `${expected}${formatGermanDateRange(delivery.start, delivery.end)}`,
+      };
+}
+
 /**
  * The head's rows. A Storno's number stands in its title, which flows, and
  * not in the head: its head is then its original's head without the number
  * row, so a longer number of the same series never leaves its lines no room.
  */
 function metaRowsOf(invoice: CalculatedInvoice): BusinessDocument['metaRows'] {
-  const { delivery, seller, deliverTo, precedingInvoice } = invoice;
+  const { seller, deliverTo, precedingInvoice } = invoice;
   return [
     ...(precedingInvoice ? [] : [{ label: 'Rechnungsnummer', value: invoice.number }]),
     { label: 'Rechnungsdatum', value: formatGermanDate(invoice.issueDate) },
-    delivery.kind === 'date'
-      ? { label: 'Leistungsdatum', value: formatGermanDate(delivery.date) }
-      : { label: 'Leistungszeitraum', value: formatGermanDateRange(delivery.start, delivery.end) },
+    deliveryRowOf(invoice),
     ...(invoice.orderReference ? [{ label: 'Bestellnummer', value: invoice.orderReference }] : []),
     ...(invoice.buyerReference ? [{ label: 'Referenz', value: invoice.buyerReference }] : []),
     ...(deliverTo
@@ -152,12 +174,11 @@ function closingTextOf(invoice: CalculatedInvoice): string {
 
 /** A calculated invoice as the business document the renderer draws. */
 export function invoiceDocument(invoice: CalculatedInvoice, letterhead: Letterhead): BusinessDocument {
-  const title = invoice.typeCode === '384' ? 'Stornorechnung' : 'Rechnung';
   return {
     issuedOn: invoice.issueDate,
     sender: letterhead.sender,
     recipientLines: [invoice.buyer.name, ...addressLines(invoice.buyer.address)],
-    title: `${title} ${invoice.number}`,
+    title: `${TITLES[invoice.typeCode]} ${invoice.number}`,
     metaRows: metaRowsOf(invoice),
     openingText: openingTextOf(invoice),
     sections: [

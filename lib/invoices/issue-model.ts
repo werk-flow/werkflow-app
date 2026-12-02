@@ -4,7 +4,7 @@ import type { En16931Finding } from '@/lib/invoicing/check-en16931';
 import type { InvoiceDraft, InvoiceParty } from '@/lib/invoicing/model';
 import { isInventoryUnitCode, type InventoryUnitCode } from '@/lib/inventory/units';
 import { z } from '@/lib/zod';
-import type { InvoiceDetail } from './types';
+import type { InvoiceDetail, InvoiceKind } from './types';
 
 // What an issued invoice says, mapped into the invoice core's plain model.
 // Seller and letterhead come from one company-profile snapshot taken at issue
@@ -147,8 +147,16 @@ export function issueFindingsOf(errors: readonly En16931Finding[], recipientId: 
   return [...new Map(findings.map((finding) => [finding.label, finding])).values()];
 }
 
+/** The UNTDID 1001 document type of each kind (BT-3); a Stornorechnung is 384 whatever its kind. */
+const TYPE_CODES: Record<InvoiceKind, InvoiceDraft['typeCode']> = {
+  rechnung: '380',
+  anzahlungsrechnung: '386',
+  abschlagsrechnung: '326',
+};
+
 type IssuedFacts = Pick<
   InvoiceDetail,
+  | 'kind'
   | 'serviceStart'
   | 'serviceEnd'
   | 'paymentDueDays'
@@ -164,9 +172,9 @@ type IssuedFacts = Pick<
 >;
 
 /**
- * The invoice as the core's draft, under the given number and date. A
- * Stornorechnung is a corrected invoice (384) naming the invoice it cancels
- * (BG-3), with its reason as a note. Null while it has no Leistungsdatum; the
+ * The invoice as the core's draft, under the given number and date, typed by
+ * its kind. A Stornorechnung is a corrected invoice (384) naming the invoice
+ * it cancels (BG-3), with its reason as a note. Null while it has no Leistungsdatum; the
  * issue refuses that before the rule check.
  */
 export function invoiceDraftOf(
@@ -178,7 +186,7 @@ export function invoiceDraftOf(
     invoice;
   if (!serviceStart || !serviceEnd) return null;
   return {
-    typeCode: cancels ? '384' : '380',
+    typeCode: cancels ? '384' : TYPE_CODES[invoice.kind],
     number: issue.number,
     issueDate: issue.issueDate,
     currency: 'EUR',

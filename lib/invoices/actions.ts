@@ -32,11 +32,15 @@ const refusal = writeRefusalFor(
     'work_not_found',
     'invoice_not_found',
     'invoice_not_draft',
+    'invoice_work_required',
     'stale_version',
   ]),
 );
 
-/** Creates a draft for a customer, optionally for one of its jobs, projects or Servicefälle. */
+/**
+ * Creates a draft of a kind for a customer, optionally for one of its jobs,
+ * projects or Servicefälle; an instalment always for one of its jobs or projects.
+ */
 export async function createInvoice(
   rawInput: CreateInvoiceInput,
 ): Promise<ActionResult<{ invoiceId: string }>> {
@@ -56,6 +60,7 @@ export async function createInvoice(
         p_client_id: input.clientId,
         p_work_kind: input.work?.kind ?? null,
         p_work_id: input.work?.id ?? null,
+        p_kind: input.kind,
       }),
     );
     if (error || !data) return refusal(error, 'save_failed', 'createInvoice: create_invoice failed');

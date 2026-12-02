@@ -20,6 +20,8 @@ const DETAIL: Omit<InvoiceDetail, keyof InvoiceTerms | 'lines'> = {
   id: '00000000-0000-4000-8000-000000000001',
   invoiceNumber: null,
   status: 'entwurf',
+  kind: 'rechnung',
+  instalments: [],
   version: 1,
   issueDate: null,
   original: null,

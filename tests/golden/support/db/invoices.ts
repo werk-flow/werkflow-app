@@ -178,6 +178,115 @@ export async function seedInvoiceChain(
 }
 
 /**
+ * A job of its own customer `customerName` with an issued, filed
+ * Anzahlungsrechnung and Abschlagsrechnung, and a draft Abschlagsrechnung;
+ * answers the draft's and the issued Abschlag's ids.
+ */
+export async function seedJobInstalments(
+  scope: InvoiceSeedScope & { customerName: string; jobNumber: string },
+): Promise<{ draftId: string; abschlagId: string }> {
+  const admin = createAdminClient();
+  const { orgId, actorId: actor } = scope;
+  const clientId = randomUUID();
+  await admin
+    .from('clients')
+    .insert({
+      id: clientId,
+      organization_id: orgId,
+      name: scope.customerName,
+      address: 'Hofweg 1, 10117 Berlin',
+    })
+    .throwOnError();
+  const { data: job } = await admin
+    .from('jobs')
+    .insert({
+      organization_id: orgId,
+      created_by: actor,
+      job_number: scope.jobNumber,
+      title: 'Heizungsverteilung Neubau',
+      client_id: clientId,
+    })
+    .select('id')
+    .single()
+    .throwOnError();
+  const ids: string[] = [];
+  // One flat line each at 19 %, its VAT as the invoice core computes it.
+  for (const [kind, name, netCents, taxCents] of [
+    ['anzahlungsrechnung', 'Anzahlung 20 % laut Angebot ANG-2027-014', 960_000, 182_400],
+    ['abschlagsrechnung', 'Heizungsverteilung Erdgeschoss montiert', 1_240_000, 235_600],
+    ['abschlagsrechnung', 'Heizungsverteilung Obergeschoss montiert', 830_000, 157_700],
+  ] as const) {
+    const { data: invoiceId } = await admin
+      .rpc('create_invoice', {
+        p_actor_id: actor,
+        p_organization_id: orgId,
+        p_attempt_key: randomUUID(),
+        p_client_id: clientId,
+        p_work_kind: 'job',
+        p_work_id: job.id,
+        p_kind: kind,
+      })
+      .throwOnError();
+    await admin
+      .rpc('save_invoice_draft', {
+        p_actor_id: actor,
+        p_organization_id: orgId,
+        p_invoice_id: invoiceId,
+        p_expected_version: 1,
+        p_attempt_key: randomUUID(),
+        p_terms: {
+          serviceStart: '2026-11-02',
+          serviceEnd: '2026-11-27',
+          paymentDueDays: 14,
+          discountDays: null,
+          discountBasisPoints: null,
+          orderReference: 'ANG-2027-014',
+          buyerReference: '',
+          openingText: '',
+          closingText: '',
+        },
+        p_lines: [
+          {
+            name,
+            description: '',
+            quantity: '1',
+            unit: 'flat_rate',
+            unitPriceCents: netCents,
+            priceQuantity: 1,
+            taxCategory: 'S',
+            taxRateBasisPoints: 1900,
+            netCents,
+          },
+        ],
+        p_totals: { lineNetCents: netCents, taxCents, grossCents: netCents + taxCents },
+      })
+      .throwOnError();
+    ids.push(invoiceId);
+  }
+  const [anzahlungId, abschlagId, draftId] = ids;
+  if (!anzahlungId || !abschlagId || !draftId) throw new Error('the instalments were not created');
+  for (const invoiceId of [anzahlungId, abschlagId]) {
+    const { data: series } = await admin
+      .rpc('get_invoice_settings', { p_organization_id: orgId })
+      .throwOnError();
+    const { data: issued } = await admin
+      .rpc('issue_invoice', {
+        p_actor_id: actor,
+        p_organization_id: orgId,
+        p_invoice_id: invoiceId,
+        p_expected_version: 2,
+        p_attempt_key: randomUUID(),
+        p_snapshot: SNAPSHOT,
+        p_expected_number: invoiceFixtureField(series, 'nextInvoiceNumber'),
+        p_expected_issue_date: getBusinessTodayIso(),
+      })
+      .throwOnError();
+    await fileStandIn(scope, invoiceId, invoiceFixtureField(issued, 'invoiceNumber'));
+  }
+  return { draftId, abschlagId };
+}
+
+/**
  * What a cancel stored: the original's status, and the Stornorechnung and
  * correction draft that link to it (null where none does).
  */
