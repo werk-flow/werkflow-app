@@ -50,6 +50,10 @@ export async function convertedJobNumber(world: TestWorld, offerId: string): Pro
 // 238,91 €/m, cost 116,37 €/m), a text line, 1.3 6,25 h Inbetriebnahme
 // (891,73 €/h, cost 427,19 €/h), 1.4 a Treuenachlass of 379,13 € and 1.5 a
 // Wochenendzuschlag of 216,59 €. 17.145,18 € net, 3.257,58 € VAT, 20.402,76 € gross.
+// The office's „Kalkulation“ derives each line's cost (2.152,85 € and 2.669,94 € for
+// 1.2 and 1.3, rounded once), each line's margin (3.190,68 €, 2.266,99 €, 2.903,37 €),
+// the cost of the offer (8.946,68 €) and its margin, before (8.361,04 €) and after
+// the Nachlass and the Zuschlag (8.198,50 €).
 const BOILER = {
   name: 'Brennwertkessel Ahorn 24 kW',
   unit: 'piece',
@@ -60,8 +64,8 @@ const PIPE = { name: 'Edelstahlrohr Ahorn 22 mm', unit: 'meter', priceCents: 23_
 const TOTALS = { netCents: 1_714_518, taxCents: 325_758, grossCents: 2_040_276 };
 
 /**
- * Every price, cost and total of the offer in cents. The field must meet none
- * of them, neither as a number nor as an amount in euros.
+ * Every price, cost, margin and total of the offer in cents. The field must
+ * meet none of them, neither as a number nor as an amount in euros.
  */
 export const PRICED_OFFER_CENTS: readonly number[] = [
   BOILER.priceCents,
@@ -77,6 +81,14 @@ export const PRICED_OFFER_CENTS: readonly number[] = [
   TOTALS.netCents,
   TOTALS.taxCents,
   TOTALS.grossCents,
+  215_285,
+  266_994,
+  319_068,
+  226_699,
+  290_337,
+  894_668,
+  836_104,
+  819_850,
 ];
 
 /** What the field sees of the offer: each Position's text with its quantity and unit, and the text line. */
@@ -267,7 +279,12 @@ export async function seedPricedAcceptedOffer(world: TestWorld, title: string): 
 }
 
 /** The work an offer became, read back after the office converted it. */
-export type PersistedOfferWork = Persisted<{ kind: 'job' | 'project'; workId: string; number: string }>;
+export type PersistedOfferWork = Persisted<{
+  kind: 'job' | 'project';
+  workId: string;
+  number: string;
+  title: string;
+}>;
 
 const offerWorkSchema = z.object({
   kind: z.enum(['job', 'project']),

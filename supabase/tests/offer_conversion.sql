@@ -303,12 +303,26 @@ create function pg_temp.footprint() returns jsonb language sql as $$
 $$;
 grant execute on function pg_temp.footprint() to service_role;
 reset role;
+-- It refuses only once every other write of the conversion is in place, so the refusal is the last step.
 create function pg_temp.refuse_conversion_history() returns trigger language plpgsql as $$
+declare
+  v_work uuid := (new.payload ->> 'workId')::uuid;
+  v_order uuid := (new.payload ->> 'orderId')::uuid;
 begin
-  if new.event_type = 'converted' and new.offer_id = pg_temp.id('late') then
-    raise exception 'history refused';
+  if new.event_type is distinct from 'converted' or new.offer_id is distinct from pg_temp.id('late') then
+    return new;
   end if;
-  return new;
+  if not exists (select 1 from public.jobs where id = v_work union all select 1 from public.projects where id = v_work)
+    or not exists (select 1 from public.orders where id = v_order and offer_id = new.offer_id)
+    or (select count(*) from public.order_lines where order_id = v_order) is distinct from 7::bigint
+    or not exists (select 1 from public.work_billing_parties where work_id = v_work and source = 'buero')
+    or (select count(*) from public.job_material_lines material
+        join public.order_lines line on line.id = material.source_id and material.source_kind = 'order_line'
+        where line.order_id = v_order) is distinct from 2::bigint
+    or (select version from public.offers where id = new.offer_id) is distinct from new.version then
+    raise exception 'the history entry came before the conversion''s writes';
+  end if;
+  raise exception 'history refused';
 end;
 $$;
 create trigger "ZZ_test_refuse_conversion_history" before insert on public.offer_events

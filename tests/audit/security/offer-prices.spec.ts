@@ -23,10 +23,11 @@ import { textInDom } from '../../golden/support/steps/shared';
 // leads the project another became. In that session, the pages, the actions
 // they call and every table and view of the Data API answer none of the
 // offer's amounts, while the field reads the scope as text, quantity and unit.
-// Below the browser: lib/orders/field-scope.test.ts (the priceless type),
-// supabase/tests/offer_conversion.sql (grants and values per column) and
-// lib/testing/fixtures/offer-sending-boundaries.ts (no signed URL of the
-// offer's PDF for an employee).
+// The offers' PDFs open for the office and not for the employee through the
+// viewer's own read. Below the browser: lib/orders/field-scope.test.ts (the
+// priceless type), supabase/tests/offer_conversion.sql (grants and values per
+// column) and lib/testing/fixtures/offer-sending-boundaries.ts (the PDF's
+// signed URL).
 
 /** The amounts of the offer as a number of cents, as euros, and as the screens print them. */
 const PRICE_PATTERNS = PRICED_OFFER_CENTS.flatMap((cents) => {
@@ -39,16 +40,20 @@ const PRICE_PATTERNS = PRICED_OFFER_CENTS.flatMap((cents) => {
   ];
 });
 
-/** Each price of the offer, or the name of its Nachlass or Zuschlag, that `text` holds. */
-function pricesIn(text: string): string[] {
+/**
+ * Each price, cost or margin of the offer, the name of its Nachlass or
+ * Zuschlag, and each of the office's ids (an offer's or its PDF's) that `text` holds.
+ */
+function leaksIn(text: string, officeIds: readonly string[]): string[] {
   return [
     ...PRICE_PATTERNS.filter((pattern) => pattern.test(text)).map((pattern) => pattern.source),
     ...PRICED_OFFER_SCOPE.adjustments.filter((name) => text.includes(name)),
+    ...officeIds.filter((id) => text.includes(id)),
   ];
 }
 
-/** A body the page received: the prices it holds, or null when it could not be read. */
-type Answer = { url: string; prices: string[] | null };
+/** A body the page received, or null when it could not be read. */
+type Answer = { url: string; body: string | null };
 
 /**
  * Every body the app and Supabase answered the page with, scripts and styles
@@ -65,10 +70,10 @@ function recordAnswers(page: Page): () => Promise<Answer[]> {
       (async () => {
         const response = await request.response();
         try {
-          return { url: request.url(), prices: pricesIn((await response?.text()) ?? '') };
+          return { url: request.url(), body: (await response?.text()) ?? '' };
         } catch {
           // A redirect has no body, and a navigation drops a background read's body.
-          return { url: request.url(), prices: null };
+          return { url: request.url(), body: null };
         }
       })(),
     );
@@ -76,14 +81,33 @@ function recordAnswers(page: Page): () => Promise<Answer[]> {
   return () => Promise.all(answers);
 }
 
-/** The tables and views of the public schema, as the generated types name them. */
-function publicRelations(): string[] {
+/** The tables and views of the public schema with their columns, as the generated types name them. */
+function publicRelations(): Map<string, string[]> {
   const types = readFileSync(resolve(__dirname, '../../../lib/supabase/database.types.ts'), 'utf8');
   const start = types.indexOf('\n  public: {\n    Tables: {\n');
   const end = types.indexOf('\n    Functions: {\n', start);
   if (start < 0 || end < 0) throw new Error('The public schema was not found in the generated types.');
-  return [...types.slice(start, end).matchAll(/^ {6}([a-z0-9_]+): \{$/gm)].flatMap(([, name]) =>
-    name ? [name] : [],
+  const relations = new Map<string, string[]>();
+  for (const [, name, row] of types
+    .slice(start, end)
+    .matchAll(/^ {6}([a-z0-9_]+): \{\n {8}Row: \{\n([\s\S]*?)\n {8}\};/gm)) {
+    if (name && row)
+      relations.set(
+        name,
+        [...row.matchAll(/^ {10}([a-z0-9_]+)\??: /gm)].flatMap(([, column]) => (column ? [column] : [])),
+      );
+  }
+  return relations;
+}
+
+/** What the session's background read answers for a document: a signed URL to view it, or a refusal. */
+function viewDocument(page: Page, organizationId: string, documentId: string): Promise<unknown> {
+  return page.evaluate(
+    async (input) => {
+      const query = new URLSearchParams({ kind: 'document-view-url', input: JSON.stringify(input) });
+      return (await fetch(`/api/background-read?${query}`, { cache: 'no-store' })).json();
+    },
+    { organizationId, documentId },
   );
 }
 
@@ -103,6 +127,7 @@ function sessionClient(page: Page) {
 
 test('as assigned employee and as project lead, no page, action, Data API read or document yields a price @AUDIT-SECURITY-OFFER-PRICES', async ({
   employeePage: page,
+  bueroPage,
   world,
 }) => {
   const answers = recordAnswers(page);
@@ -125,6 +150,7 @@ test('as assigned employee and as project lead, no page, action, Data API read o
       await seedProjectLead(world, converted.project.workId);
       return converted;
     });
+  const officeIds = [...offerIds, ...documentIds];
 
   await test.step('the assigned employee reads the job scope as text, quantity and unit', async () => {
     await page.goto(`/auftraege/${encodeURIComponent(job.number)}`);
@@ -132,6 +158,7 @@ test('as assigned employee and as project lead, no page, action, Data API read o
     for (const position of PRICED_OFFER_SCOPE.positions) await expectFieldScopePosition(scope, position);
     await expect(scope.getByText(PRICED_OFFER_SCOPE.text, { exact: true })).toBeVisible();
     for (const name of PRICED_OFFER_SCOPE.adjustments) await expect(textInDom(page, name)).toHaveCount(0);
+    expect(leaksIn(await page.content(), officeIds)).toEqual([]);
   });
 
   await test.step('the project lead reads the project scope the same way', async () => {
@@ -140,6 +167,18 @@ test('as assigned employee and as project lead, no page, action, Data API read o
     const scope = workScope(page);
     for (const position of PRICED_OFFER_SCOPE.positions) await expectFieldScopePosition(scope, position);
     for (const name of PRICED_OFFER_SCOPE.adjustments) await expect(textInDom(page, name)).toHaveCount(0);
+    expect(leaksIn(await page.content(), officeIds)).toEqual([]);
+  });
+
+  await test.step("the offers' PDFs open for the office and not for the employee", async () => {
+    await bueroPage.goto('/dashboard');
+    for (const documentId of documentIds) {
+      expect(await viewDocument(bueroPage, world.orgId, documentId)).toMatchObject({ success: true });
+      expect(await viewDocument(page, world.orgId, documentId)).toEqual({
+        success: false,
+        error: 'not_authorized',
+      });
+    }
   });
 
   await test.step('the offers stay with the office, and search finds the job without them', async () => {
@@ -153,23 +192,33 @@ test('as assigned employee and as project lead, no page, action, Data API read o
     await expect(page).toHaveURL(/\/dashboard$/);
     const search = await searchEverywhere(page, `Heizraum Ahornweg ${world.runId}`);
     await expect(searchHit(search, 'auftraege', `Heizraum Ahornweg ${world.runId} job`)).toBeVisible();
+    expect(leaksIn(await page.content(), officeIds)).toEqual([]);
   });
 
   await test.step('no table, view or order function of the Data API answers a price', async () => {
     const client = sessionClient(page);
+    // The client reads as the employee, through the page's own cookies.
+    expect((await client.auth.getUser()).data.user?.id).toBe(world.users.employee.id);
     const relations = publicRelations();
-    expect(relations).toEqual(expect.arrayContaining(['orders', 'order_lines', 'offers', 'documents']));
+    expect([...relations.keys()]).toEqual(
+      expect.arrayContaining(['orders', 'order_lines', 'offers', 'documents']),
+    );
     const leaks: string[] = [];
-    for (const relation of relations) {
-      const { data, error } = await client.from(relation).select('*').limit(1000);
-      if (error) continue;
-      // A full page could hide a further row; no relation of this world holds that many for the field.
-      expect(data.length, `${relation} answered a full page`).toBeLessThan(1000);
-      const text = JSON.stringify(data);
-      leaks.push(...pricesIn(text).map((price) => `${relation}: ${price}`));
-      leaks.push(
-        ...[...offerIds, ...documentIds].filter((id) => text.includes(id)).map((id) => `${relation}: ${id}`),
-      );
+    for (const [relation, columns] of relations) {
+      const whole = await client.from(relation).select('*').limit(1000);
+      // A relation with column grants refuses `*`: each column it grants is read on its own.
+      const reads = whole.error
+        ? await Promise.all(columns.map((column) => client.from(relation).select(column).limit(1000)))
+        : [whole];
+      for (const { data, error } of reads) {
+        if (error) {
+          expect(error.code, `${relation}: ${error.message}`).toBe('42501');
+          continue;
+        }
+        // A full page could hide a further row; no relation of this world holds that many for the field.
+        expect(data.length, `${relation} answered a full page`).toBeLessThan(1000);
+        leaks.push(...leaksIn(JSON.stringify(data), officeIds).map((leak) => `${relation}: ${leak}`));
+      }
     }
     expect(leaks).toEqual([]);
     const reads = [
@@ -187,10 +236,30 @@ test('as assigned employee and as project lead, no page, action, Data API read o
 
   await test.step('nothing the pages and their actions answered holds a price or the offer', async () => {
     const read = await answers();
-    expect(read.filter((answer) => answer.prices && answer.prices.length > 0)).toEqual([]);
-    // The pages the field reads the work on were read; a background read the next navigation dropped is not.
-    for (const path of [`/auftraege/${job.number}`, `/auftraege/projekt/${project.number}`]) {
-      expect(read.filter((answer) => new URL(answer.url).pathname === path && answer.prices)).not.toEqual([]);
-    }
+    expect(
+      read.flatMap((answer) =>
+        answer.body ? leaksIn(answer.body, officeIds).map((leak) => `${answer.url}: ${leak}`) : [],
+      ),
+    ).toEqual([]);
+    // The bodies were read: the work pages with the work's title, and the search's background read with the job.
+    const inspected = [
+      { label: 'job page', text: job.title, path: `/auftraege/${job.number}`, kind: null },
+      {
+        label: 'project page',
+        text: project.title,
+        path: `/auftraege/projekt/${project.number}`,
+        kind: null,
+      },
+      { label: 'search', text: job.title, path: '/api/background-read', kind: 'global-search' },
+    ].map(({ label, text, path, kind }) => ({
+      label,
+      read: read.some(({ url, body }) => {
+        const answered = new URL(url);
+        return (
+          answered.pathname === path && answered.searchParams.get('kind') === kind && !!body?.includes(text)
+        );
+      }),
+    }));
+    expect(inspected).toEqual(inspected.map(({ label }) => ({ label, read: true })));
   });
 });

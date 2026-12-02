@@ -11,6 +11,7 @@ import {
   expectFieldScopePosition,
   offerWorkLink,
   scopeLine,
+  untilLive,
   workScope,
 } from './support/steps/offer-conversion';
 import { textInDom } from './support/steps/shared';
@@ -70,6 +71,7 @@ test.describe('E2a Angebot in Arbeit übernehmen @E2A-K12', () => {
     await test.step('Das offene Angebot folgt dem Auftrag, wenn er eine neue Nummer bekommt', async () => {
       await bueroPage.goto(`/angebote/${offerId}`);
       await expect(offerWorkLink(bueroPage, job.number)).toBeVisible();
+      await untilLive(bueroPage);
       const renumbered = `${job.number}-A`;
       await renumberJob(world, job.workId, renumbered);
       await expect(offerWorkLink(bueroPage, renumbered)).toHaveAttribute('href', `/auftraege/${renumbered}`);
