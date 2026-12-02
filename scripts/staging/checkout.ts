@@ -35,8 +35,39 @@ export async function checkoutFailureDetails(
 }
 
 async function checkoutSnapshot(page: Page, form: FrameLocator, submit: Locator): Promise<string> {
-  if (!(await form.owner().isVisible())) return 'checkout=true diagnostics=false';
-  const [invalid, buttons, challenges] = await Promise.all([
+  const [controls, challenges] = await Promise.all([
+    checkoutControls(form, submit).catch(() => null),
+    Promise.all(
+      page.frames().map((frame) =>
+        frame
+          .evaluate(() =>
+            [...document.querySelectorAll('iframe')].some((iframe) => {
+              const source = new URL(iframe.src || 'about:blank', document.baseURI);
+              const identifiers = [source.hostname, source.pathname, iframe.name, iframe.title].join(' ');
+              return /(?:^|[/. _-])(?:challenge|hcaptcha|recaptcha|captcha|3ds2?|3[- ]?d[- ]?secure|three[- ]?ds2?|three[- ]?d[- ]?secure|acs)(?:$|[/. _-])/i.test(
+                identifiers,
+              );
+            }),
+          )
+          .catch(() => null),
+      ),
+    ),
+  ]);
+  // Navigation during the read invalidates the snapshot too.
+  if (!CHECKOUT_URL.test(page.url())) return 'checkout=false diagnostics=false';
+  return checkoutStateText({
+    checkout: true,
+    invalid: controls?.invalid ?? [],
+    enabled: controls?.enabled ?? false,
+    busy: controls?.busy ?? false,
+    challenge: challenges.some(Boolean),
+    complete: controls !== null && challenges.every((challenge) => challenge !== null),
+  });
+}
+
+async function checkoutControls(form: FrameLocator, submit: Locator) {
+  if (!(await form.owner().isVisible())) return { invalid: [], enabled: false, busy: false };
+  const [invalid, busy, enabled] = await Promise.all([
     form.locator('body').evaluateAll((bodies) => {
       const fields: Record<string, string> = {
         cardNumber: '#cardNumber, [name="cardNumber"], [autocomplete~="cc-number"]',
@@ -58,7 +89,7 @@ async function checkoutSnapshot(page: Page, form: FrameLocator, submit: Locator)
         bodies.some((body) =>
           [...body.querySelectorAll(selector)].some(
             (element) =>
-              element.checkVisibility({ checkVisibilityCSS: true }) &&
+              element.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }) &&
               (element.matches(':invalid') ||
                 element.closest('[aria-invalid="true"], [class*="--invalid"]') !== null),
           ),
@@ -67,46 +98,18 @@ async function checkoutSnapshot(page: Page, form: FrameLocator, submit: Locator)
           : [],
       );
     }),
-    submit.evaluateAll((buttons) => ({
-      enabled: buttons.some(
+    submit.evaluateAll((buttons) =>
+      buttons.some(
         (button) =>
-          button.checkVisibility({ checkVisibilityCSS: true }) &&
-          !button.matches(':disabled') &&
-          button.getAttribute('aria-disabled') !== 'true',
-      ),
-      busy: buttons.some(
-        (button) =>
-          button.checkVisibility({ checkVisibilityCSS: true }) &&
+          button.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }) &&
           (button.getAttribute('aria-busy') === 'true' ||
             button.matches('[class*="--processing"], [class*="--loading"]') ||
             [
               ...button.querySelectorAll('[role="progressbar"], [class*="spinner" i], [class*="loading" i]'),
-            ].some((spinner) => spinner.checkVisibility({ checkVisibilityCSS: true }))),
-      ),
-    })),
-    Promise.all(
-      page.frames().map((frame) =>
-        frame
-          .evaluate(() =>
-            [...document.querySelectorAll('iframe')].some((iframe) => {
-              const source = new URL(iframe.src || 'about:blank', document.baseURI);
-              const identifiers = [source.hostname, source.pathname, iframe.name, iframe.title].join(' ');
-              return /(?:^|[/. _-])(?:challenge|hcaptcha|recaptcha|captcha|3ds2?|3[- ]?d[- ]?secure|three[- ]?ds2?|three[- ]?d[- ]?secure|acs)(?:$|[/. _-])/i.test(
-                identifiers,
-              );
-            }),
-          )
-          .catch(() => null),
+            ].some((spinner) => spinner.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }))),
       ),
     ),
+    submit.isVisible().then((visible) => (visible ? submit.isEnabled() : false)),
   ]);
-  // Navigation during the read invalidates the snapshot too.
-  if (!CHECKOUT_URL.test(page.url())) return 'checkout=false diagnostics=false';
-  return checkoutStateText({
-    checkout: true,
-    ...buttons,
-    challenge: challenges.some(Boolean),
-    complete: challenges.every((challenge) => challenge !== null),
-    invalid,
-  });
+  return { invalid, busy, enabled };
 }
