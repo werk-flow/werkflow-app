@@ -1,0 +1,286 @@
+import { expect, test, type Page } from '@playwright/test';
+import type { TurnEvent } from '@/components/ki/turn-client';
+import type { AiThreadSummary, AiThreadWindow } from '@/lib/ai/thread-types';
+import { openContractFixture } from './open-fixture';
+
+// Moving through WerkFlow KI's threads (werk-flow/werkflow-planning#537, brief non-negotiables
+// 1, 2, 3, 5 and 6): a thread link acts on pointer-down, the list reads the threads in view ahead,
+// the timeline renders only what is in view, older history pages in as the person scrolls up with
+// nothing busy in the chat, and the React Compiler keeps a finished message's render.
+
+const THREAD_A = '00000000-0000-4000-8000-0000000000c1';
+const THREAD_B = '00000000-0000-4000-8000-0000000000c2';
+
+declare global {
+  interface Window {
+    /** The text of each Markdown answer that rendered, in commit order. */
+    uiContractKiMarkdownRenders: string[];
+  }
+}
+
+/**
+ * Records each AiMarkdown that renders, through the hook React reports its commits to (the one
+ * React DevTools uses), as ki-chat.spec.ts records answer blocks.
+ */
+function recordMarkdownRenders(): void {
+  window.uiContractKiMarkdownRenders = [];
+  let previous = new WeakSet<object>();
+  type Fiber = {
+    type?: { name?: string };
+    flags: number;
+    child: Fiber | null;
+    sibling: Fiber | null;
+    memoizedProps?: { text?: string };
+  };
+  Object.assign(window, {
+    __REACT_DEVTOOLS_GLOBAL_HOOK__: {
+      supportsFiber: true,
+      renderers: new Map(),
+      inject: () => 1,
+      checkDCE: () => undefined,
+      onScheduleFiberRoot: () => undefined,
+      onCommitFiberUnmount: () => undefined,
+      onPostCommitFiberRoot: () => undefined,
+      onCommitFiberRoot: (_renderer: number, root: { current: Fiber }) => {
+        const visited = new WeakSet<object>();
+        const stack: Fiber[] = [root.current];
+        for (let fiber = stack.pop(); fiber; fiber = stack.pop()) {
+          visited.add(fiber);
+          if (fiber.type?.name === 'AiMarkdown' && !previous.has(fiber) && (fiber.flags & 1) === 1)
+            window.uiContractKiMarkdownRenders.push(fiber.memoizedProps?.text ?? '');
+          if (fiber.sibling) stack.push(fiber.sibling);
+          if (fiber.child) stack.push(fiber.child);
+        }
+        previous = visited;
+      },
+    },
+  });
+}
+
+const composer = (page: Page) => page.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' });
+const threadLink = (page: Page, name: string) =>
+  page.getByRole('complementary', { name: 'Chats' }).getByRole('link', { name, exact: true });
+const timeline = (page: Page) => page.getByRole('list', { name: 'Verlauf' });
+/** The chat's scroll region. */
+const pageBody = (page: Page) => page.getByRole('main').locator('[data-page-body]');
+const heldReads = (page: Page) => page.evaluate(() => window.uiContractKiHeldReads?.length ?? 0);
+const heldThread = (page: Page, index: number) =>
+  page.evaluate((at) => window.uiContractKiHeldReads?.[at]?.threadId, index);
+const releaseFirst = (page: Page) => page.evaluate(() => window.uiContractKiHeldReads?.shift()?.release());
+
+/** Opens the chat at desktop width with real layout, once the list read its threads ahead. */
+async function openChat(page: Page): Promise<void> {
+  await openContractFixture(page, 'ki-chat', { stylesheet: true });
+  await page.waitForFunction(
+    ([a, b]) => {
+      const read = JSON.stringify(window.uiContractKiReadInputs);
+      return read.includes(a) && read.includes(b);
+    },
+    [THREAD_A, THREAD_B] as const,
+  );
+}
+
+async function setWindow(page: Page, threadId: string, value: AiThreadWindow): Promise<void> {
+  await page.evaluate(
+    ([id, next]) => {
+      window.uiContractKiWindows[id] = next;
+    },
+    [threadId, value] as const,
+  );
+}
+
+async function emit(page: Page, event: TurnEvent): Promise<void> {
+  await expect.poll(() => page.evaluate(() => window.uiContractKiTurn.emit !== null)).toBe(true);
+  await page.evaluate((next) => window.uiContractKiTurn.emit?.(next), event);
+}
+
+const savedMessage = (key: string, sequence: number, role: 'user' | 'assistant', text: string) => ({
+  key,
+  sequence,
+  role,
+  status: 'complete' as const,
+  text,
+  failure: null,
+});
+
+/** `count` saved messages from `from` on: a short question, then a long answer of four paragraphs. */
+function longHistory(from: number, count: number, hasOlder: boolean): AiThreadWindow {
+  const answer = (sequence: number) =>
+    Array.from(
+      { length: 4 },
+      (_, paragraph) =>
+        `Antwort ${sequence}, Absatz ${paragraph + 1}: Prüf den Anlagendruck am Wärmeerzeuger und entlüfte die Heizkörper im Obergeschoss.`,
+    ).join('\n\n');
+  return {
+    messages: Array.from({ length: count }, (_, index) => {
+      const sequence = from + index;
+      return sequence % 2 === 0
+        ? savedMessage(`h${sequence}:user`, sequence, 'user', `Frage ${sequence}`)
+        : savedMessage(`h${sequence}:assistant`, sequence, 'assistant', answer(sequence));
+    }),
+    hasOlder,
+  };
+}
+
+test('a thread link opens on pointer-down, its click opens nothing more, and a key opens it too', async ({
+  page,
+}) => {
+  await openChat(page);
+  const link = threadLink(page, 'Entlüften');
+  const box = await link.boundingBox();
+  if (!box) throw new Error('The thread link must be on screen.');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const entries = await page.evaluate(() => history.length);
+  await page.mouse.down();
+  // Open before the button comes up.
+  await expect(link).toHaveAttribute('aria-current', 'page');
+  expect(new URL(page.url()).searchParams.get('chat')).toBe(THREAD_B);
+  await page.mouse.up();
+  expect(await page.evaluate(() => history.length)).toBe(entries + 1);
+  expect(new URL(page.url()).searchParams.get('chat')).toBe(THREAD_B);
+
+  await threadLink(page, 'Material für die Heizung').focus();
+  await page.keyboard.press('Enter');
+  await expect(threadLink(page, 'Material für die Heizung')).toHaveAttribute('aria-current', 'page');
+});
+
+test('the list reads the threads in view ahead, one at a time and a hovered one first, and an opened one shows what was read at once', async ({
+  page,
+}) => {
+  const listed: AiThreadSummary[] = Array.from({ length: 40 }, (_, index) => ({
+    id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+    title: `Chat ${index + 1}`,
+    updatedAt: '2026-11-26T09:00:00.000Z',
+  }));
+  const idOf = (title: string) => listed.find((thread) => thread.title === title)?.id;
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.addInitScript((threads) => {
+    window.uiContractKiListedThreads = threads;
+    window.uiContractKiHeldReads = [];
+    window.uiContractKiWindows = {
+      [threads[2]?.id ?? '']: {
+        messages: [
+          {
+            key: 'v:assistant',
+            sequence: 2,
+            role: 'assistant',
+            status: 'complete',
+            text: 'Vorab gelesen.',
+            failure: null,
+          },
+        ],
+        hasOlder: false,
+      },
+    };
+  }, listed);
+  await openContractFixture(page, 'ki-chat', { stylesheet: true });
+
+  // The first thread in view is read; the others wait for it.
+  await expect.poll(() => heldReads(page)).toBe(1);
+  expect(await heldThread(page, 0)).toBe(idOf('Chat 1'));
+  // A thread the pointer moves over goes next.
+  await threadLink(page, 'Chat 9').hover();
+  await releaseFirst(page);
+  await expect.poll(() => heldThread(page, 0)).toBe(idOf('Chat 9'));
+
+  // The rest of the threads in view follow one by one; a thread out of view is not read.
+  const inView = await page
+    .getByRole('complementary', { name: 'Chats' })
+    .locator('[data-thread-id]')
+    .evaluateAll((links) =>
+      links
+        .filter((link) => link.getBoundingClientRect().top < window.innerHeight)
+        .map((link) => link.getAttribute('data-thread-id')),
+    );
+  expect(inView.length).toBeLessThan(listed.length);
+  for (let read = 2; read <= inView.length; read += 1) {
+    await expect.poll(() => heldReads(page)).toBe(1);
+    await releaseFirst(page);
+  }
+  const reads = await page.evaluate(() =>
+    window.uiContractKiReadInputs.map((input) =>
+      input && typeof input === 'object' && 'threadId' in input ? input.threadId : null,
+    ),
+  );
+  expect(reads.toSorted()).toEqual(inView.toSorted());
+  expect(reads).not.toContain(idOf('Chat 40'));
+
+  // Opening a thread that was read ahead shows it at once, unconfirmed until its own read answers.
+  await threadLink(page, 'Chat 3').click();
+  await expect(timeline(page).getByText('Vorab gelesen.', { exact: true })).toBeVisible();
+  await expect(timeline(page)).toHaveAttribute('data-unconfirmed', '');
+  await expect.poll(() => heldThread(page, 0)).toBe(idOf('Chat 3'));
+  await releaseFirst(page);
+  await expect(timeline(page)).not.toHaveAttribute('data-unconfirmed');
+});
+
+test('a long thread renders only what is in view, and older history pages in above as the person scrolls up, with nothing busy in the chat', async ({
+  page,
+}) => {
+  await openChat(page);
+  await setWindow(page, THREAD_A, longHistory(101, 40, true));
+  await threadLink(page, 'Material für die Heizung').click();
+  // The thread opens at its latest message, with only the entries in and near the view rendered.
+  await expect(timeline(page).getByText('Frage 140', { exact: true })).toBeInViewport();
+  expect(await timeline(page).locator(':scope > li').count()).toBeLessThan(20);
+  await expect(timeline(page).getByText('Frage 102', { exact: true })).toHaveCount(0);
+
+  await setWindow(page, THREAD_A, longHistory(61, 40, false));
+  await page.evaluate(() => {
+    window.uiContractKiHeldReads = [];
+    window.uiContractKiReadInputs = [];
+  });
+  await pageBody(page).evaluate((body) => {
+    body.scrollTop = 0;
+  });
+  // Near the top, the page before the oldest message is read, with nothing busy in the chat.
+  await expect.poll(() => heldReads(page)).toBe(1);
+  expect(await page.evaluate(() => window.uiContractKiReadInputs)).toEqual([
+    expect.objectContaining({ threadId: THREAD_A, beforeSequence: 101 }),
+  ]);
+  await expect(page.getByRole('button', { name: 'Frühere Nachrichten laden' })).toHaveCount(0);
+  await expect(pageBody(page).locator('[aria-busy="true"], [role="status"]')).toHaveCount(0);
+  const reading = timeline(page).getByText('Antwort 101, Absatz 1', { exact: false });
+  const before = await reading.boundingBox();
+  await releaseFirst(page);
+  // The older page lands above without moving what the person reads.
+  await expect(timeline(page).getByText('Frage 100', { exact: true })).toBeAttached();
+  const after = await reading.boundingBox();
+  expect(Math.abs((after?.y ?? 0) - (before?.y ?? 0))).toBeLessThanOrEqual(2);
+  await pageBody(page).evaluate((body) => {
+    body.scrollTop = 0;
+  });
+  await expect(timeline(page).getByText('Antwort 61, Absatz 1', { exact: false })).toBeInViewport();
+  // The oldest page says nothing came before it: no further read.
+  expect(await page.evaluate(() => window.uiContractKiReadInputs.length)).toBe(1);
+});
+
+test('while an answer streams, the messages before it keep their render', async ({ page }) => {
+  await page.addInitScript(recordMarkdownRenders);
+  await openChat(page);
+  await setWindow(page, THREAD_A, {
+    messages: [
+      savedMessage('k:user', 1, 'user', 'Wie viel Rohr?'),
+      savedMessage('k:assistant', 2, 'assistant', 'Zwei Meter.'),
+    ],
+    hasOlder: false,
+  });
+  await threadLink(page, 'Material für die Heizung').click();
+  await expect(timeline(page).getByText('Zwei Meter.', { exact: true })).toBeVisible();
+  await composer(page).fill('Und Fittinge?');
+  await page.getByRole('button', { name: 'Senden', exact: true }).click();
+  await emit(page, {
+    type: 'started',
+    userItem: { id: 'u', sequence: 3 },
+    assistantItem: { id: 'a', sequence: 4 },
+  });
+  await emit(page, { type: 'text', delta: 'Vier ' });
+  await expect(timeline(page).getByText('Vier', { exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    window.uiContractKiMarkdownRenders = [];
+  });
+  await emit(page, { type: 'text', delta: 'Stück.' });
+  await expect(timeline(page).getByText('Vier Stück.', { exact: true })).toBeVisible();
+  // Only the answer being written rendered; the saved one kept its render.
+  expect(await page.evaluate(() => window.uiContractKiMarkdownRenders)).toEqual(['Vier Stück.']);
+});

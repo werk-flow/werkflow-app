@@ -98,6 +98,7 @@ A prefetch loads a route's static shell, loading state and code before the click
 - Sidebar links prefetch on intent only, because a prefetch in view re-reads every sidebar route after each invalidation.
 - A prefetch with data is refused: the detail would show data from the moment of the hover without an unconfirmed marker.
 - A calendar entry opens its overview from the window the board already holds.
+- WerkFlow KI's thread list reads ahead the bounded window of each thread in view and of the one under the pointer or focus, one read at a time (`components/ki/use-thread-prefetch.ts`, the owner's speed rule for the chat, werk-flow/werkflow-planning#537). The windows stay in the chat page, never in a route prefetch, and an opened thread shows its window marked unconfirmed while it reads the thread again. It is the one data read-ahead.
 
 ## Accepted limits
 
@@ -124,7 +125,7 @@ Tier 3 defaults. Diverge after the owner tried the alternative.
 - Leave an animation running on a page at rest, or put a transition on a value a timer changes. The clock redraws once a second; a 500 ms transition on its ring repainted half of every second.
 - Gate on a metric that failed the stability or relevance job.
 - Add a client cache of server data that outlives a navigation without an unconfirmed marker and a read on every load.
-- Enable viewport prefetch for a sidebar link, or prefetch a route's dynamic data on intent.
+- Enable viewport prefetch for a sidebar link, or prefetch a route's dynamic data on intent. WerkFlow KI's thread read-ahead under [Prefetch](#prefetch) is the one exception.
 - Report a speedup as a percentage alone.
 - Re-export a library's whole namespace from a module the client imports. A namespace object keeps everything the library exports; name the members, as `lib/zod-members.ts` does.
 - Import `react-dom/client` in product code. Next's bootstrap owns it, and a second importer, even a lazy one, makes the bundler cut React's DOM renderer out of the start-up chunk: one more script on every cold start. Render into a host a layout mounts (`components/shared/unsent-work-host.tsx`).

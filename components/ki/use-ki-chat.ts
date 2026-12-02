@@ -46,7 +46,7 @@ import { useStop } from './use-ki-stop';
 // messages at once and reads the thread again (brief non-negotiables 1 and 8).
 // The thread on screen follows its live channel (use-ki-live.ts): a turn of
 // another tab or device streams in, and a gap is filled from the cursor.
-// Prefetch (KI-11) builds on `readWindow`.
+// The list reads the windows of the threads it shows ahead (use-thread-prefetch.ts).
 
 export type ThreadView = { window: AiThreadWindow | null; confirmed: boolean; failed: boolean };
 export type ThreadList = { threads: AiThreadSummary[]; hasMore: boolean };
@@ -329,7 +329,8 @@ function useThreadViews(
   useEffect(() => {
     afterRead.current = drain;
   });
-  return { views, readWindow, reopen, settle, place, supersedeReads: stamp, receive, catchUp };
+  const known = useCallback((id: string) => Object.hasOwn(viewsRef.current, id), []);
+  return { views, readWindow, reopen, settle, place, supersedeReads: stamp, receive, catchUp, known };
 }
 
 /**
@@ -757,12 +758,8 @@ export function useKiChat(input: {
   const list = useThreadList(organizationId, input.initialThreads);
   // A thread the person cannot open here (gone, or another organization's after Back) leaves the screen.
   const missing = useRef<(threadId: string) => void>(() => undefined);
-  const { views, readWindow, reopen, settle, place, supersedeReads, receive, catchUp } = useThreadViews(
-    organizationId,
-    input.initialThreadId,
-    input.initialWindow,
-    missing,
-  );
+  const { views, readWindow, reopen, settle, place, supersedeReads, receive, catchUp, known } =
+    useThreadViews(organizationId, input.initialThreadId, input.initialWindow, missing);
   const { threadId, shownRef, show, showOnly } = useShownThread(input.initialThreadId, reopen);
   useEffect(() => {
     missing.current = (id) => {
@@ -795,5 +792,5 @@ export function useKiChat(input: {
   const unsaved = turn.live?.provisional === true && !turn.live.started && turn.live.threadId === threadId;
   useKiLive({ threadId: unsaved ? null : threadId, onEvent: receive, onJoin: catchUp });
   const error = turn.error?.draft === turn.draft ? turn.error.message : null;
-  return { list, views, readWindow, threadId, show, openThread: open, turn, draft: turn.draft, error };
+  return { list, views, readWindow, known, threadId, show, openThread: open, turn, draft: turn.draft, error };
 }

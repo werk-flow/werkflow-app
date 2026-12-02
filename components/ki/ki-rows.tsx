@@ -10,7 +10,7 @@ import {
   Pencil,
   TextSearch,
 } from 'lucide-react';
-import { memo, useState } from 'react';
+import { useState } from 'react';
 
 import { AiInlineText, AiMarkdown } from '@/components/shared/ai-markdown';
 import { Button } from '@/components/ui/button';
@@ -49,6 +49,7 @@ function KiToolDetail({
   threadId: string;
   row: AiToolRow;
 }): React.JSX.Element {
+  'use memo';
   const read = useClientRead({
     read: (signal) => readInBackground('ki-tool-detail', { organizationId, threadId, key: row.key }, signal),
     deps: [organizationId, threadId, row.key, row.revision],
@@ -107,7 +108,7 @@ function KiToolDetail({
 }
 
 /** A tool call: collapsed to its label and state; opening it reads what the tool got and gave. */
-export const KiToolRow = memo(function KiToolRow({
+export function KiToolRow({
   row,
   running,
   organizationId,
@@ -118,6 +119,7 @@ export const KiToolRow = memo(function KiToolRow({
   organizationId: string;
   threadId: string;
 }) {
+  'use memo';
   const [open, setOpen] = useState(false);
   const Icon = CONTROL_ICONS[row.control];
   const state =
@@ -161,14 +163,14 @@ export const KiToolRow = memo(function KiToolRow({
       {open && <KiToolDetail organizationId={organizationId} threadId={threadId} row={row} />}
     </li>
   );
-});
+}
 
 /**
  * A question of the agent with the answers it offers. Tapping one sends it as
  * the person's next message; once the thread has a message after it, the
  * question shows what was answered.
  */
-export const KiQuestion = memo(function KiQuestion({
+export function KiQuestion({
   row,
   answered,
   open,
@@ -181,6 +183,7 @@ export const KiQuestion = memo(function KiQuestion({
   open: boolean;
   onAnswer: (option: string) => void;
 }) {
+  'use memo';
   return (
     <li className="space-y-3 rounded-lg border p-3">
       <div className="flex gap-2">
@@ -208,10 +211,11 @@ export const KiQuestion = memo(function KiQuestion({
       )}
     </li>
   );
-});
+}
 
 /** The agent's plan for the turn; each later call replaces it, so ticked steps show at once. */
-export const KiTodoList = memo(function KiTodoList({ row }: { row: AiTodoRow }) {
+export function KiTodoList({ row }: { row: AiTodoRow }) {
+  'use memo';
   return (
     <li className="space-y-1 text-sm">
       <p className="flex items-center gap-2 text-muted-foreground">
@@ -235,4 +239,4 @@ export const KiTodoList = memo(function KiTodoList({ row }: { row: AiTodoRow }) 
       </ul>
     </li>
   );
-});
+}

@@ -11,6 +11,8 @@ import { openContractFixture } from './open-fixture';
 
 const THREAD_A = '00000000-0000-4000-8000-0000000000c1';
 const THREAD_B = '00000000-0000-4000-8000-0000000000c2';
+/** A thread of the person's that the list does not show, so nothing read it ahead. */
+const THREAD_C = '00000000-0000-4000-8000-0000000000c3';
 
 declare global {
   interface Window {
@@ -60,8 +62,16 @@ function recordBlockRenders(): void {
   });
 }
 
+/** Opens the chat once the list has read both listed threads ahead, as it does for each thread in view. */
 async function openChat(page: Page): Promise<void> {
   await openContractFixture(page, 'ki-chat');
+  await page.waitForFunction(
+    ([a, b]) => {
+      const read = JSON.stringify(window.uiContractKiReadInputs);
+      return read.includes(a) && read.includes(b);
+    },
+    [THREAD_A, THREAD_B] as const,
+  );
 }
 
 const composer = (page: Page) => page.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' });
@@ -208,12 +218,14 @@ test('a thread that cannot load shows its retry, and the retry opens it', async 
   await threadLink(page, 'Entlüften').click();
   const failure = page.getByRole('alert').filter({ hasText: 'Der Chat konnte nicht geladen werden' });
   await expect(failure).toBeVisible();
-  await expect(timeline(page)).toHaveCount(0);
+  // What the list read ahead stays on screen, marked unconfirmed.
+  await expect(timeline(page)).toHaveAttribute('data-unconfirmed', '');
   await page.evaluate(() => {
     window.uiContractKiReadsFail = false;
   });
   await failure.getByRole('button', { name: 'Erneut laden' }).click();
   await expect(failure).toHaveCount(0);
+  await expect(timeline(page)).not.toHaveAttribute('data-unconfirmed');
   await expect(composer(page)).toBeVisible();
 });
 
@@ -368,61 +380,6 @@ const savedMessage = (key: string, sequence: number, role: 'user' | 'assistant',
   failure: null,
 });
 
-test('older messages page in before the oldest one shown, after a live turn too', async ({ page }) => {
-  await openChat(page);
-  const saved = {
-    messages: [
-      savedMessage('k:user', 10, 'user', 'Wie viel Rohr?'),
-      savedMessage('k:assistant', 11, 'assistant', 'Zwei Meter.'),
-    ],
-    hasOlder: true,
-  };
-  await page.evaluate(
-    ([id, value]) => {
-      window.uiContractKiWindows[id] = value;
-    },
-    [THREAD_A, saved] as const,
-  );
-  await threadLink(page, 'Material für die Heizung').click();
-  await expect(timeline(page).getByText('Zwei Meter.', { exact: true })).toBeVisible();
-  await composer(page).fill('Und Fittinge?');
-  await page.getByRole('button', { name: 'Senden', exact: true }).click();
-  await emit(page, {
-    type: 'started',
-    userItem: { id: 'u', sequence: 12 },
-    assistantItem: { id: 'a', sequence: 13 },
-  });
-  await emit(page, { type: 'text', delta: 'Vier Stück.' });
-  await emit(page, { type: 'end', status: 'complete' });
-  await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
-  // The thread is read again and now holds the turn as the server saved it.
-  const [turn] = await page.evaluate(() => window.uiContractKiTurn.calls);
-  const reread = {
-    ...saved,
-    messages: [
-      ...saved.messages,
-      savedMessage(`${turn?.commandId}:user`, 12, 'user', 'Und Fittinge?'),
-      savedMessage(`${turn?.commandId}:assistant`, 13, 'assistant', 'Vier Stück.'),
-    ],
-  };
-  await page.evaluate(
-    ([id, value]) => {
-      window.uiContractKiWindows[id] = value;
-    },
-    [THREAD_A, reread] as const,
-  );
-  await threadLink(page, 'Entlüften').click();
-  await page.goBack();
-  await expect(page.getByRole('button', { name: 'Frühere Nachrichten laden' })).toBeVisible();
-  await page.evaluate(() => {
-    window.uiContractKiReadInputs = [];
-  });
-  await page.getByRole('button', { name: 'Frühere Nachrichten laden' }).click();
-  await expect
-    .poll(() => page.evaluate(() => window.uiContractKiReadInputs))
-    .toEqual([expect.objectContaining({ threadId: THREAD_A, beforeSequence: 10 })]);
-});
-
 test('a read of the latest messages that answers after a newer one changes nothing', async ({ page }) => {
   await openChat(page);
   const writing = (text: string) => ({
@@ -575,7 +532,7 @@ test('a join or an end that comes while a read is on its way reads once more, so
       ([id, next]) => {
         window.uiContractKiWindows[id] = next;
       },
-      [THREAD_A, value] as const,
+      [THREAD_C, value] as const,
     );
   const heldReads = () => page.evaluate(() => window.uiContractKiHeldReads?.length ?? 0);
   const release = (index: number) =>
@@ -586,15 +543,19 @@ test('a join or an end that comes while a read is on its way reads once more, so
   });
 
   // The thread's first read is on its way when the channel joins: the join's catch-up follows it.
+  // Back opens a thread the list does not show, so the page holds nothing of it yet.
   await answerWith(writing('Erst '));
-  await threadLink(page, 'Material für die Heizung').click();
+  await page.evaluate((id) => {
+    history.pushState(null, '', `/ki?chat=${id}`);
+    dispatchEvent(new PopStateEvent('popstate'));
+  }, THREAD_C);
   await expect.poll(heldReads).toBe(1);
   await page.evaluate(() => window.uiContractKiLive.join?.());
   await release(0);
   await expect(timeline(page).getByText('Erst', { exact: true })).toBeVisible();
   await expect.poll(heldReads).toBe(2);
   expect((await page.evaluate(() => window.uiContractKiReadInputs))[1]).toEqual(
-    expect.objectContaining({ threadId: THREAD_A, afterSequence: 4 }),
+    expect.objectContaining({ threadId: THREAD_C, afterSequence: 4 }),
   );
 
   // The end arrives while that catch-up is on its way with an older snapshot: one more read follows.
