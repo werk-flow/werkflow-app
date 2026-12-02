@@ -99,6 +99,9 @@ begin
     v_admin, gen_random_uuid());
   perform public.create_maintenance_coverage(v_org, '47300000-0000-4000-8000-000000000042',
     '{"clientId":"47300000-0000-4000-8000-000000000020"}'::jsonb, v_admin, gen_random_uuid());
+  -- K4 covers every house of the other customer C2.
+  perform public.create_maintenance_coverage(v_org, '47300000-0000-4000-8000-000000000044',
+    '{"clientId":"47300000-0000-4000-8000-000000000021"}'::jsonb, v_admin, gen_random_uuid());
   perform public.create_maintenance_coverage('47300000-0000-4000-8000-000000000011', '47300000-0000-4000-8000-000000000043',
     '{"clientId":"47300000-0000-4000-8000-000000000022"}'::jsonb, '47300000-0000-4000-8000-000000000003', gen_random_uuid());
   -- A contract's set Einsatzort still belongs to its customer.
@@ -203,7 +206,7 @@ begin
   end if;
 end $$;
 
--- Refusals: a stale version, another Einsatzort's contract, a foreign
+-- Refusals: a stale or missing version, another Einsatzort's contract, a foreign
 -- organization's contract, an employee, another organization's admin, a
 -- finished plan.
 do $$ declare
@@ -213,6 +216,8 @@ do $$ declare
   v_statement constant text := 'select public.set_maintenance_plan_coverage(%L, %L, %s, %L, %L, gen_random_uuid())';
 begin
   perform pg_temp.expect_refusal('stale version', format(v_statement, v_org, v_plan, 1,
+    '47300000-0000-4000-8000-000000000040', v_admin), 'maintenance_stale_version');
+  perform pg_temp.expect_refusal('no expected version', format(v_statement, v_org, v_plan, 'null',
     '47300000-0000-4000-8000-000000000040', v_admin), 'maintenance_stale_version');
   perform pg_temp.expect_refusal('another Einsatzort''s contract', format(v_statement, v_org, v_plan, 3,
     '47300000-0000-4000-8000-000000000041', v_admin), 'maintenance_plan_coverage_mismatch');
@@ -260,6 +265,14 @@ begin
     '47300000-0000-4000-8000-000000000020', '47300000-0000-4000-8000-000000000030', 0)->'options') option;
   if coalesce(array_length(v_ids, 1), 0) <> 3 then
     raise exception 'the search at S1 does not offer its own and the customer-wide contracts: %', v_ids;
+  end if;
+  -- Without a customer, a site still offers only its own customer's customer-wide contracts.
+  select array_agg((option->>'id')::uuid) into v_ids
+  from jsonb_array_elements(public.search_coverage_options('47300000-0000-4000-8000-000000000010', '',
+    null, '47300000-0000-4000-8000-000000000031', 0)->'options') option;
+  if '47300000-0000-4000-8000-000000000044'::uuid = any(v_ids)
+     or not ('47300000-0000-4000-8000-000000000040'::uuid = any(v_ids)) then
+    raise exception 'a site-only search offered another customer''s customer-wide contract: %', v_ids;
   end if;
 end $$;
 

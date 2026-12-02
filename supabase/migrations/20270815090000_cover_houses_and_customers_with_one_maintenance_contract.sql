@@ -13,11 +13,13 @@
 --   rule for the one that will.
 -- * `set_maintenance_plan_coverage` sets or clears a plan's contract with the
 --   plan's version check and its history event in one call. Its core,
---   `app_private.change_maintenance_plan_coverage`, takes the locked plan row,
---   so the equipment replacement can clear a carried plan's contract in its own
+--   `app_private.change_maintenance_plan_coverage`, locks the plan itself, so
+--   the equipment replacement can clear a carried plan's contract in its own
 --   call should the owner decide that a replaced device gets a new contract.
 -- * `search_coverage_options` offers, for a site, that site's contracts and
---   the customer-wide ones.
+--   the customer-wide ones of its customer.
+-- * The three older steps the new entry reaches lose their direct grant to
+--   `service_role`, which no caller uses.
 --
 -- Expand-only. The previous release reads a contract without an Einsatzort as
 -- „Unbekannter Einsatzort“ in the list, and its contract picker fails its read
@@ -92,10 +94,14 @@ begin
 end;
 $$;
 
--- Sets the locked plan's contract and records the change with both snapshots.
--- The caller has checked the actor, the version and the plan's state.
+-- Sets or clears a plan's contract under the plan's row lock and version
+-- check, and records the change with both snapshots. The public entry below
+-- checks the actor and the request key first; the equipment replacement can
+-- call it for a carried plan in its own transaction.
 create function app_private.change_maintenance_plan_coverage(
-  p_plan public.maintenance_plans,
+  p_organization_id uuid,
+  p_maintenance_plan_id uuid,
+  p_expected_version bigint,
   p_maintenance_coverage_id uuid,
   p_actor_id uuid,
   p_request_operation text,
@@ -107,22 +113,38 @@ language plpgsql
 set search_path = ''
 as $$
 declare
-  v_before jsonb := app_private.maintenance_plan_snapshot(p_plan.id, p_plan.organization_id);
-  v_after public.maintenance_plans%rowtype;
+  v_plan public.maintenance_plans%rowtype;
+  v_before jsonb;
 begin
+  select * into v_plan from public.maintenance_plans plan
+  where plan.id = p_maintenance_plan_id and plan.organization_id = p_organization_id
+  for update;
+  if not found then raise exception 'maintenance_plan_not_found'; end if;
+  if v_plan.version is distinct from p_expected_version then
+    raise exception 'maintenance_stale_version';
+  end if;
+  -- An archived plan is always terminated (maintenance_plans_archive_shape).
+  if v_plan.status = 'terminated' then
+    raise exception 'maintenance_plan_coverage_change_not_allowed';
+  end if;
+  -- The same contract again changes nothing and records nothing.
+  if v_plan.maintenance_coverage_id is not distinct from p_maintenance_coverage_id then
+    return v_plan;
+  end if;
+  v_before := app_private.maintenance_plan_snapshot(p_maintenance_plan_id, p_organization_id);
   perform set_config('app.maintenance_write', 'true', true);
   update public.maintenance_plans plan set
     maintenance_coverage_id = p_maintenance_coverage_id,
     version = plan.version + 1, updated_by = p_actor_id, updated_at = now()
-  where plan.id = p_plan.id and plan.organization_id = p_plan.organization_id
-  returning * into v_after;
+  where plan.id = p_maintenance_plan_id and plan.organization_id = p_organization_id
+  returning * into v_plan;
   perform set_config('app.maintenance_write', 'false', true);
   perform app_private.record_maintenance_plan_event(
-    p_plan.organization_id, p_plan.id, 'coverage_changed', p_actor_id, null,
+    p_organization_id, p_maintenance_plan_id, 'coverage_changed', p_actor_id, null,
     p_request_operation, p_idempotency_key, p_request_payload, v_before,
-    app_private.maintenance_plan_snapshot(p_plan.id, p_plan.organization_id)
+    app_private.maintenance_plan_snapshot(p_maintenance_plan_id, p_organization_id)
   );
-  return v_after;
+  return v_plan;
 end;
 $$;
 
@@ -160,20 +182,9 @@ begin
     where plan.id = p_maintenance_plan_id and plan.organization_id = p_organization_id;
     return v_plan;
   end if;
-  select * into v_plan from public.maintenance_plans plan
-  where plan.id = p_maintenance_plan_id and plan.organization_id = p_organization_id
-  for update;
-  if not found then raise exception 'maintenance_plan_not_found'; end if;
-  if v_plan.version <> p_expected_version then raise exception 'maintenance_stale_version'; end if;
-  if v_plan.status = 'terminated' or v_plan.archived_at is not null then
-    raise exception 'maintenance_plan_coverage_change_not_allowed';
-  end if;
-  -- The same contract again changes nothing and records nothing.
-  if v_plan.maintenance_coverage_id is not distinct from p_maintenance_coverage_id then
-    return v_plan;
-  end if;
   return app_private.change_maintenance_plan_coverage(
-    v_plan, p_maintenance_coverage_id, p_actor_id, 'plan_coverage_set', p_idempotency_key, v_payload
+    p_organization_id, p_maintenance_plan_id, p_expected_version, p_maintenance_coverage_id,
+    p_actor_id, 'plan_coverage_set', p_idempotency_key, v_payload
   );
 end;
 $$;
@@ -200,7 +211,15 @@ as $$
     from public.maintenance_coverages coverage
     where coverage.organization_id = p_organization_id
       and (p_client_id is null or coverage.client_id = p_client_id)
-      and (p_site_id is null or coverage.site_id is null or coverage.site_id = p_site_id)
+      and (
+        p_site_id is null
+        or coverage.site_id = p_site_id
+        -- A customer-wide contract only of the site's own customer.
+        or (coverage.site_id is null and coverage.client_id = (
+          select site.client_id from public.client_sites site
+          where site.id = p_site_id and site.organization_id = p_organization_id
+        ))
+      )
       and (
         coalesce(p_search, '') = ''
         or strpos(lower(concat_ws(' ', coverage.coverage_number, coverage.reference)), lower(p_search)) > 0
@@ -222,9 +241,17 @@ as $$
   );
 $$;
 
+-- No role executes a step a definer entry reaches (docs/technical/security.md,
+-- "Add a privileged function"). The three older steps the new entry reaches
+-- lose their direct grant, which only definer functions use.
 revoke all on function app_private.change_maintenance_plan_coverage(
-  public.maintenance_plans, uuid, uuid, text, uuid, jsonb
-) from public, anon, authenticated;
+  uuid, uuid, bigint, uuid, uuid, text, uuid, jsonb
+) from public, anon, authenticated, service_role;
+revoke all on function app_private.assert_maintenance_manager(uuid, uuid) from service_role;
+revoke all on function app_private.lock_maintenance_operation(uuid, text, uuid) from service_role;
+revoke all on function app_private.record_maintenance_plan_event(
+  uuid, uuid, public.maintenance_plan_event_type, uuid, text, text, uuid, jsonb, jsonb, jsonb
+) from service_role;
 revoke all on function public.set_maintenance_plan_coverage(uuid, uuid, bigint, uuid, uuid, uuid)
   from public, anon, authenticated;
 grant execute on function public.set_maintenance_plan_coverage(uuid, uuid, bigint, uuid, uuid, uuid)

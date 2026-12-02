@@ -292,7 +292,10 @@ export async function setMaintenancePlanCoverage(rawInput: {
     }),
   );
   if (error) {
-    return { success: false, error: maintenanceFailureCode(error, 'maintenance_plan_coverage_failed') };
+    const code = maintenanceFailureCode(error, 'maintenance_plan_coverage_failed');
+    if (code === 'maintenance_plan_coverage_failed')
+      logError('setMaintenancePlanCoverage: rpc failed', error);
+    return { success: false, error: code };
   }
   refreshMaintenancePaths();
   return { success: true };
