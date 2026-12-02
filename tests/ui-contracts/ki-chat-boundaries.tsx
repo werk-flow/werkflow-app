@@ -30,7 +30,7 @@ declare global {
     /** Set by the spec: every thread read fails with this code, as a lost connection or a refusal does. */
     uiContractKiReadsFail: 'background_read_failed' | 'not_found' | false;
     /** Set by the spec to a list: each thread read waits there, with its answer, until the spec releases it. */
-    uiContractKiHeldReads: { threadId: unknown; release: () => void }[] | null;
+    uiContractKiHeldReads: { threadId: unknown; release: (answer?: unknown) => void }[] | null;
     /** Set by the spec: what a listed thread's read answers, in place of an empty window. */
     uiContractKiWindows: Record<string, AiThreadWindow>;
     /** Every thread read's input, in the order the page sent them. */
@@ -106,7 +106,8 @@ export function readKiThreadWindowContract(input: unknown) {
   const answer = answerKiThreadWindow(threadId);
   const held = window.uiContractKiHeldReads;
   if (!held) return answer;
-  return new Promise((resolve) => held.push({ threadId, release: () => resolve(answer) }));
+  // A release may answer otherwise, as a read that fails after it left does.
+  return new Promise((resolve) => held.push({ threadId, release: (other) => resolve(other ?? answer) }));
 }
 
 export function readKiToolDetailContract(input: unknown) {

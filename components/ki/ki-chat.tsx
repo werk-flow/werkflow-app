@@ -166,8 +166,7 @@ export function KiChat(props: {
 }): React.JSX.Element {
   'use memo';
   const { list, views, readWindow, known, threadId, show, openThread, turn, draft, error } = useKiChat(props);
-  // The thread on screen reads itself when it opens.
-  const prefetch = useThreadPrefetch((id) => known(id) || id === threadId, readWindow);
+  const prefetch = useThreadPrefetch(known, readWindow);
   const threads = <KiThreads list={list} threadId={threadId} onOpen={openThread} prefetch={prefetch} />;
   return (
     <div className="flex min-h-0 flex-1">

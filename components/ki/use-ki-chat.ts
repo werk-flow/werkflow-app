@@ -250,9 +250,10 @@ function useWindowRead(
           bound.after && !result.window.hasOlder
             ? mergeNewer(current, result.window)
             : mergeWindow(current, result.window);
-        // Older history confirms nothing newer: a read of the latest messages may still be on its way.
-        const confirmed = bound.before === undefined || (all[id]?.confirmed ?? true);
-        return { ...all, [id]: { window: merged, confirmed, failed: false } };
+        // Older history confirms nothing newer and clears no failure of the latest messages' read.
+        const older = bound.before !== undefined;
+        const confirmed = !older || (all[id]?.confirmed ?? true);
+        return { ...all, [id]: { window: merged, confirmed, failed: older && (all[id]?.failed ?? false) } };
       });
       if (result.success) afterRead.current(id);
       return result.success ? 'found' : 'failed';
@@ -286,12 +287,12 @@ function useThreadViews(
     (id: string, beforeSequence?: number) => read(id, beforeSequence ? { before: beforeSequence } : {}),
     [read],
   );
-  /** Shows the last known messages, marked unconfirmed, and reads the thread again. */
+  /** Shows the last known messages, marked unconfirmed, and reads the thread again; the page holds it from now on. */
   const reopen = useCallback(
     (id: string) => {
       update((all) => {
-        const current = all[id];
-        return current ? { ...all, [id]: { ...current, confirmed: false, failed: false } } : all;
+        const current = all[id] ?? { window: null };
+        return { ...all, [id]: { ...current, confirmed: false, failed: false } };
       });
       void readWindow(id);
     },

@@ -3,6 +3,7 @@ import type { TurnEvent } from '@/components/ki/turn-client';
 import { KI_LIVE_PROTOCOL, type KiLiveEvent } from '@/lib/ai/live/events';
 import type { AiThreadWindow } from '@/lib/ai/thread-types';
 import { openContractFixture } from './open-fixture';
+import { recordRenders } from './render-recorder';
 
 // The WerkFlow KI chat (werk-flow/werkflow-planning#530, brief non-negotiables
 // 3, 8 and 10): the message shows in the first frame, only the block still being
@@ -13,54 +14,6 @@ const THREAD_A = '00000000-0000-4000-8000-0000000000c1';
 const THREAD_B = '00000000-0000-4000-8000-0000000000c2';
 /** A thread of the person's that the list does not show, so nothing read it ahead. */
 const THREAD_C = '00000000-0000-4000-8000-0000000000c3';
-
-declare global {
-  interface Window {
-    /** The source of every answer block that rendered, in commit order. */
-    uiContractKiBlockRenders: string[];
-  }
-}
-
-/**
- * Records each answer block that renders, through the hook React reports its
- * commits to (the one React DevTools uses). A function component that ran in
- * a commit carries the PerformedWork flag; one that kept its last render was
- * either cloned without it or not visited at all.
- */
-function recordBlockRenders(): void {
-  window.uiContractKiBlockRenders = [];
-  let previous = new WeakSet<object>();
-  type Fiber = {
-    type?: { name?: string };
-    flags: number;
-    child: Fiber | null;
-    sibling: Fiber | null;
-    memoizedProps?: { source?: string };
-  };
-  Object.assign(window, {
-    __REACT_DEVTOOLS_GLOBAL_HOOK__: {
-      supportsFiber: true,
-      renderers: new Map(),
-      inject: () => 1,
-      checkDCE: () => undefined,
-      onScheduleFiberRoot: () => undefined,
-      onCommitFiberUnmount: () => undefined,
-      onPostCommitFiberRoot: () => undefined,
-      onCommitFiberRoot: (_renderer: number, root: { current: Fiber }) => {
-        const visited = new WeakSet<object>();
-        const stack: Fiber[] = [root.current];
-        for (let fiber = stack.pop(); fiber; fiber = stack.pop()) {
-          visited.add(fiber);
-          if (fiber.type?.name === 'AnswerBlock' && !previous.has(fiber) && (fiber.flags & 1) === 1)
-            window.uiContractKiBlockRenders.push(fiber.memoizedProps?.source ?? '');
-          if (fiber.sibling) stack.push(fiber.sibling);
-          if (fiber.child) stack.push(fiber.child);
-        }
-        previous = visited;
-      },
-    },
-  });
-}
 
 /** Opens the chat once the list has read both listed threads ahead, as it does for each thread in view. */
 async function openChat(page: Page): Promise<void> {
@@ -85,7 +38,7 @@ async function emit(page: Page, event: TurnEvent): Promise<void> {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(recordBlockRenders);
+  await recordRenders(page, { name: 'AnswerBlock', prop: 'source' });
 });
 
 test('the message shows at once, unconfirmed until saved, and only the block being written renders', async ({
@@ -114,12 +67,12 @@ test('the message shows at once, unconfirmed until saved, and only the block bei
   await emit(page, { type: 'text', delta: 'Dazu eine ' });
   await expect(timeline(page).getByText('Dazu eine', { exact: true })).toBeVisible();
   await page.evaluate(() => {
-    window.uiContractKiBlockRenders = [];
+    window.uiContractRenders = [];
   });
   await emit(page, { type: 'text', delta: 'Pumpe.' });
   await expect(timeline(page).getByText('Dazu eine Pumpe.', { exact: true })).toBeVisible();
   // The finished first block kept its render; only the block still being written rendered.
-  expect(await page.evaluate(() => window.uiContractKiBlockRenders)).toEqual(['Dazu eine Pumpe.']);
+  expect(await page.evaluate(() => window.uiContractRenders)).toEqual(['Dazu eine Pumpe.']);
 
   await emit(page, { type: 'end', status: 'complete' });
   await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));

@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { TurnEvent } from '@/components/ki/turn-client';
 import type { AiThreadSummary, AiThreadWindow } from '@/lib/ai/thread-types';
 import { openContractFixture } from './open-fixture';
+import { recordRenders } from './render-recorder';
 
 // Moving through WerkFlow KI's threads (werk-flow/werkflow-planning#537, brief non-negotiables
 // 1, 2, 3, 5 and 6): a thread link acts on pointer-down, the list reads the threads in view ahead,
@@ -10,52 +11,6 @@ import { openContractFixture } from './open-fixture';
 
 const THREAD_A = '00000000-0000-4000-8000-0000000000c1';
 const THREAD_B = '00000000-0000-4000-8000-0000000000c2';
-
-declare global {
-  interface Window {
-    /** The text of each Markdown answer that rendered, in commit order. */
-    uiContractKiMarkdownRenders: string[];
-  }
-}
-
-/**
- * Records each AiMarkdown that renders, through the hook React reports its commits to (the one
- * React DevTools uses), as ki-chat.spec.ts records answer blocks.
- */
-function recordMarkdownRenders(): void {
-  window.uiContractKiMarkdownRenders = [];
-  let previous = new WeakSet<object>();
-  type Fiber = {
-    type?: { name?: string };
-    flags: number;
-    child: Fiber | null;
-    sibling: Fiber | null;
-    memoizedProps?: { text?: string };
-  };
-  Object.assign(window, {
-    __REACT_DEVTOOLS_GLOBAL_HOOK__: {
-      supportsFiber: true,
-      renderers: new Map(),
-      inject: () => 1,
-      checkDCE: () => undefined,
-      onScheduleFiberRoot: () => undefined,
-      onCommitFiberUnmount: () => undefined,
-      onPostCommitFiberRoot: () => undefined,
-      onCommitFiberRoot: (_renderer: number, root: { current: Fiber }) => {
-        const visited = new WeakSet<object>();
-        const stack: Fiber[] = [root.current];
-        for (let fiber = stack.pop(); fiber; fiber = stack.pop()) {
-          visited.add(fiber);
-          if (fiber.type?.name === 'AiMarkdown' && !previous.has(fiber) && (fiber.flags & 1) === 1)
-            window.uiContractKiMarkdownRenders.push(fiber.memoizedProps?.text ?? '');
-          if (fiber.sibling) stack.push(fiber.sibling);
-          if (fiber.child) stack.push(fiber.child);
-        }
-        previous = visited;
-      },
-    },
-  });
-}
 
 const composer = (page: Page) => page.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' });
 const threadLink = (page: Page, name: string) =>
@@ -263,7 +218,7 @@ test('a long thread renders only what is in view, and older history pages in abo
 });
 
 test('while an answer streams, the messages before it keep their render', async ({ page }) => {
-  await page.addInitScript(recordMarkdownRenders);
+  await recordRenders(page, { name: 'AiMarkdown', prop: 'text' });
   await openChat(page);
   await setWindow(page, THREAD_A, {
     messages: [
@@ -284,36 +239,16 @@ test('while an answer streams, the messages before it keep their render', async 
   await emit(page, { type: 'text', delta: 'Vier ' });
   await expect(timeline(page).getByText('Vier', { exact: true })).toBeVisible();
   await page.evaluate(() => {
-    window.uiContractKiMarkdownRenders = [];
+    window.uiContractRenders = [];
   });
   await emit(page, { type: 'text', delta: 'Stück.' });
   await expect(timeline(page).getByText('Vier Stück.', { exact: true })).toBeVisible();
   // Only the answer being written rendered; the saved one kept its render.
-  expect(await page.evaluate(() => window.uiContractKiMarkdownRenders)).toEqual(['Vier Stück.']);
+  expect(await page.evaluate(() => window.uiContractRenders)).toEqual(['Vier Stück.']);
 });
 
-test('a thread opened while its read-ahead waits is read once, by its own open', async ({ page }) => {
-  await page.addInitScript(() => {
-    window.uiContractKiHeldReads = [];
-  });
-  await openContractFixture(page, 'ki-chat', { stylesheet: true });
-  await expect.poll(() => heldThread(page, 0)).toBe(THREAD_A);
-  await threadLink(page, 'Entlüften').click();
-  await expect.poll(() => heldReads(page)).toBe(2);
-  await releaseFirst(page);
-  await releaseFirst(page);
-  await expect(threadLink(page, 'Entlüften')).toHaveAttribute('aria-current', 'page');
-  const threads = await page.evaluate(() =>
-    window.uiContractKiReadInputs.map((input) =>
-      input && typeof input === 'object' && 'threadId' in input ? input.threadId : null,
-    ),
-  );
-  expect(threads).toEqual([THREAD_A, THREAD_B]);
-});
-
-test('older history that lands before the latest read leaves the thread unconfirmed until that read answers', async ({
-  page,
-}) => {
+/** A short thread with older history: it opens within a screen of its top, so both reads start. */
+async function presetShortThread(page: Page): Promise<void> {
   await page.addInitScript((id) => {
     window.uiContractKiWindows = {
       [id]: {
@@ -339,24 +274,67 @@ test('older history that lands before the latest read leaves the thread unconfir
       },
     };
   }, THREAD_A);
+}
+
+/** Opens the short thread with its reads held: the latest messages first, then the page before them. */
+async function openShortThreadHeld(page: Page): Promise<void> {
   await openChat(page);
   await page.evaluate(() => {
     window.uiContractKiHeldReads = [];
     window.uiContractKiReadInputs = [];
   });
-  // A short thread opens within a screen of its top: its latest messages and the page before them are read.
   await threadLink(page, 'Material für die Heizung').click();
   await expect(timeline(page).getByText('Zwei Meter.', { exact: true })).toBeVisible();
   await expect.poll(() => heldReads(page)).toBe(2);
-  const older = await page.evaluate(() =>
-    window.uiContractKiReadInputs.findIndex(
-      (input) => input !== null && typeof input === 'object' && 'beforeSequence' in input,
-    ),
-  );
-  expect(older).toBe(1);
-  await page.evaluate((at) => window.uiContractKiHeldReads?.splice(at, 1)[0]?.release(), older);
+  expect(await page.evaluate(() => window.uiContractKiReadInputs)).toEqual([
+    expect.not.objectContaining({ beforeSequence: expect.anything() }),
+    expect.objectContaining({ beforeSequence: 10 }),
+  ]);
+}
+
+test('older history that lands before the latest read leaves the thread unconfirmed until that read answers', async ({
+  page,
+}) => {
+  await presetShortThread(page);
+  await openShortThreadHeld(page);
+  await page.evaluate(() => window.uiContractKiHeldReads?.splice(1, 1)[0]?.release());
   await expect.poll(() => heldReads(page)).toBe(1);
   await expect(timeline(page)).toHaveAttribute('data-unconfirmed', '');
   await releaseFirst(page);
   await expect(timeline(page)).not.toHaveAttribute('data-unconfirmed');
+});
+
+test('older history that lands after the latest read failed keeps its retry', async ({ page }) => {
+  await presetShortThread(page);
+  await openShortThreadHeld(page);
+  await page.evaluate(() =>
+    window.uiContractKiHeldReads?.shift()?.release({ success: false, error: 'background_read_failed' }),
+  );
+  const failure = page.getByRole('alert').filter({ hasText: 'Der Chat konnte nicht geladen werden' });
+  await expect(failure).toBeVisible();
+  await releaseFirst(page);
+  await expect.poll(() => heldReads(page)).toBe(0);
+  await expect(failure).toBeVisible();
+  await expect(timeline(page)).toHaveAttribute('data-unconfirmed', '');
+});
+
+test('a thread whose own read is on its way when another opens is not read ahead again', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.uiContractKiHeldReads = [];
+  });
+  await openContractFixture(page, 'ki-chat', { stylesheet: true });
+  // The read-ahead of the first thread waits; the second opens with its own read, then the first.
+  await expect.poll(() => heldThread(page, 0)).toBe(THREAD_A);
+  await threadLink(page, 'Entlüften').click();
+  await expect.poll(() => heldReads(page)).toBe(2);
+  await page.getByRole('button', { name: 'Neuer Chat', exact: true }).click();
+  await releaseFirst(page);
+  await releaseFirst(page);
+  await expect.poll(() => heldReads(page)).toBe(0);
+  const threads = await page.evaluate(() =>
+    window.uiContractKiReadInputs.map((input) =>
+      input && typeof input === 'object' && 'threadId' in input ? input.threadId : null,
+    ),
+  );
+  expect(threads).toEqual([THREAD_A, THREAD_B]);
 });
