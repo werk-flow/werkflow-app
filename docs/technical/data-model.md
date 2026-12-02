@@ -73,7 +73,7 @@ State a deviation in the domain that deviates.
 - Equipment (`Anlage`) belongs to one site: a root or one directly owned component. A replaced unit keeps its history.
 - A service case (`Servicefall`) owns only the service thread: triage, urgency, access guidance, suspected charge context (never a final commercial decision). Duplicate and continuation links keep both cases. A case reuses follow-ups, planning, dispatch and artifacts without copying them.
 - A maintenance plan (`Wartungsplan`) has immutable revisions referencing exact equipment and one published template version. Due work exists before any job; a read never generates it. A visit is a normal job a manager creates. Moving one appointment never alters the sequence.
-- Maintenance coverage records entered and review dates, not contract truth. A coverage without a site covers every site of its customer; a plan's coverage belongs to the plan's customer, at the plan's site or at none, and a coverage's site changes only while all its plans lie there (`validate_maintenance_plan`, `validate_maintenance_coverage`). Overlapping active coverage needs a reason. Contradictory next-due facts stay a visible exception.
+- Maintenance coverage records entered and review dates, not contract truth. Overlapping active coverage needs a reason. Contradictory next-due facts stay a visible exception.
 - An employee gets compact service context for an assigned job. Coverage terms and internal notes stay manager-only.
 
 ## Planning and dispatch
