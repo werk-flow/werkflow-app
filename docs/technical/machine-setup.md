@@ -89,16 +89,11 @@ A lease is the ref `refs/leases/<job>` (`ops/lease.py`): its holder renews it ev
 
 ## Keep the agents moving
 
-T3 Code wakes a thread when something it watches changes: a check or comment on a pull request it watches, an answered question, a finished child. It fails in known ways. A merge ends the watch without a wake. A watch stops after 10 comment-only wakes. A child's hand-back after its own review round never reaches its lead.
+T3 Code wakes a thread when something it watches changes, such as a pull request or a child. It fails in known ways. A merge ends the watch without a wake. A watch stops after 10 comment-only wakes. A child's hand-back after its own review round never reaches its lead.
 
-The notifier, `ops/notifier.py`, closes those gaps. It runs every 2 minutes on every machine and uses no AI. It reads the T3 state of its own machine read-only, and one GitHub snapshot that one machine reads for all of them every 10 minutes. Every message it sends starts with `[notifier]`.
+The notifier, `ops/notifier.py`, closes those gaps. It runs every 2 minutes on every machine and uses no AI. It reads its machine's T3 state read-only, and one GitHub snapshot one machine reads for all every 10 minutes. Every message it sends starts with `[notifier]`.
 
-A thread with a run active or queued gets no message until its runs end. Then its notices arrive as one message, without those whose reason passed meanwhile:
-
-- a merge or close, once a turn that started after it has ended;
-- a hand-back, once T3 delivered it;
-- an Owner queue nudge, once a question is open in T3;
-- a stall, once the work moved or got a reason.
+A thread with a run active or queued gets no message until its runs end. Then its notices arrive as one message, without those whose reason passed: a merge or close the thread has run since, a hand-back T3 delivered, an Owner queue nudge now asked in T3, a stall whose work moved or got a reason.
 
 A thread busy for 30 minutes gets its notices anyway, but never while a `[notifier]` message already waits in its queue. The notifier never edits or cancels a queued message.
 
@@ -106,8 +101,9 @@ A thread busy for 30 minutes gets its notices anyway, but never while a `[notifi
 2. **Every 10 minutes it checks the outcome.** Every open pull request and every lead that is not settled must be moving or have a reason to wait that T3 or GitHub shows. Moving means a thread of the lead's tree ran in the last 20 minutes, not started by the notifier. A reason is a question to the owner still open, the thread snoozed, a `Waiting:` comment on an open item, an Actions run in progress, the pull request in the merge queue, or an unanswered CodeRabbit request. A snooze, a `Waiting:` comment, the merge queue or a CodeRabbit request stops counting once its item has not moved for 4 hours; an open owner question, a running Actions job and an owner pause (a trusted epic body line `Paused (owner, <date>) until <UTC time>: <threadId>`) count until they end. A `Waiting:` comment on a `ci-alert` issue needs its live owner. If nothing holds, the lead gets one message with the facts. The same item wakes at most once an hour. At the third stall in a row, the lead asks the owner through the question tool.
 3. **It raises one alert instead of many wakes.** When GitHub Actions has run nothing for 15 minutes while work waits for it, an alert issue goes to its own alert thread, which `ci-alert` starts, and that alert counts as every lead's reason to wait. An open pull request whose threads are all settled wakes their lead, or goes to an alert issue when no lead is left.
 4. **It makes sure the owner's decisions reach the owner.** A lead whose "Owner queue" comment has no question open in T3 is told to ask through the question tool.
+5. **It waits out a provider's usage limit** (`ops/usage_limit.py`). A limited thread hears nothing until 10 minutes after the reset, its queued stall notices drop, and a lead's own limit is its reason to wait. T3 resumes a stopped thread at the reset, else the notifier tells it once. `ci-alert` and the review broker wake no limited thread; an alert owner's clocks restart at the reset. A Claude limit holds no Codex thread.
 
-A lead that waits on purpose records it where T3 sees it: a question through the question tool, a snooze until a set time, or a `Waiting:` comment. The machine that reads GitHub posts one line a day on the coordination issue: wakes, repeat stalls, open owner questions with the oldest's age, and each machine's last pass. `tail ~/.local/state/notifier.log` shows each pass.
+The machine that reads GitHub posts a daily line on the coordination issue. `tail ~/.local/state/notifier.log` shows each pass.
 
 ## Remove a finished worktree
 
