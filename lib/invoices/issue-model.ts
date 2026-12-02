@@ -185,6 +185,9 @@ export function invoiceDraftOf(
   const { serviceStart, serviceEnd, discountDays, discountBasisPoints, cancels, cancellationReason } =
     invoice;
   if (!serviceStart || !serviceEnd) return null;
+  // An Anzahlungsrechnung bills work not yet done: its one expected day is no actual delivery date
+  // (BT-72) but a one-day period (BG-14), also on its Stornorechnung.
+  const oneDay = serviceStart === serviceEnd && invoice.kind !== 'anzahlungsrechnung';
   return {
     typeCode: cancels ? '384' : TYPE_CODES[invoice.kind],
     number: issue.number,
@@ -193,10 +196,9 @@ export function invoiceDraftOf(
     seller: sellerOf(snapshot.profile, snapshot.organizationName),
     buyer: { ...snapshot.buyer, vatId: null, email: null },
     deliverTo: null,
-    delivery:
-      serviceStart === serviceEnd
-        ? { kind: 'date', date: serviceStart }
-        : { kind: 'period', start: serviceStart, end: serviceEnd },
+    delivery: oneDay
+      ? { kind: 'date', date: serviceStart }
+      : { kind: 'period', start: serviceStart, end: serviceEnd },
     buyerReference: invoice.buyerReference || null,
     orderReference: invoice.orderReference || null,
     precedingInvoice: cancels ? { number: cancels.invoiceNumber, issueDate: cancels.issueDate } : null,

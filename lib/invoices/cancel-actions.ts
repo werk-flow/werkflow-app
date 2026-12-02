@@ -126,8 +126,9 @@ export async function cancelInvoice(rawInput: CancelInvoiceInput): Promise<Cance
     // A credit's Stornorechnung would ask the customer to pay; the function refuses it too.
     if (original.grossCents < 0) return { success: false, error: 'invoice_not_cancellable' };
     if (!original.issue) return { success: false, error: 'invoice_not_issued' };
-    // A correction of an instalment whose work was deleted could never be issued; the database refuses it too.
-    if (input.correct && isInstalment(original.kind) && !original.work) {
+    // A correction of an instalment whose work was deleted could never be issued; the database refuses it
+    // too. Once Storniert, the call goes on, so a retry after a lost answer replays the first cancel.
+    if (input.correct && original.status === 'ausgestellt' && isInstalment(original.kind) && !original.work) {
       return { success: false, error: 'invoice_work_required' };
     }
 

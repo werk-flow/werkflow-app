@@ -117,14 +117,19 @@ describe('invoiceDraftOf', () => {
       expect((await checkEn16931(toEn16931(calculateInvoice(draft)))).errors).toEqual([]);
       expect(invoiceDraftOf({ ...INVOICE, kind, cancels }, ISSUE_SNAPSHOT, issue)?.typeCode).toBe('384');
     }
-    // An Anzahlungsrechnung's one expected day becomes its billing period, which the rules accept too.
-    const oneDay = invoiceDraftOf(
-      { ...INVOICE, kind: 'anzahlungsrechnung', serviceEnd: INVOICE.serviceStart },
-      ISSUE_SNAPSHOT,
-      issue,
-    );
-    if (!oneDay) throw new Error('no draft');
-    expect((await checkEn16931(toEn16931(calculateInvoice(oneDay)))).errors).toEqual([]);
+    // An Anzahlungsrechnung's one expected day is a one-day period, never an actual delivery date, also
+    // on its Stornorechnung; the rules accept it.
+    const oneDay = { ...INVOICE, kind: 'anzahlungsrechnung' as const, serviceEnd: INVOICE.serviceStart };
+    for (const draft of [
+      invoiceDraftOf(oneDay, ISSUE_SNAPSHOT, issue),
+      invoiceDraftOf({ ...oneDay, cancels }, ISSUE_SNAPSHOT, issue),
+    ]) {
+      if (!draft) throw new Error('no draft');
+      expect(draft.delivery).toEqual({ kind: 'period', start: '2037-11-02', end: '2037-11-02' });
+      const xml = toEn16931(calculateInvoice(draft));
+      expect(xml).not.toContain('ActualDeliverySupplyChainEvent');
+      expect((await checkEn16931(xml)).errors).toEqual([]);
+    }
   });
 
   test('every unit of the list has a code the EN 16931 rules accept', async () => {

@@ -176,26 +176,13 @@ function paymentMeans(payment: CalculatedInvoice['payment']): XmlNode {
 }
 
 /**
- * BT-72 or BG-14. A prepayment invoice (386) bills work not yet done, so its
- * one expected day is no actual delivery date (BT-72): it is the invoicing
- * period's start and end.
- */
-function deliveryOf({ delivery, typeCode }: CalculatedInvoice): CalculatedInvoice['delivery'] {
-  if (delivery.kind === 'date' && typeCode === '386') {
-    return { kind: 'period', start: delivery.date, end: delivery.date };
-  }
-  return delivery;
-}
-
-/**
  * BT-90, BG-16, BG-23, BG-14, BT-20 with BT-89, BG-22 and BG-3: how much is
  * owed, for what, and how it is paid. A credit transfer and its terms appear
  * only while an amount is due; a direct debit and a card are named also when
  * they settled it.
  */
 function headerSettlement(invoice: CalculatedInvoice): XmlNode {
-  const { payment, totals } = invoice;
-  const delivery = deliveryOf(invoice);
+  const { delivery, payment, totals } = invoice;
   const owed = totals.dueCents > 0;
   const debit = payment?.kind === 'direct-debit' ? payment : null;
   const settledBy = owed || payment?.kind === 'card' || debit;
@@ -242,7 +229,7 @@ function headerSettlement(invoice: CalculatedInvoice): XmlNode {
 
 /** The invoice as ZUGFeRD EN 16931 CII XML, UTF-8 text. */
 export function toEn16931(invoice: CalculatedInvoice): string {
-  const delivery = deliveryOf(invoice);
+  const { delivery } = invoice;
   const document: XmlNode = {
     '@xmlns:rsm': 'urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100',
     '@xmlns:ram': 'urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100',
