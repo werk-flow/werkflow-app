@@ -51,7 +51,7 @@ export const PAGE_TAB_SETS = [
     component: 'components/service/maintenance-content.tsx',
     route: '/service/wartung',
     role: 'admin',
-    tabs: ['due', 'plans', 'coverages'],
+    tabs: ['due', 'plans', 'coverages', 'billing'],
   },
   {
     component: 'components/zeiterfassung/zeiterfassung-content.tsx',

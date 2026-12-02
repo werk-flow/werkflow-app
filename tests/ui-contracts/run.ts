@@ -311,6 +311,13 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   return { path: join(import.meta.dir, 'invoice-editor-service-boundaries.tsx') };
               },
             );
+            builder.onResolve(
+              { filter: /^(?:@\/lib\/maintenance\/billing-actions|next\/navigation)$/ },
+              (args) => {
+                if (/maintenance-billing(?:-dialog)?\.tsx$/.test(args.importer))
+                  return { path: join(import.meta.dir, 'maintenance-billing-boundaries.tsx') };
+              },
+            );
             // A Servicebericht's „Versand“ sends and records through held stand-ins.
             builder.onResolve({ filter: /^@\/lib\/service-reports\/delivery-actions$/ }, (args) => {
               if (args.importer.endsWith('service-report-delivery-dialog.tsx'))

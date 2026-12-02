@@ -92,6 +92,7 @@ declare global {
       | 'invoice-deliveries-cancelled'
       | 'invoice-deliveries-retry'
       | 'invoice-deliveries-stale-retry'
+      | 'maintenance-billing'
       | 'service-report-delivery'
       | 'offer-delivery'
       | 'site-access-review'

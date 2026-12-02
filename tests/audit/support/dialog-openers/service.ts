@@ -190,6 +190,38 @@ async function deliverableServiceReport({ page, world, businessDate }: SurfaceCo
   return deliver;
 }
 
+/** A fresh completed visit per billing dialog, searched by its job number. */
+async function billingAction(context: SurfaceContext, action: string): Promise<Locator> {
+  const jobNumber = worldName(`Layout Abrechnung ${action}`, context.world.runId);
+  await surfaceFixture(context.world, `service.billing-${action}`, async () => {
+    const visit = await seedCompletedMaintenanceVisit({
+      orgId: context.world.orgId,
+      actorId: context.world.users.admin.id,
+      customerName: jobNumber,
+      jobNumber,
+      businessDate: context.businessDate,
+    });
+    return visit.planNumber;
+  });
+  await context.page.goto(`/service/wartung?q=${encodeURIComponent(jobNumber)}`);
+  await context.page.getByRole('tab', { name: 'Abrechnung', exact: false }).click();
+  if (action === 'Zurücknehmen') {
+    await context.page.getByRole('button', { name: 'Erledigt', exact: true }).click();
+    const reverse = context.page.getByRole('button', { name: 'Zurücknehmen', exact: true });
+    const settledRow = context.page.getByText('Keine Wartungsbesuche gefunden', { exact: true });
+    await expect(reverse.or(settledRow)).toBeVisible();
+    if (await reverse.isVisible()) return reverse;
+    await context.page.getByRole('button', { name: 'Offen', exact: false }).click();
+    await context.page.getByRole('button', { name: 'Nicht abrechnen', exact: true }).click();
+    const dialog = context.page.getByRole('dialog');
+    await dialog.getByLabel('Begründung').fill('Im Vertrag enthalten');
+    await dialog.getByRole('button', { name: 'Nicht abrechnen', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await context.page.getByRole('button', { name: 'Erledigt', exact: true }).click();
+  }
+  return context.page.getByRole('button', { name: action, exact: true });
+}
+
 /** Opens the maintenance workspace searched for the seeded customer, on one of its tabs. */
 async function openSeededMaintenance(
   context: SurfaceContext,
@@ -423,6 +455,18 @@ export const SERVICE_OPENERS = {
     },
     // The title names the coverage number; the search leaves one coverage on screen.
     layer: maintenanceCoverageDocumentsLayer,
+  },
+  'service.billing-sykasoft': {
+    trigger: (context) => billingAction(context, 'In Sykasoft abgerechnet'),
+    layer: (page) => page.getByRole('dialog'),
+  },
+  'service.billing-exempt': {
+    trigger: (context) => billingAction(context, 'Nicht abrechnen'),
+    layer: (page) => page.getByRole('dialog'),
+  },
+  'service.billing-reverse': {
+    trigger: (context) => billingAction(context, 'Zurücknehmen'),
+    layer: (page) => page.getByRole('dialog'),
   },
   'service.report-delivery': {
     trigger: deliverableServiceReport,

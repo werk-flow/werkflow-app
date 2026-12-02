@@ -21,6 +21,8 @@ import {
   MAINTENANCE_PAGE_PARAMS,
   type MaintenanceWorkspaceQuery,
 } from '@/lib/maintenance/workspace-page';
+import { MaintenanceBilling, type BillingView } from './maintenance-billing';
+import { useMaintenanceBilling } from './use-maintenance-billing';
 import { MaintenanceCoverageDialog } from './maintenance-coverage-dialog';
 import { MaintenanceCoverageDocumentsDialog } from './maintenance-coverage-documents-dialog';
 import { MaintenanceCoverageFollowUpDialog } from './maintenance-coverage-follow-up-dialog';
@@ -38,6 +40,7 @@ import { MaintenancePlanDialog } from './maintenance-plan-dialog';
 import { maintenanceSubmissions, useMaintenancePendingCreates } from './use-maintenance-pending-creates';
 
 type MaintenanceList = keyof typeof MAINTENANCE_PAGE_PARAMS;
+type MaintenanceTab = MaintenanceList | 'billing';
 
 /**
  * The server selects one page of each list: the search, the counts and the
@@ -57,7 +60,8 @@ export function MaintenanceContent({
 }): ReactElement {
   const navigation = useListNavigation();
   const [search, setSearch] = useState(query.search);
-  const [tab, setTab] = useState<MaintenanceList>('due');
+  const [tab, setTab] = useState<MaintenanceTab>('due');
+  const billing = useMaintenanceBilling(query.search);
   const shownSearch = navigation.busy ? search : query.search;
 
   function changeSearch(value: string): void {
@@ -65,6 +69,7 @@ export function MaintenanceContent({
     navigation.navigate(
       {
         q: value,
+        billingPage: null,
         [MAINTENANCE_PAGE_PARAMS.due]: null,
         [MAINTENANCE_PAGE_PARAMS.plans]: null,
         [MAINTENANCE_PAGE_PARAMS.coverages]: null,
@@ -83,6 +88,7 @@ export function MaintenanceContent({
       />
       <MaintenanceWorkspaceView
         key={`${query.search}|${query.overdueOnly}|${query.duePage}|${query.planPage}|${query.coveragePage}`}
+        billing={billing}
         initial={initial}
         catalogs={catalogs}
         query={query}
@@ -101,8 +107,8 @@ export function MaintenanceContent({
   );
 }
 
-function isMaintenanceList(value: string): value is MaintenanceList {
-  return Object.hasOwn(MAINTENANCE_PAGE_PARAMS, value);
+function isMaintenanceList(value: string): value is MaintenanceTab {
+  return value === 'billing' || Object.hasOwn(MAINTENANCE_PAGE_PARAMS, value);
 }
 
 /** The record each workspace dialog is open for, or null while it is closed. */
@@ -129,10 +135,11 @@ function useMaintenanceDialogTargets() {
 type MaintenanceDialogTargets = ReturnType<typeof useMaintenanceDialogTargets>;
 
 type MaintenanceTabsProps = {
+  billing: BillingView;
   workspace: MaintenanceWorkspace;
   query: MaintenanceWorkspaceQuery;
-  tab: MaintenanceList;
-  onTabChange: (tab: MaintenanceList) => void;
+  tab: MaintenanceTab;
+  onTabChange: (tab: MaintenanceTab) => void;
   busy: boolean;
   onPageChange: (list: MaintenanceList, page: number) => void;
   onOverdueOnlyChange: (overdueOnly: boolean) => void;
@@ -142,7 +149,13 @@ type MaintenanceTabsProps = {
   targets: MaintenanceDialogTargets;
 };
 
-function MaintenanceTabList({ totals }: { totals: MaintenanceWorkspace['totals'] }): ReactElement {
+function MaintenanceTabList({
+  totals,
+  billing,
+}: {
+  totals: MaintenanceWorkspace['totals'];
+  billing: BillingView;
+}): ReactElement {
   return (
     <TabsList aria-label="Wartungsbereiche">
       <TabsTrigger value="due">
@@ -153,6 +166,10 @@ function MaintenanceTabList({ totals }: { totals: MaintenanceWorkspace['totals']
       </TabsTrigger>
       <TabsTrigger value="coverages">
         Abdeckungen <span className="text-xs text-muted-foreground">{totals.coverages.total}</span>
+      </TabsTrigger>
+      <TabsTrigger value="billing">
+        Abrechnung{' '}
+        <span className="text-xs text-muted-foreground">{billing.live.data?.openCount ?? '…'}</span>
       </TabsTrigger>
     </TabsList>
   );
@@ -207,6 +224,7 @@ function MaintenanceDueTab({
 
 /** The three lists, each with its count in the tab and its page controls. */
 function MaintenanceTabs({
+  billing,
   workspace,
   query,
   tab,
@@ -228,7 +246,10 @@ function MaintenanceTabs({
       }}
       className="gap-4"
     >
-      <MaintenanceTabList totals={totals} />
+      <MaintenanceTabList totals={totals} billing={billing} />
+      <TabsContent value="billing" className="space-y-3">
+        <MaintenanceBilling view={billing} />
+      </TabsContent>
       <TabsContent value="due" className="space-y-3">
         <MaintenanceDueTab
           workspace={workspace}
@@ -354,6 +375,7 @@ function MaintenanceWorkspaceDialogs({
 
 /** One committed query: its live read, the three lists with their page controls, and the dialogs. */
 function MaintenanceWorkspaceView({
+  billing,
   initial,
   catalogs,
   query,
@@ -363,11 +385,12 @@ function MaintenanceWorkspaceView({
   onPageChange,
   onOverdueOnlyChange,
 }: {
+  billing: BillingView;
   initial: MaintenanceWorkspace;
   catalogs: MaintenanceCatalogs | null;
   query: MaintenanceWorkspaceQuery;
-  tab: MaintenanceList;
-  onTabChange: (tab: MaintenanceList) => void;
+  tab: MaintenanceTab;
+  onTabChange: (tab: MaintenanceTab) => void;
   busy: boolean;
   onPageChange: (list: MaintenanceList, page: number) => void;
   onOverdueOnlyChange: (overdueOnly: boolean) => void;
@@ -411,6 +434,7 @@ function MaintenanceWorkspaceView({
     <>
       <StaleRegion stale={live.isStale} onRetry={live.refresh}>
         <MaintenanceTabs
+          billing={billing}
           workspace={workspace}
           query={query}
           tab={tab}

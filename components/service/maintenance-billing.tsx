@@ -1,0 +1,154 @@
+'use client';
+
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { Button } from '@/components/ui/button';
+import { ListRow } from '@/components/ui/list-row';
+import { EmptyState } from '@/components/ui/empty-state';
+import { SectionError } from '@/components/ui/section-error';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useBanner } from '@/components/ui/banner';
+import { StaleRegion } from '@/components/shared/stale-region';
+import { ListPagination } from '@/components/shared/list-pagination';
+import { MAINTENANCE_SCOPE_OUTCOME_LABELS } from '@/lib/maintenance/types';
+import type { MaintenanceBillingRow } from '@/lib/maintenance/billing-types';
+import { formatGermanDate, formatBerlinDateTime } from '@/lib/utils';
+import { MaintenanceBillingDialog, type BillingTarget } from './maintenance-billing-dialog';
+import type { useMaintenanceBilling } from './use-maintenance-billing';
+
+export type BillingView = ReturnType<typeof useMaintenanceBilling>;
+
+function BillingRow({
+  row,
+  onAction,
+}: {
+  row: MaintenanceBillingRow;
+  onAction: (target: BillingTarget) => void;
+}) {
+  return (
+    <ListRow rowId={row.job_id} className="items-start flex-col gap-2">
+      <div className="flex w-full min-w-0 flex-wrap items-baseline justify-between gap-2">
+        <p className="min-w-0 max-w-full break-words font-medium">
+          {row.job_number} · {formatGermanDate(row.visit_day)}
+        </p>
+        <p className="min-w-0 max-w-full break-words text-sm">
+          {row.client_name} · {row.site_name}
+        </p>
+      </div>
+      <p className="text-sm break-words max-w-full">
+        {row.equipment || 'Anlage nicht erfasst'} · {row.plans}
+      </p>
+      <p className="text-sm text-muted-foreground">
+        {row.outcomes.map((outcome) => MAINTENANCE_SCOPE_OUTCOME_LABELS[outcome]).join(', ')} · Servicebericht{' '}
+        {row.has_report ? 'abgelegt' : 'noch nicht abgelegt'}
+      </p>
+      {row.settled ? (
+        <>
+          {row.werkflow_invoice_number && (
+            <p className="text-sm break-words max-w-full">Rechnung {row.werkflow_invoice_number}</p>
+          )}
+          {row.decision_id && (
+            <p className="text-sm break-words max-w-full">
+              {row.decision_kind === 'in_sykasoft_abgerechnet'
+                ? `In Sykasoft abgerechnet${row.sykasoft_number ? ` · ${row.sykasoft_number}` : ''} · ${formatGermanDate(row.billing_day, { empty: 'Nicht erfasst' })}`
+                : `Nicht abzurechnen · ${row.reason}`}
+            </p>
+          )}
+          {row.decided_at && (
+            <p className="text-xs text-muted-foreground">
+              {row.actor_name || 'Unbekannte Person'} · {formatBerlinDateTime(row.decided_at)}
+            </p>
+          )}
+          {row.decision_id && (
+            <Button size="sm" variant="outline" onClick={() => onAction({ row, kind: 'reversal' })}>
+              Zurücknehmen
+            </Button>
+          )}
+        </>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => onAction({ row, kind: 'in_sykasoft_abgerechnet' })}
+          >
+            In Sykasoft abgerechnet
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => onAction({ row, kind: 'nicht_abzurechnen' })}>
+            Nicht abrechnen
+          </Button>
+        </div>
+      )}
+    </ListRow>
+  );
+}
+
+export function MaintenanceBilling({ view }: { view: BillingView }) {
+  const { live, rows, page, settled } = view;
+  const [target, setTarget] = useState<BillingTarget | null>(null);
+  const router = useRouter();
+  const { showBanner } = useBanner();
+  if (!live.data) {
+    if (live.isLoading)
+      return (
+        <div className="space-y-2">
+          {[0, 1, 2].map((key) => (
+            <Skeleton key={key} className="h-36 w-full" />
+          ))}
+        </div>
+      );
+    return (
+      <SectionError onRetry={() => void live.refresh()} retryPending={live.isRefreshing}>
+        Die Abrechnung konnte nicht geladen werden.
+      </SectionError>
+    );
+  }
+  return (
+    <>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Abrechnungsstand">
+        <Button variant="outline" aria-pressed={!settled} onClick={() => view.changeState('open')}>
+          Offen {live.data.openCount}
+        </Button>
+        <Button variant="outline" aria-pressed={settled} onClick={() => view.changeState('settled')}>
+          Erledigt
+        </Button>
+      </div>
+      <StaleRegion stale={live.isStale} onRetry={live.refresh} className="space-y-2">
+        {rows.items.map(({ item }) => (
+          <BillingRow key={item.job_id} row={item} onAction={setTarget} />
+        ))}
+        {rows.items.length === 0 && (
+          <EmptyState
+            title="Keine Wartungsbesuche gefunden"
+            description="Hier findest du abgeschlossene Wartungsbesuche. Prüfe deinen Suchbegriff oder den Abrechnungsstand."
+          />
+        )}
+        <ListPagination
+          label="Abzurechnende Wartungen"
+          page={page}
+          total={live.data.total}
+          busy={view.busy}
+          onPageChange={view.changePage}
+        />
+      </StaleRegion>
+      {target && (
+        <MaintenanceBillingDialog
+          target={target}
+          onClose={() => setTarget(null)}
+          onSaving={() => {
+            live.invalidate();
+            rows.remove(target.row.job_id);
+          }}
+          onFailed={() => rows.rollback(target.row.job_id)}
+          onSaved={() => {
+            rows.settle(target.row.job_id);
+            setTarget(null);
+            showBanner({ message: 'Die Abrechnungsentscheidung wurde gespeichert.', variant: 'success' });
+            router.refresh();
+            void live.refresh();
+          }}
+        />
+      )}
+    </>
+  );
+}
