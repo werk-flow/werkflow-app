@@ -250,7 +250,9 @@ function useWindowRead(
           bound.after && !result.window.hasOlder
             ? mergeNewer(current, result.window)
             : mergeWindow(current, result.window);
-        return { ...all, [id]: { window: merged, confirmed: true, failed: false } };
+        // Older history confirms nothing newer: a read of the latest messages may still be on its way.
+        const confirmed = bound.before === undefined || (all[id]?.confirmed ?? true);
+        return { ...all, [id]: { window: merged, confirmed, failed: false } };
       });
       if (result.success) afterRead.current(id);
       return result.success ? 'found' : 'failed';

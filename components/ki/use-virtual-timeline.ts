@@ -31,13 +31,17 @@ type Tracking = {
 
 const pageBodyOf = (list: Element): HTMLElement | null => list.closest<HTMLElement>('[data-page-body]');
 
-/** The first rendered entry that reaches into the view, and where it stands. */
+/**
+ * The first rendered entry inside the view, and where it stands. After a jump past the rendered
+ * entries none is inside it: the view then stays where the person put it until its entries render.
+ */
 function anchorOf(list: HTMLElement, body: HTMLElement, state: Tracking): Tracking['anchor'] {
-  const bodyTop = body.getBoundingClientRect().top;
+  const view = body.getBoundingClientRect();
   for (const [index, element] of [...list.children].entries()) {
     const box = element.getBoundingClientRect();
     const key = state.keys[state.start + index];
-    if (key !== undefined && box.bottom > bodyTop) return { key, offset: box.top - bodyTop };
+    if (key !== undefined && box.bottom > view.top && box.top < view.bottom)
+      return { key, offset: box.top - view.top };
   }
   return null;
 }
@@ -85,7 +89,7 @@ function syncTimeline(
       ? element.getBoundingClientRect().top - bodyTop
       : listTop - body.scrollTop + entryTop(state.keys, state.heights, gap, index);
     if (index >= 0 && Math.abs(top - state.anchor.offset) >= 1) body.scrollTop += top - state.anchor.offset;
-  }
+  } else state.anchor = anchorOf(list, body, state);
   const next = { scrollTop: body.scrollTop, height: body.clientHeight, listTop, gap };
   setViewport((current) => (sameViewport(current, next) ? current : next));
   // Decided on the view as just placed: an effect would see the view before this commit's scroll.

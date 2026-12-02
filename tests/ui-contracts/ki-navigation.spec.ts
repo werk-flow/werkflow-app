@@ -218,6 +218,10 @@ test('a long thread renders only what is in view, and older history pages in abo
   page,
 }) => {
   await openChat(page);
+  // Safari has no scroll anchoring; with the browser's own switched off, the timeline keeps the place.
+  await pageBody(page).evaluate((body) => {
+    body.style.overflowAnchor = 'none';
+  });
   await setWindow(page, THREAD_A, longHistory(101, 40, true));
   await threadLink(page, 'Material für die Heizung').click();
   // The thread opens at its latest message, with only the entries in and near the view rendered.
@@ -240,7 +244,10 @@ test('a long thread renders only what is in view, and older history pages in abo
   ]);
   await expect(page.getByRole('button', { name: 'Frühere Nachrichten laden' })).toHaveCount(0);
   await expect(pageBody(page).locator('[aria-busy="true"], [role="status"]')).toHaveCount(0);
+  // A jump past the rendered entries stays where the person put it once they render.
   const reading = timeline(page).getByText('Antwort 101, Absatz 1', { exact: false });
+  await expect(reading).toBeInViewport();
+  expect(await pageBody(page).evaluate((body) => body.scrollTop)).toBe(0);
   const before = await reading.boundingBox();
   await releaseFirst(page);
   // The older page lands above without moving what the person reads.
@@ -283,4 +290,73 @@ test('while an answer streams, the messages before it keep their render', async 
   await expect(timeline(page).getByText('Vier Stück.', { exact: true })).toBeVisible();
   // Only the answer being written rendered; the saved one kept its render.
   expect(await page.evaluate(() => window.uiContractKiMarkdownRenders)).toEqual(['Vier Stück.']);
+});
+
+test('a thread opened while its read-ahead waits is read once, by its own open', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.uiContractKiHeldReads = [];
+  });
+  await openContractFixture(page, 'ki-chat', { stylesheet: true });
+  await expect.poll(() => heldThread(page, 0)).toBe(THREAD_A);
+  await threadLink(page, 'Entlüften').click();
+  await expect.poll(() => heldReads(page)).toBe(2);
+  await releaseFirst(page);
+  await releaseFirst(page);
+  await expect(threadLink(page, 'Entlüften')).toHaveAttribute('aria-current', 'page');
+  const threads = await page.evaluate(() =>
+    window.uiContractKiReadInputs.map((input) =>
+      input && typeof input === 'object' && 'threadId' in input ? input.threadId : null,
+    ),
+  );
+  expect(threads).toEqual([THREAD_A, THREAD_B]);
+});
+
+test('older history that lands before the latest read leaves the thread unconfirmed until that read answers', async ({
+  page,
+}) => {
+  await page.addInitScript((id) => {
+    window.uiContractKiWindows = {
+      [id]: {
+        messages: [
+          {
+            key: 'o:user',
+            sequence: 10,
+            role: 'user',
+            status: 'complete',
+            text: 'Wie viel Rohr?',
+            failure: null,
+          },
+          {
+            key: 'o:assistant',
+            sequence: 11,
+            role: 'assistant',
+            status: 'complete',
+            text: 'Zwei Meter.',
+            failure: null,
+          },
+        ],
+        hasOlder: true,
+      },
+    };
+  }, THREAD_A);
+  await openChat(page);
+  await page.evaluate(() => {
+    window.uiContractKiHeldReads = [];
+    window.uiContractKiReadInputs = [];
+  });
+  // A short thread opens within a screen of its top: its latest messages and the page before them are read.
+  await threadLink(page, 'Material für die Heizung').click();
+  await expect(timeline(page).getByText('Zwei Meter.', { exact: true })).toBeVisible();
+  await expect.poll(() => heldReads(page)).toBe(2);
+  const older = await page.evaluate(() =>
+    window.uiContractKiReadInputs.findIndex(
+      (input) => input !== null && typeof input === 'object' && 'beforeSequence' in input,
+    ),
+  );
+  expect(older).toBe(1);
+  await page.evaluate((at) => window.uiContractKiHeldReads?.splice(at, 1)[0]?.release(), older);
+  await expect.poll(() => heldReads(page)).toBe(1);
+  await expect(timeline(page)).toHaveAttribute('data-unconfirmed', '');
+  await releaseFirst(page);
+  await expect(timeline(page)).not.toHaveAttribute('data-unconfirmed');
 });

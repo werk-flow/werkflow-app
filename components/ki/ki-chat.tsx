@@ -76,7 +76,7 @@ function KiThreads({
   list: ReturnType<typeof useThreadList>;
   threadId: string | null;
   onOpen: (threadId: string | null) => void;
-  prefetch: { onVisible: (threadId: string) => void; onIntent: (threadId: string) => void };
+  prefetch: ReturnType<typeof useThreadPrefetch>;
 }): React.JSX.Element {
   'use memo';
   return (
@@ -90,6 +90,7 @@ function KiThreads({
         onLoadMore={list.loadMore}
         onVisible={prefetch.onVisible}
         onIntent={prefetch.onIntent}
+        onHidden={prefetch.onHidden}
       />
       {list.failure && <SectionError failure={list.failure} />}
     </>

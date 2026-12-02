@@ -18,6 +18,38 @@ function opensInPlace(event: React.MouseEvent): boolean {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 }
 
+/** Tells which listed threads are in view as they come and go, and drops them all when the list leaves. */
+function useThreadsInView(
+  listRef: React.RefObject<HTMLUListElement | null>,
+  threads: readonly AiThreadSummary[],
+  onVisible: (threadId: string) => void,
+  onHidden: (threadId: string) => void,
+): void {
+  'use memo';
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    // Only what this list saw leaves: the phone's list, hidden on a computer, sees nothing.
+    const seen = new Set<string>();
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        const threadId = entry.target.getAttribute('data-thread-id');
+        if (!threadId) continue;
+        if (entry.isIntersecting) {
+          seen.add(threadId);
+          onVisible(threadId);
+        } else if (seen.delete(threadId)) onHidden(threadId);
+      }
+    });
+    for (const link of list.querySelectorAll('[data-thread-id]')) observer.observe(link);
+    return () => {
+      observer.disconnect();
+      // A list that leaves the page, such as the phone's when a thread opens, reads none of its threads ahead.
+      for (const threadId of seen) onHidden(threadId);
+    };
+  }, [listRef, threads, onVisible, onHidden]);
+}
+
 /**
  * The person's threads. A mouse opens one on pointer-down, a tap or a key on
  * click (brief non-negotiable 2): a touch that starts a scroll must not open a
@@ -33,6 +65,7 @@ export function KiThreadList({
   onLoadMore,
   onVisible,
   onIntent,
+  onHidden,
 }: {
   threads: readonly AiThreadSummary[];
   currentThreadId: string | null;
@@ -42,23 +75,13 @@ export function KiThreadList({
   onLoadMore: () => void;
   onVisible: (threadId: string) => void;
   onIntent: (threadId: string) => void;
+  onHidden: (threadId: string) => void;
 }): React.JSX.Element {
   'use memo';
   const listRef = useRef<HTMLUListElement>(null);
   // The thread a pointer-down opened: its click that follows opens nothing more.
   const pressed = useRef<string | null>(null);
-  useEffect(() => {
-    const list = listRef.current;
-    if (!list) return;
-    const observer = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        const threadId = entry.target.getAttribute('data-thread-id');
-        if (entry.isIntersecting && threadId) onVisible(threadId);
-      }
-    });
-    for (const link of list.querySelectorAll('[data-thread-id]')) observer.observe(link);
-    return () => observer.disconnect();
-  }, [threads, onVisible]);
+  useThreadsInView(listRef, threads, onVisible, onHidden);
   if (threads.length === 0)
     return (
       <EmptyState size="compact" title="Noch keine Chats." description="Stell unten deine erste Frage." />
@@ -75,6 +98,7 @@ export function KiThreadList({
               aria-current={thread.id === currentThreadId ? 'page' : undefined}
               {...rowIntentPrefetch(() => onIntent(thread.id))}
               onPointerDown={(event) => {
+                pressed.current = null;
                 if (event.pointerType !== 'mouse' || !opensInPlace(event)) return;
                 pressed.current = thread.id;
                 onOpen(thread.id);
