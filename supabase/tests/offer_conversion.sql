@@ -330,7 +330,7 @@ begin
 end;
 $$;
 reset role;
-drop trigger "ZZ_test_refuse_conversion_history" on public.offer_events;
+alter table public.offer_events disable trigger "ZZ_test_refuse_conversion_history";
 set local role service_role;
 -- Without the refusal the same offer converts, so the refused run reached the history entry.
 do $$
@@ -339,7 +339,7 @@ declare
   v_answer jsonb := pg_temp.convert(pg_temp.id('late'), 'job', gen_random_uuid());
 begin
   if v_answer ->> 'replay' is distinct from 'false'
-    or (pg_temp.footprint() ->> 'material')::int - (v_before ->> 'material')::int <> 2
+    or (pg_temp.footprint() ->> 'material')::int - (v_before ->> 'material')::int is distinct from 2
     or (pg_temp.footprint() ->> 'billingParties')::int <= (v_before ->> 'billingParties')::int then
     raise exception 'the offer refused before converted as % with %', v_answer, pg_temp.footprint();
   end if;

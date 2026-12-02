@@ -317,6 +317,7 @@ const auditDefinitions: readonly (readonly [string, string, readonly string[]])[
   // No browser request reaches PostHog while a counted workflow step runs (usage statistics).
   ['security:usage-statistics', 'security/usage-statistics.spec.ts', ['time']],
   ['security:offline-drafts', 'security/offline-drafts.spec.ts', ['standalone', 'work', 'documents']],
+  ['security:offer-prices', 'security/offer-prices.spec.ts', ['commercial', 'work', 'documents']],
   // The no-signal visit end to end, and the office's refusals of a replay (decision record 0010).
   [
     'security:offline-visit',
@@ -739,8 +740,7 @@ function readSourceTiming(
       if (SCENARIO_HELPERS.has(imported)) scenarioNames.add(element.name.text);
     }
   }
-  let requireFreshness = false;
-  let requireReadiness = false;
+  let [requireFreshness, requireReadiness] = [false, false];
   const scenarioIds = new Set<string>();
   function visit(node: ts.Node): void {
     if (ts.isCallExpression(node)) {
