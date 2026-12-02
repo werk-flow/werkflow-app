@@ -10,7 +10,9 @@ import type { SubmitTimeCorrectionInput } from './validation';
 const organizationId = '88000000-0000-4000-8000-000000000001';
 const employeeRecordId = '88000000-0000-4000-8000-000000000002';
 const userId = '88000000-0000-4000-8000-000000000003';
+const otherJobId = '88000000-0000-4000-8000-000000000006';
 const tables = {
+  jobs: [{ id: otherJobId, organization_id: organizationId }],
   employee_records: [{ id: employeeRecordId, organization_id: organizationId, user_id: userId }],
   organization_members: [{ organization_id: organizationId, user_id: userId, role: 'employee' }],
 };
@@ -68,16 +70,11 @@ const split = (proposedFacts = pieces, storedFacts = before) =>
     contexts: [{ source: { ...source, version: 'v1' }, snapshot: { schemaVersion: 1, facts: storedFacts } }],
   });
 
-test('a submitted split of a clock drive keeps its route and driver role in both pieces', async () => {
+test('the time account credits both split pieces with their stored route and role', async () => {
   const result = await split();
   if (!result.success) throw new Error(result.error);
   expect(result.proposed.facts.map((fact) => fact.activity)).toEqual([drive, drive, drive, drive]);
   expect(result.before.facts).toEqual(before);
-});
-
-test('the time account credits both split pieces with their stored route and role', async () => {
-  const result = await split();
-  if (!result.success) throw new Error(result.error);
   const entries = result.proposed.facts.map((fact) =>
     correctionFactToEntry(fact, {
       applicationId: 'approved-split',
@@ -150,4 +147,18 @@ test('a plain work segment cannot split into work and travel without travel deta
 
 test('an empty segment snapshot cannot split into travel without its details', async () => {
   expect(await split(pieces, [])).toEqual({ success: false, error: 'activity_context_required' });
+});
+
+test('a split cannot turn a stored drive into work', async () => {
+  const changed = pieces.map((fact) => ({ ...fact, activityKind: 'work' as const }));
+  expect(await split(changed)).toEqual({ success: false, error: 'activity_context_required' });
+});
+
+test('a split cannot change the stored job even with complete travel details', async () => {
+  const changed = pieces.map((fact) => ({
+    ...fact,
+    jobId: otherJobId,
+    activity: { ...drive, allocationKind: 'job' as const, jobId: otherJobId },
+  }));
+  expect(await split(changed)).toEqual({ success: false, error: 'activity_context_required' });
 });

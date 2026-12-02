@@ -26,6 +26,14 @@ export function mergeCorrectionProposal(
   // Clock segments carry one stored activity. The split form sends only kind and job.
   const stored = before.facts[0];
   if (kind === 'split') {
+    // A split changes times only. Legacy work may have no explicit activity kind.
+    if (
+      stored &&
+      proposed.facts.some(
+        (piece) => piece.activityKind !== (stored.activityKind ?? 'work') || piece.jobId !== stored.jobId,
+      )
+    )
+      return null;
     const facts = proposed.facts.map((piece) =>
       stored?.activity && piece.activityKind === stored.activityKind && piece.jobId === stored.jobId
         ? { ...piece, activity: stored.activity }
