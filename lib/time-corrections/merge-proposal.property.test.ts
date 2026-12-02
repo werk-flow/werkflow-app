@@ -409,3 +409,49 @@ describe('A correction of one interval of an approved correction', () => {
     );
   });
 });
+
+test('a same-kind and same-job split of a clock segment keeps every stored activity detail', () => {
+  fc.assert(
+    fc.property(
+      fc.constantFrom<TimeActivitySelection>(
+        {
+          kind: 'travel',
+          allocationKind: 'job',
+          jobId: 'job-a',
+          travelRoute: 'home_to_site',
+          travelRole: 'driver',
+        },
+        {
+          kind: 'travel',
+          allocationKind: 'unallocated',
+          jobId: null,
+          travelRoute: 'site_to_company',
+          travelRole: 'passenger',
+        },
+        { kind: 'standby', allocationKind: 'none', standbyContext: 'remote' },
+        { kind: 'internal_activity', allocationKind: 'internal_activity', internalType: 'training' },
+      ),
+      fc.integer({ min: 1, max: 119 }),
+      (activity, minutes) => {
+        const start = Date.parse('2026-10-14T08:00:00Z');
+        const context = contextOf(activity);
+        const before = snapshot([
+          correctionFact('in', 'clock_in', start, context),
+          correctionFact('out', 'clock_out', start + 120 * MINUTE_MS, context),
+        ]);
+        const bare = { ...context };
+        delete bare.activity;
+        const proposal = snapshot([
+          correctionFact('p0', 'clock_in', start, bare),
+          correctionFact('p1', 'clock_out', start + minutes * MINUTE_MS, bare),
+          correctionFact('p2', 'clock_in', start + minutes * MINUTE_MS, bare),
+          correctionFact('p3', 'clock_out', start + 120 * MINUTE_MS, bare),
+        ]);
+        const merged = mergeCorrectionProposal('split', before, proposal);
+        expect(merged?.facts.map((fact) => fact.activity)).toEqual([activity, activity, activity, activity]);
+        expect(timeOf(merged?.facts ?? [])).toEqual(timeOf(proposal.facts));
+        expect(clockMinutes(merged?.facts ?? [])).toEqual({ work: 120, rest: 0 });
+      },
+    ),
+  );
+});
