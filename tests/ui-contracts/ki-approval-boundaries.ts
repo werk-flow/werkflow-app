@@ -24,7 +24,7 @@ export async function decideKiChanges(input: {
 }): Promise<DecideKiChangesResult> {
   const refusal = await holdWrite('decide-ki-changes', input);
   if (refusal === 'throw') throw new Error('The decision request broke off.');
-  if (refusal === 'load_failed') return { success: false, error: 'load_failed' };
+  if (refusal === 'load_failed') return { success: false, error: 'load_failed', rows: [] };
   if (refusal !== null) throw new Error(`Unknown refusal ${refusal}`);
   return { success: true, rows: window.uiContractKiDecided[input.decision] ?? [] };
 }

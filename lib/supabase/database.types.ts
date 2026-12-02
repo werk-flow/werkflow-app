@@ -87,6 +87,13 @@ export type Database = {
         };
         Relationships: [
           {
+            foreignKeyName: "ai_approvals_thread_id_item_key_fkey";
+            columns: ["thread_id", "item_key"];
+            isOneToOne: true;
+            referencedRelation: "ai_thread_items";
+            referencedColumns: ["thread_id", "idempotency_key"];
+          },
+          {
             foreignKeyName: "ai_approvals_thread_id_organization_id_fkey";
             columns: ["thread_id", "organization_id"];
             isOneToOne: false;

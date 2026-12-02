@@ -12,6 +12,18 @@ type Answer = (call: { name: string; args: Row }) => Promise<Outcome> | Outcome;
 const record = (value: unknown): Row => (value && typeof value === 'object' ? { ...value } : {});
 const rows = (world: AiTurnWorld, table: string): Row[] => tableRows(world, table);
 
+/** Whether another change of the approval's card stands at `status`: a card is decided one way. */
+function cardHas(world: AiTurnWorld, approval: Row, status: string): boolean {
+  const card = String(approval.item_key).split(':tool:')[0];
+  return rows(world, 'ai_approvals').some(
+    (row) =>
+      row.thread_id === approval.thread_id &&
+      row.id !== approval.id &&
+      String(row.item_key).split(':tool:')[0] === card &&
+      row.status === status,
+  );
+}
+
 /** Shows an approval's state on its thread row, at the row's next revision. */
 function showApproval(world: AiTurnWorld, approval: Row, result?: Row): void {
   const item = rows(world, 'ai_thread_items').find(
@@ -114,6 +126,7 @@ function captureApproved(world: AiTurnWorld, args: Row): Outcome {
   );
   if (!switchedOn) return raise('ai_disabled');
   if (approval.status !== 'pending') return raise('ai_approval_closed');
+  if (cardHas(world, approval, 'denied')) return raise('ai_card_denied');
   if (Date.parse(String(approval.expires_at)) <= Date.now()) return raise('ai_approval_expired');
   if (approval.arguments_hash !== JSON.stringify(args.p_arguments)) return raise('ai_approval_changed');
   if (held) return raise('ai_approval_key_taken');
@@ -157,6 +170,7 @@ function closeApproval(world: AiTurnWorld, args: Row): Outcome {
   );
   if (!approval) return raise('ai_approval_not_found');
   if (approval.status !== 'pending') return ok(approval.status);
+  if (args.p_status === 'denied' && cardHas(world, approval, 'executed')) return raise('ai_card_approved');
   const expired = Date.parse(String(approval.expires_at)) <= Date.now();
   if (args.p_status === 'expired' && !expired) return raise('ai_approval_not_expired');
   Object.assign(approval, {

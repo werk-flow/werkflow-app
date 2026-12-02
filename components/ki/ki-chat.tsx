@@ -167,19 +167,19 @@ function KiInput({
       : [],
   );
   const now = useWallClockTick(60_000, expiries.length > 0, Math.max(0, ...expiries));
-  const waiting = threadId ? waitingApprovals(entries, now) : [];
+  const card = threadId ? waitingApprovals(entries, now) : null;
   return (
     <>
-      {threadId && waiting.length > 0 && (
+      {threadId && card && (
         <div className="shrink-0 border-t bg-background p-4">
           <KiApprovalCard
-            key={waiting.map((row) => row.key).join()}
-            rows={waiting}
+            key={card.turn}
+            rows={card.rows}
             decide={{ organizationId, threadId, onDecided: (rows) => onDecided(threadId, rows) }}
           />
         </div>
       )}
-      <div className="shrink-0" hidden={waiting.length > 0}>
+      <div className="shrink-0" hidden={card !== null}>
         {children}
       </div>
     </>

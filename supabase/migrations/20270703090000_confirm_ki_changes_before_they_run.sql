@@ -36,6 +36,10 @@ create table public.ai_approvals (
   check ((status = 'pending') = (decided_at is null)),
   foreign key (thread_id, organization_id)
     references public.ai_threads (id, organization_id) on delete cascade,
+  -- The approval goes with its card row, so the arguments never outlive the row's 12 months.
+  -- Deferred: record_ai_approval writes the approval before the row in one transaction.
+  foreign key (thread_id, item_key)
+    references public.ai_thread_items (thread_id, idempotency_key) on delete cascade deferrable initially deferred,
   unique (thread_id, item_key)
 );
 
@@ -137,9 +141,37 @@ revoke all on function public.record_ai_approval(uuid, uuid, uuid, text, text, t
 grant execute on function public.record_ai_approval(uuid, uuid, uuid, text, text, text, jsonb, jsonb, text, text,
   text, text) to service_role;
 
+-- Locks the thread of an approval, so the decisions on one card run one after
+-- the other.
+create function app_private.lock_ai_card(p_organization_id uuid, p_approval_id uuid)
+returns void language sql security definer set search_path = '' as $$
+  select 1 from public.ai_threads thread
+  where thread.organization_id = p_organization_id and thread.id = (
+    select approval.thread_id from public.ai_approvals approval
+    where approval.id = p_approval_id and approval.organization_id = p_organization_id
+  )
+  for update;
+$$;
+revoke all on function app_private.lock_ai_card(uuid, uuid) from public, anon, authenticated, service_role;
+
+-- Whether another change of the approval's card, those its turn proposed
+-- together, stands at p_status: a card decided one way takes no other.
+create function app_private.ai_card_has(p_approval public.ai_approvals, p_status public.ai_approval_status)
+returns boolean language sql stable set search_path = '' as $$
+  select exists (
+    select 1 from public.ai_approvals sibling
+    where sibling.thread_id = p_approval.thread_id and sibling.organization_id = p_approval.organization_id
+      and pg_catalog.split_part(sibling.item_key, ':tool:', 1) = pg_catalog.split_part(p_approval.item_key, ':tool:', 1)
+      and sibling.id <> p_approval.id and sibling.status = p_status
+  );
+$$;
+revoke all on function app_private.ai_card_has(public.ai_approvals, public.ai_approval_status)
+  from public, anon, authenticated, service_role;
+
 -- Closes the author's pending approval as denied, failed (its change was
 -- refused) or expired (only past its expiry), and shows it on its row. A
--- closed approval stays as it is. Returns its status.
+-- closed approval stays as it is. A card with a change already run is not
+-- denied (ai_card_approved). Returns its status.
 create function public.close_ai_approval(
   p_organization_id uuid,
   p_user_id uuid,
@@ -156,12 +188,16 @@ begin
   if not app_private.p1_24_has_effective_access(p_organization_id, p_user_id) then
     raise exception 'ai_actor_without_access';
   end if;
+  perform app_private.lock_ai_card(p_organization_id, p_approval_id);
   select * into v_approval from public.ai_approvals approval
   where approval.id = p_approval_id and approval.organization_id = p_organization_id
     and approval.user_id = p_user_id
   for update;
   if not found then raise exception 'ai_approval_not_found'; end if;
   if v_approval.status <> 'pending' then return v_approval.status; end if;
+  if p_status = 'denied' and app_private.ai_card_has(v_approval, 'executed') then
+    raise exception 'ai_card_approved';
+  end if;
   if p_status = 'expired' and v_approval.expires_at > now() then raise exception 'ai_approval_not_expired'; end if;
   update public.ai_approvals approval
   set status = case when approval.expires_at <= now() then 'expired' else p_status end, decided_at = now()
@@ -185,12 +221,13 @@ returns jsonb language sql stable set search_path = '' as $$
 $$;
 revoke all on function app_private.ai_provenance() from public, anon, authenticated, service_role;
 
--- Locks the author's approval for its tool's write function. Returns it when
--- it already ran, so a repeat answers with the first result; otherwise only a
--- pending one the author may still run: with effective access, while the
--- organization's switch is on, before it expires, for the tool and for
--- arguments of its hash. Refusals: ai_approval_not_found,
--- ai_actor_without_access, ai_disabled, ai_approval_closed,
+-- Locks the author's approval, after its card, for its tool's write function.
+-- Returns it when it already ran, so a repeat answers with the first result;
+-- otherwise only a pending one the author may still run: with effective
+-- access, while the organization's switch is on (held on until commit),
+-- before it expires, for the tool and for arguments of its hash, on a card
+-- with no denied change. Refusals: ai_approval_not_found,
+-- ai_actor_without_access, ai_disabled, ai_approval_closed, ai_card_denied,
 -- ai_approval_expired, ai_approval_changed.
 create function app_private.lock_ai_approval(
   p_organization_id uuid,
@@ -203,6 +240,7 @@ returns public.ai_approvals language plpgsql security definer set search_path = 
 declare
   v_approval public.ai_approvals;
 begin
+  perform app_private.lock_ai_card(p_organization_id, p_approval_id);
   select * into v_approval from public.ai_approvals approval
   where approval.id = p_approval_id and approval.organization_id = p_organization_id
     and approval.user_id = p_actor_id and approval.tool_name = p_tool_name
@@ -212,13 +250,13 @@ begin
     raise exception 'ai_actor_without_access';
   end if;
   if v_approval.status = 'executed' then return v_approval; end if;
-  if not exists (
-    select 1 from public.ai_organization_settings setting
-    where setting.organization_id = p_organization_id and setting.enabled
-  ) then
-    raise exception 'ai_disabled';
-  end if;
+  -- The shared row lock holds a switch-off back until this write commits.
+  perform 1 from public.ai_organization_settings setting
+  where setting.organization_id = p_organization_id and setting.enabled
+  for share;
+  if not found then raise exception 'ai_disabled'; end if;
   if v_approval.status <> 'pending' then raise exception 'ai_approval_closed'; end if;
+  if app_private.ai_card_has(v_approval, 'denied') then raise exception 'ai_card_denied'; end if;
   if v_approval.expires_at <= now() then raise exception 'ai_approval_expired'; end if;
   if v_approval.arguments_hash is distinct from app_private.ai_arguments_hash(p_arguments) then
     raise exception 'ai_approval_changed';
@@ -335,6 +373,10 @@ declare
 begin
   v_approval := app_private.lock_ai_approval(p_organization_id, p_actor_id, p_approval_id,
     'anfrage_anlegen', p_arguments);
+  -- create_client_request's lock on this key: a capture under it that is still running finishes first.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+    p_organization_id::text || ':client_request_capture:' || v_approval.id::text, 0
+  ));
   select * into v_request from public.client_requests request
   where request.organization_id = p_organization_id and request.attempt_key = v_approval.id;
   if v_approval.status = 'executed' then

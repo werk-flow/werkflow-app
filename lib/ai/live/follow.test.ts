@@ -365,3 +365,27 @@ test('a row of a stopped turn that arrives after the stop still lands, so a brok
   expect(answerOf(result.window)?.status).toBe('cancelled');
   expect(result.window.messages.find((entry) => entry.key === running.key)).toEqual(broken);
 });
+
+test('a card that waits is not final: the catch-up reads from it, so a decision another tab made lands', () => {
+  const waiting: AiThreadWindow = {
+    hasOlder: false,
+    messages: [
+      ...earlier.messages,
+      {
+        ...toolRow('c1:tool:1', 3, 2),
+        control: 'confirm',
+        approval: {
+          id: 'a1',
+          state: 'pending',
+          expiresAt: '2099-01-01T00:00:00Z',
+          title: 'Neue Anfrage',
+          fields: [],
+          result: null,
+        },
+      },
+      message('c3:user', 4, { role: 'user' }),
+      message('c3:assistant', 5),
+    ],
+  };
+  expect(kiLiveCursor(waiting)).toBe(3);
+});

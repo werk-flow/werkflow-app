@@ -37,6 +37,9 @@ async function propose(input: Record<string, unknown> = ANFRAGE): Promise<string
 const decide = (approvalId: string, decision: 'approve' | 'deny', organizationId = ORGANIZATION_A) =>
   decideKiChanges({ organizationId, threadId: THREAD_ID, approvalIds: [approvalId], decision });
 
+/** A decision's refusal code, or null when it went through. */
+const refusalOf = (result: Awaited<ReturnType<typeof decide>>) => (result.success ? null : result.error);
+
 const captures = () =>
   world.rpcCalls.filter((call) => call.name === 'create_client_request_from_ai_approval').length;
 const cardState = () => {
@@ -51,16 +54,21 @@ const cardState = () => {
   assert.deepEqual(await decide(approvalId, 'approve', ORGANIZATION_B), {
     success: false,
     error: 'not_a_member',
+    rows: [],
   });
   const [approval] = tableRows(world, 'ai_approvals');
   if (!approval) throw new Error('the approval exists');
   approval.user_id = OTHER_USER_ID;
-  assert.deepEqual(await decide(approvalId, 'approve'), { success: false, error: 'not_found' });
+  assert.deepEqual(await decide(approvalId, 'approve'), { success: false, error: 'not_found', rows: [] });
   approval.user_id = CALLER_ID;
   signInAs(world, 'employee');
-  assert.deepEqual(await decide(approvalId, 'approve'), { success: false, error: 'not_authorized' });
+  assert.deepEqual(await decide(approvalId, 'approve'), {
+    success: false,
+    error: 'not_authorized',
+    rows: [],
+  });
   world.memberships = [{ orgId: ORGANIZATION_A, role: 'buero', accessState: 'suspended' }];
-  assert.deepEqual(await decide(approvalId, 'approve'), { success: false, error: 'not_a_member' });
+  assert.deepEqual(await decide(approvalId, 'approve'), { success: false, error: 'not_a_member', rows: [] });
   assert.equal(captures(), 0, 'no refused decision may reach the Anfrage capture');
   assert.equal(cardState(), 'pending', 'a refused decision leaves the card waiting');
 }
@@ -72,11 +80,11 @@ const cardState = () => {
   const [setting] = tableRows(world, 'ai_organization_settings');
   if (!setting) throw new Error('the switch exists');
   setting.enabled = false;
-  assert.deepEqual(await decide(approvalId, 'approve'), { success: false, error: 'disabled' });
+  assert.equal(refusalOf(await decide(approvalId, 'approve')), 'disabled');
   setting.enabled = true;
   const released = process.env.AI_ORGANIZATION_IDS;
   process.env.AI_ORGANIZATION_IDS = ORGANIZATION_B;
-  assert.deepEqual(await decide(approvalId, 'approve'), { success: false, error: 'disabled' });
+  assert.equal(refusalOf(await decide(approvalId, 'approve')), 'disabled');
   assert.deepEqual(
     tableRows(world, 'client_requests'),
     [],
@@ -166,6 +174,33 @@ const cardState = () => {
   client.name = name;
   assert.deepEqual(tableRows(world, 'client_requests'), [], 'an injected call must capture nothing');
   assert.equal(cardState(), 'pending', 'an injected call waits for the person on its card');
+}
+
+// A decision takes a whole card: one that leaves out a waiting change of the turn is refused, and a
+// card another tab started to approve is not denied (B7).
+{
+  resetAiTables(world);
+  signInAs(world, 'buero');
+  const pair = JSON.stringify({ name: 'anfrage_anlegen', input: ANFRAGE, mal: 2 });
+  await readTurn(world, await postTurn(`[replay:stapel] ${pair}`));
+  const [first, second] = tableRows(world, 'ai_approvals');
+  if (!first || !second) throw new Error('the turn proposes two changes');
+  const card = (ids: unknown[], decision: 'approve' | 'deny') =>
+    decideKiChanges({
+      organizationId: ORGANIZATION_A,
+      threadId: THREAD_ID,
+      approvalIds: ids.map(String),
+      decision,
+    });
+  assert.deepEqual(await card([first.id], 'approve'), { success: false, error: 'card_changed', rows: [] });
+  assert.deepEqual(tableRows(world, 'client_requests'), [], 'half a card must capture nothing');
+  Object.assign(first, { status: 'executed', decided_at: new Date().toISOString() });
+  const denied = await card([first.id, second.id], 'deny');
+  assert.deepEqual(
+    [denied.success, denied.success ? null : denied.error, second.status],
+    [false, 'decided', 'pending'],
+    'a card with a change that ran must not be denied',
+  );
 }
 
 // One turn proposes more changes than a card holds: the card takes AI_APPROVALS_PER_CARD of them, so

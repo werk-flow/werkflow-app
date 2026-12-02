@@ -86,21 +86,34 @@ export function approvalShownState(approval: AiApprovalCard, now: number): AiApp
 }
 
 /**
- * The card that waits for the person: the changes of the latest turn that
- * still wait and have not expired. Related changes of one turn share it (B7);
- * an older turn's card waits until this one is decided.
+ * The card that waits for the person: the changes of the latest settled turn
+ * that still wait and have not expired, by that turn. Related changes of one
+ * turn share it (B7); a turn whose answer is still written may add more, so
+ * its card waits until it ends. An older turn's card waits until this one is
+ * decided.
  */
-export function waitingApprovals(entries: readonly AiThreadEntry[], now: number): AiToolRow[] {
+export function waitingApprovals(
+  entries: readonly AiThreadEntry[],
+  now: number,
+): { turn: string; rows: AiToolRow[] } | null {
+  const writing = new Set(
+    entries.flatMap((entry) =>
+      entry.role === 'assistant' && entry.status === 'streaming' ? [commandOf(entry.key)] : [],
+    ),
+  );
   const waiting = entries
     .filter(
       (entry): entry is AiToolRow =>
         entry.role === 'tool' &&
         entry.approval !== null &&
-        approvalShownState(entry.approval, now) === 'pending',
+        approvalShownState(entry.approval, now) === 'pending' &&
+        !writing.has(commandOf(entry.key)),
     )
     .toSorted((left, right) => left.sequence - right.sequence);
   const latest = waiting.at(-1);
-  return latest ? waiting.filter((row) => commandOf(row.key) === commandOf(latest.key)) : [];
+  if (!latest) return null;
+  const turn = commandOf(latest.key);
+  return { turn, rows: waiting.filter((row) => commandOf(row.key) === turn) };
 }
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json | undefined };

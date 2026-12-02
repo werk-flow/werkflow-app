@@ -2,9 +2,9 @@
 -- B7 and B19 of #20): a confirm tool's call lands as a pending approval with
 -- its thread row; only its author runs it, in its organization, with a
 -- manager role and effective access, while the organization's switch is on,
--- before it expires, and only once; the Anfrage holds exactly the approved
--- arguments and its history names the thread and tool call; no client role
--- reads an approval. Runs in one transaction and rolls back.
+-- before it expires, only once, and a card only one way; the Anfrage holds
+-- exactly the approved arguments and its history names the thread and tool
+-- call; no client role reads an approval, and it goes with its card row. Runs in one transaction and rolls back.
 begin;
 
 do $$
@@ -67,7 +67,11 @@ exception when raise_exception then
   return sqlerrm;
 end;
 $$;
-grant execute on function pg_temp.capture(uuid, uuid, uuid, jsonb) to service_role;
+-- The key of a named change's row: `mixed:2` is the second change of the card `mixed`.
+create function pg_temp.card_key(p_name text) returns text language sql immutable as $$
+  select split_part(p_name, ':', 1) || ':tool:' || coalesce(nullif(split_part(p_name, ':', 2), ''), '1');
+$$;
+grant execute on function pg_temp.capture(uuid, uuid, uuid, jsonb), pg_temp.card_key(text) to service_role;
 
 set local role service_role;
 
@@ -87,14 +91,16 @@ declare
   v_sequence bigint;
   v_saved jsonb;
 begin
-  foreach v_name in array array['approve', 'deny', 'expire', 'collide'] loop
+  -- Each name is its own card, its key the card's turn; the two halves of mixed and refused share one card.
+  foreach v_name in array array['approve', 'deny', 'expire', 'collide', 'mixed:1', 'mixed:2', 'refused:1', 'refused:2']
+  loop
     v_index := v_index + 1;
-    v_saved := public.record_ai_approval(v_org, v_author, v_run, 'approval-turn:tool:' || v_index,
+    v_saved := public.record_ai_approval(v_org, v_author, v_run, pg_temp.card_key(v_name),
       'toolu_' || v_name, 'anfrage_anlegen', case v_name when 'approve' then
         '{"kurzbeschreibung":"Heizung approve","anrufer":"Frau Berger","telefon":"0711 4455667","dringlichkeit":"hoch"}'
         else jsonb_build_object('kurzbeschreibung', 'Heizung ' || v_name) end,
       '{"revision":2,"label":"Anfrage anlegen","control":"confirm","outcome":"ok","approval":{"title":"Neue Anfrage","fields":[]}}',
-      'approval-turn:tool:' || v_index, 'claude-haiku-5-5', 'v1', 'tool_call_anfrage_anlegen_ok');
+      'ledger:' || v_index, 'claude-haiku-5-5', 'v1', 'tool_call_anfrage_anlegen_ok');
     v_sequence := (v_saved ->> 'sequence')::bigint;
     if v_sequence is null or v_saved -> 'body' -> 'approval' ->> 'state' is distinct from 'pending' then
       raise exception 'A confirm call wrote no row with its pending approval';
@@ -102,20 +108,20 @@ begin
   end loop;
 
   -- A retry of the call, its first answer lost, finds the same approval and row.
-  if public.record_ai_approval(v_org, v_author, v_run, 'approval-turn:tool:1', 'toolu_approve', 'anfrage_anlegen',
+  if public.record_ai_approval(v_org, v_author, v_run, 'approve:tool:1', 'toolu_approve', 'anfrage_anlegen',
       '{"kurzbeschreibung":"Heizung approve","anrufer":"Frau Berger","telefon":"0711 4455667","dringlichkeit":"hoch"}',
       '{"revision":2,"label":"Anfrage anlegen","control":"confirm","outcome":"ok","approval":{"title":"Neue Anfrage","fields":[]}}',
-      'approval-turn:tool:1', 'claude-haiku-5-5', 'v1', 'tool_call_anfrage_anlegen_ok') ->> 'sequence'
-      is distinct from (v_sequence - 3)::text
-    or (select count(*) from public.ai_approvals where organization_id = v_org) <> 4 then
+      'ledger:1', 'claude-haiku-5-5', 'v1', 'tool_call_anfrage_anlegen_ok') ->> 'sequence'
+      is distinct from (v_sequence - 7)::text
+    or (select count(*) from public.ai_approvals where organization_id = v_org) <> 8 then
     raise exception 'A retried confirm call did not find its approval and row';
   end if;
   if (select body -> 'approval' ->> 'state' from public.ai_thread_items
-      where organization_id = v_org and idempotency_key = 'approval-turn:tool:1') is distinct from 'pending'
+      where organization_id = v_org and idempotency_key = 'approve:tool:1') is distinct from 'pending'
     or (select body -> 'approval' ->> 'id' from public.ai_thread_items
-      where organization_id = v_org and idempotency_key = 'approval-turn:tool:1')
+      where organization_id = v_org and idempotency_key = 'approve:tool:1')
       is distinct from (select id::text from public.ai_approvals
-        where organization_id = v_org and item_key = 'approval-turn:tool:1') then
+        where organization_id = v_org and item_key = 'approve:tool:1') then
     raise exception 'The thread row does not show its pending approval';
   end if;
 end;
@@ -129,13 +135,13 @@ declare
   v_admin constant uuid := 'ae600000-0000-4000-8000-000000000001';
   v_author constant uuid := 'ae600000-0000-4000-8000-000000000002';
   v_approve uuid := (select id from public.ai_approvals
-    where organization_id = v_org and item_key = 'approval-turn:tool:1');
+    where organization_id = v_org and item_key = 'approve:tool:1');
   v_deny uuid := (select id from public.ai_approvals
-    where organization_id = v_org and item_key = 'approval-turn:tool:2');
+    where organization_id = v_org and item_key = 'deny:tool:1');
   v_expire uuid := (select id from public.ai_approvals
-    where organization_id = v_org and item_key = 'approval-turn:tool:3');
+    where organization_id = v_org and item_key = 'expire:tool:1');
   v_collide uuid := (select id from public.ai_approvals
-    where organization_id = v_org and item_key = 'approval-turn:tool:4');
+    where organization_id = v_org and item_key = 'collide:tool:1');
   v_arguments constant jsonb :=
     '{"kurzbeschreibung":"Heizung approve","anrufer":"Frau Berger","telefon":"0711 4455667","dringlichkeit":"hoch"}';
   v_request public.client_requests;
@@ -205,12 +211,12 @@ begin
   if (select status from public.ai_approvals where organization_id = v_org and id = v_approve)
       is distinct from 'executed'
     or (select body -> 'approval' ->> 'state' from public.ai_thread_items
-        where organization_id = v_org and idempotency_key = 'approval-turn:tool:1') is distinct from 'executed'
+        where organization_id = v_org and idempotency_key = 'approve:tool:1') is distinct from 'executed'
     or (select body -> 'approval' -> 'result' ->> 'href' from public.ai_thread_items
-        where organization_id = v_org and idempotency_key = 'approval-turn:tool:1')
+        where organization_id = v_org and idempotency_key = 'approve:tool:1')
       is distinct from (select '/anfragen/' || id from public.client_requests where organization_id = v_org)
     or (select (body ->> 'revision')::integer from public.ai_thread_items
-        where organization_id = v_org and idempotency_key = 'approval-turn:tool:1') is distinct from 3 then
+        where organization_id = v_org and idempotency_key = 'approve:tool:1') is distinct from 3 then
     raise exception 'The approval or its row does not show the change it made';
   end if;
   if public.close_ai_approval(v_org, v_author, v_approve, 'denied') is distinct from 'executed' then
@@ -241,6 +247,28 @@ begin
     raise exception 'An approval ran under a key another capture holds, or the form named WerkFlow KI';
   end if;
 
+  -- A card decided one way takes no other: once a change ran, its sibling is not denied; once one was
+  -- denied, its sibling does not run.
+  if pg_temp.capture(v_org, v_author, (select id from public.ai_approvals
+        where organization_id = v_org and item_key = 'mixed:tool:1'), '{"kurzbeschreibung":"Heizung mixed:1"}') is not null
+  then
+    raise exception 'The first change of a card did not run';
+  end if;
+  begin
+    perform public.close_ai_approval(v_org, v_author, (select id from public.ai_approvals
+      where organization_id = v_org and item_key = 'mixed:tool:2'), 'denied');
+    raise exception 'A card with a change that ran was denied';
+  exception when raise_exception then
+    if sqlerrm <> 'ai_card_approved' then raise; end if;
+  end;
+  if public.close_ai_approval(v_org, v_author, (select id from public.ai_approvals
+        where organization_id = v_org and item_key = 'refused:tool:1'), 'denied') is distinct from 'denied'
+    or pg_temp.capture(v_org, v_author, (select id from public.ai_approvals
+        where organization_id = v_org and item_key = 'refused:tool:2'), '{"kurzbeschreibung":"Heizung refused:2"}')
+      is distinct from 'ai_card_denied' then
+    raise exception 'A change of a denied card ran';
+  end if;
+
   -- An expired approval cannot run, and closes as expired.
   begin
     perform public.close_ai_approval(v_org, v_author, v_expire, 'expired');
@@ -254,7 +282,7 @@ $$;
 -- Time passes the third approval's expiry.
 reset role;
 update public.ai_approvals set expires_at = now() - interval '1 minute'
-where organization_id = 'ae600000-0000-4000-8000-000000000010' and item_key = 'approval-turn:tool:3';
+where organization_id = 'ae600000-0000-4000-8000-000000000010' and item_key = 'expire:tool:1';
 set local role service_role;
 
 do $$
@@ -262,12 +290,25 @@ declare
   v_org constant uuid := 'ae600000-0000-4000-8000-000000000010';
   v_author constant uuid := 'ae600000-0000-4000-8000-000000000002';
   v_expire uuid := (select id from public.ai_approvals
-    where organization_id = v_org and item_key = 'approval-turn:tool:3');
+    where organization_id = v_org and item_key = 'expire:tool:1');
 begin
   if pg_temp.capture(v_org, v_author, v_expire, '{"kurzbeschreibung":"Heizung expire"}')
       is distinct from 'ai_approval_expired'
     or public.close_ai_approval(v_org, v_author, v_expire, 'denied') is distinct from 'expired' then
     raise exception 'An expired approval ran or did not close as expired';
+  end if;
+end;
+$$;
+
+-- An approval goes with its card row, as the retention job deletes rows after 12 months.
+reset role;
+delete from public.ai_thread_items
+where organization_id = 'ae600000-0000-4000-8000-000000000010' and idempotency_key = 'deny:tool:1';
+do $$
+begin
+  if exists (select 1 from public.ai_approvals
+      where organization_id = 'ae600000-0000-4000-8000-000000000010' and item_key = 'deny:tool:1') then
+    raise exception 'An approval outlived its card row';
   end if;
 end;
 $$;

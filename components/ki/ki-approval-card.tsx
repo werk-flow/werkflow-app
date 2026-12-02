@@ -25,6 +25,8 @@ const DECISION_FAILURES = {
   load_failed: DECISION_FAILED,
   not_found: 'Diese Änderung gibt es nicht mehr.',
   not_authorized: 'Du darfst diese Änderung nicht bestätigen.',
+  card_changed: 'Die Karte hat sich geändert. Prüf sie noch einmal.',
+  decided: 'Diese Karte wurde in einem anderen Fenster schon entschieden.',
   disabled: `${AI_PRODUCT_NAME} ist ausgeschaltet. Leg die Anfrage selbst an oder lehne die Änderung ab.`,
 };
 
@@ -96,9 +98,10 @@ export function KiApprovalCard({
         approvalIds: approvals.map((approval) => approval.id),
         decision,
       })
-      .catch((): DecideKiChangesResult => ({ success: false, error: 'load_failed' }));
-    if (result.success) decide.onDecided(result.rows);
-    else setFailure(describeFailure(result.error, DECISION_FAILURES, DECISION_FAILED));
+      .catch((): DecideKiChangesResult => ({ success: false, error: 'load_failed', rows: [] }));
+    // A refusal carries the card too: a change that ran before a later one failed shows as run.
+    if (result.rows.length > 0) decide.onDecided(result.rows);
+    if (!result.success) setFailure(describeFailure(result.error, DECISION_FAILURES, DECISION_FAILED));
   }
 
   return (

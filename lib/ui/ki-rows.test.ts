@@ -191,17 +191,20 @@ test('a change left pending past its expiry shows as expired; a decided one keep
   expect(approvalShownState(card('denied', '2026-12-01T00:00:00Z'), NOW)).toBe('denied');
 });
 
-test("only the latest turn's waiting changes share the card, and an expired or decided one never waits", () => {
+test("only the latest settled turn's waiting changes share the card, and an expired or decided one never waits", () => {
   const older = change('c1:tool:1', 3, card('pending'));
   const first = change('c2:tool:1', 7, card('pending'));
   const second = change('c2:tool:2', 8, card('pending'));
   const decided = change('c2:tool:3', 9, card('executed'));
-  expect(waitingApprovals([older, first, second, decided, tool('c2:tool:4', 10)], NOW)).toEqual([
-    first,
-    second,
-  ]);
+  expect(waitingApprovals([older, first, second, decided, tool('c2:tool:4', 10)], NOW)).toEqual({
+    turn: 'c2',
+    rows: [first, second],
+  });
   expect(
     waitingApprovals([older, change('c2:tool:1', 7, card('pending', '2026-12-02T11:00:00Z'))], NOW),
-  ).toEqual([older]);
-  expect(waitingApprovals([decided], NOW)).toEqual([]);
+  ).toEqual({ turn: 'c1', rows: [older] });
+  expect(waitingApprovals([decided], NOW)).toBeNull();
+  // A turn still written may add changes: its card waits until the answer ends.
+  const writing = message('c2:assistant', 11, { status: 'streaming' });
+  expect(waitingApprovals([older, first, second, writing], NOW)).toEqual({ turn: 'c1', rows: [older] });
 });
