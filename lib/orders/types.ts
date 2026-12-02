@@ -1,4 +1,5 @@
 import type { AcceptedScopeSection, ScopeTotals } from '@/lib/offers/accepted-scope';
+import type { WorkLeadTarget } from '@/lib/projects/work-lead-types';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 
@@ -35,6 +36,8 @@ export type OfferWork = {
 /** An order as Admin and Büro read it on its work: the offer, the Annahme and the Auftragsumfang with its prices. */
 export type WorkOrder = {
   id: string;
+  /** The job or project the order is bound to, whose billing review it opens. */
+  work: WorkLeadTarget;
   offerId: string;
   offerNumber: string;
   revision: number;

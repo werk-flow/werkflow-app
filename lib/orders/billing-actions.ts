@@ -1,0 +1,117 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+
+import type { ActionResult } from '@/lib/action-result';
+import { logError } from '@/lib/logging';
+import { resolveActionContext } from '@/lib/org/action-context';
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { rpcArgs } from '@/lib/supabase/rpc-args';
+import { writeRefusalFor } from '@/lib/supabase/write-refusal';
+import { uuidSchema } from '@/lib/validation/uuid';
+import { z } from '@/lib/zod';
+import { parseQuantityInput, positionAmountCents } from './billing-quantities';
+import { readBillingReview } from './billing-reads';
+import {
+  billingReviewHref,
+  saveBillingStepSchema,
+  type BillingSource,
+  type SaveBillingStepInput,
+} from './billing-types';
+
+// „Abrechnungsschritt speichern“ (save_billing_step in
+// supabase/migrations/20270801120000_review_billable_work_per_billing_step.sql).
+// The action resolves the caller's organization and manager role, reads the
+// work's sources again, and computes each position's amount and kept cost by
+// E1's line rule: an order line at its own price, material at the price the
+// office confirmed and its newest use's cost. The one database call checks
+// the actor, the sources and what remains under the organization's lock.
+
+const savedSchema = z.object({ stepId: uuidSchema, number: z.number().int().positive() });
+
+const refusal = writeRefusalFor(
+  new Set([
+    'not_authorized',
+    'work_not_found',
+    'work_without_order',
+    'billing_changed',
+    'step_not_found',
+    'source_not_found',
+    'quantity_exceeds_remaining',
+  ]),
+);
+
+/** Freezes one billing step of a job or project with an order. */
+export async function saveBillingStep(
+  rawInput: SaveBillingStepInput,
+): Promise<ActionResult<{ stepId: string; number: number }>> {
+  const parsed = saveBillingStepSchema.safeParse(rawInput);
+  if (!parsed.success) return { success: false, error: 'invalid_input' };
+  const input = parsed.data;
+  // An excluded position names its reason; a billable one has none.
+  if (input.positions.some((position) => (position.decision === 'excluded') !== Boolean(position.reason))) {
+    return { success: false, error: 'invalid_input' };
+  }
+  try {
+    const caller = await resolveActionContext();
+    if (!caller.success) return caller;
+    if (!caller.context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
+    const read = await readBillingReview(input.work);
+    if (!read.success) return read;
+    const sources = new Map<string, BillingSource>(
+      [...read.review.orders.flatMap((order) => order.sources), ...read.review.material].map((source) => [
+        `${source.kind}:${source.id}`,
+        source,
+      ]),
+    );
+    const positions = [];
+    for (const position of input.positions) {
+      const source = sources.get(`${position.sourceKind}:${position.sourceId}`);
+      const thousandths = parseQuantityInput(position.quantity);
+      if (!source || thousandths === null) return { success: false, error: 'source_not_found' };
+      const price =
+        source.kind === 'auftragsumfang' && source.price
+          ? source.price
+          : {
+              unitPriceCents: position.unitPriceCents,
+              priceQuantity: position.priceQuantity,
+              taxRateBasisPoints: source.price?.taxRateBasisPoints ?? 1900,
+            };
+      positions.push({
+        sourceKind: position.sourceKind,
+        sourceId: position.sourceId,
+        quantity: position.quantity,
+        decision: position.decision,
+        reason: position.decision === 'excluded' ? position.reason : null,
+        ...price,
+        amountCents: positionAmountCents(thousandths, {
+          amountCents: price.unitPriceCents,
+          priceQuantity: price.priceQuantity,
+        }),
+        costCents: source.cost && positionAmountCents(thousandths, source.cost),
+        unitLabel: source.unitLabel,
+      });
+    }
+    const { data, error } = await createSupabaseAdminClient().rpc(
+      'save_billing_step',
+      rpcArgs('save_billing_step', {
+        p_actor_id: caller.context.userId,
+        p_organization_id: caller.context.orgId,
+        p_kind: input.work.targetType,
+        p_work_id: input.work.targetId,
+        p_expected_steps: input.expectedSteps,
+        p_attempt_key: input.attemptKey,
+        p_corrects_step_id: input.correctsStepId,
+        p_positions: positions,
+      }),
+    );
+    const saved = savedSchema.safeParse(data);
+    if (error || !saved.success)
+      return refusal(error, 'save_failed', 'saveBillingStep: save_billing_step failed');
+    revalidatePath(billingReviewHref(input.work));
+    return { success: true, ...saved.data };
+  } catch (error) {
+    logError('saveBillingStep: unexpected error', error);
+    return { success: false, error: 'unexpected_error' };
+  }
+}
