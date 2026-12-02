@@ -290,6 +290,7 @@ const offerWorkSchema = z.object({
   kind: z.enum(['job', 'project']),
   workId: z.string(),
   number: z.string(),
+  title: z.string(),
 });
 
 /** The work the offer became, or null while it became none. */
