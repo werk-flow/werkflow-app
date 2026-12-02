@@ -221,8 +221,8 @@ export function mergeApplicationCorrection(input: {
     // Moving part of an application would leave it with facts of two people, and moving a lone
     // boundary would leave the time it opens or closes open.
     if (interval.length !== before.facts.length || !isSession(interval)) return REACHES_PAST_INTERVAL;
-    if (!proposed.facts[0]) return { success: false, error: 'invalid_shape' };
-    return replace(mergeCorrectionProposal(kind, before, proposed)?.facts ?? []);
+    const moved = proposed.facts[0] ? mergeCorrectionProposal(kind, before, proposed) : null;
+    return moved ? replace(moved.facts) : { success: false, error: 'invalid_shape' };
   }
   const [start, end, ...more] = interval;
   if (start?.entryType !== 'clock_in' || end?.entryType !== 'clock_out' || more.length) {
@@ -370,14 +370,19 @@ function splitSessionActivity(activity: SessionActivity, proposed: TimeCorrectio
  * between two breaks is refused: without it, the time could be one long break
  * or two sessions. So is one whose break runs over midnight: the session would
  * keep an empty piece at 00:00, and the break's other day is another interval.
+ * So is the first activity starting or the last ending at Berlin midnight: the
+ * session may go on over midnight in another interval, with a break there.
  */
 function deleteSessionActivity(activity: SessionActivity): SessionChange {
   const { session, startIndex, opening, closing } = activity;
+  const atMidnight = (fact: TimeCorrectionFact) =>
+    getLocalDayStart(new Date(fact.timestamp)).getTime() === Date.parse(fact.timestamp);
   if (opening.entryType === 'clock_in') {
     const resume = session[startIndex + 2];
     // A break up to the clock-out, or up to midnight, leaves nothing of the session.
     const next = session[startIndex + 3];
     if (
+      atMidnight(opening) ||
       resume?.entryType !== 'break_end' ||
       !next ||
       Date.parse(next.timestamp) <= Date.parse(resume.timestamp)
@@ -396,6 +401,7 @@ function deleteSessionActivity(activity: SessionActivity): SessionChange {
   const previous = session[startIndex - 2];
   if (
     closing.entryType !== 'clock_out' ||
+    atMidnight(closing) ||
     pause?.entryType !== 'break_start' ||
     !previous ||
     Date.parse(previous.timestamp) >= Date.parse(pause.timestamp)

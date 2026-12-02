@@ -584,6 +584,42 @@ describe('A correction of one activity inside a session with a break', () => {
     }
   });
 
+  test('is refused as a deletion of work that meets a break of the next or previous day at midnight', async () => {
+    // 2026-10-14T22:00Z is midnight in Berlin. The session goes on over midnight with a break right there.
+    const midnightBreak = (side: 'before' | 'after'): TimeCorrectionSnapshot => ({
+      schemaVersion: 1,
+      facts:
+        side === 'after'
+          ? [
+              fact('n0', 'clock_in', '19:00'),
+              fact('n1', 'break_start', '20:00'),
+              fact('n2', 'break_end', '20:30'),
+              fact('n3', 'clock_out', '22:00'),
+              fact('n4', 'clock_in', '22:00'),
+              fact('n5', 'break_start', '22:00'),
+              fact('n6', 'break_end', '22:20'),
+              fact('n7', 'clock_out', '23:00'),
+            ]
+          : [
+              fact('p0', 'clock_in', '19:00'),
+              fact('p1', 'break_start', '21:40'),
+              fact('p2', 'break_end', '22:00'),
+              fact('p3', 'clock_out', '22:00'),
+              fact('p4', 'clock_in', '22:00'),
+              fact('p5', 'break_start', '22:30'),
+              fact('p6', 'break_end', '22:45'),
+              fact('p7', 'clock_out', '23:00'),
+            ],
+    });
+    // The work up to midnight, and the work from midnight.
+    expect(
+      await correct({ kind: 'delete', factId: 'n2', proposedFacts: [], snapshot: midnightBreak('after') }),
+    ).toEqual({ error: 'time_correction_multiple_intervals' });
+    expect(
+      await correct({ kind: 'delete', factId: 'p4', proposedFacts: [], snapshot: midnightBreak('before') }),
+    ).toEqual({ error: 'time_correction_multiple_intervals' });
+  });
+
   test('is refused as a reassignment when the application holds another interval', async () => {
     expect(
       await inSession({
