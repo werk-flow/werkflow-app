@@ -435,7 +435,9 @@ export type Database = {
       billing_step_positions: {
         Row: {
           amount_cents: number;
+          cost_amount_cents: number | null;
           cost_cents: number | null;
+          cost_price_quantity: number | null;
           decision: string;
           exclusion_reason: string | null;
           id: string;
@@ -455,7 +457,9 @@ export type Database = {
         };
         Insert: {
           amount_cents: number;
+          cost_amount_cents?: number | null;
           cost_cents?: number | null;
+          cost_price_quantity?: number | null;
           decision: string;
           exclusion_reason?: string | null;
           id?: string;
@@ -475,7 +479,9 @@ export type Database = {
         };
         Update: {
           amount_cents?: number;
+          cost_amount_cents?: number | null;
           cost_cents?: number | null;
+          cost_price_quantity?: number | null;
           decision?: string;
           exclusion_reason?: string | null;
           id?: string;
