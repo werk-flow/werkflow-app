@@ -48,7 +48,7 @@ function pricesIn(text: string): string[] {
 }
 
 /** A body the page received: the prices it holds, or null when it could not be read. */
-type Answer = { url: string; status: number; prices: string[] | null };
+type Answer = { url: string; prices: string[] | null };
 
 /**
  * Every body the app and Supabase answered the page with, scripts and styles
@@ -64,12 +64,11 @@ function recordAnswers(page: Page): () => Promise<Answer[]> {
     answers.push(
       (async () => {
         const response = await request.response();
-        const status = response?.status() ?? 0;
         try {
-          return { url: request.url(), status, prices: pricesIn((await response?.text()) ?? '') };
+          return { url: request.url(), prices: pricesIn((await response?.text()) ?? '') };
         } catch {
-          // A redirect has no body; any other unread body fails the last step.
-          return { url: request.url(), status, prices: null };
+          // A redirect has no body, and a navigation drops a background read's body.
+          return { url: request.url(), prices: null };
         }
       })(),
     );
@@ -189,8 +188,9 @@ test('as assigned employee and as project lead, no page, action, Data API read o
   await test.step('nothing the pages and their actions answered holds a price or the offer', async () => {
     const read = await answers();
     expect(read.filter((answer) => answer.prices && answer.prices.length > 0)).toEqual([]);
-    expect(read.filter((answer) => !answer.prices && (answer.status < 300 || answer.status >= 400))).toEqual(
-      [],
-    );
+    // The pages the field reads the work on were read; a background read the next navigation dropped is not.
+    for (const path of [`/auftraege/${job.number}`, `/auftraege/projekt/${project.number}`]) {
+      expect(read.filter((answer) => new URL(answer.url).pathname === path && answer.prices)).not.toEqual([]);
+    }
   });
 });
