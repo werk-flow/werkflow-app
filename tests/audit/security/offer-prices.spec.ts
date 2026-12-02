@@ -238,7 +238,13 @@ test('as assigned employee and as project lead, no page, action, Data API read o
     const read = await answers();
     expect(
       read.flatMap((answer) =>
-        answer.body ? leaksIn(answer.body, officeIds).map((leak) => `${answer.url}: ${leak}`) : [],
+        // A page the spec opened by an offer's id echoes that id from its own address.
+        answer.body
+          ? leaksIn(
+              answer.body,
+              officeIds.filter((id) => !answer.url.includes(id)),
+            ).map((leak) => `${answer.url}: ${leak}`)
+          : [],
       ),
     ).toEqual([]);
     // The bodies were read: the work pages with the work's title, and the search's background read with the job.
