@@ -7,6 +7,7 @@ import { testSupabaseClientOptions } from '../../golden/support/client-options';
 import {
   convertPricedOffer,
   PRICED_OFFER_CENTS,
+  PRICED_OFFER_MARGIN_PERMILLE,
   PRICED_OFFER_SCOPE,
   seedPricedAcceptedOffer,
   seedProjectLead,
@@ -40,13 +41,23 @@ const PRICE_PATTERNS = PRICED_OFFER_CENTS.flatMap((cents) => {
   ];
 });
 
+/** The offer's margin rates as „Kalkulation“ prints them („47,8 %“), and any margin value under its key. */
+const MARGIN_PATTERNS = [
+  ...PRICED_OFFER_MARGIN_PERMILLE.map(
+    (permille) => new RegExp(`(?<![0-9.,])${String(permille / 10).replace('.', ',')}\\s?%`),
+  ),
+  /"[a-z_]*margin[a-z_]*"\s*:\s*-?[0-9]/i,
+];
+
 /**
  * Each price, cost or margin of the offer, the name of its Nachlass or
  * Zuschlag, and each of the office's ids (an offer's or its PDF's) that `text` holds.
  */
 function leaksIn(text: string, officeIds: readonly string[]): string[] {
   return [
-    ...PRICE_PATTERNS.filter((pattern) => pattern.test(text)).map((pattern) => pattern.source),
+    ...[...PRICE_PATTERNS, ...MARGIN_PATTERNS]
+      .filter((pattern) => pattern.test(text))
+      .map((pattern) => pattern.source),
     ...PRICED_OFFER_SCOPE.adjustments.filter((name) => text.includes(name)),
     ...officeIds.filter((id) => text.includes(id)),
   ];

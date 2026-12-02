@@ -11,9 +11,9 @@ import {
   expectFieldScopePosition,
   offerWorkLink,
   scopeLine,
-  untilLive,
   workScope,
 } from './support/steps/offer-conversion';
+import { hydratedAndSettled } from './support/steps/interaction';
 import { textInDom } from './support/steps/shared';
 
 // E2a — An accepted offer becomes work (@E2A-K12, werk-flow/werkflow-planning#632):
@@ -71,7 +71,8 @@ test.describe('E2a Angebot in Arbeit übernehmen @E2A-K12', () => {
     await test.step('Das offene Angebot folgt dem Auftrag, wenn er eine neue Nummer bekommt', async () => {
       await bueroPage.goto(`/angebote/${offerId}`);
       await expect(offerWorkLink(bueroPage, job.number)).toBeVisible();
-      await untilLive(bueroPage);
+      // The catch-up read Realtime's join starts settles first, so only the renumber's event can move the link.
+      await hydratedAndSettled(bueroPage);
       const renumbered = `${job.number}-A`;
       await renumberJob(world, job.workId, renumbered);
       await expect(offerWorkLink(bueroPage, renumbered)).toHaveAttribute('href', `/auftraege/${renumbered}`);

@@ -54,12 +54,3 @@ export async function expectFieldScopePosition(
 ): Promise<void> {
   await expect(scopeLine(scope, `${position.number} ${position.name}`)).toContainText(position.quantity);
 }
-
-/**
- * Waits until the page's Realtime is past its readiness catch-up, so a change
- * another session makes next reaches the page as its own event.
- */
-export async function untilLive(page: Page): Promise<void> {
-  await expect(page.locator('html')).toHaveAttribute('data-realtime-postgres-state', 'ready');
-  await page.waitForLoadState('networkidle');
-}

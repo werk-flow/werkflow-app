@@ -53,7 +53,8 @@ export async function convertedJobNumber(world: TestWorld, offerId: string): Pro
 // The office's „Kalkulation“ derives each line's cost (2.152,85 € and 2.669,94 € for
 // 1.2 and 1.3, rounded once), each line's margin (3.190,68 €, 2.266,99 €, 2.903,37 €),
 // the cost of the offer (8.946,68 €) and its margin, before (8.361,04 €) and after
-// the Nachlass and the Zuschlag (8.198,50 €).
+// the Nachlass and the Zuschlag (8.198,50 €), which change the sale by -162,54 €
+// together; in percent of the sale, 43,6, 51,3, 52,1, 48,3 and 47,8 %.
 const BOILER = {
   name: 'Brennwertkessel Ahorn 24 kW',
   unit: 'piece',
@@ -89,7 +90,11 @@ export const PRICED_OFFER_CENTS: readonly number[] = [
   894_668,
   836_104,
   819_850,
+  16_254,
 ];
+
+/** The margins of the offer's lines and of the offer, in tenths of a percent, as „Kalkulation“ shows them. */
+export const PRICED_OFFER_MARGIN_PERMILLE: readonly number[] = [436, 513, 521, 483, 478];
 
 /** What the field sees of the offer: each Position's text with its quantity and unit, and the text line. */
 export const PRICED_OFFER_SCOPE = {
