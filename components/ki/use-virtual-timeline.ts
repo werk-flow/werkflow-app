@@ -134,7 +134,7 @@ export function useVirtualTimeline({
     if (state.threadId !== threadId) Object.assign(state, { follow: true, anchor: null });
     Object.assign(state, { keys, heights, start: range.start, threadId, onNearTop });
     syncTimeline(listRef.current, state, setHeights, setViewport);
-  }, [keys, heights, range.start, threadId, onNearTop]);
+  }, [keys, heights, range.start, range.before, threadId, onNearTop]);
 
   useEffect(() => {
     const list = listRef.current;

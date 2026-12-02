@@ -24,11 +24,12 @@ describe('the chat timeline renders only the entries in and near the view (brief
     expect(longRange.end - longRange.start).toBe(short.end - short.start);
   });
 
-  test('before the page body is measured, the latest entries render', () => {
+  test('before the page body is measured, the latest entries render with no space above them', () => {
     const range = timelineRange(keys, new Map(), null);
     expect(range.start).toBe(200 - FIRST_ENTRIES);
     expect(range.end).toBe(200);
-    expect(range.before).toBe((200 - FIRST_ENTRIES) * ESTIMATED_ENTRY_HEIGHT);
+    // The server's page shows them at once; the client adds the space once it scrolled to them.
+    expect(range.before).toBe(0);
     expect(range.after).toBe(0);
   });
 

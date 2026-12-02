@@ -57,5 +57,8 @@ export function timelineRange(
     const past = tops.findIndex((top) => top > to);
     end = Math.max(start + 1, past < 0 ? keys.length : past);
   }
-  return { start, end, before: tops[start] ?? 0, after: bottom(keys.length - 1) - bottom(end - 1) };
+  // Unmeasured, as on the server, the latest entries stand at the top of the body: a page that cannot
+  // scroll to them yet must not open on blank space.
+  const before = viewport ? (tops[start] ?? 0) : 0;
+  return { start, end, before, after: bottom(keys.length - 1) - bottom(end - 1) };
 }

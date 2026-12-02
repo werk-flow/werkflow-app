@@ -338,3 +338,30 @@ test('a thread whose own read is on its way when another opens is not read ahead
   );
   expect(threads).toEqual([THREAD_A, THREAD_B]);
 });
+
+test('a live catch-up that lands after the latest read failed keeps its retry', async ({ page }) => {
+  await openChat(page);
+  await page.evaluate(() => {
+    window.uiContractKiHeldReads = [];
+    window.uiContractKiReadInputs = [];
+  });
+  // The thread was read ahead, so its channel catches up beside the read of its latest messages.
+  await threadLink(page, 'Material für die Heizung').click();
+  await expect.poll(() => heldReads(page)).toBe(1);
+  await page.evaluate(() => {
+    void window.uiContractKiLive.join?.();
+  });
+  await expect.poll(() => heldReads(page)).toBe(2);
+  expect((await page.evaluate(() => window.uiContractKiReadInputs))[1]).toEqual(
+    expect.objectContaining({ threadId: THREAD_A, afterSequence: expect.any(Number) }),
+  );
+  await page.evaluate(() =>
+    window.uiContractKiHeldReads?.shift()?.release({ success: false, error: 'background_read_failed' }),
+  );
+  const failure = page.getByRole('alert').filter({ hasText: 'Der Chat konnte nicht geladen werden' });
+  await expect(failure).toBeVisible();
+  await releaseFirst(page);
+  await expect.poll(() => heldReads(page)).toBe(0);
+  await expect(failure).toBeVisible();
+  await expect(timeline(page)).toHaveAttribute('data-unconfirmed', '');
+});

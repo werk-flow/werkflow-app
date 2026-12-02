@@ -246,14 +246,12 @@ function useWindowRead(
         // A passing failure keeps what was shown, still marked unconfirmed.
         if (!result.success) return { ...all, [id]: { window: current, confirmed: false, failed: true } };
         // A catch-up that fitted holds only newer messages; one that did not is the latest window.
-        const merged =
-          bound.after && !result.window.hasOlder
-            ? mergeNewer(current, result.window)
-            : mergeWindow(current, result.window);
-        // Older history confirms nothing newer and clears no failure of the latest messages' read.
-        const older = bound.before !== undefined;
-        const confirmed = !older || (all[id]?.confirmed ?? true);
-        return { ...all, [id]: { window: merged, confirmed, failed: older && (all[id]?.failed ?? false) } };
+        const newer = Boolean(bound.after) && !result.window.hasOlder;
+        const merged = newer ? mergeNewer(current, result.window) : mergeWindow(current, result.window);
+        // Only the latest window confirms the thread or clears its failure; its read may be on its way.
+        const part = newer || bound.before !== undefined;
+        const { confirmed = true, failed = false } = all[id] ?? {};
+        return { ...all, [id]: { window: merged, confirmed: !part || confirmed, failed: part && failed } };
       });
       if (result.success) afterRead.current(id);
       return result.success ? 'found' : 'failed';

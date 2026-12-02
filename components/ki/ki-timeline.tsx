@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+
 import { AiMarkdown } from '@/components/shared/ai-markdown';
 import { ErrorText } from '@/components/ui/error-text';
 import type { AiChatMessage, AiThreadRow } from '@/lib/ai/thread-types';
@@ -62,10 +64,14 @@ function KiRow({
   row,
   entries,
   thread,
+  opened,
+  onToggle,
 }: {
   row: AiThreadRow;
   entries: readonly TimelineEntry[];
   thread: { organizationId: string; threadId: string; running: boolean; onAnswer: (text: string) => void };
+  opened: ReadonlySet<string>;
+  onToggle: (key: string) => void;
 }): React.JSX.Element {
   'use memo';
   if (row.role === 'todo') return <KiTodoList row={row} />;
@@ -86,6 +92,8 @@ function KiRow({
       running={rowRunning(entries, row)}
       organizationId={thread.organizationId}
       threadId={thread.threadId}
+      open={opened.has(row.key)}
+      onToggle={() => onToggle(row.key)}
     />
   );
 }
@@ -111,6 +119,14 @@ export function KiTimeline({
 }): React.JSX.Element {
   'use memo';
   const entries = timelineOrder(messages);
+  // The opened tool rows outlive their render: a row scrolled out of view and back stays open.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
+  const toggle = (key: string): void =>
+    setOpened((current) => {
+      const next = new Set(current);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
   const { listRef, start, end, before, after } = useVirtualTimeline({
     keys: entries.map((entry) => entry.key),
     threadId: thread.threadId,
@@ -130,7 +146,14 @@ export function KiTimeline({
           isMessage(entry) ? (
             <KiMessage key={entry.key} organizationId={thread.organizationId} message={entry} />
           ) : (
-            <KiRow key={entry.key} row={entry} entries={messages} thread={thread} />
+            <KiRow
+              key={entry.key}
+              row={entry}
+              entries={messages}
+              thread={thread}
+              opened={opened}
+              onToggle={toggle}
+            />
           ),
         )}
     </ol>

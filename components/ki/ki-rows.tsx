@@ -10,7 +10,6 @@ import {
   Pencil,
   TextSearch,
 } from 'lucide-react';
-import { useState } from 'react';
 
 import { AiInlineText, AiMarkdown } from '@/components/shared/ai-markdown';
 import { Button } from '@/components/ui/button';
@@ -113,14 +112,18 @@ export function KiToolRow({
   running,
   organizationId,
   threadId,
+  open,
+  onToggle,
 }: {
   row: AiToolRow;
   running: boolean | 'stopped';
   organizationId: string;
   threadId: string;
+  /** Kept by the timeline, so a row scrolled out of view and back stays open. */
+  open: boolean;
+  onToggle: () => void;
 }) {
   'use memo';
-  const [open, setOpen] = useState(false);
   const Icon = CONTROL_ICONS[row.control];
   const state =
     running === true
@@ -154,7 +157,7 @@ export function KiToolRow({
   return (
     <li className="text-sm" aria-busy={running === true || undefined}>
       {row.hasDetail ? (
-        <PlainButton aria-expanded={open} className={shape} onClick={() => setOpen((current) => !current)}>
+        <PlainButton aria-expanded={open} className={shape} onClick={onToggle}>
           {header}
         </PlainButton>
       ) : (
