@@ -78,7 +78,11 @@ function formErrors(form: Form): Record<string, string | undefined> {
         ? `Eine ${INVOICE_KIND_LABELS[form.kind]} gehört zu einem Auftrag oder Projekt. Wähle eins.`
         : undefined,
     [WORK_FIELD]:
-      form.workKind && !form.workId ? 'Wähle aus, wofür die Rechnung ist, oder „Ohne Bezug“.' : undefined,
+      form.workKind && !form.workId
+        ? isInstalment(form.kind)
+          ? `Wähle ${form.workKind === 'project' ? 'das Projekt' : 'den Auftrag'}.`
+          : 'Wähle aus, wofür die Rechnung ist, oder „Ohne Bezug“.'
+        : undefined,
   };
 }
 

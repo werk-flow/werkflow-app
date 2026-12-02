@@ -184,6 +184,7 @@ describe('the editor parses what the office types', () => {
       status: 'entwurf',
       kind: 'rechnung',
       instalments: [],
+      instalmentCount: 0,
       version: 2,
       serviceStart: '2026-11-02',
       serviceEnd: '2026-11-06',

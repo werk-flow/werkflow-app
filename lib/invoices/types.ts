@@ -160,8 +160,10 @@ export type InvoiceDetail = InvoiceTerms &
     recipient: { id: string; name: string; address: string | null };
     /** The work it bills, with its label and detail route. */
     work: { kind: InvoiceWorkKind; label: string; href: string } | null;
-    /** For an instalment, every issued instalment of its work, oldest first, itself included once issued; empty otherwise. */
+    /** For an instalment, the oldest issued instalments of its work (up to 200), itself included once issued; empty otherwise. */
     instalments: InvoiceInstalment[];
+    /** How many issued instalments the work has; more than `instalments` lists when the list is capped. */
+    instalmentCount: number;
     /** Each line with its amount and the catalog entry it came from, if any. */
     lines: Array<InvoiceLineValues & { netCents: number; source: InvoiceLineSource | null }>;
   };

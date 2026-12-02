@@ -14,7 +14,7 @@ import { InvoiceStatusBadge } from './invoices-list';
 export function InvoiceInstalments({
   invoice,
 }: {
-  invoice: Pick<InvoiceDetail, 'id' | 'kind' | 'work' | 'instalments'>;
+  invoice: Pick<InvoiceDetail, 'id' | 'kind' | 'work' | 'instalments' | 'instalmentCount'>;
 }) {
   if (!isInstalment(invoice.kind)) return null;
   const workName = invoice.work?.label ?? 'diese Arbeit';
@@ -65,6 +65,12 @@ export function InvoiceInstalments({
               );
             })}
           </ol>
+          {invoice.instalmentCount > invoice.instalments.length && (
+            <p className="text-sm text-muted-foreground">
+              Die {invoice.instalments.length} ältesten von {invoice.instalmentCount} Rechnungen sind
+              aufgeführt.
+            </p>
+          )}
         </>
       )}
     </section>

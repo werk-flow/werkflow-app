@@ -129,6 +129,7 @@ const original = {
   lineSources: [null, null],
   kind: 'rechnung',
   instalments: [],
+  instalmentCount: 0,
   lines: [
     {
       name: 'Monteurstunde',

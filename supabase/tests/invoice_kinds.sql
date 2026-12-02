@@ -75,8 +75,11 @@ begin
       raise exception '% reaches an invoice kind function', v_role;
     end if;
   end loop;
-  if to_regprocedure('public.create_invoice(uuid,uuid,uuid,uuid,text,uuid)') is not null then
-    raise exception 'the earlier create_invoice signature still exists beside the one with the kind';
+  if has_function_privilege('anon', 'public.create_invoice(uuid,uuid,uuid,uuid,text,uuid)', 'EXECUTE')
+    or has_function_privilege('authenticated', 'public.create_invoice(uuid,uuid,uuid,uuid,text,uuid)', 'EXECUTE')
+    or not has_function_privilege('service_role', 'public.create_invoice(uuid,uuid,uuid,uuid,text,uuid)', 'EXECUTE')
+  then
+    raise exception 'the earlier create_invoice signature is not kept for the server alone';
   end if;
 end;
 $$;
@@ -101,6 +104,7 @@ from (values
   ('abschlag', 'job', '38090000-0000-4000-8000-000000000050'::uuid, 'abschlagsrechnung'),
   ('abschlag_draft', 'job', '38090000-0000-4000-8000-000000000050'::uuid, 'abschlagsrechnung'),
   ('project_abschlag', 'project', '38090000-0000-4000-8000-000000000060'::uuid, 'abschlagsrechnung'),
+  ('other_job', 'job', '38090000-0000-4000-8000-000000000051'::uuid, 'abschlagsrechnung'),
   ('orphan', 'job', '38090000-0000-4000-8000-000000000051'::uuid, 'abschlagsrechnung')
 ) as cases(name, work_kind, work_id, kind);
 
@@ -164,7 +168,8 @@ create function pg_temp.fill(p_name text) returns integer language sql as $$
     '{"lineNetCents":100000,"taxCents":19000,"grossCents":119000}')
 $$;
 select pg_temp.fill(name)
-from unnest(array['plain', 'anzahlung', 'abschlag', 'abschlag_draft', 'project_abschlag', 'orphan']) as name;
+from unnest(array['plain', 'anzahlung', 'abschlag', 'abschlag_draft', 'project_abschlag', 'other_job', 'orphan'])
+  as name;
 create function pg_temp.issue(p_name text) returns jsonb language sql as $$
   select public.issue_invoice('38090000-0000-4000-8000-000000000002', '38090000-0000-4000-8000-000000000010',
     pg_temp.id(p_name), 2, gen_random_uuid(),
@@ -180,7 +185,7 @@ do $$
 declare
   v_name text;
 begin
-  foreach v_name in array array['plain', 'anzahlung', 'abschlag', 'project_abschlag'] loop
+  foreach v_name in array array['plain', 'anzahlung', 'abschlag', 'project_abschlag', 'other_job'] loop
     perform pg_temp.issue(v_name);
   end loop;
 end;
@@ -204,9 +209,9 @@ declare
 begin
   insert into ids values ('storno', (v_answer ->> 'stornoId')::uuid), ('correction', (v_answer ->> 'correctionId')::uuid);
   if (select (kind, job_id, status) from public.invoices where id = pg_temp.id('storno'))
-      is distinct from ('abschlagsrechnung', '38090000-0000-4000-8000-000000000050'::uuid, 'ausgestellt')
+      is distinct from ('abschlagsrechnung'::text, '38090000-0000-4000-8000-000000000050'::uuid, 'ausgestellt'::text)
     or (select (kind, job_id, status) from public.invoices where id = pg_temp.id('correction'))
-      is distinct from ('abschlagsrechnung', '38090000-0000-4000-8000-000000000050'::uuid, 'entwurf')
+      is distinct from ('abschlagsrechnung'::text, '38090000-0000-4000-8000-000000000050'::uuid, 'entwurf'::text)
     or (select status from public.invoices where id = pg_temp.id('abschlag')) is distinct from 'storniert' then
     raise exception 'a Stornorechnung or correction of an Abschlag lost its kind or work (answer %)', v_answer;
   end if;
@@ -234,6 +239,7 @@ begin
           true)),
         (jsonb_build_array(pg_temp.id('abschlag'), 'abschlagsrechnung', 'storniert', '100000', '119000', true, true))
       ) as cases(expected))
+    or (v_answer ->> 'instalmentCount')::integer is distinct from 2
     or v_answer -> 'lineSources' is distinct from '[null]'::jsonb then
     raise exception 'the job''s instalments read %', v_answer -> 'instalments';
   end if;
@@ -264,16 +270,30 @@ begin
 end;
 $$;
 
--- A deleted work clears its draft instalment's job, as for any invoice; that draft is then refused at issue.
+-- A deleted work clears its instalments' job, as for any invoice: the issued one is still cancelled,
+-- and the draft is refused at issue.
 reset role;
 delete from public.jobs where id = '38090000-0000-4000-8000-000000000051';
 set local role service_role;
 do $$
+declare
+  v_answer jsonb;
 begin
-  if (select (kind, job_id) from public.invoices where id = pg_temp.id('orphan'))
-    is distinct from ('abschlagsrechnung', null::uuid) then
-    raise exception 'a deleted job left its instalment %',
-      (select to_jsonb(invoice) from public.invoices invoice where invoice.id = pg_temp.id('orphan'));
+  if (select array_agg((kind, job_id)::text order by id) from public.invoices
+      where id in (pg_temp.id('orphan'), pg_temp.id('other_job')))
+    is distinct from array['(abschlagsrechnung,)', '(abschlagsrechnung,)'] then
+    raise exception 'a deleted job left its instalments %',
+      (select jsonb_agg(to_jsonb(invoice)) from public.invoices invoice
+       where invoice.id in (pg_temp.id('orphan'), pg_temp.id('other_job')));
+  end if;
+  v_answer := public.cancel_invoice('38090000-0000-4000-8000-000000000002', '38090000-0000-4000-8000-000000000010',
+    pg_temp.id('other_job'), gen_random_uuid(), 'Auftrag entfällt', false,
+    public.get_invoice_settings('38090000-0000-4000-8000-000000000010') ->> 'nextInvoiceNumber',
+    (now() at time zone 'Europe/Berlin')::date);
+  if (select status from public.invoices where id = pg_temp.id('other_job')) is distinct from 'storniert'
+    or (select (kind, job_id, status)::text from public.invoices where id = (v_answer ->> 'stornoId')::uuid)
+      is distinct from '(abschlagsrechnung,,ausgestellt)' then
+    raise exception 'an instalment of a deleted job was not cancelled (answer %)', v_answer;
   end if;
 end;
 $$;
@@ -295,8 +315,9 @@ end;
 $$;
 do $$
 begin
-  -- Anzahlung, Abschlag, its Stornorechnung and correction, the draft, the project's and the orphan.
-  if pg_temp.instalments_seen_by('38090000-0000-4000-8000-000000000002') is distinct from 7::bigint
+  -- Anzahlung, Abschlag with its Stornorechnung and correction, the draft, the project's, and the deleted
+  -- job's two with the Stornorechnung of the issued one.
+  if pg_temp.instalments_seen_by('38090000-0000-4000-8000-000000000002') is distinct from 9::bigint
     or pg_temp.instalments_seen_by('38090000-0000-4000-8000-000000000003') is distinct from 0::bigint
     or pg_temp.instalments_seen_by('38090000-0000-4000-8000-000000000004') is distinct from 0::bigint then
     raise exception 'an instalment read crossed a role or an organization';

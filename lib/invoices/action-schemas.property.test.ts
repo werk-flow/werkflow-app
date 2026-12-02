@@ -22,6 +22,7 @@ const DETAIL: Omit<InvoiceDetail, keyof InvoiceTerms | 'lines'> = {
   status: 'entwurf',
   kind: 'rechnung',
   instalments: [],
+  instalmentCount: 0,
   version: 1,
   issueDate: null,
   original: null,

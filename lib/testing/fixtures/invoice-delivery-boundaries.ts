@@ -115,6 +115,7 @@ const issued = {
   lineSources: [],
   kind: 'rechnung',
   instalments: [],
+  instalmentCount: 0,
 };
 
 // The database functions: one row per attempt key, a claim per attempt, a settle per claim.

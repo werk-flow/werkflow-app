@@ -12,12 +12,12 @@
 --    work is its chain, whose instalments the Schlussrechnung deducts later
 --    (werk-flow/werkflow-planning#649). Only a deleted work clears it, as
 --    for any invoice; such a draft is then refused at issue.
--- 3. create_invoice takes the kind; the earlier signature goes, its calls
---    resolve to this one, which defaults the kind to a plain Rechnung.
+-- 3. create_invoice takes the kind in a new signature; the earlier one, as
+--    the previous release calls it, creates a plain Rechnung through it.
 -- 4. get_invoice_with_line_sources answers the kind and, for an instalment,
---    every issued instalment of its work: number, Rechnungsdatum, kind, net,
---    gross and status, its Stornorechnungen aside. list_invoice_page answers
---    the kind of each row.
+--    the issued instalments of its work (up to 200, with their count): number,
+--    Rechnungsdatum, kind, net, gross and status, Stornorechnungen aside.
+--    list_invoice_page answers the kind of each row.
 --
 -- The server actions in lib/invoices/ establish identity, role and
 -- organization and refuse an instalment without a job or project before the
@@ -25,9 +25,11 @@
 -- the customer. The server maps the kind to its UNTDID 1001 type code
 -- (lib/invoices/issue-model.ts); no SQL here knows a type code.
 --
--- Expand-only: a new column with a default and a check, a new trigger, a
--- replaced function whose new argument is defaulted, and two readers whose
--- answers gain keys.
+-- Expand-only: a new column with a default and a check, a new trigger, a new
+-- create_invoice signature with the old one kept as a wrapper, and two
+-- readers whose answers gain keys. Not rollback-safe for instalments: the
+-- previous release reads no kind, so after a rollback it would issue an
+-- instalment draft, or render a pending instalment original, as type 380.
 --
 -- Prevention: Tier 1 (the check and the guard), Tier 2
 -- supabase/tests/invoice_kinds.sql.
@@ -62,15 +64,24 @@ begin
   if new.kind = 'rechnung' or num_nonnulls(new.job_id, new.project_id) = 1 or new.cancels_invoice_id is not null then
     return new;
   end if;
-  -- A deleted work clears its invoices' link, as for any invoice; such a draft is refused at issue.
-  if tg_op = 'UPDATE' and new.status = old.status and new.service_case_id is null
-    and (old.job_id is null or not exists (
-      select 1 from public.jobs job where job.id = old.job_id and job.organization_id = old.organization_id))
-    and (old.project_id is null or not exists (
-      select 1 from public.projects project
-      where project.id = old.project_id and project.organization_id = old.organization_id))
-  then
-    return new;
+  -- Without its work: never created so, and never issued so.
+  if tg_op = 'UPDATE' and not (old.status = 'entwurf' and new.status <> 'entwurf') then
+    -- A row whose work stays as it was, such as an issued instalment turning Storniert after its work was deleted.
+    if (new.job_id, new.project_id, new.service_case_id)
+      is not distinct from (old.job_id, old.project_id, old.service_case_id)
+    then
+      return new;
+    end if;
+    -- A deleted work clears its invoices' link, as for any invoice.
+    if new.service_case_id is null
+      and (old.job_id is null or not exists (
+        select 1 from public.jobs job where job.id = old.job_id and job.organization_id = old.organization_id))
+      and (old.project_id is null or not exists (
+        select 1 from public.projects project
+        where project.id = old.project_id and project.organization_id = old.organization_id))
+    then
+      return new;
+    end if;
   end if;
   raise exception 'invoice_work_required';
 end;
@@ -81,9 +92,6 @@ create trigger guard_invoice_kind before insert or update on public.invoices
   for each row execute function app_private.guard_invoice_kind();
 
 -- 3. A draft of a kind. As in 20270205090000_issue_invoices_with_gapless_numbers.sql, and the kind.
--- @destructive: after release f5a7807b: the replacement keeps every argument of this one in place and defaults the new kind, so earlier calls resolve to it
-drop function public.create_invoice(uuid, uuid, uuid, uuid, text, uuid);
-
 create function public.create_invoice(
   p_actor_id uuid,
   p_organization_id uuid,
@@ -91,7 +99,7 @@ create function public.create_invoice(
   p_client_id uuid,
   p_work_kind text,
   p_work_id uuid,
-  p_kind text default 'rechnung'
+  p_kind text
 )
 returns uuid
 language plpgsql
@@ -168,10 +176,42 @@ $$;
 revoke all on function public.create_invoice(uuid, uuid, uuid, uuid, text, uuid, text) from public, anon, authenticated;
 grant execute on function public.create_invoice(uuid, uuid, uuid, uuid, text, uuid, text) to service_role;
 
+-- The earlier signature, as the previous release calls it, creates a plain Rechnung.
+create or replace function public.create_invoice(
+  p_actor_id uuid,
+  p_organization_id uuid,
+  p_attempt_key uuid,
+  p_client_id uuid,
+  p_work_kind text,
+  p_work_id uuid
+)
+returns uuid
+language sql
+security invoker
+set search_path to ''
+as $$
+  select public.create_invoice(p_actor_id, p_organization_id, p_attempt_key, p_client_id, p_work_kind, p_work_id,
+    'rechnung');
+$$;
+revoke all on function public.create_invoice(uuid, uuid, uuid, uuid, text, uuid) from public, anon, authenticated;
+grant execute on function public.create_invoice(uuid, uuid, uuid, uuid, text, uuid) to service_role;
+
 -- 4. The kind and the instalments of the work. As in
 -- 20270112100000_keep_the_catalog_source_of_invoice_lines.sql, and both keys.
 create or replace function public.get_invoice_with_line_sources(p_organization_id uuid, p_invoice_id uuid)
 returns jsonb language sql stable security invoker set search_path = '' as $$
+  with own as (
+    select invoice.kind, invoice.job_id, invoice.project_id from public.invoices invoice
+    where invoice.id = p_invoice_id and invoice.organization_id = p_organization_id
+  ),
+  -- The issued instalments of the same work; none for a plain Rechnung.
+  instalments as materialized (
+    select instalment.* from public.invoices instalment, own
+    where own.kind <> 'rechnung' and instalment.organization_id = p_organization_id
+      and instalment.kind <> 'rechnung' and instalment.status <> 'entwurf'
+      and instalment.cancels_invoice_id is null
+      and (instalment.job_id = own.job_id or instalment.project_id = own.project_id)
+  )
   select invoice.answer || jsonb_build_object('lineSources', coalesce((
     select jsonb_agg(case
         when leistung.id is not null then jsonb_build_object('kind', 'leistung', 'id', leistung.id,
@@ -188,25 +228,21 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
     where line.invoice_id = p_invoice_id and line.organization_id = p_organization_id
   ), '[]'),
   'kind', own.kind,
-  -- Every issued instalment of the same work, oldest first; none for a plain Rechnung.
+  -- Oldest first, up to 200, and how many there are, so the page names the ones it leaves out.
+  'instalmentCount', (select count(*) from instalments),
   'instalments', coalesce((
     select jsonb_agg(jsonb_build_object(
-        'id', instalment.id,
-        'invoiceNumber', instalment.invoice_number,
-        'issueDate', instalment.issue_date,
-        'kind', instalment.kind,
-        'status', instalment.status,
-        'lineNetCents', instalment.line_net_cents,
-        'grossCents', instalment.gross_cents
-      ) order by instalment.issued_at, instalment.id)
-    from public.invoices instalment
-    where own.kind <> 'rechnung' and instalment.organization_id = p_organization_id
-      and instalment.kind <> 'rechnung' and instalment.status <> 'entwurf'
-      and instalment.cancels_invoice_id is null
-      and (instalment.job_id = own.job_id or instalment.project_id = own.project_id)
+        'id', page.id,
+        'invoiceNumber', page.invoice_number,
+        'issueDate', page.issue_date,
+        'kind', page.kind,
+        'status', page.status,
+        'lineNetCents', page.line_net_cents,
+        'grossCents', page.gross_cents
+      ) order by page.issued_at, page.id)
+    from (select * from instalments order by issued_at, id limit 200) page
   ), '[]'))
-  from (select public.get_invoice(p_organization_id, p_invoice_id) as answer) invoice
-  join public.invoices own on own.id = p_invoice_id and own.organization_id = p_organization_id
+  from (select public.get_invoice(p_organization_id, p_invoice_id) as answer) invoice, own
   where invoice.answer is not null;
 $$;
 revoke all on function public.get_invoice_with_line_sources(uuid, uuid) from public, anon, authenticated;

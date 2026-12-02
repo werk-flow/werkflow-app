@@ -124,7 +124,8 @@ const invoiceSchema = z.object({
   // In line order: the Leistung or article each line came from, or null.
   lineSources: z.array(invoiceLineSourceSchema.nullable()).max(500),
   kind: z.string(),
-  // Every issued instalment of the work; more than a page holds fails the read instead of hiding one.
+  instalmentCount: z.number().int().nonnegative(),
+  // The oldest issued instalments of the work; instalmentCount says how many there are.
   instalments: z
     .array(
       z.object({
