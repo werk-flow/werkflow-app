@@ -143,7 +143,9 @@ function correctionPositions(step: BillingStep, handBack: { positionId: string; 
   return positions;
 }
 
-function positionsOf(review: BillingReview, input: Input): ReturnType<typeof newStepPositions> | Failure {
+type StepPositions = NonNullable<ReturnType<typeof newStepPositions>>;
+
+function positionsOf(review: BillingReview, input: Input): StepPositions | Failure {
   if (!input.correction)
     return newStepPositions(review, input) ?? { success: false, error: 'source_not_found' };
   const step = review.steps.find((candidate) => candidate.id === input.correction?.stepId);
