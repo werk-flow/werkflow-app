@@ -132,7 +132,7 @@ type AiToolSpec<Name extends string, Input> = {
    * A confirm tool's change, once its author approved the card: the button's
    * domain function as the approving caller, under the approval's id.
    */
-  approved?: (input: Input, ctx: ActionContext, approval: AiApprovalRun) => Promise<AiApprovedResult>;
+  approved?: (ctx: ActionContext, approval: AiApprovalRun) => Promise<AiApprovedResult>;
 };
 
 const DEFINED: unique symbol = Symbol('defined tool');
@@ -162,7 +162,7 @@ export function defineTool<const Name extends string, Input>(spec: AiToolSpec<Na
         const revalidated = z.json().safeParse(parsed.data);
         if (!parsed.success || !revalidated.success || revalidated.data === undefined)
           return { status: 'refused', code: 'ai_approval_changed' };
-        return approved(parsed.data, ctx, { id: approvalId, arguments: revalidated.data });
+        return approved(ctx, { id: approvalId, arguments: revalidated.data });
       },
     }),
     async execute(input, ctx, run) {

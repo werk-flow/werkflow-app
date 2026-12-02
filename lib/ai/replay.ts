@@ -57,6 +57,15 @@ function requestedToolCall(userText: string, callId?: string): StreamPart | null
   }
 }
 
+/** The calls a `[replay:stapel]` message names: its tool `mal` times in one step, each with its own id. */
+function requestedToolCalls(userText: string): StreamPart[] {
+  const times = Math.min(Number(/"mal":\s*(\d+)/.exec(userText)?.[1] ?? 0), 20);
+  return Array.from(
+    { length: times },
+    (_, index) => requestedToolCall(userText, `call-stapel-${index}`) ?? [],
+  ).flat();
+}
+
 function providerError(statusCode: number, responseBody: string): APICallError {
   return new APICallError({
     message: `replayed provider error ${statusCode}`,
@@ -185,6 +194,11 @@ const TRANSCRIPTS: Readonly<Record<string, readonly ReplayAttempt[]>> = {
         ? [call, finish('tool-calls', 1100, 30)]
         : [...textParts('Diese Aufzeichnung braucht ein Werkzeug.'), finish('stop', 900, 10)];
     },
+    () => [...textParts('Erledigt.'), finish('stop', 1300, 20)],
+  ],
+  // Calls the tool the message names several times in one step, then answers.
+  stapel: [
+    (userText) => [...requestedToolCalls(userText), finish('tool-calls', 1100, 30)],
     () => [...textParts('Erledigt.'), finish('stop', 1300, 20)],
   ],
   // Asks which customer the person means: the harness ends the turn at the question, so the second

@@ -1,10 +1,10 @@
 -- WerkFlow KI's approvals (migration 20270703090000, werk-flow/werkflow-planning#536,
 -- B7 and B19 of #20): a confirm tool's call lands as a pending approval with
 -- its thread row; only its author runs it, in its organization, with a
--- manager role and effective access, for exactly the approved arguments,
--- before it expires, and only once; the Anfrage's history names the thread
--- and tool call; the author alone reads it. Runs in one transaction and
--- rolls back.
+-- manager role and effective access, while the organization's switch is on,
+-- before it expires, and only once; the Anfrage holds exactly the approved
+-- arguments and its history names the thread and tool call; no client role
+-- reads an approval. Runs in one transaction and rolls back.
 begin;
 
 do $$
@@ -13,7 +13,8 @@ declare
 begin
   foreach signature in array array[
     'public.record_ai_approval(uuid, uuid, uuid, text, text, text, jsonb, jsonb, text, text, text, text)',
-    'public.close_ai_approval(uuid, uuid, uuid, public.ai_approval_status)'
+    'public.close_ai_approval(uuid, uuid, uuid, public.ai_approval_status)',
+    'public.create_client_request_from_ai_approval(uuid, uuid, uuid, jsonb)'
   ] loop
     if has_function_privilege('anon', signature, 'execute')
       or has_function_privilege('authenticated', signature, 'execute') then
@@ -23,14 +24,15 @@ begin
       raise exception 'service_role lost execute on %', signature;
     end if;
   end loop;
-  if has_function_privilege('service_role',
-      'app_private.consume_ai_approval(uuid, uuid, uuid, text, jsonb, jsonb)', 'execute') then
-    raise exception 'service_role may take an approval outside its change';
+  if has_function_privilege('service_role', 'app_private.lock_ai_approval(uuid, uuid, uuid, text, jsonb)', 'execute')
+    or has_function_privilege('service_role', 'app_private.ai_provenance()', 'execute') then
+    raise exception 'service_role may take an approval or set provenance outside its change';
   end if;
-  if has_table_privilege('authenticated', 'public.ai_approvals', 'INSERT')
+  if has_table_privilege('authenticated', 'public.ai_approvals', 'SELECT')
+    or has_table_privilege('authenticated', 'public.ai_approvals', 'INSERT')
     or has_table_privilege('authenticated', 'public.ai_approvals', 'UPDATE')
     or has_table_privilege('anon', 'public.ai_approvals', 'SELECT') then
-    raise exception 'A client role may write approvals, or anon may read them';
+    raise exception 'A client role may read or write approvals';
   end if;
 end;
 $$;
@@ -56,17 +58,16 @@ insert into public.organization_members (organization_id, user_id, role) values
 ('ae600000-0000-4000-8000-000000000010', 'ae600000-0000-4000-8000-000000000002', 'buero');
 
 -- Runs the Anfrage capture of an approval as p_actor in p_org; returns the refusal, or null.
-create function pg_temp.capture(p_org uuid, p_actor uuid, p_approval uuid, p_arguments jsonb, p_key uuid)
+create function pg_temp.capture(p_org uuid, p_actor uuid, p_approval uuid, p_arguments jsonb)
 returns text language plpgsql as $$
 begin
-  perform public.create_client_request(p_actor, p_org, 'Heizung', null, null, null, null, null, null, null,
-    null, null, 'sonstiges', 'normal', 'telefon', null, null, null, null, p_key, p_approval, p_arguments);
+  perform public.create_client_request_from_ai_approval(p_org, p_actor, p_approval, p_arguments);
   return null;
 exception when raise_exception then
   return sqlerrm;
 end;
 $$;
-grant execute on function pg_temp.capture(uuid, uuid, uuid, jsonb, uuid) to service_role;
+grant execute on function pg_temp.capture(uuid, uuid, uuid, jsonb) to service_role;
 
 set local role service_role;
 
@@ -86,10 +87,12 @@ declare
   v_sequence bigint;
   v_saved jsonb;
 begin
-  foreach v_name in array array['approve', 'deny', 'expire'] loop
+  foreach v_name in array array['approve', 'deny', 'expire', 'collide'] loop
     v_index := v_index + 1;
     v_saved := public.record_ai_approval(v_org, v_author, v_run, 'approval-turn:tool:' || v_index,
-      'toolu_' || v_name, 'anfrage_anlegen', jsonb_build_object('kurzbeschreibung', 'Heizung ' || v_name),
+      'toolu_' || v_name, 'anfrage_anlegen', case v_name when 'approve' then
+        '{"kurzbeschreibung":"Heizung approve","anrufer":"Frau Berger","telefon":"0711 4455667","dringlichkeit":"hoch"}'
+        else jsonb_build_object('kurzbeschreibung', 'Heizung ' || v_name) end,
       '{"revision":2,"label":"Anfrage anlegen","control":"confirm","outcome":"ok","approval":{"title":"Neue Anfrage","fields":[]}}',
       'approval-turn:tool:' || v_index, 'claude-haiku-5-5', 'v1', 'tool_call_anfrage_anlegen_ok');
     v_sequence := (v_saved ->> 'sequence')::bigint;
@@ -100,11 +103,11 @@ begin
 
   -- A retry of the call, its first answer lost, finds the same approval and row.
   if public.record_ai_approval(v_org, v_author, v_run, 'approval-turn:tool:1', 'toolu_approve', 'anfrage_anlegen',
-      '{"kurzbeschreibung":"Heizung approve"}',
+      '{"kurzbeschreibung":"Heizung approve","anrufer":"Frau Berger","telefon":"0711 4455667","dringlichkeit":"hoch"}',
       '{"revision":2,"label":"Anfrage anlegen","control":"confirm","outcome":"ok","approval":{"title":"Neue Anfrage","fields":[]}}',
       'approval-turn:tool:1', 'claude-haiku-5-5', 'v1', 'tool_call_anfrage_anlegen_ok') ->> 'sequence'
-      is distinct from (v_sequence - 2)::text
-    or (select count(*) from public.ai_approvals where organization_id = v_org) <> 3 then
+      is distinct from (v_sequence - 3)::text
+    or (select count(*) from public.ai_approvals where organization_id = v_org) <> 4 then
     raise exception 'A retried confirm call did not find its approval and row';
   end if;
   if (select body -> 'approval' ->> 'state' from public.ai_thread_items
@@ -131,53 +134,67 @@ declare
     where organization_id = v_org and item_key = 'approval-turn:tool:2');
   v_expire uuid := (select id from public.ai_approvals
     where organization_id = v_org and item_key = 'approval-turn:tool:3');
-  v_arguments constant jsonb := '{"kurzbeschreibung":"Heizung approve"}';
+  v_collide uuid := (select id from public.ai_approvals
+    where organization_id = v_org and item_key = 'approval-turn:tool:4');
+  v_arguments constant jsonb :=
+    '{"kurzbeschreibung":"Heizung approve","anrufer":"Frau Berger","telefon":"0711 4455667","dringlichkeit":"hoch"}';
+  v_request public.client_requests;
   v_employee uuid := (select id from public.employee_records
     where organization_id = v_org and user_id = v_author);
   v_refusal text;
   v_event public.client_request_events;
 begin
   -- Another person of the organization, even its admin, cannot run the author's approval.
-  v_refusal := pg_temp.capture(v_org, v_admin, v_approve, v_arguments, v_approve);
+  v_refusal := pg_temp.capture(v_org, v_admin, v_approve, v_arguments);
   if v_refusal is distinct from 'ai_approval_not_found' then
     raise exception 'Another person ran the author''s approval: %', v_refusal;
   end if;
   -- A foreign organization's write never reaches it.
-  if pg_temp.capture(v_foreign_org, v_author, v_approve, v_arguments, v_approve) is null then
+  if pg_temp.capture(v_foreign_org, v_author, v_approve, v_arguments) is null then
     raise exception 'The approval ran in a foreign organization';
   end if;
   -- A lower role is refused.
   update public.organization_members set role = 'employee' where organization_id = v_org and user_id = v_author;
-  if pg_temp.capture(v_org, v_author, v_approve, v_arguments, v_approve) is distinct from 'not_authorized' then
+  if pg_temp.capture(v_org, v_author, v_approve, v_arguments) is distinct from 'not_authorized' then
     raise exception 'A lowered author ran the approval';
   end if;
   update public.organization_members set role = 'buero' where organization_id = v_org and user_id = v_author;
   -- A suspended author is refused.
   insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
   values (v_org, v_employee, 'suspended', now());
-  v_refusal := pg_temp.capture(v_org, v_author, v_approve, v_arguments, v_approve);
+  v_refusal := pg_temp.capture(v_org, v_author, v_approve, v_arguments);
   if v_refusal is distinct from 'ai_actor_without_access' then
     raise exception 'A suspended author ran the approval: %', v_refusal;
   end if;
   delete from public.personnel_access_lifecycles where organization_id = v_org and employee_record_id = v_employee;
-  -- Changed arguments, and a key other than the approval's, run nothing.
-  if pg_temp.capture(v_org, v_author, v_approve, '{"kurzbeschreibung":"Heizung anders"}', v_approve)
-      is distinct from 'ai_approval_changed'
-    or pg_temp.capture(v_org, v_author, v_approve, v_arguments, gen_random_uuid()) is distinct from 'invalid_input' then
-    raise exception 'Changed arguments or another key ran the approval';
+  -- Changed and missing arguments run nothing; nor does anything while the organization's switch is off.
+  if pg_temp.capture(v_org, v_author, v_approve, '{"kurzbeschreibung":"Heizung anders"}') is distinct from 'ai_approval_changed'
+    or pg_temp.capture(v_org, v_author, v_approve, null) is distinct from 'ai_approval_changed' then
+    raise exception 'Changed or missing arguments ran the approval';
   end if;
+  perform public.set_ai_organization_enabled(v_org, v_admin, false);
+  if pg_temp.capture(v_org, v_author, v_approve, v_arguments) is distinct from 'ai_disabled' then
+    raise exception 'An approval ran while WerkFlow KI was switched off';
+  end if;
+  perform public.set_ai_organization_enabled(v_org, v_admin, true);
   if exists (select 1 from public.client_requests where organization_id = v_org) then
     raise exception 'A refused approval left a request';
   end if;
 
   -- The author's approval runs once; its history row says via WerkFlow KI with the thread and tool call.
-  if pg_temp.capture(v_org, v_author, v_approve, v_arguments, v_approve) is not null
-    or pg_temp.capture(v_org, v_author, v_approve, v_arguments, v_approve) is not null then
+  if pg_temp.capture(v_org, v_author, v_approve, v_arguments) is not null
+    or pg_temp.capture(v_org, v_author, v_approve, v_arguments) is not null then
     raise exception 'The author''s approval did not run';
   end if;
   if (select count(*) from public.client_requests where organization_id = v_org) <> 1
     or (select count(*) from public.client_request_events where organization_id = v_org) <> 1 then
     raise exception 'A second approve ran the change again';
+  end if;
+  select request.* into v_request from public.client_requests request where request.organization_id = v_org;
+  if v_request.summary is distinct from 'Heizung approve' or v_request.caller_name is distinct from 'Frau Berger'
+    or v_request.caller_phone is distinct from '0711 4455667' or v_request.urgency is distinct from 'hoch'
+    or v_request.attempt_key is distinct from v_approve or v_request.created_by is distinct from v_author then
+    raise exception 'The Anfrage does not hold exactly the approved arguments under the approval as its key';
   end if;
   select event.* into v_event from public.client_request_events event where event.organization_id = v_org;
   if v_event.event_payload -> 'via' ->> 'agent' is distinct from 'werkflow_ki'
@@ -202,7 +219,7 @@ begin
 
   -- A denied approval cannot run.
   if public.close_ai_approval(v_org, v_author, v_deny, 'denied') is distinct from 'denied'
-    or pg_temp.capture(v_org, v_author, v_deny, '{"kurzbeschreibung":"Heizung deny"}', v_deny)
+    or pg_temp.capture(v_org, v_author, v_deny, '{"kurzbeschreibung":"Heizung deny"}')
       is distinct from 'ai_approval_closed' then
     raise exception 'A denied approval ran';
   end if;
@@ -212,6 +229,17 @@ begin
   exception when raise_exception then
     if sqlerrm <> 'ai_approval_not_found' then raise; end if;
   end;
+
+  -- A capture that already holds the approval's key, such as the form's under a chosen key, blocks it;
+  -- the form's own capture names no WerkFlow KI.
+  perform public.create_client_request(v_author, v_org, 'Heizung Formular', null, null, null, null, null, null,
+    null, null, null, 'sonstiges', 'normal', 'telefon', null, null, null, null, v_collide);
+  if pg_temp.capture(v_org, v_author, v_collide, '{"kurzbeschreibung":"Heizung collide"}')
+      is distinct from 'ai_approval_key_taken'
+    or (select count(*) from public.client_request_events event
+        where event.organization_id = v_org and event.event_payload ? 'via') <> 1 then
+    raise exception 'An approval ran under a key another capture holds, or the form named WerkFlow KI';
+  end if;
 
   -- An expired approval cannot run, and closes as expired.
   begin
@@ -236,32 +264,10 @@ declare
   v_expire uuid := (select id from public.ai_approvals
     where organization_id = v_org and item_key = 'approval-turn:tool:3');
 begin
-  if pg_temp.capture(v_org, v_author, v_expire, '{"kurzbeschreibung":"Heizung expire"}', v_expire)
+  if pg_temp.capture(v_org, v_author, v_expire, '{"kurzbeschreibung":"Heizung expire"}')
       is distinct from 'ai_approval_expired'
     or public.close_ai_approval(v_org, v_author, v_expire, 'denied') is distinct from 'expired' then
     raise exception 'An expired approval ran or did not close as expired';
-  end if;
-end;
-$$;
-
--- The author reads their approvals; the organization's admin reads none.
-reset role;
-select set_config('request.jwt.claims', '{"sub":"ae600000-0000-4000-8000-000000000002","role":"authenticated"}', true);
-set local role authenticated;
-do $$
-begin
-  if (select count(*) from public.ai_approvals) <> 3 then
-    raise exception 'The author cannot read their approvals';
-  end if;
-end;
-$$;
-reset role;
-select set_config('request.jwt.claims', '{"sub":"ae600000-0000-4000-8000-000000000001","role":"authenticated"}', true);
-set local role authenticated;
-do $$
-begin
-  if exists (select 1 from public.ai_approvals) then
-    raise exception 'An admin reads another person''s approvals';
   end if;
 end;
 $$;

@@ -7,7 +7,7 @@ import { carriesUntrustedText, toolResultBytes, untrustedToolOutput } from '@/li
 import { AI_TURN_LIMITS } from '@/lib/ai/limits';
 import { AI_PROMPT_VERSION } from '@/lib/ai/prompt/system-prompt';
 import { type QuestionBody, type TodoBody, type ToolCallBody, rowFromItem } from '@/lib/ai/thread-rows';
-import type { AiThreadRow, AiToolOutcome } from '@/lib/ai/thread-types';
+import { AI_APPROVALS_PER_CARD, type AiThreadRow, type AiToolOutcome } from '@/lib/ai/thread-types';
 import type { AiTokenUsage } from '@/lib/ai/cost';
 import type {
   AiApprovalProposal,
@@ -42,6 +42,9 @@ const RESULTS_FULL_ROOM_BYTES = 1_000;
 const TOOL_RESULTS_FULL =
   'Die Ergebnisse dieser Antwort haben ihre Höchstgröße erreicht; dieses Ergebnis passt nicht mehr hinein. Antworte mit dem, was du schon hast, und schlag vor, in einer neuen Nachricht weiterzumachen.';
 
+/** What the model reads for a change past the card's limit. */
+const CARD_FULL = `Mehr als ${AI_APPROVALS_PER_CARD} Änderungen passen nicht auf eine Karte. Schlag die übrigen nach der Entscheidung vor.`;
+
 /** What the turn's tool calls did so far. */
 export type ToolCalls = {
   /** A tool result carried untrusted text: memory writes are gone for the rest of the turn (B10). */
@@ -73,6 +76,8 @@ export type ToolCalls = {
   runningModelCalls: Set<Promise<unknown>>;
   /** A model call's cost row failed: the run keeps its provisional charge, as for a failed attempt row. */
   costUnrecorded: boolean;
+  /** Changes the turn proposed for its card, against `AI_APPROVALS_PER_CARD`. */
+  approvals: number;
 };
 
 /** A turn's tool calls before the first one. */
@@ -91,6 +96,7 @@ export function newToolCalls(): ToolCalls {
     modelCalls: 0,
     runningModelCalls: new Set(),
     costUnrecorded: false,
+    approvals: 0,
   };
 }
 
@@ -407,12 +413,16 @@ export async function runTool(
     return 'failed' as const;
   });
   // A membership read that cannot decide refuses, as every identity check does.
+  // A card holds at most AI_APPROVALS_PER_CARD changes, so its one decision can take them all.
+  const cardFull = tool.control === 'confirm' && context.toolCalls.approvals >= AI_APPROVALS_PER_CARD;
   const executed: AiToolResult =
     caller === 'failed'
       ? { status: 'failed' }
-      : caller
-        ? await tool.execute(input, caller, run)
-        : { status: 'refused' };
+      : cardFull
+        ? { status: 'refused', message: CARD_FULL }
+        : caller
+          ? await tool.execute(input, caller, run)
+          : { status: 'refused' };
   const result = withinResultCap(context, executed);
   if (result.status === 'ok' && carriesUntrustedText(result.value)) context.toolCalls.tainted = true;
   await running;
@@ -427,6 +437,7 @@ export async function runTool(
     limitMs,
     row,
   );
+  if (recorded && row.kind === 'tool_call' && row.approval) context.toolCalls.approvals += 1;
   if (recorded && (row.kind === 'question' || (row.kind === 'tool_call' && row.approval)))
     context.toolCalls.asked = true;
   context.toolCalls.pending.delete(key);

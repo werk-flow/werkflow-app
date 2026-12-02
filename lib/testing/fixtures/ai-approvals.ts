@@ -5,7 +5,15 @@
 // a denied, expired, changed or replayed approval runs nothing; every tab hears the new card.
 import assert from 'node:assert/strict';
 import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs, tableRows } from './action-boundary-world';
-import { OTHER_USER_ID, THREAD_ID, postTurn, readTurn, resetAiTables } from './ai-turn-world';
+import { AI_APPROVALS_PER_CARD } from '@/lib/ai/thread-types';
+import {
+  OTHER_USER_ID,
+  THREAD_ID,
+  postTurn,
+  readTurn,
+  resetAiTables,
+  toolCallOutcomes,
+} from './ai-turn-world';
 import { IDS, installAiToolWorld } from './ai-tool-world';
 
 const world = await installAiToolWorld();
@@ -29,7 +37,8 @@ async function propose(input: Record<string, unknown> = ANFRAGE): Promise<string
 const decide = (approvalId: string, decision: 'approve' | 'deny', organizationId = ORGANIZATION_A) =>
   decideKiChanges({ organizationId, threadId: THREAD_ID, approvalIds: [approvalId], decision });
 
-const captures = () => world.rpcCalls.filter((call) => call.name === 'create_client_request').length;
+const captures = () =>
+  world.rpcCalls.filter((call) => call.name === 'create_client_request_from_ai_approval').length;
 const cardState = () => {
   const item = tableRows(world, 'ai_thread_items').find((row) => row.kind === 'tool_call');
   return JSON.stringify(item?.body).match(/"state":"(\w+)"/)?.[1];
@@ -54,6 +63,29 @@ const cardState = () => {
   assert.deepEqual(await decide(approvalId, 'approve'), { success: false, error: 'not_a_member' });
   assert.equal(captures(), 0, 'no refused decision may reach the Anfrage capture');
   assert.equal(cardState(), 'pending', 'a refused decision leaves the card waiting');
+}
+
+// While the organization's switch is off or WerkFlow KI is not released to it, an open card captures
+// nothing and keeps waiting; denying still works.
+{
+  const approvalId = await propose();
+  const [setting] = tableRows(world, 'ai_organization_settings');
+  if (!setting) throw new Error('the switch exists');
+  setting.enabled = false;
+  assert.deepEqual(await decide(approvalId, 'approve'), { success: false, error: 'disabled' });
+  setting.enabled = true;
+  const released = process.env.AI_ORGANIZATION_IDS;
+  process.env.AI_ORGANIZATION_IDS = ORGANIZATION_B;
+  assert.deepEqual(await decide(approvalId, 'approve'), { success: false, error: 'disabled' });
+  assert.deepEqual(
+    tableRows(world, 'client_requests'),
+    [],
+    'a switched-off organization must capture nothing',
+  );
+  assert.equal(cardState(), 'pending', 'a switched-off approve leaves the card waiting');
+  assert.equal((await decide(approvalId, 'deny')).success, true, 'denying works without the release');
+  process.env.AI_ORGANIZATION_IDS = released;
+  assert.equal(cardState(), 'denied');
 }
 
 // Approved, the change runs once with the approved values, and its history names WerkFlow KI,
@@ -134,4 +166,23 @@ const cardState = () => {
   client.name = name;
   assert.deepEqual(tableRows(world, 'client_requests'), [], 'an injected call must capture nothing');
   assert.equal(cardState(), 'pending', 'an injected call waits for the person on its card');
+}
+
+// One turn proposes more changes than a card holds: the card takes AI_APPROVALS_PER_CARD of them, so
+// its one decision can take every change it shows, and the model reads that the rest did not fit.
+{
+  resetAiTables(world);
+  signInAs(world, 'buero');
+  const batch = JSON.stringify({ name: 'anfrage_anlegen', input: ANFRAGE, mal: AI_APPROVALS_PER_CARD + 1 });
+  await readTurn(world, await postTurn(`[replay:stapel] ${batch}`));
+  const approvalIds = tableRows(world, 'ai_approvals').map((row) => String(row.id));
+  assert.equal(approvalIds.length, AI_APPROVALS_PER_CARD, 'a card must hold at most its limit of changes');
+  assert.equal(toolCallOutcomes(world).at(-1), 'tool_call_anfrage_anlegen_refused');
+  const all = await decideKiChanges({
+    organizationId: ORGANIZATION_A,
+    threadId: THREAD_ID,
+    approvalIds,
+    decision: 'deny',
+  });
+  assert.equal(all.success, true, 'one decision must take every change on the card');
 }

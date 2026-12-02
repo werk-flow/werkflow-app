@@ -3,26 +3,29 @@
 import { CircleCheck, CircleSlash, Clock, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 
-import { AiInlineText } from '@/components/shared/ai-markdown';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { TextLink } from '@/components/ui/text-link';
 import { useServerAction } from '@/hooks/use-server-action';
 import { useWallClockTick } from '@/hooks/use-wall-clock-tick';
 import { describeFailure } from '@/lib/action-messages';
-import { decideKiChanges } from '@/lib/ai/approval-actions';
+import { type DecideKiChangesResult, decideKiChanges } from '@/lib/ai/approval-actions';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import type { AiApprovalCard, AiThreadRow, AiToolRow } from '@/lib/ai/thread-types';
 import { approvalShownState } from '@/lib/ui/ki-rows';
 import { cn } from '@/lib/utils';
 
 // WerkFlow KI's changes on a card (B7 of werk-flow/werkflow-planning#20, #536):
-// the values its tool validated, never model prose, each through the safe
-// renderer (B11). Nothing changes before the person approves.
+// the values its tool validated, never model prose. Each value shows as plain
+// text with its line breaks, exactly as it will be stored: no Markdown, so a
+// link or emphasis can hide nothing. Nothing changes before the person approves.
 
+const DECISION_FAILED = 'Deine Entscheidung konnte nicht gespeichert werden. Versuch es noch einmal.';
 const DECISION_FAILURES = {
+  load_failed: DECISION_FAILED,
   not_found: 'Diese Änderung gibt es nicht mehr.',
   not_authorized: 'Du darfst diese Änderung nicht bestätigen.',
+  disabled: `${AI_PRODUCT_NAME} ist ausgeschaltet. Leg die Anfrage selbst an oder lehne die Änderung ab.`,
 };
 
 const STATE = {
@@ -38,16 +41,12 @@ function KiChange({ approval, now }: { approval: AiApprovalCard; now: number }):
   const shown = state === 'pending' ? null : STATE[state];
   return (
     <div className="space-y-2">
-      <p className="font-medium break-words">
-        <AiInlineText text={approval.title} links={false} />
-      </p>
+      <p className="font-medium break-words whitespace-pre-wrap">{approval.title}</p>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
         {approval.fields.map((field) => (
           <div key={field.label} className="contents">
             <dt className="text-muted-foreground">{field.label}</dt>
-            <dd className="min-w-0 break-words whitespace-pre-wrap">
-              <AiInlineText text={field.value} links={false} />
-            </dd>
+            <dd className="min-w-0 break-words whitespace-pre-wrap">{field.value}</dd>
           </div>
         ))}
       </dl>
@@ -90,21 +89,16 @@ export function KiApprovalCard({
     if (!decide) return;
     setChoice(decision);
     setFailure(null);
-    const result = await action.run({
-      organizationId: decide.organizationId,
-      threadId: decide.threadId,
-      approvalIds: approvals.map((approval) => approval.id),
-      decision,
-    });
+    const result = await action
+      .run({
+        organizationId: decide.organizationId,
+        threadId: decide.threadId,
+        approvalIds: approvals.map((approval) => approval.id),
+        decision,
+      })
+      .catch((): DecideKiChangesResult => ({ success: false, error: 'load_failed' }));
     if (result.success) decide.onDecided(result.rows);
-    else
-      setFailure(
-        describeFailure(
-          result.error,
-          DECISION_FAILURES,
-          'Deine Entscheidung konnte nicht gespeichert werden. Versuch es noch einmal.',
-        ),
-      );
+    else setFailure(describeFailure(result.error, DECISION_FAILURES, DECISION_FAILED));
   }
 
   return (
@@ -117,19 +111,28 @@ export function KiApprovalCard({
           {AI_PRODUCT_NAME} möchte das anlegen. Prüf die Werte; erst wenn du bestätigst, wird es angelegt.
         </p>
       )}
-      {approvals.map((approval) => (
-        <KiChange key={approval.id} approval={approval} now={now} />
-      ))}
+      {/* Waiting in place of the composer, long values scroll so the decision stays in reach on a phone. */}
+      <div className={cn('space-y-3', decide && 'max-h-72 overflow-y-auto')}>
+        {approvals.map((approval) => (
+          <KiChange key={approval.id} approval={approval} now={now} />
+        ))}
+      </div>
       {decide && (
         <div className="flex flex-wrap justify-end gap-2">
+          {/* One decision at a time: the other button waits while one runs. */}
           <Button
             variant="outline"
             pending={action.isPending && choice === 'deny'}
+            disabled={action.isPending && choice !== 'deny'}
             onClick={() => void choose('deny')}
           >
             Ablehnen
           </Button>
-          <Button pending={action.isPending && choice === 'approve'} onClick={() => void choose('approve')}>
+          <Button
+            pending={action.isPending && choice === 'approve'}
+            disabled={action.isPending && choice !== 'approve'}
+            onClick={() => void choose('approve')}
+          >
             {approvals.length > 1 ? `Alle ${approvals.length} bestätigen` : 'Bestätigen'}
           </Button>
         </div>

@@ -103,11 +103,14 @@ export const aiThreadWindowInput = z
   })
   .refine((input) => input.beforeSequence === undefined || input.afterSequence === undefined);
 
+/** The changes one turn may propose: they share one card and its one decision. */
+export const AI_APPROVALS_PER_CARD = 10;
+
 /** The person's decision on the pending changes of one card. */
 export const aiApprovalDecisionInput = z.object({
   organizationId: uuidSchema,
   threadId: uuidSchema,
-  approvalIds: z.array(uuidSchema).min(1).max(10),
+  approvalIds: z.array(uuidSchema).min(1).max(AI_APPROVALS_PER_CARD),
   decision: z.enum(['approve', 'deny']),
 });
 

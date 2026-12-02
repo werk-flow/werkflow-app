@@ -2,7 +2,7 @@ import 'server-only';
 
 import { type AiApprovalProposal, defineTool } from '@/lib/ai/tools/define-tool';
 import type { ActionContext } from '@/lib/org/action-context';
-import { captureClientRequest } from '@/lib/requests/request-writes';
+import { captureApprovedRequest } from '@/lib/requests/ai-capture';
 import { REQUEST_CATEGORY_LABELS, REQUEST_URGENCY_LABELS } from '@/lib/requests/types';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { Constants } from '@/lib/supabase/database.types';
@@ -10,8 +10,8 @@ import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 
 // WerkFlow KI's first change (werk-flow/werkflow-planning#536): an Anfrage,
-// captured through the capture dialog's own domain function once the person
-// approved the card. Leaves out the assignee and the time of receipt: the
+// captured through the capture dialog's own write function once the person
+// approved the card (lib/requests/ai-capture.ts). Leaves out the assignee and the time of receipt: the
 // office assigns, and the request arrives when it is captured.
 
 const input = z.strictObject({
@@ -74,23 +74,8 @@ export const anfrageAnlegen = defineTool({
     };
     return { status: 'confirm', card };
   },
-  async approved(values, ctx, approval) {
-    const captured = await captureClientRequest(
-      {
-        summary: values.kurzbeschreibung,
-        details: values.beschreibung,
-        clientId: values.kundeId,
-        callerName: values.anrufer,
-        callerPhone: values.telefon,
-        callerEmail: values.email,
-        callerAddress: values.adresse,
-        category: values.kategorie,
-        urgency: values.dringlichkeit,
-      },
-      approval.id,
-      async () => ({ success: true, context: ctx }),
-      { approvalId: approval.id, arguments: approval.arguments },
-    );
+  async approved(ctx, approval) {
+    const captured = await captureApprovedRequest(ctx, approval);
     return captured.success ? { status: 'executed' } : { status: 'refused', code: captured.error };
   },
 });

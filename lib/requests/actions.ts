@@ -11,12 +11,13 @@ import { PROJECT_CREATION_REFUSALS, projectCreationColumns } from '@/lib/project
 import { jobPlanWriteFailure, workWriteFailure } from '@/lib/jobs/write-refusals';
 import { assessNewJobPlan } from '@/lib/planning/job-team-assessment';
 import { CACHE_TAGS } from '@/lib/data/cached';
-import { updateTag } from 'next/cache';
+import { revalidatePath, updateTag } from 'next/cache';
 import type { ClientType } from '@/lib/jobs/types';
 import {
   type CallerMatchesResult,
   type ClientRequest,
   type ClientRequestResult,
+  type ClientRequestRow,
   type ConvertRequestResult,
   type RequestCategory,
   type RequestCloseReason,
@@ -27,12 +28,7 @@ import {
 } from '@/lib/requests/types';
 import { logError } from '@/lib/logging';
 import { convertedWorkOf } from '@/lib/requests/conversion-replay';
-import {
-  captureClientRequest,
-  isValidTimestamp,
-  requestFieldsSchema,
-  requestWriteResult,
-} from '@/lib/requests/request-writes';
+import { rowWriteResultFor } from '@/lib/supabase/write-refusal';
 import { blankableUuidSchema, createJobInputSchema } from '@/lib/jobs/action-schemas';
 import { createProjectInputSchema } from '@/lib/projects/action-schemas';
 import { Constants, type Json } from '@/lib/supabase/database.types';
@@ -92,6 +88,30 @@ function isEditableStatus(status: string): boolean {
   return EDITABLE_STATUSES.some((editable) => editable === status);
 }
 
+// Boundary schemas: the arguments arrive from the network unchecked. Blank ids
+// keep their meaning (no reference); blank summaries reach `summary_required`.
+const requestFieldsSchema = z.object({
+  summary: z.string().max(2000),
+  details: z.string().max(20_000).nullish(),
+  requestNumber: z.string().max(100).nullish(),
+  callerName: z.string().max(300).nullish(),
+  callerPhone: z.string().max(100).nullish(),
+  callerEmail: z.string().max(320).nullish(),
+  callerAddress: z.string().max(1000).nullish(),
+  category: z.enum(Constants.public.Enums.request_category).optional(),
+  urgency: z.enum(Constants.public.Enums.request_urgency).optional(),
+  source: z.enum(Constants.public.Enums.request_source).optional(),
+  // Not a uuid schema: an unknown assignee keeps its own code, assignee_not_found.
+  assignedTo: z.string().max(100).nullish(),
+  receivedAt: z.string().max(64).nullish(),
+  callbackDueAt: z.string().max(64).nullish(),
+});
+const createRequestInputSchema = requestFieldsSchema.extend({
+  clientId: blankableUuidSchema.optional(),
+  contactId: blankableUuidSchema.optional(),
+  siteId: blankableUuidSchema.optional(),
+  equipmentId: blankableUuidSchema.optional(),
+});
 const updateRequestArgumentsSchema = z.object({
   requestId: uuidSchema,
   input: requestFieldsSchema.partial().extend({
@@ -105,6 +125,10 @@ const updateRequestArgumentsSchema = z.object({
 // The key a dialog sends with every press of one opening: a retry under it
 // answers with what the first press wrote.
 const attemptKeySchema = uuidSchema.optional();
+const createRequestArgumentsSchema = z.object({
+  input: createRequestInputSchema,
+  attemptKey: attemptKeySchema,
+});
 const promoteCallerArgumentsSchema = z.object({
   requestId: uuidSchema,
   attemptKey: attemptKeySchema,
@@ -173,6 +197,41 @@ async function requireManagerAndRequest(requestId: string): Promise<
   };
 }
 
+function isValidTimestamp(value: string): boolean {
+  return !Number.isNaN(Date.parse(value));
+}
+
+// The refusals of create_client_request, update_client_request,
+// close_client_request and reopen_client_request, each an action failure code.
+const REQUEST_WRITE_REFUSALS: ReadonlySet<string> = new Set([
+  'invalid_input',
+  'request_not_found',
+  'not_authorized',
+  'request_not_editable',
+  'request_not_closed',
+  'summary_required',
+  'request_number_taken',
+  'client_not_found',
+  'site_requires_client',
+  'site_not_found',
+  'site_client_mismatch',
+  'contact_requires_client',
+  'contact_not_found',
+  'contact_client_mismatch',
+  'equipment_not_found',
+  'equipment_requires_site',
+  'equipment_client_mismatch',
+  'equipment_site_mismatch',
+  'equipment_not_active',
+  'assignee_not_found',
+]);
+
+// The result of one request write function: the saved request, the refusal
+// raised under the lock, or the action's own failure code for anything else.
+const requestWriteResult = rowWriteResultFor(REQUEST_WRITE_REFUSALS, (row: ClientRequestRow) => ({
+  request: toClientRequest(row),
+}));
+
 // ============================================
 // Capture And Maintain
 // ============================================
@@ -182,8 +241,76 @@ export async function createClientRequest(
   rawInput: CreateClientRequestInput,
   rawAttemptKey?: string,
 ): Promise<ClientRequestResult> {
+  const parsedArguments = createRequestArgumentsSchema.safeParse({
+    input: rawInput,
+    attemptKey: rawAttemptKey,
+  });
+  if (!parsedArguments.success) return { success: false, error: 'invalid_input' };
+  const { input, attemptKey } = parsedArguments.data;
   try {
-    return await captureClientRequest(rawInput, rawAttemptKey, authenticateAndAuthorize);
+    const auth = await authenticateAndAuthorize();
+    if (!auth.success) return auth;
+    const { orgId, userId, isManagerOrAbove } = auth.context;
+
+    if (!isManagerOrAbove) {
+      return { success: false, error: 'not_authorized' };
+    }
+
+    const summary = input.summary.trim();
+    if (!summary) {
+      return { success: false, error: 'summary_required' };
+    }
+
+    const assignedTo = input.assignedTo?.trim() || null;
+    if (assignedTo && !isUuid(assignedTo)) {
+      return { success: false, error: 'assignee_not_found' };
+    }
+
+    if (input.receivedAt && !isValidTimestamp(input.receivedAt)) {
+      return { success: false, error: 'invalid_received_at' };
+    }
+    if (input.callbackDueAt && !isValidTimestamp(input.callbackDueAt)) {
+      return { success: false, error: 'invalid_callback_due_at' };
+    }
+
+    // One call checks the customer references, the Anlage, the assignee and the number
+    // under lock, stores the request and records its 'created' history row, or
+    // refuses with one of REQUEST_WRITE_REFUSALS and changes nothing. Under a
+    // key it already stored, it returns that request.
+    const admin = createSupabaseAdminClient();
+    const outcome = await admin.rpc(
+      'create_client_request',
+      rpcArgs('create_client_request', {
+        p_actor_id: userId,
+        p_organization_id: orgId,
+        p_summary: summary,
+        p_details: input.details?.trim() || null,
+        p_request_number: input.requestNumber?.trim() || null,
+        p_client_id: input.clientId?.trim() || null,
+        p_site_id: input.siteId?.trim() || null,
+        p_contact_id: input.contactId?.trim() || null,
+        p_caller_name: input.callerName?.trim() || null,
+        p_caller_phone: input.callerPhone?.trim() || null,
+        p_caller_email: input.callerEmail?.trim() || null,
+        p_caller_address: input.callerAddress?.trim() || null,
+        p_category: input.category ?? 'sonstiges',
+        p_urgency: input.urgency ?? 'normal',
+        p_source: input.source ?? 'telefon',
+        p_assigned_to: assignedTo,
+        p_received_at: input.receivedAt || null,
+        p_callback_due_at: input.callbackDueAt || null,
+        p_equipment_id: input.equipmentId?.trim() || null,
+        p_attempt_key: attemptKey ?? null,
+      }),
+    );
+    const created = requestWriteResult(outcome, 'create_failed', 'Error creating client request:');
+    if (created.success) {
+      captureUsage(orgId, 'request', 'started');
+      // The capture dialog lives on the list, and the client navigates to the new
+      // request next: this response renders the list, so Back restores it with the request.
+      revalidatePath('/anfragen');
+    }
+    return created;
   } catch (error) {
     logError('Unexpected error in createClientRequest:', error);
     return { success: false, error: 'unexpected_error' };

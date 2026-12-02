@@ -21,7 +21,7 @@ type Admin = ReturnType<typeof createSupabaseAdminClient>;
 type Closing = 'denied' | 'failed' | 'expired';
 
 /** Why a decision changed nothing. */
-type AiApprovalRefusal = 'not_found' | 'not_authorized' | 'load_failed';
+type AiApprovalRefusal = 'not_found' | 'not_authorized' | 'disabled' | 'load_failed';
 
 const approvalSchema = z.object({
   id: z.string(),
@@ -52,16 +52,26 @@ async function closeApproval(
 
 /**
  * Runs one pending approval's change with the arguments it holds, which its
- * tool parses again. One past its expiry closes as expired, a refused
- * change as failed; one another tab decided meanwhile stays as it is.
+ * tool parses again. One past its expiry closes as expired, a change its
+ * domain refused as failed; one another tab decided meanwhile stays as it
+ * is. A switched-off organization and a failure that may pass leave it
+ * waiting.
  */
-async function approve(admin: Admin, ctx: ActionContext, approval: Approval): Promise<boolean> {
+async function approve(
+  admin: Admin,
+  ctx: ActionContext,
+  approval: Approval,
+): Promise<'done' | 'disabled' | 'failed'> {
+  const close = async (status: Closing) =>
+    (await closeApproval(admin, ctx, approval.id, status)) ? 'done' : 'failed';
   const tool = AI_TOOLS.find((entry) => entry.name === approval.tool_name);
-  if (!tool?.approved) return closeApproval(admin, ctx, approval.id, 'failed');
-  if (Date.parse(approval.expires_at) <= Date.now()) return closeApproval(admin, ctx, approval.id, 'expired');
+  if (!tool?.approved) return close('failed');
+  if (Date.parse(approval.expires_at) <= Date.now()) return close('expired');
   const result = await tool.approved(approval.arguments, ctx, approval.id);
-  if (result.status === 'executed' || result.code === 'ai_approval_closed') return true;
-  return closeApproval(admin, ctx, approval.id, result.code === 'ai_approval_expired' ? 'expired' : 'failed');
+  if (result.status === 'executed' || result.code === 'ai_approval_closed') return 'done';
+  if (result.code === 'ai_disabled') return 'disabled';
+  if (result.code === 'create_failed') return 'failed';
+  return close(result.code === 'ai_approval_expired' ? 'expired' : 'failed');
 }
 
 /** The cards' rows as they read now, which every tab of the thread then shows. */
@@ -88,7 +98,8 @@ async function readCards(
  * The caller's decision on the pending approvals of one card in their own
  * thread. Every approval must be the caller's and its tool one their role
  * may use, or nothing runs. Decided approvals stay as they are, so a second
- * approve runs nothing. Returns the cards as they read afterwards.
+ * approve runs nothing. Every tab hears the cards as they read afterwards,
+ * also when a later change of the card failed.
  */
 export async function decideAiApprovals(
   ctx: ActionContext,
@@ -119,12 +130,18 @@ export async function decideAiApprovals(
     )
   )
     return { status: 'refused', error: 'not_authorized' };
+  // Each change keeps its own outcome: one that ran is shown as run even when a later one fails.
+  let refusal: AiApprovalRefusal | null = null;
   for (const approval of pending) {
-    const done =
+    if (refusal) break;
+    const outcome =
       input.decision === 'approve'
         ? await approve(admin, ctx, approval)
-        : await closeApproval(admin, ctx, approval.id, 'denied');
-    if (!done) return { status: 'refused', error: 'load_failed' };
+        : (await closeApproval(admin, ctx, approval.id, 'denied'))
+          ? 'done'
+          : 'failed';
+    if (outcome === 'disabled') refusal = 'disabled';
+    else if (outcome === 'failed') refusal = 'load_failed';
   }
   const rows = await readCards(
     admin,
@@ -132,8 +149,8 @@ export async function decideAiApprovals(
     input.threadId,
     approvals.map((approval) => approval.item_key),
   );
-  if (!rows) return { status: 'refused', error: 'load_failed' };
   // A missed send costs only freshness: another tab shows the card's state when it reads the thread.
-  await sendKiLiveRows(input.threadId, input.approvalIds[0] ?? input.threadId, rows);
+  if (rows) await sendKiLiveRows(input.threadId, input.approvalIds[0] ?? input.threadId, rows);
+  if (refusal || !rows) return { status: 'refused', error: refusal ?? 'load_failed' };
   return { status: 'decided', rows };
 }

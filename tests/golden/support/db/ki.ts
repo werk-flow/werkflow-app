@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import type { AiChatFile } from '../../../../lib/ai/thread-types';
-import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { testAiOrganizationId } from '../../../../lib/testing/ai-test-organization';
 import {
   createOrganizationWithSettings,
@@ -604,31 +603,12 @@ async function seedKiApproval(
       .throwOnError();
     if (state === 'executed')
       await admin
-        .rpc(
-          'create_client_request',
-          rpcArgs('create_client_request', {
-            p_actor_id: ki.users.buero.id,
-            p_organization_id: ki.organizationId,
-            p_summary: SEEDED_ANFRAGE.kurzbeschreibung,
-            p_details: null,
-            p_request_number: null,
-            p_client_id: null,
-            p_site_id: null,
-            p_contact_id: null,
-            p_caller_name: SEEDED_ANFRAGE.anrufer,
-            p_caller_phone: SEEDED_ANFRAGE.telefon,
-            p_caller_email: null,
-            p_caller_address: null,
-            p_category: 'sonstiges',
-            p_urgency: 'hoch',
-            p_source: 'telefon',
-            p_assigned_to: null,
-            p_received_at: null,
-            p_attempt_key: approval.id,
-            p_ai_approval_id: approval.id,
-            p_ai_arguments: SEEDED_ANFRAGE,
-          }),
-        )
+        .rpc('create_client_request_from_ai_approval', {
+          p_organization_id: ki.organizationId,
+          p_actor_id: ki.users.buero.id,
+          p_approval_id: approval.id,
+          p_arguments: SEEDED_ANFRAGE,
+        })
         .throwOnError();
     if (state === 'denied')
       await admin

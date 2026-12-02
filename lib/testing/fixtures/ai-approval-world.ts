@@ -1,8 +1,8 @@
 // WerkFlow KI's approval functions (migration 20270703090000) over the
 // in-memory database, as their SQL does: supabase/tests/ai_approvals.sql
-// proves the SQL. The Anfrage capture answers here only with an approval; it
-// takes the approval from its author, before it expires, for arguments of
-// its hash, and runs once under its key.
+// proves the SQL. The approved capture takes the approval from its author
+// while the switch is on, before it expires, for arguments of its hash, writes
+// the Anfrage from those arguments and runs once under the approval's key.
 import { tableRows } from './action-boundary-world';
 import { type AiTurnWorld, type Outcome, ok, raise } from './ai-turn-world';
 
@@ -87,42 +87,46 @@ async function recordApproval(world: AiTurnWorld, args: Row, answer: Answer): Pr
   return ok({ sequence: written.data, body: item?.body });
 }
 
-/** The capture of an approved Anfrage; a capture without an approval is outside this fixture. */
+/** `create_client_request_from_ai_approval`: the Anfrage written from the approved arguments themselves. */
 function captureApproved(world: AiTurnWorld, args: Row): Outcome {
-  if (!args.p_ai_approval_id)
-    throw new Error('create_client_request without an approval is outside this fixture');
-  if (args.p_attempt_key !== args.p_ai_approval_id) return raise('invalid_input');
-  const member = world.memberships.find((row) => row.orgId === args.p_organization_id);
-  if (args.p_actor_id !== world.callerId || !member || member.role === 'employee')
-    return raise('not_authorized');
-  const requests = rows(world, 'client_requests');
-  const replay = requests.find(
-    (row) => row.organization_id === args.p_organization_id && row.attempt_key === args.p_attempt_key,
-  );
-  if (replay) return ok(replay);
   const approval = rows(world, 'ai_approvals').find(
     (row) =>
-      row.id === args.p_ai_approval_id &&
+      row.id === args.p_approval_id &&
       row.organization_id === args.p_organization_id &&
-      row.user_id === args.p_actor_id,
+      row.user_id === args.p_actor_id &&
+      row.tool_name === 'anfrage_anlegen',
   );
   if (!approval) return raise('ai_approval_not_found');
-  if (member.accessState && member.accessState !== 'active') return raise('ai_actor_without_access');
+  const member = world.memberships.find((row) => row.orgId === args.p_organization_id);
+  if (
+    args.p_actor_id !== world.callerId ||
+    !member ||
+    (member.accessState && member.accessState !== 'active')
+  )
+    return raise('ai_actor_without_access');
+  const requests = rows(world, 'client_requests');
+  const held = requests.find(
+    (row) => row.organization_id === args.p_organization_id && row.attempt_key === approval.id,
+  );
+  if (approval.status === 'executed') return held ? ok(held) : raise('ai_approval_closed');
+  const switchedOn = rows(world, 'ai_organization_settings').some(
+    (row) => row.organization_id === args.p_organization_id && row.enabled === true,
+  );
+  if (!switchedOn) return raise('ai_disabled');
   if (approval.status !== 'pending') return raise('ai_approval_closed');
   if (Date.parse(String(approval.expires_at)) <= Date.now()) return raise('ai_approval_expired');
-  if (
-    approval.tool_name !== 'anfrage_anlegen' ||
-    approval.arguments_hash !== JSON.stringify(args.p_ai_arguments)
-  )
-    return raise('ai_approval_changed');
+  if (approval.arguments_hash !== JSON.stringify(args.p_arguments)) return raise('ai_approval_changed');
+  if (held) return raise('ai_approval_key_taken');
+  if (member.role === 'employee') return raise('not_authorized');
+  const values = record(args.p_arguments);
   const now = new Date().toISOString();
   const request: Row = {
     id: `3b000000-0000-4000-8000-${String(requests.length + 1).padStart(12, '0')}`,
     organization_id: args.p_organization_id,
-    summary: args.p_summary,
-    client_id: args.p_client_id,
-    caller_phone: args.p_caller_phone,
-    attempt_key: args.p_attempt_key,
+    summary: values.kurzbeschreibung,
+    client_id: values.kundeId ?? null,
+    caller_phone: values.telefon ?? null,
+    attempt_key: approval.id,
     created_at: now,
   };
   requests.push(request);
@@ -168,7 +172,7 @@ export function installApprovalFunctions(world: AiTurnWorld): void {
   const answer: Answer = world.rpc;
   world.rpc = (call) => {
     if (call.name === 'record_ai_approval') return recordApproval(world, call.args, answer);
-    if (call.name === 'create_client_request') return captureApproved(world, call.args);
+    if (call.name === 'create_client_request_from_ai_approval') return captureApproved(world, call.args);
     if (call.name === 'close_ai_approval') return closeApproval(world, call.args);
     return answer(call);
   };
