@@ -5,9 +5,9 @@
 // measures and scrolls; this module only counts.
 
 /** Height of an entry not measured yet, in CSS pixels. */
-export const ESTIMATED_ENTRY_HEIGHT = 120;
+const ESTIMATED_ENTRY_HEIGHT = 120;
 /** Entries the server and the first frame render, the latest ones, until the page body is measured. */
-export const FIRST_ENTRIES = 8;
+const FIRST_ENTRIES = 8;
 
 /** Where the page body stands: its scroll position, its height, the list's place in it and the gap between entries. */
 export type TimelineViewport = { scrollTop: number; height: number; listTop: number; gap: number };

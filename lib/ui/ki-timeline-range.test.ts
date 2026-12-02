@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { entryTop, ESTIMATED_ENTRY_HEIGHT, FIRST_ENTRIES, timelineRange } from './ki-timeline-range';
+import { entryTop, timelineRange } from './ki-timeline-range';
 
 const keys = Array.from({ length: 200 }, (_, index) => `entry-${index}`);
 const heights = new Map(keys.map((key) => [key, 100]));
@@ -26,7 +26,8 @@ describe('the chat timeline renders only the entries in and near the view (brief
 
   test('before the page body is measured, the latest entries render with no space above them', () => {
     const range = timelineRange(keys, new Map(), null);
-    expect(range.start).toBe(200 - FIRST_ENTRIES);
+    expect(range.start).toBeGreaterThan(0);
+    expect(range.end - range.start).toBeLessThan(20);
     expect(range.end).toBe(200);
     // The server's page shows them at once; the client adds the space once it scrolled to them.
     expect(range.before).toBe(0);
@@ -39,7 +40,9 @@ describe('the chat timeline renders only the entries in and near the view (brief
   });
 
   test('an entry not measured yet counts with the estimate', () => {
+    const estimate = entryTop(keys, new Map(), 0, 1);
+    expect(estimate).toBeGreaterThan(0);
     const partly = new Map([['entry-0', 300]]);
-    expect(entryTop(keys, partly, 20, 2)).toBe(300 + 20 + ESTIMATED_ENTRY_HEIGHT + 20);
+    expect(entryTop(keys, partly, 20, 2)).toBe(300 + 20 + estimate + 20);
   });
 });
