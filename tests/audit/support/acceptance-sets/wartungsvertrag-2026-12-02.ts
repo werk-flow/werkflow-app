@@ -7,7 +7,7 @@ import {
   seedMaintenancePlan,
 } from '../../../golden/support/db/service';
 import { seedPublishedWorkTemplate } from '../../../golden/support/db/work';
-import { maintenanceSearchUrl, maintenanceTab } from '../../../golden/support/steps/service';
+import { maintenanceTab } from '../../../golden/support/steps/service';
 import type { TestWorld } from '../../../golden/support/world';
 import { acceptanceSet, type OpenSet } from '../acceptance-sets';
 import type { SurfaceDestination } from '../surface-routes';
@@ -75,8 +75,9 @@ function seedContractWithTwoHouses(world: TestWorld): Promise<string> {
   });
 }
 
+/** The Wartung page searched for the customer; unencoded, as the opened page's URL decodes. */
 async function contractWorkspace(world: TestWorld): Promise<SurfaceDestination> {
-  return { route: maintenanceSearchUrl(await seedContractWithTwoHouses(world)) };
+  return { route: `/service/wartung?q=${await seedContractWithTwoHouses(world)}` };
 }
 
 function openTab(tab: 'plans' | 'coverages') {
