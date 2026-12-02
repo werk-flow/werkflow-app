@@ -169,26 +169,12 @@ describe('A correction of one interval of an approved correction', () => {
     ]);
   });
 
-  test('is refused as a reassignment, which would move only part of the application', async () => {
+  test('is refused as a reassignment, which would leave the application with facts of two people', async () => {
     const result = await correct({
       kind: 'reassign',
       factId: 'a2',
       proposedFacts: [proposed('clock_in', '13:00', { employeeRecordId: OTHER_RECORD })],
     });
-    expect(result).toEqual({ error: 'time_correction_multiple_intervals' });
-  });
-
-  test('of one activity inside a session with a break is refused for a deletion', async () => {
-    const withBreak: TimeCorrectionSnapshot = {
-      schemaVersion: 1,
-      facts: [
-        fact('b0', 'clock_in', '08:00'),
-        fact('b1', 'break_start', '10:00'),
-        fact('b2', 'break_end', '10:30'),
-        fact('b3', 'clock_out', '12:00'),
-      ],
-    };
-    const result = await correct({ kind: 'delete', factId: 'b2', proposedFacts: [], snapshot: withBreak });
     expect(result).toEqual({ error: 'time_correction_multiple_intervals' });
   });
 
@@ -364,6 +350,182 @@ describe('A correction of an approved correction of one interval', () => {
       ['clock_in', '08:00', null, OTHER_RECORD],
       ['clock_out', '10:00', null, OTHER_RECORD],
     ]);
+  });
+});
+
+/** One session with a break, 08:00–10:00 work, 10:00–10:30 Pause, 10:30–12:00 work, and a sibling 13:00–15:00. */
+const sessionWithBreak: TimeCorrectionSnapshot = {
+  schemaVersion: 1,
+  facts: [
+    fact('b0', 'clock_in', '08:00'),
+    fact('b1', 'break_start', '10:00'),
+    fact('b2', 'break_end', '10:30'),
+    fact('b3', 'clock_out', '12:00'),
+    fact('s0', 'clock_in', '13:00'),
+    fact('s1', 'clock_out', '15:00'),
+  ],
+};
+
+const sibling = [
+  ['clock_in', '13:00', null, RECORD],
+  ['clock_out', '15:00', null, RECORD],
+];
+
+/** The facts with their activity, which a reclassification changes. */
+const activities = (facts: readonly TimeCorrectionFact[]) =>
+  facts.map((item) => [item.entryType, item.timestamp.slice(11, 16), item.activityKind, item.jobId]);
+
+describe('A correction of one activity inside a session with a break', () => {
+  const inSession = (input: Omit<Parameters<typeof correct>[0], 'snapshot'>) =>
+    correct({ ...input, snapshot: sessionWithBreak });
+
+  test('moves the job of the work after the break and keeps the break and the work before it', async () => {
+    const result = await inSession({
+      kind: 'reallocate',
+      factId: 'b2',
+      proposedFacts: [proposed('break_end', '10:30', { jobId: JOB })],
+    });
+    if (!('proposed' in result)) throw new Error(`refused: ${result.error}`);
+    expect(recorded(result.proposed.facts)).toEqual([
+      ['clock_in', '08:00', null, RECORD],
+      ['break_start', '10:00', null, RECORD],
+      ['break_end', '10:30', JOB, RECORD],
+      ['clock_out', '12:00', JOB, RECORD],
+      ...sibling,
+    ]);
+  });
+
+  test('makes the work before the break a call-out and keeps the work after it', async () => {
+    const result = await inSession({
+      kind: 'reclassify',
+      factId: 'b0',
+      proposedFacts: [proposed('clock_in', '08:00', { activityKind: 'callout' })],
+    });
+    if (!('proposed' in result)) throw new Error(`refused: ${result.error}`);
+    expect(activities(result.proposed.facts).slice(0, 4)).toEqual([
+      ['clock_in', '08:00', 'callout', null],
+      ['break_start', '10:00', 'work', null],
+      ['break_end', '10:30', 'work', null],
+      ['clock_out', '12:00', 'work', null],
+    ]);
+  });
+
+  test('is refused as a new activity of Pause, which would join it to the break', async () => {
+    expect(
+      await inSession({
+        kind: 'reclassify',
+        factId: 'b2',
+        proposedFacts: [proposed('break_end', '10:30', { activityKind: 'break' })],
+      }),
+    ).toEqual({ error: 'time_correction_multiple_intervals' });
+  });
+
+  test('splits the work after the break and keeps the break', async () => {
+    const result = await inSession({
+      kind: 'split',
+      factId: 'b2',
+      proposedFacts: [
+        proposed('clock_in', '10:30'),
+        proposed('clock_out', '11:00'),
+        proposed('clock_in', '11:00'),
+        proposed('clock_out', '12:00'),
+      ],
+    });
+    if (!('proposed' in result)) throw new Error(`refused: ${result.error}`);
+    expect(recorded(result.proposed.facts)).toEqual([
+      ['clock_in', '08:00', null, RECORD],
+      ['break_start', '10:00', null, RECORD],
+      ['break_end', '10:30', null, RECORD],
+      ['clock_out', '11:00', null, RECORD],
+      ['clock_in', '11:00', null, RECORD],
+      ['clock_out', '12:00', null, RECORD],
+      ...sibling,
+    ]);
+    expect(new Set(result.proposed.facts.map((item) => item.factId)).size).toBe(8);
+  });
+
+  test('is refused as a split that moves the end of the work, which would move the break', async () => {
+    expect(
+      await inSession({
+        kind: 'split',
+        factId: 'b0',
+        proposedFacts: [
+          proposed('clock_in', '08:00'),
+          proposed('clock_out', '09:00'),
+          proposed('clock_in', '09:00'),
+          proposed('clock_out', '10:15'),
+        ],
+      }),
+    ).toEqual({ error: 'time_correction_split_keeps_session_bounds' });
+  });
+
+  test('deletes the work after the break, so the session ends when the break begins', async () => {
+    const result = await inSession({ kind: 'delete', factId: 'b2', proposedFacts: [] });
+    if (!('proposed' in result)) throw new Error(`refused: ${result.error}`);
+    expect(recorded(result.proposed.facts)).toEqual([
+      ['clock_in', '08:00', null, RECORD],
+      ['clock_out', '10:00', null, RECORD],
+      ...sibling,
+    ]);
+  });
+
+  test('deletes the work before the break, so the session starts when the break ends', async () => {
+    const result = await inSession({ kind: 'delete', factId: 'b0', proposedFacts: [] });
+    if (!('proposed' in result)) throw new Error(`refused: ${result.error}`);
+    expect(recorded(result.proposed.facts)).toEqual([
+      ['clock_in', '10:30', null, RECORD],
+      ['clock_out', '12:00', null, RECORD],
+      ...sibling,
+    ]);
+  });
+
+  test('is refused for the break itself', async () => {
+    expect(await inSession({ kind: 'delete', factId: 'b1', proposedFacts: [] })).toEqual({
+      error: 'time_correction_multiple_intervals',
+    });
+  });
+
+  test('is refused as a deletion of work between two breaks, which could be one long break', async () => {
+    const twoBreaks: TimeCorrectionSnapshot = {
+      schemaVersion: 1,
+      facts: [
+        fact('c0', 'clock_in', '07:00'),
+        fact('c1', 'break_start', '09:00'),
+        fact('c2', 'break_end', '09:15'),
+        fact('c3', 'break_start', '12:00'),
+        fact('c4', 'break_end', '12:30'),
+        fact('c5', 'clock_out', '15:00'),
+      ],
+    };
+    expect(await correct({ kind: 'delete', factId: 'c2', proposedFacts: [], snapshot: twoBreaks })).toEqual({
+      error: 'time_correction_multiple_intervals',
+    });
+  });
+
+  test('reassigns an application of that one session whole', async () => {
+    const result = await correct({
+      kind: 'reassign',
+      factId: 'b2',
+      snapshot: { schemaVersion: 1, facts: sessionWithBreak.facts.slice(0, 4) },
+      proposedFacts: [proposed('break_end', '10:30', { employeeRecordId: OTHER_RECORD })],
+    });
+    if (!('proposed' in result)) throw new Error(`refused: ${result.error}`);
+    expect(recorded(result.proposed.facts)).toEqual([
+      ['clock_in', '08:00', null, OTHER_RECORD],
+      ['break_start', '10:00', null, OTHER_RECORD],
+      ['break_end', '10:30', null, OTHER_RECORD],
+      ['clock_out', '12:00', null, OTHER_RECORD],
+    ]);
+  });
+
+  test('is refused as a reassignment when the application holds another interval', async () => {
+    expect(
+      await inSession({
+        kind: 'reassign',
+        factId: 'b2',
+        proposedFacts: [proposed('break_end', '10:30', { employeeRecordId: OTHER_RECORD })],
+      }),
+    ).toEqual({ error: 'time_correction_multiple_intervals' });
   });
 });
 
