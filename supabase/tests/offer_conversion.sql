@@ -145,7 +145,7 @@ select name, public.create_offer('38800000-0000-4000-8000-000000000002', '388000
   gen_random_uuid(), name, '38800000-0000-4000-8000-000000000020', '38800000-0000-4000-8000-000000000030', null,
   case when name = 'existing' then 'job' end,
   case when name = 'existing' then '38800000-0000-4000-8000-000000000050'::uuid end)
-from unnest(array['job', 'project', 'existing', 'stale', 'unaccepted']) name;
+from unnest(array['job', 'project', 'existing', 'stale', 'unaccepted', 'late']) name;
 select pg_temp.accepted_offer(pg_temp.id(name)) from ids where name <> 'unaccepted';
 
 -- „job“ becomes a new job for the accepted customer with the next number and the site's address,
@@ -281,6 +281,67 @@ begin
     or v_parties.source is distinct from 'buero'
     or (select count(*) from public.jobs where organization_id = '38800000-0000-4000-8000-000000000010') <> 2 then
     raise exception 'binding the offer''s job answered % with the parties %', v_answer, to_jsonb(v_parties);
+  end if;
+end;
+$$;
+
+-- A refusal of the conversion's last write, its history entry, leaves nothing behind: no work, no
+-- order or baseline line, no billing parties, no planned material, and the offer as it was.
+create function pg_temp.footprint() returns jsonb language sql as $$
+  select jsonb_build_object(
+    'jobs', (select count(*) from public.jobs where organization_id = '38800000-0000-4000-8000-000000000010'),
+    'projects', (select count(*) from public.projects where organization_id = '38800000-0000-4000-8000-000000000010'),
+    'orders', (select count(*) from public.orders where organization_id = '38800000-0000-4000-8000-000000000010'),
+    'orderLines', (select count(*) from public.order_lines
+      where organization_id = '38800000-0000-4000-8000-000000000010'),
+    'billingParties', (select count(*) from public.work_billing_parties
+      where organization_id = '38800000-0000-4000-8000-000000000010'),
+    'material', (select count(*) from public.job_material_lines
+      where organization_id = '38800000-0000-4000-8000-000000000010'),
+    'offer', (select to_jsonb(offer) from public.offers offer where offer.id = pg_temp.id('late')),
+    'offerEvents', (select count(*) from public.offer_events where offer_id = pg_temp.id('late')));
+$$;
+grant execute on function pg_temp.footprint() to service_role;
+reset role;
+create function pg_temp.refuse_conversion_history() returns trigger language plpgsql as $$
+begin
+  if new.event_type = 'converted' and new.offer_id = pg_temp.id('late') then
+    raise exception 'history refused';
+  end if;
+  return new;
+end;
+$$;
+create trigger "ZZ_test_refuse_conversion_history" before insert on public.offer_events
+  for each row execute function pg_temp.refuse_conversion_history();
+set local role service_role;
+do $$
+declare
+  v_before jsonb := pg_temp.footprint();
+  v_target text;
+begin
+  foreach v_target in array array['job', 'project'] loop
+    perform pg_temp.expect_refusal('a ' || v_target || ' conversion whose history is refused',
+      format('select pg_temp.convert(%L, %L, gen_random_uuid())', pg_temp.id('late'), v_target),
+      'history refused');
+    if pg_temp.footprint() is distinct from v_before then
+      raise exception 'a refused % conversion left % behind of %', v_target, pg_temp.footprint(), v_before;
+    end if;
+  end loop;
+end;
+$$;
+reset role;
+drop trigger "ZZ_test_refuse_conversion_history" on public.offer_events;
+set local role service_role;
+-- Without the refusal the same offer converts, so the refused run reached the history entry.
+do $$
+declare
+  v_before jsonb := pg_temp.footprint();
+  v_answer jsonb := pg_temp.convert(pg_temp.id('late'), 'job', gen_random_uuid());
+begin
+  if v_answer ->> 'replay' is distinct from 'false'
+    or (pg_temp.footprint() ->> 'material')::int - (v_before ->> 'material')::int <> 2
+    or (pg_temp.footprint() ->> 'billingParties')::int <= (v_before ->> 'billingParties')::int then
+    raise exception 'the offer refused before converted as % with %', v_answer, pg_temp.footprint();
   end if;
 end;
 $$;
