@@ -265,15 +265,23 @@ for (const role of ['admin', 'buero'] as const) {
     positions: [],
     correction: { stepId, handBack: [{ positionId: cent.id, quantity: '-0.5' }] },
   });
-  assert.deepEqual(
-    world.rpcCalls
-      .find((call) => call.name === 'save_billing_step')
-      ?.args.p_positions?.map((position: { quantity: string; amountCents: number }) => [
-        position.quantity,
-        position.amountCents,
-      ]),
-    [['-0.5', 0]],
-  );
+  assert.deepEqual(world.rpcCalls.find((call) => call.name === 'save_billing_step')?.args.p_positions, [
+    {
+      sourceKind: 'material',
+      sourceId: '95300000-0000-4000-8000-000000000601',
+      quantity: '-0.5',
+      decision: 'billable',
+      reason: null,
+      unitPriceCents: 1,
+      priceQuantity: 1,
+      taxRateBasisPoints: 1900,
+      amountCents: 0,
+      costCents: null,
+      costAmountCents: null,
+      costPriceQuantity: null,
+      unitLabel: 'm',
+    },
+  ]);
   world.rpc = previousRpc;
 
   // The reader for invoice drafts names each position's step and carries no cost.
