@@ -28,27 +28,23 @@
 -- The KI live channel check below inserts into realtime.messages, which is
 -- partitioned by day. Realtime creates a day's partition only while a tenant
 -- is connected, so an idle stack or a shifted clock lacks today's and every
--- insert fails. Create today's and tomorrow's partitions as Realtime names and
--- owns them; these outlive the rolled-back transaction, as Realtime's own do.
+-- insert fails. Only Realtime's admin may add one, so the file signs in as the
+-- superuser, adds the partition for this transaction's day if it is missing,
+-- and runs the rest as `postgres`. The rollback removes both.
 \connect - supabase_admin
-set role supabase_realtime_admin;
+begin;
+
+set local role supabase_realtime_admin;
 do $$
 declare
-  day date;
+  day constant date := now()::date;
 begin
-  for day in select (now() at time zone 'utc')::date + offset_days from generate_series(0, 1) as offset_days loop
-    begin
-      execute format('create table if not exists realtime.%I partition of realtime.messages for values from (%L) to (%L)',
-        'messages_' || to_char(day, 'YYYY_MM_DD'), day, day + 1);
-    -- Realtime or a parallel run created it between the check and the create.
-    exception when duplicate_table or unique_violation then null;
-    end;
-  end loop;
+  execute format('create table if not exists realtime.%I partition of realtime.messages for values from (%L) to (%L)',
+    'messages_' || to_char(day, 'YYYY_MM_DD'), day, day + 1);
 end;
 $$;
-\connect - postgres
-
-begin;
+reset role;
+set session authorization postgres;
 
 insert into auth.users (
   id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
