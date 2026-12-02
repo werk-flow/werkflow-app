@@ -46,7 +46,8 @@ const MARGIN_PATTERNS = [
   ...PRICED_OFFER_MARGIN_PERMILLE.map(
     (permille) => new RegExp(`(?<![0-9.,])${String(permille / 10).replace('.', ',')}\\s?%`),
   ),
-  /"[a-z_]*margin[a-z_]*"\s*:\s*-?[0-9]/i,
+  // Plain JSON, or escaped as Next.js embeds a page's payload in its HTML.
+  /\\?"[a-z_]*margin[a-z_]*\\?"\s*:\s*-?[0-9]/i,
 ];
 
 /**
@@ -246,6 +247,13 @@ test('as assigned employee and as project lead, no page, action, Data API read o
   });
 
   await test.step('nothing the pages and their actions answered holds a price or the offer', async () => {
+    // The detector itself finds a margin sent without being rendered, plain and as an inline payload.
+    for (const payload of [
+      '{"marginPermille":478}',
+      'self.__next_f.push([1,"{\\"marginPermille\\":478}"])',
+    ]) {
+      expect(leaksIn(payload, [])).not.toEqual([]);
+    }
     const read = await answers();
     expect(
       read.flatMap((answer) =>
