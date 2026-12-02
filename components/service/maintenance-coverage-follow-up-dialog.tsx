@@ -41,7 +41,7 @@ function useCoverageFollowUpForm({
   currentActorId,
   owners,
 }: Omit<CoverageFollowUpDialogProps, 'open'>) {
-  const [title, setTitle] = useState(`Abdeckung ${coverage.coverageNumber} prüfen`);
+  const [title, setTitle] = useState(`Wartungsvertrag ${coverage.coverageNumber} prüfen`);
   const [note, setNote] = useState(coverage.operationalNote ?? '');
   const [ownerUserId, setOwnerUserId] = useState(
     owners?.find((owner) => owner.userId === currentActorId)?.userId ?? owners?.[0]?.userId ?? '',
@@ -122,8 +122,8 @@ export function MaintenanceCoverageFollowUpDialog({
         <DialogHeader>
           <DialogTitle>Nachfassaktion anlegen</DialogTitle>
           <DialogDescription>
-            Die Wiedervorlage bleibt eine bestehende Kunden-Nachfassaktion und verweist exakt auf diese
-            operative Abdeckung.
+            Die Wiedervorlage bleibt eine bestehende Kunden-Nachfassaktion und verweist exakt auf diesen
+            Wartungsvertrag.
           </DialogDescription>
         </DialogHeader>
         <form
