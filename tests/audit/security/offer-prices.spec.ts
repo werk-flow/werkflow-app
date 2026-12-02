@@ -47,21 +47,31 @@ function pricesIn(text: string): string[] {
   ];
 }
 
+/** A body the page received: the prices it holds, or null when it could not be read. */
+type Answer = { url: string; status: number; prices: string[] | null };
+
 /**
  * Every body the app and Supabase answered the page with, scripts and styles
  * aside. A body counts once its request finished: a stream that stays open,
- * such as a live count, never ends and is not read.
+ * such as a live count, never ends and is not read. The browser drops a body
+ * when the page navigates, so the spec awaits the reads before each
+ * navigation.
  */
-function recordAnswers(page: Page): () => Promise<{ url: string; prices: string[] }[]> {
-  const answers: Promise<{ url: string; prices: string[] }>[] = [];
+function recordAnswers(page: Page): () => Promise<Answer[]> {
+  const answers: Promise<Answer>[] = [];
   page.on('requestfinished', (request) => {
     if (/\/_next\/static\/|\.(?:css|js|woff2?|png|svg|ico)(?:\?|$)/.test(request.url())) return;
     answers.push(
-      request.response().then(
-        async (response) => ({ url: request.url(), prices: pricesIn((await response?.text()) ?? '') }),
-        // A redirect carries no body to read.
-        () => ({ url: request.url(), prices: [] }),
-      ),
+      (async () => {
+        const response = await request.response();
+        const status = response?.status() ?? 0;
+        try {
+          return { url: request.url(), status, prices: pricesIn((await response?.text()) ?? '') };
+        } catch {
+          // A redirect has no body; any other unread body fails the last step.
+          return { url: request.url(), status, prices: null };
+        }
+      })(),
     );
   });
   return () => Promise.all(answers);
@@ -126,6 +136,7 @@ test('as assigned employee and as project lead, no page, action, Data API read o
   });
 
   await test.step('the project lead reads the project scope the same way', async () => {
+    await answers();
     await page.goto(`/auftraege/projekt/${encodeURIComponent(project.number)}`);
     const scope = workScope(page);
     for (const position of PRICED_OFFER_SCOPE.positions) await expectFieldScopePosition(scope, position);
@@ -134,9 +145,11 @@ test('as assigned employee and as project lead, no page, action, Data API read o
 
   await test.step('the offers stay with the office, and search finds the job without them', async () => {
     for (const offerId of offerIds) {
+      await answers();
       await page.goto(`/angebote/${offerId}`);
       await expect(page).toHaveURL(/\/dashboard$/);
     }
+    await answers();
     await page.goto('/angebote');
     await expect(page).toHaveURL(/\/dashboard$/);
     const search = await searchEverywhere(page, `Heizraum Ahornweg ${world.runId}`);
@@ -174,7 +187,10 @@ test('as assigned employee and as project lead, no page, action, Data API read o
   });
 
   await test.step('nothing the pages and their actions answered holds a price or the offer', async () => {
-    const leaks = (await answers()).filter((answer) => answer.prices.length > 0);
-    expect(leaks).toEqual([]);
+    const read = await answers();
+    expect(read.filter((answer) => answer.prices && answer.prices.length > 0)).toEqual([]);
+    expect(read.filter((answer) => !answer.prices && (answer.status < 300 || answer.status >= 400))).toEqual(
+      [],
+    );
   });
 });
