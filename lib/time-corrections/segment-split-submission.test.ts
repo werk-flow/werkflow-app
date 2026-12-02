@@ -147,3 +147,7 @@ test('a plain work segment cannot split into work and travel without travel deta
   );
   expect(await split(changed, work)).toEqual({ success: false, error: 'activity_context_required' });
 });
+
+test('an empty segment snapshot cannot split into travel without its details', async () => {
+  expect(await split(pieces, [])).toEqual({ success: false, error: 'activity_context_required' });
+});

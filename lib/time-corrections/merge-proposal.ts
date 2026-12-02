@@ -23,8 +23,6 @@ export function mergeCorrectionProposal(
   before: TimeCorrectionSnapshot,
   proposed: TimeCorrectionSnapshot,
 ): TimeCorrectionSnapshot | null {
-  const patch = proposed.facts[0];
-  if (!patch || before.facts.length === 0) return proposed;
   // Clock segments carry one stored activity. The split form sends only kind and job.
   const stored = before.facts[0];
   if (kind === 'split') {
@@ -35,6 +33,8 @@ export function mergeCorrectionProposal(
     );
     return facts.some(isActivityContextMissing) ? null : { schemaVersion: 1, facts };
   }
+  const patch = proposed.facts[0];
+  if (!patch || before.facts.length === 0) return proposed;
   if (kind === 'reclassify' || kind === 'reallocate') {
     const facts: TimeCorrectionFact[] = [];
     for (const fact of before.facts) {
