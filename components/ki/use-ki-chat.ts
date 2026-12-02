@@ -795,5 +795,5 @@ export function useKiChat(input: {
   const unsaved = turn.live?.provisional === true && !turn.live.started && turn.live.threadId === threadId;
   useKiLive({ threadId: unsaved ? null : threadId, onEvent: receive, onJoin: catchUp });
   const error = turn.error?.draft === turn.draft ? turn.error.message : null;
-  return { list, views, readWindow, threadId, show, openThread: open, turn, draft: turn.draft, error };
+  return { list, views, readWindow, threadId, show, openThread: open, turn, draft: turn.draft, error, place };
 }

@@ -9,7 +9,13 @@ import { AI_PROMPT_VERSION } from '@/lib/ai/prompt/system-prompt';
 import { type QuestionBody, type TodoBody, type ToolCallBody, rowFromItem } from '@/lib/ai/thread-rows';
 import type { AiThreadRow, AiToolOutcome } from '@/lib/ai/thread-types';
 import type { AiTokenUsage } from '@/lib/ai/cost';
-import type { AiModelCallRecord, AiTool, AiToolResult, AiToolRun } from '@/lib/ai/tools/define-tool';
+import type {
+  AiApprovalProposal,
+  AiModelCallRecord,
+  AiTool,
+  AiToolResult,
+  AiToolRun,
+} from '@/lib/ai/tools/define-tool';
 import { AI_TOOLS } from '@/lib/ai/tools/registry';
 import type { AiTurnCommand, AiTurnSink } from '@/lib/ai/turn';
 import { getCachedMemberships } from '@/lib/data/cached';
@@ -50,7 +56,10 @@ export type ToolCalls = {
   ran: Set<string>;
   /** Calls a tool started whose ledger row is not written yet: tool name by ledger key. */
   pending: Map<string, string>;
-  /** The agent asked the person a question: the turn ends after this step, and the answer is the next message. */
+  /**
+   * The agent asked the person a question or for a confirmation: the turn
+   * ends after this step, and the answer or the decision comes next.
+   */
   asked: boolean;
   /** Bytes of the results the model read so far, against the turn's `maxToolResultBytes`. */
   resultBytes: number;
@@ -106,7 +115,15 @@ type ToolCallRun = {
 
 /** One write of a row: the item it shows as, under its key, and the revision that orders its writes. */
 type RowWrite =
-  | { kind: 'tool_call'; key: string; status: AiThreadRow['status']; body: ToolCallBody; detail?: Json }
+  | {
+      kind: 'tool_call';
+      key: string;
+      status: AiThreadRow['status'];
+      body: ToolCallBody;
+      detail?: Json;
+      /** A confirm call's approval: the database adds its id, state and expiry to the card. */
+      approval?: { toolCallId: string; toolName: string; arguments: Json; card: AiApprovalProposal };
+    }
   | { kind: 'question'; key: string; status: 'complete'; body: QuestionBody }
   | { kind: 'todo_list'; key: string; status: 'complete'; body: TodoBody };
 
@@ -146,14 +163,30 @@ function toolDetail(tool: AiTool, input: unknown, result: AiToolResult): Json | 
 /** The row a finished call writes: a harness tool's question or list, every other call's tool row. */
 function finishedRow(
   context: ToolCallRun,
-  key: string,
+  call: { key: string; toolCallId: string },
   tool: AiTool,
   input: unknown,
   result: AiToolResult,
 ): RowWrite {
+  const { key } = call;
   const ran = result.status === 'ok';
   // The row holds the input as the tool validated it, trimmed, so the thread reads back what the tool took.
   const validated = tool.inputSchema.safeParse(input).data;
+  // A confirm call's card holds the values its tool validated; its approval binds exactly these arguments (B7).
+  const approved = result.status === 'confirm' ? z.json().safeParse(validated) : null;
+  if (result.status === 'confirm' && approved?.success && approved.data !== undefined)
+    return {
+      kind: 'tool_call',
+      key,
+      status: 'complete',
+      body: toolBody(tool.name, 2, 'ok'),
+      approval: {
+        toolCallId: call.toolCallId,
+        toolName: tool.name,
+        arguments: approved.data,
+        card: result.card,
+      },
+    };
   const question = tool.shows === 'question' && ran ? questionInput.safeParse(validated) : null;
   if (question?.success) {
     const { frage, optionen } = question.data;
@@ -176,11 +209,12 @@ function finishedRow(
     };
   }
   const detail = toolDetail(tool, input, result);
+  const outcome = result.status === 'confirm' ? 'failed' : result.status;
   return {
     kind: 'tool_call',
     key,
     status: ran ? 'complete' : 'failed',
-    body: toolBody(tool.name, 2, result.status, detail !== undefined),
+    body: toolBody(tool.name, 2, outcome, detail !== undefined),
     ...(detail === undefined ? {} : { detail }),
   };
 }
@@ -306,7 +340,9 @@ function modelOutput(context: ToolCallRun, result: AiToolResult): ToolResultPart
   let output: ToolResultPart['output'] =
     result.status === 'ok'
       ? untrustedToolOutput(result.value)
-      : { type: 'json', value: result.message ? { status, meldung: result.message } : { status } };
+      : result.status === 'confirm'
+        ? { type: 'json', value: { status: 'wartet_auf_bestaetigung' } }
+        : { type: 'json', value: result.message ? { status, meldung: result.message } : { status } };
   if (toolCalls.resultBytes + outputBytes(output) > cap) output = bare;
   if (toolCalls.resultBytes + outputBytes(output) > cap) toolCalls.resultsOverflow = true;
   toolCalls.resultBytes += outputBytes(output);
@@ -380,9 +416,19 @@ export async function runTool(
   const result = withinResultCap(context, executed);
   if (result.status === 'ok' && carriesUntrustedText(result.value)) context.toolCalls.tainted = true;
   await running;
-  const row = finishedRow(context, key, tool, input, result);
-  const recorded = await recordToolCall(context, key, tool.name, result.status, limitMs, row);
-  if (recorded && row.kind === 'question') context.toolCalls.asked = true;
+  const row = finishedRow(context, { key, toolCallId }, tool, input, result);
+  const outcome =
+    row.kind === 'tool_call' && !row.approval && result.status === 'confirm' ? 'failed' : result.status;
+  const recorded = await recordToolCall(
+    context,
+    key,
+    tool.name,
+    outcome === 'confirm' ? 'ok' : outcome,
+    limitMs,
+    row,
+  );
+  if (recorded && (row.kind === 'question' || (row.kind === 'tool_call' && row.approval)))
+    context.toolCalls.asked = true;
   context.toolCalls.pending.delete(key);
   return modelOutput(context, recorded ? result : { status: 'failed' });
 }
@@ -445,6 +491,8 @@ async function writeRow(
   ledger: { key: string; outcome: string } | null,
   limitMs: number,
 ): Promise<boolean> {
+  if (row.kind === 'tool_call' && row.approval && ledger)
+    return writeApprovalRow(context, row, ledger, limitMs);
   let sequence: number | null = null;
   const written = await boundedWrite(
     ledger ? 'aiTurn: tool call record failed' : 'aiTurn: tool row write failed',
@@ -477,6 +525,49 @@ async function writeRow(
     },
   );
   const shown = sequence === null ? null : rowFromItem({ ...row, idempotency_key: row.key, sequence });
+  if (shown) context.sink.row?.(shown);
+  return written;
+}
+
+const savedApprovalRow = z.object({ sequence: z.number(), body: z.json() });
+
+/**
+ * A confirm call's row: its pending approval, the card with the approval's
+ * id, state and expiry, and the call's ledger row land in one call
+ * (record_ai_approval). The row then goes live to the author's tabs.
+ */
+async function writeApprovalRow(
+  context: ToolCallRun,
+  row: Extract<RowWrite, { kind: 'tool_call' }>,
+  ledger: { key: string; outcome: string },
+  limitMs: number,
+): Promise<boolean> {
+  const { approval } = row;
+  if (!approval) return false;
+  let shown: AiThreadRow | null = null;
+  const written = await boundedWrite('aiTurn: tool call record failed', limitMs, 2, async (signal) => {
+    const answer = await context.admin
+      .rpc('record_ai_approval', {
+        p_organization_id: context.command.organizationId,
+        p_user_id: context.command.userId,
+        p_run_id: context.runId,
+        p_item_key: row.key,
+        p_tool_call_id: approval.toolCallId,
+        p_tool_name: approval.toolName,
+        p_arguments: approval.arguments,
+        p_body: { ...row.body, approval: approval.card },
+        p_ledger_key: ledger.key,
+        p_model_id: context.model.modelId,
+        p_prompt_version: AI_PROMPT_VERSION,
+        p_outcome: ledger.outcome,
+      })
+      .abortSignal(signal);
+    // Null: another write already recorded this call's outcome, so no approval stays.
+    const saved = savedApprovalRow.safeParse(answer.data);
+    if (!answer.error && saved.success)
+      shown = rowFromItem({ ...saved.data, kind: 'tool_call', status: row.status, idempotency_key: row.key });
+    return answer;
+  });
   if (shown) context.sink.row?.(shown);
   return written;
 }

@@ -7,8 +7,11 @@ import { PageBody } from '@/components/shared/page-shell';
 import { Button } from '@/components/ui/button';
 import { SectionError } from '@/components/ui/section-error';
 import { usePendingTask } from '@/hooks/use-server-action';
+import { useWallClockTick } from '@/hooks/use-wall-clock-tick';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
-import type { AiThreadWindow } from '@/lib/ai/thread-types';
+import type { AiThreadRow, AiThreadWindow } from '@/lib/ai/thread-types';
+import { waitingApprovals } from '@/lib/ui/ki-rows';
+import { KiApprovalCard } from './ki-approval-card';
 import { KiComposer } from './ki-composer';
 import { KiThreadList } from './ki-thread-list';
 import { KiTimeline, type TimelineEntry } from './ki-timeline';
@@ -29,7 +32,7 @@ function KiIntro(): React.JSX.Element {
       <p className="font-medium">Hallo, ich bin {AI_PRODUCT_NAME}.</p>
       <p className="text-sm text-muted-foreground">
         Ich bin eine KI und kann mich irren. Ich finde für dich Aufträge, Kunden und Artikel in WerkFlow,
-        soweit du sie selbst sehen darfst. Ändern kann ich noch nichts.
+        soweit du sie selbst sehen darfst. Ändern kann ich nur, was du vorher auf einer Karte bestätigst.
       </p>
     </div>
   );
@@ -140,6 +143,49 @@ function KiThread({
   );
 }
 
+/**
+ * The card that waits for the person stands in for the composer while no
+ * answer is written; the composer stays mounted with its draft (brief
+ * non-negotiable 8) and comes back once the card is decided or expired.
+ */
+function KiInput({
+  organizationId,
+  threadId,
+  entries,
+  onDecided,
+  children,
+}: {
+  organizationId: string;
+  threadId: string | null;
+  entries: readonly TimelineEntry[];
+  onDecided: (threadId: string, rows: AiThreadRow[]) => void;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  const expiries = entries.flatMap((entry) =>
+    entry.role === 'tool' && entry.approval?.state === 'pending'
+      ? [Date.parse(entry.approval.expiresAt)]
+      : [],
+  );
+  const now = useWallClockTick(60_000, expiries.length > 0, Math.max(0, ...expiries));
+  const waiting = threadId ? waitingApprovals(entries, now) : [];
+  return (
+    <>
+      {threadId && waiting.length > 0 && (
+        <div className="shrink-0 border-t bg-background p-4">
+          <KiApprovalCard
+            key={waiting.map((row) => row.key).join()}
+            rows={waiting}
+            decide={{ organizationId, threadId, onDecided: (rows) => onDecided(threadId, rows) }}
+          />
+        </div>
+      )}
+      <div className="shrink-0" hidden={waiting.length > 0}>
+        {children}
+      </div>
+    </>
+  );
+}
+
 export function KiChat(props: {
   organizationId: string;
   userId: string;
@@ -147,7 +193,8 @@ export function KiChat(props: {
   initialThreads: ThreadList;
   initialWindow: AiThreadWindow | null;
 }): React.JSX.Element {
-  const { list, views, readWindow, threadId, show, openThread, turn, draft, error } = useKiChat(props);
+  const { list, views, readWindow, threadId, show, openThread, turn, draft, error, place } = useKiChat(props);
+  const live = turn.live?.threadId === threadId ? turn.live : null;
   const threads = <KiThreads list={list} threadId={threadId} onOpen={openThread} />;
   return (
     <div className="flex min-h-0 flex-1">
@@ -174,7 +221,7 @@ export function KiChat(props: {
                 organizationId={props.organizationId}
                 threadId={threadId}
                 view={views[threadId]}
-                live={turn.live?.threadId === threadId ? turn.live : null}
+                live={live}
                 onBack={() => openThread(null)}
                 onRetry={show}
                 onLoadOlder={readWindow}
@@ -183,15 +230,24 @@ export function KiChat(props: {
             )}
           </div>
         </PageBody>
-        <KiComposer
+        <KiInput
           organizationId={props.organizationId}
-          draft={draft}
-          running={turn.live !== null && turn.live.threadId === threadId}
-          stopping={turn.live !== null && turn.live.stoppedAt !== null}
-          error={error}
-          onSend={turn.send}
-          onStop={turn.stop}
-        />
+          threadId={live ? null : threadId}
+          entries={threadId ? shownMessages(views[threadId], live) : []}
+          onDecided={(id, rows) => {
+            for (const row of rows) place(id, row);
+          }}
+        >
+          <KiComposer
+            organizationId={props.organizationId}
+            draft={draft}
+            running={live !== null}
+            stopping={turn.live !== null && turn.live.stoppedAt !== null}
+            error={error}
+            onSend={turn.send}
+            onStop={turn.stop}
+          />
+        </KiInput>
       </div>
     </div>
   );

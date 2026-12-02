@@ -5,10 +5,11 @@ import { type ToolResultPart, type ToolSet, tool } from 'ai';
 import type { ToolValue } from '@/lib/ai/context';
 import type { AiTokenUsage } from '@/lib/ai/cost';
 import type { AiToolControl } from '@/lib/ai/thread-types';
+import type { Json } from '@/lib/supabase/database.types';
 import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
 import type { OrgRole } from '@/lib/roles';
-import type { z } from '@/lib/zod';
+import { z } from '@/lib/zod';
 
 // The one way to give WerkFlow KI a tool (B2 of werk-flow/werkflow-planning#20,
 // docs/technical/security.md, "Add an agent tool"). eslint.config.mjs bans the
@@ -37,7 +38,25 @@ type AiToolDataClass =
  */
 export type AiToolResult =
   | { status: 'ok'; value: ToolValue }
+  | { status: 'confirm'; card: AiApprovalProposal }
   | { status: 'refused' | 'failed'; message?: string };
+
+/**
+ * What a confirm tool's card shows (B7): a title and the validated values,
+ * each as the person reads it, never model prose. The change waits for the
+ * person's approval (lib/ai/approvals.ts).
+ */
+export type AiApprovalProposal = { title: string; fields: { label: string; value: string }[] };
+
+/**
+ * The approval a confirm tool's change runs under: its id is the change's
+ * idempotency key, and the database runs it only when the re-validated
+ * arguments hash as the approved ones did.
+ */
+type AiApprovalRun = { id: string; arguments: Json };
+
+/** How an approved change ended: run, or refused with the domain function's stable code. */
+type AiApprovedResult = { status: 'executed' } | { status: 'refused'; code: string };
 
 /** Ledgers one model call of a tool at its usage and outcome; false when the ledger could not take it. */
 export type AiModelCallRecord = (
@@ -100,35 +119,52 @@ type AiToolSpec<Name extends string, Input> = {
    * tool row.
    */
   shows?: 'question' | 'todo_list';
-  /** Where the call is recorded: a read writes only the run ledger's row (B19). */
-  audit: 'ledger';
-  /** A read repeats safely; a write's idempotency key comes with the first write tool. */
-  idempotency: 'not_needed';
+  /** Where the call is recorded: a read writes only the run ledger's row; a change also its object's history (B19). */
+  audit: 'ledger' | 'domain_history';
+  /** A read repeats safely; a confirmed change runs under its approval's id. */
+  idempotency: 'not_needed' | 'approval_key';
   dataClasses: readonly AiToolDataClass[];
   /** A memory write is removed for the rest of a turn that read untrusted text (B10). */
   writesMemory: boolean;
   /** Runs the page's own reader with the caller's context; never with an id the model names as identity. */
   execute: (input: Input, ctx: ActionContext, run: AiToolRun) => Promise<AiToolResult>;
+  /**
+   * A confirm tool's change, once its author approved the card: the button's
+   * domain function as the approving caller, under the approval's id.
+   */
+  approved?: (input: Input, ctx: ActionContext, approval: AiApprovalRun) => Promise<AiApprovedResult>;
 };
 
 const DEFINED: unique symbol = Symbol('defined tool');
 
 export type AiTool<Name extends string = string> = Readonly<
-  Omit<AiToolSpec<Name, unknown>, 'execute' | 'input'>
+  Omit<AiToolSpec<Name, unknown>, 'execute' | 'input' | 'approved'>
 > & {
   readonly inputSchema: z.ZodType;
   /** Parses the input and checks the role before the tool's own execute runs. */
   readonly execute: (input: unknown, ctx: ActionContext, run: AiToolRun) => Promise<AiToolResult>;
+  /** Parses the approved arguments again and checks the role before the change runs under `approvalId`. */
+  readonly approved?: (input: unknown, ctx: ActionContext, approvalId: string) => Promise<AiApprovedResult>;
   readonly [DEFINED]: true;
 };
 
 /** Defines one tool; lib/ai/tools/registry.ts lists every defined tool. */
 export function defineTool<const Name extends string, Input>(spec: AiToolSpec<Name, Input>): AiTool<Name> {
-  const { input: inputSchema, execute, ...fields } = spec;
+  const { input: inputSchema, execute, approved, ...fields } = spec;
   return {
     ...fields,
     inputSchema,
     [DEFINED]: true,
+    ...(approved && {
+      async approved(input, ctx, approvalId) {
+        if (!spec.roles.includes(ctx.role)) return { status: 'refused', code: 'not_authorized' };
+        const parsed = inputSchema.safeParse(input);
+        const revalidated = z.json().safeParse(parsed.data);
+        if (!parsed.success || !revalidated.success || revalidated.data === undefined)
+          return { status: 'refused', code: 'ai_approval_changed' };
+        return approved(parsed.data, ctx, { id: approvalId, arguments: revalidated.data });
+      },
+    }),
     async execute(input, ctx, run) {
       // The harness offers a tool only to its roles; this refuses a caller it reaches anyway.
       if (!spec.roles.includes(ctx.role)) return { status: 'refused' };

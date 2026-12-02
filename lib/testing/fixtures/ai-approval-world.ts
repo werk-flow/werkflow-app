@@ -1,0 +1,176 @@
+// WerkFlow KI's approval functions (migration 20270703090000) over the
+// in-memory database, as their SQL does: supabase/tests/ai_approvals.sql
+// proves the SQL. The Anfrage capture answers here only with an approval; it
+// takes the approval from its author, before it expires, for arguments of
+// its hash, and runs once under its key.
+import { tableRows } from './action-boundary-world';
+import { type AiTurnWorld, type Outcome, ok, raise } from './ai-turn-world';
+
+type Row = Record<string, unknown>;
+type Answer = (call: { name: string; args: Row }) => Promise<Outcome> | Outcome;
+
+const record = (value: unknown): Row => (value && typeof value === 'object' ? { ...value } : {});
+const rows = (world: AiTurnWorld, table: string): Row[] => tableRows(world, table);
+
+/** Shows an approval's state on its thread row, at the row's next revision. */
+function showApproval(world: AiTurnWorld, approval: Row, result?: Row): void {
+  const item = rows(world, 'ai_thread_items').find(
+    (row) => row.thread_id === approval.thread_id && row.idempotency_key === approval.item_key,
+  );
+  if (!item) return;
+  const body = record(item.body);
+  item.body = {
+    ...body,
+    revision: Number(body.revision) + 1,
+    approval: { ...record(body.approval), state: approval.status, ...(result ? { result } : {}) },
+  };
+}
+
+async function recordApproval(world: AiTurnWorld, args: Row, answer: Answer): Promise<Outcome> {
+  const run = rows(world, 'ai_runs').find(
+    (row) =>
+      row.id === args.p_run_id &&
+      row.organization_id === args.p_organization_id &&
+      row.user_id === args.p_user_id,
+  );
+  if (!run) return raise('ai_run_not_found');
+  const approvals = rows(world, 'ai_approvals');
+  let approval = approvals.find((row) => row.thread_id === run.thread_id && row.item_key === args.p_item_key);
+  const fresh = !approval;
+  if (!approval) {
+    approval = {
+      id: `3a000000-0000-4000-8000-${String(approvals.length + 1).padStart(12, '0')}`,
+      organization_id: args.p_organization_id,
+      thread_id: run.thread_id,
+      user_id: args.p_user_id,
+      item_key: args.p_item_key,
+      tool_call_id: args.p_tool_call_id,
+      tool_name: args.p_tool_name,
+      arguments: args.p_arguments,
+      arguments_hash: JSON.stringify(args.p_arguments),
+      status: 'pending',
+      created_at: new Date().toISOString(),
+      expires_at: new Date(Date.now() + 24 * 3_600_000).toISOString(),
+    };
+    approvals.push(approval);
+  }
+  const body = record(args.p_body);
+  const card = {
+    ...record(body.approval),
+    id: approval.id,
+    state: approval.status,
+    expiresAt: approval.expires_at,
+  };
+  const written = await answer({
+    name: 'record_ai_tool_item',
+    args: {
+      p_organization_id: args.p_organization_id,
+      p_user_id: args.p_user_id,
+      p_run_id: args.p_run_id,
+      p_kind: 'tool_call',
+      p_status: 'complete',
+      p_item_key: args.p_item_key,
+      p_body: { ...body, approval: card },
+      p_ledger_key: args.p_ledger_key,
+      p_model_id: args.p_model_id,
+      p_prompt_version: args.p_prompt_version,
+      p_outcome: args.p_outcome,
+    },
+  });
+  if (written.error || written.data === null) {
+    if (fresh) approvals.splice(approvals.indexOf(approval), 1);
+    return written.error ? written : ok(null);
+  }
+  const item = rows(world, 'ai_thread_items').find(
+    (row) => row.thread_id === run.thread_id && row.idempotency_key === args.p_item_key,
+  );
+  return ok({ sequence: written.data, body: item?.body });
+}
+
+/** The capture of an approved Anfrage; a capture without an approval is outside this fixture. */
+function captureApproved(world: AiTurnWorld, args: Row): Outcome {
+  if (!args.p_ai_approval_id)
+    throw new Error('create_client_request without an approval is outside this fixture');
+  if (args.p_attempt_key !== args.p_ai_approval_id) return raise('invalid_input');
+  const member = world.memberships.find((row) => row.orgId === args.p_organization_id);
+  if (args.p_actor_id !== world.callerId || !member || member.role === 'employee')
+    return raise('not_authorized');
+  const requests = rows(world, 'client_requests');
+  const replay = requests.find(
+    (row) => row.organization_id === args.p_organization_id && row.attempt_key === args.p_attempt_key,
+  );
+  if (replay) return ok(replay);
+  const approval = rows(world, 'ai_approvals').find(
+    (row) =>
+      row.id === args.p_ai_approval_id &&
+      row.organization_id === args.p_organization_id &&
+      row.user_id === args.p_actor_id,
+  );
+  if (!approval) return raise('ai_approval_not_found');
+  if (member.accessState && member.accessState !== 'active') return raise('ai_actor_without_access');
+  if (approval.status !== 'pending') return raise('ai_approval_closed');
+  if (Date.parse(String(approval.expires_at)) <= Date.now()) return raise('ai_approval_expired');
+  if (
+    approval.tool_name !== 'anfrage_anlegen' ||
+    approval.arguments_hash !== JSON.stringify(args.p_ai_arguments)
+  )
+    return raise('ai_approval_changed');
+  const now = new Date().toISOString();
+  const request: Row = {
+    id: `3b000000-0000-4000-8000-${String(requests.length + 1).padStart(12, '0')}`,
+    organization_id: args.p_organization_id,
+    summary: args.p_summary,
+    client_id: args.p_client_id,
+    caller_phone: args.p_caller_phone,
+    attempt_key: args.p_attempt_key,
+    created_at: now,
+  };
+  requests.push(request);
+  Object.assign(approval, { status: 'executed', decided_at: now });
+  showApproval(world, approval, { label: 'Anfrage', href: `/anfragen/${String(request.id)}` });
+  rows(world, 'client_request_events').push({
+    organization_id: args.p_organization_id,
+    request_id: request.id,
+    event_type: 'created',
+    event_payload: {
+      via: {
+        agent: 'werkflow_ki',
+        threadId: approval.thread_id,
+        toolCallId: approval.tool_call_id,
+        approvalId: approval.id,
+      },
+    },
+  });
+  return ok(request);
+}
+
+function closeApproval(world: AiTurnWorld, args: Row): Outcome {
+  const approval = rows(world, 'ai_approvals').find(
+    (row) =>
+      row.id === args.p_approval_id &&
+      row.organization_id === args.p_organization_id &&
+      row.user_id === args.p_user_id,
+  );
+  if (!approval) return raise('ai_approval_not_found');
+  if (approval.status !== 'pending') return ok(approval.status);
+  const expired = Date.parse(String(approval.expires_at)) <= Date.now();
+  if (args.p_status === 'expired' && !expired) return raise('ai_approval_not_expired');
+  Object.assign(approval, {
+    status: expired ? 'expired' : args.p_status,
+    decided_at: new Date().toISOString(),
+  });
+  showApproval(world, approval);
+  return ok(approval.status);
+}
+
+/** Answers the approval functions, and passes every other call on. */
+export function installApprovalFunctions(world: AiTurnWorld): void {
+  const answer: Answer = world.rpc;
+  world.rpc = (call) => {
+    if (call.name === 'record_ai_approval') return recordApproval(world, call.args, answer);
+    if (call.name === 'create_client_request') return captureApproved(world, call.args);
+    if (call.name === 'close_ai_approval') return closeApproval(world, call.args);
+    return answer(call);
+  };
+  for (const table of ['client_requests', 'client_request_events']) world.tables[table] = [];
+}

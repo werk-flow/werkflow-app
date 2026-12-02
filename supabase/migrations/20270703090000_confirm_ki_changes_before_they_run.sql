@@ -1,0 +1,349 @@
+-- WerkFlow KI asks before it changes anything (werk-flow/werkflow-planning#536,
+-- B7 and B19 of #20, docs/features/ai-automations.md).
+--
+-- A confirm tool's call becomes a pending approval: a row bound to the thread,
+-- the tool call, its author, the organization and a hash of the validated
+-- arguments. The call's thread row shows the approval's card, and it lands in
+-- the same call as the approval. The approval runs only in the transaction
+-- that makes its change: the change's own write function takes it, checks
+-- author, expiry, tool and arguments hash, marks it executed and writes the
+-- thread and tool-call ids into its history entry ("via WerkFlow KI"). A
+-- denied, expired, failed or executed approval never runs again.
+--
+-- Only the author reads an approval; clients write nothing. A pending
+-- approval expires after 24 hours.
+
+create type public.ai_approval_status as enum ('pending', 'executed', 'denied', 'failed', 'expired');
+
+create table public.ai_approvals (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null,
+  thread_id uuid not null,
+  user_id uuid not null,
+  -- The call's row in the thread, and the provider's id of the call.
+  item_key text not null check (char_length(item_key) between 1 and 200),
+  tool_call_id text not null check (char_length(tool_call_id) between 1 and 200),
+  tool_name text not null check (tool_name ~ '^[a-z][a-z_]{0,62}$'),
+  -- The arguments as the tool validated them; the change runs only with arguments of this hash.
+  arguments jsonb not null check (jsonb_typeof(arguments) = 'object' and octet_length(arguments::text) <= 16384),
+  arguments_hash text not null check (arguments_hash ~ '^[0-9a-f]{64}$'),
+  status public.ai_approval_status not null default 'pending',
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  decided_at timestamptz,
+  check ((status = 'pending') = (decided_at is null)),
+  foreign key (thread_id, organization_id)
+    references public.ai_threads (id, organization_id) on delete cascade,
+  unique (thread_id, item_key)
+);
+
+create index ai_approvals_thread_fk_idx on public.ai_approvals (thread_id, organization_id);
+create index ai_approvals_pending_idx on public.ai_approvals (organization_id, user_id, created_at)
+  where status = 'pending';
+
+alter table public.ai_approvals enable row level security;
+-- The author alone reads, while their membership has effective access; no admin reads another person's.
+create policy ai_approvals_select_author on public.ai_approvals
+  for select to authenticated
+  using (
+    user_id = (select auth.uid())
+    and organization_id in (select app_private.get_user_org_ids((select auth.uid())))
+  );
+revoke all on table public.ai_approvals from public, anon, authenticated, service_role;
+grant select on table public.ai_approvals to authenticated, service_role;
+
+-- The hash of validated arguments: jsonb's text is canonical, so equal arguments hash equal.
+create function app_private.ai_arguments_hash(p_arguments jsonb)
+returns text language sql immutable set search_path = '' as $$
+  select pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(p_arguments::text, 'UTF8')), 'hex');
+$$;
+revoke all on function app_private.ai_arguments_hash(jsonb) from public, anon, authenticated, service_role;
+
+-- Shows an approval's state on its thread row, at the row's next revision.
+create function app_private.show_ai_approval(p_approval public.ai_approvals, p_result jsonb)
+returns void language sql security definer set search_path = '' as $$
+  update public.ai_thread_items item
+  set body = pg_catalog.jsonb_set(
+      pg_catalog.jsonb_set(item.body, '{approval}', (item.body -> 'approval')
+        || pg_catalog.jsonb_build_object('state', p_approval.status)
+        || pg_catalog.jsonb_strip_nulls(pg_catalog.jsonb_build_object('result', p_result))),
+      '{revision}', pg_catalog.to_jsonb((item.body ->> 'revision')::integer + 1)),
+    updated_at = now()
+  where item.thread_id = p_approval.thread_id and item.organization_id = p_approval.organization_id
+    and item.idempotency_key = p_approval.item_key and item.kind = 'tool_call';
+$$;
+revoke all on function app_private.show_ai_approval(public.ai_approvals, jsonb)
+  from public, anon, authenticated, service_role;
+
+-- A confirm tool's call: its pending approval and its thread row with the
+-- card, and with a ledger key the call's ledger row, in one call
+-- (public.record_ai_tool_item). A retry under the same key finds the same
+-- approval. When another write already claimed the call, no approval stays.
+-- Returns the row's sequence and saved body, or null for a claimed call.
+create function public.record_ai_approval(
+  p_organization_id uuid,
+  p_user_id uuid,
+  p_run_id uuid,
+  p_item_key text,
+  p_tool_call_id text,
+  p_tool_name text,
+  p_arguments jsonb,
+  p_body jsonb,
+  p_ledger_key text,
+  p_model_id text,
+  p_prompt_version text,
+  p_outcome text
+)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  v_thread_id uuid;
+  v_approval public.ai_approvals;
+  v_new boolean;
+  v_sequence bigint;
+begin
+  if jsonb_typeof(p_body -> 'approval') is distinct from 'object' then raise exception 'ai_approval_invalid'; end if;
+  select run.thread_id into v_thread_id from public.ai_runs run
+  where run.id = p_run_id and run.organization_id = p_organization_id and run.user_id = p_user_id;
+  if v_thread_id is null then raise exception 'ai_run_not_found'; end if;
+  perform app_private.assert_ai_thread_author(p_organization_id, p_user_id, v_thread_id);
+
+  insert into public.ai_approvals (
+    organization_id, thread_id, user_id, item_key, tool_call_id, tool_name, arguments, arguments_hash, expires_at
+  ) values (
+    p_organization_id, v_thread_id, p_user_id, p_item_key, p_tool_call_id, p_tool_name, p_arguments,
+    app_private.ai_arguments_hash(p_arguments), now() + interval '24 hours'
+  )
+  on conflict (thread_id, item_key) do nothing
+  returning * into v_approval;
+  v_new := found;
+  if not v_new then
+    select * into v_approval from public.ai_approvals approval
+    where approval.thread_id = v_thread_id and approval.item_key = p_item_key;
+  end if;
+
+  v_sequence := public.record_ai_tool_item(p_organization_id, p_user_id, p_run_id, 'tool_call', 'complete',
+    p_item_key,
+    pg_catalog.jsonb_set(p_body, '{approval}', (p_body -> 'approval') || pg_catalog.jsonb_build_object(
+      'id', v_approval.id, 'state', v_approval.status, 'expiresAt', v_approval.expires_at)),
+    null, p_ledger_key, p_model_id, p_prompt_version, p_outcome);
+  if v_sequence is null then
+    if v_new then delete from public.ai_approvals approval where approval.id = v_approval.id; end if;
+    return null;
+  end if;
+  return pg_catalog.jsonb_build_object('sequence', v_sequence, 'body', (
+    select item.body from public.ai_thread_items item
+    where item.thread_id = v_thread_id and item.idempotency_key = p_item_key
+  ));
+end;
+$$;
+revoke all on function public.record_ai_approval(uuid, uuid, uuid, text, text, text, jsonb, jsonb, text, text,
+  text, text) from public, anon, authenticated;
+grant execute on function public.record_ai_approval(uuid, uuid, uuid, text, text, text, jsonb, jsonb, text, text,
+  text, text) to service_role;
+
+-- Takes the author's pending approval for the change it approved, inside the
+-- change's own write: before it expires, for its tool and arguments of its
+-- hash, while the author has effective access. Marks it executed with what
+-- the change made, shows that on its row, and returns the provenance the
+-- change's history entry carries. Refusals: ai_approval_not_found,
+-- ai_actor_without_access, ai_approval_closed, ai_approval_expired,
+-- ai_approval_changed.
+create function app_private.consume_ai_approval(
+  p_organization_id uuid,
+  p_actor_id uuid,
+  p_approval_id uuid,
+  p_tool_name text,
+  p_arguments jsonb,
+  p_result jsonb
+)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  v_approval public.ai_approvals;
+begin
+  select * into v_approval from public.ai_approvals approval
+  where approval.id = p_approval_id and approval.organization_id = p_organization_id
+    and approval.user_id = p_actor_id
+  for update;
+  if not found then raise exception 'ai_approval_not_found'; end if;
+  if not app_private.p1_24_has_effective_access(p_organization_id, p_actor_id) then
+    raise exception 'ai_actor_without_access';
+  end if;
+  if v_approval.status <> 'pending' then raise exception 'ai_approval_closed'; end if;
+  if v_approval.expires_at <= now() then raise exception 'ai_approval_expired'; end if;
+  if v_approval.tool_name <> p_tool_name
+    or v_approval.arguments_hash <> app_private.ai_arguments_hash(p_arguments) then
+    raise exception 'ai_approval_changed';
+  end if;
+  update public.ai_approvals approval set status = 'executed', decided_at = now()
+  where approval.id = v_approval.id
+  returning * into v_approval;
+  perform app_private.show_ai_approval(v_approval, p_result);
+  return pg_catalog.jsonb_build_object('agent', 'werkflow_ki', 'threadId', v_approval.thread_id,
+    'toolCallId', v_approval.tool_call_id, 'approvalId', v_approval.id);
+end;
+$$;
+revoke all on function app_private.consume_ai_approval(uuid, uuid, uuid, text, jsonb, jsonb)
+  from public, anon, authenticated, service_role;
+
+-- Closes the author's pending approval as denied, failed (its change was
+-- refused) or expired (only past its expiry), and shows it on its row. A
+-- closed approval stays as it is. Returns its status.
+create function public.close_ai_approval(
+  p_organization_id uuid,
+  p_user_id uuid,
+  p_approval_id uuid,
+  p_status public.ai_approval_status
+)
+returns public.ai_approval_status language plpgsql security definer set search_path = '' as $$
+declare
+  v_approval public.ai_approvals;
+begin
+  if p_status is null or p_status not in ('denied', 'failed', 'expired') then
+    raise exception 'ai_approval_invalid';
+  end if;
+  if not app_private.p1_24_has_effective_access(p_organization_id, p_user_id) then
+    raise exception 'ai_actor_without_access';
+  end if;
+  select * into v_approval from public.ai_approvals approval
+  where approval.id = p_approval_id and approval.organization_id = p_organization_id
+    and approval.user_id = p_user_id
+  for update;
+  if not found then raise exception 'ai_approval_not_found'; end if;
+  if v_approval.status <> 'pending' then return v_approval.status; end if;
+  if p_status = 'expired' and v_approval.expires_at > now() then raise exception 'ai_approval_not_expired'; end if;
+  update public.ai_approvals approval
+  set status = case when approval.expires_at <= now() then 'expired' else p_status end, decided_at = now()
+  where approval.id = v_approval.id
+  returning * into v_approval;
+  perform app_private.show_ai_approval(v_approval, null);
+  return v_approval.status;
+end;
+$$;
+revoke all on function public.close_ai_approval(uuid, uuid, uuid, public.ai_approval_status)
+  from public, anon, authenticated;
+grant execute on function public.close_ai_approval(uuid, uuid, uuid, public.ai_approval_status) to service_role;
+
+-- @destructive: after release f5a7807b: the replacement below keeps every argument of this one in place and defaults the new ones, so that build's calls resolve to it
+drop function public.create_client_request(
+  uuid, uuid, text, text, text, uuid, uuid, uuid, text, text, text, text,
+  public.request_category, public.request_urgency, public.request_source, uuid, timestamptz,
+  timestamptz, uuid, uuid
+);
+
+-- Captures a request with its 'created' history row, or returns the request
+-- an earlier capture under p_attempt_key made. With p_ai_approval_id, the
+-- capture runs a WerkFlow KI approval under its own id as the key: it takes
+-- the approval for exactly p_ai_arguments, and the history row names the
+-- thread and tool call. Refusals: invalid_input, not_authorized,
+-- summary_required, client_not_found, site_requires_client, site_not_found,
+-- site_client_mismatch, contact_requires_client, contact_not_found,
+-- contact_client_mismatch, the Anlage codes of
+-- app_private.assert_request_equipment, assignee_not_found,
+-- request_number_taken, and those of app_private.consume_ai_approval.
+create function public.create_client_request(
+  p_actor_id uuid,
+  p_organization_id uuid,
+  p_summary text,
+  p_details text,
+  p_request_number text,
+  p_client_id uuid,
+  p_site_id uuid,
+  p_contact_id uuid,
+  p_caller_name text,
+  p_caller_phone text,
+  p_caller_email text,
+  p_caller_address text,
+  p_category public.request_category,
+  p_urgency public.request_urgency,
+  p_source public.request_source,
+  p_assigned_to uuid,
+  p_received_at timestamptz,
+  p_callback_due_at timestamptz default null,
+  p_equipment_id uuid default null,
+  p_attempt_key uuid default null,
+  p_ai_approval_id uuid default null,
+  p_ai_arguments jsonb default null
+)
+returns public.client_requests
+language plpgsql
+security definer
+set search_path to ''
+as $$
+declare
+  v_request public.client_requests;
+  v_constraint text;
+  v_via jsonb;
+begin
+  if p_actor_id is null or p_organization_id is null then raise exception 'invalid_input'; end if;
+  if p_ai_approval_id is not null and p_attempt_key is distinct from p_ai_approval_id then
+    raise exception 'invalid_input';
+  end if;
+  perform app_private.lock_request_manager(p_organization_id, p_actor_id);
+  -- Captures under one key run in turn, so a concurrent retry finds the
+  -- first request here instead of colliding with its number.
+  if p_attempt_key is not null then
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+      p_organization_id::text || ':client_request_capture:' || p_attempt_key::text, 0
+    ));
+    select * into v_request from public.client_requests request
+    where request.organization_id = p_organization_id and request.attempt_key = p_attempt_key;
+    if found then return v_request; end if;
+  end if;
+
+  if coalesce(btrim(p_summary), '') = '' then raise exception 'summary_required'; end if;
+  perform app_private.assert_work_customer_references(p_organization_id, p_client_id, p_site_id, p_contact_id);
+  perform app_private.assert_request_equipment(p_organization_id, p_client_id, p_site_id, p_equipment_id, true);
+  perform app_private.assert_request_assignee(p_organization_id, p_assigned_to);
+
+  begin
+    insert into public.client_requests (
+      organization_id, request_number, client_id, contact_id, site_id, equipment_id,
+      caller_name, caller_phone, caller_email, caller_address, summary, details,
+      category, urgency, source, assigned_to, received_at, callback_due_at, attempt_key, created_by
+    ) values (
+      p_organization_id, p_request_number, p_client_id, p_contact_id, p_site_id, p_equipment_id,
+      p_caller_name, p_caller_phone, p_caller_email, p_caller_address, p_summary, p_details,
+      coalesce(p_category, 'sonstiges'), coalesce(p_urgency, 'normal'), coalesce(p_source, 'telefon'),
+      p_assigned_to, coalesce(p_received_at, now()), p_callback_due_at, p_attempt_key, p_actor_id
+    )
+    returning * into v_request;
+  exception when unique_violation then
+    get stacked diagnostics v_constraint = constraint_name;
+    if v_constraint = 'client_requests_org_number_unique' then raise exception 'request_number_taken'; end if;
+    raise;
+  end;
+
+  if p_ai_approval_id is not null then
+    v_via := app_private.consume_ai_approval(p_organization_id, p_actor_id, p_ai_approval_id, 'anfrage_anlegen',
+      p_ai_arguments, jsonb_build_object(
+        'label', coalesce(v_request.request_number, 'Anfrage'), 'href', '/anfragen/' || v_request.id
+      ));
+  end if;
+
+  insert into public.client_request_events (
+    organization_id, request_id, event_type, event_payload, created_by
+  ) values (
+    p_organization_id, v_request.id, 'created',
+    jsonb_build_object(
+      'summary', v_request.summary, 'category', v_request.category, 'urgency', v_request.urgency,
+      'source', v_request.source, 'clientId', v_request.client_id
+    ) || jsonb_strip_nulls(jsonb_build_object(
+      'callbackDueAt', v_request.callback_due_at, 'equipmentId', v_request.equipment_id, 'via', v_via
+    )),
+    p_actor_id
+  );
+
+  return v_request;
+end;
+$$;
+revoke all on function public.create_client_request(
+  uuid, uuid, text, text, text, uuid, uuid, uuid, text, text, text, text,
+  public.request_category, public.request_urgency, public.request_source, uuid, timestamptz,
+  timestamptz, uuid, uuid, uuid, jsonb
+) from public, anon, authenticated;
+grant execute on function public.create_client_request(
+  uuid, uuid, text, text, text, uuid, uuid, uuid, text, text, text, text,
+  public.request_category, public.request_urgency, public.request_source, uuid, timestamptz,
+  timestamptz, uuid, uuid, uuid, jsonb
+) to service_role;
+

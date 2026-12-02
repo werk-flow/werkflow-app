@@ -116,7 +116,7 @@ const hang = (name: string, when: (args: Record<string, unknown>) => boolean = (
     rows('ai_run_attempts').flatMap((row) =>
       String(row.p_outcome).startsWith('tool_call_') ? [row.p_outcome] : [],
     ),
-    ['tool_call_auftraege_finden_failed', 'tool_call_unknown_not_run'],
+    ['tool_call_auftraege_finden_failed', 'tool_call_anfrage_anlegen_not_run'],
     'the batch must stop at its shared limit',
   );
   assert.deepEqual(runStatus(), ['failed'], 'the run must still settle');

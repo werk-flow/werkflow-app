@@ -224,6 +224,7 @@ const toolRow = (key: string, sequence: number, revision: number): AiToolRow => 
   control: 'read',
   outcome: revision === 1 ? null : 'ok',
   hasDetail: revision > 1,
+  approval: null,
 });
 
 test('an older page stays when the window read starts right after a tool row it holds', () => {

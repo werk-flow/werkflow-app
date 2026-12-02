@@ -1,0 +1,140 @@
+'use client';
+
+import { CircleCheck, CircleSlash, Clock, TriangleAlert } from 'lucide-react';
+import { useState } from 'react';
+
+import { AiInlineText } from '@/components/shared/ai-markdown';
+import { Button } from '@/components/ui/button';
+import { ErrorText } from '@/components/ui/error-text';
+import { TextLink } from '@/components/ui/text-link';
+import { useServerAction } from '@/hooks/use-server-action';
+import { useWallClockTick } from '@/hooks/use-wall-clock-tick';
+import { describeFailure } from '@/lib/action-messages';
+import { decideKiChanges } from '@/lib/ai/approval-actions';
+import { AI_PRODUCT_NAME } from '@/lib/ai/name';
+import type { AiApprovalCard, AiThreadRow, AiToolRow } from '@/lib/ai/thread-types';
+import { approvalShownState } from '@/lib/ui/ki-rows';
+import { cn } from '@/lib/utils';
+
+// WerkFlow KI's changes on a card (B7 of werk-flow/werkflow-planning#20, #536):
+// the values its tool validated, never model prose, each through the safe
+// renderer (B11). Nothing changes before the person approves.
+
+const DECISION_FAILURES = {
+  not_found: 'Diese Änderung gibt es nicht mehr.',
+  not_authorized: 'Du darfst diese Änderung nicht bestätigen.',
+};
+
+const STATE = {
+  executed: { icon: CircleCheck, text: 'Angelegt', tone: 'text-success-text' },
+  denied: { icon: CircleSlash, text: 'Abgelehnt', tone: 'text-muted-foreground' },
+  failed: { icon: TriangleAlert, text: 'Nicht angelegt. Leg es selbst an.', tone: 'text-warning-text' },
+  expired: { icon: Clock, text: 'Abgelaufen, nichts angelegt', tone: 'text-muted-foreground' },
+} as const;
+
+/** One change: its title, its values, and once decided what became of it. */
+function KiChange({ approval, now }: { approval: AiApprovalCard; now: number }): React.JSX.Element {
+  const state = approvalShownState(approval, now);
+  const shown = state === 'pending' ? null : STATE[state];
+  return (
+    <div className="space-y-2">
+      <p className="font-medium break-words">
+        <AiInlineText text={approval.title} links={false} />
+      </p>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+        {approval.fields.map((field) => (
+          <div key={field.label} className="contents">
+            <dt className="text-muted-foreground">{field.label}</dt>
+            <dd className="min-w-0 break-words whitespace-pre-wrap">
+              <AiInlineText text={field.value} links={false} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {shown && (
+        <p className={cn('flex flex-wrap items-center gap-x-2 text-sm', shown.tone)}>
+          <shown.icon className="size-4 shrink-0" aria-hidden="true" />
+          {shown.text}
+          {state === 'executed' && approval.result && (
+            <TextLink href={approval.result.href} prefetch={false}>
+              {approval.result.label}
+            </TextLink>
+          )}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The changes WerkFlow KI proposed in one turn, on one card. While they wait,
+ * the card stands in for the composer with one decision for all of them; in
+ * the thread it shows what became of each.
+ */
+export function KiApprovalCard({
+  rows,
+  decide,
+}: {
+  rows: readonly AiToolRow[];
+  /** The thread and organization the card belongs to, and where its new rows go; absent for a decided card. */
+  decide?: { organizationId: string; threadId: string; onDecided: (rows: AiThreadRow[]) => void };
+}): React.JSX.Element {
+  const approvals = rows.flatMap((row) => (row.approval ? [row.approval] : []));
+  const until = Math.max(...approvals.map((approval) => Date.parse(approval.expiresAt)));
+  const now = useWallClockTick(60_000, decide !== undefined, until);
+  const action = useServerAction(decideKiChanges);
+  const [choice, setChoice] = useState<'approve' | 'deny' | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  async function choose(decision: 'approve' | 'deny'): Promise<void> {
+    if (!decide) return;
+    setChoice(decision);
+    setFailure(null);
+    const result = await action.run({
+      organizationId: decide.organizationId,
+      threadId: decide.threadId,
+      approvalIds: approvals.map((approval) => approval.id),
+      decision,
+    });
+    if (result.success) decide.onDecided(result.rows);
+    else
+      setFailure(
+        describeFailure(
+          result.error,
+          DECISION_FAILURES,
+          'Deine Entscheidung konnte nicht gespeichert werden. Versuch es noch einmal.',
+        ),
+      );
+  }
+
+  return (
+    <section
+      aria-label={`Änderung von ${AI_PRODUCT_NAME}`}
+      className="space-y-3 rounded-lg border bg-card p-3 text-foreground"
+    >
+      {decide && (
+        <p className="text-sm text-muted-foreground">
+          {AI_PRODUCT_NAME} möchte das anlegen. Prüf die Werte; erst wenn du bestätigst, wird es angelegt.
+        </p>
+      )}
+      {approvals.map((approval) => (
+        <KiChange key={approval.id} approval={approval} now={now} />
+      ))}
+      {decide && (
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button
+            variant="outline"
+            pending={action.isPending && choice === 'deny'}
+            onClick={() => void choose('deny')}
+          >
+            Ablehnen
+          </Button>
+          <Button pending={action.isPending && choice === 'approve'} onClick={() => void choose('approve')}>
+            {approvals.length > 1 ? `Alle ${approvals.length} bestätigen` : 'Bestätigen'}
+          </Button>
+        </div>
+      )}
+      {failure && <ErrorText>{failure}</ErrorText>}
+    </section>
+  );
+}

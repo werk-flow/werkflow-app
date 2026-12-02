@@ -1,4 +1,10 @@
-import type { AiThreadEntry, AiThreadRow } from '@/lib/ai/thread-types';
+import type {
+  AiApprovalCard,
+  AiApprovalState,
+  AiThreadEntry,
+  AiThreadRow,
+  AiToolRow,
+} from '@/lib/ai/thread-types';
 import { sameOriginTarget } from '@/lib/ui/ai-markdown-text';
 
 // What the WerkFlow KI timeline derives from its entries (werk-flow/werkflow-planning#533):
@@ -72,6 +78,29 @@ export function rowRunning(entries: readonly AiThreadEntry[], row: AiThreadRow):
     (entry) => entry.role === 'assistant' && commandOf(entry.key) === commandOf(row.key),
   );
   return answer && answer.status !== 'streaming' ? 'stopped' : true;
+}
+
+/** Where a card's change stands as shown at `now`: one left pending past its expiry can no longer run. */
+export function approvalShownState(approval: AiApprovalCard, now: number): AiApprovalState {
+  return approval.state === 'pending' && Date.parse(approval.expiresAt) <= now ? 'expired' : approval.state;
+}
+
+/**
+ * The card that waits for the person: the changes of the latest turn that
+ * still wait and have not expired. Related changes of one turn share it (B7);
+ * an older turn's card waits until this one is decided.
+ */
+export function waitingApprovals(entries: readonly AiThreadEntry[], now: number): AiToolRow[] {
+  const waiting = entries
+    .filter(
+      (entry): entry is AiToolRow =>
+        entry.role === 'tool' &&
+        entry.approval !== null &&
+        approvalShownState(entry.approval, now) === 'pending',
+    )
+    .toSorted((left, right) => left.sequence - right.sequence);
+  const latest = waiting.at(-1);
+  return latest ? waiting.filter((row) => commandOf(row.key) === commandOf(latest.key)) : [];
 }
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json | undefined };

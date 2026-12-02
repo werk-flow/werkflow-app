@@ -17,6 +17,10 @@ import { listProductSources, repositoryRoot } from './product-sources';
 
 /** file -> "column <- list expression" -> why the list is bounded. */
 const BOUNDED_LISTS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  'lib/ai/approvals.ts': {
+    'id <- input.approvalIds': 'the approvals of one WerkFlow KI card, at most 10 by its validated input',
+    'idempotency_key <- keys': 'the rows of those approvals of one card, at most 10',
+  },
   'lib/calendar/absence-visits.ts': {
     'absent.employee_record_id <- employeeRecordIds':
       'the people of one batch of at most ABSENCE_BATCH_SIZE (15) absences',
