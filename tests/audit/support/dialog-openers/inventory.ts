@@ -21,6 +21,7 @@ import {
   wholesalerImportButton,
 } from '../../../golden/support/steps/inventory';
 import { confirmed, openMenuItem } from '../../../golden/support/steps/shared';
+import { createAdminClient } from '../../../golden/support/db/shared';
 import { seedLeistung } from '../../../golden/support/db/price-catalog';
 import {
   createLeistungButton,
@@ -315,10 +316,26 @@ export const INVENTORY_OPENERS = {
     layer: (page) => inventoryDialogLayer(page, 'createLocation'),
   },
   'inventory.transfer': {
-    trigger: async (context) =>
-      inventoryItemRow(context.page, context.world.inventory.itemName)
+    trigger: async (context) => {
+      await surfaceFixture(context.world, 'inventory.transfer-destination', async () => {
+        const { data, error } = await createAdminClient()
+          .from('inventory_locations')
+          .insert({
+            organization_id: context.world.orgId,
+            created_by: context.world.users.admin.id,
+            name: worldName('Fahrzeug Umlagerung', context.world.runId),
+            location_type: 'vehicle',
+          })
+          .select('id')
+          .single();
+        if (error || !data) throw new Error('Failed to seed the transfer destination.');
+        return data.id;
+      });
+      await context.page.goto('/inventar');
+      return inventoryItemRow(context.page, context.world.inventory.itemName)
         .getByRole('button', { name: 'Umlagern', exact: true })
-        .first(),
+        .first();
+    },
     layer: (page) => page.getByRole('dialog', { name: 'Bestand umlagern', exact: true }),
   },
   'inventory.stock-adjustment': {

@@ -244,6 +244,7 @@ export function TransferStockButton({
   fromLocationId: string;
 }) {
   const [open, setOpen] = useState(false);
+  if (!locations.some((location) => location.isActive && location.id !== fromLocationId)) return null;
   return (
     <>
       <Button
