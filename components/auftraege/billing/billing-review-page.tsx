@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import { redirect } from 'next/navigation';
 
 import { DetailPageHeader } from '@/components/shared/detail-page-header';
+import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -48,7 +49,11 @@ export function BillingReviewPage({
       />
       <PageBody maxWidth="wide">
         {review.orders.length ? (
-          <BillingReviewContent review={review} />
+          <>
+            {/* A use, a return or a step with material elsewhere reads the review again. */}
+            <LiveRouteRefresh tables={['job_material_lines']} />
+            <BillingReviewContent review={review} />
+          </>
         ) : (
           <EmptyState
             title="Noch kein Auftragsumfang"

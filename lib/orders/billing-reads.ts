@@ -178,8 +178,10 @@ function materialSource(
   condition: DayCondition | null,
 ): BillingSource {
   const taxRateBasisPoints = articlePrice?.taxRateBasisPoints ?? 1900;
+  // Material counts in the unit its uses were recorded in; a list price in another unit prefills nothing.
+  const unit = line.events[0]?.unit ?? line.unit;
   const price = resolveCatalogPrice({
-    listPrice: articlePrice?.salePrice ?? null,
+    listPrice: articlePrice?.unit === unit ? articlePrice.salePrice : null,
     lineKind: 'material',
     condition,
   });
@@ -188,8 +190,8 @@ function materialSource(
     id: line.lineId,
     number: null,
     name: line.itemName,
-    unit: line.unit,
-    unitLabel: INVENTORY_UNITS.find((unit) => unit.code === line.unit)?.shortLabel ?? line.unit,
+    unit,
+    unitLabel: INVENTORY_UNITS.find((candidate) => candidate.code === unit)?.shortLabel ?? unit,
     available: usedThousandths(line.events),
     handedOn: totals ? handedOnOf(totals) : { billable: 0, excluded: 0 },
     price: price && {
@@ -332,8 +334,12 @@ export async function readReviewedPositions(
   if (!work.success) return { success: false, error: 'invalid_input' };
   const caller = await managerContext();
   if (!caller.success) return caller;
-  const row = await readReviewRow(caller.context.orgId, work.data);
-  if (!row) return { success: false, error: 'load_failed' };
+  const [header, row] = await Promise.all([
+    readWorkHeader(caller.context.orgId, work.data),
+    readReviewRow(caller.context.orgId, work.data),
+  ]);
+  if (header === 'load_failed' || !row) return { success: false, error: 'load_failed' };
+  if (!header) return { success: false, error: 'work_not_found' };
   return {
     success: true,
     positions: row.steps.flatMap((step) =>

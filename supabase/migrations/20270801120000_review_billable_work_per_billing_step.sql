@@ -122,6 +122,9 @@ create table public.billing_step_positions (
 );
 
 create index billing_step_positions_step_idx on public.billing_step_positions (step_id, organization_id);
+-- One position per source and decision in a step, so a correction names exactly what it hands back.
+create unique index billing_step_positions_source_unique on public.billing_step_positions
+  (step_id, coalesce(order_line_id, material_line_id), decision);
 create index billing_step_positions_organization_id_fk_idx on public.billing_step_positions (organization_id);
 create index billing_step_positions_order_line_idx on public.billing_step_positions (order_line_id)
   where order_line_id is not null;
@@ -218,7 +221,7 @@ begin
   if p_actor_id is null or p_organization_id is null or p_work_id is null or p_attempt_key is null
     or p_expected_steps is null or p_kind is null or p_kind not in ('job', 'project')
     or jsonb_typeof(p_positions) is distinct from 'array' or jsonb_array_length(p_positions) = 0
-    or jsonb_array_length(p_positions) > 500
+    or jsonb_array_length(p_positions) > 1000
   then
     raise exception 'invalid_input';
   end if;
@@ -304,7 +307,12 @@ begin
         or (p_kind = 'project' and work_order.project_id = p_work_id))
     where input.source_kind = 'auftragsumfang'
     union all
-    select input.*, null::uuid, line.id, item.name, item.unit, input.unit_label
+    -- Material counts in the unit its uses were recorded in, also after its article's unit changed.
+    select input.*, null::uuid, line.id, item.name,
+      coalesce((select event.unit from public.job_material_use_events event
+        where event.organization_id = p_organization_id and event.job_material_line_id = line.id
+        order by event.created_at, event.id limit 1), item.unit),
+      input.unit_label
     from input
     join public.job_material_lines line on line.organization_id = p_organization_id
       and line.id = input.source_id and line.status <> 'cancelled'

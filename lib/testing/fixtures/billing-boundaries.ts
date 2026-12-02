@@ -145,8 +145,8 @@ for (const role of ['admin', 'buero'] as const) {
   });
   assert.deepEqual(await step(foreignJob), { success: false, error: 'work_not_found' });
   assert.deepEqual(await readReviewedPositions({ targetType: 'job', targetId: foreignJob }), {
-    success: true,
-    positions: [],
+    success: false,
+    error: 'work_not_found',
   });
   assert.ok(
     world.rpcCalls.every(
@@ -219,6 +219,62 @@ for (const role of ['admin', 'buero'] as const) {
       unitLabel: 'm',
     },
   ]);
+
+  // A return of everything in parts reconciles to 0: 1 Stk at 0,01 € held 1 cent and its first
+  // half back already handed back that cent (0,5 Stk rounds to 1), so the second half hands back
+  // none; valued per part, it would hand back another cent and leave -1.
+  const cent = {
+    ...reviewAnswer.steps[0]?.positions[0],
+    id: '95300000-0000-4000-8000-000000000502',
+    quantity: '1.000',
+    decision: 'billable',
+    exclusionReason: null,
+    unitPriceCents: 1,
+    amountCents: 1,
+    costCents: null,
+    costAmountCents: null,
+    costPriceQuantity: null,
+  };
+  const halfBack = {
+    ...cent,
+    id: '95300000-0000-4000-8000-000000000503',
+    quantity: '-0.500',
+    amountCents: -1,
+  };
+  const correctionStep = {
+    ...reviewAnswer.steps[0],
+    id: '95300000-0000-4000-8000-000000000402',
+    number: 2,
+    correctsStepId: stepId,
+    positions: [halfBack],
+  };
+  const answerWithCorrection = {
+    ...reviewAnswer,
+    steps: [{ ...reviewAnswer.steps[0], positions: [cent] }, correctionStep],
+  };
+  const previousRpc = world.rpc;
+  world.rpc = (call) =>
+    call.name === 'get_billing_review'
+      ? { data: structuredClone(answerWithCorrection), error: null }
+      : previousRpc(call);
+  world.rpcCalls.length = 0;
+  await saveBillingStep({
+    work: own,
+    expectedSteps: 2,
+    attemptKey: '96300000-0000-4000-8000-000000000105',
+    positions: [],
+    correction: { stepId, handBack: [{ positionId: cent.id, quantity: '-0.5' }] },
+  });
+  assert.deepEqual(
+    world.rpcCalls
+      .find((call) => call.name === 'save_billing_step')
+      ?.args.p_positions?.map((position: { quantity: string; amountCents: number }) => [
+        position.quantity,
+        position.amountCents,
+      ]),
+    [['-0.5', 0]],
+  );
+  world.rpc = previousRpc;
 
   // The reader for invoice drafts names each position's step and carries no cost.
   const positions = await readReviewedPositions(own);

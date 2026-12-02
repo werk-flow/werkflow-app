@@ -18,6 +18,7 @@ import { describeFailure } from '@/lib/action-messages';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import { saveBillingStep } from '@/lib/orders/billing-actions';
 import {
+  heldBalance,
   initialRowForm,
   parseCorrectionForm,
   parseStepForm,
@@ -303,21 +304,27 @@ function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepS
 }
 
 function CorrectionForm({
+  steps,
   step,
   stepSave,
   onClose,
 }: {
+  steps: readonly BillingStep[];
   step: BillingStep;
   stepSave: StepSave;
   onClose: () => void;
 }) {
+  // Only what a position still holds after earlier corrections can be handed back.
+  const held = step.positions
+    .map((position) => ({ position, thousandths: heldBalance(steps, step, position).thousandths }))
+    .filter((entry) => entry.thousandths !== 0);
   const [handBack, setHandBack] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { save, isPending, error, setError } = stepSave;
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    const parsed = parseCorrectionForm(step.positions, handBack);
-    const first = step.positions[0];
+    const parsed = parseCorrectionForm(steps, step, handBack);
+    const first = held[0]?.position;
     const fieldErrors: Record<string, string> = parsed.ok
       ? parsed.value.length === 0 && first
         ? { [rowFieldId(first.id, 'quantity')]: 'Gib an, was du zurücknimmst.' }
@@ -334,12 +341,13 @@ function CorrectionForm({
       <p className="text-sm text-muted-foreground">
         Die Korrektur ist ein neuer Schritt. Was du zurücknimmst, ist danach wieder offen.
       </p>
-      {step.positions.map((position) => (
+      {held.length === 0 && <EmptyState size="compact" title="Keine Position mehr zum Zurücknehmen." />}
+      {held.map(({ position, thousandths }) => (
         <div key={position.id} className="grid gap-2 border-t pt-3 text-sm sm:grid-cols-2 sm:items-end">
           <p className="wrap-anywhere">
             <span className="font-medium">{position.name}</span>
             <span className="block text-muted-foreground">
-              {`${position.decision === 'billable' ? 'Abrechenbar' : 'Ausgeschlossen'} ${quantityLabel(thousandthsOf(position.quantity), position.unitLabel)}`}
+              {`${position.decision === 'billable' ? 'Abrechenbar' : 'Ausgeschlossen'} ${quantityLabel(thousandths, position.unitLabel)}`}
             </span>
           </p>
           <Field
@@ -433,7 +441,12 @@ export function BillingReviewContent({ review }: { review: BillingReview }) {
   return (
     <div className="space-y-8">
       {correcting ? (
-        <CorrectionForm step={correcting} stepSave={stepSave} onClose={() => setCorrecting(null)} />
+        <CorrectionForm
+          steps={review.steps}
+          step={correcting}
+          stepSave={stepSave}
+          onClose={() => setCorrecting(null)}
+        />
       ) : (
         <StepForm key={review.steps.length} review={review} stepSave={stepSave} />
       )}

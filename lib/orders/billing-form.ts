@@ -11,6 +11,7 @@ import {
 import type {
   BillingDecision,
   BillingSource,
+  BillingStep,
   BillingStepPosition,
   SaveBillingStepInput,
 } from './billing-types';
@@ -123,22 +124,51 @@ export function parseStepForm(
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value: positions };
 }
 
+/** What a position still holds after the corrections of its step: quantity in thousandths, amount and cost. */
+export function heldBalance(
+  steps: readonly BillingStep[],
+  step: BillingStep,
+  position: BillingStepPosition,
+): { thousandths: number; amountCents: number; costCents: number | null } {
+  const corrections = steps
+    .filter((candidate) => candidate.correctsStepId === step.id)
+    .flatMap((correction) => correction.positions)
+    .filter(
+      (candidate) =>
+        candidate.sourceKind === position.sourceKind &&
+        candidate.sourceId === position.sourceId &&
+        candidate.decision === position.decision,
+    );
+  return {
+    thousandths: corrections.reduce(
+      (sum, part) => sum + thousandthsOf(part.quantity),
+      thousandthsOf(position.quantity),
+    ),
+    amountCents: corrections.reduce((sum, part) => sum + part.amountCents, position.amountCents),
+    costCents:
+      position.costCents === null
+        ? null
+        : corrections.reduce((sum, part) => sum + (part.costCents ?? 0), position.costCents),
+  };
+}
+
 /** What a correction hands back of each position of the corrected step, as negative quantities. */
 export function parseCorrectionForm(
-  positions: readonly BillingStepPosition[],
+  steps: readonly BillingStep[],
+  step: BillingStep,
   handBack: Readonly<Record<string, string>>,
 ): Parsed<{ positionId: string; quantity: string }[]> {
   const errors: Record<string, string> = {};
   const parsed: { positionId: string; quantity: string }[] = [];
-  for (const position of positions) {
+  for (const position of step.positions) {
     const text = handBack[position.id]?.trim() ?? '';
     if (!text) continue;
-    const handed = thousandthsOf(position.quantity);
+    const held = heldBalance(steps, step, position).thousandths;
     const quantity = parseQuantityInput(text);
-    // A hand-back moves toward zero, at most by what the position handed on.
-    if (quantity === null || !fitsRemaining(quantity, handed)) {
+    // A hand-back moves toward zero, at most by what the position still holds.
+    if (quantity === null || !fitsRemaining(quantity, held)) {
       errors[rowFieldId(position.id, 'quantity')] =
-        `Gib eine Menge bis ${quantityLabel(handed, position.unitLabel)} an.`;
+        `Gib eine Menge bis ${quantityLabel(held, position.unitLabel)} an.`;
       continue;
     }
     parsed.push({ positionId: position.id, quantity: quantityText(-quantity) });

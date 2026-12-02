@@ -285,6 +285,9 @@ select pg_temp.expect_refusal('a negative quantity outside a correction',
 select pg_temp.expect_refusal('two positions that together exceed what remains',
   'select pg_temp.save(jsonb_build_array(pg_temp.ordered(''1.2'', ''4''), pg_temp.ordered(''1.2'', ''4'', ''excluded'', ''Gewährleistung'')), 1)',
   'quantity_exceeds_remaining');
+select pg_temp.expect_refusal('a source decided twice in one step',
+  'select pg_temp.save(jsonb_build_array(pg_temp.ordered(''1.2'', ''1''), pg_temp.ordered(''1.2'', ''1'')), 1)',
+  '23505');
 select pg_temp.expect_refusal('an order line at another price',
   'select pg_temp.save(jsonb_build_array(pg_temp.ordered(''1.2'', ''1'') || ''{"unitPriceCents": 1}''), 1)',
   'source_not_found');
@@ -441,5 +444,19 @@ select pg_temp.expect_refusal('a foreign organization''s admin''s step',
   format('select public.save_billing_step(''39200000-0000-4000-8000-000000000004'', ''39200000-0000-4000-8000-000000000010'', ''job'',
     %L, 4, gen_random_uuid(), null, ''[{}]'')', pg_temp.id('job')), '42501');
 reset role;
+
+-- The organization's teardown takes every step and position, a correction and the step it names included.
+do $$
+begin
+  perform set_config('app.deleting_organization_ids', '39200000-0000-4000-8000-000000000010', true);
+  delete from public.organizations where id = '39200000-0000-4000-8000-000000000010';
+  if exists (select 1 from public.billing_steps where organization_id = '39200000-0000-4000-8000-000000000010')
+    or exists (
+      select 1 from public.billing_step_positions where organization_id = '39200000-0000-4000-8000-000000000010')
+  then
+    raise exception 'the organization''s teardown must take its billing steps and positions';
+  end if;
+end;
+$$;
 
 rollback;

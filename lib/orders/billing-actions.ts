@@ -11,6 +11,7 @@ import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
+import { heldBalance } from './billing-form';
 import { parseQuantityInput, positionAmountCents } from './billing-quantities';
 import { readBillingReview } from './billing-reads';
 import {
@@ -50,11 +51,13 @@ type Input = z.output<typeof saveBillingStepSchema>;
 type CostBasis = { amountCents: number; priceQuantity: PriceQuantity } | null;
 type Failure = { success: false; error: string };
 
-/** One position as save_billing_step takes it, with its amount and cost by the line rule. */
+type Amounts = { amountCents: number; costCents: number | null };
+
+/** One position as save_billing_step takes it, with its frozen price, amounts and cost basis. */
 function stepPosition(
   base: { sourceKind: string; sourceId: string; quantity: string; decision: string; reason: string | null },
-  thousandths: number,
   price: BillingPrice,
+  amounts: Amounts,
   cost: CostBasis,
   unitLabel: string,
 ) {
@@ -63,14 +66,21 @@ function stepPosition(
     unitPriceCents: price.unitPriceCents,
     priceQuantity: price.priceQuantity,
     taxRateBasisPoints: price.taxRateBasisPoints,
+    ...amounts,
+    costAmountCents: cost?.amountCents ?? null,
+    costPriceQuantity: cost?.priceQuantity ?? null,
+    unitLabel,
+  };
+}
+
+/** The amount and cost of `thousandths` by E1's line rule. */
+function amountsOf(thousandths: number, price: BillingPrice, cost: CostBasis): Amounts {
+  return {
     amountCents: positionAmountCents(thousandths, {
       amountCents: price.unitPriceCents,
       priceQuantity: price.priceQuantity,
     }),
     costCents: cost && positionAmountCents(thousandths, cost),
-    costAmountCents: cost?.amountCents ?? null,
-    costPriceQuantity: cost?.priceQuantity ?? null,
-    unitLabel,
   };
 }
 
@@ -99,8 +109,8 @@ function newStepPositions(review: BillingReview, input: Input) {
     positions.push(
       stepPosition(
         { sourceKind, sourceId, quantity, decision, reason: decision === 'excluded' ? reason : null },
-        thousandths,
         price,
+        amountsOf(thousandths, price, source.cost),
         source.cost,
         source.unitLabel,
       ),
@@ -112,14 +122,27 @@ function newStepPositions(review: BillingReview, input: Input) {
 /**
  * A correction's positions: each hands back part of a position of the step it
  * names, at that position's frozen price, VAT rate and cost, also when its
- * material has moved to other work since.
+ * material has moved to other work since. Its amounts are what the position
+ * then holds, valued once by the line rule, less what it held: a return of
+ * everything in parts leaves amount and cost at 0.
  */
-function correctionPositions(step: BillingStep, handBack: { positionId: string; quantity: string }[]) {
+function correctionPositions(
+  steps: readonly BillingStep[],
+  step: BillingStep,
+  handBack: { positionId: string; quantity: string }[],
+) {
   const positions = [];
   for (const part of handBack) {
     const original = step.positions.find((position) => position.id === part.positionId);
     const thousandths = parseQuantityInput(part.quantity);
     if (!original || thousandths === null) return null;
+    const price = {
+      unitPriceCents: original.unitPriceCents,
+      priceQuantity: original.priceQuantity,
+      taxRateBasisPoints: original.taxRateBasisPoints,
+    };
+    const held = heldBalance(steps, step, original);
+    const after = amountsOf(held.thousandths + thousandths, price, original.costBasis);
     positions.push(
       stepPosition(
         {
@@ -129,11 +152,10 @@ function correctionPositions(step: BillingStep, handBack: { positionId: string; 
           decision: original.decision,
           reason: original.exclusionReason,
         },
-        thousandths,
+        price,
         {
-          unitPriceCents: original.unitPriceCents,
-          priceQuantity: original.priceQuantity,
-          taxRateBasisPoints: original.taxRateBasisPoints,
+          amountCents: after.amountCents - held.amountCents,
+          costCents: after.costCents === null ? null : after.costCents - (held.costCents ?? 0),
         },
         original.costBasis,
         original.unitLabel,
@@ -151,7 +173,10 @@ function positionsOf(review: BillingReview, input: Input): StepPositions | Failu
   const step = review.steps.find((candidate) => candidate.id === input.correction?.stepId);
   if (!step) return { success: false, error: 'step_not_found' };
   return (
-    correctionPositions(step, input.correction.handBack) ?? { success: false, error: 'source_not_found' }
+    correctionPositions(review.steps, step, input.correction.handBack) ?? {
+      success: false,
+      error: 'source_not_found',
+    }
   );
 }
 

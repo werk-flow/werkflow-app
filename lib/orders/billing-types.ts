@@ -124,7 +124,7 @@ export const saveBillingStepSchema = z.object({
         priceQuantity: z.literal(PRICE_QUANTITIES),
       }),
     )
-    .max(500),
+    .max(1000),
   /** A correction: what it hands back of which positions of the step it names, at their frozen prices. */
   correction: z
     .object({
@@ -132,7 +132,7 @@ export const saveBillingStepSchema = z.object({
       handBack: z
         .array(z.object({ positionId: uuidSchema, quantity: quantityTextSchema }))
         .min(1)
-        .max(500),
+        .max(1000),
     })
     .nullable(),
 });
