@@ -21,20 +21,37 @@ fi
 since="$(jq --null-input --raw-output 'now - 7 * 86400 | strftime("%Y-%m-%dT%H:%M:%SZ")')"
 workflow_runs="repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?created=>=${since}&per_page=100"
 
+# Runs `gh api <arguments>` into <file>. A 5xx answer is asked again twice, after CI_QUEUE_RETRY_SECONDS
+# (default 30) and twice that: GitHub's 502s pass, and a single one failed the whole check twice.
+# Any other failure, or a third 5xx, fails at once.
+api() {
+  local file="$1" attempt errors
+  shift
+  for attempt in 1 2 3; do
+    if errors="$(gh api "$@" 2>&1 > "$file")"; then return 0; fi
+    if test "$attempt" = 3 || ! grep -q 'HTTP 5[0-9][0-9]' <<< "$errors"; then
+      echo "$errors" >&2
+      return 1
+    fi
+    echo "GitHub answered $(grep -o 'HTTP 5[0-9][0-9]' <<< "$errors" | head -n 1); asking again." >&2
+    sleep "$((attempt * ${CI_QUEUE_RETRY_SECONDS:-30}))"
+  done
+}
+
 # Writes the queue in seconds of each job of one run that got a runner, one per line, to <folder>/<run>.
 run_queues() {
-  gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${2}/jobs?filter=all&per_page=100" \
+  api "$1/$2" --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${2}/jobs?filter=all&per_page=100" \
     --jq '.jobs[] | select(.runner_name != null and .runner_name != "" and .started_at != null)
-      | (.started_at | fromdateiso8601) - (.created_at | fromdateiso8601) | select(. >= 0)' > "$1/$2"
+      | (.started_at | fromdateiso8601) - (.created_at | fromdateiso8601) | select(. >= 0)'
 }
-export -f run_queues
+export -f api run_queues
 export GITHUB_REPOSITORY
 
 # Lists one kind's runs into <work>/<kind>.runs and their job queues into <work>/<kind>/, eight
 # runs at a time. A failed request fails the check: a missing run could hold the longest waits.
 measure() {
   mkdir "$work/$1"
-  gh api --paginate "${workflow_runs}&$2" --jq '.workflow_runs[].id' > "$work/$1.runs"
+  api "$work/$1.runs" --paginate "${workflow_runs}&$2" --jq '.workflow_runs[].id'
   xargs --no-run-if-empty --max-procs 8 --max-args 1 bash -c 'run_queues "$0" "$1"' "$work/$1" < "$work/$1.runs"
 }
 
