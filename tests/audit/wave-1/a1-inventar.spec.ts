@@ -361,7 +361,7 @@ test.describe('A1 Inventar @AUDIT-W1-A1', () => {
     const dialog = await openStockTransfer(adminPage, world.inventory.itemName);
     await expect(transferField(dialog, 'from')).toContainText(world.inventory.locationName);
     await selectFromSearchable(adminPage, transferField(dialog, 'to'), targetName);
-    await transferField(dialog, 'quantity').fill('1');
+    await transferField(dialog, 'quantity').fill('0,001');
     await transferField(dialog, 'note').fill('Fahrzeug nachfüllen');
     await expect(dialog).toContainText(TRANSFER_TOTAL_UNCHANGED);
     await captureTransferState(adminPage, testInfo, 'dialog');
@@ -372,11 +372,15 @@ test.describe('A1 Inventar @AUDIT-W1-A1', () => {
       world.inventory.locationId,
     );
     const targetAfter = await getInventoryLedgerState(world.orgId, world.inventory.itemId, target.id);
-    expect(sourceAfter.quantityOnHand).toBe(before.quantityOnHand - 1);
-    expect(targetAfter.quantityOnHand).toBe(1);
+    expect(sourceAfter.quantityOnHand).toBe(before.quantityOnHand - 0.001);
+    expect(targetAfter.quantityOnHand).toBe(0.001);
     expect(sourceAfter.quantityOnHand + targetAfter.quantityOnHand).toBe(before.quantityOnHand);
     await expect(inventoryRow(adminPage, world.inventory.itemName)).toContainText(targetName);
     await expect(inventoryRow(bueroPage, world.inventory.itemName)).toContainText(targetName);
+    await inventoryTab(adminPage, 'locations').click();
+    await expect(inventoryLocationCard(adminPage, targetName)).toContainText(
+      (0.001).toLocaleString('de-DE', { maximumFractionDigits: 3 }),
+    );
     await inventoryTab(adminPage, 'movements').click();
     const rows = inventoryRow(adminPage, world.inventory.itemName).filter({
       hasText: INVENTORY_MOVEMENT_TYPE_LABELS.transfer_out,

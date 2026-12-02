@@ -3,10 +3,14 @@ begin;
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
   raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
 values ('4c150000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000',
-  'authenticated', 'authenticated', 'stock-transfer@example.test', '', now(), '{}', '{}', now(), now());
+  'authenticated', 'authenticated', 'stock-transfer@example.test', '', now(), '{}', '{}', now(), now()),
+  ('4c150000-0000-4000-8000-000000000002', '00000000-0000-0000-0000-000000000000',
+  'authenticated', 'authenticated', 'transfer-employee@example.test', '', now(), '{}', '{}', now(), now());
 insert into public.organizations (id, name, admin_id, unique_code)
 values ('4c150000-0000-4000-8000-000000000010', 'Haustechnik Sonnenberg Transfer',
   '4c150000-0000-4000-8000-000000000001', 'TRANSFER15');
+insert into public.organization_members (organization_id, user_id, role)
+values ('4c150000-0000-4000-8000-000000000010', '4c150000-0000-4000-8000-000000000002', 'employee');
 insert into public.inventory_items (id, organization_id, name, item_type, unit)
 values ('4c150000-0000-4000-8000-000000000020', '4c150000-0000-4000-8000-000000000010',
   'Kupferrohr 15 mm', 'material', 'meter');
@@ -118,9 +122,10 @@ begin
   exception when others then refused := sqlerrm = 'item_not_found'; end;
   if not refused then raise exception 'an inactive article must refuse a transfer'; end if;
   -- The function must enforce the office role even when its caller bypasses RLS.
-  update public.organization_members set role = 'employee' where organization_id = org and user_id = actor;
+  update public.inventory_locations set is_active = true where organization_id = org and id = target;
+  update public.inventory_items set is_active = true where organization_id = org and id = item;
   refused := false;
-  begin perform public.transfer_inventory_stock(org, actor, item, source, target, 1, null, gen_random_uuid());
+  begin perform public.transfer_inventory_stock(org, '4c150000-0000-4000-8000-000000000002', item, source, target, 1, null, gen_random_uuid());
   exception when others then refused := sqlerrm = 'not_authorized'; end;
   if not refused then raise exception 'an employee must not book an office stock transfer'; end if;
 end $$;

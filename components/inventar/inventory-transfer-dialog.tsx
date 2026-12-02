@@ -171,6 +171,7 @@ function TransferPlaces({ form }: { form: ReturnType<typeof useTransferForm> }) 
         error={attempted ? errors['transfer-from'] : undefined}
       >
         <SearchableSelect
+          disabled={form.isPending}
           value={from}
           onChange={setFrom}
           options={activeLocations.map((location) => ({ value: location.id, label: location.name }))}
@@ -186,6 +187,7 @@ function TransferPlaces({ form }: { form: ReturnType<typeof useTransferForm> }) 
         error={attempted ? errors['transfer-to'] : undefined}
       >
         <SearchableSelect
+          disabled={form.isPending}
           value={to}
           onChange={setTo}
           options={activeLocations
@@ -218,13 +220,19 @@ function TransferFields({
         error={attempted ? errors['transfer-quantity'] : undefined}
       >
         <QuantityStepper
+          disabled={form.isPending}
           value={quantity}
           onChange={setQuantity}
           unitLabel={getInventoryUnitLabel(item.unit)}
         />
       </Field>
       <Field label="Notiz" htmlFor="transfer-note">
-        <Textarea value={note} onChange={(event) => setNote(event.target.value)} maxLength={2000} />
+        <Textarea
+          disabled={form.isPending}
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          maxLength={2000}
+        />
       </Field>
       <p className="rounded-md bg-muted px-3 py-2 text-sm wrap-anywhere">
         {item.name}: {formatInventoryQuantity(amount ?? 0, item.unit, 3)} von {fromLocation?.name ?? '…'} nach{' '}
