@@ -17,13 +17,35 @@ export function InvoiceInstalments({
   invoice: Pick<InvoiceDetail, 'id' | 'kind' | 'work' | 'instalments' | 'instalmentCount'>;
 }) {
   if (!isInstalment(invoice.kind)) return null;
-  const workName = invoice.work?.label ?? 'diese Arbeit';
   return (
     <section
       aria-labelledby="invoice-instalments-title"
       className="space-y-3 rounded-lg border bg-card p-4 shadow-xs sm:p-5"
     >
       <SectionTitle id="invoice-instalments-title">Anzahlungen und Abschläge</SectionTitle>
+      {invoice.work ? (
+        <InstalmentList invoice={invoice} workName={invoice.work.label} />
+      ) : (
+        // A deleted work clears its invoices' link, so no list of its instalments remains.
+        <p className="text-sm text-muted-foreground">
+          Der Auftrag oder das Projekt dieser Rechnung wurde gelöscht. Seine Anzahlungen und Abschläge lassen
+          sich hier nicht mehr zeigen.
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** The work's issued instalments, or a sentence when it has none yet. */
+function InstalmentList({
+  invoice,
+  workName,
+}: {
+  invoice: Pick<InvoiceDetail, 'id' | 'instalments' | 'instalmentCount'>;
+  workName: string;
+}) {
+  return (
+    <>
       {invoice.instalments.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           Für {workName} ist noch keine Anzahlungs- oder Abschlagsrechnung ausgestellt.
@@ -73,6 +95,6 @@ export function InvoiceInstalments({
           )}
         </>
       )}
-    </section>
+    </>
   );
 }
