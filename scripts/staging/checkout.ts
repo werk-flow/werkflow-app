@@ -1,78 +1,112 @@
-import type { Page } from '@playwright/test';
+import type { FrameLocator, Locator, Page } from '@playwright/test';
 
 import { checkoutStateText } from '../../lib/testing/staging/checkout';
 
+/** A diagnostic must not keep the original failure and cleanup waiting on an unresponsive frame. */
+const DIAGNOSTIC_DEADLINE_MS = 1_000;
+const CHECKOUT_URL = /^https:\/\/checkout\.stripe\.com\//;
+
 /** Reads only fixed field names and booleans. Never reads input values, error copy or headers. */
-export async function checkoutFailureDetails(page: Page): Promise<string> {
-  const frames = await Promise.all(
-    page.frames().map(async (frame) => {
-      try {
-        return await frame.evaluate(() => {
-          const visible = (element: Element) => element.checkVisibility();
-          const fields: Record<string, string> = {
-            cardNumber: '#cardNumber, [name="cardNumber"], [autocomplete~="cc-number"]',
-            cardExpiry: '#cardExpiry, [name="cardExpiry"], [autocomplete~="cc-exp"]',
-            cardCvc: '#cardCvc, [name="cardCvc"], [autocomplete~="cc-csc"]',
-            iban: '#iban, [name="iban"]',
-            name: '#billingName, [name="billingName"], [name="name"], [autocomplete~="name"]',
-            email: '#email, [name="email"], [autocomplete~="email"]',
-            addressLine1:
-              '#billingAddressLine1, [name="billingAddressLine1"], [name="addressLine1"], [autocomplete~="address-line1"]',
-            addressLine2:
-              '#billingAddressLine2, [name="billingAddressLine2"], [name="addressLine2"], [autocomplete~="address-line2"]',
-            postalCode:
-              '#billingPostalCode, [name="billingPostalCode"], [name="postalCode"], [autocomplete~="postal-code"]',
-            city: '#billingLocality, [name="billingLocality"], [name="city"], [autocomplete~="address-level2"]',
-            country: '#billingCountry, [name="billingCountry"], [name="country"], [autocomplete~="country"]',
-          };
-          const invalid = Object.entries(fields).flatMap(([name, selector]) =>
-            [...document.querySelectorAll(selector)].some(
-              (element) =>
-                visible(element) &&
-                (element.matches(':invalid') ||
-                  element.closest('[aria-invalid="true"], [class*="--invalid"]') !== null),
-            )
-              ? [name]
-              : [],
-          );
-          const buttons = [...document.querySelectorAll('button')].filter(
-            (button) =>
-              visible(button) &&
-              (button.classList.contains('SubmitButton') ||
-                button.textContent?.includes('Kostenpflichtig abonnieren')),
-          );
-          const enabled = buttons.some(
-            (button) => !button.disabled && button.getAttribute('aria-disabled') !== 'true',
-          );
-          const busy = buttons.some(
-            (button) =>
-              button.getAttribute('aria-busy') === 'true' ||
-              button.matches('[class*="--processing"], [class*="--loading"]') ||
-              [
-                ...button.querySelectorAll(
-                  '[role="progressbar"], [class*="spinner" i], [class*="loading" i]',
-                ),
-              ].some(visible),
-          );
-          const challenge = [...document.querySelectorAll('iframe')].some((iframe) =>
-            /challenge|captcha|3ds|three.?d.?secure|acs/i.test(
-              [iframe.getAttribute('src'), iframe.name, iframe.title].join(' '),
-            ),
-          );
-          return { invalid, enabled, busy, challenge };
-        });
-      } catch {
-        // A detached or closed frame makes the snapshot incomplete, without hiding the step failure.
-        return null;
-      }
+export async function checkoutFailureDetails(
+  page: Page,
+  form: FrameLocator,
+  submit: Locator,
+): Promise<string> {
+  const checkout = CHECKOUT_URL.test(page.url());
+  if (!checkout)
+    return checkoutStateText({
+      checkout,
+      enabled: false,
+      busy: false,
+      challenge: false,
+      complete: true,
+      invalid: [],
+    });
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const unavailableText = () => `checkout=${CHECKOUT_URL.test(page.url())} diagnostics=false`;
+    const unavailable = new Promise<string>((resolve) => {
+      deadline = setTimeout(() => resolve(unavailableText()), DIAGNOSTIC_DEADLINE_MS);
+    });
+    return await Promise.race([checkoutSnapshot(page, form, submit).catch(unavailableText), unavailable]);
+  } finally {
+    clearTimeout(deadline);
+  }
+}
+
+async function checkoutSnapshot(page: Page, form: FrameLocator, submit: Locator): Promise<string> {
+  if (!(await form.owner().isVisible())) return 'checkout=true diagnostics=false';
+  const [invalid, buttons, challenges] = await Promise.all([
+    form.locator('body').evaluateAll((bodies) => {
+      const fields: Record<string, string> = {
+        cardNumber: '#cardNumber, [name="cardNumber"], [autocomplete~="cc-number"]',
+        cardExpiry: '#cardExpiry, [name="cardExpiry"], [autocomplete~="cc-exp"]',
+        cardCvc: '#cardCvc, [name="cardCvc"], [autocomplete~="cc-csc"]',
+        iban: '#iban, [name="iban"]',
+        name: '#billingName, [name="billingName"], [name="name"], [autocomplete~="name"]',
+        email: '#email, [name="email"], [autocomplete~="email"]',
+        addressLine1:
+          '#billingAddressLine1, [name="billingAddressLine1"], [name="addressLine1"], [autocomplete~="address-line1"]',
+        addressLine2:
+          '#billingAddressLine2, [name="billingAddressLine2"], [name="addressLine2"], [autocomplete~="address-line2"]',
+        postalCode:
+          '#billingPostalCode, [name="billingPostalCode"], [name="postalCode"], [autocomplete~="postal-code"]',
+        city: '#billingLocality, [name="billingLocality"], [name="city"], [autocomplete~="address-level2"]',
+        country: '#billingCountry, [name="billingCountry"], [name="country"], [autocomplete~="country"]',
+      };
+      return Object.entries(fields).flatMap(([name, selector]) =>
+        bodies.some((body) =>
+          [...body.querySelectorAll(selector)].some(
+            (element) =>
+              element.checkVisibility({ checkVisibilityCSS: true }) &&
+              (element.matches(':invalid') ||
+                element.closest('[aria-invalid="true"], [class*="--invalid"]') !== null),
+          ),
+        )
+          ? [name]
+          : [],
+      );
     }),
-  );
+    submit.evaluateAll((buttons) => ({
+      enabled: buttons.some(
+        (button) =>
+          button.checkVisibility({ checkVisibilityCSS: true }) &&
+          !button.matches(':disabled') &&
+          button.getAttribute('aria-disabled') !== 'true',
+      ),
+      busy: buttons.some(
+        (button) =>
+          button.checkVisibility({ checkVisibilityCSS: true }) &&
+          (button.getAttribute('aria-busy') === 'true' ||
+            button.matches('[class*="--processing"], [class*="--loading"]') ||
+            [
+              ...button.querySelectorAll('[role="progressbar"], [class*="spinner" i], [class*="loading" i]'),
+            ].some((spinner) => spinner.checkVisibility({ checkVisibilityCSS: true }))),
+      ),
+    })),
+    Promise.all(
+      page.frames().map((frame) =>
+        frame
+          .evaluate(() =>
+            [...document.querySelectorAll('iframe')].some((iframe) => {
+              const source = new URL(iframe.src || 'about:blank', document.baseURI);
+              const identifiers = [source.hostname, source.pathname, iframe.name, iframe.title].join(' ');
+              return /(?:^|[/. _-])(?:challenge|hcaptcha|recaptcha|captcha|3ds2?|3[- ]?d[- ]?secure|three[- ]?ds2?|three[- ]?d[- ]?secure|acs)(?:$|[/. _-])/i.test(
+                identifiers,
+              );
+            }),
+          )
+          .catch(() => null),
+      ),
+    ),
+  ]);
+  // Navigation during the read invalidates the snapshot too.
+  if (!CHECKOUT_URL.test(page.url())) return 'checkout=false diagnostics=false';
   return checkoutStateText({
-    checkout: /^https:\/\/checkout\.stripe\.com\//.test(page.url()),
-    enabled: frames.some((frame) => frame?.enabled),
-    busy: frames.some((frame) => frame?.busy),
-    challenge: frames.some((frame) => frame?.challenge),
-    complete: frames.every((frame) => frame !== null),
-    invalid: frames.flatMap((frame) => frame?.invalid ?? []),
+    checkout: true,
+    ...buttons,
+    challenge: challenges.some(Boolean),
+    complete: challenges.every((challenge) => challenge !== null),
+    invalid,
   });
 }

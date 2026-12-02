@@ -498,8 +498,9 @@ export type CheckoutMethod = 'card' | 'sepa';
  */
 export async function payInCheckout(page: Page, method: CheckoutMethod): Promise<void> {
   const form = page.frameLocator('iframe[src*="elements-inner"]').first();
+  const submit = form.getByRole('button', { name: 'Kostenpflichtig abonnieren' });
   const step = (name: string, run: () => Promise<void>) =>
-    namedStep(name, run, () => checkoutFailureDetails(page));
+    namedStep(name, run, () => checkoutFailureDetails(page, form, submit));
   await step('Checkout loaded', () =>
     expect(page).toHaveURL(/^https:\/\/checkout\.stripe\.com\//, { timeout: TIMEOUT_MS }),
   );
@@ -526,7 +527,6 @@ export async function payInCheckout(page: Page, method: CheckoutMethod): Promise
     await form.getByRole('textbox', { name: 'Ort' }).fill('Berlin');
   });
   await step('submit reached onboarding', async () => {
-    const submit = form.getByRole('button', { name: 'Kostenpflichtig abonnieren' });
     await expect(submit).toBeEnabled({ timeout: TIMEOUT_MS });
     await submit.click();
     // The return route redirects to onboarding in a second navigation: one wait covers both hops.
