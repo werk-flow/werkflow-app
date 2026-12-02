@@ -2,6 +2,7 @@ import {
   bookStockTransfer,
   openStockTransfer,
   transferField,
+  transferHistoryEntry,
   TRANSFER_TOTAL_UNCHANGED,
 } from '../../golden/support/steps/inventory-transfer';
 import type { Page, TestInfo } from '@playwright/test';
@@ -80,12 +81,14 @@ async function captureTransferState(
   page: Page,
   testInfo: TestInfo,
   phase: 'before' | 'dialog' | 'history',
+  itemName: string,
 ): Promise<void> {
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 900 });
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       await settled(page);
+      if (phase === 'history') await transferHistoryEntry(page, itemName).scrollIntoViewIfNeeded();
       await writeCapture(
         page,
         testInfo,
@@ -357,14 +360,14 @@ test.describe('A1 Inventar @AUDIT-W1-A1', () => {
     );
     await bueroPage.goto('/inventar');
     await adminPage.goto('/inventar');
-    await captureTransferState(adminPage, testInfo, 'before');
+    await captureTransferState(adminPage, testInfo, 'before', world.inventory.itemName);
     const dialog = await openStockTransfer(adminPage, world.inventory.itemName);
     await expect(transferField(dialog, 'from')).toContainText(world.inventory.locationName);
     await selectFromSearchable(adminPage, transferField(dialog, 'to'), targetName);
     await transferField(dialog, 'quantity').fill('0,001');
     await transferField(dialog, 'note').fill('Fahrzeug nachfüllen');
     await expect(dialog).toContainText(TRANSFER_TOTAL_UNCHANGED);
-    await captureTransferState(adminPage, testInfo, 'dialog');
+    await captureTransferState(adminPage, testInfo, 'dialog', world.inventory.itemName);
     await bookStockTransfer(adminPage, dialog);
     const sourceAfter = await getInventoryLedgerState(
       world.orgId,
@@ -386,7 +389,7 @@ test.describe('A1 Inventar @AUDIT-W1-A1', () => {
       hasText: INVENTORY_MOVEMENT_TYPE_LABELS.transfer_out,
     });
     await expect(rows).toHaveCount(2);
-    await captureTransferState(adminPage, testInfo, 'history');
+    await captureTransferState(adminPage, testInfo, 'history', world.inventory.itemName);
     for (const row of await rows.all()) {
       await expect(row).toContainText(world.inventory.locationName);
       await expect(row).toContainText(targetName);

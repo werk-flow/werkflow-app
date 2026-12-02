@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { INVENTORY_MOVEMENT_TYPE_LABELS } from '../../../../lib/inventory/types';
 import { inventoryRow } from './inventory';
-import { expectBannerAfter } from './shared';
+import { expectBannerAfter, listEntry } from './shared';
 
 export const TRANSFER_TOTAL_UNCHANGED = 'Der Gesamtbestand bleibt gleich.';
 
@@ -23,4 +24,11 @@ export async function bookStockTransfer(page: Page, dialog: Locator): Promise<vo
     dialog.getByRole('button', { name: 'Umlagern', exact: true }).click(),
   );
   await expect(dialog).toHaveCount(0);
+}
+
+/** The first booked transfer side, in the desktop table or the phone cards. */
+export function transferHistoryEntry(page: Page, itemName: string): Locator {
+  return listEntry(page, { hasText: itemName })
+    .filter({ hasText: INVENTORY_MOVEMENT_TYPE_LABELS.transfer_out })
+    .first();
 }
