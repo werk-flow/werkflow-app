@@ -310,11 +310,6 @@ export function projectMaterialTotal(page: Page, itemId: string): Locator {
   );
 }
 
-/** The billable pill text of a project total with this quantity. */
-export function billableQuantityPattern(quantity: number): RegExp {
-  return new RegExp(`${INVENTORY_COPY.billable}\\s+${quantity}`);
-}
-
 /**
  * The quantity input of the material rows inside a material dialog. The rows
  * have no accessible name per row; the generated id suffix is the contract.

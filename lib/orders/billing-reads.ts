@@ -50,10 +50,16 @@ const positionSchema = z.object({
   taxRateBasisPoints: z.number().int(),
   amountCents: z.number().int(),
   costCents: z.number().int().nullable(),
+  costAmountCents: z.number().int().nullable(),
+  costPriceQuantity: z.literal(PRICE_QUANTITIES).nullable(),
 });
 
 /** A position as the reader for invoice drafts passes it on: without its cost. */
-const reviewedPositionSchema = positionSchema.omit({ costCents: true });
+const reviewedPositionSchema = positionSchema.omit({
+  costCents: true,
+  costAmountCents: true,
+  costPriceQuantity: true,
+});
 
 const reviewRowSchema = z.object({
   orders: z.array(
@@ -171,6 +177,7 @@ function materialSource(
   articlePrice: ArticlePrice | undefined,
   condition: DayCondition | null,
 ): BillingSource {
+  const taxRateBasisPoints = articlePrice?.taxRateBasisPoints ?? 1900;
   const price = resolveCatalogPrice({
     listPrice: articlePrice?.salePrice ?? null,
     lineKind: 'material',
@@ -188,8 +195,9 @@ function materialSource(
     price: price && {
       unitPriceCents: price.amountCents,
       priceQuantity: price.priceQuantity,
-      taxRateBasisPoints: articlePrice?.taxRateBasisPoints ?? 1900,
+      taxRateBasisPoints,
     },
+    taxRateBasisPoints,
     cost: newestCostBasis(line.events),
     inOrder: totals?.fromOrder ?? false,
     notBillable: totals ? !totals.articleBillable : false,
@@ -281,14 +289,22 @@ export async function readBillingReview(
             priceQuantity: line.priceQuantity,
             taxRateBasisPoints: line.taxRateBasisPoints,
           },
+          taxRateBasisPoints: line.taxRateBasisPoints,
           cost: null,
           inOrder: true,
           notBillable: false,
         })),
       })),
       material,
-      steps: row.steps.map(({ createdBy, ...step }) => ({
+      steps: row.steps.map(({ createdBy, positions, ...step }) => ({
         ...step,
+        positions: positions.map(({ costAmountCents, costPriceQuantity, ...position }) => ({
+          ...position,
+          costBasis:
+            costAmountCents !== null && costPriceQuantity !== null
+              ? { amountCents: costAmountCents, priceQuantity: costPriceQuantity }
+              : null,
+        })),
         createdBy: createdBy
           ? formatProfileName({
               first_name: createdBy.firstName,

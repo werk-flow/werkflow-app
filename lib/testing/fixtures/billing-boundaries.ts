@@ -85,6 +85,8 @@ const reviewAnswer = {
           taxRateBasisPoints: 1900,
           amountCents: 3750,
           costCents: 2000,
+          costAmountCents: 800,
+          costPriceQuantity: 1,
         },
       ],
     },
@@ -105,7 +107,7 @@ const step = (work: string, unitPriceCents = 1) =>
     work: { targetType: 'job', targetId: work },
     expectedSteps: 1,
     attemptKey: '96300000-0000-4000-8000-000000000101',
-    correctsStepId: null,
+    correction: null,
     positions: [
       {
         sourceKind: 'auftragsumfang',
@@ -177,16 +179,56 @@ for (const role of ['admin', 'buero'] as const) {
         taxRateBasisPoints: 1900,
         amountCents: 3125,
         costCents: null,
+        costAmountCents: null,
+        costPriceQuantity: null,
         unitLabel: 'm',
       },
     ],
   });
 
+  // A correction hands back at the corrected position's frozen price, VAT rate and cost, whatever
+  // the client sent.
+  world.rpcCalls.length = 0;
+  assert.deepEqual(
+    await saveBillingStep({
+      work: own,
+      expectedSteps: 1,
+      attemptKey: '96300000-0000-4000-8000-000000000104',
+      positions: [],
+      correction: {
+        stepId,
+        handBack: [{ positionId: '95300000-0000-4000-8000-000000000501', quantity: '-1' }],
+      },
+    }),
+    { success: true, stepId, number: 2 },
+  );
+  assert.deepEqual(world.rpcCalls.find((call) => call.name === 'save_billing_step')?.args.p_positions, [
+    {
+      sourceKind: 'material',
+      sourceId: '95300000-0000-4000-8000-000000000601',
+      quantity: '-1',
+      decision: 'excluded',
+      reason: 'Gewährleistung',
+      unitPriceCents: 1500,
+      priceQuantity: 1,
+      taxRateBasisPoints: 1900,
+      amountCents: -1500,
+      costCents: -800,
+      costAmountCents: 800,
+      costPriceQuantity: 1,
+      unitLabel: 'm',
+    },
+  ]);
+
   // The reader for invoice drafts names each position's step and carries no cost.
   const positions = await readReviewedPositions(own);
   assert.ok(positions.success);
   assert.deepEqual(
-    positions.positions.map((position) => [position.stepId, position.stepNumber, 'costCents' in position]),
+    positions.positions.map((position) => [
+      position.stepId,
+      position.stepNumber,
+      'costCents' in position || 'costAmountCents' in position || 'costBasis' in position,
+    ]),
     [[stepId, 1, false]],
   );
 }
@@ -200,7 +242,7 @@ assert.deepEqual(
     work: own,
     expectedSteps: 1,
     attemptKey: '96300000-0000-4000-8000-000000000102',
-    correctsStepId: null,
+    correction: null,
     positions: [
       {
         sourceKind: 'material',
@@ -220,7 +262,7 @@ assert.deepEqual(
     work: own,
     expectedSteps: 1,
     attemptKey: '96300000-0000-4000-8000-000000000103',
-    correctsStepId: null,
+    correction: null,
     positions: [
       {
         sourceKind: 'auftragsumfang',

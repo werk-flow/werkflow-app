@@ -14,7 +14,6 @@ import {
   addArticlePriceFromToday,
   ARTICLE_PREFERRED_SUPPLIER,
   articleSupplierRow,
-  billableQuantityPattern,
   closeArticleDialog,
   createInventoryItem,
   createInventoryLocation,
@@ -155,7 +154,8 @@ test.describe('A1 Inventar @AUDIT-W1-A1', () => {
     await expect(projectTotal).toContainText(INVENTORY_COPY.materialDemand);
     await expect(projectTotal).toContainText(materialTakenText(3));
     await expect(projectTotal).toContainText(materialReturnedText(1));
-    await expect(projectTotal).toContainText(billableQuantityPattern(2));
+    // Takes and returns decide no billability: only a billing step hands material on as billable.
+    await expect(projectTotal).not.toContainText(INVENTORY_COPY.billable);
 
     // The office finds the worker's use in the movement history: its own kind,
     // no stock effect, and a link to the job.

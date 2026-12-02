@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 
 import type { ActionResult } from '@/lib/action-result';
+import type { PriceQuantity } from '@/lib/inventory/line-amount';
 import { logError } from '@/lib/logging';
 import { resolveActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -15,7 +16,10 @@ import { readBillingReview } from './billing-reads';
 import {
   billingReviewHref,
   saveBillingStepSchema,
+  type BillingPrice,
+  type BillingReview,
   type BillingSource,
+  type BillingStep,
   type SaveBillingStepInput,
 } from './billing-types';
 
@@ -24,7 +28,8 @@ import {
 // The action resolves the caller's organization and manager role, reads the
 // work's sources again, and computes each position's amount and kept cost by
 // E1's line rule: an order line at its own price, material at the price the
-// office confirmed and its newest use's cost. The one database call checks
+// office confirmed and its newest use's cost, a correction at the frozen
+// price and cost of the position it hands back. The one database call checks
 // the actor, the sources and what remains under the organization's lock.
 
 const savedSchema = z.object({ stepId: uuidSchema, number: z.number().int().positive() });
@@ -41,15 +46,125 @@ const refusal = writeRefusalFor(
   ]),
 );
 
-/** Freezes one billing step of a job or project with an order. */
+type Input = z.output<typeof saveBillingStepSchema>;
+type CostBasis = { amountCents: number; priceQuantity: PriceQuantity } | null;
+type Failure = { success: false; error: string };
+
+/** One position as save_billing_step takes it, with its amount and cost by the line rule. */
+function stepPosition(
+  base: { sourceKind: string; sourceId: string; quantity: string; decision: string; reason: string | null },
+  thousandths: number,
+  price: BillingPrice,
+  cost: CostBasis,
+  unitLabel: string,
+) {
+  return {
+    ...base,
+    unitPriceCents: price.unitPriceCents,
+    priceQuantity: price.priceQuantity,
+    taxRateBasisPoints: price.taxRateBasisPoints,
+    amountCents: positionAmountCents(thousandths, {
+      amountCents: price.unitPriceCents,
+      priceQuantity: price.priceQuantity,
+    }),
+    costCents: cost && positionAmountCents(thousandths, cost),
+    costAmountCents: cost?.amountCents ?? null,
+    costPriceQuantity: cost?.priceQuantity ?? null,
+    unitLabel,
+  };
+}
+
+/** A new step's positions from the work's sources: an order line at its own price, material at the confirmed one. */
+function newStepPositions(review: BillingReview, input: Input) {
+  const sources = new Map<string, BillingSource>(
+    [...review.orders.flatMap((order) => order.sources), ...review.material].map((source) => [
+      `${source.kind}:${source.id}`,
+      source,
+    ]),
+  );
+  const positions = [];
+  for (const position of input.positions) {
+    const source = sources.get(`${position.sourceKind}:${position.sourceId}`);
+    const thousandths = parseQuantityInput(position.quantity);
+    if (!source || thousandths === null) return null;
+    const price =
+      source.kind === 'auftragsumfang' && source.price
+        ? source.price
+        : {
+            unitPriceCents: position.unitPriceCents,
+            priceQuantity: position.priceQuantity,
+            taxRateBasisPoints: source.taxRateBasisPoints,
+          };
+    const { sourceKind, sourceId, quantity, decision, reason } = position;
+    positions.push(
+      stepPosition(
+        { sourceKind, sourceId, quantity, decision, reason: decision === 'excluded' ? reason : null },
+        thousandths,
+        price,
+        source.cost,
+        source.unitLabel,
+      ),
+    );
+  }
+  return positions;
+}
+
+/**
+ * A correction's positions: each hands back part of a position of the step it
+ * names, at that position's frozen price, VAT rate and cost, also when its
+ * material has moved to other work since.
+ */
+function correctionPositions(step: BillingStep, handBack: { positionId: string; quantity: string }[]) {
+  const positions = [];
+  for (const part of handBack) {
+    const original = step.positions.find((position) => position.id === part.positionId);
+    const thousandths = parseQuantityInput(part.quantity);
+    if (!original || thousandths === null) return null;
+    positions.push(
+      stepPosition(
+        {
+          sourceKind: original.sourceKind,
+          sourceId: original.sourceId,
+          quantity: part.quantity,
+          decision: original.decision,
+          reason: original.exclusionReason,
+        },
+        thousandths,
+        {
+          unitPriceCents: original.unitPriceCents,
+          priceQuantity: original.priceQuantity,
+          taxRateBasisPoints: original.taxRateBasisPoints,
+        },
+        original.costBasis,
+        original.unitLabel,
+      ),
+    );
+  }
+  return positions;
+}
+
+function positionsOf(review: BillingReview, input: Input): ReturnType<typeof newStepPositions> | Failure {
+  if (!input.correction)
+    return newStepPositions(review, input) ?? { success: false, error: 'source_not_found' };
+  const step = review.steps.find((candidate) => candidate.id === input.correction?.stepId);
+  if (!step) return { success: false, error: 'step_not_found' };
+  return (
+    correctionPositions(step, input.correction.handBack) ?? { success: false, error: 'source_not_found' }
+  );
+}
+
+/** Freezes one billing step of a job or project with an order: new decisions, or a correction of a step. */
 export async function saveBillingStep(
   rawInput: SaveBillingStepInput,
 ): Promise<ActionResult<{ stepId: string; number: number }>> {
   const parsed = saveBillingStepSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const input = parsed.data;
-  // An excluded position names its reason; a billable one has none.
-  if (input.positions.some((position) => (position.decision === 'excluded') !== Boolean(position.reason))) {
+  // A step holds new decisions or a correction, never both; an excluded position names its reason.
+  if (
+    (input.correction ? input.positions.length > 0 : input.positions.length === 0) ||
+    input.positions.some((position) => (position.decision === 'excluded') !== Boolean(position.reason))
+  ) {
     return { success: false, error: 'invalid_input' };
   }
   try {
@@ -58,40 +173,8 @@ export async function saveBillingStep(
     if (!caller.context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
     const read = await readBillingReview(input.work);
     if (!read.success) return read;
-    const sources = new Map<string, BillingSource>(
-      [...read.review.orders.flatMap((order) => order.sources), ...read.review.material].map((source) => [
-        `${source.kind}:${source.id}`,
-        source,
-      ]),
-    );
-    const positions = [];
-    for (const position of input.positions) {
-      const source = sources.get(`${position.sourceKind}:${position.sourceId}`);
-      const thousandths = parseQuantityInput(position.quantity);
-      if (!source || thousandths === null) return { success: false, error: 'source_not_found' };
-      const price =
-        source.kind === 'auftragsumfang' && source.price
-          ? source.price
-          : {
-              unitPriceCents: position.unitPriceCents,
-              priceQuantity: position.priceQuantity,
-              taxRateBasisPoints: source.price?.taxRateBasisPoints ?? 1900,
-            };
-      positions.push({
-        sourceKind: position.sourceKind,
-        sourceId: position.sourceId,
-        quantity: position.quantity,
-        decision: position.decision,
-        reason: position.decision === 'excluded' ? position.reason : null,
-        ...price,
-        amountCents: positionAmountCents(thousandths, {
-          amountCents: price.unitPriceCents,
-          priceQuantity: price.priceQuantity,
-        }),
-        costCents: source.cost && positionAmountCents(thousandths, source.cost),
-        unitLabel: source.unitLabel,
-      });
-    }
+    const positions = positionsOf(read.review, input);
+    if ('success' in positions) return positions;
     const { data, error } = await createSupabaseAdminClient().rpc(
       'save_billing_step',
       rpcArgs('save_billing_step', {
@@ -101,7 +184,7 @@ export async function saveBillingStep(
         p_work_id: input.work.targetId,
         p_expected_steps: input.expectedSteps,
         p_attempt_key: input.attemptKey,
-        p_corrects_step_id: input.correctsStepId,
+        p_corrects_step_id: input.correction?.stepId ?? null,
         p_positions: positions,
       }),
     );

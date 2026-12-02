@@ -62,22 +62,27 @@ function priceLabel(price: Pick<BillingPrice, 'priceQuantity'> & { amountCents: 
   return `${formatEuroCents(price.amountCents)} je ${price.priceQuantity === 1 ? '' : `${price.priceQuantity} `}${unitLabel}`;
 }
 
-/** Saves one step: a retried unchanged press replays it; the form stays pending until the page shows it. */
+type StepSave = ReturnType<typeof useStepSave>;
+
+/**
+ * Saves one step: a retried unchanged press replays it; the form stays
+ * pending until the page shows it. It lives above the forms, which remount
+ * with the new step, so its banner outlives them.
+ */
 function useStepSave(review: BillingReview, onSaved: () => void) {
   const { showBanner } = useBanner();
   const attempt = usePayloadAttemptKey();
   const { run, isPending } = usePendingTask();
   const settle = useSettleOnChange(review.steps.length);
   const [error, setError] = useState<string | null>(null);
-  const save = (positions: SaveBillingStepInput['positions'], correctsStepId: string | null) =>
+  const save = (step: Pick<SaveBillingStepInput, 'positions' | 'correction'>) =>
     run(async () => {
       setError(null);
       const since = settle.markChange();
       const values = {
         work: { targetType: review.work.targetType, targetId: review.work.targetId },
         expectedSteps: review.steps.length,
-        correctsStepId,
-        positions,
+        ...step,
       };
       const result = await saveBillingStep({
         ...values,
@@ -225,13 +230,13 @@ function SourceRow({ source, form, errors, disabled, onChange }: RowProps) {
   );
 }
 
-function StepForm({ review }: { review: BillingReview }) {
+function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepSave }) {
   const sources = [...review.orders.flatMap((order) => order.sources), ...review.material];
   const [forms, setForms] = useState<Record<string, RowForm>>(() =>
     Object.fromEntries(sources.map((source) => [sourceKey(source), initialRowForm(source)])),
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const { save, isPending, error, setError } = useStepSave(review, () => setErrors({}));
+  const { save, isPending, error, setError } = stepSave;
   const netCents = sources.reduce((sum, source) => {
     const form = forms[sourceKey(source)];
     return sum + ((form && rowAmountCents(source, form)) ?? 0);
@@ -251,7 +256,7 @@ function StepForm({ review }: { review: BillingReview }) {
       setError('Es ist nichts mehr offen.');
       return;
     }
-    void save(parsed.value, null);
+    void save({ positions: parsed.value, correction: null });
   };
   const row = (source: BillingSource) => (
     <SourceRow
@@ -298,17 +303,17 @@ function StepForm({ review }: { review: BillingReview }) {
 }
 
 function CorrectionForm({
-  review,
   step,
+  stepSave,
   onClose,
 }: {
-  review: BillingReview;
   step: BillingStep;
+  stepSave: StepSave;
   onClose: () => void;
 }) {
   const [handBack, setHandBack] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const { save, isPending, error, setError } = useStepSave(review, onClose);
+  const { save, isPending, error, setError } = stepSave;
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     const parsed = parseCorrectionForm(step.positions, handBack);
@@ -321,7 +326,7 @@ function CorrectionForm({
     setErrors(fieldErrors);
     if (focusFirstInvalidField(fieldErrors) || !parsed.ok) return;
     setError(null);
-    void save(parsed.value, step.id);
+    void save({ positions: [], correction: { stepId: step.id, handBack: parsed.value } });
   };
   return (
     <form onSubmit={submit} noValidate className="space-y-3 rounded-lg border bg-card p-4 shadow-xs">
@@ -424,14 +429,21 @@ function StepHistory({ steps, onCorrect }: { steps: BillingStep[]; onCorrect: (s
  */
 export function BillingReviewContent({ review }: { review: BillingReview }) {
   const [correcting, setCorrecting] = useState<BillingStep | null>(null);
+  const stepSave = useStepSave(review, () => setCorrecting(null));
   return (
     <div className="space-y-8">
       {correcting ? (
-        <CorrectionForm review={review} step={correcting} onClose={() => setCorrecting(null)} />
+        <CorrectionForm step={correcting} stepSave={stepSave} onClose={() => setCorrecting(null)} />
       ) : (
-        <StepForm key={review.steps.length} review={review} />
+        <StepForm key={review.steps.length} review={review} stepSave={stepSave} />
       )}
-      <StepHistory steps={review.steps} onCorrect={setCorrecting} />
+      <StepHistory
+        steps={review.steps}
+        onCorrect={(step) => {
+          stepSave.setError(null);
+          setCorrecting(step);
+        }}
+      />
     </div>
   );
 }

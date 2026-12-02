@@ -2,7 +2,9 @@
 -- (werk-flow/werkflow-planning#392). A job of a project and the project each
 -- hold an order, and both reviews show the job's used pipe. The first step,
 -- on the job, holds its transaction open; the second, on the project, waits
--- for the organization's lock and, once the first commits, is refused.
+-- for the organization's lock and, once the first commits, is refused. A use
+-- correction that holds the material line makes a step wait and then count
+-- the lower use.
 --
 -- The sessions need committed rows, so this file writes one synthetic
 -- organization through dblink connections and deletes it at the start (a run
@@ -111,12 +113,13 @@ create temporary table billing_race_project on commit drop as
 select * from dblink('billing_race_setup', $read$
   select project_id from public.jobs where id = '39210000-0000-4000-8000-000000000050'
 $read$) as project(id uuid);
--- 8 m of the used pipe as a billable step of the job or the project.
-create function pg_temp.step(p_kind text, p_work uuid, p_key text) returns text language sql as $$
+-- p_quantity of the used pipe as a billable step of the job or the project (8 m by default).
+create function pg_temp.step(p_kind text, p_work uuid, p_key text, p_expected integer default 0,
+  p_quantity text default '8') returns text language sql as $$
   select format('select public.save_billing_step(''39210000-0000-4000-8000-000000000002'',
-    ''39210000-0000-4000-8000-000000000010'', %L, %L, 0, %L, null, %L)::text', p_kind, p_work, p_key,
+    ''39210000-0000-4000-8000-000000000010'', %L, %L, %s, %L, null, %L)::text', p_kind, p_work, p_expected, p_key,
     jsonb_build_array(jsonb_build_object('sourceKind', 'material',
-      'sourceId', '39210000-0000-4000-8000-000000000060', 'quantity', '8', 'decision', 'billable',
+      'sourceId', '39210000-0000-4000-8000-000000000060', 'quantity', p_quantity, 'decision', 'billable',
       'unitPriceCents', 1500, 'priceQuantity', 1, 'taxRateBasisPoints', 1900, 'amountCents', 12000,
       'unitLabel', 'm')));
 $$;
@@ -164,6 +167,47 @@ begin
   if v_handed is distinct from '1 8.000' then
     raise exception 'two steps at the same time handed on %, expected one position of 8 m', v_handed;
   end if;
+end $$;
+
+-- A use correction and a step at the same time: the correction lowers the used pipe to 9 m and
+-- holds its transaction open; the job's next step of 2 m waits for the material line, then sees
+-- 1 m left and is refused.
+create temporary table billing_race_use on commit drop as
+select * from dblink('billing_race_setup', $read$
+  select id from public.job_material_use_events
+  where organization_id = '39210000-0000-4000-8000-000000000010'
+    and job_material_line_id = '39210000-0000-4000-8000-000000000060' and quantity = 10
+$read$) as use_event(id uuid);
+select dblink_exec('billing_race_first', 'begin');
+select * from dblink('billing_race_first', format(
+  'select public.record_job_material_use(''39210000-0000-4000-8000-000000000010'',
+    ''39210000-0000-4000-8000-000000000002'', ''39210000-0000-4000-8000-000000000060'', -1,
+    ''Ein Meter zurück ins Lager'', %L)::text', (select id from billing_race_use))) as first(answer text);
+select dblink_send_query('billing_race_second',
+  pg_temp.step('job', '39210000-0000-4000-8000-000000000050', '39210000-0000-4000-8000-000000000203', 1, '2'));
+
+do $$
+declare
+  v_pid integer := (select pid from billing_race_second_pid);
+  v_deadline timestamptz := clock_timestamp() + interval '10 seconds';
+begin
+  while cardinality(pg_blocking_pids(v_pid)) = 0 loop
+    if clock_timestamp() > v_deadline then
+      raise exception 'the step never waited for the use correction';
+    end if;
+  end loop;
+end $$;
+
+select dblink_exec('billing_race_first', 'commit');
+
+do $$
+begin
+  perform * from dblink_get_result('billing_race_second', false) as result(answer text);
+  if dblink_error_message('billing_race_second') !~ 'quantity_exceeds_remaining' then
+    raise exception 'the step after the use correction ended with % instead of quantity_exceeds_remaining',
+      dblink_error_message('billing_race_second');
+  end if;
+  perform * from dblink_get_result('billing_race_second', false) as result(answer text);
 end $$;
 
 select dblink_exec('billing_race_setup', statement) from billing_race_cleanup;

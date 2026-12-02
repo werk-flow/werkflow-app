@@ -46,6 +46,8 @@ export type BillingSource = {
   handedOn: HandedOn;
   /** An order line's price, fixed; material's prefill from the price rules, null without a sale price. */
   price: BillingPrice | null;
+  /** The VAT rate a position takes: the order line's, or the article's. */
+  taxRateBasisPoints: number;
   /** Material's cost per price quantity from its newest use; null for an order line or without a snapshot. */
   cost: { amountCents: number; priceQuantity: PriceQuantity } | null;
   /** Material planned from an order line is part of the Auftragsumfang's price. */
@@ -68,6 +70,8 @@ export type BillingStepPosition = BillingPrice & {
   exclusionReason: string | null;
   amountCents: number;
   costCents: number | null;
+  /** The cost per price quantity `costCents` was computed from; a correction hands back at it. */
+  costBasis: { amountCents: number; priceQuantity: PriceQuantity } | null;
 };
 
 export type BillingStep = {
@@ -93,7 +97,7 @@ export type BillingReview = {
  * frozen net price and VAT rate, billable or excluded with its reason. The
  * type holds no cost.
  */
-export type ReviewedPosition = Omit<BillingStepPosition, 'costCents'> & {
+export type ReviewedPosition = Omit<BillingStepPosition, 'costCents' | 'costBasis'> & {
   stepId: string;
   stepNumber: number;
 };
@@ -106,7 +110,7 @@ export const saveBillingStepSchema = z.object({
   expectedSteps: z.number().int().nonnegative(),
   /** One key per pressed save: a retried press answers with the first step. */
   attemptKey: uuidSchema,
-  correctsStepId: uuidSchema.nullable(),
+  /** A new step's decisions; empty for a correction. */
   positions: z
     .array(
       z.object({
@@ -120,7 +124,16 @@ export const saveBillingStepSchema = z.object({
         priceQuantity: z.literal(PRICE_QUANTITIES),
       }),
     )
-    .min(1)
     .max(500),
+  /** A correction: what it hands back of which positions of the step it names, at their frozen prices. */
+  correction: z
+    .object({
+      stepId: uuidSchema,
+      handBack: z
+        .array(z.object({ positionId: uuidSchema, quantity: quantityTextSchema }))
+        .min(1)
+        .max(500),
+    })
+    .nullable(),
 });
 export type SaveBillingStepInput = z.input<typeof saveBillingStepSchema>;

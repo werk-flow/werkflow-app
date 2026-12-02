@@ -90,9 +90,13 @@ create table public.billing_step_positions (
   price_quantity integer not null,
   tax_rate_basis_points integer not null,
   amount_cents bigint not null,
-  -- What the position cost the company; null where its source has no cost (an
-  -- order line) or the article had no purchase price. Office only.
+  -- What the position cost the company, and the cost per price quantity it was
+  -- computed from, so a correction hands back at the same cost; null where its
+  -- source has no cost (an order line) or the article had no purchase price.
+  -- Office only.
   cost_cents bigint,
+  cost_amount_cents bigint,
+  cost_price_quantity integer,
   constraint billing_step_positions_step_fk foreign key (step_id, organization_id)
     references public.billing_steps (id, organization_id) on delete cascade,
   constraint billing_step_positions_position_unique unique (step_id, position),
@@ -106,6 +110,10 @@ create table public.billing_step_positions (
     (decision = 'billable' and exclusion_reason is null)
     or (decision = 'excluded' and btrim(coalesce(exclusion_reason, '')) <> ''
       and char_length(exclusion_reason) <= 500)
+  ),
+  constraint billing_step_positions_cost_check check (
+    (cost_cents is null) = (cost_amount_cents is null) and (cost_amount_cents is null) = (cost_price_quantity is null)
+    and (cost_price_quantity is null or cost_price_quantity in (1, 10, 100, 1000))
   ),
   constraint billing_step_positions_price_check check (
     unit_price_cents >= 0 and price_quantity in (1, 10, 100, 1000)
@@ -177,10 +185,10 @@ grant execute on function app_private.billing_overshoot(numeric, numeric) to ser
 -- 'project') as p_actor_id, while the work holds p_expected_steps steps.
 -- p_positions is an array of {sourceKind, sourceId, quantity, decision,
 -- reason, unitPriceCents, priceQuantity, taxRateBasisPoints, amountCents,
--- costCents, unitLabel}; an order line's name, unit and label come from the
+-- costCents, costAmountCents, costPriceQuantity, unitLabel}; an order line's name, unit and label come from the
 -- line, a material line's name and unit from its article. A correction names
--- the work's step p_corrects_step_id and may hand back what that step handed
--- on, as negative quantities of its sources.
+-- the work's step p_corrects_step_id and hands back, as negative quantities at
+-- that step's prices, what it handed on.
 -- The answer is {stepId, number, replay}. A call under the attempt key of an
 -- earlier step answers it with replay true and writes nothing.
 -- Refusals: invalid_input, not_authorized, work_not_found, work_without_order,
@@ -217,6 +225,15 @@ begin
   perform app_private.lock_office_actor(p_organization_id, p_actor_id);
   -- One step at a time per organization: every total below is read after the previous step committed.
   perform pg_advisory_xact_lock(hashtextextended('billing_step:' || p_organization_id::text, 0));
+
+  -- A use or its correction changes a material line under its row lock: taken in a fixed order
+  -- here, so every used quantity read below stays as read until this step commits.
+  perform 1 from public.job_material_lines line
+  where line.organization_id = p_organization_id and line.id in (
+    select (item.value ->> 'sourceId')::uuid from jsonb_array_elements(p_positions) item(value)
+    where item.value ->> 'sourceKind' = 'material')
+  order by line.id
+  for no key update;
 
   select * into v_earlier from public.billing_steps step
   where step.organization_id = p_organization_id and step.attempt_key = p_attempt_key;
@@ -259,7 +276,8 @@ begin
   returning id into v_step_id;
 
   -- Each position takes its text and unit from its source, which must be the work's: an order
-  -- line of one of its orders at its own price, or a material line booked on it.
+  -- line of one of its orders at its own price, or a material line booked on it. A correction
+  -- also reaches a material line its step holds that has moved to other work since.
   with input as (
     select item.ordinality, item.value ->> 'sourceKind' as source_kind,
       (item.value ->> 'sourceId')::uuid as source_id, (item.value ->> 'quantity')::numeric(12, 3) as quantity,
@@ -268,7 +286,8 @@ begin
       (item.value ->> 'priceQuantity')::integer as price_quantity,
       (item.value ->> 'taxRateBasisPoints')::integer as tax_rate_basis_points,
       (item.value ->> 'amountCents')::bigint as amount_cents, (item.value ->> 'costCents')::bigint as cost_cents,
-      item.value ->> 'unitLabel' as unit_label
+      (item.value ->> 'costAmountCents')::bigint as cost_amount_cents,
+      (item.value ->> 'costPriceQuantity')::integer as cost_price_quantity, item.value ->> 'unitLabel' as unit_label
     from jsonb_array_elements(p_positions) with ordinality item(value, ordinality)
   ),
   resolved as (
@@ -289,36 +308,64 @@ begin
     from input
     join public.job_material_lines line on line.organization_id = p_organization_id
       and line.id = input.source_id and line.status <> 'cancelled'
-      and ((p_kind = 'job' and line.job_id = p_work_id) or (p_kind = 'project' and line.project_id = p_work_id))
+      and ((p_kind = 'job' and line.job_id = p_work_id) or (p_kind = 'project' and line.project_id = p_work_id)
+        or exists (
+          select 1 from public.billing_step_positions corrected
+          where corrected.organization_id = p_organization_id and corrected.step_id = p_corrects_step_id
+            and corrected.material_line_id = line.id))
     join public.inventory_items item on item.organization_id = p_organization_id and item.id = line.item_id
     where input.source_kind = 'material'
   )
   insert into public.billing_step_positions (organization_id, step_id, position, source_kind, order_line_id,
     material_line_id, name, unit, unit_label, quantity, decision, exclusion_reason, unit_price_cents,
-    price_quantity, tax_rate_basis_points, amount_cents, cost_cents)
+    price_quantity, tax_rate_basis_points, amount_cents, cost_cents, cost_amount_cents, cost_price_quantity)
   select p_organization_id, v_step_id, resolved.ordinality, resolved.source_kind, resolved.order_line_id,
     resolved.material_line_id, resolved.name, resolved.unit, coalesce(resolved.source_unit_label, resolved.unit),
     resolved.quantity, resolved.decision, resolved.reason, resolved.unit_price_cents, resolved.price_quantity,
-    resolved.tax_rate_basis_points, resolved.amount_cents, resolved.cost_cents
+    resolved.tax_rate_basis_points, resolved.amount_cents, resolved.cost_cents, resolved.cost_amount_cents,
+    resolved.cost_price_quantity
   from resolved;
   get diagnostics v_inserted = row_count;
   if v_inserted <> jsonb_array_length(p_positions) then raise exception 'source_not_found'; end if;
 
-  -- A step hands on in the sign of what remains; only a correction hands back what its step
-  -- handed on, and only for that step's sources.
-  if exists (
+  -- A step hands on in the sign of what remains.
+  if p_corrects_step_id is null and exists (
     select 1 from public.billing_step_positions position
     join app_private.billing_source_totals(p_organization_id,
       array[position.order_line_id], array[position.material_line_id]) total
       on total.source_id = coalesce(position.order_line_id, position.material_line_id)
     where position.organization_id = p_organization_id and position.step_id = v_step_id
       and sign(position.quantity) <> sign(total.available)
-      and (p_corrects_step_id is null or not exists (
-        select 1 from public.billing_step_positions corrected
-        where corrected.organization_id = p_organization_id and corrected.step_id = p_corrects_step_id
-          and corrected.decision = position.decision
-          and coalesce(corrected.order_line_id, corrected.material_line_id)
-            = coalesce(position.order_line_id, position.material_line_id)))
+  ) then
+    raise exception 'quantity_exceeds_remaining';
+  end if;
+  -- A correction only hands back, at the price, VAT rate and cost of a position of the step it
+  -- names, and per source and decision never more than that step handed on less what earlier
+  -- corrections of it handed back.
+  if p_corrects_step_id is not null and (
+    exists (
+      select 1 from public.billing_step_positions position
+      where position.organization_id = p_organization_id and position.step_id = v_step_id
+        and not exists (
+          select 1 from public.billing_step_positions corrected
+          where corrected.organization_id = p_organization_id and corrected.step_id = p_corrects_step_id
+            and corrected.source_kind = position.source_kind and corrected.decision = position.decision
+            and coalesce(corrected.order_line_id, corrected.material_line_id)
+              = coalesce(position.order_line_id, position.material_line_id)
+            and corrected.unit_price_cents = position.unit_price_cents
+            and corrected.price_quantity = position.price_quantity
+            and corrected.tax_rate_basis_points = position.tax_rate_basis_points
+            and corrected.cost_amount_cents is not distinct from position.cost_amount_cents
+            and corrected.cost_price_quantity is not distinct from position.cost_price_quantity
+            and sign(corrected.quantity) = -sign(position.quantity)))
+    or exists (
+      select 1 from public.billing_step_positions position
+      join public.billing_steps step on step.organization_id = p_organization_id and step.id = position.step_id
+      where position.organization_id = p_organization_id
+        and (position.step_id = p_corrects_step_id or step.corrects_step_id = p_corrects_step_id)
+      group by coalesce(position.order_line_id, position.material_line_id), position.decision
+      having app_private.billing_overshoot(sum(position.quantity),
+        coalesce(sum(position.quantity) filter (where position.step_id = p_corrects_step_id), 0)) > 0)
   ) then
     raise exception 'quantity_exceeds_remaining';
   end if;
@@ -456,7 +503,8 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
                 'unitLabel', position.unit_label, 'decision', position.decision,
                 'exclusionReason', position.exclusion_reason, 'unitPriceCents', position.unit_price_cents,
                 'priceQuantity', position.price_quantity, 'taxRateBasisPoints', position.tax_rate_basis_points,
-                'amountCents', position.amount_cents, 'costCents', position.cost_cents)
+                'amountCents', position.amount_cents, 'costCents', position.cost_cents,
+                'costAmountCents', position.cost_amount_cents, 'costPriceQuantity', position.cost_price_quantity)
               order by position.position), '[]'::jsonb)
             from public.billing_step_positions position
             where position.organization_id = p_organization_id and position.step_id = step.id)

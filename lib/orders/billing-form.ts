@@ -48,17 +48,23 @@ export function quantityLabel(thousandths: number, unitLabel: string): string {
   return `${formatQuantity(quantityText(thousandths))} ${unitLabel}`;
 }
 
-/** What remains prefilled; material in the order's price or of an unbillable article prefilled as excluded. */
+/**
+ * What remains prefilled; material in the order's price or of an unbillable
+ * article prefilled as excluded. A source with nothing left takes no part.
+ */
 export function initialRowForm(source: BillingSource): RowForm {
+  const remaining = remainingThousandths(source.available, source.handedOn);
   const reason =
-    source.kind === 'material' && source.inOrder
-      ? IN_ORDER_REASON
-      : source.notBillable
-        ? NOT_BILLABLE_REASON
-        : '';
+    remaining === 0
+      ? ''
+      : source.kind === 'material' && source.inOrder
+        ? IN_ORDER_REASON
+        : source.notBillable
+          ? NOT_BILLABLE_REASON
+          : '';
   return {
     choice: reason ? 'excluded' : 'skip',
-    quantity: quantityInputOf(remainingThousandths(source.available, source.handedOn)),
+    quantity: quantityInputOf(remaining),
     price: source.price ? centsToEuroInput(source.price.unitPriceCents) : '',
     reason,
   };
@@ -91,8 +97,9 @@ export function parseStepForm(
   for (const source of sources) {
     const key = sourceKey(source);
     const form = forms[key];
-    if (!form || form.choice === 'skip') continue;
     const remaining = remainingThousandths(source.available, source.handedOn);
+    // A source with nothing left shows no controls and takes no part, whatever its form holds.
+    if (!form || form.choice === 'skip' || remaining === 0) continue;
     const quantity = parseQuantityInput(form.quantity);
     const price = rowPriceCents(source, form);
     if (quantity === null || !fitsRemaining(quantity, remaining)) {
@@ -116,13 +123,13 @@ export function parseStepForm(
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value: positions };
 }
 
-/** A correction's positions: what the office hands back of each position of the corrected step. */
+/** What a correction hands back of each position of the corrected step, as negative quantities. */
 export function parseCorrectionForm(
   positions: readonly BillingStepPosition[],
   handBack: Readonly<Record<string, string>>,
-): Parsed<StepPositionInput[]> {
+): Parsed<{ positionId: string; quantity: string }[]> {
   const errors: Record<string, string> = {};
-  const parsed: StepPositionInput[] = [];
+  const parsed: { positionId: string; quantity: string }[] = [];
   for (const position of positions) {
     const text = handBack[position.id]?.trim() ?? '';
     if (!text) continue;
@@ -134,15 +141,7 @@ export function parseCorrectionForm(
         `Gib eine Menge bis ${quantityLabel(handed, position.unitLabel)} an.`;
       continue;
     }
-    parsed.push({
-      sourceKind: position.sourceKind,
-      sourceId: position.sourceId,
-      quantity: quantityText(-quantity),
-      decision: position.decision,
-      reason: position.exclusionReason,
-      unitPriceCents: position.unitPriceCents,
-      priceQuantity: position.priceQuantity,
-    });
+    parsed.push({ positionId: position.id, quantity: quantityText(-quantity) });
   }
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value: parsed };
 }

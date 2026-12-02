@@ -112,12 +112,14 @@ create function pg_temp.ordered(p_number text, p_quantity text, p_decision text 
 $$;
 grant execute on function pg_temp.ordered(text, text, text, text) to service_role;
 
--- A position of the used pipe at 15 € per meter.
+-- A position of the used pipe at 15 € per meter; a cost of p_cost cents at 8 € per meter.
 create function pg_temp.material(p_quantity text, p_decision text default 'billable', p_reason text default null,
   p_cost bigint default null) returns jsonb language sql as $$
   select jsonb_build_object('sourceKind', 'material', 'sourceId', pg_temp.id('pipe'), 'quantity', p_quantity,
     'decision', p_decision, 'reason', p_reason, 'unitPriceCents', 1500, 'priceQuantity', 1,
-    'taxRateBasisPoints', 1900, 'amountCents', 0, 'costCents', p_cost, 'unitLabel', 'm');
+    'taxRateBasisPoints', 1900, 'amountCents', 0, 'costCents', p_cost,
+    'costAmountCents', case when p_cost is not null then 800 end,
+    'costPriceQuantity', case when p_cost is not null then 1 end, 'unitLabel', 'm');
 $$;
 grant execute on function pg_temp.material(text, text, text, bigint) to service_role;
 
@@ -343,6 +345,20 @@ begin
 end;
 $$;
 
+-- A correction is bound by its own step: step 1 handed on 5 m ordered pipe and its correction 2 m
+-- back, so 4 m more are refused although step 2's 7,5 m keep the source's total above 0. It hands
+-- back only, and only at the corrected position's price.
+select pg_temp.expect_refusal('a correction beyond what its step still holds',
+  format('select pg_temp.save(jsonb_build_array(pg_temp.ordered(''1.2'', ''-4'')), 3, gen_random_uuid(), %L)',
+    pg_temp.id('step1')), 'quantity_exceeds_remaining');
+select pg_temp.expect_refusal('a correction that hands on',
+  format('select pg_temp.save(jsonb_build_array(pg_temp.ordered(''1.2'', ''1'')), 3, gen_random_uuid(), %L)',
+    pg_temp.id('step2')), 'quantity_exceeds_remaining');
+select pg_temp.expect_refusal('a correction at another price',
+  format('select pg_temp.save(jsonb_build_array(pg_temp.material(''-1'', ''billable'', null, -800)
+    || ''{"unitPriceCents": 1600}''), 3, gen_random_uuid(), %L)', pg_temp.id('step1')),
+  'quantity_exceeds_remaining');
+
 -- A later correction event lowers the used pipe to 11,5 m: no new step hands on more, a correction
 -- of step 1 hands 1 m back, and the line keeps what remains billable.
 do $$
@@ -355,7 +371,8 @@ begin
     and event.job_material_line_id = pg_temp.id('pipe') and event.quantity = 3;
   perform public.record_job_material_use('39200000-0000-4000-8000-000000000010',
     '39200000-0000-4000-8000-000000000002', pg_temp.id('pipe'), -1, 'Rest zurück ins Lager', v_second);
-  v_answer := pg_temp.save(jsonb_build_array(pg_temp.material('-1')), 3, gen_random_uuid(), pg_temp.id('step1'));
+  v_answer := pg_temp.save(jsonb_build_array(pg_temp.material('-1', 'billable', null, -800)), 3, gen_random_uuid(),
+    pg_temp.id('step1'));
   if (select line.billable_quantity from public.job_material_lines line where line.id = pg_temp.id('pipe'))
       is distinct from 9.000 then
     raise exception 'the correction must leave 9 m billable on the line';
