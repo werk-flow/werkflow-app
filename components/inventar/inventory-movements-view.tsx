@@ -51,6 +51,7 @@ const KIND_FILTER_OPTIONS: readonly InventoryHistoryKind[] = [
   'initial_count',
   'stock_in',
   'stock_out',
+  'correction',
   'job_take',
   'job_use',
   'job_use_correction',

@@ -55,7 +55,10 @@ export function formatMovementTarget(entry: InventoryMovementHistoryEntry): {
     case 'transfer_out':
       return { from: location, to: place('Umlagerung') };
     case 'correction':
-      return { from: location, to: place('Korrektur') };
+      // A count's difference: a surplus comes from the count, a shortfall leaves to it.
+      return entry.quantity > 0
+        ? { from: place('Zählung'), to: location }
+        : { from: location, to: place('Zählung') };
   }
 }
 

@@ -13,6 +13,7 @@ import {
 } from '@/lib/inventory/types';
 import { Spinner } from '@/components/ui/spinner';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
+import { StockCountStartButton } from './stock-count-start-button';
 
 export type PendingLocationDraft = {
   confirmedId: string | null;
@@ -114,7 +115,10 @@ function LocationCard({
             {INVENTORY_LOCATION_TYPE_LABELS[location.locationType]}
           </p>
         </div>
-        <Badge variant="secondary">{itemCount} Artikel</Badge>
+        <div className="flex shrink-0 flex-col items-end gap-2">
+          <Badge variant="secondary">{itemCount} Artikel</Badge>
+          <StockCountStartButton locationId={location.id} locationName={location.name} />
+        </div>
       </div>
       <div className="mb-3 rounded-md bg-muted/40 px-3 py-2 text-sm">
         Artikel in diesem Lager:{' '}

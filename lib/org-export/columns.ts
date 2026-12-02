@@ -137,6 +137,8 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   inventory_items: 'Lager_Artikel',
   inventory_locations: 'Lager_Lagerorte',
   inventory_movements: 'Lager_Bewegungen',
+  inventory_stock_count_lines: 'Lager_Zählpositionen',
+  inventory_stock_counts: 'Lager_Zählungen',
   inventory_stock_levels: 'Lager_Bestände',
   inventory_supplier_catalog_articles: 'Lager_Großhandelskatalog',
   inventory_supplier_catalog_imports: 'Lager_Großhandelsimporte',
