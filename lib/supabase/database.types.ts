@@ -5929,7 +5929,7 @@ export type Database = {
       };
       maintenance_billing_decisions: {
         Row: {
-          actor_id: string;
+          actor_id: string | null;
           billing_day: string | null;
           created_at: string;
           id: string;
@@ -5942,7 +5942,7 @@ export type Database = {
           reverses_id: string | null;
         };
         Insert: {
-          actor_id: string;
+          actor_id?: string | null;
           billing_day?: string | null;
           created_at?: string;
           id?: string;
@@ -5955,7 +5955,7 @@ export type Database = {
           reverses_id?: string | null;
         };
         Update: {
-          actor_id?: string;
+          actor_id?: string | null;
           billing_day?: string | null;
           created_at?: string;
           id?: string;
@@ -21710,6 +21710,7 @@ export type Database = {
       };
       read_maintenance_billing_page: {
         Args: {
+          p_include_rows?: boolean;
           p_organization_id: string;
           p_page: number;
           p_page_size: number;

@@ -4,19 +4,22 @@ import { useSearchParams } from 'next/navigation';
 import { useOrganization } from '@/components/organization/organization-context';
 import { useLiveView } from '@/hooks/use-live-view';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
-import { useListNavigation } from '@/hooks/use-list-navigation';
+import type { useListNavigation } from '@/hooks/use-list-navigation';
 import { readInBackground } from '@/lib/data/background-read-client';
 import type { MaintenanceBillingPage, MaintenanceBillingRow } from '@/lib/maintenance/billing-types';
 import { parseListPage } from '@/lib/ui/list-pagination';
 
 const emptyRows: MaintenanceBillingRow[] = [];
 
-export function useMaintenanceBilling(search: string) {
+export function useMaintenanceBilling(
+  search: string,
+  active: boolean,
+  navigation: ReturnType<typeof useListNavigation>,
+) {
   const { activeOrgId } = useOrganization();
   const params = useSearchParams();
   const page = parseListPage(params.get('billingPage') ?? undefined);
   const settled = params.get('billingState') === 'settled';
-  const navigation = useListNavigation();
   const live = useLiveView<MaintenanceBillingPage>({
     tables: [
       'profiles',
@@ -32,16 +35,17 @@ export function useMaintenanceBilling(search: string) {
       'invoices',
     ],
     eventFilter: (event): boolean => {
+      if (!active && ['profiles', 'organization_members', 'documents'].includes(event.table)) return false;
       if (event.table !== 'profiles') return true;
       const id = (event.new ?? event.old)?.id;
       return typeof id !== 'string' || !live.data || live.data.rows.some((row) => row.actor_id === id);
     },
-    resetKey: `${search}|${page}|${settled}`,
+    resetKey: `${search}|${page}|${settled}|${active}`,
     read: async ({ signal }) => {
       if (!activeOrgId) return { ok: false as const };
       const result = await readInBackground(
         'maintenance-billing',
-        { organizationId: activeOrgId, search, page, settled },
+        { organizationId: activeOrgId, search, page, settled, includeRows: active },
         signal,
       );
       return result.success

@@ -492,7 +492,7 @@ const inputs: Record<string, unknown> = {
   'project-job-time-entries': { projectId: jobId },
   'equipment-detail': { organizationId, equipmentNumber: 'AN-1' },
   'equipment-sources': { organizationId, equipmentId: jobId, work: { type: 'project', id: jobId } },
-  'maintenance-billing': { organizationId, search: '', settled: false, page: 1 },
+  'maintenance-billing': { organizationId, search: '', settled: false, page: 1, includeRows: true },
   'maintenance-workspace': {
     organizationId,
     search: 'kessel',

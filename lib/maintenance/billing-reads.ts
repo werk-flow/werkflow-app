@@ -22,6 +22,7 @@ export async function getMaintenanceBillingPage(
     p_settled: parsed.data.settled,
     p_page: parsed.data.page,
     p_page_size: LIST_PAGE_SIZE,
+    p_include_rows: parsed.data.includeRows,
   });
   const page = billingPageSchema.safeParse(result.data);
   if (result.error || !page.success) {

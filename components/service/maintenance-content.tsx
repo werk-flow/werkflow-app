@@ -61,7 +61,7 @@ export function MaintenanceContent({
   const navigation = useListNavigation();
   const [search, setSearch] = useState(query.search);
   const [tab, setTab] = useState<MaintenanceTab>('due');
-  const billing = useMaintenanceBilling(query.search);
+  const billing = useMaintenanceBilling(query.search, tab === 'billing', navigation);
   const shownSearch = navigation.busy ? search : query.search;
 
   function changeSearch(value: string): void {

@@ -4,7 +4,8 @@ begin;
 insert into auth.users(id,instance_id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at) values
 ('47400000-0000-4000-8000-000000000001','00000000-0000-0000-0000-000000000000','authenticated','authenticated','service-report-admin@example.test','',now(),'{}','{"first_name":"Erika","last_name":"Musterfrau"}',now(),now()),
 ('47400000-0000-4000-8000-000000000002','00000000-0000-0000-0000-000000000000','authenticated','authenticated','service-report-employee@example.test','',now(),'{}','{"first_name":"Max","last_name":"Mustermann"}',now(),now()),
-('47400000-0000-4000-8000-000000000003','00000000-0000-0000-0000-000000000000','authenticated','authenticated','service-report-outsider@example.test','',now(),'{}','{"first_name":"Fremd","last_name":"Admin"}',now(),now());
+('47400000-0000-4000-8000-000000000003','00000000-0000-0000-0000-000000000000','authenticated','authenticated','service-report-outsider@example.test','',now(),'{}','{"first_name":"Fremd","last_name":"Admin"}',now(),now()),
+('47400000-0000-4000-8000-000000000004','00000000-0000-0000-0000-000000000000','authenticated','authenticated','service-billing-former@example.test','',now(),'{}','{"first_name":"Erika","last_name":"Ehemalig"}',now(),now());
 insert into public.organizations(id,name,admin_id,unique_code) values
 ('47400000-0000-4000-8000-000000000010','Haustechnik Sonnenberg GmbH','47400000-0000-4000-8000-000000000001','REPORTSA'),
 ('47400000-0000-4000-8000-000000000011','Fremde Haustechnik','47400000-0000-4000-8000-000000000003','REPORTSB');
@@ -76,6 +77,10 @@ begin
     or (public.read_maintenance_billing_page(org, 'AN-REPORT', false, 1, 1)->>'total')::int is distinct from 1 then
     raise exception 'equipment search must apply before count and page';
   end if;
+  result := public.read_maintenance_billing_page(org, '', false, 1, 50, false);
+  if (result->>'openCount')::int is distinct from 1 or jsonb_array_length(result->'rows') is distinct from 0 then
+    raise exception 'inactive billing tab must read the open count without visit details';
+  end if;
   first_id := public.record_maintenance_billing_decision(org, actor, job, '47400000-0000-4000-8000-000000000080', 'in_sykasoft_abgerechnet', 'RE-SYN-42', '2026-02-28');
   if first_id is distinct from public.record_maintenance_billing_decision(org, actor, job, '47400000-0000-4000-8000-000000000080', 'in_sykasoft_abgerechnet', 'RE-SYN-42', '2026-02-28') then raise exception 'retry must return the first decision'; end if;
   perform pg_temp.refuse(format('select public.reverse_maintenance_billing_decision(%L,%L,%L,%L,%L,%L)', org, actor, job, '47400000-0000-4000-8000-000000000080', first_id, 'Andere Operation'), 'maintenance_billing_idempotency_conflict');
@@ -91,8 +96,8 @@ begin
   perform pg_temp.refuse(format('select public.reverse_maintenance_billing_decision(%L,%L,%L,gen_random_uuid(),%L,%L)', org, actor, job, first_id, 'Falscher Besuch'), 'maintenance_billing_stale');
   perform public.reverse_maintenance_billing_decision(org, actor, job, '47400000-0000-4000-8000-000000000083', second_id, 'Doch abzurechnen');
   if (select count(*) from public.maintenance_billing_decisions where organization_id = org) is distinct from 4 then raise exception 'each decision and reversal must append one row'; end if;
-  perform pg_temp.refuse(format('update public.maintenance_billing_decisions set reason=%L where id=%L', 'Umschreiben', first_id), 'maintenance_history_is_immutable');
-  perform pg_temp.refuse(format('delete from public.maintenance_billing_decisions where id=%L', first_id), 'maintenance_history_is_immutable');
+  perform pg_temp.refuse(format('update public.maintenance_billing_decisions set reason=%L where id=%L', 'Umschreiben', first_id), 'event_ledger_history_immutable');
+  perform pg_temp.refuse(format('delete from public.maintenance_billing_decisions where id=%L', first_id), 'event_ledger_history_immutable');
   perform pg_temp.refuse(format('select public.record_maintenance_billing_decision(%L,%L,%L,gen_random_uuid(),%L,null,null,%L)', org, '47400000-0000-4000-8000-000000000002', job, 'nicht_abzurechnen', 'Im Vertrag enthalten'), 'maintenance_not_authorized');
   perform pg_temp.refuse(format('select public.record_maintenance_billing_decision(%L,%L,%L,gen_random_uuid(),%L,null,null,%L)', org, '47400000-0000-4000-8000-000000000003', job, 'nicht_abzurechnen', 'Im Vertrag enthalten'), 'maintenance_not_authorized');
   perform pg_temp.refuse(format('select public.record_maintenance_billing_decision(%L,%L,%L,gen_random_uuid(),%L,null,null,%L)', org, actor, '47400000-0000-4000-8000-000000000049', 'nicht_abzurechnen', 'Im Vertrag enthalten'), 'maintenance_billing_visit_not_found');
@@ -101,6 +106,19 @@ begin
     or has_table_privilege('service_role', 'public.maintenance_billing_decisions', 'insert')
     or has_table_privilege('authenticated', 'public.maintenance_billing_decisions', 'select') then raise exception 'billing writes must pass the office function'; end if;
 end $$;
+
+-- Role alone is insufficient after personnel access is suspended.
+update public.organization_members set role='buero' where organization_id='47400000-0000-4000-8000-000000000010' and user_id='47400000-0000-4000-8000-000000000002';
+do $$ declare record_id uuid; begin
+  select id into record_id from public.employee_records where organization_id='47400000-0000-4000-8000-000000000010' and user_id='47400000-0000-4000-8000-000000000002';
+  perform public.set_personnel_access_transition('47400000-0000-4000-8000-000000000001','47400000-0000-4000-8000-000000000010',record_id,0,'suspend_now',clock_timestamp(),'Gesperrt',gen_random_uuid(),repeat('c',64));
+  begin
+    perform public.record_maintenance_billing_decision('47400000-0000-4000-8000-000000000010','47400000-0000-4000-8000-000000000002','47400000-0000-4000-8000-000000000040',gen_random_uuid(),'nicht_abzurechnen',null,null,'Im Vertrag enthalten');
+    raise exception 'suspended office actor must not record a billing decision';
+  exception when others then if sqlerrm <> 'maintenance_not_authorized' then raise; end if;
+  end;
+end $$;
+update public.organization_members set role='employee' where organization_id='47400000-0000-4000-8000-000000000010' and user_id='47400000-0000-4000-8000-000000000002';
 
 -- The invoice projection reads E2c's authoritative status, never a draft or Storno.
 set local session_replication_role = replica;
@@ -124,6 +142,24 @@ delete from public.organization_members where organization_id='47400000-0000-400
 update public.profiles set first_name='Erika im anderen Team' where id='47400000-0000-4000-8000-000000000003';
 do $$ begin
   if public.read_maintenance_billing_page('47400000-0000-4000-8000-000000000010','',true,1,50)->'rows'->0->>'actor_name' is distinct from 'Ehemaliges Teammitglied' then raise exception 'departed actor must have a fixed name fallback'; end if;
+end $$;
+-- A member with only billing history may delete their eligible account.
+insert into public.organization_members(organization_id,user_id,role) values ('47400000-0000-4000-8000-000000000010','47400000-0000-4000-8000-000000000004','buero');
+do $$ declare
+  org constant uuid := '47400000-0000-4000-8000-000000000010';
+  job constant uuid := '47400000-0000-4000-8000-000000000040';
+  standing uuid;
+begin
+  select id into standing from public.maintenance_billing_decisions d where d.organization_id=org and d.kind <> 'reversal'
+    and not exists(select 1 from public.maintenance_billing_decisions r where r.reverses_id=d.id);
+  perform public.reverse_maintenance_billing_decision(org,'47400000-0000-4000-8000-000000000001',job,gen_random_uuid(),standing,'Neue Entscheidung');
+  standing := public.record_maintenance_billing_decision(org,'47400000-0000-4000-8000-000000000004',job,gen_random_uuid(),'nicht_abzurechnen',null,null,'Im Vertrag enthalten');
+  perform pg_temp.refuse(format('update public.maintenance_billing_decisions set actor_id=null where id=%L',standing),'event_ledger_history_immutable');
+  delete from public.organization_members where organization_id=org and user_id='47400000-0000-4000-8000-000000000004';
+  delete from auth.users where id='47400000-0000-4000-8000-000000000004';
+  if not exists(select 1 from public.maintenance_billing_decisions where id=standing and actor_id is null)
+    or public.read_maintenance_billing_page(org,'',true,1,50)->'rows'->0->>'actor_name' is distinct from 'Ehemaliges Teammitglied'
+  then raise exception 'eligible actor deletion must preserve billing history with the former-member fallback'; end if;
 end $$;
 select set_config('request.jwt.claim.sub','47400000-0000-4000-8000-000000000002',true);
 set local role authenticated;

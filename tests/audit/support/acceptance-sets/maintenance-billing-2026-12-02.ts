@@ -29,11 +29,13 @@ async function billingPage(world: TestWorld, role = 'admin', settled = false) {
 async function openBilling(scope: Locator): Promise<void> {
   await scope.getByRole('tab', { name: 'Abrechnung', exact: false }).click();
   await expect(scope.getByRole('button', { name: 'Offen 1', exact: true })).toBeVisible();
+  await scope.getByRole('button', { name: 'In Sykasoft abgerechnet', exact: true }).scrollIntoViewIfNeeded();
 }
 
 async function settledBilling(scope: Locator): Promise<void> {
   await scope.getByRole('tab', { name: 'Abrechnung', exact: false }).click();
   await expect(scope.getByRole('button', { name: 'Zurücknehmen', exact: true })).toBeVisible();
+  await scope.getByRole('button', { name: 'Zurücknehmen', exact: true }).scrollIntoViewIfNeeded();
 }
 
 acceptanceSet({

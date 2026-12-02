@@ -39,7 +39,7 @@ function BillingSettlement({ row, onAction }: Omit<BillingRowProps, 'unconfirmed
         </p>
       )}
       {row.decided_at && (
-        <p className="text-xs text-muted-foreground">
+        <p className="min-w-0 max-w-full break-words text-xs text-muted-foreground">
           {row.actor_name || 'Unbekannte Person'} · {formatBerlinDateTime(row.decided_at)}
         </p>
       )}
@@ -116,10 +116,18 @@ export function MaintenanceBilling({ view }: { view: BillingView }) {
   return (
     <>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Abrechnungsstand">
-        <Button variant="outline" aria-pressed={!settled} onClick={() => view.changeState('open')}>
+        <Button
+          variant={settled ? 'ghost' : 'secondary'}
+          aria-pressed={!settled}
+          onClick={() => view.changeState('open')}
+        >
           Offen {live.data.openCount}
         </Button>
-        <Button variant="outline" aria-pressed={settled} onClick={() => view.changeState('settled')}>
+        <Button
+          variant={settled ? 'secondary' : 'ghost'}
+          aria-pressed={settled}
+          onClick={() => view.changeState('settled')}
+        >
           Erledigt
         </Button>
       </div>

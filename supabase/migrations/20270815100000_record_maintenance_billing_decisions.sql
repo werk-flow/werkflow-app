@@ -9,7 +9,7 @@ create table public.maintenance_billing_decisions (
   billing_day date,
   reason text check (length(btrim(reason)) between 3 and 1000),
   reverses_id uuid,
-  actor_id uuid not null references auth.users(id) on delete restrict,
+  actor_id uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
   idempotency_key uuid not null,
   unique (organization_id, idempotency_key),
@@ -28,7 +28,7 @@ alter table public.maintenance_billing_decisions enable row level security;
 revoke all on public.maintenance_billing_decisions from public, anon, authenticated, service_role;
 grant select on public.maintenance_billing_decisions to service_role;
 create trigger maintenance_billing_immutable before update or delete on public.maintenance_billing_decisions
-for each row execute function app_private.prevent_maintenance_history_mutation();
+for each row execute function app_private.guard_event_ledger_history();
 
 create function public.record_maintenance_billing_decision(
   p_organization_id uuid, p_actor_id uuid, p_job_id uuid, p_idempotency_key uuid,
@@ -40,6 +40,13 @@ declare
   v_standing uuid;
   v_id uuid;
 begin
+  -- Hold personnel access and membership through every lock wait and the write.
+  perform pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtextextended(
+    p_organization_id::text || ':p1-24-access:' || record.id::text, 0
+  )) from public.employee_records record
+    where record.organization_id = p_organization_id and record.user_id = p_actor_id;
+  perform 1 from public.organization_members member
+    where member.organization_id = p_organization_id and member.user_id = p_actor_id for share;
   if not app_private.maintenance_actor_is_manager(p_organization_id, p_actor_id) then
     raise exception 'maintenance_not_authorized';
   end if;
@@ -96,7 +103,8 @@ grant execute on function public.reverse_maintenance_billing_decision(uuid,uuid,
 
 -- One visit per job; search and counts precede the page boundary.
 create function public.read_maintenance_billing_page(
-  p_organization_id uuid, p_search text, p_settled boolean, p_page integer, p_page_size integer
+  p_organization_id uuid, p_search text, p_settled boolean, p_page integer, p_page_size integer,
+  p_include_rows boolean default true
 ) returns jsonb language sql stable security invoker set search_path = '' as $$
   with standing as not materialized (
     select d.* from public.maintenance_billing_decisions d
@@ -133,7 +141,7 @@ create function public.read_maintenance_billing_page(
           and strpos(lower(concat_ws(' ', eq.equipment_number, eq.name)), lower(p_search)) > 0)
     )
   ), page as materialized (
-    select * from matches where settled = p_settled order by visit_day, job_id
+    select * from matches where p_include_rows and settled = p_settled order by visit_day, job_id
     limit least(greatest(p_page_size, 1), 50) offset (greatest(p_page, 1) - 1)::bigint * least(greatest(p_page_size, 1), 50)
   ), hydrated as (
     select j.id as job_id, j.job_number, c.name as client_name, coalesce(s.name, j.location, '') as site_name,
@@ -172,5 +180,5 @@ create function public.read_maintenance_billing_page(
     'openCount', (select count(*) from matches where not settled),
     'rows', coalesce((select jsonb_agg(to_jsonb(hydrated) order by visit_day, job_id) from hydrated), '[]'::jsonb));
 $$;
-revoke all on function public.read_maintenance_billing_page(uuid,text,boolean,integer,integer) from public, anon, authenticated;
-grant execute on function public.read_maintenance_billing_page(uuid,text,boolean,integer,integer) to service_role;
+revoke all on function public.read_maintenance_billing_page(uuid,text,boolean,integer,integer,boolean) from public, anon, authenticated;
+grant execute on function public.read_maintenance_billing_page(uuid,text,boolean,integer,integer,boolean) to service_role;

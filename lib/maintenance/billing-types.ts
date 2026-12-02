@@ -18,6 +18,7 @@ export const billingQuerySchema = z.object({
   organizationId: uuidSchema,
   search: z.string().trim().max(250),
   settled: z.boolean(),
+  includeRows: z.boolean().default(true),
   page: z.number().int().min(1).max(1_000_000),
 });
 const billingRowSchema = z.object({
