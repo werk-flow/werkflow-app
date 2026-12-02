@@ -63,7 +63,7 @@ function MaintenancePendingPlanCard({ draft }: { draft: MaintenancePlanPendingDr
 
 function MaintenancePlanFacts({ plan }: { plan: MaintenancePlanItem }): ReactElement {
   return (
-    <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+    <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm wrap-anywhere">
       <div>
         <dt className="text-xs text-muted-foreground">Arbeitsvorlage</dt>
         <dd>
@@ -165,7 +165,7 @@ function MaintenancePlanCard({
   ...handlers
 }: PlanCardHandlers & { plan: MaintenancePlanItem }): ReactElement {
   return (
-    <section data-testid="maintenance-plan-card" className="rounded-lg border p-4 shadow-xs">
+    <section data-testid="maintenance-plan-card" className="min-w-0 rounded-lg border p-4 shadow-xs">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="truncate font-semibold">{plan.planNumber}</h2>
