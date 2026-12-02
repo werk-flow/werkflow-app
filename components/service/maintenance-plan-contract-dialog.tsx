@@ -3,6 +3,7 @@
 import { describeFailure } from '@/lib/action-messages';
 import { useRef, useState, type ReactElement } from 'react';
 
+import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -49,6 +50,7 @@ function ContractField({
   const contracts = useJobEntityOptions(
     { kind: 'coverages', clientId: plan.clientId, siteId: plan.siteId },
     contractId ? [contractId] : [],
+    currentContract(plan),
   );
   return (
     <Field label="Wartungsvertrag" htmlFor="maintenance-plan-contract" className="py-2">
@@ -73,6 +75,12 @@ function ContractField({
   );
 }
 
+/** The plan's current contract by its number, so the picker never shows an id while its read runs or fails. */
+function currentContract(plan: MaintenancePlanItem): JobEntityOption[] {
+  if (!plan.maintenanceCoverageId) return [];
+  return [{ value: plan.maintenanceCoverageId, label: plan.coverageNumber ?? 'Wartungsvertrag' }];
+}
+
 /** „Vertrag zuordnen“: the plan customer's contracts at the plan's Einsatzort or at all of them, or none. */
 export function MaintenancePlanContractDialog({
   open,
@@ -89,14 +97,16 @@ export function MaintenancePlanContractDialog({
   const [contractId, setContractId] = useState(plan.maintenanceCoverageId ?? '');
   const [error, setError] = useState<string | null>(null);
   const idempotencyKey = useRef(crypto.randomUUID());
+  const { showBanner } = useBanner();
   const { run, isPending } = useServerAction(async () => {
     setError(null);
+    // A lost answer fails like an unexpected refusal; the choice and the retry key stay.
     const result = await setMaintenancePlanCoverage({
       planId: plan.id,
       expectedVersion: plan.version,
       maintenanceCoverageId: contractId || null,
       idempotencyKey: idempotencyKey.current,
-    });
+    }).catch(() => ({ success: false as const, error: 'unexpected_error' }));
     if (!result.success) {
       setError(
         describeFailure(
@@ -108,6 +118,10 @@ export function MaintenancePlanContractDialog({
       return;
     }
     onOpenChange(false);
+    showBanner({
+      variant: 'success',
+      message: contractId ? 'Wartungsvertrag zugeordnet.' : 'Der Plan gehört jetzt zu keinem Vertrag.',
+    });
     onSaved?.();
   });
   return (

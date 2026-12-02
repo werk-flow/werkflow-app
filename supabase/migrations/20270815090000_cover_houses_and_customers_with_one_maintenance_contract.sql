@@ -21,9 +21,11 @@
 -- * The three older steps the new entry reaches lose their direct grant to
 --   `service_role`, which no caller uses.
 --
--- Expand-only. The previous release reads a contract without an Einsatzort as
--- „Unbekannter Einsatzort“ in the list, and its contract picker fails its read
--- for a page that holds one; only this release creates one.
+-- Expand-only, but not rollback-safe for one read (migration rule 6): the
+-- previous release looks up a contract's Einsatzort by id, so its whole Wartung
+-- workspace read fails while the contract page holds a customer-wide contract,
+-- and so does its contract picker. Only this release creates one;
+-- docs/technical/enforcement-ladder-backlog.md, „Rollback-tolerant reads“.
 
 alter type public.maintenance_plan_event_type add value if not exists 'coverage_changed';
 
