@@ -27,11 +27,10 @@ export function mergeCorrectionProposal(
   if (!patch || before.facts.length === 0) return proposed;
   // Clock segments carry one stored activity. The split form sends only kind and job.
   const stored = before.facts[0];
-  if (kind === 'split' && stored?.activity) {
-    const activity = stored.activity;
+  if (kind === 'split') {
     const facts = proposed.facts.map((piece) =>
-      piece.activityKind === stored.activityKind && piece.jobId === stored.jobId
-        ? { ...piece, activity }
+      stored?.activity && piece.activityKind === stored.activityKind && piece.jobId === stored.jobId
+        ? { ...piece, activity: stored.activity }
         : piece,
     );
     return facts.some(isActivityContextMissing) ? null : { schemaVersion: 1, facts };

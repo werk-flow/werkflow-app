@@ -135,3 +135,15 @@ test.each(['standby', 'internal_activity', 'travel'] as const)(
     expect(await split(changed, work)).toEqual({ success: false, error: 'activity_context_required' });
   },
 );
+
+test('a plain work segment cannot split into work and travel without travel details', async () => {
+  const work = before.map((fact): TimeCorrectionFact => {
+    const plain = { ...fact, activityKind: 'work' as const };
+    delete plain.activity;
+    return plain;
+  });
+  const changed = pieces.map((fact, index) =>
+    index < 2 ? { ...fact, activityKind: 'work' as const } : fact,
+  );
+  expect(await split(changed, work)).toEqual({ success: false, error: 'activity_context_required' });
+});
