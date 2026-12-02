@@ -518,6 +518,72 @@ describe('A correction of one activity inside a session with a break', () => {
     ]);
   });
 
+  test('is refused as a reassignment of a lone clock-out, which would leave its time open', async () => {
+    expect(
+      await correct({
+        kind: 'reassign',
+        factId: 'g0',
+        snapshot: { schemaVersion: 1, facts: [fact('g0', 'clock_out', '15:00')] },
+        proposedFacts: [proposed('clock_out', '15:00', { employeeRecordId: OTHER_RECORD })],
+      }),
+    ).toEqual({ error: 'time_correction_multiple_intervals' });
+  });
+
+  test('splits work whose stored bounds carry seconds, as the dialog names them to the minute', async () => {
+    const withSeconds: TimeCorrectionSnapshot = {
+      schemaVersion: 1,
+      facts: sessionWithBreak.facts.map((item) =>
+        item.factId === 'b2' ? { ...item, timestamp: '2026-10-14T10:30:17.000Z' } : item,
+      ),
+    };
+    const result = await correct({
+      kind: 'split',
+      factId: 'b2',
+      snapshot: withSeconds,
+      proposedFacts: [
+        proposed('clock_in', '10:30'),
+        proposed('clock_out', '11:00'),
+        proposed('clock_in', '11:00'),
+        proposed('clock_out', '12:00'),
+      ],
+    });
+    if (!('proposed' in result)) throw new Error(`refused: ${result.error}`);
+    expect(result.proposed.facts.map((item) => item.timestamp.slice(11, 19))).toEqual([
+      '08:00:00',
+      '10:00:00',
+      '10:30:17',
+      '11:00:00',
+      '11:00:00',
+      '12:00:00',
+      '13:00:00',
+      '15:00:00',
+    ]);
+  });
+
+  test('is refused as a deletion of the work on either side of a break over midnight', async () => {
+    // 2026-10-14T22:00Z is midnight in Berlin. The break runs 23:50–00:10 and is stored split there.
+    const breakOverMidnight: TimeCorrectionSnapshot = {
+      schemaVersion: 1,
+      facts: [
+        fact('m0', 'clock_in', '21:00'),
+        fact('m1', 'break_start', '21:50'),
+        fact('m2', 'break_end', '22:00'),
+        fact('m3', 'clock_out', '22:00'),
+        fact('m4', 'clock_in', '22:00'),
+        fact('m5', 'break_start', '22:00'),
+        fact('m6', 'break_end', '22:10'),
+        fact('m7', 'clock_out', '23:00'),
+      ],
+    };
+    for (const factId of ['m0', 'm6']) {
+      expect(
+        await correct({ kind: 'delete', factId, proposedFacts: [], snapshot: breakOverMidnight }),
+      ).toEqual({
+        error: 'time_correction_multiple_intervals',
+      });
+    }
+  });
+
   test('is refused as a reassignment when the application holds another interval', async () => {
     expect(
       await inSession({

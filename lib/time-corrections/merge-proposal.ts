@@ -218,8 +218,9 @@ export function mergeApplicationCorrection(input: {
   }
   const interval = before.facts.slice(from, to);
   if (kind === 'reassign') {
-    // Moving part of an application would leave it with facts of two people.
-    if (interval.length !== before.facts.length) return REACHES_PAST_INTERVAL;
+    // Moving part of an application would leave it with facts of two people, and moving a lone
+    // boundary would leave the time it opens or closes open.
+    if (interval.length !== before.facts.length || !isSession(interval)) return REACHES_PAST_INTERVAL;
     if (!proposed.facts[0]) return { success: false, error: 'invalid_shape' };
     return replace(mergeCorrectionProposal(kind, before, proposed)?.facts ?? []);
   }
@@ -244,6 +245,20 @@ export function mergeApplicationCorrection(input: {
 }
 
 const REACHES_PAST_INTERVAL = { success: false, error: 'time_correction_multiple_intervals' } as const;
+
+/** A whole session: a clock-in, breaks that start and end inside it, and its clock-out. */
+function isSession(facts: readonly TimeCorrectionFact[]): boolean {
+  return (
+    facts[0]?.entryType === 'clock_in' &&
+    facts.at(-1)?.entryType === 'clock_out' &&
+    facts
+      .slice(1, -1)
+      .every((fact, index) => fact.entryType === (index % 2 === 0 ? 'break_start' : 'break_end'))
+  );
+}
+
+/** The minute of an instant: the dialog sends times to the minute. */
+const minuteOf = (timestamp: string) => Math.floor(Date.parse(timestamp) / 60_000);
 
 /** One activity of a session with breaks: the session's facts and where the activity starts. */
 type SessionActivity = {
@@ -285,15 +300,12 @@ function changeSessionActivity(input: {
   newFactIdPrefix: string;
 }): SessionChange {
   const { kind, session, proposed } = input;
-  const inner = session.slice(1, -1);
-  const isSession =
-    session[0]?.entryType === 'clock_in' &&
-    session.at(-1)?.entryType === 'clock_out' &&
-    inner.every((fact, index) => fact.entryType === (index % 2 === 0 ? 'break_start' : 'break_end'));
   const startIndex = session[input.named]?.entryType === 'clock_out' ? input.named - 1 : input.named;
   const opening = session[startIndex];
   const closing = session[startIndex + 1];
-  if (!isSession || !opening || !closing || opening.entryType === 'break_start') return REACHES_PAST_INTERVAL;
+  if (!isSession(session) || !opening || !closing || opening.entryType === 'break_start') {
+    return REACHES_PAST_INTERVAL;
+  }
   const activity = { session, startIndex, opening, closing, newFactIdPrefix: input.newFactIdPrefix };
   if (kind === 'split') return splitSessionActivity(activity, proposed);
   if (kind === 'delete') return deleteSessionActivity(activity);
@@ -313,9 +325,9 @@ function changeSessionActivity(input: {
 }
 
 /**
- * A split of one activity of a session: its start and end stay, and a
- * clock-out and clock-in at the split time join the two pieces, both of the
- * stored activity, job and details.
+ * A split of one activity of a session: its stored start and end stay, which
+ * the proposal names to the minute, and a clock-out and clock-in at the split
+ * time join the two pieces, both of the stored activity, job and details.
  */
 function splitSessionActivity(activity: SessionActivity, proposed: TimeCorrectionSnapshot): SessionChange {
   const { session, startIndex, opening, closing } = activity;
@@ -332,8 +344,10 @@ function splitSessionActivity(activity: SessionActivity, proposed: TimeCorrectio
   }
   const splitAt = Date.parse(at);
   if (
-    first?.timestamp !== opening.timestamp ||
-    secondEnd?.timestamp !== closing.timestamp ||
+    !first ||
+    !secondEnd ||
+    minuteOf(first.timestamp) !== minuteOf(opening.timestamp) ||
+    minuteOf(secondEnd.timestamp) !== minuteOf(closing.timestamp) ||
     !(Date.parse(opening.timestamp) < splitAt && splitAt < Date.parse(closing.timestamp))
   ) {
     return { success: false, error: 'time_correction_split_keeps_session_bounds' };
@@ -354,14 +368,22 @@ function splitSessionActivity(activity: SessionActivity, proposed: TimeCorrectio
  * break that would then start or end it: the session starts when that break
  * ended, or ends when it began, with the activity before it. An activity
  * between two breaks is refused: without it, the time could be one long break
- * or two sessions.
+ * or two sessions. So is one whose break runs over midnight: the session would
+ * keep an empty piece at 00:00, and the break's other day is another interval.
  */
 function deleteSessionActivity(activity: SessionActivity): SessionChange {
   const { session, startIndex, opening, closing } = activity;
   if (opening.entryType === 'clock_in') {
     const resume = session[startIndex + 2];
-    // A break up to the clock-out leaves nothing of the session.
-    if (resume?.entryType !== 'break_end') return REACHES_PAST_INTERVAL;
+    // A break up to the clock-out, or up to midnight, leaves nothing of the session.
+    const next = session[startIndex + 3];
+    if (
+      resume?.entryType !== 'break_end' ||
+      !next ||
+      Date.parse(next.timestamp) <= Date.parse(resume.timestamp)
+    ) {
+      return REACHES_PAST_INTERVAL;
+    }
     return {
       success: true,
       facts: [
@@ -372,7 +394,12 @@ function deleteSessionActivity(activity: SessionActivity): SessionChange {
   }
   const pause = session[startIndex - 1];
   const previous = session[startIndex - 2];
-  if (closing.entryType !== 'clock_out' || pause?.entryType !== 'break_start' || !previous) {
+  if (
+    closing.entryType !== 'clock_out' ||
+    pause?.entryType !== 'break_start' ||
+    !previous ||
+    Date.parse(previous.timestamp) >= Date.parse(pause.timestamp)
+  ) {
     return REACHES_PAST_INTERVAL;
   }
   return {

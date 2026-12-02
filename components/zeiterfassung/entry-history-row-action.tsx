@@ -20,13 +20,16 @@ export type EntryHistoryRowActionProps = {
   settling: { isBusy: (id: string) => boolean; anyBusy: boolean };
   hydrated: boolean;
   closedPeriods: readonly ClosedTimePeriod[];
-  setCorrectionEntry: (entry: TimeEntry) => void;
+  /** `timeOnly`: the action corrects one boundary, so only its time changes. */
+  setCorrectionEntry: (entry: TimeEntry, timeOnly: boolean) => void;
   /** The viewer's user id: only the author of a pending submission withdraws it. */
   currentUserId: string | null;
   withdraw: (entry: TimeEntry) => void;
   align?: 'start' | 'end';
   /** The correction's label: an activity row offers „Ende korrigieren“ on its end. */
   correctLabel?: string;
+  /** The action corrects one boundary on its own: only its time changes (`entryCorrectionKinds`). */
+  timeOnly?: boolean;
 };
 
 /** In place of „Korrigieren“ on an entry of a closed month: the server would refuse the correction. */
@@ -53,6 +56,7 @@ export function EntryHistoryRowAction({
   withdraw,
   align = 'start',
   correctLabel = 'Korrigieren',
+  timeOnly = false,
 }: EntryHistoryRowActionProps) {
   const inClosedMonth = isEntryInClosedPeriod(entry, closedPeriods);
   if (settling.isBusy(entry.id)) {
@@ -75,7 +79,12 @@ export function EntryHistoryRowAction({
   }
   if (entry.status === 'approved') {
     return (
-      <Button variant="ghost" size="sm" disabled={!hydrated} onClick={() => setCorrectionEntry(entry)}>
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={!hydrated}
+        onClick={() => setCorrectionEntry(entry, timeOnly)}
+      >
         <Pencil className="mr-1.5 size-4" /> {correctLabel}
       </Button>
     );

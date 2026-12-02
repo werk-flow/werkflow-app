@@ -91,7 +91,9 @@ function ActivityRow({
       </div>
       <div className="flex flex-wrap items-center gap-1">
         <EntryHistoryRowAction entry={entry} {...actionProps} />
-        {end ? <EntryHistoryRowAction entry={end} correctLabel="Ende korrigieren" {...actionProps} /> : null}
+        {end ? (
+          <EntryHistoryRowAction entry={end} correctLabel="Ende korrigieren" timeOnly {...actionProps} />
+        ) : null}
       </div>
     </ListRow>
   );

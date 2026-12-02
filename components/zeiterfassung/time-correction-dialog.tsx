@@ -31,6 +31,8 @@ type CorrectionDialogProps = {
   hideTrigger?: boolean;
   /** The organization's closed periods: a time in one is marked before the request. */
   closedPeriods: readonly ClosedTimePeriod[];
+  /** The entry is a boundary corrected on its own: only its time changes (`entryCorrectionKinds`). */
+  timeOnly?: boolean | undefined;
 };
 
 /** „Korrigieren“ on an entry, „Zeit nachtragen“ without one. */
@@ -65,6 +67,7 @@ export function TimeCorrectionDialog({
   onOpenChange,
   hideTrigger = false,
   closedPeriods,
+  timeOnly = false,
 }: CorrectionDialogProps) {
   const correctionFormId = useId();
   const form = useTimeCorrectionDialogForm({
@@ -77,7 +80,7 @@ export function TimeCorrectionDialog({
   });
   const { open, setOpen, options, loadingOptions, submitting, kind, submit } = form;
 
-  const correctionContent = <TimeCorrectionDialogFields entry={entry} form={form} />;
+  const correctionContent = <TimeCorrectionDialogFields entry={entry} form={form} timeOnly={timeOnly} />;
 
   return (
     <Dialog open={open} onOpenChange={setOpen} pending={submitting}>
