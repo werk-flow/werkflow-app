@@ -244,16 +244,14 @@ as $$
 $$;
 
 -- No role executes a step a definer entry reaches (docs/technical/security.md,
--- "Add a privileged function"). The three older steps the new entry reaches
--- lose their direct grant, which only definer functions use.
+-- "Add a privileged function"). The manager and operation-lock steps need no
+-- direct grant. Keep record_maintenance_plan_event executable by service_role:
+-- the invoker replacement and correction paths record carried plans through it.
 revoke all on function app_private.change_maintenance_plan_coverage(
   uuid, uuid, bigint, uuid, uuid, text, uuid, jsonb
 ) from public, anon, authenticated, service_role;
 revoke all on function app_private.assert_maintenance_manager(uuid, uuid) from service_role;
 revoke all on function app_private.lock_maintenance_operation(uuid, text, uuid) from service_role;
-revoke all on function app_private.record_maintenance_plan_event(
-  uuid, uuid, public.maintenance_plan_event_type, uuid, text, text, uuid, jsonb, jsonb, jsonb
-) from service_role;
 revoke all on function public.set_maintenance_plan_coverage(uuid, uuid, bigint, uuid, uuid, uuid)
   from public, anon, authenticated;
 grant execute on function public.set_maintenance_plan_coverage(uuid, uuid, bigint, uuid, uuid, uuid)

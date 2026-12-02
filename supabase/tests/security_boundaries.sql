@@ -625,6 +625,8 @@ declare
       'older step, granted before the rule',
     'step app_private.record_planning_operation_assessment(uuid, uuid, jsonb, jsonb) executable by service_role',
       'older step, granted before the rule',
+    'step app_private.record_maintenance_plan_event(uuid, uuid, maintenance_plan_event_type, uuid, text, text, uuid, jsonb, jsonb, jsonb) executable by service_role',
+      'older step, granted before the rule',
     'step app_private.record_service_case_event(uuid, uuid, service_case_event_type, uuid, text, text, uuid, jsonb, jsonb, jsonb) executable by service_role',
       'older step, granted before the rule',
     'step app_private.redeem_organization_invite_for_user(text, uuid) executable by service_role',
