@@ -18,22 +18,24 @@ import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
-import { untilPageLeaves, useServerAction } from '@/hooks/use-server-action';
+import { untilPageLeaves, usePendingTask, useServerAction } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import type { StockCount, StockCountLine } from '@/lib/inventory/stock-count';
 import {
   discardInventoryStockCount,
   reviewInventoryStockCount,
-  saveInventoryStockCountLine,
+  addInventoryStockCountArticle,
 } from '@/lib/inventory/stock-count-actions';
 import {
   formatInventoryQuantity,
   getInventoryUnitLabel,
   INVENTORY_LOCATION_TYPE_LABELS,
 } from '@/lib/inventory/types';
-import { formatDecimalDe, parseBoundedDecimalInput } from '@/lib/ui/decimal';
+import { formatDecimalDe } from '@/lib/ui/decimal';
+import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { filterByQuery } from '@/lib/ui/search';
 import { BookedCount, CountReview, describeCountFailure } from './stock-count-results';
+import { countInputId, useStockCountDrafts } from './use-stock-count-drafts';
 
 /**
  * A count of one Lager or vehicle: enter counted quantities, check the
@@ -83,19 +85,27 @@ function CountEntry({ count, onReviewed }: { count: StockCount; onReviewed: () =
   const busy = useBusyIds();
   const [search, setSearch] = useState('');
   const [reviewActionError, setReviewActionError] = useState<string | null>(null);
-  const review = useServerAction(reviewInventoryStockCount);
+  const review = usePendingTask();
+  const drafts = useStockCountDrafts(count.id, busy, settle, describeCountFailure);
   const shown = filterByQuery(count.lines, search, (line) => `${line.name} ${line.sku ?? ''}`);
 
-  async function startReview() {
-    setReviewActionError(null);
-    const since = settle.markChange();
-    const result = await review.run({ countId: count.id }).catch(() => null);
-    if (!result?.success) {
-      setReviewActionError(describeCountFailure(result?.error ?? ''));
-      return;
-    }
-    if (await settle.confirmChange(since)) onReviewed();
-  }
+  // Every typed quantity is saved first, so the review shows what the screen shows.
+  const startReview = () =>
+    review.run(async () => {
+      setReviewActionError(null);
+      const failed = await drafts.settleAll(count.lines);
+      if (focusFirstInvalidField(failed)) {
+        setReviewActionError('Prüfe zuerst die markierten Mengen. Sie sind noch nicht gespeichert.');
+        return;
+      }
+      const since = settle.markChange();
+      const result = await reviewInventoryStockCount({ countId: count.id }).catch(() => null);
+      if (!result?.success) {
+        setReviewActionError(describeCountFailure(result?.error ?? ''));
+        return;
+      }
+      if (await settle.confirmChange(since)) onReviewed();
+    });
 
   return (
     <section className="space-y-4" aria-labelledby="stock-count-entry">
@@ -122,13 +132,21 @@ function CountEntry({ count, onReviewed }: { count: StockCount; onReviewed: () =
       ) : (
         <ul className="divide-y rounded-lg border">
           {shown.map((line) => (
-            <CountLineRow key={line.itemId} countId={count.id} line={line} busy={busy} settle={settle} />
+            <CountLineRow
+              key={line.itemId}
+              line={line}
+              saving={busy.isBusy(line.itemId)}
+              draft={drafts.draftOf(line.itemId)}
+              error={drafts.errorOf(line.itemId)}
+              onEdit={(text) => drafts.edit(line.itemId, text)}
+              onSave={() => void drafts.save(line)}
+            />
           ))}
         </ul>
       )}
       <ErrorText>{reviewActionError}</ErrorText>
       <div className="flex flex-wrap gap-2">
-        <Button onClick={() => void startReview()} pending={review.isPending} disabled={busy.anyBusy}>
+        <Button onClick={() => void startReview()} pending={review.isPending}>
           Differenzen prüfen
         </Button>
         <DiscardCount countId={count.id} />
@@ -142,45 +160,21 @@ function CountEntry({ count, onReviewed }: { count: StockCount; onReviewed: () =
  * focus; an empty field is „nicht gezählt“.
  */
 function CountLineRow({
-  countId,
   line,
-  busy,
-  settle,
+  saving,
+  draft,
+  error,
+  onEdit,
+  onSave,
 }: {
-  countId: string;
   line: StockCountLine;
-  busy: ReturnType<typeof useBusyIds>;
-  settle: ReturnType<typeof useSettleOnChange>;
+  saving: boolean;
+  draft: string | undefined;
+  error: string | null;
+  onEdit: (text: string) => void;
+  onSave: () => void;
 }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const inputId = `stock-count-${line.itemId}`;
-  const saving = busy.isBusy(line.itemId);
-
-  async function save() {
-    if (draft === null) return;
-    const counted = parseBoundedDecimalInput(draft, 3);
-    if (counted === undefined) {
-      setError('Bitte gib eine Menge ab 0 ein, z. B. 12,5.');
-      return;
-    }
-    setError(null);
-    if (counted === line.counted) {
-      setDraft(null);
-      return;
-    }
-    const since = settle.markChange();
-    const result = await busy.run(line.itemId, async () => {
-      const answer = await saveInventoryStockCountLine({ countId, itemId: line.itemId, counted }).catch(
-        () => null,
-      );
-      if (answer?.success) await settle(since);
-      return answer;
-    });
-    if (!result?.success) setError(describeCountFailure(result?.error ?? ''));
-    else setDraft(null);
-  }
-
+  const inputId = countInputId(line.itemId);
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-3">
       <div className="min-w-0 flex-1 basis-48">
@@ -201,8 +195,8 @@ function CountLineRow({
             className="h-12 w-28 text-right text-lg tabular-nums"
             placeholder="–"
             value={draft ?? (line.counted === null ? '' : formatDecimalDe(line.counted, 3))}
-            onChange={(event) => setDraft(event.target.value)}
-            onBlur={() => void save()}
+            onChange={(event) => onEdit(event.target.value)}
+            onBlur={onSave}
           />
           <span className="w-16 text-sm text-muted-foreground">{getInventoryUnitLabel(line.unit)}</span>
           <InlinePending active={saving} keepSpace />
@@ -219,9 +213,7 @@ function AddArticle({ count }: { count: StockCount }) {
   const [error, setError] = useState<string | null>(null);
   const add = useServerAction(async (itemId: string) => {
     const since = settle.markChange();
-    const result = await saveInventoryStockCountLine({ countId: count.id, itemId, counted: null }).catch(
-      () => null,
-    );
+    const result = await addInventoryStockCountArticle({ countId: count.id, itemId }).catch(() => null);
     if (result?.success) await settle(since);
     return result;
   });

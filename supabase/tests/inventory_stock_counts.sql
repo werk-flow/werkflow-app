@@ -40,6 +40,8 @@ insert into public.inventory_items (id, organization_id, name, item_type, unit, 
  'piece', '99300000-0000-4000-8000-000000000001'),
 ('99300000-0000-4000-8000-000000000033', '99300000-0000-4000-8000-000000000010', 'Pressfitting 15 mm', 'material',
  'piece', '99300000-0000-4000-8000-000000000001'),
+('99300000-0000-4000-8000-000000000034', '99300000-0000-4000-8000-000000000010', 'Thermostatkopf', 'material',
+ 'piece', '99300000-0000-4000-8000-000000000001'),
 ('99300000-0000-4000-8000-000000000039', '99300000-0000-4000-8000-000000000011', 'Fremdartikel', 'material',
  'piece', '99300000-0000-4000-8000-000000000003');
 
@@ -88,6 +90,7 @@ declare
   v_revision integer;
   v_answer jsonb;
   v_movement record;
+  v_detail text;
 begin
   -- One open count per location: starting again opens the same count.
   v_first := public.start_inventory_stock_count(v_org, v_admin, v_van);
@@ -149,9 +152,15 @@ begin
   perform public.save_inventory_stock_count_line(v_org, v_admin, v_count, v_fitting, 5);
   v_revision := public.review_inventory_stock_count(v_org, v_admin, v_count);
   perform public.record_inventory_movement(v_org, v_admin, v_pipe, v_van, 'stock_out', -0.5);
-  v_answer := public.book_inventory_stock_count(v_org, v_admin, v_count, v_revision);
-  if v_answer->>'status' is distinct from 'changed' or v_answer->'changedItemIds' is distinct from jsonb_build_array(v_pipe) then
-    raise exception 'a changed quantity on hand must refuse the booking and name its article, got %', v_answer;
+  v_detail := null;
+  begin
+    perform public.book_inventory_stock_count(v_org, v_admin, v_count, v_revision);
+  exception when others then
+    if sqlerrm is distinct from 'count_changed' then raise; end if;
+    get stacked diagnostics v_detail = pg_exception_detail;
+  end;
+  if v_detail::jsonb is distinct from jsonb_build_array(v_pipe) then
+    raise exception 'a changed quantity on hand must refuse the booking and name its article, got %', v_detail;
   end if;
   if pg_temp.corrections(v_count) is distinct from 0 or pg_temp.stock(v_pipe) is distinct from 12 then
     raise exception 'a refused booking must write nothing';
@@ -165,8 +174,22 @@ begin
     raise exception 'an entry since the review must refuse the booking, got %', v_answer;
   end if;
 
-  -- All or none: an article archived since the review fails the booking after
-  -- the first correction, and that correction rolls back with it.
+  -- An article added from a stale screen keeps another manager's entry.
+  perform public.save_inventory_stock_count_line(v_org, v_admin, v_count, v_pipe, null, true);
+  if (select counted_quantity from public.inventory_stock_count_lines
+      where stock_count_id = v_count and item_id = v_pipe) is distinct from 11 then
+    raise exception 'adding an article the count holds must keep its counted quantity';
+  end if;
+
+  -- An article counted in an open count keeps its unit until the count closes.
+  perform public.save_inventory_stock_count_line(v_org, v_admin, v_count, '99300000-0000-4000-8000-000000000034', 2);
+  perform pg_temp.expect_refusal(format(
+    'update public.inventory_items set unit = %L where id = %L', 'set', '99300000-0000-4000-8000-000000000034'),
+    'unit_in_use', 'an article without stock that an open count counts must keep its unit');
+  perform public.save_inventory_stock_count_line(v_org, v_admin, v_count, '99300000-0000-4000-8000-000000000034', null);
+
+  -- All or none: an article archived since the review fails the booking, and
+  -- nothing is written.
   v_revision := public.review_inventory_stock_count(v_org, v_admin, v_count);
   perform public.save_inventory_stock_count_line(v_org, v_admin, v_count, v_fitting, 4);
   v_revision := public.review_inventory_stock_count(v_org, v_admin, v_count);
@@ -177,6 +200,11 @@ begin
   if pg_temp.corrections(v_count) is distinct from 0 or pg_temp.stock(v_pipe) is distinct from 12 or pg_temp.stock(v_fitting) is distinct from 5 then
     raise exception 'a failed booking must write no correction at all';
   end if;
+  -- An archived article can still leave the count as „nicht gezählt“.
+  perform public.save_inventory_stock_count_line(v_org, v_admin, v_count, v_fitting, null);
+  perform pg_temp.expect_refusal(format(
+    'select public.save_inventory_stock_count_line(%L, %L, %L, %L, 1)', v_org, v_admin, v_count, v_fitting),
+    'item_not_found', 'an archived article takes no counted quantity');
   update public.inventory_items set is_active = true where id = v_fitting;
 
   -- The reviewed differences book; a matching line books nothing.
@@ -238,6 +266,17 @@ begin
     'count_not_found', 'a foreign count is not booked');
   if public.read_inventory_stock_count(v_org, v_foreign_count) is not null then
     raise exception 'the reader must not answer a foreign count';
+  end if;
+
+  -- The keys keep every reference inside the organization, for every writer.
+  perform pg_temp.expect_refusal(format(
+    'insert into public.inventory_stock_count_lines (organization_id, stock_count_id, item_id) values (%L, %L, %L)',
+    v_org, v_count, '99300000-0000-4000-8000-000000000039'),
+    'insert or update on table "inventory_stock_count_lines" violates foreign key constraint "inventory_stock_count_lines_item_fkey"',
+    'a count line must not name another organization''s article');
+  if has_table_privilege('service_role', 'public.inventory_stock_count_lines', 'insert')
+    or has_table_privilege('service_role', 'public.inventory_stock_counts', 'update') then
+    raise exception 'only the count functions write a count: service_role reads it';
   end if;
 end;
 $$;

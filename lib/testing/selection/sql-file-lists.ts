@@ -39,6 +39,7 @@ export const INVENTORY_LEDGER_SQL_FILES: readonly string[] = [
   'inventory_atomic_writes.sql',
   'inventory_import_preview.sql',
   'inventory_stock_counts.sql',
+  'inventory_stock_counts_concurrency.sql',
   'inventory_article_prices.sql',
   'inventory_article_prices_concurrency.sql',
   'inventory_supplier_catalog.sql',

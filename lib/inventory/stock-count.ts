@@ -52,6 +52,7 @@ export const bookStockCountAnswerSchema = z.object({
 
 export const startStockCountSchema = z.object({ locationId: uuidSchema });
 export const stockCountIdSchema = z.object({ countId: uuidSchema });
+export const stockCountArticleSchema = z.object({ countId: uuidSchema, itemId: uuidSchema });
 export const saveStockCountLineSchema = z.object({
   countId: uuidSchema,
   itemId: uuidSchema,

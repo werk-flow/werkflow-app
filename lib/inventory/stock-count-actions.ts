@@ -4,6 +4,9 @@ import { revalidatePath } from 'next/cache';
 
 import type { ActionResult } from '@/lib/action-result';
 import { logError } from '@/lib/logging';
+import { writeRefusalFor } from '@/lib/supabase/write-refusal';
+import { uuidSchema } from '@/lib/validation/uuid';
+import { z } from '@/lib/zod';
 import { resolveManagerContext } from '@/lib/org/manager-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
@@ -12,6 +15,7 @@ import {
   bookStockCountSchema,
   saveStockCountLineSchema,
   startStockCountSchema,
+  stockCountArticleSchema,
   stockCountIdSchema,
   type BookStockCountInput,
   type SaveStockCountLineInput,
@@ -33,11 +37,19 @@ const COUNT_REFUSALS = new Set([
   'item_not_found',
 ]);
 
-function stockCountFailure(label: string, error: { code?: string; message?: string }): ActionResult<never> {
-  const message = error.message ?? '';
-  if (COUNT_REFUSALS.has(message)) return { success: false, error: message };
-  logError(label, error);
-  return { success: false, error: 'save_failed' };
+const countRefusal = writeRefusalFor(COUNT_REFUSALS);
+
+/** The articles whose stock changed since the review, as count_changed names them in its detail. */
+const changedItemIdsSchema = z.array(uuidSchema);
+
+function changedItemIdsOf(detail: string | undefined): string[] {
+  // An unreadable detail names no article; the screen still reviews again.
+  try {
+    return changedItemIdsSchema.parse(JSON.parse(detail ?? '[]'));
+  } catch {
+    // best-effort: the refusal itself reaches the caller, only the marks are lost
+    return [];
+  }
 }
 
 function revalidateCount(countId: string): void {
@@ -61,18 +73,41 @@ export async function startInventoryStockCount(rawInput: {
       p_location_id: parsed.data.locationId,
     }),
   );
-  if (error) return stockCountFailure('startInventoryStockCount: start failed', error);
-  return { success: true, countId: data };
+  if (error) return countRefusal(error, 'save_failed', 'startInventoryStockCount: start failed');
+  const countId = uuidSchema.safeParse(data);
+  if (!countId.success) {
+    logError('startInventoryStockCount: unexpected answer shape');
+    return { success: false, error: 'save_failed' };
+  }
+  return { success: true, countId: countId.data };
 }
 
-/** Saves one counted quantity, or „nicht gezählt“ (null), which also adds an article. */
+/** Saves one counted quantity, or clears it to „nicht gezählt“ (null). */
 export async function saveInventoryStockCountLine(rawInput: SaveStockCountLineInput): Promise<ActionResult> {
   const parsed = saveStockCountLineSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
+  const { countId, itemId, counted } = parsed.data;
+  return writeLine(countId, itemId, counted === null ? null : Math.round(counted * 1000) / 1000, false);
+}
+
+/** „Artikel hinzufügen“: the article joins the count as „nicht gezählt“; a line it has stays as it is. */
+export async function addInventoryStockCountArticle(rawInput: {
+  countId: string;
+  itemId: string;
+}): Promise<ActionResult> {
+  const parsed = stockCountArticleSchema.safeParse(rawInput);
+  if (!parsed.success) return { success: false, error: 'invalid_input' };
+  return writeLine(parsed.data.countId, parsed.data.itemId, null, true);
+}
+
+async function writeLine(
+  countId: string,
+  itemId: string,
+  counted: number | null,
+  add: boolean,
+): Promise<ActionResult> {
   const auth = await resolveManagerContext();
   if (!auth.success) return auth;
-  const { countId, itemId, counted } = parsed.data;
-
   const { error } = await createSupabaseAdminClient().rpc(
     'save_inventory_stock_count_line',
     rpcArgs('save_inventory_stock_count_line', {
@@ -80,10 +115,11 @@ export async function saveInventoryStockCountLine(rawInput: SaveStockCountLineIn
       p_actor_id: auth.context.userId,
       p_stock_count_id: countId,
       p_item_id: itemId,
-      p_counted_quantity: counted === null ? null : Math.round(counted * 1000) / 1000,
+      p_counted_quantity: counted,
+      p_add: add,
     }),
   );
-  if (error) return stockCountFailure('saveInventoryStockCountLine: save failed', error);
+  if (error) return countRefusal(error, 'save_failed', 'saveInventoryStockCountLine: save failed');
   revalidateCount(countId);
   return { success: true };
 }
@@ -103,7 +139,7 @@ export async function reviewInventoryStockCount(rawInput: { countId: string }): 
       p_stock_count_id: parsed.data.countId,
     }),
   );
-  if (error) return stockCountFailure('reviewInventoryStockCount: review failed', error);
+  if (error) return countRefusal(error, 'save_failed', 'reviewInventoryStockCount: review failed');
   revalidateCount(parsed.data.countId);
   return { success: true };
 }
@@ -130,10 +166,15 @@ export async function bookInventoryStockCount(
       p_revision: parsed.data.revision,
     }),
   );
-  // A stock row created while the booking ran: nothing was written.
+  // The stock of these articles changed since the review: nothing was written.
   if (error?.message === 'count_changed')
-    return { success: true, status: 'changed', corrections: 0, changedItemIds: [] };
-  if (error) return stockCountFailure('bookInventoryStockCount: booking failed', error);
+    return {
+      success: true,
+      status: 'changed',
+      corrections: 0,
+      changedItemIds: changedItemIdsOf(error.details),
+    };
+  if (error) return countRefusal(error, 'save_failed', 'bookInventoryStockCount: booking failed');
   const answer = bookStockCountAnswerSchema.safeParse(data);
   if (!answer.success) {
     logError('bookInventoryStockCount: unexpected answer shape');
@@ -160,7 +201,7 @@ export async function discardInventoryStockCount(rawInput: { countId: string }):
       p_stock_count_id: parsed.data.countId,
     }),
   );
-  if (error) return stockCountFailure('discardInventoryStockCount: discard failed', error);
+  if (error) return countRefusal(error, 'save_failed', 'discardInventoryStockCount: discard failed');
   invalidateInventory();
   return { success: true };
 }

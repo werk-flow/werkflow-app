@@ -11,13 +11,18 @@
 --    („nicht gezählt“), and the quantity on hand the last review showed.
 --    Articles with stock at the location and no line are listed by the reader
 --    as uncounted; an uncounted line books nothing.
--- 3. book_inventory_stock_count locks the count, then each counted article's
---    stock row in article order. When a quantity on hand differs from the one
---    the review showed, it books nothing and names those articles; the screen
---    reviews again. Otherwise it books one `correction` movement per
---    difference, naming the count, and closes it, all in one transaction.
---    A booked count answers a repeat confirm without booking again.
+-- 3. book_inventory_stock_count locks the count, the counted articles and
+--    their stock rows (created at 0 when missing) in article order. When a
+--    quantity on hand differs from the one the review showed, it books
+--    nothing and names those articles; the screen reviews again. Otherwise it
+--    books one `correction` movement per difference, naming the count, and
+--    closes it, all in one transaction. A booked count answers a repeat
+--    confirm without booking again.
 -- 4. Discarding deletes an open count with its lines; a booked count stays.
+--    Only these functions write a count: service_role only reads it.
+-- 5. The unit guard also refuses a unit change while an open count holds a
+--    counted quantity of the article, so a count books in the unit it was
+--    counted in.
 --
 -- No cost or stock value is kept (decision 16 of the epic): a count carries
 -- quantities only.
@@ -34,12 +39,13 @@
 -- Employees read no count: the select policy admits managers only, and the
 -- lines have no client grant.
 --
--- Expand-only: two new tables, one nullable column on inventory_movements.
+-- Expand-only: two new tables, one nullable column on inventory_movements,
+-- and the unit guard's body with one more refusal.
 
 create table public.inventory_stock_counts (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references public.organizations(id) on delete cascade,
-  location_id uuid not null references public.inventory_locations(id) on delete restrict,
+  location_id uuid not null,
   status text not null default 'open' check (status in ('open', 'booked')),
   revision integer not null default 0 check (revision >= 0),
   reviewed_revision integer check (reviewed_revision >= 0),
@@ -48,7 +54,9 @@ create table public.inventory_stock_counts (
   booked_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  constraint inventory_stock_counts_booked_at check ((status = 'booked') = (booked_at is not null))
+  constraint inventory_stock_counts_booked_at check ((status = 'booked') = (booked_at is not null)),
+  constraint inventory_stock_counts_location_fkey foreign key (location_id, organization_id)
+    references public.inventory_locations (id, organization_id) on delete restrict
 );
 
 create unique index inventory_stock_counts_one_open_per_location
@@ -62,13 +70,17 @@ create index inventory_stock_counts_booked_by_fk_idx on public.inventory_stock_c
 create table public.inventory_stock_count_lines (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references public.organizations(id) on delete cascade,
-  stock_count_id uuid not null references public.inventory_stock_counts(id) on delete cascade,
-  item_id uuid not null references public.inventory_items(id) on delete restrict,
+  stock_count_id uuid not null,
+  item_id uuid not null,
   counted_quantity numeric(12,3) check (counted_quantity >= 0),
   reviewed_on_hand numeric(12,3) check (reviewed_on_hand >= 0),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  constraint inventory_stock_count_lines_one_per_item unique (stock_count_id, item_id)
+  constraint inventory_stock_count_lines_one_per_item unique (stock_count_id, item_id),
+  constraint inventory_stock_count_lines_count_fkey foreign key (stock_count_id, organization_id)
+    references public.inventory_stock_counts (id, organization_id) on delete cascade,
+  constraint inventory_stock_count_lines_item_fkey foreign key (item_id, organization_id)
+    references public.inventory_items (id, organization_id) on delete restrict
 );
 
 create index inventory_stock_count_lines_organization_id_fk_idx
@@ -80,8 +92,14 @@ comment on column public.inventory_stock_count_lines.counted_quantity is
 comment on column public.inventory_stock_count_lines.reviewed_on_hand is
   'The quantity on hand the last review showed; the booking refuses the count when it changed since.';
 
+alter table public.inventory_movements add column stock_count_id uuid;
+-- Every reference stays inside the organization: the keys name it too. The
+-- column is new, so no existing row can break the key; `not valid` skips the
+-- scan of the ledger, and every new row is checked.
+-- @destructive: after release f5a7807baa05: the key holds only stock_count_id, a column this migration adds and that build never writes, so none of its writes can break it
 alter table public.inventory_movements
-  add column stock_count_id uuid references public.inventory_stock_counts(id) on delete restrict;
+  add constraint inventory_movements_stock_count_fkey foreign key (stock_count_id, organization_id)
+    references public.inventory_stock_counts (id, organization_id) on delete restrict not valid;
 create index inventory_movements_stock_count_id_fk_idx
   on public.inventory_movements (stock_count_id) where stock_count_id is not null;
 comment on column public.inventory_movements.stock_count_id is
@@ -97,8 +115,9 @@ alter table public.inventory_stock_count_lines enable row level security;
 
 revoke all on table public.inventory_stock_counts from public, anon, authenticated, service_role;
 revoke all on table public.inventory_stock_count_lines from public, anon, authenticated, service_role;
-grant select, insert, update, delete on table public.inventory_stock_counts to service_role;
-grant select, insert, update, delete on table public.inventory_stock_count_lines to service_role;
+-- Only the functions below write a count; the server reads it.
+grant select on table public.inventory_stock_counts to service_role;
+grant select on table public.inventory_stock_count_lines to service_role;
 -- Realtime delivers a count row only to a manager of its organization.
 grant select on table public.inventory_stock_counts to authenticated;
 create policy "Inventory managers can view stock counts" on public.inventory_stock_counts
@@ -114,8 +133,9 @@ create trigger emit_realtime_deletion after delete on public.inventory_stock_cou
     pg_catalog.current_setting('app.deleting_organization_ids', true), ',')), false))
   execute function app_private.emit_realtime_deletion();
 
--- The open count of a location, or a new one. Refusals: not_authorized,
--- location_not_found.
+-- The open count of a location, or a new one. A booking or discard that
+-- closes the open count between the insert and the lookup makes the next
+-- pass start a new one. Refusals: not_authorized, location_not_found.
 create function public.start_inventory_stock_count(
   p_organization_id uuid,
   p_actor_id uuid,
@@ -128,6 +148,7 @@ set search_path to ''
 as $$
 declare
   v_count_id uuid;
+  v_pass integer;
 begin
   perform app_private.lock_inventory_manager(p_organization_id, p_actor_id);
   perform 1 from public.inventory_locations location
@@ -137,17 +158,22 @@ begin
     raise exception 'location_not_found';
   end if;
 
-  insert into public.inventory_stock_counts (organization_id, location_id, started_by)
-  values (p_organization_id, p_location_id, p_actor_id)
-  on conflict (organization_id, location_id) where status = 'open' do nothing
-  returning id into v_count_id;
-  if v_count_id is null then
-    select stock_count.id into v_count_id from public.inventory_stock_counts stock_count
-    where stock_count.organization_id = p_organization_id
-      and stock_count.location_id = p_location_id
-      and stock_count.status = 'open';
-  end if;
-  return v_count_id;
+  for v_pass in 1..3 loop
+    insert into public.inventory_stock_counts (organization_id, location_id, started_by)
+    values (p_organization_id, p_location_id, p_actor_id)
+    on conflict (organization_id, location_id) where status = 'open' do nothing
+    returning id into v_count_id;
+    if v_count_id is null then
+      select stock_count.id into v_count_id from public.inventory_stock_counts stock_count
+      where stock_count.organization_id = p_organization_id
+        and stock_count.location_id = p_location_id
+        and stock_count.status = 'open';
+    end if;
+    if v_count_id is not null then
+      return v_count_id;
+    end if;
+  end loop;
+  raise exception 'count_not_started';
 end;
 $$;
 
@@ -174,16 +200,21 @@ begin
 end;
 $$;
 
--- Records a counted quantity for one article, or none (p_counted_quantity
--- null), which also adds an article to the count. Returns the new revision.
--- Refusals: not_authorized, invalid_input, count_not_found, count_booked,
--- item_not_found.
+-- Records a counted quantity for one article, or clears it („nicht gezählt“,
+-- p_counted_quantity null). p_add adds an article as „nicht gezählt“ and
+-- leaves a line that exists as it is, so an add from a stale screen never
+-- clears another manager's entry. Clearing an existing line needs no
+-- available article, so an archived one can leave the count. The article is
+-- locked for share, so its unit cannot change under the entry (the unit guard
+-- below). Returns the new revision. Refusals: not_authorized, invalid_input,
+-- count_not_found, count_booked, item_not_found.
 create function public.save_inventory_stock_count_line(
   p_organization_id uuid,
   p_actor_id uuid,
   p_stock_count_id uuid,
   p_item_id uuid,
-  p_counted_quantity numeric
+  p_counted_quantity numeric,
+  p_add boolean default false
 )
 returns integer
 language plpgsql
@@ -195,20 +226,40 @@ declare
   v_revision integer;
 begin
   perform app_private.lock_inventory_manager(p_organization_id, p_actor_id);
-  if p_counted_quantity < 0 or p_counted_quantity <> round(p_counted_quantity, 3) then
+  if p_counted_quantity < 0 or p_counted_quantity <> round(p_counted_quantity, 3)
+    or (p_add and p_counted_quantity is not null) then
     raise exception 'invalid_input';
   end if;
   v_count := app_private.lock_open_inventory_stock_count(p_organization_id, p_stock_count_id);
+
+  if p_counted_quantity is null and not p_add then
+    update public.inventory_stock_count_lines line set counted_quantity = null
+    where line.stock_count_id = v_count.id and line.item_id = p_item_id;
+    if found then
+      update public.inventory_stock_counts set revision = revision + 1
+      where id = v_count.id
+      returning revision into v_revision;
+      return v_revision;
+    end if;
+  end if;
+
   perform 1 from public.inventory_items item
   where item.id = p_item_id and item.organization_id = p_organization_id
-    and item.is_active and item.track_quantity;
+    and item.is_active and item.track_quantity
+  for share;
   if not found then
     raise exception 'item_not_found';
   end if;
 
-  insert into public.inventory_stock_count_lines (organization_id, stock_count_id, item_id, counted_quantity)
-  values (p_organization_id, v_count.id, p_item_id, p_counted_quantity)
-  on conflict (stock_count_id, item_id) do update set counted_quantity = excluded.counted_quantity;
+  if p_add then
+    insert into public.inventory_stock_count_lines (organization_id, stock_count_id, item_id)
+    values (p_organization_id, v_count.id, p_item_id)
+    on conflict (stock_count_id, item_id) do nothing;
+  else
+    insert into public.inventory_stock_count_lines (organization_id, stock_count_id, item_id, counted_quantity)
+    values (p_organization_id, v_count.id, p_item_id, p_counted_quantity)
+    on conflict (stock_count_id, item_id) do update set counted_quantity = excluded.counted_quantity;
+  end if;
 
   update public.inventory_stock_counts set revision = revision + 1
   where id = v_count.id
@@ -259,11 +310,15 @@ $$;
 -- Answers {status, alreadyBooked, corrections, changedItemIds}:
 -- - booked: every difference is a correction movement naming the count; a
 --   repeat confirm of a booked count answers alreadyBooked and books nothing.
--- - changed: an entry or a review since p_revision, or a quantity on hand
---   that differs from the review (those articles in changedItemIds). Nothing
---   is written; the screen reviews again.
--- Refusals: not_authorized, count_not_found, location_not_found, item_not_found,
--- count_changed (a stock row created during the booking; nothing is written).
+-- - changed: an entry or a review since p_revision. Nothing is written.
+-- A counted article's stock row is created at 0 when missing and locked, in
+-- article order, together with the article, for every counted line, a
+-- matching one included: no booking can slip between the comparison and the
+-- commit. A quantity on hand that differs from the review raises
+-- count_changed with those articles' ids as a JSON array in its detail, so
+-- the created rows roll back with everything else; the screen reviews again.
+-- Refusals: not_authorized, count_not_found, location_not_found,
+-- item_not_found, count_changed.
 create function public.book_inventory_stock_count(
   p_organization_id uuid,
   p_actor_id uuid,
@@ -277,10 +332,8 @@ set search_path to ''
 as $$
 declare
   v_count public.inventory_stock_counts;
-  v_line record;
-  v_changed uuid[] := '{}';
-  v_corrections integer := 0;
-  v_on_hand numeric(12,3);
+  v_changed uuid[];
+  v_corrections integer;
 begin
   perform app_private.lock_inventory_manager(p_organization_id, p_actor_id);
   select stock_count.* into v_count from public.inventory_stock_counts stock_count
@@ -306,75 +359,76 @@ begin
     raise exception 'location_not_found';
   end if;
 
-  -- First pass: lock the counted articles' stock rows in article order and
-  -- compare them with the review. A place without a stock row holds 0.
+  -- Every counted article stays available and keeps its unit until the commit.
+  perform 1 from public.inventory_items item
+  join public.inventory_stock_count_lines line on line.item_id = item.id
+  where line.stock_count_id = v_count.id and line.counted_quantity is not null
+    and item.organization_id = p_organization_id
+  order by item.id
+  for share of item;
+  if exists (
+    select 1 from public.inventory_stock_count_lines line
+    join public.inventory_items item on item.id = line.item_id and item.organization_id = p_organization_id
+    where line.stock_count_id = v_count.id and line.counted_quantity is not null
+      and not (item.is_active and item.track_quantity)
+  ) then
+    raise exception 'item_not_found';
+  end if;
+
+  insert into public.inventory_stock_levels (organization_id, item_id, location_id, quantity_on_hand)
+  select p_organization_id, line.item_id, v_count.location_id, 0
+  from public.inventory_stock_count_lines line
+  where line.stock_count_id = v_count.id and line.counted_quantity is not null
+  order by line.item_id
+  on conflict (organization_id, item_id, location_id) do nothing;
   perform 1 from public.inventory_stock_levels stock
-  where stock.organization_id = p_organization_id
-    and stock.location_id = v_count.location_id
-    and stock.item_id in (
-      select line.item_id from public.inventory_stock_count_lines line
-      where line.stock_count_id = v_count.id and line.counted_quantity is not null
-    )
+  join public.inventory_stock_count_lines line on line.item_id = stock.item_id
+  where line.stock_count_id = v_count.id and line.counted_quantity is not null
+    and stock.organization_id = p_organization_id and stock.location_id = v_count.location_id
   order by stock.item_id
-  for update;
+  for update of stock;
+
   select coalesce(array_agg(line.item_id order by line.item_id), '{}') into v_changed
   from public.inventory_stock_count_lines line
-  left join public.inventory_stock_levels stock
+  join public.inventory_stock_levels stock
     on stock.organization_id = p_organization_id
     and stock.item_id = line.item_id
     and stock.location_id = v_count.location_id
   where line.stock_count_id = v_count.id
     and line.counted_quantity is not null
-    and line.reviewed_on_hand is distinct from coalesce(stock.quantity_on_hand, 0);
+    and line.reviewed_on_hand is distinct from stock.quantity_on_hand;
   if cardinality(v_changed) > 0 then
-    return jsonb_build_object(
-      'status', 'changed', 'alreadyBooked', false, 'corrections', 0, 'changedItemIds', to_jsonb(v_changed)
-    );
+    raise exception 'count_changed' using detail = to_jsonb(v_changed)::text;
   end if;
 
-  -- Second pass: one correction per difference.
-  for v_line in
-    select line.item_id, line.counted_quantity, line.reviewed_on_hand
+  -- One correction per difference, from the locked stock the review showed.
+  with differences as (
+    select line.item_id, line.reviewed_on_hand, line.counted_quantity
     from public.inventory_stock_count_lines line
     where line.stock_count_id = v_count.id
       and line.counted_quantity is not null
       and line.counted_quantity <> line.reviewed_on_hand
-    order by line.item_id
-  loop
-    perform 1 from public.inventory_items item
-    where item.id = v_line.item_id and item.organization_id = p_organization_id
-      and item.is_active and item.track_quantity;
-    if not found then
-      raise exception 'item_not_found';
-    end if;
-    -- A stock row created since the first pass names a booking the review
-    -- never showed: the whole count rolls back and is reviewed again.
-    insert into public.inventory_stock_levels (organization_id, item_id, location_id, quantity_on_hand)
-    values (p_organization_id, v_line.item_id, v_count.location_id, 0)
-    on conflict (organization_id, item_id, location_id) do nothing;
-    select stock.quantity_on_hand into v_on_hand from public.inventory_stock_levels stock
-    where stock.organization_id = p_organization_id
-      and stock.item_id = v_line.item_id
-      and stock.location_id = v_count.location_id
-    for update;
-    if v_on_hand <> v_line.reviewed_on_hand then
-      raise exception 'count_changed';
-    end if;
+  ), stock_set as (
     update public.inventory_stock_levels stock
-    set quantity_on_hand = v_line.counted_quantity, updated_at = now()
+    set quantity_on_hand = differences.counted_quantity, updated_at = now()
+    from differences
     where stock.organization_id = p_organization_id
-      and stock.item_id = v_line.item_id
-      and stock.location_id = v_count.location_id;
+      and stock.location_id = v_count.location_id
+      and stock.item_id = differences.item_id
+    returning stock.item_id
+  ), booked as (
     insert into public.inventory_movements (
       organization_id, item_id, location_id, movement_type, quantity_delta,
       quantity_before, quantity_after, actor_id, stock_count_id
-    ) values (
-      p_organization_id, v_line.item_id, v_count.location_id, 'correction',
-      v_line.counted_quantity - v_line.reviewed_on_hand,
-      v_line.reviewed_on_hand, v_line.counted_quantity, p_actor_id, v_count.id
-    );
-    v_corrections := v_corrections + 1;
-  end loop;
+    )
+    select p_organization_id, differences.item_id, v_count.location_id, 'correction',
+      differences.counted_quantity - differences.reviewed_on_hand,
+      differences.reviewed_on_hand, differences.counted_quantity, p_actor_id, v_count.id
+    from differences
+    join stock_set on stock_set.item_id = differences.item_id
+    returning 1
+  )
+  select count(*)::integer into v_corrections from booked;
 
   update public.inventory_stock_counts
   set status = 'booked', booked_by = p_actor_id, booked_at = now(), revision = revision + 1
@@ -403,6 +457,60 @@ begin
   perform app_private.lock_inventory_manager(p_organization_id, p_actor_id);
   v_count := app_private.lock_open_inventory_stock_count(p_organization_id, p_stock_count_id);
   delete from public.inventory_stock_counts where id = v_count.id;
+end;
+$$;
+
+-- The unit guard of 20261204100000, plus the counted lines of open counts.
+create or replace function app_private.guard_inventory_item_unit()
+returns trigger
+language plpgsql
+security invoker
+set search_path to ''
+as $$
+declare
+  v_units constant text[] := array[
+    'piece', 'meter', 'square_meter', 'cubic_meter', 'kilometer', 'liter', 'kilogram', 'hour', 'day',
+    'flat_rate', 'roll', 'package', 'box', 'set', 'pair', 'sack', 'cartridge', 'bundle', 'pallet',
+    'rod', 'coil'
+  ];
+begin
+  if tg_op = 'UPDATE' and new.unit is not distinct from old.unit then
+    return new;
+  end if;
+  if not (new.unit = any (v_units)) then
+    raise exception 'unit_unknown' using errcode = 'check_violation';
+  end if;
+  if tg_op = 'UPDATE' and old.unit = any (v_units) then
+    perform 1 from public.inventory_items item where item.id = old.id for update;
+    if exists (
+      select 1 from public.inventory_movements movement
+      where movement.item_id = old.id and movement.organization_id = old.organization_id
+    )
+      or exists (
+        select 1 from public.inventory_stock_levels stock
+        where stock.item_id = old.id and stock.organization_id = old.organization_id
+          and stock.quantity_on_hand <> 0
+      )
+      or exists (
+        select 1 from public.job_material_lines line
+        where line.item_id = old.id and line.organization_id = old.organization_id
+      )
+      or exists (
+        select 1 from public.job_material_use_events use_event
+        where use_event.item_id = old.id and use_event.organization_id = old.organization_id
+      )
+      or exists (
+        select 1 from public.inventory_stock_count_lines count_line
+        join public.inventory_stock_counts stock_count
+          on stock_count.id = count_line.stock_count_id and stock_count.organization_id = count_line.organization_id
+        where count_line.item_id = old.id and count_line.organization_id = old.organization_id
+          and count_line.counted_quantity is not null and stock_count.status = 'open'
+      )
+    then
+      raise exception 'unit_in_use' using errcode = 'check_violation';
+    end if;
+  end if;
+  return new;
 end;
 $$;
 
@@ -468,14 +576,14 @@ $$;
 revoke all on function app_private.lock_open_inventory_stock_count(uuid, uuid)
   from public, anon, authenticated, service_role;
 revoke all on function public.start_inventory_stock_count(uuid, uuid, uuid) from public, anon, authenticated;
-revoke all on function public.save_inventory_stock_count_line(uuid, uuid, uuid, uuid, numeric)
+revoke all on function public.save_inventory_stock_count_line(uuid, uuid, uuid, uuid, numeric, boolean)
   from public, anon, authenticated;
 revoke all on function public.review_inventory_stock_count(uuid, uuid, uuid) from public, anon, authenticated;
 revoke all on function public.book_inventory_stock_count(uuid, uuid, uuid, integer) from public, anon, authenticated;
 revoke all on function public.discard_inventory_stock_count(uuid, uuid, uuid) from public, anon, authenticated;
 revoke all on function public.read_inventory_stock_count(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.start_inventory_stock_count(uuid, uuid, uuid) to service_role;
-grant execute on function public.save_inventory_stock_count_line(uuid, uuid, uuid, uuid, numeric) to service_role;
+grant execute on function public.save_inventory_stock_count_line(uuid, uuid, uuid, uuid, numeric, boolean) to service_role;
 grant execute on function public.review_inventory_stock_count(uuid, uuid, uuid) to service_role;
 grant execute on function public.book_inventory_stock_count(uuid, uuid, uuid, integer) to service_role;
 grant execute on function public.discard_inventory_stock_count(uuid, uuid, uuid) to service_role;

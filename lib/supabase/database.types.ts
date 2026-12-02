@@ -3981,11 +3981,11 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
-            foreignKeyName: "inventory_movements_stock_count_id_fkey";
-            columns: ["stock_count_id"];
+            foreignKeyName: "inventory_movements_stock_count_fkey";
+            columns: ["stock_count_id", "organization_id"];
             isOneToOne: false;
             referencedRelation: "inventory_stock_counts";
-            referencedColumns: ["id"];
+            referencedColumns: ["id", "organization_id"];
           },
         ];
       };
@@ -4022,24 +4022,24 @@ export type Database = {
         };
         Relationships: [
           {
-            foreignKeyName: "inventory_stock_count_lines_item_id_fkey";
-            columns: ["item_id"];
+            foreignKeyName: "inventory_stock_count_lines_count_fkey";
+            columns: ["stock_count_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_stock_counts";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "inventory_stock_count_lines_item_fkey";
+            columns: ["item_id", "organization_id"];
             isOneToOne: false;
             referencedRelation: "inventory_items";
-            referencedColumns: ["id"];
+            referencedColumns: ["id", "organization_id"];
           },
           {
             foreignKeyName: "inventory_stock_count_lines_organization_id_fkey";
             columns: ["organization_id"];
             isOneToOne: false;
             referencedRelation: "organizations";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "inventory_stock_count_lines_stock_count_id_fkey";
-            columns: ["stock_count_id"];
-            isOneToOne: false;
-            referencedRelation: "inventory_stock_counts";
             referencedColumns: ["id"];
           },
         ];
@@ -4093,11 +4093,11 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
-            foreignKeyName: "inventory_stock_counts_location_id_fkey";
-            columns: ["location_id"];
+            foreignKeyName: "inventory_stock_counts_location_fkey";
+            columns: ["location_id", "organization_id"];
             isOneToOne: false;
             referencedRelation: "inventory_locations";
-            referencedColumns: ["id"];
+            referencedColumns: ["id", "organization_id"];
           },
           {
             foreignKeyName: "inventory_stock_counts_organization_id_fkey";
@@ -23064,6 +23064,7 @@ export type Database = {
       save_inventory_stock_count_line: {
         Args: {
           p_actor_id: string;
+          p_add?: boolean;
           p_counted_quantity: number;
           p_item_id: string;
           p_organization_id: string;

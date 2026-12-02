@@ -14,6 +14,7 @@ const ownItemId = '92000000-0000-4000-8000-000000000004';
 
 const world = installActionWorld({});
 const {
+  addInventoryStockCountArticle,
   bookInventoryStockCount,
   discardInventoryStockCount,
   reviewInventoryStockCount,
@@ -28,6 +29,10 @@ const start = [
 const saveForeignItem = [
   'saveInventoryStockCountLine',
   () => saveInventoryStockCountLine({ countId: foreignCountId, itemId: foreignItemId, counted: 3 }),
+] as const;
+const addForeignItem = [
+  'addInventoryStockCountArticle',
+  () => addInventoryStockCountArticle({ countId: foreignCountId, itemId: foreignItemId }),
 ] as const;
 const review = [
   'reviewInventoryStockCount',
@@ -46,7 +51,7 @@ const discard = [
 signInAs(world, 'employee');
 await assertRefused(
   world,
-  [start, saveForeignItem, review, book, discard],
+  [start, saveForeignItem, addForeignItem, review, book, discard],
   { success: false, error: 'not_authorized' },
   'none',
 );
@@ -65,7 +70,12 @@ refuseForeignIds(
 await assertRefused(world, [start], { success: false, error: 'location_not_found' }, 'one-call');
 assert.equal(world.rpcCalls[0]?.args.p_organization_id, ORGANIZATION_A);
 assert.equal(world.rpcCalls[0]?.args.p_actor_id, CALLER_ID);
-await assertRefused(world, [review, book, discard], { success: false, error: 'count_not_found' }, 'one-call');
+await assertRefused(
+  world,
+  [review, book, discard, addForeignItem],
+  { success: false, error: 'count_not_found' },
+  'one-call',
+);
 await assertRefused(
   world,
   [
