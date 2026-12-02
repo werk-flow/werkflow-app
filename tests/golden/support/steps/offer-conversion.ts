@@ -42,13 +42,15 @@ export function workScope(page: Page): Locator {
   return page.getByRole('main').getByRole('region', { name: COPY.scope, exact: true });
 }
 
+/** A line of the scope, a Position by its number and name or a text line, as one list item. */
+export function scopeLine(scope: Locator, text: string): Locator {
+  return confirmed(scope.getByRole('listitem').filter({ hasText: text }));
+}
+
 /** A Position of the scope as the field reads it, with its quantity and unit. */
 export async function expectFieldScopePosition(
   scope: Locator,
   position: { number: string; name: string; quantity: string },
 ): Promise<void> {
-  const line = confirmed(
-    scope.getByRole('listitem').filter({ hasText: `${position.number} ${position.name}` }),
-  );
-  await expect(line).toContainText(position.quantity);
+  await expect(scopeLine(scope, `${position.number} ${position.name}`)).toContainText(position.quantity);
 }

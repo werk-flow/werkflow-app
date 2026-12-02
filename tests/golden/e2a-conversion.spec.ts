@@ -10,6 +10,7 @@ import {
   convertOfferInDialog,
   expectFieldScopePosition,
   offerWorkLink,
+  scopeLine,
   workScope,
 } from './support/steps/offer-conversion';
 import { textInDom } from './support/steps/shared';
@@ -47,9 +48,9 @@ test.describe('E2a Angebot in Arbeit übernehmen @E2A-K12', () => {
       await offerWorkLink(bueroPage, job.number).click();
       await expect(bueroPage).toHaveURL(new RegExp(`/auftraege/${job.number}$`));
       const scope = workScope(bueroPage);
-      await expect(scope.getByText(PRICED_OFFER_SCOPE.positions[0].name, { exact: true })).toBeVisible();
-      await expect(scope).toContainText('7.314,57 €');
-      await expect(scope.getByText(PRICED_OFFER_SCOPE.adjustments[0], { exact: true })).toBeVisible();
+      const [boiler] = PRICED_OFFER_SCOPE.positions;
+      await expect(scopeLine(scope, `${boiler.number} ${boiler.name}`)).toContainText('7.314,57 €');
+      await expect(scopeLine(scope, PRICED_OFFER_SCOPE.adjustments[0])).toContainText('379,13 €');
     });
 
     await test.step('Der zugewiesene Monteur sieht Text, Menge und Einheit, keinen Preis', async () => {
@@ -94,7 +95,8 @@ test.describe('E2a Angebot in Arbeit übernehmen @E2A-K12', () => {
       await offerWorkLink(adminPage, project.number).click();
       await expect(adminPage).toHaveURL(new RegExp(`/auftraege/projekt/${project.number}$`));
       const scope = workScope(adminPage);
-      await expect(scope.getByText(PRICED_OFFER_SCOPE.positions[1].name, { exact: true })).toBeVisible();
+      const [, pipe] = PRICED_OFFER_SCOPE.positions;
+      await expect(scopeLine(scope, `${pipe.number} ${pipe.name}`)).toContainText('4.419,84 €');
       await expect(scope).toContainText('17.145,18 €');
     });
   });

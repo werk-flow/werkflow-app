@@ -47,16 +47,20 @@ function pricesIn(text: string): string[] {
   ];
 }
 
-/** Every body the app and Supabase answer the page with, scripts and styles aside. */
+/**
+ * Every body the app and Supabase answered the page with, scripts and styles
+ * aside. A body counts once its request finished: a stream that stays open,
+ * such as a live count, never ends and is not read.
+ */
 function recordAnswers(page: Page): () => Promise<{ url: string; prices: string[] }[]> {
   const answers: Promise<{ url: string; prices: string[] }>[] = [];
-  page.on('response', (response) => {
-    if (/\/_next\/static\/|\.(?:css|js|woff2?|png|svg|ico)(?:\?|$)/.test(response.url())) return;
+  page.on('requestfinished', (request) => {
+    if (/\/_next\/static\/|\.(?:css|js|woff2?|png|svg|ico)(?:\?|$)/.test(request.url())) return;
     answers.push(
-      response.text().then(
-        (body) => ({ url: response.url(), prices: pricesIn(body) }),
-        // A redirect or an aborted prefetch carries no body to read.
-        () => ({ url: response.url(), prices: [] }),
+      request.response().then(
+        async (response) => ({ url: request.url(), prices: pricesIn((await response?.text()) ?? '') }),
+        // A redirect carries no body to read.
+        () => ({ url: request.url(), prices: [] }),
       ),
     );
   });
