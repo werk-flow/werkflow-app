@@ -4862,6 +4862,7 @@ export type Database = {
           number_year: number | null;
           organization_id: string;
           payment_due_days: number;
+          release_required: boolean;
           updated_at: string;
           updated_by: string | null;
           version: number;
@@ -4877,6 +4878,7 @@ export type Database = {
           number_year?: number | null;
           organization_id: string;
           payment_due_days?: number;
+          release_required?: boolean;
           updated_at?: string;
           updated_by?: string | null;
           version?: number;
@@ -4892,6 +4894,7 @@ export type Database = {
           number_year?: number | null;
           organization_id?: string;
           payment_due_days?: number;
+          release_required?: boolean;
           updated_at?: string;
           updated_by?: string | null;
           version?: number;
@@ -4942,6 +4945,7 @@ export type Database = {
           stationery_first_storage_path: string | null;
           stationery_following_storage_path: string | null;
           status: string;
+          submitted_at: string | null;
           tax_cents: number;
           updated_at: string;
           updated_by: string | null;
@@ -4982,6 +4986,7 @@ export type Database = {
           stationery_first_storage_path?: string | null;
           stationery_following_storage_path?: string | null;
           status?: string;
+          submitted_at?: string | null;
           tax_cents?: number;
           updated_at?: string;
           updated_by?: string | null;
@@ -5022,6 +5027,7 @@ export type Database = {
           stationery_first_storage_path?: string | null;
           stationery_following_storage_path?: string | null;
           status?: string;
+          submitted_at?: string | null;
           tax_cents?: number;
           updated_at?: string;
           updated_by?: string | null;
@@ -7581,6 +7587,7 @@ export type Database = {
           revision: number;
           sent_by: string | null;
           sent_on: string;
+          skonto_tiers: Json;
           snapshot: Json;
           tax_cents: number;
           title: string;
@@ -7604,6 +7611,7 @@ export type Database = {
           revision: number;
           sent_by?: string | null;
           sent_on: string;
+          skonto_tiers?: Json;
           snapshot: Json;
           tax_cents: number;
           title: string;
@@ -7627,6 +7635,7 @@ export type Database = {
           revision?: number;
           sent_by?: string | null;
           sent_on?: string;
+          skonto_tiers?: Json;
           snapshot?: Json;
           tax_cents?: number;
           title?: string;
@@ -7740,6 +7749,7 @@ export type Database = {
           recipient_is_default: boolean;
           request_id: string | null;
           site_id: string | null;
+          skonto_tiers: Json;
           status: string;
           tax_cents: number;
           title: string;
@@ -7768,6 +7778,7 @@ export type Database = {
           recipient_is_default?: boolean;
           request_id?: string | null;
           site_id?: string | null;
+          skonto_tiers?: Json;
           status?: string;
           tax_cents?: number;
           title: string;
@@ -7796,6 +7807,7 @@ export type Database = {
           recipient_is_default?: boolean;
           request_id?: string | null;
           site_id?: string | null;
+          skonto_tiers?: Json;
           status?: string;
           tax_cents?: number;
           title?: string;
@@ -19066,6 +19078,7 @@ export type Database = {
           recipient_is_default: boolean;
           request_id: string | null;
           site_id: string | null;
+          skonto_tiers: Json;
           status: string;
           tax_cents: number;
           title: string;
@@ -20934,6 +20947,10 @@ export type Database = {
         Args: { p_invoice_id: string; p_organization_id: string };
         Returns: Json;
       };
+      get_invoice_release: {
+        Args: { p_invoice_id?: string; p_organization_id: string };
+        Returns: Json;
+      };
       get_invoice_settings: {
         Args: { p_organization_id: string };
         Returns: Json;
@@ -21040,6 +21057,10 @@ export type Database = {
         Returns: Json;
       };
       get_work_scope: {
+        Args: { p_kind: string; p_organization_id: string; p_work_id: string };
+        Returns: Json;
+      };
+      get_work_skonto_terms: {
         Args: { p_kind: string; p_organization_id: string; p_work_id: string };
         Returns: Json;
       };
@@ -23273,6 +23294,17 @@ export type Database = {
         };
         Returns: Json;
       };
+      return_invoice: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_expected_version: number;
+          p_invoice_id: string;
+          p_note: string;
+          p_organization_id: string;
+        };
+        Returns: number;
+      };
       return_work_handover_for_correction: {
         Args: {
           p_actor_id: string;
@@ -24031,6 +24063,14 @@ export type Database = {
         };
         Returns: number;
       };
+      set_invoice_release_required: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_release_required: boolean;
+        };
+        Returns: number;
+      };
       set_maintenance_due_exception: {
         Args: {
           p_actor_id: string;
@@ -24474,6 +24514,16 @@ export type Database = {
           p_organization_id: string;
         };
         Returns: string;
+      };
+      submit_invoice: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_expected_version: number;
+          p_invoice_id: string;
+          p_organization_id: string;
+        };
+        Returns: number;
       };
       submit_problem_report: {
         Args: {
@@ -25485,24 +25535,44 @@ export type Database = {
           isSetofReturn: false;
         };
       };
-      update_offer: {
-        Args: {
-          p_actor_id: string;
-          p_attempt_key: string;
-          p_closing_text: string;
-          p_contact_id: string;
-          p_expected_version: number;
-          p_offer_id: string;
-          p_opening_text: string;
-          p_organization_id: string;
-          p_owner_user_id: string;
-          p_recipient_client_id: string;
-          p_site_id: string;
-          p_title: string;
-          p_valid_until: string;
-        };
-        Returns: Json;
-      };
+      update_offer:
+        | {
+            Args: {
+              p_actor_id: string;
+              p_attempt_key: string;
+              p_closing_text: string;
+              p_contact_id: string;
+              p_expected_version: number;
+              p_offer_id: string;
+              p_opening_text: string;
+              p_organization_id: string;
+              p_owner_user_id: string;
+              p_recipient_client_id: string;
+              p_site_id: string;
+              p_title: string;
+              p_valid_until: string;
+            };
+            Returns: Json;
+          }
+        | {
+            Args: {
+              p_actor_id: string;
+              p_attempt_key: string;
+              p_closing_text: string;
+              p_contact_id: string;
+              p_expected_version: number;
+              p_offer_id: string;
+              p_opening_text: string;
+              p_organization_id: string;
+              p_owner_user_id: string;
+              p_recipient_client_id: string;
+              p_site_id: string;
+              p_skonto_tiers: Json;
+              p_title: string;
+              p_valid_until: string;
+            };
+            Returns: Json;
+          };
       update_planning_occurrence: {
         Args: {
           p_actor_id: string;

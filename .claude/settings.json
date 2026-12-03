@@ -15,7 +15,9 @@
       "Read(~/.supabase/access-token)",
       "Edit(~/.supabase/access-token)",
       "Read(~/.werkflow-stripe-sandbox/**)",
-      "Edit(~/.werkflow-stripe-sandbox/**)"
+      "Edit(~/.werkflow-stripe-sandbox/**)",
+      "Read(~/willert/**)",
+      "Edit(~/willert/**)"
     ]
   },
   "hooks": {
@@ -81,7 +83,7 @@
         ]
       },
       {
-        "matcher": "Bash|Read|Grep",
+        "matcher": "Bash|Read|Grep|Glob",
         "hooks": [
           {
             "type": "command",

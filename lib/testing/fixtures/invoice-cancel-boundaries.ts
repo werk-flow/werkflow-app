@@ -195,6 +195,7 @@ const settings = {
   paymentDueDays: 14,
   discountDays: null,
   discountBasisPoints: null,
+  releaseRequired: false,
 };
 
 // A field worker reaches nothing.

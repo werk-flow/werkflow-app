@@ -36,7 +36,8 @@ import type { DialogOpener } from '../dialog-opener';
 import { surfaceFixture, type SurfaceContext } from '../surface-fixtures';
 import { invoiceDeliverySeed, parseDeliverySeed } from '../invoice-delivery-fixtures';
 import { offerDeliverySeed, parseOfferDeliverySeed } from '../offer-delivery-fixtures';
-import { invoiceChainSeed, parseInvoiceChain } from '../invoice-chain-fixtures';
+import { invoiceChainSeed, invoiceReleaseSeed, parseInvoiceChain } from '../invoice-chain-fixtures';
+import { setInvoiceReleaseRequiredDirectly } from '../../../golden/support/db/invoices';
 import { seedRevisedOffer } from '../../../golden/support/db/offer-revisions';
 import { seedDecidedOffer, type OfferDecisionStage } from '../../../golden/support/db/offer-decisions';
 import type { TestWorld } from '../../../golden/support/world';
@@ -77,6 +78,24 @@ async function issuedInvoiceButton(page: Page, world: TestWorld, name: 'Stornier
   const { originalId } = parseInvoiceChain(await surfaceFixture(world, seed.name, seed.create));
   if (!page.url().endsWith(`/rechnungen/${originalId}`)) await page.goto(`/rechnungen/${originalId}`);
   return page.getByRole('main').getByRole('button', { name, exact: true });
+}
+
+/**
+ * A button of the world's draft that waits for release. The setting is on
+ * only while the page renders, so the world's other seeds still issue as Büro.
+ */
+async function releaseInvoiceButton({ page, world }: SurfaceContext, name: 'Freigeben' | 'Zurückgeben') {
+  const seed = invoiceReleaseSeed(world);
+  const id = await surfaceFixture(world, seed.name, seed.create);
+  await setInvoiceReleaseRequiredDirectly(world.orgId, true);
+  try {
+    await page.goto(`/rechnungen/${id}`);
+    const button = page.getByRole('main').getByRole('button', { name, exact: true });
+    await expect(button).toBeVisible();
+    return button;
+  } finally {
+    await setInvoiceReleaseRequiredDirectly(world.orgId, false);
+  }
 }
 
 function itemCreateLayer(page: Page): Locator {
@@ -488,6 +507,15 @@ export const COMMERCIAL_OPENERS = {
     trigger: async ({ page }) =>
       page.getByRole('main').getByRole('button', { name: 'Ausstellen', exact: true }),
     layer: (page) => page.getByRole('alertdialog', { name: 'Rechnung ausstellen?', exact: true }),
+  },
+  'commercial.invoice-release': {
+    trigger: async (context) => releaseInvoiceButton(context, 'Freigeben'),
+    layer: (page) =>
+      page.getByRole('alertdialog', { name: 'Rechnung freigeben und ausstellen?', exact: true }),
+  },
+  'commercial.invoice-return': {
+    trigger: async (context) => releaseInvoiceButton(context, 'Zurückgeben'),
+    layer: (page) => page.getByRole('dialog', { name: 'Rechnung zurückgeben?', exact: true }),
   },
   'commercial.leistung': {
     trigger: async ({ page }) => createLeistungButton(page),

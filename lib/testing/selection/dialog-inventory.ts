@@ -98,8 +98,15 @@ export const DIALOG_INVENTORY = {
       { route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-correct' },
     ],
   },
-  'components/rechnungen/invoice-issue.tsx#IssueInvoiceButton|Rechnung ausstellen?': {
-    audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-issue' }],
+  "components/rechnungen/invoice-issue.tsx#IssueInvoiceButton|{releasing ? 'Rechnung freigeben und ausstellen?' : 'Rechnung ausstellen?'}":
+    {
+      audits: [
+        { route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-issue' },
+        { route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-release' },
+      ],
+    },
+  'components/rechnungen/invoice-release.tsx#ReturnInvoiceDialog|Rechnung zurückgeben?': {
+    audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-return' }],
   },
   "components/angebote/leistungen/leistung-dialog.tsx#LeistungDialog|{entry ? 'Leistung bearbeiten' : 'Leistung anlegen'}":
     {

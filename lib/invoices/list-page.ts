@@ -1,9 +1,9 @@
 import { parseListPage } from '@/lib/ui/list-pagination';
-import { invoiceStatusSchema, type InvoiceListEntry, type InvoiceStatus } from './types';
+import { invoiceListFilterSchema, type InvoiceListEntry, type InvoiceListFilter } from './types';
 
 export type InvoiceListQuery = {
   /** `null` lists every status. */
-  status: InvoiceStatus | null;
+  status: InvoiceListFilter | null;
   search: string;
   page: number;
 };
@@ -14,6 +14,8 @@ export type InvoicePage = {
   total: number;
   /** False while the organization has no invoice at all. */
   hasAnyInvoice: boolean;
+  /** How many drafts wait for the Admin's release. */
+  waitingCount: number;
 };
 
 /** URL state of `/rechnungen`; an unknown value falls back to the first page of every invoice. */
@@ -25,7 +27,7 @@ export function parseInvoiceListQuery(
     return typeof value === 'string' ? value : undefined;
   };
   return {
-    status: invoiceStatusSchema.safeParse(single('status')).data ?? null,
+    status: invoiceListFilterSchema.safeParse(single('status')).data ?? null,
     search: (single('q') ?? '').trim().slice(0, 250),
     page: parseListPage(single('page')),
   };

@@ -21,9 +21,9 @@ export const MAINTENANCE_VISIT_SQL_FILES: readonly string[] = [
 export const MAINTENANCE_VISIT_SQL_SCOPES: readonly string[] = ['service', 'work', 'attention', 'documents'];
 
 /**
- * An offer's header, content, Positionsarten, Nachlässe, sending, Annahme,
- * conversion into work, the billing steps of that work and the
- * Abrechnungsgrundlage of work without one (`sql:offers`).
+ * An offer's header, content, Positionsarten, Nachlässe, Skonto für Anzahlung,
+ * sending, Annahme, conversion into work, the billing steps of that work and
+ * the Abrechnungsgrundlage of work without one (`sql:offers`).
  */
 export const OFFER_SQL_FILES: readonly string[] = [
   'offers.sql',
@@ -31,6 +31,7 @@ export const OFFER_SQL_FILES: readonly string[] = [
   'offer_sending.sql',
   'offer_position_types.sql',
   'offer_adjustments.sql',
+  'offer_skonto_tiers.sql',
   'offer_acceptance.sql',
   'offer_acceptance_document.sql',
   'offer_conversion.sql',
@@ -40,7 +41,6 @@ export const OFFER_SQL_FILES: readonly string[] = [
   'work_charging_bases.sql',
 ];
 
-/** An invoice's Storno and correction, its kind, and a Schlussrechnung's deductions (`sql:invoice-cancel`). */
 /** An invoice draft, its catalog lines, and the customer's terms it starts with (`sql:invoice-drafts`). */
 export const INVOICE_DRAFT_SQL_FILES: readonly string[] = [
   'invoice_drafts.sql',
@@ -48,10 +48,16 @@ export const INVOICE_DRAFT_SQL_FILES: readonly string[] = [
   'client_payment_terms.sql',
 ];
 
+/**
+ * An invoice's Storno and correction, its kind, a Schlussrechnung's deductions, and who issues and cancels
+ * while invoices need release (`sql:invoice-cancel`).
+ */
 export const INVOICE_CANCEL_SQL_FILES: readonly string[] = [
   'invoice_cancel.sql',
   'invoice_kinds.sql',
   'invoice_final.sql',
+  'invoice_release.sql',
+  'invoice_release_concurrency.sql',
 ];
 
 /** Rate limits and WerkFlow KI's threads, turn charges, tool rows and files (`sql:rate-limits`). */

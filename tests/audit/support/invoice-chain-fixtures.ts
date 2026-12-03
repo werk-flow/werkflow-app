@@ -1,6 +1,7 @@
 import {
   invoiceFixtureField,
   seedInvoiceChain,
+  seedSubmittedInvoice,
   type InvoiceChainFixture,
 } from '../../golden/support/db/invoices';
 import type { TestWorld } from '../../golden/support/world';
@@ -38,5 +39,21 @@ export function parseInvoiceChain(value: string): InvoiceChainFixture {
     stornoId: nullable('stornoId'),
     stornoNumber: nullable('stornoNumber'),
     correctionId: nullable('correctionId'),
+  };
+}
+
+/** A draft Büro submitted for release as `surfaceFixture`'s arguments, its value the invoice id. */
+export function invoiceReleaseSeed(world: TestWorld): {
+  name: `commercial.${string}`;
+  create: () => Promise<string>;
+} {
+  return {
+    name: 'commercial.invoice-release-submitted',
+    create: () =>
+      seedSubmittedInvoice({
+        orgId: world.orgId,
+        actorId: world.users.buero.id,
+        customerName: `Hausverwaltung Lindenhof GmbH Freigabe ${world.runId}`,
+      }),
   };
 }
