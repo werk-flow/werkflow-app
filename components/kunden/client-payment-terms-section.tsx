@@ -24,6 +24,7 @@ import { Input } from '@/components/ui/input';
 import { usePendingTask, useServerAction } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@/lib/action-messages';
+import type { ActionResult } from '@/lib/action-result';
 import {
   paymentTermsLabel,
   type CustomerPaymentTerms,
@@ -156,10 +157,7 @@ function PaymentTermsDialog({
   onClose,
 }: {
   terms: CustomerPaymentTerms;
-  onSave: (
-    terms: PaymentTerms | null,
-    expectedVersion: number,
-  ) => Promise<{ success: true } | { success: false; error: string }>;
+  onSave: (terms: PaymentTerms | null, expectedVersion: number) => Promise<ActionResult>;
   onClose: () => void;
 }) {
   const [form, setForm] = useState<Form>(() => paymentTermsFormOf(terms));
