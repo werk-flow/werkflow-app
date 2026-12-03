@@ -10,7 +10,6 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ListRow } from '@/components/ui/list-row';
 import { SearchInput } from '@/components/ui/search-input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { TextLink } from '@/components/ui/text-link';
 import { ListPagination } from '@/components/shared/list-pagination';
@@ -51,6 +50,7 @@ const KIND_FILTER_OPTIONS: readonly (InventoryHistoryKind | 'transfer')[] = [
   'initial_count',
   'stock_in',
   'stock_out',
+  'correction',
   'job_take',
   'job_use',
   'job_use_correction',
@@ -143,19 +143,22 @@ function MovementFilterBar({
           emptyMessage="Kein Lager gefunden"
         />
       </div>
-      <Select value={filters.kindFilter} onValueChange={filters.changeKind}>
-        <SelectTrigger className="min-w-0 lg:w-52" aria-label="Nach Bewegung filtern">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={ALL_VALUE}>Alle Bewegungen</SelectItem>
-          {KIND_FILTER_OPTIONS.map((kind) => (
-            <SelectItem key={kind} value={kind}>
-              {kind === 'transfer' ? 'Umlagerung' : INVENTORY_HISTORY_KIND_LABELS[kind]}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <div className="min-w-0 lg:w-52">
+        <SearchableSelect
+          ariaLabel="Nach Bewegung filtern"
+          options={[
+            { value: ALL_VALUE, label: 'Alle Bewegungen' },
+            ...KIND_FILTER_OPTIONS.map((kind) => ({
+              value: kind,
+              label: kind === 'transfer' ? 'Umlagerung' : INVENTORY_HISTORY_KIND_LABELS[kind],
+            })),
+          ]}
+          value={filters.kindFilter}
+          onChange={filters.changeKind}
+          searchPlaceholder="Bewegung suchen …"
+          emptyMessage="Keine Bewegung gefunden"
+        />
+      </div>
       <div className="col-span-2 min-w-0 lg:w-48">
         <SearchableSelect
           ariaLabel="Nach Person filtern"

@@ -79,6 +79,7 @@ declare global {
       | 'support-triage'
       | 'support-filing'
       | 'inventory-unit'
+      | 'inventory-stock-count'
       | 'article-terms'
       | 'inventory-import'
       | 'wholesaler-import'
