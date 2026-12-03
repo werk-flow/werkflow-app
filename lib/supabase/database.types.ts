@@ -3883,6 +3883,7 @@ export type Database = {
           quantity_before: number;
           quantity_delta: number;
           reason: string | null;
+          transfer_id: string | null;
         };
         Insert: {
           actor_id?: string | null;
@@ -3901,6 +3902,7 @@ export type Database = {
           quantity_before: number;
           quantity_delta: number;
           reason?: string | null;
+          transfer_id?: string | null;
         };
         Update: {
           actor_id?: string | null;
@@ -3919,6 +3921,7 @@ export type Database = {
           quantity_before?: number;
           quantity_delta?: number;
           reason?: string | null;
+          transfer_id?: string | null;
         };
         Relationships: [
           {
@@ -23973,6 +23976,19 @@ export type Database = {
           p_reason: string;
         };
         Returns: number;
+      };
+      transfer_inventory_stock: {
+        Args: {
+          p_actor_id: string;
+          p_from_location_id: string;
+          p_item_id: string;
+          p_note: string;
+          p_operation_id: string;
+          p_organization_id: string;
+          p_quantity: number;
+          p_to_location_id: string;
+        };
+        Returns: string;
       };
       transition_client_follow_up: {
         Args: {
