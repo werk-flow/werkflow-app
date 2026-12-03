@@ -7,6 +7,7 @@ import { PageBody, PageShell } from '@/components/shared/page-shell';
 const ANGEBOTE_NAV_ITEMS: readonly AreaNavItem[] = [
   { href: '/angebote', label: 'Angebote', exact: true },
   { href: '/angebote/leistungen', label: 'Leistungen' },
+  { href: '/angebote/leistungspakete', label: 'Leistungspakete' },
 ];
 
 // The area owns the page column, the h1 and the route tabs, so subpages and

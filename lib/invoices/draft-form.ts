@@ -53,7 +53,7 @@ export const TERM_FIELD_IDS = {
 } as const;
 
 /** A decimal typed with a comma or a dot, signed, at most three decimals: „-1,5“ → „-1.5“. */
-function parseQuantity(text: string): string | null {
+export function parseQuantity(text: string): string | null {
   const match = /^(-?)(\d{1,9})(?:[.,](\d{1,3}))?$/.exec(text.trim());
   if (!match) return null;
   const [, sign = '', whole = '0', fraction = ''] = match;

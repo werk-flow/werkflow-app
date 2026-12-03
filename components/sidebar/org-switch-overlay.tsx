@@ -196,6 +196,14 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
       ),
   ],
   [
+    '/angebote/leistungspakete',
+    angebote(),
+    () =>
+      import('@/components/angebote/leistungspakete/leistungspakete-skeleton').then((m) =>
+        angebote(m.PackagePageSkeleton),
+      ),
+  ],
+  [
     '/angebote/leistungen',
     angebote(),
     () =>
