@@ -424,6 +424,12 @@ export const SERVICE_OPENERS = {
   'service.replacement-result': {
     trigger: replacementSubmit,
     layer: (page) => page.getByRole('dialog', { name: 'Anlage ersetzt', exact: true }),
+    // Closing the saved result navigates to the successor; its submit no longer exists.
+    returnFocus: ({ page }) =>
+      page.locator('body').filter({
+        has: page.getByRole('heading', { name: 'Neuer Gasbrennwertkessel', exact: true }),
+        visible: true,
+      }),
   },
   'service.replacement-contract': {
     trigger: renewalOffer,
@@ -439,6 +445,11 @@ export const SERVICE_OPENERS = {
       return contract.getByRole('button', { name: 'Vertrag speichern', exact: true });
     },
     layer: (page) => serviceDialog(page, 'planCreate'),
+    // The contract is already saved. Cancelling the plan returns to its resume offer.
+    returnFocus: ({ page }) =>
+      page
+        .getByRole('dialog', { name: 'Anlage ersetzt', exact: true })
+        .getByRole('button', { name: 'Wartungsplan anlegen', exact: true }),
   },
   'service.equipment-state': {
     trigger: async ({ page }) => equipmentStateButton(page),
