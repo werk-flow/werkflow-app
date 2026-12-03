@@ -4,9 +4,10 @@
 -- visit-created due item closes as cancelled with that reason, in the same
 -- call; the plan keeps its contract and the contract stays active; a carried
 -- plan behaves as before; another organization and an employee are refused; a
--- correction restores the ended plan and its due items, opening an item whose
--- visit job was cancelled meanwhile; an archived ended plan refuses the
--- correction; and only the service role executes the new helpers.
+-- correction with a reason of the full 1000 characters restores the ended plan
+-- and its due items, opening an item whose visit job was cancelled and
+-- reopened meanwhile; an archived ended plan refuses the correction; and only
+-- the service role executes the new helpers.
 -- Runs inside one transaction against the local stack and rolls back.
 begin;
 
@@ -33,7 +34,7 @@ insert into public.clients (id, organization_id, name) values
 insert into public.client_sites (id, organization_id, client_id, name, is_primary, created_by) values
 ('46770000-0000-4000-8000-000000000021', '46770000-0000-4000-8000-000000000010',
  '46770000-0000-4000-8000-000000000020', 'Heizraum', true, '46770000-0000-4000-8000-000000000001');
--- Two visit jobs: the first stays, the second is cancelled after the replacement.
+-- Two visit jobs: the first stays, the second is cancelled and reopened after the replacement.
 insert into public.jobs (id, organization_id, created_by, client_id, site_id, job_number, title) values
 ('46770000-0000-4000-8000-000000000030', '46770000-0000-4000-8000-000000000010',
  '46770000-0000-4000-8000-000000000001', '46770000-0000-4000-8000-000000000020',
@@ -302,16 +303,23 @@ begin
   end if;
 end $$;
 
--- The second visit job is cancelled before the correction.
+-- The second visit job is cancelled and reopened before the correction; its
+-- history keeps the cancellation.
 reset role;
 set local session_replication_role = replica;
-update public.jobs job set execution_state = 'cancelled'
-where job.id = '46770000-0000-4000-8000-000000000031'
-  and job.organization_id = '46770000-0000-4000-8000-000000000010';
+insert into public.work_execution_events (
+  organization_id, job_id, event_type, from_state, to_state, previous_version, resulting_version,
+  gate_fingerprint, created_by
+) values
+('46770000-0000-4000-8000-000000000010', '46770000-0000-4000-8000-000000000031', 'cancelled',
+ 'not_started', 'cancelled', 1, 2, repeat('0', 64), '46770000-0000-4000-8000-000000000001'),
+('46770000-0000-4000-8000-000000000010', '46770000-0000-4000-8000-000000000031', 'restored',
+ 'cancelled', 'not_started', 2, 3, repeat('0', 64), '46770000-0000-4000-8000-000000000001');
 set local session_replication_role = origin;
 set local role service_role;
 
--- Correcting the replacement restores the ended plan and its due work.
+-- Correcting the replacement, with a reason of the full 1000 characters,
+-- restores the ended plan and its due work.
 select public.correct_installed_equipment_terminal_action(
   '46770000-0000-4000-8000-000000000010', '46770000-0000-4000-8000-000000000040',
   (select equipment.version from public.installed_equipment equipment
@@ -320,7 +328,7 @@ select public.correct_installed_equipment_terminal_action(
   (select event.id from public.installed_equipment_events event
    where event.organization_id = '46770000-0000-4000-8000-000000000010'
      and event.equipment_id = '46770000-0000-4000-8000-000000000040' and event.event_type = 'replaced'),
-  now(), 'Falsche Anlage ersetzt', '46770000-0000-4000-8000-000000000001',
+  now(), 'Falsche Anlage ersetzt ' || repeat('x', 977), '46770000-0000-4000-8000-000000000001',
   '46770000-0000-4000-8000-000000000074'
 );
 
@@ -355,7 +363,7 @@ begin
     raise exception 'the correction did not restore the overdue item to its visit';
   end if;
   if v_second.status is distinct from 'open' or v_second.job_id is not null then
-    raise exception 'an item whose visit job was cancelled must open again without the job';
+    raise exception 'an item whose visit job was cancelled since the replacement must open again without the job';
   end if;
   if (
     select count(*) from public.maintenance_due_work_events event

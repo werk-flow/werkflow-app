@@ -12,7 +12,8 @@
 --
 -- Correcting the replacement restores each plan it ended to its earlier
 -- status and each due item it closed to its earlier state. A restored item
--- whose visit job was cancelled meanwhile opens again without the job.
+-- whose visit job was cancelled since, even if reopened afterwards, opens
+-- again without the job, as the cancellation would have opened it.
 --
 -- Expand-only: a choice without "action" reads "carry" as before, so the
 -- previous release replaces exactly as it did. The new event value is written
@@ -28,7 +29,6 @@ create function app_private.end_maintenance_plan_with_equipment(
   p_plan public.maintenance_plans,
   p_equipment_id uuid,
   p_actor_id uuid,
-  p_request_operation text,
   p_idempotency_key uuid
 )
 returns void language plpgsql security invoker set search_path = ''
@@ -57,7 +57,7 @@ begin
     where due_work.id = v_due.id and due_work.organization_id = p_plan.organization_id;
     perform set_config('app.maintenance_write', 'false', true);
     perform app_private.record_maintenance_due_event(
-      p_plan.organization_id, v_due.id, 'cancelled', p_actor_id, v_reason, p_request_operation,
+      p_plan.organization_id, v_due.id, 'cancelled', p_actor_id, v_reason, 'equipment_replace',
       md5(p_idempotency_key::text || ':' || v_due.id::text)::uuid,
       jsonb_build_object('toStatus', 'cancelled', 'endedWithEquipmentId', p_equipment_id),
       v_due_before, app_private.maintenance_due_snapshot(v_due.id, p_plan.organization_id)
@@ -70,7 +70,7 @@ begin
   where plan.id = p_plan.id and plan.organization_id = p_plan.organization_id;
   perform set_config('app.maintenance_write', 'false', true);
   perform app_private.record_maintenance_plan_event(
-    p_plan.organization_id, p_plan.id, 'status_changed', p_actor_id, v_reason, p_request_operation,
+    p_plan.organization_id, p_plan.id, 'status_changed', p_actor_id, v_reason, 'equipment_replace',
     md5(p_idempotency_key::text || ':' || p_plan.id::text)::uuid, v_payload, v_before,
     app_private.maintenance_plan_snapshot(p_plan.id, p_plan.organization_id)
   );
@@ -80,10 +80,13 @@ $$;
 -- Undoes end_maintenance_plan_with_equipment for one plan of the corrected
 -- replacement (p_replacement_key): the plan returns to the status it had, and
 -- each due item that replacement cancelled returns to its earlier state. An
--- item whose visit job was cancelled since opens again without the job, so
--- it stays due. An archived plan refuses the correction
--- ('installed_equipment_correction_plan_archived'). The caller checked the
--- manager role.
+-- item whose visit job was cancelled since, also one reopened afterwards,
+-- opens again without the job, as that cancellation would have opened it, so
+-- it stays due. The visit jobs are share-locked first, like a cancellation
+-- locks its job before its due items, so a concurrent cancellation either
+-- sees the restored item or is seen here. An archived plan refuses the
+-- correction ('installed_equipment_correction_plan_archived'). The caller
+-- checked the manager role.
 create function app_private.restore_maintenance_plan_ended_with_equipment(
   p_organization_id uuid,
   p_plan_id uuid,
@@ -103,6 +106,17 @@ declare
   v_status public.maintenance_due_status;
   v_keeps_job boolean;
 begin
+  perform 1 from public.jobs job
+  where job.organization_id = p_organization_id
+    and job.id in (
+      select due_work.job_id from public.maintenance_due_work due_work
+      where due_work.organization_id = p_organization_id
+        and due_work.maintenance_plan_id = p_plan_id
+        and due_work.status = 'cancelled'
+        and due_work.job_id is not null
+    )
+  order by job.id
+  for share;
   select * into v_ended from public.maintenance_plan_events event
   where event.organization_id = p_organization_id
     and event.request_operation = 'equipment_replace'
@@ -131,7 +145,8 @@ begin
   );
 
   for v_due in
-    select due_work.id, due_work.job_id, event.id as event_id, event.before_snapshot
+    select due_work.id, due_work.job_id, event.id as event_id, event.before_snapshot,
+      event.recorded_at as ended_at
     from public.maintenance_due_work due_work
     join public.maintenance_due_work_events event
       on event.maintenance_due_work_id = due_work.id
@@ -150,6 +165,12 @@ begin
       select 1 from public.jobs job
       where job.id = v_due.job_id and job.organization_id = p_organization_id
         and job.execution_state <> 'cancelled'
+    ) and not exists (
+      select 1 from public.work_execution_events execution
+      where execution.organization_id = p_organization_id
+        and execution.job_id = v_due.job_id
+        and execution.to_state = 'cancelled'
+        and execution.created_at >= v_due.ended_at
     );
     if v_status = 'visit_created' and not v_keeps_job then v_status := 'open'; end if;
     v_due_before := app_private.maintenance_due_snapshot(v_due.id, p_organization_id);
@@ -323,7 +344,7 @@ begin
     );
     if v_choice.action = 'end' then
       perform app_private.end_maintenance_plan_with_equipment(
-        v_plan, p_predecessor_id, p_actor_id, 'equipment_replace', p_idempotency_key
+        v_plan, p_predecessor_id, p_actor_id, p_idempotency_key
       );
       perform app_private.record_installed_equipment_subject_event(
         p_organization_id, p_predecessor_id, 'maintenance_plan_ended', v_plan_subject,
@@ -518,7 +539,7 @@ begin
     loop
       perform app_private.restore_maintenance_plan_ended_with_equipment(
         p_organization_id, v_ended_plan_id, v_corrected.idempotency_key,
-        'Korrektur des Anlagentauschs: ' || btrim(p_reason), p_actor_id, p_idempotency_key
+        left('Korrektur des Anlagentauschs: ' || btrim(p_reason), 1000), p_actor_id, p_idempotency_key
       );
     end loop;
     for v_component in
@@ -592,13 +613,13 @@ $$;
 -- The invoker replacement and correction run these as service_role
 -- (docs/technical/security.md, "Add a privileged function").
 revoke all on function app_private.end_maintenance_plan_with_equipment(
-  public.maintenance_plans, uuid, uuid, text, uuid
+  public.maintenance_plans, uuid, uuid, uuid
 ) from public, anon, authenticated;
 revoke all on function app_private.restore_maintenance_plan_ended_with_equipment(
   uuid, uuid, uuid, text, uuid, uuid
 ) from public, anon, authenticated;
 grant execute on function app_private.end_maintenance_plan_with_equipment(
-  public.maintenance_plans, uuid, uuid, text, uuid
+  public.maintenance_plans, uuid, uuid, uuid
 ) to service_role;
 grant execute on function app_private.restore_maintenance_plan_ended_with_equipment(
   uuid, uuid, uuid, text, uuid, uuid
