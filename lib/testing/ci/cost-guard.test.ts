@@ -198,6 +198,7 @@ test('the queue replans each squash against its own parent, even when the combin
   git('config', 'user.email', 'cost@example.test');
   git('commit', '-qm', 'main', '--allow-empty');
   const base = git('rev-parse', 'HEAD');
+  git('update-ref', 'refs/remotes/origin/main', base);
   const files = ['work.test.ts', 'stock.test.ts'];
   const commits = files.map((file) => {
     writeFileSync(join(checkout, file), 'test');
@@ -240,20 +241,24 @@ test('the queue replans each squash against its own parent, even when the combin
   ).toEqual([]);
   expect(selected).toEqual([['stock.test.ts'], ['work.test.ts']]);
 
-  const stockGroups = groups.filter((group) => group.files.includes('stock.test.ts'));
-  const expanded = [...groups, ...stockGroups.map((group) => ({ ...group, id: `${group.id}:extra` }))];
-  expect(() =>
+  const earlierGroups = groups.filter((group) => group.files.includes('work.test.ts'));
+  const expanded = [...groups, ...earlierGroups.map((group) => ({ ...group, id: `${group.id}:extra` }))];
+  // GitHub can send the preceding PR's squash as the event base for the tail PR.
+  const eventBase = git('rev-parse', 'HEAD^');
+  const checkHostedQueue = (body: string, openAlerts: number[] = []): string[] =>
     queueCostNotices({
       ...queue,
+      base: eventBase,
       select: (range) => replay(changedPaths(range), {}, expanded),
-      read: (query) =>
-        query === 'graphql'
+      read: (...args) =>
+        args[0] === 'graphql'
           ? JSON.stringify({
               data: { repository: { mergeQueue: { entries: { totalCount: 2, nodes: entries } } } },
             })
-          : metadata('')(query),
-    }),
-  ).toThrow('#861 needs a CI cost');
+          : metadata(body, undefined, openAlerts)(...args),
+    });
+  expect(() => checkHostedQueue('')).toThrow('#860 needs a CI cost');
+  expect(checkHostedQueue('Fixes #768', [768])).toEqual([expect.stringContaining('#860')]);
 });
 
 test('a normal field-sync feature diff like #809 needs no explanation', () => {

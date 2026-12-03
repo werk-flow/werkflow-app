@@ -24,7 +24,8 @@ type QueueInput = {
 /** Measure each squash against its parent in the queue, the merge base of that contribution. */
 export function queueCostNotices(input: QueueInput): string[] {
   const { base, named, repository, git, read, select } = input;
-  const mergeBase = git('merge-base', base, 'HEAD');
+  // The hosted event's base can already include earlier queued squashes.
+  const mergeBase = git('merge-base', input.githubActions ? 'origin/main' : base, 'HEAD');
   if (!mergeBase) throw new Error('The merge queue base cannot be read.');
   const range = readQueueRange(mergeBase, git);
   if ('unreadable' in range) throw new Error(range.unreadable);
