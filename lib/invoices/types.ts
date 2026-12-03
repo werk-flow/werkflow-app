@@ -201,6 +201,14 @@ export type InvoiceDetail = InvoiceTerms &
     deductions: InvoiceDeductionEntry[];
     /** For a Schlussrechnung draft, how many instalments it would deduct now; above the cap it is not issued. */
     deductibleCount: number;
+    /** The work's standing instalments for another customer or recipient, oldest first (up to 100), on a draft only. */
+    nonDeductible: Array<{
+      invoiceNumber: string;
+      kind: InstalmentKind;
+      recipientName: string;
+    }>;
+    /** How many are excluded, including any the capped list leaves out. */
+    nonDeductibleCount: number;
     /** Each line with its amount and the catalog entry it came from, if any. */
     lines: Array<InvoiceLineValues & { netCents: number; source: InvoiceLineSource | null }>;
   };

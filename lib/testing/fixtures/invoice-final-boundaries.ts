@@ -78,6 +78,8 @@ const finalDraft = (netCents: number) => ({
   instalments: [],
   instalmentCount: 0,
   deductions: [],
+  nonDeductible: [],
+  nonDeductibleCount: 0,
   deductibleCount: 1,
   deductible: [
     {

@@ -155,6 +155,16 @@ const invoiceSchema = z.object({
       }),
     )
     .max(MAX_DEDUCTED_INSTALMENTS * INVOICE_TAX_RATES.length),
+  nonDeductibleCount: z.number().int().nonnegative(),
+  nonDeductible: z
+    .array(
+      z.object({
+        invoiceNumber: z.string(),
+        kind: z.enum(INSTALMENT_KINDS),
+        recipientName: z.string(),
+      }),
+    )
+    .max(MAX_DEDUCTED_INSTALMENTS),
   deductibleCount: z.number().int().nonnegative(),
   deductible: z
     .array(

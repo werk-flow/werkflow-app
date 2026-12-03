@@ -168,7 +168,11 @@ create function pg_temp.snapshot() returns jsonb language sql as $$
 $$;
 create function pg_temp.issue(p_name text) returns jsonb language sql as $$
   select public.issue_invoice('38100000-0000-4000-8000-000000000002', '38100000-0000-4000-8000-000000000010',
-    pg_temp.id(p_name), 2, gen_random_uuid(), pg_temp.snapshot(),
+    pg_temp.id(p_name), 2, gen_random_uuid(), jsonb_set(pg_temp.snapshot(), '{buyer,name}',
+      (select to_jsonb(recipient.name) from public.invoices invoice
+       join public.clients recipient on recipient.id = invoice.recipient_client_id
+         and recipient.organization_id = invoice.organization_id
+       where invoice.id = pg_temp.id(p_name) and invoice.organization_id = '38100000-0000-4000-8000-000000000010')),
     public.get_invoice_settings('38100000-0000-4000-8000-000000000010') ->> 'nextInvoiceNumber',
     (now() at time zone 'Europe/Berlin')::date)
 $$;
@@ -232,6 +236,27 @@ begin
           '[{"netCents":100000,"taxRateBasisPoints":1900}]'::jsonb)) then
     raise exception 'a Schlussrechnung draft reads % deductible: %', v_answer ->> 'deductibleCount',
       v_answer -> 'deductible';
+  end if;
+end;
+$$;
+
+-- Other customers' and recipients' standing instalments are visible, never deductible.
+do $$
+declare
+  v_answer jsonb := public.get_invoice_with_line_sources('38100000-0000-4000-8000-000000000010',
+    pg_temp.id('final'));
+  v_expected jsonb;
+begin
+  select jsonb_agg(jsonb_build_object('invoiceNumber', invoice_number, 'kind', kind,
+      'recipientName', issue_snapshot -> 'buyer' ->> 'name') order by issued_at, id)
+    into v_expected from public.invoices
+    where organization_id = '38100000-0000-4000-8000-000000000010'
+      and id in (pg_temp.id('earlier'), pg_temp.id('readdressed'));
+  if (v_answer ->> 'nonDeductibleCount')::integer is distinct from 2
+    or v_answer -> 'nonDeductible' is distinct from v_expected
+    or exists (select 1 from jsonb_array_elements(v_answer -> 'deductible') entry
+      where (entry ->> 'invoiceId')::uuid in (pg_temp.id('earlier'), pg_temp.id('readdressed'))) then
+    raise exception 'other customers or recipients instalments must be listed as not deducted, never deductible';
   end if;
 end;
 $$;
@@ -366,6 +391,8 @@ declare
     pg_temp.id('final'));
 begin
   if jsonb_array_length(v_answer -> 'deductions') is distinct from 3 or v_answer -> 'deductible' is distinct from '[]'::jsonb
+    or v_answer -> 'nonDeductible' is distinct from '[]'::jsonb
+    or (v_answer ->> 'nonDeductibleCount')::integer is distinct from 0
     -- One transaction issues them all at the same time, so the order falls to the ids.
     or not exists (select 1 from jsonb_array_elements(v_answer -> 'deductions') entry
       where (entry ->> 'invoiceId')::uuid = pg_temp.id('anzahlung')) then
@@ -454,6 +481,7 @@ declare
   v_index integer;
   v_number text;
   v_name text;
+  v_answer jsonb;
 begin
   insert into ids values ('many', public.create_invoice('38100000-0000-4000-8000-000000000002',
     '38100000-0000-4000-8000-000000000010', gen_random_uuid(), '38100000-0000-4000-8000-000000000020', 'job',
@@ -469,6 +497,24 @@ begin
       '{"lineNetCents":1000,"taxCents":190,"grossCents":1190}');
     perform pg_temp.issue(v_name);
   end loop;
+  -- The warning is capped too, but its count and oldest-first order reveal the overflow.
+  update public.invoices set recipient_client_id = '38100000-0000-4000-8000-000000000021'
+    where id = pg_temp.id('many');
+  v_answer := public.get_invoice_with_line_sources('38100000-0000-4000-8000-000000000010', pg_temp.id('many'));
+  if (v_answer ->> 'nonDeductibleCount')::integer is distinct from 101
+    or (v_answer ->> 'deductibleCount')::integer is distinct from 0
+    or v_answer -> 'nonDeductible' is distinct from (
+      select jsonb_agg(jsonb_build_object('invoiceNumber', page.invoice_number, 'kind', page.kind,
+          'recipientName', page.issue_snapshot -> 'buyer' ->> 'name') order by page.issued_at, page.id)
+      from (select * from public.invoices
+        where organization_id = '38100000-0000-4000-8000-000000000010'
+          and job_id = '38100000-0000-4000-8000-000000000052' and status = 'ausgestellt'
+        order by issued_at, id limit 100) page
+    ) then
+    raise exception 'not deducted instalments must be capped oldest first and counted in full';
+  end if;
+  update public.invoices set recipient_client_id = '38100000-0000-4000-8000-000000000020'
+    where id = pg_temp.id('many');
   v_number := public.get_invoice_settings('38100000-0000-4000-8000-000000000010') ->> 'nextInvoiceNumber';
   begin
     perform pg_temp.issue_final('many', (select jsonb_agg(pg_temp.deduction('many_' || index, 1900, 1000, 190))

@@ -131,6 +131,8 @@ const draft = {
   instalments: [],
   instalmentCount: 0,
   deductions: [],
+  nonDeductible: [],
+  nonDeductibleCount: 0,
   deductibleCount: 0,
   deductible: [],
   // The line came from a Leistung: get_invoice_with_line_sources names it beside the line.

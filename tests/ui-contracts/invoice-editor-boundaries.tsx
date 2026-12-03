@@ -48,6 +48,8 @@ const DRAFT: InvoiceDetail = {
   instalments: [],
   instalmentCount: 0,
   deductions: [],
+  nonDeductible: [],
+  nonDeductibleCount: 0,
   deductibleCount: 0,
   version: 1,
   issueDate: null,

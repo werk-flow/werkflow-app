@@ -131,6 +131,8 @@ const original = {
   instalments: [],
   instalmentCount: 0,
   deductions: [],
+  nonDeductible: [],
+  nonDeductibleCount: 0,
   deductibleCount: 0,
   deductible: [],
   lines: [

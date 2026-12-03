@@ -13,7 +13,15 @@ import { formatGermanDate } from '@/lib/utils';
 
 type DeductionsInvoice = Pick<
   InvoiceDetail,
-  'kind' | 'status' | 'cancels' | 'work' | 'lines' | 'deductions' | 'deductibleCount'
+  | 'kind'
+  | 'status'
+  | 'cancels'
+  | 'work'
+  | 'lines'
+  | 'deductions'
+  | 'deductibleCount'
+  | 'nonDeductible'
+  | 'nonDeductibleCount'
 >;
 
 /**
@@ -77,6 +85,19 @@ export function InvoiceDeductions({ invoice }: { invoice: DeductionsInvoice }) {
             </p>
           )}
         </>
+      )}
+      {draft && invoice.nonDeductibleCount > 0 && (
+        <p className="text-sm text-muted-foreground wrap-anywhere">
+          Nicht abgezogen, weil an einen anderen Kunden oder Rechnungsempfänger gestellt:{' '}
+          {invoice.nonDeductible
+            .map(
+              (entry) => `${INVOICE_KIND_LABELS[entry.kind]} ${entry.invoiceNumber} (${entry.recipientName})`,
+            )
+            .join(', ')}
+          . Prüfe, ob du sie stornieren musst, bevor du die Schlussrechnung ausstellst.
+          {invoice.nonDeductibleCount > invoice.nonDeductible.length &&
+            ` Die ${invoice.nonDeductible.length} ältesten von ${invoice.nonDeductibleCount} Rechnungen sind aufgeführt.`}
+        </p>
       )}
       {/* Only over the work's lines and every instalment: a remainder of part of them would mislead. */}
       {amounts && invoice.lines.length > 0 && invoice.deductibleCount <= MAX_DEDUCTED_INSTALMENTS && (

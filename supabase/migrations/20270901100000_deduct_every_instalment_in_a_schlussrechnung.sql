@@ -426,7 +426,7 @@ grant execute on function public.issue_final_invoice(
 ) to service_role;
 
 -- 6. As in 20270901090000_issue_anzahlungs_and_abschlagsrechnungen_for_work.sql, with the instalments of an
--- instalment only, and a Schlussrechnung's deductions.
+-- instalment only, and a Schlussrechnung's deductions and instalments for another buyer.
 create or replace function public.get_invoice_with_line_sources(p_organization_id uuid, p_invoice_id uuid)
 returns jsonb language sql stable security invoker set search_path = '' as $$
   with own as (
@@ -450,6 +450,16 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
     select instalment.* from public.invoices instalment, own
     where own.kind = 'schlussrechnung' and own.status = 'entwurf' and instalment.organization_id = p_organization_id
       and instalment.client_id = own.client_id and instalment.recipient_client_id = own.recipient_client_id
+      and instalment.kind in ('anzahlungsrechnung', 'abschlagsrechnung') and instalment.status = 'ausgestellt'
+      and instalment.cancels_invoice_id is null
+      and (instalment.job_id = own.job_id or instalment.project_id = own.project_id)
+  ),
+  -- The same work's standing instalments for another customer or Rechnungsempfänger stay visible on the
+  -- draft, without moving their VAT between buyers.
+  non_deductible as materialized (
+    select instalment.* from public.invoices instalment, own
+    where own.kind = 'schlussrechnung' and own.status = 'entwurf' and instalment.organization_id = p_organization_id
+      and (instalment.client_id <> own.client_id or instalment.recipient_client_id <> own.recipient_client_id)
       and instalment.kind in ('anzahlungsrechnung', 'abschlagsrechnung') and instalment.status = 'ausgestellt'
       and instalment.cancels_invoice_id is null
       and (instalment.job_id = own.job_id or instalment.project_id = own.project_id)
@@ -500,6 +510,16 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
       on instalment.id = deduction.deducted_invoice_id and instalment.organization_id = p_organization_id
     where deduction.organization_id = p_organization_id
       and deduction.invoice_id = coalesce(own.cancels_invoice_id, p_invoice_id)
+  ), '[]'),
+  -- Not deducted: the oldest 100 and how many there are, with the recipient's name as issued.
+  'nonDeductibleCount', (select count(*) from non_deductible),
+  'nonDeductible', coalesce((
+    select jsonb_agg(jsonb_build_object(
+        'invoiceNumber', page.invoice_number,
+        'kind', page.kind,
+        'recipientName', page.issue_snapshot -> 'buyer' ->> 'name'
+      ) order by page.issued_at, page.id)
+    from (select * from non_deductible order by issued_at, id limit 100) page
   ), '[]'),
   -- A draft: the oldest 100 and how many there are; the server issues none with more.
   'deductibleCount', (select count(*) from deductible),
