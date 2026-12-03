@@ -50,7 +50,7 @@ Call `logError('<function>: <what failed>', error)` from `lib/logging.ts`, which
 
 ### Profile a customer export
 
-A customer's export stays on the owner's machine, in no repository. The owner runs `bun scripts/migration/profile-export.ts <export-folder>` offline; it writes a structure-only profile and refuses when its self-check finds personal data. The owner reads it before sharing. Only the profile reaches an agent; fixtures derive from it. Wrong turn: opening an export row to "check one field".
+A customer's export stays on the owner's machine, in no repository. The owner runs `bun scripts/migration/profile-export.ts <export-folder>` offline; it writes a structure-only profile and refuses when its self-check finds personal data. Only the owner-read profile reaches agents. Raw documents stay in `~/willert/`, which the [read guard](machine-setup.md#agent-keys) closes to agents. Wrong turn: opening an export row to "check one field".
 
 ## Trust boundaries
 
@@ -72,7 +72,7 @@ A customer's export stays on the owner's machine, in no repository. The owner ru
 
 - RLS restricts every client read by role and assignment, as the server readers do. `supabase/tests/client_read_boundaries.sql` proves an employee reads only their own jobs, assignments and projects, and a suspended member nothing. Extend it per role-limited table.
 - RLS checks effective personnel access wherever a policy or its helper reads `organization_members`, `job_assignments` or `employee_records`.
-- **Project lead.** `app_private.work_lead_scope` alone decides who leads which work. A lead reads Arbeitsnachweise (`authorizeWorkArtifactRead`) and priceless order scope (`readWorkScope`), writes none.
+- **Project lead.** `app_private.work_lead_scope` alone decides who leads which work. A lead reads Arbeitsnachweise (`authorizeWorkArtifactRead`) and priceless order scope (`readWorkScope`, `offer-prices.spec.ts`), writes none.
 - Client roles write no table directly, except a user's own name and avatar.
 - Grant the sequence privileges an intended insert needs. The service role bypasses RLS, not SQL privileges.
 - A ledger table refuses direct UPDATE and DELETE, also for privileged roles, with a real denial and a permitted-cleanup assertion. Cascade or reference-nulling follows the domain's retention rule.

@@ -18,6 +18,7 @@ import { checkEn16931 } from '@/lib/invoicing/check-en16931';
 import type { CalculatedInvoice } from '@/lib/invoicing/model';
 import { toEn16931 } from '@/lib/invoicing/to-en16931';
 import { logError } from '@/lib/logging';
+import type { OrgRole } from '@/lib/roles';
 import { discardStorageObjects, putStorageObject } from '@/lib/storage/r2';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { isConfirmedWriteRefusal } from '@/lib/supabase/write-refusal';
@@ -30,8 +31,9 @@ import {
   type IssueFinding,
   type IssueSnapshot,
 } from './issue-model';
+import { issuesInvoices } from './release';
 import { readInvoiceSettings } from './settings-reads';
-import type { InvoiceDetail } from './types';
+import { INVOICE_KIND_LABELS, type InvoiceDetail, type InvoiceKind, type InvoiceStatus } from './types';
 
 // The original of an issued invoice: the ZUGFeRD PDF/A-3 rendered from the
 // invoice and its issue snapshot, registered once and filed in the ten-year
@@ -47,19 +49,26 @@ export type IssuedInvoice = InvoiceDetail & {
   snapshot: IssueSnapshot;
 };
 
-/** The invoice's calculated model; its totals must be the ones stored at issue. */
+/**
+ * The invoice's calculated model; its totals must be the ones stored. A draft
+ * stores its own lines' totals, so a Schlussrechnung draft's are the whole
+ * work's; from issue on they are what is left after the deductions.
+ */
 export function calculatedInvoiceOf(
-  invoice: Pick<IssuedInvoice, keyof Parameters<typeof invoiceDraftOf>[0] | 'grossCents' | 'taxCents'>,
+  invoice: Pick<IssuedInvoice, keyof Parameters<typeof invoiceDraftOf>[0] | 'grossCents' | 'taxCents'> & {
+    status?: InvoiceStatus;
+  },
   snapshot: IssueSnapshot,
   issue: { number: string; issueDate: string },
 ): CalculatedInvoice | null {
   const draft = invoiceDraftOf(invoice, snapshot, issue);
   if (!draft) return null;
   const calculated = calculateInvoice(draft);
-  if (
-    calculated.totals.grossCents !== invoice.grossCents ||
-    calculated.totals.taxCents !== invoice.taxCents
-  ) {
+  // A Schlussrechnung draft's issue stores the totals computed here, so its stored ones are not read: a
+  // correction's draft holds the totals left of the invoice it corrects until it is saved.
+  if (invoice.status === 'entwurf' && invoice.kind === 'schlussrechnung') return calculated;
+  const stored = invoice.status === 'entwurf' ? calculated.undeducted : calculated.totals;
+  if (stored.grossCents !== invoice.grossCents || stored.taxCents !== invoice.taxCents) {
     throw new Error('invoice_totals_mismatch');
   }
   return calculated;
@@ -75,18 +84,29 @@ async function invoiceLetterhead(organizationId: string, snapshot: IssueSnapshot
   return offerLetterhead(snapshot.profile, files, snapshot.organizationName);
 }
 
-/** The printed document, each line's unit by its German short label. */
-function invoicePdfDocument(calculated: CalculatedInvoice, units: readonly string[], letterhead: Letterhead) {
-  const document = invoiceDocument(calculated, letterhead);
+/** The printed document titled by its kind, each of its own lines' unit by its German short label. */
+function invoicePdfDocument(
+  calculated: CalculatedInvoice,
+  invoice: { units: readonly string[]; kind: InvoiceKind },
+  letterhead: Letterhead,
+) {
+  // A Stornorechnung is titled by its type.
+  const title = calculated.typeCode === '384' ? undefined : INVOICE_KIND_LABELS[invoice.kind];
+  const document = invoiceDocument(calculated, letterhead, title);
+  const [own, ...rest] = document.sections;
+  if (!own) return document;
   return {
     ...document,
-    sections: document.sections.map((section) => ({
-      ...section,
-      positions: section.positions.map((position, index) => {
-        const unit = units[index];
-        return unit ? { ...position, unitLabel: unitShortLabelOrStored(unit) } : position;
-      }),
-    })),
+    sections: [
+      {
+        ...own,
+        positions: own.positions.map((position, index) => {
+          const unit = invoice.units[index];
+          return unit ? { ...position, unitLabel: unitShortLabelOrStored(unit) } : position;
+        }),
+      },
+      ...rest,
+    ],
   };
 }
 
@@ -97,11 +117,16 @@ function invoicePdfDocument(calculated: CalculatedInvoice, units: readonly strin
  */
 export async function renderInvoicePdf(
   organizationId: string,
-  invoice: { calculated: CalculatedInvoice; units: readonly string[]; snapshot: IssueSnapshot },
+  invoice: {
+    calculated: CalculatedInvoice;
+    units: readonly string[];
+    kind: InvoiceKind;
+    snapshot: IssueSnapshot;
+  },
   xml: string | null,
 ): Promise<Uint8Array> {
   const letterhead = await invoiceLetterhead(organizationId, invoice.snapshot);
-  const document = invoicePdfDocument(invoice.calculated, invoice.units, letterhead);
+  const document = invoicePdfDocument(invoice.calculated, invoice, letterhead);
   return xml === null ? renderBusinessDocument(document) : renderEInvoicePdf(document, xml);
 }
 
@@ -132,12 +157,14 @@ async function checkedIssueOriginal(
   const check = await checkEn16931(xml);
   if (!check.valid) return issueFindingsOf(check.errors, invoice.recipient.id);
   const units = invoice.lines.map((line) => line.unit);
-  const rendered = await renderInvoicePdf(organizationId, { calculated, units, snapshot }, xml).catch(
-    (renderError: unknown) => {
-      if (renderError instanceof RangeError) return null;
-      throw renderError;
-    },
-  );
+  const rendered = await renderInvoicePdf(
+    organizationId,
+    { calculated, units, kind: invoice.kind, snapshot },
+    xml,
+  ).catch((renderError: unknown) => {
+    if (renderError instanceof RangeError) return null;
+    throw renderError;
+  });
   return rendered ?? [HEAD_TOO_TALL];
 }
 
@@ -158,14 +185,19 @@ function isMovedNumber(result: ActionResult): boolean {
  * ever rendered under a number nobody checked.
  */
 export async function issueUnderCheckedNumber<Result extends ActionResult>(
-  organizationId: string,
+  caller: { orgId: string; role: OrgRole },
   invoice: Parameters<typeof checkedIssueOriginal>[1],
   snapshot: IssueSnapshot,
   issue: (next: NextIssue, original: StoredOriginal | null) => Promise<Result>,
-): Promise<Result | InvoiceCheckFailure | ActionFailure<'invoice_incomplete'>> {
+): Promise<Result | InvoiceCheckFailure | ActionFailure<'invoice_incomplete' | 'invoice_release_required'>> {
+  const organizationId = caller.orgId;
   for (let attempt = 1; ; attempt += 1) {
     const issueDate = getBusinessTodayIso();
-    const { nextInvoiceNumber } = await readInvoiceSettings(organizationId);
+    const { nextInvoiceNumber, releaseRequired } = await readInvoiceSettings(organizationId);
+    // Büro stores no original while only the Admin issues; the database refuses it under the series' lock too.
+    if (!issuesInvoices(caller.role === 'admin' ? 'admin' : 'buero', releaseRequired)) {
+      return { success: false, error: 'invoice_release_required' };
+    }
     if (nextInvoiceNumber === null) {
       // A used-up series has no number to check under, so nothing is checked or stored. The function still
       // answers a retry whose first press took the last number with that issue, before it reads the
@@ -188,6 +220,27 @@ export async function issueUnderCheckedNumber<Result extends ActionResult>(
   }
 }
 
+/**
+ * The issue's check without the issue: the EN 16931 rules and the PDF/A-3
+ * under the number and Berlin day the series would give the invoice now,
+ * so only a draft that would issue is submitted for release. Nothing is stored.
+ */
+export async function checkUnderNextNumber(
+  organizationId: string,
+  invoice: Parameters<typeof checkedIssueOriginal>[1],
+  snapshot: IssueSnapshot,
+): Promise<
+  { success: true } | InvoiceCheckFailure | ActionFailure<'invoice_incomplete' | 'invoice_numbers_exhausted'>
+> {
+  const { nextInvoiceNumber } = await readInvoiceSettings(organizationId);
+  if (nextInvoiceNumber === null) return { success: false, error: 'invoice_numbers_exhausted' };
+  const next = { number: nextInvoiceNumber, issueDate: getBusinessTodayIso() };
+  const original = await checkedIssueOriginal(organizationId, invoice, snapshot, next);
+  if (!original) return { success: false, error: 'invoice_incomplete' };
+  if (Array.isArray(original)) return { success: false, error: 'invoice_check_failed', findings: original };
+  return { success: true };
+}
+
 /** The original's bytes: the checked EN 16931 XML inside the PDF/A-3. Throws when the rules refuse it. */
 async function renderOriginal(organizationId: string, invoice: IssuedInvoice): Promise<Uint8Array> {
   const calculated = calculatedInvoiceOf(invoice, invoice.snapshot, {
@@ -199,7 +252,11 @@ async function renderOriginal(organizationId: string, invoice: IssuedInvoice): P
   const check = await checkEn16931(xml);
   if (!check.valid) throw new Error('invoice_check_failed');
   const units = invoice.lines.map((line) => line.unit);
-  return renderInvoicePdf(organizationId, { calculated, units, snapshot: invoice.snapshot }, xml);
+  return renderInvoicePdf(
+    organizationId,
+    { calculated, units, kind: invoice.kind, snapshot: invoice.snapshot },
+    xml,
+  );
 }
 
 const registeredSchema = z.object({

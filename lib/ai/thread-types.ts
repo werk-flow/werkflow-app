@@ -52,6 +52,22 @@ type RowBase = {
   revision: number;
 };
 
+/** Where a WerkFlow KI change stands: it waits for its author, ran once, or never will. */
+export type AiApprovalState = 'pending' | 'executed' | 'denied' | 'failed' | 'expired';
+
+/**
+ * A confirm tool's change as its card shows it (B7): the validated values,
+ * never model prose, and what the change made once it ran.
+ */
+export type AiApprovalCard = {
+  id: string;
+  state: AiApprovalState;
+  expiresAt: string;
+  title: string;
+  fields: { label: string; value: string }[];
+  result: { label: string; href: string } | null;
+};
+
 /** A tool call: its summary only; its input and result load when the row opens (brief non-negotiable 5). */
 export type AiToolRow = RowBase & {
   role: 'tool';
@@ -59,6 +75,8 @@ export type AiToolRow = RowBase & {
   control: AiToolControl;
   outcome: AiToolOutcome | null;
   hasDetail: boolean;
+  /** A confirm tool's card; null for every other call. */
+  approval: AiApprovalCard | null;
 };
 
 /** A question of the agent with the answers it offers; the person's answer is their next message. */
@@ -91,6 +109,17 @@ export const aiThreadWindowInput = z
     afterSequence: z.number().int().positive().optional(),
   })
   .refine((input) => input.beforeSequence === undefined || input.afterSequence === undefined);
+
+/** The changes one turn may propose: they share one card and its one decision. */
+export const AI_APPROVALS_PER_CARD = 10;
+
+/** The person's decision on the pending changes of one card. */
+export const aiApprovalDecisionSchema = z.object({
+  organizationId: uuidSchema,
+  threadId: uuidSchema,
+  approvalIds: z.array(uuidSchema).min(1).max(AI_APPROVALS_PER_CARD),
+  decision: z.enum(['approve', 'deny']),
+});
 
 /** A tool row's input and result, which load only when the person opens the row. */
 export const aiToolDetailInput = z.object({

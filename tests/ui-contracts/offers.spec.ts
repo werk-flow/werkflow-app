@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
@@ -783,6 +783,128 @@ test('an Annahme keeps the version it opened on and locks its fields; a retry ke
   expect(corrected).not.toBe(first);
 });
 
+// „Annahme erfassen“ with the signed copy: the file is stored before the Annahme is sent, which
+// names its upload. A retry after a lost answer sends the same upload under the same key, so the
+// first Annahme answers; after a refusal, which discards the upload on the server, the next press
+// stores the file again under a new key.
+test('an Annahme with a signed copy sends its upload, keeps it for a lost answer and stores it again after a refusal', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractOfferSent = true;
+  });
+  await openContractFixture(page, 'offers');
+  await page.getByRole('button', { name: 'Annahme erfassen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Annahme von Revision 1 erfassen' });
+  await dialog.getByRole('textbox', { name: 'Angenommen von' }).fill('Erika Musterfrau');
+  await dialog.getByRole('combobox', { name: 'Angenommen per' }).click();
+  await page.getByRole('option', { name: 'Unterschriebenes Angebot', exact: true }).click();
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name: 'Annahme Lindenhof.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.7 signed'),
+  });
+  await expect(dialog.getByText('Annahme Lindenhof.pdf', { exact: true })).toBeVisible();
+  const record = dialog.getByRole('button', { name: 'Annahme erfassen', exact: true });
+  const sent = (index: number) =>
+    page.evaluate((at) => {
+      const input = window.uiContractWrites.calls[at]?.input;
+      return typeof input === 'object' && input !== null && 'document' in input && 'attemptKey' in input
+        ? { document: input.document, attemptKey: input.attemptKey }
+        : null;
+    }, index);
+  const staged = () => page.evaluate(() => window.uiContractStagedUploads.slice());
+
+  await record.click();
+  await expectHeldWrite(page, 'accept-offer');
+  const first = await sent(0);
+  expect(first?.document).toEqual({
+    documentId: '97000000-0000-4000-8000-000000000001',
+    fileName: 'Annahme Lindenhof.pdf',
+  });
+  await answerHeldWrite(page, 'answer_lost');
+  await expect(record).toBeEnabled();
+
+  await record.click();
+  await expect.poll(() => page.evaluate(() => window.uiContractWrites.answer !== null)).toBe(true);
+  expect(await sent(1)).toEqual(first);
+  expect(await staged()).toEqual(['Annahme Lindenhof.pdf']);
+  await answerHeldWrite(page, 'save_outcome_unknown');
+  await expect(
+    dialog.getByText('Die Annahme konnte nicht bestätigt werden. Versuche es erneut.'),
+  ).toBeVisible();
+  await record.click();
+  await expect.poll(() => page.evaluate(() => window.uiContractWrites.answer !== null)).toBe(true);
+  expect(await sent(2)).toEqual(first);
+  expect(await staged()).toEqual(['Annahme Lindenhof.pdf']);
+  await answerHeldWrite(page, 'offer_changed');
+  await expect(dialog.getByText('Jemand hat das Angebot gerade geändert. Lade die Seite neu.')).toBeVisible();
+
+  await record.click();
+  await expect.poll(() => page.evaluate(() => window.uiContractWrites.answer !== null)).toBe(true);
+  const third = await sent(3);
+  expect(third?.document).toEqual({
+    documentId: '97000000-0000-4000-8000-000000000002',
+    fileName: 'Annahme Lindenhof.pdf',
+  });
+  expect(third?.attemptKey).not.toBe(first?.attemptKey);
+  expect(await staged()).toHaveLength(2);
+});
+
+// Copy failures after an unknown write outcome preserve the upload and attempt,
+// so an unchanged retry confirms the original Annahme without uploading again.
+test('an Annahme reuses one upload and attempt through an unknown outcome and a copy failure until confirmation', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractOfferSent = true;
+  });
+  await openContractFixture(page, 'offers');
+  await page.getByRole('button', { name: 'Annahme erfassen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Annahme von Revision 1 erfassen' });
+  await dialog.getByRole('textbox', { name: 'Angenommen von' }).fill('Erika Musterfrau');
+  await dialog.getByRole('combobox', { name: 'Angenommen per' }).click();
+  await page.getByRole('option', { name: 'Unterschriebenes Angebot', exact: true }).click();
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name: 'Annahme Lindenhof.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.7 signed'),
+  });
+  await expect(dialog.getByText('Annahme Lindenhof.pdf', { exact: true })).toBeVisible();
+  const record = dialog.getByRole('button', { name: 'Annahme erfassen', exact: true });
+  const sent = (index: number) =>
+    page.evaluate((at) => {
+      const input = window.uiContractWrites.calls[at]?.input;
+      return typeof input === 'object' && input !== null && 'document' in input && 'attemptKey' in input
+        ? { document: input.document, attemptKey: input.attemptKey }
+        : null;
+    }, index);
+  const staged = () => page.evaluate(() => window.uiContractStagedUploads.slice());
+
+  await record.click();
+  await expectHeldWrite(page, 'accept-offer');
+  const first = await sent(0);
+  expect(first?.document).toEqual({
+    documentId: '97000000-0000-4000-8000-000000000001',
+    fileName: 'Annahme Lindenhof.pdf',
+  });
+  await answerHeldWrite(page, 'save_outcome_unknown');
+  await expect(record).toBeEnabled();
+  await record.click();
+  await expect.poll(() => page.evaluate(() => window.uiContractWrites.answer !== null)).toBe(true);
+  expect(await sent(1)).toEqual(first);
+  await answerHeldWrite(page, 'upload_failed');
+  await expect(record).toBeEnabled();
+  await record.click();
+  await expect.poll(() => page.evaluate(() => window.uiContractWrites.answer !== null)).toBe(true);
+  expect(await sent(2)).toEqual(first);
+  expect(await staged()).toEqual(['Annahme Lindenhof.pdf']);
+  await page.evaluate(() => window.uiContractOfferMovedOnRender?.(3));
+  await answerHeldWrite(page, null);
+  await expect(dialog).toBeHidden();
+  await expect(visibleText(page, 'Die Annahme von ANG-2026-001 ist erfasst.', true)).toBeVisible();
+});
+
 // „In Arbeit übernehmen“: a new job without a title marks the field, focuses it and sends nothing.
 // The conversion is sent against the version the dialog opened on. When the page then shows the
 // work, the trigger goes, but the dialog stays until the conversion has settled, and its banner
@@ -821,4 +943,147 @@ test('a conversion keeps its dialog until the page shows the work, then names th
     visibleText(page, 'ANG-2026-001 ist jetzt in Arbeit. Nicht als Material geplant: 1.3.', true),
   ).toBeVisible();
   await expect(dialog).toBeHidden();
+});
+
+declare global {
+  interface Window {
+    uiContractShownBanners: string[];
+  }
+}
+
+/** One of the three changes, driven up to its held write: its trigger, dialog and success banner. */
+type OfferChange = {
+  sent: boolean;
+  trigger: string;
+  dialog: (page: Page) => Locator;
+  hold: (page: Page) => Promise<void>;
+  success: string;
+};
+
+const OFFER_CHANGES: Record<string, OfferChange> = {
+  '„Als gesendet festhalten“': {
+    sent: false,
+    trigger: 'Vorschau',
+    dialog: (page) => page.getByRole('dialog', { name: 'Vorschau ANG-2026-001' }),
+    hold: async (page) => {
+      await page.evaluate(() =>
+        window.uiContractOfferContentRender?.(2, [
+          { title: 'Wartung', positions: [{ kind: 'text', name: 'Jährliche Wartung', description: '' }] },
+        ]),
+      );
+      await page.getByRole('button', { name: 'Vorschau', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'Vorschau ANG-2026-001' });
+      await expect(dialog.locator('iframe')).toHaveAttribute('src', /^blob:/);
+      await dialog.getByRole('combobox', { name: 'Gesendet per' }).click();
+      await page.getByRole('option', { name: 'Heruntergeladen', exact: true }).click();
+      await dialog.getByRole('button', { name: 'Als gesendet festhalten', exact: true }).click();
+      await expectHeldWrite(page, 'send-offer');
+    },
+    success: 'ist als gesendet festgehalten',
+  },
+  '„Bearbeiten“ of a sent offer': {
+    sent: true,
+    trigger: 'Bearbeiten',
+    dialog: (page) => page.getByRole('alertdialog', { name: 'Revision 2 bearbeiten?' }),
+    hold: async (page) => {
+      await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+      await page
+        .getByRole('alertdialog', { name: 'Revision 2 bearbeiten?' })
+        .getByRole('button', { name: 'Revision 2 bearbeiten', exact: true })
+        .click();
+      await expectHeldWrite(page, 'start-offer-revision');
+    },
+    success: 'ist als Entwurf angelegt',
+  },
+  '„Annahme erfassen“': {
+    sent: true,
+    trigger: 'Annahme erfassen',
+    dialog: (page) => page.getByRole('dialog', { name: 'Annahme von Revision 1 erfassen' }),
+    hold: async (page) => {
+      await page.getByRole('button', { name: 'Annahme erfassen', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'Annahme von Revision 1 erfassen' });
+      await dialog.getByRole('textbox', { name: 'Angenommen von' }).fill('Erika Musterfrau');
+      await dialog.getByRole('combobox', { name: 'Angenommen per' }).click();
+      await page.getByRole('option', { name: 'Telefon', exact: true }).click();
+      await dialog.getByRole('button', { name: 'Annahme erfassen', exact: true }).click();
+      await expectHeldWrite(page, 'accept-offer');
+    },
+    success: 'ist erfasst',
+  },
+};
+
+// A recorded send, start of a revision or Annahme confirms only once the page shows it. The page
+// that shows it offers the action no more: the trigger goes, but the dialog stays until the change
+// has settled, then closes with its success banner. When the revalidated page never arrives, the
+// shared banner says the view is stale, and no success banner claims the change is on screen, not
+// even one the stale banner replaced.
+test.describe('an offer change confirms only on its page', () => {
+  const STALE =
+    'Die Änderung wurde gespeichert, die Ansicht aber noch nicht aktualisiert. Bitte aktualisiere die Seite.';
+
+  test.beforeEach(async ({ page }) => {
+    // Before the draft's „Gültig bis“; the settle wait runs on this clock.
+    await page.clock.install({ time: new Date('2026-11-30T09:00:00Z') });
+    await page.route('http://localhost/api/angebote/vorschau**', (route) =>
+      route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4\n' }),
+    );
+    // Every banner text that renders, also one replaced at once.
+    await page.addInitScript(() => {
+      const shown: string[] = [];
+      window.uiContractShownBanners = shown;
+      document.addEventListener('DOMContentLoaded', () =>
+        new MutationObserver(() => {
+          for (const alert of document.querySelectorAll('[data-banner-id]')) {
+            const text = alert.textContent ?? '';
+            if (!shown.includes(text)) shown.push(text);
+          }
+        }).observe(document.body, { childList: true, subtree: true, characterData: true }),
+      );
+    });
+  });
+
+  async function open(page: Page, change: OfferChange): Promise<void> {
+    if (change.sent) {
+      await page.addInitScript(() => {
+        window.uiContractOfferSent = true;
+      });
+    }
+    await openContractFixture(page, 'offers');
+    await change.hold(page);
+  }
+
+  for (const [name, change] of Object.entries(OFFER_CHANGES)) {
+    test(`${name}: the page that hides its trigger confirms it`, async ({ page }) => {
+      let previews = 0;
+      await page.route('http://localhost/api/angebote/vorschau**', (route) => {
+        previews += 1;
+        return route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4\n' });
+      });
+      await open(page, change);
+      // The open dialog hides the page from the accessibility tree: the trigger is found behind it.
+      const trigger = page
+        .getByRole('main', { includeHidden: true })
+        .getByRole('button', { name: change.trigger, exact: true, includeHidden: true });
+      await expect(trigger).toHaveCount(1);
+      const previewsBefore = previews;
+      // The revalidated page arrives with the answer, without the trigger: the dialog stays until it settled.
+      await page.evaluate(() => window.uiContractOfferMovedOnRender?.(2));
+      await expect(trigger).toHaveCount(0);
+      await expect(change.dialog(page)).toBeVisible();
+      await answerHeldWrite(page, null);
+      await expect(visibleText(page, change.success)).toBeVisible();
+      await expect(change.dialog(page)).toHaveCount(0);
+      // A preview open over the sent offer keeps the draft's PDF instead of asking for another one.
+      expect(previews).toBe(previewsBefore);
+    });
+
+    test(`${name}: a page that never arrives shows no success`, async ({ page }) => {
+      await open(page, change);
+      await answerHeldWrite(page, null);
+      await page.clock.runFor(15_001);
+      await expect(textInDom(page, STALE)).toHaveCount(1);
+      const shown = await page.evaluate(() => window.uiContractShownBanners.slice());
+      expect(shown.filter((text) => text.includes(change.success))).toEqual([]);
+    });
+  }
 });

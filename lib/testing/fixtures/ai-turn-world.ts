@@ -16,13 +16,13 @@ import {
 } from './action-boundary-world';
 
 type Row = Record<string, unknown>;
-type Outcome = { data: unknown; error: { message: string } | null };
+export type Outcome = { data: unknown; error: { message: string } | null };
 
 export const THREAD_ID = '40000000-0000-4000-8000-000000000001';
 export const OTHER_USER_ID = '30000000-0000-4000-8000-000000000002';
 
-const ok = (data: unknown): Outcome => ({ data, error: null });
-const raise = (message: string): Outcome => ({ data: null, error: { message } });
+export const ok = (data: unknown): Outcome => ({ data, error: null });
+export const raise = (message: string): Outcome => ({ data: null, error: { message } });
 
 export type AiTurnWorld = ActionWorld & {
   /** Runs after each recorded provider attempt: the change that lands between two model steps. */
@@ -127,7 +127,14 @@ export function resetAiTables(world: AiTurnWorld, settings: Row = {}): void {
       ...settings,
     },
   ];
-  for (const table of ['ai_threads', 'ai_thread_items', 'ai_runs', 'ai_run_attempts', 'rate_limits']) {
+  for (const table of [
+    'ai_threads',
+    'ai_thread_items',
+    'ai_runs',
+    'ai_run_attempts',
+    'ai_approvals',
+    'rate_limits',
+  ]) {
     world.tables[table] = [];
   }
   world.afterAttempt = null;

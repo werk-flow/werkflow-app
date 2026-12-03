@@ -38,7 +38,15 @@ type AiToolDataClass =
  */
 export type AiToolResult =
   | { status: 'ok'; value: ToolValue }
+  | { status: 'confirm'; card: AiApprovalProposal }
   | { status: 'refused' | 'failed'; message?: string };
+
+/**
+ * What a confirm tool's card shows (B7): a title and the validated values,
+ * each as the person reads it, never model prose. The change waits for the
+ * person's approval (lib/ai/approvals.ts).
+ */
+export type AiApprovalProposal = { title: string; fields: { label: string; value: string }[] };
 
 /** Ledgers one model call of a tool at its usage and outcome; false when the ledger could not take it. */
 export type AiModelCallRecord = (
@@ -103,15 +111,21 @@ type AiToolSpec<Name extends string, Input> = {
    * tool row.
    */
   shows?: 'question' | 'todo_list';
-  /** Where the call is recorded: a read writes only the run ledger's row (B19). */
-  audit: 'ledger';
-  /** A read repeats safely; a write's idempotency key comes with the first write tool. */
-  idempotency: 'not_needed';
+  /** Where the call is recorded: a read writes only the run ledger's row; a change also its object's history (B19). */
+  audit: 'ledger' | 'domain_history';
+  /** A read repeats safely; a confirmed change runs under its approval's id. */
+  idempotency: 'not_needed' | 'approval_key';
   dataClasses: readonly AiToolDataClass[];
   /** A memory write is removed for the rest of a turn that read untrusted text (B10). */
   writesMemory: boolean;
   /** Runs the page's own reader with the caller's context; never with an id the model names as identity. */
   execute: (input: Input, ctx: ActionContext, run: AiToolRun) => Promise<AiToolResult>;
+  /**
+   * A confirm tool's follow-up once the database ran its approved change
+   * (decide_ai_card, which dispatches by the tool's name): what the button's
+   * action does after its write, such as a usage event and the revalidated page.
+   */
+  approved?: (ctx: ActionContext) => void;
 };
 
 const DEFINED: unique symbol = Symbol('defined tool');

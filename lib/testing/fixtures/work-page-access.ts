@@ -139,7 +139,8 @@ const world = await installPageWorld({
   // The responsibility resolution reads the caller's role from these rows; `signInAsMember` sets them.
   organization_members: [],
   employee_records: [],
-  maintenance_coverages: [{ id: coverageId, organization_id: ORGANIZATION_A }],
+  // PostgREST returns the embedded running-plan count as an array.
+  maintenance_coverages: [{ id: coverageId, organization_id: ORGANIZATION_A, running_plans: [] }],
 });
 
 const { default: WorkTemplatesPage } = await import('@/app/(app)/arbeitsvorlagen/page');
@@ -341,4 +342,34 @@ assert.equal(
 assert.equal(
   field(await renderedProp(pages['/service/wartung'], 'initial'), 'coverages', '0', 'id'),
   coverageId,
+);
+
+// A failed workspace read keeps the authorized tab shell mounted, including after search navigation.
+const workingRpc = world.rpc;
+assert.ok(workingRpc);
+world.rpc = (request) =>
+  request.name === 'read_maintenance_workspace_page'
+    ? { data: null, error: { message: 'workspace unavailable' } }
+    : workingRpc(request);
+const { MaintenanceCreateButtons } = await import('@/components/service/maintenance-content');
+for (const q of ['workspace-read-fails', 'workspace-search-fails']) {
+  const tree = await renderTree(() => MaintenancePage({ searchParams: Promise.resolve({ q }) }));
+  assert.ok(
+    tree.some((element) => field(element, 'props', 'initial') === null),
+    'failed workspace must keep the authorized billing tab shell mounted',
+  );
+  assert.ok(
+    !tree.some((element) => element.type === MaintenanceCreateButtons),
+    'failed workspace must not offer creates before its server read recovers',
+  );
+}
+world.rpc = workingRpc;
+const recovered = await renderTree(() =>
+  MaintenancePage({
+    searchParams: Promise.resolve({ q: 'workspace-read-fails' }),
+  }),
+);
+assert.ok(
+  recovered.some((element) => element.type === MaintenanceCreateButtons),
+  'route retry must restore the server toolbar with plan and coverage creates',
 );

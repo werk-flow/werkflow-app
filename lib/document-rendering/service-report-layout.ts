@@ -45,6 +45,7 @@ export function serviceReportDocument(report: ServiceReport, letterhead: Letterh
       'Offene Mängel',
       report.openDefects.map((defect) => `– ${defect}`),
     ),
+    ...block('Nächste Wartung', report.nextMaintenance),
     ...block('Nächster Schritt', report.nextStep ? [report.nextStep] : []),
     ...block(
       'Unterschrift',

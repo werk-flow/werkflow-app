@@ -8,7 +8,8 @@ import { temporaryDirectory } from './temporary-directory';
 const script = resolve(import.meta.dir, '../../.github/scripts/ci-queue.sh');
 
 // Answers like gh: `--jq` runs through real jq, so the script's own filters are under test. A run
-// listed in `broken` fails its jobs request.
+// listed in `broken` fails every jobs request, one listed in `flaky` only the first. Each jobs
+// request appends its run to `requests`.
 const GH_STUB = `#!/usr/bin/env bash
 filter=.
 previous=
@@ -22,7 +23,13 @@ case "$*" in
   *'event=pull_request'*) jq -r "$filter" "$STUB/pull_request.json" ;;
   *'event=push&branch=main'*) jq -r "$filter" "$STUB/push.json" ;;
   *'/jobs?'*)
-    if grep -qx "$run" "$STUB/broken"; then echo 'HTTP 502' >&2; exit 1; fi
+    echo "$run" >> "$STUB/requests"
+    if grep -qx "$run" "$STUB/broken"; then echo 'gh: Server Error (HTTP 502)' >&2; exit 1; fi
+    if grep -qx "$run" "$STUB/flaky" && ! test -e "$STUB/failed-$run"; then
+      touch "$STUB/failed-$run"
+      echo "invalid character '<' looking for beginning of value" >&2
+      exit 1
+    fi
     jq -r "$filter" "$STUB/jobs-$run.json" ;;
   *) echo "unexpected gh $*" >&2; exit 1 ;;
 esac
@@ -36,9 +43,18 @@ beforeEach(() => {
   chmodSync(join(stub, 'gh'), 0o755);
   writeFileSync(join(stub, 'summary'), '');
   writeFileSync(join(stub, 'broken'), '');
+  writeFileSync(join(stub, 'flaky'), '');
+  writeFileSync(join(stub, 'requests'), '');
   writeRuns('pull_request', []);
   writeRuns('push', []);
 });
+
+/** How often the check requested the jobs of one run. */
+function requests(run: number) {
+  return readFileSync(join(stub, 'requests'), 'utf8')
+    .split('\n')
+    .filter((line) => line === String(run)).length;
+}
 
 function writeRuns(event: 'pull_request' | 'push', ids: number[]) {
   writeFileSync(join(stub, `${event}.json`), JSON.stringify({ workflow_runs: ids.map((id) => ({ id })) }));
@@ -69,6 +85,7 @@ function check(ceiling: string, extraEnv: Record<string, string> = {}) {
       STUB: stub,
       GITHUB_REPOSITORY: 'owner/repo',
       GITHUB_STEP_SUMMARY: join(stub, 'summary'),
+      CI_QUEUE_RETRY_SECONDS: '0',
       ...extraEnv,
     },
   });
@@ -110,6 +127,16 @@ test('a failed jobs request fails the check instead of measuring fewer jobs', ()
   expect(result.status).not.toBe(0);
   expect(result.stdout).not.toContain('ci-queue: ok');
   expect(readFileSync(join(stub, 'summary'), 'utf8')).toBe('');
+  expect(requests(12)).toBe(3);
+});
+
+test('a failed request is asked again, so a passing GitHub error measures the whole week', () => {
+  writeWeek();
+  writeFileSync(join(stub, 'flaky'), '12\n');
+  const result = check('10');
+  expect(result.status).toBe(0);
+  expect(requests(12)).toBe(2);
+  expect(readFileSync(join(stub, 'summary'), 'utf8')).toContain('| Pull requests | 2 | 4 | 1 min | 10 min |');
 });
 
 test('a week without runs passes and says so', () => {

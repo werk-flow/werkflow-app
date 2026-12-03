@@ -15,13 +15,15 @@ type TableName = keyof PublicTables & string;
 type ExcludedTable =
   // WerkFlow KI: threads are private to their author, and no admin reads
   // another person's (werk-flow/werkflow-planning#527). Runs, their cost
-  // ledger and the switch are WerkFlow's own usage state, not records.
+  // ledger and the switch are WerkFlow's own usage state, not records. An
+  // approval belongs to its author's thread; the change it ran is the record.
   | 'ai_threads'
   | 'ai_thread_items'
   | 'ai_runs'
   | 'ai_run_attempts'
   | 'ai_organization_settings'
   | 'ai_thread_files'
+  | 'ai_approvals'
   // Account-wide sign-in codes of a person, no business record.
   | 'email_change_challenges'
   // Rate-limit state of a person before any membership exists.
@@ -94,6 +96,8 @@ export type LabeledColumn = Exclude<ExportColumn, SecretColumn>;
 export const TABLE_FILES: Record<ExportTable, string> = {
   attention_events: 'Hinweise_Ereignisse',
   attention_read_states: 'Hinweise_Lesestatus',
+  billing_step_positions: 'Abrechnungsschritte_Positionen',
+  billing_steps: 'Abrechnungsschritte',
   client_communication_preference_events: 'Kunden_Kontaktwünsche_Ereignisse',
   client_communication_preferences: 'Kunden_Kontaktwünsche',
   client_communication_settings: 'Kunden_Kommunikationseinstellungen',
@@ -103,6 +107,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   client_follow_ups: 'Kunden_Wiedervorlagen',
   client_request_events: 'Anfragen_Ereignisse',
   client_requests: 'Anfragen',
+  client_payment_terms: 'Kunden_Zahlungsbedingungen',
   client_price_condition_leistungen: 'Kunden_Konditionen_Leistungspreise',
   client_price_conditions: 'Kunden_Konditionen',
   client_site_roles: 'Kunden_Objektrollen',
@@ -143,6 +148,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   inventory_supplier_rebate_groups: 'Lager_Rabattgruppen',
   inventory_supplier_rebates: 'Lager_Rabatte',
   inventory_suppliers: 'Lager_Lieferanten',
+  invoice_deductions: 'Rechnungen_Abzüge',
   invoice_events: 'Rechnungen_Verlauf',
   invoice_lines: 'Rechnungen_Positionen',
   invoice_settings: 'Rechnungen_Einstellungen',
@@ -162,6 +168,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   leistung_price_versions: 'Leistungen_Preise',
   leistungen: 'Leistungen',
   maintenance_coverage_events: 'Wartungsverträge_Ereignisse',
+  maintenance_billing_decisions: 'Wartungsabrechnungsentscheidungen',
   maintenance_coverages: 'Wartungsverträge',
   maintenance_due_evidence_links: 'Wartungen_Nachweisverknüpfungen',
   maintenance_due_work: 'Wartungen_Fällige_Arbeiten',
@@ -174,6 +181,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   maintenance_service_reports: 'Wartungen_Serviceberichte',
   maintenance_visit_finding_resolutions: 'Wartungen_Befunde_geschlossen',
   maintenance_visit_findings: 'Wartungen_Befunde',
+  offer_acceptance_documents: 'Angebote_Annahmen_Belege',
   offer_acceptance_withdrawals: 'Angebote_Annahmen_zurückgenommen',
   offer_acceptances: 'Angebote_Annahmen',
   offer_events: 'Angebote_Verlauf',

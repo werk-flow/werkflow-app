@@ -1,0 +1,214 @@
+// The real issue of a Schlussrechnung over the action world: a field worker reaches nothing; another
+// organization's Schlussrechnung is refused by the one read; the caller's own is issued by one call that copies
+// the deductions its work's instalments give in the caller's organization, with the totals left after them;
+// one that deducts more than it bills never reaches that call. supabase/tests/invoice_final.sql proves the
+// function and its guards.
+import assert from 'node:assert/strict';
+import { mock, setSystemTime } from 'bun:test';
+import { CALLER_ID, ORGANIZATION_A, installActionWorld, signInAs } from './action-boundary-world';
+import { companyProfileRow } from './company-profile-rows';
+import { assertRefused } from './operations-boundary-refusals';
+
+const invoiceId = '98200000-0000-4000-8000-000000000001';
+const foreignInvoiceId = '98200000-0000-4000-8000-000000000009';
+const instalmentId = '98200000-0000-4000-8000-000000000002';
+const clientId = '97200000-0000-4000-8000-000000000001';
+const issueInput = { invoiceId, expectedVersion: 2, attemptKey: '99200000-0000-4000-8000-000000000001' };
+
+const realStorage = await import('@/lib/storage/r2');
+mock.module('@/lib/storage/r2', () => ({
+  ...realStorage,
+  putStorageObject: async () => ({ created: true }),
+  discardStorageObjects: async () => undefined,
+}));
+setSystemTime(new Date('2037-11-20T10:00:00.000Z'));
+
+const world = installActionWorld({
+  company_document_profiles: [
+    companyProfileRow(ORGANIZATION_A, 'Haustechnik Sonnenberg GmbH', 'DE00 1111 1111 1111 1111 11', {
+      vatId: 'DE123456789',
+    }),
+  ],
+});
+const { issueInvoice } = await import('@/lib/invoices/issue-actions');
+
+/** A Schlussrechnung draft of 108,00 € at 19 % whose job has one Abschlag of `netCents` at 19 %. */
+const finalDraft = (netCents: number) => ({
+  id: invoiceId,
+  invoiceNumber: null,
+  status: 'entwurf',
+  kind: 'schlussrechnung',
+  version: 2,
+  serviceStart: '2037-11-02',
+  serviceEnd: '2037-11-06',
+  paymentDueDays: 14,
+  discountDays: null,
+  discountBasisPoints: null,
+  orderReference: '',
+  buyerReference: '',
+  openingText: '',
+  closingText: '',
+  // A correction's draft keeps the totals left of the Schlussrechnung it corrects until it is saved; the issue
+  // computes them again from the lines.
+  lineNetCents: 800,
+  taxCents: 152,
+  grossCents: 952,
+  issueDate: null,
+  issueSnapshot: null,
+  original: null,
+  cancels: null,
+  cancellationReason: null,
+  chain: [{ id: invoiceId, invoiceNumber: null, status: 'entwurf', kind: 'rechnung', issueDate: null }],
+  client: { id: clientId, name: 'Hausverwaltung Lindenhof GmbH' },
+  recipient: { id: clientId, name: 'Hausverwaltung Lindenhof GmbH', address: 'Hofweg 1, 10117 Berlin' },
+  work: { kind: 'job', id: '95200000-0000-4000-8000-000000000001', number: 'K-50', title: 'Heizung Neubau' },
+  lines: [
+    {
+      name: 'Monteurstunde',
+      description: '',
+      quantity: '1.500',
+      unit: 'hour',
+      unitPriceCents: 7200,
+      priceQuantity: 1,
+      taxRateBasisPoints: 1900,
+      netCents: 10800,
+    },
+  ],
+  lineSources: [null],
+  instalments: [],
+  instalmentCount: 0,
+  deductions: [],
+  nonDeductible: [],
+  nonDeductibleCount: 0,
+  deductibleCount: 1,
+  deductible: [
+    {
+      invoiceId: instalmentId,
+      invoiceNumber: 'RE-2037-000',
+      issueDate: '2037-11-01',
+      kind: 'abschlagsrechnung',
+      taxCents: Math.round(netCents * 0.19),
+      rates: [{ taxRateBasisPoints: 1900, netCents }],
+    },
+  ],
+});
+
+let draft = finalDraft(10000);
+world.rpc = ({ name, args }) => {
+  if (name === 'get_invoice_with_line_sources') {
+    return {
+      data: args.p_organization_id === ORGANIZATION_A && args.p_invoice_id === invoiceId ? draft : null,
+      error: null,
+    };
+  }
+  if (name === 'get_invoice_settings') {
+    return {
+      data: {
+        version: 1,
+        numberPrefix: 'RE-',
+        numberWithYear: true,
+        numberMinDigits: 3,
+        nextNumber: 1,
+        numberYear: 2037,
+        nextInvoiceNumber: 'RE-2037-001',
+        numbersFixed: false,
+        paymentDueDays: 14,
+        discountDays: null,
+        discountBasisPoints: null,
+        releaseRequired: false,
+      },
+      error: null,
+    };
+  }
+  if (name === 'issue_final_invoice') {
+    return {
+      data: {
+        invoiceNumber: args.p_expected_number,
+        issueDate: args.p_expected_issue_date,
+        version: 3,
+        originalDocumentId: args.p_original_document_id ?? null,
+      },
+      error: null,
+    };
+  }
+  return { data: null, error: null };
+};
+
+// A field worker reaches nothing.
+signInAs(world, 'employee');
+await assertRefused(
+  world,
+  [['issueInvoice', () => issueInvoice(issueInput)]],
+  { success: false, error: 'not_authorized' },
+  'none',
+);
+
+// Another organization's Schlussrechnung reads as none: the one read, no write.
+signInAs(world, 'buero');
+await assertRefused(
+  world,
+  [
+    [
+      'issueInvoice foreign Schlussrechnung',
+      () => issueInvoice({ ...issueInput, invoiceId: foreignInvoiceId }),
+    ],
+  ],
+  { success: false, error: 'invoice_not_found' },
+  'one-call',
+);
+
+// The office confirms the instalments it saw deducted: none named, one twice or another set asks for a reload
+// before anything is checked or stored.
+for (const input of [
+  issueInput,
+  { ...issueInput, deductedInvoiceIds: [instalmentId, instalmentId] },
+  { ...issueInput, deductedInvoiceIds: [foreignInvoiceId] },
+]) {
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await issueInvoice(input), { success: false, error: 'invoice_deductions_moved' });
+  assert.deepEqual(
+    world.rpcCalls.map((entry) => entry.name),
+    ['get_invoice_with_line_sources'],
+  );
+}
+
+// The caller's own: one call copies the deduction and the totals left, under the caller's organization.
+world.rpcCalls.length = 0;
+assert.deepEqual(await issueInvoice({ ...issueInput, deductedInvoiceIds: [instalmentId] }), {
+  success: true,
+  invoiceNumber: 'RE-2037-001',
+  originalFiled: true,
+});
+const issued = world.rpcCalls.filter((call) => call.name === 'issue_final_invoice');
+assert.equal(issued.length, 1);
+assert.ok(
+  !world.rpcCalls.some((call) => call.name === 'issue_invoice'),
+  'a Schlussrechnung skipped its deductions',
+);
+const [call] = issued;
+assert.deepEqual(
+  [call?.args.p_organization_id, call?.args.p_actor_id, call?.args.p_invoice_id],
+  [ORGANIZATION_A, CALLER_ID, invoiceId],
+);
+assert.deepEqual(JSON.parse(JSON.stringify(call?.args.p_deductions)), [
+  { invoiceId: instalmentId, taxCategory: 'S', taxRateBasisPoints: 1900, netCents: 10000, taxCents: 1900 },
+]);
+// 108,00 € and 20,52 € VAT, less 100,00 € and 19,00 €.
+assert.deepEqual(JSON.parse(JSON.stringify(call?.args.p_totals)), {
+  lineNetCents: 800,
+  taxCents: 152,
+  grossCents: 952,
+});
+
+// More deducted than billed: the office reads it, and no call takes a number.
+draft = finalDraft(20000);
+world.rpcCalls.length = 0;
+const negative = await issueInvoice({ ...issueInput, deductedInvoiceIds: [instalmentId] });
+assert.ok(
+  'findings' in negative && negative.findings.some((finding) => finding.label.includes('decken')),
+  JSON.stringify(negative),
+);
+assert.deepEqual(
+  world.rpcCalls.map((entry) => entry.name),
+  ['get_invoice_with_line_sources'],
+);

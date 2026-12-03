@@ -1,5 +1,5 @@
 // The German sentence of each refusal the invoice actions answer
-// (lib/invoices/actions.ts, issue-actions.ts, cancel-actions.ts). Shared codes take their sentence from
+// (lib/invoices/actions.ts, issue-actions.ts, cancel-actions.ts, release-actions.ts). Shared codes take their sentence from
 // lib/action-messages.ts.
 export const INVOICE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   client_not_found: 'Den Kunden gibt es nicht mehr. Wähle einen anderen.',
@@ -12,7 +12,15 @@ export const INVOICE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   delete_failed: 'Der Entwurf konnte nicht gelöscht werden. Bitte versuche es erneut.',
   invoice_incomplete: 'Der Rechnung fehlen noch Positionen oder das Leistungsdatum.',
   invoice_work_required:
-    'Diese Anzahlungs- oder Abschlagsrechnung hat keinen Auftrag und kein Projekt. Einen Entwurf kannst du löschen, eine ausgestellte Rechnung nur stornieren.',
+    'Diese Rechnung hat keinen Auftrag und kein Projekt mehr. Einen Entwurf kannst du löschen, eine ausgestellte Rechnung nur stornieren.',
+  invoice_final_issued:
+    'Für diesen Auftrag oder dieses Projekt steht schon eine Schlussrechnung. Storniere sie zuerst, wenn noch etwas abzurechnen ist.',
+  invoice_deductions_moved:
+    'Inzwischen wurde eine Anzahlung oder ein Abschlag dieses Auftrags ausgestellt oder storniert. Lade die Seite neu und prüfe die Abzüge.',
+  invoice_final_negative: 'Die abgezogenen Anzahlungen und Abschläge übersteigen die Gesamtleistung.',
+  invoice_deductions_exceeded: 'Eine Schlussrechnung zieht höchstens 100 Anzahlungen und Abschläge ab.',
+  invoice_deducted:
+    'Eine Schlussrechnung zieht diese Rechnung ab. Storniere zuerst die Schlussrechnung, dann diese Rechnung.',
   invoice_not_issued: 'Die Rechnung ist noch ein Entwurf.',
   issue_failed: 'Die Rechnung konnte nicht ausgestellt werden. Bitte versuche es erneut.',
   invoice_cancelled: 'Die Rechnung ist bereits storniert.',
@@ -21,5 +29,14 @@ export const INVOICE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   invoice_number_moved: 'Gerade wurden mehrere andere Rechnungen ausgestellt. Bitte versuche es noch einmal.',
   invoice_numbers_exhausted: 'Der Nummernkreis ist ausgeschöpft: Es gibt keine weitere Rechnungsnummer.',
   cancel_failed: 'Die Rechnung konnte nicht storniert werden. Bitte versuche es erneut.',
+  invoice_submitted:
+    'Die Rechnung liegt zur Freigabe vor und lässt sich nicht ändern. Ein Admin gibt sie frei oder zurück.',
+  invoice_not_submitted: 'Die Rechnung liegt nicht mehr zur Freigabe vor. Lade die Seite neu.',
+  invoice_release_required:
+    'Rechnungen brauchen eine Freigabe: Nur Admins stellen Rechnungen aus und stornieren sie. Lade die Seite neu.',
+  invoice_release_off:
+    'Rechnungen brauchen keine Freigabe mehr. Lade die Seite neu und stelle die Rechnung selbst aus.',
+  submit_failed: 'Die Rechnung konnte nicht vorgelegt werden. Bitte versuche es erneut.',
+  return_failed: 'Die Rechnung konnte nicht zurückgegeben werden. Bitte versuche es erneut.',
   original_failed: 'Der Beleg konnte nicht erstellt werden. Bitte versuche es in einem Moment erneut.',
 };

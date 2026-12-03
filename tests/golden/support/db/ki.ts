@@ -547,3 +547,152 @@ export async function kiJobFor(ki: KiOrganization): Promise<{ id: string; number
     .throwOnError();
   return { id: job.id, number };
 }
+
+/** Where a seeded WerkFlow KI change stands on its card. */
+type KiApprovalSeed = 'pending' | 'executed' | 'denied' | 'expired';
+
+const SEEDED_ANFRAGE = {
+  kurzbeschreibung: 'Heizung im Keller fällt aus',
+  anrufer: 'Frau Berger',
+  telefon: '0711 4455667',
+  dringlichkeit: 'hoch',
+};
+
+/**
+ * The Büro member's turn in which WerkFlow KI proposed an Anfrage
+ * (werk-flow/werkflow-planning#536), written through the database calls of a
+ * live turn and left `state`: still waiting, captured through the approval,
+ * denied, or shown past its expiry. A repeat finds the turn started and
+ * writes nothing. Returns the thread and, once captured, the Anfrage.
+ */
+async function seedKiApproval(
+  ki: KiOrganization,
+  state: KiApprovalSeed,
+): Promise<{ threadId: string; requestId: string | null }> {
+  const admin = createAdminClient();
+  const author = { p_organization_id: ki.organizationId, p_user_id: ki.users.buero.id };
+  const threadId = seededUuid(`${ki.users.buero.id}:approval:${state}`);
+  const command = seededUuid(`${threadId}:command`);
+  const key = `${command}:tool:1`;
+  const { data } = await admin
+    .rpc('start_ai_turn', {
+      ...author,
+      p_thread_id: threadId,
+      p_title: 'Frau Berger hat angerufen',
+      p_command_id: command,
+      p_text: 'Frau Berger hat angerufen, ihre Heizung im Keller fällt aus. Leg bitte eine Anfrage an.',
+      p_reserve_micro_usd: 1000,
+    })
+    .single()
+    .throwOnError();
+  if (data.verdict === 'started' && data.run_id && data.answer_item_id) {
+    const card = {
+      title: `Neue Anfrage: ${SEEDED_ANFRAGE.kurzbeschreibung}`,
+      fields: [
+        { label: 'Kurzbeschreibung', value: SEEDED_ANFRAGE.kurzbeschreibung },
+        { label: 'Anrufer', value: SEEDED_ANFRAGE.anrufer },
+        { label: 'Telefon', value: SEEDED_ANFRAGE.telefon },
+        { label: 'Kategorie', value: 'Sonstiges' },
+        { label: 'Dringlichkeit', value: 'Hoch' },
+      ],
+    };
+    const ledger = {
+      p_ledger_key: key,
+      p_model_id: 'seed',
+      p_prompt_version: 'seed',
+      p_outcome: 'tool_call_anfrage_anlegen_ok',
+    };
+    const body = { revision: 2, label: 'Anfrage anlegen', control: 'confirm', outcome: 'ok' };
+    const run = { ...author, p_run_id: data.run_id };
+    await admin
+      .rpc('record_ai_approval', {
+        ...run,
+        p_item_key: key,
+        p_tool_call_id: `toolu_${state}`,
+        p_tool_name: 'anfrage_anlegen',
+        p_arguments: SEEDED_ANFRAGE,
+        p_body: { ...body, approval: card },
+        ...ledger,
+      })
+      .throwOnError();
+    await admin
+      .rpc('update_ai_thread_item', {
+        ...author,
+        p_item_id: data.answer_item_id,
+        p_status: 'complete',
+        p_body: { text: 'Ich habe die Anfrage vorbereitet. Prüf die Werte und bestätige sie.' },
+      })
+      .throwOnError();
+    await admin
+      .rpc('settle_ai_run', {
+        p_organization_id: ki.organizationId,
+        p_run_id: data.run_id,
+        p_status: 'succeeded',
+      })
+      .throwOnError();
+    const { data: approval } = await admin
+      .from('ai_approvals')
+      .select('id')
+      .eq('organization_id', ki.organizationId)
+      .eq('thread_id', threadId)
+      .single()
+      .throwOnError();
+    // The person's decision, as the card sends it once the turn settled.
+    if (state === 'executed' || state === 'denied')
+      await admin
+        .rpc('decide_ai_card', {
+          ...author,
+          p_thread_id: threadId,
+          p_decision: state === 'executed' ? 'approve' : 'deny',
+          p_arguments: { [approval.id]: SEEDED_ANFRAGE },
+        })
+        .throwOnError();
+    // The card reads its expiry from the row: a day back, it shows as a day later.
+    if (state === 'expired')
+      await admin
+        .rpc('record_ai_tool_item', {
+          ...run,
+          p_kind: 'tool_call',
+          p_status: 'complete',
+          p_item_key: key,
+          p_body: {
+            ...body,
+            revision: 3,
+            approval: { ...card, id: approval.id, state: 'pending', expiresAt: '2026-01-01T00:00:00+00:00' },
+          },
+        })
+        .throwOnError();
+  }
+  // The capture's key is the approval's id.
+  const { data: approval } = await admin
+    .from('ai_approvals')
+    .select('id')
+    .eq('organization_id', ki.organizationId)
+    .eq('thread_id', threadId)
+    .single()
+    .throwOnError();
+  const { data: request } = await admin
+    .from('client_requests')
+    .select('id')
+    .eq('organization_id', ki.organizationId)
+    .eq('attempt_key', approval.id)
+    .maybeSingle()
+    .throwOnError();
+  return { threadId, requestId: request?.id ?? null };
+}
+
+/** The Büro member's thread with a proposed Anfrage left `state`, as a capture's destination. */
+export async function kiThreadWithApproval(
+  world: TestWorld,
+  state: KiApprovalSeed,
+): Promise<{ route: string }> {
+  const { threadId } = await seedKiApproval(await kiOrganizationFor(world), state);
+  return { route: `/ki?chat=${threadId}` };
+}
+
+/** The Anfrage WerkFlow KI captured once the Büro member approved it, as a capture's destination. */
+export async function kiCapturedAnfrage(world: TestWorld): Promise<{ route: string }> {
+  const { requestId } = await seedKiApproval(await kiOrganizationFor(world), 'executed');
+  if (!requestId) throw new Error('The approved KI change captured no Anfrage.');
+  return { route: `/anfragen/${requestId}` };
+}

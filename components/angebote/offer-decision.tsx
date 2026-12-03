@@ -1,8 +1,8 @@
 import { SectionTitle } from '@/components/shared/section-title';
-import { Badge } from '@/components/ui/badge';
+import { OfferWorkLink } from '@/components/angebote/offer-work-link';
 import { TextLink } from '@/components/ui/text-link';
+import { Badge } from '@/components/ui/badge';
 import { formatEuroCents, formatQuantity } from '@/lib/document-rendering/format';
-import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
 import type { AcceptedScopeSection, ScopeTotals } from '@/lib/offers/accepted-scope';
 import { ACCEPTANCE_CHANNEL_LABELS, type OfferAcceptance, type OfferDecisions } from '@/lib/offers/types';
 import type { OfferWork } from '@/lib/orders/types';
@@ -58,13 +58,6 @@ export function OfferDecision({ decisions, work }: { decisions: OfferDecisions; 
   );
 }
 
-/** The work's detail route: a job of a project lives under its project. */
-function offerWorkHref(work: OfferWork): string {
-  if (work.kind === 'project') return projectDetailHref({ id: work.id, projectNumber: work.number });
-  const project = work.projectNumber ? { id: work.id, projectNumber: work.projectNumber } : null;
-  return jobDetailHref({ id: work.id, jobNumber: work.number }, project);
-}
-
 function StandingAcceptance({ acceptance, work }: { acceptance: OfferAcceptance; work: OfferWork | null }) {
   return (
     <div className="space-y-4 rounded-lg border bg-card p-4 text-sm shadow-xs">
@@ -78,10 +71,18 @@ function StandingAcceptance({ acceptance, work }: { acceptance: OfferAcceptance;
           {acceptance.recordedBy ? ` · Annahme erfasst von ${acceptance.recordedBy}` : ' · Annahme erfasst'}
         </p>
         {acceptance.note && <p className="whitespace-pre-line text-muted-foreground">{acceptance.note}</p>}
+        {acceptance.document && (
+          <p>
+            {'Beleg der Annahme: '}
+            <TextLink href={`/dokumente?document=${acceptance.document.id}`}>
+              {acceptance.document.name}
+            </TextLink>
+          </p>
+        )}
         {work && (
           <p>
             {`In Arbeit als ${work.kind === 'job' ? 'Auftrag' : 'Projekt'} `}
-            <TextLink href={offerWorkHref(work)}>{`${work.number} „${work.title}“`}</TextLink>
+            <OfferWorkLink work={work} />
           </p>
         )}
       </div>

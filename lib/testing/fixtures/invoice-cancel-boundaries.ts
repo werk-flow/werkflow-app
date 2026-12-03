@@ -130,6 +130,11 @@ const original = {
   kind: 'rechnung',
   instalments: [],
   instalmentCount: 0,
+  deductions: [],
+  nonDeductible: [],
+  nonDeductibleCount: 0,
+  deductibleCount: 0,
+  deductible: [],
   lines: [
     {
       name: 'Monteurstunde',
@@ -190,6 +195,7 @@ const settings = {
   paymentDueDays: 14,
   discountDays: null,
   discountBasisPoints: null,
+  releaseRequired: false,
 };
 
 // A field worker reaches nothing.

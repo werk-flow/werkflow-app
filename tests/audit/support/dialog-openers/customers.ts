@@ -14,6 +14,8 @@ import {
   communicationSettingsButton,
   communicationSettingsDialog,
   conditionsDialog,
+  paymentTermsButton,
+  paymentTermsDialog,
   contactWarningDialog,
   createFollowUpButton,
   customerContactDialog,
@@ -133,6 +135,10 @@ export const CUSTOMERS_OPENERS = {
   'customers.conditions': {
     trigger: async ({ page }) => setConditionsButton(page),
     layer: conditionsDialog,
+  },
+  'customers.payment-terms': {
+    trigger: async ({ page }) => paymentTermsButton(page),
+    layer: paymentTermsDialog,
   },
   'customers.communication-settings': {
     trigger: async ({ page }) => communicationSettingsButton(page),

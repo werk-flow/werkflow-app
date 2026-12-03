@@ -27,6 +27,7 @@ export {
   json,
   lazy,
   literal,
+  looseObject,
   null,
   number,
   object,

@@ -27,6 +27,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
   [
     'work',
     [
+      'billing-review',
       'document-',
       'draft-',
       'edit-job',
@@ -34,6 +35,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'material-',
       'service-evidence-link',
       'service-report-delivery',
+      'maintenance-billing',
       'site-access',
       'work-',
     ],
@@ -47,6 +49,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'invoice-editor',
       'leistungen',
       'offer-delivery',
+      'offer-work-link',
       'offers',
       'supplier-catalog',
       'wholesaler-import',
@@ -58,7 +61,9 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
     'organization',
     [
       'ai-settings',
+      'ki-approval',
       'ki-chat',
+      'ki-panel',
       'ki-rows',
       'ki-files',
       'ki-navigation',

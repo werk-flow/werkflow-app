@@ -118,6 +118,31 @@ describe('maintenance validation boundaries', () => {
     ).toBe(false);
   });
 
+  test('takes a contract without an Einsatzort for every Einsatzort of its customer', () => {
+    const contract = {
+      coverageId: IDENTIFIERS.planId,
+      clientId: IDENTIFIERS.clientId,
+      siteId: null,
+      status: 'active',
+      idempotencyKey: IDENTIFIERS.idempotencyKey,
+    };
+    expect(maintenanceCoverageSchema.safeParse(contract).success).toBe(true);
+    expect(maintenanceCoverageSchema.safeParse({ ...contract, siteId: '' }).success).toBe(false);
+  });
+
+  test('new contracts accept active and ended states but never a pause', () => {
+    const contract = {
+      coverageId: IDENTIFIERS.planId,
+      clientId: IDENTIFIERS.clientId,
+      siteId: null,
+      idempotencyKey: IDENTIFIERS.idempotencyKey,
+    };
+    for (const status of ['active', 'terminated']) {
+      expect(maintenanceCoverageSchema.safeParse({ ...contract, status }).success).toBe(true);
+    }
+    expect(maintenanceCoverageSchema.safeParse({ ...contract, status: 'suspended' }).success).toBe(false);
+  });
+
   test('requires aligned visit identities and explicit completion evidence', () => {
     expect(
       maintenanceVisitSchema.safeParse({

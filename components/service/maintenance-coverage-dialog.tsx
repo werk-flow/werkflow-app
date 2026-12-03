@@ -18,6 +18,7 @@ import {
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Textarea } from '@/components/ui/textarea';
 import { formatBerlinLocalDate } from '@/lib/date-time/berlin';
@@ -29,7 +30,8 @@ export type MaintenanceCoveragePendingDraft = {
   kind: 'coverage';
   id: string;
   clientName: string;
-  siteName: string;
+  /** Null: the contract covers every Einsatzort of its customer. */
+  siteName: string | null;
   reference: string | null;
 };
 
@@ -41,9 +43,11 @@ export type MaintenanceCoverageCreateSubmission = {
 
 type CoverageForm = ReturnType<typeof useMaintenanceCoverageForm>;
 
-/** The customer, then one of its active sites. */
+const ALL_SITES_LABEL = 'Alle Einsatzorte des Kunden';
+
+/** The customer, then one of its active sites or none: a contract for every Einsatzort of the customer. */
 function CoverageAssignmentFields({ form }: { form: CoverageForm }): ReactElement {
-  const { clientId, setClientId, siteId, setSiteId, client, clientOption, clientError, siteError } = form;
+  const { clientId, setClientId, siteId, setSiteId, client, clientOption, clientError } = form;
   return (
     <>
       <Field label="Kunde" htmlFor="coverage-client" required error={clientError}>
@@ -55,7 +59,7 @@ function CoverageAssignmentFields({ form }: { form: CoverageForm }): ReactElemen
           }}
         />
       </Field>
-      <Field label="Einsatzort" htmlFor="coverage-site" required error={siteError}>
+      <Field label="Einsatzort" htmlFor="coverage-site">
         <SearchableSelect
           value={siteId}
           onChange={setSiteId}
@@ -65,9 +69,11 @@ function CoverageAssignmentFields({ form }: { form: CoverageForm }): ReactElemen
           disabled={!clientId}
           loading={clientOption.loading}
           loadFailure={clientOption.loadFailure}
-          placeholder="Einsatzort wählen"
+          placeholder={ALL_SITES_LABEL}
           searchPlaceholder="Einsatzort suchen…"
           emptyMessage="Kein Einsatzort gefunden"
+          allowNone
+          noneLabel={ALL_SITES_LABEL}
         />
       </Field>
     </>
@@ -118,6 +124,27 @@ function CoverageDateFields({ form }: { form: CoverageForm }): ReactElement {
   );
 }
 
+function CoverageStatusField({ form }: { form: CoverageForm }): ReactElement {
+  return (
+    <Field label="Status" htmlFor="coverage-status" className="sm:col-span-2">
+      <Select
+        value={form.status}
+        onValueChange={(value) => {
+          if (value === 'active' || value === 'terminated') form.setStatus(value);
+        }}
+      >
+        <SelectTrigger>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="active">Aktiv</SelectItem>
+          <SelectItem value="terminated">Beendet</SelectItem>
+        </SelectContent>
+      </Select>
+    </Field>
+  );
+}
+
 export function MaintenanceCoverageDialog({
   open,
   onOpenChange,
@@ -139,7 +166,7 @@ export function MaintenanceCoverageDialog({
     <Dialog open={open} onOpenChange={onOpenChange} pending={isPending}>
       <DialogContent size="2xl">
         <DialogHeader>
-          <DialogTitle>Operative Abdeckung erfassen</DialogTitle>
+          <DialogTitle>Wartungsvertrag erfassen</DialogTitle>
           <DialogDescription>
             Halte nur sichere Vertrags- und Fristdaten fest. Eine Verknüpfung bedeutet keine automatische
             Aussage über Kosten oder Gewährleistung.
@@ -158,7 +185,7 @@ export function MaintenanceCoverageDialog({
             <div className="grid gap-4 py-2 sm:grid-cols-2">
               <CoverageAssignmentFields form={form} />
               <Field
-                label="Vertrags- oder Referenznummer (optional)"
+                label="Vertragsnummer im Altsystem (optional)"
                 htmlFor="coverage-reference"
                 className="sm:col-span-2"
               >
@@ -167,6 +194,7 @@ export function MaintenanceCoverageDialog({
               <Field label="Beschreibung (optional)" htmlFor="coverage-description" className="sm:col-span-2">
                 <Textarea value={description} onChange={(event) => setDescription(event.target.value)} />
               </Field>
+              <CoverageStatusField form={form} />
               <CoverageDateFields form={form} />
               <Field label="Operativer Hinweis" htmlFor="coverage-note" className="sm:col-span-2">
                 <Textarea
@@ -183,7 +211,7 @@ export function MaintenanceCoverageDialog({
               Abbrechen
             </Button>
             <Button pending={isPending} type="submit" disabled={isPending}>
-              Abdeckung speichern
+              Vertrag speichern
             </Button>
           </DialogFooter>
         </form>

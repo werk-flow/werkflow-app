@@ -130,6 +130,11 @@ const draft = {
   kind: 'rechnung',
   instalments: [],
   instalmentCount: 0,
+  deductions: [],
+  nonDeductible: [],
+  nonDeductibleCount: 0,
+  deductibleCount: 0,
+  deductible: [],
   // The line came from a Leistung: get_invoice_with_line_sources names it beside the line.
   lineSources: [
     {
@@ -158,6 +163,7 @@ const settingsOf = (organizationId: unknown) =>
         paymentDueDays: 14,
         discountDays: null,
         discountBasisPoints: null,
+        releaseRequired: false,
       }
     : null;
 

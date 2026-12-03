@@ -11,7 +11,7 @@ import { formatEuroCents } from '@/lib/document-rendering/format';
 import {
   INVOICE_KIND_LABELS,
   INVOICE_STATUS_LABELS,
-  isInstalment,
+  billsWorkChain,
   type InvoiceListEntry,
   type InvoiceStatus,
 } from '@/lib/invoices/types';
@@ -22,7 +22,17 @@ import { INVOICE_COLUMNS } from './invoices-columns';
 
 const invoicePath = (entry: InvoiceListEntry) => `/rechnungen/${entry.id}`;
 
-export function InvoiceStatusBadge({ status }: { status: InvoiceStatus }) {
+/** The status; a draft that waits for the Admin's release reads „Zur Freigabe“. */
+export function InvoiceStatusBadge({
+  status,
+  submitted = false,
+}: {
+  status: InvoiceStatus;
+  submitted?: boolean;
+}) {
+  if (status === 'entwurf' && submitted) {
+    return <Badge variant="warning">{INVOICE_STATUS_LABELS.zur_freigabe}</Badge>;
+  }
   return (
     <Badge variant={status === 'ausgestellt' ? 'success' : status === 'entwurf' ? 'outline' : 'secondary'}>
       {INVOICE_STATUS_LABELS[status]}
@@ -42,9 +52,9 @@ function refersToLabel(entry: InvoiceListEntry): string | null {
   return `${entry.refersTo.kind === 'storno' ? 'Storno' : 'Korrektur'} zu ${number}`;
 }
 
-/** „Anzahlungsrechnung“ or „Abschlagsrechnung“; null for a plain Rechnung. */
+/** „Anzahlungsrechnung“, „Abschlagsrechnung“ or „Schlussrechnung“; null for a plain Rechnung. */
 function kindLabel(entry: InvoiceListEntry): string | null {
-  return isInstalment(entry.kind) ? INVOICE_KIND_LABELS[entry.kind] : null;
+  return billsWorkChain(entry.kind) ? INVOICE_KIND_LABELS[entry.kind] : null;
 }
 
 /** Desktop table; a row opens the invoice and prefetches it on intent. */
@@ -79,7 +89,7 @@ export function InvoicesTable({ entries }: { entries: readonly InvoiceListEntry[
                 <ClientRecipientLine clientName={entry.clientName} recipientName={entry.recipientName} />
               </TableCell>
               <TableCell>
-                <InvoiceStatusBadge status={entry.status} />
+                <InvoiceStatusBadge status={entry.status} submitted={entry.submitted} />
               </TableCell>
               <TableCell className="text-right tabular-nums">{formatEuroCents(entry.grossCents)}</TableCell>
               <TableCell className="tabular-nums">{formatGermanDate(entry.updatedAt)}</TableCell>
@@ -104,7 +114,7 @@ export function InvoicesCards({ entries }: { entries: readonly InvoiceListEntry[
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <p className="min-w-0 truncate text-sm font-medium">{entry.clientName}</p>
-                <InvoiceStatusBadge status={entry.status} />
+                <InvoiceStatusBadge status={entry.status} submitted={entry.submitted} />
               </div>
               {entry.recipientName && (
                 <p className="truncate text-xs text-muted-foreground">Rechnung an {entry.recipientName}</p>

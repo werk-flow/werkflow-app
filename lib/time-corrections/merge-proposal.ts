@@ -6,11 +6,41 @@ import { correctionDayOwner } from './timeline-validation';
 import type { TimeCorrectionFact, TimeCorrectionSnapshot } from './types';
 import type { SubmitTimeCorrectionInput } from './validation';
 
+/** Whether a proposed activity needs context that its facts do not carry. */
+export function isActivityContextMissing(
+  fact: Pick<SubmitTimeCorrectionInput['proposedFacts'][number], 'activity' | 'activityKind'>,
+): boolean {
+  return (
+    !fact.activity &&
+    (fact.activityKind === 'travel' ||
+      fact.activityKind === 'standby' ||
+      fact.activityKind === 'internal_activity')
+  );
+}
+
 export function mergeCorrectionProposal(
   kind: SubmitTimeCorrectionInput['kind'],
   before: TimeCorrectionSnapshot,
   proposed: TimeCorrectionSnapshot,
 ): TimeCorrectionSnapshot | null {
+  // Clock segments carry one stored activity. The split form sends only kind and job.
+  const stored = before.facts[0];
+  if (kind === 'split') {
+    // A split changes times only. Legacy work may have no explicit activity kind.
+    if (
+      stored &&
+      proposed.facts.some(
+        (piece) => piece.activityKind !== (stored.activityKind ?? 'work') || piece.jobId !== stored.jobId,
+      )
+    )
+      return null;
+    const facts = proposed.facts.map((piece) =>
+      stored?.activity && piece.activityKind === stored.activityKind && piece.jobId === stored.jobId
+        ? { ...piece, activity: stored.activity }
+        : piece,
+    );
+    return facts.some(isActivityContextMissing) ? null : { schemaVersion: 1, facts };
+  }
   const patch = proposed.facts[0];
   if (!patch || before.facts.length === 0) return proposed;
   if (kind === 'reclassify' || kind === 'reallocate') {

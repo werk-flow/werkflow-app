@@ -47,6 +47,10 @@ const DRAFT: InvoiceDetail = {
   kind: 'rechnung',
   instalments: [],
   instalmentCount: 0,
+  deductions: [],
+  nonDeductible: [],
+  nonDeductibleCount: 0,
+  deductibleCount: 0,
   version: 1,
   issueDate: null,
   original: null,
@@ -87,6 +91,7 @@ const SETTINGS: InvoiceSettings = {
   paymentDueDays: 14,
   discountDays: null,
   discountBasisPoints: null,
+  releaseRequired: false,
 };
 
 export function InvoiceEditorContractFixture(): React.JSX.Element {

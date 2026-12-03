@@ -26,14 +26,19 @@ const START_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
  * „Bearbeiten“ of a sent offer: after a confirmation the offer becomes the
  * draft of its next revision, with the Positionen as sent. The sent revision
  * stays as it was and the newest sent one until the next is recorded as sent.
+ * Once the page shows the draft (`startable` false) the trigger goes, but an
+ * open confirmation stays until its start has settled and its banner shows.
  */
 export function StartOfferRevisionButton({
   offer,
   sentRevision,
+  startable,
 }: {
   offer: Pick<OfferDetail, 'id' | 'offerNumber' | 'version'>;
   /** The newest sent revision, which the draft follows. */
   sentRevision: number;
+  /** The offer is sent and no draft of its next revision is open. */
+  startable: boolean;
 }) {
   const hydrated = useHydrated();
   const { showBanner } = useBanner();
@@ -48,10 +53,12 @@ export function StartOfferRevisionButton({
   return (
     <ConfirmActionDialog
       trigger={
-        <Button variant="outline" size="sm" disabled={!hydrated}>
-          <Pencil className="size-4" />
-          Bearbeiten
-        </Button>
+        startable && (
+          <Button variant="outline" size="sm" disabled={!hydrated}>
+            <Pencil className="size-4" />
+            Bearbeiten
+          </Button>
+        )
       }
       title={`Revision ${next} bearbeiten?`}
       description={
@@ -69,13 +76,13 @@ export function StartOfferRevisionButton({
         if (!result?.success) {
           return result ? describeFailure(result.error, START_FAILURE_MESSAGES, START_FAILED) : START_FAILED;
         }
-        // True also when another tab has sent that revision since; a page that does not follow
-        // within the wait reports it after this, so the last banner names what is open.
-        showBanner({
-          variant: 'success',
-          message: `Revision ${result.revision} von ${offer.offerNumber} ist als Entwurf angelegt.`,
-        });
-        await settle(since);
+        // A view that did not settle already says so; success shows only for a settled view. The
+        // revision is the draft the server answered, also one another tab started first.
+        if (await settle.confirmChange(since))
+          showBanner({
+            variant: 'success',
+            message: `Revision ${result.revision} von ${offer.offerNumber} ist als Entwurf angelegt.`,
+          });
         return null;
       }}
     />

@@ -9,7 +9,7 @@ import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import type { MaintenanceCoverageCreateSubmission } from './maintenance-coverage-dialog';
 import { useClientOption } from './use-client-option';
 
-const GENERIC_ERROR = 'Die operative Abdeckung konnte nicht gespeichert werden.';
+const GENERIC_ERROR = 'Der Wartungsvertrag konnte nicht gespeichert werden.';
 
 const COVERAGE_ERROR_MESSAGES: Record<string, string> = {
   maintenance_coverage_site_mismatch: 'Der Einsatzort gehört nicht zum gewählten Kunden.',
@@ -23,6 +23,7 @@ function coverageErrorMessage(code: string): string {
 function useCoverageFields() {
   const [clientId, setClientId] = useState('');
   const [siteId, setSiteId] = useState('');
+  const [status, setStatus] = useState<'active' | 'terminated'>('active');
   const [reference, setReference] = useState('');
   const [description, setDescription] = useState('');
   const [validFrom, setValidFrom] = useState('');
@@ -32,6 +33,8 @@ function useCoverageFields() {
   const [reviewDueDate, setReviewDueDate] = useState('');
   const [operationalNote, setOperationalNote] = useState('');
   return {
+    status,
+    setStatus,
     clientId,
     setClientId,
     siteId,
@@ -61,10 +64,10 @@ function coverageInput(fields: CoverageFields, identity: { coverageId: string; i
   return {
     coverageId: identity.coverageId,
     clientId: fields.clientId,
-    siteId: fields.siteId,
+    siteId: fields.siteId || null,
     reference: fields.reference || null,
     description: fields.description || null,
-    status: 'active' as const,
+    status: fields.status,
     validFrom: fields.validFrom || null,
     validUntil: fields.validUntil || null,
     noticeDate: fields.noticeDate || null,
@@ -122,18 +125,17 @@ export function useMaintenanceCoverageForm({
     onOpenChange(false);
   });
   const clientError = clientId ? undefined : 'Bitte wähle einen Kunden.';
-  const siteError = siteId ? undefined : 'Bitte wähle einen Einsatzort.';
 
   function submit(): void {
     setAttempted(true);
-    if (focusFirstInvalidField({ 'coverage-client': clientError, 'coverage-site': siteError })) return;
+    if (focusFirstInvalidField({ 'coverage-client': clientError })) return;
     if (onSubmitted) {
       onSubmitted({
         draft: {
           kind: 'coverage',
           id: mutationIdentity.current.coverageId,
           clientName: client?.name ?? '',
-          siteName: client?.sites.find((site) => site.id === siteId)?.name ?? '',
+          siteName: siteId ? (client?.sites.find((site) => site.id === siteId)?.name ?? '') : null,
           reference: reference || null,
         },
         result: coverageSubmissionResult(
@@ -153,7 +155,6 @@ export function useMaintenanceCoverageForm({
     client,
     clientOption,
     clientError: attempted ? clientError : undefined,
-    siteError: attempted ? siteError : undefined,
     submit,
   };
 }

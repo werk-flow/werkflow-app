@@ -11,7 +11,7 @@ import { readDraft, subscribeDrafts } from '@/lib/ai/chat-drafts';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import { AI_SUBJECT_TASKS, type AiSubject } from '@/lib/ai/subject';
 import type { AiThreadWindow } from '@/lib/ai/thread-types';
-import { KiIntro, KiThread } from './ki-chat';
+import { KiInput, KiIntro, KiThread, shownMessages } from './ki-chat';
 import { KiComposer } from './ki-composer';
 import { kiThreadHref } from './ki-thread-list';
 import { useKiChat } from './use-ki-chat';
@@ -67,7 +67,7 @@ function KiPanelStart({
 
 function KiPanelChat({ organizationId, userId, subject, kept, onKeep }: KiPanelChatProps): React.JSX.Element {
   'use memo';
-  const { views, readWindow, threadId, show, turn, draft, error } = useKiChat({
+  const { views, readWindow, threadId, show, turn, error, place } = useKiChat({
     organizationId,
     userId,
     initialThreadId: kept?.threadId ?? null,
@@ -89,6 +89,7 @@ function KiPanelChat({ organizationId, userId, subject, kept, onKeep }: KiPanelC
     onKeep(threadId && shown ? { threadId, window: shown } : null);
   }, [threadId, shown, onKeep]);
   const live = turn.live?.threadId === threadId ? turn.live : null;
+  const { draft } = turn;
   return (
     <>
       <PageBody>
@@ -112,15 +113,25 @@ function KiPanelChat({ organizationId, userId, subject, kept, onKeep }: KiPanelC
           )}
         </div>
       </PageBody>
-      <KiComposer
+      {/* A proposed change waits on its card in place of the composer, as on the chat page. */}
+      <KiInput
         organizationId={organizationId}
-        draft={draft}
-        running={live !== null}
-        stopping={turn.live !== null && turn.live.stoppedAt !== null}
-        error={error}
-        onSend={turn.send}
-        onStop={turn.stop}
-      />
+        threadId={live ? null : threadId}
+        entries={threadId ? shownMessages(views[threadId], live) : []}
+        onDecided={(id, rows) => {
+          for (const row of rows) place(id, row);
+        }}
+      >
+        <KiComposer
+          organizationId={organizationId}
+          draft={draft}
+          running={live !== null}
+          stopping={turn.live !== null && turn.live.stoppedAt !== null}
+          error={error}
+          onSend={turn.send}
+          onStop={turn.stop}
+        />
+      </KiInput>
     </>
   );
 }

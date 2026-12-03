@@ -521,8 +521,11 @@ async function readWorkspacePageRows(context: ManagerContext, dueIds: string[], 
     readInBatches(coverageIds, (batch) =>
       admin
         .from('maintenance_coverages')
-        .select('*')
+        // The running plans count in the same request: active, not archived.
+        .select('*, running_plans:maintenance_plans(count)')
         .eq('organization_id', organizationId)
+        .eq('running_plans.status', 'active')
+        .is('running_plans.archived_at', null)
         .in('id', [...batch]),
     ),
   ]);
@@ -537,7 +540,7 @@ async function readWorkspacePageRows(context: ManagerContext, dueIds: string[], 
 }
 
 function toMaintenanceCoverageItem(
-  coverage: Tables<'maintenance_coverages'>,
+  coverage: Tables<'maintenance_coverages'> & { running_plans: Array<{ count: number }> },
   lookups: MaintenanceLookups,
   today: string,
 ): MaintenanceCoverageItem {
@@ -547,7 +550,8 @@ function toMaintenanceCoverageItem(
     clientId: coverage.client_id,
     clientName: lookups.clientNames.get(coverage.client_id) ?? 'Unbekannter Kunde',
     siteId: coverage.site_id,
-    siteName: lookups.siteNames.get(coverage.site_id) ?? 'Unbekannter Einsatzort',
+    // Null names every Einsatzort of the customer; the row says so.
+    siteName: coverage.site_id ? (lookups.siteNames.get(coverage.site_id) ?? 'Unbekannter Einsatzort') : null,
     reference: coverage.reference,
     description: coverage.description,
     status: coverage.status,
@@ -558,6 +562,7 @@ function toMaintenanceCoverageItem(
     reviewDueDate: coverage.review_due_date,
     operationalNote: coverage.operational_note,
     renewalSignal: renewalSignal(coverage.review_due_date, today),
+    runningPlanCount: coverage.running_plans[0]?.count ?? 0,
     version: coverage.version,
   };
 }
@@ -609,7 +614,7 @@ export async function readMaintenanceWorkspace(
   }
   const planData = await readPlanItems(context, planResult.data, throughDate, {
     clientIds: coverageRows.map((row) => row.client_id),
-    siteIds: coverageRows.map((row) => row.site_id),
+    siteIds: coverageRows.flatMap((row) => (row.site_id ? [row.site_id] : [])),
   });
   if (!planData) return LOAD_FAILED;
   const { items: planItems, lookups } = planData;

@@ -593,8 +593,6 @@ declare
       'older step, granted before the rule',
     'step app_private.assert_maintenance_equipment_set(uuid, uuid, uuid, uuid, jsonb, text) executable by service_role',
       'older step, granted before the rule',
-    'step app_private.assert_maintenance_manager(uuid, uuid) executable by service_role',
-      'older step, granted before the rule',
     'step app_private.assert_p1_23_period_open(uuid, date) executable by service_role',
       'older step, granted before the rule',
     'step app_private.assert_service_case_manager(uuid, uuid) executable by service_role',
@@ -605,8 +603,6 @@ declare
       'older step, granted before the rule',
     'step app_private.is_time_approval_holder(uuid, uuid, uuid) executable by authenticated',
       'RLS helper declared volatile',
-    'step app_private.lock_maintenance_operation(uuid, text, uuid) executable by service_role',
-      'older step, granted before the rule',
     'step app_private.lock_service_case_operation(uuid, text, uuid) executable by service_role',
       'older step, granted before the rule',
     'step app_private.next_installed_equipment_number(uuid) executable by service_role',
@@ -627,9 +623,9 @@ declare
       'older step, granted before the rule',
     'step app_private.record_maintenance_due_event(uuid, uuid, maintenance_due_event_type, uuid, text, text, uuid, jsonb, jsonb, jsonb) executable by service_role',
       'older step, granted before the rule',
-    'step app_private.record_maintenance_plan_event(uuid, uuid, maintenance_plan_event_type, uuid, text, text, uuid, jsonb, jsonb, jsonb) executable by service_role',
-      'older step, granted before the rule',
     'step app_private.record_planning_operation_assessment(uuid, uuid, jsonb, jsonb) executable by service_role',
+      'older step, granted before the rule',
+    'step app_private.record_maintenance_plan_event(uuid, uuid, maintenance_plan_event_type, uuid, text, text, uuid, jsonb, jsonb, jsonb) executable by service_role',
       'older step, granted before the rule',
     'step app_private.record_service_case_event(uuid, uuid, service_case_event_type, uuid, text, text, uuid, jsonb, jsonb, jsonb) executable by service_role',
       'older step, granted before the rule',
@@ -1047,12 +1043,31 @@ begin
 end;
 $$;
 
+-- Billing decisions use the same immutable ledger guard, also against the owner role.
+reset role;
+insert into public.jobs(id,organization_id,title,job_number,created_by) values
+('51000000-0000-0000-0000-000000000060','51000000-0000-0000-0000-000000000010','Ledger visit','L-60','51000000-0000-0000-0000-000000000001');
+insert into public.maintenance_billing_decisions(organization_id,job_id,kind,reason,actor_id,idempotency_key) values
+('51000000-0000-0000-0000-000000000010','51000000-0000-0000-0000-000000000060','nicht_abzurechnen','Im Vertrag enthalten','51000000-0000-0000-0000-000000000001','51000000-0000-0000-0000-000000000062');
+do $$ begin
+  begin
+    update public.maintenance_billing_decisions set reason='Umschreiben' where organization_id='51000000-0000-0000-0000-000000000010';
+    raise exception 'privileged billing decision UPDATE must be denied';
+  exception when raise_exception then if sqlerrm <> 'event_ledger_history_immutable' then raise; end if;
+  end;
+  begin
+    delete from public.maintenance_billing_decisions where organization_id='51000000-0000-0000-0000-000000000010';
+    raise exception 'privileged billing decision DELETE must be denied';
+  exception when raise_exception then if sqlerrm <> 'event_ledger_history_immutable' then raise; end if;
+  end;
+end $$;
 -- Deleting the organization cascades through the ledger (legitimate teardown).
 reset role;
 delete from public.organizations where id = '51000000-0000-0000-0000-000000000010';
 do $$
 begin
-  if exists (select 1 from public.inventory_movements where organization_id = '51000000-0000-0000-0000-000000000010') then
+  if exists (select 1 from public.inventory_movements where organization_id = '51000000-0000-0000-0000-000000000010')
+    or exists (select 1 from public.maintenance_billing_decisions where organization_id = '51000000-0000-0000-0000-000000000010') then
     raise exception 'organization cascade left ledger rows';
   end if;
 end;

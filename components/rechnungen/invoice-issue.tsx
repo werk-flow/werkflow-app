@@ -3,7 +3,7 @@
 import { FileCheck2, FileText, Stamp } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import { useBanner } from '@/components/ui/banner';
@@ -31,38 +31,57 @@ export function IssueInvoiceButton({
   invoice,
   unsaved,
   onFindings,
+  releasing = false,
 }: {
-  invoice: Pick<InvoiceDetail, 'id' | 'version'>;
+  invoice: Pick<InvoiceDetail, 'id' | 'version' | 'kind' | 'deductions'>;
   /** The editor holds changes the draft does not have yet. */
   unsaved: boolean;
   onFindings: (findings: IssueFinding[]) => void;
+  /** The Admin issues a draft Büro submitted: „Freigeben“. */
+  releasing?: boolean;
 }) {
   const router = useRouter();
   const { showBanner } = useBanner();
   const [attemptKey] = useState(() => crypto.randomUUID());
   const { run } = useServerAction(issueInvoice);
+  // The draft's version and a Schlussrechnung's instalments as the office saw them when it opened the
+  // confirmation, not after a refresh.
+  const seen = useRef<{ version: number; deductions: string[] }>({
+    version: invoice.version,
+    deductions: [],
+  });
   return (
     <ConfirmActionDialog
+      onOpenChange={(open) => {
+        if (open) {
+          seen.current = {
+            version: invoice.version,
+            deductions: [...new Set(invoice.deductions.map((entry) => entry.invoiceId))],
+          };
+        }
+      }}
       trigger={
         <Button type="button" variant="outline">
           <Stamp className="size-4" />
-          Ausstellen
+          {releasing ? 'Freigeben' : 'Ausstellen'}
         </Button>
       }
-      title="Rechnung ausstellen?"
+      title={releasing ? 'Rechnung freigeben und ausstellen?' : 'Rechnung ausstellen?'}
       description={
         unsaved
           ? 'Du hast Änderungen, die noch nicht gespeichert sind. Speichere sie zuerst, damit die Rechnung sie enthält.'
           : 'Die Rechnung erhält die nächste Rechnungsnummer und das heutige Rechnungsdatum. Danach lässt sie sich weder ändern noch löschen; ihr Original wird zehn Jahre aufbewahrt.'
       }
-      confirmLabel="Jetzt ausstellen"
+      confirmLabel={releasing ? 'Freigeben' : 'Jetzt ausstellen'}
       onConfirm={async () => {
         if (unsaved) return 'Speichere zuerst deine Änderungen.';
         onFindings([]);
         const result = await run({
           invoiceId: invoice.id,
-          expectedVersion: invoice.version,
+          expectedVersion: seen.current.version,
           attemptKey,
+          // A Schlussrechnung deducts what the page showed, or the server asks for a reload.
+          ...(invoice.kind === 'schlussrechnung' && { deductedInvoiceIds: seen.current.deductions }),
         }).catch(() => null);
         if (!result) return ISSUE_FAILED;
         if (!result.success) {

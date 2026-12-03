@@ -14,12 +14,25 @@ const outcome = z.enum(['ok', 'refused', 'failed', 'not_run']);
 const control = z.enum(['read', 'draft', 'confirm']);
 const step = z.object({ text: z.string().max(500), done: z.boolean() });
 
+const approvalSchema = z.object({
+  id: z.string().max(100),
+  state: z.enum(['pending', 'executed', 'denied', 'failed', 'expired']),
+  expiresAt: z.string().max(100),
+  title: z.string().max(300),
+  fields: z.array(z.object({ label: z.string().max(100), value: z.string().max(2000) })).max(20),
+  // A link only to a page of WerkFlow, never elsewhere.
+  result: z
+    .object({ label: z.string().max(200), href: z.string().regex(/^\/[a-z0-9/_-]{1,200}$/) })
+    .nullable()
+    .default(null),
+});
 const toolCallBodySchema = z.object({
   revision,
   label: z.string().max(200),
   control,
   outcome: outcome.optional(),
   detail: z.boolean().optional(),
+  approval: approvalSchema.optional(),
 });
 const questionBodySchema = z.object({
   revision,
@@ -46,8 +59,15 @@ export function rowFromItem(item: StoredItem): AiThreadRow | null {
   if (item.kind === 'tool_call') {
     const parsed = toolCallBodySchema.safeParse(item.body);
     if (!parsed.success) return null;
-    const { detail, ...body } = parsed.data;
-    return { ...base, ...body, role: 'tool', outcome: body.outcome ?? null, hasDetail: detail ?? false };
+    const { detail, approval, ...body } = parsed.data;
+    return {
+      ...base,
+      ...body,
+      role: 'tool',
+      outcome: body.outcome ?? null,
+      hasDetail: detail ?? false,
+      approval: approval ?? null,
+    };
   }
   if (item.kind === 'question') {
     const parsed = questionBodySchema.safeParse(item.body);
@@ -71,6 +91,7 @@ export const aiThreadRowSchema = z.discriminatedUnion('role', [
     control,
     outcome: outcome.nullable(),
     hasDetail: z.boolean(),
+    approval: approvalSchema.nullable(),
   }),
   z.object({ ...rowBase, role: z.literal('question'), question: z.string(), options: z.array(z.string()) }),
   z.object({ ...rowBase, role: z.literal('todo'), steps: z.array(step) }),

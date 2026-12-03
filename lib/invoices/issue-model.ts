@@ -3,8 +3,16 @@ import { saveCompanyProfileInputSchema, type CompanyProfileDetails } from '@/lib
 import type { En16931Finding } from '@/lib/invoicing/check-en16931';
 import type { InvoiceDraft, InvoiceParty } from '@/lib/invoicing/model';
 import { isInventoryUnitCode, type InventoryUnitCode } from '@/lib/inventory/units';
+import { formatEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
+import { formatGermanDate } from '@/lib/utils';
 import { z } from '@/lib/zod';
-import type { InvoiceDetail, InvoiceKind } from './types';
+import { coreDeductionsOf, invoiceTaxOf } from './amounts';
+import {
+  INVOICE_KIND_LABELS,
+  type InvoiceDeductionEntry,
+  type InvoiceDetail,
+  type InvoiceKind,
+} from './types';
 
 // What an issued invoice says, mapped into the invoice core's plain model.
 // Seller and letterhead come from one company-profile snapshot taken at issue
@@ -152,7 +160,22 @@ const TYPE_CODES: Record<InvoiceKind, InvoiceDraft['typeCode']> = {
   rechnung: '380',
   anzahlungsrechnung: '386',
   abschlagsrechnung: '326',
+  // A Schlussrechnung is a commercial invoice that deducts the instalments (UStG § 14 Abs. 5).
+  schlussrechnung: '380',
 };
+
+/**
+ * The deductions in words for the e-invoice's note (BT-22): each instalment's
+ * net and VAT per rate as issued, which its deduction lines carry as net only.
+ */
+function deductionNote(deductions: readonly InvoiceDeductionEntry[]): string {
+  if (deductions.length === 0) return '';
+  const rows = deductions.map(
+    (entry) =>
+      `${INVOICE_KIND_LABELS[entry.kind]} ${entry.invoiceNumber} vom ${formatGermanDate(entry.issueDate)}: netto ${formatEuroCents(entry.netCents)}, USt. ${formatTaxRate(entry.taxRateBasisPoints)} ${formatEuroCents(entry.taxCents)}`,
+  );
+  return ['Abgezogene Anzahlungen und Abschläge mit ihrer Umsatzsteuer:', ...rows].join('\n');
+}
 
 type IssuedFacts = Pick<
   InvoiceDetail,
@@ -169,6 +192,7 @@ type IssuedFacts = Pick<
   | 'lines'
   | 'cancels'
   | 'cancellationReason'
+  | 'deductions'
 >;
 
 /**
@@ -202,6 +226,8 @@ export function invoiceDraftOf(
     buyerReference: invoice.buyerReference || null,
     orderReference: invoice.orderReference || null,
     precedingInvoice: cancels ? { number: cancels.invoiceNumber, issueDate: cancels.issueDate } : null,
+    // A Stornorechnung of a Schlussrechnung negates its deductions with its lines.
+    deductions: coreDeductionsOf(invoice.deductions, cancels ? -1 : 1),
     paymentTerms: {
       dueInDays: invoice.paymentDueDays,
       discount:
@@ -215,6 +241,7 @@ export function invoiceDraftOf(
       invoice.openingText,
       invoice.closingText,
       cancellationReason ? `Grund der Stornierung: ${cancellationReason}` : '',
+      cancels ? '' : deductionNote(invoice.deductions),
     ].filter(Boolean),
     lines: invoice.lines.map((line, index) => ({
       id: String(index + 1),
@@ -224,10 +251,7 @@ export function invoiceDraftOf(
       unitCode: isInventoryUnitCode(line.unit) ? UN_ECE_UNIT_CODES[line.unit] : line.unit,
       unitPriceCents: line.unitPriceCents,
       priceQuantity: line.priceQuantity,
-      tax:
-        line.taxRateBasisPoints === 0
-          ? { category: 'Z' }
-          : { category: 'S', rateBasisPoints: line.taxRateBasisPoints },
+      tax: invoiceTaxOf(line.taxRateBasisPoints),
     })),
   };
 }

@@ -2,6 +2,7 @@
 
 import { MetadataSection } from '@/components/shared/metadata-section';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
+import { skontoTierText } from '@/lib/offers/skonto-tiers';
 import type { OfferDetail } from '@/lib/offers/types';
 import { formatGermanDate } from '@/lib/utils';
 
@@ -33,6 +34,17 @@ export function OfferHeaderFacts({ offer }: { offer: OfferDetail }) {
         { label: 'Gültig bis', value: formatGermanDate(offer.validUntil) },
         { label: 'Verantwortlich', value: offer.owner?.name ?? '—' },
         ...(offer.work ? [{ label: 'Geschrieben für', value: offer.work.label }] : []),
+        {
+          label: 'Skonto für Anzahlung',
+          value:
+            offer.skontoTiers.length === 0
+              ? '—'
+              : offer.skontoTiers.map((tier) => (
+                  <span key={tier.prepaymentShareBasisPoints} className="block">
+                    {skontoTierText(tier)}
+                  </span>
+                )),
+        },
         { label: 'Einleitung', value: offer.openingText || '—' },
         { label: 'Schluss', value: offer.closingText || '—' },
       ]}

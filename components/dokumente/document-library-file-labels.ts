@@ -113,7 +113,9 @@ export function getLinkBadges(document: OrganizationDocument): string[] {
     }
 
     if (link.maintenanceCoverageId) {
-      return link.maintenanceCoverageNumber ? `Abdeckung ${link.maintenanceCoverageNumber}` : 'Abdeckung';
+      return link.maintenanceCoverageNumber
+        ? `Wartungsvertrag ${link.maintenanceCoverageNumber}`
+        : 'Wartungsvertrag';
     }
 
     return link.projectNumber
