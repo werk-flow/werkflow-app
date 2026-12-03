@@ -358,16 +358,17 @@ describe('calculateInvoice', () => {
     expect(cancelled.allowances.map((row) => row.tax)).toEqual([first.tax]);
   });
 
-  test('an allowance on a large base is exact: 50 % of 10 Mrd. € at a zero rate', () => {
+  test('an allowance whose product leaves the safe integer range is refused, never dropped', () => {
     const [first] = MIXED_RATE_INVOICE.lines;
     if (!first) throw new Error('fixture without lines');
-    const invoice = calculateInvoice({
-      ...MIXED_RATE_INVOICE,
-      lines: [{ ...first, quantity: '1', unitPriceCents: 1_000_000_000_001, tax: { category: 'Z' } }],
-      allowance: { percentBasisPoints: 5000, reasonCode: '95', reason: 'Skonto für Anzahlung' },
-    });
-    // 500.000.000.000,5 ct rounds half away from zero.
-    expect(invoice.allowances.map((row) => row.amountCents)).toEqual([500_000_000_001]);
+    // 50 % of 10 Mrd. € at a zero rate: the issue turns the refusal into a finding (issue-sources.ts).
+    expect(() =>
+      calculateInvoice({
+        ...MIXED_RATE_INVOICE,
+        lines: [{ ...first, quantity: '1', unitPriceCents: 1_000_000_000_001, tax: { category: 'Z' } }],
+        allowance: { percentBasisPoints: 5000, reasonCode: '95', reason: 'Skonto für Anzahlung' },
+      }),
+    ).toThrow(RangeError);
   });
 
   test('an allowance outside 0,01 to 100 % is refused', () => {
