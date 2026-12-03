@@ -9112,6 +9112,7 @@ export type Database = {
           created_at: string;
           holiday_region: string | null;
           holiday_region_history: Json;
+          maintenance_lookahead_days: number;
           organization_id: string;
           updated_at: string;
         };
@@ -9125,6 +9126,7 @@ export type Database = {
           created_at?: string;
           holiday_region?: string | null;
           holiday_region_history?: Json;
+          maintenance_lookahead_days?: number;
           organization_id: string;
           updated_at?: string;
         };
@@ -9138,6 +9140,7 @@ export type Database = {
           created_at?: string;
           holiday_region?: string | null;
           holiday_region_history?: Json;
+          maintenance_lookahead_days?: number;
           organization_id?: string;
           updated_at?: string;
         };
@@ -25842,6 +25845,14 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      update_maintenance_lookahead: {
+        Args: {
+          p_actor_id: string;
+          p_lookahead_days: number;
+          p_organization_id: string;
+        };
+        Returns: undefined;
       };
       update_offer:
         | {

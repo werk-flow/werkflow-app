@@ -4,6 +4,7 @@
 // office's other pending sets (`./manager-sets`); the rule is
 // lib/maintenance/overdue.ts, the Wartung workspace's own.
 
+import { maintenanceLookaheadDaysSchema } from '@/lib/maintenance/settings';
 import { isMaintenanceDueForAufgaben, isMaintenanceDueOverdue } from '@/lib/maintenance/overdue';
 import { maintenancePlanSearchHref } from '@/lib/maintenance/workspace-page';
 import type { ActionContext } from '@/lib/org/action-context';
@@ -24,15 +25,22 @@ const dueMaintenanceRowSchema = z.object({
 
 /** The due set of read_manager_attention_sets; it holds at most LIST_ROW_CAP + 1 rows, one more is an overflow. */
 export const dueMaintenanceSetSchema = z.object({
+  maintenance_lookahead_days: maintenanceLookaheadDaysSchema.default(14),
   due_maintenance: z.array(dueMaintenanceRowSchema).max(LIST_ROW_CAP),
 });
 
 export type DueMaintenanceRow = z.infer<typeof dueMaintenanceRowSchema>;
 
 /** The due items that belong in Aufgaben on the Berlin day `today`, in the set's order: earliest due first. */
-function toMaintenanceDueTasks(rows: readonly DueMaintenanceRow[], today: string): AttentionTask[] {
+function toMaintenanceDueTasks(
+  rows: readonly DueMaintenanceRow[],
+  today: string,
+  lookaheadDays: number,
+): AttentionTask[] {
   return rows
-    .filter((row) => isMaintenanceDueForAufgaben({ dueDate: row.due_date, status: 'open' }, today))
+    .filter((row) =>
+      isMaintenanceDueForAufgaben({ dueDate: row.due_date, status: 'open' }, today, lookaheadDays),
+    )
     .map(
       (row): AttentionTask => ({
         sourceType: 'maintenance_due',
@@ -59,5 +67,8 @@ export async function deriveMaintenanceDueTasks(
   if (context.role !== 'admin' && context.role !== 'buero') return { tasks: [], failed: false };
   const sets = await managerSets;
   if (sets.failed) return { tasks: [], failed: true };
-  return { tasks: toMaintenanceDueTasks(sets.dueMaintenance, businessDate), failed: false };
+  return {
+    tasks: toMaintenanceDueTasks(sets.dueMaintenance, businessDate, sets.maintenanceLookaheadDays),
+    failed: false,
+  };
 }

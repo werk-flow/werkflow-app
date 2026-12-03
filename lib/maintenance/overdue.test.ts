@@ -41,6 +41,16 @@ describe('an open due item reaches Aufgaben when überfällig or due within the 
     ['superseded within the lead time', '2026-11-30', 'superseded', '2026-11-26', false],
   ];
   test.each(cases)('%s', (_name, dueDate, status, today, expected) => {
-    expect(isMaintenanceDueForAufgaben({ dueDate, status }, today)).toBe(expected);
+    expect(isMaintenanceDueForAufgaben({ dueDate, status }, today, 14)).toBe(expected);
   });
+});
+
+test.each([
+  ['2026-11-30', '2026-12-30', 30, true],
+  ['2026-11-30', '2026-12-31', 30, false],
+  ['2028-02-01', '2028-03-02', 30, true],
+  ['2028-02-01', '2028-03-03', 30, false],
+  ['2028-03-01', '2028-02-29', 1, true],
+] as const)('organization lookahead from %s to %s (%i days)', (today, dueDate, days, expected) => {
+  expect(isMaintenanceDueForAufgaben({ dueDate, status: 'open' }, today, days)).toBe(expected);
 });
