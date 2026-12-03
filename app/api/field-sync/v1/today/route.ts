@@ -1,11 +1,10 @@
 import { NextResponse } from 'next/server';
 
 import { AuthUnavailableError } from '@/lib/auth/identity-errors';
-import { identifyFieldSyncCaller } from '@/lib/field-sync/caller';
+import { resolveFieldSyncContext } from '@/lib/field-sync/caller';
 import type { FieldSyncVerdict } from '@/lib/field-sync/outcomes';
 import { readFieldSyncToday } from '@/lib/field-sync/today';
 import { logError } from '@/lib/logging';
-import { resolveActiveContextForUser } from '@/lib/org/action-context';
 import { uuidSchema } from '@/lib/validation/uuid';
 
 // GET /api/field-sync/v1/today: the caller's own job visits on the current
@@ -25,26 +24,17 @@ function refuse(status: number, verdict: FieldSyncVerdict): NextResponse {
 
 export async function GET(request: Request): Promise<NextResponse> {
   try {
-    const caller = await identifyFieldSyncCaller(request);
-    if (!caller.success) {
-      return caller.error === 'forbidden_origin'
-        ? refuse(403, { outcome: 'rejected', code: 'forbidden' })
-        : refuse(401, { outcome: 'retry', code: 'unauthenticated' });
-    }
+    const caller = await resolveFieldSyncContext(request);
+    if (!caller.success) return refuse(caller.status, caller.verdict);
+    const { context } = caller;
     const hint = new URL(request.url).searchParams.get('organizationId');
     if (hint !== null && !uuidSchema.safeParse(hint).success)
       return refuse(400, { outcome: 'rejected', code: 'invalid' });
-    const organizationHint = request.headers.get('X-WerkFlow-Organization');
-    if (organizationHint !== null && !uuidSchema.safeParse(organizationHint).success)
-      return refuse(400, { outcome: 'rejected', code: 'invalid' });
-    const context = await resolveActiveContextForUser(caller.userId, organizationHint ?? undefined);
-    // A user without a current membership reads no organization's day: a revoked one included.
-    if (!context.success) return refuse(403, { outcome: 'rejected', code: 'forbidden' });
-    if (hint !== null && hint !== context.context.orgId)
+    if (hint !== null && hint !== context.orgId)
       return refuse(403, { outcome: 'rejected', code: 'organization_mismatch' });
     const read = await readFieldSyncToday({
-      userId: context.context.userId,
-      organizationId: context.context.orgId,
+      userId: context.userId,
+      organizationId: context.orgId,
     });
     if (!read.success) return refuse(503, { outcome: 'retry', code: 'unavailable' });
     const etag = `"${read.today.version}"`;
