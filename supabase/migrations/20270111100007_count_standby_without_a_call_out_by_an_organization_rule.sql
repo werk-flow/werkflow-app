@@ -106,7 +106,11 @@ create function public.save_standby_working_time_rule(
 )
 returns void
 language plpgsql
-security invoker
+-- Definer, as create_time_account_policy_version: the Admin check
+-- (is_p1_23_org_admin) is an RLS helper service_role cannot run. Only
+-- service_role executes this function, it checks the actor's role in the
+-- organization itself, and its search_path is empty.
+security definer
 set search_path to ''
 as $$
 declare

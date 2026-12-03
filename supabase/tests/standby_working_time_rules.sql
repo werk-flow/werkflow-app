@@ -35,22 +35,34 @@ insert into public.time_periods
 ('68300000-0000-4000-8000-000000000010', '2026-03-01', '2026-03-31', 'closed',
  '68300000-0000-4000-8000-000000000001', '68300000-0000-4000-8000-000000000040');
 
+-- The fingerprints before any switch, read as postgres for the comparisons below.
+create temp table standby_fingerprints on commit drop as
+select
+  app_private.compute_p1_23_source_fingerprint('68300000-0000-4000-8000-000000000010', '2026-04-01', '2026-04-30') as april,
+  app_private.compute_p1_23_source_fingerprint('68300000-0000-4000-8000-000000000010', '2026-05-01', '2026-05-31') as may,
+  app_private.compute_p1_23_source_fingerprint('68300000-0000-4000-8000-000000000011', '2026-05-01', '2026-05-31') as foreign_may;
+
+do $$
+begin
+  if exists (
+    select 1 from public.standby_working_time_rules where organization_id = '68300000-0000-4000-8000-000000000010'
+  ) then
+    raise exception 'a new organization starts with a standby switch';
+  end if;
+end;
+$$;
+
+-- The server's role, as the action calls the function.
+set local role service_role;
+
 do $$
 declare
   v_org constant uuid := '68300000-0000-4000-8000-000000000010';
-  v_foreign_org constant uuid := '68300000-0000-4000-8000-000000000011';
   v_admin constant uuid := '68300000-0000-4000-8000-000000000001';
   v_buero constant uuid := '68300000-0000-4000-8000-000000000002';
   v_foreign_admin constant uuid := '68300000-0000-4000-8000-000000000003';
-  v_april text;
-  v_may text;
-  v_foreign_may text;
   v_rule public.standby_working_time_rules;
 begin
-  if exists (select 1 from public.standby_working_time_rules where organization_id = v_org) then
-    raise exception 'a new organization starts with a standby switch';
-  end if;
-
   -- Büro and the Admin of another organization are refused, and nothing is written.
   begin
     perform public.save_standby_working_time_rule(v_buero, v_org, true, '2026-05-01', 0);
@@ -103,9 +115,6 @@ begin
   end if;
 
   -- The Admin's switch from May: recorded with who, when, before and after.
-  v_april := app_private.compute_p1_23_source_fingerprint(v_org, '2026-04-01', '2026-04-30');
-  v_may := app_private.compute_p1_23_source_fingerprint(v_org, '2026-05-01', '2026-05-31');
-  v_foreign_may := app_private.compute_p1_23_source_fingerprint(v_foreign_org, '2026-05-01', '2026-05-31');
   perform public.save_standby_working_time_rule(v_admin, v_org, true, '2026-05-01', 0);
   select * into strict v_rule from public.standby_working_time_rules where organization_id = v_org;
   if v_rule.effective_from is distinct from '2026-05-01' or not v_rule.counts_as_working_time
@@ -114,10 +123,26 @@ begin
   then
     raise exception 'the switch was recorded as %', to_jsonb(v_rule);
   end if;
-  if app_private.compute_p1_23_source_fingerprint(v_org, '2026-04-01', '2026-04-30') is distinct from v_april then
+end;
+$$;
+
+reset role;
+
+do $$
+declare
+  v_org constant uuid := '68300000-0000-4000-8000-000000000010';
+  v_foreign_org constant uuid := '68300000-0000-4000-8000-000000000011';
+  v_before standby_fingerprints;
+begin
+  select * into strict v_before from standby_fingerprints;
+  if app_private.compute_p1_23_source_fingerprint(v_org, '2026-04-01', '2026-04-30')
+    is distinct from v_before.april
+  then
     raise exception 'a switch from May moved April';
   end if;
-  if app_private.compute_p1_23_source_fingerprint(v_org, '2026-05-01', '2026-05-31') is not distinct from v_may then
+  if app_private.compute_p1_23_source_fingerprint(v_org, '2026-05-01', '2026-05-31')
+    is not distinct from v_before.may
+  then
     raise exception 'a switch from May left a prepared May current';
   end if;
 
@@ -126,12 +151,12 @@ begin
     organization_id, effective_from, counts_as_working_time, carried_over
   ) values (v_foreign_org, '1970-01-01', true, true);
   if app_private.compute_p1_23_source_fingerprint(v_foreign_org, '2026-05-01', '2026-05-31')
-    is distinct from v_foreign_may
+    is distinct from v_before.foreign_may
   then
     raise exception 'a carried-over rule moved a fingerprint';
   end if;
 
-  -- The history is a ledger: no rewrite, no deletion.
+  -- The history is a ledger: no rewrite, no deletion, also not as postgres.
   begin
     update public.standby_working_time_rules set counts_as_working_time = false where organization_id = v_org;
     raise exception 'a switch was rewritten';
