@@ -4,7 +4,6 @@ import { revalidatePath } from 'next/cache';
 
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { loggedRead } from '@/lib/data/read-request-cache';
-import { createInvoiceDraftFromStep } from '@/lib/invoices/billing-step-actions';
 import { logError } from '@/lib/logging';
 import { resolveActionContext, type ActionContext } from '@/lib/org/action-context';
 import { workLeadTargetSchema } from '@/lib/projects/work-lead-types';
@@ -266,21 +265,20 @@ export async function saveBillingStep(
   }
 }
 
-const invoiceFromWorkSchema = z.object({
+const remainingStepSchema = z.object({
   work: workLeadTargetSchema,
-  /** One key per press for the step and one for its draft: a retried press opens the first of each. */
-  stepAttemptKey: uuidSchema,
-  draftAttemptKey: uuidSchema,
+  /** One key per press: a retried press answers with the first step. */
+  attemptKey: uuidSchema,
 });
 
-/** The step the caller's press saved on the work; null for none, `load_failed` for a failed read. */
+/** The step the caller's press saved on the work; null for none. */
 async function stepOfAttempt(
   context: ActionContext,
   work: BillingWork,
   attemptKey: string,
-): Promise<{ stepId: string; number: number } | null | 'load_failed' | 'other_work'> {
+): Promise<ActionResult<{ stepId: string; number: number }> | null> {
   const { data, error } = await loggedRead(
-    'createInvoiceFromWork: billing_steps read failed',
+    'saveRemainingBillingStep: billing_steps read failed',
     createSupabaseAdminClient()
       .from('billing_steps')
       .select('id, number, job_id, project_id')
@@ -289,72 +287,55 @@ async function stepOfAttempt(
       .eq('attempt_key', attemptKey)
       .maybeSingle(),
   );
-  if (error) return 'load_failed';
+  if (error) return { success: false, error: 'load_failed' };
   if (!data) return null;
   const savedOn = work.targetType === 'job' ? data.job_id : data.project_id;
-  return savedOn === work.targetId ? { stepId: data.id, number: data.number } : 'other_work';
+  return savedOn === work.targetId
+    ? { success: true, stepId: data.id, number: data.number }
+    : { success: false, error: 'invalid_input' };
 }
-
-/** A new step of everything that remains on the work, as the review page prefills it. */
-async function saveRemainingStep(
-  context: ActionContext,
-  work: BillingWork,
-  attemptKey: string,
-): Promise<ActionResult<{ stepId: string; number: number }>> {
-  const earlier = await stepOfAttempt(context, work, attemptKey);
-  if (earlier === 'load_failed') return { success: false, error: 'load_failed' };
-  if (earlier === 'other_work') return { success: false, error: 'invalid_input' };
-  if (earlier) return { success: true, ...earlier };
-  const read = await readBillingReview(work);
-  if (!read.success) return read;
-  const { orders, material, time, steps } = read.review;
-  const remaining = remainingStepPositions([
-    ...orders.flatMap((order) => order.sources),
-    ...material,
-    ...time,
-  ]);
-  if (!remaining.ok) return { success: false, error: 'billing_price_missing' };
-  if (!remaining.value.some((position) => position.decision === 'billable'))
-    return { success: false, error: 'nothing_to_bill' };
-  return freezeStep(
-    context,
-    { work, expectedSteps: steps.length, attemptKey, positions: remaining.value, correction: null },
-    read.review,
-  );
-}
-
-/** The step stays when its draft fails: the review page drafts it from the step. */
-type DraftFailure = ActionFailure<'invoice_not_created'> & { stepNumber: number };
 
 /**
  * „Alles Offene abrechnen“ on a job or project with an order: one billing step
- * of everything that remains, then E2c's draft Rechnung of that step. Admin and
- * Büro only.
+ * of everything that remains, as the review page prefills it, through the same
+ * save. The press then asks E2c's createInvoiceDraftFromStep for the step's
+ * draft, a second call, so a failed draft leaves the step. Admin and Büro only.
  */
-export async function createInvoiceFromWork(
-  rawInput: z.input<typeof invoiceFromWorkSchema>,
-): Promise<ActionResult<{ invoiceId: string }> | DraftFailure> {
-  const parsed = invoiceFromWorkSchema.safeParse(rawInput);
+export async function saveRemainingBillingStep(
+  rawInput: z.input<typeof remainingStepSchema>,
+): Promise<ActionResult<{ stepId: string; number: number }>> {
+  const parsed = remainingStepSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
-  const input = parsed.data;
+  const { work, attemptKey } = parsed.data;
   try {
     const caller = await resolveActionContext();
     if (!caller.success) return caller;
     if (!caller.context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
-    const step = await saveRemainingStep(caller.context, input.work, input.stepAttemptKey);
-    if (!step.success) return step;
-    const draft = await createInvoiceDraftFromStep({
-      stepId: step.stepId,
-      kind: 'rechnung',
-      attemptKey: input.draftAttemptKey,
-    });
-    if (!draft.success) {
-      logError('createInvoiceFromWork: the draft of a saved step failed', { code: draft.error });
-      return { success: false, error: 'invoice_not_created', stepNumber: step.number };
-    }
-    return { success: true, invoiceId: draft.invoiceId };
+    const earlier = await stepOfAttempt(caller.context, work, attemptKey);
+    if (earlier) return earlier;
+    const read = await readBillingReview(work);
+    if (!read.success) return read;
+    const { orders, material, time, steps } = read.review;
+    const remaining = remainingStepPositions([
+      ...orders.flatMap((order) => order.sources),
+      ...material,
+      ...time,
+    ]);
+    if (remaining.ok && remaining.value.some((position) => position.decision === 'billable'))
+      return await freezeStep(
+        caller.context,
+        { work, expectedSteps: steps.length, attemptKey, positions: remaining.value, correction: null },
+        read.review,
+      );
+    // A first press of this key may have committed after the lookup above and used up what remained.
+    return (
+      (await stepOfAttempt(caller.context, work, attemptKey)) ?? {
+        success: false,
+        error: remaining.ok ? 'nothing_to_bill' : remaining.reason,
+      }
+    );
   } catch (error) {
-    logError('createInvoiceFromWork: unexpected error', error);
+    logError('saveRemainingBillingStep: unexpected error', error);
     return { success: false, error: 'unexpected_error' };
   }
 }

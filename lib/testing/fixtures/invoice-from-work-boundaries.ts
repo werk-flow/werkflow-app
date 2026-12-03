@@ -3,9 +3,10 @@
 // organization's job is refused before any save; the one step carries the
 // caller, everything that remains at the order line's own price and nothing
 // a step handed on; the draft is E2c's Rechnung of that step under the press's
-// key. When the draft fails the step stays, and the same press again opens
-// that step and retries only the draft. Nothing remaining, or a remaining
-// source without a price, saves no step. supabase/tests/billing_steps.sql
+// key, the second call of the press. When the draft fails the step stays, and
+// the same press again opens that step and retries only the draft, also when
+// the first press commits between a retry's lookup and its review read.
+// Nothing remaining, or a remaining source without a price, saves no step. supabase/tests/billing_steps.sql
 // proves that the database refuses a step beyond what remains.
 import assert from 'node:assert/strict';
 import { z } from '@/lib/zod';
@@ -62,7 +63,8 @@ const world = installActionWorld({
   ],
 });
 
-const { createInvoiceFromWork } = await import('@/lib/orders/billing-actions');
+const { saveRemainingBillingStep } = await import('@/lib/orders/billing-actions');
+const { createInvoiceDraftFromStep } = await import('@/lib/invoices/billing-step-actions');
 
 const position = (id: string, values: Record<string, unknown>) => ({
   id,
@@ -157,44 +159,58 @@ function stepped(sourceId: string): string {
   return handed.toFixed(3);
 }
 
+/** The step commits: the review shows it, and its key finds it again. */
+function commitStep(attemptKey: string, savedPositions: unknown) {
+  const positions = savedPositionsSchema.parse(savedPositions);
+  steps.push({
+    id: newStep,
+    number: 2,
+    correctsStepId: null,
+    createdAt: '2026-12-03T08:00:00+00:00',
+    createdBy: null,
+    positions: positions.map((saved, index) =>
+      position(`96400000-0000-4000-8000-00000000090${index}`, {
+        sourceKind: 'auftragsumfang',
+        sourceId: saved.sourceId,
+        name: saved.sourceId === boiler ? 'Gas-Brennwerttherme 25 kW' : 'Kupferrohr 15 mm',
+        quantity: saved.quantity,
+        unit: saved.sourceId === boiler ? 'piece' : 'meter',
+        unitPriceCents: saved.unitPriceCents,
+        amountCents: saved.amountCents,
+      }),
+    ),
+  });
+  tableRows(world, 'billing_steps').push({
+    id: newStep,
+    organization_id: ORGANIZATION_A,
+    job_id: ownJob,
+    project_id: null,
+    number: 2,
+    attempt_key: attemptKey,
+    created_by: CALLER_ID,
+  });
+}
+
 let draftRefusal: string | null = null;
+/** A first press of this key that commits while a retry reads the review. */
+let committingFirstPress: string | null = null;
 world.rpc = ({ name, args }) => {
-  if (name === 'get_billing_review')
+  if (name === 'get_billing_review') {
+    if (committingFirstPress) {
+      commitStep(committingFirstPress, [
+        { sourceId: boiler, quantity: '1.000', unitPriceCents: 489000, amountCents: 489000 },
+        { sourceId: pipe, quantity: '7.500', unitPriceCents: 1250, amountCents: 9375 },
+      ]);
+      committingFirstPress = null;
+    }
     return args.p_organization_id === ORGANIZATION_A && args.p_work_id === ownJob
       ? { data: review(), error: null }
       : { data: { orders: [], material: [], timeJobs: [], time: [], steps: [] }, error: null };
+  }
   if (name === 'get_offer_price_condition') return { data: { condition: null }, error: null };
   if (name === 'read_inventory_item_prices_on_day') return { data: [], error: null };
   if (name === 'save_billing_step') {
-    // The step commits: the review shows it, and its key finds it again.
-    const positions = savedPositionsSchema.parse(args.p_positions);
-    steps.push({
-      id: newStep,
-      number: 2,
-      correctsStepId: null,
-      createdAt: '2026-12-03T08:00:00+00:00',
-      createdBy: null,
-      positions: positions.map((saved, index) =>
-        position(`96400000-0000-4000-8000-00000000090${index}`, {
-          sourceKind: 'auftragsumfang',
-          sourceId: saved.sourceId,
-          name: saved.sourceId === boiler ? 'Gas-Brennwerttherme 25 kW' : 'Kupferrohr 15 mm',
-          quantity: saved.quantity,
-          unit: saved.sourceId === boiler ? 'piece' : 'meter',
-          unitPriceCents: saved.unitPriceCents,
-          amountCents: saved.amountCents,
-        }),
-      ),
-    });
-    tableRows(world, 'billing_steps').push({
-      id: newStep,
-      organization_id: ORGANIZATION_A,
-      job_id: ownJob,
-      project_id: null,
-      number: 2,
-      attempt_key: args.p_attempt_key,
-      created_by: CALLER_ID,
-    });
+    commitStep(z.string().parse(args.p_attempt_key), args.p_positions);
     return { data: { stepId: newStep, number: 2, replay: false }, error: null };
   }
   if (name === 'get_invoice_created_by_attempt') return { data: null, error: null };
@@ -206,8 +222,21 @@ world.rpc = ({ name, args }) => {
   return { data: null, error: { code: 'P0001', message: `unexpected_function_${name}` } };
 };
 
-const press = (work: string, stepAttemptKey: string, draftAttemptKey: string) =>
-  createInvoiceFromWork({ work: { targetType: 'job', targetId: work }, stepAttemptKey, draftAttemptKey });
+const saveStep = (work: string, attemptKey: string) =>
+  saveRemainingBillingStep({ work: { targetType: 'job', targetId: work }, attemptKey });
+/** The press as the button runs it: the step, then E2c's draft of that step. */
+async function press(work: string, stepAttemptKey: string, draftAttemptKey: string) {
+  const step = await saveStep(work, stepAttemptKey);
+  if (!step.success) return { step };
+  return {
+    step,
+    draft: await createInvoiceDraftFromStep({
+      stepId: step.stepId,
+      kind: 'rechnung',
+      attemptKey: draftAttemptKey,
+    }),
+  };
+}
 const calls = (name: string) => world.rpcCalls.filter((call) => call.name === name);
 /** Forgets the step the last press saved, so the next role starts from step 1 alone. */
 function forgetNewStep() {
@@ -223,12 +252,7 @@ function forgetNewStep() {
 signInAs(world, 'employee');
 await assertRefused(
   world,
-  [
-    [
-      'createInvoiceFromWork',
-      () => press(ownJob, '96400000-0000-4000-8000-000000000110', '96400000-0000-4000-8000-000000000120'),
-    ],
-  ],
+  [['saveRemainingBillingStep', () => saveStep(ownJob, '96400000-0000-4000-8000-000000000110')]],
   { success: false, error: 'not_authorized' },
   'none',
 );
@@ -240,23 +264,22 @@ for (const [index, role] of (['admin', 'buero'] as const).entries()) {
 
   // Another organization's job: not found, and neither the save nor a draft is called.
   world.rpcCalls.length = 0;
-  assert.deepEqual(
-    await press(foreignJob, '96400000-0000-4000-8000-000000000130', '96400000-0000-4000-8000-000000000131'),
-    { success: false, error: 'work_not_found' },
-  );
+  assert.deepEqual(await saveStep(foreignJob, '96400000-0000-4000-8000-000000000130'), {
+    success: false,
+    error: 'work_not_found',
+  });
   assert.equal(calls('save_billing_step').length + calls('create_invoice_from_billing_step').length, 0);
   assert.ok(
     world.rpcCalls.every((call) => call.args.p_organization_id !== ORGANIZATION_B),
     `${role}: a call reached another organization`,
   );
 
-  // The draft fails: the step of everything remaining stays, and the answer names it.
+  // The draft fails: the step of everything remaining stays.
   draftRefusal = 'client_archived';
   world.rpcCalls.length = 0;
   assert.deepEqual(await press(ownJob, stepKey, draftKey), {
-    success: false,
-    error: 'invoice_not_created',
-    stepNumber: 2,
+    step: { success: true, stepId: newStep, number: 2 },
+    draft: { success: false, error: 'client_archived' },
   });
   const [save] = calls('save_billing_step');
   assert.deepEqual(save?.args, {
@@ -308,7 +331,10 @@ for (const [index, role] of (['admin', 'buero'] as const).entries()) {
   // draft is asked again under its own key.
   draftRefusal = null;
   world.rpcCalls.length = 0;
-  assert.deepEqual(await press(ownJob, stepKey, draftKey), { success: true, invoiceId: draftId });
+  assert.deepEqual(await press(ownJob, stepKey, draftKey), {
+    step: { success: true, stepId: newStep, number: 2 },
+    draft: { success: true, invoiceId: draftId },
+  });
   assert.equal(calls('save_billing_step').length, 0);
   assert.deepEqual(
     calls('create_invoice_from_billing_step').map((call) => [call.args.p_step_id, call.args.p_attempt_key]),
@@ -317,21 +343,29 @@ for (const [index, role] of (['admin', 'buero'] as const).entries()) {
 
   // A new press finds nothing remaining and saves no step.
   world.rpcCalls.length = 0;
-  assert.deepEqual(
-    await press(ownJob, '96400000-0000-4000-8000-000000000140', '96400000-0000-4000-8000-000000000141'),
-    { success: false, error: 'nothing_to_bill' },
-  );
+  assert.deepEqual(await saveStep(ownJob, '96400000-0000-4000-8000-000000000140'), {
+    success: false,
+    error: 'nothing_to_bill',
+  });
   assert.equal(calls('save_billing_step').length + calls('create_invoice_from_billing_step').length, 0);
 
   // A step key of another work is no replay.
   assert.deepEqual(
-    await createInvoiceFromWork({
+    await saveRemainingBillingStep({
       work: { targetType: 'project', targetId: ownJob },
-      stepAttemptKey: stepKey,
-      draftAttemptKey: draftKey,
+      attemptKey: stepKey,
     }),
     { success: false, error: 'invalid_input' },
   );
+  forgetNewStep();
+
+  // A retry whose lookup misses the first press, which commits before the retry reads the review:
+  // nothing remains then, and the retry answers the first step instead of nothing_to_bill.
+  const raceKey = `96400000-0000-4000-8000-00000000016${index}`;
+  committingFirstPress = raceKey;
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await saveStep(ownJob, raceKey), { success: true, stepId: newStep, number: 2 });
+  assert.equal(calls('save_billing_step').length, 0);
   forgetNewStep();
 }
 
@@ -375,8 +409,8 @@ world.tables.job_material_use_events = [
   },
 ];
 world.rpcCalls.length = 0;
-assert.deepEqual(
-  await press(ownJob, '96400000-0000-4000-8000-000000000150', '96400000-0000-4000-8000-000000000151'),
-  { success: false, error: 'billing_price_missing' },
-);
+assert.deepEqual(await saveStep(ownJob, '96400000-0000-4000-8000-000000000150'), {
+  success: false,
+  error: 'billing_price_missing',
+});
 assert.equal(calls('save_billing_step').length, 0);

@@ -400,7 +400,10 @@ test('Alles Offene abrechnen finds nothing once a step handed on everything', ()
 });
 
 test('Alles Offene abrechnen refuses, as the page does, while a remaining source has no price', () => {
-  expect(remainingStepPositions([montage, { ...seals, price: null }])).toMatchObject({ ok: false });
+  expect(remainingStepPositions([montage, { ...seals, price: null }])).toEqual({
+    ok: false,
+    reason: 'billing_price_missing',
+  });
 });
 
 function billable(source: BillingSource, quantity: string) {
@@ -412,3 +415,19 @@ function billable(source: BillingSource, quantity: string) {
     reason: null,
   };
 }
+
+test('Alles Offene abrechnen sends a credit the page cannot prefill to the review, not to a missing price', () => {
+  // A project's step billed this job's time; a Zeitkorrektur lowered it, and the job's own steps hold none of it.
+  const billedElsewhere: BillingSource = {
+    ...travel,
+    kind: 'time',
+    name: 'Arbeitszeit',
+    available: 1_500,
+    handedOn: { billable: 2_000, excluded: 0 },
+    heldAtPrices: [],
+  };
+  expect(remainingStepPositions([montage, billedElsewhere])).toEqual({
+    ok: false,
+    reason: 'billing_needs_review',
+  });
+});

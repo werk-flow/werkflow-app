@@ -9,16 +9,19 @@ import { ErrorText } from '@/components/ui/error-text';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
 import { describeFailure } from '@/lib/action-messages';
-import { createInvoiceFromWork } from '@/lib/orders/billing-actions';
+import { createInvoiceDraftFromStep } from '@/lib/invoices/billing-step-actions';
+import { saveRemainingBillingStep } from '@/lib/orders/billing-actions';
 import type { BillingWork } from '@/lib/orders/billing-types';
 
 const CREATE_FAILED = 'Die Rechnung konnte nicht erstellt werden. Versuche es erneut.';
 
-/** The German sentence of each refusal of createInvoiceFromWork. */
+/** The German sentence of each refusal of saveRemainingBillingStep. */
 const FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   nothing_to_bill:
     'Es ist nichts mehr offen, das du abrechnen kannst. Die Schritte siehst du unter „Abrechnung prüfen“.',
   billing_price_missing: 'Für eine offene Position fehlt ein Preis. Trag ihn unter „Abrechnung prüfen“ ein.',
+  billing_needs_review:
+    'Eine offene Position musst du selbst entscheiden. Prüfe sie unter „Abrechnung prüfen“.',
   billing_changed: 'Gerade wurde ein anderer Abrechnungsschritt gespeichert. Versuche es erneut.',
   time_changed: 'Gerade wurde Zeit erfasst oder korrigiert. Versuche es erneut.',
   quantity_exceeds_remaining: 'Inzwischen hat sich geändert, was offen ist. Versuche es erneut.',
@@ -28,13 +31,19 @@ const FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   save_failed: CREATE_FAILED,
 };
 
+/** The step stays when its draft fails; the review page drafts it from the step. */
+function draftFailed(stepNumber: number): string {
+  return `Abrechnungsschritt ${stepNumber} ist gespeichert, die Rechnung aber noch nicht. Versuche es erneut oder erstelle sie unter „Abrechnung prüfen“ aus dem Schritt.`;
+}
+
 /**
- * „Alles Offene abrechnen“ on a job or project with an order: one billing
- * step of everything that remains, then its draft Rechnung, which opens on its
- * own page. Its label differs from the header's „Rechnung erstellen“, which
- * opens an empty draft. When only the draft fails, the step stays; the office drafts it under
- * „Abrechnung prüfen“ or presses again. A press repeated after a lost answer
- * sends the same keys and opens the first step and draft.
+ * „Alles Offene abrechnen“ on a job or project with an order, in two calls:
+ * one billing step of everything that remains, then E2c's draft Rechnung of
+ * that step, which opens on its own page. Its label differs from the header's
+ * „Rechnung erstellen“, which opens an empty draft. When only the draft fails,
+ * the step stays; the office presses again or drafts it under „Abrechnung
+ * prüfen“. Each press sends the same two keys until a draft opens, so a press
+ * repeated after a lost answer opens the first step and draft.
  */
 export function InvoiceFromWorkButton({ work }: { work: BillingWork }) {
   // A press before hydration would run no action.
@@ -44,27 +53,27 @@ export function InvoiceFromWorkButton({ work }: { work: BillingWork }) {
   const [error, setError] = useState<string | null>(null);
   const { run, isPending } = usePendingTask();
 
-  /** The sentence of a failed press; the step a failed draft leaves stays and is named. */
-  const failureOf = (result: Awaited<ReturnType<typeof createInvoiceFromWork>> | null): string => {
-    if (!result || result.success) return CREATE_FAILED;
-    if (result.error === 'invoice_not_created' && 'stepNumber' in result)
-      return `Abrechnungsschritt ${result.stepNumber} ist gespeichert, die Rechnung aber noch nicht. Versuche es erneut oder erstelle sie unter „Abrechnung prüfen“ aus dem Schritt.`;
-    return describeFailure(result.error, FAILURE_MESSAGES, CREATE_FAILED);
-  };
-
   const create = () =>
     void run(async () => {
       setError(null);
-      const result = await createInvoiceFromWork({
+      const step = await saveRemainingBillingStep({
         work: { targetType: work.targetType, targetId: work.targetId },
-        stepAttemptKey: keys.step,
-        draftAttemptKey: keys.draft,
+        attemptKey: keys.step,
       }).catch(() => null);
-      if (!result?.success) {
-        setError(failureOf(result));
+      if (!step?.success) {
+        setError(step ? describeFailure(step.error, FAILURE_MESSAGES, CREATE_FAILED) : CREATE_FAILED);
         return;
       }
-      router.push(`/rechnungen/${result.invoiceId}`);
+      const draft = await createInvoiceDraftFromStep({
+        stepId: step.stepId,
+        kind: 'rechnung',
+        attemptKey: keys.draft,
+      }).catch(() => null);
+      if (!draft?.success) {
+        setError(draftFailed(step.number));
+        return;
+      }
+      router.push(`/rechnungen/${draft.invoiceId}`);
       return untilPageLeaves();
     });
 
