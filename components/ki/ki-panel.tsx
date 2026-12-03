@@ -2,11 +2,12 @@
 
 import { MessageSquare } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
 
 import { PageBody } from '@/components/shared/page-shell';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { readDraft, writeDraft } from '@/lib/ai/chat-drafts';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import { AI_SUBJECT_TASKS, type AiSubject } from '@/lib/ai/subject';
 import type { AiThreadWindow } from '@/lib/ai/thread-types';
@@ -58,11 +59,11 @@ function KiPanelChat({ organizationId, userId, subject, kept, onKeep }: KiPanelC
   });
   // A reopened panel shows what it last showed at once, marked unconfirmed, and reads the thread
   // again; a thread the person can no longer open leaves the panel and what the page keeps.
-  const reopened = useRef(kept?.threadId ?? null);
+  // The thread the panel opened with stays for the mount, so a replayed effect reads it again.
+  const [opened] = useState(kept?.threadId ?? null);
   useEffect(() => {
-    if (reopened.current) show(reopened.current);
-    reopened.current = null;
-  }, [show]);
+    if (opened) show(opened);
+  }, [opened, show]);
   // A thread whose first message is not saved yet is not kept: a message sent from the panel is
   // held, so it comes back into the panel's draft as the same command (use-ki-chat.ts, `restoreUnsent`).
   const shown = threadId ? views[threadId]?.window : undefined;
@@ -70,15 +71,19 @@ function KiPanelChat({ organizationId, userId, subject, kept, onKeep }: KiPanelC
     onKeep(threadId && shown ? { threadId, window: shown } : null);
   }, [threadId, shown, onKeep]);
   const live = turn.live?.threadId === threadId ? turn.live : null;
+  const task = AI_SUBJECT_TASKS[subject.kind].task;
+  /** Sends the page's task; a copy a refusal put back into the draft goes with it, the rest of the draft stays. */
+  const askTask = (): void => {
+    const typed = readDraft(draft);
+    if (typed.startsWith(task)) writeDraft(draft, typed.slice(task.length).trimStart());
+    turn.send(task, draft, []);
+  };
   return (
     <>
       <PageBody>
         <div className="space-y-6">
           {threadId === null ? (
-            <KiPanelStart
-              subject={subject}
-              onAsk={() => turn.send(AI_SUBJECT_TASKS[subject.kind].task, draft, [])}
-            />
+            <KiPanelStart subject={subject} onAsk={askTask} />
           ) : (
             <KiThread
               organizationId={organizationId}

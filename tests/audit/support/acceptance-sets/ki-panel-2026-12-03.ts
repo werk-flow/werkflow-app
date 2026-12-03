@@ -1,6 +1,6 @@
-import type { Locator } from '@playwright/test';
+import { expect, type Locator } from '@playwright/test';
 import { kiJobFor, kiOrganizationFor, type KiRole } from '../../../golden/support/db/ki';
-import { askKiPanel, kiPanel } from '../../../golden/support/steps/ki';
+import { KI_REPLAY, askKiPanel, kiPanel } from '../../../golden/support/steps/ki';
 import type { TestWorld } from '../../../golden/support/world';
 import { acceptanceSet } from '../acceptance-sets';
 
@@ -20,6 +20,14 @@ const account = (role: KiRole) => async (world: TestWorld) => {
   return { user: ki.users[role], organizationId: ki.organizationId };
 };
 
+/** Opens the panel on a new chat: the first contact and the page's task. */
+async function openedPanel(scope: Locator): Promise<void> {
+  const page = scope.page();
+  if (await kiPanel(page).isVisible()) return;
+  await page.getByRole('button', { name: KI_REPLAY.panelButton, exact: true }).click();
+  await expect(kiPanel(page).getByRole('button', { name: KI_REPLAY.panelTask, exact: true })).toBeVisible();
+}
+
 /** Opens the panel and asks the job's summary once; a later width keeps the open panel. */
 async function askedPanel(scope: Locator): Promise<void> {
   const page = scope.page();
@@ -37,6 +45,17 @@ acceptanceSet({
       destination: jobPage,
       account: account('admin'),
       widths: [1280, 375],
+      schemes: ['light', 'dark'],
+    },
+    {
+      id: 'admin-auftrag-ki-panel-neu',
+      role: 'admin',
+      route: '/auftraege/[jobNumber]',
+      view: { kind: 'page' },
+      destination: jobPage,
+      act: openedPanel,
+      account: account('admin'),
+      widths: [1280],
       schemes: ['light', 'dark'],
     },
     {
