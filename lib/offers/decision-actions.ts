@@ -9,7 +9,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { toJson } from '@/lib/supabase/json';
 import { isConfirmedWriteRefusal, writeRefusalFor } from '@/lib/supabase/write-refusal';
 import { z } from '@/lib/zod';
-import { copyAcceptanceUpload } from './acceptance-document';
+import { prepareAcceptanceDocument } from './acceptance-document';
 import { acceptedScopeTotals } from './accepted-scope';
 import {
   acceptOfferSchema,
@@ -76,8 +76,7 @@ export async function acceptOffer(rawInput: AcceptOfferInput): Promise<DecisionR
       ? acceptedScopeTotals(content, input.chosenOptions)
       : { netCents: 0, taxCents: 0, grossCents: 0 };
     if (!totals) return { success: false, error: 'invalid_input' };
-    const copied =
-      content && input.document ? await copyAcceptanceUpload(caller.context, input.document) : null;
+    const copied = content ? await prepareAcceptanceDocument(caller.context, input) : null;
     if (copied && !copied.success) return copied;
     const { data, error } = await createSupabaseAdminClient().rpc('accept_offer_with_document', {
       p_actor_id: userId,

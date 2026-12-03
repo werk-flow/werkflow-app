@@ -149,11 +149,11 @@ function stage(documentId: string, organizationId = ORGANIZATION_A): string {
   return path;
 }
 const keys = () => [...bucket.keys()].sort();
-const accept = (documentId: string, offer = offerId) =>
+const accept = (documentId: string, offer = offerId, attemptKey = crypto.randomUUID()) =>
   acceptOffer({
     offerId: offer,
     expectedVersion: 2,
-    attemptKey: crypto.randomUUID(),
+    attemptKey,
     revision: 1,
     acceptedByName: 'Erika Musterfrau',
     acceptedOn: '2037-11-20',
@@ -233,6 +233,28 @@ assert.match(
 );
 assert.deepEqual(keys(), [copyPath], 'a registered Annahme kept its upload or lost its copy');
 bucket.delete(copyPath);
+
+// The success response was lost after the server removed the staging upload.
+// A committed acceptance is replayed without requiring those deleted bytes.
+const replayKey = crypto.randomUUID();
+world.tables.offer_events = [
+  {
+    id: crypto.randomUUID(),
+    organization_id: ORGANIZATION_A,
+    offer_id: offerId,
+    event_type: 'accepted',
+    attempt_key: replayKey,
+  },
+];
+answer = () => ({ data: { acceptanceId: 'x', version: 3, updatedAt: now, replay: true }, error: null });
+assert.deepEqual(await accept('92200000-0000-4000-8000-000000000011', offerId, replayKey), {
+  success: true,
+  offerId,
+  version: 3,
+  updatedAt: now,
+});
+assert.equal(bucket.size, 0, 'a committed acceptance replay touched storage');
+world.tables.offer_events = [];
 
 // A refused or replayed Annahme keeps neither copy nor upload; after an unknown outcome
 // both stay, since the Annahme may still commit and a retry copies the upload again.
