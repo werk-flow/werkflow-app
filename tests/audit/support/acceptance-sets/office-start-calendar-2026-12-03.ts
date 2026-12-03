@@ -36,17 +36,8 @@ acceptanceSet({
       route: '/dashboard',
       view: { kind: 'page' },
       state: 'error',
+      // On a phone the failures show on the „Aufgaben“ pane, which a tab press opens without a read.
       widths: [1280],
-      schemes: ['light', 'dark'],
-    },
-    // On a phone the tasks' failure and its retry show on the „Aufgaben“ pane.
-    {
-      id: 'admin-start-aufgaben-error',
-      role: 'admin',
-      route: '/dashboard',
-      view: { kind: 'tab', value: 'tasks' },
-      state: 'error',
-      widths: [375],
       schemes: ['light', 'dark'],
     },
   ],

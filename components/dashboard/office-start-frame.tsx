@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+import { PageHeader } from '@/components/shared/page-header';
 import { PageBody } from '@/components/shared/page-shell';
 import { cn } from '@/lib/utils';
 
@@ -31,6 +32,12 @@ export function OfficeStartFrame({
       <div data-narrow-only="" className="border-b px-4 py-2 sm:px-6 xl:hidden">
         {switcher}
       </div>
+      {/* The calendar's header carries the page title; the tasks pane, shown alone, carries its own. */}
+      {pane === 'tasks' && (
+        <div className="xl:hidden">
+          <PageHeader title="Aufgaben" />
+        </div>
+      )}
       <PageBody className="flex overflow-hidden p-0 pb-0 sm:p-0 sm:pb-0">
         <div className={cn('flex min-w-0 flex-1 flex-col', pane === 'tasks' && 'max-xl:hidden')}>
           {calendar}
