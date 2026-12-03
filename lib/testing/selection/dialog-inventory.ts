@@ -516,6 +516,13 @@ export const DIALOG_INVENTORY = {
       { route: '/service/anlagen/[equipmentNumber]', role: 'admin', opener: 'service.equipment-work-link' },
     ],
   },
+  'components/service/maintenance-billing-dialog.tsx#MaintenanceBillingDialog|{labels[target.kind]}': {
+    audits: [
+      { route: '/service/wartung', role: 'admin', opener: 'service.billing-sykasoft' },
+      { route: '/service/wartung', role: 'admin', opener: 'service.billing-exempt' },
+      { route: '/service/wartung', role: 'admin', opener: 'service.billing-reverse' },
+    ],
+  },
   'components/service/maintenance-coverage-dialog.tsx#MaintenanceCoverageDialog|Wartungsvertrag erfassen': {
     audits: [{ route: '/service/wartung', role: 'admin', opener: 'service.coverage' }],
   },

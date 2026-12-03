@@ -163,6 +163,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   leistung_price_versions: 'Leistungen_Preise',
   leistungen: 'Leistungen',
   maintenance_coverage_events: 'Wartungsverträge_Ereignisse',
+  maintenance_billing_decisions: 'Wartungsabrechnungsentscheidungen',
   maintenance_coverages: 'Wartungsverträge',
   maintenance_due_evidence_links: 'Wartungen_Nachweisverknüpfungen',
   maintenance_due_work: 'Wartungen_Fällige_Arbeiten',

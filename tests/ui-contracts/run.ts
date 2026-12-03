@@ -313,6 +313,19 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   return { path: join(import.meta.dir, 'invoice-editor-service-boundaries.tsx') };
               },
             );
+            builder.onResolve(
+              {
+                filter:
+                  /^(?:@\/lib\/maintenance\/billing-actions|@\/components\/organization\/organization-context|next\/navigation)$/,
+              },
+              (args) => {
+                if (
+                  /maintenance-billing(?:-dialog)?\.tsx$/.test(args.importer) ||
+                  args.importer.endsWith('use-maintenance-billing.ts')
+                )
+                  return { path: join(import.meta.dir, 'maintenance-billing-boundaries.tsx') };
+              },
+            );
             // A Servicebericht's „Versand“ sends and records through held stand-ins.
             builder.onResolve({ filter: /^@\/lib\/service-reports\/delivery-actions$/ }, (args) => {
               if (args.importer.endsWith('service-report-delivery-dialog.tsx'))
@@ -427,8 +440,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/time-corrections\/actions$/ }, () => ({
               path: join(import.meta.dir, 'calendar-views-service-boundaries.tsx'),
             }));
-            builder.onResolve({ filter: /^@\/lib\/data\/background-read-client$/ }, () => ({
-              path: join(import.meta.dir, 'background-read-boundaries.ts'),
+            builder.onResolve({ filter: /^@\/lib\/data\/background-read-client$/ }, (args) => ({
+              path: args.importer.endsWith('use-maintenance-billing.ts')
+                ? join(repository, 'lib/data/background-read-client.ts')
+                : join(import.meta.dir, 'background-read-boundaries.ts'),
             }));
             // The clock's outbox, as a chunk the network can fail to deliver (clock-connection.spec.ts).
             builder.onResolve({ filter: /^@\/components\/clock-unsent-events$/ }, (args) => {

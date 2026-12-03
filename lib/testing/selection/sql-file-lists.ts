@@ -14,6 +14,7 @@ export const MAINTENANCE_VISIT_SQL_FILES: readonly string[] = [
   'maintenance_visit_next_actions.sql',
   'maintenance_service_reports.sql',
   'maintenance_open_findings.sql',
+  'maintenance_billing.sql',
 ];
 
 /** The areas whose changes select the group. */

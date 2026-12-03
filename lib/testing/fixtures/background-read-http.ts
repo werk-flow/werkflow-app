@@ -271,6 +271,9 @@ mock.module('@/lib/installed-equipment/source-options-server', () => ({
   getEquipmentSourceOptions: seam('equipment-sources'),
 }));
 mock.module('@/lib/time-tracking/picker-actions', () => ({ getJobsForPicker: seam('job-picker-jobs') }));
+mock.module('@/lib/maintenance/billing-reads', () => ({
+  getMaintenanceBillingPage: seam('maintenance-billing'),
+}));
 mock.module('@/lib/maintenance/actions', () => ({
   getMaintenanceWorkspace: seam('maintenance-workspace'),
   getMaintenanceEvidenceOptions: seam('maintenance-evidence-options'),
@@ -489,6 +492,7 @@ const inputs: Record<string, unknown> = {
   'project-job-time-entries': { projectId: jobId },
   'equipment-detail': { organizationId, equipmentNumber: 'AN-1' },
   'equipment-sources': { organizationId, equipmentId: jobId, work: { type: 'project', id: jobId } },
+  'maintenance-billing': { organizationId, search: '', settled: false, page: 1, includeRows: true },
   'maintenance-workspace': {
     organizationId,
     search: 'kessel',
