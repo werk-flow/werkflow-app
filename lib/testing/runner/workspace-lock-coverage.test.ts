@@ -1,5 +1,10 @@
 // Rule test: a package script that builds, runs tests or changes the local stack takes the workspace lock, and the hosted build stays plain.
 import { expect, test } from 'bun:test';
+import {
+  UNIT_PROGRESS_DEADLINE_MS,
+  UNIT_RUN_DEADLINE_MS,
+  UNIT_TEST_TIMEOUT_MS,
+} from '../../../scripts/unit-test-timeout.ts';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { z } from 'zod';
@@ -88,4 +93,9 @@ test('every bun test process loads the shared hang guard', () => {
   const runner = readRepositoryFile('scripts/run-unit-tests.ts').replace(/\s+/g, ' ');
   expect(runner).toContain("'--timeout', String(UNIT_TEST_TIMEOUT_MS)");
   expect(runner).toContain('runWatchedUnitTests(');
+});
+
+test('the suite deadlines give the per-test hang guard time to report first', () => {
+  expect(UNIT_PROGRESS_DEADLINE_MS).toBe(2 * UNIT_TEST_TIMEOUT_MS);
+  expect(UNIT_RUN_DEADLINE_MS).toBeGreaterThan(UNIT_PROGRESS_DEADLINE_MS);
 });
