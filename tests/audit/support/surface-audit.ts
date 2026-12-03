@@ -2,7 +2,8 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import type { DialogAuditTarget } from '../../../lib/testing/selection/dialog-inventory';
 import type { SurfaceTest } from '../../../lib/testing/selection/surface-groups';
 import { dismissDialog, settled } from '../../golden/support/steps/interaction';
-import { inPageTab, isNarrowOnlyTab, NARROW_ONLY_HIDDEN_FROM } from '../../golden/support/steps/shared';
+import { inPageTab } from '../../golden/support/steps/shared';
+import { NARROW_ONLY_HIDDEN_FROM, narrowOnlyTab } from './narrow-only-tab';
 import { expectNoAxeViolations } from './axe';
 import type { DialogOpener } from './dialog-opener';
 import { DIALOG_OPENERS } from './dialog-openers';
@@ -92,7 +93,7 @@ async function auditPageTab(context: SurfaceContext, value: string): Promise<voi
   const trigger = inPageTab(page.getByRole('main'), value);
   // A narrow-only pane switch (the office's start page) opens at the phone's width
   // and is hidden from 1280 px on, where its panes stand side by side.
-  const narrowOnly = await isNarrowOnlyTab(trigger);
+  const narrowOnly = (await narrowOnlyTab(page.getByRole('main'), value).count()) > 0;
   if (narrowOnly) await page.setViewportSize(PHONE);
   await trigger.click();
   await expect(trigger).toHaveAttribute('data-state', 'active');

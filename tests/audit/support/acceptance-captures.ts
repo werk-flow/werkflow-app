@@ -8,7 +8,8 @@ import { browserTestIdentity } from '../../../lib/testing/evidence/test-evidence
 import { withFileLock, writeJsonAtomically } from '../../../lib/testing/runner/file-lock';
 import { browserRunPaths } from '../../../lib/testing/runs/run-paths';
 import { settled } from '../../golden/support/steps/interaction';
-import { inPageTab, isNarrowOnlyTab, NARROW_ONLY_HIDDEN_FROM } from '../../golden/support/steps/shared';
+import { inPageTab } from '../../golden/support/steps/shared';
+import { NARROW_ONLY_HIDDEN_FROM, narrowOnlyTab } from './narrow-only-tab';
 import {
   clockInLauncher,
   clockInOnJob,
@@ -280,12 +281,16 @@ export async function captureAcceptance(
         ({ layer: scope } = await openLayerAt(context, view.opener, width, { fresh: true }));
       } else {
         await page.setViewportSize({ width, height: VIEWPORT_HEIGHT[width] ?? 800 });
-        const tab = view.kind === 'tab' ? inPageTab(page.getByRole('main'), view.value) : null;
-        // A narrow-only pane switch opens at the first width that shows it; the wider ones show both panes.
-        if (tab && !tabOpened && (!(await isNarrowOnlyTab(tab)) || width < NARROW_ONLY_HIDDEN_FROM)) {
-          await tab.click();
-          await expect(tab).toHaveAttribute('data-state', 'active');
-          tabOpened = true;
+        if (view.kind === 'tab' && !tabOpened) {
+          const main = page.getByRole('main');
+          const tab = inPageTab(main, view.value);
+          // A narrow-only pane switch opens at the first width that shows it; the wider ones show both panes.
+          const narrowOnly = (await narrowOnlyTab(main, view.value).count()) > 0;
+          if (!narrowOnly || width < NARROW_ONLY_HIDDEN_FROM) {
+            await tab.click();
+            await expect(tab).toHaveAttribute('data-state', 'active');
+            tabOpened = true;
+          }
         }
       }
       if (sources.act) await sources.act(scope, world);

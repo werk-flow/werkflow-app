@@ -234,14 +234,6 @@ export function inPageTab(scope: Page | Locator, value: string): Locator {
   return scope.locator(`[data-slot="tabs-trigger"][data-value="${value}"]`);
 }
 
-/** The width from which a narrow-only pane switch gives way to its panes side by side (`xl`). */
-export const NARROW_ONLY_HIDDEN_FROM = 1280;
-
-/** True for a tab of a pane switch that only narrow screens show (`data-narrow-only`, the office's start page). */
-export async function isNarrowOnlyTab(tab: Locator): Promise<boolean> {
-  return tab.evaluate((element) => element.closest('[data-narrow-only]') !== null);
-}
-
 export function pageHeader(page: Page): Locator {
   return page.getByRole('main').locator('[data-page-header]');
 }
