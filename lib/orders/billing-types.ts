@@ -11,8 +11,24 @@ import type { CostBasis, HandedOn } from './billing-quantities';
 // (supabase/migrations/20271001090000_review_billable_work_per_billing_step.sql).
 // A step never changes; a correction is a new step naming the one it corrects.
 
-export const BILLING_SOURCE_KINDS = ['auftragsumfang', 'material'] as const;
+/** A person's approved time or travel on a job (lib/orders/billing-time.ts). */
+export const TIME_SOURCE_KINDS = ['time', 'travel'] as const;
+export type TimeSourceKind = (typeof TIME_SOURCE_KINDS)[number];
+export const BILLING_SOURCE_KINDS = ['auftragsumfang', 'material', ...TIME_SOURCE_KINDS] as const;
 type BillingSourceKind = (typeof BILLING_SOURCE_KINDS)[number];
+
+export function isTimeKind(kind: string): kind is TimeSourceKind {
+  return TIME_SOURCE_KINDS.some((candidate) => candidate === kind);
+}
+
+/** An order or material line's id, or a time source's `jobId:userId`. */
+export const billingSourceIdSchema = z.union([
+  uuidSchema,
+  z.string().refine((value) => {
+    const [jobId, userId, ...rest] = value.split(':');
+    return rest.length === 0 && uuidSchema.safeParse(jobId).success && uuidSchema.safeParse(userId).success;
+  }),
+]);
 
 /** The review page of a job or project. */
 export function billingReviewHref(work: BillingWork): string {
@@ -35,20 +51,31 @@ export type BillingPrice = {
 /** One source of the review with what earlier steps handed on, quantities in thousandths. */
 export type BillingSource = {
   kind: BillingSourceKind;
+  /** An order or material line's id, or a time source's `jobId:userId`. */
   id: string;
-  /** An order line's printed number; null for material. */
+  /** An order line's printed number; null for material and time. */
   number: string | null;
+  /** The text a position keeps: an order line's, an article's, „Arbeitszeit“ or „Fahrtzeit“. */
   name: string;
+  /** The office's hint beside the name, kept in no position: the person whose time it is. */
+  detail: string | null;
   unit: string;
   unitLabel: string;
-  /** Ordered, or for material used net of corrections. */
+  /** Ordered, for material used net of corrections, for time the approved hours. */
   available: number;
   handedOn: HandedOn;
-  /** An order line's price, fixed; material's prefill from the price rules, null without a sale price. */
+  /**
+   * An order line's price, fixed; material's and time's prefill from the price rules, null without a
+   * sale price. Time a Zeitkorrektur lowered prefills the newest price a step billed it at.
+   */
   price: BillingPrice | null;
+  /** The Leistung whose rate prices time or travel, whose cost rate the step keeps; null otherwise. */
+  rateLeistungId: string | null;
+  /** Frozen billable time positions, including credits and corrections, for each price's balance. */
+  heldAtPrices: (BillingPrice & { thousandths: number })[];
   /** The VAT rate a position takes: the order line's, or the article's. */
   taxRateBasisPoints: number;
-  /** Material's cost per price quantity from its newest use; null for an order line or without a snapshot. */
+  /** Material's cost per price quantity from its newest use, time's its rate's; null for an order line or none. */
   cost: CostBasis | null;
   /** Material planned from an order line is part of the Auftragsumfang's price. */
   inOrder: boolean;
@@ -69,6 +96,8 @@ export type BillingStepPosition = BillingPrice & {
   decision: BillingDecision;
   exclusionReason: string | null;
   amountCents: number;
+  /** The person whose time or travel it bills; null for other sources. */
+  detail: string | null;
   /** Its cost at `costBasis` by E1's line rule (`positionCostsCents`); null without a basis. */
   costCents: number | null;
   /** The cost per price quantity the step froze; a correction hands back at it. */
@@ -90,15 +119,20 @@ export type BillingReview = {
   work: BillingWork & { number: string; title: string; href: string };
   orders: { id: string; offerNumber: string; sources: BillingSource[] }[];
   material: BillingSource[];
+  /** Each person's approved time and travel on the work's jobs, and what steps handed on of it. */
+  time: BillingSource[];
+  /** The organization's time revision the approved time was read at; null when it was not read. */
+  timeRevision: number | null;
   steps: BillingStep[];
 };
 
 /**
  * A reviewed position as E2c drafts an invoice from it: its source, quantity,
  * frozen net price and VAT rate, billable or excluded with its reason. The
- * type holds no cost.
+ * type holds no cost and no person: a time or travel position's `sourceId` is
+ * its job's id.
  */
-export type ReviewedPosition = Omit<BillingStepPosition, 'costCents' | 'costBasis'> & {
+export type ReviewedPosition = Omit<BillingStepPosition, 'costCents' | 'costBasis' | 'detail'> & {
   stepId: string;
   stepNumber: number;
 };
@@ -116,11 +150,11 @@ export const saveBillingStepSchema = z.object({
     .array(
       z.object({
         sourceKind: z.enum(BILLING_SOURCE_KINDS),
-        sourceId: uuidSchema,
+        sourceId: billingSourceIdSchema,
         quantity: quantityTextSchema,
         decision: z.enum(BILLING_DECISIONS),
         reason: z.string().trim().max(500).nullable(),
-        /** The office's confirmed price of material; an order line keeps its own. */
+        /** The office's confirmed price of material, time or travel; an order line keeps its own. */
         unitPriceCents: z.number().int().nonnegative().max(MAX_PRICE_CENTS),
         priceQuantity: z.literal(PRICE_QUANTITIES),
       }),
