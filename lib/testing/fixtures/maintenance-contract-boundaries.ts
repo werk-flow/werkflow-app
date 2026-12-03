@@ -127,6 +127,12 @@ assert.equal(
   'a failed plan revision never hides the contract facts',
 );
 world.failingTables.clear();
+world.tables.maintenance_plans = world.tables.maintenance_plans?.slice(0, 50) ?? [];
+const recoveredAtBoundary = await getMaintenanceContractPlans({ coverageNumber: 'WDV-2026-1', page: 2 });
+if (!recoveredAtBoundary.success) throw new Error('Exactly one remaining page failed to recover.');
+assert.equal(recoveredAtBoundary.planPage.page, 1, '51 → 50 plans must recover from an empty success');
+assert.equal(recoveredAtBoundary.planPage.total, 50);
+assert.equal(recoveredAtBoundary.planPage.plans.length, 50);
 world.tables.maintenance_plans = world.tables.maintenance_plans?.slice(0, 1) ?? [];
 const recovered = await getMaintenanceContractPlans({ coverageNumber: 'WDV-2026-1', page: 2 });
 if (!recovered.success) throw new Error('Shrinking list failed to recover.');

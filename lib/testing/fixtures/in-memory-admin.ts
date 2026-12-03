@@ -269,7 +269,7 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
       this.exactCount &&
       this.page &&
       this.page.from > 0 &&
-      this.page.from >= affected.length
+      this.page.from > affected.length
     )
       return {
         data: null,

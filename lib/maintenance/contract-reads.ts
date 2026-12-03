@@ -5,7 +5,7 @@ import { getBusinessTodayIso } from '@/lib/date-time/berlin';
 import { logError } from '@/lib/logging';
 import { requireServiceManager, type ServiceManagerContext } from '@/lib/service-cases/manager-context';
 import type { Tables } from '@/lib/supabase/database.types';
-import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
+import { lastListPage, LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { z } from '@/lib/zod';
 import type { MaintenanceContractDetail, MaintenanceContractPlanPage } from './contract-page';
 import { maintenanceCoverageOptionsPageSchema } from './coverage-options';
@@ -78,7 +78,7 @@ function contractPlanRows(context: ServiceManagerContext, coverageId: string, pa
     .range(from, from + LIST_PAGE_SIZE - 1);
 }
 
-/** A shrinking list recovers to page one only for PostgREST's unsatisfiable range. */
+/** Recover a stale page after plans are unlinked, preserving genuine read failures. */
 export async function getMaintenanceContractPlans(
   input: unknown,
 ): Promise<ActionResult<{ planPage: MaintenanceContractPlanPage }>> {
@@ -89,7 +89,11 @@ export async function getMaintenanceContractPlans(
   const { context, coverage } = scope;
   let page = parsed.data.page;
   let plans = await contractPlanRows(context, coverage.id, page);
-  if (plans.error?.code === 'PGRST103' && page > 1) {
+  if (
+    page > 1 &&
+    (plans.error?.code === 'PGRST103' ||
+      (!plans.error && plans.count !== null && page > lastListPage(plans.count)))
+  ) {
     page = 1;
     plans = await contractPlanRows(context, coverage.id, page);
   }

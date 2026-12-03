@@ -107,5 +107,10 @@ test('an exact-count range beyond the selected rows answers PGRST103; page one r
   expect((await admin.from('plans').select('*', { count: 'exact' }).range(50, 99)).error?.code).toBe(
     'PGRST103',
   );
+  expect(await admin.from('plans').select('*', { count: 'exact' }).range(1, 50)).toEqual({
+    data: [],
+    error: null,
+    count: 1,
+  });
   expect((await admin.from('empty').select('*', { count: 'exact' }).range(0, 49)).data).toEqual([]);
 });
