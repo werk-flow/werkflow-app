@@ -15,6 +15,8 @@ acceptanceSet({
     view: { kind: 'dialog', opener: 'service.equipment-replace' },
     widths: [1280, 375],
     schemes: ['light', 'dark'],
+    // The plan's choice sits below the form fields.
+    reveal: 'Was passiert mit dem Plan?',
   })),
   standalone: [],
 });
