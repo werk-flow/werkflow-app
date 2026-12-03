@@ -124,6 +124,7 @@ async function draftPage(world: TestWorld): Promise<SurfaceDestination> {
           p_organization_id: world.orgId,
           p_attempt_key: randomUUID(),
           p_step_id: stepId,
+          p_expected_steps: 1,
           p_kind: 'rechnung',
           p_lines: storedDraftLines(lines, amounts),
           p_totals: amounts.totals,

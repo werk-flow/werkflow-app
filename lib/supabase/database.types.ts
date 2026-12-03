@@ -19665,6 +19665,7 @@ export type Database = {
         Args: {
           p_actor_id: string;
           p_attempt_key: string;
+          p_expected_steps: number;
           p_kind: string;
           p_lines: Json;
           p_organization_id: string;

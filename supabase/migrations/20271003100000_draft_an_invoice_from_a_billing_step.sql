@@ -27,6 +27,12 @@
 --    the lines and totals the server computed. Every line names a billable
 --    position of the step (of any step of the work for a Schlussrechnung)
 --    that no other uncancelled invoice holds in conflict, a draft included.
+--    A Schlussrechnung is refused with billing_changed while the work holds
+--    another number of steps than the caller read, counted under the lock
+--    of 20271001090000's save_billing_step, so a step frozen meanwhile is
+--    never missing from it. A Rechnung or Abschlagsrechnung takes only its
+--    own step's positions, which no later step changes, so it neither counts
+--    nor waits for a step being saved.
 -- 6. save_invoice_draft: as in 20270112100000, and a line keeps or drops the
 --    draft's own positions, each once; only the create and a correction add
 --    one. A line removed from the draft frees its position. This release's
@@ -52,7 +58,8 @@
 -- triggers; save_invoice_draft keeps its signature and every line it took.
 --
 -- Prevention: Tier 1 (the line trigger, the issue guard and the create's
--- checks under the lock), Tier 2 supabase/tests/invoice_billing_positions.sql.
+-- checks under the locks), Tier 2 supabase/tests/invoice_billing_positions.sql
+-- and supabase/tests/invoice_billing_positions_concurrency.sql.
 
 -- 1. The position a line bills.
 alter table public.invoice_lines add column billing_position_id uuid;
@@ -168,15 +175,18 @@ create trigger guard_invoice_billing_positions before update on public.invoices
   for each row when (old.status = 'entwurf' and new.status <> 'entwurf')
   execute function app_private.guard_invoice_billing_positions();
 
--- 5. A draft from a step. p_lines as save_invoice_draft takes them, each with the source
+-- 5. A draft from a step. p_expected_steps is the number of the work's steps the caller read its
+-- positions from; p_lines as save_invoice_draft takes them, each with the source
 -- {"kind": "billing_position", "id": …}; p_totals the server's. A retry of the same press answers
 -- with the first draft. Refusals: invalid_input, invoice_too_many_lines, billing_step_not_found, work_without_client,
--- billing_position_not_found, billing_position_invoiced, and those of create_invoice.
+-- billing_changed (a Schlussrechnung's work holds another number of steps), billing_position_not_found,
+-- billing_position_invoiced, and those of create_invoice.
 create function public.create_invoice_from_billing_step(
   p_actor_id uuid,
   p_organization_id uuid,
   p_attempt_key uuid,
   p_step_id uuid,
+  p_expected_steps integer,
   p_kind text,
   p_lines jsonb,
   p_totals jsonb
@@ -194,7 +204,7 @@ declare
   v_invoice public.invoices;
 begin
   if p_actor_id is null or p_organization_id is null or p_attempt_key is null or p_step_id is null
-    or p_kind is null or p_kind not in ('rechnung', 'abschlagsrechnung', 'schlussrechnung')
+    or p_expected_steps is null or p_expected_steps < 1 or p_kind is null or p_kind not in ('rechnung', 'abschlagsrechnung', 'schlussrechnung')
     or jsonb_typeof(p_lines) is distinct from 'array' or jsonb_typeof(p_totals) is distinct from 'object'
     or not exists (select 1 from jsonb_array_elements(p_lines))
     or exists (select 1 from jsonb_array_elements(p_lines) line
@@ -226,6 +236,20 @@ begin
   end if;
   if v_client_id is null then raise exception 'work_without_client'; end if;
 
+  -- A Schlussrechnung bills every step of the work. save_billing_step counts the work's steps under
+  -- this lock and holds it until its step commits, so the count here reads every step saved before,
+  -- and a step saved after it waits for this draft. Taken before the positions' lock, which no
+  -- caller holds while it waits for this one.
+  if p_kind = 'schlussrechnung' then
+    perform pg_advisory_xact_lock(hashtextextended('billing_step:' || p_organization_id::text, 0));
+    if (
+      select count(*) from public.billing_steps step
+      where step.organization_id = p_organization_id
+        and (step.job_id = v_step.job_id or step.project_id = v_step.project_id)
+    ) <> p_expected_steps then
+      raise exception 'billing_changed';
+    end if;
+  end if;
   perform pg_advisory_xact_lock(hashtextextended(p_organization_id::text || ':invoice-billing-positions', 0));
   if exists (
     select 1 from jsonb_array_elements(p_lines) line
@@ -278,9 +302,9 @@ begin
   return v_invoice_id;
 end;
 $$;
-revoke all on function public.create_invoice_from_billing_step(uuid, uuid, uuid, uuid, text, jsonb, jsonb)
+revoke all on function public.create_invoice_from_billing_step(uuid, uuid, uuid, uuid, integer, text, jsonb, jsonb)
   from public, anon, authenticated;
-grant execute on function public.create_invoice_from_billing_step(uuid, uuid, uuid, uuid, text, jsonb, jsonb)
+grant execute on function public.create_invoice_from_billing_step(uuid, uuid, uuid, uuid, integer, text, jsonb, jsonb)
   to service_role;
 
 -- 6. The save, with each line's position. As in

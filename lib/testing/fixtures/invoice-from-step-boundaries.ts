@@ -3,8 +3,9 @@
 // step is not found and never reaches the create; the create carries the
 // caller's own organization and person, the step's free billable positions
 // with their frozen values and the amounts of the invoice core, never a
-// position another invoice of the role holds; the billed reader lists only
-// issued invoices. supabase/tests/invoice_billing_positions.sql proves the
+// position another invoice of the role holds, and the number of steps it read;
+// a Schlussrechnung the database refuses because a step was saved meanwhile
+// reads as billing_changed; the billed reader lists only issued invoices. supabase/tests/invoice_billing_positions.sql proves the
 // function's refusals, grants and the issue guard.
 import assert from 'node:assert/strict';
 import {
@@ -212,6 +213,7 @@ for (const role of ['admin', 'buero'] as const) {
         p_organization_id: ORGANIZATION_A,
         p_attempt_key: attemptKey,
         p_step_id: ownStep,
+        p_expected_steps: 2,
         p_kind: 'rechnung',
         p_lines: [
           {
@@ -239,6 +241,19 @@ for (const role of ['admin', 'buero'] as const) {
   // The issued Rechnung's seals are not deducted, so the Schlussrechnung leaves them; the draft
   // Abschlag's Montage it deducts.
   assert.deepEqual(schluss?.args.p_totals, { lineNetCents: 83125, taxCents: 15794, grossCents: 98919 });
+  // It names the two steps it read, so the database refuses it when a third was saved meanwhile; the
+  // office reads that refusal, not a failed save.
+  assert.equal(schluss?.args.p_expected_steps, 2);
+  const answers = world.rpc;
+  world.rpc = (call) =>
+    call.name === 'create_invoice_from_billing_step'
+      ? { data: null, error: { code: 'P0001', message: 'billing_changed' } }
+      : answers(call);
+  assert.deepEqual(await fromStep(secondStep, 'schlussrechnung'), {
+    success: false,
+    error: 'billing_changed',
+  });
+  world.rpc = answers;
 
   // A press repeated after a lost answer opens its draft before it reads the work, which may have
   // changed since: its positions moved to another invoice meanwhile, so a new create would be refused.

@@ -21,7 +21,8 @@ import { invoiceLineOfPosition, positionsToDraft, stepInvoiceKindSchema } from '
 // with the invoice core, and create_invoice_from_billing_step creates the
 // draft with its lines in one call. The database checks each position again
 // under the organization's lock, so two presses or two tabs never draft one
-// position twice in a role.
+// position twice in a role, and refuses a Schlussrechnung with billing_changed
+// when the work holds another number of steps than were read here.
 
 const createFromStepSchema = z.object({
   stepId: uuidSchema,
@@ -35,6 +36,7 @@ const refusal = writeRefusalFor(
   new Set([
     'not_authorized',
     'billing_step_not_found',
+    'billing_changed',
     'billing_position_not_found',
     'billing_position_invoiced',
     'invoice_too_many_lines',
@@ -134,6 +136,8 @@ export async function createInvoiceDraftFromStep(
         p_organization_id: orgId,
         p_attempt_key: input.attemptKey,
         p_step_id: input.stepId,
+        // Every step holds a position (save_billing_step refuses an empty one), so these are the steps read.
+        p_expected_steps: new Set(reviewed.positions.map((position) => position.stepId)).size,
         p_kind: input.kind,
         p_lines: storedDraftLines(lines, amounts),
         p_totals: amounts.totals,

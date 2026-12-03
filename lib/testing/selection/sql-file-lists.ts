@@ -45,6 +45,7 @@ export const INVOICE_DRAFT_SQL_FILES: readonly string[] = [
   'invoice_line_sources.sql',
   'client_payment_terms.sql',
   'invoice_billing_positions.sql',
+  'invoice_billing_positions_concurrency.sql',
 ];
 
 /**

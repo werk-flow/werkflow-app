@@ -3,7 +3,9 @@
 -- a Schlussrechnung beside an Abschlagsrechnung of its buyer, which it
 -- deducts; a save keeps or drops only the draft's own positions; a line
 -- removed from a draft and a cancelled invoice free it; a correction keeps its
--- original's positions; a field worker and another organization draft nothing
+-- original's positions; a Schlussrechnung is refused once a step was frozen
+-- after the server counted the work's steps; a field worker and another
+-- organization draft nothing
 -- (migration 20271003100000_draft_an_invoice_from_a_billing_step.sql).
 begin;
 
@@ -120,7 +122,7 @@ declare
 begin
   foreach v_role in array array['anon', 'authenticated'] loop
     if has_function_privilege(v_role,
-        'public.create_invoice_from_billing_step(uuid,uuid,uuid,uuid,text,jsonb,jsonb)', 'EXECUTE')
+        'public.create_invoice_from_billing_step(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb)', 'EXECUTE')
       or has_function_privilege(v_role, 'public.get_invoice_with_billing_positions(uuid,uuid)', 'EXECUTE')
       or has_function_privilege(v_role, 'public.get_work_invoiced_billing_positions(uuid,text,uuid)', 'EXECUTE')
       or has_function_privilege(v_role, 'public.get_invoice_created_by_attempt(uuid,uuid,uuid)', 'EXECUTE')
@@ -130,7 +132,7 @@ begin
     end if;
   end loop;
   if not has_function_privilege('service_role',
-      'public.create_invoice_from_billing_step(uuid,uuid,uuid,uuid,text,jsonb,jsonb)', 'EXECUTE')
+      'public.create_invoice_from_billing_step(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb)', 'EXECUTE')
     or has_function_privilege('service_role', 'app_private.guard_invoice_billing_positions()', 'EXECUTE') then
     raise exception 'only the server creates a draft from a step, and nobody runs the guard directly';
   end if;
@@ -158,14 +160,19 @@ create function pg_temp.lines(variadic p_positions text[]) returns jsonb languag
   from unnest(p_positions) with ordinality as position;
 $$;
 grant execute on function pg_temp.lines(text[]) to service_role;
+-- p_expected: the number of the step's work's steps the server read; by default as many as it holds.
 create function pg_temp.from_step(p_step text, p_kind text, p_lines jsonb,
   p_key uuid default gen_random_uuid(), p_actor uuid default '46200000-0000-4000-8000-000000000002',
-  p_organization uuid default '46200000-0000-4000-8000-000000000010') returns uuid language sql as $$
+  p_organization uuid default '46200000-0000-4000-8000-000000000010', p_expected integer default null)
+returns uuid language sql as $$
   select public.create_invoice_from_billing_step(p_actor, p_organization, p_key,
-    ('46200000-0000-4000-8000-0000000000' || p_step)::uuid, p_kind, p_lines,
-    pg_temp.totals(p_lines));
+    ('46200000-0000-4000-8000-0000000000' || p_step)::uuid,
+    coalesce(p_expected, (select count(*)::integer from public.billing_steps step
+      join public.billing_steps named on named.id = ('46200000-0000-4000-8000-0000000000' || p_step)::uuid
+      where step.job_id = named.job_id)),
+    p_kind, p_lines, pg_temp.totals(p_lines));
 $$;
-grant execute on function pg_temp.from_step(text, text, jsonb, uuid, uuid, uuid) to service_role;
+grant execute on function pg_temp.from_step(text, text, jsonb, uuid, uuid, uuid, integer) to service_role;
 -- The draft's terms with a Leistungszeitraum, and its lines; answers the new version. Without
 -- p_current, as the release before this one saves; with it, as this release's editor saves.
 create function pg_temp.save(p_name text, p_version integer, p_lines jsonb, p_current boolean default false)
@@ -398,8 +405,35 @@ from (values
   ('a Schlussrechnung of another buyer''s Abschlag', 'schlussrechnung', pg_temp.lines('83', '85', '86')),
   ('a Schlussrechnung of a plain Rechnung''s pipe', 'schlussrechnung', pg_temp.lines('80', '83', '85'))
 ) as cases(label, kind, lines);
-insert into ids values ('schluss', pg_temp.from_step('71', 'schlussrechnung', pg_temp.lines('83', '85'),
-  '46200000-0000-4000-8000-000000000102'));
+
+-- The server reads job 50's two steps. Before its Schlussrechnung is created, a correction of step 2 that
+-- credits the Spülung is frozen as step 3: the Schlussrechnung that would miss the credit is refused. A
+-- Rechnung of one step takes only that step's positions and does not count the work's steps.
+reset role;
+set local session_replication_role = replica;
+insert into public.billing_steps (id, organization_id, job_id, number, corrects_step_id, attempt_key, created_by)
+values ('46200000-0000-4000-8000-000000000073', '46200000-0000-4000-8000-000000000010',
+  '46200000-0000-4000-8000-000000000050', 3, '46200000-0000-4000-8000-000000000071', gen_random_uuid(),
+  '46200000-0000-4000-8000-000000000002');
+insert into public.billing_step_positions (id, organization_id, step_id, position, source_kind, order_line_id,
+  name, unit, unit_label, quantity, decision, exclusion_reason, unit_price_cents, price_quantity,
+  tax_rate_basis_points, amount_cents) values
+('46200000-0000-4000-8000-000000000088', '46200000-0000-4000-8000-000000000010',
+ '46200000-0000-4000-8000-000000000073', 1, 'auftragsumfang', gen_random_uuid(), 'Spülung', 'flat_rate',
+ 'psch', -1.000, 'billable', null, 15000, 1, 1900, -15000);
+set local session_replication_role = origin;
+set local role service_role;
+select pg_temp.expect_refusal('a Schlussrechnung of the two steps read before step 3',
+  format('select pg_temp.from_step(''71'', ''schlussrechnung'', %L, p_expected => 2)', pg_temp.lines('83', '85')),
+  'billing_changed');
+select pg_temp.expect_refusal('a Schlussrechnung that counts more steps than the work holds',
+  format('select pg_temp.from_step(''71'', ''schlussrechnung'', %L, p_expected => 4)', pg_temp.lines('83', '85')),
+  'billing_changed');
+select pg_temp.expect_refusal('a step count below one', format('select pg_temp.from_step(''72'', ''rechnung'', %L,
+  p_expected => 0)', pg_temp.lines('84')), 'invalid_input');
+insert into ids values ('one_step', pg_temp.from_step('72', 'rechnung', pg_temp.lines('84'), p_expected => 3));
+insert into ids values ('schluss', pg_temp.from_step('71', 'schlussrechnung', pg_temp.lines('83', '85', '88'),
+  '46200000-0000-4000-8000-000000000102', p_expected => 3));
 select pg_temp.expect_refusal(label, format('select pg_temp.from_step(''71'', %L, %L)', kind, lines),
   'billing_position_invoiced')
 from (values
@@ -410,8 +444,9 @@ do $$
 begin
   if pg_temp.holders('83') is distinct from array['abschlag', 'schluss']
     or pg_temp.holders('85') is distinct from array['schluss']
+    or pg_temp.holders('88') is distinct from array['schluss']
     or (select kind from public.invoices where id = pg_temp.id('schluss')) is distinct from 'schlussrechnung' then
-    raise exception 'the Schlussrechnung must take the deducted Montage and the Inbetriebnahme, holders %',
+    raise exception 'the Schlussrechnung must take the deducted Montage, the Inbetriebnahme and step 3''s credit, holders %',
       pg_temp.holders('83');
   end if;
   -- A retried press finds the draft it created, only as its own actor.
