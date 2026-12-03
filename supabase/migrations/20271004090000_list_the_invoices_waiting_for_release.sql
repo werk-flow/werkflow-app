@@ -1,6 +1,6 @@
 -- The Admin's release list (werk-flow/werkflow-planning#681, E2c F2): every
 -- draft submitted for release, in submission order, with who submitted it.
--- The server reads each one's facts through get_invoice_with_line_sources,
+-- The server reads each one's facts through get_invoice_with_billing_positions,
 -- decides which stand out (lib/invoices/unusual.ts) and releases the others
 -- one by one through issue_invoice and issue_final_invoice, so this adds no
 -- second issue path. list_invoice_issue_attempts names which of a press's

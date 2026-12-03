@@ -251,7 +251,7 @@ function answerWaiting(
         error: null,
       };
     }
-    if (name === 'get_invoice_with_line_sources') {
+    if (name === 'get_invoice_with_billing_positions') {
       const entry = Object.entries(ids).find(([, id]) => id === args.p_invoice_id)?.[0];
       if (entry === 'ready' && (readyStaysPlainFor -= 1) < 0) {
         return readyThen === 'a failed read'
