@@ -72,7 +72,8 @@ insert into public.standby_working_time_rules (
 )
 select organization.id, date '1970-01-01', coalesce((
   -- The weight of standby away from the site in the default policy's version
-  -- in force today, else its latest: above 0 its day view counts standby.
+  -- in force on today's Berlin date: above 0 its day view counts standby. A
+  -- policy that starts later gives no weight yet, so standby counts, as today.
   select credit_rule.credit_percentage > 0
   from public.time_account_policies policy
   join public.time_account_policy_versions policy_version on policy_version.policy_id = policy.id
@@ -80,8 +81,8 @@ select organization.id, date '1970-01-01', coalesce((
     on credit_rule.policy_version_id = policy_version.id
   where policy.organization_id = organization.id and policy.is_default and policy.retired_at is null
     and credit_rule.activity_kind = 'standby' and credit_rule.standby_context = 'remote'
-  order by policy_version.effective_from <= current_date desc, policy_version.effective_from desc,
-    policy_version.version desc
+    and policy_version.effective_from <= (now() at time zone 'Europe/Berlin')::date
+  order by policy_version.effective_from desc, policy_version.version desc
   limit 1
 ), true), true
 from public.organizations organization;

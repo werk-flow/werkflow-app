@@ -89,3 +89,14 @@ describe('whether the rule decides the Zeitkonto', () => {
     expect(zeitkontoFollowsStandbyRule(switched, '2026-12-01')).toBe(true);
   });
 });
+
+describe('the order of two switches with the same start', () => {
+  test('compares recording instants as times, whatever their fractional digits', () => {
+    // The database writes 08:00:00 without and 08:00:00.01 with a fraction; as text the first sorts later.
+    const versions = toStandbyRuleVersions([
+      { ...switchOff, counts_as_working_time: true, recorded_at: '2026-12-03T08:00:00.01+00:00' },
+      { ...switchOff, recorded_at: '2026-12-03T08:00:00+00:00' },
+    ]);
+    expect(standbyCountsOn(versions, '2026-12-01')).toBe(true);
+  });
+});

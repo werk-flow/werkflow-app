@@ -21,9 +21,15 @@ export type StandbyRuleRow = {
   carried_over: boolean;
 };
 
+/**
+ * By start date, then by recording instant. The database writes `recorded_at`
+ * with as many fractional digits as it needs, so the instants compare as
+ * times, not as text. Within one millisecond the sort keeps the readers' order,
+ * which the database sets at full precision (start, recording, id).
+ */
 function byStartThenRecorded(left: StandbyRuleVersion, right: StandbyRuleVersion): number {
   return left.effectiveFrom === right.effectiveFrom
-    ? left.recordedAt.localeCompare(right.recordedAt)
+    ? Date.parse(left.recordedAt) - Date.parse(right.recordedAt)
     : left.effectiveFrom.localeCompare(right.effectiveFrom);
 }
 

@@ -183,8 +183,9 @@ export function StandbyRuleCard({
         <CardTitle>Bereitschaft ohne Einsatz</CardTitle>
         <CardDescription>
           Rufbereitschaft, also Bereitschaft von zu Hause oder ohne festen Ort: Zählt sie als Arbeitszeit,
-          auch wenn kein Einsatz kommt? Das gilt für Tag, Woche, Überstunden und Zeitkonto. Bereitschaft vor
-          Ort und jeder Notdienst-Einsatz zählen immer.
+          auch wenn kein Einsatz kommt? Das gilt für Tag, Woche und Überstunden
+          {settings.zeitkontoFollowsRule ? ' und für das Zeitkonto' : ''}. Bereitschaft vor Ort und jeder
+          Notdienst-Einsatz zählen immer.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-2 text-sm">
@@ -193,8 +194,8 @@ export function StandbyRuleCard({
         </p>
         {settings.zeitkontoFollowsRule ? null : (
           <p className="text-muted-foreground">
-            Bis zur ersten Umstellung schreibt dein Zeitkonto Bereitschaft weiter nach euren Gutschriftregeln
-            gut.
+            Bis zum Startdatum der ersten Umstellung gelten für Bereitschaft im Zeitkonto eure bisherigen
+            Gutschriftregeln.
           </p>
         )}
         {settings.lines.length > 0 ? (
