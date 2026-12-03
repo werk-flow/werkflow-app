@@ -4,6 +4,7 @@ import {
   openOf,
   overReviewed,
   parseStepForm,
+  remainingStepPositions,
   rowAmountCents,
   sourceKey,
   timePositionAmountCents,
@@ -327,3 +328,87 @@ test('a correction between two credits keeps one balance per price, so no credit
   // Taking all of it back returns exactly the 5 ct billed.
   expect(timePositionAmountCents([first, second, corrected], key, -49, price)).toBe(-5);
 });
+
+// „Alles Offene abrechnen“ hands on everything that remains as the review page
+// prefills it: what the page leaves to the office as billable, at its price.
+const seals: BillingSource = {
+  ...pipe,
+  id: '95400000-0000-4000-8000-000000000003',
+  name: 'Dichtungen',
+  unit: 'piece',
+  unitLabel: 'Stk.',
+  available: 150_000,
+  handedOn: { billable: 0, excluded: 0 },
+  price: { unitPriceCents: 1200, priceQuantity: 100, taxRateBasisPoints: 700 },
+  taxRateBasisPoints: 700,
+  inOrder: false,
+};
+const travel: BillingSource = {
+  ...pipe,
+  kind: 'travel',
+  id: '95400000-0000-4000-8000-000000000004:95400000-0000-4000-8000-000000000005',
+  name: 'Fahrtzeit',
+  unit: 'hour',
+  unitLabel: 'Std',
+  available: 1_250,
+  handedOn: { billable: 0, excluded: 0 },
+  price: { unitPriceCents: 6500, priceQuantity: 1, taxRateBasisPoints: 1900 },
+  rateLeistungId: '95400000-0000-4000-8000-000000000006',
+  inOrder: false,
+};
+
+test('Alles Offene abrechnen hands on everything that remains, billable where the page leaves the choice, excluded where it prefills an exclusion', () => {
+  const credit = { unitPriceCents: 5800, priceQuantity: 1 as const, taxRateBasisPoints: 1900 };
+  const lowered: BillingSource = {
+    ...travel,
+    kind: 'time',
+    name: 'Arbeitszeit',
+    available: 1_500,
+    handedOn: { billable: 2_000, excluded: 0 },
+    price: credit,
+    heldAtPrices: [{ ...credit, thousandths: 2_000 }],
+  };
+  const inOrderPipe: BillingSource = { ...pipe, handedOn: { billable: 0, excluded: 10_000 } };
+  expect(remainingStepPositions([montage, inOrderPipe, seals, travel, lowered])).toEqual({
+    ok: true,
+    value: [
+      // 14,5 h ordered, 8 h billed: 6,5 h at the order line's own price.
+      { ...billable(montage, '6.5'), unitPriceCents: 1500, priceQuantity: 1 },
+      {
+        ...billable(inOrderPipe, '2.5'),
+        decision: 'excluded',
+        reason: 'Im Auftragsumfang enthalten',
+        unitPriceCents: 1500,
+        priceQuantity: 1,
+      },
+      // A price per 100 pieces stays per 100.
+      { ...billable(seals, '150'), unitPriceCents: 1200, priceQuantity: 100 },
+      // Three decimals of approved travel at its rate.
+      { ...billable(travel, '1.25'), unitPriceCents: 6500, priceQuantity: 1 },
+      // A Zeitkorrektur lowered billed time: its credit at the price it was billed at.
+      { ...billable(lowered, '-0.5'), unitPriceCents: 5800, priceQuantity: 1 },
+    ],
+  });
+});
+
+test('Alles Offene abrechnen finds nothing once a step handed on everything', () => {
+  const settled = [montage, seals, travel].map((source) => ({
+    ...source,
+    handedOn: { billable: source.available, excluded: 0 },
+  }));
+  expect(remainingStepPositions(settled)).toEqual({ ok: true, value: [] });
+});
+
+test('Alles Offene abrechnen refuses, as the page does, while a remaining source has no price', () => {
+  expect(remainingStepPositions([montage, { ...seals, price: null }])).toMatchObject({ ok: false });
+});
+
+function billable(source: BillingSource, quantity: string) {
+  return {
+    sourceKind: source.kind,
+    sourceId: source.id,
+    quantity,
+    decision: 'billable' as const,
+    reason: null,
+  };
+}

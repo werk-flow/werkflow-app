@@ -211,6 +211,21 @@ export function parseStepForm(
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value: positions };
 }
 
+/**
+ * „Alles Offene abrechnen“ on a work: a new step of everything that remains, each
+ * source as the review page prefills it, and a source the page leaves to the
+ * office („Nicht in diesem Schritt“) handed on as billable at its prefilled
+ * price. Fails as the page would, for one where a price is missing.
+ */
+export function remainingStepPositions(sources: readonly BillingSource[]): Parsed<StepPositionInput[]> {
+  const forms: Record<string, RowForm> = {};
+  for (const source of sources) {
+    const form = initialRowForm(source);
+    forms[sourceKey(source)] = form.choice === 'skip' ? { ...form, choice: 'billable' } : form;
+  }
+  return parseStepForm(sources, forms);
+}
+
 /** What a position still holds after the corrections of its step: quantity in thousandths and amount. */
 export function heldBalance(
   steps: readonly BillingStep[],

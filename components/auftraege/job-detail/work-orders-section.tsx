@@ -1,4 +1,5 @@
 import { AcceptedScopeList } from '@/components/angebote/offer-decision';
+import { InvoiceFromWorkButton } from '@/components/auftraege/billing/invoice-from-work-button';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
 import { TextLink } from '@/components/ui/text-link';
@@ -9,7 +10,8 @@ import { formatBerlin, formatGermanDate } from '@/lib/utils';
 /**
  * „Auftragsumfang“ of a job or project for Admin and Büro: each accepted offer
  * it was converted from, with its prices, linked to the offer and its
- * revision, and the way to its billing review. The baseline never changes.
+ * revision, the way to its billing review and „Alles Offene abrechnen“, which
+ * bills everything that remains in one step. The baseline never changes.
  * Work without an order shows nothing.
  */
 export function WorkOrdersSection({ orders }: { orders: WorkOrder[] | 'failed' }) {
@@ -26,7 +28,12 @@ export function WorkOrdersSection({ orders }: { orders: WorkOrder[] | 'failed' }
     <section aria-labelledby="work-orders-title" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <SectionTitle id="work-orders-title">Auftragsumfang</SectionTitle>
-        <TextLink href={billingReviewHref(first.work)}>Abrechnung prüfen</TextLink>
+        <div className="flex flex-wrap items-start justify-end gap-x-4 gap-y-2">
+          <TextLink href={billingReviewHref(first.work)} className="py-1.5">
+            Abrechnung prüfen
+          </TextLink>
+          <InvoiceFromWorkButton work={first.work} />
+        </div>
       </div>
       {orders.map((order) => (
         <div key={order.id} className="space-y-3 rounded-lg border bg-card p-4 text-sm shadow-xs">
