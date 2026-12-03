@@ -60,7 +60,7 @@ test('the office work scope renders Nachlass and Zuschlag with the same amounts 
   };
   const work = renderToStaticMarkup(
     <AppRouterContext.Provider value={inertRouter}>
-      <WorkOrdersSection orders={[order]} />
+      <WorkOrdersSection orders={[order]} extras={null} />
     </AppRouterContext.Provider>,
   );
   expect(work).toContain(offer);

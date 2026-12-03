@@ -73,6 +73,7 @@ function isOwnerException(task: AttentionTask, businessDate: string): boolean {
     case 'planning_visit_replan':
     case 'site_access_proposal':
     case 'job_past_last_visit':
+    case 'order_extra_open':
       return false;
   }
 }

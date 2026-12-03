@@ -849,6 +849,8 @@ declare
     'app_private.is_time_approval_holder(uuid, uuid, uuid)',
     -- work_artifact_actions
     'app_private.is_work_artifact_manager(uuid, uuid)',
+    -- work_artifacts (a project lead's Regie- und Änderungsnachweise)
+    'app_private.is_work_lead(uuid, uuid, uuid, uuid)',
     -- maintenance plans, coverages and due work
     'app_private.maintenance_actor_is_manager(uuid, uuid)',
     -- personnel lifecycle, onboarding and acknowledgement tables
