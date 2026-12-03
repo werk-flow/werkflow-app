@@ -15,8 +15,18 @@ export function jobCommandInputs(
     visit(packageScripts[name] ?? '');
   }
   function visit(command: string): void {
-    // Split only unquoted command separators. Quotes are kept for the operand match.
-    const fragments = command.match(/(?:"[^"\n]*"|'[^'\n]*'|[^"';&|\n])+/g) ?? [];
+    // Here-documents can contain entire scripts as data. Declare those invocations explicitly.
+    if (/(?<!<)<<(?!<)/.test(command)) return;
+    // Keep quotes, escaped separators and comments intact, including multiline quoted data.
+    const fragmentsPattern = /(?:"(?:\\[\s\S]|[^"\\])*"|'[^']*'|\\[\s\S]|#[^\n]*|[^"'\\#;&|\n])+/g;
+    if (
+      command
+        .replace(fragmentsPattern, '')
+        .replace(/[;&|\n]/g, '')
+        .trim()
+    )
+      return;
+    const fragments = command.match(fragmentsPattern) ?? [];
     for (const fragment of fragments) {
       const line = fragment.trim().replace(/^(?:[\w]+=(?:"[^"]*"|'[^']*'|[^\s]+)\s+)*/, '');
       if (/^bun install(?:\s|$)/.test(line)) INSTALL_LIFECYCLE.forEach(visitPackage);

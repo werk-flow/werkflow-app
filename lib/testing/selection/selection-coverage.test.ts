@@ -151,6 +151,9 @@ test('a workflow mention affects scheduling without proving that the job execute
   const real = 'scripts/real.ts';
   const commands = [
     `echo ${orphan}`,
+    `echo note # ; bun ${orphan}`,
+    `echo "note\nbun ${orphan}\n"`,
+    `cat <<EOF\nbun ${orphan}\nEOF`,
     `bun ${real}`,
     'bash scripts/one.sh',
     './scripts/two.sh',
