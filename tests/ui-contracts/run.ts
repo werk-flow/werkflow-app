@@ -312,15 +312,15 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 return { path: join(import.meta.dir, 'work-handover-service-boundaries.ts') };
             });
             // The invoice editor, settings form and „Versand“: held catalog read and settings save, inert
-            // issue, delivery, router and realtime.
+            // issue, release, delivery, router and realtime.
             builder.onResolve(
               {
                 filter:
-                  /^(?:@\/lib\/invoices\/(?:line-source-actions|issue-actions|settings-actions|delivery-actions)|@\/hooks\/use-realtime-router-refresh|next\/navigation|next\/link)$/,
+                  /^(?:@\/lib\/invoices\/(?:line-source-actions|issue-actions|release-actions|settings-actions|delivery-actions)|@\/hooks\/use-realtime-router-refresh|next\/navigation|next\/link)$/,
               },
               (args) => {
                 if (
-                  /(?:invoice-(?:editor|catalog-line|issue|delivery|delivery-dialogs)|invoice-settings-form)\.tsx$/.test(
+                  /(?:invoice-(?:editor|catalog-line|issue|release|delivery|delivery-dialogs)|invoice-settings-form)\.tsx$/.test(
                     args.importer,
                   )
                 )
@@ -359,6 +359,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/ai\/files\/(?:upload-client|actions)$/ }, (args) => {
               if (args.importer.endsWith('components/ki/ki-attachments.tsx'))
                 return { path: join(import.meta.dir, 'ki-files-boundaries.ts') };
+            });
+            // A WerkFlow KI change card decides through a held stand-in.
+            builder.onResolve({ filter: /^@\/lib\/ai\/approval-actions$/ }, (args) => {
+              if (args.importer.endsWith('components/ki/ki-approval-card.tsx'))
+                return { path: join(import.meta.dir, 'ki-approval-boundaries.ts') };
             });
             // The WerkFlow KI card switches through a held stand-in whose response renders the route.
             builder.onResolve({ filter: /^@\/lib\/ai\/settings-actions$/ }, () => ({

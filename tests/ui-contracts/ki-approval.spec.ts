@@ -1,0 +1,182 @@
+import { expect, test, type Page } from '@playwright/test';
+import type { AiApprovalCard, AiToolRow } from '@/lib/ai/thread-types';
+import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+
+// A WerkFlow KI change card (werk-flow/werkflow-planning#536) stands in for the
+// composer while it waits. A decision shows in its first frame: the chosen
+// button is busy and the other one waits, so no second decision can follow.
+// A refused or broken-off decision keeps the card with its reason. The
+// fixture is the chat's own (tests/ui-contracts/ki-chat-boundaries.tsx).
+
+const THREAD_A = '00000000-0000-4000-8000-0000000000c1';
+const THREAD_B = '00000000-0000-4000-8000-0000000000c2';
+
+const card = (state: AiApprovalCard['state'], expiresAt = '2099-01-01T00:00:00.000Z'): AiToolRow => ({
+  key: 'k:tool:1',
+  sequence: 2,
+  role: 'tool',
+  status: 'complete',
+  revision: state === 'pending' ? 2 : 3,
+  label: 'Anfrage anlegen',
+  control: 'confirm',
+  outcome: 'ok',
+  hasDetail: false,
+  approval: {
+    id: '00000000-0000-4000-8000-0000000000e1',
+    state,
+    expiresAt,
+    title: 'Neue Anfrage: Heizung fällt aus',
+    fields: [{ label: 'Beschreibung', value: 'Erste Zeile\n[Link](/kunden) **fett**' }],
+    result: state === 'executed' ? { label: 'Anfrage', href: '/anfragen/1' } : null,
+  },
+});
+
+async function openWaitingCard(page: Page, waiting = card('pending')): Promise<void> {
+  await openContractFixture(page, 'ki-chat');
+  await page.evaluate(
+    ([id, row]) => {
+      window.uiContractKiWindows[id] = { messages: [row], hasOlder: false };
+    },
+    [THREAD_A, waiting] as const,
+  );
+  await page
+    .getByRole('complementary', { name: 'Chats' })
+    .getByRole('link', { name: 'Material für die Heizung' })
+    .click();
+}
+
+const waiting = (page: Page) => page.getByRole('region', { name: 'Änderung von WerkFlow KI' });
+
+test('the waiting card replaces the composer and shows its values as plain text with their lines', async ({
+  page,
+}) => {
+  await openWaitingCard(page);
+  await expect(waiting(page)).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' })).toBeHidden();
+  await expect(waiting(page).getByText('[Link](/kunden) **fett**')).toBeVisible();
+  await expect(waiting(page).getByRole('link')).toHaveCount(0);
+});
+
+test('a decision shows in its first frame, locks the other button, and lands as the decided card', async ({
+  page,
+}) => {
+  await openWaitingCard(page);
+  await page.evaluate((row) => {
+    window.uiContractKiDecided = { approve: [row] };
+  }, card('executed'));
+  await waiting(page).getByRole('button', { name: 'Bestätigen', exact: true }).click();
+  await expectHeldWrite(page, 'decide-ki-changes');
+  await expect(waiting(page).getByRole('button', { name: 'Bestätigen', exact: true })).toHaveAttribute(
+    'aria-busy',
+    'true',
+  );
+  await expect(waiting(page).getByRole('button', { name: 'Ablehnen', exact: true })).toBeDisabled();
+  await answerHeldWrite(page, null);
+  await expect(page.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Verlauf' }).getByText('Angelegt')).toBeVisible();
+});
+
+test('a decision that breaks off keeps the card with its reason and both buttons', async ({ page }) => {
+  await openWaitingCard(page);
+  await waiting(page).getByRole('button', { name: 'Ablehnen', exact: true }).click();
+  await expectHeldWrite(page, 'decide-ki-changes');
+  await answerHeldWrite(page, 'throw');
+  await expect(waiting(page).getByText('Deine Entscheidung konnte nicht gespeichert werden.')).toBeVisible();
+  await expect(waiting(page).getByRole('button', { name: 'Ablehnen', exact: true })).toBeEnabled();
+  await expect(waiting(page).getByRole('button', { name: 'Bestätigen', exact: true })).toBeEnabled();
+});
+
+test('a decision on its way keeps its card when the card expires, and its failure stays in view', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-12-03T10:00:00.000Z') });
+  await openWaitingCard(page, card('pending', '2026-12-03T10:00:30.000Z'));
+  const approve = waiting(page).getByRole('button', { name: 'Bestätigen', exact: true });
+  await approve.click();
+  await expectHeldWrite(page, 'decide-ki-changes');
+  await page.clock.fastForward('02:00');
+  await expect(approve).toHaveAttribute('aria-busy', 'true');
+  await answerHeldWrite(page, 'throw');
+  // Settled and expired, the waiting card leaves (the thread keeps its expired row); the composer comes
+  // back with the failure above it.
+  await expect(page.getByRole('button', { name: 'Bestätigen', exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole('list', { name: 'Verlauf' }).getByText('Abgelaufen, nichts angelegt'),
+  ).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' })).toBeVisible();
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Deine Entscheidung konnte nicht gespeichert werden.' }),
+  ).toBeVisible();
+});
+
+test('a refusal that carries the card shows the card as it reads now and the reason', async ({ page }) => {
+  await openWaitingCard(page);
+  await page.evaluate((row) => {
+    window.uiContractKiDecided = { approve: [row] };
+  }, card('executed'));
+  await waiting(page).getByRole('button', { name: 'Bestätigen', exact: true }).click();
+  await expectHeldWrite(page, 'decide-ki-changes');
+  await answerHeldWrite(page, 'card_changed');
+  await expect(page.getByRole('list', { name: 'Verlauf' }).getByText('Angelegt')).toBeVisible();
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Die Karte hat sich geändert. Prüf sie noch einmal.' }),
+  ).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' })).toBeVisible();
+});
+
+test('a decision on its way stays with its own chat: another chat shows no card, and back it is still busy', async ({
+  page,
+}) => {
+  await openWaitingCard(page);
+  await page.evaluate((row) => {
+    window.uiContractKiDecided = { approve: [row] };
+  }, card('executed'));
+  await waiting(page).getByRole('button', { name: 'Bestätigen', exact: true }).click();
+  await expectHeldWrite(page, 'decide-ki-changes');
+  const chats = page.getByRole('complementary', { name: 'Chats' });
+  await chats.getByRole('link', { name: 'Entlüften' }).click();
+  await expect(page.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Bestätigen', exact: true })).toHaveCount(0);
+  await chats.getByRole('link', { name: 'Material für die Heizung' }).click();
+  await expect(waiting(page).getByRole('button', { name: 'Bestätigen', exact: true })).toHaveAttribute(
+    'aria-busy',
+    'true',
+  );
+  await expect(waiting(page).getByRole('button', { name: 'Ablehnen', exact: true })).toBeDisabled();
+  await answerHeldWrite(page, null);
+  await expect(page.getByRole('list', { name: 'Verlauf' }).getByText('Angelegt')).toBeVisible();
+});
+
+for (const first of ['Material für die Heizung', 'Entlüften'] as const) {
+  test(`two chats decide at once, and the one in „${first}“ settling first leaves the other busy`, async ({
+    page,
+  }) => {
+    const threads = { 'Material für die Heizung': THREAD_A, Entlüften: THREAD_B } as const;
+    await openContractFixture(page, 'ki-chat');
+    await page.evaluate(
+      ([ids, row, decided]) => {
+        for (const id of ids) window.uiContractKiWindows[id] = { messages: [row], hasOlder: false };
+        window.uiContractKiDecided = { approve: [decided] };
+      },
+      [[THREAD_A, THREAD_B], card('pending'), card('executed')] as const,
+    );
+    const chats = page.getByRole('complementary', { name: 'Chats' });
+    const approve = waiting(page).getByRole('button', { name: 'Bestätigen', exact: true });
+    for (const title of ['Material für die Heizung', 'Entlüften'] as const) {
+      await chats.getByRole('link', { name: title }).click();
+      await approve.click();
+      await expect(approve).toHaveAttribute('aria-busy', 'true');
+    }
+    const settle = (title: keyof typeof threads) =>
+      page.evaluate((id) => window.uiContractKiHeld[id]?.(null), threads[title]);
+    const other = first === 'Entlüften' ? 'Material für die Heizung' : 'Entlüften';
+    await settle(first);
+    await chats.getByRole('link', { name: other }).click();
+    await expect(approve).toHaveAttribute('aria-busy', 'true');
+    await expect(waiting(page).getByRole('button', { name: 'Ablehnen', exact: true })).toBeDisabled();
+    await settle(other);
+    await expect(page.getByRole('list', { name: 'Verlauf' }).getByText('Angelegt')).toBeVisible();
+    await chats.getByRole('link', { name: first }).click();
+    await expect(page.getByRole('list', { name: 'Verlauf' }).getByText('Angelegt')).toBeVisible();
+  });
+}

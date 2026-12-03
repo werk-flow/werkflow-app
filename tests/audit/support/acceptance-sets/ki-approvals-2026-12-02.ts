@@ -1,0 +1,71 @@
+import { expect, type Locator } from '@playwright/test';
+import { kiCapturedAnfrage, kiOrganizationFor, kiThreadWithApproval } from '../../../golden/support/db/ki';
+import type { TestWorld } from '../../../golden/support/world';
+import { acceptanceSet } from '../acceptance-sets';
+
+/**
+ * werk-flow/werkflow-planning#536 of 2026-12-02: WerkFlow KI's card for a
+ * proposed Anfrage, waiting in place of the composer, then captured, denied
+ * and expired in the thread, and the captured Anfrage's history „via WerkFlow KI“.
+ */
+const card = (state: string) => async (scope: Locator) => {
+  await expect(scope.getByRole('region', { name: 'Änderung von WerkFlow KI' })).toBeVisible();
+  await expect(scope.getByText(state)).toBeVisible();
+};
+
+const both = { widths: [1280, 375], schemes: ['light', 'dark'] } as const;
+const base = {
+  role: 'buero',
+  route: '/ki',
+  view: { kind: 'page' },
+  account: async (world: TestWorld) => {
+    const ki = await kiOrganizationFor(world);
+    return { user: ki.users.buero, organizationId: ki.organizationId };
+  },
+  ...both,
+} as const;
+
+acceptanceSet({
+  id: 'ki-approvals-2026-12-02',
+  captures: [
+    {
+      ...base,
+      id: 'buero-karte-wartet',
+      destination: (world: TestWorld) => kiThreadWithApproval(world, 'pending'),
+      // The waiting card stands in for the composer, below the page body.
+      act: async (scope: Locator) => {
+        const page = scope.page();
+        await expect(page.getByRole('region', { name: 'Änderung von WerkFlow KI' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Bestätigen', exact: true })).toBeVisible();
+      },
+    },
+    {
+      ...base,
+      id: 'buero-karte-angelegt',
+      destination: (world: TestWorld) => kiThreadWithApproval(world, 'executed'),
+      act: card('Angelegt'),
+    },
+    {
+      ...base,
+      id: 'buero-karte-abgelehnt',
+      destination: (world: TestWorld) => kiThreadWithApproval(world, 'denied'),
+      act: card('Abgelehnt'),
+    },
+    {
+      ...base,
+      id: 'buero-karte-abgelaufen',
+      destination: (world: TestWorld) => kiThreadWithApproval(world, 'expired'),
+      act: card('Abgelaufen, nichts angelegt'),
+    },
+    {
+      ...base,
+      id: 'buero-anfrage-via-ki',
+      route: '/anfragen/[requestId]',
+      destination: kiCapturedAnfrage,
+      act: async (scope: Locator) => {
+        await expect(scope.getByText('· via WerkFlow KI')).toBeVisible();
+      },
+    },
+  ],
+  standalone: [],
+});

@@ -33,6 +33,7 @@ const refusal = writeRefusalFor(
     'invoice_not_draft',
     'invoice_work_required',
     'stale_version',
+    'invoice_submitted',
   ]),
 );
 

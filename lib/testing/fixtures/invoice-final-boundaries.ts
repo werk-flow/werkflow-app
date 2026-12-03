@@ -115,6 +115,7 @@ world.rpc = ({ name, args }) => {
         paymentDueDays: 14,
         discountDays: null,
         discountBasisPoints: null,
+        releaseRequired: false,
       },
       error: null,
     };

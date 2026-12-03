@@ -32,12 +32,14 @@ import {
 const invoicePageSchema = z.object({
   total: z.number().int().nonnegative(),
   hasAny: z.boolean(),
+  waitingCount: z.number().int().nonnegative(),
   rows: z
     .array(
       z.object({
         id: uuidSchema,
         invoiceNumber: z.string().nullable(),
         status: z.string(),
+        submitted: z.boolean(),
         kind: z.string(),
         clientName: z.string(),
         recipientName: z.string().nullable(),
@@ -65,6 +67,7 @@ export async function readInvoicePage(organizationId: string, query: InvoiceList
   return {
     total: parsed.data.total,
     hasAnyInvoice: parsed.data.hasAny,
+    waitingCount: parsed.data.waitingCount,
     entries: parsed.data.rows.map((row) => ({
       ...row,
       status: constrainedValue(INVOICE_STATUSES, row.status, 'invoices.status'),

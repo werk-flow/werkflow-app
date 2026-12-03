@@ -38,6 +38,7 @@ const toolRow = (command: string, revision: 1 | 2, patch: Partial<AiToolRow> = {
   control: 'read',
   outcome: revision === 1 ? null : 'ok',
   hasDetail: revision === 2,
+  approval: null,
   ...patch,
 });
 
