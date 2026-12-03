@@ -86,7 +86,12 @@ export function AcceptOfferButton({
         </Button>
       )}
       {opened && (
-        <AcceptOfferDialog offer={offer} revision={revision} content={opened} onClose={() => setOpened(null)} />
+        <AcceptOfferDialog
+          offer={offer}
+          revision={revision}
+          content={opened}
+          onClose={() => setOpened(null)}
+        />
       )}
     </>
   );

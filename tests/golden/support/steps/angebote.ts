@@ -1,5 +1,12 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { confirmed, escapeRegExp, expectBannerAfter, expectGone, listEntry, selectFromSearchable } from './shared';
+import {
+  confirmed,
+  escapeRegExp,
+  expectBannerAfter,
+  expectGone,
+  listEntry,
+  selectFromSearchable,
+} from './shared';
 
 // Copy and structure of the Angebote area (components/angebote/).
 
@@ -93,7 +100,9 @@ export async function createOfferInDialog(page: Page, title: string, customer: s
   await selectFromSearchable(page, dialog.getByRole('combobox', { name: OFFER_COPY.customer }), customer);
   await dialog.getByRole('button', { name: OFFER_COPY.create, exact: true }).click();
   await expect(page).toHaveURL(/\/angebote\/[0-9a-f-]{36}$/);
-  await expect(page.getByRole('main').getByRole('heading', { level: 2, name: title, exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('main').getByRole('heading', { level: 2, name: title, exact: true }),
+  ).toBeVisible();
 }
 
 /** The editor „Titel und Positionen“ of a draft. */
@@ -103,20 +112,24 @@ export function offerEditor(page: Page): Locator {
 
 /** The Titel `number` of the editor, with its Positionen. */
 function offerSection(page: Page, number: number): Locator {
-  return offerEditor(page)
-    .getByRole('listitem')
-    .filter({ has: page.getByRole('textbox', { name: `${OFFER_COPY.title} ${number}`, exact: true }) });
+  return confirmed(
+    offerEditor(page)
+      .getByRole('listitem')
+      .filter({ has: page.getByRole('textbox', { name: `${OFFER_COPY.title} ${number}`, exact: true }) }),
+  );
 }
 
 /** A Position of the editor by its printed number, such as „2.1“. */
-export function offerEditorPosition(page: Page, number: string): Locator {
-  return offerEditor(page).getByRole('listitem', { name: `Position ${number}`, exact: true });
+function offerEditorPosition(page: Page, number: string): Locator {
+  return confirmed(offerEditor(page).getByRole('listitem', { name: `Position ${number}`, exact: true }));
 }
 
 /** „Titel hinzufügen“, named `title`; it becomes Titel `number`. */
 export async function addOfferTitel(page: Page, number: number, title: string): Promise<void> {
   await offerEditor(page).getByRole('button', { name: OFFER_COPY.addTitel, exact: true }).click();
-  await offerEditor(page).getByRole('textbox', { name: `${OFFER_COPY.title} ${number}`, exact: true }).fill(title);
+  await offerEditor(page)
+    .getByRole('textbox', { name: `${OFFER_COPY.title} ${number}`, exact: true })
+    .fill(title);
 }
 
 /** „Position“ under Titel `section`, typed by hand; it becomes Position `number`. */
@@ -126,7 +139,9 @@ export async function addOfferPosition(
   number: string,
   position: TypedOfferPosition,
 ): Promise<void> {
-  await offerSection(page, section).getByRole('button', { name: OFFER_COPY.addPosition, exact: true }).click();
+  await offerSection(page, section)
+    .getByRole('button', { name: OFFER_COPY.addPosition, exact: true })
+    .click();
   const fields = offerEditorPosition(page, number);
   await fields.getByRole('textbox', { name: OFFER_COPY.name }).fill(position.name);
   await fields.getByRole('textbox', { name: OFFER_COPY.quantity }).fill(position.quantity);
@@ -173,7 +188,7 @@ export async function startOfferRevision(page: Page, next: number): Promise<void
 }
 
 /** „Gesendete Revisionen“ of the offer page. */
-export function offerRevisions(page: Page): Locator {
+function offerRevisions(page: Page): Locator {
   return page.getByRole('main').getByRole('region', { name: OFFER_COPY.revisions, exact: true });
 }
 
@@ -193,7 +208,13 @@ export function offerRevision(page: Page, revision: number): Locator {
  */
 export async function recordOfferAcceptance(
   page: Page,
-  input: { revision: number; acceptedBy: string; channel: string; options: readonly string[]; totals: string },
+  input: {
+    revision: number;
+    acceptedBy: string;
+    channel: string;
+    options: readonly string[];
+    totals: string;
+  },
 ): Promise<void> {
   await acceptOfferButton(page).click();
   const dialog = page.getByRole('dialog', { name: `Annahme von Revision ${input.revision} erfassen` });

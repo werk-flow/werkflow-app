@@ -935,10 +935,12 @@ test.describe('an offer change confirms only on its page', () => {
       await open(page, change);
       // The revalidated page arrives with the answer, without the trigger: the dialog stays until it settled.
       await page.evaluate(() => window.uiContractOfferMovedOnRender?.(2));
-      await expect(page.getByRole('main').getByRole('button', { name: change.trigger, exact: true })).toHaveCount(0);
+      await expect(
+        page.getByRole('main').getByRole('button', { name: change.trigger, exact: true }),
+      ).toHaveCount(0);
       await expect(change.dialog(page)).toBeVisible();
       await answerHeldWrite(page, null);
-      await expect(page.locator('[data-banner-id]').filter({ hasText: change.success })).toBeVisible();
+      await expect(visibleText(page, change.success)).toBeVisible();
       await expect(change.dialog(page)).toHaveCount(0);
     });
 

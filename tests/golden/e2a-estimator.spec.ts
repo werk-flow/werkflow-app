@@ -24,6 +24,7 @@ import {
   saveOfferContent,
   startOfferRevision,
 } from './support/steps/angebote';
+import { expectGone } from './support/steps/shared';
 
 // E2a — The estimator's offers (@E2A-K9B, werk-flow/werkflow-planning#625):
 // the office writes a service offer and records it as sent and accepted, and
@@ -140,7 +141,7 @@ test.describe('E2a Angebote schreiben, überarbeiten und annehmen @E2A-K9B', () 
       await expect(chosenOptionMark(box, 'bedarf')).toBeVisible();
       const smaller = acceptedScopeLine(decision, '1.3 Gas-Brennwerttherme Birke 20 kW');
       await expect(chosenOptionMark(smaller, { replaces: '1.1' })).toBeVisible();
-      await expect(acceptedScopeLine(decision, '1.1 Gas-Brennwerttherme Birke 24 kW')).toHaveCount(0);
+      await expectGone(acceptedScopeLine(decision, '1.1 Gas-Brennwerttherme Birke 24 kW'));
       await expect(acceptedScopeLine(decision, '2.3 Nachlass Hydraulik')).toContainText('-108,00 €');
       await expect(decision).toContainText('10.924,20 €');
       const recipient = `Hausverwaltung Birkenhof ${world.runId}`;
