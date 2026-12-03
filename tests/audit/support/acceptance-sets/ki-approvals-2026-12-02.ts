@@ -67,8 +67,9 @@ acceptanceSet({
         await kiThreadWithApproval(world, 'pending');
         return { route: '/aufgaben' };
       },
+      // The expired card's seed shows its expiry only on its row; its approval still waits, so it is a task too.
       act: async (scope: Locator) => {
-        await expect(scope.getByText('Neue Anfrage: Heizung im Keller fällt aus')).toBeVisible();
+        await expect(scope.getByText('Neue Anfrage: Heizung im Keller fällt aus').first()).toBeVisible();
       },
     },
     {
