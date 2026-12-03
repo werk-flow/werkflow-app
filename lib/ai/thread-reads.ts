@@ -14,6 +14,7 @@ import {
   aiThreadWindowInput,
   aiToolDetailInput,
 } from '@/lib/ai/thread-types';
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { z } from '@/lib/zod';
 
@@ -114,7 +115,74 @@ export async function getAiThreadWindow(
   }
   const window = await items(beforeSequence === undefined ? {} : { before: beforeSequence });
   if (window === 'load_failed') return { success: false, error: 'load_failed' };
-  return { success: true, window };
+  if (beforeSequence !== undefined || !window.hasOlder) return { success: true, window };
+  const back = await readBackToWaitingCard(supabase, auth.context, parsed.data.threadId, window);
+  if (back === 'load_failed') return { success: false, error: 'load_failed' };
+  return { success: true, window: { ...window, messages: [...back, ...window.messages] } };
+}
+
+/** Entries a window reaches back for a waiting card below it, at most. */
+const WAITING_CARD_REACH = 200;
+
+/**
+ * The entries from the oldest card still waiting for the caller below the
+ * window up to the window, so the card shows however many entries its own
+ * turn added after it: a waiting card blocks new turns of its thread. The
+ * window stays connected, so paging and the live cursor go on from it. Past
+ * the reach, the window stays as it is.
+ */
+async function readBackToWaitingCard(
+  supabase: ThreadClient,
+  caller: { orgId: string; userId: string },
+  threadId: string,
+  window: AiThreadWindow,
+): Promise<AiThreadEntry[] | 'load_failed'> {
+  const oldest = window.messages[0]?.sequence;
+  if (oldest === undefined) return [];
+  // Approvals are server-only: the author's own, read by the service.
+  const waiting = await createSupabaseAdminClient()
+    .from('ai_approvals')
+    .select('item_key')
+    .eq('organization_id', caller.orgId)
+    .eq('user_id', caller.userId)
+    .eq('thread_id', threadId)
+    .eq('status', 'pending')
+    .gt('expires_at', new Date().toISOString())
+    .order('created_at')
+    .limit(1)
+    .maybeSingle();
+  if (waiting.error) {
+    logError('getAiThreadWindow: waiting card read failed', waiting.error);
+    return 'load_failed';
+  }
+  if (!waiting.data) return [];
+  const card = await supabase
+    .from('ai_thread_items')
+    .select('sequence')
+    .eq('organization_id', caller.orgId)
+    .eq('thread_id', threadId)
+    .eq('idempotency_key', waiting.data.item_key)
+    .maybeSingle();
+  if (card.error) {
+    logError('getAiThreadWindow: waiting card read failed', card.error);
+    return 'load_failed';
+  }
+  if (!card.data || card.data.sequence >= oldest) return [];
+  const gap = await supabase
+    .from('ai_thread_items')
+    .select('idempotency_key, sequence, kind, status, body')
+    .eq('organization_id', caller.orgId)
+    .eq('thread_id', threadId)
+    .gte('sequence', card.data.sequence)
+    .lt('sequence', oldest)
+    .order('sequence')
+    .limit(WAITING_CARD_REACH + 1);
+  if (gap.error) {
+    logError('getAiThreadWindow: waiting card read failed', gap.error);
+    return 'load_failed';
+  }
+  if (gap.data.length > WAITING_CARD_REACH) return [];
+  return gap.data.flatMap((item) => messageFromItem(item)?.entry ?? []);
 }
 
 type ThreadClient = Awaited<ReturnType<typeof createSupabaseServerClient>>;

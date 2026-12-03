@@ -153,6 +153,65 @@ await readTurn(world, await postTurn('Wie entlüfte ich einen Heizkörper?', { c
   resetAiTables(world);
 }
 
+// A card that waits for the person opens with its thread, however many rows its own turn added after
+// it: the window reaches back to it and stays connected (werk-flow/werkflow-planning#536, S9).
+{
+  resetAiTables(world);
+  const threadId = '42000000-0000-4000-8000-000000000002';
+  tableRows(world, 'ai_threads').push({
+    id: threadId,
+    organization_id: organizationId,
+    user_id: world.callerId,
+    title: 'Viele Werkzeuge',
+    updated_at: '2026-11-26T09:00:00.000Z',
+  });
+  const approval = {
+    revision: 2,
+    label: 'Anfrage anlegen',
+    control: 'confirm',
+    outcome: 'ok',
+    approval: {
+      id: '43000000-0000-4000-8000-000000000001',
+      state: 'pending',
+      expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      title: 'Neue Anfrage: Heizung fällt aus',
+      fields: [],
+    },
+  };
+  const read = { revision: 2, label: 'Aufträge finden', control: 'read', outcome: 'ok' };
+  // The stand-in database answers in table order, so the rows go in newest first, as the window reads them.
+  for (let sequence = 46; sequence >= 1; sequence -= 1)
+    tableRows(world, 'ai_thread_items').push({
+      id: `42000000-0000-4000-8000-1${String(sequence).padStart(11, '0')}`,
+      organization_id: organizationId,
+      thread_id: threadId,
+      idempotency_key: `viele:tool:${sequence}`,
+      sequence,
+      kind: 'tool_call',
+      status: 'complete',
+      body: sequence === 1 ? approval : read,
+    });
+  tableRows(world, 'ai_approvals').push({
+    id: approval.approval.id,
+    organization_id: organizationId,
+    user_id: world.callerId,
+    thread_id: threadId,
+    item_key: 'viele:tool:1',
+    status: 'pending',
+    expires_at: approval.approval.expiresAt,
+    created_at: new Date().toISOString(),
+  });
+  const window = await getAiThreadWindow({ organizationId, threadId });
+  assert.ok(window.success);
+  const sequences = window.window.messages.map((message) => message.sequence).toSorted((a, b) => a - b);
+  assert.deepEqual(
+    sequences,
+    Array.from({ length: 46 }, (_, index) => index + 1),
+    'the window must reach back to the waiting card and hold every row after it',
+  );
+  resetAiTables(world);
+}
+
 // B21: the model fell for a document that told it to send data out through the chat. The page
 // reads the saved answer as it was written; lib/ui/ai-thread-reads.test.ts renders it.
 {

@@ -1,6 +1,6 @@
 // The office's „Fällige Wartungen“ tasks through the real caller resolution,
 // the real set reader and the real derivation, over a stand-in of
-// read_manager_attention_sets that answers per organization. Admin and Büro of
+// read_office_attention_sets that answers per organization. Admin and Büro of
 // organization A get A's open due items that are überfällig or due within 14
 // days, earliest first; a foreign cookie still reads only the caller's
 // organization; organization B's office sees only B's item; a field worker
@@ -46,7 +46,7 @@ const setsByOrganization = new Map<string, DueMaintenanceRow[]>([
 
 const world = installActionWorld({});
 world.rpc = ({ name, args }) => {
-  assert.equal(name, 'read_manager_attention_sets');
+  assert.equal(name, 'read_office_attention_sets');
   const organizationId = String(args.p_organization_id);
   return {
     data: {
@@ -54,6 +54,7 @@ world.rpc = ({ name, args }) => {
       access_proposals: [],
       overdue_jobs: [],
       due_maintenance: setsByOrganization.get(organizationId) ?? [],
+      ai_approvals: [],
     },
     error: null,
   };

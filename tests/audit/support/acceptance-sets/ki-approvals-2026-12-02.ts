@@ -6,7 +6,8 @@ import { acceptanceSet } from '../acceptance-sets';
 /**
  * werk-flow/werkflow-planning#536 of 2026-12-02: WerkFlow KI's card for a
  * proposed Anfrage, waiting in place of the composer, then captured, denied
- * and expired in the thread, and the captured Anfrage's history „via WerkFlow KI“.
+ * and expired in the thread, the captured Anfrage's history „via WerkFlow KI“,
+ * and the waiting change as its author's Aufgaben task (part 2).
  */
 const card = (state: string) => async (scope: Locator) => {
   await expect(scope.getByRole('region', { name: 'Änderung von WerkFlow KI' })).toBeVisible();
@@ -56,6 +57,19 @@ acceptanceSet({
       id: 'buero-karte-abgelaufen',
       destination: (world: TestWorld) => kiThreadWithApproval(world, 'expired'),
       act: card('Abgelaufen, nichts angelegt'),
+    },
+    {
+      ...base,
+      id: 'buero-aufgaben-ki',
+      route: '/aufgaben',
+      // The waiting card of the pending capture is also the Büro member's Aufgaben task.
+      destination: async (world: TestWorld) => {
+        await kiThreadWithApproval(world, 'pending');
+        return { route: '/aufgaben' };
+      },
+      act: async (scope: Locator) => {
+        await expect(scope.getByText('Neue Anfrage: Heizung im Keller fällt aus')).toBeVisible();
+      },
     },
     {
       ...base,

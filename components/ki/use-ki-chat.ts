@@ -21,6 +21,7 @@ import {
   placeRow,
 } from '@/lib/ai/live/follow';
 import type { AiThreadEntry, AiThreadRow, AiThreadSummary, AiThreadWindow } from '@/lib/ai/thread-types';
+import { kiThreadHref } from '@/lib/ai/thread-types';
 import { readInBackground } from '@/lib/data/background-read-client';
 import {
   draftClears,
@@ -34,7 +35,6 @@ import {
   takeSending,
   writeDraft,
 } from '@/lib/ai/chat-drafts';
-import { kiThreadHref } from './ki-thread-list';
 import type { TimelineMessage } from './ki-timeline';
 import { describeTurnRefusal, sendTurn, type TurnEvent, type TurnOutcome } from './turn-client';
 import { useKiLive } from './use-ki-live';

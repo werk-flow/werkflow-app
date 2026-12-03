@@ -94,8 +94,8 @@ function countingQuery(table: string) {
     // The read functions that answer an object: the open absences, here none.
     if (table === 'rpc read_open_absences')
       return Promise.resolve(resolve({ data: { vacations: [], leaverWindows: [] }, error: null, count: 0 }));
-    // The other one: the open requests, access proposals, overdue jobs and due maintenance of the office.
-    if (table === 'rpc read_manager_attention_sets')
+    // The other one: the open requests, access proposals, overdue jobs, due maintenance and own KI approvals.
+    if (table === 'rpc read_office_attention_sets')
       return Promise.resolve(
         resolve({
           data: {
@@ -103,6 +103,7 @@ function countingQuery(table: string) {
             access_proposals: [],
             overdue_jobs: overdueJobs,
             due_maintenance: dueMaintenance,
+            ai_approvals: [],
           },
           error: null,
           count: 0,
@@ -120,7 +121,7 @@ function countingQuery(table: string) {
 const client = {
   from: (table: string) => countingQuery(table),
   rpc: (name: string, args: Record<string, unknown>) => {
-    if (name === 'read_manager_attention_sets') managerSetOrganizations.push(args.p_organization_id);
+    if (name === 'read_office_attention_sets') managerSetOrganizations.push(args.p_organization_id);
     return countingQuery(`rpc ${name}`);
   },
   auth: { getUser: async () => ({ data: { user: { id: USER } }, error: null }) },
@@ -188,7 +189,7 @@ if (ISOLATED) {
     'projects',
     'rpc list_handover_candidate_projects',
     'rpc list_pending_dispatch_recipients',
-    'rpc read_manager_attention_sets',
+    'rpc read_office_attention_sets',
     'rpc read_open_absences',
     'sickness_reports',
     'time_correction_requests',

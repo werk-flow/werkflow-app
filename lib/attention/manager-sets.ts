@@ -1,10 +1,11 @@
 import 'server-only';
 
 // The pending office sets of a manager's attention derivation, read in one
-// call (read_manager_attention_sets, migration
-// 20270415090000_hold_due_maintenance_in_aufgaben.sql): the open requests, the
+// call (read_office_attention_sets, migration
+// 20270703090000_confirm_ki_changes_before_they_run.sql): the open requests, the
 // field workers' open access proposals, the open jobs whose visits are over,
-// and the open due maintenance up to a day past its lead time. `./actions` starts the
+// the open due maintenance up to a day past its lead time, and the caller's
+// own WerkFlow KI changes that wait for their confirmation. `./actions` starts the
 // read once per derivation and hands the promise to every derivation that
 // needs it, so the access proposal, overdue job and due maintenance tasks add
 // no backend request (lab.office.cold-start).
@@ -17,6 +18,7 @@ import { LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import { overdueJobSetSchema, type OverdueJobRow } from './job-tasks';
+import { pendingApprovalSetSchema, type PendingApprovalRow } from './ki-approval-tasks';
 import { dueMaintenanceSetSchema, type DueMaintenanceRow } from './maintenance-due-tasks';
 
 // Every column is non-null but the number, the owner and the callback.
@@ -44,6 +46,7 @@ const openProposalRowSchema = z.object({
 // Each set holds at most LIST_ROW_CAP + 1 rows; one more than the cap is an overflow.
 const setsSchema = overdueJobSetSchema.extend({
   ...dueMaintenanceSetSchema.shape,
+  ...pendingApprovalSetSchema.shape,
   requests: z.array(openRequestRowSchema).max(LIST_ROW_CAP),
   access_proposals: z.array(openProposalRowSchema).max(LIST_ROW_CAP),
 });
@@ -59,16 +62,25 @@ export type ManagerAttentionSetsRead = Promise<
       accessProposals: OpenProposalRow[];
       overdueJobs: OverdueJobRow[];
       dueMaintenance: DueMaintenanceRow[];
+      kiApprovals: PendingApprovalRow[];
     }
   | { failed: true }
 >;
 
 export async function readManagerAttentionSets(context: ActionContext): ManagerAttentionSetsRead {
   if (context.role !== 'admin' && context.role !== 'buero') {
-    return { failed: false, requests: [], accessProposals: [], overdueJobs: [], dueMaintenance: [] };
+    return {
+      failed: false,
+      requests: [],
+      accessProposals: [],
+      overdueJobs: [],
+      dueMaintenance: [],
+      kiApprovals: [],
+    };
   }
-  const { data, error } = await createSupabaseAdminClient().rpc('read_manager_attention_sets', {
+  const { data, error } = await createSupabaseAdminClient().rpc('read_office_attention_sets', {
     p_organization_id: context.orgId,
+    p_user_id: context.userId,
     p_limit: LIST_ROW_CAP,
   });
   const parsed = setsSchema.safeParse(data);
@@ -82,5 +94,6 @@ export async function readManagerAttentionSets(context: ActionContext): ManagerA
     accessProposals: parsed.data.access_proposals,
     overdueJobs: parsed.data.overdue_jobs,
     dueMaintenance: parsed.data.due_maintenance,
+    kiApprovals: parsed.data.ai_approvals,
   };
 }

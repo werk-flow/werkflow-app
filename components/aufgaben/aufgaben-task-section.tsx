@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   AlarmClock,
+  Bot,
   CalendarClock,
   CalendarCog,
   CalendarX,
@@ -19,6 +20,7 @@ import {
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import {
@@ -41,6 +43,11 @@ export const SECTION_PRESENTATION: Record<
     icon: <PhoneCall className="size-4" />,
     title: 'Rückruf überfällig',
     testId: 'attention-callback-tasks',
+  },
+  kiApproval: {
+    icon: <Bot className="size-4" />,
+    title: `Änderungen von ${AI_PRODUCT_NAME}`,
+    testId: 'attention-ki-approval-tasks',
   },
   time: { icon: <Clock className="size-4" />, title: 'Zeitfreigaben', testId: 'attention-time-tasks' },
   vacation: {

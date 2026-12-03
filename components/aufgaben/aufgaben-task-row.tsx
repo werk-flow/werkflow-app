@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 import { ListRow } from '@/components/ui/list-row';
+import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import type { AttentionTask } from '@/lib/attention/types';
 import { formatVacationDays } from '@/lib/vacation/balance';
 import { REQUEST_STATUS_LABELS, REQUEST_URGENCY_LABELS } from '@/lib/requests/types';
@@ -107,22 +108,47 @@ export function TaskRow({ task }: { task: AttentionTask }) {
       );
     // The job page plans the next visit or completes the work.
     case 'job_past_last_visit':
-      return (
-        <TaskLink
-          href={task.jobHref}
-          ariaLabel={`Auftrag ${task.jobLabel} öffnen, letzter Einsatz am ${formatGermanDate(task.lastVisitDate)}`}
-          sourceId={task.sourceId}
-        >
-          <p className="truncate text-sm font-medium">{task.jobLabel}</p>
-          <p className="text-xs text-muted-foreground tabular-nums">
-            Letzter Einsatz am {formatGermanDate(task.lastVisitDate)} · noch nicht abgeschlossen
-          </p>
-        </TaskLink>
-      );
+      return <JobPastLastVisitTaskRow task={task} />;
     // The Wartung workspace, searched for the item's plan, creates the visit or records an exception.
     case 'maintenance_due':
       return <MaintenanceDueTaskRow task={task} />;
+    // The chat opens the thread with the card, where the person approves or denies the change.
+    case 'ki_approval':
+      return <KiApprovalTaskRow task={task} />;
   }
+}
+
+function JobPastLastVisitTaskRow({
+  task,
+}: {
+  task: Extract<AttentionTask, { sourceType: 'job_past_last_visit' }>;
+}) {
+  return (
+    <TaskLink
+      href={task.jobHref}
+      ariaLabel={`Auftrag ${task.jobLabel} öffnen, letzter Einsatz am ${formatGermanDate(task.lastVisitDate)}`}
+      sourceId={task.sourceId}
+    >
+      <p className="truncate text-sm font-medium">{task.jobLabel}</p>
+      <p className="text-xs text-muted-foreground tabular-nums">
+        Letzter Einsatz am {formatGermanDate(task.lastVisitDate)} · noch nicht abgeschlossen
+      </p>
+    </TaskLink>
+  );
+}
+
+function KiApprovalTaskRow({ task }: { task: Extract<AttentionTask, { sourceType: 'ki_approval' }> }) {
+  const until = `wartet auf deine Bestätigung bis ${formatBerlinDateTime(task.expiresAt)}`;
+  return (
+    <TaskLink
+      href={task.href}
+      ariaLabel={`${task.title} in ${AI_PRODUCT_NAME} öffnen, ${until}`}
+      sourceId={task.sourceId}
+    >
+      <p className="text-sm font-medium wrap-anywhere">{task.title}</p>
+      <p className="text-xs text-muted-foreground tabular-nums">{until}</p>
+    </TaskLink>
+  );
 }
 
 function MaintenanceDueTaskRow({ task }: { task: AttentionMaintenanceDueTask }) {

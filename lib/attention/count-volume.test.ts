@@ -553,13 +553,19 @@ function openProposals(organizationId: unknown): Row[] {
 
 /** The derivations' read functions, from the seeded world: whole vacation rows, and nobody has left. */
 function rpc(name: string, args: unknown) {
-  if (name === 'read_manager_attention_sets') {
+  if (name === 'read_office_attention_sets') {
     const requests = openRequests(field(args, 'p_organization_id'));
     const accessProposals = openProposals(field(args, 'p_organization_id'));
     reads.push({ table: `rpc ${name}`, rows: requests.length + accessProposals.length });
     // The overdue job and due maintenance sets stay empty here; supabase/tests/attention_pending_sets.sql proves them.
     return Promise.resolve({
-      data: { requests, access_proposals: accessProposals, overdue_jobs: [], due_maintenance: [] },
+      data: {
+        requests,
+        access_proposals: accessProposals,
+        overdue_jobs: [],
+        due_maintenance: [],
+        ai_approvals: [],
+      },
       error: null,
     });
   }

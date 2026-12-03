@@ -12,8 +12,8 @@ import type { CalendarDispatchState } from '@/lib/calendar/board';
 // Every kind that storage may key on stays in the CHECK constraints of
 // attention_read_states and attention_events (latest in migration
 // 20261201100004); a later slice extends this union plus the CHECK and never
-// adds parallel storage. The overdue job and due maintenance kinds take no
-// marker or event, so the CHECK leaves them out until one does.
+// adds parallel storage. The overdue job, due maintenance and KI approval
+// kinds take no marker or event, so the CHECK leaves them out until one does.
 type AttentionSourceType =
   | 'time_session_approval'
   | 'time_change_request_approval'
@@ -39,7 +39,8 @@ type AttentionSourceType =
   | 'planning_visit_replan'
   | 'site_access_proposal'
   | 'job_past_last_visit'
-  | 'maintenance_due';
+  | 'maintenance_due'
+  | 'ki_approval';
 
 export type AttentionItemIdentity = {
   sourceType: AttentionSourceType;
@@ -276,6 +277,16 @@ export type AttentionTask =
       overdue: boolean;
       /** The Wartung workspace, searched for the item's plan. */
       href: string;
+    }
+  // A change WerkFlow KI proposed that waits for its author's confirmation
+  // until it expires (werk-flow/werkflow-planning#536): only the author sees it.
+  | {
+      sourceType: 'ki_approval';
+      sourceId: string;
+      /** The card's title: the change and its validated values, never model prose. */
+      title: string;
+      href: string;
+      expiresAt: string;
     };
 
 // Informational notices, deduplicated per source record: a domain state

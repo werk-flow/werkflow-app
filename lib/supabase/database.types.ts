@@ -22230,6 +22230,10 @@ export type Database = {
         Args: { p_limit: number; p_organization_id: string };
         Returns: Json;
       };
+      read_office_attention_sets: {
+        Args: { p_limit: number; p_organization_id: string; p_user_id: string };
+        Returns: Json;
+      };
       read_on_call_shifts: {
         Args: {
           p_for_office: boolean;
