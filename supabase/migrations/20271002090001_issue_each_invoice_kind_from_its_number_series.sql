@@ -259,12 +259,12 @@ begin
     end if;
   end if;
   -- Two writers of one organization's prefixes take turns on its invoice_settings row. The update makes
-  -- a writer whose snapshot predates the other's commit fail to serialize, under any isolation level. An
-  -- organization's first series has no prefix to meet.
-  if (tg_op = 'INSERT' or new.number_prefix is distinct from old.number_prefix) and exists (
+  -- a writer whose snapshot predates the other's commit fail to serialize, under any isolation level.
+  -- Every prefix change takes part; only an organization's first series, inserted with it, has none to meet.
+  if (tg_op = 'UPDATE' and new.number_prefix is distinct from old.number_prefix) or (tg_op = 'INSERT' and exists (
     select 1 from public.invoice_number_series other
     where other.organization_id = new.organization_id and other.id <> new.id
-  ) then
+  )) then
     insert into public.invoice_settings (organization_id) values (new.organization_id)
     on conflict (organization_id) do nothing;
     update public.invoice_settings settings set updated_at = settings.updated_at
@@ -351,9 +351,11 @@ $$;
 revoke all on function app_private.invoice_series_id(uuid, text, uuid) from public, anon, authenticated;
 grant execute on function app_private.invoice_series_id(uuid, text, uuid) to service_role;
 
--- Every issue, whoever writes, takes the organization's invoice_settings row before the release and
+-- Every issue, whoever writes, writes the organization's invoice_settings row before the release and
 -- Schlussrechnung guards read under it (triggers fire by name, claim_ before guard_), and is refused
--- without it, as R4's series row required one. Refusal: invoice_number_moved.
+-- without it, as R4's series row required one. The write, not only a lock, makes an issue whose
+-- snapshot predates another issue's commit fail to serialize, also when the two take different series,
+-- as R4's one series row did. Refusal: invoice_number_moved.
 create function app_private.claim_invoice_numbering()
 returns trigger
 language plpgsql
@@ -361,7 +363,8 @@ security invoker
 set search_path to ''
 as $$
 begin
-  perform 1 from public.invoice_settings settings where settings.organization_id = new.organization_id for update;
+  update public.invoice_settings settings set updated_at = settings.updated_at
+  where settings.organization_id = new.organization_id;
   if not found then
     raise exception 'invoice_number_moved';
   end if;

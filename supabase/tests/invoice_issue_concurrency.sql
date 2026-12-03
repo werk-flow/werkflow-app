@@ -54,8 +54,8 @@ begin
   insert into public.clients (id, organization_id, name, client_type, address) values
   ('38070000-0000-4000-8000-000000000020', '38070000-0000-4000-8000-000000000010',
    'Hausverwaltung Lindenhof GmbH', 'gewerblich', 'Hofweg 1, 10117 Berlin');
-  -- Seven complete drafts, 101 to 107.
-  for v_draft in select ('38070000-0000-4000-8000-00000000010' || n)::uuid from generate_series(1, 7) n loop
+  -- Eight complete drafts, 101 to 108.
+  for v_draft in select ('38070000-0000-4000-8000-00000000010' || n)::uuid from generate_series(1, 8) n loop
     insert into public.invoices (id, organization_id, client_id, recipient_client_id, service_start, service_end,
       line_net_cents, tax_cents, gross_cents, created_by, updated_by)
     values (v_draft, '38070000-0000-4000-8000-000000000010', '38070000-0000-4000-8000-000000000020',
@@ -359,6 +359,76 @@ begin
   if position('could not serialize' in coalesce(v_message, '')) = 0
     and position('invoice_series_prefix_taken' in coalesce(v_message, '')) = 0 then
     raise exception 'a concurrent overlapping prefix under Repeatable Read answered %', v_message;
+  end if;
+end $$;
+select dblink_exec('issue_race_second', 'rollback');
+
+-- A rename races an insert: the first writer moves „Heizung“ from HZ- to BH-, the second adds bh- meanwhile;
+-- it waits for the rename and is refused.
+select dblink_exec('issue_race_first', 'begin');
+select dblink_exec('issue_race_first', 'set local role service_role');
+select dblink_exec('issue_race_first', $rename$update public.invoice_number_series set number_prefix = 'BH-'
+  where organization_id = '38070000-0000-4000-8000-000000000010' and name = 'Heizung'$rename$);
+select dblink_send_query('issue_race_second', $add$insert into public.invoice_number_series (organization_id, name,
+  number_prefix) values ('38070000-0000-4000-8000-000000000010', 'Brenner', 'bh-')$add$);
+do $$
+declare
+  v_pid integer := (select pid from issue_race_second_pid);
+  v_deadline timestamptz := clock_timestamp() + interval '10 seconds';
+begin
+  while cardinality(pg_blocking_pids(v_pid)) = 0 loop
+    if clock_timestamp() > v_deadline then
+      raise exception 'an insert never waited for a rename to the same prefix';
+    end if;
+  end loop;
+end $$;
+select dblink_exec('issue_race_first', 'commit');
+do $$
+declare
+  v_message text;
+begin
+  perform * from dblink_get_result('issue_race_second', false) as result(status text);
+  v_message := dblink_error_message('issue_race_second');
+  perform * from dblink_get_result('issue_race_second', false) as done(status text);
+  if position('invoice_series_prefix_taken' in coalesce(v_message, '')) = 0 then
+    raise exception 'an insert that raced a rename to its prefix answered %', v_message;
+  end if;
+end $$;
+
+-- Under Repeatable Read, a Storno in „Standard“ whose snapshot predates an issue in „Kundendienst“ fails to
+-- serialize instead of committing beside it: every issue writes the organization's row, as one series did.
+select dblink_exec('issue_race_second', 'begin isolation level repeatable read');
+select * from dblink('issue_race_second', $read$select count(*) from public.invoices
+  where organization_id = '38070000-0000-4000-8000-000000000010'$read$) as snapshot(invoices bigint);
+select dblink_exec('issue_race_first', 'begin');
+select dblink_exec('issue_race_first', 'set local role service_role');
+select * from dblink('issue_race_first',
+  pg_temp.issue_statement('38070000-0000-4000-8000-000000000108', 4, null, 'KD-')) as first(number text);
+select dblink_send_query('issue_race_second', format($cancel$select public.cancel_invoice(
+    '38070000-0000-4000-8000-000000000001', '38070000-0000-4000-8000-000000000010',
+    '38070000-0000-4000-8000-000000000102', gen_random_uuid(), 'Falsche Menge', false, 'RE-006', %L)
+    ->> 'stornoNumber'$cancel$, (select day from series_race_day)));
+do $$
+declare
+  v_pid integer := (select pid from issue_race_second_pid);
+  v_deadline timestamptz := clock_timestamp() + interval '10 seconds';
+begin
+  while cardinality(pg_blocking_pids(v_pid)) = 0 loop
+    if clock_timestamp() > v_deadline then
+      raise exception 'a stale Storno never waited for an issue in another series';
+    end if;
+  end loop;
+end $$;
+select dblink_exec('issue_race_first', 'commit');
+do $$
+declare
+  v_message text;
+begin
+  perform * from dblink_get_result('issue_race_second', false) as result(number text);
+  v_message := dblink_error_message('issue_race_second');
+  perform * from dblink_get_result('issue_race_second', false) as done(number text);
+  if position('could not serialize' in coalesce(v_message, '')) = 0 then
+    raise exception 'a Storno whose snapshot predates an issue in another series answered %', v_message;
   end if;
 end $$;
 select dblink_exec('issue_race_second', 'rollback');
