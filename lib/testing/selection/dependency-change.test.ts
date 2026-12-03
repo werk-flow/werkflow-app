@@ -56,6 +56,7 @@ test('a moved package counts by the strongest root package that installs it, nes
   expect(moved('debug', 'debug@4.1.0", "", {}')).toEqual({
     effect: 'every-group',
     reason: 'bun.lock: debug through runtime dependency react',
+    integrationDependency: 'bun.lock: debug through runtime dependency react',
   });
   expect(moved('playwright-core', 'playwright-core@1.63.0", "", {}').effect).toBe('every-group');
   expect(moved('supertool', 'supertool@6.1.0", "", {}')).toEqual({
@@ -184,6 +185,7 @@ test("a root package's range counts by its section, and a package moved into the
   ).toEqual({
     effect: 'every-group',
     reason: 'package.json: runtime dependency eslint',
+    integrationDependency: 'package.json: runtime dependency eslint',
   });
   // A runtime dependency counts by its key, whatever its range says.
   expect(
@@ -191,7 +193,11 @@ test("a root package's range counts by its section, and a package moved into the
       dependencies: { react: '19.0.0', 'left-pad': '' },
       devDependencies: { eslint: '^9', supertool: '^6' },
     }),
-  ).toEqual({ effect: 'every-group', reason: 'package.json: runtime dependency left-pad' });
+  ).toEqual({
+    effect: 'every-group',
+    reason: 'package.json: runtime dependency left-pad',
+    integrationDependency: 'package.json: runtime dependency left-pad',
+  });
   const scripts = packageJsonChange(
     before,
     before.replace('bun scripts/lint.ts', 'bun scripts/lint.ts --fix'),
@@ -251,6 +257,7 @@ test("the repository's own lock classifies a moved package by its real installer
   expect(lockfileChange(real, real.replace(bin, '"bin": { "next": "dist/bin/next-moved" }'))).toEqual({
     effect: 'every-group',
     reason: 'bun.lock: next through runtime dependency next',
+    integrationDependency: 'bun.lock: next through runtime dependency next',
   });
 });
 

@@ -5,7 +5,7 @@ import type { DependencyChange } from './dependency-change';
 import type { FastTierPlan } from './fast-tier';
 import { isTestInput, prepareGroupSelections, RUNNER_PILOTS } from './group-selection';
 import type { ChangeTrigger } from './change-triggers';
-import type { GroupDurations } from './group-durations';
+import { groupSecondsOf, type GroupDurations } from './group-durations';
 import { isPerformanceSpec } from './test-groups';
 import { z } from 'zod';
 
@@ -42,7 +42,13 @@ type ToolingClass = {
   lintOnly: string[];
 };
 
+export type IntegrationCostExemption = {
+  kind: 'runtime-dependency' | 'integration-config' | 'installed-patch' | 'unreadable-diff';
+  reason: string;
+};
+
 export type CiPlan = {
+  costExemption?: IntegrationCostExemption;
   /** Why the plan selects every browser group, or undefined for a selection by diff. */
   fullReason: string | undefined;
   /** Every selected browser group with the reason for it. */
@@ -344,6 +350,33 @@ export function actionJobsOf(
   return users;
 }
 
+const INTEGRATION_CONFIG = new Set([
+  'next.config.ts',
+  'postcss.config.mjs',
+  'tsconfig.json',
+  'supabase/config.toml',
+  'playwright.config.ts',
+  'playwright.audit.config.ts',
+]);
+
+function integrationCostExemption(input: {
+  changedFiles: readonly string[] | undefined;
+  dependencies: Readonly<Record<string, DependencyChange>>;
+  installedPatches?: readonly string[];
+}): IntegrationCostExemption | undefined {
+  if (input.changedFiles === undefined)
+    return { kind: 'unreadable-diff', reason: 'The diff against the base could not be read' };
+  for (const file of input.changedFiles) {
+    const dependency = input.dependencies[file]?.integrationDependency;
+    if (dependency) return { kind: 'runtime-dependency', reason: `Every group runs for ${dependency}` };
+    if (INTEGRATION_CONFIG.has(file))
+      return { kind: 'integration-config', reason: `Integration uses ${file}` };
+    if (file.startsWith('patches/') && input.installedPatches?.includes(file))
+      return { kind: 'installed-patch', reason: `Installed patch changed: ${file}` };
+  }
+  return undefined;
+}
+
 /**
  * The browser groups a CI run executes, split into shards. A full run (the nightly run, the release
  * gate, an unreadable diff or an every-group input of `toolingClass`) takes every browser group
@@ -365,6 +398,8 @@ type CiPlanDiff = {
   rowChanges: readonly string[];
   /** The effect of each changed dependency file (dependency-change.ts). */
   dependencies: Readonly<Record<string, DependencyChange>>;
+  /** Patch paths registered in the compared manifests. */
+  installedPatches?: readonly string[];
 };
 
 type CiPlanInputs = {
@@ -411,12 +446,14 @@ function planCiDiff(
   const fullReason =
     input.fullRun ??
     (input.changedFiles === undefined ? 'The diff against the base could not be read' : tooling.everyGroup);
+  const costExemption = integrationCostExemption(input);
   let shards: CiShard[] | undefined;
   const plan = (
     browser: { id: string; reason: string }[],
     pathSelections: ReadonlySet<string> = new Set(),
   ): CiPlan => ({
     fullReason,
+    ...(costExemption ? { costExemption } : {}),
     browser,
     pathSelections,
     get shards() {
@@ -448,7 +485,7 @@ function planCiDiff(
     browserGroups.filter((group) => credited.has(group.id)).map((group) => group.id),
   );
   if (tooling.browser) {
-    const seconds = secondsOf(input.durations);
+    const seconds = groupSecondsOf(input.durations);
     for (const id of RUNNER_PILOTS)
       if (!reasons.has(id)) reasons.set(id, `Runner integration pilot (${tooling.browser})`);
     for (const { kind, holds } of SHARD_KINDS) {
@@ -492,11 +529,6 @@ function pack(groupIds: readonly string[], count: number, seconds: (id: string) 
   return loads.map((load) => groupIds.filter((id) => load.groups.has(id)));
 }
 
-const secondsOf =
-  (durations: GroupDurations) =>
-  (id: string): number =>
-    durations.groups[id] ?? durations.defaultSeconds;
-
 /** How many shards of `targetSeconds` the groups fill, at least one. */
 function shardCount(
   groupIds: readonly string[],
@@ -514,7 +546,7 @@ function shardCount(
  * shard is shortest; a tie keeps fewer visual shards.
  */
 function shardsOf(groupIds: readonly string[], durations: GroupDurations): CiShard[] {
-  const seconds = secondsOf(durations);
+  const seconds = groupSecondsOf(durations);
   const visual = groupIds.filter((id) => VISUAL_GROUP.test(id));
   const rest = groupIds.filter((id) => !VISUAL_GROUP.test(id));
   const wanted = (ids: readonly string[]): number =>
@@ -548,7 +580,7 @@ function shardsOf(groupIds: readonly string[], durations: GroupDurations): CiSha
 /** The selected component areas in at most `COMPONENT_SHARDS` jobs, packed like the browser shards. */
 export function componentShards(groupIds: readonly string[], durations: GroupDurations): CiShard[] {
   if (!groupIds.length) return [];
-  const seconds = secondsOf(durations);
+  const seconds = groupSecondsOf(durations);
   const count = Math.min(
     COMPONENT_SHARDS,
     groupIds.length,
