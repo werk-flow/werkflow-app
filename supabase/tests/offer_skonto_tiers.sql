@@ -143,7 +143,7 @@ insert into ids
 select name, public.create_offer('67600000-0000-4000-8000-000000000002', '67600000-0000-4000-8000-000000000010',
   gen_random_uuid(), name, '67600000-0000-4000-8000-000000000020', '67600000-0000-4000-8000-000000000030', null,
   null, null)
-from unnest(array['revised', 'accepted', 'plain', 'older']) name;
+from unnest(array['revised', 'accepted', 'decided', 'plain', 'older']) name;
 
 -- A new offer holds no tiers.
 do $$
@@ -282,6 +282,27 @@ select pg_temp.expect_refusal('an owner''s write of tiers out of order',
     pg_temp.id('plain')), '23514');
 set local role service_role;
 
+-- An Annahme of revision 1 while revision 2's draft holds other tiers restores revision 1's tiers
+-- with its other terms: the accepted offer never shows tiers it was not sent with.
+select pg_temp.header(pg_temp.id('decided'), pg_temp.tiers_a());
+select pg_temp.send(pg_temp.id('decided'), '{"positionTypes": true, "adjustments": true, "skontoTiers": true}');
+select public.start_offer_revision('67600000-0000-4000-8000-000000000002', '67600000-0000-4000-8000-000000000010',
+  pg_temp.id('decided'), pg_temp.version(pg_temp.id('decided')), gen_random_uuid());
+select pg_temp.header(pg_temp.id('decided'), pg_temp.tiers_b());
+select public.accept_offer('67600000-0000-4000-8000-000000000002', '67600000-0000-4000-8000-000000000010',
+  pg_temp.id('decided'), pg_temp.version(pg_temp.id('decided')), gen_random_uuid(), 1, 'Erika Musterfrau',
+  (now() at time zone 'Europe/Berlin')::date, 'unterschrift', '', '{}',
+  '{"netCents": 100000, "taxCents": 19000, "grossCents": 119000}');
+do $$
+begin
+  if (select status from public.offers where id = pg_temp.id('decided')) is distinct from 'angenommen'
+    or (select skonto_tiers from public.offers where id = pg_temp.id('decided')) is distinct from pg_temp.tiers_a() then
+    raise exception 'the Annahme of revision 1 left the draft''s tiers %',
+      (select skonto_tiers from public.offers where id = pg_temp.id('decided'));
+  end if;
+end;
+$$;
+
 -- The work's Skonto terms are the accepted revision's. A job without an order has none; another
 -- organization's work, or a job read as a project, is no work of the organization.
 select pg_temp.header(pg_temp.id('accepted'), pg_temp.tiers_a());
@@ -298,10 +319,8 @@ do $$
 declare
   v_terms jsonb := pg_temp.work_terms('job', pg_temp.id('job'));
 begin
-  if v_terms is distinct from jsonb_build_object('orders', jsonb_build_array(jsonb_build_object(
-      'orderId', (select id from public.orders where offer_id = pg_temp.id('accepted')),
-      'offerNumber', (select offer_number from public.offers where id = pg_temp.id('accepted')),
-      'revision', 1, 'tiers', pg_temp.tiers_a()))) then
+  if v_terms is distinct from jsonb_build_object('orders',
+      jsonb_build_array(jsonb_build_object('tiers', pg_temp.tiers_a()))) then
     raise exception 'the work''s Skonto terms are %', v_terms;
   end if;
   if pg_temp.work_terms('job', '67600000-0000-4000-8000-000000000050') is distinct from '{"orders": []}'::jsonb

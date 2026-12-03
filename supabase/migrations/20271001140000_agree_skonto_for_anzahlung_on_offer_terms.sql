@@ -23,7 +23,11 @@
 --    is refused for an offer that holds tiers (offer_not_editable), so an
 --    older build never saves a header it cannot show in full.
 -- 5. get_offer as in 20270701140000, with the tiers.
--- 6. get_work_skonto_terms: the tiers of the accepted revision of every
+-- 6. close_offer_draft as in 20270701120000: an Annahme, a refusal or a
+--    withdrawal of the sent revision while its next revision is a draft
+--    restores that revision's tiers with its other terms, so the decided
+--    offer never shows a draft's tiers it was not sent with.
+-- 7. get_work_skonto_terms: the tiers of the accepted revision of every
 --    order bound to a job or project, for the server's reader
 --    (lib/offers/skonto-terms.ts). A later revision draft of the offer
 --    changes the offer's tiers only, never an accepted revision's. No tier is
@@ -36,7 +40,8 @@
 --
 -- Expand-only: two columns with a constant default, two NOT VALID checks, a
 -- new trigger, one new function and an overload; update_offer keeps its old
--- signature and get_offer its answer, with one key more.
+-- signature, get_offer its answer with one key more, and close_offer_draft
+-- its signature.
 --
 -- Prevention: Tier 1 (the checks, the trigger, no client grant), Tier 2
 -- supabase/tests/offer_skonto_tiers.sql.
@@ -96,11 +101,11 @@ alter table public.offer_revisions add constraint offer_revisions_skonto_tiers_c
 comment on column public.offer_revisions.skonto_tiers is
   'The offer''s „Skonto für Anzahlung“ as sent; the accepted revision''s are the work''s Skonto terms.';
 
--- Security definer as the revision's other guards: no role executes it.
+-- Security invoker: the server role that inserts the revision reads its offer.
 create function app_private.freeze_offer_revision_skonto_tiers()
 returns trigger
 language plpgsql
-security definer
+security invoker
 set search_path to ''
 as $$
 declare
@@ -372,10 +377,56 @@ $$;
 revoke all on function public.get_offer(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.get_offer(uuid, uuid) to service_role;
 
--- 6. The work p_kind ('job' or 'project') p_work_id of the organization with
--- its orders, oldest first, each with the offer number and revision of its
--- Annahme and that revision's tiers: {orders: [{orderId, offerNumber,
--- revision, tiers}]}. Null when the organization has no such work.
+-- 6. As in 20270701120000, with the decided revision's tiers.
+create or replace function app_private.close_offer_draft(
+  p_offer public.offers,
+  p_actor_id uuid,
+  p_sent integer,
+  p_status text,
+  p_cause text
+)
+returns void
+language plpgsql
+security invoker
+set search_path to ''
+as $$
+declare
+  v_started public.offer_events;
+  v_revision public.offer_revisions;
+begin
+  select * into v_started from public.offer_events event
+  where event.organization_id = p_offer.organization_id and event.offer_id = p_offer.id
+    and event.event_type = 'revision_started'
+  order by event.version desc
+  limit 1;
+  select * into v_revision from public.offer_revisions revision
+  where revision.organization_id = p_offer.organization_id and revision.offer_id = p_offer.id
+    and revision.revision = p_sent;
+  update public.offers offer set
+    title = v_revision.title,
+    valid_until = v_revision.valid_until,
+    opening_text = coalesce(v_revision.snapshot ->> 'openingText', offer.opening_text),
+    closing_text = coalesce(v_revision.snapshot ->> 'closingText', offer.closing_text),
+    skonto_tiers = v_revision.skonto_tiers
+  where offer.organization_id = p_offer.organization_id and offer.id = p_offer.id;
+  insert into public.offer_events (
+    organization_id, offer_id, event_type, status, version, payload, actor_id, attempt_key
+  ) values (
+    p_offer.organization_id, p_offer.id, 'draft_closed', p_status, p_offer.version + 1,
+    jsonb_build_object('revision', p_sent + 1, 'decidedRevision', p_sent, 'cause', p_cause,
+      'draftChanged', p_offer.version is distinct from v_started.version
+        or p_offer.content_version is distinct from (v_started.payload ->> 'contentVersion')::integer),
+    p_actor_id, gen_random_uuid()
+  );
+end;
+$$;
+revoke all on function app_private.close_offer_draft(public.offers, uuid, integer, text, text)
+  from public, anon, authenticated;
+grant execute on function app_private.close_offer_draft(public.offers, uuid, integer, text, text) to service_role;
+
+-- 7. The work p_kind ('job' or 'project') p_work_id of the organization with
+-- the tiers of its orders' accepted revisions, oldest order first:
+-- {orders: [{tiers}]}. Null when the organization has no such work.
 create function public.get_work_skonto_terms(p_organization_id uuid, p_kind text, p_work_id uuid)
 returns jsonb language sql stable security invoker set search_path = '' as $$
   select case when exists (
@@ -385,12 +436,8 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
       select 1 from public.projects project
       where p_kind = 'project' and project.id = p_work_id and project.organization_id = p_organization_id
     ) then jsonb_build_object('orders', coalesce((
-      select jsonb_agg(jsonb_build_object(
-          'orderId', work_order.id,
-          'offerNumber', revision.offer_number,
-          'revision', revision.revision,
-          'tiers', revision.skonto_tiers
-        ) order by work_order.created_at, work_order.id)
+      select jsonb_agg(jsonb_build_object('tiers', revision.skonto_tiers)
+        order by work_order.created_at, work_order.id)
       from public.orders work_order
       join public.offer_acceptances acceptance
         on acceptance.id = work_order.acceptance_id and acceptance.organization_id = p_organization_id

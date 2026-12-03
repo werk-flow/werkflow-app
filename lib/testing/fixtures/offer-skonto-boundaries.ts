@@ -110,7 +110,7 @@ for (const role of ['admin', 'buero'] as const) {
 
   // The reader asks in the caller's organization only: another organization's job is no work there.
   const answers = new Map<string, unknown>([
-    [ownJob, { orders: [{ orderId: ownOfferId, offerNumber: 'ANG-2026-014', revision: 2, tiers: willert }] }],
+    [ownJob, { orders: [{ tiers: willert }] }],
     [foreignJob, null],
   ]);
   world.rpc = ({ name, args }) =>
@@ -141,12 +141,7 @@ for (const role of ['admin', 'buero'] as const) {
   );
 
   // Work without an order has no terms; orders that agreed different tiers are a conflict, never a pick.
-  const order = (tiers: unknown) => ({
-    orderId: ownOfferId,
-    offerNumber: 'ANG-2026-014',
-    revision: 1,
-    tiers,
-  });
+  const order = (tiers: unknown) => ({ tiers });
   answers.set(ownJob, { orders: [] });
   assert.deepEqual(await readWorkSkontoTerms(jobTarget), { success: true, tiers: [], source: null });
   answers.set(ownJob, { orders: [order([]), order([])] });

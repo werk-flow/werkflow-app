@@ -27,14 +27,7 @@ export type WorkSkontoTerms = {
 
 const answerSchema = z
   .object({
-    orders: z.array(
-      z.object({
-        orderId: z.string(),
-        offerNumber: z.string(),
-        revision: z.number().int().positive(),
-        tiers: skontoTiersSchema,
-      }),
-    ),
+    orders: z.array(z.object({ tiers: skontoTiersSchema })),
   })
   .nullable();
 
