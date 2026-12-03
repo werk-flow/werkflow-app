@@ -139,6 +139,8 @@ create table public.order_extra_events (
   price_status public.order_extra_price_status not null,
   amount_cents bigint,
   actor_id uuid references auth.users (id) on delete set null,
+  -- The version produced by this step, including when a later step has already committed.
+  resulting_version integer not null check (resulting_version >= 1),
   -- The office's press, so a retried press answers its first step.
   attempt_key uuid,
   -- The step's own instant, so the steps of one transaction keep their order.
@@ -266,10 +268,10 @@ begin
 
   insert into public.order_extra_events (
     organization_id, order_extra_id, event_type, revision_id, reason, lead_state, decision,
-    price_status, amount_cents, actor_id
+    price_status, amount_cents, actor_id, resulting_version
   ) values (
     new.organization_id, v_extra.id, v_event, new.revision_id, new.reason, v_extra.lead_state,
-    v_extra.decision, v_extra.price_status, v_extra.amount_cents, new.created_by
+    v_extra.decision, v_extra.price_status, v_extra.amount_cents, new.created_by, v_extra.version
   );
   return null;
 end;
@@ -337,9 +339,9 @@ begin
       or v_existing.actor_id is distinct from p_actor_id then
       raise exception 'order_extra_attempt_conflict';
     end if;
-    return jsonb_build_object('version', v_extra.version, 'replay', true);
+    return jsonb_build_object('version', v_existing.resulting_version, 'replay', true);
   end if;
-  if v_extra.version <> p_expected_version then raise exception 'order_extra_changed'; end if;
+  if v_extra.version is distinct from p_expected_version then raise exception 'order_extra_changed'; end if;
   if v_extra.lead_state = 'withdrawn' then raise exception 'order_extra_withdrawn'; end if;
 
   v_decision := case v_step when 'released' then 'released' when 'declined' then 'declined'
@@ -362,12 +364,12 @@ begin
   returning * into v_extra;
   insert into public.order_extra_events (
     organization_id, order_extra_id, event_type, revision_id, reason, lead_state, decision,
-    price_status, amount_cents, actor_id, attempt_key
+    price_status, amount_cents, actor_id, attempt_key, resulting_version
   ) values (
     p_organization_id, p_extra_id, v_step, v_extra.evidence_revision_id,
     case when v_step in ('disputed', 'declined', 'released') then v_reason end,
     v_extra.lead_state, v_extra.decision, v_extra.price_status, v_extra.amount_cents,
-    p_actor_id, p_attempt_key
+    p_actor_id, p_attempt_key, v_extra.version
   );
   update public.work_artifacts artifact set updated_at = now()
   where artifact.id = v_artifact_id and artifact.organization_id = p_organization_id;

@@ -8252,6 +8252,7 @@ export type Database = {
           organization_id: string;
           price_status: Database["public"]["Enums"]["order_extra_price_status"];
           reason: string | null;
+          resulting_version: number;
           revision_id: string;
         };
         Insert: {
@@ -8267,6 +8268,7 @@ export type Database = {
           organization_id: string;
           price_status: Database["public"]["Enums"]["order_extra_price_status"];
           reason?: string | null;
+          resulting_version: number;
           revision_id: string;
         };
         Update: {
@@ -8282,6 +8284,7 @@ export type Database = {
           organization_id?: string;
           price_status?: Database["public"]["Enums"]["order_extra_price_status"];
           reason?: string | null;
+          resulting_version?: number;
           revision_id?: string;
         };
         Relationships: [

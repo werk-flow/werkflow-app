@@ -46,6 +46,7 @@ export type WorkArtifactRuleDraft = {
 };
 
 const WORK_ARTIFACT_TITLE_MIN_LENGTH = 3;
+export const WORK_ARTIFACT_AUTHORIZED_BY_MAX_LENGTH = 200;
 
 /** A measurement position's quantity: up to eleven digits and three decimals, comma or point, above zero. */
 function isMeasurementQuantity(value: string): boolean {
@@ -109,6 +110,8 @@ export function workArtifactFieldIssues(draft: WorkArtifactRuleDraft): WorkArtif
   const issues: WorkArtifactFieldIssue[] = [];
   if (draft.title.trim().length < WORK_ARTIFACT_TITLE_MIN_LENGTH)
     issues.push({ field: 'title', code: 'title_too_short' });
+  if ((content.authorizedBy?.trim().length ?? 0) > WORK_ARTIFACT_AUTHORIZED_BY_MAX_LENGTH)
+    issues.push({ field: 'authorizedBy', code: 'authorized_by_too_long' });
   const required = draft.submit ? SUBMIT_REQUIRED[kind] : DRAFT_REQUIRED[kind];
   for (const field of SUBMIT_REQUIRED[kind]) {
     if (required.includes(field) && !filled(content[field]))

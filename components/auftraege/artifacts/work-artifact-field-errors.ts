@@ -1,4 +1,8 @@
-import type { WorkArtifactFieldIssue, WorkArtifactRuleField } from '@/lib/work-artifacts/field-rules';
+import {
+  WORK_ARTIFACT_AUTHORIZED_BY_MAX_LENGTH,
+  type WorkArtifactFieldIssue,
+  type WorkArtifactRuleField,
+} from '@/lib/work-artifacts/field-rules';
 
 /** The control each rule field marks and focuses (`Field htmlFor`), in the form's visual order. */
 export const WORK_ARTIFACT_CONTROL_IDS = {
@@ -54,9 +58,11 @@ export function workArtifactFieldErrors(issues: readonly WorkArtifactFieldIssue[
   for (const issue of issues) {
     if (issue.field === 'measurementLineDescription' || issue.field === 'measurementLineQuantity') continue;
     errors[WORK_ARTIFACT_CONTROL_IDS[issue.field]] =
-      issue.code === 'visit_end_must_be_after_start'
-        ? 'Das Ende muss nach dem Beginn liegen.'
-        : REQUIRED_MESSAGES[issue.field];
+      issue.code === 'authorized_by_too_long'
+        ? `Bitte kürze den Namen auf höchstens ${WORK_ARTIFACT_AUTHORIZED_BY_MAX_LENGTH} Zeichen.`
+        : issue.code === 'visit_end_must_be_after_start'
+          ? 'Das Ende muss nach dem Beginn liegen.'
+          : REQUIRED_MESSAGES[issue.field];
   }
   const ordered: Record<string, string> = {};
   for (const id of Object.values(WORK_ARTIFACT_CONTROL_IDS)) {

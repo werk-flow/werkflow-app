@@ -235,6 +235,8 @@ create function pg_temp.open_extras() returns jsonb language sql as $$
     public.read_manager_attention_sets('39400000-0000-4000-8000-000000000010', 50) -> 'order_extras') item),
     '[]'::jsonb);
 $$;
+create temporary table replay_expectation (attempt_key uuid, version integer);
+
 do $$
 declare
   v_key uuid := gen_random_uuid();
@@ -243,8 +245,13 @@ begin
   if pg_temp.open_extras() is distinct from '["unpriced"]' then
     raise exception 'an unpriced Nachtrag is in the office''s Aufgaben: %', pg_temp.open_extras();
   end if;
+  perform pg_temp.expect_refusal('a fresh office step without an expected version', format(
+    $q$select public.decide_order_extra('39400000-0000-4000-8000-000000000010',
+      '39400000-0000-4000-8000-000000000002', %L, null, gen_random_uuid(), 'released', null, null)$q$,
+    pg_temp.id('extra')), 'order_extra_changed');
   perform pg_temp.decide('released', null, null, '39400000-0000-4000-8000-000000000002', v_key);
   v_version := (select version from public.order_extras where id = pg_temp.id('extra'));
+  insert into replay_expectation values (v_key, v_version);
   if (public.decide_order_extra('39400000-0000-4000-8000-000000000010', '39400000-0000-4000-8000-000000000002',
       pg_temp.id('extra'), v_version - 1, v_key, 'released', null, null) ->> 'replay')::boolean is not true
     or (select count(*) from public.order_extra_events where attempt_key = v_key
@@ -373,6 +380,16 @@ begin
       and event_type = 'declined' and revision_id = pg_temp.id('revision 2'))
   then raise exception 'a new revision opens the decision and the price again and keeps the earlier steps'; end if;
 
+  if (public.decide_order_extra('39400000-0000-4000-8000-000000000010',
+      '39400000-0000-4000-8000-000000000002', pg_temp.id('extra'), null,
+      (select attempt_key from replay_expectation), 'released', null, null) ->> 'version')::integer
+      is distinct from (select version from replay_expectation)
+    or (select count(*) from public.order_extra_events
+      where organization_id = '39400000-0000-4000-8000-000000000010'
+        and attempt_key = (select attempt_key from replay_expectation)) is distinct from 1 then
+    raise exception 'a release replay after a new Nachweis revision returns its original version without another event';
+  end if;
+
   perform public.record_work_artifact_action('39400000-0000-4000-8000-000000000010',
     '39400000-0000-4000-8000-000000000003', pg_temp.id('artifact'), pg_temp.id('revision 3'), gen_random_uuid(),
     (select version from public.work_artifacts where id = pg_temp.id('artifact')), 'review_withdrawn', null, null,
@@ -397,6 +414,18 @@ begin
       where extra.work_artifact_id = v_voided and event.event_type = 'withdrawn'
         and event.organization_id = '39400000-0000-4000-8000-000000000010') is distinct from 'Doppelt erfasst'
   then raise exception 'a voided Nachweis withdraws its Nachtrag with the reason'; end if;
+end;
+$$;
+
+-- Deleting an organization removes its Nachträge with their history.
+reset role;
+delete from public.organizations where id = '39400000-0000-4000-8000-000000000010';
+do $$
+begin
+  if exists (select 1 from public.order_extras where organization_id = '39400000-0000-4000-8000-000000000010')
+    or exists (select 1 from public.order_extra_events where organization_id = '39400000-0000-4000-8000-000000000010') then
+    raise exception 'organization cascade left Nachtrag rows';
+  end if;
 end;
 $$;
 
