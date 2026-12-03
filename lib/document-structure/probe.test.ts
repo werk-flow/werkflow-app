@@ -1,0 +1,156 @@
+import { beforeAll, describe, expect, test } from 'bun:test';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { temporaryDirectory } from '../testing/temporary-directory';
+import { isAllowedWord } from './redact';
+import { FIXTURE_DOCUMENTS, MADE_UP_VALUES, fixtureDocument } from './fixtures';
+import { runProbe, type ProbeResult } from './probe';
+
+// The probe end to end on the synthetic documents, with the extractor
+// replaced by their word layout, so CI needs none of the binaries.
+
+let workspace = '';
+let output = '';
+let result: ProbeResult;
+const SOURCE_NAMES = FIXTURE_DOCUMENTS.map(
+  (fixture, index) => `Ordner ${index}/Mustermann ${fixture.name}.pdf`,
+);
+
+function filesUnder(folder: string): string[] {
+  return readdirSync(folder).flatMap((name) => {
+    const path = join(folder, name);
+    return statSync(path).isDirectory() ? filesUnder(path) : [path];
+  });
+}
+
+const structureOf = (id: string) => {
+  const found = result.outcomes.find((outcome) => outcome.id === id);
+  if (found?.status !== 'ok') throw new Error(`${id} was not written`);
+  return found.structure;
+};
+
+beforeAll(() => {
+  workspace = temporaryDirectory('structure-probe-');
+  const input = join(workspace, 'dokumente');
+  output = join(workspace, 'struktur');
+  SOURCE_NAMES.forEach((name) => {
+    mkdirSync(join(input, name, '..'), { recursive: true });
+    writeFileSync(join(input, name), '');
+  });
+  writeFileSync(join(input, 'Foto Mustermann.heic'), '');
+  writeFileSync(join(input, 'Notiz.mustermann'), '');
+  writeFileSync(join(input, 'kaputt.pdf'), '');
+  result = runProbe(input, output, (file) => {
+    const fixture = FIXTURE_DOCUMENTS.find((candidate) => file.endsWith(` ${candidate.name}.pdf`));
+    return fixture === undefined
+      ? { ok: false, step: 'pdftotext', exitCode: 1 }
+      : { ok: true, document: fixtureDocument(fixture) };
+  });
+});
+
+describe('structure probe output', () => {
+  test('documents are doc-NNN in path order, a failed one is named by step and exit code', () => {
+    expect(result.outcomes.map((outcome) => outcome.id)).toEqual([
+      'doc-001',
+      'doc-002',
+      'doc-003',
+      'doc-004',
+      'doc-005',
+      'doc-006',
+    ]);
+    expect(result.outcomes[5]).toEqual({ id: 'doc-006', status: 'failed', step: 'pdftotext', exitCode: 1 });
+    expect(readdirSync(output).sort()).toEqual([
+      'doc-001',
+      'doc-002',
+      'doc-003',
+      'doc-004',
+      'doc-005',
+      'summary.md',
+    ]);
+    expect(result.unsupported).toEqual(
+      new Map([
+        ['.heic', 1],
+        ['(other)', 1],
+      ]),
+    );
+  });
+
+  test('the name index lies beside the output folder, and no output names a source file', () => {
+    expect(result.indexPath).toBe(`${output}.index.tsv`);
+    expect(readFileSync(result.indexPath, 'utf8').split('\n')[0]).toBe(`doc-001\t${SOURCE_NAMES[0]}`);
+    const written = filesUnder(output)
+      .map((file) => readFileSync(file, 'utf8'))
+      .join('\n');
+    expect(written).not.toContain('Ordner');
+    expect(written).not.toContain('kaputt');
+  });
+
+  test('no made-up name, street, number, email or IBAN survives in any output file', () => {
+    for (const file of filesUnder(output)) {
+      const text = readFileSync(file, 'utf8').toLocaleLowerCase('de');
+      const survivors = MADE_UP_VALUES.filter((value) => text.includes(value.toLocaleLowerCase('de')));
+      expect({ file: file.slice(output.length), survivors }).toEqual({
+        file: file.slice(output.length),
+        survivors: [],
+      });
+    }
+  });
+
+  test('redacted.txt holds only allow-list words, punctuation and placeholders', () => {
+    for (const id of ['doc-001', 'doc-002', 'doc-003', 'doc-004', 'doc-005']) {
+      const text = readFileSync(join(output, id, 'redacted.txt'), 'utf8').replace(/^--- page \d+ ---$/gm, '');
+      const words = text.replace(/\[[^\]\n]*\]/g, ' ').match(/[\p{L}\p{N}][\p{L}\p{N}.'-]*/gu) ?? [];
+      expect({ id, outside: words.filter((word) => /\p{N}/u.test(word) || !isAllowedWord(word)) }).toEqual({
+        id,
+        outside: [],
+      });
+    }
+  });
+
+  test.each(
+    FIXTURE_DOCUMENTS.map((fixture, index) => [fixture.name, fixture, `doc-00${index + 1}`] as const),
+  )('%s: type guess, field labels, table columns and rows', (_name, fixture, id) => {
+    const structure = structureOf(id);
+    expect(structure.typeGuess.type).toBe(fixture.type);
+    expect(structure.fields.map((field) => field.label)).toEqual(expect.arrayContaining([...fixture.labels]));
+    const table = structure.tables[0];
+    if (fixture.table === null) expect(structure.tables).toEqual([]);
+    else
+      expect({ columns: table?.columns.map((column) => column.label), rows: table?.rows }).toEqual({
+        columns: [...fixture.table.columns],
+        rows: fixture.table.rows,
+      });
+  });
+
+  test('value shapes are counted per field and per table column', () => {
+    const list = structureOf('doc-001');
+    expect(list.tables[0]?.columns.map((column) => column.shapes)).toEqual(
+      ['[ZAHL-4]', '[NAME?]', '[NAME?]', '[ADRESSE]', '[PLZ]', '[ORT]', '[TELEFON]', '[EMAIL]'].map(
+        (shape) => [{ shape, count: 4 }],
+      ),
+    );
+    const offer = structureOf('doc-002');
+    expect(offer.fields.find((field) => field.label === 'Kundennummer')).toEqual({
+      label: 'Kundennummer',
+      count: 1,
+      shapes: [{ shape: '[ZAHL-5]', count: 1 }],
+    });
+    expect(readFileSync(join(output, 'doc-002', 'structure.json'), 'utf8')).toContain('"box":[');
+  });
+
+  test('summary.md lists every document, the field labels and the checklist', () => {
+    const summary = readFileSync(join(output, 'summary.md'), 'utf8');
+    expect(summary).toContain('| doc-001 | pdf | kundenliste (7) | 1 |');
+    expect(summary).toContain('| doc-006 | – | – | – | – | – | – | pdftotext failed (exit 1) |');
+    expect(summary).toContain('| Kundennummer | 1 | 1 |');
+    expect(summary).toContain('Unsupported files, not read: 1 × .heic, 1 × (other).');
+    expect(summary).toContain('## Before you copy this folder');
+  });
+
+  test('a second run refuses while the name index exists', () => {
+    expect(existsSync(result.indexPath)).toBe(true);
+    expect(() => runProbe(join(workspace, 'dokumente'), join(workspace, 'struktur'))).toThrow(
+      'the index file exists already',
+    );
+  });
+});

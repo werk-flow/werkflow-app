@@ -1,0 +1,89 @@
+import { describe, expect, test } from 'bun:test';
+import { redactRows, type TokenRow } from './redact';
+
+const redact = (...rows: (string | string[])[]): string[] =>
+  redactRows(
+    rows.map(
+      (row): TokenRow => (typeof row === 'string' ? [row.split(' ')] : row.map((cell) => cell.split(' '))),
+    ),
+  ).map((tokens) =>
+    tokens
+      .map((token) => token.text)
+      .filter((text) => text !== '')
+      .join(' '),
+  );
+
+describe('structure probe redaction: shapes are blanked before any word', () => {
+  test.each([
+    ['E-Mail: max.mustermann@example.de', 'E-Mail: [EMAIL]'],
+    ['www.sonnenberg-haustechnik.de und https://example.org/x', '[URL] und [URL]'],
+    ['IBAN: DE89 3704 0044 0532 0130 00', 'IBAN: [IBAN]'],
+    [
+      'Tel. 0123 / 45 67 89, Fax (0123) 456-780, mobil +49 170 1234567',
+      'Tel. [TELEFON], Fax [TELEFON], mobil [TELEFON]',
+    ],
+    [
+      'Lindenweg 12, Berliner Straße 5a, Am Ring 12-14, Hauptstr. 7',
+      '[ADRESSE], [ADRESSE], [ADRESSE], [ADRESSE]',
+    ],
+    ['12345 Musterstadt und 01234 Essen', '[PLZ] [ORT] und [PLZ] [ORT]'],
+  ])('%s', (row, expected) => {
+    expect(redact(row)).toEqual([expected]);
+  });
+
+  test('five digits before an allow-listed word are a number, not a place', () => {
+    expect(redact('12345 Stück')).toEqual(['[ZAHL-5] Stück']);
+  });
+});
+
+describe('structure probe redaction: tokens', () => {
+  test.each([
+    ['Datum: 03.12.2026, 3.1.27 oder 2026-12-03.', 'Datum: [DATUM], [DATUM] oder [DATUM].'],
+    ['von 07:30 bis 16:00 Uhr', 'von [UHRZEIT] bis [UHRZEIT] Uhr'],
+    ['Summe 1.234,56 € netto 12,50 EUR, 99,- €', 'Summe [BETRAG] € netto [BETRAG] EUR, [BETRAG] €'],
+    ['zzgl. 19% MwSt. und 2,5% Skonto', 'zzgl. [PROZENT] MwSt. und [PROZENT] Skonto'],
+    ['Kundennummer 10023 Pos. 7', 'Kundennummer [ZAHL-5] Pos. [ZAHL-1]'],
+    ['Angebot AN-2024-0815 Müller2 KD/12a', 'Angebot [CODE:AA-9999-9999] [CODE:AAAAAA9] [CODE:AA/99A]'],
+    ['Heizung im Gästebad defekt.', 'Heizung im [NAME?] defekt.'],
+    ['Pumpe gluckert hörbar', 'Pumpe [WORT] [WORT]'],
+  ])('%s', (row, expected) => {
+    expect(redact(row)).toEqual([expected]);
+  });
+
+  test('a code shape is capped at 24 characters', () => {
+    expect(redact('K-1234567890-1234567890-12345')).toEqual(['[CODE:A-9999999999-9999999999-…]']);
+  });
+
+  test('allow-list matching ignores case and keeps the word as written', () => {
+    expect(redact('RECHNUNG Gas-Wärmepumpe')).toEqual(['RECHNUNG Gas-Wärmepumpe']);
+  });
+
+  test('the deny-list wins over the allow-list, also in a hyphenated word', () => {
+    expect(redact('Keller Koch-Heizung Essen')).toEqual(['[NAME?] [NAME?] [NAME?]']);
+  });
+});
+
+describe('structure probe redaction: names after a marker', () => {
+  test('up to three words after a marker are names, even allow-listed ones, until a comma', () => {
+    expect(redact('Herr Rohr Wasser, Heizung')).toEqual(['Herr [NAME?] [NAME?], Heizung']);
+    expect(redact('Frau Dr. Erika Musterfrau Heizung')).toEqual(['Frau [NAME?] [NAME?] [NAME?] Heizung']);
+    expect(redact('gez. M. Pumpe')).toEqual(['gez. [NAME?] [NAME?]']);
+    expect(redact('z. Hd. Heizung Wasser')).toEqual(['z. Hd. [NAME?] [NAME?]']);
+  });
+
+  test('a marker that ends its row reaches the next row', () => {
+    expect(redact('Herrn', 'Thomas Wasser', 'Wasser')).toEqual(['Herrn', '[NAME?] [NAME?]', 'Wasser']);
+  });
+
+  test('a cell gap ends the names, so a table header stays readable', () => {
+    expect(redact(['Datum', 'Monteur', 'von', 'bis'])).toEqual(['Datum Monteur von bis']);
+  });
+});
+
+describe('structure probe redaction: token alignment', () => {
+  test('a span keeps one token per input word, absorbed words empty', () => {
+    const [row] = redactRows([[['Lindenweg', '12,', 'Heizung']]]);
+    expect(row?.map((token) => token.text)).toEqual(['[ADRESSE],', '', 'Heizung']);
+    expect(row?.map((token) => token.kept)).toEqual([false, false, true]);
+  });
+});

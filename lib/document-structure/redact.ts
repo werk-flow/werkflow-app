@@ -1,0 +1,227 @@
+import { ALLOW_LIST_ENTRIES } from './allow-list';
+import { DENY_LIST_ENTRIES } from './deny-list';
+
+// Allow-list redaction of extracted words. Every token becomes a typed
+// placeholder unless it is a reviewed allow-list word; a name deny-list wins
+// over the allow-list; contact, bank and address shapes are blanked first,
+// whatever their words. The input is the words of each visual row in reading
+// order; the output has one token per input word, so positions survive.
+
+/** `text` is '' for a word absorbed into the placeholder of the word before it. */
+export type RedactedToken = { text: string; kept: boolean; counted: boolean };
+
+const normalizeWord = (word: string): string => word.normalize('NFC').toLocaleLowerCase('de');
+const ALLOWED = new Set(ALLOW_LIST_ENTRIES.map(normalizeWord));
+const DENIED = new Set(DENY_LIST_ENTRIES.map(normalizeWord));
+
+/** True when the word is on the allow-list and neither it nor a hyphen part is on the deny-list. */
+export function isAllowedWord(word: string): boolean {
+  const normalized = normalizeWord(word);
+  const forms =
+    normalized.length > 1 && normalized.endsWith('.') ? [normalized, normalized.slice(0, -1)] : [normalized];
+  const parts = (forms.at(-1) ?? '').split('-');
+  if (forms.some((form) => DENIED.has(form)) || parts.some((part) => DENIED.has(part))) return false;
+  if (forms.some((form) => ALLOWED.has(form))) return true;
+  return parts.length > 1 && parts.every((part) => ALLOWED.has(part));
+}
+
+const SUFFIX =
+  '(?:[Ss]tra(?:ß|ss)e|[Ss]tr\\.|[Ww]eg|[Gg]asse|[Pp]latz|[Aa]llee|[Rr]ing|[Dd]amm|[Uu]fer|[Cc]haussee)';
+const HOUSE_NUMBER = '\\s*\\d{1,4}(?:\\s?[a-zA-Z](?!\\p{L}))?(?:\\s?[-/–]\\s?\\d{1,4}[a-zA-Z]?)?(?!\\p{N})';
+
+const SHAPES: readonly (readonly [string, RegExp])[] = [
+  ['[EMAIL]', /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu],
+  [
+    '[URL]',
+    /(?:https?:\/\/|www\.)\S+|(?<![\p{L}\p{N}@.-])[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.(?:de|com|net|org|eu|info|biz|at|ch|io|app|online|shop)(?![\p{L}\p{N}])(?:\/\S*)?/gu,
+  ],
+  ['[IBAN]', /(?<![\p{L}\p{N}])[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,3})?(?![\p{L}\p{N}])/gu],
+  ['[TELEFON]', /(?:\+\s?49|\(0\d{2,5}\)|(?<![\p{L}\p{N}])0\d{1,5})[\s/()–-]*\d[\d\s/()–-]{4,}\d(?!\p{N})/gu],
+  [
+    '[ADRESSE]',
+    new RegExp(
+      `(?<![\\p{L}\\p{N}])(?:\\p{Lu}[\\p{L}\\p{M}-]*\\s+${SUFFIX}|[\\p{L}\\p{M}-]*${SUFFIX})${HOUSE_NUMBER}`,
+      'gu',
+    ),
+  ],
+];
+
+const MARKERS = new Set(
+  'herr herrn hr. frau fr. familie fam. firma ansprechpartner ansprechpartnerin inhaber inhaberin monteur techniker unterschrift gez.'.split(
+    ' ',
+  ),
+);
+const TWO_WORD_MARKERS = new Set(['z. hd.', 'zu händen']);
+const TITLES = new Set(['dr.', 'prof.', 'ing.', 'dipl.', 'dipl.-ing.']);
+const NAMES_AFTER_MARKER = 3;
+
+const DATE = /^(?:\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2})|\d{4}-\d{2}-\d{2})$/;
+const TIME = /^\d{1,2}:\d{2}(?::\d{2})?$/;
+const MONEY = /^[-+]?(?:€|EUR)?(?:\d{1,3}(?:\.\d{3})+|\d+),(?:\d{2}|-)(?:€|EUR)?$/;
+const PERCENT = /^\d{1,3}(?:,\d{1,2})?%$/;
+const LEADING = /^[([{"'„“”‚‘’«»]+/;
+const TRAILING = /[)\]}"'„“”‚‘’«»,;:!?]+$/;
+
+type Parts = { leading: string; core: string; trailing: string };
+
+function split(token: string): Parts {
+  const leading = LEADING.exec(token)?.[0] ?? '';
+  const rest = token.slice(leading.length);
+  let trailing = TRAILING.exec(rest)?.[0] ?? '';
+  let core = rest.slice(0, rest.length - trailing.length);
+  // A full stop after a number ends the sentence; after a word it may be part of it (Str., Pos.).
+  if (core.length > 1 && core.endsWith('.') && !/\p{L}/u.test(core)) {
+    core = core.slice(0, -1);
+    trailing = `.${trailing}`;
+  }
+  return { leading, core, trailing };
+}
+
+/** An order or customer code as its shape: letters A, digits 9, punctuation kept. */
+function codeShape(core: string): string {
+  const shape = core.replace(/\p{L}/gu, 'A').replace(/\p{N}/gu, '9').replace(/\s/gu, '');
+  return `[CODE:${shape.length > 24 ? `${shape.slice(0, 24)}…` : shape}]`;
+}
+
+function numberPlaceholder(core: string): string {
+  if (DATE.test(core)) return '[DATUM]';
+  if (TIME.test(core)) return '[UHRZEIT]';
+  if (MONEY.test(core)) return '[BETRAG]';
+  if (PERCENT.test(core)) return '[PROZENT]';
+  return /^\d+$/.test(core) ? `[ZAHL-${core.length}]` : codeShape(core);
+}
+
+const isNameCandidate = (core: string) => /^\p{L}/u.test(core) && !/\p{N}/u.test(core);
+const startsUpper = (core: string) => /^\p{Lu}/u.test(core);
+
+/** Whether a name after a marker ends at this token: a comma or colon, or a sentence's full stop. */
+function endsNameRun({ core, trailing }: Parts): boolean {
+  if (trailing !== '') return true;
+  const normalized = normalizeWord(core);
+  return normalized.endsWith('.') && normalized.length > 3 && !TITLES.has(normalized);
+}
+
+type ShapeHit = { first: number; last: number; text: string };
+
+/** The contact, bank and address spans of one row, each a token range with its placeholder. */
+function shapeHits(tokens: readonly string[]): ShapeHit[] {
+  const starts: number[] = [];
+  let line = '';
+  for (const token of tokens) {
+    starts.push(line.length + (line === '' ? 0 : 1));
+    line = line === '' ? token : `${line} ${token}`;
+  }
+  const tokenAt = (offset: number) => starts.findLastIndex((start) => start <= offset);
+  const claimed = new Set<number>();
+  const hits: ShapeHit[] = [];
+  for (const [placeholder, pattern] of SHAPES) {
+    for (const match of line.normalize('NFC').matchAll(pattern)) {
+      if (placeholder === '[TELEFON]' && (match[0].match(/\d/g) ?? []).length < 6) continue;
+      const first = tokenAt(match.index);
+      const last = tokenAt(match.index + match[0].length - 1);
+      const range = Array.from({ length: last - first + 1 }, (_, offset) => first + offset);
+      if (range.some((index) => claimed.has(index))) continue;
+      range.forEach((index) => claimed.add(index));
+      const before = line.slice(starts[first] ?? 0, match.index);
+      const after = line.slice(
+        match.index + match[0].length,
+        (starts[last] ?? 0) + (tokens[last] ?? '').length,
+      );
+      const keep = (edge: string) => (/^[^\p{L}\p{N}]*$/u.test(edge) ? edge : '');
+      hits.push({ first, last, text: `${keep(before)}${placeholder}${keep(after)}` });
+    }
+  }
+  return hits;
+}
+
+function plzAndOrt(tokens: readonly string[], index: number): boolean {
+  const next = tokens[index + 1];
+  if (next === undefined || !/^\d{5}$/.test(split(tokens[index] ?? '').core)) return false;
+  const { core } = split(next);
+  return startsUpper(core) && isNameCandidate(core) && !isAllowedWord(core);
+}
+
+type RowState = { namesLeft: number };
+
+function redactRow(cells: readonly (readonly string[])[], state: RowState): RedactedToken[] {
+  const tokens = cells.flat();
+  const cellEnds = new Set(cells.map((_, index) => cells.slice(0, index + 1).flat().length - 1));
+  const out: (RedactedToken | undefined)[] = tokens.map(() => undefined);
+  const counted = (token: string) => /[\p{L}\p{N}]/u.test(token);
+  for (const hit of shapeHits(tokens)) {
+    for (let index = hit.first; index <= hit.last; index += 1)
+      out[index] = {
+        text: index === hit.first ? hit.text : '',
+        kept: false,
+        counted: counted(tokens[index] ?? ''),
+      };
+  }
+  let previous = '';
+  tokens.forEach((token, index) => {
+    const lastInRow = index === tokens.length - 1;
+    if (out[index] !== undefined) state.namesLeft = 0;
+    else out[index] = redactToken(tokens, index, previous, state, out);
+    previous = normalizeWord(split(token).core);
+    // A wide gap separates like a comma; only a marker that ends its row reaches the next.
+    if (cellEnds.has(index) && !lastInRow && state.namesLeft > 0) state.namesLeft = 0;
+  });
+  return out.map((token) => token ?? { text: '', kept: false, counted: false });
+}
+
+function redactToken(
+  tokens: readonly string[],
+  index: number,
+  previous: string,
+  state: RowState,
+  out: (RedactedToken | undefined)[],
+): RedactedToken {
+  const token = tokens[index] ?? '';
+  const parts = split(token);
+  const counted = /[\p{L}\p{N}]/u.test(parts.core);
+  const wrap = (text: string, kept = false): RedactedToken => ({
+    text: `${parts.leading}${text}${parts.trailing}`,
+    kept,
+    counted,
+  });
+  const normalized = normalizeWord(parts.core);
+  const isMarker = MARKERS.has(normalized) || TWO_WORD_MARKERS.has(`${previous} ${normalized}`);
+  if (plzAndOrt(tokens, index)) {
+    const next = split(tokens[index + 1] ?? '');
+    out[index + 1] = { text: `${next.leading}[ORT]${next.trailing}`, kept: false, counted: true };
+    state.namesLeft = 0;
+    return wrap('[PLZ]');
+  }
+  if (!counted) return { text: token, kept: false, counted: false };
+  if (!isNameCandidate(parts.core)) {
+    state.namesLeft = 0;
+    return wrap(numberPlaceholder(parts.core));
+  }
+  if (state.namesLeft > 0 && !isMarker) {
+    state.namesLeft = endsNameRun(parts) ? 0 : state.namesLeft - 1;
+    return wrap('[NAME?]');
+  }
+  const allowed = isAllowedWord(parts.core);
+  state.namesLeft = isMarker ? NAMES_AFTER_MARKER : 0;
+  return wrap(allowed ? parts.core : startsUpper(parts.core) ? '[NAME?]' : '[WORT]', allowed);
+}
+
+/** A row of words, split into the cells a wide gap separates. */
+export type TokenRow = readonly (readonly string[])[];
+
+/**
+ * Redacts rows of words. A marker (Herr, Frau, Firma, Monteur, gez. …) turns
+ * up to three following words into [NAME?], allow-listed or not, until a
+ * comma, colon, full stop or cell gap; a marker that ends its row carries
+ * to the next row.
+ */
+export function redactRows(rows: readonly TokenRow[]): RedactedToken[][] {
+  const state: RowState = { namesLeft: 0 };
+  return rows.map((row) => {
+    const redacted = redactRow(
+      row.map((cell) => cell.map((token) => token.normalize('NFC'))),
+      state,
+    );
+    if (state.namesLeft < NAMES_AFTER_MARKER) state.namesLeft = 0;
+    return redacted;
+  });
+}

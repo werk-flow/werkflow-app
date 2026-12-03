@@ -1,0 +1,86 @@
+import type { DocumentStructure } from './analyze';
+
+// The files the owner reviews and copies: structure.json and redacted.txt per
+// document, summary.md across all. They hold only redacted tokens, counts,
+// rounded positions and allow-list words.
+
+export type DocumentOutcome =
+  | { id: string; status: 'ok'; structure: DocumentStructure }
+  | { id: string; status: 'failed'; step: string; exitCode: number | null }
+  | { id: string; status: 'withheld'; kinds: string[] };
+
+export function structureJson(id: string, structure: DocumentStructure): string {
+  const { kind, pages, words, keptShare, typeGuess, ocr, fields, tables } = structure;
+  // One block per line keeps the file readable without printing boxes vertically.
+  const blockLines = structure.blocks.map((block) => `    ${JSON.stringify(block)}`).join(',\n');
+  const head = JSON.stringify(
+    { id, kind, pages, words, keptShare, typeGuess, ocr, fields, tables },
+    null,
+    2,
+  ).replace(/\n}$/, '');
+  return `${head},\n  "blocks": [\n${blockLines}\n  ]\n}\n`;
+}
+
+const percent = (share: number) => `${Math.round(share * 100)} %`;
+
+function documentRow(outcome: DocumentOutcome): string {
+  if (outcome.status === 'failed')
+    return `| ${outcome.id} | – | – | – | – | – | – | ${outcome.step} failed (exit ${outcome.exitCode ?? '?'}) |`;
+  if (outcome.status === 'withheld')
+    return `| ${outcome.id} | – | – | – | – | – | – | withheld: self-check found ${outcome.kinds.join(', ')} |`;
+  const { structure } = outcome;
+  const ocr = structure.ocr;
+  const confidence = ocr === null ? '–' : `${ocr.meanConfidence ?? '?'} / ${ocr.medianConfidence ?? '?'}`;
+  const rotation = ocr === null ? '' : `, rotated ${ocr.pages.map((page) => `${page.rotation}°`).join(' ')}`;
+  return (
+    `| ${outcome.id} | ${structure.kind} | ${structure.typeGuess.type} (${structure.typeGuess.score}) | ` +
+    `${structure.pages} | ${structure.words} | ${percent(structure.keptShare)} | ${confidence} | ok${rotation} |`
+  );
+}
+
+const CHECKLIST = `## Before you copy this folder
+
+1. Open every \`doc-NNN/redacted.txt\`. A word outside square brackets is on the reviewed allow-list. Look for one that is a person, company, street or place in its context ("Herr Wasser"). If you find one, copy nothing and report the document id, the line and that word; an allow-list word is public already.
+2. Every \`[CODE:…]\` holds only A, 9 and punctuation. Every number is a placeholder.
+3. In \`structure.json\`, field labels and table columns are allow-list words or placeholders.
+4. The file \`<this folder>.index.tsv\` beside this folder maps doc-NNN to the file names. It stays on this computer. Never copy it.
+5. Copy only this folder.
+`;
+
+/** summary.md: one table of all documents, the union of field labels, and the owner's checklist. */
+export function summaryMarkdown(
+  outcomes: readonly DocumentOutcome[],
+  unsupported: ReadonlyMap<string, number>,
+): string {
+  const labels = new Map<string, { documents: number; count: number }>();
+  for (const outcome of outcomes) {
+    if (outcome.status !== 'ok') continue;
+    for (const field of outcome.structure.fields) {
+      const entry = labels.get(field.label) ?? { documents: 0, count: 0 };
+      labels.set(field.label, { documents: entry.documents + 1, count: entry.count + field.count });
+    }
+  }
+  const unsupportedText =
+    unsupported.size === 0
+      ? 'none'
+      : [...unsupported].map(([extension, count]) => `${count} × ${extension}`).join(', ');
+  return [
+    '# Document structure probe',
+    '',
+    `${outcomes.length} documents read. Unsupported files, not read: ${unsupportedText}.`,
+    '',
+    '| Document | Kind | Type guess (score) | Pages | Words | Kept verbatim | OCR confidence (mean / median) | Result |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- |',
+    ...outcomes.map(documentRow),
+    '',
+    '## Field labels',
+    '',
+    '| Label | Documents | Occurrences |',
+    '| --- | --- | --- |',
+    ...[...labels]
+      .sort(([first], [second]) => first.localeCompare(second, 'de'))
+      .map(([label, { documents, count }]) => `| ${label} | ${documents} | ${count} |`),
+    '',
+    CHECKLIST,
+  ].join('\n');
+}

@@ -1,0 +1,260 @@
+import type { DocumentType } from './analyze';
+import type { PdfPage } from './pdf-writer';
+import type { Block, ExtractedDocument } from './types';
+
+// Synthetic SHK documents for the structure probe's tests and self-test: a
+// made-up company („Haustechnik Sonnenberg GmbH“) and made-up people,
+// streets, numbers, emails and an example IBAN. Each row is a y position
+// and cells at x positions, in points on an A4 page.
+
+type FixtureRow = { y: number; size?: number; cells: readonly (readonly [number, string])[] };
+
+export type FixtureDocument = {
+  name: string;
+  type: DocumentType;
+  rows: readonly FixtureRow[];
+  labels: readonly string[];
+  table: { columns: readonly string[]; rows: number } | null;
+};
+
+const row = (y: number, ...cells: (readonly [number, string])[]): FixtureRow => ({ y, cells });
+const title = (y: number, text: string): FixtureRow => ({ y, size: 16, cells: [[50, text]] });
+const line = (y: number, text: string): FixtureRow => row(y, [50, text]);
+
+const SENDER = 'Haustechnik Sonnenberg GmbH · Lindenweg 12 · 12345 Musterstadt';
+const CONTACT = 'Tel. 0123 456789 · info@sonnenberg-haustechnik.de · IBAN DE89 3704 0044 0532 0130 00';
+
+export const FIXTURE_DOCUMENTS: readonly FixtureDocument[] = [
+  {
+    name: 'kundenliste',
+    type: 'kundenliste',
+    labels: ['Stand'],
+    table: { columns: ['Nr.', 'Name', 'Vorname', 'Straße', 'PLZ', 'Ort', 'Telefon', 'E-Mail'], rows: 4 },
+    rows: [
+      title(60, 'Kundenliste'),
+      line(90, 'Stand: 01.12.2026'),
+      ...[
+        ['Nr.', 'Name', 'Vorname', 'Straße', 'PLZ', 'Ort', 'Telefon', 'E-Mail'],
+        [
+          '1001',
+          'Mustermann',
+          'Max',
+          'Lindenweg 12',
+          '12345',
+          'Musterstadt',
+          '0123 456789',
+          'max.mustermann@example.de',
+        ],
+        [
+          '1002',
+          'Musterfrau',
+          'Erika',
+          'Berliner Straße 5a',
+          '54321',
+          'Beispielhausen',
+          '0987 / 65 43 21',
+          'erika@musterfrau.example',
+        ],
+        ['1003', 'Koch', 'Thomas', 'Am Ring 12-14', '01234', 'Essen', '+49 30 1234567', 't.koch@example.com'],
+        [
+          '1004',
+          'Brückner-Lehnhoff',
+          'Klaus',
+          'Hauptstr. 7',
+          '98765',
+          'Beispielstadt',
+          '06221 123456',
+          'kbl@example.org',
+        ],
+      ].map((cells, index) => ({
+        ...row(
+          130 + index * 20,
+          ...cells.map(
+            (text, column) => [[30, 70, 145, 185, 265, 295, 360, 430][column] ?? 0, text] as const,
+          ),
+        ),
+        size: 8,
+      })),
+    ],
+  },
+  {
+    name: 'angebot',
+    type: 'angebot',
+    labels: ['Angebotsnummer', 'Kundennummer', 'Datum', 'Bauvorhaben', 'Zahlungsbedingungen'],
+    table: { columns: ['Pos.', 'Menge', 'Einheit', 'Bezeichnung', 'Einzelpreis', 'Gesamtpreis'], rows: 6 },
+    rows: [
+      line(40, SENDER),
+      line(80, 'Herrn'),
+      line(94, 'Max Mustermann'),
+      line(108, 'Birkenallee 3'),
+      line(122, '54321 Beispielhausen'),
+      title(170, 'Angebot'),
+      row(200, [50, 'Angebotsnummer: AN-2026-0815'], [330, 'Datum: 03.12.2026']),
+      row(214, [50, 'Kundennummer: 10023'], [330, 'Bauvorhaben: Birkenallee 3']),
+      line(244, 'Sehr geehrter Herr Mustermann, wir bieten Ihnen an:'),
+      ...[
+        ['Pos.', 'Menge', 'Einheit', 'Bezeichnung', 'Einzelpreis', 'Gesamtpreis'],
+        ['1', '1', 'Stk', 'Gas-Brennwerttherme 24 kW', '4.250,00 €', '4.250,00 €'],
+        ['2', '12', 'lfm', 'Kupferrohr 15 mm', '8,90 €', '106,80 €'],
+        ['3', '6', 'Std', 'Montage', '68,00 €', '408,00 €'],
+      ].map((cells, index) =>
+        row(
+          274 + index * 18,
+          ...cells.map((text, column) => [[50, 85, 130, 175, 400, 480][column] ?? 0, text] as const),
+        ),
+      ),
+      row(352, [175, 'Netto'], [480, '4.764,80 €']),
+      row(366, [175, 'zzgl. 19% MwSt.'], [480, '905,31 €']),
+      row(380, [175, 'Brutto'], [480, '5.670,11 €']),
+      line(410, 'Zahlungsbedingungen: 14 Tage netto, 2% Skonto bei Zahlung innerhalb von 7 Tagen.'),
+      line(440, 'Mit freundlichen Grüßen'),
+      line(454, 'gez. Erika Musterfrau'),
+      line(800, CONTACT),
+    ],
+  },
+  {
+    name: 'regiebericht',
+    type: 'regiebericht',
+    labels: ['Kunde', 'Baustelle', 'Datum', 'Material'],
+    table: { columns: ['Datum', 'Monteur', 'von', 'bis', 'Pause', 'Std.', 'Leistung'], rows: 2 },
+    rows: [
+      line(40, SENDER),
+      title(80, 'Regiebericht Nr. RB-2026-117'),
+      line(110, 'Kunde: Familie Koch, Am Ring 12-14, 01234 Essen'),
+      line(124, 'Baustelle: Mehrfamilienhaus Lindenweg 12'),
+      line(138, 'Datum: 02.12.2026'),
+      ...[
+        ['Datum', 'Monteur', 'von', 'bis', 'Pause', 'Std.', 'Leistung'],
+        ['01.12.2026', 'Max Mustermann', '07:30', '16:00', '0:30', '8,0', 'Heizkörper montiert'],
+        ['02.12.2026', 'Erika Musterfrau', '07:30', '12:00', '0:00', '4,5', 'Rohrleitung erneuert'],
+      ].map((cells, index) =>
+        row(
+          170 + index * 18,
+          ...cells.map((text, column) => [[50, 115, 230, 270, 310, 350, 390][column] ?? 0, text] as const),
+        ),
+      ),
+      line(240, 'Material: Kupferrohr 15 mm, 4 Stk Pressfitting'),
+      line(280, 'Unterschrift Kunde: Thomas Koch'),
+    ],
+  },
+  {
+    name: 'wartungsvertrag',
+    type: 'wartungsvertrag',
+    labels: ['Anlage', 'Vertragsbeginn', 'Laufzeit', 'Intervall', 'Kündigungsfrist', 'Wartungspauschale'],
+    table: null,
+    rows: [
+      title(60, 'Wartungsvertrag Nr. WV-2026-042'),
+      line(100, `zwischen ${SENDER.replaceAll(' ·', ',')}`),
+      line(114, 'und Frau Erika Musterfrau, Birkenallee 3, 54321 Beispielhausen'),
+      line(150, 'Anlage: Gas-Brennwertkessel, Baujahr 2019'),
+      line(164, 'Vertragsbeginn: 01.01.2027'),
+      line(178, 'Laufzeit: 12 Monate'),
+      line(192, 'Intervall: jährlich'),
+      line(206, 'Kündigungsfrist: 3 Monate zum Jahresende'),
+      line(220, 'Wartungspauschale: 189,00 € zzgl. MwSt.'),
+      line(260, 'Musterstadt, 03.12.2026'),
+      row(300, [50, 'Unterschrift Auftraggeber'], [330, 'Unterschrift Auftragnehmer']),
+    ],
+  },
+  {
+    name: 'ausschreibung',
+    type: 'ausschreibung',
+    labels: ['Vergabenummer', 'Bauvorhaben', 'Ansprechpartner'],
+    table: { columns: ['OZ', 'Menge', 'Einheit', 'Kurztext', 'Einheitspreis', 'Gesamtpreis'], rows: 2 },
+    rows: [
+      title(60, 'Leistungsverzeichnis'),
+      line(90, 'Vergabenummer: VG-2026-0042'),
+      line(104, 'Bauvorhaben: Sanierung Schule Lindenweg 12, 12345 Musterstadt'),
+      ...[
+        ['OZ', 'Menge', 'Einheit', 'Kurztext', 'Einheitspreis', 'Gesamtpreis'],
+        ['01.0010', '3', 'Stk', 'Heizkörper liefern und montieren', '..........', '..........'],
+        ['01.0020', '45', 'lfm', 'Kupferrohr 18 mm verlegen', '..........', '..........'],
+      ].map((cells, index) =>
+        row(
+          140 + index * 18,
+          ...cells.map((text, column) => [[50, 100, 145, 190, 420, 500][column] ?? 0, text] as const),
+        ),
+      ),
+      line(220, 'Ansprechpartner: Herr Max Mustermann, Tel. 0123 456789'),
+      line(234, 'Angebotsabgabe bis 15.01.2027, 10:00 Uhr'),
+    ],
+  },
+];
+
+/** Every made-up value that must never appear in the probe's output. */
+export const MADE_UP_VALUES: readonly string[] = [
+  'Mustermann',
+  'Musterfrau',
+  'Erika',
+  'Max ',
+  'Koch',
+  'Thomas',
+  'Klaus',
+  'Brückner',
+  'Lehnhoff',
+  'Sonnenberg',
+  'Musterstadt',
+  'Beispielhausen',
+  'Beispielstadt',
+  'Essen',
+  'Lindenweg',
+  'Birkenallee',
+  'Berliner',
+  'Hauptstr',
+  'Am Ring',
+  'Schule',
+  'Jahresende',
+  '12345',
+  '54321',
+  '01234',
+  '98765',
+  '456789',
+  '1234567',
+  '65 43 21',
+  '10023',
+  '0815',
+  'RB-2026',
+  'WV-2026',
+  'VG-2026',
+  '2026',
+  '2027',
+  'example',
+  '@',
+  'DE89',
+  '3704',
+  '4.250',
+  '189,00',
+  '905,31',
+];
+
+const FONT_SIZE = 10;
+const CHARACTER_WIDTH = 0.5;
+const SPACE_WIDTH = 0.28;
+
+/** The fixture as an extractor would yield it: one block per cell, word boxes estimated from the font size. */
+export function fixtureDocument(fixture: FixtureDocument): ExtractedDocument {
+  const blocks: Block[] = fixture.rows.flatMap(({ y, size = FONT_SIZE, cells }) =>
+    cells.map(([x, text]) => {
+      let cursor = x;
+      const words = text.split(' ').map((word) => {
+        const width = word.length * size * CHARACTER_WIDTH;
+        const box = [cursor, y - size, cursor + width, y] as const;
+        cursor += width + size * SPACE_WIDTH;
+        return { text: word, box, confidence: null };
+      });
+      return { lines: [{ words }] };
+    }),
+  );
+  return { kind: 'pdf', pages: [{ number: 1, width: 595, height: 842, blocks, ocr: null }] };
+}
+
+/** The fixture as one A4 page for the PDF writer. */
+export function fixturePdfPage(fixture: FixtureDocument): PdfPage {
+  return {
+    width: 595,
+    height: 842,
+    texts: fixture.rows.flatMap(({ y, size = FONT_SIZE, cells }) =>
+      cells.map(([x, text]) => ({ x, y, size, text })),
+    ),
+  };
+}
