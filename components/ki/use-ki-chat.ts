@@ -46,7 +46,7 @@ import { useStop } from './use-ki-stop';
 // messages at once and reads the thread again (brief non-negotiables 1 and 8).
 // The thread on screen follows its live channel (use-ki-live.ts): a turn of
 // another tab or device streams in, and a gap is filled from the cursor.
-// Prefetch (KI-11) builds on `readWindow`.
+// The list reads the windows of the threads it shows ahead (use-thread-prefetch.ts).
 
 export type ThreadView = { window: AiThreadWindow | null; confirmed: boolean; failed: boolean };
 export type ThreadList = { threads: AiThreadSummary[]; hasMore: boolean };
@@ -246,11 +246,12 @@ function useWindowRead(
         // A passing failure keeps what was shown, still marked unconfirmed.
         if (!result.success) return { ...all, [id]: { window: current, confirmed: false, failed: true } };
         // A catch-up that fitted holds only newer messages; one that did not is the latest window.
-        const merged =
-          bound.after && !result.window.hasOlder
-            ? mergeNewer(current, result.window)
-            : mergeWindow(current, result.window);
-        return { ...all, [id]: { window: merged, confirmed: true, failed: false } };
+        const newer = Boolean(bound.after) && !result.window.hasOlder;
+        const merged = newer ? mergeNewer(current, result.window) : mergeWindow(current, result.window);
+        // Only the latest window confirms the thread or clears its failure; its read may be on its way.
+        const part = newer || bound.before !== undefined;
+        const { confirmed = true, failed = false } = all[id] ?? {};
+        return { ...all, [id]: { window: merged, confirmed: !part || confirmed, failed: part && failed } };
       });
       if (result.success) afterRead.current(id);
       return result.success ? 'found' : 'failed';
@@ -284,12 +285,12 @@ function useThreadViews(
     (id: string, beforeSequence?: number) => read(id, beforeSequence ? { before: beforeSequence } : {}),
     [read],
   );
-  /** Shows the last known messages, marked unconfirmed, and reads the thread again. */
+  /** Shows the last known messages, marked unconfirmed, and reads the thread again; the page holds it from now on. */
   const reopen = useCallback(
     (id: string) => {
       update((all) => {
-        const current = all[id];
-        return current ? { ...all, [id]: { ...current, confirmed: false, failed: false } } : all;
+        const current = all[id] ?? { window: null };
+        return { ...all, [id]: { ...current, confirmed: false, failed: false } };
       });
       void readWindow(id);
     },
@@ -329,7 +330,8 @@ function useThreadViews(
   useEffect(() => {
     afterRead.current = drain;
   });
-  return { views, readWindow, reopen, settle, place, supersedeReads: stamp, receive, catchUp };
+  const known = useCallback((id: string) => Object.hasOwn(viewsRef.current, id), []);
+  return { views, readWindow, reopen, settle, place, supersedeReads: stamp, receive, catchUp, known };
 }
 
 /**
@@ -757,12 +759,8 @@ export function useKiChat(input: {
   const list = useThreadList(organizationId, input.initialThreads);
   // A thread the person cannot open here (gone, or another organization's after Back) leaves the screen.
   const missing = useRef<(threadId: string) => void>(() => undefined);
-  const { views, readWindow, reopen, settle, place, supersedeReads, receive, catchUp } = useThreadViews(
-    organizationId,
-    input.initialThreadId,
-    input.initialWindow,
-    missing,
-  );
+  const { views, readWindow, reopen, settle, place, supersedeReads, receive, catchUp, known } =
+    useThreadViews(organizationId, input.initialThreadId, input.initialWindow, missing);
   const { threadId, shownRef, show, showOnly } = useShownThread(input.initialThreadId, reopen);
   useEffect(() => {
     missing.current = (id) => {
@@ -795,5 +793,17 @@ export function useKiChat(input: {
   const unsaved = turn.live?.provisional === true && !turn.live.started && turn.live.threadId === threadId;
   useKiLive({ threadId: unsaved ? null : threadId, onEvent: receive, onJoin: catchUp });
   const error = turn.error?.draft === turn.draft ? turn.error.message : null;
-  return { list, views, readWindow, threadId, show, openThread: open, turn, draft: turn.draft, error, place };
+  return {
+    list,
+    views,
+    readWindow,
+    known,
+    threadId,
+    show,
+    openThread: open,
+    turn,
+    draft: turn.draft,
+    error,
+    place,
+  };
 }

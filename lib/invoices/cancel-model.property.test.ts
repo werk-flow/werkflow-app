@@ -34,7 +34,13 @@ const issuedArbitrary = fc
     fc.array(lineArbitrary, { minLength: 1, maxLength: 40 }),
   )
   .map(([terms, drawn]) => {
-    const stored = { ...terms, lines: drawn, cancels: null, cancellationReason: null };
+    const stored = {
+      ...terms,
+      kind: 'rechnung' as const,
+      lines: drawn,
+      cancels: null,
+      cancellationReason: null,
+    };
     const draft = invoiceDraftOf(stored, ISSUE_SNAPSHOT, ISSUE);
     if (!draft) throw new Error('an invoice with a Leistungsdatum has no draft');
     const calculated = calculateInvoice(draft);

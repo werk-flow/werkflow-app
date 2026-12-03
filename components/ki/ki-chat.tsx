@@ -1,6 +1,7 @@
 'use client';
 
 import { ArrowLeft, Sparkles, SquarePen } from 'lucide-react';
+import { useState } from 'react';
 
 import { KiTimelineSkeleton } from '@/components/loading-states/ki-timeline-skeleton';
 import { PageBody } from '@/components/shared/page-shell';
@@ -15,6 +16,7 @@ import { KiApprovalCard } from './ki-approval-card';
 import { KiComposer } from './ki-composer';
 import { KiThreadList } from './ki-thread-list';
 import { KiTimeline, type TimelineEntry } from './ki-timeline';
+import { useThreadPrefetch } from './use-thread-prefetch';
 import {
   answerMessage,
   type LiveTurn,
@@ -26,6 +28,7 @@ import {
 
 /** First contact says that this is AI (B20). */
 function KiIntro(): React.JSX.Element {
+  'use memo';
   return (
     <div className="space-y-2">
       <Sparkles className="size-6 text-muted-foreground" />
@@ -71,11 +74,14 @@ function KiThreads({
   list,
   threadId,
   onOpen,
+  prefetch,
 }: {
   list: ReturnType<typeof useThreadList>;
   threadId: string | null;
   onOpen: (threadId: string | null) => void;
+  prefetch: ReturnType<typeof useThreadPrefetch>;
 }): React.JSX.Element {
+  'use memo';
   return (
     <>
       <KiThreadList
@@ -85,6 +91,9 @@ function KiThreads({
         loadingMore={list.loadingMore}
         onOpen={onOpen}
         onLoadMore={list.loadMore}
+        onVisible={prefetch.onVisible}
+        onIntent={prefetch.onIntent}
+        onHidden={prefetch.onHidden}
       />
       {list.failure && <SectionError failure={list.failure} />}
     </>
@@ -110,8 +119,22 @@ function KiThread({
   onLoadOlder: (threadId: string, beforeSequence?: number) => Promise<unknown>;
   onAnswer: (text: string) => void;
 }): React.JSX.Element {
+  'use memo';
+  // Older history pages in without a visible pending state: the entries appear above (brief
+  // non-negotiable 1). Each oldest entry asks once: a page that brought nothing older, or a
+  // failure, which shows its retry, asks no more.
   const older = usePendingTask();
   const first = view?.window?.messages[0]?.sequence;
+  const oldest = `${threadId}:${first}`;
+  const [asked, setAsked] = useState<string | null>(null);
+  const loadOlder = () => {
+    setAsked(oldest);
+    void older.run(async () => {
+      if ((await onLoadOlder(threadId, first)) !== 'found') setAsked(null);
+    });
+  };
+  const canLoadOlder =
+    view?.window?.hasOlder === true && !view.failed && !older.isPending && asked !== oldest;
   return (
     <>
       <Button variant="link" className="md:hidden" onClick={onBack}>
@@ -128,13 +151,7 @@ function KiThread({
           messages={shownMessages(view, live)}
           thread={{ organizationId, threadId, running: live !== null, onAnswer }}
           unconfirmed={view?.confirmed === false}
-          hasOlder={view?.window?.hasOlder ?? false}
-          loadingOlder={older.isPending}
-          onLoadOlder={() =>
-            void older.run(async () => {
-              await onLoadOlder(threadId, first);
-            })
-          }
+          onNearTop={canLoadOlder ? loadOlder : null}
         />
       ) : (
         !view?.failed && <KiTimelineSkeleton />
@@ -193,9 +210,12 @@ export function KiChat(props: {
   initialThreads: ThreadList;
   initialWindow: AiThreadWindow | null;
 }): React.JSX.Element {
-  const { list, views, readWindow, threadId, show, openThread, turn, draft, error, place } = useKiChat(props);
+  'use memo';
+  const { list, views, readWindow, known, threadId, show, openThread, turn, draft, error, place } =
+    useKiChat(props);
   const live = turn.live?.threadId === threadId ? turn.live : null;
-  const threads = <KiThreads list={list} threadId={threadId} onOpen={openThread} />;
+  const prefetch = useThreadPrefetch(known, readWindow);
+  const threads = <KiThreads list={list} threadId={threadId} onOpen={openThread} prefetch={prefetch} />;
   return (
     <div className="flex min-h-0 flex-1">
       <aside

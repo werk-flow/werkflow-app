@@ -124,7 +124,7 @@ Tier 3 defaults. Diverge after the owner tried the alternative.
 - Leave an animation running on a page at rest, or put a transition on a value a timer changes. The clock redraws once a second; a 500 ms transition on its ring repainted half of every second.
 - Gate on a metric that failed the stability or relevance job.
 - Add a client cache of server data that outlives a navigation without an unconfirmed marker and a read on every load.
-- Enable viewport prefetch for a sidebar link, or prefetch a route's dynamic data on intent.
+- Enable viewport prefetch for a sidebar link, or prefetch a route's dynamic data on intent, except WerkFlow KI's thread list ([its spec](../features/ai-automations.md)).
 - Report a speedup as a percentage alone.
 - Re-export a library's whole namespace from a module the client imports. A namespace object keeps everything the library exports; name the members, as `lib/zod-members.ts` does.
 - Import `react-dom/client` in product code. Next's bootstrap owns it, and a second importer, even a lazy one, makes the bundler cut React's DOM renderer out of the start-up chunk: one more script on every cold start. Render into a host a layout mounts (`components/shared/unsent-work-host.tsx`).
