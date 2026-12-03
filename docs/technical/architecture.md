@@ -48,7 +48,7 @@ Phone work that starts without signal syncs through versioned JSON route handler
 
 ## Authentication and organization context
 
-After sign-in a user enters the app, or onboarding without an organization. A cookie stores the active organization. The roles `admin`, `buero` and `employee` differ on purpose: employees get simple, focused flows; Admin and Büro get overview and control.
+After sign-in a user enters the app, or onboarding without an organization. A cookie stores the active organization. Field sync can select it through `X-WerkFlow-Organization`, under the [organization selection rule](security.md#requests). The roles `admin`, `buero` and `employee` differ on purpose: employees get simple, focused flows; Admin and Büro get overview and control.
 
 ## Data, caching and freshness
 

@@ -4,6 +4,8 @@ Time tracking (`Zeiterfassung`) records attendance, work, travel, breaks, job al
 
 ## Current Product Baseline
 
+Field-sync clients can select a current organization membership through `X-WerkFlow-Organization` for queued time events. The server rechecks membership and refuses mismatched work under [decision 0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-03-selecting-an-organization-with-a-request-header).
+
 Every role clocks in and out, records work, travel, break, standby, call-out and internal-activity segments, and proposes corrections that a second person approves. Admin, Büro and effective holders of the time-approval responsibility review time and close monthly periods. Admin and Büro produce the payroll-ready export. Employees see their own history, balance and monthly statements.
 
 ### Capture

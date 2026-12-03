@@ -34,7 +34,10 @@ export async function GET(request: Request): Promise<NextResponse> {
     const hint = new URL(request.url).searchParams.get('organizationId');
     if (hint !== null && !uuidSchema.safeParse(hint).success)
       return refuse(400, { outcome: 'rejected', code: 'invalid' });
-    const context = await resolveActiveContextForUser(caller.userId);
+    const organizationHint = request.headers.get('X-WerkFlow-Organization');
+    if (organizationHint !== null && !uuidSchema.safeParse(organizationHint).success)
+      return refuse(400, { outcome: 'rejected', code: 'invalid' });
+    const context = await resolveActiveContextForUser(caller.userId, organizationHint ?? undefined);
     // A user without a current membership reads no organization's day: a revoked one included.
     if (!context.success) return refuse(403, { outcome: 'rejected', code: 'forbidden' });
     if (hint !== null && hint !== context.context.orgId)

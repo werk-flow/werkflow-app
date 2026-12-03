@@ -4,6 +4,8 @@ A job (`Auftrag`) is work a team plans, performs, documents and completes. A pro
 
 ## Current Product Baseline
 
+Field-sync clients can select a current organization membership through `X-WerkFlow-Organization` for the day's visits and queued work. The server rechecks membership and refuses mismatched work under [decision 0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-03-selecting-an-organization-with-a-request-header).
+
 Admin and Büro create and steer jobs and projects from request handoff through an explicit execution lifecycle, site evidence and an office-reviewed handover. Assigned field workers work from one focused job view. Keep this behavior unless a deliberate migration replaces it.
 
 - **Lists.** Search, filters, status counts and sorting cover all authorized work, not only the visible page. Active, parked and archived work have separate filters. No date window hides older jobs. An employee's list opens with the earliest date first, so running and next work leads; the office's opens with the newest first. On a phone, a long card title wraps and then ends in „…“. Project summaries cover every child. A failed read shows the failure with a retry, never an empty list. [Server-paginated lists](../technical/realtime-and-caching.md#server-paginated-lists) owns the technical rules. The [header search](customers-and-crm.md#current-product-baseline) finds work through this search.

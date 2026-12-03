@@ -63,7 +63,7 @@ A customer's export stays on the owner's machine, in no repository. The owner ru
 - **Page routing.** `proxy.ts` sends a sessionless visitor away from every authenticated area; route a new one there. `app/(app)/layout.tsx` checks the session again and is the authority.
 - **Identity failure.** An identity check that cannot complete is a failure, never a signed-out caller and never access: a page shows the error page, a route handler a private 500 or 503, the auth callback `/auth/unavailable`. The proxy passes the request to the layout. `lib/auth/identity-errors.ts` classifies Auth failures for both.
 - **Redirects.** A return destination from a query string goes through `resolveSafeReturnPath` and is a same-origin path. An invite code is a UUID before the app echoes it.
-- **Organization cookie.** A hint: the server accepts and sets it only for a current member.
+- **Organization.** Cookie and `X-WerkFlow-Organization` are membership hints. Header wins; unknown selects first membership; malformed header is `invalid`.
 - **Joining.** Join codes are cryptographically random. A code creates a join request, never a membership; only an Admin or Büro approval in that organization creates it, in one database function. A signed-in user gets limited join attempts per hour.
 - **Cross-organization writes.** A write naming another record checks it belongs to the caller's organization and, where applicable, the same person.
 - **Abuse limits.** Invite mail, document mail, invite redemption, join codes, email-change codes, the simulated payment, WerkFlow KI turns and health checks pass a limit per subject. A limiter that cannot decide refuses; the health check proceeds. A subject reaches the database only as a keyed hash.

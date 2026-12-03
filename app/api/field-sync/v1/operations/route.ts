@@ -6,6 +6,7 @@ import { fieldSyncBatchSchema, runFieldSyncOperations } from '@/lib/field-sync/o
 import type { FieldSyncVerdict } from '@/lib/field-sync/outcomes';
 import { logError } from '@/lib/logging';
 import { resolveActiveContextForUser } from '@/lib/org/action-context';
+import { uuidSchema } from '@/lib/validation/uuid';
 
 // POST /api/field-sync/v1/operations: a batch of operations a phone recorded,
 // possibly without signal (decision record 0010). The body is
@@ -30,7 +31,10 @@ export async function POST(request: Request): Promise<NextResponse> {
     const body: unknown = await request.json().catch(() => null);
     const batch = fieldSyncBatchSchema.safeParse(body);
     if (!batch.success) return refuse(400, { outcome: 'rejected', code: 'invalid' });
-    const context = await resolveActiveContextForUser(caller.userId);
+    const organizationHint = request.headers.get('X-WerkFlow-Organization');
+    if (organizationHint !== null && !uuidSchema.safeParse(organizationHint).success)
+      return refuse(400, { outcome: 'rejected', code: 'invalid' });
+    const context = await resolveActiveContextForUser(caller.userId, organizationHint ?? undefined);
     // A user without a current membership may act in no organization: a revoked one included.
     if (!context.success) return refuse(403, { outcome: 'rejected', code: 'forbidden' });
     const results = await runFieldSyncOperations(context.context, batch.data.operations);
