@@ -2,7 +2,9 @@ import { REGISTRY_ROWS } from './ci-plan';
 import type { prepareRepositoryPlan } from './repository-plan';
 import type { TestGroup } from './test-groups';
 
-type SelectionException = { kind: 'source' | 'group'; id: string; reason: string };
+type SelectionException =
+  | { kind: 'source' | 'group'; id: string; reason: string }
+  | { kind: 'script'; id: string; owner: string; reason: string };
 
 const WALL_CLOCK = 'CI full runs execute the steps untimed. The timing check needs a quiet machine.';
 const SELECTION_EXCEPTIONS: readonly SelectionException[] = [
@@ -17,6 +19,63 @@ const SELECTION_EXCEPTIONS: readonly SelectionException[] = [
     reason: 'Requires the explicit cloud target and DEV provider credentials.',
   },
   { kind: 'group', id: 'canary:security', reason: 'Requires the explicit cloud target and DEV credentials.' },
+  {
+    kind: 'script',
+    id: 'scripts/boat/build-snapshot.ts',
+    owner: 'Boat verification maintainer',
+    reason: 'Provisions an image on Boat and persists a snapshot after remote validation.',
+  },
+  {
+    kind: 'script',
+    id: 'scripts/boat/install-cli.sh',
+    owner: 'Boat verification maintainer',
+    reason: 'Downloads a pinned vendor binary, checks its checksum and installs it into the operator’s home.',
+  },
+  {
+    kind: 'script',
+    id: 'scripts/boat/prepare-snapshot.sh',
+    owner: 'Boat verification maintainer',
+    reason: 'Provisions the snapshot on a fresh machine and edits that machine’s Docker and home state.',
+  },
+  {
+    kind: 'script',
+    id: 'scripts/boat/wipe-machine.sh',
+    owner: 'Boat verification maintainer',
+    reason:
+      'Wipes an isolated Boat machine using its recorded baseline. The unit test covers fetching the script, and the wipe requires the remote image.',
+  },
+  {
+    kind: 'script',
+    id: 'scripts/check-r2.ts',
+    owner: 'Document storage maintainer',
+    reason:
+      'Tests the configured bucket endpoint and credentials by writing, reading and deleting a probe object.',
+  },
+  {
+    kind: 'script',
+    id: 'scripts/setup-r2-cors.ts',
+    owner: 'Document storage maintainer',
+    reason: 'Reads and changes the configured R2 bucket’s CORS policy using an operator token.',
+  },
+  {
+    kind: 'script',
+    id: 'scripts/staging/smoke.ts',
+    owner: 'Staging verification maintainer',
+    reason: 'Drives an authenticated staging journey with Playwright, including fixture setup and cleanup.',
+  },
+  {
+    kind: 'script',
+    id: 'scripts/stripe-sandbox.ts',
+    owner: 'Billing verification maintainer',
+    reason: 'Exercises real Stripe test-mode payments, webhooks and cleanup with an operator sandbox key.',
+  },
+  {
+    kind: 'script',
+    id: 'scripts/sync-dev-auth-from-prod.ts',
+    owner: 'Supabase environments maintainer',
+    reason:
+      'Uses the Management API to compare the live auth settings and reconcile DEV under operator control.',
+  },
 ];
 
 const SOURCE = /^(app|components|lib|supabase|scripts)\//;
@@ -31,7 +90,9 @@ export function selectionCoverageProblems(input: {
   const problems: string[] = [];
   const nonStatic = new Set(input.groups.filter((group) => group.kind !== 'static').map((group) => group.id));
   const sourcesExcepted = new Set(
-    SELECTION_EXCEPTIONS.filter((entry) => entry.kind === 'source').map((entry) => entry.id),
+    SELECTION_EXCEPTIONS.filter((entry) => entry.kind === 'source' || entry.kind === 'script').map(
+      (entry) => entry.id,
+    ),
   );
   const groupsExcepted = new Set(
     SELECTION_EXCEPTIONS.filter((entry) => entry.kind === 'group').map((entry) => entry.id),
@@ -58,7 +119,7 @@ export function selectionCoverageProblems(input: {
       (plan.tooling.everyGroup && (plan.browser.length || fast.sql.length || fast.components.length));
     if (!direct.some((id) => nonStatic.has(id)) && !toolingSelectedTests)
       problems.push(
-        `No test group selects ${file}. Add a group input or change trigger that covers this path, or document a generated or vendored input in SELECTION_EXCEPTIONS.`,
+        `No test group selects ${file}. Add a group input or change trigger that covers this path, or add a supported exception in SELECTION_EXCEPTIONS.`,
       );
   }
   for (const id of unreachable)

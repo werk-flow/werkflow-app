@@ -13,6 +13,7 @@ import {
 } from '../lib/testing/selection/test-groups';
 
 import { prepareRepositoryPlan } from '../lib/testing/selection/repository-plan';
+import { scriptCoverageProblems } from '../lib/testing/selection/script-coverage';
 import { selectionCoverageProblems } from '../lib/testing/selection/selection-coverage';
 
 const root = resolve(import.meta.dir, '..');
@@ -32,6 +33,7 @@ try {
   ].filter((file) => existsSync(resolve(root, file)));
   const plan = await prepareRepositoryPlan(root, groups, paths);
   const problems = [
+    ...scriptCoverageProblems({ repositoryRoot: root, tracked: new Set(paths), groups }),
     ...selectionCoverageProblems({ paths, groups, plan }),
     ...validateTestGroupInventory(groups, discovered),
     ...groups.flatMap((group) =>

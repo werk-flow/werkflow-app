@@ -3,7 +3,7 @@ import { Scanner } from '@tailwindcss/oxide';
 import { existsSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { UNKNOWN_IMPORT_DEPENDENCY } from '../evidence/group-evidence';
-import { UNIT_SCRIPT_INPUTS } from './unit-script-inputs';
+import { SCRIPT_UNIT_COVERAGE } from './unit-script-inputs';
 
 /** A component, unit, SQL or static group as the fast tier sees it. */
 export type FastTierGroup = { id: string; kind: string; files: readonly string[] };
@@ -22,6 +22,7 @@ export type FastTierPlan = {
 };
 
 const LINT = 'static:lint';
+const UNIT_SCRIPT_PATHS = new Set(SCRIPT_UNIT_COVERAGE.map(({ path }) => path));
 /**
  * The static gates a documentation-only diff runs: those that read documentation (`docs:check`, and
  * `test:coverage`, which reads the flow catalog), and the dependency audit, which decision 0009
@@ -198,7 +199,7 @@ function planFastTier(
   const lint = input.groups.filter((group) => group.id === LINT);
   const gates = ofKind('static').filter((group) => group.id !== LINT);
   const unitFile = changed?.find(
-    (file) => unitInputs.has(file) || UNIT_SCRIPT_INPUTS.has(file) || file === 'bunfig.toml',
+    (file) => unitInputs.has(file) || UNIT_SCRIPT_PATHS.has(file) || file === 'bunfig.toml',
   );
   if (unitFile) take(ofKind('unit'), `Unit tests or their inputs changed (${unitFile})`);
   else take(ofKind('unit'), 'Unit suite: its convention tests read the repository at run time', false);

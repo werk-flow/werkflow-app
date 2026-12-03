@@ -39,7 +39,7 @@ test('an unmapped source fails even though the unit suite is always scheduled', 
       problem.startsWith('No test group selects'),
     ),
   ).toEqual([
-    `No test group selects ${unmapped}. Add a group input or change trigger that covers this path, or document a generated or vendored input in SELECTION_EXCEPTIONS.`,
+    `No test group selects ${unmapped}. Add a group input or change trigger that covers this path, or add a supported exception in SELECTION_EXCEPTIONS.`,
   ]);
 });
 

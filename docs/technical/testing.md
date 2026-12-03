@@ -78,7 +78,7 @@ Each browser group has a `changeTrigger` (`lib/testing/selection/change-triggers
 - A spec or support file selects the groups that import it.
 - Captures and layout sweeps can run for changes to their tests or rendered inputs. Wall-clock groups require full runs or `--group`.
 - CI always carries the unit suite and selects SQL and component groups by their inputs (`fast-tier.ts`).
-- **Selection coverage (Tier 2).** Fast's `test:coverage` requires a concrete test trigger per tracked source path and a selecting path per group. Record exceptions for generated or vendored sources and opt-in groups in `lib/testing/selection/selection-coverage.ts`.
+- **Selection coverage (Tier 2).** Fast's `test:coverage` requires a concrete trigger per tracked source and a selecting path per group. Explicit script-to-unit mappings name tracked tests of the script or its imported modules. Record exceptions and script risk owners in `lib/testing/selection/selection-coverage.ts`.
 - Groups whose own spec or support changed run first.
 - `test:verify` refuses to start while a group it would run has an unclassified latest failure.
 

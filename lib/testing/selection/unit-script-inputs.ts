@@ -1,65 +1,332 @@
-/**
- * Entry points and runtime-loaded inputs for the repository and operator tooling. Unit tests cover
- * the libraries and conventions behind these commands without invoking live services. The graph
- * cannot follow the shell, subprocess or operator command that loads each entry point.
- * Keep these paths exact so a new script needs a test or a reviewed trigger.
- */
-export const UNIT_SCRIPT_INPUTS: ReadonlySet<string> = new Set([
-  'scripts/agent-access-check.ts',
-  'scripts/boat/build-snapshot.ts',
-  'scripts/boat/check-environment.ts',
-  'scripts/boat/check-tree.ts',
-  'scripts/boat/install-cli.sh',
-  'scripts/boat/prepare-snapshot.sh',
-  'scripts/boat/reap-idle-machine.ts',
-  'scripts/boat/reference-updates.ts',
-  'scripts/boat/remote-verify.sh',
-  'scripts/boat/result-files.ts',
-  'scripts/boat/wipe-machine.sh',
-  'scripts/browserbase.ts',
-  'scripts/calibrate-performance.ts',
-  'scripts/check-changed.ts',
-  'scripts/check-dependency-security.ts',
-  'scripts/check-dev-migration-history.ts',
-  'scripts/check-docs.ts',
-  'scripts/check-format.ts',
-  'scripts/check-migration-order.ts',
-  'scripts/check-r2.ts',
-  'scripts/check-supabase-project.ts',
-  'scripts/check-test-coverage.ts',
-  'scripts/ci-cost.ts',
-  'scripts/date-lookahead-plan.ts',
-  'scripts/dev-server.ts',
-  'scripts/guard-edits-during-verification.ts',
-  'scripts/heavy.ts',
-  'scripts/inspect-production.ts',
-  'scripts/install-user-guards.ts',
-  'scripts/lab-counts.ts',
-  'scripts/lint.ts',
-  'scripts/list-quarantines.ts',
-  'scripts/local-stack.ts',
-  'scripts/manage-playwright-runs.ts',
-  'scripts/mcp/supabase-dev.ts',
-  'scripts/migration/profile-export.ts',
-  'scripts/prod-watch.ts',
-  'scripts/refresh-group-durations.ts',
-  'scripts/rehearse-recovery.ts',
-  'scripts/report-thread.ts',
-  'scripts/require-installed-dependencies.ts',
-  'scripts/room.ts',
-  'scripts/run-coderabbit-review.ts',
-  'scripts/run-notified.ts',
-  'scripts/run-property-tests.ts',
-  'scripts/run-unit-tests.ts',
-  'scripts/setup-r2-cors.ts',
-  'scripts/setup-worktree.ts',
-  'scripts/staging/checkout.ts',
-  'scripts/staging/cleanup.ts',
-  'scripts/staging/invoice.ts',
-  'scripts/staging/kit.ts',
-  'scripts/staging/smoke.ts',
-  'scripts/stripe-sandbox.ts',
-  'scripts/sync-dev-auth-from-prod.ts',
-  'scripts/unit-test-preload.ts',
-  'scripts/unit-test-timeout.ts',
-]);
+type ScriptModuleTest = { module: string; test: string };
+
+export type ScriptUnitCoverage =
+  | { path: string; coveredBy: readonly [ScriptModuleTest, ...ScriptModuleTest[]] }
+  | { path: string; tests: readonly [string, ...string[]] };
+
+/** Module tests name the delegation they exercise. Direct tests name the script they exercise. */
+export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
+  {
+    path: 'scripts/agent-access-check.ts',
+    coveredBy: [
+      { module: 'lib/security/staging-agent-keys.ts', test: 'lib/security/staging-agent-keys.test.ts' },
+      { module: 'lib/security/browserbase.ts', test: 'lib/security/browserbase.test.ts' },
+      { module: 'lib/security/production-access.ts', test: 'lib/security/production-access.test.ts' },
+    ],
+  },
+  {
+    path: 'scripts/boat/check-environment.ts',
+    coveredBy: [
+      {
+        module: 'lib/testing/evidence/proof-environment.ts',
+        test: 'lib/testing/evidence/proof-environment.test.ts',
+      },
+    ],
+  },
+  {
+    path: 'scripts/boat/check-tree.ts',
+    coveredBy: [
+      { module: 'lib/testing/boat/verify-on-boat.ts', test: 'lib/testing/boat/verify-on-boat.test.ts' },
+    ],
+  },
+  {
+    path: 'scripts/boat/reap-idle-machine.ts',
+    coveredBy: [
+      { module: 'lib/testing/boat/machine-reuse.ts', test: 'lib/testing/boat/machine-reuse.test.ts' },
+    ],
+  },
+  {
+    path: 'scripts/boat/reference-updates.ts',
+    coveredBy: [
+      { module: 'lib/testing/boat/reference-updates.ts', test: 'lib/testing/boat/reference-updates.test.ts' },
+    ],
+  },
+  { path: 'scripts/boat/remote-verify.sh', tests: ['lib/testing/boat/types-on-boat.test.ts'] },
+  {
+    path: 'scripts/boat/result-files.ts',
+    coveredBy: [
+      { module: 'lib/testing/boat/result-files.ts', test: 'lib/testing/boat/result-files.test.ts' },
+    ],
+  },
+  {
+    path: 'scripts/browserbase.ts',
+    coveredBy: [{ module: 'lib/security/browserbase.ts', test: 'lib/security/browserbase.test.ts' }],
+  },
+  {
+    path: 'scripts/calibrate-performance.ts',
+    coveredBy: [
+      {
+        module: 'lib/testing/performance-calibration.ts',
+        test: 'lib/testing/performance-calibration.test.ts',
+      },
+    ],
+  },
+  {
+    path: 'scripts/check-changed.ts',
+    coveredBy: [
+      { module: 'lib/testing/runner/changed-check.ts', test: 'lib/testing/runner/changed-check.test.ts' },
+      {
+        module: 'lib/testing/runner/changed-check-run.ts',
+        test: 'lib/testing/runner/changed-check-run.test.ts',
+      },
+    ],
+  },
+  {
+    path: 'scripts/check-dependency-security.ts',
+    coveredBy: [
+      {
+        module: 'lib/testing/publication/dependency-audit.ts',
+        test: 'lib/security/dependency-audit.test.ts',
+      },
+    ],
+  },
+  {
+    path: 'scripts/check-dev-migration-history.ts',
+    coveredBy: [
+      {
+        module: 'lib/testing/local-stack/dev-migration-history.ts',
+        test: 'lib/testing/local-stack/migration-history.test.ts',
+      },
+    ],
+  },
+  {
+    path: 'scripts/check-docs.ts',
+    coveredBy: [
+      { module: 'lib/docs/doc-policy.ts', test: 'lib/docs/doc-policy.test.ts' },
+      { module: 'lib/docs/doc-index.ts', test: 'lib/docs/doc-index.test.ts' },
+      { module: 'lib/docs/doc-links.ts', test: 'lib/docs/doc-links.test.ts' },
+      { module: 'lib/docs/workspace-links.ts', test: 'lib/docs/workspace-links.test.ts' },
+      { module: 'lib/docs/code-citations.ts', test: 'lib/docs/code-citations.test.ts' },
+      { module: 'lib/docs/decision-records.ts', test: 'lib/docs/decision-records.test.ts' },
+      { module: 'lib/docs/heading-anchors.ts', test: 'lib/docs/heading-anchors.test.ts' },
+      { module: 'lib/docs/inline-code-paths.ts', test: 'lib/docs/inline-code-paths.test.ts' },
+      { module: 'lib/docs/living-doc-rules.ts', test: 'lib/docs/living-doc-rules.test.ts' },
+      { module: 'lib/docs/skill-mirror.ts', test: 'lib/docs/skill-mirror.test.ts' },
+    ],
+  },
+  { path: 'scripts/check-format.ts', tests: ['lib/testing/selection/check-format-script.test.ts'] },
+  {
+    path: 'scripts/check-migration-order.ts',
+    coveredBy: [
+      {
+        module: 'lib/testing/local-stack/migration-order.ts',
+        test: 'lib/testing/local-stack/migration-order.test.ts',
+      },
+    ],
+  },
+  {
+    path: 'scripts/check-supabase-project.ts',
+    coveredBy: [
+      {
+        module: 'lib/security/supabase-project-checks.ts',
+        test: 'lib/security/supabase-project-checks.test.ts',
+      },
+    ],
+  },
+  {
+    path: 'scripts/check-test-coverage.ts',
+    coveredBy: [
+      { module: 'lib/testing/selection/coverage-map.ts', test: 'lib/testing/selection/coverage-map.test.ts' },
+      {
+        module: 'lib/testing/selection/selection-coverage.ts',
+        test: 'lib/testing/selection/selection-coverage.test.ts',
+      },
+      { module: 'lib/testing/selection/test-groups.ts', test: 'lib/testing/selection/test-groups.test.ts' },
+    ],
+  },
+  {
+    path: 'scripts/ci-cost.ts',
+    coveredBy: [{ module: 'lib/testing/ci-cost/summary.ts', test: 'lib/testing/ci-cost/summary.test.ts' }],
+  },
+  {
+    path: 'scripts/date-lookahead-plan.ts',
+    coveredBy: [{ module: 'lib/testing/date-lookahead.ts', test: 'lib/testing/date-lookahead.test.ts' }],
+  },
+  {
+    path: 'scripts/dev-server.ts',
+    coveredBy: [{ module: 'lib/testing/runner/app-port.ts', test: 'lib/testing/runner/app-port.test.ts' }],
+  },
+  {
+    path: 'scripts/guard-edits-during-verification.ts',
+    coveredBy: [
+      { module: 'lib/testing/runner/edit-guard.ts', test: 'lib/testing/runner/edit-guard.test.ts' },
+    ],
+  },
+  {
+    path: 'scripts/heavy.ts',
+    coveredBy: [
+      { module: 'lib/testing/runner/heavy-slot.ts', test: 'lib/testing/runner/heavy-slot.test.ts' },
+    ],
+  },
+  {
+    path: 'scripts/inspect-production.ts',
+    coveredBy: [
+      { module: 'lib/security/production-inspection.ts', test: 'lib/security/production-inspection.test.ts' },
+      { module: 'lib/security/production-access.ts', test: 'lib/security/production-access.test.ts' },
+    ],
+  },
+  {
+    path: 'scripts/install-user-guards.ts',
+    coveredBy: [
+      { module: 'lib/security/user-guard-install.ts', test: 'lib/security/user-guard-install.test.ts' },
+    ],
+  },
+  {
+    path: 'scripts/lab-counts.ts',
+    coveredBy: [
+      { module: 'lib/testing/lab-counts.ts', test: 'lib/testing/lab-counts.test.ts' },
+      { module: 'lib/testing/lab-evidence.ts', test: 'lib/testing/lab-evidence.test.ts' },
+    ],
+  },
+  {
+    path: 'scripts/lint.ts',
+    coveredBy: [
+      { module: 'lib/testing/runner/heavy-command.ts', test: 'lib/testing/runner/heavy-command.test.ts' },
+    ],
+  },
+  {
+    path: 'scripts/list-quarantines.ts',
+    coveredBy: [{ module: 'lib/testing/quarantines.ts', test: 'lib/conventions/test-hygiene-lint.test.ts' }],
+  },
+  {
+    path: 'scripts/local-stack.ts',
+    coveredBy: [
+      { module: 'lib/testing/local-stack/stack-sync.ts', test: 'lib/testing/local-stack/stack-sync.test.ts' },
+      {
+        module: 'lib/testing/local-stack/migration-drift.ts',
+        test: 'lib/testing/local-stack/migration-drift.test.ts',
+      },
+    ],
+  },
+  {
+    path: 'scripts/manage-playwright-runs.ts',
+    coveredBy: [
+      { module: 'lib/testing/runs/run-inventory.ts', test: 'lib/testing/runs/run-inventory.test.ts' },
+      { module: 'lib/testing/runs/run-retention.ts', test: 'lib/testing/runs/run-retention.test.ts' },
+      { module: 'lib/testing/runs/archive-state.ts', test: 'lib/testing/runs/archive-state.test.ts' },
+    ],
+  },
+  {
+    path: 'scripts/mcp/supabase-dev.ts',
+    coveredBy: [
+      { module: 'lib/security/supabase-dev-mcp.ts', test: 'lib/security/supabase-dev-mcp.test.ts' },
+      { module: 'lib/security/production-access.ts', test: 'lib/security/production-access.test.ts' },
+    ],
+  },
+  {
+    path: 'scripts/migration/profile-export.ts',
+    coveredBy: [
+      { module: 'lib/export-profile/profile-export.ts', test: 'lib/export-profile/profile-export.test.ts' },
+      { module: 'lib/export-profile/output-safety.ts', test: 'lib/export-profile/output-safety.test.ts' },
+    ],
+  },
+  {
+    path: 'scripts/prod-watch.ts',
+    coveredBy: [
+      { module: 'lib/production-watch/watch.ts', test: 'lib/production-watch/watch.test.ts' },
+      { module: 'lib/production-watch/live-io.ts', test: 'lib/production-watch/live-io.test.ts' },
+    ],
+  },
+  {
+    path: 'scripts/refresh-group-durations.ts',
+    coveredBy: [
+      {
+        module: 'lib/testing/selection/group-durations.ts',
+        test: 'lib/testing/selection/group-durations.test.ts',
+      },
+    ],
+  },
+  {
+    path: 'scripts/rehearse-recovery.ts',
+    coveredBy: [
+      {
+        module: 'lib/testing/runs/recovery-rehearsal.ts',
+        test: 'lib/testing/runs/recovery-rehearsal.test.ts',
+      },
+    ],
+  },
+  { path: 'scripts/report-thread.ts', tests: ['lib/problem-reports/report-thread-helper.test.ts'] },
+  {
+    path: 'scripts/require-installed-dependencies.ts',
+    coveredBy: [
+      {
+        module: 'lib/testing/runner/dependency-stamp.ts',
+        test: 'lib/testing/runner/dependency-stamp.test.ts',
+      },
+    ],
+  },
+  {
+    path: 'scripts/room.ts',
+    coveredBy: [
+      { module: 'lib/testing/runner/machine-room.ts', test: 'lib/testing/runner/machine-room.test.ts' },
+    ],
+  },
+  {
+    path: 'scripts/run-coderabbit-review.ts',
+    coveredBy: [
+      {
+        module: 'lib/testing/publication/coderabbit-review-command.ts',
+        test: 'lib/testing/publication/coderabbit-review-command.test.ts',
+      },
+    ],
+  },
+  {
+    path: 'scripts/run-notified.ts',
+    coveredBy: [{ module: 'lib/testing/notified-run.ts', test: 'lib/testing/notified-run.test.ts' }],
+  },
+  {
+    path: 'scripts/run-property-tests.ts',
+    coveredBy: [{ module: 'lib/testing/property-runs.ts', test: 'lib/testing/property-runs.test.ts' }],
+  },
+  {
+    path: 'scripts/run-unit-tests.ts',
+    coveredBy: [
+      {
+        module: 'lib/testing/runner/unit-run-watchdog.ts',
+        test: 'lib/testing/runner/unit-run-watchdog.test.ts',
+      },
+      {
+        module: 'lib/testing/runner/run-temporary-folder.ts',
+        test: 'lib/testing/runner/run-temporary-folder.test.ts',
+      },
+    ],
+  },
+  {
+    path: 'scripts/setup-worktree.ts',
+    coveredBy: [
+      { module: 'lib/testing/runner/setup-turn.ts', test: 'lib/testing/runner/setup-turn.test.ts' },
+      { module: 'lib/testing/runner/machine-room.ts', test: 'lib/testing/runner/machine-room.test.ts' },
+    ],
+  },
+  {
+    path: 'scripts/staging/checkout.ts',
+    coveredBy: [{ module: 'lib/testing/staging/checkout.ts', test: 'lib/testing/staging/checkout.test.ts' }],
+  },
+  {
+    path: 'scripts/staging/cleanup.ts',
+    coveredBy: [{ module: 'lib/testing/staging/runs.ts', test: 'lib/testing/staging/runs.test.ts' }],
+  },
+  {
+    path: 'scripts/staging/invoice.ts',
+    coveredBy: [{ module: 'lib/testing/staging/original.ts', test: 'lib/testing/staging/original.test.ts' }],
+  },
+  {
+    path: 'scripts/staging/kit.ts',
+    coveredBy: [
+      { module: 'lib/testing/staging/boundary.ts', test: 'lib/testing/staging/boundary.test.ts' },
+      { module: 'lib/testing/staging/readers.ts', test: 'lib/testing/staging/readers.test.ts' },
+      { module: 'lib/testing/staging/route.ts', test: 'lib/testing/staging/route.test.ts' },
+    ],
+  },
+  {
+    path: 'scripts/unit-test-preload.ts',
+    coveredBy: [
+      { module: 'lib/testing/property-runs.ts', test: 'lib/testing/property-runs.test.ts' },
+      {
+        module: 'lib/testing/runner/unit-run-watchdog.ts',
+        test: 'lib/testing/runner/unit-run-watchdog.test.ts',
+      },
+    ],
+  },
+  { path: 'scripts/unit-test-timeout.ts', tests: ['lib/testing/runner/workspace-lock-coverage.test.ts'] },
+];

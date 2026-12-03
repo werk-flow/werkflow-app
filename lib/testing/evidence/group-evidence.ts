@@ -265,6 +265,56 @@ function sourceFileImports(repositoryRoot: string, file: string, resolution: Imp
   return [...imports];
 }
 
+function runtimeImportName(node: ts.Node): string | undefined {
+  if (!ts.isImportDeclaration(node) || !ts.isStringLiteral(node.moduleSpecifier)) return undefined;
+  const clause = node.importClause;
+  if (clause?.isTypeOnly) return undefined;
+  const bindings = clause?.namedBindings;
+  if (
+    !clause?.name &&
+    bindings &&
+    ts.isNamedImports(bindings) &&
+    bindings.elements.length &&
+    bindings.elements.every((item) => item.isTypeOnly)
+  )
+    return undefined;
+  return node.moduleSpecifier.text;
+}
+
+/** Resolve runtime dependencies declared by scripts or loaded by their unit tests. */
+export function scriptTestImports(
+  repositoryRoot: string,
+  files: ReadonlySet<string>,
+  scripts: readonly string[],
+  tests: readonly string[],
+): Map<string, Set<string>> {
+  const resolution = importResolution(repositoryRoot, [...files]);
+  const testFiles = new Set(tests);
+  const imports = new Map<string, Set<string>>();
+  for (const file of new Set([...scripts, ...tests])) {
+    if (!files.has(file)) continue;
+    const source = ts.createSourceFile(
+      file,
+      readFileSync(resolve(repositoryRoot, file), 'utf8'),
+      ts.ScriptTarget.Latest,
+    );
+    const dependencies = new Set<string>();
+    const visit = (node: ts.Node): void => {
+      const argument = ts.isCallExpression(node) ? importSite(node)?.argument : undefined;
+      const name =
+        argument && (ts.isStringLiteral(argument) || ts.isNoSubstitutionTemplateLiteral(argument))
+          ? argument.text
+          : runtimeImportName(node);
+      const dependency = name === undefined ? undefined : resolveSourceImport(resolution, file, name);
+      if (dependency !== undefined) dependencies.add(dependency);
+      if (testFiles.has(file)) ts.forEachChild(node, visit);
+    };
+    source.statements.forEach(visit);
+    imports.set(file, dependencies);
+  }
+  return imports;
+}
+
 /**
  * Static package imports are qualified through the globally selected lockfile.
  * With `entries`, only the source files those entries reach are parsed: the
