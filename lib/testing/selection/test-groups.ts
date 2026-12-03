@@ -415,7 +415,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ],
   ['service', sql.SERVICE_SQL_FILES, ['service', 'customers', 'work']],
   ['service-atomic-writes', ['service_atomic_writes.sql'], ['service', 'planning']],
-  ['equipment-replacement', ['equipment_replacement_carry_over.sql'], ['service']],
+  ['equipment-replacement', sql.EQUIPMENT_REPLACEMENT_SQL_FILES, ['service']],
   ['maintenance-visit-next-actions', sql.MAINTENANCE_VISIT_SQL_FILES, sql.MAINTENANCE_VISIT_SQL_SCOPES],
   [
     'inventory-ledger',

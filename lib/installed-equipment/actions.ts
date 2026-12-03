@@ -12,12 +12,8 @@ import { toJson } from '@/lib/supabase/json';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import type { Database } from '@/lib/supabase/database.types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
-import {
-  loadEquipmentEvents,
-  loadPredecessorHistory,
-  loadReplacementPlans,
-  readEquipmentEventLinkRows,
-} from './history-reads';
+import { loadEquipmentEvents, loadPredecessorHistory, readEquipmentEventLinkRows } from './history-reads';
+import { loadReplacementPlans } from './replacement-plan-reads';
 import { readLinkedEquipment } from './assigned-equipment-reads';
 import { loadListItems } from './list-page-server';
 import {

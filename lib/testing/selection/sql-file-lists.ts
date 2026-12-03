@@ -46,3 +46,9 @@ export const RATE_LIMIT_SQL_FILES: readonly string[] = [
   'ai_tool_items.sql',
   'ai_thread_files.sql',
 ];
+
+/** A replacement's plan choices, carry, leave and end, each with its correction (`sql:equipment-replacement`). */
+export const EQUIPMENT_REPLACEMENT_SQL_FILES: readonly string[] = [
+  'equipment_replacement_carry_over.sql',
+  'equipment_replacement_ends_plans.sql',
+];
