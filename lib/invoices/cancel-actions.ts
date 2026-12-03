@@ -43,6 +43,7 @@ const refusal = writeRefusalFor(
     'invoice_numbers_exhausted',
     'invoice_work_required',
     'invoice_deducted',
+    'invoice_release_required',
   ]),
 );
 

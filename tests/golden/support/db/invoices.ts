@@ -62,13 +62,8 @@ async function fileStandIn(scope: InvoiceSeedScope, invoiceId: string, number: s
     .throwOnError();
 }
 
-/**
- * An issued, filed invoice of its own customer `customerName`; `cancelled`
- * also cancels and corrects it.
- */
-export async function seedInvoiceChain(
-  scope: InvoiceSeedScope & { customerName: string; state: 'issued' | 'cancelled' },
-): Promise<InvoiceChainFixture> {
+/** A saved draft at version 2 of its own customer `customerName`, written by `actorId`. */
+async function seedFilledDraft(scope: InvoiceSeedScope & { customerName: string }): Promise<string> {
   const admin = createAdminClient();
   const { orgId, actorId: actor } = scope;
   const clientId = randomUUID();
@@ -129,6 +124,50 @@ export async function seedInvoiceChain(
       p_totals: { lineNetCents: 10800, taxCents: 2052, grossCents: 12852 },
     })
     .throwOnError();
+  return invoiceFixtureField({ invoiceId }, 'invoiceId');
+}
+
+/**
+ * Sets „Rechnungen brauchen Freigabe“ directly, returning no waiting invoice
+ * as the setting's function would: audit scaffolding, so a page renders a
+ * waiting invoice or Büro's submit while the world's seeds still issue as Büro.
+ */
+export async function setInvoiceReleaseRequiredDirectly(orgId: string, required: boolean): Promise<void> {
+  await createAdminClient()
+    .from('invoice_settings')
+    .upsert({ organization_id: orgId, release_required: required })
+    .throwOnError();
+}
+
+/** A draft Büro submitted for release, left waiting while the setting is off again. */
+export async function seedSubmittedInvoice(
+  scope: InvoiceSeedScope & { customerName: string },
+): Promise<string> {
+  const invoiceId = await seedFilledDraft(scope);
+  await setInvoiceReleaseRequiredDirectly(scope.orgId, true);
+  await createAdminClient()
+    .rpc('submit_invoice', {
+      p_actor_id: scope.actorId,
+      p_organization_id: scope.orgId,
+      p_invoice_id: invoiceId,
+      p_expected_version: 2,
+      p_attempt_key: randomUUID(),
+    })
+    .throwOnError();
+  await setInvoiceReleaseRequiredDirectly(scope.orgId, false);
+  return invoiceId;
+}
+
+/**
+ * An issued, filed invoice of its own customer `customerName`; `cancelled`
+ * also cancels and corrects it.
+ */
+export async function seedInvoiceChain(
+  scope: InvoiceSeedScope & { customerName: string; state: 'issued' | 'cancelled' },
+): Promise<InvoiceChainFixture> {
+  const admin = createAdminClient();
+  const { orgId, actorId: actor } = scope;
+  const invoiceId = await seedFilledDraft(scope);
   // Each function issues only the number and day the action checked: the series' next, the Berlin day.
   const nextNumber = async () => {
     const { data: series } = await admin
@@ -182,7 +221,7 @@ export async function seedInvoiceChain(
  * Anzahlungsrechnung and Abschlagsrechnung, and a draft Abschlagsrechnung;
  * answers the draft's and the issued Abschlag's ids.
  */
-export async function seedJobInstalments(
+async function seedJobInstalments(
   scope: InvoiceSeedScope & { customerName: string; jobNumber: string },
 ): Promise<{ draftId: string; abschlagId: string }> {
   const admin = createAdminClient();

@@ -20,12 +20,14 @@ import {
   type DraftForm,
 } from '@/lib/invoices/draft-form';
 import type { IssueFinding } from '@/lib/invoices/issue-model';
+import type { DraftAction } from '@/lib/invoices/release';
 import type { InvoiceDetail, InvoiceWorkKind } from '@/lib/invoices/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { InvoiceCatalogLine } from './invoice-catalog-line';
 import { INVOICE_FAILURE_MESSAGES } from './invoice-failure-messages';
 import { InvoicePreviewLink, IssueFindings, IssueInvoiceButton } from './invoice-issue';
 import { InvoiceLinesFields } from './invoice-lines-fields';
+import { SubmitInvoiceButton } from './invoice-release';
 import { InvoiceTermsFields, InvoiceTextFields } from './invoice-terms-fields';
 import { InvoiceTotals } from './invoice-totals';
 
@@ -55,15 +57,25 @@ function liveAmounts(form: DraftForm): DraftAmounts | null {
  * the server computes and stores the amounts again. Another session's save
  * shows here at once while nothing is typed; with own changes it asks for a
  * reload, and a save from the older version is refused. An issued invoice
- * shows the same fields, none of them editable. A change of status mounts a
- * new editor: an answer the draft's editor still waits for, such as a catalog
- * line, lands on nothing.
+ * shows the same fields, none of them editable, and so does a draft that
+ * waits for release. `action` says what a draft offers its caller
+ * (lib/invoices/release.ts). A change of status or action mounts a new editor:
+ * an answer the draft's editor still waits for, such as a catalog line, lands
+ * on nothing.
  */
-export function InvoiceEditor({ invoice }: { invoice: InvoiceDetail }) {
-  return <InvoiceEditorForm key={`${invoice.id}:${invoice.status}`} invoice={invoice} />;
+export function InvoiceEditor({
+  invoice,
+  action = 'issue',
+}: {
+  invoice: InvoiceDetail;
+  action?: DraftAction;
+}) {
+  return (
+    <InvoiceEditorForm key={`${invoice.id}:${invoice.status}:${action}`} invoice={invoice} action={action} />
+  );
 }
 
-function InvoiceEditorForm({ invoice }: { invoice: InvoiceDetail }) {
+function InvoiceEditorForm({ invoice, action }: { invoice: InvoiceDetail; action: DraftAction }) {
   const router = useRouter();
   const { showBanner } = useBanner();
   const draft = useDraftState(invoice);
@@ -73,8 +85,9 @@ function InvoiceEditorForm({ invoice }: { invoice: InvoiceDetail }) {
   // What the last „Ausstellen“ found at fault; the draft stays a draft.
   const [findings, setFindings] = useState<IssueFinding[]>([]);
   const { run, isPending } = usePendingTask();
-  // An issued invoice shows its fields read only.
-  const pending = isPending || invoice.status !== 'entwurf';
+  // An issued invoice, and a draft that waits for release, shows its fields read only.
+  const readOnly = invoice.status !== 'entwurf' || action === 'release' || action === 'waiting';
+  const pending = isPending || readOnly;
 
   const parsed = parseDraftForm(form);
   const errors = attempted && !parsed.ok ? parsed.errors : {};
@@ -125,18 +138,19 @@ function InvoiceEditorForm({ invoice }: { invoice: InvoiceDetail }) {
         amounts={amounts}
         errors={errors}
         disabled={pending}
-        issued={invoice.status !== 'entwurf'}
+        issued={readOnly}
       />
       <InvoiceTotals amounts={amounts} />
       <InvoiceTermsFields form={form} onChange={setForm} errors={errors} disabled={pending} />
       <InvoiceTextFields form={form} onChange={setForm} disabled={pending} />
-      {invoice.status === 'entwurf' && (
+      {invoice.status === 'entwurf' && action !== 'waiting' && (
         <DraftActions
           invoice={{ ...invoice, version: draft.baseVersion }}
           unsaved={draft.dirty}
           error={error}
           saving={isPending}
           onFindings={setFindings}
+          action={action}
         />
       )}
     </form>
@@ -235,29 +249,45 @@ function useDraftState(invoice: InvoiceDetail) {
   };
 }
 
-/** Preview, issue and save of a draft, under its fields. */
+/**
+ * Preview, then issue, submit or release, and save of a draft, under its
+ * fields. A draft that waits for release is not saved.
+ */
 function DraftActions({
   invoice,
   unsaved,
   error,
   saving,
   onFindings,
+  action,
 }: {
   invoice: Pick<InvoiceDetail, 'id' | 'version' | 'kind' | 'deductions'>;
   unsaved: boolean;
   error: string | null;
   saving: boolean;
   onFindings: (findings: IssueFinding[]) => void;
+  action: Exclude<DraftAction, 'waiting'>;
 }) {
   return (
     <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-end">
       <ErrorText>{error}</ErrorText>
       <InvoicePreviewLink invoiceId={invoice.id} />
-      <IssueInvoiceButton invoice={invoice} unsaved={unsaved} onFindings={onFindings} />
-      <Button type="submit" pending={saving}>
-        <Save className="size-4" />
-        Speichern
-      </Button>
+      {action === 'submit' ? (
+        <SubmitInvoiceButton invoice={invoice} unsaved={unsaved} onFindings={onFindings} />
+      ) : (
+        <IssueInvoiceButton
+          invoice={invoice}
+          unsaved={unsaved}
+          onFindings={onFindings}
+          releasing={action === 'release'}
+        />
+      )}
+      {action !== 'release' && (
+        <Button type="submit" pending={saving}>
+          <Save className="size-4" />
+          Speichern
+        </Button>
+      )}
     </div>
   );
 }

@@ -35,8 +35,8 @@ const both = { widths: [1280, 375], schemes: ['light', 'dark'] } as const;
 /**
  * werk-flow/werkflow-planning#649 of 2026-12-03: a Schlussrechnung's page with
  * „Abzüge“, as a draft (what the job's instalments give now) and issued (as
- * frozen), also loading. The dialog's new kind is one more option of „Art“
- * (invoice-instalments-2026-12-02). A field worker reaches no invoice route
+ * frozen), also loading. The new kind is one more option of „Art“ in
+ * „Rechnung erstellen“. A field worker reaches no invoice route
  * (lib/testing/fixtures/invoice-final-boundaries.ts).
  */
 function officeCaptures(role: 'admin' | 'buero'): SetCapture[] {

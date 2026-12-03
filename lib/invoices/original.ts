@@ -213,6 +213,27 @@ export async function issueUnderCheckedNumber<Result extends ActionResult>(
   }
 }
 
+/**
+ * The issue's check without the issue: the EN 16931 rules and the PDF/A-3
+ * under the number and Berlin day the series would give the invoice now,
+ * so only a draft that would issue is submitted for release. Nothing is stored.
+ */
+export async function checkUnderNextNumber(
+  organizationId: string,
+  invoice: Parameters<typeof checkedIssueOriginal>[1],
+  snapshot: IssueSnapshot,
+): Promise<
+  { success: true } | InvoiceCheckFailure | ActionFailure<'invoice_incomplete' | 'invoice_numbers_exhausted'>
+> {
+  const { nextInvoiceNumber } = await readInvoiceSettings(organizationId);
+  if (nextInvoiceNumber === null) return { success: false, error: 'invoice_numbers_exhausted' };
+  const next = { number: nextInvoiceNumber, issueDate: getBusinessTodayIso() };
+  const original = await checkedIssueOriginal(organizationId, invoice, snapshot, next);
+  if (!original) return { success: false, error: 'invoice_incomplete' };
+  if (Array.isArray(original)) return { success: false, error: 'invoice_check_failed', findings: original };
+  return { success: true };
+}
+
 /** The original's bytes: the checked EN 16931 XML inside the PDF/A-3. Throws when the rules refuse it. */
 async function renderOriginal(organizationId: string, invoice: IssuedInvoice): Promise<Uint8Array> {
   const calculated = calculatedInvoiceOf(invoice, invoice.snapshot, {

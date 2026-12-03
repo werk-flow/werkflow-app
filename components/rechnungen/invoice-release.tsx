@@ -1,0 +1,212 @@
+'use client';
+
+import { Send, Undo2 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+
+import { useBanner } from '@/components/ui/banner';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { ErrorText } from '@/components/ui/error-text';
+import { Field } from '@/components/ui/field';
+import { Textarea } from '@/components/ui/textarea';
+import { usePendingTask, useServerAction } from '@/hooks/use-server-action';
+import { describeFailure } from '@/lib/action-messages';
+import type { IssueFinding } from '@/lib/invoices/issue-model';
+import { INVOICE_RETURN_NOTE_MAX_LENGTH, type InvoiceRelease } from '@/lib/invoices/release';
+import { returnInvoiceToDraft, submitInvoiceForRelease } from '@/lib/invoices/release-actions';
+import { formatBerlinDateTime } from '@/lib/utils';
+import { INVOICE_FAILURE_MESSAGES } from './invoice-failure-messages';
+
+const SUBMIT_FAILED = INVOICE_FAILURE_MESSAGES.submit_failed ?? '';
+const RETURN_FAILED = INVOICE_FAILURE_MESSAGES.return_failed ?? '';
+const NOTE_FIELD_ID = 'invoice-return-note';
+
+/**
+ * „Zur Freigabe vorlegen“, without a confirmation: an Admin returns a
+ * submitted draft. The server runs the issue's checks first; a draft that
+ * fails them stays a draft and `onFindings` shows why. A submitted draft is
+ * read-only until an Admin releases or returns it.
+ */
+export function SubmitInvoiceButton({
+  invoice,
+  unsaved,
+  onFindings,
+}: {
+  invoice: { id: string; version: number };
+  /** The editor holds changes the draft does not have yet. */
+  unsaved: boolean;
+  onFindings: (findings: IssueFinding[]) => void;
+}) {
+  const router = useRouter();
+  const { showBanner } = useBanner();
+  const [attemptKey] = useState(() => crypto.randomUUID());
+  const [error, setError] = useState<string | null>(null);
+  const { run, isPending } = useServerAction(submitInvoiceForRelease);
+  const submit = async () => {
+    setError(null);
+    onFindings([]);
+    if (unsaved) {
+      setError('Speichere zuerst deine Änderungen, damit die Rechnung sie enthält.');
+      return;
+    }
+    const result = await run({ invoiceId: invoice.id, expectedVersion: invoice.version, attemptKey }).catch(
+      () => null,
+    );
+    if (!result) {
+      setError(SUBMIT_FAILED);
+      return;
+    }
+    if (!result.success) {
+      if ('findings' in result) onFindings(result.findings);
+      else setError(describeFailure(result.error, INVOICE_FAILURE_MESSAGES, SUBMIT_FAILED));
+      return;
+    }
+    showBanner({ variant: 'success', message: 'Die Rechnung liegt zur Freigabe vor.' });
+    router.refresh();
+  };
+  return (
+    <>
+      <ErrorText>{error}</ErrorText>
+      <Button type="button" variant="outline" pending={isPending} onClick={() => void submit()}>
+        <Send className="size-4" />
+        Zur Freigabe vorlegen
+      </Button>
+    </>
+  );
+}
+
+/** „Zurückgeben“: the Admin turns a waiting invoice back into a draft, with an optional note for Büro. */
+export function ReturnInvoiceButton({ invoice }: { invoice: { id: string; version: number } }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+        <Undo2 className="size-4" />
+        Zurückgeben
+      </Button>
+      {open && <ReturnInvoiceDialog invoice={invoice} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function ReturnInvoiceDialog({
+  invoice,
+  onClose,
+}: {
+  invoice: { id: string; version: number };
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const { showBanner } = useBanner();
+  // The dialog mounts per opening: a retried press answers with the first return.
+  const [attemptKey] = useState(() => crypto.randomUUID());
+  const [note, setNote] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const { run, isPending } = usePendingTask();
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setError(null);
+    void run(async () => {
+      const result = await returnInvoiceToDraft({
+        invoiceId: invoice.id,
+        expectedVersion: invoice.version,
+        attemptKey,
+        note: note.trim(),
+      }).catch(() => null);
+      if (!result?.success) {
+        setError(
+          result ? describeFailure(result.error, INVOICE_FAILURE_MESSAGES, RETURN_FAILED) : RETURN_FAILED,
+        );
+        return;
+      }
+      showBanner({ variant: 'success', message: 'Die Rechnung ist wieder ein Entwurf.' });
+      onClose();
+      router.refresh();
+    });
+  };
+  return (
+    <Dialog
+      open
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      pending={isPending}
+    >
+      <DialogContent>
+        <form onSubmit={submit} className="contents" noValidate>
+          <DialogHeader>
+            <DialogTitle>Rechnung zurückgeben?</DialogTitle>
+            <DialogDescription>
+              Die Rechnung wird wieder ein Entwurf. Das Büro bearbeitet sie und legt sie erneut vor.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody className="space-y-3 py-1">
+            <Field
+              label="Hinweis fürs Büro"
+              htmlFor={NOTE_FIELD_ID}
+              description="Steht über dem Entwurf, bis er wieder vorgelegt wird."
+            >
+              <Textarea
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+                maxLength={INVOICE_RETURN_NOTE_MAX_LENGTH}
+                placeholder="z. B. Leistungszeitraum prüfen"
+              />
+            </Field>
+            <ErrorText>{error}</ErrorText>
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
+              Abbrechen
+            </Button>
+            <Button pending={isPending} type="submit" disabled={isPending}>
+              Zurückgeben
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Who submitted a waiting invoice and when, or why a returned one is a draft again. */
+export function InvoiceReleaseNotice({ release, isAdmin }: { release: InvoiceRelease; isAdmin: boolean }) {
+  if (release.submission) {
+    const by = release.submission.byName ? ` von ${release.submission.byName}` : '';
+    return (
+      <div className="rounded-lg border bg-card p-4 text-sm break-words shadow-xs">
+        <span className="font-medium">Zur Freigabe vorgelegt{by}</span> am{' '}
+        {formatBerlinDateTime(release.submission.at)}.{' '}
+        {isAdmin
+          ? 'Prüfe die Rechnung und gib sie frei, oder gib sie mit einem Hinweis zurück.'
+          : 'Bis ein Admin sie freigibt oder zurückgibt, lässt sie sich nicht ändern.'}
+      </div>
+    );
+  }
+  if (!release.returned) return null;
+  const by = release.returned.byName ? ` von ${release.returned.byName}` : '';
+  return (
+    <div className="rounded-lg border border-warning bg-warning-soft p-4 text-sm break-words text-warning-soft-foreground">
+      {release.returned.releaseOff ? (
+        <>
+          <span className="font-medium">Wieder ein Entwurf:</span> Rechnungen brauchen keine Freigabe mehr.
+        </>
+      ) : (
+        <>
+          <span className="font-medium">Zurückgegeben{by}.</span>{' '}
+          {release.returned.note ?? 'Bearbeite die Rechnung und lege sie erneut vor.'}
+        </>
+      )}
+    </div>
+  );
+}

@@ -37,11 +37,15 @@ export const OFFER_SQL_FILES: readonly string[] = [
   'billing_steps_concurrency.sql',
 ];
 
-/** An invoice's Storno and correction, its kind, and a Schlussrechnung's deductions (`sql:invoice-cancel`). */
+/**
+ * An invoice's Storno and correction, its kind, a Schlussrechnung's deductions, and who issues and cancels
+ * while invoices need release (`sql:invoice-cancel`).
+ */
 export const INVOICE_CANCEL_SQL_FILES: readonly string[] = [
   'invoice_cancel.sql',
   'invoice_kinds.sql',
   'invoice_final.sql',
+  'invoice_release.sql',
 ];
 
 /** Rate limits and WerkFlow KI's threads, turn charges, tool rows and files (`sql:rate-limits`). */
