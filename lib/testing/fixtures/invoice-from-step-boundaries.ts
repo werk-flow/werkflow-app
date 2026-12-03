@@ -252,6 +252,19 @@ for (const role of ['admin', 'buero'] as const) {
     ['get_invoice_created_by_attempt'],
   );
 
+  // An overlapping retry: the first press commits after the retry's lookup, so the retry reads its own
+  // draft as the Montage's holder; it looks again and opens that draft instead of refusing.
+  let lookups = 0;
+  const plainRpc = world.rpc;
+  world.rpc = (call) =>
+    call.name === 'get_invoice_created_by_attempt'
+      ? { data: lookups++ === 0 ? null : draftId, error: null }
+      : plainRpc(call);
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await fromStep(secondStep), { success: true, invoiceId: draftId });
+  assert.equal(createCalls().length, 0);
+  world.rpc = plainRpc;
+
   // Step 2's Montage is held by a draft Abschlagsrechnung: no Rechnung takes it.
   world.rpcCalls.length = 0;
   assert.deepEqual(await fromStep(secondStep), { success: false, error: 'billing_position_invoiced' });

@@ -1,6 +1,6 @@
 'use server';
 
-import type { ActionResult } from '@/lib/action-result';
+import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { loggedRead } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
 import type { BillingWork } from '@/lib/orders/billing-types';
@@ -61,6 +61,26 @@ async function readStepWork(orgId: string, stepId: string): Promise<BillingWork 
   return null;
 }
 
+const loadFailed: ActionFailure = { success: false, error: 'load_failed' };
+
+/** The draft the caller's press created; null for none, `load_failed` for a failed read. */
+async function draftOfAttempt(
+  orgId: string,
+  userId: string,
+  attemptKey: string,
+): Promise<string | null | 'load_failed'> {
+  const { data, error } = await createSupabaseAdminClient().rpc('get_invoice_created_by_attempt', {
+    p_organization_id: orgId,
+    p_actor_id: userId,
+    p_attempt_key: attemptKey,
+  });
+  if (error) {
+    logError('createInvoiceDraftFromStep: get_invoice_created_by_attempt failed', error);
+    return 'load_failed';
+  }
+  return data;
+}
+
 /**
  * A draft of a plain Rechnung or Abschlagsrechnung from the step's billable
  * positions, or of the Schlussrechnung from every step's, each position at
@@ -77,16 +97,9 @@ export async function createInvoiceDraftFromStep(
     if (!caller.success) return caller;
     const { orgId, userId } = caller.context;
     // A press repeated after a lost answer opens its draft, whatever changed on the work since.
-    const earlier = await createSupabaseAdminClient().rpc('get_invoice_created_by_attempt', {
-      p_organization_id: orgId,
-      p_actor_id: userId,
-      p_attempt_key: input.attemptKey,
-    });
-    if (earlier.error) {
-      logError('createInvoiceDraftFromStep: get_invoice_created_by_attempt failed', earlier.error);
-      return { success: false, error: 'load_failed' };
-    }
-    if (earlier.data) return { success: true, invoiceId: earlier.data };
+    const earlier = await draftOfAttempt(orgId, userId, input.attemptKey);
+    if (earlier === 'load_failed') return loadFailed;
+    if (earlier) return { success: true, invoiceId: earlier };
     const work = await readStepWork(orgId, input.stepId);
     if (work === 'load_failed') return { success: false, error: 'load_failed' };
     if (!work) return { success: false, error: 'billing_step_not_found' };
@@ -100,7 +113,14 @@ export async function createInvoiceDraftFromStep(
       return { success: false, error: 'billing_step_not_found' };
     const positions = positionsToDraft(reviewed.positions, held, input.stepId, input.kind);
     if (positions === 'nothing_billable') return { success: false, error: 'billing_step_not_billable' };
-    if (positions === 'all_held') return { success: false, error: 'billing_position_invoiced' };
+    if (positions === 'all_held') {
+      // The first press of an overlapping retry may have committed after the lookup above.
+      const committed = await draftOfAttempt(orgId, userId, input.attemptKey);
+      if (committed === 'load_failed') return loadFailed;
+      return committed
+        ? { success: true, invoiceId: committed }
+        : { success: false, error: 'billing_position_invoiced' };
+    }
     // A unit or VAT rate a line does not take, or an amount beyond the line rule's range.
     const lines = positions.map(invoiceLineOfPosition);
     if (!lines.every((line) => line !== null))
