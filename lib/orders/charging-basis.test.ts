@@ -61,6 +61,13 @@ describe('a „nach Aufwand“ snapshot prices each rate as a new offer Position
     ],
     ['an own price of 0 stands', condition(0, 0, 0), leistung('81', 'arbeit', 5200, 0), 0, 'kundenkondition'],
     ['100 % off', condition(0, 1000, 0), leistung('81', 'arbeit', 5200), 0, 'kundenkondition'],
+    [
+      'an own price on a day without a list price',
+      condition(0, 500, 0),
+      { ...leistung('81', 'arbeit', 5200, 4800), listPriceCents: null, priceVersionId: null },
+      4800,
+      'kundenkondition',
+    ],
   ] as const)('%s', (_label, dayCondition, input, priceCents, source) => {
     const pricing = resolveChargingPricing({ condition: dayCondition, leistungen: [input] });
     expect(pricing.rates).toEqual([
@@ -91,6 +98,15 @@ describe('a „nach Aufwand“ snapshot prices each rate as a new offer Position
       materialDiscountTenths: 0,
       rates: [],
     });
+  });
+
+  test('a rate with neither a list price nor an own price is no snapshot', () => {
+    expect(() =>
+      resolveChargingPricing({
+        condition: null,
+        leistungen: [{ ...leistung('80', 'arbeit', 7200), listPriceCents: null, priceVersionId: null }],
+      }),
+    ).toThrow(RangeError);
   });
 
   test('a stored unit outside the list keeps its code as label', () => {

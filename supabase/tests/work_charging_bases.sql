@@ -46,8 +46,8 @@ insert into public.projects (id, organization_id, name, project_number, client_i
 ('38930000-0000-4000-8000-000000000060', '38930000-0000-4000-8000-000000000010', 'Bad Lindenhof',
  'P-60', '38930000-0000-4000-8000-000000000020', '38930000-0000-4000-8000-000000000001');
 
--- 80 Monteurstunde and 81 Helferstunde (Arbeit), 82 Anfahrt, 83 a Pauschale, 84 an archived Arbeit,
--- 89 another organization's.
+-- 80 Monteurstunde and 81 Helferstunde (Arbeit), 82 Anfahrt, 83 a Pauschale, 84 an Arbeit archived on
+-- 2026-05-01, 85 Meisterstunde, whose list price starts only in 2027, 89 another organization's.
 insert into public.leistungen (id, organization_id, leistung_number, name, kind, unit, tax_rate_basis_points,
   archived_at) values
 ('38930000-0000-4000-8000-000000000080', '38930000-0000-4000-8000-000000000010', 'L-1', 'Monteurstunde',
@@ -59,7 +59,9 @@ insert into public.leistungen (id, organization_id, leistung_number, name, kind,
 ('38930000-0000-4000-8000-000000000083', '38930000-0000-4000-8000-000000000010', 'L-4', 'Wartungspauschale',
  'pauschale', 'flat_rate', 1900, null),
 ('38930000-0000-4000-8000-000000000084', '38930000-0000-4000-8000-000000000010', 'L-5', 'Alte Stunde',
- 'arbeit', 'hour', 1900, now()),
+ 'arbeit', 'hour', 1900, '2026-05-01 10:00+02'),
+('38930000-0000-4000-8000-000000000085', '38930000-0000-4000-8000-000000000010', 'L-6', 'Meisterstunde',
+ 'arbeit', 'hour', 1900, null),
 ('38930000-0000-4000-8000-000000000089', '38930000-0000-4000-8000-000000000011', 'L-1', 'Fremde Stunde',
  'arbeit', 'hour', 1900, null);
 -- Helferstunde has no price before 2026-06-01, so it is no rate of a day before.
@@ -75,16 +77,20 @@ insert into public.leistung_price_versions (id, organization_id, leistung_id, va
  '38930000-0000-4000-8000-000000000083', '2026-01-01', 9900, null),
 ('38930000-0000-4000-8000-000000000094', '38930000-0000-4000-8000-000000000010',
  '38930000-0000-4000-8000-000000000084', '2026-01-01', 6000, null),
+('38930000-0000-4000-8000-000000000095', '38930000-0000-4000-8000-000000000010',
+ '38930000-0000-4000-8000-000000000085', '2027-01-01', 9500, null),
 ('38930000-0000-4000-8000-000000000099', '38930000-0000-4000-8000-000000000011',
  '38930000-0000-4000-8000-000000000089', '2026-01-01', 9000, null);
--- The customer's conditions from 2026-03-01: 10 % on material, 5 % on Arbeit, an own Anfahrt price.
+-- The customer's conditions from 2026-03-01: 10 % on material, 5 % on Arbeit, own Anfahrt and Meister prices.
 insert into public.client_price_conditions (id, organization_id, client_id, version, valid_from,
   material_discount_tenths, arbeit_discount_tenths, anfahrt_discount_tenths, attempt_key) values
 ('38930000-0000-4000-8000-000000000070', '38930000-0000-4000-8000-000000000010',
  '38930000-0000-4000-8000-000000000020', 1, '2026-03-01', 100, 50, 0, gen_random_uuid());
 insert into public.client_price_condition_leistungen (organization_id, condition_id, leistung_id, sale_price_cents)
 values ('38930000-0000-4000-8000-000000000010', '38930000-0000-4000-8000-000000000070',
-  '38930000-0000-4000-8000-000000000082', 3900);
+  '38930000-0000-4000-8000-000000000082', 3900),
+('38930000-0000-4000-8000-000000000010', '38930000-0000-4000-8000-000000000070',
+  '38930000-0000-4000-8000-000000000085', 9000);
 
 create function pg_temp.expect_refusal(p_label text, p_statement text, p_refusal text) returns void
 language plpgsql as $$
@@ -163,9 +169,10 @@ $$;
 
 set local role service_role;
 
--- The inputs of a day: the customer's version of that day and each active Arbeit and Anfahrt
--- Leistung with a price that day, by kind and name; no Pauschale, no archived Leistung, nothing of
--- another organization. Before the conditions start, none applies; a job without customer has none.
+-- The inputs of a day: the customer's version of that day and each Arbeit and Anfahrt Leistung not
+-- yet archived that day with a list price or an own price that day, by kind and name; no Pauschale,
+-- nothing of another organization. Before the conditions start, none applies, and a Leistung
+-- archived later still counts; a job without customer has none.
 do $$
 declare
   v_inputs jsonb := public.get_work_charging_inputs('38930000-0000-4000-8000-000000000010', 'job',
@@ -175,17 +182,23 @@ begin
     or (v_inputs #>> '{condition,materialDiscountTenths}')::integer is distinct from 100
     or (select array_agg(leistung ->> 'name' order by ordinality) from jsonb_array_elements(v_inputs -> 'leistungen')
         with ordinality leistung(leistung, ordinality))
-      is distinct from array['Anfahrt Zone 1', 'Helferstunde', 'Monteurstunde']
+      is distinct from array['Anfahrt Zone 1', 'Helferstunde', 'Meisterstunde', 'Monteurstunde']
     or (v_inputs #>> '{leistungen,0,ownPriceCents}')::integer is distinct from 3900
     or v_inputs #> '{leistungen,1,ownPriceCents}' is distinct from 'null'::jsonb
-    or (v_inputs #>> '{leistungen,2,listPriceCents}')::integer is distinct from 7200
+    or v_inputs #> '{leistungen,2,listPriceCents}' is distinct from 'null'::jsonb
+    or (v_inputs #>> '{leistungen,2,ownPriceCents}')::integer is distinct from 9000
+    or (v_inputs #>> '{leistungen,3,listPriceCents}')::integer is distinct from 7200
   then
     raise exception 'the inputs of the day are wrong: %', v_inputs;
   end if;
   v_inputs := public.get_work_charging_inputs('38930000-0000-4000-8000-000000000010', 'job',
     '38930000-0000-4000-8000-000000000050', '2026-02-01');
-  if v_inputs -> 'condition' is distinct from 'null'::jsonb or jsonb_array_length(v_inputs -> 'leistungen') is distinct from 2 then
-    raise exception 'a day before the conditions and the Helferstunde price read %', v_inputs;
+  if v_inputs -> 'condition' is distinct from 'null'::jsonb
+    or (select array_agg(leistung ->> 'name' order by ordinality) from jsonb_array_elements(v_inputs -> 'leistungen')
+        with ordinality leistung(leistung, ordinality))
+      is distinct from array['Anfahrt Zone 1', 'Alte Stunde', 'Monteurstunde']
+  then
+    raise exception 'a day before the conditions, the Helferstunde price and the archive read %', v_inputs;
   end if;
   v_inputs := public.get_work_charging_inputs('38930000-0000-4000-8000-000000000010', 'job',
     '38930000-0000-4000-8000-000000000051', '2026-07-15');
@@ -249,6 +262,21 @@ select pg_temp.expect_refusal('a snapshot with a rate left out',
   '38930000-0000-4000-8000-000000000002', '38930000-0000-4000-8000-000000000050',
   pg_temp.pricing_of(public.get_work_charging_inputs('38930000-0000-4000-8000-000000000010', 'job',
     '38930000-0000-4000-8000-000000000050', '2026-07-15')) #- '{rates,1}'), 'prices_changed');
+-- A Leistung edited between the read and the save keeps its price version, but not its fields.
+create temporary table stale_pricing on commit drop as
+select pg_temp.pricing_of(public.get_work_charging_inputs('38930000-0000-4000-8000-000000000010', 'job',
+  '38930000-0000-4000-8000-000000000050', '2026-07-15')) as pricing;
+grant select on stale_pricing to service_role;
+reset role;
+update public.leistungen set unit = 'day' where id = '38930000-0000-4000-8000-000000000081';
+set local role service_role;
+select pg_temp.expect_refusal('a snapshot of a Leistung edited since',
+  format('select pg_temp.record(%L, ''job'', %L, 0, ''nach_aufwand'', %L)',
+  '38930000-0000-4000-8000-000000000002', '38930000-0000-4000-8000-000000000050',
+  (select pricing from stale_pricing)), 'prices_changed');
+reset role;
+update public.leistungen set unit = 'hour' where id = '38930000-0000-4000-8000-000000000081';
+set local role service_role;
 select pg_temp.expect_refusal('a snapshot without the material discount',
   format('select pg_temp.record(%L, ''job'', %L, 0, ''nach_aufwand'', %L)',
   '38930000-0000-4000-8000-000000000002', '38930000-0000-4000-8000-000000000050',
@@ -333,7 +361,8 @@ begin
   if jsonb_array_length(v_versions) is distinct from 1
     or v_versions #>> '{0,pricing,condition,id}' is distinct from '38930000-0000-4000-8000-000000000070'
     or (v_versions #>> '{0,pricing,materialDiscountTenths}')::integer is distinct from 100
-    or (v_versions #>> '{0,pricing,rates,2,priceCents}')::integer is distinct from 7200
+    or (v_versions #>> '{0,pricing,rates,3,priceCents}')::integer is distinct from 7200
+    or (v_versions #>> '{0,pricing,rates,2,priceCents}')::integer is distinct from 9000
     or (v_versions #>> '{0,pricing,rates,0,priceCents}')::integer is distinct from 3900
     or v_versions #>> '{0,orderedByName}' is distinct from 'Erika Musterfrau'
     or v_versions #>> '{0,recordedBy,lastName}' is distinct from 'Mustermann'
@@ -454,5 +483,28 @@ select pg_temp.bases_read_by('38930000-0000-4000-8000-000000000001');
 select pg_temp.bases_read_by('38930000-0000-4000-8000-000000000002');
 select pg_temp.bases_read_by('38930000-0000-4000-8000-000000000003');
 select pg_temp.bases_read_by('38930000-0000-4000-8000-000000000004');
+
+-- The permitted cleanups: a deleted recorder's versions stay with the author nulled, and the
+-- organization's deletion takes its versions with it.
+delete from auth.users where id = '38930000-0000-4000-8000-000000000002';
+do $$
+begin
+  if (select count(*) from public.work_charging_bases basis
+      where basis.organization_id = '38930000-0000-4000-8000-000000000010' and basis.created_by is null)
+    is distinct from 3
+  then
+    raise exception 'the recorder''s deletion did not keep their versions with the author nulled';
+  end if;
+end;
+$$;
+delete from public.organizations where id = '38930000-0000-4000-8000-000000000010';
+do $$
+begin
+  if exists (select 1 from public.work_charging_bases basis
+    where basis.organization_id = '38930000-0000-4000-8000-000000000010') then
+    raise exception 'the organization''s deletion kept its versions';
+  end if;
+end;
+$$;
 
 rollback;

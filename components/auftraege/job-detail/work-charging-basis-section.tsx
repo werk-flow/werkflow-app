@@ -152,7 +152,7 @@ function ChargingRates({ pricing }: { pricing: ChargingPricing }) {
               </dt>
               <dd className="text-right tabular-nums">
                 {`${formatEuroCents(rate.priceCents)} je ${rate.unitLabel}`}
-                {rate.source === 'kundenkondition' && rate.priceCents !== rate.listPriceCents && (
+                {rate.listPriceCents !== null && rate.priceCents !== rate.listPriceCents && (
                   <span className="block text-xs text-muted-foreground">
                     {`Liste ${formatEuroCents(rate.listPriceCents)}`}
                   </span>

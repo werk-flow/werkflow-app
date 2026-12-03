@@ -250,7 +250,10 @@ async function NestedJobDetailData({
 
   const { project } = projectResult.details;
   const { job } = jobResult;
-  const regions = nestedJobDetailRegions(reads, membersResult.members, jobResult.job);
+  const regions = nestedJobDetailRegions(reads, membersResult.members, {
+    id: job.id,
+    ...(jobResult.orders ? { orders: jobResult.orders } : {}),
+  });
   if (job.project?.id !== project.id) {
     return (
       <RouteRedirect href="/auftraege">

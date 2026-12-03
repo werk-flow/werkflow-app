@@ -9,9 +9,9 @@
 --    changes; a change is the next version, with a reason, that names the one
 --    it replaces.
 -- 2. work_charging_inputs: what a „nach Aufwand“ snapshot is resolved from on a
---    day: the Auftraggeber's Kundenkondition of that day and every active
---    Leistung of kind Arbeit or Anfahrt with its price of that day and the
---    condition's own price for it. lib/orders/ resolves each rate by
+--    day: the Auftraggeber's Kundenkondition of that day and every Leistung of
+--    kind Arbeit or Anfahrt not yet archived that day, with its list price of
+--    that day and the condition's own price for it. lib/orders/ resolves each rate by
 --    lib/price-catalog/customer-conditions.ts; no SQL here computes a price.
 -- 3. record_work_charging_basis: one call records a version under the work's
 --    row lock, at the version the form was filled from, with a retry key. A
@@ -55,8 +55,9 @@ create table public.work_charging_bases (
   -- Nach Aufwand: {condition: {id, version, validFrom} | null,
   -- materialDiscountTenths, rates: [{leistungId, kind, number, name, unit,
   -- unitLabel, taxRateBasisPoints, priceVersionId, listPriceCents,
-  -- priceCents, source}]}, resolved on ordered_on. A snapshot: never joined
-  -- for a price again.
+  -- priceCents, source}]}, resolved on ordered_on; priceVersionId and
+  -- listPriceCents are null where only the condition's own price applied. A
+  -- snapshot: never joined for a price again.
   pricing jsonb,
   -- The ordering person's name as the office typed it, the day, the channel and a note.
   ordered_by_name text not null,
@@ -119,9 +120,10 @@ grant select, insert on table public.work_charging_bases to service_role;
 
 -- 2. What a „nach Aufwand“ snapshot of p_client_id's work on p_on_date is
 -- resolved from: the customer's version of that day (null without a customer
--- or a version) and every active Leistung of kind Arbeit or Anfahrt with a
--- price on that day, by kind and name. A Leistung list is the office's own
--- catalog, bounded by its entries.
+-- or a version) and every Leistung of kind Arbeit or Anfahrt that was not yet
+-- archived on that day and has a list price or the version's own price that
+-- day, by kind and name. A Leistung list is the office's own catalog, bounded
+-- by its entries.
 create function app_private.work_charging_inputs(p_organization_id uuid, p_client_id uuid, p_on_date date)
 returns jsonb language sql stable security invoker set search_path = '' as $$
   with day_condition as (
@@ -148,20 +150,25 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
           'taxRateBasisPoints', leistung.tax_rate_basis_points,
           'priceVersionId', price.id,
           'listPriceCents', price.sale_price_cents,
-          'ownPriceCents', (select own.sale_price_cents from public.client_price_condition_leistungen own
-            join day_condition condition on condition.id = own.condition_id
-            where own.organization_id = p_organization_id and own.leistung_id = leistung.id))
+          'ownPriceCents', own.sale_price_cents)
         order by leistung.kind, lower(leistung.name), leistung.id)
       from public.leistungen leistung
-      cross join lateral (
+      left join lateral (
         select version.id, version.sale_price_cents from public.leistung_price_versions version
         where version.organization_id = p_organization_id and version.leistung_id = leistung.id
           and version.valid_from <= p_on_date
         order by version.valid_from desc, version.created_at desc, version.id desc
         limit 1
-      ) price
-      where leistung.organization_id = p_organization_id and leistung.archived_at is null
-        and leistung.kind in ('arbeit', 'anfahrt')
+      ) price on true
+      left join lateral (
+        select own_price.sale_price_cents from public.client_price_condition_leistungen own_price
+        join day_condition condition on condition.id = own_price.condition_id
+        where own_price.organization_id = p_organization_id and own_price.leistung_id = leistung.id
+      ) own on true
+      where leistung.organization_id = p_organization_id and leistung.kind in ('arbeit', 'anfahrt')
+        and (leistung.archived_at is null
+          or (leistung.archived_at at time zone 'Europe/Berlin')::date > p_on_date)
+        and (price.id is not null or own.sale_price_cents is not null)
     ), '[]'::jsonb)
   );
 $$;
@@ -297,19 +304,21 @@ begin
     ) then
       raise exception 'invalid_input';
     end if;
-    -- The condition and each rate's price version never change, so the same
-    -- ids are the same inputs; Leistungen added, archived or repriced since are not.
+    -- A condition and a price version never change, so the same condition
+    -- id is the same discounts and own prices. Each rate's Leistung fields and
+    -- price version must be the day's too: a Leistung added, archived,
+    -- repriced or edited since makes the snapshot stale.
     v_inputs := app_private.work_charging_inputs(p_organization_id,
       app_private.work_charging_client(p_organization_id, p_work_kind, p_work_id), p_ordered_on);
     if (p_pricing #>> '{condition,id}') is distinct from (v_inputs #>> '{condition,id}')
       or (p_pricing ->> 'materialDiscountTenths')::integer
         is distinct from coalesce((v_inputs #>> '{condition,materialDiscountTenths}')::integer, 0)
-      or (select coalesce(array_agg((rate ->> 'leistungId') || ':' || (rate ->> 'priceVersionId')
-            order by rate ->> 'leistungId'), '{}')
-          from jsonb_array_elements(case jsonb_typeof(p_pricing -> 'rates')
-            when 'array' then p_pricing -> 'rates' else '[]'::jsonb end) rate)
-        is distinct from (select coalesce(array_agg((leistung ->> 'id') || ':' || (leistung ->> 'priceVersionId')
-            order by leistung ->> 'id'), '{}')
+      or (select coalesce(jsonb_agg(jsonb_build_object('id', rate -> 'leistungId', 'kind', rate -> 'kind',
+            'number', rate -> 'number', 'name', rate -> 'name', 'unit', rate -> 'unit',
+            'taxRateBasisPoints', rate -> 'taxRateBasisPoints', 'priceVersionId', rate -> 'priceVersionId',
+            'listPriceCents', rate -> 'listPriceCents') order by rate ->> 'leistungId'), '[]'::jsonb)
+          from jsonb_array_elements(p_pricing -> 'rates') rate)
+        is distinct from (select coalesce(jsonb_agg(leistung - 'ownPriceCents' order by leistung ->> 'id'), '[]'::jsonb)
           from jsonb_array_elements(v_inputs -> 'leistungen') leistung)
     then
       raise exception 'prices_changed';

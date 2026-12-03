@@ -10,6 +10,7 @@ import { RequestCaptureContractFixture } from './request-capture-boundaries';
 import { RequestAttachContractFixture } from './request-attach-boundaries';
 import { GlobalSearchContractFixture } from './global-search-boundaries';
 import { BillingPartiesContractFixture } from './billing-parties-boundaries';
+import { ChargingBasisContractFixture } from './charging-basis-boundaries';
 import { VacationApprovals } from '@/components/zeiterfassung/vacation-approvals';
 import {
   AbsencePickerContractFixture,
@@ -666,6 +667,10 @@ createRoot(root).render(
   ) : window.uiContractFixture === 'customer-conditions-section' ? (
     <BannerProvider>
       <CustomerConditionsSectionContractFixture />
+    </BannerProvider>
+  ) : window.uiContractFixture === 'charging-basis' ? (
+    <BannerProvider>
+      <ChargingBasisContractFixture />
     </BannerProvider>
   ) : window.uiContractFixture === 'presentation' ? (
     <PresentationFixture />

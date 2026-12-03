@@ -59,8 +59,9 @@ export const chargingInputsSchema = z.object({
       name: z.string(),
       unit: z.string(),
       taxRateBasisPoints: z.number().int(),
-      priceVersionId: uuidSchema,
-      listPriceCents: cents,
+      /** Null when only the condition's own price applies that day. */
+      priceVersionId: uuidSchema.nullable(),
+      listPriceCents: cents.nullable(),
       ownPriceCents: cents.nullable(),
     }),
   ),
@@ -76,9 +77,9 @@ const chargingRateSchema = z.object({
   unit: z.string(),
   unitLabel: z.string(),
   taxRateBasisPoints: z.number().int(),
-  /** The Leistung's price version of the day; it never changes. */
-  priceVersionId: uuidSchema,
-  listPriceCents: cents,
+  /** The Leistung's price version of the day, which never changes; null without a list price that day. */
+  priceVersionId: uuidSchema.nullable(),
+  listPriceCents: cents.nullable(),
   priceCents: cents,
   source: z.enum(['listenpreis', 'kundenkondition']),
 });
@@ -105,9 +106,11 @@ export function resolveChargingPricing(inputs: ChargingInputs): ChargingPricing 
     condition: condition && { id: condition.id, version: condition.version, validFrom: condition.validFrom },
     materialDiscountTenths: condition?.materialDiscountTenths ?? 0,
     rates: inputs.leistungen.map((leistung) => {
-      const listPrice = { amountCents: leistung.listPriceCents, priceQuantity: 1 as const };
       const resolved = resolveCatalogPrice({
-        listPrice,
+        listPrice:
+          leistung.listPriceCents === null
+            ? null
+            : { amountCents: leistung.listPriceCents, priceQuantity: 1 },
         lineKind: leistung.kind,
         condition: condition && {
           id: condition.id,
@@ -121,6 +124,8 @@ export function resolveChargingPricing(inputs: ChargingInputs): ChargingPricing 
           ownPriceCents: leistung.ownPriceCents,
         },
       });
+      // The day's inputs hold only Leistungen with a list price or an own price, so one always applies.
+      if (!resolved) throw new RangeError('A charging rate has neither a list price nor an own price.');
       return {
         leistungId: leistung.id,
         kind: leistung.kind,
@@ -131,9 +136,8 @@ export function resolveChargingPricing(inputs: ChargingInputs): ChargingPricing 
         taxRateBasisPoints: leistung.taxRateBasisPoints,
         priceVersionId: leistung.priceVersionId,
         listPriceCents: leistung.listPriceCents,
-        // A list price always stands, so the resolver answers; the fallback only keeps the type total.
-        priceCents: resolved?.amountCents ?? leistung.listPriceCents,
-        source: resolved?.source.kind ?? 'listenpreis',
+        priceCents: resolved.amountCents,
+        source: resolved.source.kind,
       };
     }),
   };

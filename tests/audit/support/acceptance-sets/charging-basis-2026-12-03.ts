@@ -4,7 +4,7 @@ import { chargingInputsSchema, resolveChargingPricing } from '../../../../lib/or
 import { seedCustomer } from '../../../golden/support/db/customers';
 import { seedLeistung } from '../../../golden/support/db/price-catalog';
 import { createAdminClient } from '../../../golden/support/db/shared';
-import { getJobNumberById, seedJob, seedJobAssignment } from '../../../golden/support/db/work';
+import { getJobNumberById, seedJob, seedJobAssignment, seedProject } from '../../../golden/support/db/work';
 import type { TestWorld } from '../../../golden/support/world';
 import { stateCaptureId } from '../acceptance-state-plan';
 import { acceptanceSet, type SetCapture } from '../acceptance-sets';
@@ -17,6 +17,8 @@ const CUSTOMER = 'Hausverwaltung Ahorngrund GmbH';
 const EMPTY_JOB = 'Heizkörper tauschen Ahorngrund';
 const AUFWAND_JOB = 'Rohrbruch Keller Ahorngrund';
 const CHANGED_JOB = 'Badumbau Ahorngrund';
+const PROJECT = 'Wohnanlage Ahorngrund';
+const PROJECT_JOB = 'Strang 2 Ahorngrund';
 
 /** The customer with its Kundenkondition: 5 % on Arbeit, 10 % on material and an own Anfahrt price. */
 async function seedPricedCustomer(world: TestWorld): Promise<string> {
@@ -61,6 +63,7 @@ async function seedCustomerJob(
   world: TestWorld,
   title: string,
   n: number,
+  projectId?: string,
 ): Promise<{ id: string; number: string }> {
   const clientId = await surfaceFixture(world, 'acceptance.charging-basis-customer', () =>
     seedPricedCustomer(world),
@@ -71,6 +74,7 @@ async function seedCustomerJob(
     jobNumber: `AG-${world.runId}-${n}`,
     title: `${title} ${world.runId}`,
     clientId,
+    ...(projectId ? { projectId } : {}),
   });
   await seedJobAssignment({
     orgId: world.orgId,
@@ -139,6 +143,39 @@ const changedJob = page(CHANGED_JOB, async (world) => {
   return job.number;
 });
 
+/** The project of the customer with one job, recorded „nach Aufwand“; answers both numbers. */
+const projectWork = async (world: TestWorld): Promise<{ projectNumber: string; jobNumber: string }> => {
+  const projectNumber = `AGP-${world.runId}`;
+  const jobNumber = await surfaceFixture(world, 'acceptance.charging-basis-project', async () => {
+    const clientId = await surfaceFixture(world, 'acceptance.charging-basis-customer', () =>
+      seedPricedCustomer(world),
+    );
+    const projectId = await seedProject({
+      orgId: world.orgId,
+      actorId: world.users.admin.id,
+      projectNumber,
+      name: `${PROJECT} ${world.runId}`,
+      clientId,
+    });
+    const job = await seedCustomerJob(world, PROJECT_JOB, 14, projectId);
+    await record(world, job.id, 0, 'nach_aufwand');
+    return job.number;
+  });
+  return { projectNumber, jobNumber };
+};
+
+const projectPage = async (world: TestWorld): Promise<SurfaceDestination> => ({
+  route: `/auftraege/projekt/${(await projectWork(world)).projectNumber}`,
+  heading: `${PROJECT} ${world.runId}`,
+});
+const projectJobPage = async (world: TestWorld): Promise<SurfaceDestination> => {
+  const { projectNumber, jobNumber } = await projectWork(world);
+  return {
+    route: `/auftraege/projekt/${projectNumber}/${jobNumber}`,
+    heading: `${PROJECT_JOB} ${world.runId}`,
+  };
+};
+
 const both = { widths: [1280, 375], schemes: ['light', 'dark'] } as const;
 const jobRoute = '/auftraege/[jobNumber]' as const;
 const section = { view: { kind: 'page' }, reveal: 'Abrechnungsgrundlage', ...both } as const;
@@ -147,8 +184,9 @@ const section = { view: { kind: 'page' }, reveal: 'Abrechnungsgrundlage', ...bot
  * werk-flow/werkflow-planning#389 of 2026-12-03: a job without an order and
  * its „Abrechnungsgrundlage“ for Admin and Büro, empty, „nach Aufwand“ and a
  * second version as Festpreis with the first below it, the dialog that records
- * it, also loading and failed; the field worker's work pack of the same job
- * shows none of it.
+ * it, also loading and failed; a project's empty section and a project job's
+ * „nach Aufwand“; the field worker's work pack of the job shows none of it.
+ * Before the change these pages had no such section.
  */
 acceptanceSet({
   id: 'charging-basis-2026-12-03',
@@ -180,6 +218,20 @@ acceptanceSet({
         ...both,
       }),
     ),
+    {
+      id: 'admin-projekt-abrechnungsgrundlage-leer',
+      role: 'admin',
+      route: '/auftraege/projekt/[projectNumber]',
+      destination: projectPage,
+      ...section,
+    },
+    {
+      id: 'buero-projektauftrag-nach-aufwand',
+      role: 'buero',
+      route: '/auftraege/projekt/[projectNumber]/[jobNumber]',
+      destination: projectJobPage,
+      ...section,
+    },
     {
       id: 'employee-ohne-abrechnungsgrundlage',
       role: 'employee',
