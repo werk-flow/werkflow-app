@@ -12,12 +12,12 @@ import { surfaceFixture } from '../surface-fixtures';
 // A customer of its own whose Einsatzort records a Hausverwaltung as its
 // Rechnungsempfänger, with a draft offer and a job there, so no other set or
 // opener shares their names or numbers.
-const CUSTOMER = 'WEG Ahornweg 12';
-const PAYER = 'Hausverwaltung Ahornhof GmbH';
-const SITE = 'Haus Ahornweg';
-const TITLE = 'Heizungstausch Ahornweg';
+const CUSTOMER = 'WEG Kastanienweg 12';
+const PAYER = 'Hausverwaltung Kastanienhof GmbH';
+const SITE = 'Haus Kastanienweg';
+const TITLE = 'Heizungstausch Kastanienweg';
 
-const jobNumberOf = (world: TestWorld): string => testData`AUF-${world.runId}-AHORN`;
+const jobNumberOf = (world: TestWorld): string => testData`AUF-${world.runId}-KASTANIE`;
 
 /** Seeds the customer, its Hausverwaltung, the Einsatzort with its payer role, the offer and the job; answers the offer's id. */
 async function seedAtPayingSite(world: TestWorld): Promise<string> {
@@ -28,15 +28,15 @@ async function seedAtPayingSite(world: TestWorld): Promise<string> {
     actorId: actor,
     name: `${PAYER} ${world.runId}`,
     clientType: 'gewerblich',
-    address: 'Ahornallee 3, 10115 Berlin',
+    address: 'Kastanienallee 3, 10115 Berlin',
   });
   const customer = await seedCustomer({
     orgId: world.orgId,
     actorId: actor,
     name: `${CUSTOMER} ${world.runId}`,
     clientType: 'gewerblich',
-    address: 'Ahornweg 12, 10115 Berlin',
-    sites: [{ name: SITE, street: 'Ahornweg 12', postalCode: '10115', city: 'Berlin' }],
+    address: 'Kastanienweg 12, 10115 Berlin',
+    sites: [{ name: SITE, street: 'Kastanienweg 12', postalCode: '10115', city: 'Berlin' }],
   });
   const siteId = customer.siteIds.get(SITE);
   if (!siteId) throw new Error('The default recipient set seeded no Einsatzort.');
