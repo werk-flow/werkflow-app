@@ -61,6 +61,7 @@ export type BatchReleaseInput = z.input<typeof batchReleaseSchema>;
 export type BatchReleaseFailure = { invoiceId: string; error: string; findings: IssueFinding[] };
 
 export type BatchReleaseOutcome = {
-  released: Array<{ invoiceId: string; invoiceNumber: string }>;
+  /** Each issued draft; `originalFiled` false asks for „Beleg erstellen“ on its page. */
+  released: Array<{ invoiceId: string; invoiceNumber: string; originalFiled: boolean }>;
   failed: BatchReleaseFailure[];
 };

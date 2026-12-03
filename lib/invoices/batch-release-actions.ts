@@ -4,7 +4,6 @@ import type { ActionResult } from '@/lib/action-result';
 import { logError } from '@/lib/logging';
 import { resolveManagerContext } from '@/lib/org/manager-context';
 import {
-  batchOf,
   batchReleaseSchema,
   type BatchReleaseInput,
   type BatchReleaseOutcome,
@@ -12,16 +11,18 @@ import {
 } from './batch-release';
 import { issueInvoice } from './issue-actions';
 import { readIssuedInvoice } from './reads';
-import { readReleaseQueue } from './release-queue';
+import { readIssueAttempts, readReleaseQueue } from './release-queue';
+import { unusualReasonsOf } from './unusual';
 
 type PressedInvoice = BatchReleaseInput['invoices'][number];
 
 /**
  * „Alle unauffälligen freigeben“: issues the batch the Admin saw, each draft
  * through „Freigeben“ (issueInvoice) with its own attempt key, oldest
- * submission first. A draft the rules or the database refuse stays
- * submitted and the answer names why; the others still issue. When the
- * batch differs from the one the list shows now, nothing issues.
+ * submission first. A draft the rules or the database refuse, or one that
+ * stands out by the time its turn comes, stays submitted and the answer
+ * names why; the others still issue. When a draft the Admin saw changed,
+ * nothing issues. A draft submitted since is not part of the press.
  */
 export async function releaseUnremarkableInvoices(
   rawInput: BatchReleaseInput,
@@ -31,15 +32,24 @@ export async function releaseUnremarkableInvoices(
   try {
     const caller = await resolveManagerContext();
     if (!caller.success) return caller;
-    if (caller.context.role !== 'admin') return { success: false, error: 'not_authorized' };
-    const queue = await readReleaseQueue(caller.context.orgId);
-    const order = await releaseOrder(caller.context.orgId, queue, parsed.data.invoices);
+    const { context } = caller;
+    if (context.role !== 'admin') return { success: false, error: 'not_authorized' };
+    const [queue, replayed] = await Promise.all([
+      readReleaseQueue(context.orgId),
+      replayedInvoices(context, parsed.data.invoices),
+    ]);
+    const order = releaseOrder(queue, parsed.data.invoices, replayed);
     if (!order) return { success: false, error: 'release_set_changed' };
     const outcome: BatchReleaseOutcome = { released: [], failed: [] };
     for (const pressed of order) {
+      if (!replayed.has(pressed.invoiceId) && !(await stillUnremarkable(context.orgId, pressed.invoiceId))) {
+        outcome.failed.push({ invoiceId: pressed.invoiceId, error: 'invoice_unusual', findings: [] });
+        continue;
+      }
       const result = await issueInvoice(pressed);
       if (result.success) {
-        outcome.released.push({ invoiceId: pressed.invoiceId, invoiceNumber: result.invoiceNumber });
+        const { invoiceNumber, originalFiled } = result;
+        outcome.released.push({ invoiceId: pressed.invoiceId, invoiceNumber, originalFiled });
       } else {
         const findings = 'findings' in result ? result.findings : [];
         outcome.failed.push({ invoiceId: pressed.invoiceId, error: result.error, findings });
@@ -52,33 +62,53 @@ export async function releaseUnremarkableInvoices(
   }
 }
 
+/** The pressed drafts this caller already issued under the key the press gave them: a press repeated after a lost answer. */
+async function replayedInvoices(
+  context: { orgId: string; userId: string },
+  pressed: readonly PressedInvoice[],
+): Promise<Set<string>> {
+  const attempts = await readIssueAttempts(
+    context.orgId,
+    context.userId,
+    pressed.map((entry) => entry.attemptKey),
+  );
+  const keyOf = new Map(pressed.map((entry) => [entry.invoiceId, entry.attemptKey]));
+  return new Set(
+    attempts.filter((attempt) => keyOf.get(attempt.invoiceId) === attempt.attemptKey).map((a) => a.invoiceId),
+  );
+}
+
 /**
- * The pressed drafts in submission order, or null when they are not the
- * batch the list shows now. Every draft of today's batch must be pressed at
- * the version the Admin saw. A pressed draft outside it must be issued: a
- * retried press after a lost answer, which issueInvoice answers with the
- * first issue under the same key. One still waiting with a reason, returned
- * or gone means the list changed.
+ * The pressed drafts in submission order, replays first, or null when one the
+ * Admin saw changed: issued under another key, returned, at another version,
+ * or standing out now.
  */
-async function releaseOrder(
-  organizationId: string,
+function releaseOrder(
   queue: readonly ReleaseQueueEntry[],
   pressed: readonly PressedInvoice[],
-): Promise<PressedInvoice[] | null> {
-  const byId = new Map(pressed.map((entry) => [entry.invoiceId, entry]));
-  const batch: PressedInvoice[] = [];
-  for (const entry of batchOf(queue)) {
-    const seen = byId.get(entry.id);
-    if (seen?.expectedVersion !== entry.version) return null;
-    batch.push(seen);
-  }
-  const waiting = new Set(queue.map((entry) => entry.id));
-  const batchIds = new Set(batch.map((entry) => entry.invoiceId));
-  const issuedBefore = pressed.filter((entry) => !batchIds.has(entry.invoiceId));
-  for (const entry of issuedBefore) {
-    if (waiting.has(entry.invoiceId)) return null;
-    const invoice = await readIssuedInvoice(organizationId, entry.invoiceId);
-    if (!invoice?.issue) return null;
-  }
-  return [...issuedBefore, ...batch];
+  replayed: ReadonlySet<string>,
+): PressedInvoice[] | null {
+  const waiting = new Map(queue.map((entry) => [entry.id, entry]));
+  const fresh = pressed.filter((entry) => !replayed.has(entry.invoiceId));
+  const unchanged = fresh.every((entry) => {
+    const now = waiting.get(entry.invoiceId);
+    return now !== undefined && now.version === entry.expectedVersion && now.reasons.length === 0;
+  });
+  if (!unchanged) return null;
+  const byId = new Map(fresh.map((entry) => [entry.invoiceId, entry]));
+  return [
+    ...pressed.filter((entry) => replayed.has(entry.invoiceId)),
+    ...queue.flatMap((entry) => byId.get(entry.id) ?? []),
+  ];
+}
+
+/**
+ * Whether the draft still has no unusual fact right before its issue: a
+ * Schlussrechnung's undeducted instalments change with another invoice of its
+ * work, not with its own version.
+ */
+async function stillUnremarkable(organizationId: string, invoiceId: string): Promise<boolean> {
+  const invoice = await readIssuedInvoice(organizationId, invoiceId);
+  // A draft gone or issued meanwhile is issueInvoice's to refuse.
+  return !invoice || invoice.status !== 'entwurf' || unusualReasonsOf(invoice).length === 0;
 }

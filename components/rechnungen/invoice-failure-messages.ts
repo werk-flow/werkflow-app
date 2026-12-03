@@ -40,7 +40,8 @@ export const INVOICE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   submit_failed: 'Die Rechnung konnte nicht vorgelegt werden. Bitte versuche es erneut.',
   return_failed: 'Die Rechnung konnte nicht zurückgegeben werden. Bitte versuche es erneut.',
   release_set_changed:
-    'Inzwischen wurde eine Rechnung vorgelegt, zurückgegeben oder geändert. Schließe den Dialog, prüfe die Liste und gib erneut frei.',
+    'Inzwischen wurde eine dieser Rechnungen freigegeben, zurückgegeben oder geändert. Schließe den Dialog, prüfe die Liste und gib erneut frei.',
+  invoice_unusual: 'Die Rechnung fällt inzwischen auf. Öffne sie und gib sie einzeln frei oder zurück.',
   batch_release_failed: 'Die Rechnungen konnten nicht freigegeben werden. Bitte versuche es erneut.',
   batch_release_lost:
     'Die Antwort ist nicht angekommen. Drücke noch einmal „Freigeben“: Schon ausgestellte Rechnungen werden nicht doppelt ausgestellt.',

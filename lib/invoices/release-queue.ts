@@ -15,7 +15,9 @@ import { issuedGrossCentsOf, unusualReasonsOf } from './unusual';
 // resolves the organization first. A failed read throws.
 
 /** The most waiting drafts the list reads; above it the list fails instead of hiding some. */
-const RELEASE_QUEUE_CAP = 200;
+export const RELEASE_QUEUE_CAP = 200;
+/** The error a read throws when more drafts wait than the list reads. */
+export const RELEASE_QUEUE_OVERFLOW = 'invoice_release_queue_overflow';
 /** How many drafts' facts are read at once. */
 const DETAIL_READS_AT_ONCE = 8;
 
@@ -37,6 +39,7 @@ export async function readReleaseQueue(organizationId: string): Promise<ReleaseQ
     (from, to) => admin.rpc('list_submitted_invoices', { p_organization_id: organizationId }).range(from, to),
     RELEASE_QUEUE_CAP,
   );
+  if (error?.code === 'row_overflow') throw new Error(RELEASE_QUEUE_OVERFLOW);
   const waiting = waitingSchema.safeParse(data);
   if (error || !waiting.success) throw new Error('invoice_release_queue_read_failed');
   const entries: Array<ReleaseQueueEntry | null> = [];
@@ -69,4 +72,29 @@ async function entryOf(organizationId: string, row: Waiting): Promise<ReleaseQue
         : [],
     reasons: unusualReasonsOf(invoice),
   };
+}
+
+const attemptsSchema = z.array(z.object({ invoice_id: uuidSchema, attempt_key: uuidSchema }));
+
+/** Which invoices `actorId` issued under any of `attemptKeys`, one press's keys (at most BATCH_RELEASE_MAX). */
+export async function readIssueAttempts(
+  organizationId: string,
+  actorId: string,
+  attemptKeys: readonly string[],
+): Promise<Array<{ invoiceId: string; attemptKey: string }>> {
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await readCompleteRows(
+    (from, to) =>
+      admin
+        .rpc('list_invoice_issue_attempts', {
+          p_organization_id: organizationId,
+          p_actor_id: actorId,
+          p_attempt_keys: [...attemptKeys],
+        })
+        .range(from, to),
+    attemptKeys.length,
+  );
+  const attempts = attemptsSchema.safeParse(data);
+  if (error || !attempts.success) throw new Error('invoice_issue_attempts_read_failed');
+  return attempts.data.map((row) => ({ invoiceId: row.invoice_id, attemptKey: row.attempt_key }));
 }

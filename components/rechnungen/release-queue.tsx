@@ -44,6 +44,11 @@ const RELEASE_FAILED = INVOICE_FAILURE_MESSAGES.batch_release_failed ?? '';
 /** A draft the last press did not issue, with why; it waits on in the list. */
 type ShownFailure = { id: string; clientName: string; reason: string };
 
+/** What the last press left to do: drafts it did not issue, and issued ones whose original is not filed. */
+type PressNotices = { failed: ShownFailure[]; unfiled: Array<{ id: string; clientName: string }> };
+
+const NO_NOTICES: PressNotices = { failed: [], unfiled: [] };
+
 /**
  * The Admin's release list: the unremarkable drafts, released together with
  * one press, and the unusual ones, each with why it stands out, to open and
@@ -52,10 +57,10 @@ type ShownFailure = { id: string; clientName: string; reason: string };
  */
 export function ReleaseQueue({ entries }: { entries: readonly ReleaseQueueEntry[] }) {
   useRealtimeRouterRefresh({ tables: ['invoices', 'clients'] });
-  const [failures, setFailures] = useState<ShownFailure[]>([]);
+  const [notices, setNotices] = useState<PressNotices>(NO_NOTICES);
   const unremarkable = entries.filter((entry) => entry.reasons.length === 0);
   const unusual = entries.filter((entry) => entry.reasons.length > 0);
-  if (entries.length === 0 && failures.length === 0) {
+  if (entries.length === 0 && notices === NO_NOTICES) {
     return (
       <EmptyState
         icon={Stamp}
@@ -66,17 +71,7 @@ export function ReleaseQueue({ entries }: { entries: readonly ReleaseQueueEntry[
   }
   return (
     <div className="space-y-8">
-      {failures.length > 0 && (
-        <SectionError title="Diese Rechnungen wurden nicht freigegeben und warten weiter:">
-          <ul className="list-disc space-y-1 pl-5">
-            {failures.map((failure) => (
-              <li key={failure.id}>
-                <TextLink href={`/rechnungen/${failure.id}`}>{failure.clientName}</TextLink>: {failure.reason}
-              </li>
-            ))}
-          </ul>
-        </SectionError>
-      )}
+      <PressNoticeList notices={notices} />
       <section className="space-y-3" aria-labelledby="freigabe-unauffaellig">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
@@ -91,7 +86,7 @@ export function ReleaseQueue({ entries }: { entries: readonly ReleaseQueueEntry[
             <BatchReleaseButton
               batch={batchOf(entries)}
               waiting={unremarkable.length}
-              onFailures={setFailures}
+              onNotices={setNotices}
             />
           )}
         </div>
@@ -169,12 +164,12 @@ function QueueRows({ entries }: { entries: readonly ReleaseQueueEntry[] }) {
 function BatchReleaseButton({
   batch,
   waiting,
-  onFailures,
+  onNotices,
 }: {
   batch: readonly ReleaseQueueEntry[];
   /** All unremarkable drafts; a press takes at most `batch`, the oldest. */
   waiting: number;
-  onFailures: (failures: ShownFailure[]) => void;
+  onNotices: (notices: PressNotices) => void;
 }) {
   const router = useRouter();
   const { showBanner } = useBanner();
@@ -230,7 +225,14 @@ function BatchReleaseButton({
           router.refresh();
           return describeFailure(result.error, INVOICE_FAILURE_MESSAGES, RELEASE_FAILED);
         }
-        onFailures(shownFailuresOf(result.failed, pressed.entries));
+        const names = new Map(pressed.entries.map((entry) => [entry.id, entry.clientName]));
+        const nameOf = (id: string) => names.get(id) ?? 'Rechnung';
+        onNotices({
+          failed: shownFailuresOf(result.failed, nameOf),
+          unfiled: result.released.flatMap((entry) =>
+            entry.originalFiled ? [] : [{ id: entry.invoiceId, clientName: nameOf(entry.invoiceId) }],
+          ),
+        });
         showBanner(releasedBanner(result.released.length));
         router.refresh();
         return null;
@@ -242,12 +244,11 @@ function BatchReleaseButton({
 /** Each draft the press did not issue, named by its customer, with the refusal or the rules' findings. */
 function shownFailuresOf(
   failed: readonly BatchReleaseFailure[],
-  entries: readonly ReleaseQueueEntry[],
+  nameOf: (id: string) => string,
 ): ShownFailure[] {
-  const names = new Map(entries.map((entry) => [entry.id, entry.clientName]));
   return failed.map((failure) => ({
     id: failure.invoiceId,
-    clientName: names.get(failure.invoiceId) ?? 'Rechnung',
+    clientName: nameOf(failure.invoiceId),
     reason:
       failure.findings.length > 0
         ? `Die Prüfung fand fehlende Angaben (${failure.findings.map((finding) => finding.label).join(', ')}).`
@@ -265,4 +266,39 @@ function releasedBanner(released: number): { variant: 'success' | 'info'; messag
         ? 'Eine Rechnung ist freigegeben und ausgestellt.'
         : `${released} Rechnungen sind freigegeben und ausgestellt.`,
   };
+}
+
+/** The drafts the last press did not issue, with why, and the issued ones still without their original. */
+function PressNoticeList({ notices }: { notices: PressNotices }) {
+  return (
+    <>
+      {notices.failed.length > 0 && (
+        <SectionError title="Diese Rechnungen wurden nicht freigegeben und warten weiter:">
+          <ul className="list-disc space-y-1 pl-5">
+            {notices.failed.map((failure) => (
+              <li key={failure.id}>
+                <TextLink href={`/rechnungen/${failure.id}`}>{failure.clientName}</TextLink>: {failure.reason}
+              </li>
+            ))}
+          </ul>
+        </SectionError>
+      )}
+      {notices.unfiled.length > 0 && (
+        <div className="space-y-2 rounded-lg border border-warning bg-warning-soft p-4 text-sm text-warning-soft-foreground">
+          <p>
+            <span className="font-medium">Beleg ausstehend.</span> Diese Rechnungen sind ausgestellt, ihr
+            Original ist aber noch nicht abgelegt. Öffne sie und wähle „Beleg erstellen“; Nummer und Inhalt
+            bleiben gleich.
+          </p>
+          <ul className="list-disc space-y-1 pl-5">
+            {notices.unfiled.map((entry) => (
+              <li key={entry.id}>
+                <TextLink href={`/rechnungen/${entry.id}`}>{entry.clientName}</TextLink>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  );
 }

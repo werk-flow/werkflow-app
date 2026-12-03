@@ -1,11 +1,12 @@
 // The real batch release over the action world: a field worker and Büro
-// reach nothing; a press that is not the batch the list shows now (a draft
-// left out, an older version, another organization's invoice) issues
-// nothing; a pressed batch issues each unremarkable draft through the single
-// release, oldest submission first, keeps one the rules refuse submitted and
-// still issues the others; an unusual draft is never issued; and a press
-// repeated after a lost answer replays the first issue under its key
-// instead of checking again. supabase/tests/invoice_release_queue.sql proves
+// reach nothing; a press naming a draft that changed since the Admin saw it
+// (an older version, one that stands out, one issued under another key,
+// another organization's invoice) issues nothing; a draft that stands out by
+// its turn stays submitted; a pressed batch issues each draft through the
+// single release, oldest submission first, keeps one the rules refuse
+// submitted and still issues the others, and leaves a draft submitted since
+// alone; and a press repeated after a lost answer replays the first issue
+// under its key instead of checking again. supabase/tests/invoice_release_queue.sql proves
 // the list's function, invoice_release.sql the issue under release.
 import assert from 'node:assert/strict';
 import { mock, setSystemTime } from 'bun:test';
@@ -25,11 +26,14 @@ const ids = {
   ready: '98300000-0000-4000-8000-000000000001',
   undated: '98300000-0000-4000-8000-000000000002',
   credit: '98300000-0000-4000-8000-000000000003',
+  late: '98300000-0000-4000-8000-000000000004',
   foreign: '98300000-0000-4000-8000-000000000009',
 };
 const keys = {
   ready: '99300000-0000-4000-8000-000000000001',
   undated: '99300000-0000-4000-8000-000000000002',
+  credit: '99300000-0000-4000-8000-000000000003',
+  foreign: '99300000-0000-4000-8000-000000000009',
 };
 const clientId = '97300000-0000-4000-8000-000000000001';
 
@@ -123,6 +127,7 @@ const invoices: Record<string, Record<string, unknown>> = {
   ready: waitingDraft(ids.ready),
   // Unremarkable, but without its Leistungsdatum the issue's check refuses it.
   undated: waitingDraft(ids.undated, { serviceStart: null, serviceEnd: null }),
+  late: waitingDraft(ids.late),
   credit: waitingDraft(ids.credit, {
     lines: [line('2', 14400), line('-0.500', -3600)],
     lineSources: [null, null],
@@ -147,25 +152,42 @@ const issuedAnswer = (originalDocumentId: unknown) => ({
   error: null,
 });
 
-/** Organization A's waiting drafts, oldest submission first: the undated one, the ready one, the credit. */
-function answerWaiting(waiting: Array<keyof typeof ids>) {
+/** How many more reads of the ready draft answer it as it was, before it answers with another recipient. */
+let readyStaysPlainFor = Number.POSITIVE_INFINITY;
+
+/** Organization A's waiting drafts in submission order, and the invoices the caller issued under which key. */
+function answerWaiting(waiting: Array<keyof typeof ids>, issuedUnder: Array<[string, string]> = []) {
   world.rpc = ({ name, args }) => {
-    if (args.p_organization_id !== ORGANIZATION_A)
-      return { data: name === 'list_submitted_invoices' ? [] : null, error: null };
+    if (args.p_organization_id !== ORGANIZATION_A) {
+      const listed = name === 'list_submitted_invoices' || name === 'list_invoice_issue_attempts';
+      return { data: listed ? [] : null, error: null };
+    }
     if (name === 'get_invoice_settings') return { data: settings, error: null };
     if (name === 'list_submitted_invoices') {
       return {
         data: waiting.map((name, index) => ({
           id: ids[name],
           version: 3,
-          submitted_at: `2037-11-19T0${index + 7}:00:00+00:00`,
+          submitted_at: `2037-11-19T0${index + 6}:00:00+00:00`,
           submitted_by_name: 'Max Mustermann',
         })),
         error: null,
       };
     }
+    if (name === 'list_invoice_issue_attempts') {
+      const keys = new Set(Array.isArray(args.p_attempt_keys) ? args.p_attempt_keys : []);
+      return {
+        data: issuedUnder
+          .filter(([, key]) => keys.has(key))
+          .map(([invoice_id, attempt_key]) => ({ invoice_id, attempt_key })),
+        error: null,
+      };
+    }
     if (name === 'get_invoice_with_line_sources') {
       const entry = Object.entries(ids).find(([, id]) => id === args.p_invoice_id)?.[0];
+      if (entry === 'ready' && (readyStaysPlainFor -= 1) < 0) {
+        return { data: { ...invoices.ready, recipient: otherRecipient }, error: null };
+      }
       return { data: entry ? (invoices[entry] ?? null) : null, error: null };
     }
     if (name === 'issue_invoice') return issuedAnswer(args.p_original_document_id ?? null);
@@ -173,7 +195,8 @@ function answerWaiting(waiting: Array<keyof typeof ids>) {
   };
 }
 
-const pressed = (name: 'ready' | 'undated', version = 3) => ({
+const otherRecipient = { id: ids.foreign, name: 'Erika Musterfrau', address: 'Ringstraße 2, 10115 Berlin' };
+const pressed = (name: 'ready' | 'undated' | 'credit', version = 3) => ({
   invoiceId: ids[name],
   expectedVersion: version,
   attemptKey: keys[name],
@@ -182,8 +205,18 @@ const pressed = (name: 'ready' | 'undated', version = 3) => ({
 const batch = { invoices: [pressed('ready'), pressed('undated')] };
 const issueCalls = () => world.rpcCalls.filter((call) => call.name === 'issue_invoice');
 
+async function assertChanged(label: string, input: BatchReleaseInput): Promise<void> {
+  world.rpcCalls.length = 0;
+  assert.deepEqual(
+    await releaseUnremarkableInvoices(input),
+    { success: false, error: 'release_set_changed' },
+    label,
+  );
+  assert.deepEqual(issueCalls(), [], `${label} issued`);
+}
+
 // A field worker and Büro reach nothing.
-answerWaiting(['undated', 'ready', 'credit']);
+answerWaiting(['undated', 'ready', 'credit', 'late']);
 for (const role of ['employee', 'buero'] as const) {
   signInAs(world, role);
   await assertRefused(
@@ -194,45 +227,37 @@ for (const role of ['employee', 'buero'] as const) {
   );
 }
 
+// A draft the Admin saw changed: an older version, one that stands out, another organization's invoice.
 signInAs(world, 'admin');
-// Not the batch the list shows: one left out, one at an older version, another organization's invoice.
-const changedPresses: Array<[string, BatchReleaseInput]> = [
-  ['a draft left out', { invoices: [pressed('ready')] }],
-  ['an older version', { invoices: [pressed('ready'), pressed('undated', 2)] }],
-  [
-    'another organization’s invoice',
-    {
-      invoices: [
-        ...batch.invoices,
-        { ...pressed('ready'), invoiceId: ids.foreign, attemptKey: '99300000-0000-4000-8000-000000000009' },
-      ],
-    },
-  ],
-];
-for (const [label, input] of changedPresses) {
-  world.rpcCalls.length = 0;
-  assert.deepEqual(
-    await releaseUnremarkableInvoices(input),
-    { success: false, error: 'release_set_changed' },
-    label,
-  );
-  assert.deepEqual(issueCalls(), [], `${label} issued`);
-}
+await assertChanged('an older version', { invoices: [pressed('ready'), pressed('undated', 2)] });
+await assertChanged('a draft that stands out', { invoices: [pressed('ready'), pressed('credit')] });
+await assertChanged('another organization’s invoice', {
+  invoices: [...batch.invoices, { ...pressed('ready'), invoiceId: ids.foreign, attemptKey: keys.foreign }],
+});
+signInAs(world, 'admin', ORGANIZATION_B);
+await assertChanged('the Admin active in another organization', batch);
 assert.deepEqual(stored, [], 'a refused press stored an original');
 
-// The Admin active in another organization releases nothing of this one.
-signInAs(world, 'admin', ORGANIZATION_B);
+// The ready draft gets another Rechnungsempfänger after the list's read: it stays submitted, nothing is checked.
+signInAs(world, 'admin');
+readyStaysPlainFor = 1;
 world.rpcCalls.length = 0;
-assert.deepEqual(await releaseUnremarkableInvoices(batch), { success: false, error: 'release_set_changed' });
-assert.deepEqual(issueCalls(), []);
+assert.deepEqual(await releaseUnremarkableInvoices({ invoices: [pressed('ready')] }), {
+  success: true,
+  released: [],
+  failed: [{ invoiceId: ids.ready, error: 'invoice_unusual', findings: [] }],
+});
+assert.deepEqual([issueCalls(), checkedNumbers, stored], [[], [], []]);
+readyStaysPlainFor = Number.POSITIVE_INFINITY;
 
 // The batch: the undated draft is refused by the check and waits on, the ready one still issues, and
-// the credit, which stands out, is never read for an issue.
-signInAs(world, 'admin');
+// neither the credit, which stands out, nor the draft submitted after the list showed is issued.
 world.rpcCalls.length = 0;
 const released = await releaseUnremarkableInvoices(batch);
 assert.ok(released.success, JSON.stringify(released));
-assert.deepEqual(released.released, [{ invoiceId: ids.ready, invoiceNumber: 'RE-2037-007' }]);
+assert.deepEqual(released.released, [
+  { invoiceId: ids.ready, invoiceNumber: 'RE-2037-007', originalFiled: true },
+]);
 assert.deepEqual(
   released.failed.map((failure) => [failure.invoiceId, failure.error, failure.findings.length > 0]),
   [[ids.undated, 'invoice_check_failed', true]],
@@ -249,8 +274,9 @@ assert.deepEqual(
 assert.deepEqual(checkedNumbers, ['RE-2037-007'], 'only the ready draft was checked');
 assert.equal(stored.length, 1, 'the ready draft stored one original');
 
-// The answer was lost; the ready draft is issued now, the undated one still waits. The repeated press
-// replays the first issue under its key, without a new check or original, and refuses the undated one again.
+// The answer was lost; the ready draft is issued now under the press's key, the undated one still waits.
+// The repeated press replays the first issue under its key, without a new check or original, and
+// refuses the undated one again.
 invoices.ready = waitingDraft(ids.ready, {
   status: 'ausgestellt',
   version: 4,
@@ -276,15 +302,25 @@ invoices.ready = waitingDraft(ids.ready, {
     },
   ],
 });
-answerWaiting(['undated', 'credit']);
+answerWaiting(['undated', 'credit', 'late'], [[ids.ready, keys.ready]]);
 world.rpcCalls.length = 0;
 checkedNumbers.length = 0;
 stored.length = 0;
 const repeated = await releaseUnremarkableInvoices(batch);
 assert.ok(repeated.success, JSON.stringify(repeated));
-assert.deepEqual(repeated.released, [{ invoiceId: ids.ready, invoiceNumber: 'RE-2037-007' }]);
+assert.deepEqual(
+  [
+    repeated.released.map((entry) => [entry.invoiceId, entry.invoiceNumber]),
+    repeated.failed.map((entry) => entry.invoiceId),
+  ],
+  [[[ids.ready, 'RE-2037-007']], [ids.undated]],
+);
 assert.deepEqual(
   issueCalls().map((call) => [call.args.p_invoice_id, call.args.p_attempt_key, call.args.p_expected_number]),
   [[ids.ready, keys.ready, 'RE-2037-007']],
 );
 assert.deepEqual([checkedNumbers, stored], [[], []], 'the repeated press checked or stored again');
+
+// Issued meanwhile by another Admin's press, under another key: the stale press issues nothing.
+answerWaiting(['undated', 'credit', 'late']);
+await assertChanged('a draft another Admin released', batch);
