@@ -23,11 +23,11 @@ alter type public.installed_equipment_event_type add value if not exists 'mainte
 
 -- Ends one plan with the replaced Anlage: the plan becomes terminated, and
 -- every open and visit-created due item of the plan is cancelled with the
--- reason „Gerät getauscht“. Each change writes its history event. The visit
--- jobs are share-locked first, as a job cancellation locks its job before its
--- due items, and each item's event keeps its job's execution version, which
--- the correction compares with later cancellations. The caller holds the
--- plan's row lock, checked its version and the manager role.
+-- reason „Gerät getauscht“. Each change writes its history event, and each
+-- item's event keeps its visit job's execution version, which the correction
+-- compares with later cancellations. The caller holds the plan's row lock and
+-- share locks on the plan's visit jobs, checked its version and the manager
+-- role.
 create function app_private.end_maintenance_plan_with_equipment(
   p_plan public.maintenance_plans,
   p_expected_plan_version bigint,
@@ -44,16 +44,6 @@ declare
   v_due record;
   v_due_before jsonb;
 begin
-  perform 1 from public.jobs job
-  where job.organization_id = p_plan.organization_id
-    and job.id in (
-      select due_work.job_id from public.maintenance_due_work due_work
-      where due_work.organization_id = p_plan.organization_id
-        and due_work.maintenance_plan_id = p_plan.id
-        and due_work.status = 'visit_created'
-    )
-  order by job.id
-  for share;
   for v_due in
     select due_work.id, (
       select job.execution_version from public.jobs job
@@ -336,6 +326,22 @@ begin
     raise exception 'installed_equipment_stale_version';
   end if;
 
+  -- The visit jobs of every listed plan's outstanding work, share-locked in
+  -- one order before any plan's due items, as a job cancellation locks its
+  -- job before its due items.
+  perform 1 from public.jobs job
+  where job.organization_id = p_organization_id
+    and job.id in (
+      select due_work.job_id from public.maintenance_due_work due_work
+      where due_work.organization_id = p_organization_id
+        and due_work.status = 'visit_created'
+        and due_work.maintenance_plan_id in (
+          select choice."planId" from jsonb_to_recordset(p_carry_over->'plans') as choice("planId" uuid)
+        )
+    )
+  order by job.id
+  for share;
+
   for v_choice in
     select choice."planId" as plan_id, choice."expectedVersion" as expected_version,
       coalesce(choice.action, case when coalesce(choice.carry, true) then 'carry' else 'leave' end) as action,
@@ -529,6 +535,9 @@ begin
                 and event.equipment_id = p_equipment_id
                 and event.event_type = 'maintenance_plan_ended'
                 and event.request_operation = 'replace'
+                and event.idempotency_key = md5(
+                  v_corrected.idempotency_key::text || ':' || (event.after_snapshot->'subject'->>'maintenancePlanId')
+                )::uuid
             )
           )
       )
