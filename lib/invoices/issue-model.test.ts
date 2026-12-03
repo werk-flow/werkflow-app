@@ -43,6 +43,7 @@ const MONTEURSTUNDE: InvoiceLineSource = {
 };
 
 const INVOICE: Parameters<typeof invoiceDraftOf>[0] = {
+  kind: 'rechnung',
   serviceStart: '2037-11-02',
   serviceEnd: '2037-11-06',
   paymentDueDays: 14,
@@ -55,7 +56,110 @@ const INVOICE: Parameters<typeof invoiceDraftOf>[0] = {
   lines: [line('hour', 1900, MONTEURSTUNDE), line('coil', 0)],
   cancels: null,
   cancellationReason: null,
+  deductions: [],
 };
+
+/** An Anzahlung at 19 % and an Abschlag at 19 % and 7 %, as a Schlussrechnung freezes them. */
+const DEDUCTIONS: InvoiceDetail['deductions'] = [
+  {
+    invoiceId: '00000000-0000-4000-8000-000000000081',
+    invoiceNumber: 'RE-2037-010',
+    issueDate: '2037-09-01',
+    kind: 'anzahlungsrechnung',
+    taxRateBasisPoints: 1900,
+    netCents: 501,
+    taxCents: 95,
+  },
+  {
+    invoiceId: '00000000-0000-4000-8000-000000000082',
+    invoiceNumber: 'RE-2037-012',
+    issueDate: '2037-10-01',
+    kind: 'abschlagsrechnung',
+    taxRateBasisPoints: 1900,
+    netCents: 501,
+    taxCents: 95,
+  },
+  {
+    invoiceId: '00000000-0000-4000-8000-000000000082',
+    invoiceNumber: 'RE-2037-012',
+    issueDate: '2037-10-01',
+    kind: 'abschlagsrechnung',
+    taxRateBasisPoints: 700,
+    netCents: 300,
+    taxCents: 21,
+  },
+];
+
+describe('a Schlussrechnung', () => {
+  const issue = { number: 'RE-2037-020', issueDate: '2037-11-20' };
+  const final = {
+    ...INVOICE,
+    kind: 'schlussrechnung' as const,
+    lines: [
+      { ...line('flat_rate', 1900), unitPriceCents: 3009, netCents: 3009 },
+      { ...line('piece', 700), unitPriceCents: 500, netCents: 500 },
+    ],
+    deductions: DEDUCTIONS,
+  };
+
+  test('deducts each instalment per rate, names each (BG-3) and states their VAT in a note; the rules accept it', async () => {
+    const draft = invoiceDraftOf(final, ISSUE_SNAPSHOT, issue);
+    if (!draft) throw new Error('no draft');
+    const calculated = calculateInvoice(draft);
+    expect(calculated.lines.slice(2).map((entry) => [entry.name, entry.netCents])).toEqual([
+      ['Abzug Anzahlungsrechnung RE-2037-010 vom 01.09.2037', -501],
+      ['Abzug Abschlagsrechnung RE-2037-012 vom 01.10.2037, 19 %', -501],
+      ['Abzug Abschlagsrechnung RE-2037-012 vom 01.10.2037, 7 %', -300],
+    ]);
+    // 19 % of 30,09 = 5,72 less 0,95 twice; 7 % of 5,00 = 0,35 less 0,21.
+    expect(calculated.taxSubtotals.map((row) => [row.basisCents, row.taxCents])).toEqual([
+      [2007, 382],
+      [200, 14],
+    ]);
+    expect(draft.notes.at(-1)).toBe(
+      [
+        'Abgezogene Anzahlungen und Abschläge mit ihrer Umsatzsteuer:',
+        'Anzahlungsrechnung RE-2037-010 vom 01.09.2037: netto 5,01 €, USt. 19 % 0,95 €',
+        'Abschlagsrechnung RE-2037-012 vom 01.10.2037: netto 5,01 €, USt. 19 % 0,95 €',
+        'Abschlagsrechnung RE-2037-012 vom 01.10.2037: netto 3,00 €, USt. 7 % 0,21 €',
+      ].join('\n'),
+    );
+    const xml = toEn16931(calculated);
+    expect(xml.match(/<ram:InvoiceReferencedDocument>/g)).toHaveLength(2);
+    expect((await checkEn16931(xml)).errors).toEqual([]);
+  });
+
+  test('its Stornorechnung negates the lines and the deductions, names the cancelled invoice first, and carries no note', async () => {
+    const cancels = {
+      id: '00000000-0000-4000-8000-000000000083',
+      invoiceNumber: issue.number,
+      issueDate: issue.issueDate,
+    };
+    const storno = {
+      ...final,
+      lines: final.lines.map((entry) => ({
+        ...entry,
+        quantity: `-${entry.quantity}`,
+        netCents: -entry.netCents,
+      })),
+      cancels,
+      cancellationReason: 'Falscher Betrag',
+    };
+    const draft = invoiceDraftOf(storno, ISSUE_SNAPSHOT, { number: 'RE-2037-021', issueDate: '2037-11-21' });
+    const original = invoiceDraftOf(final, ISSUE_SNAPSHOT, issue);
+    if (!draft || !original) throw new Error('no draft');
+    expect(draft.typeCode).toBe('384');
+    expect(calculateInvoice(draft).totals.grossCents).toBe(-calculateInvoice(original).totals.grossCents);
+    expect(draft.notes).toEqual([
+      'Vielen Dank für deinen Auftrag.',
+      'Grund der Stornierung: Falscher Betrag',
+    ]);
+    const xml = toEn16931(calculateInvoice(draft));
+    const references = [...xml.matchAll(/<ram:InvoiceReferencedDocument>\s*<ram:IssuerAssignedID>([^<]+)</g)];
+    expect(references.map(([, number]) => number)).toEqual(['RE-2037-020', 'RE-2037-010', 'RE-2037-012']);
+    expect((await checkEn16931(xml)).errors).toEqual([]);
+  });
+});
 
 describe('postalAddressOf', () => {
   test.each([
@@ -98,6 +202,43 @@ describe('invoiceDraftOf', () => {
     expect(check.errors).toEqual([]);
   });
 
+  test('each kind is issued under its type code; a Stornorechnung of any kind is 384', async () => {
+    const issue = { number: 'RE-2037-001', issueDate: '2037-11-20' };
+    const cancels = {
+      id: '00000000-0000-4000-8000-000000000072',
+      invoiceNumber: 'RE-2037-000',
+      issueDate: '2037-11-19',
+    };
+    for (const [kind, typeCode] of [
+      ['rechnung', '380'],
+      ['anzahlungsrechnung', '386'],
+      ['abschlagsrechnung', '326'],
+    ] as const) {
+      const draft = invoiceDraftOf({ ...INVOICE, kind }, ISSUE_SNAPSHOT, issue);
+      expect(draft?.typeCode).toBe(typeCode);
+      if (!draft) return;
+      expect((await checkEn16931(toEn16931(calculateInvoice(draft)))).errors).toEqual([]);
+      expect(invoiceDraftOf({ ...INVOICE, kind, cancels }, ISSUE_SNAPSHOT, issue)?.typeCode).toBe('384');
+    }
+    // A Schlussrechnung is a commercial invoice that deducts the instalments.
+    expect(invoiceDraftOf({ ...INVOICE, kind: 'schlussrechnung' }, ISSUE_SNAPSHOT, issue)?.typeCode).toBe(
+      '380',
+    );
+    // An Anzahlungsrechnung's one expected day is a one-day period, never an actual delivery date, also
+    // on its Stornorechnung; the rules accept it.
+    const oneDay = { ...INVOICE, kind: 'anzahlungsrechnung' as const, serviceEnd: INVOICE.serviceStart };
+    for (const draft of [
+      invoiceDraftOf(oneDay, ISSUE_SNAPSHOT, issue),
+      invoiceDraftOf({ ...oneDay, cancels }, ISSUE_SNAPSHOT, issue),
+    ]) {
+      if (!draft) throw new Error('no draft');
+      expect(draft.delivery).toEqual({ kind: 'period', start: '2037-11-02', end: '2037-11-02' });
+      const xml = toEn16931(calculateInvoice(draft));
+      expect(xml).not.toContain('ActualDeliverySupplyChainEvent');
+      expect((await checkEn16931(xml)).errors).toEqual([]);
+    }
+  });
+
   test('every unit of the list has a code the EN 16931 rules accept', async () => {
     const draft = invoiceDraftOf(
       { ...INVOICE, lines: INVENTORY_UNITS.map((unit) => line(unit.code, 1900)) },
@@ -123,17 +264,19 @@ describe('invoiceDraftOf', () => {
     ).toBeNull();
   });
 
-  test('the longest references still leave room for the lines on the first page', async () => {
+  test('the longest references still leave room for the lines on the first page, an expected period too', async () => {
     const reference = 'A'.repeat(INVOICE_REFERENCE_MAX_LENGTH);
-    const draft = invoiceDraftOf(
-      { ...INVOICE, orderReference: reference, buyerReference: reference },
-      ISSUE_SNAPSHOT,
-      { number: 'RE-2037-000001', issueDate: '2037-11-20' },
-    );
-    if (!draft) throw new Error('no draft');
     const letterhead = offerLetterhead(ISSUE_SNAPSHOT.profile, {}, ISSUE_SNAPSHOT.organizationName);
-    const bytes = await renderBusinessDocument(invoiceDocument(calculateInvoice(draft), letterhead));
-    expect(bytes.byteLength).toBeGreaterThan(0);
+    for (const kind of ['rechnung', 'anzahlungsrechnung'] as const) {
+      const draft = invoiceDraftOf(
+        { ...INVOICE, kind, orderReference: reference, buyerReference: reference },
+        ISSUE_SNAPSHOT,
+        { number: 'RE-2037-000001', issueDate: '2037-11-20' },
+      );
+      if (!draft) throw new Error('no draft');
+      const bytes = await renderBusinessDocument(invoiceDocument(calculateInvoice(draft), letterhead));
+      expect(bytes.byteLength).toBeGreaterThan(0);
+    }
   });
 });
 

@@ -10,6 +10,9 @@ export const INVOICE_STATUSES = ['entwurf', 'ausgestellt', 'storniert'] as const
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 export const invoiceStatusSchema = z.enum(INVOICE_STATUSES);
 
+/** The statuses of an issued invoice. */
+export const ISSUED_STATUSES = ['ausgestellt', 'storniert'] as const satisfies readonly InvoiceStatus[];
+
 export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
   entwurf: 'Entwurf',
   ausgestellt: 'Ausgestellt',
@@ -33,6 +36,52 @@ export const INVOICE_WORK_LABELS: Record<InvoiceWorkKind, string> = {
   service_case: 'Servicefall',
 };
 
+/**
+ * What an invoice bills: a plain Rechnung, an Anzahlungsrechnung before the
+ * work, an Abschlagsrechnung for a part of work done, or the Schlussrechnung
+ * over the whole work that deducts them. The kind is chosen at creation and
+ * never changes; a Stornorechnung and a correction keep the kind of the
+ * invoice they refer to.
+ */
+export const INVOICE_KINDS = [
+  'rechnung',
+  'anzahlungsrechnung',
+  'abschlagsrechnung',
+  'schlussrechnung',
+] as const;
+export const invoiceKindSchema = z.enum(INVOICE_KINDS);
+export type InvoiceKind = z.infer<typeof invoiceKindSchema>;
+
+/** The kinds that bill a part of an Auftrag or Projekt. */
+export const INSTALMENT_KINDS = [
+  'anzahlungsrechnung',
+  'abschlagsrechnung',
+] as const satisfies readonly InvoiceKind[];
+export type InstalmentKind = (typeof INSTALMENT_KINDS)[number];
+
+export const INVOICE_KIND_LABELS: Record<InvoiceKind, string> = {
+  rechnung: 'Rechnung',
+  anzahlungsrechnung: 'Anzahlungsrechnung',
+  abschlagsrechnung: 'Abschlagsrechnung',
+  schlussrechnung: 'Schlussrechnung',
+};
+
+/** An instalment's and a Schlussrechnung's work: an Auftrag or a Projekt, never a Servicefall or none. */
+export const INSTALMENT_WORK_KINDS = ['job', 'project'] as const satisfies readonly InvoiceWorkKind[];
+
+/** Whether an invoice of this kind is an instalment, which bills a part of an Auftrag or Projekt. */
+export function isInstalment(kind: InvoiceKind): kind is InstalmentKind {
+  return INSTALMENT_KINDS.some((instalmentKind) => instalmentKind === kind);
+}
+
+/** Whether an invoice of this kind belongs to the chain of one Auftrag or Projekt: an instalment or a Schlussrechnung. */
+export function billsWorkChain(kind: InvoiceKind): kind is Exclude<InvoiceKind, 'rechnung'> {
+  return kind !== 'rechnung';
+}
+
+/** The most instalments one Schlussrechnung deducts. */
+export const MAX_DEDUCTED_INSTALMENTS = 100;
+
 /** The VAT rates a line offers, as the Leistungen do: 19 and 7 % standard, 0 % a zero rate. */
 export const INVOICE_TAX_RATES = [1900, 700, 0] as const;
 export type InvoiceTaxRate = (typeof INVOICE_TAX_RATES)[number];
@@ -46,6 +95,7 @@ export type InvoiceListEntry = {
   /** Null while it is a draft. */
   invoiceNumber: string | null;
   status: InvoiceStatus;
+  kind: InvoiceKind;
   clientName: string;
   /** The Rechnungsempfänger's name when it is not the customer. */
   recipientName: string | null;
@@ -62,6 +112,32 @@ export type InvoiceChainEntry = {
   status: InvoiceStatus;
   kind: InvoiceChainKind;
   issueDate: string | null;
+};
+
+/** One issued instalment of a work, as an instalment's page lists them. */
+type InvoiceInstalment = {
+  id: string;
+  invoiceNumber: string;
+  issueDate: string;
+  kind: InstalmentKind;
+  status: (typeof ISSUED_STATUSES)[number];
+  lineNetCents: number;
+  grossCents: number;
+};
+
+/**
+ * What a Schlussrechnung deducts of one instalment at one VAT rate: its net
+ * and VAT as the instalment was issued. Once issued they are frozen; a
+ * draft's are what the work's issued, uncancelled instalments give now.
+ */
+export type InvoiceDeductionEntry = {
+  invoiceId: string;
+  invoiceNumber: string;
+  issueDate: string;
+  kind: InstalmentKind;
+  taxRateBasisPoints: InvoiceTaxRate;
+  netCents: number;
+  taxCents: number;
 };
 
 /** One line as the editor and the database keep it. */
@@ -99,6 +175,7 @@ export type InvoiceDetail = InvoiceTerms &
     id: string;
     invoiceNumber: string | null;
     status: InvoiceStatus;
+    kind: InvoiceKind;
     version: number;
     /** The Rechnungsdatum; null while it is a draft. */
     issueDate: string | null;
@@ -113,6 +190,25 @@ export type InvoiceDetail = InvoiceTerms &
     recipient: { id: string; name: string; address: string | null };
     /** The work it bills, with its label and detail route. */
     work: { kind: InvoiceWorkKind; label: string; href: string } | null;
+    /** For an instalment, the oldest issued instalments of its work (up to 200), itself included once issued; empty otherwise. */
+    instalments: InvoiceInstalment[];
+    /** How many issued instalments the work has; more than `instalments` lists when the list is capped. */
+    instalmentCount: number;
+    /**
+     * A Schlussrechnung's deductions, oldest instalment first; a Stornorechnung
+     * of one has those of the invoice it cancels, as issued. Empty otherwise.
+     */
+    deductions: InvoiceDeductionEntry[];
+    /** For a Schlussrechnung draft, how many instalments it would deduct now; above the cap it is not issued. */
+    deductibleCount: number;
+    /** The work's standing instalments for another customer or recipient, oldest first (up to 100), on a draft only. */
+    nonDeductible: Array<{
+      invoiceNumber: string;
+      kind: InstalmentKind;
+      recipientName: string;
+    }>;
+    /** How many are excluded, including any the capped list leaves out. */
+    nonDeductibleCount: number;
     /** Each line with its amount and the catalog entry it came from, if any. */
     lines: Array<InvoiceLineValues & { netCents: number; source: InvoiceLineSource | null }>;
   };

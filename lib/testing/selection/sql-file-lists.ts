@@ -1,6 +1,13 @@
 // SQL groups whose file lists live here, so each group stays one line under
 // test-groups.ts's line cap (werk-flow/werkflow-planning#502).
 
+/** Service boundaries, the assigned technician's Anlagen search and the Wartungsverträge (`sql:service`). */
+export const SERVICE_SQL_FILES: readonly string[] = [
+  'service_boundaries.sql',
+  'assigned_equipment_search.sql',
+  'maintenance_contracts.sql',
+];
+
 /** A maintenance visit's due work, completion and follow-up (`sql:maintenance-visit-next-actions`). */
 export const MAINTENANCE_VISIT_SQL_FILES: readonly string[] = [
   'maintenance_missed_visits.sql',
@@ -22,6 +29,13 @@ export const OFFER_SQL_FILES: readonly string[] = [
   'offer_acceptance.sql',
   'offer_conversion.sql',
   'offer_conversion_concurrency.sql',
+];
+
+/** An invoice's Storno and correction, its kind, and a Schlussrechnung's deductions (`sql:invoice-cancel`). */
+export const INVOICE_CANCEL_SQL_FILES: readonly string[] = [
+  'invoice_cancel.sql',
+  'invoice_kinds.sql',
+  'invoice_final.sql',
 ];
 
 /** Rate limits and WerkFlow KI's threads, turn charges, tool rows and files (`sql:rate-limits`). */

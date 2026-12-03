@@ -127,6 +127,14 @@ const original = {
   work: null,
   // Each line's catalog source beside it: the Storno copies the lines with theirs.
   lineSources: [null, null],
+  kind: 'rechnung',
+  instalments: [],
+  instalmentCount: 0,
+  deductions: [],
+  nonDeductible: [],
+  nonDeductibleCount: 0,
+  deductibleCount: 0,
+  deductible: [],
   lines: [
     {
       name: 'Monteurstunde',

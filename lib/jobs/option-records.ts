@@ -54,7 +54,8 @@ const coverageRow = z.object({
   coverageNumber: z.string(),
   reference: z.string().nullable(),
   clientId: uuidSchema,
-  siteId: uuidSchema,
+  /** Null: the contract covers every Einsatzort of its customer. */
+  siteId: uuidSchema.nullable(),
 });
 
 function projectOption(row: z.output<typeof projectRow>): JobEntityOption {
@@ -295,7 +296,7 @@ function coverageOption(row: z.output<typeof coverageRow>): JobEntityOption {
   };
 }
 
-/** Maintenance coverages, optionally of one customer and site. */
+/** Maintenance contracts, optionally of one customer and of one site or all its sites. */
 export async function loadCoverageOptions(
   admin: Admin,
   context: AuthContext,

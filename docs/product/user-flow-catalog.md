@@ -186,6 +186,11 @@ This catalog lists the user flows that a test, a golden journey in `lib/testing/
 
 ## Switchover
 
+### `E2` Angebote
+
+- `E2-F01` — Büro/Admin: legen unter „Angebote“ ein Angebot für einen Kunden an, schreiben einen Titel mit Positionen (Bezeichnung, Menge, Einheit, Einzelpreis), speichern und sehen die Summe brutto. Sie prüfen die Vorschau und halten das Angebot als gesendet fest; es steht als Revision 1 mit seinem Betrag in „Gesendete Revisionen“, und der Editor ist weg. Sie erfassen die Annahme mit Name und Weg; der Dialog zeigt den Auftragsumfang netto und brutto, danach steht er mit jeder Position und ihrem Betrag unter „Entscheidung des Kunden“.
+- `E2-F02` — Büro/Admin: halten ein Angebot mit mehreren Titeln, einer Bedarfs- und einer Alternativposition und einem Nachlass als gesendet fest, beginnen mit „Bearbeiten“ Revision 2, ändern eine Menge und halten Revision 2 fest. Revision 1 bleibt mit ihrem Betrag, als ersetzt markiert. Sie erfassen die Annahme von Revision 2 mit der Bedarfs- und der Alternativposition; der Auftragsumfang zeigt beide als gewählt, die Alternative statt der ersetzten Position, und den Nachlass mit seinem Betrag. Ändert sich danach der Kunde, bleiben Auftragsumfang und Empfänger der Revision, wie sie waren; „Annahme erfassen“ und der Editor gibt es nicht mehr.
+
 ### `E6` Problemmeldungen
 
 - `E6-F01` — Alle: melden auf jeder Seite über „Problem melden“ (am Handy oben in der Kopfzeile, am Desktop unten in der Seitenleiste oder mit F2) ein Problem. Das Gerät erstellt einen Screenshot, in dem Kundendaten durch Platzhalter ersetzt sind; die Person sieht ihn vorab, schwärzt Bereiche mit Rechtecken oder schickt die Meldung ohne Bild. Eine leere Beschreibung wird markiert und fokussiert. Nach dem Senden nennt ein Hinweis die Nummer der Meldung.

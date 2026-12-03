@@ -2,18 +2,34 @@ import { isInventoryUnitCode } from '@/lib/inventory/units';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import { invoiceLineSourceRefSchema } from './line-sources';
-import { INVOICE_REFERENCE_MAX_LENGTH, INVOICE_TAX_RATES, invoiceWorkKindSchema } from './types';
+import {
+  INSTALMENT_WORK_KINDS,
+  INVOICE_REFERENCE_MAX_LENGTH,
+  INVOICE_TAX_RATES,
+  MAX_DEDUCTED_INSTALMENTS,
+  invoiceKindSchema,
+  invoiceWorkKindSchema,
+  billsWorkChain,
+} from './types';
 
 // The inputs of the invoice actions. The editor checks the same limits before
 // it submits; the server parses every input again, and the table checks
 // repeat them.
 
-export const createInvoiceSchema = z.object({
-  /** One key per opening of the create dialog: a retried press returns the first draft. */
-  attemptKey: uuidSchema,
-  clientId: uuidSchema,
-  work: z.object({ kind: invoiceWorkKindSchema, id: uuidSchema }).nullable(),
-});
+export const createInvoiceSchema = z
+  .object({
+    /** One key per opening of the create dialog: a retried press returns the first draft. */
+    attemptKey: uuidSchema,
+    clientId: uuidSchema,
+    work: z.object({ kind: invoiceWorkKindSchema, id: uuidSchema }).nullable(),
+    kind: invoiceKindSchema.default('rechnung'),
+  })
+  // An instalment and a Schlussrechnung bill one Auftrag or Projekt; the database refuses it otherwise too.
+  .refine(
+    ({ kind, work }) =>
+      !billsWorkChain(kind) ||
+      (work !== null && INSTALMENT_WORK_KINDS.some((workKind) => workKind === work.kind)),
+  );
 export type CreateInvoiceInput = z.input<typeof createInvoiceSchema>;
 
 const isoDate = z.iso.date();
@@ -75,6 +91,8 @@ export const issueInvoiceSchema = z.object({
   expectedVersion: z.number().int().min(1),
   /** One key per opening of the issue dialog: a retried press answers with the first issue. */
   attemptKey: uuidSchema,
+  /** A Schlussrechnung's instalments the office saw deducted; the issue refuses another set. */
+  deductedInvoiceIds: z.array(uuidSchema).max(MAX_DEDUCTED_INSTALMENTS).optional(),
 });
 export type IssueInvoiceInput = z.input<typeof issueInvoiceSchema>;
 

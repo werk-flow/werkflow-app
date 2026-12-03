@@ -6,11 +6,41 @@ import { correctionDayOwner } from './timeline-validation';
 import type { TimeCorrectionFact, TimeCorrectionSnapshot } from './types';
 import type { SubmitTimeCorrectionInput } from './validation';
 
+/** Whether a proposed activity needs context that its facts do not carry. */
+export function isActivityContextMissing(
+  fact: Pick<SubmitTimeCorrectionInput['proposedFacts'][number], 'activity' | 'activityKind'>,
+): boolean {
+  return (
+    !fact.activity &&
+    (fact.activityKind === 'travel' ||
+      fact.activityKind === 'standby' ||
+      fact.activityKind === 'internal_activity')
+  );
+}
+
 export function mergeCorrectionProposal(
   kind: SubmitTimeCorrectionInput['kind'],
   before: TimeCorrectionSnapshot,
   proposed: TimeCorrectionSnapshot,
 ): TimeCorrectionSnapshot | null {
+  // Clock segments carry one stored activity. The split form sends only kind and job.
+  const stored = before.facts[0];
+  if (kind === 'split') {
+    // A split changes times only. Legacy work may have no explicit activity kind.
+    if (
+      stored &&
+      proposed.facts.some(
+        (piece) => piece.activityKind !== (stored.activityKind ?? 'work') || piece.jobId !== stored.jobId,
+      )
+    )
+      return null;
+    const facts = proposed.facts.map((piece) =>
+      stored?.activity && piece.activityKind === stored.activityKind && piece.jobId === stored.jobId
+        ? { ...piece, activity: stored.activity }
+        : piece,
+    );
+    return facts.some(isActivityContextMissing) ? null : { schemaVersion: 1, facts };
+  }
   const patch = proposed.facts[0];
   if (!patch || before.facts.length === 0) return proposed;
   if (kind === 'reclassify' || kind === 'reallocate') {
@@ -177,11 +207,13 @@ function editSource(
 /**
  * A correction of one interval of an approved correction: the run up to a
  * clock-out that holds the named fact changes, every other fact stays as it
- * was. An edit moves exactly the named fact. A deletion, split, reclassification
- * or reallocation needs an interval of one clock-in and its clock-out, and a
- * reassignment an application of one; anything else would reach past the interval and is
- * refused. A split keeps the stored activity and job with its details. New facts get
- * ids from `newFactIdPrefix`, so none collides with a sibling's.
+ * was. An edit moves exactly the named fact. A reassignment moves an
+ * application of one interval whole, so every application stays one person's.
+ * A deletion, split, reclassification or reallocation changes an interval of
+ * one clock-in and its clock-out, or one activity of a session with breaks
+ * (`changeSessionActivity`); anything else would reach past the interval and
+ * is refused. A split keeps the stored activity and job with its details. New
+ * facts get ids from `newFactIdPrefix`, so none collides with a sibling's.
  */
 export function mergeApplicationCorrection(input: {
   kind: SubmitTimeCorrectionInput['kind'];
@@ -215,11 +247,23 @@ export function mergeApplicationCorrection(input: {
     return days.size > 1 ? { success: false, error: 'correction_crosses_midnight' } : replace(edited);
   }
   const interval = before.facts.slice(from, to);
+  if (kind === 'reassign') {
+    // Moving part of an application would leave it with facts of two people, and moving a lone
+    // boundary would leave the time it opens or closes open.
+    if (interval.length !== before.facts.length || !isSession(interval)) return REACHES_PAST_INTERVAL;
+    const moved = proposed.facts[0] ? mergeCorrectionProposal(kind, before, proposed) : null;
+    return moved ? replace(moved.facts) : { success: false, error: 'invalid_shape' };
+  }
   const [start, end, ...more] = interval;
-  // One activity of its own: a clock-in and its clock-out, not the end of a break before it.
-  const ownPair = start?.entryType === 'clock_in' && end?.entryType === 'clock_out' && !more.length;
-  if (!start || !ownPair || (kind === 'reassign' && interval.length !== before.facts.length)) {
-    return { success: false, error: 'time_correction_multiple_intervals' };
+  if (start?.entryType !== 'clock_in' || end?.entryType !== 'clock_out' || more.length) {
+    const changed = changeSessionActivity({
+      kind,
+      session: interval,
+      named: target - from,
+      proposed,
+      newFactIdPrefix: input.newFactIdPrefix,
+    });
+    return changed.success ? replace(changed.facts) : changed;
   }
   if (kind === 'split') {
     const split = splitInterval(start, proposed, input.newFactIdPrefix);
@@ -228,6 +272,179 @@ export function mergeApplicationCorrection(input: {
   const merged = mergeCorrectionProposal(kind, { schemaVersion: 1, facts: interval }, proposed);
   if (!merged) return { success: false, error: 'activity_context_required' };
   return replace(merged.facts);
+}
+
+const REACHES_PAST_INTERVAL = { success: false, error: 'time_correction_multiple_intervals' } as const;
+
+/** A whole session: a clock-in, breaks that start and end inside it, and its clock-out. */
+function isSession(facts: readonly TimeCorrectionFact[]): boolean {
+  return (
+    facts[0]?.entryType === 'clock_in' &&
+    facts.at(-1)?.entryType === 'clock_out' &&
+    facts
+      .slice(1, -1)
+      .every((fact, index) => fact.entryType === (index % 2 === 0 ? 'break_start' : 'break_end'))
+  );
+}
+
+/** The minute of an instant: the dialog sends times to the minute. */
+const minuteOf = (timestamp: string) => Math.floor(Date.parse(timestamp) / 60_000);
+
+/** One activity of a session with breaks: the session's facts and where the activity starts. */
+type SessionActivity = {
+  session: TimeCorrectionFact[];
+  startIndex: number;
+  opening: TimeCorrectionFact;
+  closing: TimeCorrectionFact;
+  newFactIdPrefix: string;
+};
+
+type SessionChange = ActionResult<{ facts: TimeCorrectionFact[] }>;
+
+/** A new fact of a session change: another fact's activity, job and person at a new boundary. */
+const newSessionFact = (
+  activity: SessionActivity,
+  index: number,
+  from: TimeCorrectionFact,
+  change: Pick<TimeCorrectionFact, 'entryType' | 'timestamp'>,
+): TimeCorrectionFact => ({ ...from, ...change, factId: `${activity.newFactIdPrefix}:${index}` });
+
+/**
+ * One activity of a session with breaks: a clock-in, breaks that start and
+ * end inside it, and its clock-out. A fact names the activity it starts, a
+ * clock-out the activity it ends. Only work, call-out or other non-break time
+ * changes; the breaks keep their times and transitions, except where a
+ * deletion leaves a break at the start or end of the session.
+ *
+ * - A reclassification or reallocation changes the fact that starts the
+ *   activity and the clock-out that ends it; it never makes it a break.
+ * - A split: `splitSessionActivity`. A deletion: `deleteSessionActivity`.
+ *
+ * Refused: a break itself, and any other shape than such a session.
+ */
+function changeSessionActivity(input: {
+  kind: Exclude<SubmitTimeCorrectionInput['kind'], 'edit' | 'reassign'>;
+  session: TimeCorrectionFact[];
+  named: number;
+  proposed: TimeCorrectionSnapshot;
+  newFactIdPrefix: string;
+}): SessionChange {
+  const { kind, session, proposed } = input;
+  const startIndex = session[input.named]?.entryType === 'clock_out' ? input.named - 1 : input.named;
+  const opening = session[startIndex];
+  const closing = session[startIndex + 1];
+  if (!isSession(session) || !opening || !closing || opening.entryType === 'break_start') {
+    return REACHES_PAST_INTERVAL;
+  }
+  const activity = { session, startIndex, opening, closing, newFactIdPrefix: input.newFactIdPrefix };
+  if (kind === 'split') return splitSessionActivity(activity, proposed);
+  if (kind === 'delete') return deleteSessionActivity(activity);
+  if (kind !== 'reclassify' && kind !== 'reallocate') return { success: false, error: 'invalid_shape' };
+  if (kind === 'reclassify' && proposed.facts[0]?.activityKind === 'break') return REACHES_PAST_INTERVAL;
+  const carriers = closing.entryType === 'clock_out' ? [startIndex, startIndex + 1] : [startIndex];
+  const merged = mergeCorrectionProposal(
+    kind,
+    { schemaVersion: 1, facts: carriers.flatMap((index) => session[index] ?? []) },
+    proposed,
+  );
+  if (!merged) return { success: false, error: 'activity_context_required' };
+  return {
+    success: true,
+    facts: session.map((fact, index) => merged.facts[carriers.indexOf(index)] ?? fact),
+  };
+}
+
+/**
+ * A split of one activity of a session: its stored start and end stay, which
+ * the proposal names to the minute, and a clock-out and clock-in at the split
+ * time join the two pieces, both of the stored activity, job and details.
+ */
+function splitSessionActivity(activity: SessionActivity, proposed: TimeCorrectionSnapshot): SessionChange {
+  const { session, startIndex, opening, closing } = activity;
+  const [first, firstEnd, second, secondEnd, ...more] = proposed.facts;
+  const at = firstEnd?.timestamp;
+  if (
+    !at ||
+    more.length ||
+    [first, firstEnd, second, secondEnd].map((fact) => fact?.entryType).join() !==
+      'clock_in,clock_out,clock_in,clock_out' ||
+    second?.timestamp !== at
+  ) {
+    return { success: false, error: 'invalid_shape' };
+  }
+  const splitAt = Date.parse(at);
+  if (
+    !first ||
+    !secondEnd ||
+    minuteOf(first.timestamp) !== minuteOf(opening.timestamp) ||
+    minuteOf(secondEnd.timestamp) !== minuteOf(closing.timestamp) ||
+    !(Date.parse(opening.timestamp) < splitAt && splitAt < Date.parse(closing.timestamp))
+  ) {
+    return { success: false, error: 'time_correction_split_keeps_session_bounds' };
+  }
+  return {
+    success: true,
+    facts: [
+      ...session.slice(0, startIndex + 1),
+      newSessionFact(activity, 0, opening, { entryType: 'clock_out', timestamp: at }),
+      newSessionFact(activity, 1, opening, { entryType: 'clock_in', timestamp: at }),
+      ...session.slice(startIndex + 1),
+    ],
+  };
+}
+
+/**
+ * A deletion of the first or last activity of a session also removes the
+ * break that would then start or end it: the session starts when that break
+ * ended, or ends when it began, with the activity before it. An activity
+ * between two breaks is refused: without it, the time could be one long break
+ * or two sessions. So is one whose break runs over midnight: the session would
+ * keep an empty piece at 00:00, and the break's other day is another interval.
+ * So is the first activity starting or the last ending at Berlin midnight: the
+ * session may go on over midnight in another interval, with a break there.
+ */
+function deleteSessionActivity(activity: SessionActivity): SessionChange {
+  const { session, startIndex, opening, closing } = activity;
+  const atMidnight = (fact: TimeCorrectionFact) =>
+    getLocalDayStart(new Date(fact.timestamp)).getTime() === Date.parse(fact.timestamp);
+  if (opening.entryType === 'clock_in') {
+    const resume = session[startIndex + 2];
+    // A break up to the clock-out, or up to midnight, leaves nothing of the session.
+    const next = session[startIndex + 3];
+    if (
+      atMidnight(opening) ||
+      resume?.entryType !== 'break_end' ||
+      !next ||
+      Date.parse(next.timestamp) <= Date.parse(resume.timestamp)
+    ) {
+      return REACHES_PAST_INTERVAL;
+    }
+    return {
+      success: true,
+      facts: [
+        newSessionFact(activity, 0, resume, { entryType: 'clock_in', timestamp: resume.timestamp }),
+        ...session.slice(startIndex + 3),
+      ],
+    };
+  }
+  const pause = session[startIndex - 1];
+  const previous = session[startIndex - 2];
+  if (
+    closing.entryType !== 'clock_out' ||
+    atMidnight(closing) ||
+    pause?.entryType !== 'break_start' ||
+    !previous ||
+    Date.parse(previous.timestamp) >= Date.parse(pause.timestamp)
+  ) {
+    return REACHES_PAST_INTERVAL;
+  }
+  return {
+    success: true,
+    facts: [
+      ...session.slice(0, startIndex - 1),
+      newSessionFact(activity, 0, previous, { entryType: 'clock_out', timestamp: pause.timestamp }),
+    ],
+  };
 }
 
 /**
