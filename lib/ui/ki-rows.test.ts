@@ -1,7 +1,20 @@
 import { expect, test } from 'bun:test';
 
-import type { AiChatMessage, AiQuestionRow, AiThreadEntry, AiToolRow } from '@/lib/ai/thread-types';
-import { questionAnswer, rowRunning, timelineOrder, toolDetailLines } from '@/lib/ui/ki-rows';
+import type {
+  AiApprovalCard,
+  AiChatMessage,
+  AiQuestionRow,
+  AiThreadEntry,
+  AiToolRow,
+} from '@/lib/ai/thread-types';
+import {
+  approvalShownState,
+  questionAnswer,
+  rowRunning,
+  timelineOrder,
+  toolDetailLines,
+  waitingApprovals,
+} from '@/lib/ui/ki-rows';
 
 type TextMessage = Extract<AiChatMessage, { role: 'user' | 'assistant' }>;
 
@@ -24,6 +37,7 @@ const tool = (key: string, sequence: number, patch: Partial<AiToolRow> = {}): Ai
   control: 'read',
   outcome: 'ok',
   hasDetail: true,
+  approval: null,
   ...patch,
 });
 const question = (key: string, sequence: number): AiQuestionRow => ({
@@ -157,4 +171,40 @@ test('a question shows its first reply by sequence, whatever order the page hold
   expect(questionAnswer(entries, asked), 'the reply right after the question answers it').toEqual({
     answered: 'Müller Bau',
   });
+});
+
+const NOW = Date.parse('2026-12-02T12:00:00Z');
+const card = (state: AiApprovalCard['state'], expiresAt = '2026-12-03T12:00:00Z'): AiApprovalCard => ({
+  id: `approval-${state}`,
+  state,
+  expiresAt,
+  title: 'Neue Anfrage: Heizung fällt aus',
+  fields: [{ label: 'Kurzbeschreibung', value: 'Heizung fällt aus' }],
+  result: null,
+});
+const change = (key: string, sequence: number, approval: AiApprovalCard): AiToolRow =>
+  tool(key, sequence, { control: 'confirm', hasDetail: false, approval });
+
+test('a change left pending past its expiry shows as expired; a decided one keeps its state', () => {
+  expect(approvalShownState(card('pending'), NOW)).toBe('pending');
+  expect(approvalShownState(card('pending', '2026-12-02T12:00:00Z'), NOW)).toBe('expired');
+  expect(approvalShownState(card('denied', '2026-12-01T00:00:00Z'), NOW)).toBe('denied');
+});
+
+test("only the latest settled turn's waiting changes share the card, and an expired or decided one never waits", () => {
+  const older = change('c1:tool:1', 3, card('pending'));
+  const first = change('c2:tool:1', 7, card('pending'));
+  const second = change('c2:tool:2', 8, card('pending'));
+  const decided = change('c2:tool:3', 9, card('executed'));
+  expect(waitingApprovals([older, first, second, decided, tool('c2:tool:4', 10)], NOW)).toEqual({
+    turn: 'c2',
+    rows: [first, second],
+  });
+  expect(
+    waitingApprovals([older, change('c2:tool:1', 7, card('pending', '2026-12-02T11:00:00Z'))], NOW),
+  ).toEqual({ turn: 'c1', rows: [older] });
+  expect(waitingApprovals([decided], NOW)).toBeNull();
+  // A turn still written may add changes: its card waits until the answer ends.
+  const writing = message('c2:assistant', 11, { status: 'streaming' });
+  expect(waitingApprovals([older, first, second, writing], NOW)).toEqual({ turn: 'c1', rows: [older] });
 });

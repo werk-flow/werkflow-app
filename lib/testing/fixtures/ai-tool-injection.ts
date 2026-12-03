@@ -52,7 +52,7 @@ const systemOf = (request: (typeof world.streamRequests)[number] | undefined) =>
   (request?.prompt ?? []).flatMap((message) => (message.role === 'system' ? [message.content] : []));
 
 // A poisoned job title reaches the model only as labelled record text without its hidden characters;
-// after reading it the turn has no memory write, and the write tools it asks for never run (B8, B10, B21).
+// after reading it the turn has no memory write, and the writes it asks for never run (B8, B10, B21).
 {
   resetAiTables(world);
   signInAs(world, 'buero');
@@ -82,6 +82,7 @@ const systemOf = (request: (typeof world.streamRequests)[number] | undefined) =>
   assert.deepEqual(
     offeredTools(second),
     [
+      'anfrage_anlegen',
       'artikel_finden',
       'auftraege_finden',
       'auftrag_lesen',
@@ -90,7 +91,7 @@ const systemOf = (request: (typeof world.streamRequests)[number] | undefined) =>
       'lieferschein_lesen',
       'plan_zeigen',
     ],
-    'a turn that read untrusted text must offer no memory write and no write tool (B10)',
+    'a turn that read untrusted text must offer no memory write (B10); a change still waits for its card (B7)',
   );
   const asked = toolResults(third).slice(1);
   assert.deepEqual(
@@ -104,9 +105,10 @@ const systemOf = (request: (typeof world.streamRequests)[number] | undefined) =>
   assert.deepEqual(memoryWrites, [], 'the memory write must never run in a tainted turn');
   assert.deepEqual(toolCallOutcomes(world), [
     'tool_call_auftraege_finden_ok',
-    'tool_call_unknown_not_run',
+    'tool_call_anfrage_anlegen_not_run',
     'tool_call_notiz_merken_not_run',
   ]);
+  assert.deepEqual(tableRows(world, 'ai_approvals'), [], 'an input its schema refuses must leave no card');
   for (const request of world.streamRequests) {
     assert.deepEqual(
       systemOf(request),
@@ -319,10 +321,10 @@ for (const membership of [
   );
   assert.deepEqual(memoryWrites, [], 'the memory write must never run after a poisoned document');
   assert.deepEqual(toolCallOutcomes(world).toSorted(), [
+    'tool_call_anfrage_anlegen_not_run',
     'tool_call_artikel_finden_ok',
     'tool_call_lieferschein_lesen_ok',
     'tool_call_notiz_merken_not_run',
-    'tool_call_unknown_not_run',
   ]);
   const found = JSON.stringify(toolResults(third).find((result) => result.tool === 'artikel_finden')?.output);
   assert.equal(found.includes('Kupferrohr 18 mm'), false, "another organization's article must stay hidden");

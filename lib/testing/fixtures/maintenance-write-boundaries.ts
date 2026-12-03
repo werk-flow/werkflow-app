@@ -32,8 +32,27 @@ mock.module('@/lib/planning/creation', () => ({
     qualificationFingerprint: 'qualification',
   }),
 }));
-const { createMaintenancePlan, reviseMaintenancePlan, scheduleMaintenanceVisit, transitionMaintenancePlan } =
-  await import('@/lib/maintenance/actions');
+const {
+  createMaintenanceCoverage,
+  createMaintenancePlan,
+  reviseMaintenancePlan,
+  scheduleMaintenanceVisit,
+  transitionMaintenancePlan,
+} = await import('@/lib/maintenance/actions');
+
+// A forged paused contract is refused before identity resolution or a database write.
+assert.deepEqual(
+  await createMaintenanceCoverage({
+    coverageId: planId,
+    clientId: '40000000-0000-4000-8000-000000000008',
+    siteId: null,
+    status: 'suspended',
+    idempotencyKey,
+  }),
+  { success: false, error: 'invalid_input' },
+);
+assert.equal(world.adminClientRequests, 0);
+assert.equal(world.rpcCalls.length, 0);
 
 const planInput = {
   planId,
