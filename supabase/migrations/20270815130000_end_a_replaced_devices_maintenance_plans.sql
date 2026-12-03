@@ -23,10 +23,14 @@ alter type public.installed_equipment_event_type add value if not exists 'mainte
 
 -- Ends one plan with the replaced Anlage: the plan becomes terminated, and
 -- every open and visit-created due item of the plan is cancelled with the
--- reason „Gerät getauscht“. Each change writes its history event. The caller
--- holds the plan's row lock, checked its version and the manager role.
+-- reason „Gerät getauscht“. Each change writes its history event. The visit
+-- jobs are share-locked first, as a job cancellation locks its job before its
+-- due items, and each item's event keeps its job's execution version, which
+-- the correction compares with later cancellations. The caller holds the
+-- plan's row lock, checked its version and the manager role.
 create function app_private.end_maintenance_plan_with_equipment(
   p_plan public.maintenance_plans,
+  p_expected_plan_version bigint,
   p_equipment_id uuid,
   p_actor_id uuid,
   p_idempotency_key uuid
@@ -40,8 +44,21 @@ declare
   v_due record;
   v_due_before jsonb;
 begin
+  perform 1 from public.jobs job
+  where job.organization_id = p_plan.organization_id
+    and job.id in (
+      select due_work.job_id from public.maintenance_due_work due_work
+      where due_work.organization_id = p_plan.organization_id
+        and due_work.maintenance_plan_id = p_plan.id
+        and due_work.status = 'visit_created'
+    )
+  order by job.id
+  for share;
   for v_due in
-    select due_work.id
+    select due_work.id, (
+      select job.execution_version from public.jobs job
+      where job.id = due_work.job_id and job.organization_id = due_work.organization_id
+    ) as job_execution_version
     from public.maintenance_due_work due_work
     where due_work.organization_id = p_plan.organization_id
       and due_work.maintenance_plan_id = p_plan.id
@@ -59,7 +76,10 @@ begin
     perform app_private.record_maintenance_due_event(
       p_plan.organization_id, v_due.id, 'cancelled', p_actor_id, v_reason, 'equipment_replace',
       md5(p_idempotency_key::text || ':' || v_due.id::text)::uuid,
-      jsonb_build_object('toStatus', 'cancelled', 'endedWithEquipmentId', p_equipment_id),
+      jsonb_build_object(
+        'toStatus', 'cancelled', 'endedWithEquipmentId', p_equipment_id,
+        'jobExecutionVersion', v_due.job_execution_version
+      ),
       v_due_before, app_private.maintenance_due_snapshot(v_due.id, p_plan.organization_id)
     );
   end loop;
@@ -67,7 +87,9 @@ begin
   perform set_config('app.maintenance_write', 'true', true);
   update public.maintenance_plans plan set
     status = 'terminated', version = plan.version + 1, updated_by = p_actor_id, updated_at = now()
-  where plan.id = p_plan.id and plan.organization_id = p_plan.organization_id;
+  where plan.id = p_plan.id and plan.organization_id = p_plan.organization_id
+    and plan.version = p_expected_plan_version;
+  if not found then raise exception 'installed_equipment_stale_version'; end if;
   perform set_config('app.maintenance_write', 'false', true);
   perform app_private.record_maintenance_plan_event(
     p_plan.organization_id, p_plan.id, 'status_changed', p_actor_id, v_reason, 'equipment_replace',
@@ -80,16 +102,17 @@ $$;
 -- Undoes end_maintenance_plan_with_equipment for one plan of the corrected
 -- replacement (p_replacement_key): the plan returns to the status it had, and
 -- each due item that replacement cancelled returns to its earlier state. An
--- item whose visit job was cancelled since, also one reopened afterwards,
--- opens again without the job, as that cancellation would have opened it, so
--- it stays due. The visit jobs are share-locked first, like a cancellation
--- locks its job before its due items, so a concurrent cancellation either
--- sees the restored item or is seen here. An archived plan refuses the
--- correction ('installed_equipment_correction_plan_archived'). The caller
--- checked the manager role.
+-- item whose visit job was cancelled after the replacement ended it (a
+-- cancellation event past the job's execution version the ending recorded),
+-- also one reopened afterwards, opens again without the job, as that
+-- cancellation would have opened it, so it stays due. The caller holds the
+-- plan's row lock and share locks on the visit jobs, passes the plan version
+-- it read under that lock, and checked the manager role. An archived plan
+-- refuses the correction ('installed_equipment_correction_plan_archived').
 create function app_private.restore_maintenance_plan_ended_with_equipment(
   p_organization_id uuid,
   p_plan_id uuid,
+  p_expected_plan_version bigint,
   p_replacement_key uuid,
   p_reason text,
   p_actor_id uuid,
@@ -106,17 +129,6 @@ declare
   v_status public.maintenance_due_status;
   v_keeps_job boolean;
 begin
-  perform 1 from public.jobs job
-  where job.organization_id = p_organization_id
-    and job.id in (
-      select due_work.job_id from public.maintenance_due_work due_work
-      where due_work.organization_id = p_organization_id
-        and due_work.maintenance_plan_id = p_plan_id
-        and due_work.status = 'cancelled'
-        and due_work.job_id is not null
-    )
-  order by job.id
-  for share;
   select * into v_ended from public.maintenance_plan_events event
   where event.organization_id = p_organization_id
     and event.request_operation = 'equipment_replace'
@@ -135,7 +147,9 @@ begin
   update public.maintenance_plans plan set
     status = (v_ended.before_snapshot->>'status')::public.maintenance_plan_status,
     version = plan.version + 1, updated_by = p_actor_id, updated_at = now()
-  where plan.id = p_plan_id and plan.organization_id = p_organization_id;
+  where plan.id = p_plan_id and plan.organization_id = p_organization_id
+    and plan.version = p_expected_plan_version;
+  if not found then raise exception 'installed_equipment_stale_version'; end if;
   perform set_config('app.maintenance_write', 'false', true);
   perform app_private.record_maintenance_plan_event(
     p_organization_id, p_plan_id, 'status_changed', p_actor_id, p_reason, 'equipment_replace_correct',
@@ -146,7 +160,7 @@ begin
 
   for v_due in
     select due_work.id, due_work.job_id, event.id as event_id, event.before_snapshot,
-      event.recorded_at as ended_at
+      (event.request_payload->>'jobExecutionVersion')::bigint as job_execution_version
     from public.maintenance_due_work due_work
     join public.maintenance_due_work_events event
       on event.maintenance_due_work_id = due_work.id
@@ -170,7 +184,7 @@ begin
       where execution.organization_id = p_organization_id
         and execution.job_id = v_due.job_id
         and execution.to_state = 'cancelled'
-        and execution.created_at >= v_due.ended_at
+        and execution.resulting_version > coalesce(v_due.job_execution_version, 0)
     );
     if v_status = 'visit_created' and not v_keeps_job then v_status := 'open'; end if;
     v_due_before := app_private.maintenance_due_snapshot(v_due.id, p_organization_id);
@@ -344,7 +358,7 @@ begin
     );
     if v_choice.action = 'end' then
       perform app_private.end_maintenance_plan_with_equipment(
-        v_plan, p_predecessor_id, p_actor_id, p_idempotency_key
+        v_plan, v_choice.expected_version, p_predecessor_id, p_actor_id, p_idempotency_key
       );
       perform app_private.record_installed_equipment_subject_event(
         p_organization_id, p_predecessor_id, 'maintenance_plan_ended', v_plan_subject,
@@ -433,7 +447,6 @@ declare
   v_successor public.installed_equipment%rowtype;
   v_successor_registration public.installed_equipment_events%rowtype;
   v_plan public.maintenance_plans%rowtype;
-  v_ended_plan_id uuid;
   v_component public.installed_equipment%rowtype;
   v_component_before jsonb;
   v_before jsonb;
@@ -493,6 +506,35 @@ begin
       and event.idempotency_key = v_corrected.idempotency_key;
     if not found then raise exception 'installed_equipment_successor_origin_invalid'; end if;
 
+    -- The visit jobs of the due work both loops below touch, share-locked in
+    -- one order before any due item, as a job cancellation locks its job
+    -- before its due items.
+    perform 1 from public.jobs job
+    where job.organization_id = p_organization_id
+      and job.id in (
+        select due_work.job_id from public.maintenance_due_work due_work
+        where due_work.organization_id = p_organization_id
+          and due_work.status in ('visit_created', 'cancelled')
+          and (
+            exists (
+              select 1 from public.maintenance_plan_revision_equipment link
+              where link.maintenance_plan_revision_id = due_work.maintenance_plan_revision_id
+                and link.organization_id = due_work.organization_id
+                and link.equipment_id = v_successor.id
+            )
+            or due_work.maintenance_plan_id in (
+              select (event.after_snapshot->'subject'->>'maintenancePlanId')::uuid
+              from public.installed_equipment_events event
+              where event.organization_id = p_organization_id
+                and event.equipment_id = p_equipment_id
+                and event.event_type = 'maintenance_plan_ended'
+                and event.request_operation = 'replace'
+            )
+          )
+      )
+    order by job.id
+    for share;
+
     -- Every running plan of the successor and every plan, also a terminated
     -- or archived one, that still holds open work bound to it; the status
     -- stays as it is.
@@ -525,20 +567,25 @@ begin
       );
     end loop;
     -- Every plan the replacement ended runs again, with its closed due items.
-    for v_ended_plan_id in
-      select (event.after_snapshot->'subject'->>'maintenancePlanId')::uuid
-      from public.installed_equipment_events event
-      where event.organization_id = p_organization_id
-        and event.equipment_id = p_equipment_id
-        and event.event_type = 'maintenance_plan_ended'
-        and event.request_operation = 'replace'
-        and event.idempotency_key = md5(
-          v_corrected.idempotency_key::text || ':' || (event.after_snapshot->'subject'->>'maintenancePlanId')
-        )::uuid
-      order by 1
+    for v_plan in
+      select plan.* from public.maintenance_plans plan
+      where plan.organization_id = p_organization_id
+        and plan.id in (
+          select (event.after_snapshot->'subject'->>'maintenancePlanId')::uuid
+          from public.installed_equipment_events event
+          where event.organization_id = p_organization_id
+            and event.equipment_id = p_equipment_id
+            and event.event_type = 'maintenance_plan_ended'
+            and event.request_operation = 'replace'
+            and event.idempotency_key = md5(
+              v_corrected.idempotency_key::text || ':' || (event.after_snapshot->'subject'->>'maintenancePlanId')
+            )::uuid
+        )
+      order by plan.id
+      for update
     loop
       perform app_private.restore_maintenance_plan_ended_with_equipment(
-        p_organization_id, v_ended_plan_id, v_corrected.idempotency_key,
+        p_organization_id, v_plan.id, v_plan.version, v_corrected.idempotency_key,
         left('Korrektur des Anlagentauschs: ' || btrim(p_reason), 1000), p_actor_id, p_idempotency_key
       );
     end loop;
@@ -613,14 +660,14 @@ $$;
 -- The invoker replacement and correction run these as service_role
 -- (docs/technical/security.md, "Add a privileged function").
 revoke all on function app_private.end_maintenance_plan_with_equipment(
-  public.maintenance_plans, uuid, uuid, uuid
+  public.maintenance_plans, bigint, uuid, uuid, uuid
 ) from public, anon, authenticated;
 revoke all on function app_private.restore_maintenance_plan_ended_with_equipment(
-  uuid, uuid, uuid, text, uuid, uuid
+  uuid, uuid, bigint, uuid, text, uuid, uuid
 ) from public, anon, authenticated;
 grant execute on function app_private.end_maintenance_plan_with_equipment(
-  public.maintenance_plans, uuid, uuid, uuid
+  public.maintenance_plans, bigint, uuid, uuid, uuid
 ) to service_role;
 grant execute on function app_private.restore_maintenance_plan_ended_with_equipment(
-  uuid, uuid, uuid, text, uuid, uuid
+  uuid, uuid, bigint, uuid, text, uuid, uuid
 ) to service_role;

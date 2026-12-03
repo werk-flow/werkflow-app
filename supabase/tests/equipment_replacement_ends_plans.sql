@@ -418,7 +418,7 @@ reset role;
 set local role authenticated;
 select pg_temp.expect_refusal('authenticated restores an ended plan', $sql$
   select app_private.restore_maintenance_plan_ended_with_equipment(
-    '46770000-0000-4000-8000-000000000010', '46770000-0000-4000-8000-000000000050',
+    '46770000-0000-4000-8000-000000000010', '46770000-0000-4000-8000-000000000050', 1::bigint,
     '46770000-0000-4000-8000-000000000075', 'Fremder Versuch',
     '46770000-0000-4000-8000-000000000001', gen_random_uuid())
 $sql$, 'permission denied');
@@ -426,7 +426,7 @@ reset role;
 set local role anon;
 select pg_temp.expect_refusal('anon restores an ended plan', $sql$
   select app_private.restore_maintenance_plan_ended_with_equipment(
-    '46770000-0000-4000-8000-000000000010', '46770000-0000-4000-8000-000000000050',
+    '46770000-0000-4000-8000-000000000010', '46770000-0000-4000-8000-000000000050', 1::bigint,
     '46770000-0000-4000-8000-000000000075', 'Fremder Versuch',
     '46770000-0000-4000-8000-000000000001', gen_random_uuid())
 $sql$, 'permission denied');

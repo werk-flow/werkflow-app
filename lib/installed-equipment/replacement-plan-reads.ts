@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { logReadErrors } from '@/lib/data/read-request-cache';
+import { readInBatches } from '@/lib/supabase/query-batches';
 import { z } from '@/lib/zod';
 import type { EquipmentReadContext } from './history-reads';
 import { REPLACEMENT_PLAN_LIMIT } from './replacement-messages';
@@ -25,19 +26,17 @@ const planScopeRowsSchema = z.array(
   }),
 );
 
-/**
- * Each listed plan's contract number and how many Anlagen its current revision
- * covers, which decide the dialog's default. The plans are at most
- * REPLACEMENT_PLAN_LIMIT, so the id list is bounded.
- */
+/** Each listed plan's contract number and how many Anlagen its current revision covers, which decide the dialog's default. */
 async function readPlanScopes(context: EquipmentReadContext, planIds: string[]) {
-  const { data, error } = await context.admin
-    .from('maintenance_plans')
-    .select(
-      'id, coverage:maintenance_coverages!maintenance_plans_maintenance_coverage_id_organization_id_fkey(coverage_number), revision:maintenance_plan_revisions!maintenance_plans_current_revision_fkey(equipment:maintenance_plan_revision_equipment(count))',
-    )
-    .eq('organization_id', context.organizationId)
-    .in('id', planIds);
+  const { data, error } = await readInBatches(planIds, (batch) =>
+    context.admin
+      .from('maintenance_plans')
+      .select(
+        'id, coverage:maintenance_coverages!maintenance_plans_maintenance_coverage_id_organization_id_fkey(coverage_number), revision:maintenance_plan_revisions!maintenance_plans_current_revision_fkey(equipment:maintenance_plan_revision_equipment(count))',
+      )
+      .eq('organization_id', context.organizationId)
+      .in('id', [...batch]),
+  );
   const parsed = planScopeRowsSchema.safeParse(data ?? []);
   if (error || !parsed.success) {
     logReadErrors('loadReplacementPlans: plan scope read failed', error ?? { code: 'unexpected_row_shape' });
