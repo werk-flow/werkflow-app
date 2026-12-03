@@ -25,11 +25,9 @@ import { readKiThreadWindowContract, readKiToolDetailContract } from './ki-chat-
 import { readKiFileUrlContract } from './ki-files-boundaries';
 import { readServiceReportDeliveryContract } from './service-report-delivery-boundaries';
 import { readOfferRevisionDeliveryContract } from './offer-delivery-boundaries';
-import { readMaintenanceBillingContract } from './maintenance-billing-boundaries';
 import { absenceAffectedVisitsInputSchema } from '@/lib/calendar/absence-visits-types';
 
 export async function readInBackground(kind: string, input: unknown, signal?: AbortSignal): Promise<unknown> {
-  if (kind === 'maintenance-billing') return readMaintenanceBillingContract();
   if (kind === 'planning-options') return readPlanningOptionContract(input, signal);
   if (kind === 'entity-options') return readEntityOptionContract(input);
   if (kind === 'next-request-number') return { success: true, requestNumber: 'ANF-2026-0001' };

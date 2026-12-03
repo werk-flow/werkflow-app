@@ -699,7 +699,8 @@ createRoot(root).render(
     <InvoiceDeliveryRetryContractFixture stale />
   ) : window.uiContractFixture === 'maintenance-billing' ||
     window.uiContractFixture === 'maintenance-billing-invoiced' ||
-    window.uiContractFixture === 'maintenance-billing-access' ? (
+    window.uiContractFixture === 'maintenance-billing-access' ||
+    window.uiContractFixture === 'maintenance-billing-workspace-error' ? (
     <MaintenanceBillingContractFixture />
   ) : window.uiContractFixture === 'service-report-delivery' ? (
     <ServiceReportDeliveryContractFixture />

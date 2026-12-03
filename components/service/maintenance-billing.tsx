@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { useOrganization } from '@/components/organization/organization-context';
 import { isManagerRole } from '@/lib/roles';
 import { useRouter } from 'next/navigation';
@@ -26,7 +26,7 @@ export function MaintenanceOfficeBoundary({ children }: { children: ReactNode })
   const { activeOrg, refreshMemberships } = useOrganization();
   if (!activeOrg || !isManagerRole(activeOrg.role))
     return <SectionError onRetry={refreshMemberships}>Du hast keinen Zugriff auf die Wartung.</SectionError>;
-  return children;
+  return <Fragment key={activeOrg.orgId}>{children}</Fragment>;
 }
 
 type BillingRowProps = {
@@ -120,6 +120,23 @@ function BillingReadState({ live }: Pick<BillingView, 'live'>) {
 }
 
 export function MaintenanceBilling({ view }: { view: BillingView }) {
+  if (!view.live.data) return <BillingReadState live={view.live} />;
+  return <MaintenanceBillingContent view={view} />;
+}
+
+function discardRefusedBillingPage(
+  view: BillingView,
+  jobId: string,
+  showBanner: ReturnType<typeof useBanner>['showBanner'],
+) {
+  view.rows.rollback(jobId);
+  view.live.invalidate();
+  view.live.setData(() => null);
+  showBanner({ message: 'Die Entscheidung wurde abgelehnt. Lade die Abrechnung neu.', variant: 'error' });
+  void view.live.refresh();
+}
+
+function MaintenanceBillingContent({ view }: { view: BillingView }) {
   const { live, rows, page, settled } = view;
   const [target, setTarget] = useState<BillingTarget | null>(null);
   const router = useRouter();
@@ -182,6 +199,10 @@ export function MaintenanceBilling({ view }: { view: BillingView }) {
             } else rows.remove(target.row.job_id);
           }}
           onFailed={() => rows.rollback(target.row.job_id)}
+          onDenied={() => {
+            setTarget(null);
+            discardRefusedBillingPage(view, target.row.job_id, showBanner);
+          }}
           onSaved={() => {
             rows.settle(target.row.job_id);
             setTarget(null);

@@ -6,7 +6,11 @@ import { useLiveView } from '@/hooks/use-live-view';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import type { useListNavigation } from '@/hooks/use-list-navigation';
 import { readInBackground } from '@/lib/data/background-read-client';
-import type { MaintenanceBillingPage, MaintenanceBillingRow } from '@/lib/maintenance/billing-types';
+import {
+  isMaintenanceBillingAccessRefusal,
+  type MaintenanceBillingPage,
+  type MaintenanceBillingRow,
+} from '@/lib/maintenance/billing-types';
 import { parseListPage } from '@/lib/ui/list-pagination';
 
 const emptyRows: MaintenanceBillingRow[] = [];
@@ -40,7 +44,7 @@ export function useMaintenanceBilling(
       const id = (event.new ?? event.old)?.id;
       return typeof id !== 'string' || !live.data || live.data.rows.some((row) => row.actor_id === id);
     },
-    resetKey: `${search}|${page}|${settled}|${active}`,
+    resetKey: `${activeOrgId}|${search}|${page}|${settled}|${active}`,
     read: async ({ signal }) => {
       if (!activeOrgId) return { ok: false as const };
       const result = await readInBackground(
@@ -48,10 +52,7 @@ export function useMaintenanceBilling(
         { organizationId: activeOrgId, search, page, settled, includeRows: active },
         signal,
       );
-      if (
-        !result.success &&
-        ['not_authorized', 'not_authenticated', 'not_a_member', 'no_active_org'].includes(result.error)
-      )
+      if (!result.success && isMaintenanceBillingAccessRefusal(result.error))
         return { ok: true as const, data: null };
       return result.success
         ? { ok: true as const, data: result.page }

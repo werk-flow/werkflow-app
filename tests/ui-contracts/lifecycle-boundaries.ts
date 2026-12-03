@@ -95,6 +95,7 @@ declare global {
       | 'maintenance-billing'
       | 'maintenance-billing-invoiced'
       | 'maintenance-billing-access'
+      | 'maintenance-billing-workspace-error'
       | 'service-report-delivery'
       | 'offer-delivery'
       | 'site-access-review'

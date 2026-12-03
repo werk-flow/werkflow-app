@@ -22,7 +22,10 @@ import {
   recordMaintenanceBillingDecision,
   reverseMaintenanceBillingDecision,
 } from '@/lib/maintenance/billing-actions';
-import type { MaintenanceBillingRow } from '@/lib/maintenance/billing-types';
+import {
+  isMaintenanceBillingAccessRefusal,
+  type MaintenanceBillingRow,
+} from '@/lib/maintenance/billing-types';
 import { getBusinessTodayIso } from '@/lib/date-time/berlin';
 import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
@@ -42,6 +45,7 @@ type BillingDialogProps = {
   onClose: () => void;
   onSaving: () => void;
   onFailed: () => void;
+  onDenied: () => void;
   onSaved: () => void;
 };
 
@@ -61,7 +65,7 @@ async function saveBillingTarget(
       );
 }
 
-function useBillingDecision({ target, onSaving, onFailed, onSaved }: BillingDialogProps) {
+function useBillingDecision({ target, onSaving, onFailed, onDenied, onSaved }: BillingDialogProps) {
   const [invoiceNumber, setInvoiceNumber] = useState('');
   const [billingDay, setBillingDay] = useState(getBusinessTodayIso);
   const [reason, setReason] = useState('');
@@ -74,6 +78,10 @@ function useBillingDecision({ target, onSaving, onFailed, onSaved }: BillingDial
     try {
       const result = await saveBillingTarget(target, key, { invoiceNumber, billingDay, reason });
       if (!result.success) {
+        if (isMaintenanceBillingAccessRefusal(result.error)) {
+          onDenied();
+          return;
+        }
         onFailed();
         setError(
           describeFailure(
@@ -89,7 +97,11 @@ function useBillingDecision({ target, onSaving, onFailed, onSaved }: BillingDial
         return;
       }
       onSaved();
-    } catch {
+    } catch (error) {
+      if (isMaintenanceBillingAccessRefusal(error)) {
+        onDenied();
+        return;
+      }
       onFailed();
       setError('Die Antwort ist ausgeblieben. Versuche es erneut.');
     }

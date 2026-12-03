@@ -342,3 +342,18 @@ assert.equal(
   field(await renderedProp(pages['/service/wartung'], 'initial'), 'coverages', '0', 'id'),
   coverageId,
 );
+
+// A failed workspace read keeps the authorized tab shell mounted, including after search navigation.
+const workingRpc = world.rpc;
+assert.ok(workingRpc);
+world.rpc = (request) =>
+  request.name === 'read_maintenance_workspace_page'
+    ? { data: null, error: { message: 'workspace unavailable' } }
+    : workingRpc(request);
+for (const q of ['workspace-read-fails', 'workspace-search-fails']) {
+  assert.equal(
+    await renderedProp(() => MaintenancePage({ searchParams: Promise.resolve({ q }) }), 'initial'),
+    null,
+    'failed workspace must keep the authorized billing tab shell mounted',
+  );
+}

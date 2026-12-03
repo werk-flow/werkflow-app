@@ -49,3 +49,20 @@ export const billingPageSchema = z.object({
 });
 export type MaintenanceBillingRow = z.infer<typeof billingRowSchema>;
 export type MaintenanceBillingPage = z.infer<typeof billingPageSchema>;
+
+/** Definitive refusals discard held billing details; a transport failure does not. */
+export function isMaintenanceBillingAccessRefusal(error: unknown): boolean {
+  if (typeof error === 'object' && error !== null && 'status' in error)
+    return error.status === 401 || error.status === 403;
+  return (
+    typeof error === 'string' &&
+    [
+      'not_authorized',
+      'not_authenticated',
+      'not_a_member',
+      'no_active_org',
+      'organization_changed',
+      'maintenance_not_authorized',
+    ].includes(error)
+  );
+}

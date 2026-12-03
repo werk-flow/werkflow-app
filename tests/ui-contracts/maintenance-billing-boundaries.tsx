@@ -1,5 +1,10 @@
-import { useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { MaintenanceBilling, MaintenanceOfficeBoundary } from '@/components/service/maintenance-billing';
+import {
+  MaintenanceTabsShell,
+  MaintenanceWorkspaceFailure,
+  type MaintenanceTab,
+} from '@/components/service/maintenance-tabs-shell';
 import { useMaintenanceBilling } from '@/components/service/use-maintenance-billing';
 import { Button } from '@/components/ui/button';
 import type { OrgRole } from '@/lib/roles';
@@ -50,10 +55,15 @@ let role: OrgRole = 'buero';
 const roleListeners = new Set<() => void>();
 declare global {
   interface Window {
-    maintenanceBillingAccess: { failRead: (error: string | null) => void; setRole: (next: OrgRole) => void };
+    maintenanceBillingAccess: {
+      failRead: (error: string | null) => void;
+      setRole: (next: OrgRole) => void;
+      read: (includeRows: boolean) => ReturnType<typeof readMaintenanceBillingContract>;
+    };
   }
 }
 window.maintenanceBillingAccess = {
+  read: readMaintenanceBillingContract,
   failRead: (error) => {
     readError = error;
   },
@@ -72,7 +82,7 @@ export function useOrganization() {
   const currentRole = useSyncExternalStore(subscribeRole, () => role);
   return {
     activeOrgId: row.job_id,
-    activeOrg: { role: currentRole },
+    activeOrg: { orgId: row.job_id, role: currentRole },
     refreshMemberships: async () => undefined,
   };
 }
@@ -81,18 +91,19 @@ export function useSearchParams() {
     billingState: window.uiContractFixture === 'maintenance-billing' ? 'open' : 'settled',
   });
 }
-export function readMaintenanceBillingContract() {
+function readMaintenanceBillingContract(includeRows: boolean) {
   if (readError) return { success: false as const, error: readError };
   const invoiced = window.uiContractFixture !== 'maintenance-billing';
   const page: MaintenanceBillingPage = {
     total: accepted && !invoiced ? 0 : 1,
     openCount: invoiced || accepted ? 0 : 1,
-    rows: accepted ? (invoiced ? [invoiceOnlyRow] : []) : [invoiced ? invoicedRow : row],
+    rows: includeRows ? (accepted ? (invoiced ? [invoiceOnlyRow] : []) : [invoiced ? invoicedRow : row]) : [],
   };
   return { success: true as const, page };
 }
 export async function recordMaintenanceBillingDecision(input: unknown) {
   const refusal = await holdWrite('billing-decision', input);
+  if (refusal === 'http_403') throw Object.assign(new Error('Forbidden'), { status: 403 });
   if (refusal) return { success: false as const, error: refusal };
   accepted = true;
   return { success: true as const, decisionId: '47400000-0000-4000-8000-000000000080' };
@@ -105,7 +116,18 @@ export function useRouter() {
 }
 
 function BillingReaderFixture() {
-  const view = useMaintenanceBilling('', true, { busy: false, navigate: () => undefined });
+  const [tab, setTab] = useState<MaintenanceTab>('due');
+  const failedWorkspace = window.uiContractFixture === 'maintenance-billing-workspace-error';
+  const view = useMaintenanceBilling('', !failedWorkspace || tab === 'billing', {
+    busy: false,
+    navigate: () => undefined,
+  });
+  if (failedWorkspace)
+    return (
+      <MaintenanceTabsShell tab={tab} onTabChange={setTab} totals={null} billing={view}>
+        <MaintenanceWorkspaceFailure onRetry={async () => undefined} />
+      </MaintenanceTabsShell>
+    );
   return (
     <>
       <Button onClick={() => void view.live.refresh()}>Abrechnung aktualisieren</Button>
