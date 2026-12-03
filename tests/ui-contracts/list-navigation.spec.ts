@@ -60,6 +60,54 @@ test('rapid searches retain the latest request across an intermediate URL commit
   await expect.poll(() => page.evaluate(() => location.search)).toContain('q=neu');
 });
 
+test('a filter change while a cleared search is pending keeps the search cleared across an earlier search commit', async ({
+  page,
+}) => {
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?page=1'));
+  const search = page.getByRole('textbox', { name: 'Artikel durchsuchen' });
+  await search.fill('Kupferrohr');
+  await page.clock.runFor(200);
+  await search.fill('');
+  // The earlier read finishes after the clear, before its debounce fires.
+  await page.evaluate(() => {
+    const [firstRequest] = window.listNavigationContract.requests;
+    if (!firstRequest) throw new Error('expected the earlier article search request');
+    window.listNavigationContract.commit(firstRequest);
+  });
+  await expect(page.getByLabel('Angezeigte Artikelsuche')).toHaveText('Kupferrohr');
+  await page.getByRole('button', { name: 'Werkzeug filtern' }).click();
+  await page.evaluate(() => {
+    const latestRequest = window.listNavigationContract.requests.at(-1);
+    if (!latestRequest) throw new Error('expected the article type request');
+    window.listNavigationContract.commit(latestRequest);
+  });
+  await expect(page.getByLabel('Artikeltyp')).toHaveText('tool');
+  await expect(search).toHaveValue('');
+  await expect.poll(() => page.evaluate(() => location.search)).toBe('?page=1&type=tool');
+  await page.clock.runFor(200);
+  expect(await page.evaluate(() => window.listNavigationContract.requests)).toEqual([
+    '/ui-contracts?page=1&search=Kupferrohr',
+    '/ui-contracts?page=1&type=tool',
+  ]);
+});
+
+test('a queued return to the current URL stays pending until dispatched and then settles', async ({
+  page,
+}) => {
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?page=1'));
+  const search = page.getByRole('textbox', { name: 'Liste durchsuchen' });
+  await search.fill('verwerfen');
+  await page.clock.runFor(250);
+  await search.fill('');
+  await expect(page.getByLabel('Listenstatus')).toHaveText('Wird geladen');
+  await page.clock.runFor(250);
+  await expect(page.getByLabel('Listenstatus')).toHaveText('Bereit');
+  expect(await page.evaluate(() => window.listNavigationContract.requests)).toEqual([
+    '/ui-contracts?page=1&q=verwerfen',
+    '/ui-contracts?page=1',
+  ]);
+});
+
 test('a keystroke between a URL commit and its passive effects still navigates', async ({ page }) => {
   await page.getByRole('textbox', { name: 'Liste durchsuchen' }).fill('alt');
   await page.clock.runFor(251);

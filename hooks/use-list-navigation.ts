@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useBanner } from '@/components/ui/banner';
 
-type PendingNavigation = { query: string; knownQueries: string[] };
+type PendingNavigation = { query: string; knownQueries: string[]; dispatched: boolean };
 
 /** URL state owns the server page. Rapid search edits replace only the pending read. */
 export function useListNavigation() {
@@ -19,7 +19,12 @@ export function useListNavigation() {
   // A committed URL settles this request permanently. Later navigation by a
   // different control also cancels it, while intermediate URLs from the same
   // rapid request chain must keep waiting for the latest target.
-  if (requested !== null && (requested.query === current || !requested.knownQueries.includes(current)))
+  // Returning to the current URL is still pending until its debounce fires:
+  // an earlier search can commit in the meantime.
+  if (
+    requested !== null &&
+    ((requested.dispatched && requested.query === current) || !requested.knownQueries.includes(current))
+  )
     setRequested(null);
   // A layout effect settles in the commit itself. A passive effect can run after
   // the next keystroke and cancel that keystroke's queued navigation.
@@ -68,10 +73,15 @@ export function useListNavigation() {
     setRequested((previous) => ({
       query,
       knownQueries: [...new Set([...(previous?.knownQueries ?? [current]), query])],
+      dispatched: delay === 0,
     }));
     const href = `${pathname}?${pending.current}`;
-    if (delay) timer.current = setTimeout(() => router.replace(href, { scroll: false }), delay);
+    if (delay)
+      timer.current = setTimeout(() => {
+        setRequested((previous) => (previous === null ? null : { ...previous, dispatched: true }));
+        router.replace(href, { scroll: false });
+      }, delay);
     else router.replace(href, { scroll: false });
   }
-  return { navigate, busy: requested !== null && requested.query !== current };
+  return { navigate, busy: requested !== null && (!requested.dispatched || requested.query !== current) };
 }
