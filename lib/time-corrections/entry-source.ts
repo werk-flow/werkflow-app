@@ -1,4 +1,4 @@
-import type { TimeEntry } from '@/lib/time-tracking/types';
+import type { TimeEntry, TimeSegmentKind } from '@/lib/time-tracking/types';
 import { correctionFactIdOf } from './types';
 
 type EntrySource = { kind: NonNullable<TimeEntry['sourceKind']>; id: string };
@@ -37,4 +37,14 @@ export function correctsTimeOnly(entry: TimeEntry): boolean {
     entry.correctionApplicationId !== undefined &&
     (entry.entryType === 'break_start' || entry.entryType === 'break_end')
   );
+}
+
+/**
+ * Whether the Verlauf's row of one activity corrects only its time: a Pause
+ * of an approved correction. The server refuses any other change of a break
+ * itself, while an activity after a break, which starts at a break end, keeps
+ * every kind.
+ */
+export function activityCorrectsTimeOnly(kind: TimeSegmentKind, entry: TimeEntry): boolean {
+  return kind === 'break' && correctsTimeOnly(entry);
 }
