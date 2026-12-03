@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { InlinePending } from '@/components/ui/inline-pending';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@/lib/action-messages';
 import type { InvoiceNumbering, KindSeries } from '@/lib/invoices/settings';
@@ -38,7 +38,9 @@ export function KindSeriesCard({
   const [kinds, setKinds] = useState<KindSeries>(numbering.kinds);
   const [failure, setFailure] = useState<string | null>(null);
   const { run, isPending } = useServerAction(setInvoiceKindSeries);
-  const choices = numbering.series.filter((series) => series.active);
+  const choices = numbering.series
+    .filter((series) => series.active)
+    .map((series) => ({ value: series.id, label: series.name }));
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (JSON.stringify(kinds) === JSON.stringify(numbering.kinds)) {
@@ -69,22 +71,15 @@ export function KindSeriesCard({
         <CardContent className="grid gap-4 sm:grid-cols-2">
           {INVOICE_KINDS.map((kind) => (
             <Field key={kind} label={INVOICE_KIND_LABELS[kind]} htmlFor={`invoice-kind-series-${kind}`}>
-              <Select
-                disabled={!canEdit || isPending}
+              <SearchableSelect
+                options={choices}
                 value={kinds[kind]}
-                onValueChange={(seriesId) => setKinds({ ...kinds, [kind]: seriesId })}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Bitte wählen" />
-                </SelectTrigger>
-                <SelectContent>
-                  {choices.map((series) => (
-                    <SelectItem key={series.id} value={series.id}>
-                      {series.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                onChange={(seriesId) => setKinds({ ...kinds, [kind]: seriesId })}
+                placeholder="Bitte wählen"
+                searchPlaceholder="Nummernkreis suchen…"
+                emptyMessage="Kein aktiver Nummernkreis gefunden"
+                disabled={!canEdit || isPending}
+              />
             </Field>
           ))}
         </CardContent>

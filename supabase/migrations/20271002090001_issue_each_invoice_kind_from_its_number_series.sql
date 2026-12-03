@@ -35,8 +35,8 @@
 --    organization with one series, and a rollback's settings page and issue
 --    of a Rechnung keep working.
 --
--- Expand-only: two new tables, a nullable column with its key and a NOT VALID
--- check, new functions and triggers, issue_invoice, cancel_invoice,
+-- Expand-only: two new tables, a nullable column with its key, new functions
+-- and triggers, issue_invoice, cancel_invoice,
 -- advance_invoice_series, get_invoice_settings and save_invoice_settings
 -- replaced with their signatures.
 -- Rollback: the previous release checks every issue under the number of the
@@ -135,9 +135,6 @@ alter table public.invoices add column series_id uuid;
 alter table public.invoices add constraint invoices_series_fk foreign key (series_id, organization_id)
   references public.invoice_number_series (id, organization_id);
 create index invoices_series_idx on public.invoices (series_id, organization_id) where series_id is not null;
--- @destructive: after release 7a6be1e7d6f0d90c39e5a47f0ff57d0b39b8a31a: that release writes series_id nowhere; a draft it inserts has none and an issue it makes gets its series from the trigger here
-alter table public.invoices add constraint invoices_series_check check ((status = 'entwurf') = (series_id is null))
-  not valid;
 -- Every issued invoice took R4's one series. The guard of issued invoices refuses any change, this one too.
 alter table public.invoices disable trigger guard_issued_invoice;
 update public.invoices invoice set series_id = series.id
@@ -331,7 +328,7 @@ revoke all on function app_private.invoice_series_id(uuid, text, uuid) from publ
 grant execute on function app_private.invoice_series_id(uuid, text, uuid) to service_role;
 
 -- An issue names its series, whoever writes: after every guard (triggers fire by name), under the
--- series' row lock, which issue_invoice holds already. A draft names none (invoices_series_check).
+-- series' row lock, which issue_invoice holds already. A series a draft names is replaced here.
 create function app_private.take_invoice_series()
 returns trigger
 language plpgsql

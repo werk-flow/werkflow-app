@@ -224,12 +224,12 @@ select pg_temp.expect_refusal('an inactive series that a kind names', format(
   '38110000-0000-4000-8000-000000000010', pg_temp.id('standard'),
   pg_temp.series('Standard', 'RE-', 3, 1) || '{"active":false}'), 'invoice_series_in_use');
 
--- Three plain Rechnungen and an Abschlagsrechnung of the job, complete, and an empty draft.
+-- Three plain Rechnungen and an Abschlagsrechnung of the job, complete.
 insert into ids
 select name, public.create_invoice('38110000-0000-4000-8000-000000000002', '38110000-0000-4000-8000-000000000010',
   gen_random_uuid(), '38110000-0000-4000-8000-000000000020', 'job', '38110000-0000-4000-8000-000000000050',
   case when name = 'abschlag' then 'abschlagsrechnung' else 'rechnung' end)
-from unnest(array['first', 'second', 'third', 'abschlag', 'draft']) as name;
+from unnest(array['first', 'second', 'third', 'abschlag']) as name;
 select public.save_invoice_draft('38110000-0000-4000-8000-000000000002', '38110000-0000-4000-8000-000000000010',
   pg_temp.id(name), 1, gen_random_uuid(),
   '{"serviceStart":"2037-11-02","serviceEnd":"2037-11-02","paymentDueDays":14,"discountDays":null,
@@ -321,7 +321,7 @@ end;
 $$;
 
 -- A series with an issued invoice keeps its format, number and organization and is never removed; a save
--- changes only its name and whether it is active. A draft names no series, and a series starts unused.
+-- changes only its name and whether it is active, and a series starts unused.
 do $$
 begin
   perform public.save_invoice_number_series('38110000-0000-4000-8000-000000000001',
@@ -355,9 +355,7 @@ from (values
     'not_authorized'),
   ('insert a fixed series', format('insert into public.invoice_number_series (organization_id, name,
     number_prefix, first_issued_at) values (%L, ''Fertig'', ''F-'', now())', '38110000-0000-4000-8000-000000000010'),
-    'invoice_numbers_fixed'),
-  ('a draft that names a series', format('update public.invoices set series_id = %L where id = %L',
-    pg_temp.id('standard'), pg_temp.id('draft')), '23514')
+    'invoice_numbers_fixed')
 ) as cases(label, statement, refusal);
 -- An unused series that no kind names is removed.
 select public.delete_invoice_number_series('38110000-0000-4000-8000-000000000001',
