@@ -44,7 +44,7 @@ Money, time and date rules get property tests of their spec's invariants.
 
 ### Wait for a long run
 
-Only a child thread and a PR watch wake a thread when they end; a shell run never does. Start any run that can outlast one tool call notified:
+Start long runs with a completion notification:
 
 ```bash
 bun scripts/run-notified.ts --began "[verify] starting " -- bun run test:verify --mode release
@@ -71,13 +71,14 @@ Change mode compares the tree with the baseline: the latest passing automatic pl
 
 Each browser group has a `changeTrigger` (`lib/testing/selection/change-triggers.ts`):
 
-- **Critical journeys** (`CRITICAL_JOURNEYS`, one or more per role) run when a product file, migration, dependency or shared test support changed.
-- **Lab groups** (`audit:lab:*`) run on the same changes, except shared test support.
-- **Permission groups** keep selection by declared scope: each group that drives an `outsiderPage` session or has a `ROLE_DENIAL_GROUPS` row. The auth path and dependency files add `audit:security:account`.
+- **Critical journeys** run for product, migration, dependency and shared test support changes.
+- **Lab groups** use the same triggers except shared test support.
+- **Permission groups** use their scopes. Auth and dependency changes add `audit:security:account`.
 - **Other groups** run nightly and in release mode.
 - A spec or support file selects the groups that import it.
-- Wall-clock groups, captures and sweeps (`audit:performance:*`, `audit:visual*`, `audit:layout*`) run in release mode, with `--group`, in full runs and, except wall-clock groups, when their test code changed. `audit:layout:<area>` runs when its pages or dialogs render a changed file at most five areas render (`surface-closure.ts`), `audit:visual` on any change but tests, docs, tooling.
-- Static gates run in every plan. Unit, SQL and component groups run when their inputs changed (`fast-tier.ts` in CI).
+- Captures and layout sweeps can run for changes to their tests or rendered inputs. Wall-clock groups require full runs or `--group`.
+- CI always carries the unit suite and selects SQL and component groups by their inputs (`fast-tier.ts`).
+- **Selection coverage (Tier 2).** Fast's `test:coverage` requires a concrete source trigger and a selecting path per group. Fallbacks earn no credit. Scripts need a checked unit mapping or a job input. Exceptions name a verified group route or a source reason in `lib/testing/selection/selection-coverage.ts`.
 - Groups whose own spec or support changed run first.
 - `test:verify` refuses to start while a group it would run has an unclassified latest failure.
 

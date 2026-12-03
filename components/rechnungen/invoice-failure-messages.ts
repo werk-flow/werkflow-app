@@ -23,6 +23,8 @@ export const INVOICE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   invoice_deducted:
     'Eine Schlussrechnung zieht diese Rechnung ab. Storniere zuerst die Schlussrechnung, dann diese Rechnung.',
   invoice_not_issued: 'Die Rechnung ist noch ein Entwurf.',
+  billing_position_invoiced:
+    'Eine Position dieser Rechnung steht schon auf einer anderen ausgestellten Rechnung. Entferne sie hier oder storniere die andere Rechnung zuerst.',
   issue_failed: 'Die Rechnung konnte nicht ausgestellt werden. Bitte versuche es erneut.',
   invoice_cancelled: 'Die Rechnung ist bereits storniert.',
   invoice_is_storno: 'Eine Stornorechnung lässt sich nicht stornieren.',

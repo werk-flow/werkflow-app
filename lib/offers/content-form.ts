@@ -414,7 +414,11 @@ function parsePosition(
       const sentence = lineErrors[fieldId(field)];
       if (sentence) errors[fieldId(field)] = sentence;
     }
-    const source = position.source ? { kind: position.source.kind, id: position.source.id } : null;
+    // An offer's Position comes from the catalog only; a billing position names an invoice line's.
+    const source =
+      position.source && position.source.kind !== 'billing_position'
+        ? { kind: position.source.kind, id: position.source.id }
+        : null;
     return values && unitKnown && cost !== undefined && positionType
       ? {
           kind: 'free',
