@@ -121,11 +121,11 @@ begin
 end $$;
 
 -- 2. The release first: the switch waits, then finds nothing waiting.
-select dblink_exec('release_race_setup', pg_temp.switch_statement(true));
-select dblink_exec('release_race_setup', $submit$
+select * from dblink('release_race_setup', pg_temp.switch_statement(true)) as switched(returned integer);
+select * from dblink('release_race_setup', $submit$
   select public.submit_invoice('38130000-0000-4000-8000-000000000001', '38130000-0000-4000-8000-000000000010',
     '38130000-0000-4000-8000-000000000101', 3, gen_random_uuid())
-$submit$);
+$submit$) as submitted(version integer);
 select dblink_exec('release_race_first', 'begin');
 select dblink_exec('release_race_first', 'set local role service_role');
 select * from dblink('release_race_first', pg_temp.release_statement(4)) as released(number text);
