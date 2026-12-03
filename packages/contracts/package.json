@@ -11,7 +11,7 @@
     "./outcomes": "./src/outcomes.ts",
     "./today": "./src/today.ts",
     "./uuid": "./src/uuid.ts",
-    "./zod": "./src/zod-members.ts",
+    "./zod": "./src/zod.ts",
     "./zod-members": "./src/zod-members.ts"
   },
   "dependencies": {
