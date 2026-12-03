@@ -89,8 +89,13 @@ function useTransferForm({
   locations,
   fromLocationId,
 }: Omit<Parameters<typeof InventoryTransferDialog>[0], 'open'>) {
-  const [from, setFrom] = useState(fromLocationId);
+  const [from, setFromState] = useState(fromLocationId);
   const [to, setTo] = useState('');
+  // A destination that becomes the source is cleared, so the form never shows one place twice.
+  const setFrom = (next: string) => {
+    setFromState(next);
+    if (next === to) setTo('');
+  };
   const [quantity, setQuantity] = useState('1');
   const [note, setNote] = useState('');
   const [operationId] = useState(() => crypto.randomUUID());

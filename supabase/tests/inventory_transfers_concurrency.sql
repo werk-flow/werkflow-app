@@ -10,7 +10,7 @@ select dblink_exec('transfer_setup', $cleanup$delete from auth.users where id = 
 select dblink_exec('transfer_setup', $setup$insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
   raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
 values ('4c151000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000',
-  'authenticated', 'authenticated', 'stock-transfer@example.test', '', now(), '{}', '{}', now(), now());
+  'authenticated', 'authenticated', 'stock-transfer-race@example.test', '', now(), '{}', '{}', now(), now());
 insert into public.organizations (id, name, admin_id, unique_code)
 values ('4c151000-0000-4000-8000-000000000010', 'Haustechnik Sonnenberg Transfer',
   '4c151000-0000-4000-8000-000000000001', 'TRANSRACE');

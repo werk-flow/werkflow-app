@@ -74,6 +74,10 @@ begin
       and actor_id = actor and reason = 'Nachfüllen') then
     raise exception 'each transfer side must record place, before, after, actor and note';
   end if;
+  if (select quantity_on_hand from public.inventory_stock_levels where organization_id = org and item_id = item and location_id = source) is distinct from 6.875
+    or (select quantity_on_hand from public.inventory_stock_levels where organization_id = org and item_id = item and location_id = target) is distinct from 3.125 then
+    raise exception 'a transfer must lower the source balance and raise the target balance by its quantity';
+  end if;
   repeat_id := public.transfer_inventory_stock(org, actor, item, source, target, 3.125, 'Nachfüllen', operation);
   if repeat_id is distinct from first_id
     or (select count(*) from public.inventory_movements where organization_id = org and transfer_id = first_id) is distinct from 2 then
@@ -99,7 +103,9 @@ begin
     if not refused then raise exception 'a transfer must refuse invalid or changed input with its named reason: %', bad.code; end if;
   end loop;
   if (select count(*) from public.inventory_movements where organization_id = org) is distinct from 3
-    or (select sum(quantity_on_hand) from public.inventory_stock_levels where organization_id = org and item_id = item) is distinct from 10 then
+    or (select sum(quantity_on_hand) from public.inventory_stock_levels where organization_id = org and item_id = item) is distinct from 10
+    or (select quantity_on_hand from public.inventory_stock_levels where organization_id = org and item_id = item and location_id = source) is distinct from 6.875
+    or (select quantity_on_hand from public.inventory_stock_levels where organization_id = org and item_id = item and location_id = target) is distinct from 3.125 then
     raise exception 'a refused transfer must leave both balances and the ledger unchanged';
   end if;
   if exists (select 1 from public.inventory_stock_levels where organization_id = org and location_id = '4c150000-0000-4000-8000-000000000032') then
