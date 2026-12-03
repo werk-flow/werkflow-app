@@ -123,6 +123,34 @@ export const STORNO_INVOICE: InvoiceDraft = {
 };
 
 /**
+ * An Anzahlungsrechnung (386) before the work: one line for the agreed
+ * prepayment, the expected Leistungszeitraum, and Skonto.
+ */
+export const PREPAYMENT_INVOICE: InvoiceDraft = {
+  ...base,
+  typeCode: '386',
+  number: 'RE-2026-0004',
+  delivery: { kind: 'period', start: '2027-03-01', end: '2027-04-30' },
+  orderReference: 'ANG-2027-014',
+  paymentTerms: { dueInDays: 14, discount: { days: 10, percentBasisPoints: 200 } },
+  lines: [line('1', 'Anzahlung 20 % laut Angebot ANG-2027-014', '1', 'LS', 960000)],
+};
+
+/** An Abschlagsrechnung (326): the new part of the work done, at two rates. */
+export const PARTIAL_INVOICE: InvoiceDraft = {
+  ...base,
+  typeCode: '326',
+  number: 'RE-2026-0005',
+  delivery: { kind: 'period', start: '2027-03-01', end: '2027-03-31' },
+  orderReference: 'ANG-2027-014',
+  lines: [
+    line('1', 'Heizungsverteilung Erdgeschoss montiert', '1', 'LS', 1240000),
+    line('2', 'Monteurstunde', '42.5', 'HUR', 6800),
+    line('3', 'Fachbuch Heizungstechnik', '1', 'H87', 3990, REDUCED),
+  ],
+};
+
+/**
  * A software seller under § 19 UStG, billing a month of its subscription: a
  * sole trader with a Steuernummer only, no USt-IdNr. and no register entry,
  * identified by its SEPA creditor ID (BT-29 without scheme, BR-CO-26).
@@ -178,6 +206,8 @@ export const REFERENCE_INVOICES = {
   MIXED_RATE_INVOICE,
   EXEMPT_INVOICE,
   STORNO_INVOICE,
+  PREPAYMENT_INVOICE,
+  PARTIAL_INVOICE,
   DIRECT_DEBIT_INVOICE,
   CARD_INVOICE,
 };
