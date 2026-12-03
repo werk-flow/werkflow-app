@@ -120,34 +120,59 @@ function scopeOwners(file: string): string[] {
     .map(([scope]) => scope);
 }
 
-/**
- * Why one changed file selects a browser group in change mode, or undefined.
- * `sharedSupport` holds the test support any browser group executes.
- */
-function browserSelection(
+/** Facts shared by all browser groups considering the same changed file. */
+function browserInput(
   file: string,
+  groups: readonly SelectableGroup[],
+): {
+  file: string;
+  testInput: boolean;
+  runner: boolean;
+  sharedSupport: boolean;
+  rows: typeof CORE_SELECTION;
+  product: string | undefined;
+  owners: string[];
+} {
+  const testInput = isTestInput(file);
+  const productFile = isProductFile(file);
+  const rows = testInput ? [] : CORE_SELECTION.filter((entry) => entry.pattern.test(file));
+  return {
+    file,
+    testInput,
+    runner: isRunnerInput(file),
+    sharedSupport:
+      testInput &&
+      !file.endsWith('.spec.ts') &&
+      groups.some(
+        (group) =>
+          (group.kind === 'golden' || group.kind === 'audit') && group.executionInputs?.includes(file),
+      ),
+    rows,
+    product: rows[0]?.name ?? (productFile ? 'product code' : undefined),
+    owners: productFile ? scopeOwners(file) : [],
+  };
+}
+
+function browserSelection(
+  input: ReturnType<typeof browserInput>,
   group: SelectableGroup,
-  sharedSupport: ReadonlySet<string>,
 ): string | undefined {
   const trigger = group.trigger ?? 'scope';
   const criticalSupport =
-    trigger === 'critical' && sharedSupport.has(file) ? 'Critical journey: test support changed' : undefined;
+    trigger === 'critical' && input.sharedSupport ? 'Critical journey: test support changed' : undefined;
   const ownSupport =
-    isTestInput(file) && executes(group, file) ? 'Test execution dependency changed' : undefined;
+    input.testInput && executes(group, input.file) ? 'Test execution dependency changed' : undefined;
   // A shared fixture also runs the integration pilots; besides them only the critical journeys run,
   // and a lab group that imports it, because its counts are measured through the fixture.
-  if (isRunnerInput(file)) return trigger === 'product' ? ownSupport : criticalSupport;
-  if (isTestInput(file)) return ownSupport ?? criticalSupport;
-  const rows = CORE_SELECTION.filter((entry) => entry.pattern.test(file));
-  const product = rows[0]?.name ?? (isProductFile(file) ? 'product code' : undefined);
-  if (product && trigger === 'critical') return `Critical journey: ${product} changed`;
-  if (product && trigger === 'product') return `Lab counts: ${product} changed`;
-  const row = rows.find((entry) => entry.groups.includes(group.id));
+  if (input.runner) return trigger === 'product' ? ownSupport : criticalSupport;
+  if (input.testInput) return ownSupport ?? criticalSupport;
+  if (input.product && trigger === 'critical') return `Critical journey: ${input.product} changed`;
+  if (input.product && trigger === 'product') return `Lab counts: ${input.product} changed`;
+  const row = input.rows.find((entry) => entry.groups.includes(group.id));
   if (row) return `Core set: ${row.name}`;
-  if (trigger !== 'scope' || !isProductFile(file)) return undefined;
-  const owners = scopeOwners(file);
-  return owners.some((owner) => group.scopes?.includes(owner))
-    ? `Permission test, declared scope: ${owners.join(', ')}`
+  if (trigger !== 'scope') return undefined;
+  return input.owners.some((owner) => group.scopes?.includes(owner))
+    ? `Permission test, declared scope: ${input.owners.join(', ')}`
     : undefined;
 }
 
@@ -173,13 +198,8 @@ export function groupSelections(input: {
     (group) =>
       isBrowser(group) && group.trigger !== 'release-only' && input.unresolvedGroupIds.includes(group.id),
   );
-  const runnerChanges = input.changedFiles.filter(isRunnerInput);
-  const sharedSupport = new Set(
-    input.groups
-      .filter(isBrowser)
-      .flatMap((group) => group.executionInputs ?? [])
-      .filter((file) => isTestInput(file) && !file.endsWith('.spec.ts')),
-  );
+  const browserInputs = input.changedFiles.map((file) => browserInput(file, input.groups));
+  const runnerChanges = browserInputs.filter((file) => file.runner).map((file) => file.file);
   for (const group of input.groups) {
     if (input.mode === 'release') {
       selections.set(group.id, { reason: 'Release coverage', changedFiles: [] });
@@ -230,11 +250,11 @@ export function groupSelections(input: {
     } else if (RUNNER_PILOTS.has(group.id) && runnerChanges.length) {
       selections.set(group.id, { reason: 'Runner integration pilot', changedFiles: runnerChanges });
     } else {
-      const reasons = input.changedFiles
-        .map((file) => [file, browserSelection(file, group, sharedSupport)] as const)
-        .filter(([, reason]) => reason !== undefined);
-      const first = reasons[0]?.[1];
-      if (first) selections.set(group.id, { reason: first, changedFiles: reasons.map(([file]) => file) });
+      const reasons = browserInputs
+        .map((file) => ({ file: file.file, reason: browserSelection(file, group) }))
+        .filter(({ reason }) => reason !== undefined);
+      const first = reasons[0]?.reason;
+      if (first) selections.set(group.id, { reason: first, changedFiles: reasons.map(({ file }) => file) });
     }
   }
   return selections;

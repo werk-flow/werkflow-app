@@ -53,7 +53,7 @@ const GROUP_OWNED_PREFIXES: Readonly<Record<string, readonly string[]>> = {
  */
 export function testExecutionClosure(
   graph: ReadonlyMap<string, readonly string[]>,
-  files: readonly string[],
+  files: Iterable<string>,
   roots: readonly string[],
 ): Set<string> {
   const execution = new Set<string>();
@@ -71,9 +71,36 @@ export function testExecutionClosure(
     execution.add(file);
     pending.push(...(graph.get(file) ?? []));
     const directory = RUNTIME_LOADED_SUPPORT[file];
-    if (directory) pending.push(...files.filter((candidate) => candidate.startsWith(directory)));
+    if (directory)
+      for (const candidate of files) if (candidate.startsWith(directory)) pending.push(candidate);
   }
   return execution;
+}
+
+/** Entry files for a group's spec and framework setup. */
+export function groupExecutionRoots(group: TestGroup, files: ReadonlySet<string>): string[] {
+  return [
+    ...group.files,
+    ...KIND_OWNED_PREFIXES[group.kind].filter((file) => files.has(file)),
+    ...(BROWSER_KINDS.has(group.kind)
+      ? [
+          'tests/golden/global-setup.ts',
+          'tests/golden/global-teardown.ts',
+          'tests/golden/support/run-reporter.ts',
+        ]
+      : []),
+  ];
+}
+
+/** The group's spec, framework setup and support files that a change can select it by. */
+export function groupExecutionInputs(
+  group: TestGroup,
+  graph: ReadonlyMap<string, readonly string[]>,
+  files: ReadonlySet<string>,
+): string[] {
+  return [...testExecutionClosure(graph, files, groupExecutionRoots(group, files))]
+    .filter((file) => files.has(file))
+    .sort();
 }
 
 /** Direct commands and the orchestrator must qualify exactly the same inputs. */
@@ -103,22 +130,8 @@ export function createGroupQualification(
     qualify: (group) => {
       const definition = byId.get(group.id);
       if (!definition) throw new Error(`Unknown group qualification: ${group.id}`);
-      // Framework setup/reporters are loaded by path strings, not TypeScript imports.
       const browser = BROWSER_KINDS.has(group.kind);
-      const roots = [
-        ...definition.files,
-        ...KIND_OWNED_PREFIXES[group.kind].filter((file) => known.has(file)),
-        ...(browser
-          ? [
-              'tests/golden/global-setup.ts',
-              'tests/golden/global-teardown.ts',
-              'tests/golden/support/run-reporter.ts',
-            ]
-          : []),
-      ];
-      const executionInputs = [...testExecutionClosure(graph, files, roots)]
-        .filter((file) => known.has(file))
-        .sort();
+      const executionInputs = groupExecutionInputs(group, graph, known);
       // Repository convention units inspect files through the filesystem, not
       // just imports, so their inexpensive proof covers every file. A browser
       // proof covers its test code, the pilot's runner inputs and the

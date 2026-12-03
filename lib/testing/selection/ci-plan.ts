@@ -46,6 +46,8 @@ export type CiPlan = {
   fullReason: string | undefined;
   /** Every selected browser group with the reason for it. */
   browser: { id: string; reason: string }[];
+  /** Groups selected by the diff before tooling samples or full-run fallback. */
+  pathSelections: ReadonlySet<string>;
   shards: CiShard[];
   tooling: ToolingClass;
 };
@@ -81,6 +83,11 @@ const RUNNER_ENTRY_POINTS = [
   'scripts/ci-plan.ts',
 ];
 const RUNNER_FOLDER = /^lib\/testing\/(runner|selection|local-stack)\//;
+
+/** CI runner roots, including the modules an unresolved runner import can reach. */
+export function runnerGraphRoots(files: readonly string[], ciScripts: readonly string[]): string[] {
+  return [...RUNNER_ENTRY_POINTS, ...ciScripts, ...files.filter((file) => RUNNER_FOLDER.test(file))];
+}
 
 /** Every module `entries` import, directly or through other modules; an unresolved import takes every module of the runner folders. */
 function reachedFrom(graph: ReadonlyMap<string, readonly string[]>, entries: readonly string[]): Set<string> {
@@ -336,43 +343,65 @@ export function actionJobsOf(
  * pilots and the shortest recorded group of each shard kind the selection lacks (owner decision
  * D3); main's full run right after the merge takes the rest.
  */
-export function ciPlan(input: {
-  groups: readonly CiGroup[];
+type CiPlanDiff = {
   /** The files the change touches, or undefined when the diff could not be read. */
   changedFiles: readonly string[] | undefined;
   /** Set for a call with `full`: the nightly run and the release gate. */
   fullRun: string | undefined;
-  /** The output of `runnerModules`. */
-  runnerModules: readonly string[];
   /** The changed registries whose change `changesOnlyRows` holds to their rows. */
   rowChanges: readonly string[];
   /** The effect of each changed dependency file (dependency-change.ts). */
   dependencies: Readonly<Record<string, DependencyChange>>;
-  /** The output of `actionJobsOf`. */
+};
+
+type CiPlanInputs = {
+  groups: readonly CiGroup[];
+  runnerModules: readonly string[];
   actionJobs: Readonly<Record<string, readonly CiJob[]>>;
-  /** The recorded group durations the shards are packed by. */
   durations: GroupDurations;
-}): CiPlan {
-  const browserGroups = input.groups.filter(
-    (group) => isBrowser(group) && !group.files.some(isPerformanceSpec),
-  );
+};
+
+/** Reuse the browser group classification across diffs. */
+export function prepareCiPlan(input: CiPlanInputs): (diff: CiPlanDiff) => CiPlan {
+  const groups = input.groups.filter(isBrowser);
+  const browserGroups = groups.filter((group) => !group.files.some(isPerformanceSpec));
+  const measured = groups.filter((group) => group.files.some(isPerformanceSpec));
+  return (diff) => planCiDiff({ ...input, ...diff }, groups, browserGroups, measured);
+}
+
+/** @internal One-off entry point for planner contract tests. */
+export function ciPlan(input: CiPlanInputs & CiPlanDiff): CiPlan {
+  return prepareCiPlan(input)(input);
+}
+
+function planCiDiff(
+  input: CiPlanInputs & CiPlanDiff,
+  allBrowser: readonly CiGroup[],
+  browserGroups: readonly CiGroup[],
+  measured: readonly CiGroup[],
+): CiPlan {
   const wallClockSteps =
     input.fullRun === undefined
       ? []
-      : input.groups
-          .filter((group) => isBrowser(group) && group.files.some(isPerformanceSpec))
-          .map((group) => ({ id: group.id, reason: `${input.fullRun}: its steps, untimed` }));
+      : measured.map((group) => ({ id: group.id, reason: `${input.fullRun}: its steps, untimed` }));
   const tooling = toolingClass({ ...input, changedFiles: input.changedFiles ?? [] });
   const fullReason =
     input.fullRun ??
     (input.changedFiles === undefined ? 'The diff against the base could not be read' : tooling.everyGroup);
-  const plan = (browser: { id: string; reason: string }[]): CiPlan => ({
+  let shards: CiShard[] | undefined;
+  const plan = (
+    browser: { id: string; reason: string }[],
+    pathSelections: ReadonlySet<string> = new Set(),
+  ): CiPlan => ({
     fullReason,
     browser,
-    shards: shardsOf(
-      browser.map((entry) => entry.id),
-      input.durations,
-    ),
+    pathSelections,
+    get shards() {
+      return (shards ??= shardsOf(
+        browser.map((entry) => entry.id),
+        input.durations,
+      ));
+    },
     tooling,
   });
   if (fullReason !== undefined || input.changedFiles === undefined)
@@ -382,8 +411,9 @@ export function ciPlan(input: {
     ]);
   const changed = input.changedFiles.filter((file) => !tooling.lintOnly.includes(file));
   // Every browser group's support counts as shared; the plan then never runs a wall-clock group.
-  const reasons = new Map(
-    changeSelection(input.groups.filter(isBrowser), changed).map((entry) => [entry.id, entry.reason]),
+  const reasons = new Map(changeSelection(allBrowser, changed).map((entry) => [entry.id, entry.reason]));
+  const pathSelections = new Set(
+    browserGroups.filter((group) => reasons.has(group.id)).map((group) => group.id),
   );
   if (tooling.browser) {
     const seconds = secondsOf(input.durations);
@@ -403,6 +433,7 @@ export function ciPlan(input: {
       const reason = reasons.get(group.id);
       return reason === undefined ? [] : [{ id: group.id, reason }];
     }),
+    pathSelections,
   );
 }
 
@@ -412,14 +443,7 @@ function changeSelection(
 ): { id: string; reason: string }[] {
   const selections = groupSelections({
     mode: 'change',
-    groups: groups.map((group) => ({
-      id: group.id,
-      kind: group.kind,
-      scopes: group.scopes,
-      executionInputs: group.executionInputs,
-      trigger: group.trigger,
-      renderedFiles: group.renderedFiles,
-    })),
+    groups,
     changedFiles,
     unresolvedGroupIds: [],
   });

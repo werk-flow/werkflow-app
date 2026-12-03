@@ -227,13 +227,28 @@ function importSite(node: ts.Node): { argument: ts.Expression | undefined } | un
   return undefined;
 }
 
+// A leading block of ordinary static imports needs no syntax tree for the module body.
+const IMPORT_HEADER =
+  /^(?:\s+|\/\/[^\r\n\u2028\u2029]*|\/\*[\s\S]*?\*\/|(?:'use (?:server|client|strict)'|"use (?:server|client|strict)");|import\s+(?:(?:type\s+)?(?:[\w$]+(?:\s*,\s*)?)?(?:\*\s+as\s+[\w$]+|\{[^{}]*\})?\s+from\s+)?(?:'[^'\n\\]*'|"[^"\n\\]*");)+/;
+// Keep parsing the full tree if the body could contain a call, re-export, or escaped identifier.
+const IMPORT_SITE_TOKEN =
+  /\b(?:import|require|from)(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\r\n\u2028\u2029]*)*['"`(<?]|\\u/;
+
 function sourceFileImports(repositoryRoot: string, file: string, resolution: ImportResolution): string[] {
-  const source = ts.createSourceFile(
-    file,
-    readFileSync(resolve(repositoryRoot, file), 'utf8'),
-    ts.ScriptTarget.Latest,
-    true,
-  );
+  const code = readFileSync(resolve(repositoryRoot, file), 'utf8');
+  const header = IMPORT_HEADER.exec(code)?.[0] ?? '';
+  if (!IMPORT_SITE_TOKEN.test(code.slice(header.length))) {
+    const imported = ts.preProcessFile(header).importedFiles.flatMap(({ fileName }) => {
+      const dependency = resolveSourceImport(resolution, file, fileName);
+      return dependency === undefined ? [] : [dependency];
+    });
+    return [...new Set(imported)];
+  }
+
+  const source = ts.createSourceFile(file, code, {
+    languageVersion: ts.ScriptTarget.Latest,
+    jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+  });
   const imports = new Set<string>();
   function visit(node: ts.Node): void {
     const site = importSite(node);
