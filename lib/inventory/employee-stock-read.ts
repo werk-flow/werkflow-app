@@ -3,89 +3,64 @@ import 'server-only';
 import type { ActionResult } from '@/lib/action-result';
 import { logReadErrors } from '@/lib/data/read-request-cache';
 import type { AdminClient } from '@/lib/supabase/admin';
-import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
-import type { InventoryOverviewItem } from './types';
+import { LIST_ROW_CAP } from '@/lib/supabase/query-batches';
+import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
+import { uuidSchema } from '@/lib/validation/uuid';
+import { z } from '@/lib/zod';
 
-export type EmployeeInventoryStock = {
-  locations: Array<{ id: string; name: string; isActive: boolean }>;
-  rows: Array<{
-    id: string;
-    locationId: string;
-    quantity: number;
-    item: Pick<InventoryOverviewItem, 'id' | 'name' | 'unit'>;
-  }>;
-};
+const pagesSchema = z.record(uuidSchema, z.coerce.number().int().min(1).max(1_000_000).catch(1));
+const stockSchema = z.object({
+  overflow: z.boolean(),
+  locations: z
+    .array(
+      z.object({
+        id: uuidSchema,
+        name: z.string(),
+        isActive: z.literal(true),
+        page: z.number().int().positive(),
+        total: z.number().int().nonnegative(),
+        rows: z
+          .array(
+            z.object({
+              id: uuidSchema,
+              quantity: z.number(),
+              item: z.object({ id: uuidSchema, name: z.string(), unit: z.string() }),
+            }),
+          )
+          .max(LIST_PAGE_SIZE),
+      }),
+    )
+    .max(LIST_ROW_CAP),
+});
+export type EmployeeInventoryStock = z.infer<typeof stockSchema>;
 
-/** Complete stock facts only. The page authorizes the active member before calling this reader. */
+/** Each active place carries one server page of stock facts, with no office metadata. */
 export async function readEmployeeInventoryStock(
   admin: AdminClient,
   orgId: string,
+  params: Record<string, string | string[] | undefined>,
 ): Promise<ActionResult<{ stock: EmployeeInventoryStock }>> {
-  const [locations, items, stocks] = await Promise.all([
-    readCompleteRows(
-      (from, to) =>
-        admin
-          .from('inventory_locations')
-          .select('id,name')
-          .eq('organization_id', orgId)
-          .eq('is_active', true)
-          .order('name')
-          .order('id')
-          .range(from, to),
-      LIST_ROW_CAP,
+  const pages = pagesSchema.catch({}).parse(
+    Object.fromEntries(
+      Object.entries(params)
+        .filter(([key]) => key.startsWith('stock_page_'))
+        .map(([key, value]) => [key.slice('stock_page_'.length), value]),
     ),
-    readCompleteRows(
-      (from, to) =>
-        admin
-          .from('inventory_items')
-          .select('id,name,unit')
-          .eq('organization_id', orgId)
-          .eq('is_active', true)
-          .eq('track_quantity', true)
-          .order('id')
-          .range(from, to),
-      LIST_ROW_CAP,
-    ),
-    readCompleteRows(
-      (from, to) =>
-        admin
-          .from('inventory_stock_levels')
-          .select('id,item_id,location_id,quantity_on_hand')
-          .eq('organization_id', orgId)
-          .order('id')
-          .range(from, to),
-      LIST_ROW_CAP,
-    ),
-  ]);
-  const error = locations.error ?? items.error ?? stocks.error;
-  if (error) {
-    logReadErrors('readEmployeeInventoryStock: read failed', error);
-    return { success: false, error: error.code === 'row_overflow' ? 'row_overflow' : 'inventory_failed' };
+  );
+  const result = await admin.rpc('list_employee_inventory_stock', {
+    p_organization_id: orgId,
+    p_pages: pages,
+  });
+  if (result.error) {
+    logReadErrors('readEmployeeInventoryStock: read failed', result.error);
+    return { success: false, error: 'inventory_failed' };
   }
-  const byItemId = new Map(items.data.map((item) => [item.id, item]));
-  const activeLocations = new Set(locations.data.map((location) => location.id));
-  const rows = stocks.data
-    .flatMap((stock) => {
-      const item = byItemId.get(stock.item_id);
-      return item && activeLocations.has(stock.location_id)
-        ? [
-            {
-              id: stock.id,
-              locationId: stock.location_id,
-              quantity: stock.quantity_on_hand,
-              item: { id: item.id, name: item.name, unit: item.unit },
-            },
-          ]
-        : [];
-    })
-    .sort(
-      (left, right) => left.item.name.localeCompare(right.item.name, 'de') || left.id.localeCompare(right.id),
-    );
-  return {
-    success: true,
-    stock: {
-      locations: locations.data.map((location) => ({ id: location.id, name: location.name, isActive: true })),
-      rows,
-    },
-  };
+  const parsed = stockSchema.safeParse(result.data);
+  if (!parsed.success) {
+    logReadErrors('readEmployeeInventoryStock: invalid stock page', { code: 'invalid_stock_page' });
+    return { success: false, error: 'inventory_failed' };
+  }
+  return parsed.data.overflow
+    ? { success: false, error: 'row_overflow' }
+    : { success: true, stock: parsed.data };
 }

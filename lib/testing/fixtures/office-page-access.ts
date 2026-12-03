@@ -120,75 +120,68 @@ for (const href of officeNavigation)
 
 // Employee URL parameters cannot open an office view or cause an office RPC read.
 assert.ok(employeeNavigation.includes('/inventar'));
-const stockItem = {
-  id: clientId,
-  organization_id: ORGANIZATION_A,
-  name: 'Kupferrohr 15 mm',
-  unit: 'meter',
-  is_active: true,
-  track_quantity: true,
-  purchase_price_cents: 12345,
-  supplier_id: requestId,
-  notes: 'Office only',
+const employeeStock = {
+  overflow: false,
+  locations: [
+    {
+      id: requestId,
+      name: 'Fahrzeug 1',
+      isActive: true,
+      page: 1,
+      total: 1,
+      rows: [{ id: clientId, quantity: 7, item: { id: clientId, name: 'Kupferrohr 15 mm', unit: 'meter' } }],
+    },
+  ],
 };
-const stockPlace = { id: requestId, organization_id: ORGANIZATION_A, name: 'Fahrzeug 1', is_active: true };
-world.tables.inventory_items = [
-  stockItem,
-  { ...stockItem, id: colleagueId, organization_id: ORGANIZATION_B },
-  { ...stockItem, id: unassignedJobId, is_active: false },
-];
-world.tables.inventory_locations = [
-  stockPlace,
-  { ...stockPlace, id: colleagueId, organization_id: ORGANIZATION_B },
-  { ...stockPlace, id: unassignedJobId, is_active: false },
-];
-world.tables.inventory_stock_levels = [
-  {
-    id: clientId,
-    organization_id: ORGANIZATION_A,
-    item_id: clientId,
-    location_id: requestId,
-    quantity_on_hand: 7,
-  },
-  {
-    id: colleagueId,
-    organization_id: ORGANIZATION_B,
-    item_id: colleagueId,
-    location_id: colleagueId,
-    quantity_on_hand: 99,
-  },
-  {
-    id: unassignedJobId,
-    organization_id: ORGANIZATION_A,
-    item_id: clientId,
-    location_id: unassignedJobId,
-    quantity_on_hand: 88,
-  },
-];
+world.rpc = ({ name }) =>
+  name === 'list_employee_inventory_stock'
+    ? {
+        data: {
+          ...employeeStock,
+          purchase_price_cents: 12345,
+          locations: employeeStock.locations.map((location) => ({
+            ...location,
+            supplier_id: requestId,
+            rows: location.rows.map((row) => ({ ...row, item: { ...row.item, notes: 'Office only' } })),
+          })),
+        },
+        error: null,
+      }
+    : { data: null, error: null };
 for (const tab of ['all', 'planned', 'locations', 'movements']) {
   const inventory = await render(() => InventoryPage({ searchParams: Promise.resolve({ tab }) }));
-  assert.deepEqual(field(inventory, 'props', 'stock'), {
-    locations: [{ id: requestId, name: 'Fahrzeug 1', isActive: true }],
-    rows: [
-      {
-        id: clientId,
-        locationId: requestId,
-        quantity: 7,
-        item: { id: clientId, name: 'Kupferrohr 15 mm', unit: 'meter' },
-      },
-    ],
-  });
+  assert.deepEqual(field(inventory, 'props', 'stock'), employeeStock);
   assert.equal(field(inventory, 'props', 'overview'), undefined);
 }
-assert.equal(world.rpcCalls.length, 0, 'an employee page must read neither office overview nor history');
-world.failingTables.add('inventory_stock_levels');
+assert.ok(
+  world.rpcCalls.every((call) => call.name === 'list_employee_inventory_stock'),
+  'an employee page must read neither office overview nor history',
+);
+await render(() =>
+  InventoryPage({
+    searchParams: Promise.resolve({
+      [`stock_page_${requestId}`]: '2',
+      tab: 'movements',
+    }),
+  }),
+);
+assert.deepEqual(world.rpcCalls.at(-1)?.args, {
+  p_organization_id: ORGANIZATION_A,
+  p_pages: { [requestId]: 2 },
+});
+world.rpc = () => ({ data: null, error: { code: 'XX000', message: 'Fixture read failure' } });
 const failedStock = await render(() => InventoryPage({ searchParams }));
 assert.equal(
   field(failedStock, 'props', 'stock'),
   undefined,
   'a failed stock read must not render empty stock',
 );
-world.failingTables.clear();
+world.rpc = () => ({ data: { ...employeeStock, overflow: true }, error: null });
+assert.equal(
+  field(await render(() => InventoryPage({ searchParams })), 'props', 'stock'),
+  undefined,
+  'a place overflow must fail visibly',
+);
 
 // A field worker does not open a job of the own organization that is not assigned to them: the job
 // reader refuses it itself, not only the page's later assignment check.

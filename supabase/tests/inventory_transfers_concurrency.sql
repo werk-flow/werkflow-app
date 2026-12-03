@@ -79,6 +79,56 @@ do $$ declare total numeric; movements integer; minimum numeric; begin
     raise exception 'concurrent transfers must preserve total stock and append only the successful pairs';
   end if;
 end $$;
+-- A CSV creates an article before matching another one that a concurrent rename owns.
+-- Acquiring the shared signal row on that first insert would reverse the lock order.
+select dblink_exec('transfer_setup', $csv_setup$
+update public.inventory_items set internal_sku='RACE-PIPE'
+  where id='4c151000-0000-4000-8000-000000000020';
+do $$ begin
+  perform public.preview_inventory_import(
+    '4c151000-0000-4000-8000-000000000010', '4c151000-0000-4000-8000-000000000001',
+    'signal-race.csv', '{}', null, 'stock', '[
+      {"item":{"name":"Pressfitting Rennen","item_type":"material","unit":"piece","internal_sku":"RACE-NEW","is_billable":true,"global_minimum_stock":0},"location_name":"Hauptlager","quantity":2},
+      {"item":{"name":"Kupferrohr 15 mm","item_type":"material","unit":"meter","internal_sku":"RACE-PIPE","is_billable":true,"global_minimum_stock":0},"location_name":"Hauptlager","quantity":3}
+    ]', false);
+end $$;
+$csv_setup$);
+select dblink_exec('transfer_first', 'begin');
+select * from dblink('transfer_first', $lock$
+  select id from public.inventory_items where id='4c151000-0000-4000-8000-000000000020' for no key update
+$lock$) as locked(id uuid);
+select dblink_send_query('transfer_second', $csv$
+  select public.book_inventory_import(
+    '4c151000-0000-4000-8000-000000000010', '4c151000-0000-4000-8000-000000000001',
+    (select id from public.inventory_import_batches
+      where organization_id='4c151000-0000-4000-8000-000000000010' and file_name='signal-race.csv'))
+$csv$);
+select pg_temp.await_transfer_wait();
+select dblink_exec('transfer_first', $rename$
+  update public.inventory_items set name='Kupferrohr umbenannt'
+    where id='4c151000-0000-4000-8000-000000000020'
+$rename$);
+select dblink_exec('transfer_first', 'commit');
+do $$ declare answer jsonb; facts record; begin
+  select result into answer from dblink_get_result('transfer_second') as result(result jsonb);
+  perform * from dblink_get_result('transfer_second') as done(result jsonb);
+  if jsonb_array_length(answer->'rows') is distinct from 2
+    or exists(select 1 from jsonb_array_elements(answer->'rows') row where row->>'outcome' is distinct from 'booked') then
+    raise exception 'concurrent CSV booking and article rename must both commit without rejecting a row: %', answer;
+  end if;
+  select * into facts from dblink('transfer_setup', $read$
+    select
+      (select status from public.inventory_import_batches
+        where organization_id='4c151000-0000-4000-8000-000000000010' and file_name='signal-race.csv'),
+      (select name from public.inventory_items where id='4c151000-0000-4000-8000-000000000020'),
+      (select sum(quantity_on_hand) from public.inventory_stock_levels
+        where organization_id='4c151000-0000-4000-8000-000000000010')
+  $read$) as committed(status text, renamed text, quantity numeric);
+  if facts.status is distinct from 'imported' or facts.renamed is distinct from 'Kupferrohr umbenannt'
+    or facts.quantity is distinct from 10 then
+    raise exception 'CSV and rename commit proof lost the rename or a stock booking'; end if;
+end $$;
+
 select dblink_exec('transfer_setup', $cleanup$delete from public.organizations where id = '4c151000-0000-4000-8000-000000000010'$cleanup$);
 select dblink_exec('transfer_setup', $cleanup$delete from auth.users where id = '4c151000-0000-4000-8000-000000000001'$cleanup$);
 select dblink_disconnect('transfer_first');

@@ -180,35 +180,61 @@ update public.inventory_items set purchase_price_cents = 1234, sale_price_cents 
   supplier_article_number = 'NR-15'
 where organization_id = '4c150000-0000-4000-8000-000000000010' and id = '4c150000-0000-4000-8000-000000000020';
 
--- Observe metadata invalidations without relying on wall-clock time in a transaction.
+-- Unit changes are legal only before an article has stock or use history.
+insert into public.inventory_items (id, organization_id, name, item_type, unit)
+values ('4c150000-0000-4000-8000-000000000021', '4c150000-0000-4000-8000-000000000010',
+  'Unbenutzter Fitting', 'material', 'meter');
+
+-- Flush setup before probing the deferred metadata signal.
+set constraints inventory_items_signal_page, inventory_locations_signal_page immediate;
+set constraints inventory_items_signal_page, inventory_locations_signal_page deferred;
 create temporary table signal_writes (organization_id uuid);
 create function pg_temp.note_inventory_signal() returns trigger language plpgsql as $$
 begin insert into pg_temp.signal_writes values (new.organization_id); return null; end $$;
 create trigger inventory_signal_probe after insert or update on public.inventory_page_signals
   for each row execute function pg_temp.note_inventory_signal();
-do $$
+do $signals$
 declare org constant uuid := '4c150000-0000-4000-8000-000000000010';
-  item constant uuid := '4c150000-0000-4000-8000-000000000020';
-  place constant uuid := '4c150000-0000-4000-8000-000000000030';
+  statement text;
 begin
-  update public.inventory_items set name = 'Kupferrohr umbenannt' where organization_id = org and id = item;
-  if (select count(*) from pg_temp.signal_writes where organization_id = org) is distinct from 1 then
-    raise exception 'an article rename must signal the employee stock view'; end if;
-  update public.inventory_items set purchase_price_cents = 1235 where organization_id = org and id = item;
-  if (select count(*) from pg_temp.signal_writes where organization_id = org) is distinct from 1 then
+  foreach statement in array array[
+    $$update public.inventory_items set name='Kupferrohr umbenannt' where id='4c150000-0000-4000-8000-000000000020'$$,
+    $$update public.inventory_items set unit='piece' where id='4c150000-0000-4000-8000-000000000021'$$,
+    $$update public.inventory_items set is_active=false where id='4c150000-0000-4000-8000-000000000020'$$,
+    $$update public.inventory_items set is_active=true,track_quantity=false where id='4c150000-0000-4000-8000-000000000020'$$,
+    $$update public.inventory_items set track_quantity=true where id='4c150000-0000-4000-8000-000000000020'$$,
+    $$update public.inventory_locations set name='Hauptlager umbenannt' where id='4c150000-0000-4000-8000-000000000030'$$,
+    $$update public.inventory_locations set is_active=false where id='4c150000-0000-4000-8000-000000000030'$$,
+    $$update public.inventory_locations set is_active=true where id='4c150000-0000-4000-8000-000000000030'$$
+  ] loop
+    -- Each forced flush models a fresh transaction timestamp without committing test fixtures.
+    update public.inventory_page_signals set updated_at='2000-01-01' where organization_id=org;
+    truncate pg_temp.signal_writes;
+    execute statement;
+    if exists(select 1 from pg_temp.signal_writes) then
+      raise exception 'metadata must not acquire the signal row before deferred triggers run'; end if;
+    set constraints inventory_items_signal_page, inventory_locations_signal_page immediate;
+    set constraints inventory_items_signal_page, inventory_locations_signal_page deferred;
+    if (select count(*) from pg_temp.signal_writes where organization_id=org) is distinct from 1 then
+      raise exception 'each employee-visible metadata change must emit its deferred signal'; end if;
+  end loop;
+  update public.inventory_page_signals set updated_at='2000-01-01' where organization_id=org;
+  truncate pg_temp.signal_writes;
+  update public.inventory_items set purchase_price_cents=1235 where id='4c150000-0000-4000-8000-000000000020';
+  set constraints inventory_items_signal_page immediate;
+  set constraints inventory_items_signal_page deferred;
+  if exists(select 1 from pg_temp.signal_writes) then
     raise exception 'a price-only change must not signal employee article metadata'; end if;
-  update public.inventory_items set is_active = false where organization_id = org and id = item;
-  update public.inventory_items set is_active = true, track_quantity = false where organization_id = org and id = item;
-  update public.inventory_items set track_quantity = true where organization_id = org and id = item;
-  update public.inventory_locations set name = 'Hauptlager umbenannt' where organization_id = org and id = place;
-  update public.inventory_locations set is_active = false where organization_id = org and id = place;
-  update public.inventory_locations set is_active = true where organization_id = org and id = place;
-  if (select count(*) from pg_temp.signal_writes where organization_id = org) is distinct from 7 then
-    raise exception 'article eligibility and location changes must signal the employee stock view'; end if;
+  update public.inventory_items set name='Kupferrohr erneut umbenannt' where id='4c150000-0000-4000-8000-000000000020';
+  update public.inventory_locations set name='Hauptlager erneut umbenannt' where id='4c150000-0000-4000-8000-000000000030';
+  set constraints inventory_items_signal_page, inventory_locations_signal_page immediate;
+  set constraints inventory_items_signal_page, inventory_locations_signal_page deferred;
+  if (select count(*) from pg_temp.signal_writes where organization_id=org) is distinct from 1 then
+    raise exception 'a transaction must write its organization signal once across articles and places'; end if;
   if not exists (select 1 from public.inventory_stock_levels where organization_id = '4c150000-0000-4000-8000-000000000011')
     or not exists (select 1 from public.inventory_page_signals where organization_id = '4c150000-0000-4000-8000-000000000011') then
     raise exception 'foreign stock and signal fixtures must exist before testing tenant isolation'; end if;
-end $$;
+end $signals$;
 
 set local role authenticated;
 select set_config('request.jwt.claims',

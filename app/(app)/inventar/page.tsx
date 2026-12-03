@@ -24,7 +24,11 @@ export default async function InventoryPage({
     throw new Error('Failed to establish inventory access');
   }
   if (!auth.context.isManagerOrAbove) {
-    const result = await readEmployeeInventoryStock(createSupabaseAdminClient(), auth.context.orgId);
+    const result = await readEmployeeInventoryStock(
+      createSupabaseAdminClient(),
+      auth.context.orgId,
+      await searchParams,
+    );
     if (result.success) return <EmployeeInventoryContent stock={result.stock} />;
     return (
       <PageShell>

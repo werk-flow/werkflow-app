@@ -21699,6 +21699,10 @@ export type Database = {
         Args: { p_filters: Json; p_organization_id: string };
         Returns: Json;
       };
+      list_employee_inventory_stock: {
+        Args: { p_organization_id: string; p_pages?: Json };
+        Returns: Json;
+      };
       list_equipment_page: {
         Args: {
           p_category?: string;

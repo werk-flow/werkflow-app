@@ -1,18 +1,19 @@
 'use client';
 
-import { useState } from 'react';
-import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ListRow } from '@/components/ui/list-row';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { EmployeeInventoryStock } from '@/lib/inventory/employee-stock-read';
 import { formatInventoryQuantity } from '@/lib/inventory/types';
-import { InventoryTransferDialog } from './inventory-transfer-dialog';
+import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
+import { TransferStockButton } from './inventory-item-row-parts';
 
 export function EmployeeInventoryContent({ stock }: { stock: EmployeeInventoryStock }) {
+  const navigation = useListNavigation();
   useRealtimeRouterRefresh({
     tables: ['inventory_locations', 'inventory_items', 'inventory_stock_levels', 'inventory_page_signals'],
   });
@@ -27,7 +28,12 @@ export function EmployeeInventoryContent({ stock }: { stock: EmployeeInventorySt
           />
         ) : (
           stock.locations.map((location) => (
-            <EmployeeLocationStock key={location.id} location={location} stock={stock} />
+            <EmployeeLocationStock
+              key={location.id}
+              location={location}
+              stock={stock}
+              navigation={navigation}
+            />
           ))
         )}
       </PageBody>
@@ -38,22 +44,26 @@ export function EmployeeInventoryContent({ stock }: { stock: EmployeeInventorySt
 function EmployeeLocationStock({
   location,
   stock,
+  navigation,
 }: {
   location: EmployeeInventoryStock['locations'][number];
   stock: EmployeeInventoryStock;
+  navigation: ReturnType<typeof useListNavigation>;
 }) {
-  const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<EmployeeInventoryStock['rows'][number] | null>(null);
-  const rows = stock.rows.filter((row) => row.locationId === location.id);
-  const shownPage = Math.min(page, Math.max(1, Math.ceil(rows.length / 50)));
+  const rows = location.rows;
   return (
     <section className="min-w-0 rounded-lg border bg-card p-4 shadow-xs" aria-label={location.name}>
       <h2 className="mb-3 font-semibold wrap-anywhere">{location.name}</h2>
       {rows.length === 0 ? (
-        <EmptyState size="compact" title="Keine Artikel in diesem Lager." />
+        <EmptyState
+          size="compact"
+          title={
+            location.total ? 'Auf dieser Seite gibt es keine Artikel.' : 'Keine Artikel in diesem Lager.'
+          }
+        />
       ) : (
-        <div className="divide-y">
-          {rows.slice((shownPage - 1) * 50, shownPage * 50).map((row) => (
+        <div className="divide-y" aria-busy={navigation.busy} inert={navigation.busy}>
+          {rows.map((row) => (
             <ListRow key={row.id} className="flex-wrap gap-3">
               <div className="min-w-0 flex-1">
                 <p className="font-medium wrap-anywhere">{row.item.name}</p>
@@ -61,31 +71,19 @@ function EmployeeLocationStock({
                   {formatInventoryQuantity(row.quantity, row.item.unit, 3)}
                 </p>
               </div>
-              <Button variant="outline" onClick={() => setSelected(row)}>
-                Umlagern
-              </Button>
+              <TransferStockButton item={row.item} locations={stock.locations} fromLocationId={location.id} />
             </ListRow>
           ))}
         </div>
       )}
       <ListPagination
-        page={shownPage}
-        total={rows.length}
-        pageSize={50}
+        page={location.page}
+        total={location.total}
+        pageSize={LIST_PAGE_SIZE}
         label="Artikelseiten"
-        onPageChange={setPage}
+        busy={navigation.busy}
+        onPageChange={(page) => navigation.navigate({ [`stock_page_${location.id}`]: page })}
       />
-      {selected && (
-        <InventoryTransferDialog
-          open
-          item={selected.item}
-          locations={stock.locations}
-          fromLocationId={location.id}
-          onOpenChange={(open) => {
-            if (!open) setSelected(null);
-          }}
-        />
-      )}
     </section>
   );
 }
