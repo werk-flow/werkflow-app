@@ -113,9 +113,11 @@ const GUARDED_SECRETS: readonly GuardedSecret[] = [
 ];
 
 /** Each guarded file, resolved in the home folder, with its secret. */
-function secretFiles(home: string): SecretFile[] {
+function secretFiles(home: string, context: Pick<Context, 'realPathOf'>): SecretFile[] {
+  // A home folder that is itself a link guards its files at both spellings.
+  const homes = [...new Set([home, context.realPathOf?.(home) ?? home])];
   return GUARDED_SECRETS.flatMap((secret) =>
-    secret.files.map((file) => ({ path: resolve(home, file), secret })),
+    homes.flatMap((root) => secret.files.map((file) => ({ path: resolve(root, file), secret }))),
   );
 }
 
@@ -440,10 +442,13 @@ function pathsOf(text: string, folders: readonly string[], home: string): string
     : /^-[a-zA-Z]./.test(word)
       ? [word.slice(2)]
       : [];
-  // A file named inside a value: curl's `-F name=@file;type=x` and `-d @file`, dd's `if=file`.
-  const inValue = [/^[^=]*=[@<]?([^;]+)/.exec(word)?.[1], /^[@<]([^;]+)/.exec(word)?.[1]].filter(
-    (value): value is string => value !== undefined,
-  );
+  // A file named inside a value: curl's `-F name=@file;type=x`, `-d @file` and
+  // `--data-urlencode name@file`, dd's `if=file`.
+  const inValue = [
+    /^[^=]*=[@<]?([^;]+)/.exec(word)?.[1],
+    /^[@<]([^;]+)/.exec(word)?.[1],
+    /^[\w.-]+@([^;]+)/.exec(word)?.[1],
+  ].filter((value): value is string => value !== undefined);
   return [word, ...attached, ...inValue].flatMap((candidate) => {
     const path = expandedPath(candidate, home);
     if (path === undefined || path === '') return [];
@@ -542,7 +547,7 @@ function lineRefusal(
   depth: number,
 ): Refusal | undefined {
   const { home } = context;
-  const secrets = secretFiles(home);
+  const secrets = secretFiles(home, context);
   // Refusals for trees too large to tell whether they hold `.env.live-backup`.
   const untold: Refusal[] = [];
   const liveBackups = (folder: string, depth: number) => liveBackupFiles(context, folder, depth, untold);
@@ -705,7 +710,7 @@ export function boatKeyToolRefusal(
     const value: unknown = Reflect.get(input, name);
     return typeof value === 'string' ? resolve(cwd, value.replace(/^~(?=\/|$)/, home)) : undefined;
   };
-  const secrets = secretFiles(home);
+  const secrets = secretFiles(home, context);
   // Codex's view_image reads an image's bytes from `path` without the shell.
   if (call.tool_name === 'Read' || call.tool_name === 'view_image') {
     const path = field('file_path') ?? field('path');

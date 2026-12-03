@@ -42,7 +42,10 @@ const settingsFile = z.looseObject({
 
 /** The entries without one this installer wrote before. */
 function withoutOurs(entries: readonly HookEntry[]): HookEntry[] {
-  return entries.filter((entry) => !entry.hooks.some((hook) => hook.command?.includes(MARKER)));
+  return entries.flatMap((entry) => {
+    const hooks = entry.hooks.filter((hook) => !hook.command?.includes(MARKER));
+    return hooks.length === 0 ? [] : [{ ...entry, hooks }];
+  });
 }
 
 /** Parses a user-level settings file; an empty or missing file is an empty object. */

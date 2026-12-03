@@ -73,7 +73,9 @@ export function listerNamesFolder(name: string, args: readonly ShellWord[]): boo
   let operands = 0;
   for (let index = 0; index < args.length; index++) {
     const text = args[index]?.text ?? '';
-    if (valueFlags.has(text)) index++;
+    // A long option without `=` may take the next word as its value (`--time-style long-iso`):
+    // that word is no folder, so a lister given only such words lists where it runs.
+    if (valueFlags.has(text) || (text.startsWith('--') && !text.includes('='))) index++;
     else if (!text.startsWith('-')) operands++;
   }
   // fd's first operand is its pattern.

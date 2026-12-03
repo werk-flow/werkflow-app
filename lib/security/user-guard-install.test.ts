@@ -115,3 +115,24 @@ test('settings that turn every Claude hook off are detected, so the install stop
   expect(claudeHooksDisabled(JSON.stringify({ disableAllHooks: false }))).toBe(false);
   expect(claudeHooksDisabled(undefined)).toBe(false);
 });
+
+test('a second install keeps another hook that shares an entry with the guard', () => {
+  const shared = JSON.stringify({
+    hooks: {
+      PreToolUse: [
+        {
+          matcher: '^Bash$',
+          hooks: [
+            { type: 'command', command: guardCommand('/old/refuse-boat-key-reads.ts') },
+            { type: 'command', command: 'other-hook' },
+          ],
+        },
+      ],
+    },
+  });
+  const again = read(withCodexGuard(shared, hook)).hooks.PreToolUse;
+  expect(again.flatMap((entry) => entry.hooks.map((each) => each.command))).toContain('other-hook');
+  expect(
+    again.flatMap((entry) => entry.hooks.filter((each) => each.command === guardCommand(hook))),
+  ).toHaveLength(1);
+});
