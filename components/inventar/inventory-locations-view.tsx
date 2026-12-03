@@ -110,10 +110,10 @@ function LocationCard({
       aria-labelledby={`inventory-location-${location.id}`}
     >
       <div className="mb-4 flex items-start justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <Warehouse className="size-4 text-muted-foreground" />
-            <h2 id={`inventory-location-${location.id}`} className="font-semibold">
+            <Warehouse className="size-4 shrink-0 text-muted-foreground" />
+            <h2 id={`inventory-location-${location.id}`} className="min-w-0 font-semibold wrap-anywhere">
               {location.name}
             </h2>
           </div>
