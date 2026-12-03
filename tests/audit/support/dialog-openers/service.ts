@@ -61,6 +61,7 @@ import {
   serviceReportEmailStepButton,
 } from '../service-report-steps';
 import { surfaceFixture, type SurfaceContext } from '../surface-fixtures';
+import { seedMaintenanceBillingVisit } from '../../../golden/support/db/maintenance-billing';
 import { worldName } from '../../../../lib/testing/seed-world-plan';
 
 /** The rows these openers seed beside the layout fixtures; the run id keeps them unique. */
@@ -188,6 +189,27 @@ async function deliverableServiceReport({ page, world, businessDate }: SurfaceCo
   if (!(await deliver.isVisible())) await createServiceReportButton(row).click();
   await expect(deliver).toBeVisible();
   return deliver;
+}
+
+/** A fresh completed visit per billing dialog, searched by its job number. */
+async function billingAction(context: SurfaceContext, action: string): Promise<Locator> {
+  const jobNumber = worldName(`Layout Abrechnung ${action}`, context.world.runId);
+  await surfaceFixture(context.world, `service.billing-${action}`, async () => {
+    const visit = await seedMaintenanceBillingVisit({
+      orgId: context.world.orgId,
+      actorId: context.world.users.admin.id,
+      customerName: jobNumber,
+      jobNumber,
+      businessDate: context.businessDate,
+      settled: action === 'Zurücknehmen',
+    });
+    return visit.planNumber;
+  });
+  await context.page.goto(
+    `/service/wartung?q=${encodeURIComponent(jobNumber)}${action === 'Zurücknehmen' ? '&billingState=settled' : ''}`,
+  );
+  await context.page.getByRole('tab', { name: 'Abrechnung', exact: false }).click();
+  return context.page.getByRole('button', { name: action, exact: true });
 }
 
 /** Opens the maintenance workspace searched for the seeded customer, on one of its tabs. */
@@ -434,6 +456,18 @@ export const SERVICE_OPENERS = {
     },
     // The title names the coverage number; the search leaves one coverage on screen.
     layer: maintenanceCoverageDocumentsLayer,
+  },
+  'service.billing-sykasoft': {
+    trigger: (context) => billingAction(context, 'In Sykasoft abgerechnet'),
+    layer: (page) => page.getByRole('dialog'),
+  },
+  'service.billing-exempt': {
+    trigger: (context) => billingAction(context, 'Nicht abrechnen'),
+    layer: (page) => page.getByRole('dialog'),
+  },
+  'service.billing-reverse': {
+    trigger: (context) => billingAction(context, 'Zurücknehmen'),
+    layer: (page) => page.getByRole('dialog'),
   },
   'service.report-delivery': {
     trigger: deliverableServiceReport,

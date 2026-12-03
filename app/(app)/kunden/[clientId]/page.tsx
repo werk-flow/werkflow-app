@@ -21,6 +21,7 @@ import { uuidSchema } from '@/lib/validation/uuid';
 import { logError } from '@/lib/logging';
 import { readOfferPage } from '@/lib/offers/reads';
 import { readCustomerConditions } from '@/lib/price-catalog/customer-prices';
+import { readCustomerPaymentTerms } from '@/lib/invoices/customer-payment-terms-reads';
 import { getBusinessTodayIso } from '@/lib/date-time/berlin';
 import KundenDetailLoading from './loading';
 
@@ -52,6 +53,10 @@ function readKundenDetail(clientId: string, activeOrgId: string, userId: string)
     ),
     readCustomerConditions(activeOrgId, clientId, getBusinessTodayIso()).catch((error: unknown) => {
       logError('kunde.conditions_read_failed', error);
+      return null;
+    }),
+    readCustomerPaymentTerms(activeOrgId, clientId).catch((error: unknown) => {
+      logError('kunde.payment_terms_read_failed', error);
       return null;
     }),
   ]);
@@ -94,6 +99,7 @@ async function KundenDetailData({ clientId }: { clientId: string }) {
     siteRolesResult,
     offers,
     conditions,
+    paymentTerms,
   ] = await readKundenDetail(clientId, activeOrgId, user.id);
 
   // A missing or forbidden client leaves the page; a failed read must not look like one.
@@ -155,6 +161,7 @@ async function KundenDetailData({ clientId }: { clientId: string }) {
       equipmentLoadFailed={!equipmentResult.success}
       offers={offers}
       conditions={conditions}
+      paymentTerms={paymentTerms}
     />
   );
 }

@@ -22,6 +22,7 @@ import { listProductSources, repositoryRoot } from '../conventions/product-sourc
  * columns' (a stored column computed by the function).
  */
 const SQL_CALLERS: Readonly<Record<string, string>> = {
+  accept_offer: 'accept_offer_with_document',
   acknowledge_personnel_item_review_base: 'acknowledge_personnel_item',
   apply_work_template_unserialized: 'apply_work_template',
   close_time_period_p1_23_base: 'close_time_period',

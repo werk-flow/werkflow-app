@@ -51,9 +51,9 @@ export function formatMovementTarget(entry: InventoryMovementHistoryEntry): {
     case 'stock_out':
       return { from: location, to: place('Korrektur/Ausgang') };
     case 'transfer_in':
-      return { from: place('Umlagerung'), to: location };
+      return { from: place(entry.counterLocationName ?? 'Umlagerung'), to: location };
     case 'transfer_out':
-      return { from: location, to: place('Umlagerung') };
+      return { from: location, to: place(entry.counterLocationName ?? 'Umlagerung') };
     case 'correction':
       return { from: location, to: place('Korrektur') };
   }

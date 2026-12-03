@@ -106,7 +106,7 @@ async function MaintenanceWorkspace({ searchParams }: { searchParams: SearchPara
     readWorkspace(searchParams),
     loadMaintenanceCatalogs(),
   ]);
-  if (!result.success) {
+  if (!result.success && result.error !== 'maintenance_load_failed') {
     if (result.error === 'not_authorized') redirect('/auftraege');
     if (result.error === 'not_authenticated') redirect('/login');
     return (
@@ -122,7 +122,7 @@ async function MaintenanceWorkspace({ searchParams }: { searchParams: SearchPara
   // A failed catalog read leaves the lists in place: the dialog field that needs it shows the failure.
   return (
     <MaintenanceContent
-      initial={result.workspace}
+      initial={result.success ? result.workspace : null}
       catalogs={catalogs.success ? catalogs.catalogs : null}
       query={query}
     />

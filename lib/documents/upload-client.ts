@@ -210,6 +210,32 @@ export async function uploadDocumentDirect({
   }
 }
 
+/**
+ * Stores one file's bytes under a library upload ticket without registering
+ * them, for a Server Action that registers the file with its own record in one
+ * call, as „Annahme erfassen“ files a signed copy with the Annahme. The
+ * action copies the staged bytes by the returned document id and the file's name.
+ */
+export async function stageDocumentUpload(
+  file: File,
+): Promise<ActionResult<{ documentId: string }, UploadFailureReason>> {
+  try {
+    const ticket = await createDocumentUploadTicket({
+      kind: 'library',
+      folderId: null,
+      fileName: file.name,
+      fileSizeBytes: file.size,
+      mimeType: file.type || null,
+    });
+    if (!ticket.success) return { success: false, error: refusalReason(ticket.error) };
+    await putFileWithProgress(ticket.ticket.uploadUrl, file);
+    return { success: true, documentId: ticket.ticket.documentId };
+  } catch (error) {
+    logError('Staged document upload failed', error);
+    return { success: false, error: thrownReason(error) };
+  }
+}
+
 /** A customer signature of an artifact: the server reserves the upload, so the dialog can discard it unused. */
 export async function uploadWorkArtifactSignatureDirect({
   file,

@@ -138,6 +138,15 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('client-conditions-section.tsx'))
                 return { path: join(import.meta.dir, 'customer-conditions-service-boundaries.ts') };
             });
+            // The payment terms section saves through its contract's stand-in.
+            builder.onResolve({ filter: /^@\/lib\/invoices\/customer-payment-terms-actions$/ }, (args) => {
+              if (args.importer.endsWith('client-payment-terms-section.tsx'))
+                return { path: join(import.meta.dir, 'customer-payment-terms-service-boundaries.ts') };
+            });
+            // The billing review's save waits at the write gate.
+            builder.onResolve({ filter: /^@\/lib\/orders\/billing-actions$/ }, () => ({
+              path: join(import.meta.dir, 'billing-review-service-boundaries.ts'),
+            }));
             builder.onResolve({ filter: /^@\/lib\/vacation\/actions$/ }, () => ({
               path: join(import.meta.dir, 'approval-service-boundaries.ts'),
             }));
@@ -276,6 +285,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('use-work-artifact-customer-actions.ts'))
                 return { path: join(import.meta.dir, 'work-artifact-boundaries.ts') };
             });
+            // „Annahme erfassen“ stages its signed copy through the offers contract's stand-in.
+            builder.onResolve({ filter: /^@\/lib\/documents\/upload-client$/ }, (args) => {
+              if (args.importer.endsWith('offer-acceptance-dialog.tsx'))
+                return { path: join(import.meta.dir, 'offers-service-boundaries.ts') };
+            });
             // The job edit dialog's save, which its focus contract never reaches,
             // and the job header's handle on the lazily loaded dialog.
             builder.onResolve(
@@ -311,6 +325,19 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   )
                 )
                   return { path: join(import.meta.dir, 'invoice-editor-service-boundaries.tsx') };
+              },
+            );
+            builder.onResolve(
+              {
+                filter:
+                  /^(?:@\/lib\/maintenance\/billing-actions|@\/components\/organization\/organization-context|next\/navigation)$/,
+              },
+              (args) => {
+                if (
+                  /maintenance-billing(?:-dialog)?\.tsx$/.test(args.importer) ||
+                  args.importer.endsWith('use-maintenance-billing.ts')
+                )
+                  return { path: join(import.meta.dir, 'maintenance-billing-boundaries.tsx') };
               },
             );
             // A Servicebericht's „Versand“ sends and records through held stand-ins.
@@ -431,8 +458,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/time-corrections\/actions$/ }, () => ({
               path: join(import.meta.dir, 'calendar-views-service-boundaries.tsx'),
             }));
-            builder.onResolve({ filter: /^@\/lib\/data\/background-read-client$/ }, () => ({
-              path: join(import.meta.dir, 'background-read-boundaries.ts'),
+            builder.onResolve({ filter: /^@\/lib\/data\/background-read-client$/ }, (args) => ({
+              path: args.importer.endsWith('use-maintenance-billing.ts')
+                ? join(repository, 'lib/data/background-read-client.ts')
+                : join(import.meta.dir, 'background-read-boundaries.ts'),
             }));
             // The clock's outbox, as a chunk the network can fail to deliver (clock-connection.spec.ts).
             builder.onResolve({ filter: /^@\/components\/clock-unsent-events$/ }, (args) => {
@@ -500,7 +529,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve(
               {
                 filter:
-                  /^(next\/navigation|@\/lib\/(subscription\/actions|settings\/email-change-actions|time-tracking\/(?:clock-state|entry-write|review)-actions|inventory\/(?:material-use-)?actions|supabase\/client))$/,
+                  /^(next\/navigation|@\/lib\/(subscription\/actions|settings\/email-change-actions|time-tracking\/(?:clock-state|entry-write|review)-actions|inventory\/(?:material-use-|transfer-)?actions|supabase\/client))$/,
               },
               () => ({
                 path: join(import.meta.dir, 'service-boundaries.ts'),
