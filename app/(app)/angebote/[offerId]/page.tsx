@@ -160,13 +160,16 @@ function OfferPageHeader({
           <div className="flex flex-wrap items-center gap-2">
             <OfferStatusBadge status={offer.status} validUntil={offer.validUntil} />
             {owners?.success && <EditOfferHeaderButton offer={offer} owners={owners.options} />}
-            {offer.status === 'entwurf' && <OfferSendActions offer={offer} />}
-            {offer.status === 'gesendet' && sentRevision ? (
-              <StartOfferRevisionButton offer={offer} sentRevision={sentRevision} />
-            ) : null}
-            {content && revisions[0] && (
-              <AcceptOfferButton offer={offer} revision={revisions[0]} content={content} />
+            {/* Each stays mounted past its change, so an open dialog settles and confirms before it closes. */}
+            <OfferSendActions offer={offer} sendable={offer.status === 'entwurf'} />
+            {sentRevision > 0 && (
+              <StartOfferRevisionButton
+                offer={offer}
+                sentRevision={sentRevision}
+                startable={offer.status === 'gesendet'}
+              />
             )}
+            {revisions[0] && <AcceptOfferButton offer={offer} revision={revisions[0]} content={content} />}
             {sentRevision > 0 && (offer.status === 'gesendet' || offer.status === 'entwurf') && (
               <>
                 <OfferReasonButton offer={offer} step="abgelehnt" />

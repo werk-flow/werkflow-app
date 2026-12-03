@@ -88,6 +88,7 @@ import {
   CustomerConditionsSectionContractFixture,
 } from './customer-conditions-boundaries';
 import { OffersContractFixture } from './offers-boundaries';
+import { OfferWorkLinkContractFixture } from './offer-work-link-boundaries';
 import {
   InvoiceDeliveriesContractFixture,
   InvoiceDeliveryRetryContractFixture,
@@ -685,6 +686,8 @@ createRoot(root).render(
     <BillingPartiesContractFixture />
   ) : window.uiContractFixture === 'offers' ? (
     <OffersContractFixture />
+  ) : window.uiContractFixture === 'offer-work-link' ? (
+    <OfferWorkLinkContractFixture />
   ) : window.uiContractFixture === 'invoice-editor' ? (
     <InvoiceEditorContractFixture />
   ) : window.uiContractFixture === 'invoice-settings' ? (

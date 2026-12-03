@@ -176,13 +176,18 @@ function paymentMeans(payment: CalculatedInvoice['payment']): XmlNode {
 }
 
 /**
- * BT-90, BG-16, BG-23, BG-14, BT-20 with BT-89, BG-22 and BG-3: how much is
+ * BT-90, BG-16, BG-23, BG-14, BT-20 with BT-89, BG-22 and BG-3 (one or more): how much is
  * owed, for what, and how it is paid. A credit transfer and its terms appear
  * only while an amount is due; a direct debit and a card are named also when
  * they settled it.
  */
 function headerSettlement(invoice: CalculatedInvoice): XmlNode {
   const { delivery, payment, totals } = invoice;
+  // BG-3: the invoice a corrected one replaces, and each invoice a final one deducts.
+  const preceding = [
+    ...(invoice.precedingInvoice ? [invoice.precedingInvoice] : []),
+    ...invoice.deductions.map((deduction) => deduction.invoice),
+  ];
   const owed = totals.dueCents > 0;
   const debit = payment?.kind === 'direct-debit' ? payment : null;
   const settledBy = owed || payment?.kind === 'card' || debit;
@@ -216,12 +221,12 @@ function headerSettlement(invoice: CalculatedInvoice): XmlNode {
       ...(totals.paidCents ? { 'ram:TotalPrepaidAmount': amount(totals.paidCents) } : {}),
       'ram:DuePayableAmount': amount(totals.dueCents),
     },
-    ...(invoice.precedingInvoice
+    ...(preceding.length
       ? {
-          'ram:InvoiceReferencedDocument': {
-            'ram:IssuerAssignedID': invoice.precedingInvoice.number,
-            'ram:FormattedIssueDateTime': dateTime(invoice.precedingInvoice.issueDate, 'qdt'),
-          },
+          'ram:InvoiceReferencedDocument': preceding.map((reference) => ({
+            'ram:IssuerAssignedID': reference.number,
+            'ram:FormattedIssueDateTime': dateTime(reference.issueDate, 'qdt'),
+          })),
         }
       : {}),
   };

@@ -63,6 +63,7 @@ declare global {
       | 'break-rule-week'
       | 'live-view'
       | 'route-refresh'
+      | 'offer-work-link'
       | 'customer'
       | 'customer-create'
       | 'customer-menu-edit'

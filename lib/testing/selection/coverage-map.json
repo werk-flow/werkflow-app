@@ -104,7 +104,9 @@
     "E6-F02": "84c21f927725510fb45656a55d661dc3bcadb25b23cd84352bf803798ad20a83",
     "E6-F03": "ca263f300e3d784036d0a370059c42eafbc617070b7ff335fff479a7d7e317eb",
     "E6-F04": "11ba516d8c698e304120fa18358b305b915f3582ce71f5f4d873ce865a72d114",
-    "E7-F01": "dbc4d50a046b26791412f5a5cd4df0e7ee2b539c1a0df4155879e05e3b5b2c45"
+    "E7-F01": "dbc4d50a046b26791412f5a5cd4df0e7ee2b539c1a0df4155879e05e3b5b2c45",
+    "E2-F01": "a476cf83f2ac39ccaaa104d9496f228ea42042185aeb05f7b94ad6496412fcbb",
+    "E2-F02": "a101b95d0659e89aa4a3ac840321d00c185f6d4ae303674b37db42d31d2a30ed"
   },
   "mappings": [
     {
@@ -3185,6 +3187,29 @@
       "review": {
         "kind": "assertions-reviewed",
         "rationale": "werk-flow/werkflow-planning#321: every clause of the bullet read against the assertion bodies of the listed files."
+      }
+    },
+    {
+      "id": "e2-estimator-offers",
+      "flowIds": [
+        "E2-F01",
+        "E2-F02"
+      ],
+      "evidence": [
+        {
+          "file": "tests/golden/e2a-estimator.spec.ts",
+          "kind": "browser",
+          "description": "Büro creates a service offer through the dialog, writes a Titel with two Positionen, saves, sends it from the preview and records its Annahme; Admin sends a seeded installation offer with three Titel, an option of each kind and a Nachlass, revises a quantity, sends revision 2, records the Annahme of both options and reads the frozen Auftragsumfang after the customer was renamed.",
+          "titles": [
+            "E2-F01 Büro schreibt ein Wartungsangebot, hält es als gesendet fest und erfasst die Annahme",
+            "E2-F02 Admin überarbeitet ein Installationsangebot mit mehreren Titeln und erfasst die Annahme mit Bedarfs- und Alternativposition"
+          ]
+        }
+      ],
+      "clauses": "F01: create with title and customer, a Titel with two typed Positionen saved with the gross sum, preview and send as revision 1 with its amount and no editor, Annahme with name and channel whose dialog shows net and gross and whose scope lists each Position with its amount (journey). F02: three Titel with a Bedarfs- and an Alternativposition and a Nachlass sent, revision 2 started, a quantity changed and sent, revision 1 kept with its amount and marked replaced, the Annahme of revision 2 with both options, the scope marking both, the replaced Position out and the Nachlass with its amount, scope and the revision's recipient unchanged after the customer's rename, no „Annahme erfassen“ and no editor (journey).",
+      "review": {
+        "kind": "assertions-reviewed",
+        "rationale": "werk-flow/werkflow-planning#625: every clause of both bullets read against the assertion bodies of the listed files."
       }
     }
   ]
