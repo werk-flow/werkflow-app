@@ -18,7 +18,7 @@ import {
 } from './charging-basis';
 
 // „Abrechnungsgrundlage erfassen“ and „ändern“
-// (supabase/migrations/20271001120000_record_the_charging_basis_of_work_without_an_offer.sql).
+// (supabase/migrations/20271001150000_record_the_charging_basis_of_work_without_an_offer.sql).
 // The action resolves the caller's organization and manager role on the
 // server and passes only those. For „nach Aufwand“ it reads the day's inputs
 // of the work and resolves the rates here; the one write call checks the
