@@ -176,7 +176,7 @@ create trigger guard_invoice_billing_positions before update on public.invoices
   execute function app_private.guard_invoice_billing_positions();
 
 -- 5. A draft from a step. p_expected_steps is the number of the work's steps the caller read its
--- positions from; p_lines as save_invoice_draft takes them, each with the source
+-- positions from, required for a Schlussrechnung; p_lines as save_invoice_draft takes them, each with the source
 -- {"kind": "billing_position", "id": …}; p_totals the server's. A retry of the same press answers
 -- with the first draft. Refusals: invalid_input, invoice_too_many_lines, billing_step_not_found, work_without_client,
 -- billing_changed (a Schlussrechnung's work holds another number of steps), billing_position_not_found,
@@ -204,7 +204,7 @@ declare
   v_invoice public.invoices;
 begin
   if p_actor_id is null or p_organization_id is null or p_attempt_key is null or p_step_id is null
-    or p_expected_steps is null or p_expected_steps < 1 or p_kind is null or p_kind not in ('rechnung', 'abschlagsrechnung', 'schlussrechnung')
+    or p_kind is null or p_kind not in ('rechnung', 'abschlagsrechnung', 'schlussrechnung')
     or jsonb_typeof(p_lines) is distinct from 'array' or jsonb_typeof(p_totals) is distinct from 'object'
     or not exists (select 1 from jsonb_array_elements(p_lines))
     or exists (select 1 from jsonb_array_elements(p_lines) line
@@ -213,6 +213,7 @@ begin
         or coalesce(line #>> '{source,id}', '') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
     or (select count(distinct line #>> '{source,id}') from jsonb_array_elements(p_lines) line)
       <> jsonb_array_length(p_lines)
+    or (p_kind = 'schlussrechnung' and coalesce(p_expected_steps, 0) < 1)
   then
     raise exception 'invalid_input';
   end if;

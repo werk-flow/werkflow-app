@@ -424,14 +424,15 @@ insert into public.billing_step_positions (id, organization_id, step_id, positio
 set local session_replication_role = origin;
 set local role service_role;
 select pg_temp.expect_refusal('a Schlussrechnung of the two steps read before step 3',
-  format('select pg_temp.from_step(''71'', ''schlussrechnung'', %L, p_expected => 2)', pg_temp.lines('83', '85')),
-  'billing_changed');
+  format('select pg_temp.from_step(''71'', ''schlussrechnung'', %L, %L, p_expected => 2)', pg_temp.lines('83', '85'),
+    '46200000-0000-4000-8000-000000000102'), 'billing_changed');
 select pg_temp.expect_refusal('a Schlussrechnung that counts more steps than the work holds',
   format('select pg_temp.from_step(''71'', ''schlussrechnung'', %L, p_expected => 4)', pg_temp.lines('83', '85')),
   'billing_changed');
-select pg_temp.expect_refusal('a step count below one', format('select pg_temp.from_step(''72'', ''rechnung'', %L,
-  p_expected => 0)', pg_temp.lines('84')), 'invalid_input');
+select pg_temp.expect_refusal('a Schlussrechnung that counts no step', format('select pg_temp.from_step(''71'',
+  ''schlussrechnung'', %L, p_expected => 0)', pg_temp.lines('83', '85')), 'invalid_input');
 insert into ids values ('one_step', pg_temp.from_step('72', 'rechnung', pg_temp.lines('84'), p_expected => 3));
+-- The refused press, repeated with the same key after the steps are read again, creates the draft.
 insert into ids values ('schluss', pg_temp.from_step('71', 'schlussrechnung', pg_temp.lines('83', '85', '88'),
   '46200000-0000-4000-8000-000000000102', p_expected => 3));
 select pg_temp.expect_refusal(label, format('select pg_temp.from_step(''71'', %L, %L)', kind, lines),

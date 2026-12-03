@@ -105,8 +105,10 @@ select * from dblink('step_invoice_race_setup', $read$
   join public.billing_step_positions position on position.step_id = step.id
   where step.job_id = '46210000-0000-4000-8000-000000000050'
 $read$) as read(step_id uuid, lines jsonb);
-create temporary table step_invoice_race_invoice_pid on commit drop as
-select pid from dblink('step_invoice_race_invoice', 'select pg_backend_pid()') as invoice(pid integer);
+create temporary table step_invoice_race_pids on commit drop as
+select invoice.pid as invoice_pid, step.pid as step_pid
+from dblink('step_invoice_race_invoice', 'select pg_backend_pid()') as invoice(pid integer),
+  dblink('step_invoice_race_step', 'select pg_backend_pid()') as step(pid integer);
 select dblink_exec('step_invoice_race_invoice', 'set role service_role');
 
 -- Step 2 holds its transaction open; the Schlussrechnung of the one step read waits for it.
@@ -120,14 +122,15 @@ select dblink_send_query('step_invoice_race_invoice', format(
     ''schlussrechnung'', %L, ''{"lineNetCents": 40000, "taxCents": 0, "grossCents": 40000}'')::text',
   (select step_id from step_invoice_race_read), (select lines from step_invoice_race_read)));
 
+-- It waits for the step's session, not for anything else; the runner owns the time limit.
 do $$
 declare
-  v_pid integer := (select pid from step_invoice_race_invoice_pid);
-  v_deadline timestamptz := clock_timestamp() + interval '10 seconds';
+  v_invoice integer := (select invoice_pid from step_invoice_race_pids);
+  v_step integer := (select step_pid from step_invoice_race_pids);
 begin
-  while cardinality(pg_blocking_pids(v_pid)) = 0 loop
-    if clock_timestamp() > v_deadline then
-      raise exception 'the Schlussrechnung never waited for the step being saved';
+  while not (v_step = any(pg_blocking_pids(v_invoice))) loop
+    if dblink_is_busy('step_invoice_race_invoice') = 0 then
+      raise exception 'the Schlussrechnung ended before the step being saved committed';
     end if;
   end loop;
 end $$;
