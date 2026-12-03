@@ -10,7 +10,8 @@ export type RowWord = { word: Word; redacted: RedactedToken };
 
 export type Cell = { box: Box; words: RowWord[] };
 
-export type Row = { page: number; box: Box; cells: Cell[] };
+/** `wordHeight` is the page's median word height: points on a PDF text page, pixels on a scan or photo. */
+export type Row = { page: number; wordHeight: number; box: Box; cells: Cell[] };
 
 const height = (box: Box) => box[3] - box[1];
 const centre = (box: Box) => (box[1] + box[3]) / 2;
@@ -53,25 +54,25 @@ function cellsOf(words: readonly Word[], gap: number): Word[][] {
   return cells.map((cell) => cell.words);
 }
 
-export type Layout = { rows: Row[]; redactedWords: Map<Word, RedactedToken>; wordHeight: number };
+export type Layout = { rows: Row[]; redactedWords: Map<Word, RedactedToken> };
 
 /** Rows of every page in reading order, each word with its redacted token. */
 export function layoutOf(document: ExtractedDocument): Layout {
-  const allWords = document.pages.flatMap((page) =>
-    page.blocks.flatMap((block) => block.lines.flatMap((line) => line.words)),
-  );
-  const wordHeight = median(allWords.map((word) => height(word.box)));
-  const pageRows = document.pages.flatMap((page) =>
-    groupRows(page.blocks.flatMap((block) => block.lines.map((line) => line.words))).map((words) => ({
+  // Per page: a PDF's text page is measured in points, its scanned page in pixels.
+  const pageRows = document.pages.flatMap((page) => {
+    const lines = page.blocks.flatMap((block) => block.lines.map((line) => line.words));
+    const wordHeight = median(lines.flat().map((word) => height(word.box)));
+    return groupRows(lines).map((words) => ({
       page: page.number,
+      wordHeight,
       cells: cellsOf(words, 0.8 * wordHeight),
-    })),
-  );
+    }));
+  });
   const redactedRows = redactRows(
     pageRows.map((row) => row.cells.map((cell) => cell.map((word) => word.text))),
   );
   const redactedWords = new Map<Word, RedactedToken>();
-  const rows = pageRows.map(({ page, cells }, rowIndex): Row => {
+  const rows = pageRows.map(({ page, wordHeight, cells }, rowIndex): Row => {
     const tokens = redactedRows[rowIndex] ?? [];
     let position = 0;
     const rowCells = cells.map((words): Cell => {
@@ -83,9 +84,9 @@ export function layoutOf(document: ExtractedDocument): Layout {
       });
       return { box: boxOf(words.map((word) => word.box)), words: rowWords };
     });
-    return { page, box: boxOf(rowCells.map((cell) => cell.box)), cells: rowCells };
+    return { page, wordHeight, box: boxOf(rowCells.map((cell) => cell.box)), cells: rowCells };
   });
-  return { rows, redactedWords, wordHeight };
+  return { rows, redactedWords };
 }
 
 /** The redacted text of a run of words, absorbed words left out. */

@@ -87,11 +87,14 @@ function fieldValue(row: Row, cellIndex: number, wordIndex: number): RowWord[] |
   // pdftotext may emit the colon as a word of its own: „Firma :“.
   const loneColon = cell.words[wordIndex + 1]?.redacted.text === ':';
   const rest = cell.words.slice(wordIndex + (loneColon ? 2 : 1));
-  const valueWords = rest.length > 0 ? rest : (row.cells[cellIndex + 1]?.words ?? []);
+  // …or as a cell of its own: „Firma   :   Anlage Material Service Rohr“.
+  const colonCell =
+    rest.length === 0 && row.cells[cellIndex + 1]?.words.map((next) => next.redacted.text).join('') === ':';
+  const valueWords = rest.length > 0 ? rest : (row.cells[cellIndex + (colonCell ? 2 : 1)]?.words ?? []);
   const end = valueWords.findIndex(isLabel);
   const value = end === -1 ? valueWords : valueWords.slice(0, end);
   // Without a colon, a label needs a redacted value: "Datum Monteur" is not a field.
-  const colon = loneColon || hasColon(word);
+  const colon = loneColon || colonCell || hasColon(word);
   return value.length === 0 || (!colon && value[0]?.redacted.kept === true) ? null : value;
 }
 
@@ -129,8 +132,8 @@ function isHeader(row: Row): boolean {
 }
 
 /** A gap, a new header, a row that opens with a field, or a totals row ends a table. */
-const endsTable = (row: Row, above: Row, header: Row, wordHeight: number) =>
-  row.box[1] - above.box[3] > 2 * wordHeight ||
+const endsTable = (row: Row, above: Row, header: Row) =>
+  row.box[1] - above.box[3] > 2 * header.wordHeight ||
   isHeader(row) ||
   // A row that opens with a field and fills few columns is a field („Datum   12.12.2026“,
   // „Zahlungsziel: 14 Tage“); one that fills its columns is an item („Material: Rohr | 3 | Stk“),
@@ -148,9 +151,9 @@ const endsTable = (row: Row, above: Row, header: Row, wordHeight: number) =>
 function tableStats(layout: Layout): { tables: TableStat[]; tableRows: Set<Row> } {
   const tables: TableStat[] = [];
   const tableRows = new Set<Row>();
-  const slack = layout.wordHeight;
   layout.rows.forEach((header, headerIndex) => {
     if (!isHeader(header)) return;
+    const slack = header.wordHeight;
     // A column reaches from the middle of the gap before its label to the next label's start.
     const bounds = header.cells.map((cell, index) => {
       const previous = header.cells[index - 1];
@@ -172,7 +175,7 @@ function tableStats(layout: Layout): { tables: TableStat[]; tableRows: Set<Row> 
     let counting = true;
     let above = header;
     for (const row of layout.rows.slice(headerIndex + 1)) {
-      if (row.page !== header.page || endsTable(row, above, header, layout.wordHeight)) break;
+      if (row.page !== header.page || endsTable(row, above, header)) break;
       above = row;
       for (const cell of row.cells)
         if (nameBounds.some((bound) => cell.box[2] > bound.start && cell.box[0] < bound.end))

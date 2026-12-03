@@ -21,16 +21,35 @@ function analyze(...rows: (readonly [number, Cells])[]) {
 }
 
 describe('structure probe tables and fields', () => {
-  test('a company name after „Firma:“ is masked even when its words look like a table header', () => {
-    const { shown } = analyze([
-      60,
+  test.each<readonly [string, Cells]>([
+    [
+      'attached',
       [
         [50, 'Firma:'],
-        [200, 'Anlage Material Service'],
+        [200, 'Anlage Material Service Rohr'],
       ],
-    ]);
-    expect(shown).not.toMatch(/Anlage|Material|Service/);
-  });
+    ],
+    [
+      'a word of its own',
+      [
+        [50, 'Firma :'],
+        [200, 'Anlage Material Service Rohr'],
+      ],
+    ],
+    [
+      'a cell of its own',
+      [
+        [50, 'Firma'],
+        [100, ':'],
+        [200, 'Anlage Material Service Rohr'],
+      ],
+    ],
+  ])(
+    'a company name after „Firma“ is masked whole, its colon %s, though its words look like a header',
+    (_colon, cells) => {
+      expect(analyze([60, cells]).shown).not.toMatch(/Anlage|Material|Service|Rohr/);
+    },
+  );
 
   test('an item whose first cell is a field label stays a table row, and is no field', () => {
     const { structure } = analyze(
@@ -114,6 +133,54 @@ describe('structure probe tables and fields', () => {
       ],
     );
     expect(structure.tables.map((table) => table.rows)).toEqual([1]);
+  });
+
+  test('each page is measured in its own units, so a scanned page in pixels keeps the table of the text page', () => {
+    const document = fixtureDocument({
+      name: 'grenzfall',
+      type: 'unbekannt',
+      labels: [],
+      table: null,
+      rows: [
+        {
+          y: 60,
+          // Gaps of 20 to 35 points: wide in points, narrow against a word height in pixels.
+          cells: [
+            [30, 'Name'],
+            [80, 'Ort'],
+            [130, 'Bemerkung'],
+          ],
+        },
+        {
+          y: 78,
+          cells: [
+            [30, 'Muster'],
+            [80, 'Bogen'],
+            [130, 'ok'],
+          ],
+        },
+      ],
+    });
+    const scanWords = Array.from({ length: 40 }, (_, index) => ({
+      text: 'Wartung',
+      box: [
+        100 + (index % 8) * 280,
+        200 + Math.floor(index / 8) * 90,
+        340 + (index % 8) * 280,
+        250 + Math.floor(index / 8) * 90,
+      ] as const,
+      confidence: 90,
+    }));
+    const scan = {
+      number: 2,
+      width: 2480,
+      height: 3508,
+      blocks: [{ lines: [{ words: scanWords }] }],
+      ocr: { rotation: 0, rotationConfidence: 5 },
+    };
+    const structure = analyzeDocument({ kind: 'pdf', pages: [...document.pages, scan] });
+    expect(structure.tables.map((table) => table.rows)).toEqual([1]);
+    expect(structure.redactedText).not.toContain('Bogen');
   });
 
   test('a cell too wide for its column stops the row count, not the masking of name and place columns', () => {
