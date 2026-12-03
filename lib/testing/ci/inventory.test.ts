@@ -129,7 +129,7 @@ test("each timed schedule's workflow cron is a cron of that workflow, and every 
   expect([...actual].toSorted()).toEqual([...declared].sort());
 });
 
-test('a timed schedule only the conductor fires has no cron of its own, so its workflow waits for a dispatch', () => {
+test('a timed schedule with an external dispatcher has no cron and waits for a dispatch', () => {
   for (const name of SCHEDULE_NAMES) {
     const { sources } = SCHEDULES[name];
     const trigger: ScheduleTrigger = SCHEDULES[name].trigger;
