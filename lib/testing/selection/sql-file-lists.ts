@@ -58,11 +58,37 @@ export const INVOICE_CANCEL_SQL_FILES: readonly string[] = [
   'invoice_release_concurrency.sql',
 ];
 
-/** Rate limits and WerkFlow KI's threads, turn charges, tool rows and files (`sql:rate-limits`). */
+/** Rate limits and WerkFlow KI's threads, turn charges, tool rows, files and approvals (`sql:rate-limits`). */
 export const RATE_LIMIT_SQL_FILES: readonly string[] = [
   'rate_limits.sql',
   'ai_threads.sql',
   'ai_turn_charges.sql',
   'ai_tool_items.sql',
   'ai_thread_files.sql',
+  'ai_approvals.sql',
+];
+
+/** Stock, its movements and counts, article prices, the supplier catalog and job material (`sql:inventory-ledger`). */
+export const INVENTORY_LEDGER_SQL_FILES: readonly string[] = [
+  'inventory_ledger.sql',
+  'inventory_transfers.sql',
+  'inventory_transfers_concurrency.sql',
+  'inventory_atomic_writes.sql',
+  'inventory_import_preview.sql',
+  'inventory_stock_counts.sql',
+  'inventory_stock_counts_concurrency.sql',
+  'inventory_article_prices.sql',
+  'inventory_article_prices_concurrency.sql',
+  'inventory_supplier_catalog.sql',
+  'inventory_supplier_catalog_search.sql',
+  'inventory_supplier_catalog_prices.sql',
+  'inventory_item_units.sql',
+  'inventory_item_units_concurrency.sql',
+  'job_material_use.sql',
+  'job_material_use_concurrency.sql',
+  'job_material_retries.sql',
+  'job_material_retries_concurrency.sql',
+  'job_material_planning.sql',
+  'job_material_planning_concurrency.sql',
+  'inventory_supplier_catalog_concurrency.sql',
 ];

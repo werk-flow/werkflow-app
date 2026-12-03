@@ -293,7 +293,7 @@ export const INVENTORY_MOVEMENT_TYPE_LABELS: Record<InventoryMovementType, strin
   stock_out: 'Ausgang',
   job_take: 'Für Auftrag entnommen',
   job_return: 'Zurückgelegt',
-  correction: 'Korrektur',
+  correction: 'Zählung',
   transfer_in: 'Umgelagert',
   transfer_out: 'Umgelagert',
 };
