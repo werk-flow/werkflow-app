@@ -33,7 +33,7 @@ import {
   INVOICE_WORK_LABELS,
   invoiceKindSchema,
   invoiceWorkKindSchema,
-  isInstalment,
+  billsWorkChain,
   type InvoiceKind,
   type InvoiceWorkKind,
 } from '@/lib/invoices/types';
@@ -60,9 +60,9 @@ type Form = {
   workId: string;
 };
 
-/** An instalment bills a part of one Auftrag or Projekt: no Servicefall and never none. */
+/** An instalment and a Schlussrechnung bill one Auftrag or Projekt: no Servicefall and never none. */
 const takesWork = (kind: InvoiceKind, workKind: InvoiceWorkKind): boolean =>
-  !isInstalment(kind) || INSTALMENT_WORK_KINDS.some((instalmentWork) => instalmentWork === workKind);
+  !billsWorkChain(kind) || INSTALMENT_WORK_KINDS.some((instalmentWork) => instalmentWork === workKind);
 
 /** What a page's „Rechnung erstellen“ fills in: its customer and, on a work's page, that work. */
 export type InvoicePreset = {
@@ -74,12 +74,12 @@ function formErrors(form: Form): Record<string, string | undefined> {
   return {
     [CLIENT_FIELD]: form.client ? undefined : 'Wähle den Kunden.',
     [WORK_KIND_FIELD]:
-      isInstalment(form.kind) && !form.workKind
+      billsWorkChain(form.kind) && !form.workKind
         ? `Eine ${INVOICE_KIND_LABELS[form.kind]} gehört zu einem Auftrag oder Projekt. Wähle eins.`
         : undefined,
     [WORK_FIELD]:
       form.workKind && !form.workId
-        ? isInstalment(form.kind)
+        ? billsWorkChain(form.kind)
           ? `Wähle ${form.workKind === 'project' ? 'das Projekt' : 'den Auftrag'}.`
           : 'Wähle aus, wofür die Rechnung ist, oder „Ohne Bezug“.'
         : undefined,
@@ -255,7 +255,7 @@ function WorkFields({
   errors: { kind: string | undefined; work: string | undefined };
   disabled: boolean;
 }) {
-  const instalment = isInstalment(form.kind);
+  const instalment = billsWorkChain(form.kind);
   const clientId = form.client?.id;
   const workSearch = useJobEntityOptions(
     { kind: OPTION_KIND[form.workKind ?? 'job'], purpose: 'invoice-work', ...(clientId ? { clientId } : {}) },

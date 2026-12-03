@@ -4,7 +4,7 @@ import type { CalculatedInvoice } from '@/lib/invoicing/model';
 import { formatGermanDate, formatGermanDateRange } from '@/lib/utils';
 
 import { formatEuroCents, formatTaxRate } from './format';
-import type { BusinessDocument } from './model';
+import type { BusinessDocument, DocumentTextLine } from './model';
 
 // The invoice layout: a calculated invoice of the invoice core as the
 // renderer's plain document, with the company's letterhead. It prints what
@@ -172,32 +172,92 @@ function closingTextOf(invoice: CalculatedInvoice): string {
   return [...new Set(reasons), ...paymentTextOf(invoice)].filter(Boolean).join('\n\n');
 }
 
-/** A calculated invoice as the business document the renderer draws. */
-export function invoiceDocument(invoice: CalculatedInvoice, letterhead: Letterhead): BusinessDocument {
+/** How many deduction lines end the invoice's lines. */
+const deductionCount = (invoice: CalculatedInvoice): number =>
+  invoice.deductions.reduce((count, deduction) => count + deduction.amounts.length, 0);
+
+/** `USt. 19 % auf 1.000,00 €: 190,00 €`, or the exemption. */
+function taxRowText({ tax, basisCents, taxCents }: CalculatedInvoice['taxSubtotals'][number]): string {
+  const rate = tax.category === 'E' ? 'steuerfrei' : `USt. ${formatTaxRate(taxRateBasisPoints(tax))}`;
+  return `${rate} auf ${formatEuroCents(basisCents)}: ${formatEuroCents(taxCents)}`;
+}
+
+/** A final invoice's whole work, after its own lines: net and gross, then the VAT per rate. */
+function wholeWorkLine({ undeducted }: CalculatedInvoice): DocumentTextLine {
+  return {
+    kind: 'text',
+    text: 'Gesamtleistung',
+    description: [
+      `netto ${formatEuroCents(undeducted.lineNetCents)} · brutto ${formatEuroCents(undeducted.grossCents)}`,
+      ...undeducted.taxSubtotals.map(taxRowText),
+    ].join('\n'),
+  };
+}
+
+/**
+ * A final invoice's second section: each deducted invoice's net per rate
+ * with its VAT as issued. The totals that follow are what is left to pay;
+ * the XML says the same.
+ */
+function deductionSection(invoice: CalculatedInvoice): BusinessDocument['sections'][number] {
+  const { undeducted, deductions, lines } = invoice;
+  const amounts = deductions.flatMap((deduction) => deduction.amounts);
+  return {
+    number: '',
+    title: 'Abzüge',
+    positions: lines.slice(lines.length - amounts.length).map((line, index) => {
+      const amount = amounts[index];
+      return {
+        kind: 'adjustment',
+        number: line.id,
+        text: line.name,
+        description: '',
+        amountCents: line.netCents,
+        mark: amount ? `abzüglich ${taxRowText(amount)}` : null,
+      };
+    }),
+    subtotalCents: invoice.totals.lineNetCents - undeducted.lineNetCents,
+  };
+}
+
+/**
+ * A calculated invoice as the business document the renderer draws, titled
+ * by its type unless the caller names it, as a Schlussrechnung does.
+ */
+export function invoiceDocument(
+  invoice: CalculatedInvoice,
+  letterhead: Letterhead,
+  title: string = TITLES[invoice.typeCode],
+): BusinessDocument {
+  const ownLines = invoice.lines.slice(0, invoice.lines.length - deductionCount(invoice));
   return {
     issuedOn: invoice.issueDate,
     sender: letterhead.sender,
     recipientLines: [invoice.buyer.name, ...addressLines(invoice.buyer.address)],
-    title: `${TITLES[invoice.typeCode]} ${invoice.number}`,
+    title: `${title} ${invoice.number}`,
     metaRows: metaRowsOf(invoice),
     openingText: openingTextOf(invoice),
     sections: [
       {
         number: '',
         title: 'Leistungen',
-        positions: invoice.lines.map((line) => ({
-          number: line.id,
-          text: line.name,
-          description: line.description,
-          quantity: line.quantity,
-          unitLabel: UNIT_LABELS[line.unitCode] ?? line.unitCode,
-          unitPriceCents: line.unitPriceCents,
-          priceQuantity: line.priceQuantity,
-          amountCents: line.netCents,
-          kind: 'standard',
-        })),
-        subtotalCents: invoice.totals.lineNetCents,
+        positions: [
+          ...ownLines.map((line) => ({
+            number: line.id,
+            text: line.name,
+            description: line.description,
+            quantity: line.quantity,
+            unitLabel: UNIT_LABELS[line.unitCode] ?? line.unitCode,
+            unitPriceCents: line.unitPriceCents,
+            priceQuantity: line.priceQuantity,
+            amountCents: line.netCents,
+            kind: 'standard' as const,
+          })),
+          ...(invoice.deductions.length ? [wholeWorkLine(invoice)] : []),
+        ],
+        subtotalCents: invoice.undeducted.lineNetCents,
       },
+      ...(invoice.deductions.length ? [deductionSection(invoice)] : []),
     ],
     totals: {
       byRate: invoice.taxSubtotals.map(({ tax, basisCents, taxCents }) => ({

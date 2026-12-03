@@ -132,7 +132,7 @@ function InvoiceEditorForm({ invoice }: { invoice: InvoiceDetail }) {
       <InvoiceTextFields form={form} onChange={setForm} disabled={pending} />
       {invoice.status === 'entwurf' && (
         <DraftActions
-          invoice={{ id: invoice.id, version: draft.baseVersion }}
+          invoice={{ ...invoice, version: draft.baseVersion }}
           unsaved={draft.dirty}
           error={error}
           saving={isPending}
@@ -243,7 +243,7 @@ function DraftActions({
   saving,
   onFindings,
 }: {
-  invoice: { id: string; version: number };
+  invoice: Pick<InvoiceDetail, 'id' | 'version' | 'kind' | 'deductions'>;
   unsaved: boolean;
   error: string | null;
   saving: boolean;

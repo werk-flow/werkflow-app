@@ -2,7 +2,7 @@ import type { MaintenanceNextAction, MaintenanceScopeOutcome } from '@/lib/maint
 import type { WorkArtifactMeasurementUnit, WorkArtifactVisibility } from '@/lib/work-artifacts/types';
 import { WORK_ARTIFACT_UNIT_LABELS } from '@/lib/work-artifacts/types';
 import { formatBerlinLocalDate } from '@/lib/date-time/berlin';
-import { formatGermanDate } from '@/lib/utils';
+import { formatBerlin, formatGermanDate } from '@/lib/utils';
 
 import type { ServiceReport } from './model';
 
@@ -36,6 +36,7 @@ export type ServiceReportSource = {
     manufacturer: string | null;
     model: string | null;
     locationDetail: string | null;
+    nextDueDate: string | null;
   }>;
   /** The visit's evidence revisions in the order they were linked. */
   evidence: EvidenceSource[];
@@ -70,6 +71,17 @@ function nextStepText(finding: ServiceReportSource['finding']): string | null {
   }
 }
 
+function nextMaintenanceLines(equipment: ServiceReportSource['equipment']): string[] {
+  const dated = equipment.flatMap((item) =>
+    item.nextDueDate ? [{ ...item, month: formatBerlin(item.nextDueDate, 'monthYear') }] : [],
+  );
+  const months = new Set(dated.map((item) => item.month));
+  if (months.size === 1 && dated.length === equipment.length) {
+    return [...months].map((month) => `empfohlen im ${month}`);
+  }
+  return dated.map((item) => `${item.name} · Anlage ${item.equipmentNumber}: empfohlen im ${item.month}`);
+}
+
 export function buildServiceReport(source: ServiceReportSource): ServiceReport {
   const shown = source.evidence.filter((revision) => revision.visibility === 'customer_facing');
   const signature = shown.find((revision) => revision.signature)?.signature ?? null;
@@ -100,6 +112,7 @@ export function buildServiceReport(source: ServiceReportSource): ServiceReport {
     ),
     openDefects: source.finding?.defects ?? [],
     nextStep: nextStepText(source.finding),
+    nextMaintenance: nextMaintenanceLines(source.equipment),
     signature: signature && {
       signerName: signature.signerName,
       signedOn: formatBerlinLocalDate(signature.signedAt),
