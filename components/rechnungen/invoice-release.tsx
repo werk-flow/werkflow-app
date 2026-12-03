@@ -207,7 +207,8 @@ export function InvoiceReleaseNotice({ release, isAdmin }: { release: InvoiceRel
     <div className="rounded-lg border border-warning bg-warning-soft p-4 text-sm break-words text-warning-soft-foreground">
       {release.returned.releaseOff ? (
         <>
-          <span className="font-medium">Wieder ein Entwurf:</span> Rechnungen brauchen keine Freigabe mehr.
+          <span className="font-medium">Wieder ein Entwurf:</span> Ein Admin hat die Freigabe ausgeschaltet,
+          während die Rechnung vorlag.
         </>
       ) : (
         <>

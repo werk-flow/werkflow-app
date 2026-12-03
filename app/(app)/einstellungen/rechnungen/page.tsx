@@ -1,7 +1,6 @@
 import { InvoiceReleaseSetting } from '@/components/settings/invoice-release-setting';
 import { InvoiceSettingsForm } from '@/components/settings/invoice-settings-form';
 import { RegionLoadError } from '@/components/shared/region-load-error';
-import { readInvoiceRelease } from '@/lib/invoices/release-reads';
 import { readInvoiceSettings } from '@/lib/invoices/settings-reads';
 import { logError } from '@/lib/logging';
 import { readSettingsSectionMembership } from '@/lib/settings/section-access';
@@ -10,14 +9,11 @@ import { readSettingsSectionMembership } from '@/lib/settings/section-access';
 // profile (lib/settings/sections.ts). The action checks the role again.
 export default async function RechnungenSettingsPage() {
   const { membership } = await readSettingsSectionMembership('rechnungen');
-  const [settings, release] = await Promise.all([
-    readInvoiceSettings(membership.orgId),
-    readInvoiceRelease(membership.orgId, null),
-  ]).catch((error: unknown) => {
+  const settings = await readInvoiceSettings(membership.orgId).catch((error: unknown) => {
     logError('settings.rechnungen.read_failed', error);
-    return [null, null] as const;
+    return null;
   });
-  if (!settings || !release) {
+  if (!settings) {
     return (
       <RegionLoadError title="Rechnungseinstellungen nicht geladen">
         Die Rechnungseinstellungen sind gerade nicht erreichbar. Versuche es in einem Moment erneut.
@@ -33,8 +29,7 @@ export default async function RechnungenSettingsPage() {
       />
       <InvoiceReleaseSetting
         organizationId={membership.orgId}
-        required={release.required}
-        waitingCount={release.waitingCount}
+        required={settings.releaseRequired}
         canEdit={membership.role === 'admin'}
       />
     </div>

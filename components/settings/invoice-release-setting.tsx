@@ -31,18 +31,16 @@ function changedMessage(required: boolean, returned: number): string {
 
 /**
  * „Rechnungen brauchen Freigabe“: the Admin turns it on or off, and the
- * change saves at once; Büro reads it. Turning it off names the waiting
- * invoices that become drafts again.
+ * change saves at once; Büro reads it. While it is on, it says that turning
+ * it off returns the waiting invoices; the list counts them live.
  */
 export function InvoiceReleaseSetting({
   organizationId,
   required,
-  waitingCount,
   canEdit,
 }: {
   organizationId: string;
   required: boolean;
-  waitingCount: number;
   canEdit: boolean;
 }) {
   const { showBanner } = useBanner();
@@ -79,14 +77,7 @@ export function InvoiceReleaseSetting({
             <span className="block font-normal text-muted-foreground">
               Das Büro bereitet Rechnungen vor und legt sie zur Freigabe vor. Nur Admins stellen sie aus und
               stornieren sie.
-              {required && waitingCount > 0 && (
-                <>
-                  {' '}
-                  {waitingCount === 1 ? 'Eine Rechnung wartet' : `${waitingCount} Rechnungen warten`} gerade;
-                  schaltest du die Freigabe aus,{' '}
-                  {waitingCount === 1 ? 'wird sie wieder ein Entwurf' : 'werden sie wieder Entwürfe'}.
-                </>
-              )}
+              {required && ' Schaltest du die Freigabe aus, werden vorgelegte Rechnungen wieder Entwürfe.'}
             </span>
           </span>
         </label>
