@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 
-import { StockCountView } from '@/components/inventar/stock-count-view';
+import { DiscardCount, StockCountView } from '@/components/inventar/stock-count-view';
 import { StockCountContentSkeleton } from '@/components/loading-states/stock-count-page-skeleton';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { PageHeader } from '@/components/shared/page-header';
@@ -29,11 +29,18 @@ async function StockCountData({ countId }: { countId: string }) {
         description="Diese Zählung gibt es nicht mehr. Vielleicht hat sie jemand verworfen. Starte im Lager eine neue Zählung."
       />
     );
+  if (result.error === 'too_many_lines')
+    return (
+      <div className="space-y-4">
+        <RegionLoadError title="Die Zählung konnte nicht geladen werden">
+          {`Dieses Lager hält mehr als ${STOCK_COUNT_LINE_LIMIT.toLocaleString('de-DE')} Artikel; so viele zeigt eine Zählung nicht.`}
+        </RegionLoadError>
+        <DiscardCount countId={countId} />
+      </div>
+    );
   return (
     <RegionLoadError title="Die Zählung konnte nicht geladen werden">
-      {result.error === 'too_many_lines'
-        ? `Dieses Lager hält mehr als ${STOCK_COUNT_LINE_LIMIT.toLocaleString('de-DE')} Artikel; so viele zeigt eine Zählung nicht.`
-        : 'Die Zählung ist gerade nicht erreichbar. Versuche es in einem Moment erneut.'}
+      Die Zählung ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
     </RegionLoadError>
   );
 }

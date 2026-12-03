@@ -187,6 +187,21 @@ begin
     'update public.inventory_items set unit = %L where id = %L', 'set', '99300000-0000-4000-8000-000000000034'),
     'unit_in_use', 'an article without stock that an open count counts must keep its unit');
   perform public.save_inventory_stock_count_line(v_org, v_admin, v_count, '99300000-0000-4000-8000-000000000034', null);
+  -- A quantity entered in the unit a stale screen still shows is refused.
+  perform pg_temp.expect_refusal(format(
+    'select public.save_inventory_stock_count_line(%L, %L, %L, %L, 2, false, %L)',
+    v_org, v_admin, v_count, '99300000-0000-4000-8000-000000000034', 'meter'),
+    'unit_changed', 'a quantity in another unit than the article''s must be refused');
+  -- An article whose unit is outside the list keeps it too while it is counted.
+  set local session_replication_role = replica;
+  insert into public.inventory_items (id, organization_id, name, item_type, unit, created_by) values
+  ('99300000-0000-4000-8000-000000000035', v_org, 'Dichtband', 'consumable', 'Stk.', v_admin);
+  set local session_replication_role = origin;
+  perform public.save_inventory_stock_count_line(v_org, v_admin, v_count, '99300000-0000-4000-8000-000000000035', 3);
+  perform pg_temp.expect_refusal(format(
+    'update public.inventory_items set unit = %L where id = %L', 'piece', '99300000-0000-4000-8000-000000000035'),
+    'unit_in_use', 'an article with „Einheit prüfen“ that an open count counts must keep its unit');
+  perform public.save_inventory_stock_count_line(v_org, v_admin, v_count, '99300000-0000-4000-8000-000000000035', null);
 
   -- All or none: an article archived since the review fails the booking, and
   -- nothing is written.

@@ -23069,6 +23069,7 @@ export type Database = {
           p_item_id: string;
           p_organization_id: string;
           p_stock_count_id: string;
+          p_unit?: string;
         };
         Returns: number;
       };

@@ -45,7 +45,6 @@ export type StockCountLine = StockCount['lines'][number];
 
 export const bookStockCountAnswerSchema = z.object({
   status: z.enum(['booked', 'changed']),
-  alreadyBooked: z.boolean(),
   corrections: z.number().int(),
   changedItemIds: z.array(uuidSchema),
 });
@@ -58,6 +57,8 @@ export const saveStockCountLineSchema = z.object({
   itemId: uuidSchema,
   // numeric(12,3): at most nine whole digits; the action rounds to three decimals.
   counted: z.number().finite().min(0).max(999_999_999).nullable(),
+  // The unit the screen shows; a quantity in another unit is refused.
+  unit: z.string().min(1).max(40),
 });
 export const bookStockCountSchema = z.object({ countId: uuidSchema, revision: z.number().int().min(0) });
 

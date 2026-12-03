@@ -23,6 +23,8 @@ const COUNT_FAILURES: Record<string, string> = {
   count_booked: 'Diese Zählung ist schon gebucht und lässt sich nicht mehr ändern.',
   location_not_found: 'Dieses Lager ist archiviert. Die Zählung lässt sich nicht buchen.',
   item_not_found: 'Ein Artikel ist archiviert oder führt keinen Bestand. Setze ihn auf „nicht gezählt“.',
+  unit_changed:
+    'Die Einheit dieses Artikels hat sich geändert. Lade die Seite neu und zähle ihn in der neuen Einheit.',
 };
 const COUNT_FAILED = 'Das hat nicht geklappt. Bitte versuche es erneut.';
 

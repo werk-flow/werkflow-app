@@ -10,6 +10,16 @@ import { parseBoundedDecimalInput } from '@/lib/ui/decimal';
 
 const INVALID_QUANTITY = 'Bitte gib eine Menge ab 0 ein, z. B. 12,5.';
 
+type Entries = Readonly<Record<string, string>>;
+
+/** The entries with `itemId` set to `value`, or without it for null. */
+function withEntry(entries: Entries, itemId: string, value: string | null): Entries {
+  const next = { ...entries };
+  if (value === null) delete next[itemId];
+  else next[itemId] = value;
+  return next;
+}
+
 /** The id of an article's count field. */
 export function countInputId(itemId: string): string {
   return `stock-count-${itemId}`;
@@ -39,27 +49,31 @@ export function useStockCountDrafts(
     setDrafts(draftsRef.current);
   }
   const running = useRef(new Set<Promise<unknown>>());
+  const queues = useRef(new Map<string, Promise<boolean>>());
 
   function setError(itemId: string, message: string | null) {
-    setErrors((current) => {
-      const next = { ...current };
-      if (message === null) delete next[itemId];
-      else next[itemId] = message;
-      return next;
-    });
+    setErrors((current) => withEntry(current, itemId, message));
   }
 
   function forget(itemId: string, text: string) {
-    updateDrafts((current) => {
-      if (current[itemId] !== text) return current;
-      const next = { ...current };
-      delete next[itemId];
-      return next;
-    });
+    updateDrafts((current) => (current[itemId] === text ? withEntry(current, itemId, null) : current));
   }
 
-  /** Saves the line's draft; answers whether nothing is left to save. */
-  async function save(line: StockCountLine): Promise<boolean> {
+  /**
+   * Saves the line's draft; answers whether nothing is left to save. Saves of
+   * one line run in turn, so a later entry, a cleared field too, always lands
+   * last. The quantity goes with the unit the screen shows, which the server
+   * checks.
+   */
+  function save(line: StockCountLine): Promise<boolean> {
+    const previous = queues.current.get(line.itemId) ?? Promise.resolve(true);
+    const next = previous.then(() => saveNow(line));
+    queues.current.set(line.itemId, next);
+    running.current.add(next);
+    return next.finally(() => running.current.delete(next));
+  }
+
+  async function saveNow(line: StockCountLine): Promise<boolean> {
     const text = draftsRef.current[line.itemId];
     if (text === undefined) return true;
     const counted = parseBoundedDecimalInput(text, 3);
@@ -68,20 +82,17 @@ export function useStockCountDrafts(
       return false;
     }
     setError(line.itemId, null);
-    if (counted === line.counted) {
-      forget(line.itemId, text);
-      return true;
-    }
     const since = settle.markChange();
-    const task = busy.run(line.itemId, async () => {
-      const answer = await saveInventoryStockCountLine({ countId, itemId: line.itemId, counted }).catch(
-        () => null,
-      );
+    const result = await busy.run(line.itemId, async () => {
+      const answer = await saveInventoryStockCountLine({
+        countId,
+        itemId: line.itemId,
+        counted,
+        unit: line.unit,
+      }).catch(() => null);
       if (answer?.success) await settle(since);
       return answer;
     });
-    running.current.add(task);
-    const result = await task.finally(() => running.current.delete(task));
     if (!result?.success) {
       setError(line.itemId, describeFailure(result?.error ?? ''));
       return false;

@@ -35,6 +35,7 @@ const COUNT_REFUSALS = new Set([
   'count_booked',
   'location_not_found',
   'item_not_found',
+  'unit_changed',
 ]);
 
 const countRefusal = writeRefusalFor(COUNT_REFUSALS);
@@ -86,8 +87,8 @@ export async function startInventoryStockCount(rawInput: {
 export async function saveInventoryStockCountLine(rawInput: SaveStockCountLineInput): Promise<ActionResult> {
   const parsed = saveStockCountLineSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
-  const { countId, itemId, counted } = parsed.data;
-  return writeLine(countId, itemId, counted === null ? null : Math.round(counted * 1000) / 1000, false);
+  const { countId, itemId, counted, unit } = parsed.data;
+  return writeLine(countId, itemId, counted === null ? null : Math.round(counted * 1000) / 1000, unit);
 }
 
 /** „Artikel hinzufügen“: the article joins the count as „nicht gezählt“; a line it has stays as it is. */
@@ -97,14 +98,15 @@ export async function addInventoryStockCountArticle(rawInput: {
 }): Promise<ActionResult> {
   const parsed = stockCountArticleSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
-  return writeLine(parsed.data.countId, parsed.data.itemId, null, true);
+  return writeLine(parsed.data.countId, parsed.data.itemId, null, null);
 }
 
 async function writeLine(
   countId: string,
   itemId: string,
   counted: number | null,
-  add: boolean,
+  /** The unit the screen shows; null adds the article without a quantity. */
+  unit: string | null,
 ): Promise<ActionResult> {
   const auth = await resolveManagerContext();
   if (!auth.success) return auth;
@@ -116,7 +118,8 @@ async function writeLine(
       p_stock_count_id: countId,
       p_item_id: itemId,
       p_counted_quantity: counted,
-      p_add: add,
+      p_add: unit === null,
+      p_unit: unit,
     }),
   );
   if (error) return countRefusal(error, 'save_failed', 'saveInventoryStockCountLine: save failed');

@@ -206,15 +206,18 @@ $$;
 -- clears another manager's entry. Clearing an existing line needs no
 -- available article, so an archived one can leave the count. The article is
 -- locked for share, so its unit cannot change under the entry (the unit guard
--- below). Returns the new revision. Refusals: not_authorized, invalid_input,
--- count_not_found, count_booked, item_not_found.
+-- below), and a quantity entered in another unit than the article's
+-- (p_unit, the unit the screen showed) is refused. Returns the new revision.
+-- Refusals: not_authorized, invalid_input, count_not_found, count_booked,
+-- item_not_found, unit_changed.
 create function public.save_inventory_stock_count_line(
   p_organization_id uuid,
   p_actor_id uuid,
   p_stock_count_id uuid,
   p_item_id uuid,
   p_counted_quantity numeric,
-  p_add boolean default false
+  p_add boolean default false,
+  p_unit text default null
 )
 returns integer
 language plpgsql
@@ -224,6 +227,7 @@ as $$
 declare
   v_count public.inventory_stock_counts;
   v_revision integer;
+  v_unit text;
 begin
   perform app_private.lock_inventory_manager(p_organization_id, p_actor_id);
   if p_counted_quantity < 0 or p_counted_quantity <> round(p_counted_quantity, 3)
@@ -243,12 +247,15 @@ begin
     end if;
   end if;
 
-  perform 1 from public.inventory_items item
+  select item.unit into v_unit from public.inventory_items item
   where item.id = p_item_id and item.organization_id = p_organization_id
     and item.is_active and item.track_quantity
   for share;
   if not found then
     raise exception 'item_not_found';
+  end if;
+  if p_counted_quantity is not null and p_unit is not null and p_unit is distinct from v_unit then
+    raise exception 'unit_changed';
   end if;
 
   if p_add then
@@ -460,7 +467,8 @@ begin
 end;
 $$;
 
--- The unit guard of 20261204100000, plus the counted lines of open counts.
+-- The unit guard of 20261204100000, plus the counted lines of open counts,
+-- also for an article whose unit is outside the list („Einheit prüfen“).
 create or replace function app_private.guard_inventory_item_unit()
 returns trigger
 language plpgsql
@@ -499,14 +507,20 @@ begin
         select 1 from public.job_material_use_events use_event
         where use_event.item_id = old.id and use_event.organization_id = old.organization_id
       )
-      or exists (
-        select 1 from public.inventory_stock_count_lines count_line
-        join public.inventory_stock_counts stock_count
-          on stock_count.id = count_line.stock_count_id and stock_count.organization_id = count_line.organization_id
-        where count_line.item_id = old.id and count_line.organization_id = old.organization_id
-          and count_line.counted_quantity is not null and stock_count.status = 'open'
-      )
     then
+      raise exception 'unit_in_use' using errcode = 'check_violation';
+    end if;
+  end if;
+  -- A counted quantity of an open count keeps its unit, a unit outside the list too.
+  if tg_op = 'UPDATE' then
+    perform 1 from public.inventory_items item where item.id = old.id for update;
+    if exists (
+      select 1 from public.inventory_stock_count_lines count_line
+      join public.inventory_stock_counts stock_count
+        on stock_count.id = count_line.stock_count_id and stock_count.organization_id = count_line.organization_id
+      where count_line.item_id = old.id and count_line.organization_id = old.organization_id
+        and count_line.counted_quantity is not null and stock_count.status = 'open'
+    ) then
       raise exception 'unit_in_use' using errcode = 'check_violation';
     end if;
   end if;
@@ -576,14 +590,14 @@ $$;
 revoke all on function app_private.lock_open_inventory_stock_count(uuid, uuid)
   from public, anon, authenticated, service_role;
 revoke all on function public.start_inventory_stock_count(uuid, uuid, uuid) from public, anon, authenticated;
-revoke all on function public.save_inventory_stock_count_line(uuid, uuid, uuid, uuid, numeric, boolean)
+revoke all on function public.save_inventory_stock_count_line(uuid, uuid, uuid, uuid, numeric, boolean, text)
   from public, anon, authenticated;
 revoke all on function public.review_inventory_stock_count(uuid, uuid, uuid) from public, anon, authenticated;
 revoke all on function public.book_inventory_stock_count(uuid, uuid, uuid, integer) from public, anon, authenticated;
 revoke all on function public.discard_inventory_stock_count(uuid, uuid, uuid) from public, anon, authenticated;
 revoke all on function public.read_inventory_stock_count(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.start_inventory_stock_count(uuid, uuid, uuid) to service_role;
-grant execute on function public.save_inventory_stock_count_line(uuid, uuid, uuid, uuid, numeric, boolean) to service_role;
+grant execute on function public.save_inventory_stock_count_line(uuid, uuid, uuid, uuid, numeric, boolean, text) to service_role;
 grant execute on function public.review_inventory_stock_count(uuid, uuid, uuid) to service_role;
 grant execute on function public.book_inventory_stock_count(uuid, uuid, uuid, integer) to service_role;
 grant execute on function public.discard_inventory_stock_count(uuid, uuid, uuid) to service_role;

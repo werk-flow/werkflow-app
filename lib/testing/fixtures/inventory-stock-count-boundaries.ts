@@ -28,7 +28,13 @@ const start = [
 ] as const;
 const saveForeignItem = [
   'saveInventoryStockCountLine',
-  () => saveInventoryStockCountLine({ countId: foreignCountId, itemId: foreignItemId, counted: 3 }),
+  () =>
+    saveInventoryStockCountLine({
+      countId: foreignCountId,
+      itemId: foreignItemId,
+      counted: 3,
+      unit: 'meter',
+    }),
 ] as const;
 const addForeignItem = [
   'addInventoryStockCountArticle',
@@ -86,6 +92,7 @@ await assertRefused(
           countId: '92000000-0000-4000-8000-000000000005',
           itemId: foreignItemId,
           counted: 1,
+          unit: 'meter',
         }),
     ],
   ],
@@ -99,7 +106,13 @@ await assertRefused(
   [
     [
       'saveInventoryStockCountLine',
-      () => saveInventoryStockCountLine({ countId: foreignCountId, itemId: ownItemId, counted: -1 }),
+      () =>
+        saveInventoryStockCountLine({
+          countId: foreignCountId,
+          itemId: ownItemId,
+          counted: -1,
+          unit: 'meter',
+        }),
     ],
   ],
   { success: false, error: 'invalid_input' },

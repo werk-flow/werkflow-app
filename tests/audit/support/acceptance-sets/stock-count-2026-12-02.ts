@@ -140,7 +140,7 @@ function stockCountCaptures(): OpenSet {
         route: '/inventar',
         view: page,
         destination: async () => ({ route: '/inventar?tab=locations' }),
-        reveal: 'Artikel in diesem Lager:',
+        reveal: 'Zählen',
         ...both,
       },
       {

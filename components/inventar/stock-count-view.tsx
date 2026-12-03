@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { Trash2 } from 'lucide-react';
 
@@ -90,11 +91,15 @@ function CountEntry({ count, onReviewed }: { count: StockCount; onReviewed: () =
   const shown = filterByQuery(count.lines, search, (line) => `${line.name} ${line.sku ?? ''}`);
 
   // Every typed quantity is saved first, so the review shows what the screen shows.
-  const startReview = () =>
-    review.run(async () => {
+  const startReview = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void review.run(async () => {
       setReviewActionError(null);
       const failed = await drafts.settleAll(count.lines);
-      if (focusFirstInvalidField(failed)) {
+      if (Object.keys(failed).length > 0) {
+        // A field the search hides comes back before it takes the focus.
+        flushSync(() => setSearch(''));
+        focusFirstInvalidField(failed);
         setReviewActionError('Prüfe zuerst die markierten Mengen. Sie sind noch nicht gespeichert.');
         return;
       }
@@ -106,6 +111,7 @@ function CountEntry({ count, onReviewed }: { count: StockCount; onReviewed: () =
       }
       if (await settle.confirmChange(since)) onReviewed();
     });
+  };
 
   return (
     <section className="space-y-4" aria-labelledby="stock-count-entry">
@@ -121,36 +127,40 @@ function CountEntry({ count, onReviewed }: { count: StockCount; onReviewed: () =
         />
         <AddArticle count={count} />
       </div>
-      {count.lines.length === 0 ? (
-        <EmptyState
-          size="compact"
-          title="Noch keine Artikel in diesem Lager."
-          description="Füge die Artikel hinzu, die du hier zählst. Die erste Zählung ist der Anfangsbestand."
-        />
-      ) : shown.length === 0 ? (
-        <EmptyState size="compact" title="Keine Artikel gefunden." description="Ändere die Suche." />
-      ) : (
-        <ul className="divide-y rounded-lg border">
-          {shown.map((line) => (
-            <CountLineRow
-              key={line.itemId}
-              line={line}
-              saving={busy.isBusy(line.itemId)}
-              draft={drafts.draftOf(line.itemId)}
-              error={drafts.errorOf(line.itemId)}
-              onEdit={(text) => drafts.edit(line.itemId, text)}
-              onSave={() => void drafts.save(line)}
-            />
-          ))}
-        </ul>
-      )}
-      <ErrorText>{reviewActionError}</ErrorText>
-      <div className="flex flex-wrap gap-2">
-        <Button onClick={() => void startReview()} pending={review.isPending}>
-          Differenzen prüfen
-        </Button>
-        <DiscardCount countId={count.id} />
-      </div>
+      {/* Enter in a quantity field checks the differences, as the button does. */}
+      <form onSubmit={startReview} className="space-y-4" aria-label="Gezählte Mengen">
+        {count.lines.length === 0 ? (
+          <EmptyState
+            size="compact"
+            title="Noch keine Artikel in diesem Lager."
+            description="Füge die Artikel hinzu, die du hier zählst. Die erste Zählung ist der Anfangsbestand."
+          />
+        ) : shown.length === 0 ? (
+          <EmptyState size="compact" title="Keine Artikel gefunden." description="Ändere die Suche." />
+        ) : (
+          <ul className="divide-y rounded-lg border">
+            {shown.map((line) => (
+              <CountLineRow
+                key={line.itemId}
+                line={line}
+                readOnly={review.isPending}
+                saving={busy.isBusy(line.itemId)}
+                draft={drafts.draftOf(line.itemId)}
+                error={drafts.errorOf(line.itemId)}
+                onEdit={(text) => drafts.edit(line.itemId, text)}
+                onSave={() => void drafts.save(line)}
+              />
+            ))}
+          </ul>
+        )}
+        <ErrorText>{reviewActionError}</ErrorText>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" pending={review.isPending}>
+            Differenzen prüfen
+          </Button>
+          <DiscardCount countId={count.id} />
+        </div>
+      </form>
     </section>
   );
 }
@@ -161,6 +171,7 @@ function CountEntry({ count, onReviewed }: { count: StockCount; onReviewed: () =
  */
 function CountLineRow({
   line,
+  readOnly,
   saving,
   draft,
   error,
@@ -168,6 +179,7 @@ function CountLineRow({
   onSave,
 }: {
   line: StockCountLine;
+  readOnly: boolean;
   saving: boolean;
   draft: string | undefined;
   error: string | null;
@@ -190,7 +202,8 @@ function CountLineRow({
           <Input
             id={inputId}
             inputMode="decimal"
-            enterKeyHint="next"
+            enterKeyHint="done"
+            readOnly={readOnly}
             autoComplete="off"
             className="h-12 w-28 text-right text-lg tabular-nums"
             placeholder="–"
@@ -248,14 +261,15 @@ function AddArticle({ count }: { count: StockCount }) {
   );
 }
 
-function DiscardCount({ countId }: { countId: string }) {
+/** „Zählung verwerfen“, also offered when the count cannot be shown. */
+export function DiscardCount({ countId }: { countId: string }) {
   const router = useRouter();
   const { showBanner } = useBanner();
   const discard = useServerAction(discardInventoryStockCount);
   return (
     <ConfirmActionDialog
       trigger={
-        <Button variant="outline" className="gap-2">
+        <Button type="button" variant="outline" className="gap-2">
           <Trash2 className="size-4" />
           Zählung verwerfen
         </Button>
