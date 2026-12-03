@@ -1,3 +1,4 @@
+import { InvoiceFromStepButton } from '@/components/rechnungen/invoice-from-step-button';
 import { SectionTitle } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -36,6 +37,7 @@ export function StepHistory({
                 </span>
               )}
             </p>
+            <InvoiceFromStepButton stepId={step.id} disabled={disabled} />
             {/* Only an original step takes a correction. */}
             {!step.correctsStepId && (
               <Button

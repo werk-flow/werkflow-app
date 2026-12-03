@@ -1,6 +1,6 @@
 import { centsToEuroInput, parseEuroCents } from '@/lib/price-catalog/money';
 import { parseWholeNumberInput } from '@/lib/ui/decimal';
-import type { InvoiceDraftLine, InvoiceLineSource } from './line-sources';
+import type { DraftLineSource, InvoiceDraftLine } from './line-sources';
 import type { InvoiceDetail, InvoiceLineValues, InvoiceTaxRate, InvoiceTerms } from './types';
 
 // The draft editor's text state and its parse into the values the save sends.
@@ -19,7 +19,7 @@ export type DraftLineForm = {
   priceQuantity: InvoiceLineValues['priceQuantity'];
   taxRateBasisPoints: InvoiceTaxRate;
   /** The Leistung or article the line was copied from; null for a free line. */
-  source: InvoiceLineSource | null;
+  source: DraftLineSource | null;
 };
 
 export type DraftForm = {
