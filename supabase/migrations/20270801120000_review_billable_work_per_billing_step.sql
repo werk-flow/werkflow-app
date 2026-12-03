@@ -196,6 +196,7 @@ grant execute on function app_private.billing_overshoot(numeric, numeric) to ser
 -- earlier step answers it with replay true and writes nothing.
 -- Refusals: invalid_input, not_authorized, work_not_found, work_without_order,
 -- billing_changed (another step was saved meanwhile), step_not_found,
+-- step_is_correction (the named step is a correction itself),
 -- source_not_found, quantity_exceeds_remaining.
 create function public.save_billing_step(
   p_actor_id uuid,
@@ -270,6 +271,14 @@ begin
       and coalesce(step.job_id, step.project_id) = p_work_id
   ) then
     raise exception 'step_not_found';
+  end if;
+  -- A correction names an original step: correcting a correction would value a part of a part.
+  if exists (
+    select 1 from public.billing_steps step
+    where step.organization_id = p_organization_id and step.id = p_corrects_step_id
+      and step.corrects_step_id is not null
+  ) then
+    raise exception 'step_is_correction';
   end if;
 
   insert into public.billing_steps (organization_id, job_id, project_id, number, corrects_step_id,

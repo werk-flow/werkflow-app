@@ -382,6 +382,11 @@ begin
   end if;
 end;
 $$;
+select pg_temp.expect_refusal('a correction of a correction',
+  format('select pg_temp.save(jsonb_build_array(pg_temp.ordered(''1.2'', ''1'')), 4, gen_random_uuid(), %L)',
+    (select step.id from public.billing_steps step
+     where step.job_id = pg_temp.id('job') and step.corrects_step_id is not null order by step.number limit 1)),
+  'step_is_correction');
 select pg_temp.expect_refusal('used pipe beyond the corrected use',
   'select pg_temp.save(jsonb_build_array(pg_temp.material(''0.001'')), 4)', 'quantity_exceeds_remaining');
 

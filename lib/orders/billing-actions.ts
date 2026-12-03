@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 
-import type { ActionResult } from '@/lib/action-result';
+import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import type { PriceQuantity } from '@/lib/inventory/line-amount';
 import { logError } from '@/lib/logging';
 import { resolveActionContext } from '@/lib/org/action-context';
@@ -42,6 +42,7 @@ const refusal = writeRefusalFor(
     'work_without_order',
     'billing_changed',
     'step_not_found',
+    'step_is_correction',
     'source_not_found',
     'quantity_exceeds_remaining',
   ]),
@@ -49,7 +50,6 @@ const refusal = writeRefusalFor(
 
 type Input = z.output<typeof saveBillingStepSchema>;
 type CostBasis = { amountCents: number; priceQuantity: PriceQuantity } | null;
-type Failure = { success: false; error: string };
 
 type Amounts = { amountCents: number; costCents: number | null };
 
@@ -167,7 +167,7 @@ function correctionPositions(
 
 type StepPositions = NonNullable<ReturnType<typeof newStepPositions>>;
 
-function positionsOf(review: BillingReview, input: Input): StepPositions | Failure {
+function positionsOf(review: BillingReview, input: Input): StepPositions | ActionFailure {
   if (!input.correction)
     return newStepPositions(review, input) ?? { success: false, error: 'source_not_found' };
   const step = review.steps.find((candidate) => candidate.id === input.correction?.stepId);

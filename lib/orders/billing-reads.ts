@@ -10,7 +10,8 @@ import type { MaterialConsumptionLine } from '@/lib/inventory/types';
 import { INVENTORY_UNITS } from '@/lib/inventory/units';
 import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
 import { formatProfileName } from '@/lib/members/profile-name';
-import { resolveActionContext, type ActionContext } from '@/lib/org/action-context';
+import type { ActionContext } from '@/lib/org/action-context';
+import { resolveManagerContext } from '@/lib/org/manager-context';
 import { readOfferConditionOnDay } from '@/lib/price-catalog/customer-prices';
 import { resolveCatalogPrice, type DayCondition } from '@/lib/price-catalog/customer-conditions';
 import { workLeadTargetSchema } from '@/lib/projects/work-lead-types';
@@ -98,15 +99,6 @@ const reviewRowSchema = z.object({
   ),
 });
 type ReviewRow = z.infer<typeof reviewRowSchema>;
-
-type Failure = { success: false; error: string };
-
-async function managerContext(): Promise<{ success: true; context: ActionContext } | Failure> {
-  const caller = await resolveActionContext();
-  if (!caller.success) return caller;
-  if (!caller.context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
-  return caller;
-}
 
 async function readReviewRow(orgId: string, work: BillingWork): Promise<ReviewRow | null> {
   const { data, error } = await createSupabaseAdminClient().rpc('get_billing_review', {
@@ -260,7 +252,7 @@ export async function readBillingReview(
 ): Promise<ActionResult<{ review: BillingReview }>> {
   const work = workLeadTargetSchema.safeParse(rawWork);
   if (!work.success) return { success: false, error: 'invalid_input' };
-  const caller = await managerContext();
+  const caller = await resolveManagerContext();
   if (!caller.success) return caller;
   const [header, row] = await Promise.all([
     readWorkHeader(caller.context.orgId, work.data),
@@ -332,7 +324,7 @@ export async function readReviewedPositions(
 ): Promise<ActionResult<{ positions: ReviewedPosition[] }>> {
   const work = workLeadTargetSchema.safeParse(rawWork);
   if (!work.success) return { success: false, error: 'invalid_input' };
-  const caller = await managerContext();
+  const caller = await resolveManagerContext();
   if (!caller.success) return caller;
   const [header, row] = await Promise.all([
     readWorkHeader(caller.context.orgId, work.data),

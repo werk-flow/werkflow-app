@@ -47,6 +47,7 @@ const SAVE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   quantity_exceeds_remaining: 'Eine Menge ist größer als das, was noch offen ist. Lade die Seite neu.',
   source_not_found: 'Eine Position gibt es so nicht mehr. Lade die Seite neu.',
   step_not_found: 'Den Schritt, den du korrigierst, gibt es nicht. Lade die Seite neu.',
+  step_is_correction: 'Eine Korrektur lässt sich nicht korrigieren. Korrigiere den ursprünglichen Schritt.',
   work_without_order: 'Diese Arbeit hat keinen Auftragsumfang.',
   work_not_found: 'Diese Arbeit gibt es nicht mehr.',
 };
@@ -396,9 +397,12 @@ function StepHistory({ steps, onCorrect }: { steps: BillingStep[]; onCorrect: (s
                 </span>
               )}
             </p>
-            <Button type="button" variant="outline" size="sm" onClick={() => onCorrect(step)}>
-              Korrektur erfassen
-            </Button>
+            {/* Only an original step takes a correction. */}
+            {!step.correctsStepId && (
+              <Button type="button" variant="outline" size="sm" onClick={() => onCorrect(step)}>
+                Korrektur erfassen
+              </Button>
+            )}
           </div>
           <p className="text-muted-foreground">
             {formatBerlin(step.createdAt, 'dateTime')}

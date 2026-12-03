@@ -77,11 +77,18 @@ function rowPriceCents(source: BillingSource, form: RowForm): number | null | un
   return source.kind === 'material' ? parseEuroCents(form.price) : source.price?.unitPriceCents;
 }
 
-/** The net amount a billable row adds to the step; null while it does not read. */
+/** The net amount a billable row adds to the step; null while it does not read or nothing of it remains. */
 export function rowAmountCents(source: BillingSource, form: RowForm): number | null {
   const quantity = parseQuantityInput(form.quantity);
   const price = rowPriceCents(source, form);
-  if (form.choice !== 'billable' || quantity === null || price === null || price === undefined) return null;
+  if (
+    form.choice !== 'billable' ||
+    remainingThousandths(source.available, source.handedOn) === 0 ||
+    quantity === null ||
+    price === null ||
+    price === undefined
+  )
+    return null;
   return positionAmountCents(quantity, {
     amountCents: price,
     priceQuantity: source.price?.priceQuantity ?? 1,

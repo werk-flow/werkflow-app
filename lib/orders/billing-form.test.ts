@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { initialRowForm, parseStepForm, sourceKey } from './billing-form';
+import { initialRowForm, parseStepForm, rowAmountCents, sourceKey } from './billing-form';
 import type { BillingSource } from './billing-types';
 
 // The next step's form after a step: material in the Auftragsumfang is
@@ -61,4 +61,10 @@ test('a fully reviewed row never blocks the save of the rows that remain', () =>
       },
     ],
   });
+});
+
+test('a row whose source another step used up adds nothing to the shown total', () => {
+  const form = { choice: 'billable' as const, quantity: '2,5', price: '15,00', reason: '' };
+  expect(rowAmountCents(pipe, form)).toBeNull();
+  expect(rowAmountCents({ ...pipe, handedOn: { billable: 0, excluded: 10_000 } }, form)).toBe(3750);
 });
