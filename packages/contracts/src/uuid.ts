@@ -1,4 +1,4 @@
-import * as z from './zod';
+import { z } from './zod';
 
 // The one uuid validator of the app and the packages. Postgres accepts any
 // 128-bit value as a uuid, and production carries hand-made organization ids such as

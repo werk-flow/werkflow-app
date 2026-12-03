@@ -1,5 +1,5 @@
 import { uuidSchema } from './uuid';
-import * as z from './zod';
+import { z } from './zod';
 
 // The operation envelope of field sync v1 (decision record 0010): what a
 // device sends to the operations address, online or offline. The server

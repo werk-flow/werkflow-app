@@ -18,8 +18,8 @@ Wrong turn: a copy of a helper or a type in the file that needs it. The copies d
 
 A module the web app and the phone app both need lives in a workspace package, `packages/<name>/`, named `@werkflow/<name>` ([decision 0013](../decisions/0013-native-mobile-app.md#monorepo)). `@werkflow/contracts` holds the field sync contract, `@werkflow/database-types` the generated database types.
 
-1. Import a package by its name and an export its `package.json` names, such as `@werkflow/contracts/today`. Add the export when you add a module, and add the package to `transpilePackages` in `next.config.ts`.
-2. Keep a package free of the apps. `package/boundary` (`eslint-rules/package-rules.mjs`) refuses an `@/` import, a path out of the package's folder, `server-only`, `next/*` and a Supabase client. Inside a package, import `z` with `import * as z from './zod'` in `@werkflow/contracts`, or from `@werkflow/contracts/zod` in another package.
+1. Import a package by its name and an export its `package.json` names, such as `@werkflow/contracts/today`. Add the export when you add a module, and add the package to `transpilePackages` in `next.config.ts`. Its `package.json` declares `sideEffects`: `false`, or the modules whose body does more than define exports. Without it, the bundler keeps every package module a client chunk reaches and the cold start loads more scripts.
+2. Keep a package free of the apps. `package/boundary` (`eslint-rules/package-rules.mjs`) refuses an `@/` import, a path out of the package's folder, `server-only`, `next/*` and a Supabase client. Inside a package, import `{ z }` from `./zod` in `@werkflow/contracts`, or from `@werkflow/contracts/zod` in another package.
 3. Prove a package through the tests of the code that imports it. `check:changed` runs every unit test that reaches a changed package file, by import or through a fixture it spawns. Knip reports an export no app or package imports.
 
 Wrong turn: a package module that imports an app module for one type. The phone app cannot build that module; move the type into the package.
