@@ -18,6 +18,7 @@ import {
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Textarea } from '@/components/ui/textarea';
 import { formatBerlinLocalDate } from '@/lib/date-time/berlin';
@@ -123,6 +124,27 @@ function CoverageDateFields({ form }: { form: CoverageForm }): ReactElement {
   );
 }
 
+function CoverageStatusField({ form }: { form: CoverageForm }): ReactElement {
+  return (
+    <Field label="Status" htmlFor="coverage-status" className="sm:col-span-2">
+      <Select
+        value={form.status}
+        onValueChange={(value) => {
+          if (value === 'active' || value === 'terminated') form.setStatus(value);
+        }}
+      >
+        <SelectTrigger>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="active">Aktiv</SelectItem>
+          <SelectItem value="terminated">Beendet</SelectItem>
+        </SelectContent>
+      </Select>
+    </Field>
+  );
+}
+
 export function MaintenanceCoverageDialog({
   open,
   onOpenChange,
@@ -172,6 +194,7 @@ export function MaintenanceCoverageDialog({
               <Field label="Beschreibung (optional)" htmlFor="coverage-description" className="sm:col-span-2">
                 <Textarea value={description} onChange={(event) => setDescription(event.target.value)} />
               </Field>
+              <CoverageStatusField form={form} />
               <CoverageDateFields form={form} />
               <Field label="Operativer Hinweis" htmlFor="coverage-note" className="sm:col-span-2">
                 <Textarea
