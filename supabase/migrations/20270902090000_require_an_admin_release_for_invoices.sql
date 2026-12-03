@@ -231,7 +231,7 @@ revoke all on function app_private.guard_issued_invoice_lines() from public, ano
 -- 4. „Zur Freigabe vorlegen“: submits a complete draft from p_expected_version while the setting is on.
 -- The server ran the issue's checks first. A retry under the same key answers the first submission.
 -- Refusals: invalid_input, not_authorized, those of lock_invoice_draft, invoice_submitted,
--- invoice_incomplete, invoice_release_off.
+-- invoice_final_issued, invoice_incomplete, invoice_release_off.
 create function public.submit_invoice(
   p_actor_id uuid,
   p_organization_id uuid,
@@ -263,6 +263,16 @@ begin
   end if;
   v_invoice := app_private.lock_invoice_draft(p_organization_id, p_invoice_id, p_expected_version);
   if v_invoice.submitted_at is not null then raise exception 'invoice_submitted'; end if;
+  -- One the Admin could never release is not submitted: an instalment or a second Schlussrechnung while one of
+  -- its work stands. guard_final_invoice owns the rule and refuses the issue; this answers Büro first.
+  if v_invoice.kind <> 'rechnung' and exists (
+    select 1 from public.invoices final
+    where final.organization_id = p_organization_id and final.id <> v_invoice.id
+      and final.kind = 'schlussrechnung' and final.status = 'ausgestellt' and final.cancels_invoice_id is null
+      and (final.job_id = v_invoice.job_id or final.project_id = v_invoice.project_id)
+  ) then
+    raise exception 'invoice_final_issued';
+  end if;
   if v_invoice.service_start is null or not exists (
     select 1 from public.invoice_lines line
     where line.invoice_id = v_invoice.id and line.organization_id = p_organization_id

@@ -33,7 +33,7 @@ export const INVOICE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
     'Die Rechnung liegt zur Freigabe vor und lässt sich nicht ändern. Ein Admin gibt sie frei oder zurück.',
   invoice_not_submitted: 'Die Rechnung liegt nicht mehr zur Freigabe vor. Lade die Seite neu.',
   invoice_release_required:
-    'Rechnungen brauchen eine Freigabe: Nur Admins stellen sie aus und stornieren sie. Lege die Rechnung zur Freigabe vor.',
+    'Rechnungen brauchen eine Freigabe: Nur Admins stellen Rechnungen aus und stornieren sie. Lade die Seite neu.',
   invoice_release_off:
     'Rechnungen brauchen keine Freigabe mehr. Lade die Seite neu und stelle die Rechnung selbst aus.',
   submit_failed: 'Die Rechnung konnte nicht vorgelegt werden. Bitte versuche es erneut.',

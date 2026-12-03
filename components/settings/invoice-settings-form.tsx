@@ -281,13 +281,22 @@ type SettingsFormProps = { organizationId: string; settings: InvoiceSettings; ca
 /**
  * Einstellungen → Rechnungen: the number series (fixed from the first issued
  * invoice on) and the Zahlungsziel and Skonto a new draft starts with.
- * Admin changes them; Büro reads them. A new version, organization or Berlin
- * year mounts a new form: its text and the year the save sends are always read
- * together, so a series read before New Year's midnight never saves after it.
+ * Admin changes them; Büro reads them. New saved values, another organization
+ * or Berlin year, or a series fixed by its first issue mount a new form: its
+ * text and the year the save sends are always read together, so a series read
+ * before New Year's midnight never saves after it.
  */
 export function InvoiceSettingsForm(props: SettingsFormProps) {
   const { organizationId, settings } = props;
-  return <SettingsForm key={`${organizationId}:${settings.version}:${settings.numberYear}`} {...props} />;
+  // Keyed by the saved values, not the version: a write that changed none of them, such as the release
+  // switch creating the row, keeps what is typed, and the save sends the current version.
+  const saved = JSON.stringify(settingsFormOf(settings));
+  return (
+    <SettingsForm
+      key={`${organizationId}:${settings.numberYear}:${settings.numbersFixed}:${saved}`}
+      {...props}
+    />
+  );
 }
 
 function SettingsForm({ organizationId, settings, canEdit }: SettingsFormProps) {

@@ -34,6 +34,7 @@ const refusal = writeRefusalFor(
     'invoice_not_draft',
     'stale_version',
     'invoice_incomplete',
+    'invoice_final_issued',
     'invoice_submitted',
     'invoice_not_submitted',
     'invoice_release_off',
