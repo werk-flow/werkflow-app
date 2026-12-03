@@ -296,20 +296,7 @@ function AcceptOfferDialog({
               />
             )}
             {totals && <ScopeTotalsLine totals={totals} />}
-            <AcceptanceAttachment
-              file={form.file}
-              onChange={(file) => update({ file })}
-              disabled={isPending}
-            />
-            <Field label="Notiz" htmlFor={FIELD.note}>
-              <Textarea
-                id={FIELD.note}
-                value={form.note}
-                maxLength={2000}
-                disabled={isPending}
-                onChange={(event) => update({ note: event.target.value })}
-              />
-            </Field>
+            <AcceptanceEvidence form={form} update={update} disabled={isPending} />
             <ErrorText>{error}</ErrorText>
           </DialogBody>
           <DialogFooter>
@@ -430,34 +417,52 @@ function ScopeTotalsLine({ totals }: { totals: ScopeTotals }) {
   );
 }
 
-function AcceptanceAttachment({
-  file,
-  onChange,
+function AcceptanceEvidence({
+  form,
+  update,
   disabled,
 }: {
-  file: File | null;
-  onChange: (file: File | null) => void;
+  form: Pick<AcceptanceForm, 'file' | 'note'>;
+  update: (patch: Partial<AcceptanceForm>) => void;
   disabled: boolean;
 }) {
+  const { file } = form;
   return (
-    <Field
-      label="Unterschriebenes Angebot oder E-Mail"
-      htmlFor={FIELD.document}
-      description="Optional. Die Datei liegt danach bei den Dokumenten, nur mit dem Angebot und dem Kunden verknüpft."
-    >
-      <div className="flex flex-wrap items-center gap-2">
-        <FileInput
-          buttonLabel="Datei auswählen"
-          fileName={file?.name ?? null}
+    <>
+      <Field
+        label="Unterschriebenes Angebot oder E-Mail"
+        htmlFor={FIELD.document}
+        description="Optional. Die Datei liegt danach bei den Dokumenten, nur mit dem Angebot und dem Kunden verknüpft."
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <FileInput
+            buttonLabel="Datei auswählen"
+            fileName={file?.name ?? null}
+            disabled={disabled}
+            onSelect={(file) => update({ file })}
+          />
+          {file && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={disabled}
+              onClick={() => update({ file: null })}
+            >
+              Entfernen
+            </Button>
+          )}
+        </div>
+      </Field>
+      <Field label="Notiz" htmlFor={FIELD.note}>
+        <Textarea
+          id={FIELD.note}
+          value={form.note}
+          maxLength={2000}
           disabled={disabled}
-          onSelect={(file) => onChange(file)}
+          onChange={(event) => update({ note: event.target.value })}
         />
-        {file && (
-          <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => onChange(null)}>
-            Entfernen
-          </Button>
-        )}
-      </div>
-    </Field>
+      </Field>
+    </>
   );
 }
