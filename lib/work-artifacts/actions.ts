@@ -366,7 +366,8 @@ async function refuseIncompleteAnswer(
 ): Promise<ActionFailure | null> {
   const admin = createSupabaseAdminClient();
   const opened = await readArtifactForDetail(admin, context.orgId, input.artifactId);
-  if (!opened.success) return opened;
+  // A missing or foreign Nachweis is the database call's refusal, as for every other action.
+  if (!opened.success) return opened.error === 'work_artifact_not_found' ? null : opened;
   if (opened.artifact.kind !== 'change_work') return null;
   const access = await authorizeWorkArtifactTarget(context, opened.target);
   if (!access.success) return access;
