@@ -12,6 +12,7 @@ import {
   currentBreakPolicy,
   type BreakPolicy,
 } from '@/lib/time-tracking/settings';
+import type { StandbyRuleVersion } from '@/lib/time-tracking/standby-rule';
 import type { LiveClockState, TimeEntry, WeeklyTimeDataPoint } from '@/lib/time-tracking/types';
 import { buildWeeklyTimeData } from '@/lib/time-tracking/weekly';
 import { automaticBreakRuleArbitrary } from './break-rule-arbitraries';
@@ -135,10 +136,23 @@ export function withStandbyAfter(day: LiveDay, minutes: number, running: boolean
   };
 }
 
-/** Any break rule: automatic in up to two steps, or manual. Its history is empty, so today's rule holds. */
+/** A standby rule that counts standby without a call-out on every day of the fixtures. */
+export const STANDBY_COUNTS: StandbyRuleVersion[] = [
+  { effectiveFrom: '1970-01-01', countsAsWorkingTime: true, recordedAt: '1970-01-01T00:00:00.000Z' },
+];
+
+/**
+ * Any break rule: automatic in up to two steps, or manual. Its history is empty, so today's rule
+ * holds. Standby without a call-out counts or does not, as an organization's standby rule says.
+ */
 export const liveDayPolicyArbitrary: fc.Arbitrary<BreakPolicy> = fc
-  .tuple(automaticBreakRuleArbitrary, fc.boolean())
-  .map(([rule, manual]) => ({ ...rule, breakMode: manual ? 'manual' : 'automatic', breakPolicyHistory: [] }));
+  .tuple(automaticBreakRuleArbitrary, fc.boolean(), fc.boolean())
+  .map(([rule, manual, standbyCounts]) => ({
+    ...rule,
+    breakMode: manual ? 'manual' : 'automatic',
+    breakPolicyHistory: [],
+    standbyRules: standbyCounts ? STANDBY_COUNTS : [],
+  }));
 
 /**
  * A live day whose rule an admin changed between its first minute and `nowMs`: during the day,
@@ -156,6 +170,7 @@ export const liveDayWithRuleChangeArbitrary: fc.Arbitrary<{ day: LiveDay; policy
         day,
         policy: {
           ...currentBreakPolicy(later),
+          standbyRules: later.standbyRules,
           breakPolicyHistory: [
             buildBreakPolicyHistoryEntry(earlier, new Date(0).toISOString()),
             buildBreakPolicyHistoryEntry(later, new Date(changeMs).toISOString()),
@@ -209,6 +224,9 @@ export function weekDayOf(
 /** The day's segments as the week and the member status read them: projected clock entries carrying their activity. */
 export function liveDayEntriesOf(segments: TimeSegmentFact[], now: Date = new Date()): TimeEntry[] {
   const kindOf = new Map(segments.map((fact) => [fact.id, fact.kind]));
+  const standbyContextById = new Map(
+    segments.flatMap((fact) => (fact.kind === 'standby' ? [[fact.id, fact.standbyContext] as const] : [])),
+  );
   return projectTimeSegmentsToLegacyTransitions(segments, LIVE_DAY_START, LIVE_DAY_END, now).map(
     (point, index) => ({
       id: `${point.segmentId}:${index}`,
@@ -224,6 +242,7 @@ export function liveDayEntriesOf(segments: TimeSegmentFact[], now: Date = new Da
       createdAt: point.timestamp,
       updatedAt: point.timestamp,
       activityKind: kindOf.get(point.segmentId),
+      standbyContext: standbyContextById.get(point.segmentId),
       canonicalSegmentId: point.segmentId,
       sourceKind: 'canonical_segment',
     }),

@@ -72,9 +72,12 @@ describe('Today’s live totals on the dashboard', () => {
         const { workMinutes, breakMinutes, overtimeMinutes } = totals.breakdown;
 
         expect(presence).toBe(day.presenceMinutes);
-        expect(totals.liveStandbyMinutes).toBe(day.standbyMinutes);
+        expect(totals.liveStandbyMinutes + totals.liveUncountedStandbyMinutes).toBe(day.standbyMinutes);
         expect(weekDayOf(day, policy, target)).toMatchObject({ workMinutes, breakMinutes, overtimeMinutes });
-        expect(workMinutes + overtimeMinutes + breakMinutes).toBe(day.presenceMinutes);
+        // Standby the rule does not count is presence, never working time.
+        expect(workMinutes + overtimeMinutes + breakMinutes + totals.liveUncountedStandbyMinutes).toBe(
+          day.presenceMinutes,
+        );
       }),
     );
   });
@@ -108,7 +111,7 @@ describe('Today’s live totals on the dashboard', () => {
             workMinutes,
             breakMinutes,
             overtimeMinutes,
-            standbyMinutes: totals.liveStandbyMinutes,
+            standbyMinutes: totals.liveStandbyMinutes + totals.liveUncountedStandbyMinutes,
           });
         },
       ),
@@ -127,9 +130,11 @@ describe('Today’s live totals on the dashboard', () => {
           const before = dashboardTotals(day, policy, target).totals.breakdown;
           const after = dashboardTotals(withStandbyAfter(day, standby, running), policy, target).totals
             .breakdown;
+          // The added standby has no place: it is working time only where the rule counts it.
+          const counted = policy.standbyRules.length > 0 ? standby : 0;
           expect(after.breakMinutes).toBe(before.breakMinutes);
           expect(after.workMinutes + after.overtimeMinutes).toBe(
-            before.workMinutes + before.overtimeMinutes + standby,
+            before.workMinutes + before.overtimeMinutes + counted,
           );
         },
       ),
@@ -139,8 +144,8 @@ describe('Today’s live totals on the dashboard', () => {
   test('owe overtime only past a known target, never a negative one', () => {
     fc.assert(
       fc.property(liveDayArbitrary, liveDayPolicyArbitrary, liveDayTargetArbitrary, (day, policy, target) => {
-        const { breakdown } = dashboardTotals(day, policy, target).totals;
-        const worked = day.presenceMinutes - breakdown.breakMinutes;
+        const { breakdown, liveUncountedStandbyMinutes } = dashboardTotals(day, policy, target).totals;
+        const worked = day.presenceMinutes - breakdown.breakMinutes - liveUncountedStandbyMinutes;
         expect(breakdown.overtimeMinutes).toBe(target === undefined ? 0 : Math.max(0, worked - target));
         expect(breakdown.workMinutes).toBe(target === undefined ? worked : Math.min(worked, target));
       }),

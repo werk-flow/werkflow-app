@@ -1,4 +1,9 @@
 import { addLocalDays, formatBerlinLocalDate, resolveBerlinWallTime } from '@/lib/date-time/berlin';
+import {
+  standbyCountsOn,
+  standbyIsWorkingTime,
+  type StandbyRuleVersion,
+} from '@/lib/time-tracking/standby-rule';
 import type {
   DailyTargetInput,
   EmployeePeriodCalculation,
@@ -62,10 +67,20 @@ function ruleMatches(rule: TimeCreditRule, context: TimeActivityContext): boolea
   return true;
 }
 
+/**
+ * The credit of one activity on one day. Standby follows the organization's
+ * standby rule, the one rule the day views count by (`standby-rule.ts`): all
+ * of it where it is working time, none elsewhere; the policy's own standby
+ * weights do not apply. Every other activity follows its credit rule.
+ */
 function resolveCreditPercentage(
   policy: TimeAccountPolicy,
   context: TimeActivityContext,
+  standbyCountsThatDay: boolean,
 ): TimeCreditPercentage {
+  if (context.activityKind === 'standby') {
+    return standbyIsWorkingTime(context.standbyContext, standbyCountsThatDay) ? 100 : 0;
+  }
   const matches = policy.creditRules.filter((rule) => ruleMatches(rule, context));
   const [match] = matches;
   if (!match || matches.length !== 1) throw new Error('credit_rule_not_resolved');
@@ -149,6 +164,7 @@ function supplementSecondsForDay(args: {
 function buildActivityBuckets(
   policy: TimeAccountPolicy,
   intervals: readonly TimeActivityInterval[],
+  standbyRules: readonly StandbyRuleVersion[],
   policyByDate?: ReadonlyMap<string, TimeAccountPolicy>,
 ): RoundedTimeBucket[] {
   const grouped = new Map<
@@ -195,6 +211,7 @@ function buildActivityBuckets(
       const percentage = resolveCreditPercentage(
         policyByDate?.get(bucket.localDate) ?? policy,
         bucket.context,
+        standbyCountsOn(standbyRules, bucket.localDate),
       );
       const creditedSeconds = (bucket.sourceSeconds * percentage) / 100;
       const sourceRounded = roundSecondsToMinutes(bucket.sourceSeconds);
@@ -286,6 +303,7 @@ export function calculateEmployeePeriod(input: EmployeePeriodCalculationInput): 
   const activityBuckets = buildActivityBuckets(
     input.policy,
     input.activityIntervals,
+    input.standbyRules,
     input.policyByDate,
   ).filter((bucket) => inPeriod(bucket.localDate));
   const supplementBuckets = buildSupplementBuckets(

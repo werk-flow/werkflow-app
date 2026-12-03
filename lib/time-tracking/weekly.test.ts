@@ -7,6 +7,7 @@ import {
   liveDayEntriesOf,
   liveDayTarget,
   reclassification,
+  STANDBY_COUNTS,
 } from '@/lib/testing/live-day-arbitraries';
 import { applyApprovedTimeCorrections, correctedEntriesInWindow } from '@/lib/time-corrections/projection';
 import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
@@ -68,6 +69,8 @@ const STANDBY_POLICY: BreakPolicy = {
   autoBreakDurationMinutes: 30,
   secondStep: null,
   breakPolicyHistory: [],
+  // Standby without a call-out counts here; the rule's other choice has its own tests below.
+  standbyRules: STANDBY_COUNTS,
 };
 
 function segment(
@@ -120,6 +123,94 @@ describe('standby in the day and the week', () => {
     expect(weekDay?.breakMinutes).toBe(0);
     expect(weekDay?.workMinutes).toBe(480);
     expect(weekDay?.overtimeMinutes).toBe(0);
+  });
+});
+
+/** A standby segment at a given place: on site, away from it, or without a place. */
+function standbyAt(
+  id: string,
+  standbyContext: 'on_site' | 'remote' | 'unspecified',
+  startedAt: string,
+  endedAt: string | null,
+): TimeSegmentFact {
+  return {
+    id,
+    sessionId: 'session',
+    organizationId: 'org',
+    employeeRecordId: 'record',
+    startedAt,
+    endedAt,
+    kind: 'standby',
+    allocationKind: 'none',
+    standbyContext,
+  };
+}
+
+describe('standby without a call-out under the organization’s rule', () => {
+  // 07:00–14:00 work, then 14:00–17:00 standby away from the site, with an eight-hour target.
+  const workThenRufbereitschaft = (context: 'on_site' | 'remote' | 'unspecified', end: string | null) => [
+    segment('work', 'work', '2026-09-07T05:00:00.000Z', '2026-09-07T12:00:00.000Z'),
+    standbyAt('standby', context, '2026-09-07T12:00:00.000Z', end),
+  ];
+  const DOES_NOT_COUNT: BreakPolicy = { ...STANDBY_POLICY, standbyRules: [] };
+  const NOT_COUNTED = { workMinutes: 390, breakMinutes: 30, overtimeMinutes: 0 };
+  const COUNTED = { workMinutes: 480, breakMinutes: 30, overtimeMinutes: 90 };
+
+  test.each(['remote', 'unspecified'] as const)(
+    'adds no working time or overtime for %s standby in the week, the dashboard and the Mitarbeiter view',
+    (context) => {
+      const closed = workThenRufbereitschaft(context, '2026-09-07T15:00:00.000Z');
+      const [weekDay] = buildWeeklyTimeData(liveDayEntriesOf(closed), MONDAY, DOES_NOT_COUNT, [
+        liveDayTarget(480),
+      ]);
+
+      expect(weekDay).toMatchObject({ ...NOT_COUNTED, totalMinutes: 600, standbyMinutes: 180 });
+      expect(todaysSplits(closed, DOES_NOT_COUNT, 480, AFTER_THE_DAY)).toEqual({
+        dashboard: NOT_COUNTED,
+        mitarbeiter: NOT_COUNTED,
+      });
+    },
+  );
+
+  test('leaves a running standby out of the working time in every live view', () => {
+    const running = workThenRufbereitschaft('remote', null);
+    expect(todaysSplits(running, DOES_NOT_COUNT, 480, AFTER_THE_DAY)).toEqual({
+      dashboard: NOT_COUNTED,
+      mitarbeiter: NOT_COUNTED,
+    });
+  });
+
+  test('always counts standby on site (Bereitschaftsdienst)', () => {
+    const closed = workThenRufbereitschaft('on_site', '2026-09-07T15:00:00.000Z');
+    const [weekDay] = buildWeeklyTimeData(liveDayEntriesOf(closed), MONDAY, DOES_NOT_COUNT, [
+      liveDayTarget(480),
+    ]);
+
+    expect(weekDay).toMatchObject(COUNTED);
+    expect(todaysSplits(closed, DOES_NOT_COUNT, 480, AFTER_THE_DAY)).toEqual({
+      dashboard: COUNTED,
+      mitarbeiter: COUNTED,
+    });
+  });
+
+  test('counts a day by the rule in force on it: a switch from the next day leaves it alone', () => {
+    const closed = workThenRufbereitschaft('remote', '2026-09-07T15:00:00.000Z');
+    const switchedOff = (effectiveFrom: string): BreakPolicy => ({
+      ...STANDBY_POLICY,
+      standbyRules: [
+        ...STANDBY_COUNTS,
+        { effectiveFrom, countsAsWorkingTime: false, recordedAt: '2026-09-07T18:00:00.000Z' },
+      ],
+    });
+    const monday = (policy: BreakPolicy) =>
+      buildWeeklyTimeData(liveDayEntriesOf(closed), MONDAY, policy, [liveDayTarget(480)])[0];
+
+    expect(monday(switchedOff('2026-09-08'))).toMatchObject(COUNTED);
+    expect(monday(switchedOff('2026-09-07'))).toMatchObject(NOT_COUNTED);
+    expect(todaysSplits(closed, switchedOff('2026-09-07'), 480, AFTER_THE_DAY)).toEqual({
+      dashboard: NOT_COUNTED,
+      mitarbeiter: NOT_COUNTED,
+    });
   });
 });
 

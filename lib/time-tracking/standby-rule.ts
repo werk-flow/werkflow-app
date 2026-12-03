@@ -1,0 +1,105 @@
+import type { TimeActivitySelection, TimeEntry, TimeStandbyContext, WorkSession } from './types';
+
+/**
+ * One switch of the organization's standby rule (werk-flow/werkflow-planning#683):
+ * from `effectiveFrom` (a Berlin date) on, standby without a call-out counts as
+ * working time or not. A later start wins; on the same start the later recorded one.
+ */
+export type StandbyRuleVersion = {
+  effectiveFrom: string;
+  countsAsWorkingTime: boolean;
+  recordedAt: string;
+};
+
+/** The rows of `standby_working_time_rules` the day views and the Zeitkonto read. */
+export type StandbyRuleRow = {
+  effective_from: string;
+  counts_as_working_time: boolean;
+  recorded_at: string;
+};
+
+function byStartThenRecorded(left: StandbyRuleVersion, right: StandbyRuleVersion): number {
+  return left.effectiveFrom === right.effectiveFrom
+    ? left.recordedAt.localeCompare(right.recordedAt)
+    : left.effectiveFrom.localeCompare(right.effectiveFrom);
+}
+
+export function toStandbyRuleVersions(rows: readonly StandbyRuleRow[]): StandbyRuleVersion[] {
+  return rows
+    .map((row) => ({
+      effectiveFrom: row.effective_from,
+      countsAsWorkingTime: row.counts_as_working_time,
+      recordedAt: row.recorded_at,
+    }))
+    .sort(byStartThenRecorded);
+}
+
+/** The version in force on a Berlin date, or none before the first one. */
+function standbyRuleOn(
+  versions: readonly StandbyRuleVersion[],
+  localDate: string,
+): StandbyRuleVersion | undefined {
+  return [...versions].sort(byStartThenRecorded).findLast((version) => version.effectiveFrom <= localDate);
+}
+
+/**
+ * Whether standby without a call-out counts as working time on a Berlin date.
+ * Without a version it does not: the default of a new organization.
+ */
+export function standbyCountsOn(versions: readonly StandbyRuleVersion[], localDate: string): boolean {
+  return standbyRuleOn(versions, localDate)?.countsAsWorkingTime ?? false;
+}
+
+/**
+ * The one rule the day, the week, the dashboard and the Zeitkonto share:
+ * whether a standby is working time. Standby on site (Bereitschaftsdienst) always
+ * is. Standby away from the site or without a place (Rufbereitschaft) is only
+ * where the organization's rule counts it; its call-outs are an activity of
+ * their own and always count.
+ */
+export function standbyIsWorkingTime(
+  context: TimeStandbyContext | undefined,
+  ruleCountsStandby: boolean,
+): boolean {
+  return context === 'on_site' || ruleCountsStandby;
+}
+
+/** The place of the standby an entry starts; undefined for any other activity and a legacy entry. */
+function standbyContextOf(
+  entry: Pick<TimeEntry, 'standbyContext' | 'activitySelection'>,
+): TimeStandbyContext | undefined {
+  if (entry.standbyContext) return entry.standbyContext;
+  return entry.activitySelection?.kind === 'standby' ? entry.activitySelection.standbyContext : undefined;
+}
+
+/** Whether an entry starts standby that is no working time under the day's rule. */
+export function startsUncountedStandby(
+  entry: Pick<TimeEntry, 'activityKind' | 'standbyContext' | 'activitySelection'> | null,
+  ruleCountsStandby: boolean,
+): boolean {
+  return (
+    entry?.activityKind === 'standby' && !standbyIsWorkingTime(standbyContextOf(entry), ruleCountsStandby)
+  );
+}
+
+/** Whether a running activity is standby that is no working time under the day's rule. */
+export function isUncountedStandby(
+  activity: TimeActivitySelection | null | undefined,
+  ruleCountsStandby: boolean,
+): boolean {
+  return activity?.kind === 'standby' && !standbyIsWorkingTime(activity.standbyContext, ruleCountsStandby);
+}
+
+/** The minutes of the closed standby sessions that are no working time under the day's rule. */
+export function uncountedStandbySessionMinutes(
+  sessions: readonly WorkSession[],
+  ruleCountsStandby: boolean,
+): number {
+  return sessions.reduce(
+    (total, session) =>
+      startsUncountedStandby(session.clockIn, ruleCountsStandby)
+        ? total + (session.durationMinutes ?? 0)
+        : total,
+    0,
+  );
+}

@@ -61,6 +61,7 @@ describe('P1-23 time-account calculation', () => {
       periodEnd: '2026-10-31',
       previousBalanceMinutes: 30,
       policy,
+      standbyRules: [],
       publicHolidayDates: new Set(),
       dailyTargets: [
         {
@@ -125,6 +126,7 @@ describe('P1-23 time-account calculation', () => {
         ['2026-10-14', policy],
         ['2026-10-15', zeroCreditPolicy],
       ]),
+      standbyRules: [],
       publicHolidayDates: new Set(),
       dailyTargets: [],
       accountEvents: [],
@@ -159,6 +161,7 @@ describe('P1-23 time-account calculation', () => {
       periodEnd: '2026-10-31',
       previousBalanceMinutes: 0,
       policy,
+      standbyRules: [],
       publicHolidayDates: new Set(['2026-10-04']),
       dailyTargets: [
         {
@@ -209,6 +212,7 @@ describe('P1-23 time-account calculation', () => {
       periodEnd: '2026-10-31',
       previousBalanceMinutes: 10,
       policy,
+      standbyRules: [],
       publicHolidayDates: new Set(),
       activityIntervals: [],
       dailyTargets: [
@@ -243,6 +247,7 @@ describe('P1-23 time-account calculation', () => {
       periodEnd: '2026-10-31',
       previousBalanceMinutes: 0,
       policy,
+      standbyRules: [],
       publicHolidayDates: new Set(),
       dailyTargets: [
         {
@@ -266,5 +271,51 @@ describe('P1-23 time-account calculation', () => {
     });
     expect(result.activityBuckets.map((bucket) => bucket.localDate)).toEqual(['2026-10-01']);
     expect(result.creditedMinutes).toBe(240);
+  });
+
+  test('credits standby by the standby rule of each day, never by the policy’s standby weight', () => {
+    // The policy weights remote standby with 50 percent; the organization's rule decides instead.
+    const standbyDay = (sourceId: string, day: string, standbyContext: 'on_site' | 'remote') => ({
+      sourceId,
+      activityKind: 'standby' as const,
+      standbyContext,
+      startedAt: `${day}T16:00:00.000Z`,
+      endedAt: `${day}T19:00:00.000Z`,
+    });
+    const credited = (standbyRules: Parameters<typeof calculateEmployeePeriod>[0]['standbyRules']) =>
+      calculateEmployeePeriod({
+        employeeRecordId: 'employee-1',
+        periodStart: '2026-10-01',
+        periodEnd: '2026-10-31',
+        previousBalanceMinutes: 0,
+        policy,
+        standbyRules,
+        publicHolidayDates: new Set(),
+        dailyTargets: [],
+        accountEvents: [],
+        activityIntervals: [
+          standbyDay('remote-before', '2026-10-05', 'remote'),
+          standbyDay('remote-after', '2026-10-12', 'remote'),
+          standbyDay('on-site-after', '2026-10-13', 'on_site'),
+        ],
+      }).activityBuckets.map((bucket) => [bucket.localDate, bucket.percentage, bucket.creditedMinutes]);
+
+    // No switch: nothing but standby on site counts.
+    expect(credited([])).toEqual([
+      ['2026-10-05', 0, 0],
+      ['2026-10-12', 0, 0],
+      ['2026-10-13', 100, 180],
+    ]);
+    // Counted until 10 October, not from then on: each day follows the version in force on it.
+    expect(
+      credited([
+        { effectiveFrom: '1970-01-01', countsAsWorkingTime: true, recordedAt: '2026-10-01T00:00:00.000Z' },
+        { effectiveFrom: '2026-10-10', countsAsWorkingTime: false, recordedAt: '2026-10-09T00:00:00.000Z' },
+      ]),
+    ).toEqual([
+      ['2026-10-05', 100, 180],
+      ['2026-10-12', 0, 0],
+      ['2026-10-13', 100, 180],
+    ]);
   });
 });

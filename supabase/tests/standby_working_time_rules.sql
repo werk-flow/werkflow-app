@@ -1,0 +1,166 @@
+-- The standby rule (migration
+-- 20270111100007_count_standby_without_a_call_out_by_an_organization_rule.sql):
+-- a new organization has no switch, so standby without a call-out counts
+-- nothing. Only the organization's Admin switches it, from a start date after
+-- every closed period; the switch records who, when, and the value before and
+-- after, and the history refuses UPDATE and DELETE. A switch that reaches a
+-- period changes its fingerprint; a carried-over row and a later switch do not.
+begin;
+
+insert into auth.users (
+  id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at
+) values
+('68300000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'standby-admin@example.test', '', now(), '{}',
+ '{"first_name":"Admin","last_name":"Standby"}', now(), now()),
+('68300000-0000-4000-8000-000000000002', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'standby-buero@example.test', '', now(), '{}',
+ '{"first_name":"Büro","last_name":"Standby"}', now(), now()),
+('68300000-0000-4000-8000-000000000003', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'standby-foreign-admin@example.test', '', now(), '{}',
+ '{"first_name":"Fremd","last_name":"Standby"}', now(), now());
+
+insert into public.organizations (id, name, admin_id, unique_code) values
+('68300000-0000-4000-8000-000000000010', 'Standby rule SQL',
+  '68300000-0000-4000-8000-000000000001', 'STANDBYA'),
+('68300000-0000-4000-8000-000000000011', 'Standby rule foreign SQL',
+  '68300000-0000-4000-8000-000000000003', 'STANDBYB');
+insert into public.organization_members (organization_id, user_id, role) values
+('68300000-0000-4000-8000-000000000010', '68300000-0000-4000-8000-000000000002', 'buero');
+
+-- March 2026 is closed.
+insert into public.time_periods
+  (organization_id, period_start_date, period_end_date, state, prepared_by, current_close_version_id) values
+('68300000-0000-4000-8000-000000000010', '2026-03-01', '2026-03-31', 'closed',
+ '68300000-0000-4000-8000-000000000001', '68300000-0000-4000-8000-000000000040');
+
+do $$
+declare
+  v_org constant uuid := '68300000-0000-4000-8000-000000000010';
+  v_foreign_org constant uuid := '68300000-0000-4000-8000-000000000011';
+  v_admin constant uuid := '68300000-0000-4000-8000-000000000001';
+  v_buero constant uuid := '68300000-0000-4000-8000-000000000002';
+  v_foreign_admin constant uuid := '68300000-0000-4000-8000-000000000003';
+  v_april text;
+  v_may text;
+  v_foreign_may text;
+  v_rule public.standby_working_time_rules;
+begin
+  if exists (select 1 from public.standby_working_time_rules where organization_id = v_org) then
+    raise exception 'a new organization starts with a standby switch';
+  end if;
+
+  -- Büro and the Admin of another organization are refused, and nothing is written.
+  begin
+    perform public.save_standby_working_time_rule(v_buero, v_org, true, '2026-05-01', 0);
+    raise exception 'Büro switched the standby rule';
+  exception when others then
+    if sqlerrm is distinct from 'not_authorized' then raise; end if;
+  end;
+  begin
+    perform public.save_standby_working_time_rule(v_foreign_admin, v_org, true, '2026-05-01', 0);
+    raise exception 'a foreign Admin switched the standby rule';
+  exception when others then
+    if sqlerrm is distinct from 'not_authorized' then raise; end if;
+  end;
+
+  -- A start in or before a closed period is refused: the switch would reach it.
+  begin
+    perform public.save_standby_working_time_rule(v_admin, v_org, true, '2026-03-15', 0);
+    raise exception 'a switch inside a closed period was saved';
+  exception when sqlstate 'WFP01' then null;
+  end;
+  begin
+    perform public.save_standby_working_time_rule(v_admin, v_org, true, '2026-02-01', 0);
+    raise exception 'a switch before a closed period was saved';
+  exception when sqlstate 'WFP01' then null;
+  end;
+  -- Also for a writer that skips the function.
+  begin
+    insert into public.standby_working_time_rules (
+      organization_id, effective_from, counts_as_working_time, previous_counts_as_working_time, recorded_by
+    ) values (v_org, '2026-03-31', true, false, v_admin);
+    raise exception 'a direct switch inside a closed period was saved';
+  exception when sqlstate 'WFP01' then null;
+  end;
+
+  -- The value already in force, and a form older than the history, are refused.
+  begin
+    perform public.save_standby_working_time_rule(v_admin, v_org, false, '2026-05-01', 0);
+    raise exception 'an unchanged rule was saved';
+  exception when others then
+    if sqlerrm is distinct from 'standby_rule_unchanged' then raise; end if;
+  end;
+  begin
+    perform public.save_standby_working_time_rule(v_admin, v_org, true, '2026-05-01', 1);
+    raise exception 'a stale form saved the rule';
+  exception when others then
+    if sqlerrm is distinct from 'settings_changed' then raise; end if;
+  end;
+  if exists (select 1 from public.standby_working_time_rules where organization_id = v_org) then
+    raise exception 'a refused switch left a row';
+  end if;
+
+  -- The Admin's switch from May: recorded with who, when, before and after.
+  v_april := app_private.compute_p1_23_source_fingerprint(v_org, '2026-04-01', '2026-04-30');
+  v_may := app_private.compute_p1_23_source_fingerprint(v_org, '2026-05-01', '2026-05-31');
+  v_foreign_may := app_private.compute_p1_23_source_fingerprint(v_foreign_org, '2026-05-01', '2026-05-31');
+  perform public.save_standby_working_time_rule(v_admin, v_org, true, '2026-05-01', 0);
+  select * into strict v_rule from public.standby_working_time_rules where organization_id = v_org;
+  if v_rule.effective_from is distinct from '2026-05-01' or not v_rule.counts_as_working_time
+    or v_rule.previous_counts_as_working_time is distinct from false or v_rule.carried_over
+    or v_rule.recorded_by is distinct from v_admin or v_rule.recorded_at is distinct from now()
+  then
+    raise exception 'the switch was recorded as %', to_jsonb(v_rule);
+  end if;
+  if app_private.compute_p1_23_source_fingerprint(v_org, '2026-04-01', '2026-04-30') is distinct from v_april then
+    raise exception 'a switch from May moved April';
+  end if;
+  if app_private.compute_p1_23_source_fingerprint(v_org, '2026-05-01', '2026-05-31') is not distinct from v_may then
+    raise exception 'a switch from May left a prepared May current';
+  end if;
+
+  -- A carried-over row moves no fingerprint: no prepared period turns stale by the migration.
+  insert into public.standby_working_time_rules (
+    organization_id, effective_from, counts_as_working_time, carried_over
+  ) values (v_foreign_org, '1970-01-01', true, true);
+  if app_private.compute_p1_23_source_fingerprint(v_foreign_org, '2026-05-01', '2026-05-31')
+    is distinct from v_foreign_may
+  then
+    raise exception 'a carried-over rule moved a fingerprint';
+  end if;
+
+  -- The history is a ledger: no rewrite, no deletion.
+  begin
+    update public.standby_working_time_rules set counts_as_working_time = false where organization_id = v_org;
+    raise exception 'a switch was rewritten';
+  exception when others then
+    if sqlerrm is distinct from 'event_ledger_history_immutable' then raise; end if;
+  end;
+  begin
+    delete from public.standby_working_time_rules where organization_id = v_org;
+    raise exception 'a switch was deleted';
+  exception when others then
+    if sqlerrm is distinct from 'event_ledger_history_immutable' then raise; end if;
+  end;
+end;
+$$;
+
+-- Server-only: no client reads the history or calls the save; the server writes only through it.
+do $$
+begin
+  if has_table_privilege('authenticated', 'public.standby_working_time_rules', 'select')
+    or has_table_privilege('anon', 'public.standby_working_time_rules', 'select')
+    or has_table_privilege('service_role', 'public.standby_working_time_rules', 'update')
+    or has_table_privilege('service_role', 'public.standby_working_time_rules', 'delete')
+    or has_function_privilege('authenticated', 'public.save_standby_working_time_rule(uuid, uuid, boolean, date, integer)', 'execute')
+    or has_function_privilege('anon', 'public.save_standby_working_time_rule(uuid, uuid, boolean, date, integer)', 'execute')
+    or not has_function_privilege('service_role', 'public.save_standby_working_time_rule(uuid, uuid, boolean, date, integer)', 'execute')
+  then
+    raise exception 'the standby rule grants differ from server-only';
+  end if;
+end;
+$$;
+
+rollback;

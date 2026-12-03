@@ -19,6 +19,7 @@ import {
   type TimeCorrectionApplicationProjection,
   type TimeCorrectionSource,
 } from '@/lib/time-corrections/types';
+import { toStandbyRuleVersions } from '@/lib/time-tracking/standby-rule';
 import { TIME_ENTRY_TYPES, type TimeEntry, type TimeEntryRow } from '@/lib/time-tracking/types';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 import { loadApprovedVacationSpansByRecord } from '@/lib/vacation/server';
@@ -284,6 +285,7 @@ async function loadPeriodSources(
     vacations,
     sickness,
     school,
+    standbyRuleRows,
   ] = await Promise.all([
     ...startPeriodActivityReads(admin, context, bounds, startInstant, endInstant),
     ...startPeriodPlanReads(admin, context, bounds),
@@ -292,6 +294,13 @@ async function loadPeriodSources(
     loadApprovedVacationSpansByRecord(context.orgId, bounds.start, bounds.end),
     loadActiveSicknessSpansByRecord(context.orgId, bounds.start, bounds.end),
     loadSchoolDaySpansByRecord(context.orgId, bounds.start, bounds.end),
+    // Read fresh, not cached: the close compares the same rows in its fingerprint.
+    admin
+      .from('standby_working_time_rules')
+      .select('effective_from, counts_as_working_time, recorded_at')
+      .eq('organization_id', context.orgId)
+      .lte('effective_from', bounds.end)
+      .then(({ data, error }) => requirePeriodRows({ data: data ?? [], error })),
   ]);
   // A failed absence read is not "no absence": it would raise every target.
   if (!vacations || !sickness || !school) throw new Error('period_source_incomplete: absences');
@@ -314,6 +323,7 @@ async function loadPeriodSources(
     vacations,
     sickness,
     school,
+    standbyRules: toStandbyRuleVersions(standbyRuleRows.data),
   };
 }
 

@@ -1,5 +1,6 @@
 import { liveMinutes, todayRunningSince } from './helpers';
 import { computeDayBreakdown, type TimeBreakdown } from './settings';
+import { isUncountedStandby } from './standby-rule';
 import type { ClockTimelineSegment, LiveClockState } from './types';
 
 export type ZeiterfassungLiveTotals = {
@@ -7,7 +8,10 @@ export type ZeiterfassungLiveTotals = {
   workPercentage: number | null;
   ringTimelineSegments: ClockTimelineSegment[] | undefined;
   liveTravelMinutes: number;
+  /** Today's standby that is working time: a part of it like travel. */
   liveStandbyMinutes: number;
+  /** Today's standby that is no working time (`standby-rule.ts`), shown beside it. */
+  liveUncountedStandbyMinutes: number;
   liveCalloutMinutes: number;
   liveInternalMinutes: number;
 };
@@ -50,14 +54,20 @@ export function computeZeiterfassungLiveTotals(
     nowMs ?? 0,
   );
 
-  const liveStandbyMinutes =
+  const allStandbyMinutes =
     effectiveState.standbyMinutes +
     (effectiveState.currentActivity?.kind === 'standby' ? currentActivityMinutes : 0);
+  const liveUncountedStandbyMinutes =
+    effectiveState.uncountedStandbyMinutes +
+    (isUncountedStandby(effectiveState.currentActivity, effectiveState.standbyCountsAsWorkingTime)
+      ? currentActivityMinutes
+      : 0);
 
   const breakdown = computeDayBreakdown(
     {
       presenceMinutes: liveTotalMinutes,
-      standbyMinutes: liveStandbyMinutes,
+      standbyMinutes: allStandbyMinutes,
+      uncountedStandbyMinutes: liveUncountedStandbyMinutes,
       trackedBreakMinutes: trackedLiveBreakMinutes,
     },
     dayRule,
@@ -84,7 +94,8 @@ export function computeZeiterfassungLiveTotals(
     workPercentage,
     ringTimelineSegments,
     liveTravelMinutes,
-    liveStandbyMinutes,
+    liveStandbyMinutes: allStandbyMinutes - liveUncountedStandbyMinutes,
+    liveUncountedStandbyMinutes,
     liveCalloutMinutes,
     liveInternalMinutes,
   };

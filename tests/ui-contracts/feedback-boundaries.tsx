@@ -9,6 +9,7 @@ import { JobMaterialsSection } from '@/components/inventar/job-materials-section
 import { EntryDetailsDialog } from '@/components/kalender/entry-details-dialog';
 import { ClientRelationsSection } from '@/components/kunden/client-relations-section';
 import { AiSettingsCard } from '@/components/settings/ai-settings-card';
+import { StandbyRuleCard } from '@/components/settings/standby-rule-card';
 import { QualificationManagementSection } from '@/components/mitarbeiter/qualification-management-section';
 import { TeamManagementSection } from '@/components/mitarbeiter/team-management-section';
 import { ServiceCaseEvidenceLink } from '@/components/service/service-case-evidence-link';
@@ -29,6 +30,7 @@ import {
 import type { ClientRequest } from '@/lib/requests/types';
 import type { ServiceCaseDetail } from '@/lib/service-cases/types';
 import { NO_RECORDED_VISIT } from '@/lib/work-artifacts/types';
+import type { StandbyRuleSettings } from '@/lib/time-tracking/standby-rule-read';
 import type { WorkSession } from '@/lib/time-tracking/types';
 import { clientRelationContractId } from './client-relation-boundaries';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
@@ -54,6 +56,8 @@ const FEEDBACK_FIXTURES = [
   'correction-timeline',
   'work-artifact-customer-decision',
   'ai-settings',
+  'time-standby-rule-admin',
+  'time-standby-rule-buero',
 ] as const;
 export type FeedbackFixtureName = (typeof FEEDBACK_FIXTURES)[number];
 
@@ -89,6 +93,33 @@ function AiSettingsHost(): React.JSX.Element {
     </BannerProvider>
   );
 }
+
+/** A rule switched off from December, after the carried-over rule that counted standby. */
+const STANDBY_RULE: StandbyRuleSettings = {
+  lines: [
+    {
+      id: 'switch',
+      effectiveFrom: '2026-12-01',
+      countsAsWorkingTime: false,
+      previousCountsAsWorkingTime: true,
+      carriedOver: false,
+      recordedByName: 'Anna Admin',
+      recordedAt: '2026-11-28T09:30:00.000Z',
+    },
+    {
+      id: 'carried-over',
+      effectiveFrom: '1970-01-01',
+      countsAsWorkingTime: true,
+      previousCountsAsWorkingTime: null,
+      carriedOver: true,
+      recordedByName: null,
+      recordedAt: '2026-11-01T06:00:00.000Z',
+    },
+  ],
+  ruleCount: 2,
+  countsToday: false,
+  today: '2026-12-03',
+};
 
 function TimeAccountOpeningHost(): React.JSX.Element {
   const accounts = useRouteProps(readTimeAccounts);
@@ -424,6 +455,10 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
       return <CustomerDecisionHost />;
     case 'ai-settings':
       return <AiSettingsHost />;
+    case 'time-standby-rule-admin':
+      return <StandbyRuleCard settings={STANDBY_RULE} canEdit />;
+    case 'time-standby-rule-buero':
+      return <StandbyRuleCard settings={STANDBY_RULE} canEdit={false} />;
   }
 }
 

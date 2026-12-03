@@ -96,6 +96,15 @@ function ZeiterfassungTimeBreakdown({ totals }: { totals: ZeiterfassungLiveTotal
           ))}
         </p>
       ) : null}
+      {totals.liveUncountedStandbyMinutes > 0 ? (
+        <p className="text-center text-muted-foreground" data-testid="today-uncounted-standby">
+          Bereitschaft ohne Einsatz{' '}
+          <span className="font-medium tabular-nums text-foreground">
+            {formatDuration(totals.liveUncountedStandbyMinutes)}
+          </span>{' '}
+          – keine Arbeitszeit
+        </p>
+      ) : null}
     </div>
   );
 }

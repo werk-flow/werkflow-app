@@ -120,6 +120,7 @@ export const COLUMN_LABELS_N_TO_Z = {
   prepared_by: 'Vorbereitet von (ID)',
   previous_application_id: 'Vorherige Anwendung (ID)',
   previous_balance_minutes: 'Vorheriger Saldo (Minuten)',
+  previous_counts_as_working_time: 'Zählte vorher als Arbeitszeit',
   previous_opened_on: 'Vorheriges Eröffnungsdatum',
   previous_release_id: 'Vorherige Freigabe (ID)',
   previous_series_id: 'Vorherige Serie (ID)',

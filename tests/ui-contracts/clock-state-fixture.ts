@@ -35,6 +35,8 @@ export const RUNNING_CLOCK_STATE: LiveClockState = {
   recoveryReason: null,
   legacyOpen: false,
   standbyMinutes: 0,
+  uncountedStandbyMinutes: 0,
+  standbyCountsAsWorkingTime: true,
   travelMinutes: 0,
   calloutMinutes: 0,
   internalMinutes: 0,

@@ -1,0 +1,72 @@
+// The actual standby-rule save over the in-memory database: only the Admin of
+// the active organization switches the rule; Büro, an employee and a signed-out
+// caller reach no database function. An organization id in the input is never
+// read: the function gets the caller's own organization and the caller as the
+// Admin it checks again. The database's refusals map to the form's codes.
+import assert from 'node:assert/strict';
+import {
+  CALLER_ID,
+  ORGANIZATION_A,
+  ORGANIZATION_B,
+  installActionWorld,
+  signInAs,
+} from './action-boundary-world';
+
+const world = installActionWorld({});
+const save = { countsAsWorkingTime: false, effectiveFrom: '2026-12-01', expectedRuleCount: 1 };
+const { saveStandbyRule } = await import('@/lib/time-tracking/standby-rule-actions');
+
+// Signed out: refused before any database access.
+world.callerId = null;
+assert.deepEqual(await saveStandbyRule(save), { success: false, error: 'not_authenticated' });
+assert.equal(world.adminClientRequests, 0);
+
+// Büro and an employee are refused before the function call.
+for (const role of ['buero', 'employee'] as const) {
+  signInAs(world, role);
+  assert.deepEqual(await saveStandbyRule(save), { success: false, error: 'forbidden' });
+}
+assert.equal(world.rpcCalls.length, 0, 'a lower role reached the database');
+
+// The Admin of organization A naming organization B saves only A's rule, as the caller.
+signInAs(world, 'admin');
+assert.deepEqual(await saveStandbyRule({ ...save, organizationId: ORGANIZATION_B }), { success: true });
+assert.deepEqual(
+  world.rpcCalls.map((call) => [call.name, call.args]),
+  [
+    [
+      'save_standby_working_time_rule',
+      {
+        p_actor_id: CALLER_ID,
+        p_organization_id: ORGANIZATION_A,
+        p_counts_as_working_time: false,
+        p_effective_from: '2026-12-01',
+        p_expected_rule_count: 1,
+      },
+    ],
+  ],
+);
+
+// An impossible date or a malformed input never reaches the database.
+world.rpcCalls.length = 0;
+assert.deepEqual(await saveStandbyRule({ ...save, effectiveFrom: '2026-02-30' }), {
+  success: false,
+  error: 'invalid_date',
+});
+assert.deepEqual(await saveStandbyRule({ ...save, countsAsWorkingTime: 'yes' }), {
+  success: false,
+  error: 'invalid_input',
+});
+assert.equal(world.rpcCalls.length, 0);
+
+// The database's refusals: another organization's Admin, a closed period, an unchanged rule, a stale form.
+for (const [error, code] of [
+  [{ code: 'P0001', message: 'not_authorized' }, 'forbidden'],
+  [{ code: 'WFP01', message: 'period_closed' }, 'period_closed'],
+  [{ code: 'P0001', message: 'standby_rule_unchanged' }, 'no_changes'],
+  [{ code: 'P0001', message: 'settings_changed' }, 'settings_changed'],
+  [{ code: 'XX000', message: 'connection lost' }, 'update_failed'],
+] as const) {
+  world.rpc = () => ({ data: null, error });
+  assert.deepEqual(await saveStandbyRule(save), { success: false, error: code });
+}
