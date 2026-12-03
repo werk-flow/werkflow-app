@@ -345,6 +345,9 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'customers.conditions' }],
     },
+  'components/kunden/client-payment-terms-section.tsx#PaymentTermsDialog|Zahlungsbedingungen': {
+    audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'customers.payment-terms' }],
+  },
   'components/kunden/client-site-roles-dialog.tsx#ClientSiteRolesDialog|Rollen am Einsatzort': {
     audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'customers.site-roles' }],
   },

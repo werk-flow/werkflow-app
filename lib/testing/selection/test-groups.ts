@@ -442,7 +442,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ],
   ['leistung-prices', ['leistung_prices.sql', 'client_price_conditions.sql'], ['commercial', 'customers']],
   ['offers', sql.OFFER_SQL_FILES, ['commercial', 'customers']],
-  ['invoice-drafts', ['invoice_drafts.sql', 'invoice_line_sources.sql'], ['commercial', 'customers']],
+  ['invoice-drafts', sql.INVOICE_DRAFT_SQL_FILES, ['commercial', 'customers']],
   ['invoice-issue', ['invoice_issue.sql', 'invoice_issue_concurrency.sql'], ['commercial', 'documents']],
   ['document-deliveries', ['document_deliveries.sql'], ['commercial', 'documents']],
   ['invoice-cancel', sql.INVOICE_CANCEL_SQL_FILES, ['commercial', 'documents']],

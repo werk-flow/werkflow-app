@@ -182,7 +182,7 @@ export async function seedInvoiceChain(
  * Anzahlungsrechnung and Abschlagsrechnung, and a draft Abschlagsrechnung;
  * answers the draft's and the issued Abschlag's ids.
  */
-export async function seedJobInstalments(
+async function seedJobInstalments(
   scope: InvoiceSeedScope & { customerName: string; jobNumber: string },
 ): Promise<{ draftId: string; abschlagId: string }> {
   const admin = createAdminClient();
