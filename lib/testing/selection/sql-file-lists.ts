@@ -1,6 +1,13 @@
 // SQL groups whose file lists live here, so each group stays one line under
 // test-groups.ts's line cap (werk-flow/werkflow-planning#502).
 
+/** Service boundaries, the assigned technician's Anlagen search and the Wartungsverträge (`sql:service`). */
+export const SERVICE_SQL_FILES: readonly string[] = [
+  'service_boundaries.sql',
+  'assigned_equipment_search.sql',
+  'maintenance_contracts.sql',
+];
+
 /** A maintenance visit's due work, completion and follow-up (`sql:maintenance-visit-next-actions`). */
 export const MAINTENANCE_VISIT_SQL_FILES: readonly string[] = [
   'maintenance_missed_visits.sql',
