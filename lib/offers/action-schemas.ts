@@ -103,8 +103,11 @@ const freePositionSchema = z.object({
     z.object({ kind: z.literal('listenpreis'), proof: proofSchema }),
     z.object({ kind: z.literal('kundenkondition'), conditionId: uuidSchema, proof: proofSchema }),
   ]),
-  /** The Paket version it was inserted from, inside the caller's organization (the save checks). */
-  packageSource: z.object({ versionId: uuidSchema }).nullable().default(null),
+  /**
+   * The Paket version it was inserted from, inside the caller's organization (the save checks).
+   * Required like the cost: a payload without the key would otherwise clear the reference.
+   */
+  packageSource: z.object({ versionId: uuidSchema }).nullable(),
 });
 
 const textPositionSchema = z.object({ kind: z.literal('text'), ...positionTextSchema });

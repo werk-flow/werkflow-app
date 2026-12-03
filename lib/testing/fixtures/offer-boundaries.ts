@@ -188,6 +188,7 @@ const servicePosition = {
   taxRateBasisPoints: 1900 as const,
   cost: null,
   priceSource: { kind: 'manuell' as const },
+  packageSource: null,
 };
 const content = {
   offerId: ownOfferId,
