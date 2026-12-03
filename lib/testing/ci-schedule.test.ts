@@ -84,6 +84,7 @@ test("the nightly's critical path fits before the next release throughout its di
   const decideAndPlan = timeoutMs(nightly, 'decide') + timeoutMs(ci, 'plan');
   const fast = timeoutMs(ci, 'fast');
   const browser = timeoutMs(ci, 'browser');
+  const check = timeoutMs(ci, 'check');
   for (const [day, nextDay] of [
     ['2026-12-03', '2026-12-04'],
     ['2026-07-01', '2026-07-02'],
@@ -95,7 +96,7 @@ test("the nightly's critical path fits before the next release throughout its di
       const planEnds = new Date(start.getTime() + minute * 60_000 + decideAndPlan);
       const holdEnds = ciBrowserHoldUntil(planEnds)?.getTime() ?? planEnds.getTime();
       const browserEnds = Math.max(planEnds.getTime() + fast, holdEnds) + browser;
-      expect(browserEnds).toBeLessThanOrEqual(release.getTime());
+      expect(browserEnds + check).toBeLessThan(release.getTime());
     }
   }
 });
