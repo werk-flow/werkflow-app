@@ -23,6 +23,8 @@ import { getWorkRequestEntries } from '@/lib/requests/work-attach-server';
 import { jobDetailHref } from '@/lib/jobs/routes';
 import { workLeadPanelFrom } from '@/lib/projects/work-lead-reads';
 import { readJobOrders } from '@/lib/orders/reads';
+import { readWorkChargingBases } from '@/lib/orders/charging-basis-reads';
+import { WorkChargingBasisSection } from '@/components/auftraege/job-detail/work-charging-basis-section';
 import JobDetailLoading from './loading';
 
 interface JobDetailPageProps {
@@ -106,6 +108,10 @@ function loadJobDetailReads(
     workLeadPromise,
     // The accepted offers the job was converted from, with their prices; a job without one reads none.
     jobResultPromise.then((result) => (result.success ? readJobOrders(result.job.id, result.orders) : null)),
+    // The Abrechnungsgrundlage of work without an accepted offer.
+    jobResultPromise.then((result) =>
+      result.success ? readWorkChargingBases({ targetType: 'job', targetId: result.job.id }) : null,
+    ),
   ]);
 }
 
@@ -184,6 +190,7 @@ async function JobDetailData({ jobNumber }: { jobNumber: string }) {
     requestEntriesResult,
     workLeadResult,
     ordersResult,
+    chargingResult,
   ] = await loadJobDetailReads(supabase, { jobNumber, activeOrgId, userId: user.id });
 
   if (!result.success) return jobReadRefusal(result.error);
@@ -230,7 +237,16 @@ async function JobDetailData({ jobNumber }: { jobNumber: string }) {
       billingParties={result.billingParties}
       lifecycleSnapshot={lifecycleResult?.success ? lifecycleResult.snapshot : null}
       handoverWorkspace={handoverWorkspace}
-      ordersSection={<WorkOrdersSection orders={ordersResult?.success ? ordersResult.orders : 'failed'} />}
+      ordersSection={
+        <>
+          <WorkOrdersSection orders={ordersResult?.success ? ordersResult.orders : 'failed'} />
+          <WorkChargingBasisSection
+            target={{ targetType: 'job', targetId: job.id }}
+            bases={chargingResult?.success ? { versions: chargingResult.versions } : 'failed'}
+            hasOrder={Boolean(result.orders?.job || result.orders?.project)}
+          />
+        </>
+      }
       {...(workLeadResult ? { workLeadPanel: workLeadResult.success ? workLeadResult.panel : 'failed' } : {})}
     />
   );

@@ -305,6 +305,12 @@ export const WORK_OPENERS = {
     },
     layer: (page) => workLifecycleDialogNamed(page, 'linkApproval'),
   },
+  // The layout job has no order, so it offers to record its first Abrechnungsgrundlage.
+  'work.charging-basis': {
+    trigger: async ({ page }) =>
+      page.getByRole('main').getByRole('button', { name: 'Abrechnungsgrundlage erfassen', exact: true }),
+    layer: (page) => page.getByRole('dialog', { name: 'Abrechnungsgrundlage erfassen', exact: true }),
+  },
   'work.lifecycle-blocker': {
     trigger: async ({ page }) => lifecycleCardAction(page, 'addBlocker'),
     layer: (page) => workLifecycleDialogNamed(page, 'addBlocker'),

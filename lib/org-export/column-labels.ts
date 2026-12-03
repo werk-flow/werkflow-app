@@ -332,6 +332,8 @@ export const COLUMN_LABELS: Record<LabeledColumn, string> = {
   finding_id: 'Befund-ID',
   finding_kind: 'Befundart',
   first_due_date: 'Erste Fälligkeit',
+  fixed_price_cents: 'Festpreis netto (Cent)',
+  fixed_price_text: 'Festpreis umfasst',
   first_issued_at: 'Erste Rechnung ausgestellt am',
   first_name: 'Vorname',
   folder_id: 'Ordner-ID',

@@ -699,6 +699,9 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'work.lifecycle-dependency' }],
     },
+  'components/auftraege/job-detail/work-charging-basis-dialog.tsx#WorkChargingBasisDialog|{title}': {
+    audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'work.charging-basis' }],
+  },
   'components/auftraege/lifecycle/work-lifecycle-reason-dialog.tsx#ReasonDialog|{title}': {
     audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'work.lifecycle-reason' }],
   },

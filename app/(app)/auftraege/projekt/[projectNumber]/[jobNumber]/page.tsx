@@ -22,6 +22,9 @@ import { getWorkRequestEntries } from '@/lib/requests/work-attach-server';
 import { getEffectiveResponsibilityHolderForActor } from '@/lib/responsibilities/server';
 import { getWorkHandoverWorkspace } from '@/lib/work-handover/actions';
 import { readJobOrders } from '@/lib/orders/reads';
+import type { JobOrderPresence } from '@/lib/orders/types';
+import { readWorkChargingBases } from '@/lib/orders/charging-basis-reads';
+import { WorkChargingBasisSection } from '@/components/auftraege/job-detail/work-charging-basis-section';
 import NestedJobDetailLoading from './loading';
 
 interface NestedJobDetailPageProps {
@@ -87,6 +90,7 @@ async function loadNestedJobDetailReads({
     handoverWorkspaceResult,
     requestEntriesResult,
     ordersResult,
+    chargingResult,
   ] = await Promise.all([
     getProjectByNumber(decodeURIComponent(projectNumber)),
     jobResultPromise,
@@ -102,6 +106,7 @@ async function loadNestedJobDetailReads({
     requestEntriesPromise,
     // A job without an order reads none.
     jobResultPromise.then((result) => (result.success ? readJobOrders(result.job.id, result.orders) : null)),
+    afterJob(jobResultPromise, (id) => readWorkChargingBases({ targetType: 'job', targetId: id })),
   ]);
   return {
     projectResult,
@@ -117,6 +122,7 @@ async function loadNestedJobDetailReads({
     handoverWorkspaceResult,
     requestEntriesResult,
     ordersResult,
+    chargingResult,
   };
 }
 
@@ -133,8 +139,10 @@ function nestedJobDetailRegions(
     handoverWorkspaceResult,
     requestEntriesResult,
     ordersResult,
+    chargingResult,
   }: Awaited<ReturnType<typeof loadNestedJobDetailReads>>,
   memberRows: readonly OrgMemberInfo[],
+  job: { id: string; orders?: JobOrderPresence | undefined },
 ) {
   const members: OrgMemberOption[] = memberRows.map((member) => ({
     userId: member.user_id,
@@ -167,7 +175,16 @@ function nestedJobDetailRegions(
     lifecycleSnapshot: lifecycleResult?.success ? lifecycleResult.snapshot : null,
     handoverWorkspace,
     requestEntries: requestEntriesResult?.success ? requestEntriesResult.entries : undefined,
-    ordersSection: <WorkOrdersSection orders={ordersResult?.success ? ordersResult.orders : 'failed'} />,
+    ordersSection: (
+      <>
+        <WorkOrdersSection orders={ordersResult?.success ? ordersResult.orders : 'failed'} />
+        <WorkChargingBasisSection
+          target={{ targetType: 'job', targetId: job.id }}
+          bases={chargingResult?.success ? { versions: chargingResult.versions } : 'failed'}
+          hasOrder={Boolean(job.orders?.job || job.orders?.project)}
+        />
+      </>
+    ),
   } satisfies Partial<ComponentProps<typeof JobDetailContent>>;
 }
 
@@ -233,7 +250,7 @@ async function NestedJobDetailData({
 
   const { project } = projectResult.details;
   const { job } = jobResult;
-  const regions = nestedJobDetailRegions(reads, membersResult.members);
+  const regions = nestedJobDetailRegions(reads, membersResult.members, jobResult.job);
   if (job.project?.id !== project.id) {
     return (
       <RouteRedirect href="/auftraege">

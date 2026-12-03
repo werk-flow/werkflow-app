@@ -25,6 +25,8 @@ import { getLedProjectOverview, getWorkLead } from '@/lib/projects/work-lead-rea
 import { LedProjectPage } from '@/components/auftraege/project-detail/led-project-overview';
 import type { LedProjectOverview } from '@/lib/projects/work-lead-types';
 import { readWorkOrders, readWorkScope } from '@/lib/orders/reads';
+import { readWorkChargingBases } from '@/lib/orders/charging-basis-reads';
+import { WorkChargingBasisSection } from '@/components/auftraege/job-detail/work-charging-basis-section';
 import { WorkOrdersSection } from '@/components/auftraege/job-detail/work-orders-section';
 import { FieldScopeSection } from '@/components/auftraege/work-pack/field-scope-section';
 
@@ -74,15 +76,18 @@ async function readLeadsAndOrders(
     readWorkLeads(projectResultPromise, projectNumber, isAdminOrManager),
   ]);
   const { ledOverviewResult } = workLeadReads;
-  const [ordersResult, leadScopeResult] = await Promise.all([
+  const officeTarget =
     isAdminOrManager && project.success
-      ? readWorkOrders({ targetType: 'project', targetId: project.details.project.id })
-      : null,
+      ? ({ targetType: 'project', targetId: project.details.project.id } as const)
+      : null;
+  const [ordersResult, leadScopeResult, chargingResult] = await Promise.all([
+    officeTarget ? readWorkOrders(officeTarget) : null,
     ledOverviewResult?.success
       ? readWorkScope({ targetType: 'project', targetId: ledOverviewResult.overview.projectId })
       : null,
+    officeTarget ? readWorkChargingBases(officeTarget) : null,
   ]);
-  return { ...workLeadReads, ordersResult, leadScopeResult };
+  return { ...workLeadReads, ordersResult, leadScopeResult, chargingResult, officeTarget };
 }
 
 async function loadProjectDetailReads({
@@ -175,15 +180,30 @@ function ledOverviewFrom(
 }
 
 /**
- * The project's „Auftragsumfang“, rendered here: with prices for the office,
- * as scope without prices for its „Projektleitung“; null for everyone else.
+ * The project's „Auftragsumfang“ and „Abrechnungsgrundlage“, rendered here:
+ * with prices for the office, as scope without prices for its
+ * „Projektleitung“; null for everyone else.
  */
-function projectScopeSection(
-  ordersResult: Awaited<ReturnType<typeof readWorkOrders>> | null,
-  leadScopeResult: Awaited<ReturnType<typeof readWorkScope>> | null,
-): ReactNode {
-  if (ordersResult)
-    return <WorkOrdersSection orders={ordersResult.success ? ordersResult.orders : 'failed'} />;
+function projectScopeSection({
+  ordersResult,
+  leadScopeResult,
+  chargingResult,
+  officeTarget,
+}: Pick<
+  ProjectDetailReads,
+  'ordersResult' | 'leadScopeResult' | 'chargingResult' | 'officeTarget'
+>): ReactNode {
+  if (ordersResult && officeTarget)
+    return (
+      <>
+        <WorkOrdersSection orders={ordersResult.success ? ordersResult.orders : 'failed'} />
+        <WorkChargingBasisSection
+          target={officeTarget}
+          bases={chargingResult?.success ? { versions: chargingResult.versions } : 'failed'}
+          hasOrder={ordersResult.success && ordersResult.orders.length > 0}
+        />
+      </>
+    );
   if (!leadScopeResult) return null;
   return <FieldScopeSection scope={leadScopeResult.success ? leadScopeResult.scope : 'failed'} />;
 }
@@ -207,6 +227,8 @@ function projectDetailRegions(
     ledOverviewResult,
     ordersResult,
     leadScopeResult,
+    chargingResult,
+    officeTarget,
   }: ProjectDetailReads,
   isAdminOrManager: boolean,
 ) {
@@ -257,7 +279,7 @@ function projectDetailRegions(
     handoverWorkspace,
     workLeadPanel: workLeadResult ? (workLeadResult.success ? workLeadResult.panel : 'failed') : null,
     ledOverview: ledOverviewFrom(ledOverviewResult),
-    scopeSection: projectScopeSection(ordersResult, leadScopeResult),
+    scopeSection: projectScopeSection({ ordersResult, leadScopeResult, chargingResult, officeTarget }),
   } satisfies Partial<ProjectDetailContentProps>;
 }
 
@@ -332,7 +354,7 @@ async function ProjectDetailData({ projectNumber }: { projectNumber: string }) {
     ) : (
       <LedProjectPage
         overview={ledOverview}
-        scopeSection={projectScopeSection(null, reads.leadScopeResult)}
+        scopeSection={projectScopeSection({ ...reads, ordersResult: null, officeTarget: null })}
         currentUserId={user.id}
         canApprove={Boolean(reads.approvalHolder)}
       />
