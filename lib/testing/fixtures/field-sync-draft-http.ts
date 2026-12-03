@@ -20,6 +20,7 @@ const assignedJobId = '3c000000-0000-4000-8000-000000000020';
 const unassignedJobId = '3c000000-0000-4000-8000-000000000021';
 const foreignJobId = '3c000000-0000-4000-8000-000000000022';
 const missingJobId = '3c000000-0000-4000-8000-000000000023';
+const unassignedForeignJobId = '3c000000-0000-4000-8000-000000000024';
 const recordedOperationId = '3c000000-0000-4000-8000-000000000050';
 const accessToken = 'fixture-access-token';
 
@@ -28,6 +29,7 @@ const world = installActionWorld({
     { id: assignedJobId, organization_id: ORGANIZATION_A, project_id: null },
     { id: unassignedJobId, organization_id: ORGANIZATION_A, project_id: null },
     { id: foreignJobId, organization_id: ORGANIZATION_B, project_id: null },
+    { id: unassignedForeignJobId, organization_id: ORGANIZATION_B, project_id: null },
   ],
   job_assignments: [
     {
@@ -309,3 +311,36 @@ for (const [message, expected] of [
   const refused = operation();
   assert.deepEqual(await replayBoth(refused), { operationId: refused.operationId, ...expected });
 }
+
+// X-WerkFlow-Organization selects a membership with that membership's own role: Büro in
+// one organization never carries into another where the caller is an employee.
+attachAnswer = { data: attached, error: null };
+world.memberships = [
+  { orgId: ORGANIZATION_A, role: 'buero' },
+  { orgId: ORGANIZATION_B, role: 'employee' },
+];
+world.callerId = null;
+async function sendSelected(op: Record<string, unknown>, organizationId: string): Promise<unknown> {
+  const request = bearerRequest({ operations: [op] });
+  request.headers.set('X-WerkFlow-Organization', organizationId);
+  const response = await POST(request);
+  assert.equal(response.status, 200);
+  return z.object({ results: z.array(z.unknown()).length(1) }).parse(await response.json()).results[0];
+}
+world.rpcCalls.length = 0;
+const asEmployee = operation({
+  organizationId: ORGANIZATION_B,
+  payload: draft({ jobId: unassignedForeignJobId }),
+});
+assert.deepEqual(await sendSelected(asEmployee, ORGANIZATION_B), {
+  operationId: asEmployee.operationId,
+  ...forbidden,
+});
+assert.equal(world.rpcCalls.length, 0, 'the selected employee membership reached the database function');
+const asOffice = operation({ payload: draft({ jobId: unassignedJobId }) });
+assert.deepEqual(await sendSelected(asOffice, ORGANIZATION_A), {
+  operationId: asOffice.operationId,
+  outcome: 'accepted',
+  code: 'accepted',
+});
+signInAs(world, 'employee');

@@ -77,6 +77,7 @@ const MANAGER_GROUPS: Readonly<Record<InventoriedRoute, Exclude<SurfaceGroup, Fi
   '/mitarbeiter/[userId]': 'personnel',
   '/dokumente': 'documents',
   '/inventar': 'inventory',
+  '/inventar/zaehlung/[countId]': 'inventory',
   '/angebote': 'commercial',
   '/angebote/[offerId]': 'commercial',
   '/angebote/leistungen': 'commercial',

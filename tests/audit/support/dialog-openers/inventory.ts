@@ -363,6 +363,10 @@ export const INVENTORY_OPENERS = {
     layer: (page) => inventoryDialogLayer(page, 'adjustStock'),
     returnFocus: seededItemActionsButton,
   },
+  'inventory.stock-count-discard': {
+    trigger: async ({ page }) => page.getByRole('button', { name: 'Zählung verwerfen', exact: true }),
+    layer: (page) => page.getByRole('alertdialog', { name: 'Zählung verwerfen?', exact: true }),
+  },
 } satisfies Partial<Record<DialogOpenerId, DialogOpener>>;
 
 function seededLeistungName(context: SurfaceContext): string {

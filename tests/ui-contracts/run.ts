@@ -162,6 +162,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/inventory\/wholesaler-import-actions$/ }, () => ({
               path: join(import.meta.dir, 'wholesaler-import-boundaries.tsx'),
             }));
+            // The Lager view's „Zählen“ opens no count in any contract.
+            builder.onResolve({ filter: /^@\/lib\/inventory\/stock-count-actions$/ }, () => ({
+              path: join(import.meta.dir, 'stock-count-boundaries.ts'),
+            }));
             builder.onResolve({ filter: /^@\/lib\/inventory\/supplier-catalog-actions$/ }, () => ({
               path: join(import.meta.dir, 'supplier-catalog-boundaries.tsx'),
             }));
@@ -340,6 +344,17 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   return { path: join(import.meta.dir, 'maintenance-billing-boundaries.tsx') };
               },
             );
+            builder.onResolve(
+              { filter: /^(?:@\/lib\/maintenance\/settings-actions|@\/hooks\/use-realtime-router-refresh)$/ },
+              (args) => {
+                if (args.importer.endsWith('maintenance-lookahead-card.tsx'))
+                  return { path: join(import.meta.dir, 'maintenance-settings-boundaries.tsx') };
+              },
+            );
+            builder.onResolve({ filter: /^@\/lib\/jobs\/auftraege-column-preferences-actions$/ }, (args) => {
+              if (args.importer.endsWith('auftraege-column-settings-form.tsx'))
+                return { path: join(import.meta.dir, 'maintenance-settings-boundaries.tsx') };
+            });
             // A Servicebericht's „Versand“ sends and records through held stand-ins.
             builder.onResolve({ filter: /^@\/lib\/service-reports\/delivery-actions$/ }, (args) => {
               if (args.importer.endsWith('service-report-delivery-dialog.tsx'))
@@ -359,6 +374,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/ai\/files\/(?:upload-client|actions)$/ }, (args) => {
               if (args.importer.endsWith('components/ki/ki-attachments.tsx'))
                 return { path: join(import.meta.dir, 'ki-files-boundaries.ts') };
+            });
+            // A WerkFlow KI change card decides through a held stand-in.
+            builder.onResolve({ filter: /^@\/lib\/ai\/approval-actions$/ }, (args) => {
+              if (args.importer.endsWith('components/ki/ki-approval-card.tsx'))
+                return { path: join(import.meta.dir, 'ki-approval-boundaries.ts') };
             });
             // The WerkFlow KI card switches through a held stand-in whose response renders the route.
             builder.onResolve({ filter: /^@\/lib\/ai\/settings-actions$/ }, () => ({

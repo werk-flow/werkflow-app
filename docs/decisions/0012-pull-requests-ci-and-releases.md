@@ -83,3 +83,7 @@ An owner of the GitHub organization `werk-flow` sets these:
 - Greptile's trial ends on 2026-12-11: the broker's Greptile budget falls to the Starter plan.
 - The repository turns private: Actions minutes and the review plans cost money.
 - A second person merges: reconsider required reviews on the ruleset.
+
+## Amendment 2026-12-03: CodeRabbit on level 1 PRs, a one-week trial
+
+The owner started a trial, from 2026-12-03 to 2026-12-10. Rule 14's level 1 also gets one CodeRabbit review after `sol-loop`, which the broker assigns only while no level 2 PR waits. Greptile stays level 2 only. The broker ends the trial early at the first rate-limit refusal, and the PR then merges on Sol's review alone. Reason: CodeRabbit Essentials never refused a review at more than 120 a week, and demand, not the plan, limited it (werk-flow/werkflow-planning#29). The result decides whether to keep it, keep it for selected level 1 PRs, or revert. [coderabbit.md](../technical/coderabbit.md#choose-the-review-level) owns the procedure.

@@ -18,7 +18,7 @@ import { listProductSources, parseProductSource } from './product-sources';
 // The scan covers every exported function of a 'use server' module under app/
 // and lib/. A write is an `.insert(`, `.update(`, `.upsert(` or `.delete(` on a
 // `.from(...)` chain (storage excluded) or an `.rpc('name')` whose name does not
-// start with a read verb. Writes of functions declared in the same module count
+// start with a read verb and is no named read (READ_RPC_NAMES). Writes of functions declared in the same module count
 // where they are called. A call to an imported function counts the writes that
 // function performs on its most-writing path, through any number of further
 // imports and re-exports by name (`writeCounts`); import cycles end. The count
@@ -31,6 +31,8 @@ import { listProductSources, parseProductSource } from './product-sources';
 const WRITE_METHODS = new Set(['insert', 'update', 'upsert', 'delete']);
 const READ_RPC =
   /^(get|list|search|generate|read|count|is|has|can|find|load|select|resolve|check|preview|evaluate|calculate|compute)_/;
+/** Stable SQL reads whose names start with no read verb. */
+const READ_RPC_NAMES: ReadonlySet<string> = new Set(['leistung_prices_on_day']);
 const REPEATING_CALLBACKS = /^(map|flatMap|forEach|filter|reduce)$/;
 
 const EMAIL_CHANGE_STATE_RECOVERY =
@@ -107,7 +109,13 @@ function isDirectWrite(call: ts.CallExpression): boolean {
     return /\.from\(/.test(chain) && !/\.storage\b/.test(chain);
   }
   const [name] = call.arguments;
-  return method === 'rpc' && name !== undefined && ts.isStringLiteral(name) && !READ_RPC.test(name.text);
+  return (
+    method === 'rpc' &&
+    name !== undefined &&
+    ts.isStringLiteral(name) &&
+    !READ_RPC.test(name.text) &&
+    !READ_RPC_NAMES.has(name.text)
+  );
 }
 
 function functionWrites(declaration: ts.FunctionLikeDeclaration, scope: Scope): number {
