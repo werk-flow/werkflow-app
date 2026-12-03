@@ -101,7 +101,12 @@ export function InvoiceDeductions({ invoice }: { invoice: DeductionsInvoice }) {
       )}
       {/* Only over the work's lines and every instalment: a remainder of part of them would mislead. */}
       {amounts && invoice.lines.length > 0 && invoice.deductibleCount <= MAX_DEDUCTED_INSTALMENTS && (
-        <DeductionTotals amounts={amounts} storno={invoice.cancels !== null} />
+        <>
+          {draft && (
+            <p className="text-sm text-muted-foreground sm:text-right">Stand der letzten Speicherung</p>
+          )}
+          <DeductionTotals amounts={amounts} storno={invoice.cancels !== null} />
+        </>
       )}
     </section>
   );

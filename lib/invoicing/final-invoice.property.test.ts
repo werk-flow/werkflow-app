@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
 import { finalInvoiceDraftArbitrary, roundHalfAwayFromZero } from '@/lib/testing/invoice-arbitraries';
+import { STANDARD_RATE_INVOICE } from './fixtures/reference-invoices';
 import { calculateInvoice, taxRateBasisPoints } from './calculate';
 import type { InvoiceTax } from './model';
 
@@ -13,6 +14,46 @@ import type { InvoiceTax } from './model';
 const rateKey = (tax: InvoiceTax): string => `${tax.category}:${taxRateBasisPoints(tax)}`;
 
 describe('A final invoice', () => {
+  test('matches the guard’s SQL numeric round(sum_net * basis_points / 10000) for signed nets and rates', () => {
+    // The unit runner has no database. Mirror PostgreSQL's exact numeric quotient and half-away-from-zero
+    // round with the shared BigInt quotient/remainder oracle, never JavaScript's Math.round.
+    // guard_final_invoice applies this expression after grouping by category and rate, not per line.
+    fc.assert(
+      fc.property(
+        fc.array(fc.integer({ min: -1_000_000_000, max: 1_000_000_000 }), { minLength: 1, maxLength: 30 }),
+        fc.integer({ min: 0, max: 9999 }),
+        (nets, rate) => {
+          const tax: InvoiceTax = rate === 0 ? { category: 'Z' } : { category: 'S', rateBasisPoints: rate };
+          const invoice = calculateInvoice({
+            ...STANDARD_RATE_INVOICE,
+            lines: nets.map((net, index) => ({
+              id: String(index + 1),
+              name: 'Leistung',
+              description: '',
+              quantity: net < 0 ? '-1' : '1',
+              unitCode: 'C62',
+              unitPriceCents: Math.abs(net),
+              priceQuantity: 1,
+              tax,
+            })),
+          });
+          const sumNet = nets.reduce((sum, net) => sum + BigInt(net), BigInt(0));
+          const sqlTax = Number(roundHalfAwayFromZero(sumNet * BigInt(rate), BigInt(10_000)));
+          expect(invoice.totals.taxCents).toBe(sqlTax);
+        },
+      ),
+      {
+        examples: [
+          [[50], 1900],
+          [[-50], 1900],
+          [[2, 2], 1900],
+          [[-2, -2], 1900],
+          [[50, -50], 700],
+        ],
+      },
+    );
+  });
+
   test('owes per rate the whole work’s VAT less each deducted VAT, on the work’s net less the deducted net', () => {
     fc.assert(
       fc.property(finalInvoiceDraftArbitrary, (draft) => {

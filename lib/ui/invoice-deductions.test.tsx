@@ -38,6 +38,43 @@ test('a capped warning says how many other-buyer instalments it leaves out', () 
   expect(html).toContain('Die 1 ältesten von 2 Rechnungen sind aufgeführt.');
 });
 
+test('draft remainder amounts identify the saved lines even while the separate editor changes', () => {
+  const invoice: ComponentProps<typeof InvoiceDeductions>['invoice'] = {
+    ...DRAFT,
+    lines: [
+      {
+        name: 'Leistung',
+        description: '',
+        quantity: '1',
+        unit: 'flat_rate',
+        unitPriceCents: 10000,
+        priceQuantity: 1,
+        taxRateBasisPoints: 1900,
+        netCents: 10000,
+        source: null,
+      },
+    ],
+    deductibleCount: 1,
+    deductions: [
+      {
+        invoiceId: 'anzahlung',
+        invoiceNumber: 'RE-2027-001',
+        issueDate: '2027-01-15',
+        kind: 'anzahlungsrechnung',
+        taxRateBasisPoints: 1900,
+        netCents: 5000,
+        taxCents: 950,
+      },
+    ],
+  };
+  const html = render(invoice);
+  expect(html).toContain('Stand der letzten Speicherung');
+  expect(html).toContain('Zu zahlen');
+  expect(html).toContain('119,00');
+  expect(html).toContain('59,50');
+  expect(render({ ...invoice, status: 'ausgestellt' })).not.toContain('Stand der letzten Speicherung');
+});
+
 test('issued invoices and drafts without other-buyer instalments show no cancellation warning', () => {
   for (const invoice of [
     { ...DRAFT, status: 'ausgestellt' as const },

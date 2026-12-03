@@ -305,6 +305,59 @@ from (values
     19000 from public.invoices where id = %L', pg_temp.id('late'), pg_temp.id('anzahlung')), 'invoice_issued')
 ) as cases(label, statement, refusal);
 
+-- Bypass issue_final_invoice: even a direct service-role issue must preserve VAT at each rate and in total.
+create function pg_temp.issue_final_direct(p_deductions jsonb, p_tax bigint) returns void language plpgsql as $$
+declare
+  v_number text := public.get_invoice_settings('38100000-0000-4000-8000-000000000010') ->> 'nextInvoiceNumber';
+  v_date date := (clock_timestamp() at time zone 'Europe/Berlin')::date;
+begin
+  insert into public.invoice_deductions (organization_id, invoice_id, deducted_invoice_id, invoice_number,
+    issue_date, kind, tax_category, tax_rate_basis_points, net_cents, tax_cents)
+  select instalment.organization_id, pg_temp.id('final'), instalment.id, instalment.invoice_number,
+    instalment.issue_date, instalment.kind, entry ->> 'taxCategory',
+    (entry ->> 'taxRateBasisPoints')::integer, (entry ->> 'netCents')::bigint, (entry ->> 'taxCents')::bigint
+  from jsonb_array_elements(p_deductions) entry
+  join public.invoices instalment on instalment.id = (entry ->> 'invoiceId')::uuid
+    and instalment.organization_id = '38100000-0000-4000-8000-000000000010';
+  update public.invoices set line_net_cents = 210000, tax_cents = p_tax, gross_cents = 210000 + p_tax
+  where id = pg_temp.id('final') and organization_id = '38100000-0000-4000-8000-000000000010';
+  insert into public.invoice_events (organization_id, invoice_id, event_type, status, version, payload,
+    actor_id, attempt_key)
+  values ('38100000-0000-4000-8000-000000000010', pg_temp.id('final'), 'issued', 'ausgestellt', 3,
+    jsonb_build_object('invoiceNumber', v_number, 'issueDate', v_date, 'grossCents', 210000 + p_tax),
+    '38100000-0000-4000-8000-000000000002', gen_random_uuid());
+  update public.invoices set status = 'ausgestellt', invoice_number = v_number, issue_date = v_date,
+    issued_at = now(), issued_by = '38100000-0000-4000-8000-000000000002',
+    updated_by = '38100000-0000-4000-8000-000000000002', version = 3, issue_snapshot = pg_temp.snapshot()
+  where id = pg_temp.id('final') and organization_id = '38100000-0000-4000-8000-000000000010';
+end;
+$$;
+do $$
+declare
+  v_case record;
+  v_failures text[] := '{}';
+begin
+  for v_case in select * from (values
+    ('one cent moved between the Abschlag''s VAT rates', jsonb_build_array(
+      pg_temp.deduction('anzahlung', 1900, 100000, 19000),
+      pg_temp.deduction('abschlag', 1900, 200000, 38001),
+      pg_temp.deduction('abschlag', 700, 10000, 699)), 38700),
+    ('remaining VAT off by one cent with gross adjusted', pg_temp.copy(), 38701)
+  ) as cases(label, deductions, tax) loop
+    begin
+      perform pg_temp.expect_refusal(v_case.label, format('select pg_temp.issue_final_direct(%L, %L)',
+        v_case.deductions, v_case.tax), 'invoice_deductions_moved');
+    exception when others then
+      -- Each attempt rolls back independently, so both gaps are reported on the broken guard.
+      v_failures := array_append(v_failures, sqlerrm);
+    end;
+  end loop;
+  if cardinality(v_failures) > 0 then
+    raise exception 'direct issue violated VAT invariants: %', array_to_string(v_failures, '; ');
+  end if;
+end;
+$$;
+
 -- A Stornorechnung of the Abschlag drafted by a direct write before the Schlussrechnung stands; it may not
 -- issue once the Schlussrechnung deducts the Abschlag.
 insert into ids values ('early_storno', gen_random_uuid());
@@ -346,6 +399,9 @@ begin
 end;
 $$;
 
+-- Validate the successful issue's deferred events outside a refusal assertion.
+set constraints invoice_deduction_issued immediate;
+
 -- The copy never changes and stays with its Schlussrechnung.
 select pg_temp.expect_refusal(label, statement, refusal)
 from (values
@@ -371,6 +427,7 @@ from (values
 set local role service_role;
 
 -- A deduction stands only beside its issued Schlussrechnung: one left on a draft fails at commit.
+set constraints invoice_deduction_issued deferred;
 create function pg_temp.leave_deduction_on_draft() returns void language plpgsql as $$
 begin
   insert into public.invoice_deductions (organization_id, invoice_id, deducted_invoice_id, invoice_number,

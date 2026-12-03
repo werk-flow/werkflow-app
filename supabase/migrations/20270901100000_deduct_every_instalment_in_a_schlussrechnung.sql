@@ -39,8 +39,9 @@
 -- The server computes every amount with the invoice core (lib/invoicing/):
 -- the VAT of a deduction is the instalment's as issued, the Schlussrechnung's
 -- VAT per rate the whole work's less the instalments', so the printed figures
--- and the e-invoice agree to the cent. No SQL here rounds VAT; the guard
--- compares sums only.
+-- and the e-invoice agree to the cent. The guard checks VAT with the same
+-- per-category-and-rate, half-away-from-zero rule; final-invoice.property.test.ts
+-- pins its numeric round(sum(net_cents) * rate / 10000) to the core.
 --
 -- Expand-only: a wider kind check, two partial unique indexes on rows no
 -- release writes yet, a new table, new functions and triggers, create_invoice
@@ -214,7 +215,8 @@ begin
   then
     raise exception 'invoice_deductions_exceeded';
   end if;
-  -- a. The copy: per instalment and rate its net as its lines sum it, and per instalment its VAT.
+  -- a. The copy: per instalment, category and rate its net and VAT as issued.
+  -- PostgreSQL round(numeric) rounds half away from zero, like the core's taxCentsOf.
   with standing as (
     select instalment.id, instalment.invoice_number, instalment.issue_date, instalment.kind, instalment.tax_cents
     from public.invoices instalment
@@ -225,7 +227,8 @@ begin
       and (instalment.job_id = new.job_id or instalment.project_id = new.project_id)
   ), expected as (
     select standing.id, standing.invoice_number, standing.issue_date, standing.kind, line.tax_category,
-      line.tax_rate_basis_points, sum(line.net_cents) as net_cents
+      line.tax_rate_basis_points, sum(line.net_cents) as net_cents,
+      round(sum(line.net_cents)::numeric * line.tax_rate_basis_points / 10000) as tax_cents
     from standing
     join public.invoice_lines line on line.invoice_id = standing.id and line.organization_id = new.organization_id
     group by standing.id, standing.invoice_number, standing.issue_date, standing.kind, line.tax_category,
@@ -235,22 +238,30 @@ begin
       deduction.tax_category, deduction.tax_rate_basis_points, deduction.net_cents, deduction.tax_cents
     from public.invoice_deductions deduction
     where deduction.invoice_id = new.id and deduction.organization_id = new.organization_id
+  ), work_rates as (
+    select line.tax_category, line.tax_rate_basis_points, sum(line.net_cents) as net_cents,
+      round(sum(line.net_cents)::numeric * line.tax_rate_basis_points / 10000) as tax_cents
+    from public.invoice_lines line
+    where line.invoice_id = new.id and line.organization_id = new.organization_id
+    group by line.tax_category, line.tax_rate_basis_points
   )
   select not exists (
       select * from expected
       except select deducted_invoice_id, invoice_number, issue_date, kind, tax_category, tax_rate_basis_points,
-        net_cents from copied)
+        net_cents, tax_cents from copied)
     and not exists (
-      select deducted_invoice_id, invoice_number, issue_date, kind, tax_category, tax_rate_basis_points, net_cents
+      select deducted_invoice_id, invoice_number, issue_date, kind, tax_category, tax_rate_basis_points,
+        net_cents, tax_cents
       from copied except select * from expected)
     and not exists (
       select 1 from standing
       where standing.tax_cents is distinct from (
         select sum(copied.tax_cents) from copied where copied.deducted_invoice_id = standing.id))
-    and new.line_net_cents = (
-      select coalesce(sum(line.net_cents), 0) from public.invoice_lines line
-      where line.invoice_id = new.id and line.organization_id = new.organization_id
-    ) - (select coalesce(sum(copied.net_cents), 0) from copied)
+    and new.line_net_cents = (select coalesce(sum(work_rates.net_cents), 0) from work_rates)
+      - (select coalesce(sum(copied.net_cents), 0) from copied)
+    and new.tax_cents = (select coalesce(sum(work_rates.tax_cents), 0) from work_rates)
+      - (select coalesce(sum(copied.tax_cents), 0) from copied)
+    and new.gross_cents = new.line_net_cents + new.tax_cents
   into v_copied;
   if not v_copied then
     raise exception 'invoice_deductions_moved';
