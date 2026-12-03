@@ -256,7 +256,7 @@ function shownFailuresOf(
 
 /** How many drafts the press issued. */
 function releasedBanner(released: number): { variant: 'success' | 'info'; message: string } {
-  if (released === 0) return { variant: 'info', message: 'Keine Rechnung wurde freigegeben.' };
+  if (released === 0) return { variant: 'info', message: 'Für keine Rechnung ist die Freigabe bestätigt.' };
   return {
     variant: 'success',
     message:
@@ -271,7 +271,7 @@ function PressNoticeList({ notices }: { notices: PressNotices }) {
   return (
     <>
       {notices.failed.length > 0 && (
-        <SectionError title="Diese Rechnungen hat die Freigabe nicht ausgestellt:">
+        <SectionError title="Für diese Rechnungen ist keine Freigabe bestätigt:">
           <ul className="list-disc space-y-1 pl-5">
             {notices.failed.map((failure) => (
               <li key={failure.id}>

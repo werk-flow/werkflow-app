@@ -126,8 +126,8 @@ async function refusalBeforeIssue(organizationId: string, pressed: PressedInvoic
 
 /**
  * The outcome with each issue whose answer was lost but whose key issued it
- * among the released ones. When that lookup fails too, such a draft is
- * reported as `issue_unconfirmed`, never as not issued.
+ * among the released ones. Any other such draft, or all of them when the
+ * lookup fails, is reported as `issue_unconfirmed`, never as not issued.
  */
 async function settledOutcome(
   context: { orgId: string; userId: string },
@@ -158,9 +158,13 @@ async function settledOutcome(
         : [],
     );
     const confirmedIds = new Set(confirmed.map((entry) => entry.invoiceId));
+    // An issue still committing reads as none yet, so an unconfirmed one stays unclear, never „not issued“.
     return {
       released: [...outcome.released, ...confirmed],
-      failed: outcome.failed.filter((failure) => !confirmedIds.has(failure.invoiceId)),
+      failed: outcome.failed.flatMap((failure) => {
+        if (confirmedIds.has(failure.invoiceId)) return [];
+        return uncertain.has(failure.invoiceId) ? [{ ...failure, error: 'issue_unconfirmed' }] : [failure];
+      }),
     };
   } catch (error) {
     logError('releaseUnremarkableInvoices: uncertain issues could not be looked up', error);

@@ -207,6 +207,7 @@ function answerWaiting(
   waiting: Array<keyof typeof ids>,
   issuedUnder: Array<[string, string]> = [],
   loseAnswerOf: keyof typeof keys | null = null,
+  commitVisible = true,
 ) {
   world.rpc = ({ name, args }) => {
     if (name === 'get_invoice_release') {
@@ -261,8 +262,10 @@ function answerWaiting(
     }
     if (name === 'issue_invoice' && loseAnswerOf && args.p_invoice_id === ids[loseAnswerOf]) {
       // The issue commits, and its answer never arrives.
-      issuedUnder.push([ids[loseAnswerOf], keys[loseAnswerOf]]);
-      invoices[loseAnswerOf] = issuedAs(ids[loseAnswerOf]);
+      if (commitVisible) {
+        issuedUnder.push([ids[loseAnswerOf], keys[loseAnswerOf]]);
+        invoices[loseAnswerOf] = issuedAs(ids[loseAnswerOf]);
+      }
       return { data: null, error: { message: 'fetch failed' } };
     }
     if (name === 'issue_invoice') return issuedAnswer(args.p_original_document_id ?? null);
@@ -393,6 +396,15 @@ assert.deepEqual([checkedNumbers, stored], [[], []], 'the repeated press checked
 // Issued meanwhile by another Admin's press, under another key: the stale press issues nothing.
 answerWaiting(['undated', 'credit', 'late']);
 await assertChanged('a draft another Admin released', batch);
+
+// The late draft's answer is lost while its issue still commits: the lookup finds nothing yet, so the press
+// reports it unclear, not as not issued.
+answerWaiting(['undated', 'credit', 'late'], [], 'late', false);
+assert.deepEqual(await releaseUnremarkableInvoices({ invoices: [pressed('late')] }), {
+  success: true,
+  released: [],
+  failed: [{ invoiceId: ids.late, error: 'issue_unconfirmed', findings: [] }],
+});
 
 // The late draft's issue commits but its answer is lost: the press looks it up by its key and reports it issued.
 answerWaiting(['undated', 'credit', 'late'], [], 'late');
