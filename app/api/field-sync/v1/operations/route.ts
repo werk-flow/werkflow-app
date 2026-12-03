@@ -1,12 +1,11 @@
 import { NextResponse } from 'next/server';
 
 import { AuthUnavailableError } from '@/lib/auth/identity-errors';
-import { identifyFieldSyncCaller } from '@/lib/field-sync/caller';
+import { resolveFieldSyncContext } from '@/lib/field-sync/caller';
 import { fieldSyncBatchSchema } from '@werkflow/contracts/operations';
 import type { FieldSyncVerdict } from '@werkflow/contracts/outcomes';
 import { runFieldSyncOperations } from '@/lib/field-sync/operations';
 import { logError } from '@/lib/logging';
-import { resolveActiveContextForUser } from '@/lib/org/action-context';
 
 // POST /api/field-sync/v1/operations: a batch of operations a phone recorded,
 // possibly without signal (decision record 0010). The body is
@@ -22,19 +21,12 @@ function refuse(status: number, verdict: FieldSyncVerdict): NextResponse {
 
 export async function POST(request: Request): Promise<NextResponse> {
   try {
-    const caller = await identifyFieldSyncCaller(request);
-    if (!caller.success) {
-      return caller.error === 'forbidden_origin'
-        ? refuse(403, { outcome: 'rejected', code: 'forbidden' })
-        : refuse(401, { outcome: 'retry', code: 'unauthenticated' });
-    }
+    const caller = await resolveFieldSyncContext(request);
+    if (!caller.success) return refuse(caller.extra.status, caller.extra.verdict);
     const body: unknown = await request.json().catch(() => null);
     const batch = fieldSyncBatchSchema.safeParse(body);
     if (!batch.success) return refuse(400, { outcome: 'rejected', code: 'invalid' });
-    const context = await resolveActiveContextForUser(caller.userId);
-    // A user without a current membership may act in no organization: a revoked one included.
-    if (!context.success) return refuse(403, { outcome: 'rejected', code: 'forbidden' });
-    const results = await runFieldSyncOperations(context.context, batch.data.operations);
+    const results = await runFieldSyncOperations(caller.context, batch.data.operations);
     return NextResponse.json({ results }, { headers: PRIVATE_HEADERS });
   } catch (error) {
     if (!(error instanceof AuthUnavailableError)) logError('field-sync operations: request failed', error);
