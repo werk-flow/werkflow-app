@@ -98,6 +98,7 @@ const header = {
   openingText: '',
   closingText: '',
   ownerUserId: CALLER_ID,
+  skontoTiers: [],
 };
 signInAs(world, 'employee');
 await assertRefused(
@@ -365,6 +366,7 @@ world.rpc = ({ name }) =>
             validUntil: '2026-12-14',
             openingText: '',
             closingText: '',
+            skontoTiers: [],
             client: { id: ownClientId, name: 'Haustechnik Sonnenberg GmbH' },
             site: { id: ownClientId, name: 'Lindenhof 3', street: null, postalCode: '12345', city: null },
             contact: null,
