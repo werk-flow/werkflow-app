@@ -27,7 +27,10 @@ export function EmployeeInventoryContent({ stock }: { stock: EmployeeInventorySt
             description="Im Büro kann ein Lager oder Fahrzeug angelegt werden."
           />
         ) : stock.places.length === 0 ? (
-          <EmptyState title="Auf dieser Seite gibt es keine Lager." />
+          <EmptyState
+            title="Keine Lager gefunden"
+            description="Wechsle die Seite, um weitere Lager zu sehen."
+          />
         ) : (
           stock.places.map((location) => (
             <EmployeeLocationStock
