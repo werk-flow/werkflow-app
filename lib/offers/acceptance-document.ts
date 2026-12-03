@@ -75,14 +75,30 @@ export async function prepareAcceptanceDocument(
   input: Pick<AcceptOfferInput, 'offerId' | 'attemptKey' | 'document'>,
 ): Promise<Awaited<ReturnType<typeof copyAcceptanceUpload>> | null> {
   if (!input.document) return null;
+  if (await hasCommittedAcceptance(context.orgId, input)) return null;
+  const copied = await copyAcceptanceUpload(context, input.document);
+  // The original request may commit and clean staging after the first read.
+  if (
+    !copied.success &&
+    copied.error === 'file_missing' &&
+    (await hasCommittedAcceptance(context.orgId, input))
+  )
+    return null;
+  return copied;
+}
+
+async function hasCommittedAcceptance(
+  organizationId: string,
+  input: Pick<AcceptOfferInput, 'offerId' | 'attemptKey'>,
+): Promise<boolean> {
   const { data, error } = await createSupabaseAdminClient()
     .from('offer_events')
     .select('id')
-    .eq('organization_id', context.orgId)
+    .eq('organization_id', organizationId)
     .eq('offer_id', input.offerId)
     .eq('attempt_key', input.attemptKey)
     .eq('event_type', 'accepted')
     .maybeSingle();
   if (error) throw new Error('offer_acceptance_replay_read_failed');
-  return data ? null : copyAcceptanceUpload(context, input.document);
+  return data !== null;
 }

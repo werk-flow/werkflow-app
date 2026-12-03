@@ -8,7 +8,7 @@
 // job of the offer's customer gets no signed URL for the attached document.
 // supabase/tests/offer_acceptance_document.sql proves the function and the links.
 import assert from 'node:assert/strict';
-import { mock } from 'bun:test';
+import { mock, spyOn } from 'bun:test';
 import {
   CALLER_ID,
   ORGANIZATION_A,
@@ -254,6 +254,34 @@ assert.deepEqual(await accept('92200000-0000-4000-8000-000000000011', offerId, r
   updatedAt: now,
 });
 assert.equal(bucket.size, 0, 'a committed acceptance replay touched storage');
+world.tables.offer_events = [];
+
+// The first read sees no event; the original request commits and removes
+// staging immediately before this retry copies it. The retry must still replay.
+const racingKey = crypto.randomUUID();
+const racingUpload = stage('92200000-0000-4000-8000-000000000014');
+const getObject = bucket.get.bind(bucket);
+const racingCopy = spyOn(bucket, 'get').mockImplementationOnce((key) => {
+  world.tables.offer_events = [
+    {
+      id: crypto.randomUUID(),
+      organization_id: ORGANIZATION_A,
+      offer_id: offerId,
+      event_type: 'accepted',
+      attempt_key: racingKey,
+    },
+  ];
+  bucket.delete(racingUpload);
+  return getObject(key);
+});
+assert.deepEqual(await accept('92200000-0000-4000-8000-000000000014', offerId, racingKey), {
+  success: true,
+  offerId,
+  version: 3,
+  updatedAt: now,
+});
+racingCopy.mockRestore();
+assert.equal(bucket.size, 0, 'a racing committed acceptance replay touched storage');
 world.tables.offer_events = [];
 
 // A refused or replayed Annahme keeps neither copy nor upload; after an unknown outcome
