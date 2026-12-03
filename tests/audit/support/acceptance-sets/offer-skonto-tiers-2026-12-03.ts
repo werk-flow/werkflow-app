@@ -20,7 +20,11 @@ async function seedSkontoOffer(world: TestWorld): Promise<string> {
     const clientId = randomUUID();
     await admin
       .from('clients')
-      .insert({ id: clientId, organization_id: world.orgId, name: `Hausverwaltung Sanddornhof ${world.runId}` })
+      .insert({
+        id: clientId,
+        organization_id: world.orgId,
+        name: `Hausverwaltung Sanddornhof ${world.runId}`,
+      })
       .throwOnError();
     const title = `${OFFER} ${world.runId}`;
     const { data: offerId } = await admin
