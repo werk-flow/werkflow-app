@@ -146,7 +146,10 @@ export type OfferDetail = {
   client: OfferParty;
   site: (OfferParty & { address: string }) | null;
   contact: OfferParty | null;
-  /** `isDefault`: the recipient follows the Einsatzort's Rechnungsempfänger, else the customer. */
+  /**
+   * `isDefault`: the recipient followed the default when it was set, the
+   * customer; an older default may name the Einsatzort's Rechnungsempfänger.
+   */
   recipient: OfferParty & { address: string | null; isDefault: boolean };
   owner: { userId: string; name: string } | null;
   work: { kind: OfferWorkKind; id: string; label: string } | null;

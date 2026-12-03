@@ -26,6 +26,7 @@ import { setWorkBillingParties } from '@/lib/billing-parties/actions';
 import type { BillingWorkKind } from '@/lib/billing-parties/types';
 import type { ResolvedBillingVersion } from '@/lib/billing-parties/resolve';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { SiteRecipientChoice } from './site-recipient-choice';
 
 const ERROR_MESSAGES: Record<string, string> = {
   work_not_found: 'Die Arbeit wurde nicht gefunden.',
@@ -54,6 +55,8 @@ type FormProps = {
   kind: BillingWorkKind;
   workId: string;
   current: ResolvedBillingVersion | null;
+  /** The work's Einsatzort, whose recorded Rechnungsempfänger is one click away. */
+  siteId: string | null;
   /** The dialog's save task: the dialog stays open while a save runs. */
   task: ReturnType<typeof usePendingTask>;
   /** The reread after a refusal; the dialog owns it, so its retry keeps the dialog open too. */
@@ -215,6 +218,8 @@ export type WorkBillingPartiesDialogProps = {
   kind: BillingWorkKind;
   workId: string;
   current: ResolvedBillingVersion | null;
+  /** The work's Einsatzort, whose recorded Rechnungsempfänger is one click away. */
+  siteId: string | null;
   /** Resolves once the card shows the saved parties. */
   onSaved: () => Promise<void>;
   /** Reads the parties again after a refused save, through the live view. */
@@ -234,6 +239,7 @@ export function WorkBillingPartiesDialog({
   kind,
   workId,
   current,
+  siteId,
   onSaved,
   onReread,
   stale,
@@ -253,6 +259,7 @@ export function WorkBillingPartiesDialog({
           kind={kind}
           workId={workId}
           current={current}
+          siteId={siteId}
           task={task}
           reread={reread}
           onClose={onClose}
@@ -296,7 +303,7 @@ function WorkBillingPartiesForm(props: FormProps) {
             htmlFor={RECIPIENT_FIELD_ID}
             required
             error={form.recipientError}
-            description="Zum Beispiel die Hausverwaltung, wenn sie die Rechnung bekommt."
+            description="Sonst bekommt der Auftraggeber die Rechnung."
           >
             <ClientSelectWithCreate
               id={RECIPIENT_FIELD_ID}
@@ -306,6 +313,12 @@ function WorkBillingPartiesForm(props: FormProps) {
               disabled={isPending}
             />
           </Field>
+          <SiteRecipientChoice
+            siteId={props.siteId}
+            chosenId={form.recipient?.id ?? null}
+            onChoose={form.chooseRecipient}
+            disabled={isPending}
+          />
           <SaveOutcome reread={form.reread} error={form.error} />
         </DialogBody>
         <DialogFooter>

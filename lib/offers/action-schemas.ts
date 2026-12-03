@@ -34,7 +34,7 @@ export const updateOfferSchema = z.object({
   title: z.string().trim().min(1).max(200),
   siteId: optionalId,
   contactId: optionalId,
-  /** `null` follows the default: the Einsatzort's Rechnungsempfänger, else the customer. */
+  /** `null` follows the default: the customer. */
   recipientClientId: optionalId,
   validUntil: z.iso.date(),
   openingText: z.string().max(4000),

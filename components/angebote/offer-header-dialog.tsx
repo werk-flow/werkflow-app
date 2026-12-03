@@ -4,6 +4,7 @@ import { Pencil } from 'lucide-react';
 import { useState } from 'react';
 
 import { SiteContactFields } from '@/components/auftraege/shared/site-contact-fields';
+import { SiteRecipientChoice } from '@/components/auftraege/shared/site-recipient-choice';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -57,7 +58,7 @@ type HeaderForm = {
   title: string;
   siteId: string;
   contactId: string;
-  /** `null` follows the default: the Einsatzort's Rechnungsempfänger, else the customer. */
+  /** `null` follows the default: the customer, the offer's Auftraggeber. */
   recipient: { id: string; name: string } | null;
   /** `YYYY-MM-DD`, or empty while the date is cleared. */
   validUntil: string;
@@ -71,12 +72,21 @@ function formOf(offer: OfferDetail): HeaderForm {
     title: offer.title,
     siteId: offer.site?.id ?? '',
     contactId: offer.contact?.id ?? '',
-    recipient: offer.recipient.isDefault ? null : { id: offer.recipient.id, name: offer.recipient.name },
+    recipient: followsDefault(offer) ? null : { id: offer.recipient.id, name: offer.recipient.name },
     validUntil: offer.validUntil,
     openingText: offer.openingText,
     closingText: offer.closingText,
     ownerUserId: offer.owner?.userId ?? '',
   };
+}
+
+/**
+ * The recipient follows the default, the customer. A default recorded before
+ * the customer became the default may name the Einsatzort's
+ * Rechnungsempfänger: the form names it, so a save keeps it.
+ */
+function followsDefault(offer: OfferDetail): boolean {
+  return offer.recipient.isDefault && offer.recipient.id === offer.client.id;
 }
 
 function headerErrors(form: HeaderForm): Record<string, string | undefined> {
@@ -259,6 +269,12 @@ function OfferHeaderFields({
           onChange={(recipient) => setForm({ ...form, recipient })}
           disabled={pending}
         />
+        <SiteRecipientChoice
+          siteId={form.siteId || null}
+          chosenId={form.recipient?.id ?? offer.client.id}
+          onChoose={(recipient) => setForm({ ...form, recipient })}
+          disabled={pending}
+        />
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Gültig bis" htmlFor={VALID_UNTIL_FIELD} required error={shown[VALID_UNTIL_FIELD]}>
             <DatePicker
@@ -329,8 +345,8 @@ function ownerOptions(owners: readonly ManagerAssigneeOption[], current: OfferDe
 }
 
 /**
- * Any active customer of the organization; „Wie am Einsatzort“ follows the
- * Einsatzort's Rechnungsempfänger, else the customer, as the offer's create does.
+ * Any active customer of the organization; „Der Kunde selbst“ follows the
+ * default, the customer, as the offer's create does.
  */
 function RecipientField({
   recipient,
@@ -350,8 +366,7 @@ function RecipientField({
     <Field
       label="Rechnungsempfänger"
       htmlFor="offer-recipient"
-      // The save derives the default for the chosen Einsatzort on that day, so no name stands here.
-      description={recipient ? undefined : 'Der Rechnungsempfänger des Einsatzorts, sonst der Kunde.'}
+      description={recipient ? undefined : 'Ohne Auswahl bekommt der Kunde die Rechnung.'}
     >
       <SearchableSelect
         value={recipient?.id ?? ''}
@@ -364,11 +379,11 @@ function RecipientField({
         loading={search.loading}
         loadFailure={search.loadFailure}
         onLoadMore={search.onLoadMore}
-        placeholder="Wie am Einsatzort"
+        placeholder="Der Kunde selbst"
         searchPlaceholder="Kunde suchen…"
         emptyMessage="Kein Kunde gefunden"
         allowNone
-        noneLabel="Wie am Einsatzort"
+        noneLabel="Der Kunde selbst"
         disabled={disabled}
       />
     </Field>

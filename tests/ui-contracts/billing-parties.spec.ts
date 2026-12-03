@@ -174,3 +174,29 @@ test('a newer version that arrives before a failed reread never replaces the kep
   await expect(auftraggeber).toContainText('WEG Lindenstraße 5');
   await expect(dialog.getByText(/Hier stehen jetzt die aktuellen Angaben/)).toHaveCount(0);
 });
+
+// The default recipient is the Auftraggeber; the Rechnungsempfänger the
+// Einsatzort records is one click away, named with its role, and the save
+// sends it (werk-flow/werkflow-planning#675).
+test('the Einsatzort’s Rechnungsempfänger is one click away and the save sends it', async ({ page }) => {
+  await openContractFixture(page, 'billing-parties');
+  await page.getByRole('button', { name: 'Rechnung ändern', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Auftraggeber und Rechnungsempfänger' });
+  const recipient = dialog.getByRole('combobox', { name: 'Rechnungsempfänger', exact: true });
+  await expect(recipient).toContainText('WEG Lindenstraße 5');
+
+  const choice = dialog.getByRole('button', {
+    name: 'Hausverwaltung Lindenhof GmbH (Rechnungsempfänger am Einsatzort)',
+    exact: true,
+  });
+  await choice.click();
+  await expect(recipient).toContainText('Hausverwaltung Lindenhof GmbH');
+  // Chosen, it is no longer offered.
+  await expect(choice).toHaveCount(0);
+
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(dialog.getByText(/wurden gerade geändert/)).toBeVisible();
+  expect(await page.evaluate(() => window.uiContractBillingRecipients)).toEqual([
+    'contract-client-lindenhof',
+  ]);
+});

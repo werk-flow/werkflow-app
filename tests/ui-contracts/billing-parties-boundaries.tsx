@@ -17,12 +17,15 @@ const birkenhain = {
   address: null,
 };
 
+// The default: the Auftraggeber receives the invoice. The Einsatzort records
+// the Hausverwaltung Lindenhof as its Rechnungsempfänger
+// (billing-parties-service-boundaries.ts).
 const seen: ResolvedBillingVersion = {
   version: 1,
-  source: 'objekt',
+  source: 'auftraggeber',
   setAt: '2026-11-12T08:00:00Z',
   auftraggeber: weg,
-  recipient: lindenhof,
+  recipient: weg,
 };
 /** What another office user saved meanwhile: another Auftraggeber. */
 const saved: ResolvedBillingVersion = {
@@ -78,6 +81,7 @@ export function BillingPartiesContractFixture(): React.JSX.Element {
           kind="job"
           workId="contract-job"
           current={current}
+          siteId="contract-site"
           // The reread finds the version the other save wrote.
           onSaved={async () => setCurrent(saved)}
           stale={stale}
