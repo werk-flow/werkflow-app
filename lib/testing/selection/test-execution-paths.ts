@@ -101,6 +101,15 @@ function callInputs(call: ts.CallExpression): readonly ts.Expression[] {
   return second && !ts.isObjectLiteralExpression(second) ? [first, second] : [first];
 }
 
+function workingDirectory(call: ts.CallExpression): ts.Expression | undefined {
+  for (const argument of call.arguments) {
+    if (!ts.isObjectLiteralExpression(argument)) continue;
+    for (const property of argument.properties)
+      if (ts.isPropertyAssignment(property) && property.name.getText() === 'cwd') return property.initializer;
+  }
+  return undefined;
+}
+
 /** Literal paths consumed by a test's subprocesses, dynamic imports or source reads. */
 export function testExecutionPaths(file: string, text: string): Set<string> {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
@@ -112,12 +121,17 @@ export function testExecutionPaths(file: string, text: string): Set<string> {
   visit(source);
   const bindings = bindingsOf(source, calls);
   const directory = posix.dirname(file);
-  const paths = calls
-    .flatMap(callInputs)
-    .flatMap((node) => pathValues(node, directory, bindings, { remaining: 200 }));
-  return new Set(
-    paths.map((path) =>
-      path.startsWith('./') || path.startsWith('../') ? posix.normalize(posix.join(directory, path)) : path,
-    ),
-  );
+  const paths = new Set<string>();
+  for (const call of calls) {
+    const cwd = workingDirectory(call);
+    const bases = cwd ? pathValues(cwd, directory, bindings, { remaining: 200 }) : [directory];
+    for (const node of callInputs(call)) {
+      for (const path of pathValues(node, directory, bindings, { remaining: 200 })) {
+        if (path.startsWith('./') || path.startsWith('../'))
+          for (const base of bases) paths.add(posix.normalize(posix.join(base, path)));
+        else paths.add(path);
+      }
+    }
+  }
+  return paths;
 }

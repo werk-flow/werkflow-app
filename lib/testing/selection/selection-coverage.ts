@@ -1,6 +1,7 @@
 import { REGISTRY_ROWS } from './ci-plan';
 import type { prepareRepositoryPlan } from './repository-plan';
-import { groupsForTarget, type TestGroup } from './test-groups';
+import { groupsForTarget } from './group-selection';
+import type { TestGroup } from './test-groups';
 import { SCRIPT_UNIT_COVERAGE } from './unit-script-inputs';
 
 type SelectionException =

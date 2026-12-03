@@ -550,11 +550,6 @@ const earlyGoldenScopes: Readonly<Record<string, readonly string[]>> = {
   'p1-12': ['planning', 'work', 'attention'],
 };
 
-/** The registered groups the local or cloud verification plan can execute. */
-export function groupsForTarget(groups: readonly TestGroup[], target: 'local' | 'cloud'): TestGroup[] {
-  return groups.filter((group) => (target === 'cloud' ? group.kind === 'canary' : group.kind !== 'canary'));
-}
-
 export function getTestGroups(repositoryRoot: string): TestGroup[] {
   const groups: TestGroup[] = auditDefinitions.map(([id, file, scopes]) => ({
     id: `audit:${id}`,

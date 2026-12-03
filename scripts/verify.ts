@@ -23,7 +23,6 @@ import { expandGroupAliases } from '../lib/testing/selection/component-areas';
 import {
   getGroupTimingRequirements,
   getTestGroups,
-  groupsForTarget,
   isPerformanceSpec,
   type TestGroup,
 } from '../lib/testing/selection/test-groups';
@@ -64,6 +63,7 @@ import {
 import {
   changedTestTier,
   groupSelections,
+  groupsForTarget,
   measuredGroupsForChange,
   passedSinceSelection,
   selectionBaseline,

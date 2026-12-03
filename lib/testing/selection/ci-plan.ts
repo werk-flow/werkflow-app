@@ -434,7 +434,11 @@ function planCiDiff(
     ]);
   const changed = input.changedFiles.filter((file) => !tooling.lintOnly.includes(file));
   // Every browser group's support counts as shared; the plan then never runs a wall-clock group.
-  const request = { mode: 'change' satisfies 'change', changedFiles: changed, unresolvedGroupIds: [] };
+  const request: Parameters<typeof select>[0] = {
+    mode: 'change',
+    changedFiles: changed,
+    unresolvedGroupIds: [],
+  };
   const selected = select(request);
   const reasons = new Map(
     [...selected].map(([id, entry]) => [id, `${entry.reason} (${entry.changedFiles[0] ?? 'no file'})`]),

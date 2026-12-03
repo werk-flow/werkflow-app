@@ -1,7 +1,12 @@
 import { ADVISORY_GROUP_ID } from '../evidence/advisory-freshness';
 import { DEPENDENCY_GATE_INPUTS } from '../publication/dependency-audit';
 import type { ChangeTrigger } from './change-triggers';
-import { scopeEntryOwns, TEST_SCOPE_PREFIXES } from './test-groups';
+import { scopeEntryOwns, TEST_SCOPE_PREFIXES, type TestGroup } from './test-groups';
+
+/** The registered groups the local or cloud verification plan can execute. */
+export function groupsForTarget(groups: readonly TestGroup[], target: 'local' | 'cloud'): TestGroup[] {
+  return groups.filter((group) => (target === 'cloud' ? group.kind === 'canary' : group.kind !== 'canary'));
+}
 
 type SelectableGroup = {
   id: string;

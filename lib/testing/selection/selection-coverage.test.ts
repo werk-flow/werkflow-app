@@ -120,11 +120,11 @@ test('the inventory checks code at the root and in product and operator director
 
 test('an exception must reach its declared full-run route', () => {
   const paths = [unitSpec, wallClockSpec];
-  const exceptions = [
+  const exceptions: NonNullable<Parameters<typeof selectionCoverageProblems>[0]['exceptions']> = [
     {
-      kind: 'group' satisfies 'group',
+      kind: 'group',
       id: measured.id,
-      route: 'full' satisfies 'full',
+      route: 'full',
       reason: 'Measures wall clock.',
     },
   ];
@@ -137,7 +137,7 @@ test('an exception must reach its declared full-run route', () => {
       exceptions,
     }),
   ).toEqual([]);
-  const dropped = [unit, { ...measured, kind: 'canary' satisfies 'canary' }];
+  const dropped: TestGroup[] = [unit, { ...measured, kind: 'canary' }];
   expect(
     selectionCoverageProblems({ paths, groups: dropped, plan: fixturePlan(dropped), exceptions }),
   ).toContainEqual(expect.stringContaining(`${measured.id} is absent from its full plan`));
