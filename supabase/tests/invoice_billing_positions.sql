@@ -81,6 +81,9 @@ insert into public.billing_step_positions (id, organization_id, step_id, positio
 ('46200000-0000-4000-8000-000000000089', '46200000-0000-4000-8000-000000000011',
  '46200000-0000-4000-8000-000000000079', 1, 'auftragsumfang', gen_random_uuid(), 'Fremdes Rohr', 'meter', 'm',
  1.000, 'billable', null, 1000, 1, 1900, 1000),
+('46200000-0000-4000-8000-000000000087', '46200000-0000-4000-8000-000000000010',
+ '46200000-0000-4000-8000-000000000072', 2, 'auftragsumfang', gen_random_uuid(), 'Thermostatkopf', 'piece', 'Stk',
+ 2.000, 'billable', null, 2500, 1, 1900, 5000),
 ('46200000-0000-4000-8000-000000000085', '46200000-0000-4000-8000-000000000010',
  '46200000-0000-4000-8000-000000000071', 2, 'auftragsumfang', gen_random_uuid(), 'Inbetriebnahme', 'flat_rate',
  'psch', 1.000, 'billable', null, 25000, 1, 1900, 25000),
@@ -282,6 +285,19 @@ begin
   if pg_temp.holders('81') is distinct from array['r2'] then
     raise exception 'an unchanged line saved without its source must keep its position, holders %',
       pg_temp.holders('81');
+  end if;
+end;
+$$;
+
+-- The release before this one deletes the radiator from a draft of job 51 and saves the thermostat
+-- heads without their source, one place up: they keep their position, the radiator's is freed.
+insert into ids values ('r3', pg_temp.from_step('72', 'rechnung', pg_temp.lines('84', '87')));
+select pg_temp.save('r3', 1, pg_temp.lines('87') #- '{0,source}');
+do $$
+begin
+  if (select array_agg(billing_position_id) from public.invoice_lines where invoice_id = pg_temp.id('r3'))
+    is distinct from array['46200000-0000-4000-8000-000000000087'::uuid] then
+    raise exception 'a line moved up and saved without its source must keep its position';
   end if;
 end;
 $$;

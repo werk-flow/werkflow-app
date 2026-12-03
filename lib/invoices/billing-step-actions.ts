@@ -31,15 +31,13 @@ const createFromStepSchema = z.object({
 });
 type CreateFromStepInput = z.input<typeof createFromStepSchema>;
 
-/** The most lines a draft keeps (saveInvoiceDraftSchema). */
-const MAX_DRAFT_LINES = 500;
-
 const refusal = writeRefusalFor(
   new Set([
     'not_authorized',
     'billing_step_not_found',
     'billing_position_not_found',
     'billing_position_invoiced',
+    'invoice_too_many_lines',
     'work_without_client',
     'client_archived',
   ]),
@@ -92,7 +90,6 @@ export async function createInvoiceDraftFromStep(
     const positions = positionsToDraft(reviewed.positions, held, input.stepId, input.kind);
     if (positions === 'nothing_billable') return { success: false, error: 'billing_step_not_billable' };
     if (positions === 'all_held') return { success: false, error: 'billing_position_invoiced' };
-    if (positions.length > MAX_DRAFT_LINES) return { success: false, error: 'invoice_too_many_lines' };
     // A unit or VAT rate a line does not take, or an amount beyond the line rule's range.
     const lines = positions.map(invoiceLineOfPosition);
     if (!lines.every((line) => line !== null))

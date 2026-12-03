@@ -132,13 +132,15 @@ async function draftPage(world: TestWorld): Promise<SurfaceDestination> {
       .throwOnError();
     return data;
   });
-  return { route: `/rechnungen/${invoiceId}`, heading: 'Rechnung' };
+  return { route: `/rechnungen/${invoiceId}`, heading: 'Rechnungsentwurf' };
 }
 
 /** „Rechnung erstellen“ on step 1, its three choices open. */
 async function openChoices(scope: Locator): Promise<void> {
-  await scope.getByRole('button', { name: 'Rechnung erstellen' }).click();
-  await expect(scope.page().getByRole('menuitem', { name: 'Rechnung aus diesem Schritt' })).toBeVisible();
+  // The menu stays open from the previous width; it hides the page from the accessibility tree.
+  const choice = scope.page().getByRole('menuitem', { name: 'Rechnung aus diesem Schritt', exact: true });
+  if (!(await choice.isVisible())) await scope.getByRole('button', { name: 'Rechnung erstellen' }).click();
+  await expect(choice).toBeVisible();
 }
 
 const both = { widths: [1280, 375], schemes: ['light', 'dark'] } as const;

@@ -29,8 +29,10 @@
 -- 6. save_invoice_draft: as in 20270112100000, and a line keeps or drops the
 --    draft's own positions, each once; only the create and a correction add
 --    one. A line removed from the draft frees its position. A line saved
---    without a source, unchanged at its place, keeps its position, so a save
---    from the release before this one leaves the draft's positions as they are.
+--    without a source but with a position line's values keeps that position,
+--    wherever it moved, so a save from the release before this one keeps the
+--    positions of the lines it left unchanged. Accepted residual: such a save
+--    that changes a position line's values frees its position.
 -- 7. get_invoice_with_billing_positions: get_invoice_with_line_sources with
 --    each position line's source, in one statement.
 -- 8. get_work_invoiced_billing_positions: per reviewed position of a work,
@@ -164,7 +166,7 @@ create trigger guard_invoice_billing_positions before update on public.invoices
 
 -- 5. A draft from a step. p_lines as save_invoice_draft takes them, each with the source
 -- {"kind": "billing_position", "id": …}; p_totals the server's. A retry of the same press answers
--- with the first draft. Refusals: invalid_input, billing_step_not_found, work_without_client,
+-- with the first draft. Refusals: invalid_input, invoice_too_many_lines, billing_step_not_found, work_without_client,
 -- billing_position_not_found, billing_position_invoiced, and those of create_invoice.
 create function public.create_invoice_from_billing_step(
   p_actor_id uuid,
@@ -206,6 +208,8 @@ begin
     if v_earlier.event_type <> 'created' then raise exception 'invalid_input'; end if;
     return v_earlier.invoice_id;
   end if;
+  -- After the replay: a retry answers with its draft even when later steps grew the work past it.
+  if jsonb_array_length(p_lines) > 500 then raise exception 'invoice_too_many_lines'; end if;
   select * into v_step from public.billing_steps step
   where step.id = p_step_id and step.organization_id = p_organization_id;
   if not found then raise exception 'billing_step_not_found'; end if;
@@ -333,22 +337,45 @@ begin
     raise exception 'source_not_found';
   end if;
 
-  -- Each line's position, by its place: the one it names, or, without a source, the one of the
-  -- draft's line at its place with the same values. Only the draft's own positions, each once.
+  -- Each line's position: the one it names, or, without a source, the one of the draft's line with
+  -- the same values, the n-th such line for the n-th such incoming line, wherever the lines moved.
+  -- Only the draft's own positions, each once.
+  with incoming as (
+    select line.ordinality, line.value,
+      line.value ->> 'name' as name, coalesce(line.value ->> 'description', '') as description,
+      (line.value ->> 'quantity')::numeric as quantity, line.value ->> 'unit' as unit,
+      (line.value ->> 'unitPriceCents')::bigint as unit_price_cents,
+      (line.value ->> 'priceQuantity')::integer as price_quantity,
+      (line.value ->> 'taxRateBasisPoints')::integer as tax_rate_basis_points
+    from jsonb_array_elements(p_lines) with ordinality as line(value, ordinality)
+  ), unsourced as (
+    select incoming.*, row_number() over (partition by name, description, quantity, unit, unit_price_cents,
+      price_quantity, tax_rate_basis_points order by ordinality) as rank
+    from incoming where coalesce(jsonb_typeof(incoming.value -> 'source'), 'null') = 'null'
+  ), kept as (
+    select own.billing_position_id, own.name, own.description, own.quantity, own.unit, own.unit_price_cents,
+      own.price_quantity, own.tax_rate_basis_points,
+      row_number() over (partition by own.name, own.description, own.quantity, own.unit, own.unit_price_cents,
+        own.price_quantity, own.tax_rate_basis_points order by own.position) as rank
+    from public.invoice_lines own
+    where own.invoice_id = v_invoice.id and own.organization_id = p_organization_id
+      and own.billing_position_id is not null
+      and not exists (select 1 from incoming
+        where incoming.value #>> '{source,kind}' = 'billing_position'
+          and incoming.value #>> '{source,id}' = own.billing_position_id::text)
+  )
   select coalesce(jsonb_agg(case
-      when line.value #>> '{source,kind}' = 'billing_position' then line.value #> '{source,id}'
-      when coalesce(jsonb_typeof(line.value -> 'source'), 'null') = 'null' then to_jsonb(kept.billing_position_id)
-      else 'null'::jsonb
-    end order by line.ordinality), '[]')
+      when incoming.value #>> '{source,kind}' = 'billing_position' then incoming.value #> '{source,id}'
+      else to_jsonb(kept.billing_position_id)
+    end order by incoming.ordinality), '[]')
   into v_line_positions
-  from jsonb_array_elements(p_lines) with ordinality as line(value, ordinality)
-  left join public.invoice_lines kept
-    on kept.invoice_id = v_invoice.id and kept.organization_id = p_organization_id
-    and kept.position = line.ordinality and kept.billing_position_id is not null
-    and (kept.name, kept.description, kept.quantity, kept.unit, kept.unit_price_cents, kept.price_quantity,
-      kept.tax_rate_basis_points) = (line.value ->> 'name', coalesce(line.value ->> 'description', ''),
-      (line.value ->> 'quantity')::numeric, line.value ->> 'unit', (line.value ->> 'unitPriceCents')::bigint,
-      (line.value ->> 'priceQuantity')::integer, (line.value ->> 'taxRateBasisPoints')::integer);
+  from incoming
+  left join unsourced on unsourced.ordinality = incoming.ordinality
+  left join kept
+    on (kept.name, kept.description, kept.quantity, kept.unit, kept.unit_price_cents, kept.price_quantity,
+      kept.tax_rate_basis_points, kept.rank) = (unsourced.name, unsourced.description, unsourced.quantity,
+      unsourced.unit, unsourced.unit_price_cents, unsourced.price_quantity, unsourced.tax_rate_basis_points,
+      unsourced.rank);
   if exists (
       select 1 from jsonb_array_elements_text(v_line_positions) position_id
       where position_id is not null and not exists (
