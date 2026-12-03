@@ -80,6 +80,8 @@ function finalIssueOf(invoice: InvoiceDetail) {
   if (invoice.kind !== 'schlussrechnung') return null;
   return {
     p_allowances: toJson(storedAllowances(invoice.allowances)),
+    // The removal they were computed under; another session's change since then is refused.
+    p_prepayment_skonto_removed: invoice.prepaymentSkonto?.removed ?? false,
     p_deductions: toJson(
       invoice.deductions.map(({ invoiceId, taxRateBasisPoints, netCents, taxCents }) => ({
         invoiceId,

@@ -268,6 +268,8 @@ assert.deepEqual(
   { success: true, invoiceNumber: 'RE-2037-001', originalFiled: true },
 );
 const skontoCall = world.rpcCalls.find((entry) => entry.name === 'issue_final_invoice');
+// Computed while the Skonto stood: a removal since then is refused under the draft's lock.
+assert.equal(skontoCall?.args.p_prepayment_skonto_removed, false);
 assert.deepEqual(JSON.parse(JSON.stringify(skontoCall?.args.p_allowances)), [
   {
     taxRateBasisPoints: 1900,
@@ -314,7 +316,8 @@ assert.equal(
     .success,
   true,
 );
-assert.deepEqual(world.rpcCalls.find((entry) => entry.name === 'issue_final_invoice')?.args.p_allowances, []);
+const removedCall = world.rpcCalls.find((entry) => entry.name === 'issue_final_invoice');
+assert.deepEqual([removedCall?.args.p_allowances, removedCall?.args.p_prepayment_skonto_removed], [[], true]);
 
 // Removing the Skonto names only the caller's organization; another organization's draft is refused by it.
 world.rpcCalls.length = 0;

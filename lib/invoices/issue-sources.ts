@@ -4,7 +4,7 @@ import { readCompanyProfile } from '@/lib/company-profile/reads';
 import { getCachedMemberships } from '@/lib/data/cached';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { draftAmounts } from './amounts';
-import { allowancePercentOf } from './prepayment-skonto';
+import { allowancePercentOf, skontoBasisPointsOf } from './prepayment-skonto';
 import { postalAddressOf, type IssueFinding, type IssueSnapshot } from './issue-model';
 import { billsWorkChain, INVOICE_KIND_LABELS, MAX_DEDUCTED_INSTALMENTS, type InvoiceDetail } from './types';
 
@@ -18,6 +18,10 @@ function finalFindings(invoice: InvoiceDetail): IssueFinding[] {
         href: null,
       },
     ];
+  }
+  // A tier reached whose amounts could not be computed never issues without them.
+  if (skontoBasisPointsOf(invoice.prepaymentSkonto) !== null && invoice.allowances.length === 0) {
+    return [{ label: 'Skonto für Anzahlung: Es lässt sich für diese Beträge nicht berechnen', href: null }];
   }
   // Its Stornorechnung would ask the customer to pay, so a negative Schlussrechnung could never be cancelled.
   const skonto = allowancePercentOf(invoice.allowances);

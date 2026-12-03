@@ -358,6 +358,18 @@ describe('calculateInvoice', () => {
     expect(cancelled.allowances.map((row) => row.tax)).toEqual([first.tax]);
   });
 
+  test('an allowance on a large base is exact: 50 % of 10 Mrd. € at a zero rate', () => {
+    const [first] = MIXED_RATE_INVOICE.lines;
+    if (!first) throw new Error('fixture without lines');
+    const invoice = calculateInvoice({
+      ...MIXED_RATE_INVOICE,
+      lines: [{ ...first, quantity: '1', unitPriceCents: 1_000_000_000_001, tax: { category: 'Z' } }],
+      allowance: { percentBasisPoints: 5000, reasonCode: '95', reason: 'Skonto für Anzahlung' },
+    });
+    // 500.000.000.000,5 ct rounds half away from zero.
+    expect(invoice.allowances.map((row) => row.amountCents)).toEqual([500_000_000_001]);
+  });
+
   test('an allowance outside 0,01 to 100 % is refused', () => {
     for (const percentBasisPoints of [0, 10001, 1.5]) {
       expect(() =>

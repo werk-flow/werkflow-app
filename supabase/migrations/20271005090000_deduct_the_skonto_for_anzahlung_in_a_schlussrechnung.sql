@@ -287,7 +287,8 @@ $$;
 
 -- 2. Issues a Schlussrechnung draft with its allowances (p_allowances: per rate taxCategory,
 -- taxRateBasisPoints, percentBasisPoints, basisCents, amountCents, reasonCode, reason; empty for none),
--- then copies the deductions and issues through the overload of 20270901100000, all in one transaction;
+-- computed while the office's removal stood as p_prepayment_skonto_removed: a removal or its undo since then
+-- is refused under the draft's lock (invoice_skonto_moved). Then it copies the deductions and issues through the overload of 20270901100000, all in one transaction;
 -- guard_final_invoice refuses allowances that are not the work's. A retry of the same press: issue_invoice
 -- answers it with its first issue. Refusals: invalid_input, those of issue_invoice and of guard_final_invoice.
 create function public.issue_final_invoice(
@@ -302,6 +303,7 @@ create function public.issue_final_invoice(
   p_deductions jsonb,
   p_totals jsonb,
   p_allowances jsonb,
+  p_prepayment_skonto_removed boolean,
   p_original_document_id uuid default null,
   p_original_storage_path text default null,
   p_original_file_name text default null,
@@ -317,7 +319,7 @@ declare
   v_invoice public.invoices;
 begin
   if p_actor_id is null or p_organization_id is null or p_attempt_key is null
-    or jsonb_typeof(p_allowances) is distinct from 'array'
+    or jsonb_typeof(p_allowances) is distinct from 'array' or p_prepayment_skonto_removed is null
   then
     raise exception 'invalid_input';
   end if;
@@ -326,6 +328,9 @@ begin
     v_invoice := app_private.lock_invoice_draft(p_organization_id, p_invoice_id, p_expected_version);
     if v_invoice.kind <> 'schlussrechnung' or v_invoice.cancels_invoice_id is not null then
       raise exception 'invalid_input';
+    end if;
+    if v_invoice.prepayment_skonto_removed <> p_prepayment_skonto_removed then
+      raise exception 'invoice_skonto_moved';
     end if;
     insert into public.invoice_allowances (
       organization_id, invoice_id, tax_category, tax_rate_basis_points, percent_basis_points, basis_cents,
@@ -344,10 +349,10 @@ begin
 end;
 $$;
 revoke all on function public.issue_final_invoice(
-  uuid, uuid, uuid, integer, uuid, jsonb, text, date, jsonb, jsonb, jsonb, uuid, text, text, bigint, text
+  uuid, uuid, uuid, integer, uuid, jsonb, text, date, jsonb, jsonb, jsonb, boolean, uuid, text, text, bigint, text
 ) from public, anon, authenticated;
 grant execute on function public.issue_final_invoice(
-  uuid, uuid, uuid, integer, uuid, jsonb, text, date, jsonb, jsonb, jsonb, uuid, text, text, bigint, text
+  uuid, uuid, uuid, integer, uuid, jsonb, text, date, jsonb, jsonb, jsonb, boolean, uuid, text, text, bigint, text
 ) to service_role;
 
 -- 1. Removes the Skonto from a Schlussrechnung draft, or takes it back, and writes a history entry at the
