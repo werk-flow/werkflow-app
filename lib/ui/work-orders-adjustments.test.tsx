@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { AcceptedScopeList } from '@/components/angebote/offer-decision';
@@ -47,7 +48,21 @@ test('the office work scope renders Nachlass and Zuschlag with the same amounts 
     ],
   };
   const offer = renderToStaticMarkup(<AcceptedScopeList scope={order.scope} totals={order.totals} />);
-  const work = renderToStaticMarkup(<WorkOrdersSection orders={[order]} />);
+  // „Alles Offene abrechnen“ beside the scope reads the router.
+  const inertRouter = {
+    back: () => undefined,
+    forward: () => undefined,
+    refresh: () => undefined,
+    push: () => undefined,
+    replace: () => undefined,
+    prefetch: () => undefined,
+    bfcacheId: '_b_0_',
+  };
+  const work = renderToStaticMarkup(
+    <AppRouterContext.Provider value={inertRouter}>
+      <WorkOrdersSection orders={[order]} />
+    </AppRouterContext.Provider>,
+  );
   expect(work).toContain(offer);
   for (const markup of [offer, work]) {
     expect(markup).toContain('Nachlass');
