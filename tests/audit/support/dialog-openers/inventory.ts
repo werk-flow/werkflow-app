@@ -530,7 +530,7 @@ export const COMMERCIAL_OPENERS = {
       await expect(button).toBeVisible();
       return button;
     },
-    layer: (page) => page.getByRole('alertdialog', { name: /Rechnungen? freigeben\?$/ }),
+    layer: (page) => page.getByRole('alertdialog', { name: /Rechnung(en)? freigeben\?$/ }),
   },
   'commercial.leistung': {
     trigger: async ({ page }) => createLeistungButton(page),

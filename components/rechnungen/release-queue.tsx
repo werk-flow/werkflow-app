@@ -134,12 +134,10 @@ function QueueRows({ entries }: { entries: readonly ReleaseQueueEntry[] }) {
                   {formatEuroCents(entry.grossCents)}
                 </span>
               </div>
-              <p className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
-                <span>{INVOICE_KIND_LABELS[entry.kind]}</span>
-                <span>
-                  vorgelegt{entry.submittedByName ? ` von ${entry.submittedByName}` : ''} am{' '}
-                  {formatBerlinDateTime(entry.submittedAt)}
-                </span>
+              <p className="text-xs break-words text-muted-foreground">
+                {INVOICE_KIND_LABELS[entry.kind]} · vorgelegt
+                {entry.submittedByName ? ` von ${entry.submittedByName}` : ''} am{' '}
+                {formatBerlinDateTime(entry.submittedAt)}
               </p>
               {entry.reasons.length > 0 && (
                 <ul className="list-disc space-y-0.5 pl-5 text-sm text-warning-text">
@@ -205,8 +203,8 @@ function BatchReleaseButton({
       description={
         <>
           <p>
-            Jede erhält ihre eigene Rechnungsnummer und das heutige Rechnungsdatum, in der Reihenfolge, in der
-            sie vorgelegt wurden. Danach lässt sich keine mehr ändern oder löschen.
+            Jede Rechnung erhält ihre eigene Rechnungsnummer und das heutige Rechnungsdatum, in der
+            Reihenfolge, in der sie vorgelegt wurden. Danach lässt sich keine mehr ändern oder löschen.
           </p>
           {batch.length < waiting && (
             <p className="mt-2">

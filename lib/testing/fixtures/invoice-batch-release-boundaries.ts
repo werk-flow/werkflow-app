@@ -1,8 +1,9 @@
 // The real batch release over the action world: a field worker and Büro
 // reach nothing; a press naming a draft that changed since the Admin saw it
-// (an older version, one that stands out, one issued under another key,
-// another organization's invoice) issues nothing; a draft that stands out by
-// its turn stays submitted; a pressed batch issues each draft through the
+// (an older version, one that stands out, a Schlussrechnung whose deductions
+// moved, one issued under another key, another organization's invoice)
+// issues nothing; a draft that stands out by its turn, or cannot be read
+// again, stays submitted while the next one issues; a pressed batch issues each draft through the
 // single release, oldest submission first, keeps one the rules refuse
 // submitted and still issues the others, and leaves a draft submitted since
 // alone; and a press repeated after a lost answer replays the first issue
@@ -27,12 +28,15 @@ const ids = {
   undated: '98300000-0000-4000-8000-000000000002',
   credit: '98300000-0000-4000-8000-000000000003',
   late: '98300000-0000-4000-8000-000000000004',
+  final: '98300000-0000-4000-8000-000000000005',
   foreign: '98300000-0000-4000-8000-000000000009',
 };
 const keys = {
   ready: '99300000-0000-4000-8000-000000000001',
   undated: '99300000-0000-4000-8000-000000000002',
   credit: '99300000-0000-4000-8000-000000000003',
+  late: '99300000-0000-4000-8000-000000000004',
+  final: '99300000-0000-4000-8000-000000000005',
   foreign: '99300000-0000-4000-8000-000000000009',
 };
 const clientId = '97300000-0000-4000-8000-000000000001';
@@ -128,6 +132,22 @@ const invoices: Record<string, Record<string, unknown>> = {
   // Unremarkable, but without its Leistungsdatum the issue's check refuses it.
   undated: waitingDraft(ids.undated, { serviceStart: null, serviceEnd: null }),
   late: waitingDraft(ids.late),
+  // A Schlussrechnung that deducts one Abschlagsrechnung now: 10 h of work less 100,00 € net.
+  final: waitingDraft(ids.final, {
+    kind: 'schlussrechnung',
+    lines: [line('10', 72000)],
+    deductibleCount: 1,
+    deductible: [
+      {
+        invoiceId: '98300000-0000-4000-8000-000000000006',
+        invoiceNumber: 'RE-2037-003',
+        issueDate: '2037-10-01',
+        kind: 'abschlagsrechnung',
+        taxCents: 1900,
+        rates: [{ taxRateBasisPoints: 1900, netCents: 10000 }],
+      },
+    ],
+  }),
   credit: waitingDraft(ids.credit, {
     lines: [line('2', 14400), line('-0.500', -3600)],
     lineSources: [null, null],
@@ -152,8 +172,9 @@ const issuedAnswer = (originalDocumentId: unknown) => ({
   error: null,
 });
 
-/** How many more reads of the ready draft answer it as it was, before it answers with another recipient. */
+/** How many more reads of the ready draft answer it as it was, and what the reads after them answer. */
 let readyStaysPlainFor = Number.POSITIVE_INFINITY;
+let readyThen: 'another recipient' | 'a failed read' = 'another recipient';
 
 /** Organization A's waiting drafts in submission order, and the invoices the caller issued under which key. */
 function answerWaiting(waiting: Array<keyof typeof ids>, issuedUnder: Array<[string, string]> = []) {
@@ -186,7 +207,9 @@ function answerWaiting(waiting: Array<keyof typeof ids>, issuedUnder: Array<[str
     if (name === 'get_invoice_with_line_sources') {
       const entry = Object.entries(ids).find(([, id]) => id === args.p_invoice_id)?.[0];
       if (entry === 'ready' && (readyStaysPlainFor -= 1) < 0) {
-        return { data: { ...invoices.ready, recipient: otherRecipient }, error: null };
+        return readyThen === 'a failed read'
+          ? { data: null, error: { message: 'connection failure' } }
+          : { data: { ...invoices.ready, recipient: otherRecipient }, error: null };
       }
       return { data: entry ? (invoices[entry] ?? null) : null, error: null };
     }
@@ -196,11 +219,11 @@ function answerWaiting(waiting: Array<keyof typeof ids>, issuedUnder: Array<[str
 }
 
 const otherRecipient = { id: ids.foreign, name: 'Erika Musterfrau', address: 'Ringstraße 2, 10115 Berlin' };
-const pressed = (name: 'ready' | 'undated' | 'credit', version = 3) => ({
+const pressed = (name: keyof typeof keys, version = 3, deductedInvoiceIds: string[] = []) => ({
   invoiceId: ids[name],
   expectedVersion: version,
   attemptKey: keys[name],
-  deductedInvoiceIds: [],
+  deductedInvoiceIds,
 });
 const batch = { invoices: [pressed('ready'), pressed('undated')] };
 const issueCalls = () => world.rpcCalls.filter((call) => call.name === 'issue_invoice');
@@ -231,6 +254,10 @@ for (const role of ['employee', 'buero'] as const) {
 signInAs(world, 'admin');
 await assertChanged('an older version', { invoices: [pressed('ready'), pressed('undated', 2)] });
 await assertChanged('a draft that stands out', { invoices: [pressed('ready'), pressed('credit')] });
+// The Schlussrechnung deducts an Abschlagsrechnung issued after the Admin saw it deduct none.
+await assertChanged('a Schlussrechnung whose deductions moved', {
+  invoices: [pressed('ready'), pressed('final')],
+});
 await assertChanged('another organization’s invoice', {
   invoices: [...batch.invoices, { ...pressed('ready'), invoiceId: ids.foreign, attemptKey: keys.foreign }],
 });
@@ -248,7 +275,20 @@ assert.deepEqual(await releaseUnremarkableInvoices({ invoices: [pressed('ready')
   failed: [{ invoiceId: ids.ready, error: 'invoice_unusual', findings: [] }],
 });
 assert.deepEqual([issueCalls(), checkedNumbers, stored], [[], [], []]);
+
+// The ready draft cannot be read again before its issue: it alone stays submitted, the next one issues.
+readyStaysPlainFor = 1;
+readyThen = 'a failed read';
+world.rpcCalls.length = 0;
+const unread = await releaseUnremarkableInvoices({ invoices: [pressed('ready'), pressed('late')] });
+assert.ok(unread.success, JSON.stringify(unread));
+assert.deepEqual(
+  [unread.failed, issueCalls().map((call) => call.args.p_invoice_id)],
+  [[{ invoiceId: ids.ready, error: 'load_failed', findings: [] }], [ids.late]],
+);
 readyStaysPlainFor = Number.POSITIVE_INFINITY;
+checkedNumbers.length = 0;
+stored.length = 0;
 
 // The batch: the undated draft is refused by the check and waits on, the ready one still issues, and
 // neither the credit, which stands out, nor the draft submitted after the list showed is issued.
