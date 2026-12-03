@@ -139,9 +139,7 @@ async function viewerFacts(
 ): Promise<Pick<WorkArtifactDetail, 'canLeadReview' | 'leadReadOnly' | 'extra'> | null> {
   const [lead, extra] = await Promise.all([
     leadFlags(context, opened, via),
-    opened.artifact.kind === 'change_work'
-      ? readFieldArtifactExtra(context.orgId, opened.artifact.id)
-      : null,
+    opened.artifact.kind === 'change_work' ? readFieldArtifactExtra(context.orgId, opened.artifact.id) : null,
   ]);
   if (!lead || extra === 'load_failed') return null;
   return extra ? { ...lead, extra } : lead;

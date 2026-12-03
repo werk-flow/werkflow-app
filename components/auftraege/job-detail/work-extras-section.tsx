@@ -39,8 +39,6 @@ const DECISION_BADGE = { open: 'outline', released: 'success', declined: 'second
  */
 export function WorkExtrasSection({ extras }: { extras: OfficeOrderExtra[] | 'failed' }) {
   const hydrated = useHydrated();
-  // A Nachweis's submission, its lead's review and another session's step each touch the Nachweis.
-  useRealtimeRouterRefresh({ tables: ['work_artifacts'] });
   const [open, setOpen] = useState<{ extra: OfficeOrderExtra; step: OrderExtraDialogStep } | null>(null);
   if (extras === 'failed') {
     return (
@@ -51,6 +49,7 @@ export function WorkExtrasSection({ extras }: { extras: OfficeOrderExtra[] | 'fa
   }
   return (
     <section aria-labelledby="work-extras-title" className="space-y-3">
+      {hydrated && <ExtrasLiveRefresh />}
       <SectionTitle id="work-extras-title">Nachträge</SectionTitle>
       {extras.length === 0 ? (
         <EmptyState
@@ -99,6 +98,12 @@ export function WorkExtrasSection({ extras }: { extras: OfficeOrderExtra[] | 'fa
       )}
     </section>
   );
+}
+
+/** A Nachweis's submission, its lead's review and another session's step each touch the Nachweis. */
+function ExtrasLiveRefresh() {
+  useRealtimeRouterRefresh({ tables: ['work_artifacts'] });
+  return null;
 }
 
 const STEP_LABELS: Readonly<Record<OrderExtraDialogStep, string>> = {
