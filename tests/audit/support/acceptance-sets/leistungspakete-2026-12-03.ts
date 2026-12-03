@@ -78,18 +78,20 @@ const draftOffer = async (world: TestWorld): Promise<SurfaceDestination> => {
 };
 
 /**
- * Picks the Paket under the first Titel once, for the first width; its
- * Positionen and the note on the archived seal set show in the middle of the screen.
+ * Picks the Paket under the first Titel once, for the first width, and
+ * scrolls the text `shown` finds to the middle of the screen.
  */
-async function insertPackage(scope: Locator, world: TestWorld): Promise<void> {
-  const page = scope.page();
-  const notice = scope.getByText(/^Nicht übernommen: /);
-  if (!(await notice.isVisible())) {
-    await selectFromSearchable(page, packagePicker(page, 1), `${PACKAGE_NAME} ${world.runId}`, {
-      searchFirst: true,
-    });
-  }
-  await notice.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+function insertPackage(shown: (scope: Locator) => Locator) {
+  return async (scope: Locator, world: TestWorld): Promise<void> => {
+    const page = scope.page();
+    const notice = scope.getByText(/^Nicht übernommen: /);
+    if (!(await notice.isVisible())) {
+      await selectFromSearchable(page, packagePicker(page, 1), `${PACKAGE_NAME} ${world.runId}`, {
+        searchFirst: true,
+      });
+    }
+    await shown(scope).evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  };
 }
 
 /**
@@ -124,7 +126,17 @@ function roleCaptures(role: 'admin' | 'buero'): SetCapture[] {
       route: '/angebote/[offerId]',
       view: { kind: 'page' },
       destination: draftOffer,
-      act: insertPackage,
+      // The note on the archived seal set under the Titel's last inserted Position.
+      act: insertPackage((scope) => scope.getByText(/^Nicht übernommen: /)),
+    },
+    {
+      id: `${role}-angebot-paket-position`,
+      ...screen,
+      route: '/angebote/[offerId]',
+      view: { kind: 'page' },
+      destination: draftOffer,
+      // The first inserted Position with the Paket and version it came from.
+      act: insertPackage((scope) => scope.getByText(/^Aus Leistungspaket /).first()),
     },
   ];
 }
