@@ -16,10 +16,16 @@ type DeductionsInvoice = Pick<
   'kind' | 'status' | 'cancels' | 'work' | 'lines' | 'deductions' | 'deductibleCount'
 >;
 
-/** The amounts after the deductions; null while a line cannot be read. */
+/**
+ * The amounts after the deductions; a Stornorechnung's lines are negated, so its deductions are too. Null
+ * while a line cannot be read.
+ */
 function amountsOf(invoice: DeductionsInvoice): DraftAmounts | null {
+  const deductions = invoice.cancels
+    ? invoice.deductions.map((entry) => ({ ...entry, netCents: -entry.netCents, taxCents: -entry.taxCents }))
+    : invoice.deductions;
   try {
-    return draftAmounts(invoice.lines, invoice.deductions);
+    return draftAmounts(invoice.lines, deductions);
   } catch (error) {
     if (error instanceof RangeError) return null;
     throw error;
@@ -31,9 +37,10 @@ function amountsOf(invoice: DeductionsInvoice): DraftAmounts | null {
  * its Auftrag or Projekt with its net and VAT per rate as issued, then the
  * whole work, the deducted sum and what is left to pay. A draft shows what
  * the work's issued, uncancelled instalments give now; the issue freezes them.
+ * Its Stornorechnung shows the same deductions, reversed with the work.
  */
 export function InvoiceDeductions({ invoice }: { invoice: DeductionsInvoice }) {
-  if (invoice.kind !== 'schlussrechnung' || invoice.cancels) return null;
+  if (invoice.kind !== 'schlussrechnung') return null;
   const draft = invoice.status === 'entwurf';
   const amounts = amountsOf(invoice);
   return (
@@ -51,14 +58,16 @@ export function InvoiceDeductions({ invoice }: { invoice: DeductionsInvoice }) {
         <p className="text-sm text-muted-foreground wrap-anywhere">
           {draft
             ? `Für ${invoice.work?.label ?? 'diese Arbeit'} ist keine Anzahlung und kein Abschlag ausgestellt, der abzuziehen wäre.`
-            : 'Diese Schlussrechnung zieht keine Anzahlung und keinen Abschlag ab.'}
+            : `Diese ${invoice.cancels ? 'Stornorechnung' : 'Schlussrechnung'} zieht keine Anzahlung und keinen Abschlag ab.`}
         </p>
       ) : (
         <>
           <p className="text-sm text-muted-foreground">
             {draft
               ? 'Beim Ausstellen werden alle ausgestellten, nicht stornierten Anzahlungen und Abschläge mit ihrer Umsatzsteuer abgezogen, bezahlt oder nicht. Stand jetzt:'
-              : 'Abgezogen mit ihrer Umsatzsteuer, wie ausgestellt:'}
+              : invoice.cancels
+                ? 'Die stornierte Schlussrechnung zog diese Rechnungen mit ihrer Umsatzsteuer ab; die Stornorechnung hebt die Gesamtleistung und die Abzüge auf:'
+                : 'Abgezogen mit ihrer Umsatzsteuer, wie ausgestellt:'}
           </p>
           <DeductionList deductions={invoice.deductions} />
           {draft && invoice.deductibleCount > MAX_DEDUCTED_INSTALMENTS && (
@@ -71,7 +80,7 @@ export function InvoiceDeductions({ invoice }: { invoice: DeductionsInvoice }) {
       )}
       {/* Only over the work's lines and every instalment: a remainder of part of them would mislead. */}
       {amounts && invoice.lines.length > 0 && invoice.deductibleCount <= MAX_DEDUCTED_INSTALMENTS && (
-        <DeductionTotals amounts={amounts} />
+        <DeductionTotals amounts={amounts} storno={invoice.cancels !== null} />
       )}
     </section>
   );
@@ -120,7 +129,7 @@ function DeductionList({ deductions }: { deductions: readonly InvoiceDeductionEn
 }
 
 /** The whole work, the deducted sum and what is left, gross; the VAT left per rate. */
-function DeductionTotals({ amounts }: { amounts: DraftAmounts }) {
+function DeductionTotals({ amounts, storno }: { amounts: DraftAmounts; storno: boolean }) {
   const { undeducted, totals } = amounts;
   return (
     <dl
@@ -132,7 +141,7 @@ function DeductionTotals({ amounts }: { amounts: DraftAmounts }) {
         <dd>{formatEuroCents(undeducted.grossCents)}</dd>
       </div>
       <div className="flex justify-between gap-4 text-muted-foreground">
-        <dt>abzüglich Anzahlungen und Abschläge</dt>
+        <dt>{storno ? 'Anzahlungen und Abschläge' : 'abzüglich Anzahlungen und Abschläge'}</dt>
         <dd>{formatEuroCents(totals.grossCents - undeducted.grossCents)}</dd>
       </div>
       <div className="flex justify-between gap-4 text-muted-foreground">
@@ -140,7 +149,7 @@ function DeductionTotals({ amounts }: { amounts: DraftAmounts }) {
         <dd>{formatEuroCents(totals.taxCents)}</dd>
       </div>
       <div className="flex justify-between gap-4 font-semibold">
-        <dt>Zu zahlen</dt>
+        <dt>{storno ? 'Betrag der Stornorechnung' : 'Zu zahlen'}</dt>
         <dd>{formatEuroCents(totals.grossCents)}</dd>
       </div>
     </dl>

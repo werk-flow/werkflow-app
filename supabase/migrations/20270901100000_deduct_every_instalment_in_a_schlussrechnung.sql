@@ -22,7 +22,8 @@
 --       Schlussrechnung of the work standing;
 --    b. no instalment is issued for a work whose Schlussrechnung stands;
 --    c. no instalment that a standing Schlussrechnung deducts is cancelled:
---       checked when its Stornorechnung is inserted and again when it issues.
+--       checked when its Stornorechnung is inserted and issues, and when the
+--       instalment turns Storniert.
 --    Cancelling the Schlussrechnung frees its instalments for a new one.
 -- 4. At most one uncancelled Schlussrechnung per work, also as unique indexes.
 -- 5. create_invoice takes the new kind; issue_final_invoice copies the
@@ -161,38 +162,33 @@ set search_path to ''
 as $$
 declare
   v_copied boolean;
+  -- c. The instalment a change would cancel: a Stornorechnung's at its insert and its issue, and the
+  -- instalment itself when it turns Storniert, which covers any order of writes in one transaction.
+  v_cancelled uuid := case
+    when tg_op = 'INSERT' then new.cancels_invoice_id
+    when old.status = 'entwurf' and new.status <> 'entwurf' then new.cancels_invoice_id
+    when old.status = 'ausgestellt' and new.status = 'storniert' then new.id
+  end;
 begin
-  if tg_op = 'INSERT' then
-    -- c. A Stornorechnung of an instalment that a standing Schlussrechnung deducts.
-    if new.cancels_invoice_id is not null and exists (
-      select 1 from public.invoice_deductions deduction
-      join public.invoices final
-        on final.id = deduction.invoice_id and final.organization_id = deduction.organization_id
-        and final.status = 'ausgestellt'
-      where deduction.organization_id = new.organization_id
-        and deduction.deducted_invoice_id = new.cancels_invoice_id
-    ) then
-      raise exception 'invoice_deducted';
-    end if;
-    return new;
+  if tg_op = 'UPDATE' and (v_cancelled is not null or (old.status = 'entwurf' and new.status <> 'entwurf'))
+    and new.kind <> 'rechnung'
+  then
+    -- The series' row lock, which every issue and cancel takes before it changes an invoice.
+    perform 1 from public.invoice_settings settings where settings.organization_id = new.organization_id for update;
   end if;
-  if not (old.status = 'entwurf' and new.status <> 'entwurf') or new.kind = 'rechnung' then
-    return new;
-  end if;
-  -- The series' row lock, which every issue and cancel takes before it changes an invoice.
-  perform 1 from public.invoice_settings settings where settings.organization_id = new.organization_id for update;
-  -- c. again when the Stornorechnung issues, under that lock: a draft written before the Schlussrechnung stood.
-  if new.cancels_invoice_id is not null then
+  if v_cancelled is not null then
     if exists (
       select 1 from public.invoice_deductions deduction
       join public.invoices final
         on final.id = deduction.invoice_id and final.organization_id = deduction.organization_id
         and final.status = 'ausgestellt'
-      where deduction.organization_id = new.organization_id
-        and deduction.deducted_invoice_id = new.cancels_invoice_id
+      where deduction.organization_id = new.organization_id and deduction.deducted_invoice_id = v_cancelled
     ) then
       raise exception 'invoice_deducted';
     end if;
+    return new;
+  end if;
+  if tg_op = 'INSERT' or not (old.status = 'entwurf' and new.status <> 'entwurf') or new.kind = 'rechnung' then
     return new;
   end if;
   -- b. An instalment, and a. a second Schlussrechnung, while one of the work stands.

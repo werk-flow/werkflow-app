@@ -3,7 +3,7 @@
 import { FileCheck2, FileText, Stamp } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import { useBanner } from '@/components/ui/banner';
@@ -41,8 +41,13 @@ export function IssueInvoiceButton({
   const { showBanner } = useBanner();
   const [attemptKey] = useState(() => crypto.randomUUID());
   const { run } = useServerAction(issueInvoice);
+  // The instalments a Schlussrechnung deducted when the office opened the confirmation, not after a refresh.
+  const seenDeductions = useRef<string[]>([]);
   return (
     <ConfirmActionDialog
+      onOpenChange={(open) => {
+        if (open) seenDeductions.current = [...new Set(invoice.deductions.map((entry) => entry.invoiceId))];
+      }}
       trigger={
         <Button type="button" variant="outline">
           <Stamp className="size-4" />
@@ -64,9 +69,7 @@ export function IssueInvoiceButton({
           expectedVersion: invoice.version,
           attemptKey,
           // A Schlussrechnung deducts what the page showed, or the server asks for a reload.
-          ...(invoice.kind === 'schlussrechnung' && {
-            deductedInvoiceIds: [...new Set(invoice.deductions.map((entry) => entry.invoiceId))],
-          }),
+          ...(invoice.kind === 'schlussrechnung' && { deductedInvoiceIds: seenDeductions.current }),
         }).catch(() => null);
         if (!result) return ISSUE_FAILED;
         if (!result.success) {

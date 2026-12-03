@@ -54,10 +54,16 @@ const refusal = writeRefusalFor(
   ]),
 );
 
-/** Whether `ids` names exactly the instalments `deductions` deduct. */
-function sameInstalments(ids: readonly string[], deductions: InvoiceDetail['deductions']): boolean {
+/** Whether `ids` names exactly the instalments `deductions` deduct, each once. */
+function sameInstalments(ids: readonly string[] | null, deductions: InvoiceDetail['deductions']): boolean {
   const deducted = new Set(deductions.map((entry) => entry.invoiceId));
-  return ids.length === deducted.size && ids.every((id) => deducted.has(id));
+  const seen = new Set(ids);
+  return (
+    ids !== null &&
+    seen.size === ids.length &&
+    seen.size === deducted.size &&
+    ids.every((id) => deducted.has(id))
+  );
 }
 
 /**
@@ -123,7 +129,10 @@ export async function issueInvoice(rawInput: IssueInvoiceInput): Promise<IssueIn
     if (invoice.version !== input.expectedVersion) return { success: false, error: 'stale_version' };
 
     // The office confirmed the deductions it saw; an instalment issued or cancelled since then asks for a reload.
-    if (input.deductedInvoiceIds && !sameInstalments(input.deductedInvoiceIds, invoice.deductions)) {
+    if (
+      invoice.kind === 'schlussrechnung' &&
+      !sameInstalments(input.deductedInvoiceIds ?? null, invoice.deductions)
+    ) {
       return { success: false, error: 'invoice_deductions_moved' };
     }
     const missing = completenessFindings(invoice);

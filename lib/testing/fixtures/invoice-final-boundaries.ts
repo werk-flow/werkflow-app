@@ -154,9 +154,23 @@ await assertRefused(
   'one-call',
 );
 
+// The office confirms the instalments it saw deducted: none named, one twice or another set asks for a reload
+// before anything is checked or stored.
+for (const deductedInvoiceIds of [undefined, [instalmentId, instalmentId], [foreignInvoiceId]]) {
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await issueInvoice({ ...issueInput, deductedInvoiceIds }), {
+    success: false,
+    error: 'invoice_deductions_moved',
+  });
+  assert.deepEqual(
+    world.rpcCalls.map((entry) => entry.name),
+    ['get_invoice_with_line_sources'],
+  );
+}
+
 // The caller's own: one call copies the deduction and the totals left, under the caller's organization.
 world.rpcCalls.length = 0;
-assert.deepEqual(await issueInvoice(issueInput), {
+assert.deepEqual(await issueInvoice({ ...issueInput, deductedInvoiceIds: [instalmentId] }), {
   success: true,
   invoiceNumber: 'RE-2037-001',
   originalFiled: true,
@@ -185,7 +199,7 @@ assert.deepEqual(JSON.parse(JSON.stringify(call?.args.p_totals)), {
 // More deducted than billed: the office reads it, and no call takes a number.
 draft = finalDraft(20000);
 world.rpcCalls.length = 0;
-const negative = await issueInvoice(issueInput);
+const negative = await issueInvoice({ ...issueInput, deductedInvoiceIds: [instalmentId] });
 assert.ok(
   'findings' in negative && negative.findings.some((finding) => finding.label.includes('decken')),
   JSON.stringify(negative),

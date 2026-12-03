@@ -383,6 +383,8 @@ from (values
     'invoice_deducted'),
   ('a Stornorechnung drafted before the Schlussrechnung, issued after it', format('update public.invoices
     set status = ''ausgestellt'' where id = %L', pg_temp.id('early_storno')), 'invoice_deducted'),
+  ('a deducted Anzahlung turned Storniert directly', format('update public.invoices set status = ''storniert''
+    where id = %L', pg_temp.id('anzahlung')), 'invoice_deducted'),
   ('a Stornorechnung of a deducted Abschlag inserted', format('insert into public.invoices (organization_id,
     client_id, recipient_client_id, job_id, cancels_invoice_id, cancellation_reason) values (%L, %L, %L, %L, %L,
     ''Zu hoch'')', '38100000-0000-4000-8000-000000000010', '38100000-0000-4000-8000-000000000020',
