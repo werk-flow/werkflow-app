@@ -103,7 +103,7 @@ test('the notice says nothing was written and names the way through CI', () => {
 // The three places that name the file's way home agree: the machine's script, the module and CI.
 test('the machine and CI leave the generated file where the workstation reads it', () => {
   const read = (path: string) => readFileSync(resolve(repositoryRoot, path), 'utf8');
-  const remote = read('scripts/boat/remote-verify.sh');
+  const remote = readFileSync(resolve(repositoryRoot, 'scripts/boat/remote-verify.sh'), 'utf8');
   expect(remote).toContain('bun run types:generate -- --local && mkdir -p .agent-logs/types/generated');
   expect(remote).toContain('cp packages/database-types/database.types.ts .agent-logs/types/generated/');
   const ci = read(`${workflowsFolder()}/ci.yml`);

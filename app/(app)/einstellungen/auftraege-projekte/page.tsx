@@ -1,3 +1,5 @@
+import { MaintenanceLookaheadCard } from '@/components/settings/maintenance-lookahead-card';
+import { readMaintenanceLookahead } from '@/lib/maintenance/settings-read';
 import { AuftraegeColumnSettingsForm } from '@/components/settings/auftraege-column-settings-form';
 import { getCachedOrganizationUserPreferences } from '@/lib/data/cached';
 import { RegionLoadError } from '@/components/shared/region-load-error';
@@ -18,9 +20,30 @@ export default async function JobsProjectsSettingsPage() {
   }
 
   return (
-    <AuftraegeColumnSettingsForm
-      initialVisibleColumns={preferences.visibleColumns}
-      organizationName={membership.name}
-    />
+    <div className="space-y-6">
+      <AuftraegeColumnSettingsForm
+        initialVisibleColumns={preferences.visibleColumns}
+        organizationName={membership.name}
+      />
+      {membership.role === 'admin' && (
+        <MaintenanceSettings organizationId={membership.orgId} userId={userId} />
+      )}
+    </div>
   );
+}
+
+async function MaintenanceSettings({ organizationId, userId }: { organizationId: string; userId: string }) {
+  const days = await readMaintenanceLookahead({
+    orgId: organizationId,
+    userId,
+    role: 'admin',
+    isManagerOrAbove: true,
+  }).catch(() => null);
+  if (days === null)
+    return (
+      <RegionLoadError title="Wartungsvorlauf konnte nicht geladen werden">
+        Deine Organisationseinstellungen sind gerade nicht erreichbar. Versuche es erneut.
+      </RegionLoadError>
+    );
+  return <MaintenanceLookaheadCard key={organizationId} organizationId={organizationId} days={days} />;
 }

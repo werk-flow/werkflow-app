@@ -4,7 +4,7 @@ import 'server-only';
 // call (read_manager_attention_sets, migration
 // 20270415090000_hold_due_maintenance_in_aufgaben.sql): the open requests, the
 // field workers' open access proposals, the open jobs whose visits are over,
-// and the open due maintenance up to a day past its lead time. `./actions` starts the
+// and the configured open due maintenance candidates. `./actions` starts the
 // read once per derivation and hands the promise to every derivation that
 // needs it, so the access proposal, overdue job and due maintenance tasks add
 // no backend request (lab.office.cold-start).
@@ -12,6 +12,7 @@ import 'server-only';
 import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { isJsonRecord } from '@/lib/supabase/json';
 import { Constants } from '@werkflow/database-types';
 import { LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { uuidSchema } from '@/lib/validation/uuid';
@@ -59,19 +60,32 @@ export type ManagerAttentionSetsRead = Promise<
       accessProposals: OpenProposalRow[];
       overdueJobs: OverdueJobRow[];
       dueMaintenance: DueMaintenanceRow[];
+      maintenanceLookaheadDays: number;
     }
   | { failed: true }
 >;
 
 export async function readManagerAttentionSets(context: ActionContext): ManagerAttentionSetsRead {
   if (context.role !== 'admin' && context.role !== 'buero') {
-    return { failed: false, requests: [], accessProposals: [], overdueJobs: [], dueMaintenance: [] };
+    return {
+      failed: false,
+      requests: [],
+      accessProposals: [],
+      overdueJobs: [],
+      dueMaintenance: [],
+      maintenanceLookaheadDays: 14,
+    };
   }
   const { data, error } = await createSupabaseAdminClient().rpc('read_manager_attention_sets', {
     p_organization_id: context.orgId,
     p_limit: LIST_ROW_CAP,
   });
-  const parsed = setsSchema.safeParse(data);
+  // Parse only the selected window: the unused legacy window may overflow.
+  const selectedSets =
+    isJsonRecord(data) && 'configured_due_maintenance' in data
+      ? { ...data, due_maintenance: data.configured_due_maintenance }
+      : data;
+  const parsed = setsSchema.safeParse(selectedSets);
   if (error || !parsed.success) {
     logError('Failed to load the pending office sets', error ?? parsed.error);
     return { failed: true };
@@ -82,5 +96,6 @@ export async function readManagerAttentionSets(context: ActionContext): ManagerA
     accessProposals: parsed.data.access_proposals,
     overdueJobs: parsed.data.overdue_jobs,
     dueMaintenance: parsed.data.due_maintenance,
+    maintenanceLookaheadDays: parsed.data.maintenance_lookahead_days,
   };
 }
