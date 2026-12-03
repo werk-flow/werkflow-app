@@ -285,6 +285,12 @@ grant execute on function app_private.order_change_state(uuid, uuid, uuid) to se
 create function app_private.touch_order_change_work(p_organization_id uuid, p_extra_id uuid)
 returns void language plpgsql security invoker set search_path = '' as $$
 begin
+  -- The Nachtrag's own job first, as a job edit takes it before its lead's row: no project or lead row is
+  -- held while plan_job_material and the job's trigger reach for it.
+  perform 1 from public.jobs job
+  join public.order_extras extra on extra.organization_id = job.organization_id and extra.job_id = job.id
+  where extra.organization_id = p_organization_id and extra.id = p_extra_id
+  for no key update of job;
   update public.jobs job set updated_at = now()
   from public.order_extra_offers link
   join public.orders work_order on work_order.organization_id = link.organization_id and work_order.id = link.order_id
@@ -463,18 +469,26 @@ create trigger guard_extra_offer_order before insert on public.offer_acceptance_
   for each row execute function app_private.guard_extra_offer_order();
 
 -- A Nachtragsangebot of a revision the Nachweis no longer reports is not sent:
--- its Annahme would be refused. send_offer holds the offer; the Nachtrag is read.
+-- its Annahme would be refused. send_offer holds the offer; the Nachweis and
+-- then the Nachtrag are locked, as for an Annahme, so a submission of a newer
+-- revision either committed before the check or waits for the send.
 create function app_private.guard_extra_offer_send()
 returns trigger language plpgsql security invoker set search_path = '' as $$
+declare
+  v_link public.order_extra_offers;
+  v_artifact_id uuid;
+  v_revision_id uuid;
 begin
-  if exists (
-    select 1 from public.order_extra_offers link
-    join public.order_extras extra on extra.organization_id = link.organization_id and extra.id = link.order_extra_id
-    where link.organization_id = new.organization_id and link.offer_id = new.offer_id
-      and extra.evidence_revision_id <> link.evidence_revision_id
-  ) then
-    raise exception 'order_extra_changed';
-  end if;
+  select * into v_link from public.order_extra_offers link
+  where link.organization_id = new.organization_id and link.offer_id = new.offer_id;
+  if not found then return new; end if;
+  select extra.work_artifact_id into v_artifact_id from public.order_extras extra
+  where extra.organization_id = new.organization_id and extra.id = v_link.order_extra_id;
+  perform 1 from public.work_artifacts artifact
+  where artifact.organization_id = new.organization_id and artifact.id = v_artifact_id for update;
+  select extra.evidence_revision_id into v_revision_id from public.order_extras extra
+  where extra.organization_id = new.organization_id and extra.id = v_link.order_extra_id for update;
+  if v_revision_id <> v_link.evidence_revision_id then raise exception 'order_extra_changed'; end if;
   return new;
 end;
 $$;
