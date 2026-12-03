@@ -270,6 +270,8 @@ assert.deepEqual(
 const skontoCall = world.rpcCalls.find((entry) => entry.name === 'issue_final_invoice');
 // Computed while the Skonto stood: a removal since then is refused under the draft's lock.
 assert.equal(skontoCall?.args.p_prepayment_skonto_removed, false);
+// And the work's tiers it came from: an order converted since then is refused under the work's lock.
+assert.deepEqual(JSON.parse(JSON.stringify(skontoCall?.args.p_skonto_tiers)), SKONTO_TIERS);
 assert.deepEqual(JSON.parse(JSON.stringify(skontoCall?.args.p_allowances)), [
   {
     taxRateBasisPoints: 1900,

@@ -21379,6 +21379,7 @@ export type Database = {
               p_original_size_bytes?: number;
               p_original_storage_path?: string;
               p_prepayment_skonto_removed: boolean;
+              p_skonto_tiers: Json;
               p_snapshot: Json;
               p_totals: Json;
             };

@@ -82,6 +82,8 @@ function finalIssueOf(invoice: InvoiceDetail) {
     p_allowances: toJson(storedAllowances(invoice.allowances)),
     // The removal they were computed under; another session's change since then is refused.
     p_prepayment_skonto_removed: invoice.prepaymentSkonto?.removed ?? false,
+    // And the work's tiers they came from, null when its orders disagree; an order converted since is refused.
+    p_skonto_tiers: invoice.prepaymentSkonto?.conflict ? null : toJson(invoice.prepaymentSkonto?.tiers ?? []),
     p_deductions: toJson(
       invoice.deductions.map(({ invoiceId, taxRateBasisPoints, netCents, taxCents }) => ({
         invoiceId,

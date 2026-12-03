@@ -287,8 +287,10 @@ $$;
 
 -- 2. Issues a Schlussrechnung draft with its allowances (p_allowances: per rate taxCategory,
 -- taxRateBasisPoints, percentBasisPoints, basisCents, amountCents, reasonCode, reason; empty for none),
--- computed while the office's removal stood as p_prepayment_skonto_removed: a removal or its undo since then
--- is refused under the draft's lock (invoice_skonto_moved). Then it copies the deductions and issues through the overload of 20270901100000, all in one transaction;
+-- computed while the office's removal stood as p_prepayment_skonto_removed and from the work's tiers as
+-- p_skonto_tiers (null when the work's orders disagree). A removal or its undo since then, under the draft's
+-- lock, and other tiers since then, under the work's lock that an offer's conversion takes, are refused
+-- (invoice_skonto_moved). Then it copies the deductions and issues through the overload of 20270901100000, all in one transaction;
 -- guard_final_invoice refuses allowances that are not the work's. A retry of the same press: issue_invoice
 -- answers it with its first issue. Refusals: invalid_input, those of issue_invoice and of guard_final_invoice.
 create function public.issue_final_invoice(
@@ -304,6 +306,7 @@ create function public.issue_final_invoice(
   p_totals jsonb,
   p_allowances jsonb,
   p_prepayment_skonto_removed boolean,
+  p_skonto_tiers jsonb,
   p_original_document_id uuid default null,
   p_original_storage_path text default null,
   p_original_file_name text default null,
@@ -317,6 +320,7 @@ set search_path to ''
 as $$
 declare
   v_invoice public.invoices;
+  v_tiers jsonb;
 begin
   if p_actor_id is null or p_organization_id is null or p_attempt_key is null
     or jsonb_typeof(p_allowances) is distinct from 'array' or p_prepayment_skonto_removed is null
@@ -330,6 +334,21 @@ begin
       raise exception 'invalid_input';
     end if;
     if v_invoice.prepayment_skonto_removed <> p_prepayment_skonto_removed then
+      raise exception 'invoice_skonto_moved';
+    end if;
+    -- The work's tiers as get_work_skonto_terms answers them, read after the work's row is held against a
+    -- conversion that adds an order: one agreed list, [] without orders or work, null when orders differ.
+    perform 1 from public.jobs job
+    where job.id = v_invoice.job_id and job.organization_id = p_organization_id for share;
+    perform 1 from public.projects project
+    where project.id = v_invoice.project_id and project.organization_id = p_organization_id for share;
+    select case when count(distinct terms.value -> 'tiers') > 1 then null
+        else coalesce((array_agg(terms.value -> 'tiers'))[1], '[]'::jsonb) end
+    into v_tiers
+    from jsonb_array_elements(coalesce(public.get_work_skonto_terms(p_organization_id,
+      case when v_invoice.job_id is not null then 'job' else 'project' end,
+      coalesce(v_invoice.job_id, v_invoice.project_id)) -> 'orders', '[]'::jsonb)) terms;
+    if v_tiers is distinct from p_skonto_tiers then
       raise exception 'invoice_skonto_moved';
     end if;
     insert into public.invoice_allowances (
@@ -349,10 +368,12 @@ begin
 end;
 $$;
 revoke all on function public.issue_final_invoice(
-  uuid, uuid, uuid, integer, uuid, jsonb, text, date, jsonb, jsonb, jsonb, boolean, uuid, text, text, bigint, text
+  uuid, uuid, uuid, integer, uuid, jsonb, text, date, jsonb, jsonb, jsonb, boolean, jsonb, uuid, text, text, bigint,
+  text
 ) from public, anon, authenticated;
 grant execute on function public.issue_final_invoice(
-  uuid, uuid, uuid, integer, uuid, jsonb, text, date, jsonb, jsonb, jsonb, boolean, uuid, text, text, bigint, text
+  uuid, uuid, uuid, integer, uuid, jsonb, text, date, jsonb, jsonb, jsonb, boolean, jsonb, uuid, text, text, bigint,
+  text
 ) to service_role;
 
 -- 1. Removes the Skonto from a Schlussrechnung draft, or takes it back, and writes a history entry at the

@@ -62,6 +62,11 @@ export function InvoicePrepaymentSkonto({
   );
 }
 
+/** `20,83 %`; above the whole work, which only an Anzahlung larger than the work reaches, `über 100 %`. */
+function shareText(shareBasisPoints: number): string {
+  return shareBasisPoints > 10_000 ? 'über 100 %' : formatTaxRate(shareBasisPoints);
+}
+
 function DraftSkonto({
   invoice,
   skonto,
@@ -84,7 +89,7 @@ function DraftSkonto({
     <div className="space-y-3 text-sm">
       <p className="text-muted-foreground">Vereinbart: {skonto.tiers.map(skontoTierText).join(', ')}.</p>
       <p className="text-muted-foreground">
-        Angezahlt: {formatTaxRate(prepaidShareBasisPoints(skonto))} der Gesamtleistung (
+        Angezahlt: {shareText(prepaidShareBasisPoints(skonto))} der Gesamtleistung (
         {formatEuroCents(skonto.prepaidNetCents)} von {formatEuroCents(skonto.workNetCents)} netto, aus den
         abgezogenen Anzahlungsrechnungen).
       </p>
