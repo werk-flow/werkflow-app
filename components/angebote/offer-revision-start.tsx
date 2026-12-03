@@ -69,13 +69,13 @@ export function StartOfferRevisionButton({
         if (!result?.success) {
           return result ? describeFailure(result.error, START_FAILURE_MESSAGES, START_FAILED) : START_FAILED;
         }
-        // True also when another tab has sent that revision since; a page that does not follow
-        // within the wait reports it after this, so the last banner names what is open.
-        showBanner({
-          variant: 'success',
-          message: `Revision ${result.revision} von ${offer.offerNumber} ist als Entwurf angelegt.`,
-        });
-        await settle(since);
+        // A view that did not settle already says so; success shows only for a settled view. The
+        // revision is the draft the server answered, also one another tab started first.
+        if (await settle.confirmChange(since))
+          showBanner({
+            variant: 'success',
+            message: `Revision ${result.revision} von ${offer.offerNumber} ist als Entwurf angelegt.`,
+          });
         return null;
       }}
     />

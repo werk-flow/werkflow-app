@@ -173,8 +173,17 @@ export async function convertOfferToWork(input: unknown): Promise<
 export const closeOffer = unexpectedWrite;
 export const withdrawOfferAcceptance = unexpectedWrite;
 
-/** „Als gesendet festhalten“ is not part of these contracts. */
-export const sendOffer = unexpectedWrite;
+/** „Als gesendet festhalten“ of the draft: revision 1, sent as the spec answers. */
+export async function sendOffer(
+  input: unknown,
+): Promise<
+  { success: true; offerId: string; revision: number; documentId: string } | { success: false; error: string }
+> {
+  const refusal = await holdWrite('send-offer', input);
+  return refusal
+    ? { success: false, error: refusal }
+    : { success: true, offerId: 'contract-offer', revision: 1, documentId: 'contract-document' };
+}
 
 /** The Leistung picker's price read: one hour at the customer's own price, with its cost rate. */
 export async function readOfferLeistungLine(): Promise<{ success: true; line: OfferCatalogLine }> {

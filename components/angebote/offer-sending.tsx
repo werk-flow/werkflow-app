@@ -154,11 +154,12 @@ function useOfferSend(offer: SendableOffer, preview: PdfPreview, onSent: () => v
         if (result?.error === 'preview_outdated') preview.reload();
         return;
       }
-      await settle(since);
-      showBanner({
-        variant: 'success',
-        message: `${offer.offerNumber} ist als gesendet festgehalten (Revision ${result.revision}). Das PDF liegt bei den Revisionen.`,
-      });
+      // A view that did not settle already says so; success shows only for a settled view.
+      if (await settle.confirmChange(since))
+        showBanner({
+          variant: 'success',
+          message: `${offer.offerNumber} ist als gesendet festgehalten (Revision ${result.revision}). Das PDF liegt bei den Revisionen.`,
+        });
       onSent();
     });
   };

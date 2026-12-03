@@ -822,3 +822,92 @@ test('a conversion keeps its dialog until the page shows the work, then names th
   ).toBeVisible();
   await expect(dialog).toBeHidden();
 });
+
+declare global {
+  interface Window {
+    uiContractShownBanners: string[];
+  }
+}
+
+// A recorded send, start of a revision or Annahme confirms only once the page shows it. When the
+// revalidated page never arrives, the shared banner says the view is stale, and no success banner
+// claims the change is on screen, not even one the stale banner replaced.
+test.describe('an offer change whose page never arrives shows no success', () => {
+  const STALE =
+    'Die Änderung wurde gespeichert, die Ansicht aber noch nicht aktualisiert. Bitte aktualisiere die Seite.';
+
+  test.beforeEach(async ({ page }) => {
+    // Before the draft's „Gültig bis“; the settle wait runs on this clock.
+    await page.clock.install({ time: new Date('2026-11-30T09:00:00Z') });
+    // Every banner text that renders, also one replaced at once.
+    await page.addInitScript(() => {
+      const shown: string[] = [];
+      window.uiContractShownBanners = shown;
+      document.addEventListener('DOMContentLoaded', () =>
+        new MutationObserver(() => {
+          for (const alert of document.querySelectorAll('[data-banner-id]')) {
+            const text = alert.textContent ?? '';
+            if (!shown.includes(text)) shown.push(text);
+          }
+        }).observe(document.body, { childList: true, subtree: true, characterData: true }),
+      );
+    });
+  });
+
+  async function expectOnlyTheStaleBanner(page: Page, success: string): Promise<void> {
+    await answerHeldWrite(page, null);
+    await page.clock.runFor(15_001);
+    await expect(textInDom(page, STALE)).toHaveCount(1);
+    const shown = await page.evaluate(() => window.uiContractShownBanners.slice());
+    expect(shown.filter((text) => text.includes(success))).toEqual([]);
+  }
+
+  test('„Als gesendet festhalten“', async ({ page }) => {
+    await page.route('http://localhost/api/angebote/vorschau**', (route) =>
+      route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4\n' }),
+    );
+    await openContractFixture(page, 'offers');
+    await page.evaluate(() =>
+      window.uiContractOfferContentRender?.(2, [
+        { title: 'Wartung', positions: [{ kind: 'text', name: 'Jährliche Wartung', description: '' }] },
+      ]),
+    );
+    await page.getByRole('button', { name: 'Vorschau', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Vorschau ANG-2026-001' });
+    await expect(dialog.locator('iframe')).toHaveAttribute('src', /^blob:/);
+    await dialog.getByRole('combobox', { name: 'Gesendet per' }).click();
+    await page.getByRole('option', { name: 'Heruntergeladen', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Als gesendet festhalten', exact: true }).click();
+    await expectHeldWrite(page, 'send-offer');
+    await expectOnlyTheStaleBanner(page, 'ist als gesendet festgehalten');
+  });
+
+  test('„Bearbeiten“ of a sent offer', async ({ page }) => {
+    await page.addInitScript(() => {
+      window.uiContractOfferSent = true;
+    });
+    await openContractFixture(page, 'offers');
+    await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+    await page
+      .getByRole('alertdialog', { name: 'Revision 2 bearbeiten?' })
+      .getByRole('button', { name: 'Revision 2 bearbeiten', exact: true })
+      .click();
+    await expectHeldWrite(page, 'start-offer-revision');
+    await expectOnlyTheStaleBanner(page, 'ist als Entwurf angelegt');
+  });
+
+  test('„Annahme erfassen“', async ({ page }) => {
+    await page.addInitScript(() => {
+      window.uiContractOfferSent = true;
+    });
+    await openContractFixture(page, 'offers');
+    await page.getByRole('button', { name: 'Annahme erfassen', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Annahme von Revision 1 erfassen' });
+    await dialog.getByRole('textbox', { name: 'Angenommen von' }).fill('Erika Musterfrau');
+    await dialog.getByRole('combobox', { name: 'Angenommen per' }).click();
+    await page.getByRole('option', { name: 'Telefon', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Annahme erfassen', exact: true }).click();
+    await expectHeldWrite(page, 'accept-offer');
+    await expectOnlyTheStaleBanner(page, 'ist erfasst');
+  });
+});
