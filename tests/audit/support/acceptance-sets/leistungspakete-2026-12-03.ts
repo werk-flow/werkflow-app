@@ -60,9 +60,10 @@ async function seedMaintenancePackage(world: TestWorld): Promise<string> {
   return name;
 }
 
-const packageList = async (world: TestWorld): Promise<SurfaceDestination> => ({
-  route: `/angebote/leistungspakete?q=${encodeURIComponent(await seedMaintenancePackage(world))}`,
-});
+const packageList = async (world: TestWorld): Promise<SurfaceDestination> => {
+  await seedMaintenancePackage(world);
+  return { route: '/angebote/leistungspakete' };
+};
 
 const draftOffer = async (world: TestWorld): Promise<SurfaceDestination> => {
   await seedMaintenancePackage(world);
@@ -76,13 +77,19 @@ const draftOffer = async (world: TestWorld): Promise<SurfaceDestination> => {
   return { route: `/angebote/${offerId}` };
 };
 
-/** Picks the Paket under the first Titel; its Positionen and the note on the archived seal set show. */
+/**
+ * Picks the Paket under the first Titel once, for the first width; its
+ * Positionen and the note on the archived seal set show in the middle of the screen.
+ */
 async function insertPackage(scope: Locator, world: TestWorld): Promise<void> {
   const page = scope.page();
-  await selectFromSearchable(page, packagePicker(page, 1), `${PACKAGE_NAME} ${world.runId}`, {
-    searchFirst: true,
-  });
-  await page.getByText(/^Nicht übernommen: /).waitFor();
+  const notice = scope.getByText(/^Nicht übernommen: /);
+  if (!(await notice.isVisible())) {
+    await selectFromSearchable(page, packagePicker(page, 1), `${PACKAGE_NAME} ${world.runId}`, {
+      searchFirst: true,
+    });
+  }
+  await notice.evaluate((element) => element.scrollIntoView({ block: 'center' }));
 }
 
 /**
@@ -118,7 +125,6 @@ function roleCaptures(role: 'admin' | 'buero'): SetCapture[] {
       view: { kind: 'page' },
       destination: draftOffer,
       act: insertPackage,
-      reveal: 'Nicht übernommen',
     },
   ];
 }
