@@ -5,9 +5,11 @@ import { logReadFailure } from '@/lib/data/read-request-cache';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { logError } from '@/lib/logging';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import {
   BILLING_PARTY_SOURCES,
+  type BillingParty,
   type BillingRecipient,
   type BillingWorkKind,
   type WorkBillingParties,
@@ -146,6 +148,46 @@ export async function getWorkBillingParties(work: {
     return { success: true, parties: parties.data };
   } catch (error) {
     logError('Unexpected error in getWorkBillingParties:', error);
+    return { success: false, error: 'unexpected_error' };
+  }
+}
+
+const siteRecipientSchema = z.object({
+  recipient: z.object({ id: z.string(), name: z.string() }).nullable(),
+});
+
+/**
+ * The Rechnungsempfänger an Einsatzort records today, or null: the one-click
+ * choice beside the default, which is the Auftraggeber. Managers only. An
+ * Einsatzort outside the caller's organization is site_not_found.
+ */
+export async function getSiteBillingRecipient(
+  rawSiteId: string,
+): Promise<ActionResult<{ recipient: BillingParty | null }>> {
+  const siteId = uuidSchema.safeParse(rawSiteId);
+  if (!siteId.success) return { success: false, error: 'invalid_input' };
+  try {
+    const auth = await authenticateAndAuthorize();
+    if (!auth.success) return auth;
+    if (!auth.context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
+
+    const { data, error } = await createSupabaseAdminClient().rpc('get_site_billing_recipient', {
+      p_organization_id: auth.context.orgId,
+      p_site_id: siteId.data,
+    });
+    if (error?.message === 'site_not_found') return { success: false, error: 'site_not_found' };
+    if (error) {
+      logReadFailure('getSiteBillingRecipient: read failed', error);
+      return { success: false, error: 'load_failed' };
+    }
+    const read = siteRecipientSchema.safeParse(data);
+    if (!read.success) {
+      logError('getSiteBillingRecipient: read malformed', read.error);
+      return { success: false, error: 'load_failed' };
+    }
+    return { success: true, recipient: read.data.recipient };
+  } catch (error) {
+    logError('Unexpected error in getSiteBillingRecipient:', error);
     return { success: false, error: 'unexpected_error' };
   }
 }

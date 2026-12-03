@@ -21,8 +21,8 @@ export const MAINTENANCE_VISIT_SQL_FILES: readonly string[] = [
 export const MAINTENANCE_VISIT_SQL_SCOPES: readonly string[] = ['service', 'work', 'attention', 'documents'];
 
 /**
- * An offer's header, content, Positionsarten, Nachlässe, sending, Annahme,
- * conversion into work and the billing steps of that work (`sql:offers`).
+ * An offer's header, content, Positionsarten, Nachlässe, Skonto für Anzahlung,
+ * sending, Annahme, conversion into work and the billing steps of that work (`sql:offers`).
  */
 export const OFFER_SQL_FILES: readonly string[] = [
   'offers.sql',
@@ -30,6 +30,7 @@ export const OFFER_SQL_FILES: readonly string[] = [
   'offer_sending.sql',
   'offer_position_types.sql',
   'offer_adjustments.sql',
+  'offer_skonto_tiers.sql',
   'offer_acceptance.sql',
   'offer_acceptance_document.sql',
   'offer_conversion.sql',
@@ -38,7 +39,6 @@ export const OFFER_SQL_FILES: readonly string[] = [
   'billing_steps_concurrency.sql',
 ];
 
-/** An invoice's Storno and correction, its kind, and a Schlussrechnung's deductions (`sql:invoice-cancel`). */
 /** An invoice draft, its catalog lines, and the customer's terms it starts with (`sql:invoice-drafts`). */
 export const INVOICE_DRAFT_SQL_FILES: readonly string[] = [
   'invoice_drafts.sql',
@@ -46,17 +46,55 @@ export const INVOICE_DRAFT_SQL_FILES: readonly string[] = [
   'client_payment_terms.sql',
 ];
 
+/**
+ * An invoice's Storno and correction, its kind, a Schlussrechnung's deductions, and who issues and cancels
+ * while invoices need release (`sql:invoice-cancel`).
+ */
 export const INVOICE_CANCEL_SQL_FILES: readonly string[] = [
   'invoice_cancel.sql',
   'invoice_kinds.sql',
   'invoice_final.sql',
+  'invoice_release.sql',
+  'invoice_release_concurrency.sql',
 ];
 
-/** Rate limits and WerkFlow KI's threads, turn charges, tool rows and files (`sql:rate-limits`). */
+/** Rate limits and WerkFlow KI's threads, turn charges, tool rows, files and approvals (`sql:rate-limits`). */
 export const RATE_LIMIT_SQL_FILES: readonly string[] = [
   'rate_limits.sql',
   'ai_threads.sql',
   'ai_turn_charges.sql',
   'ai_tool_items.sql',
   'ai_thread_files.sql',
+  'ai_approvals.sql',
+];
+
+/** Stock, its movements and counts, article prices, the supplier catalog and job material (`sql:inventory-ledger`). */
+export const INVENTORY_LEDGER_SQL_FILES: readonly string[] = [
+  'inventory_ledger.sql',
+  'inventory_transfers.sql',
+  'inventory_transfers_concurrency.sql',
+  'inventory_atomic_writes.sql',
+  'inventory_import_preview.sql',
+  'inventory_stock_counts.sql',
+  'inventory_stock_counts_concurrency.sql',
+  'inventory_article_prices.sql',
+  'inventory_article_prices_concurrency.sql',
+  'inventory_supplier_catalog.sql',
+  'inventory_supplier_catalog_search.sql',
+  'inventory_supplier_catalog_prices.sql',
+  'inventory_item_units.sql',
+  'inventory_item_units_concurrency.sql',
+  'job_material_use.sql',
+  'job_material_use_concurrency.sql',
+  'job_material_retries.sql',
+  'job_material_retries_concurrency.sql',
+  'job_material_planning.sql',
+  'job_material_planning_concurrency.sql',
+  'inventory_supplier_catalog_concurrency.sql',
+];
+
+/** A replacement's plan choices, carry, leave and end, each with its correction (`sql:equipment-replacement`). */
+export const EQUIPMENT_REPLACEMENT_SQL_FILES: readonly string[] = [
+  'equipment_replacement_carry_over.sql',
+  'equipment_replacement_ends_plans.sql',
 ];

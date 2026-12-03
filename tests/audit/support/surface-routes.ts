@@ -31,6 +31,7 @@ const DYNAMIC_ROUTES: ReadonlySet<string> = new Set<DynamicPhoneRoute>([
   '/service/anlagen/[equipmentNumber]',
   '/service/faelle/[caseNumber]',
   '/zeiterfassung/perioden/[periodId]',
+  '/inventar/zaehlung/[countId]',
 ]);
 
 function isDynamicRoute(route: InventoriedRoute): route is DynamicPhoneRoute {
@@ -80,6 +81,16 @@ export async function detailDestination(
     if (!route?.startsWith('/zeiterfassung/perioden/'))
       throw new Error('Period preparation did not expose its exact saved detail route.');
     return { route, heading: TIME_ACCOUNT_COPY.monthlyResults };
+  }
+  if (pattern === '/inventar/zaehlung/[countId]') {
+    // The first Lager's count, opened through „Zählen“ as the office does.
+    await page.goto('/inventar?tab=locations');
+    await page
+      .getByRole('button', { name: /zählen$/ })
+      .first()
+      .click();
+    await expect(page).toHaveURL(/\/inventar\/zaehlung\/[0-9a-f-]{36}$/);
+    return { route: new URL(page.url()).pathname, heading: 'Zählung' };
   }
   const details = await prepareLayoutDetails(world);
   const names = layoutNames(world);

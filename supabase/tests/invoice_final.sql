@@ -461,6 +461,16 @@ begin
 end;
 $$;
 
+-- While invoices need release, Büro submits no instalment the Admin could never release.
+select public.set_invoice_release_required('38100000-0000-4000-8000-000000000001',
+  '38100000-0000-4000-8000-000000000010', true);
+select pg_temp.expect_refusal('an Abschlag submitted while the Schlussrechnung stands', format(
+  'select public.submit_invoice(%L, %L, %L, (select version from public.invoices where id = %L), gen_random_uuid())',
+  '38100000-0000-4000-8000-000000000002', '38100000-0000-4000-8000-000000000010', pg_temp.id('late'),
+  pg_temp.id('late')), 'invoice_final_issued');
+select public.set_invoice_release_required('38100000-0000-4000-8000-000000000001',
+  '38100000-0000-4000-8000-000000000010', false);
+
 -- b. No instalment, and a. no second Schlussrechnung, while it stands: through the function and directly.
 -- c. No Stornorechnung of an instalment it deducts: through cancel_invoice and directly.
 select pg_temp.expect_refusal(label, statement, refusal)

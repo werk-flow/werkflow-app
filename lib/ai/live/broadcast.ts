@@ -110,6 +110,19 @@ export async function sendKiLiveStop(input: {
   );
 }
 
+/**
+ * Tells every tab of the thread that its cards changed, from the person's
+ * decision on them: each row at its new revision.
+ */
+export async function sendKiLiveRows(threadId: string, command: string, rows: AiThreadRow[]): Promise<void> {
+  if (rows.length === 0) return;
+  const post = createPost(kiLiveTopic(threadId), sendThroughRest, AI_TURN_LIMITS.chat.liveSendTimeoutMs);
+  await post(
+    rows.map((row) => ({ type: 'row', command, row })),
+    2,
+  );
+}
+
 function endMessage(command: string, end: AiTurnEnd, length: number, rows: AiThreadRow[]): KiLiveMessage {
   return {
     type: 'end',

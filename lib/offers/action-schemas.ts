@@ -8,6 +8,7 @@ import { z } from '@/lib/zod';
 import { MAX_ADJUSTMENT_HUNDREDTHS } from './amounts';
 import { MAX_COST_CENTS } from './calculation';
 import { contentFitsOneSave, OFFER_CONTENT_LIMITS } from './content-form';
+import { skontoTiersSchema } from './skonto-tiers';
 import { ACCEPTANCE_CHANNELS, OFFER_CHANNELS } from './types';
 
 // The inputs of the offer actions. The forms check title, customer and the
@@ -34,12 +35,14 @@ export const updateOfferSchema = z.object({
   title: z.string().trim().min(1).max(200),
   siteId: optionalId,
   contactId: optionalId,
-  /** `null` follows the default: the Einsatzort's Rechnungsempfänger, else the customer. */
+  /** `null` follows the default: the customer. */
   recipientClientId: optionalId,
   validUntil: z.iso.date(),
   openingText: z.string().max(4000),
   closingText: z.string().max(4000),
   ownerUserId: uuidSchema,
+  /** „Skonto für Anzahlung“, ordered by share; an empty list removes every tier. */
+  skontoTiers: skontoTiersSchema,
 });
 
 export type CreateOfferInput = z.input<typeof createOfferSchema>;

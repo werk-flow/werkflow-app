@@ -14,6 +14,9 @@ const ownClientId = '94000000-0000-4000-8000-000000000001';
 const foreignClientId = '94000000-0000-4000-8000-000000000009';
 const ownOfferId = '95000000-0000-4000-8000-000000000001';
 const foreignOfferId = '95000000-0000-4000-8000-000000000009';
+const ownSiteId = '94000000-0000-4000-8000-000000000002';
+// The Hausverwaltung the own Einsatzort records as its Rechnungsempfänger.
+const sitePayerId = '94000000-0000-4000-8000-000000000003';
 
 const world = await installPageWorld({ offers: [], offer_events: [] });
 const revalidated: string[] = [];
@@ -98,11 +101,17 @@ const header = {
   openingText: '',
   closingText: '',
   ownerUserId: CALLER_ID,
+  skontoTiers: [],
 };
+// The Einsatzort's Rechnungsempfänger chosen in one click.
+const headerWithSitePayer = { ...header, siteId: ownSiteId, recipientClientId: sitePayerId };
 signInAs(world, 'employee');
 await assertRefused(
   world,
-  [['updateOffer', () => updateOffer(header)]],
+  [
+    ['updateOffer', () => updateOffer(header)],
+    ['updateOffer with the Einsatzort’s Rechnungsempfänger', () => updateOffer(headerWithSitePayer)],
+  ],
   { success: false, error: 'not_authorized' },
   'none',
 );
@@ -151,6 +160,16 @@ assert.deepEqual(
     call.args.p_offer_id,
   ]),
   [['update_offer', ORGANIZATION_A, CALLER_ID, ownOfferId]],
+);
+world.rpcCalls.length = 0;
+assert.equal((await updateOffer(headerWithSitePayer)).success, true);
+assert.deepEqual(
+  world.rpcCalls.map((call) => [
+    call.args.p_organization_id,
+    call.args.p_site_id,
+    call.args.p_recipient_client_id,
+  ]),
+  [[ORGANIZATION_A, ownSiteId, sitePayerId]],
 );
 
 // The content save: a field worker is refused before the database, another
@@ -365,6 +384,7 @@ world.rpc = ({ name }) =>
             validUntil: '2026-12-14',
             openingText: '',
             closingText: '',
+            skontoTiers: [],
             client: { id: ownClientId, name: 'Haustechnik Sonnenberg GmbH' },
             site: { id: ownClientId, name: 'Lindenhof 3', street: null, postalCode: '12345', city: null },
             contact: null,

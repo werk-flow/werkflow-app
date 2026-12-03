@@ -86,11 +86,15 @@ test('both agent tools run the sign-in guard before every shell call', () => {
 });
 
 // Only the process that calls Boat reads the Boat API key (lib/security/boat-key-access.ts). Claude
-// reads files through Read and Grep as well as the shell; Codex reads them only through the shell.
-test('both agent tools run the Boat key guard before every call that can read a file', () => {
-  const tools = ['Bash', 'Read', 'Grep'];
+// reads files through Read and Grep as well as the shell, and lists file names through Glob, which
+// are private for Willert's documents; Codex reads them through the shell and view_image.
+test('both agent tools run the Boat key guard before every call that can read or list a file', () => {
+  const tools = ['Bash', 'Read', 'Grep', 'Glob'];
   expect(guardedTools('.claude/settings.json', tools, BOAT_KEY_GUARD)).toEqual(tools);
-  expect(guardedTools('.codex/hooks.json', ['Bash'], BOAT_KEY_GUARD)).toEqual(['Bash']);
+  expect(guardedTools('.codex/hooks.json', ['Bash', 'view_image'], BOAT_KEY_GUARD)).toEqual([
+    'Bash',
+    'view_image',
+  ]);
 });
 
 // A whole-repository tsc, a broad lint or a Next build runs only in a heavy slot or on Boat
@@ -142,7 +146,7 @@ test('both agent tools run the device guard before every device_open', () => {
   expect(guardedTools('.codex/hooks.json', tools, DEVICE_GUARD)).toEqual(tools);
 });
 
-test('Claude denies its file tools every workstation secret file in the home folder', () => {
+test("Claude denies its file tools every workstation secret file and Willert's documents in the home folder", () => {
   const settings = z
     .object({ permissions: z.object({ deny: z.array(z.string()) }) })
     .parse(JSON.parse(readFileSync(resolve(repositoryRoot, '.claude/settings.json'), 'utf8')));
@@ -159,6 +163,8 @@ test('Claude denies its file tools every workstation secret file in the home fol
     'Edit(~/.supabase/access-token)',
     'Read(~/.werkflow-stripe-sandbox/**)',
     'Edit(~/.werkflow-stripe-sandbox/**)',
+    'Read(~/willert/**)',
+    'Edit(~/willert/**)',
   ])
     expect(settings.permissions.deny).toContain(rule);
 });
