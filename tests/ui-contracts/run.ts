@@ -302,15 +302,15 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 return { path: join(import.meta.dir, 'work-handover-service-boundaries.ts') };
             });
             // The invoice editor, settings form and „Versand“: held catalog read and settings save, inert
-            // issue, delivery, router and realtime.
+            // issue, release, delivery, router and realtime.
             builder.onResolve(
               {
                 filter:
-                  /^(?:@\/lib\/invoices\/(?:line-source-actions|issue-actions|settings-actions|delivery-actions)|@\/hooks\/use-realtime-router-refresh|next\/navigation|next\/link)$/,
+                  /^(?:@\/lib\/invoices\/(?:line-source-actions|issue-actions|release-actions|settings-actions|delivery-actions)|@\/hooks\/use-realtime-router-refresh|next\/navigation|next\/link)$/,
               },
               (args) => {
                 if (
-                  /(?:invoice-(?:editor|catalog-line|issue|delivery|delivery-dialogs)|invoice-settings-form)\.tsx$/.test(
+                  /(?:invoice-(?:editor|catalog-line|issue|release|delivery|delivery-dialogs)|invoice-settings-form)\.tsx$/.test(
                     args.importer,
                   )
                 )

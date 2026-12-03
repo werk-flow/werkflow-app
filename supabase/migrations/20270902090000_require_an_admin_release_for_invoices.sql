@@ -264,7 +264,9 @@ begin
   v_invoice := app_private.lock_invoice_draft(p_organization_id, p_invoice_id, p_expected_version);
   if v_invoice.submitted_at is not null then raise exception 'invoice_submitted'; end if;
   -- One the Admin could never release is not submitted: an instalment or a second Schlussrechnung while one of
-  -- its work stands. guard_final_invoice owns the rule and refuses the issue; this answers Büro first.
+  -- its work stands. guard_final_invoice owns the rule and refuses the issue; this answers Büro first. The
+  -- series' row lock first, after the draft's as an issue takes them, so a Schlussrechnung in flight is seen.
+  perform 1 from public.invoice_settings settings where settings.organization_id = p_organization_id for update;
   if v_invoice.kind <> 'rechnung' and exists (
     select 1 from public.invoices final
     where final.organization_id = p_organization_id and final.id <> v_invoice.id
