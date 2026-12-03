@@ -39,7 +39,14 @@ function changedSince(
   git: GitRead,
   base: string,
   head: string,
-): { files: string[]; rowChanges: string[]; dependencies: Record<string, DependencyChange> } | undefined {
+):
+  | {
+      files: string[];
+      rowChanges: string[];
+      dependencies: Record<string, DependencyChange>;
+      installedPatches: string[];
+    }
+  | undefined {
   try {
     const mergeBase = git('merge-base', base, head).trim();
     const files = git('diff', '--name-only', '--no-renames', '-z', mergeBase, head, '--')
@@ -49,12 +56,26 @@ function changedSince(
       files,
       rowChanges: files.filter((file) => rowsOnly(git, mergeBase, head, file)),
       dependencies: dependencyChanges(git, mergeBase, head, files),
+      installedPatches: files.some((file) => file.startsWith('patches/'))
+        ? [mergeBase, head].flatMap((commit) => patchPaths(git, commit))
+        : [],
     };
   } catch (error) {
     console.warn(
       `[ci-plan] Cannot diff against ${JSON.stringify(base)}: ${JSON.stringify(error instanceof Error ? error.message : String(error))}`,
     );
     return undefined;
+  }
+}
+
+const patchManifest = z.object({ patchedDependencies: z.record(z.string(), z.string()).optional() });
+
+function patchPaths(git: GitRead, commit: string): string[] {
+  try {
+    const { patchedDependencies } = patchManifest.parse(JSON.parse(git('show', `${commit}:package.json`)));
+    return Object.values(patchedDependencies ?? {}).map((path) => path.replace(/^\.\//, ''));
+  } catch {
+    return [];
   }
 }
 
@@ -131,6 +152,7 @@ export async function prepareSelection(repository: string) {
       rowChanges: change?.rowChanges ?? [],
       dependencies: change?.dependencies ?? {},
       actionJobs,
+      installedPatches: change?.installedPatches ?? [],
       fullRun: diff.kind === 'full' ? diff.reason : undefined,
       runnerModules: runners,
       durations,

@@ -9,20 +9,21 @@ on:
 
 permissions: {}
 
-# A queue relabel never cancels a pending approval rerun.
-concurrency:
-  group: "list-growth-${{ github.event.pull_request.number }}-${{ github.event.label.name == 'approved: list growth' || github.event.label.name == 'approved: context growth' }}-${{ github.event.label.name == 'approved: ci cost' }}"
-  cancel-in-progress: true
-
 jobs:
   rerun:
     name: Rerun approval check
     if: "github.event.label.name == 'approved: list growth' || github.event.label.name == 'approved: context growth' || github.event.label.name == 'approved: ci cost'"
+    # Serialize eligible events on this head. GitHub may replace an older pending
+    # event, so the survivor reads the latest cost change and the last Plan start.
+    concurrency:
+      group: list-growth-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     # A CI run in progress can take its own 45 min browser timeout after a runner queue.
     timeout-minutes: 90
     permissions:
       actions: write
+      issues: read
       pull-requests: read
     steps:
       - name: Rerun the head commit's approval check
@@ -31,16 +32,17 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           SHA: ${{ github.event.pull_request.head.sha }}
-          JOB: >-
-            ${{ github.event.label.name == 'approved: ci cost' && 'Plan' || 'Fast' }}
+          COST_EVENT: >-
+            ${{ github.event.label.name == 'approved: ci cost' }}
         run: |
+          set -o pipefail
           # This PR's newest run counts for Check on the commit; another PR on the same head has runs
           # of its own. A standalone assignment, so a failed API call fails the step instead of
           # reading as no run.
           run="$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$SHA&per_page=100" \
             --jq '[.workflow_runs[] | select(.head_sha == env.SHA and any(.pull_requests[]; .number == (env.PR | tonumber)))][0].id // empty')"
           if test -z "$run"; then
-            echo "No CI run on $SHA yet. Its $JOB job reads the labels when it starts."
+            echo "No CI run on $SHA yet. Its Plan and Fast jobs read approvals when they start."
             exit 0
           fi
           # A job reruns only in a completed run.
@@ -50,6 +52,17 @@ jobs:
           if test "$head" != "$SHA"; then
             echo "The PR moved to $head. Its own CI run reads the labels."
             exit 0
+          fi
+          # A replaced cost event stays owed until a Plan starts after it.
+          # Include all attempts: a Fast-only rerun may have no Plan job of its own.
+          cost_changed="$(gh api --paginate --slurp "repos/$GH_REPO/issues/$PR/events?per_page=100" |
+            jq -r '[.[][] | select((.event == "labeled" or .event == "unlabeled") and .label.name == "approved: ci cost") | .created_at] | max // empty')"
+          planned="$(gh api --paginate --slurp "repos/$GH_REPO/actions/runs/$run/jobs?filter=all&per_page=100" |
+            jq -r '[.[].jobs[] | select(.name == "Plan") | .started_at | select(. != null)] | max // empty')"
+          JOB=Fast
+          if [[ "$COST_EVENT" == true ||
+                ( -n "$cost_changed" && ( -z "$planned" || "$cost_changed" > "$planned" || "$cost_changed" == "$planned" ) ) ]]; then
+            JOB=Plan
           fi
           job="$(gh run view "$run" --json jobs --jq ".jobs[] | select(.name == \"$JOB\") | .databaseId")"
           test -n "$job" || { echo "::error::CI run $run has no $JOB job."; exit 1; }

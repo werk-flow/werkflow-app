@@ -41,7 +41,13 @@ type ToolingClass = {
   lintOnly: string[];
 };
 
+export type IntegrationCostExemption = {
+  kind: 'runtime-dependency' | 'integration-config' | 'installed-patch' | 'unreadable-diff';
+  reason: string;
+};
+
 export type CiPlan = {
+  costExemption?: IntegrationCostExemption;
   /** Why the plan selects every browser group, or undefined for a selection by diff. */
   fullReason: string | undefined;
   /** Every selected browser group with the reason for it. */
@@ -324,6 +330,33 @@ export function actionJobsOf(
   return users;
 }
 
+const INTEGRATION_CONFIG = new Set([
+  'next.config.ts',
+  'postcss.config.mjs',
+  'tsconfig.json',
+  'supabase/config.toml',
+  'playwright.config.ts',
+  'playwright.audit.config.ts',
+]);
+
+function integrationCostExemption(input: {
+  changedFiles: readonly string[] | undefined;
+  dependencies: Readonly<Record<string, DependencyChange>>;
+  installedPatches?: readonly string[];
+}): IntegrationCostExemption | undefined {
+  if (input.changedFiles === undefined)
+    return { kind: 'unreadable-diff', reason: 'The diff against the base could not be read' };
+  for (const file of input.changedFiles) {
+    const dependency = input.dependencies[file]?.integrationDependency;
+    if (dependency) return { kind: 'runtime-dependency', reason: `Every group runs for ${dependency}` };
+    if (INTEGRATION_CONFIG.has(file))
+      return { kind: 'integration-config', reason: `Integration uses ${file}` };
+    if (file.startsWith('patches/') && input.installedPatches?.includes(file))
+      return { kind: 'installed-patch', reason: `Installed patch changed: ${file}` };
+  }
+  return undefined;
+}
+
 /**
  * The browser groups a CI run executes, split into shards. A full run (the nightly run, the release
  * gate, an unreadable diff or an every-group input of `toolingClass`) takes every browser group
@@ -348,6 +381,8 @@ export function ciPlan(input: {
   rowChanges: readonly string[];
   /** The effect of each changed dependency file (dependency-change.ts). */
   dependencies: Readonly<Record<string, DependencyChange>>;
+  /** Patch paths registered in the compared manifests. */
+  installedPatches?: readonly string[];
   /** The output of `actionJobsOf`. */
   actionJobs: Readonly<Record<string, readonly CiJob[]>>;
   /** The recorded group durations the shards are packed by. */
@@ -366,8 +401,10 @@ export function ciPlan(input: {
   const fullReason =
     input.fullRun ??
     (input.changedFiles === undefined ? 'The diff against the base could not be read' : tooling.everyGroup);
+  const costExemption = integrationCostExemption(input);
   const plan = (browser: { id: string; reason: string }[]): CiPlan => ({
     fullReason,
+    ...(costExemption ? { costExemption } : {}),
     browser,
     shards: shardsOf(
       browser.map((entry) => entry.id),

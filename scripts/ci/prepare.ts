@@ -241,15 +241,11 @@ async function approval(): Promise<void> {
     const needed = labelled.length ? pullRequestNeeds(mergeBase()) : new Set<string>();
     result = labelled.some((names) => [...needed].every((label) => names.includes(label)));
   } else {
-    const { commitLine, readCommitBinding, readQueueBindings } = await import(
+    const { readCommitBinding, readQueueBindings, readQueueRange } = await import(
       '../../lib/testing/ci/list-growth-approval'
     );
     const base = mergeBase();
-    const line = commitLine(
-      read('git', ['rev-list', '--parents', '--topo-order', `${base}..HEAD`]) ??
-        fail('The queue commits cannot be read.'),
-      base,
-    );
+    const line = readQueueRange(base, (...args) => read('git', args));
     if ('unreadable' in line) fail(line.unreadable);
     // A list main lacks is new to the gate, which starts its baseline at the run's tip: no commit
     // grows it. A list main holds is measured per commit, so one moved aside and restored is growth.
@@ -257,16 +253,16 @@ async function approval(): Promise<void> {
       (list) => listEntries(list, committedFileText(checkout, base, list.file)) !== null,
     );
     // Without rename detection a moved file lists its old and its new path: both touch the list.
-    const growing = line.flatMap((commit) => {
+    const growing = line.flatMap(({ head: commit, base: parent }) => {
       const changed = new Set(
         (
-          read('git', ['diff', '--name-only', '--no-renames', `${commit}^`, commit]) ??
+          read('git', ['diff', '--name-only', '--no-renames', parent, commit]) ??
           fail(`The files ${commit} changed cannot be read.`)
         ).split('\n'),
       );
       if (!SHRINK_ONLY_LISTS.some((list) => changed.has(list.file))) return [];
       const touched = held.filter((list) => changed.has(list.file));
-      const needed = neededLabels(`${commit}^`, commit, touched, true);
+      const needed = neededLabels(parent, commit, touched, true);
       if (!needed.size) console.info(`${commit.slice(0, 9)} touches a shrink-only list and grows none`);
       return needed.size ? [{ commit, needed }] : [];
     });

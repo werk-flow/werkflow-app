@@ -43,12 +43,16 @@ if (candidates.length === 250 || cohort.length !== mergedPullRequests)
 const selection = await prepareSelection(repository);
 const ranked = cohort
   .map(({ number, headRefOid, mergeCommit }) => {
-    const { cost, readable } = selection({ kind: 'change', base: `${mergeCommit.oid}^1`, head: headRefOid });
+    const { cost, readable, plan } = selection({
+      kind: 'change',
+      base: `${mergeCommit.oid}^1`,
+      head: headRefOid,
+    });
     if (!readable)
       throw new Error(
         `Cannot replay #${number}. Fetch its head and landing history before measuring the cohort.`,
       );
-    return { number, ...cost };
+    return { number, ...cost, exemption: plan.costExemption };
   })
   .sort((left, right) => left.seconds - right.seconds);
 

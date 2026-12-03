@@ -91,3 +91,7 @@ The owner started a trial, from 2026-12-03 to 2026-12-10. Rule 14's level 1 also
 ## Amendment 2026-12-03: Approval for unexplained integration cost
 
 The owner decided that only unexplained integration cost needs approval. Plan measures selected browser and component groups before reuse, including on a PR's fast-tier run. Above the measured limit, a full-selection reason from the planner explains the cost. Otherwise each PR in the run must reference an open `ci-alert` or state its reason with a `CI cost: <reason>` line and carry `approved: ci cost` applied by the owner's GitHub account. Check reports the explanation. Plan fails without one and names the largest selected groups and their reasons. Actor verification identifies the GitHub account, with the shared-account limitation in rule 20. The [testing doc](../technical/testing.md#ci) names the Tier 2 mechanism and the measured limit.
+
+## Amendment 2026-12-03: Per-PR cost and current approval evidence
+
+Measure each queued PR against its own squash parent. A runtime dependency, a config that integration uses, an installed patch, or an unreadable Git diff explains the full selection under the cost rule. Conservative selection fallbacks still select every group. Approval events on the same PR head run in sequence. A growth event also reruns Plan if a cost label changed since Plan started. Check reports a cost denial from the failed Plan receipt of its own run and attempt.

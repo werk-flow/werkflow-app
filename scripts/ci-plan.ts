@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { ciBrowserHoldUntil, midnightProofHoldUntil } from '../lib/testing/runner/group-schedule';
 import { componentShards, planLog, plannerOutputs } from '../lib/testing/selection/ci-plan';
 import { E_INVOICE_STEP } from '../lib/testing/selection/e-invoice-selection';
-import { costNotice } from './ci/cost-guard';
+import { costNotices } from './ci/cost-guard';
 import { prepareSelection } from './ci/selection';
 
 // The `Plan` job of .github/workflows/ci.yml: which browser groups this run
@@ -38,22 +38,45 @@ const holdUntil = proofMinutes
 // scripts/ci/job.ts plan announces the wait from its final plan, after reuse.
 const midnightUntil =
   process.env.CI_EVENT !== 'pr' && plan.shards.length && holdUntil ? holdUntil.toISOString() : '';
-const notice = costNotice({ cost, repository, environment: process.env, fullReason: plan.fullReason });
 const output = process.env.GITHUB_OUTPUT;
-if (output)
-  appendFileSync(
-    output,
-    `${Object.entries({
-      ...plannerOutputs({
-        groups,
-        plan,
-        fast,
-        selectedInvoices: invoices ? E_INVOICE_STEP : '',
-        midnightUntil,
-        componentShards: componentShards(fast.components, durations),
-      }),
-      ...(notice ? { ci_cost_notice: notice } : {}),
-    })
-      .map(([key, value]) => `${key}=${value}`)
-      .join('\n')}\n`,
-  );
+function writeOutputs(values: Record<string, string>): void {
+  if (output)
+    appendFileSync(
+      output,
+      `${Object.entries(values)
+        .map(([key, value]) => `${key}=${value}`)
+        .join('\n')}\n`,
+    );
+}
+
+try {
+  const notices =
+    flag === '--base'
+      ? costNotices({
+          cost,
+          base: value,
+          checkout: repository,
+          environment: process.env,
+          exemption: plan.costExemption,
+          select: (range) => {
+            const selected = selection({ kind: 'change', ...range });
+            return { cost: selected.cost, exemption: selected.plan.costExemption };
+          },
+        })
+      : [];
+  writeOutputs({
+    ...plannerOutputs({
+      groups,
+      plan,
+      fast,
+      selectedInvoices: invoices ? E_INVOICE_STEP : '',
+      midnightUntil,
+      componentShards: componentShards(fast.components, durations),
+    }),
+    ...(notices.length ? { ci_cost_notice: JSON.stringify(notices) } : {}),
+  });
+} catch (error) {
+  const denial = error instanceof Error ? error.message : String(error);
+  if (!output) throw error;
+  writeOutputs({ ci_cost_denial: JSON.stringify(denial) });
+}

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { IntegrationCostExemption } from '../selection/ci-plan';
 import {
   costFailure,
   costSummary,
@@ -16,9 +17,9 @@ const pullRequestSchema = z.object({
 
 type CostGuardInput = {
   cost: IntegrationCost;
-  fullReason: string | undefined;
+  exemption: IntegrationCostExemption | undefined;
   repository: string;
-  pulls: () => readonly number[];
+  pull: () => number | undefined;
   read: GitHubRead;
 };
 
@@ -43,19 +44,17 @@ function pullRequestReason(
   throw new Error(`#${pr} needs a CI cost: <reason> line and the owner's ${COST_LABEL} label.`);
 }
 
-/** An expensive plan needs one explanation for the full selection or one for each PR in its batch. */
+/** Explain this PR's selection, or reject it with the most expensive groups. */
 export function verifyIntegrationCost(input: CostGuardInput): string {
-  const { cost, fullReason, repository, pulls, read } = input;
+  const { cost, exemption, repository, pull, read } = input;
   if (!requiresCostExplanation(cost)) return '';
   const summary = costSummary(cost);
-  if (fullReason) return `${summary} Explained by the planner: ${JSON.stringify(fullReason)}.`;
+  if (exemption) return `${summary} Explained by the planner: ${JSON.stringify(exemption.reason)}.`;
   try {
-    const numbers = pulls();
-    if (!numbers.length) throw new Error('No pull request could be identified.');
-    let open: ReadonlySet<number> | undefined;
-    const alerts = (): ReadonlySet<number> => (open ??= openCiAlerts(repository, read));
-    const reasons = numbers.map((pr) => pullRequestReason(pr, repository, read, alerts));
-    return `${summary} Explained: ${reasons.join(', ')}.`;
+    const pr = pull();
+    if (pr === undefined) throw new Error('No pull request could be identified.');
+    const reason = pullRequestReason(pr, repository, read, () => openCiAlerts(repository, read));
+    return `${summary} Explained: ${reason}.`;
   } catch (error) {
     throw new Error(costFailure(cost, error instanceof Error ? error.message : String(error)));
   }

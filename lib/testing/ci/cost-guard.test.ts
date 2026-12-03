@@ -1,5 +1,10 @@
 import { expect, test } from 'bun:test';
-import { resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { queueCostNotices } from '../../../scripts/ci/cost-guard';
+import { temporaryDirectory } from '../temporary-directory';
+import { lockfileChange, packageJsonChange } from '../selection/dependency-change';
 import { ciPlan, type CiGroup } from '../selection/ci-plan';
 import { fastTierPlan } from '../selection/fast-tier';
 import { readGroupDurations } from '../selection/group-durations';
@@ -22,7 +27,7 @@ const actualGroup = (group: (typeof realGroups)[number]): CiGroup => ({
 });
 
 function replay(
-  changedFiles: string[],
+  changedFiles: string[] | undefined,
   dependencies: Parameters<typeof ciPlan>[0]['dependencies'] = {},
   groups: CiGroup[] = realGroups.map(actualGroup),
 ) {
@@ -45,21 +50,72 @@ function replay(
     rowChanges: [],
     tailwindScans: () => false,
   });
-  return { cost: integrationCost(plan, fast, durations), fullReason: plan.fullReason };
+  return { cost: integrationCost(plan, fast, durations), exemption: plan.costExemption };
 }
 
+const lock = (version: string, orphan = '1.0.0'): string =>
+  JSON.stringify({
+    workspaces: { '': { dependencies: { next: '16.0.0' } } },
+    packages: {
+      next: ['next@16.0.0', '', { dependencies: { semver: '^7' } }],
+      semver: [`semver@${version}`, '', {}],
+      orphan: [`orphan@${orphan}`, '', {}],
+    },
+  });
+
 test.each([
-  // #780, #716 and #773, with their decisive changed files and the Step 1 lockfile classifications.
-  { pr: 780, file: 'bun.lock', reason: 'bun.lock: semver through runtime dependency next' },
-  { pr: 716, file: 'next.config.ts', reason: 'next.config.ts' },
-  { pr: 773, file: 'bun.lock', reason: 'bun.lock: its overrides, patches or other settings changed' },
-])('#$pr explains its costly integration plan from the real full-selection rule', ({ file, reason }) => {
-  const dependencies: Parameters<typeof ciPlan>[0]['dependencies'] =
-    file === 'bun.lock' ? { [file]: { effect: 'every-group', reason } } : {};
-  const plan = replay([file], dependencies);
-  const line = verifyIntegrationCost({ ...plan, repository, pulls: forbidGitHub, read: forbidGitHub });
+  {
+    file: 'bun.lock',
+    changes: { 'bun.lock': lockfileChange(lock('7.0.0'), lock('7.0.1')) },
+    kind: 'runtime-dependency',
+  },
+  {
+    file: 'package.json',
+    changes: {
+      'package.json': packageJsonChange(
+        '{"dependencies":{"next":"16.0.0"}}',
+        '{"dependencies":{"next":"16.0.1"}}',
+      ),
+    },
+    kind: 'runtime-dependency',
+  },
+  { file: 'next.config.ts', changes: {}, kind: 'integration-config' },
+])('$file explains a verified integration input', ({ file, changes, kind }) => {
+  const plan = replay([file], changes);
+  expect(plan.exemption?.kind).toBe(kind);
+  const line = verifyIntegrationCost({ ...plan, repository, pull: forbidGitHub, read: forbidGitHub });
   expect(line).toContain('limit 118.35');
-  expect(line).toContain(`Every group runs for ${reason}`);
+  expect(line).toContain(file);
+});
+
+test.each([
+  {
+    file: 'package.json',
+    changes: { 'package.json': packageJsonChange('{"description":"before"}', '{"description":"after"}') },
+  },
+  {
+    file: 'package.json',
+    changes: {
+      'package.json': packageJsonChange('{}', '{"devDependencies":{"playwright-aws-lambda":"1.0.0"}}'),
+    },
+  },
+  { file: 'playwright.canary.config.ts', changes: {} },
+  { file: 'bun.lock', changes: { 'bun.lock': lockfileChange(lock('7.0.0'), lock('7.0.0', '2.0.0')) } },
+  { file: 'bun.lock', changes: {} },
+])('$file keeps full selection for a conservative input without explaining the cost', ({ file, changes }) => {
+  const plan = replay([file], changes);
+  expect(plan.exemption).toBeUndefined();
+  expect(() => verifyIntegrationCost({ ...plan, repository, pull: () => 860, read: metadata('') })).toThrow(
+    'limit 118.35',
+  );
+});
+
+test('an unreadable Git diff explains the full selection', () => {
+  const plan = replay(undefined);
+  expect(plan.exemption?.kind).toBe('unreadable-diff');
+  expect(verifyIntegrationCost({ ...plan, repository, pull: forbidGitHub, read: forbidGitHub })).toContain(
+    'diff against the base could not be read',
+  );
 });
 
 function broadScopes() {
@@ -104,9 +160,9 @@ function metadata(body: string, login?: string, openAlerts: number[] = []): GitH
 
 test('broad scopes over the limit name their costly groups and require a stated reason and the current owner label', () => {
   const plan = broadScopes();
-  expect(plan.fullReason).toBeUndefined();
+  expect(plan.exemption).toBeUndefined();
   const verdict = (read: GitHubRead): string =>
-    verifyIntegrationCost({ ...plan, repository, pulls: () => [860], read });
+    verifyIntegrationCost({ ...plan, repository, pull: () => 860, read });
   expect(() => verdict(metadata(''))).toThrow('limit 118.35');
   expect(() => verdict(metadata(''))).toThrow(
     /Largest selected groups:[\s\S]*scope:[\s\S]*lib\/jobs\/read.ts/,
@@ -125,7 +181,7 @@ test('the open nightly alert named in #773 would also explain expensive scope se
     verifyIntegrationCost({
       ...plan,
       repository,
-      pulls: () => [860],
+      pull: () => 860,
       read: metadata(body, undefined, openAlerts),
     });
   expect(verdict('The nightly alert (#768) stays open.', [768])).toContain('open CI alert #768');
@@ -133,18 +189,74 @@ test('the open nightly alert named in #773 would also explain expensive scope se
   expect(() => verdict('<!-- #768 --> Fixes another/project#768.', [768])).toThrow('needs a CI cost');
 });
 
-test("one PR's alert does not explain an unexplained batch for the other PR", () => {
+test('the queue replans each squash against its own parent, even when the combined selection exceeds the limit', () => {
+  const checkout = temporaryDirectory('cost-queue-');
+  const git = (...args: string[]): string =>
+    execFileSync('git', args, { cwd: checkout, encoding: 'utf8' }).trim();
+  git('init', '-q');
+  git('config', 'user.name', 'Cost replay');
+  git('config', 'user.email', 'cost@example.test');
+  git('commit', '-qm', 'main', '--allow-empty');
+  const base = git('rev-parse', 'HEAD');
+  const files = ['work.test.ts', 'stock.test.ts'];
+  const commits = files.map((file) => {
+    writeFileSync(join(checkout, file), 'test');
+    git('add', file);
+    git('commit', '-qm', file);
+    return git('rev-parse', 'HEAD');
+  });
+  const groups = files.flatMap((file) =>
+    Array.from(
+      { length: 45 },
+      (_, index): CiGroup => ({
+        id: `audit:cost:${file}:${index}`,
+        kind: 'audit',
+        files: [file],
+        scopes: [],
+        executionInputs: [file],
+        trigger: 'own-test',
+      }),
+    ),
+  );
+  expect(replay(files, {}, groups).cost.seconds).toBeGreaterThan(7101);
+  const entries = commits.map((oid, index) => ({
+    headCommit: { oid },
+    pullRequest: { number: 860 + index, labels: { totalCount: 0, nodes: [] } },
+  }));
+  const selected: string[][] = [];
+  const queue = { base, named: [861], githubActions: true, repository, git };
+  const changedPaths = ({ base, head }: { base: string; head: string }): string[] =>
+    git('diff', '--name-only', base, head).split('\n');
+  expect(
+    queueCostNotices({
+      ...queue,
+      select: (range) => {
+        const changed = changedPaths(range);
+        selected.push(changed);
+        return replay(changed, {}, groups);
+      },
+      read: forbidGitHub,
+    }),
+  ).toEqual([]);
+  expect(selected).toEqual([['stock.test.ts'], ['work.test.ts']]);
+
+  const stockGroups = groups.filter((group) => group.files.includes('stock.test.ts'));
+  const expanded = [...groups, ...stockGroups.map((group) => ({ ...group, id: `${group.id}:extra` }))];
   expect(() =>
-    verifyIntegrationCost({
-      ...broadScopes(),
-      repository,
-      pulls: () => [860, 861],
-      read: metadata('Fixes #768', undefined, [768]),
+    queueCostNotices({
+      ...queue,
+      select: (range) => replay(changedPaths(range), {}, expanded),
+      read: (query) =>
+        query === 'graphql'
+          ? JSON.stringify({
+              data: { repository: { mergeQueue: { entries: { totalCount: 2, nodes: entries } } } },
+            })
+          : metadata('')(query),
     }),
   ).toThrow('#861 needs a CI cost');
 });
 
 test('a normal field-sync feature diff like #809 needs no explanation', () => {
   const plan = replay(['app/api/field-sync/v1/today/route.ts', 'lib/field-sync/caller.ts']);
-  expect(verifyIntegrationCost({ ...plan, repository, pulls: forbidGitHub, read: forbidGitHub })).toBe('');
+  expect(verifyIntegrationCost({ ...plan, repository, pull: forbidGitHub, read: forbidGitHub })).toBe('');
 });

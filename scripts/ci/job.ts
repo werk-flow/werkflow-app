@@ -338,6 +338,13 @@ function commitOf(revision: string | undefined): string | undefined {
 async function plan(): Promise<boolean> {
   // The ledger only saves work: when it fails, Plan plans the full work of its event and reuses nothing.
   const { ledger, planned: selection } = await planLedger(plannerOutputs);
+  if (selection.ci_cost_denial) {
+    const reason: unknown = JSON.parse(selection.ci_cost_denial);
+    if (typeof reason !== 'string' || !reason) throw new Error('Plan returned an unreadable CI cost denial.');
+    result.costDenial = reason;
+    console.error(reason);
+    return false;
+  }
   if ('unreadable' in ledger)
     console.info(`::warning title=Ledger::${ledger.unreadable}, so no result is reused.`);
   // A push reuses a passed run only for the same landing: the same tree, base commit and required work.
@@ -619,7 +626,13 @@ function check(): boolean {
   const results = readdirSync(ci.directory)
     .filter((file) => file.endsWith('.json') && !own.has(file))
     .map((file) => readResult(join(ci.directory, file)));
-  const verdict = checkRun({ run: ownRun, plan, results, scheduler: parseScheduler(environment.CI_NEEDS) });
+  const verdict = checkRun({
+    run: ownRun,
+    plan,
+    results,
+    scheduler: parseScheduler(environment.CI_NEEDS),
+    attempt: measured.attempt,
+  });
   for (const line of verdict.lines) console.info(line);
   if (!('unreadable' in plan)) {
     result.planReason = plan.planReason;

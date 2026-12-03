@@ -103,23 +103,27 @@ function landedBinding(answer: string, commit: string): Binding | undefined | Un
   );
 }
 
-/**
- * The run's commits above `base`, newest first, from `git rev-list --parents --topo-order`, only when
- * each has exactly one parent: the commit below it, or `base` for the oldest. Then their changes are
- * the gate's whole range, and a merge cannot bring in a commit no queue entry names.
- */
-export function commitLine(revList: string, base: string): string[] | Unreadable {
+type QueueCommit = { head: string; base: string };
+
+/** Read the linear squash range above the caller's base, newest first. */
+export function readQueueRange(
+  base: string,
+  read: (...args: string[]) => string | undefined,
+): QueueCommit[] | Unreadable {
+  const revList = read('rev-list', '--parents', '--topo-order', `${base}..HEAD`);
+  if (revList === undefined) return { unreadable: 'The queue commits cannot be read.' };
   const rows = revList
     .split('\n')
     .filter(Boolean)
     .map((row) => row.split(' '));
-  const commits = rows.map(([commit = '']) => commit);
-  for (const [index, [commit = '', ...parents]] of rows.entries()) {
-    const below = commits[index + 1] ?? base;
+  const commits: QueueCommit[] = [];
+  for (const [index, [head = '', ...parents]] of rows.entries()) {
+    const below = rows[index + 1]?.[0] ?? base;
     if (parents.length !== 1 || parents[0] !== below)
       return {
-        unreadable: `${commit} has the parents ${parents.join(', ') || 'none'}; the queue's line needs ${below} alone.`,
+        unreadable: `${head} has the parents ${parents.join(', ') || 'none'}; the queue's line needs ${below} alone.`,
       };
+    commits.push({ head, base: below });
   }
   return commits;
 }
