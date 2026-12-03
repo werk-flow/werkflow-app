@@ -70,7 +70,7 @@ test('a refused step names its reason and asks for no draft', async ({ page }) =
   await expect(
     visibleText(
       page,
-      'Es ist nichts mehr offen, das du abrechnen kannst. Unter „Abrechnung prüfen“ erstellst du eine Rechnung aus einem gespeicherten Schritt.',
+      'Es ist nichts mehr offen, das du abrechnen kannst. Eine schon angelegte Rechnung findest du unter „Rechnungen“, einen Schritt ohne Rechnung unter „Abrechnung prüfen“.',
     ),
   ).toBeVisible();
   expect((await writes(page)).map((call) => call.kind)).toEqual(['saveRemainingBillingStep']);

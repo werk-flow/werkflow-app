@@ -18,7 +18,7 @@ const CREATE_FAILED = 'Die Rechnung konnte nicht erstellt werden. Versuche es er
 /** The German sentence of each refusal of saveRemainingBillingStep. */
 const FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   nothing_to_bill:
-    'Es ist nichts mehr offen, das du abrechnen kannst. Unter „Abrechnung prüfen“ erstellst du eine Rechnung aus einem gespeicherten Schritt.',
+    'Es ist nichts mehr offen, das du abrechnen kannst. Eine schon angelegte Rechnung findest du unter „Rechnungen“, einen Schritt ohne Rechnung unter „Abrechnung prüfen“.',
   billing_price_missing: 'Für eine offene Position fehlt ein Preis. Trag ihn unter „Abrechnung prüfen“ ein.',
   billing_needs_review:
     'Eine offene Position musst du selbst entscheiden. Prüfe sie unter „Abrechnung prüfen“.',
