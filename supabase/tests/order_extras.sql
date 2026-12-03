@@ -156,22 +156,22 @@ begin
   insert into ids values ('artifact', v_artifact);
   perform pg_temp.submit(v_artifact, v_artifact, '39400000-0000-4000-8000-000000000040',
     jsonb_build_object('authorizationState', 'authorized', 'authorizedBy', 'Erika Musterfrau',
-      'authorizationChannel', 'verbal', 'authorizedOn', '2027-03-01', 'priceBasis', 'agreed_price',
+      'authorizationChannel', 'verbal', 'authorizedOn', '2037-03-01', 'priceBasis', 'agreed_price',
       'amountCents', 99900, 'priceStatus', 'agreed'));
   select * into v_extra from public.order_extras where work_artifact_id = v_artifact;
-  if v_extra.id is null or v_extra.lead_state <> 'reported' or v_extra.decision <> 'open'
-    or v_extra.price_status <> 'unpriced' or v_extra.amount_cents is not null
-    or v_extra.evidence_revision_id <> v_artifact or v_extra.job_id <> '39400000-0000-4000-8000-000000000040'
+  if v_extra.id is null or v_extra.lead_state is distinct from 'reported' or v_extra.decision is distinct from 'open'
+    or v_extra.price_status is distinct from 'unpriced' or v_extra.amount_cents is not null
+    or v_extra.evidence_revision_id is distinct from v_artifact or v_extra.job_id is distinct from '39400000-0000-4000-8000-000000000040'
   then raise exception 'a submitted Nachweis on ordered work opens an unpriced Nachtrag „gemeldet“: %', to_jsonb(v_extra); end if;
   insert into ids values ('extra', v_extra.id);
   select * into v_change from public.work_artifact_change_details where revision_id = v_artifact;
-  if v_change.authorization_state <> 'authorized' or v_change.authorized_by <> 'Erika Musterfrau'
-    or v_change.authorization_channel <> 'verbal' or v_change.authorized_on <> '2027-03-01'
-    or v_change.price_basis <> 'agreed_price' then
+  if v_change.authorization_state is distinct from 'authorized' or v_change.authorized_by is distinct from 'Erika Musterfrau'
+    or v_change.authorization_channel is distinct from 'verbal' or v_change.authorized_on is distinct from '2037-03-01'
+    or v_change.price_basis is distinct from 'agreed_price' then
     raise exception 'the field records who authorized it, how, when and the price basis: %', to_jsonb(v_change);
   end if;
   if (select count(*) from public.order_extra_events where order_extra_id = v_extra.id and event_type = 'reported'
-      and amount_cents is null) <> 1 then
+      and amount_cents is null) is distinct from 1 then
     raise exception 'the submission writes one history entry „gemeldet“ without an amount';
   end if;
 
@@ -205,22 +205,22 @@ do $$
 begin
   perform pg_temp.review('39400000-0000-4000-8000-000000000004', pg_temp.id('artifact'), 'correction_requested',
     'Bitte die Menge ergänzen');
-  if (select lead_state from public.order_extras where id = pg_temp.id('extra')) <> 'returned'
+  if (select lead_state from public.order_extras where id = pg_temp.id('extra')) is distinct from 'returned'
     or (select reason from public.order_extra_events where order_extra_id = pg_temp.id('extra')
-      and event_type = 'returned') <> 'Bitte die Menge ergänzen' then
+      and event_type = 'returned') is distinct from 'Bitte die Menge ergänzen' then
     raise exception 'the lead returns the Nachtrag with a reason';
   end if;
   insert into ids values ('revision 2', gen_random_uuid());
   perform pg_temp.submit(pg_temp.id('artifact'), pg_temp.id('revision 2'), '39400000-0000-4000-8000-000000000040',
     '{"priceBasis": "time_and_material"}', (select version from public.work_artifacts where id = pg_temp.id('artifact')),
     pg_temp.id('artifact'));
-  if (select lead_state from public.order_extras where id = pg_temp.id('extra')) <> 'reported'
-    or (select evidence_revision_id from public.order_extras where id = pg_temp.id('extra')) <> pg_temp.id('revision 2')
+  if (select lead_state from public.order_extras where id = pg_temp.id('extra')) is distinct from 'reported'
+    or (select evidence_revision_id from public.order_extras where id = pg_temp.id('extra')) is distinct from pg_temp.id('revision 2')
   then raise exception 'a new revision reports the Nachtrag again'; end if;
   perform pg_temp.review('39400000-0000-4000-8000-000000000004', pg_temp.id('artifact'), 'internal_approved');
-  if (select lead_state from public.order_extras where id = pg_temp.id('extra')) <> 'confirmed'
+  if (select lead_state from public.order_extras where id = pg_temp.id('extra')) is distinct from 'confirmed'
     or (select array_agg(event_type::text order by created_at, id) from public.order_extra_events
-      where order_extra_id = pg_temp.id('extra')) <> array['reported', 'returned', 'reported', 'confirmed']
+      where order_extra_id = pg_temp.id('extra')) is distinct from array['reported', 'returned', 'reported', 'confirmed']
   then raise exception 'each lead step writes one history entry'; end if;
 end;
 $$;
@@ -238,17 +238,18 @@ declare
   v_key uuid := gen_random_uuid();
   v_version integer;
 begin
-  if pg_temp.open_extras() <> '["unpriced"]' then
+  if pg_temp.open_extras() is distinct from '["unpriced"]' then
     raise exception 'an unpriced Nachtrag is in the office''s Aufgaben: %', pg_temp.open_extras();
   end if;
   perform pg_temp.decide('released', null, null, '39400000-0000-4000-8000-000000000002', v_key);
   v_version := (select version from public.order_extras where id = pg_temp.id('extra'));
   if (public.decide_order_extra('39400000-0000-4000-8000-000000000010', '39400000-0000-4000-8000-000000000002',
       pg_temp.id('extra'), v_version - 1, v_key, 'released', null, null) ->> 'replay')::boolean is not true
-    or (select count(*) from public.order_extra_events where attempt_key = v_key) <> 1
+    or (select count(*) from public.order_extra_events where attempt_key = v_key
+      and organization_id = '39400000-0000-4000-8000-000000000010') is distinct from 1
   then raise exception 'a repeated press answers its first step'; end if;
-  if pg_temp.open_extras() <> '["unpriced"]'
-    or (select decision from public.order_extras where id = pg_temp.id('extra')) <> 'released' then
+  if pg_temp.open_extras() is distinct from '["unpriced"]'
+    or (select decision from public.order_extras where id = pg_temp.id('extra')) is distinct from 'released' then
     raise exception 'a released unpriced Nachtrag stays in Aufgaben as unpriced';
   end if;
   perform pg_temp.expect_refusal('a second release', $q$select pg_temp.decide('released')$q$, 'order_extra_unchanged');
@@ -257,19 +258,19 @@ begin
     '39400000-0000-4000-8000-000000000010', '39400000-0000-4000-8000-000000000002', %L, %s, gen_random_uuid(),
     'priced', null, 45000)$q$, pg_temp.id('extra'), v_version - 1), 'order_extra_changed');
   perform pg_temp.decide('priced', null, 45000);
-  if pg_temp.open_extras() <> '[]' then raise exception 'a priced Nachtrag leaves the office''s Aufgaben'; end if;
+  if pg_temp.open_extras() is distinct from '[]' then raise exception 'a priced Nachtrag leaves the office''s Aufgaben'; end if;
   perform pg_temp.decide('disputed', 'Kundin bestreitet den Umfang');
-  if pg_temp.open_extras() <> '["disputed"]'
-    or (select amount_cents from public.order_extras where id = pg_temp.id('extra')) <> 45000 then
+  if pg_temp.open_extras() is distinct from '["disputed"]'
+    or (select amount_cents from public.order_extras where id = pg_temp.id('extra')) is distinct from 45000 then
     raise exception 'a disputed Nachtrag keeps its amount and returns to Aufgaben';
   end if;
   perform pg_temp.decide('agreed', null, 42000, '39400000-0000-4000-8000-000000000001');
   perform pg_temp.decide('disputed', 'Kundin bestreitet erneut');
   perform pg_temp.decide('declined', 'Nicht beauftragt');
-  if pg_temp.open_extras() <> '[]' then raise exception 'a declined Nachtrag leaves the office''s Aufgaben'; end if;
+  if pg_temp.open_extras() is distinct from '[]' then raise exception 'a declined Nachtrag leaves the office''s Aufgaben'; end if;
   if (select array_agg(event_type::text || ':' || coalesce(amount_cents::text, '-') order by created_at, id)
-      from public.order_extra_events where order_extra_id = pg_temp.id('extra') and actor_id <> '39400000-0000-4000-8000-000000000004'
-        and event_type not in ('reported')) <> array['released:-', 'priced:45000', 'disputed:45000', 'agreed:42000',
+      from public.order_extra_events where order_extra_id = pg_temp.id('extra') and actor_id is distinct from '39400000-0000-4000-8000-000000000004'
+        and event_type not in ('reported')) is distinct from array['released:-', 'priced:45000', 'disputed:45000', 'agreed:42000',
         'disputed:42000', 'declined:42000']
   then raise exception 'each office step writes one history entry with the state it left'; end if;
 end;
@@ -283,16 +284,16 @@ declare
   v_office jsonb := public.get_work_extras('39400000-0000-4000-8000-000000000010', 'job',
     '39400000-0000-4000-8000-000000000040', true);
 begin
-  if jsonb_array_length(v_field) <> 1 or v_field::text ~ '(priceStatus|amountCents|42000|45000|priced|agreed|disputed|bestreitet)'
-    or v_field -> 0 ->> 'priceBasis' <> 'time_and_material' then
+  if jsonb_array_length(v_field) is distinct from 1 or v_field::text ~ '(priceStatus|amountCents|42000|45000|priced|agreed|disputed|bestreitet)'
+    or v_field -> 0 ->> 'priceBasis' is distinct from 'time_and_material' then
     raise exception 'a lead''s or worker''s read has no price: %', v_field;
   end if;
-  if v_office -> 0 ->> 'priceStatus' <> 'disputed' or (v_office -> 0 ->> 'amountCents')::bigint <> 42000
-    or jsonb_array_length(v_office -> 0 -> 'events') <> 10 then
+  if v_office -> 0 ->> 'priceStatus' is distinct from 'disputed' or (v_office -> 0 ->> 'amountCents')::bigint is distinct from 42000
+    or jsonb_array_length(v_office -> 0 -> 'events') is distinct from 10 then
     raise exception 'the office reads the price and every step: %', v_office;
   end if;
   if public.get_work_extras('39400000-0000-4000-8000-000000000011', 'job',
-      '39400000-0000-4000-8000-000000000040', true) <> '[]' then
+      '39400000-0000-4000-8000-000000000040', true) is distinct from '[]' then
     raise exception 'a foreign organization reads no Nachtrag';
   end if;
 end;

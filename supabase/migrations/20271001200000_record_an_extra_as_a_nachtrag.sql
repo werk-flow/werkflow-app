@@ -59,9 +59,6 @@ alter table public.work_artifact_change_details
   add column authorization_channel public.work_artifact_change_authorization_channel,
   add column authorized_on date,
   add column price_basis public.work_artifact_change_price_basis;
-alter table public.work_artifact_change_details
-  add constraint work_artifact_change_details_authorized_by_check
-    check (authorized_by is null or length(btrim(authorized_by)) between 1 and 200) not valid;
 
 comment on column public.work_artifact_change_details.authorized_by is
   'Who authorized or refused the extra for the customer, as the field recorded it.';
