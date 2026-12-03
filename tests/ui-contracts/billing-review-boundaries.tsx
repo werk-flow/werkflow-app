@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button';
 import type { BillingReview, BillingSource, BillingStep } from '@/lib/orders/billing-types';
 
 // „Abrechnung prüfen“ of a made-up job (docs/features/jobs-and-projects.md):
-// one ordered Montage, used pipe, and one saved step. The save answers
+// one ordered Montage, used pipe, and one saved step; a refresh brings
+// Lena's approved time after a Zeitkorrektur lowered it. The save answers
 // through the write gate (billing-review-service-boundaries.ts); the page's
 // refreshes are held until the spec lets them land: one that adds a used
 // fitting without a step, one with a step another person saved, and the one
@@ -15,11 +16,14 @@ const montage: BillingSource = {
   id: '95500000-0000-4000-8000-000000000301',
   number: '2.1',
   name: 'Montagepauschale',
+  detail: null,
   unit: 'hour',
   unitLabel: 'Std.',
   available: 8_000,
   handedOn: { billable: 0, excluded: 0 },
   price: { unitPriceCents: 6800, priceQuantity: 1, taxRateBasisPoints: 1900 },
+  rateLeistungId: null,
+  heldAtPrices: [],
   taxRateBasisPoints: 1900,
   cost: null,
   inOrder: true,
@@ -31,11 +35,14 @@ const pipe: BillingSource = {
   id: '95500000-0000-4000-8000-000000000601',
   number: null,
   name: 'Kupferrohr 15 mm',
+  detail: null,
   unit: 'meter',
   unitLabel: 'm',
   available: 12_500,
   handedOn: { billable: 0, excluded: 0 },
   price: { unitPriceCents: 1500, priceQuantity: 1, taxRateBasisPoints: 1900 },
+  rateLeistungId: null,
+  heldAtPrices: [],
   taxRateBasisPoints: 1900,
   cost: { amountCents: 800, priceQuantity: 1 },
   inOrder: false,
@@ -51,6 +58,26 @@ const fitting: BillingSource = {
   unitLabel: 'Stk.',
   available: 4_000,
   inOrder: true,
+};
+
+/** Lena's approved time after a Zeitkorrektur lowered it below the 4,5 h a step billed at 72 €. */
+const lenaTime: BillingSource = {
+  kind: 'time',
+  id: '95500000-0000-4000-8000-000000000201:95500000-0000-4000-8000-000000000701',
+  number: null,
+  name: 'Arbeitszeit',
+  detail: 'Lena Monteurin',
+  unit: 'hour',
+  unitLabel: 'Std',
+  available: 4_000,
+  handedOn: { billable: 4_500, excluded: 0 },
+  price: { unitPriceCents: 7200, priceQuantity: 1, taxRateBasisPoints: 1900 },
+  rateLeistungId: '95500000-0000-4000-8000-000000000801',
+  heldAtPrices: [{ unitPriceCents: 7200, priceQuantity: 1, taxRateBasisPoints: 1900, thousandths: 4_500 }],
+  taxRateBasisPoints: 1900,
+  cost: { amountCents: 4200, priceQuantity: 1 },
+  inOrder: false,
+  notBillable: false,
 };
 
 function step(id: string, number: number, createdBy: string): BillingStep {
@@ -75,6 +102,7 @@ function step(id: string, number: number, createdBy: string): BillingStep {
         priceQuantity: 1,
         taxRateBasisPoints: 1900,
         amountCents: 6800,
+        detail: null,
         costCents: null,
         costBasis: null,
       },
@@ -96,6 +124,8 @@ const initial: BillingReview = {
   },
   orders: [{ ...order, sources: [montage] }],
   material: [pipe],
+  time: [],
+  timeRevision: 7,
   steps: [firstStep],
 };
 
@@ -103,6 +133,7 @@ const handedOnOne = { ...montage, handedOn: { billable: 2_000, excluded: 0 } };
 
 const refreshes: Record<string, (review: BillingReview) => BillingReview> = {
   'Verbrauch aktualisieren': (review) => ({ ...review, material: [...review.material, fitting] }),
+  'Zeitkorrektur laden': (review) => ({ ...review, time: [lenaTime] }),
   'Fremden Schritt laden': (review) => ({
     ...review,
     orders: [{ ...order, sources: [handedOnOne] }],

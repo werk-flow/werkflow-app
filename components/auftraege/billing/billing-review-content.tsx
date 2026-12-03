@@ -45,6 +45,7 @@ const SAVE_FAILED = 'Der Schritt konnte nicht gespeichert werden. Versuche es er
 const SAVE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   save_failed: SAVE_FAILED,
   billing_changed: 'Inzwischen wurde ein anderer Abrechnungsschritt gespeichert. Lade die Seite neu.',
+  time_changed: 'Gerade wurde Zeit erfasst oder korrigiert. Speichere den Schritt noch einmal.',
   quantity_exceeds_remaining: 'Eine Menge ist größer als das, was noch offen ist. Lade die Seite neu.',
   source_not_found: 'Eine Position gibt es so nicht mehr. Lade die Seite neu.',
   step_not_found: 'Den Schritt, den du korrigierst, gibt es nicht. Lade die Seite neu.',
@@ -137,7 +138,7 @@ function ChoiceField({ id, form, errors, disabled, onChange }: Omit<RowProps, 's
   );
 }
 
-/** A source's decision, quantity, material price and exclusion reason. */
+/** A source's decision, quantity, price (but an order line's, which is fixed) and exclusion reason. */
 function SourceControls({ source, form, errors, disabled, onChange }: RowProps) {
   const key = sourceKey(source);
   return (
@@ -165,7 +166,7 @@ function SourceControls({ source, form, errors, disabled, onChange }: RowProps) 
           />
         </Field>
       )}
-      {form.choice !== 'skip' && source.kind === 'material' && (
+      {form.choice !== 'skip' && source.kind !== 'auftragsumfang' && (
         <Field
           label={`Preis netto je ${source.price && source.price.priceQuantity !== 1 ? `${source.price.priceQuantity} ` : ''}${source.unitLabel}`}
           htmlFor={rowFieldId(key, 'price')}
@@ -202,10 +203,15 @@ function SourceControls({ source, form, errors, disabled, onChange }: RowProps) 
   );
 }
 
-/** The row's state: what is open, all reviewed, or more reviewed than its lowered use left. */
+/**
+ * The row's state: what is open, all reviewed, more reviewed than its lowered
+ * use left, or time a Zeitkorrektur lowered to credit.
+ */
 function SourceBadge({ source }: { source: BillingSource }) {
   if (overReviewed(source)) return <Badge variant="warning">Mehr geprüft als verbraucht</Badge>;
   const open = openOf(source);
+  if (open < 0)
+    return <Badge variant="warning">{`Gutschrift ${quantityLabel(-open, source.unitLabel)}`}</Badge>;
   return (
     <Badge variant={open === 0 ? 'success' : 'secondary'}>
       {open === 0 ? 'Vollständig geprüft' : `Offen ${quantityLabel(open, source.unitLabel)}`}
@@ -213,10 +219,19 @@ function SourceBadge({ source }: { source: BillingSource }) {
   );
 }
 
+const AVAILABLE_LABELS: Record<BillingSource['kind'], string> = {
+  auftragsumfang: 'Bestellt',
+  material: 'Verbraucht',
+  time: 'Freigegeben',
+  travel: 'Freigegeben',
+};
+
 function SourceRow({ source, form, errors, disabled, onChange }: RowProps) {
-  const title = [source.number, source.name].filter(Boolean).join(' ');
+  const title = [[source.number, source.name].filter(Boolean).join(' '), source.detail]
+    .filter(Boolean)
+    .join(' · ');
   const facts = [
-    `${source.kind === 'material' ? 'Verbraucht' : 'Bestellt'} ${quantityLabel(source.available, source.unitLabel)}`,
+    `${AVAILABLE_LABELS[source.kind]} ${quantityLabel(source.available, source.unitLabel)}`,
     `davon abrechenbar ${quantityLabel(source.handedOn.billable, source.unitLabel)}`,
     `ausgeschlossen ${quantityLabel(source.handedOn.excluded, source.unitLabel)}`,
     source.price &&
@@ -234,6 +249,12 @@ function SourceRow({ source, form, errors, disabled, onChange }: RowProps) {
         <SourceBadge source={source} />
       </div>
       <p className="text-muted-foreground">{facts.join(' · ')}</p>
+      {openOf(source) < 0 && (
+        <p>
+          Eine Zeitkorrektur hat die freigegebene Zeit gesenkt. Die Differenz geht als Gutschrift in diesen
+          Schritt.
+        </p>
+      )}
       {overReviewed(source) && (
         <p>
           Verbraucht ist jetzt weniger, als die Schritte schon geprüft haben. Korrigiere unten den passenden
@@ -248,7 +269,7 @@ function SourceRow({ source, form, errors, disabled, onChange }: RowProps) {
 }
 
 function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepSave }) {
-  const sources = [...review.orders.flatMap((order) => order.sources), ...review.material];
+  const sources = [...review.orders.flatMap((order) => order.sources), ...review.material, ...review.time];
   const [edited, setEdited] = useState<Record<string, RowForm>>({});
   // What each row shows, adds to the total and saves: its edit, or its default, also for a source a
   // refresh added.
@@ -259,7 +280,7 @@ function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepS
   const { save, isPending, error, setError } = stepSave;
   const netCents = sources.reduce((sum, source) => {
     const form = forms[sourceKey(source)];
-    return sum + ((form && rowAmountCents(source, form)) ?? 0);
+    return sum + ((form && rowAmountCents(source, form, review.steps)) ?? 0);
   }, 0);
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -306,6 +327,14 @@ function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepS
           review.material.map(row)
         ) : (
           <EmptyState size="compact" title="Noch kein Material verbraucht." />
+        )}
+      </section>
+      <section aria-labelledby="billing-time-title" className="space-y-3">
+        <SectionTitle id="billing-time-title">Arbeitszeit und Fahrtzeit</SectionTitle>
+        {review.time.length ? (
+          review.time.map(row)
+        ) : (
+          <EmptyState size="compact" title="Noch keine freigegebene Zeit." />
         )}
       </section>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4 shadow-xs">
@@ -364,7 +393,9 @@ function CorrectionForm({
       {held.map(({ position, thousandths }) => (
         <div key={position.id} className="grid gap-2 border-t pt-3 text-sm sm:grid-cols-2 sm:items-end">
           <p className="wrap-anywhere">
-            <span className="font-medium">{position.name}</span>
+            <span className="font-medium">
+              {[position.name, position.detail].filter(Boolean).join(' · ')}
+            </span>
             <span className="block text-muted-foreground">
               {`${position.decision === 'billable' ? 'Abrechenbar' : 'Ausgeschlossen'} ${quantityLabel(thousandths, position.unitLabel)}`}
             </span>
