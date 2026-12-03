@@ -16,8 +16,9 @@ const settling = (page: Page) =>
 
 test('a Skonto past the Zahlungsziel marks its field and sends nothing', async ({ page }) => {
   const dialog = await openDialog(page);
-  // Own terms start from the organization's.
-  await expect(dialog.getByRole('textbox', { name: 'Zahlungsziel in Tagen' })).toHaveValue('14');
+  // Own terms start empty: no value of the Einstellungen becomes the customer's unseen.
+  await expect(dialog.getByRole('textbox', { name: 'Zahlungsziel in Tagen' })).toHaveValue('');
+  await dialog.getByRole('textbox', { name: 'Zahlungsziel in Tagen' }).fill('14');
   await dialog.getByRole('textbox', { name: 'Skonto in %' }).fill('2');
   await dialog.getByRole('textbox', { name: 'innerhalb Tagen' }).fill('20');
   const save = dialog.getByRole('button', { name: 'Speichern', exact: true });

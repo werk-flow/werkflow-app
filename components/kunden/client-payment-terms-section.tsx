@@ -51,14 +51,18 @@ const FAILURE_MESSAGES: Readonly<Record<string, string>> = {
 
 type Form = PaymentTermsText & { own: boolean };
 
-/** The customer's own terms, else the organization's as a start for own ones. */
+/**
+ * The customer's own terms, or empty fields while it has none: the page's
+ * copy of the organization's terms may be older than the Einstellungen, and a
+ * copied value would become the customer's own.
+ */
 function paymentTermsFormOf(terms: CustomerPaymentTerms): Form {
-  const start: PaymentTerms = terms.own ?? terms.organization;
+  const own = terms.own;
   return {
-    own: terms.own !== null,
-    paymentDueDays: String(start.paymentDueDays),
-    discountPercent: percentInput(start.discountBasisPoints),
-    discountDays: start.discountDays === null ? '' : String(start.discountDays),
+    own: own !== null,
+    paymentDueDays: own ? String(own.paymentDueDays) : '',
+    discountPercent: percentInput(own?.discountBasisPoints ?? null),
+    discountDays: own === null || own.discountDays === null ? '' : String(own.discountDays),
   };
 }
 

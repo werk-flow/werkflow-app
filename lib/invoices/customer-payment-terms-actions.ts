@@ -50,7 +50,14 @@ export async function saveCustomerPaymentTerms(
     );
     const saved = answerSchema.safeParse(data);
     if (error || !saved.success) {
-      return refusal(error, 'save_failed', 'saveCustomerPaymentTerms: save_client_payment_terms failed');
+      const failure = refusal(
+        error,
+        'save_failed',
+        'saveCustomerPaymentTerms: save_client_payment_terms failed',
+      );
+      // The answer carries the page with the other session's terms, so the dialog reopens on them.
+      if (failure.error === 'stale_version') revalidatePath(`/kunden/${input.clientId}`);
+      return failure;
     }
     // The customer page renders the new terms into this answer; another session hears it through Realtime.
     revalidatePath(`/kunden/${input.clientId}`);

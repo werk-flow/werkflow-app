@@ -15,7 +15,12 @@ const foreignClientId = '97200000-0000-4000-8000-000000000009';
 const terms: PaymentTerms = { paymentDueDays: 30, discountDays: 10, discountBasisPoints: 300 };
 
 const world = installActionWorld({});
-mock.module('next/cache', () => ({ updateTag: () => {}, revalidatePath: () => {}, revalidateTag: () => {} }));
+const revalidated: string[] = [];
+mock.module('next/cache', () => ({
+  updateTag: () => {},
+  revalidatePath: (path: string) => revalidated.push(path),
+  revalidateTag: () => {},
+}));
 
 const { saveCustomerPaymentTerms } = await import('@/lib/invoices/customer-payment-terms-actions');
 const save = (clientId: string, value: PaymentTerms | null = terms) =>
@@ -47,6 +52,18 @@ await assertRefused(
   { success: false, error: 'client_not_found' },
   'one-call',
 );
+
+// A form another session saved meanwhile is refused, and the answer renders the page with that
+// session's terms, so the dialog opens on them next.
+world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'stale_version' } });
+revalidated.length = 0;
+assert.deepEqual(await save(ownClientId), { success: false, error: 'stale_version' });
+assert.deepEqual(revalidated, [`/kunden/${ownClientId}`]);
+refuseForeignIds(world, new Map([[foreignClientId, 'client_not_found']]), {
+  version: 1,
+  clientId: ownClientId,
+  updatedAt,
+});
 
 // A Skonto without its days, one past the Zahlungsziel and a bad id never reach the database.
 await assertRefused(

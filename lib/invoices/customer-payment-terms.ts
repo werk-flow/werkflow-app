@@ -7,18 +7,27 @@ import { z } from '@/lib/zod';
 // (supabase/migrations/20270902100000_start_invoice_drafts_with_the_customers_payment_terms.sql;
 // app_private.client_payment_terms is the one rule for the terms that apply).
 
-const paymentTermsSchema = z
-  .object({
-    paymentDueDays: z.number().int().min(0).max(365),
-    discountDays: z.number().int().min(1).max(365).nullable(),
-    /** 200 is 2 %. */
-    discountBasisPoints: z.number().int().min(1).max(9999).nullable(),
-  })
-  .refine(
-    (terms) =>
-      (terms.discountDays === null) === (terms.discountBasisPoints === null) &&
-      (terms.discountDays === null || terms.discountDays <= terms.paymentDueDays),
+/** Zahlungsziel and an optional Skonto: the fields of a customer's own terms and of an invoice draft. */
+export const paymentTermsFields = {
+  paymentDueDays: z.number().int().min(0).max(365),
+  discountDays: z.number().int().min(1).max(365).nullable(),
+  /** 200 is 2 %. */
+  discountBasisPoints: z.number().int().min(1).max(9999).nullable(),
+};
+
+/** A Skonto has both parts and ends by the Zahlungsziel (the tables check the same). */
+export function paymentTermsHold(terms: {
+  paymentDueDays: number;
+  discountDays: number | null;
+  discountBasisPoints: number | null;
+}): boolean {
+  return (
+    (terms.discountDays === null) === (terms.discountBasisPoints === null) &&
+    (terms.discountDays === null || terms.discountDays <= terms.paymentDueDays)
   );
+}
+
+const paymentTermsSchema = z.object(paymentTermsFields).refine(paymentTermsHold);
 export type PaymentTerms = z.output<typeof paymentTermsSchema>;
 
 export const saveCustomerPaymentTermsSchema = z.object({
