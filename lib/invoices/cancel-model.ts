@@ -52,6 +52,7 @@ function negatedCents(cents: number): number {
 type StornoSource = Pick<
   InvoiceDetail,
   | 'id'
+  | 'kind'
   | 'serviceStart'
   | 'serviceEnd'
   | 'orderReference'
@@ -75,9 +76,10 @@ type StornoFacts = Omit<StornoSource, 'id' | 'invoiceNumber' | 'issueDate'> &
     | 'cancellationReason'
   >;
 
-/** What the Stornorechnung of `original` holds, as cancel_invoice copies it. */
+/** What the Stornorechnung of `original` holds, its kind included, as cancel_invoice copies it. */
 export function stornoOf(original: StornoSource, reason: string): StornoFacts {
   return {
+    kind: original.kind,
     serviceStart: original.serviceStart,
     serviceEnd: original.serviceEnd,
     paymentDueDays: 0,

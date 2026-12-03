@@ -1,15 +1,15 @@
 'use client';
 
-import { memo } from 'react';
+import { useState } from 'react';
 
 import { AiMarkdown } from '@/components/shared/ai-markdown';
-import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import type { AiChatMessage, AiThreadRow } from '@/lib/ai/thread-types';
 import { questionAnswer, rowRunning, timelineOrder } from '@/lib/ui/ki-rows';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { KiFileCard } from './ki-file-card';
 import { KiQuestion, KiTodoList, KiToolRow } from './ki-rows';
+import { useVirtualTimeline } from './use-virtual-timeline';
 
 /** A message in the timeline; `unconfirmed` until the server saved it. */
 export type TimelineMessage = AiChatMessage & { unconfirmed?: boolean };
@@ -21,17 +21,12 @@ const isMessage = (entry: TimelineEntry): entry is TimelineMessage =>
   entry.role === 'user' || entry.role === 'assistant' || entry.role === 'file';
 
 /**
- * One message. Memo keeps a finished message from rendering again while
+ * One message. The React Compiler keeps a finished message's render while
  * another one streams; inside a streaming answer only its last block renders
  * (AiMarkdown, brief non-negotiable 3).
  */
-const KiMessage = memo(function KiMessage({
-  organizationId,
-  message,
-}: {
-  organizationId: string;
-  message: TimelineMessage;
-}) {
+function KiMessage({ organizationId, message }: { organizationId: string; message: TimelineMessage }) {
+  'use memo';
   if (message.role === 'file')
     return (
       <li {...unconfirmedMarker(message.unconfirmed)}>
@@ -62,18 +57,23 @@ const KiMessage = memo(function KiMessage({
       {message.failure && <ErrorText>{message.failure}</ErrorText>}
     </li>
   );
-});
+}
 
 /** A row of the agent's work, with what it derives from the rest of the thread. */
 function KiRow({
   row,
   entries,
   thread,
+  opened,
+  onToggle,
 }: {
   row: AiThreadRow;
   entries: readonly TimelineEntry[];
   thread: { organizationId: string; threadId: string; running: boolean; onAnswer: (text: string) => void };
+  opened: ReadonlySet<string>;
+  onToggle: (key: string) => void;
 }): React.JSX.Element {
+  'use memo';
   if (row.role === 'todo') return <KiTodoList row={row} />;
   if (row.role === 'question') {
     const state = questionAnswer(entries, row);
@@ -92,43 +92,70 @@ function KiRow({
       running={rowRunning(entries, row)}
       organizationId={thread.organizationId}
       threadId={thread.threadId}
+      open={opened.has(row.key)}
+      onToggle={() => onToggle(row.key)}
     />
   );
 }
 
+/**
+ * The thread's entries, virtualized: only those in and near the view render
+ * (use-virtual-timeline.ts). Older history pages in while the person scrolls
+ * up, with nothing busy in the chat (brief non-negotiables 1, 5 and 6).
+ */
 export function KiTimeline({
   messages,
   thread,
   unconfirmed,
-  hasOlder,
-  loadingOlder,
-  onLoadOlder,
+  onNearTop,
 }: {
   messages: readonly TimelineEntry[];
   /** The thread the timeline shows; `running` while a turn of this page runs in it. */
   thread: { organizationId: string; threadId: string; running: boolean; onAnswer: (text: string) => void };
   /** The last known content, shown while a fresh read runs. */
   unconfirmed: boolean;
-  hasOlder: boolean;
-  loadingOlder: boolean;
-  onLoadOlder: () => void;
+  /** Reads the page of history before the oldest entry shown; null while there is none or one is on its way. */
+  onNearTop: (() => void) | null;
 }): React.JSX.Element {
+  'use memo';
+  const entries = timelineOrder(messages);
+  // The opened tool rows outlive their render: a row scrolled out of view and back stays open.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
+  const toggle = (key: string): void =>
+    setOpened((current) => {
+      const next = new Set(current);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  const { listRef, start, end, before, after } = useVirtualTimeline({
+    keys: entries.map((entry) => entry.key),
+    threadId: thread.threadId,
+    onNearTop,
+  });
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-6" {...unconfirmedMarker(unconfirmed)}>
-      {hasOlder && (
-        <Button variant="outline" pending={loadingOlder} onClick={onLoadOlder}>
-          Frühere Nachrichten laden
-        </Button>
-      )}
-      <ol aria-label="Verlauf" className="space-y-6">
-        {timelineOrder(messages).map((entry) =>
+    <ol
+      ref={listRef}
+      aria-label="Verlauf"
+      className="mx-auto flex w-full max-w-4xl flex-col gap-6"
+      style={{ paddingTop: before, paddingBottom: after }}
+      {...unconfirmedMarker(unconfirmed)}
+    >
+      {entries
+        .slice(start, end)
+        .map((entry) =>
           isMessage(entry) ? (
             <KiMessage key={entry.key} organizationId={thread.organizationId} message={entry} />
           ) : (
-            <KiRow key={entry.key} row={entry} entries={messages} thread={thread} />
+            <KiRow
+              key={entry.key}
+              row={entry}
+              entries={messages}
+              thread={thread}
+              opened={opened}
+              onToggle={toggle}
+            />
           ),
         )}
-      </ol>
-    </div>
+    </ol>
   );
 }

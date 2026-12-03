@@ -104,8 +104,12 @@ type InvoiceDraftPayment =
   | { payee?: null | undefined; payment?: InvoicePayment | null | undefined };
 
 export type InvoiceDraft = InvoiceDraftPayment & {
-  /** 380 a commercial invoice, 384 a corrected invoice such as a Storno. */
-  typeCode: '380' | '384';
+  /**
+   * UNTDID 1001 (BT-3): 380 a commercial invoice, 384 a corrected invoice
+   * such as a Storno, 386 a prepayment invoice (Anzahlungsrechnung), 326 a
+   * partial invoice (Abschlagsrechnung).
+   */
+  typeCode: '380' | '384' | '386' | '326';
   number: string;
   issueDate: IsoDate;
   currency: 'EUR';

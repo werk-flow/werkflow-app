@@ -4651,6 +4651,7 @@ export type Database = {
           issued_at: string | null;
           issued_by: string | null;
           job_id: string | null;
+          kind: string;
           line_net_cents: number;
           logo_storage_path: string | null;
           opening_text: string;
@@ -4690,6 +4691,7 @@ export type Database = {
           issued_at?: string | null;
           issued_by?: string | null;
           job_id?: string | null;
+          kind?: string;
           line_net_cents?: number;
           logo_storage_path?: string | null;
           opening_text?: string;
@@ -4729,6 +4731,7 @@ export type Database = {
           issued_at?: string | null;
           issued_by?: string | null;
           job_id?: string | null;
+          kind?: string;
           line_net_cents?: number;
           logo_storage_path?: string | null;
           opening_text?: string;
@@ -19061,17 +19064,30 @@ export type Database = {
           isSetofReturn: false;
         };
       };
-      create_invoice: {
-        Args: {
-          p_actor_id: string;
-          p_attempt_key: string;
-          p_client_id: string;
-          p_organization_id: string;
-          p_work_id: string;
-          p_work_kind: string;
-        };
-        Returns: string;
-      };
+      create_invoice:
+        | {
+            Args: {
+              p_actor_id: string;
+              p_attempt_key: string;
+              p_client_id: string;
+              p_organization_id: string;
+              p_work_id: string;
+              p_work_kind: string;
+            };
+            Returns: string;
+          }
+        | {
+            Args: {
+              p_actor_id: string;
+              p_attempt_key: string;
+              p_client_id: string;
+              p_kind: string;
+              p_organization_id: string;
+              p_work_id: string;
+              p_work_kind: string;
+            };
+            Returns: string;
+          };
       create_job_instruction_item: {
         Args: {
           p_actor_id: string;

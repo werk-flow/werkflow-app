@@ -30,6 +30,8 @@ const TOOLING = [
   // The demo seeder's own helper. CI's SQL job runs the seeder, so the GitHub
   // Actions plugin turns it into an entry without the production mark.
   'lib/security/demo-member-password.ts',
+  // Read by next.config.ts and the component contracts' bundle (tests/ui-contracts/run.ts) only.
+  'lib/react-compiler.ts',
   'eslint-rules/**',
   'scripts/**',
   'tests/**',

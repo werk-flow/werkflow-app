@@ -3,9 +3,11 @@ import { createWriteStream } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { transformAsync } from '@babel/core';
 import { compile } from '@tailwindcss/node';
 import { Scanner } from '@tailwindcss/oxide';
 import { z } from 'zod';
+import { REACT_COMPILER_OPTIONS } from '@/lib/react-compiler';
 import { calculateCandidateFingerprint } from '@/lib/testing/evidence/candidate-identity';
 import { withWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { runWithLogCleanup } from '@/lib/testing/runner/command-log';
@@ -523,6 +525,26 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 throw new Error(`Server dependency must never enter the UI fixture: ${args.path}`);
               },
             );
+          },
+        },
+        {
+          // A component that declares 'use memo' renders here as the app ships it: through the React
+          // Compiler with the app's options, so a contract sees the compiler's memoization.
+          name: 'react-compiler',
+          setup(builder) {
+            builder.onLoad({ filter: /[/\\](components|hooks)[/\\].*\.tsx?$/ }, async (args) => {
+              const source = await readFile(args.path, 'utf8');
+              if (!source.includes("'use memo'")) return undefined;
+              const compiled = await transformAsync(source, {
+                filename: args.path,
+                babelrc: false,
+                configFile: false,
+                parserOpts: { plugins: ['typescript', 'jsx'] },
+                plugins: [['babel-plugin-react-compiler', REACT_COMPILER_OPTIONS]],
+              });
+              if (!compiled?.code) throw new Error(`The React Compiler returned nothing for ${args.path}`);
+              return { contents: compiled.code, loader: args.path.endsWith('.tsx') ? 'tsx' : 'ts' };
+            });
           },
         },
       ],
