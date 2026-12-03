@@ -68,7 +68,7 @@ export async function convertedJobNumber(world: TestWorld, offerId: string): Pro
 
 // The Nachtragsangebot of that Nachtrag (werk-flow/werkflow-planning#391): a
 // radiator at 487,13 € and two thermostat heads at 23,19 € (19 %), 533,51 €
-// net, 101,37 € VAT, 635,88 € gross, written through create_extra_offer and
+// net, 101,37 € VAT, 634,88 € gross, written through create_extra_offer and
 // save_offer_content; `freigegeben` sends it, records its Annahme and releases
 // the Nachtrag, so its scope is a released change of the job's order.
 const CHANGE_SECTIONS = [
