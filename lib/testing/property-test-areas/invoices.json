@@ -12,6 +12,7 @@
     "lib/inventory/line-amount.ts",
     "lib/invoices/action-schemas.ts",
     "lib/invoices/amounts.ts",
+    "lib/invoices/billing-step-lines.ts",
     "lib/invoices/cancel-model.ts",
     "lib/invoices/customer-payment-terms.ts",
     "lib/invoices/draft-form.ts",
@@ -24,6 +25,8 @@
   ],
   "exempt": {
     "lib/invoices/actions.ts": "Server Actions: parse, authorize and save; amounts come from amounts.ts.",
+    "lib/invoices/billing-position-reads.ts": "Server reader of which invoices hold a work's positions; the database decides it.",
+    "lib/invoices/billing-step-actions.ts": "Server Action: authorize, read and create; lines come from billing-step-lines.ts, amounts from amounts.ts.",
     "lib/invoices/cancel-actions.ts": "Server Action: authorize, check and cancel; the Storno's amounts come from cancel-model.ts, its number from cancel_invoice.",
     "lib/invoices/customer-payment-terms-actions.ts": "Server Action: authorize and save; the limits live in customer-payment-terms.ts.",
     "lib/invoices/customer-payment-terms-reads.ts": "Server reader of a customer's terms; the database picks the ones that apply.",

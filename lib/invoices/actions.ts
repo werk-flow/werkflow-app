@@ -13,9 +13,8 @@ import {
   type DeleteInvoiceDraftInput,
   type SaveInvoiceDraftInput,
 } from './action-schemas';
-import { draftAmounts, type DraftAmounts } from './amounts';
+import { draftAmountsOrNull, storedDraftLines } from './amounts';
 import { resolveManagerContext } from '@/lib/org/manager-context';
-import type { InvoiceLineValues } from './types';
 
 // Admin and Büro keep the invoices. Every action resolves the caller's
 // organization and manager role on the server and passes only those; the
@@ -71,15 +70,6 @@ export async function createInvoice(
   }
 }
 
-function amountsOrNull(lines: InvoiceLineValues[]): DraftAmounts | null {
-  try {
-    return draftAmounts(lines);
-  } catch (error) {
-    if (error instanceof RangeError) return null;
-    throw error;
-  }
-}
-
 /** Saves a draft's terms and lines with the amounts the server computed; answers the new version. */
 export async function saveInvoiceDraft(
   rawInput: SaveInvoiceDraftInput,
@@ -92,7 +82,7 @@ export async function saveInvoiceDraft(
     if (!caller.success) return caller;
     const { orgId, userId } = caller.context;
     // A line the line rule refuses (an amount beyond the safe range) is the office's input to fix.
-    const amounts = amountsOrNull(input.lines);
+    const amounts = draftAmountsOrNull(input.lines);
     if (!amounts) return { success: false, error: 'invalid_input' };
     const { data, error } = await createSupabaseAdminClient().rpc(
       'save_invoice_draft',
@@ -103,11 +93,7 @@ export async function saveInvoiceDraft(
         p_expected_version: input.expectedVersion,
         p_attempt_key: input.attemptKey,
         p_terms: input.terms,
-        p_lines: input.lines.map((line, index) => ({
-          ...line,
-          taxCategory: line.taxRateBasisPoints === 0 ? 'Z' : 'S',
-          netCents: amounts.lineNetCents[index] ?? 0,
-        })),
+        p_lines: storedDraftLines(input.lines, amounts),
         p_totals: amounts.totals,
       }),
     );
