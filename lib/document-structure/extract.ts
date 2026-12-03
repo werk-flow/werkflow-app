@@ -6,7 +6,7 @@ import type { ExtractedDocument, OcrPage, Page } from './types';
 // Reads one document's words with their positions through the local
 // binaries. Bytes move only through pipes; no raw text touches the disk.
 
-type ExtractionStep = 'format' | 'pdftotext' | 'pdftoppm' | 'imagemagick' | 'tesseract';
+type ExtractionStep = 'read' | 'format' | 'pdftotext' | 'pdftoppm' | 'imagemagick' | 'tesseract';
 
 export type Extraction =
   | { ok: true; document: ExtractedDocument }
@@ -17,8 +17,10 @@ type PageResult = { ok: true; page: Page } | { ok: false; step: ExtractionStep; 
 const failed = (step: ExtractionStep, result: Extract<BinaryResult, { ok: false }>) =>
   ({ ok: false, step, exitCode: result.exitCode }) as const;
 
-// The file's own bytes decide its format, never its name: ImageMagick gets the
-// bytes on stdin behind an explicit decoder, so no other coder or delegate runs.
+// The file's own bytes decide its format, never its name. Every binary gets
+// those bytes on stdin, never the path: no file name shows in the process list,
+// and no binary reopens a different file. ImageMagick reads them behind an
+// explicit decoder, so no other coder or delegate runs.
 const SIGNATURES = {
   pdf: [0x25, 0x50, 0x44, 0x46],
   png: [0x89, 0x50, 0x4e, 0x47],
@@ -30,16 +32,27 @@ const hasSignature = (bytes: Buffer, format: keyof typeof SIGNATURES) =>
 
 const wrongFormat = { ok: false, step: 'format', exitCode: null } as const;
 
+/** The file's bytes, or null when it cannot be read; the error, which quotes the path, is dropped. */
+function readBytes(file: string): Buffer | null {
+  try {
+    return readFileSync(file);
+  } catch {
+    return null;
+  }
+}
+
 /** Text from the PDF's text layer; a page without one is rendered at 300 dpi and read by OCR. */
 export function extractPdf(file: string): Extraction {
-  if (!hasSignature(readFileSync(file).subarray(0, 4), 'pdf')) return wrongFormat;
-  const layout = runBinary('pdftotext', ['-bbox-layout', file, '-']);
+  const bytes = readBytes(file);
+  if (bytes === null) return { ok: false, step: 'read', exitCode: null };
+  if (!hasSignature(bytes, 'pdf')) return wrongFormat;
+  const layout = runBinary('pdftotext', ['-bbox-layout', '-', '-'], bytes);
   if (!layout.ok) return failed('pdftotext', layout);
   const pages = parseBboxLayout(layout.stdout.toString('utf8'));
   for (const [index, page] of pages.entries()) {
     if (page.blocks.length > 0) continue;
     const number = String(page.number);
-    const raster = runBinary('pdftoppm', ['-r', '300', '-png', '-f', number, '-l', number, file]);
+    const raster = runBinary('pdftoppm', ['-r', '300', '-png', '-f', number, '-l', number, '-'], bytes);
     if (!raster.ok) return failed('pdftoppm', raster);
     const read = ocrPage({ bytes: raster.stdout, format: 'png' }, page.number);
     if (!read.ok) return read;
@@ -50,7 +63,8 @@ export function extractPdf(file: string): Extraction {
 
 /** A photo or scan: upright by its EXIF orientation, then by Tesseract's orientation detection. */
 export function extractImage(file: string): Extraction {
-  const bytes = readFileSync(file);
+  const bytes = readBytes(file);
+  if (bytes === null) return { ok: false, step: 'read', exitCode: null };
   const format = hasSignature(bytes, 'png') ? 'png' : hasSignature(bytes, 'jpeg') ? 'jpeg' : null;
   if (format === null) return wrongFormat;
   const read = ocrPage({ bytes, format }, 1);

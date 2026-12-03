@@ -16,6 +16,12 @@ describe('structure probe extraction formats', () => {
     expect(extractImage(file)).toEqual({ ok: false, step: 'format', exitCode: null });
   });
 
+  test('a file that cannot be read fails as read, without its path', () => {
+    const missing = join(temporaryDirectory('structure-probe-format-'), 'Mustermann.pdf');
+    expect(extractPdf(missing)).toEqual({ ok: false, step: 'read', exitCode: null });
+    expect(extractImage(missing)).toEqual({ ok: false, step: 'read', exitCode: null });
+  });
+
   test('a file whose bytes are not a PDF is refused as a PDF', () => {
     const folder = temporaryDirectory('structure-probe-format-');
     const file = join(folder, 'angebot.pdf');

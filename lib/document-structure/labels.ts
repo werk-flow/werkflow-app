@@ -33,6 +33,16 @@ export const TABLE_HEADER_WORDS = words(`
   objekt anlage intervall typ hersteller baujahr kunde
 `);
 
+/**
+ * True for a table header row: at least three header words, and at least 60 %
+ * of its words. Each entry is one counted word: its label key, or null for a
+ * word that cannot be a label (a placeholder).
+ */
+export function isHeaderRow(keys: readonly (string | null)[]): boolean {
+  const headerWords = keys.filter((key) => key !== null && TABLE_HEADER_WORDS.has(key)).length;
+  return headerWords >= 3 && headerWords >= 0.6 * keys.length;
+}
+
 /** Fields and table columns whose values name a person, company or place: their words are always masked. */
 export const NAME_LABELS = words(`
   name vorname nachname firma kunde kundin ansprechpartner ansprechpartnerin monteur techniker mitarbeiter

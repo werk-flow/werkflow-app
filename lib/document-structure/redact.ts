@@ -1,6 +1,6 @@
 import { ALLOW_LIST_ENTRIES } from './allow-list';
 import { DENY_LIST_ENTRIES } from './deny-list';
-import { FIELD_LABELS, labelKey, TABLE_HEADER_WORDS } from './labels';
+import { FIELD_LABELS, isHeaderRow, labelKey, TABLE_HEADER_WORDS } from './labels';
 
 // Allow-list redaction of extracted words. Every token becomes a typed
 // placeholder unless it is a reviewed allow-list word; a name deny-list wins
@@ -152,9 +152,10 @@ function shapeHits(tokens: readonly string[]): ShapeHit[] {
   return hits;
 }
 
-function plzAndOrt(tokens: readonly string[], index: number): boolean {
+/** A five-digit number and the capitalized word after it in the same cell. */
+function plzAndOrt(tokens: readonly string[], index: number, nextInCell: boolean): boolean {
   const next = tokens[index + 1];
-  if (next === undefined || !/^\d{5}$/.test(split(tokens[index] ?? '').core)) return false;
+  if (next === undefined || !nextInCell || !/^\d{5}$/.test(split(tokens[index] ?? '').core)) return false;
   const { core } = split(next);
   // Stricter than an allow-list check: „12345 Bogen“ is a place even though Bogen is a trade word.
   // Only a label is no place: „10023 Pos.“.
@@ -182,27 +183,23 @@ function redactRow(cells: readonly (readonly string[])[], state: RowState): Reda
         };
     }
   }
+  // A name run crosses a gap („Firma:   Material Rohr“), except in a table header („Monteur   von“).
+  const headerRow = isHeaderRow(tokens.filter((token) => /[\p{L}\p{N}]/u.test(token)).map(labelKey));
   let previous = '';
   tokens.forEach((token, index) => {
+    const nextInCell = !cellStarts.includes(index + 1);
     if (out[index] !== undefined) state.namesLeft = 0;
-    else out[index] = redactToken(tokens, index, previous, state, out);
+    else out[index] = redactToken({ tokens, index, previous, nextInCell }, state, out);
     previous = normalizeWord(split(token).core);
-    // A name run crosses a gap („Firma:   Holz“) but stops at a table header's next label („Monteur   von“).
-    const nextCell = cellStarts.indexOf(index + 1);
-    if (
-      nextCell !== -1 &&
-      state.namesLeft > 0 &&
-      TABLE_HEADER_WORDS.has(labelKey(cells[nextCell]?.[0] ?? ''))
-    )
-      state.namesLeft = 0;
+    if (headerRow && !nextInCell) state.namesLeft = 0;
   });
   return out.map((token) => token ?? { text: '', kept: false, counted: false });
 }
 
+type TokenContext = { tokens: readonly string[]; index: number; previous: string; nextInCell: boolean };
+
 function redactToken(
-  tokens: readonly string[],
-  index: number,
-  previous: string,
+  { tokens, index, previous, nextInCell }: TokenContext,
   state: RowState,
   out: (RedactedToken | undefined)[],
 ): RedactedToken {
@@ -216,7 +213,7 @@ function redactToken(
   });
   const normalized = normalizeWord(parts.core);
   const isMarker = MARKERS.has(normalized) || TWO_WORD_MARKERS.has(`${previous} ${normalized}`);
-  if (plzAndOrt(tokens, index)) {
+  if (plzAndOrt(tokens, index, nextInCell)) {
     const next = split(tokens[index + 1] ?? '');
     out[index + 1] = { text: `${next.leading}[ORT]${next.trailing}`, kept: false, counted: true };
     state.namesLeft = 0;
@@ -230,8 +227,9 @@ function redactToken(
     state.namesLeft = 0;
     return wrap(numberPlaceholder(parts.core));
   }
-  if (state.namesLeft > 0 && !isMarker) {
-    state.namesLeft = endsNameRun(parts) ? 0 : state.namesLeft - 1;
+  if (state.namesLeft > 0) {
+    // A marker inside a name is part of it and starts the count again: „Name:   Kunde Rohr“.
+    state.namesLeft = endsNameRun(parts) ? 0 : isMarker ? NAMES_AFTER_MARKER : state.namesLeft - 1;
     return wrap('[NAME?]');
   }
   const allowed = isAllowedWord(parts.core);
@@ -246,8 +244,8 @@ export type TokenRow = readonly (readonly string[])[];
 /**
  * Redacts rows of words. A marker (Herr, Frau, Firma, Monteur, gez. …) turns
  * up to three following words into [NAME?], allow-listed or not, until a
- * comma, colon, full stop or the next label of a table header; a marker
- * that ends its row carries to the next row.
+ * comma, colon or full stop, across wide gaps except in a table header row;
+ * a marker that ends its row carries to the next row.
  */
 export function redactRows(rows: readonly TokenRow[]): RedactedToken[][] {
   const state: RowState = { namesLeft: 0 };

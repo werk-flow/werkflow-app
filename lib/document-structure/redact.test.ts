@@ -36,8 +36,9 @@ describe('structure probe redaction: shapes are blanked before any word', () => 
     expect(redact('Kundennummer 10023 Pos. 7')).toEqual(['Kundennummer [ZAHL-5] Pos. [ZAHL-1]']);
   });
 
-  test('a shape stays inside its cell: two number columns are not one phone number', () => {
+  test('a shape stays inside its cell: two number columns are not one phone number, nor PLZ and Ort', () => {
     expect(redact(['01234', '567890'])).toEqual(['[ZAHL-5] [ZAHL-6]']);
+    expect(redact(['12345', 'Bogen'])).toEqual(['[ZAHL-5] Bogen']);
   });
 
   test('a symbol outside plain punctuation never passes, alone or in a code', () => {

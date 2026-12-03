@@ -130,7 +130,7 @@ describe('structure probe output', () => {
   test('value shapes are counted per field and per table column', () => {
     const list = structureOf('doc-001');
     expect(list.tables[0]?.columns.map((column) => column.shapes)).toEqual(
-      ['[ZAHL-4]', '[NAME?]', '[NAME?]', '[ADRESSE]', '[PLZ]', '[ORT]', '[TELEFON]', '[EMAIL]'].map(
+      ['[ZAHL-4]', '[NAME?]', '[NAME?]', '[ADRESSE]', '[ZAHL-5]', '[NAME?]', '[TELEFON]', '[EMAIL]'].map(
         (shape) => [{ shape, count: 4 }],
       ),
     );
@@ -155,6 +155,17 @@ describe('structure probe output', () => {
   test('only known labels become fields, so a trade word used as a name at a line start stays out of the summary', () => {
     expect(readFileSync(join(output, 'summary.md'), 'utf8')).not.toContain('Holz');
     expect(structureOf('doc-002').fields.map((field) => field.label)).not.toContain('Holz');
+  });
+
+  test('an output folder below missing folders is created, its index beside it', () => {
+    const nested = join(workspace, 'neu', 'tiefer', 'struktur');
+    const nestedResult = runProbe(join(workspace, 'dokumente'), nested, () => ({
+      ok: false,
+      step: 'read',
+      exitCode: null,
+    }));
+    expect(nestedResult.indexPath).toBe(`${nested}.index.tsv`);
+    expect(readdirSync(nested)).toEqual(['summary.md']);
   });
 
   test('a second run refuses while the name index exists', () => {

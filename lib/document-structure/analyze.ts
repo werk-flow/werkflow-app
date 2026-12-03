@@ -1,5 +1,5 @@
 import { layoutOf, redactedText, type Cell, type Layout, type Row, type RowWord } from './layout';
-import { FIELD_LABELS, labelKey, NAME_LABELS, TABLE_HEADER_WORDS, TOTAL_WORDS } from './labels';
+import { FIELD_LABELS, isHeaderRow, labelKey, NAME_LABELS, TOTAL_WORDS } from './labels';
 import { boxOf, type Box, type ExtractedDocument } from './types';
 
 // The structure of one document, built only from redacted tokens: a type
@@ -79,6 +79,19 @@ function maskNames(words: readonly RowWord[]): void {
   }
 }
 
+/** The value after the field label at this place, or null when the word starts no field. */
+function fieldValue(row: Row, cellIndex: number, wordIndex: number): RowWord[] | null {
+  const cell = row.cells[cellIndex];
+  const word = cell?.words[wordIndex];
+  if (cell === undefined || word === undefined || !isLabel(word)) return null;
+  const rest = cell.words.slice(wordIndex + 1);
+  const valueWords = rest.length > 0 ? rest : (row.cells[cellIndex + 1]?.words ?? []);
+  const end = valueWords.findIndex(isLabel);
+  const value = end === -1 ? valueWords : valueWords.slice(0, end);
+  // Without a colon, a label needs a redacted value: "Datum Monteur" is not a field.
+  return value.length === 0 || (!hasColon(word) && value[0]?.redacted.kept === true) ? null : value;
+}
+
 /**
  * Known labels followed by a colon or by a value on the same row, with the
  * shapes of their values. The values of name, company and place fields are
@@ -89,13 +102,8 @@ function fieldStats(rows: readonly Row[]): FieldStat[] {
   for (const row of rows.filter((candidate) => !isHeader(candidate))) {
     row.cells.forEach((cell, cellIndex) => {
       cell.words.forEach((word, wordIndex) => {
-        if (!isLabel(word)) return;
-        const rest = cell.words.slice(wordIndex + 1);
-        const valueWords = rest.length > 0 ? rest : (row.cells[cellIndex + 1]?.words ?? []);
-        const end = valueWords.findIndex(isLabel);
-        const value = end === -1 ? valueWords : valueWords.slice(0, end);
-        // Without a colon, a label needs a redacted value: "Datum Monteur" is not a field.
-        if (value.length === 0 || (!hasColon(word) && value[0]?.redacted.kept === true)) return;
+        const value = fieldValue(row, cellIndex, wordIndex);
+        if (value === null) return;
         const key = labelKey(word.redacted.text);
         if (NAME_LABELS.has(key)) maskNames(value);
         const entry = values.get(key) ?? { label: word.redacted.text.replace(/:$/, ''), shapes: [] };
@@ -111,21 +119,19 @@ function fieldStats(rows: readonly Row[]): FieldStat[] {
 
 function isHeader(row: Row): boolean {
   const words = row.cells.flatMap((cell) => cell.words).filter((word) => word.redacted.counted);
-  const headerWords = words.filter(
-    (word) => word.redacted.kept && TABLE_HEADER_WORDS.has(labelKey(word.redacted.text)),
-  );
-  return headerWords.length >= 3 && headerWords.length >= 0.6 * words.length;
+  return isHeaderRow(words.map((word) => (word.redacted.kept ? labelKey(word.redacted.text) : null)));
 }
 
 const endsTable = (row: Row, above: Row, wordHeight: number) =>
   row.box[1] - above.box[3] > 2 * wordHeight ||
   isHeader(row) ||
   row.cells.some((cell) => cell.words.some((word) => isLabel(word) && hasColon(word))) ||
+  fieldValue(row, 0, 0) !== null ||
   TOTAL_WORDS.has(labelKey(row.cells[0]?.words.find((word) => word.redacted.kept)?.redacted.text ?? ''));
 
 /**
  * Tables: a header row of label words, and the rows beneath whose cells each
- * fit one column, until a gap, a totals row or a field row. A one-cell row
+ * fit one column, until a gap, a totals row or a row that starts a field. A one-cell row
  * continues the row above and is not counted. Name and place columns are
  * masked in the document.
  */

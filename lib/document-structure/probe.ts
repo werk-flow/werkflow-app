@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
-import { extname, join, relative } from 'node:path';
+import { dirname, extname, join, relative } from 'node:path';
 import { selfCheckOutput } from '../export-profile/output-safety';
 import { analyzeDocument } from './analyze';
 import { extractImage, extractPdf, type Extraction } from './extract';
@@ -57,8 +57,6 @@ export type ProbeResult = {
 export function runProbe(input: string, output: string, extract: Extractor = extractDocument): ProbeResult {
   const indexPath = indexPathFor(output);
   if (existsSync(indexPath)) throw new Error('structure probe: the index file exists already');
-  // Reserved before anything is written: a second run on the same folder stops here.
-  writeFileSync(indexPath, '', { flag: 'wx', mode: 0o600 });
   const documents: { file: string; kind: DocumentKind }[] = [];
   const unsupported = new Map<string, number>();
   for (const file of filesUnder(input).sort((first, second) =>
@@ -72,6 +70,9 @@ export function runProbe(input: string, output: string, extract: Extractor = ext
       unsupported.set(label, (unsupported.get(label) ?? 0) + 1);
     }
   }
+  // Reserved before anything is written: a second run on the same folder stops here.
+  mkdirSync(dirname(indexPath), { recursive: true });
+  writeFileSync(indexPath, '', { flag: 'wx', mode: 0o600 });
   mkdirSync(output, { recursive: true });
   const outcomes = documents.map(({ file, kind }, index): DocumentOutcome => {
     const id = `doc-${String(index + 1).padStart(3, '0')}`;
