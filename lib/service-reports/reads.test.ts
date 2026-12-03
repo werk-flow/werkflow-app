@@ -1,13 +1,14 @@
 import { expect, test } from 'bun:test';
 
 // Isolate the action-world module mocks from the rest of the unit suite.
-test('the report uses the completed item’s saved next date, never the current plan’s date', async () => {
+test('the report selects and prints the completed item’s saved next date', async () => {
   const child = Bun.spawn(
     [
       process.execPath,
       '--eval',
       `
     import assert from 'node:assert/strict';
+    import { spyOn } from 'bun:test';
     import { installActionWorld, signInAs, ORGANIZATION_A } from './lib/testing/fixtures/action-boundary-world';
     const world = installActionWorld({
       maintenance_due_work: [{
@@ -16,7 +17,6 @@ test('the report uses the completed item’s saved next date, never the current 
         maintenance_plan_revision_id: 'revision', next_due_date: '2027-01-31',
       }],
       jobs: [{ id: 'job', organization_id: ORGANIZATION_A, job_number: 'A-42' }],
-      maintenance_plans: [{ id: 'plan', organization_id: ORGANIZATION_A, next_due_date: '2028-07-01' }],
       maintenance_plan_revision_equipment: [{
         id: 'link', organization_id: ORGANIZATION_A, maintenance_plan_revision_id: 'revision', equipment_id: 'equipment',
       }],
@@ -32,6 +32,20 @@ test('the report uses the completed item’s saved next date, never the current 
     const { buildServiceReport } = await import('./lib/service-reports/build');
     const context = await requireServiceManager();
     assert.ok(!('success' in context));
+    // The shared fake returns whole rows. Require this query to request the
+    // date explicitly, so an omitted select column cannot pass unnoticed.
+    const from = context.admin.from.bind(context.admin);
+    spyOn(context.admin, 'from').mockImplementation((table) => {
+      const query = from(table);
+      if (table === 'maintenance_due_work') {
+        const select = query.select.bind(query);
+        spyOn(query, 'select').mockImplementation((columns, options) => {
+          assert.ok(columns.split(',').map((column) => column.trim()).includes('next_due_date'));
+          return select(columns, options);
+        });
+      }
+      return query;
+    });
     const result = await readVisitReportFacts(context, 'due');
     assert.ok(result.success);
     const report = buildServiceReport({ ...result.facts, issuedOn: '2027-01-01', recipient: { name: 'Max Mustermann', address: null }, site: null });
