@@ -92,7 +92,8 @@ export async function saveInvoiceDraft(
         p_invoice_id: input.invoiceId,
         p_expected_version: input.expectedVersion,
         p_attempt_key: input.attemptKey,
-        p_terms: input.terms,
+        // The mark that every line names its source: no line inherits a position by its values.
+        p_terms: { ...input.terms, linesCarrySources: true },
         p_lines: storedDraftLines(input.lines, amounts),
         p_totals: amounts.totals,
       }),

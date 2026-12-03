@@ -76,12 +76,23 @@ export async function createInvoiceDraftFromStep(
     const caller = await resolveManagerContext();
     if (!caller.success) return caller;
     const { orgId, userId } = caller.context;
+    // A press repeated after a lost answer opens its draft, whatever changed on the work since.
+    const earlier = await createSupabaseAdminClient().rpc('get_invoice_created_by_attempt', {
+      p_organization_id: orgId,
+      p_actor_id: userId,
+      p_attempt_key: input.attemptKey,
+    });
+    if (earlier.error) {
+      logError('createInvoiceDraftFromStep: get_invoice_created_by_attempt failed', earlier.error);
+      return { success: false, error: 'load_failed' };
+    }
+    if (earlier.data) return { success: true, invoiceId: earlier.data };
     const work = await readStepWork(orgId, input.stepId);
     if (work === 'load_failed') return { success: false, error: 'load_failed' };
     if (!work) return { success: false, error: 'billing_step_not_found' };
     const [reviewed, held] = await Promise.all([
       readReviewedPositions(work),
-      readHeldBillingPositions(orgId, work, input.attemptKey),
+      readHeldBillingPositions(orgId, work),
     ]);
     if (!reviewed.success) return reviewed;
     if (!held) return { success: false, error: 'load_failed' };

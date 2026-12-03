@@ -20861,6 +20861,14 @@ export type Database = {
         Args: { p_invoice_id: string; p_organization_id: string };
         Returns: Json;
       };
+      get_invoice_created_by_attempt: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_organization_id: string;
+        };
+        Returns: string;
+      };
       get_invoice_settings: {
         Args: { p_organization_id: string };
         Returns: Json;
@@ -20946,7 +20954,6 @@ export type Database = {
       };
       get_work_invoiced_billing_positions: {
         Args: {
-          p_attempt_key?: string;
           p_organization_id: string;
           p_work_id: string;
           p_work_kind: string;

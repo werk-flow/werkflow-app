@@ -17,7 +17,8 @@
 --    a plain Rechnung, an Abschlags- or a Schlussrechnung, never on a
 --    Stornorechnung. A correction's lines,
 --    which cancel_invoice copies before the correction's first history entry,
---    keep their original's positions, so a corrected invoice bills them again.
+--    keep their original's positions while those exist, so a corrected
+--    invoice bills them again; a deleted work's positions are gone with it.
 -- 4. guard_invoice_billing_positions: a draft turns issued only while no
 --    issued, uncancelled invoice bills one of its positions in conflict (2).
 --    A cancelled invoice frees its positions.
@@ -28,16 +29,19 @@
 --    that no other uncancelled invoice holds in conflict, a draft included.
 -- 6. save_invoice_draft: as in 20270112100000, and a line keeps or drops the
 --    draft's own positions, each once; only the create and a correction add
---    one. A line removed from the draft frees its position. A line saved
---    without a source but with a position line's values keeps that position,
---    wherever it moved, so a save from the release before this one keeps the
---    positions of the lines it left unchanged. Accepted residual: such a save
---    that changes a position line's values frees its position.
+--    one. A line removed from the draft frees its position. This release's
+--    editor marks its saves (p_terms.linesCarrySources): a line without a
+--    source then has none. A save without the mark, from the release before
+--    this one, gives a line without a source the position of the draft's line
+--    with its values, wherever it moved, so the lines it left unchanged keep
+--    theirs. Accepted residual: such a save that changes a position line's
+--    values frees its position.
 -- 7. get_invoice_with_billing_positions: get_invoice_with_line_sources with
 --    each position line's source, in one statement.
 -- 8. get_work_invoiced_billing_positions: per reviewed position of a work,
---    the uncancelled invoices that hold it, drafts included, without the
---    draft a create's attempt key made, so a retried press replays its draft.
+--    the uncancelled invoices that hold it, drafts included.
+--    get_invoice_created_by_attempt: the draft a press created, so a retried
+--    press opens it before it reads anything else.
 --
 -- Two calls that decide on the same positions take the organization's
 -- advisory lock for them first: the create and every issue of an invoice of
@@ -337,9 +341,9 @@ begin
     raise exception 'source_not_found';
   end if;
 
-  -- Each line's position: the one it names, or, without a source, the one of the draft's line with
-  -- the same values, the n-th such line for the n-th such incoming line, wherever the lines moved.
-  -- Only the draft's own positions, each once.
+  -- Each line's position: the one it names; without a source and without this release's mark, the one
+  -- of the draft's line with the same values, the n-th such line for the n-th such incoming line,
+  -- wherever the lines moved. Only the draft's own positions, each once.
   with incoming as (
     select line.ordinality, line.value,
       line.value ->> 'name' as name, coalesce(line.value ->> 'description', '') as description,
@@ -352,6 +356,7 @@ begin
     select incoming.*, row_number() over (partition by name, description, quantity, unit, unit_price_cents,
       price_quantity, tax_rate_basis_points order by ordinality) as rank
     from incoming where coalesce(jsonb_typeof(incoming.value -> 'source'), 'null') = 'null'
+      and (p_terms ->> 'linesCarrySources') is distinct from 'true'
   ), kept as (
     select own.billing_position_id, own.name, own.description, own.quantity, own.unit, own.unit_price_cents,
       own.price_quantity, own.tax_rate_basis_points,
@@ -466,13 +471,11 @@ revoke all on function public.get_invoice_with_billing_positions(uuid, uuid) fro
 grant execute on function public.get_invoice_with_billing_positions(uuid, uuid) to service_role;
 
 -- 8. Each position of a work's invoices that are not cancelled, with its invoice's number, kind and
--- status, by position; a Stornorechnung names none. The draft that p_attempt_key created is left out,
--- so a retried create maps the same lines and create_invoice_from_billing_step answers with it.
+-- status, by position; a Stornorechnung names none.
 create function public.get_work_invoiced_billing_positions(
   p_organization_id uuid,
   p_work_kind text,
-  p_work_id uuid,
-  p_attempt_key uuid default null
+  p_work_id uuid
 ) returns jsonb language sql stable security invoker set search_path = '' as $$
   select coalesce(jsonb_agg(jsonb_build_object(
       'positionId', line.billing_position_id,
@@ -487,12 +490,20 @@ create function public.get_work_invoiced_billing_positions(
     and line.billing_position_id is not null
   where invoice.organization_id = p_organization_id and invoice.status <> 'storniert'
     and ((p_work_kind = 'job' and invoice.job_id = p_work_id)
-      or (p_work_kind = 'project' and invoice.project_id = p_work_id))
-    and not exists (
-      select 1 from public.invoice_events event
-      where event.organization_id = p_organization_id and event.invoice_id = invoice.id
-        and event.event_type = 'created' and event.attempt_key = p_attempt_key
-    );
+      or (p_work_kind = 'project' and invoice.project_id = p_work_id));
 $$;
-revoke all on function public.get_work_invoiced_billing_positions(uuid, text, uuid, uuid) from public, anon, authenticated;
-grant execute on function public.get_work_invoiced_billing_positions(uuid, text, uuid, uuid) to service_role;
+revoke all on function public.get_work_invoiced_billing_positions(uuid, text, uuid) from public, anon, authenticated;
+grant execute on function public.get_work_invoiced_billing_positions(uuid, text, uuid) to service_role;
+
+-- The draft p_actor_id's press p_attempt_key created; null for none.
+create function public.get_invoice_created_by_attempt(
+  p_organization_id uuid,
+  p_actor_id uuid,
+  p_attempt_key uuid
+) returns uuid language sql stable security invoker set search_path = '' as $$
+  select event.invoice_id from public.invoice_events event
+  where event.organization_id = p_organization_id and event.actor_id = p_actor_id
+    and event.attempt_key = p_attempt_key and event.event_type = 'created';
+$$;
+revoke all on function public.get_invoice_created_by_attempt(uuid, uuid, uuid) from public, anon, authenticated;
+grant execute on function public.get_invoice_created_by_attempt(uuid, uuid, uuid) to service_role;

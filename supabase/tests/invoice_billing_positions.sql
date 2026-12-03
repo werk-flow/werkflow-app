@@ -122,7 +122,8 @@ begin
     if has_function_privilege(v_role,
         'public.create_invoice_from_billing_step(uuid,uuid,uuid,uuid,text,jsonb,jsonb)', 'EXECUTE')
       or has_function_privilege(v_role, 'public.get_invoice_with_billing_positions(uuid,uuid)', 'EXECUTE')
-      or has_function_privilege(v_role, 'public.get_work_invoiced_billing_positions(uuid,text,uuid,uuid)', 'EXECUTE')
+      or has_function_privilege(v_role, 'public.get_work_invoiced_billing_positions(uuid,text,uuid)', 'EXECUTE')
+      or has_function_privilege(v_role, 'public.get_invoice_created_by_attempt(uuid,uuid,uuid)', 'EXECUTE')
       or has_function_privilege(v_role, 'app_private.keep_invoice_line_billing_position()', 'EXECUTE')
       or has_function_privilege(v_role, 'app_private.guard_invoice_billing_positions()', 'EXECUTE') then
       raise exception '% reaches an invoice position function', v_role;
@@ -165,16 +166,19 @@ create function pg_temp.from_step(p_step text, p_kind text, p_lines jsonb,
     pg_temp.totals(p_lines));
 $$;
 grant execute on function pg_temp.from_step(text, text, jsonb, uuid, uuid, uuid) to service_role;
--- The draft's terms with a Leistungszeitraum, and its lines; answers the new version.
-create function pg_temp.save(p_name text, p_version integer, p_lines jsonb) returns integer language sql as $$
+-- The draft's terms with a Leistungszeitraum, and its lines; answers the new version. Without
+-- p_current, as the release before this one saves; with it, as this release's editor saves.
+create function pg_temp.save(p_name text, p_version integer, p_lines jsonb, p_current boolean default false)
+returns integer language sql as $$
   select public.save_invoice_draft('46200000-0000-4000-8000-000000000002', '46200000-0000-4000-8000-000000000010',
     pg_temp.id(p_name), p_version, gen_random_uuid(),
     '{"serviceStart":"2037-11-02","serviceEnd":"2037-11-30","paymentDueDays":14,"discountDays":null,
-      "discountBasisPoints":null,"orderReference":"","buyerReference":"","openingText":"","closingText":""}',
+      "discountBasisPoints":null,"orderReference":"","buyerReference":"","openingText":"","closingText":""}'
+      || case when p_current then '{"linesCarrySources":true}'::jsonb else '{}'::jsonb end,
     p_lines,
     pg_temp.totals(p_lines));
 $$;
-grant execute on function pg_temp.save(text, integer, jsonb) to service_role;
+grant execute on function pg_temp.save(text, integer, jsonb, boolean) to service_role;
 create function pg_temp.issue(p_name text, p_version integer) returns jsonb language sql as $$
   select public.issue_invoice('46200000-0000-4000-8000-000000000002', '46200000-0000-4000-8000-000000000010',
     pg_temp.id(p_name), p_version, gen_random_uuid(),
@@ -302,6 +306,20 @@ begin
 end;
 $$;
 
+-- This release's editor names every position it keeps: its free line with the heads' values, saved
+-- after it removed the heads' line, takes no position, and the heads are free again.
+select pg_temp.save('r3', 2, pg_temp.lines('87') || (pg_temp.lines('87') #- '{0,source}'));
+select pg_temp.save('r3', 3, pg_temp.lines('87') #- '{0,source}', true);
+do $$
+begin
+  if exists (select 1 from public.invoice_lines where invoice_id = pg_temp.id('r3')
+      and billing_position_id is not null)
+    or (select count(*) from public.invoice_lines where invoice_id = pg_temp.id('r3')) <> 1 then
+    raise exception 'a free line of this release''s editor must not inherit a removed line''s position';
+  end if;
+end;
+$$;
+
 -- Every line keeps only a billable position of its invoice's work, on a plain Rechnung, an Abschlags-
 -- or a Schlussrechnung, also when written directly.
 insert into ids
@@ -396,12 +414,13 @@ begin
     raise exception 'the Schlussrechnung must take the deducted Montage and the Inbetriebnahme, holders %',
       pg_temp.holders('83');
   end if;
-  -- A retried press reads the holders without its own draft.
-  if (select count(*) from jsonb_array_elements(public.get_work_invoiced_billing_positions(
-      '46200000-0000-4000-8000-000000000010', 'job', '46200000-0000-4000-8000-000000000050',
-      '46200000-0000-4000-8000-000000000102')) held
-    where held ->> 'invoiceId' = pg_temp.id('schluss')::text) <> 0 then
-    raise exception 'the holders read for a retry must leave out the draft its key created';
+  -- A retried press finds the draft it created, only as its own actor.
+  if public.get_invoice_created_by_attempt('46200000-0000-4000-8000-000000000010',
+      '46200000-0000-4000-8000-000000000002', '46200000-0000-4000-8000-000000000102')
+      is distinct from pg_temp.id('schluss')
+    or public.get_invoice_created_by_attempt('46200000-0000-4000-8000-000000000010',
+      '46200000-0000-4000-8000-000000000001', '46200000-0000-4000-8000-000000000102') is not null then
+    raise exception 'a retried press must find its own draft and no other actor''s';
   end if;
 end;
 $$;

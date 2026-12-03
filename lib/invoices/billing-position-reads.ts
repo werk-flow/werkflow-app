@@ -29,20 +29,15 @@ const heldSchema = z
   )
   .max(100_000);
 
-/**
- * Every position of the work an invoice holds that is not cancelled, drafts
- * included, without the draft `attemptKey` created; null on a failed read.
- */
+/** Every position of the work an invoice holds that is not cancelled, drafts included; null on a failed read. */
 export async function readHeldBillingPositions(
   orgId: string,
   work: BillingWork,
-  attemptKey: string | null = null,
 ): Promise<HeldBillingPosition[] | null> {
   const { data, error } = await createSupabaseAdminClient().rpc('get_work_invoiced_billing_positions', {
     p_organization_id: orgId,
     p_work_kind: work.targetType,
     p_work_id: work.targetId,
-    ...(attemptKey ? { p_attempt_key: attemptKey } : {}),
   });
   const held = heldSchema.safeParse(data);
   if (error || !held.success) {
