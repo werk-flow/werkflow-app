@@ -61,9 +61,6 @@ function ruleMatches(rule: TimeCreditRule, context: TimeActivityContext): boolea
   if (rule.activityKind === 'travel') {
     return context.travelRoute === rule.travelRoute && context.travelRole === rule.travelRole;
   }
-  if (rule.activityKind === 'standby') {
-    return context.standbyContext === rule.standbyContext;
-  }
   return true;
 }
 

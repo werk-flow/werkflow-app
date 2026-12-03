@@ -289,7 +289,10 @@ export const getCachedOrganizationSettings = cache(
           admin
             .from('standby_working_time_rules')
             .select('effective_from, counts_as_working_time, recorded_at')
-            .eq('organization_id', oid),
+            .eq('organization_id', oid)
+            .order('effective_from')
+            .order('recorded_at')
+            .order('id'),
         ]);
 
         if (error) failCachedRead('organization_settings_read_failed', error);

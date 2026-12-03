@@ -69,6 +69,7 @@ const SMALL_ORGANIZATION_TABLES = new Set([
   'time_account_policy_credit_rules',
   'time_account_policy_supplement_rules',
   'time_account_policy_warning_rules',
+  // At most 500 rows: save_standby_working_time_rule refuses more.
   'standby_working_time_rules',
   'payroll_mapping_profiles',
   'payroll_mapping_versions',

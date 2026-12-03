@@ -164,6 +164,11 @@ begin
   ) <> p_expected_rule_count then
     raise exception 'settings_changed';
   end if;
+  -- A bound under PostgREST's 1,000-row cap, so every reader gets the whole
+  -- history in one read (lib/conventions/unpaged-reads.test.ts).
+  if p_expected_rule_count >= 500 then
+    raise exception 'standby_rule_history_full';
+  end if;
 
   v_previous := app_private.standby_counts_on(p_organization_id, p_effective_from);
   if v_previous = p_counts_as_working_time then

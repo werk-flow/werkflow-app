@@ -300,6 +300,9 @@ async function loadPeriodSources(
       .select('effective_from, counts_as_working_time, recorded_at')
       .eq('organization_id', context.orgId)
       .lte('effective_from', bounds.end)
+      .order('effective_from')
+      .order('recorded_at')
+      .order('id')
       .then(({ data, error }) => requirePeriodRows({ data: data ?? [], error })),
   ]);
   // A failed absence read is not "no absence": it would raise every target.

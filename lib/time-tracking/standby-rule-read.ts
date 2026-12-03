@@ -4,8 +4,8 @@ import type { ActionResult } from '@/lib/action-result';
 import { getBusinessTodayIso } from '@/lib/date-time/berlin';
 import { logError } from '@/lib/logging';
 import { formatProfileName } from '@/lib/members/profile-name';
+import { readProfileReferences } from '@/lib/profile-reference';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { readInBatches } from '@/lib/supabase/query-batches';
 import { standbyCountsOn, toStandbyRuleVersions } from './standby-rule';
 
 /** One switch of the standby rule as the settings show it: who, when, before and after. */
@@ -42,23 +42,33 @@ export async function readStandbyRuleSettings(
     )
     .eq('organization_id', organizationId)
     .order('effective_from', { ascending: false })
-    .order('recorded_at', { ascending: false });
+    .order('recorded_at', { ascending: false })
+    .order('id', { ascending: false });
   if (error) {
     logError('readStandbyRuleSettings: standby_working_time_rules read failed', error);
     return { success: false, error: 'load_failed' };
   }
   const recorderIds = [...new Set(rows.flatMap((row) => (row.recorded_by ? [row.recorded_by] : [])))];
-  const { data: profiles, error: profilesError } = await readInBatches(recorderIds, (batch) =>
-    admin
-      .from('profiles')
-      .select('id, first_name, last_name, email')
-      .in('id', [...batch]),
+  // A former Admin stays named, without their current email.
+  const { data: references, error: referencesError } = await readProfileReferences(
+    admin,
+    organizationId,
+    recorderIds,
   );
-  if (profilesError) {
-    logError('readStandbyRuleSettings: profiles read failed', profilesError);
+  if (referencesError) {
+    logError('readStandbyRuleSettings: profile references read failed', referencesError);
     return { success: false, error: 'load_failed' };
   }
-  const nameById = new Map(profiles.map((profile) => [profile.id, formatProfileName(profile)]));
+  const nameById = new Map(
+    [...references].map(([userId, reference]) => [
+      userId,
+      formatProfileName({
+        first_name: reference.firstName,
+        last_name: reference.lastName,
+        email: reference.email,
+      }),
+    ]),
+  );
   const today = getBusinessTodayIso();
   return {
     success: true,

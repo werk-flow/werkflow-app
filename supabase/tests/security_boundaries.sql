@@ -1425,4 +1425,107 @@ begin
 end;
 $$;
 
+-- The standby rule's history is a ledger (werk-flow/werkflow-planning#683): no
+-- API role may write, rewrite or delete a switch past its save function, the
+-- history guard refuses even the owner role, and only a deleted recorder's
+-- reference-nulling and a deleted organization's cascade clean up.
+insert into auth.users (
+  id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at
+) values
+('68310000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'standby-ledger-owner@example.test', '', now(), '{}',
+ '{"first_name":"Owner","last_name":"Standby"}', now(), now()),
+('68310000-0000-4000-8000-000000000002', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'standby-ledger-admin@example.test', '', now(), '{}',
+ '{"first_name":"Admin","last_name":"Standby"}', now(), now());
+insert into public.organizations (id, name, admin_id, unique_code) values
+('68310000-0000-4000-8000-000000000010', 'Standby ledger SQL',
+ '68310000-0000-4000-8000-000000000001', 'STBYLEDG');
+insert into public.organization_members (organization_id, user_id, role) values
+('68310000-0000-4000-8000-000000000010', '68310000-0000-4000-8000-000000000002', 'admin');
+set local role service_role;
+select public.save_standby_working_time_rule('68310000-0000-4000-8000-000000000002',
+  '68310000-0000-4000-8000-000000000010', true, '2037-12-01', 0);
+
+-- The server role holds no INSERT, UPDATE or DELETE grant; a browser session holds none at all.
+do $$
+declare
+  v_role text;
+begin
+  foreach v_role in array array['service_role', 'authenticated'] loop
+    execute format('set local role %I', v_role);
+    begin
+      insert into public.standby_working_time_rules (
+        organization_id, effective_from, counts_as_working_time, previous_counts_as_working_time
+      ) values ('68310000-0000-4000-8000-000000000010', '2037-12-15', false, true);
+      raise exception 'standby switch insert was accepted for %', v_role;
+    exception when insufficient_privilege then
+      null;
+    end;
+    begin
+      update public.standby_working_time_rules set counts_as_working_time = false
+      where organization_id = '68310000-0000-4000-8000-000000000010';
+      raise exception 'standby switch update was accepted for %', v_role;
+    exception when insufficient_privilege then
+      null;
+    end;
+    begin
+      delete from public.standby_working_time_rules
+      where organization_id = '68310000-0000-4000-8000-000000000010';
+      raise exception 'standby switch delete was accepted for %', v_role;
+    exception when insufficient_privilege then
+      null;
+    end;
+  end loop;
+end;
+$$;
+
+-- The owner role passes the grant and meets the history guard.
+reset role;
+do $$
+begin
+  begin
+    update public.standby_working_time_rules set counts_as_working_time = false
+    where organization_id = '68310000-0000-4000-8000-000000000010';
+    raise exception 'privileged standby switch update was accepted';
+  exception when raise_exception then
+    if sqlerrm is distinct from 'event_ledger_history_immutable' then raise; end if;
+  end;
+  begin
+    delete from public.standby_working_time_rules
+    where organization_id = '68310000-0000-4000-8000-000000000010';
+    raise exception 'privileged standby switch delete was accepted';
+  exception when raise_exception then
+    if sqlerrm is distinct from 'event_ledger_history_immutable' then raise; end if;
+  end;
+  if not exists (select 1 from public.standby_working_time_rules
+      where organization_id = '68310000-0000-4000-8000-000000000010' and counts_as_working_time)
+  then raise exception 'a refused standby switch edit changed the history'; end if;
+end;
+$$;
+
+-- Permitted cleanup: a deleted account leaves its switch without a recorder,
+-- and a deleted organization takes its history with it.
+delete from public.organization_members
+where organization_id = '68310000-0000-4000-8000-000000000010'
+  and user_id = '68310000-0000-4000-8000-000000000002';
+delete from auth.users where id = '68310000-0000-4000-8000-000000000002';
+do $$
+begin
+  if (select count(*) from public.standby_working_time_rules
+      where organization_id = '68310000-0000-4000-8000-000000000010' and recorded_by is null)
+    is distinct from 1::bigint
+  then raise exception 'a deleted account did not leave its standby switch without a recorder'; end if;
+end;
+$$;
+delete from public.organizations where id = '68310000-0000-4000-8000-000000000010';
+do $$
+begin
+  if exists (select 1 from public.standby_working_time_rules
+    where organization_id = '68310000-0000-4000-8000-000000000010')
+  then raise exception 'a deleted organization left its standby switches'; end if;
+end;
+$$;
+
 rollback;
