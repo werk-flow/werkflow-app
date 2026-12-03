@@ -129,7 +129,7 @@ type WorkspacePackage = { manifest: string; exports: ReadonlyMap<string, string>
 
 const workspacePackageSchema = z.object({
   name: z.string(),
-  exports: z.union([z.string(), z.record(z.string(), z.string())]).optional(),
+  exports: z.union([z.string(), z.record(z.string(), z.unknown())]).optional(),
 });
 
 /**
@@ -150,8 +150,11 @@ function workspacePackages(repositoryRoot: string, files: readonly string[]): Ma
     const folder = posix.dirname(file);
     packages.set(manifest.data.name, {
       manifest: file,
+      // A conditional export has no one file; its subpath maps to none and qualifies broadly.
       exports: new Map(
-        Object.entries(entries).map(([subpath, target]) => [subpath, posix.join(folder, target)]),
+        Object.entries(entries).flatMap(([subpath, target]) =>
+          typeof target === 'string' ? [[subpath, posix.join(folder, target)] as const] : [],
+        ),
       ),
     });
   }

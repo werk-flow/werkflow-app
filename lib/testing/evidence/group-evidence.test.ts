@@ -348,6 +348,35 @@ test('a workspace package import follows the package export to its source file',
   );
 });
 
+test('a conditional export qualifies broadly, and the package keeps its manifest and plain exports', () => {
+  withImportFiles(
+    {
+      'packages/contracts/package.json': JSON.stringify({
+        name: '@werkflow/contracts',
+        exports: {
+          './today': './src/today.ts',
+          './zod': { types: './src/zod.d.ts', default: './src/zod.ts' },
+        },
+      }),
+      'packages/contracts/src/today.ts': 'export const today = 1;',
+      'packages/contracts/src/zod.ts': 'export const zod = 1;',
+      'lib/people/save.ts': 'import { today } from "@werkflow/contracts/today";',
+      'lib/people/read.ts': 'import { zod } from "@werkflow/contracts/zod";',
+    },
+    (root, listed) => {
+      const graph = sourceImportGraph(root, listed);
+      expect(graph.get('lib/people/save.ts')).toEqual([
+        'packages/contracts/src/today.ts',
+        'packages/contracts/package.json',
+      ]);
+      expect(graph.get('lib/people/read.ts')).toEqual([
+        UNKNOWN_IMPORT_DEPENDENCY,
+        'packages/contracts/package.json',
+      ]);
+    },
+  );
+});
+
 test('ordinary calls and static external packages do not create false import dependencies', () => {
   withImportFiles(
     {

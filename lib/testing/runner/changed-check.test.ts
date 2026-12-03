@@ -133,6 +133,7 @@ test('a change in a workspace package runs the unit tests that reach it, through
     'lib/field-sync/device/today-store.test.ts',
     'lib/inventory/line-amount.test.ts',
     'lib/ai/turn-route.test.ts',
+    'lib/jobs/instruction-items-actions.test.ts',
   ];
   const sources = new Map(tests.map((file) => [file, readFileSync(resolve(root, file), 'utf8')]));
   const listed = execFileSync('git', ['ls-files', '-co', '--exclude-standard'], {
@@ -154,5 +155,16 @@ test('a change in a workspace package runs the unit tests that reach it, through
   ]);
   // turn-route.test.ts builds its fixture path from a name it passes as a string literal.
   expect(plan(['packages/contracts/src/zod.ts'])).toContain('./lib/ai/turn-route.test.ts');
+  // instruction-items-actions.test.ts passes the fixture folder and file name as separate arguments.
+  expect(plan(['packages/contracts/src/zod.ts'])).toContain('./lib/jobs/instruction-items-actions.test.ts');
   expect(plan(['packages/contracts/src/zod.ts'])).not.toContain('./lib/inventory/line-amount.test.ts');
+});
+
+test('every source extension a package may hold is formatted and linted', () => {
+  const sources = ['ts', 'tsx', 'mts', 'cts', 'js', 'jsx', 'mjs', 'cjs'].map(
+    (extension) => `packages/contracts/src/a.${extension}`,
+  );
+  const plan = changedCheckPlan(sources, () => true);
+  expect(plan.linted).toEqual(sources);
+  expect(plan.formatted).toEqual(sources);
 });

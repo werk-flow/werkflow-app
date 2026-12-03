@@ -7,15 +7,15 @@ import { unitScanMatches } from './unit-scan-paths';
 /** The branch `check:changed` compares with: the merge base of HEAD and this ref. */
 export const CHANGED_CHECK_BASE = 'origin/main';
 
-const FORMATTED = /\.(?:ts|tsx|mjs|js|cjs|json|jsonc|css)$/;
-const LINTED = /\.(?:ts|tsx|mjs|js|cjs)$/;
+const FORMATTED = /\.(?:ts|tsx|mts|cts|mjs|js|jsx|cjs|json|jsonc|css)$/;
+const LINTED = /\.(?:ts|tsx|mts|cts|mjs|js|jsx|cjs)$/;
 const UNIT_TEST = /^lib\/.+\.test\.(?:ts|tsx|mjs)$/;
 const SOURCE = /^(lib\/.+)\.(?:ts|tsx|mjs)$/;
 const WORKSPACE_PACKAGE_FILE = /^packages\//;
 /** A fixture a unit test runs by its path (`Bun.spawn`), never by an import. */
 const SPAWNED_FIXTURE = /fixtures\/([\w.-]+\.tsx?)['"`]/g;
-/** A fixture path a test builds from a name, such as `fixtures/${name}.ts`. */
-const NAMED_FIXTURE = /fixtures\/\$\{/;
+/** A fixture path a test builds from parts, such as `fixtures/${name}.ts` or `'fixtures', fileName`. */
+const FIXTURE_FOLDER = /testing\/fixtures(?:\/\$\{|['"`])/;
 const FIXTURE_DIRECTORY = 'lib/testing/fixtures/';
 
 export type ChangedCheckPlan = {
@@ -31,17 +31,18 @@ export type ChangedCheckPlan = {
 
 /**
  * The fixtures under lib/testing/fixtures/ a unit test's source runs by their path. A path built
- * from a name counts each fixture whose name the source spells as a string, or every fixture when
- * it spells none.
+ * from parts counts each fixture whose name the source spells as a string, or every fixture when it
+ * names none.
  */
 function spawnedFixtures(source: string, fixtures: readonly string[]): string[] {
   const spelled = [...source.matchAll(SPAWNED_FIXTURE)].map(([, name]) => `${FIXTURE_DIRECTORY}${name}`);
-  if (!NAMED_FIXTURE.test(source)) return spelled;
+  if (!FIXTURE_FOLDER.test(source)) return spelled;
   const named = fixtures.filter((fixture) => {
-    const name = fixture.slice(FIXTURE_DIRECTORY.length).replace(/\.tsx?$/, '');
-    return ["'", '"', '`'].some((quote) => source.includes(`${quote}${name}${quote}`));
+    const file = fixture.slice(FIXTURE_DIRECTORY.length);
+    const names = [file, file.replace(/\.tsx?$/, '')];
+    return names.some((name) => ["'", '"', '`'].some((quote) => source.includes(`${quote}${name}${quote}`)));
   });
-  return [...spelled, ...(named.length > 0 ? named : fixtures)];
+  return [...spelled, ...(spelled.length + named.length > 0 ? named : fixtures)];
 }
 
 /** The fixture files directly under lib/testing/fixtures/. */

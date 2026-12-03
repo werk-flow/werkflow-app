@@ -36,6 +36,7 @@ test('a package import the rule cannot read fails, since it could name any modul
   for (const source of [
     'const load = (name: string) => import(name);',
     'const load = (name: string) => import(`@/lib/${name}`);',
+    "import { createRequire } from 'node:module';",
     "const load = (name: string) => require('@/lib/' + name);",
   ])
     expect(await boundaryFindings(source), source).toHaveLength(1);
@@ -56,6 +57,7 @@ test('a package that imports server-only, a Next.js module or a Supabase client 
     "import type { NextRequest } from 'next/server';",
     "import { createClient } from '@supabase/supabase-js';",
     "import { createServerClient } from '@supabase/ssr';",
+    "module.require('next/headers');",
   ])
     expect(await boundaryFindings(source), source).toHaveLength(1);
 });

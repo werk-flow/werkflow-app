@@ -65,6 +65,12 @@ const packageBoundaryRule = {
       TSImportType: (node) => check(node.argument?.literal ?? node.argument),
       TSExternalModuleReference: (node) => check(node.expression),
       'CallExpression[callee.name="require"]': (node) => check(node.arguments[0] ?? node),
+      'CallExpression[callee.object.name="module"][callee.property.name="require"]': (node) =>
+        check(node.arguments[0] ?? node),
+      // A require built at run time reads any name: it counts as an unreadable import.
+      'ImportDeclaration[source.value=/^(node:)?module$/] ImportSpecifier[imported.name="createRequire"]': (
+        node,
+      ) => context.report({ node, messageId: 'unreadable' }),
     };
   },
 };
