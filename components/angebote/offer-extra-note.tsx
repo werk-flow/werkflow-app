@@ -14,6 +14,12 @@ export function OfferExtraNote({ extra }: { extra: OfferExtra }) {
         <OfferWorkLink work={extra.work} />
         {`, Auftrag aus Angebot ${extra.orderOfferNumber}. Die Annahme setzt den Nachtrag auf „Mit dem Kunden vereinbart“ und fügt seinen Umfang dem Auftrag als Änderung hinzu.`}
       </p>
+      {!extra.current && (
+        <p className="font-medium text-warning-text">
+          Der Nachweis hat inzwischen eine neue Fassung. Dieses Nachtragsangebot lässt sich nicht mehr senden
+          oder annehmen; erstelle beim Nachtrag ein neues.
+        </p>
+      )}
     </div>
   );
 }

@@ -84,9 +84,9 @@ create function pg_temp.priced(p_name text, p_quantity text, p_unit text, p_cent
 $$;
 grant execute on function pg_temp.priced(text, text, text, integer, integer, integer, uuid) to service_role;
 
--- Saves p_content with the server's p_totals, sends revision 1 and records its Annahme under p_key as Büro.
-create function pg_temp.send_and_accept(p_offer uuid, p_content jsonb, p_totals jsonb, p_key uuid)
-returns jsonb language plpgsql as $$
+-- Saves p_content with the server's p_totals and sends revision 1 as Büro.
+create function pg_temp.send(p_offer uuid, p_content jsonb, p_totals jsonb)
+returns void language plpgsql as $$
 declare
   v_document uuid := gen_random_uuid();
 begin
@@ -98,9 +98,24 @@ begin
     'Hausverwaltung Lindenhof GmbH', 'Hofweg 1, 10117 Berlin', '{"site": null, "positionTypes": true}', v_document,
     '39500000-0000-4000-8000-000000000010/' || v_document || '/Angebot.pdf', 'Angebot ' || p_offer || '.pdf',
     2048, repeat('b', 64));
-  return public.accept_offer('39500000-0000-4000-8000-000000000002', '39500000-0000-4000-8000-000000000010',
+end;
+$$;
+grant execute on function pg_temp.send(uuid, jsonb, jsonb) to service_role;
+
+-- Records the Annahme of the sent revision 1 under p_key as Büro.
+create function pg_temp.accept(p_offer uuid, p_totals jsonb, p_key uuid) returns jsonb language sql as $$
+  select public.accept_offer('39500000-0000-4000-8000-000000000002', '39500000-0000-4000-8000-000000000010',
     p_offer, 2, p_key, 1, 'Erika Musterfrau', (now() at time zone 'Europe/Berlin')::date, 'unterschrift', '',
     '{}', p_totals);
+$$;
+grant execute on function pg_temp.accept(uuid, jsonb, uuid) to service_role;
+
+-- Saves, sends and accepts.
+create function pg_temp.send_and_accept(p_offer uuid, p_content jsonb, p_totals jsonb, p_key uuid)
+returns jsonb language plpgsql as $$
+begin
+  perform pg_temp.send(p_offer, p_content, p_totals);
+  return pg_temp.accept(p_offer, p_totals, p_key);
 end;
 $$;
 grant execute on function pg_temp.send_and_accept(uuid, jsonb, jsonb, uuid) to service_role;
@@ -357,9 +372,10 @@ end;
 $$;
 
 -- A change keeps the state of the revision it priced: a new revision of the Nachweis neither hides nor declines
--- it. An open Nachtragsangebot of an earlier revision blocks no new one, and its Annahme is refused.
+-- it. A Nachtragsangebot of an earlier revision blocks no new one, is not sent, and its Annahme is refused.
 do $$
 declare
+  v_sent uuid;
   v_stale uuid;
 begin
   perform pg_temp.return_for_correction(pg_temp.id('artifact'));
@@ -373,18 +389,28 @@ begin
   then raise exception 'a step on a newer revision leaves the change of the earlier one released'; end if;
 
   perform pg_temp.decide(pg_temp.id('extra'), 'released');
-  v_stale := pg_temp.extra_offer(pg_temp.id('extra'));
+  v_sent := pg_temp.extra_offer(pg_temp.id('extra'));
+  perform pg_temp.send(v_sent, pg_temp.change_content(), '{"netCents": 48125, "taxCents": 8769, "grossCents": 56894}');
   perform pg_temp.return_for_correction(pg_temp.id('artifact'));
   insert into ids values ('revision 3', gen_random_uuid());
   perform pg_temp.submit(pg_temp.id('artifact'), pg_temp.id('revision 3'), 'Drei Heizkörper Bad',
     (select version from public.work_artifacts where id = pg_temp.id('artifact')), pg_temp.id('revision 2'));
-  if pg_temp.extra_offer(pg_temp.id('extra')) is null then
-    raise exception 'an open Nachtragsangebot of an earlier revision blocks no new one';
-  end if;
   perform pg_temp.expect_refusal('the Annahme of a revision the Nachweis no longer reports', format(
-    $q$select pg_temp.send_and_accept(%L, pg_temp.change_content(),
-      '{"netCents": 48125, "taxCents": 8769, "grossCents": 56894}', gen_random_uuid())$q$, v_stale),
-    'order_extra_changed');
+    $q$select pg_temp.accept(%L, '{"netCents": 48125, "taxCents": 8769, "grossCents": 56894}', gen_random_uuid())$q$,
+    v_sent), 'order_extra_changed');
+  if (public.get_offer_extra('39500000-0000-4000-8000-000000000010', v_sent) ->> 'current')::boolean is not false then
+    raise exception 'the offer''s page says the Nachtragsangebot prices an earlier revision';
+  end if;
+
+  v_stale := pg_temp.extra_offer(pg_temp.id('extra'));
+  if v_stale is null then raise exception 'a Nachtragsangebot of an earlier revision blocks no new one'; end if;
+  perform pg_temp.return_for_correction(pg_temp.id('artifact'));
+  insert into ids values ('revision 4', gen_random_uuid());
+  perform pg_temp.submit(pg_temp.id('artifact'), pg_temp.id('revision 4'), 'Vier Heizkörper Bad',
+    (select version from public.work_artifacts where id = pg_temp.id('artifact')), pg_temp.id('revision 3'));
+  perform pg_temp.expect_refusal('sending a Nachtragsangebot of a revision the Nachweis no longer reports', format(
+    $q$select pg_temp.send(%L, pg_temp.change_content(), '{"netCents": 48125, "taxCents": 8769, "grossCents": 56894}')$q$,
+    v_stale), 'order_extra_changed');
 end;
 $$;
 

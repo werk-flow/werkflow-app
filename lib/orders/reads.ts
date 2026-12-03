@@ -219,6 +219,7 @@ const offerExtraSchema = z
   .object({
     extraId: uuidSchema,
     title: z.string(),
+    current: z.boolean(),
     orderOfferNumber: z.string(),
     work: offerWorkSchema.unwrap(),
   })

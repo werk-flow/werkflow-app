@@ -39,6 +39,8 @@ export type OfferExtra = {
   extraId: string;
   /** The title of the Nachweis revision it priced. */
   title: string;
+  /** Whether that is the revision the Nachtrag reports now; an earlier one's offer is neither sent nor accepted. */
+  current: boolean;
   /** The number of the offer the order was converted from. */
   orderOfferNumber: string;
   work: OfferWork;

@@ -25,7 +25,8 @@
 --    A released Nachtrag plans its change's article lines as material through
 --    plan_job_material with the line as source. A Nachtragsangebot never
 --    becomes work of its own, and its Annahme, once its change stands, is
---    never withdrawn (offer_converted, as for an order). A change keeps the
+--    never withdrawn (offer_converted, as for an order). A Nachtragsangebot of
+--    a revision the Nachweis no longer reports is not sent. A change keeps the
 --    decision and price status of the revision it priced
 --    (order_change_state), so a newer revision of the Nachweis neither hides
 --    nor releases it.
@@ -49,7 +50,7 @@
 -- holds the offer's lock before both. No SQL computes an amount: the change's
 -- amounts are the Annahme's, which the server computed.
 --
--- Expand-only: two new tables, eight new functions, four new triggers, four
+-- Expand-only: two new tables, nine new functions, five new triggers, four
 -- replaced functions with their signatures, whose answers only gain keys. A
 -- previous build accepts a Nachtragsangebot through the same trigger and
 -- shows a released change as one more Auftragsumfang to the field.
@@ -187,6 +188,9 @@ begin
   select * into v_extra from public.order_extras extra
   where extra.organization_id = p_organization_id and extra.id = p_extra_id for update;
 
+  -- The offer-number lock create_offer takes, taken first: a create_offer under the same key
+  -- has committed or waits, so the key's owner is known before create_offer could replay it.
+  perform pg_advisory_xact_lock(hashtextextended(p_organization_id::text || ':offer-number', 0));
   -- Under the locks an earlier call under this key has committed its offer.
   select link.offer_id into v_offer_id from public.offer_events event
   join public.order_extra_offers link
@@ -273,8 +277,11 @@ revoke all on function app_private.order_change_state(uuid, uuid, uuid) from pub
 grant execute on function app_private.order_change_state(uuid, uuid, uuid) to service_role;
 
 -- Touches the job or project of each order the Nachtrag p_extra_id changed,
--- so the work's pages, the work pack and, through its trigger, the lead's
--- view read the order again. Its callers hold the Nachweis and the Nachtrag.
+-- so the work's pages, the work pack and the lead's view read the order
+-- again. Its callers hold the Nachweis and the Nachtrag and call it before
+-- they plan material: the work row's write lock comes before
+-- plan_job_material's share lock on the job, so two releases on one job
+-- queue instead of deadlocking.
 create function app_private.touch_order_change_work(p_organization_id uuid, p_extra_id uuid)
 returns void language plpgsql security invoker set search_path = '' as $$
 begin
@@ -292,6 +299,12 @@ begin
     and project.organization_id = p_organization_id and project.id = work_order.project_id
     and exists (select 1 from public.offer_acceptances acceptance
       where acceptance.organization_id = p_organization_id and acceptance.offer_id = link.offer_id);
+  -- A project row has no lead trigger: its lead's view hears the change through the holding.
+  perform app_private.touch_work_lead_of_projects(p_organization_id, array(
+    select work_order.project_id from public.order_extra_offers link
+    join public.orders work_order on work_order.organization_id = link.organization_id and work_order.id = link.order_id
+    where link.organization_id = p_organization_id and link.order_extra_id = p_extra_id
+      and work_order.project_id is not null));
 end;
 $$;
 revoke all on function app_private.touch_order_change_work(uuid, uuid)
@@ -403,10 +416,10 @@ begin
     'Nachtragsangebot ' || v_offer_number || ' angenommen', v_extra.lead_state, v_extra.decision,
     v_extra.price_status, v_extra.amount_cents, new.recorded_by, v_extra.version
   );
+  perform app_private.touch_order_change_work(new.organization_id, v_extra.id);
   if v_extra.decision = 'released' then
     perform app_private.plan_order_change_material(new.organization_id, new.recorded_by, v_extra.id);
   end if;
-  perform app_private.touch_order_change_work(new.organization_id, v_extra.id);
   update public.work_artifacts artifact set updated_at = now()
   where artifact.organization_id = new.organization_id and artifact.id = v_extra.work_artifact_id;
   return null;
@@ -448,6 +461,26 @@ create trigger guard_extra_offer_order before insert on public.orders
   for each row execute function app_private.guard_extra_offer_order();
 create trigger guard_extra_offer_order before insert on public.offer_acceptance_withdrawals
   for each row execute function app_private.guard_extra_offer_order();
+
+-- A Nachtragsangebot of a revision the Nachweis no longer reports is not sent:
+-- its Annahme would be refused. send_offer holds the offer; the Nachtrag is read.
+create function app_private.guard_extra_offer_send()
+returns trigger language plpgsql security invoker set search_path = '' as $$
+begin
+  if exists (
+    select 1 from public.order_extra_offers link
+    join public.order_extras extra on extra.organization_id = link.organization_id and extra.id = link.order_extra_id
+    where link.organization_id = new.organization_id and link.offer_id = new.offer_id
+      and extra.evidence_revision_id <> link.evidence_revision_id
+  ) then
+    raise exception 'order_extra_changed';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function app_private.guard_extra_offer_send() from public, anon, authenticated;
+create trigger guard_extra_offer_send before insert on public.offer_revisions
+  for each row execute function app_private.guard_extra_offer_send();
 
 -- A Nachtragsangebot's sending, closing or Annahme touches its Nachweis, so the
 -- Nachträge section, which lists it with its state, reads again.
@@ -550,10 +583,10 @@ begin
     p_actor_id, p_attempt_key, v_extra.version
   );
   -- A released change is work to do: its articles become the work's planned material.
+  perform app_private.touch_order_change_work(p_organization_id, p_extra_id);
   if v_step = 'released' then
     perform app_private.plan_order_change_material(p_organization_id, p_actor_id, p_extra_id);
   end if;
-  perform app_private.touch_order_change_work(p_organization_id, p_extra_id);
   update public.work_artifacts artifact set updated_at = now()
   where artifact.id = v_artifact_id and artifact.organization_id = p_organization_id;
   return jsonb_build_object('version', v_extra.version, 'replay', false);
@@ -774,12 +807,14 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
 $$;
 
 -- The Nachtrag the offer p_offer_id prices, for the offer's page: its
--- Nachweis's title and the work with what its route needs; null for any other offer.
+-- Nachweis's title, whether that is the revision the Nachtrag reports now,
+-- and the work with what its route needs; null for any other offer.
 create function public.get_offer_extra(p_organization_id uuid, p_offer_id uuid)
 returns jsonb language sql stable security invoker set search_path = '' as $$
   select jsonb_build_object(
     'extraId', link.order_extra_id,
     'title', revision.title,
+    'current', link.evidence_revision_id = extra.evidence_revision_id,
     'orderOfferNumber', order_offer.offer_number,
     'work', jsonb_build_object(
       'kind', case when extra.job_id is not null then 'job' else 'project' end,
