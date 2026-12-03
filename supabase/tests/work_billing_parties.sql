@@ -1,7 +1,9 @@
--- Work keeps its Auftraggeber and its frozen Rechnungsempfänger: defaults
--- from the Objekt's payer role, a copy that survives a customer edit, the
--- office's choice with history, the carry on conversion and the organization
--- boundary (migration 20261203150001_keep_work_auftraggeber_and_frozen_recipient.sql).
+-- Work keeps its Auftraggeber and its frozen Rechnungsempfänger: the
+-- Auftraggeber as default whatever the Objekt records, recorded parties that
+-- keep their recipient, a copy that survives a customer edit, the office's
+-- choice with history, the carry on conversion and the organization boundary
+-- (migrations 20261203150001_keep_work_auftraggeber_and_frozen_recipient.sql
+-- and 20271001180000_default_the_recipient_to_the_auftraggeber.sql).
 begin;
 
 insert into auth.users (
@@ -122,21 +124,22 @@ insert into public.client_requests (id, organization_id, summary, client_id, sit
 
 set local role service_role;
 
--- Defaults: the Auftraggeber is the work's customer; the recipient is the
--- Objekt's current Rechnungsempfänger with its name and address copied, else
--- the Auftraggeber. A request without a customer has none yet.
+-- Defaults: the Auftraggeber is the work's customer and its recipient, with
+-- its name and address copied, also at an Objekt whose recorded
+-- Rechnungsempfänger is a Hausverwaltung. A request without a customer has
+-- none yet.
 do $$
 declare
   v_party public.work_billing_parties;
 begin
   v_party := app_private.current_work_billing_parties('32700000-0000-0000-0000-000000000010', '32700000-0000-0000-0000-000000000050');
-  if v_party.version is distinct from 1 or v_party.source is distinct from 'objekt'
+  if v_party.version is distinct from 1 or v_party.source is distinct from 'auftraggeber'
     or v_party.client_id is distinct from '32700000-0000-0000-0000-000000000020'
-    or v_party.recipient_client_id is distinct from '32700000-0000-0000-0000-000000000021'
-    or v_party.recipient_name is distinct from 'Hausverwaltung Lindenhof GmbH'
-    or v_party.recipient_address is distinct from 'Hofweg 1, 10117 Berlin'
+    or v_party.recipient_client_id is distinct from '32700000-0000-0000-0000-000000000020'
+    or v_party.recipient_name is distinct from 'WEG Lindenstraße 5'
+    or v_party.recipient_address is distinct from 'Lindenstraße 5, 10115 Berlin'
     or v_party.set_by is not null
-  then raise exception 'the Objekt''s payer did not become the recipient of job 50: %', to_jsonb(v_party); end if;
+  then raise exception 'the Auftraggeber did not become the recipient of job 50 at an Objekt with another payer: %', to_jsonb(v_party); end if;
   v_party := app_private.current_work_billing_parties('32700000-0000-0000-0000-000000000010', '32700000-0000-0000-0000-000000000051');
   if v_party.source is distinct from 'auftraggeber' or v_party.recipient_client_id is distinct from '32700000-0000-0000-0000-000000000020'
     or v_party.recipient_name is distinct from 'WEG Lindenstraße 5'
@@ -144,26 +147,92 @@ begin
   if (app_private.current_work_billing_parties('32700000-0000-0000-0000-000000000010', '32700000-0000-0000-0000-000000000052')).source is distinct from 'auftraggeber'
   then raise exception 'work without a site has no default parties'; end if;
   if (app_private.current_work_billing_parties('32700000-0000-0000-0000-000000000010', '32700000-0000-0000-0000-000000000061')).recipient_client_id
-    is distinct from '32700000-0000-0000-0000-000000000021'
-  then raise exception 'a request at the Objekt did not take its payer'; end if;
+    is distinct from '32700000-0000-0000-0000-000000000020'
+  then raise exception 'a request at an Objekt with another payer did not bill its Auftraggeber'; end if;
   if (app_private.current_work_billing_parties('32700000-0000-0000-0000-000000000010', '32700000-0000-0000-0000-000000000060')).id is not null
   then raise exception 'a request without a customer has parties'; end if;
 end;
 $$;
 
 -- The copy survives a customer edit.
-update public.clients set name = 'Lindenhof Immobilien GmbH', address = 'Neuer Weg 9, 10119 Berlin'
-where id = '32700000-0000-0000-0000-000000000021';
+update public.clients set name = 'WEG Lindenstraße 5-7', address = 'Lindenstraße 7, 10115 Berlin'
+where id = '32700000-0000-0000-0000-000000000020';
 do $$
 declare
   v_party public.work_billing_parties :=
     app_private.current_work_billing_parties('32700000-0000-0000-0000-000000000010', '32700000-0000-0000-0000-000000000050');
 begin
-  if v_party.version is distinct from 1 or v_party.recipient_name is distinct from 'Hausverwaltung Lindenhof GmbH'
-    or v_party.recipient_address is distinct from 'Hofweg 1, 10117 Berlin'
+  if v_party.version is distinct from 1 or v_party.recipient_name is distinct from 'WEG Lindenstraße 5'
+    or v_party.recipient_address is distinct from 'Lindenstraße 5, 10115 Berlin'
   then raise exception 'a customer edit rewrote the frozen recipient: %', to_jsonb(v_party); end if;
 end;
 $$;
+
+-- Recorded parties keep their recipient: a job whose recorded default is the
+-- Objekt's payer, as the rule before 20271001180000 wrote it, keeps it
+-- through an unrelated edit, and its invoice draft bills that payer. A
+-- changed site derives the default again: the Auftraggeber.
+reset role;
+insert into public.jobs (id, organization_id, title, job_number, client_id, site_id, status, created_by) values
+('32700000-0000-0000-0000-000000000055', '32700000-0000-0000-0000-000000000010', 'Altes Rohr',
+ 'B-55', '32700000-0000-0000-0000-000000000020', '32700000-0000-0000-0000-000000000040',
+ 'nicht_bearbeitet', '32700000-0000-0000-0000-000000000001');
+insert into public.work_billing_parties (organization_id, job_id, work_id, version, client_id,
+  recipient_client_id, recipient_name, recipient_address, source) values
+('32700000-0000-0000-0000-000000000010', '32700000-0000-0000-0000-000000000055',
+ '32700000-0000-0000-0000-000000000055', 2, '32700000-0000-0000-0000-000000000020',
+ '32700000-0000-0000-0000-000000000021', 'Hausverwaltung Lindenhof GmbH', 'Hofweg 1, 10117 Berlin', 'objekt');
+set local role service_role;
+do $$
+declare
+  v_invoice_id uuid;
+begin
+  update public.jobs set title = 'Altes Rohr tauschen' where id = '32700000-0000-0000-0000-000000000055';
+  if (app_private.current_work_billing_parties('32700000-0000-0000-0000-000000000010', '32700000-0000-0000-0000-000000000055')).recipient_client_id
+    is distinct from '32700000-0000-0000-0000-000000000021'
+  then raise exception 'an edit of the job replaced its recorded recipient'; end if;
+  v_invoice_id := public.create_invoice('32700000-0000-0000-0000-000000000002', '32700000-0000-0000-0000-000000000010',
+    gen_random_uuid(), '32700000-0000-0000-0000-000000000020', 'job', '32700000-0000-0000-0000-000000000055', 'rechnung');
+  if (select invoice.recipient_client_id from public.invoices invoice where invoice.id = v_invoice_id)
+    is distinct from '32700000-0000-0000-0000-000000000021'
+  then raise exception 'an invoice draft did not bill the job''s recorded recipient'; end if;
+  v_invoice_id := public.create_invoice('32700000-0000-0000-0000-000000000002', '32700000-0000-0000-0000-000000000010',
+    gen_random_uuid(), '32700000-0000-0000-0000-000000000020', 'job', '32700000-0000-0000-0000-000000000050', 'rechnung');
+  if (select invoice.recipient_client_id from public.invoices invoice where invoice.id = v_invoice_id)
+    is distinct from '32700000-0000-0000-0000-000000000020'
+  then raise exception 'an invoice draft at an Objekt with another payer did not bill the Auftraggeber'; end if;
+  update public.jobs set site_id = '32700000-0000-0000-0000-000000000041' where id = '32700000-0000-0000-0000-000000000055';
+  if (app_private.current_work_billing_parties('32700000-0000-0000-0000-000000000010', '32700000-0000-0000-0000-000000000055')).recipient_client_id
+    is distinct from '32700000-0000-0000-0000-000000000020'
+  then raise exception 'a changed site kept the old Objekt''s payer as a default'; end if;
+end;
+$$;
+
+-- The office's one-click choice, the Objekt's recorded Rechnungsempfänger,
+-- saves as the office's choice.
+do $$
+declare
+  v_party public.work_billing_parties;
+begin
+  v_party := public.set_work_billing_parties('32700000-0000-0000-0000-000000000002',
+    '32700000-0000-0000-0000-000000000010', 'job', '32700000-0000-0000-0000-000000000051',
+    '32700000-0000-0000-0000-000000000020',
+    ((public.get_site_billing_recipient('32700000-0000-0000-0000-000000000010',
+      '32700000-0000-0000-0000-000000000040') -> 'recipient' ->> 'id'))::uuid,
+    coalesce((app_private.current_work_billing_parties('32700000-0000-0000-0000-000000000010', '32700000-0000-0000-0000-000000000051')).version, 0));
+  if v_party.version is distinct from 2 or v_party.source is distinct from 'buero'
+    or v_party.recipient_client_id is distinct from '32700000-0000-0000-0000-000000000021'
+    or v_party.recipient_name is distinct from 'Hausverwaltung Lindenhof GmbH'
+  then raise exception 'the Objekt''s payer chosen in one click was not recorded: %', to_jsonb(v_party); end if;
+end;
+$$;
+select pg_temp.expect_refusal('another organization''s Objekt read for its Rechnungsempfänger',
+  $sql$select public.get_site_billing_recipient('32700000-0000-0000-0000-000000000010', '32700000-0000-0000-0000-000000000049')$sql$,
+  'site_not_found');
+reset role;
+update public.clients set name = 'Lindenhof Immobilien GmbH', address = 'Neuer Weg 9, 10119 Berlin'
+where id = '32700000-0000-0000-0000-000000000021';
+set local role service_role;
 
 -- The organization boundary and the manager role.
 select pg_temp.expect_refusal('another organization''s customer as recipient',
@@ -292,20 +361,31 @@ begin
 end;
 $$;
 
--- A changed site keeps a chosen recipient and derives defaults again; a
--- changed customer always derives them again.
+-- A changed site keeps a chosen recipient and derives defaults again, which
+-- stay the Auftraggeber at an Objekt with another payer; a changed customer
+-- always derives them again.
 do $$
+declare
+  v_party public.work_billing_parties;
 begin
   update public.jobs set site_id = '32700000-0000-0000-0000-000000000041'
   where id = '32700000-0000-0000-0000-000000000050';
   if (app_private.current_work_billing_parties('32700000-0000-0000-0000-000000000010', '32700000-0000-0000-0000-000000000050')).version is distinct from 3
   then raise exception 'a changed site replaced the office''s choice'; end if;
 
+  insert into public.jobs (id, organization_id, title, job_number, client_id, site_id, status, created_by) values
+  ('32700000-0000-0000-0000-000000000056', '32700000-0000-0000-0000-000000000010', 'Tor ölen',
+   'B-56', '32700000-0000-0000-0000-000000000020', '32700000-0000-0000-0000-000000000041',
+   'nicht_bearbeitet', '32700000-0000-0000-0000-000000000001');
+  update public.jobs set site_id = '32700000-0000-0000-0000-000000000040'
+  where id = '32700000-0000-0000-0000-000000000056';
+  v_party := app_private.current_work_billing_parties('32700000-0000-0000-0000-000000000010', '32700000-0000-0000-0000-000000000056');
+  if v_party.version is distinct from 1 or v_party.recipient_client_id is distinct from '32700000-0000-0000-0000-000000000020'
+  then raise exception 'a default recipient moved to the new Objekt''s payer: %', to_jsonb(v_party); end if;
   update public.jobs set site_id = '32700000-0000-0000-0000-000000000040'
   where id = '32700000-0000-0000-0000-000000000051';
-  if (app_private.current_work_billing_parties('32700000-0000-0000-0000-000000000010', '32700000-0000-0000-0000-000000000051')).recipient_client_id
-    is distinct from '32700000-0000-0000-0000-000000000021'
-  then raise exception 'a default recipient did not follow the new Objekt''s payer'; end if;
+  if (app_private.current_work_billing_parties('32700000-0000-0000-0000-000000000010', '32700000-0000-0000-0000-000000000051')).version is distinct from 2
+  then raise exception 'a changed site replaced the Objekt''s payer the office chose in one click'; end if;
 
   update public.jobs set client_id = '32700000-0000-0000-0000-000000000022', site_id = null
   where id = '32700000-0000-0000-0000-000000000050';
@@ -384,7 +464,7 @@ declare
     '32700000-0000-0000-0000-000000000051');
 begin
   if jsonb_array_length(v_read -> 'versions') is distinct from 2
-    or v_read -> 'versions' -> 0 -> 'recipient' ->> 'name' is distinct from 'Lindenhof Immobilien GmbH'
+    or v_read -> 'versions' -> 0 -> 'recipient' ->> 'name' is distinct from 'Hausverwaltung Lindenhof GmbH'
     or v_read -> 'site' ->> 'name' is distinct from 'Haus Lindenstraße'
     or v_read -> 'accessContacts' -> 0 ->> 'name' is distinct from 'Max Hausmeister'
   then raise exception 'the office read is incomplete: %', v_read; end if;

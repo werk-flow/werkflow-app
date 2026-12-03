@@ -126,57 +126,74 @@ begin
 end;
 $$;
 
--- The default recipient: the Objekt's current Rechnungsempfänger, else the customer.
+-- The default recipient is the Auftraggeber, whatever the Objekt records
+-- (migration 20271001180000_default_the_recipient_to_the_auftraggeber.sql).
 do $$
 declare
   v_org constant uuid := '38040000-0000-4000-8000-000000000010';
   v_client constant uuid := '38040000-0000-4000-8000-000000000020';
+  v_site uuid;
   v_default record;
 begin
-  v_default := app_private.default_billing_recipient(v_org, v_client, '38040000-0000-4000-8000-000000000030');
-  if v_default.recipient_client_id is distinct from '38040000-0000-4000-8000-000000000021'::uuid
-    or v_default.source is distinct from 'objekt' then
-    raise exception 'an Objekt with a Hausverwaltung as recipient gave %', v_default;
-  end if;
-  v_default := app_private.default_billing_recipient(v_org, v_client, '38040000-0000-4000-8000-000000000032');
-  if v_default.recipient_client_id is distinct from v_client or v_default.source is distinct from 'objekt' then
-    raise exception 'an Objekt whose customer holds the role gave %', v_default;
-  end if;
-  v_default := app_private.default_billing_recipient(v_org, v_client, '38040000-0000-4000-8000-000000000033');
-  if v_default.recipient_client_id is distinct from v_client or v_default.source is distinct from 'auftraggeber' then
-    raise exception 'an ended role gave %', v_default;
-  end if;
-  v_default := app_private.default_billing_recipient(v_org, v_client, null);
-  if v_default.recipient_client_id is distinct from v_client or v_default.source is distinct from 'auftraggeber' then
-    raise exception 'no Objekt gave %', v_default;
-  end if;
-  v_default := app_private.default_billing_recipient('38040000-0000-4000-8000-000000000011', v_client,
-    '38040000-0000-4000-8000-000000000030');
-  if v_default.source is distinct from 'auftraggeber' then
-    raise exception 'another organization read this organization''s role: %', v_default;
-  end if;
+  foreach v_site in array array['38040000-0000-4000-8000-000000000030', '38040000-0000-4000-8000-000000000031',
+    '38040000-0000-4000-8000-000000000032', '38040000-0000-4000-8000-000000000033', null]::uuid[] loop
+    v_default := app_private.default_billing_recipient(v_org, v_client, v_site);
+    if v_default.recipient_client_id is distinct from v_client or v_default.source is distinct from 'auftraggeber' then
+      raise exception 'the default recipient at Objekt % is not the Auftraggeber: %', v_site, v_default;
+    end if;
+  end loop;
 end;
 $$;
 
--- The work trigger takes the same rule: the job at the customer's own role records objekt.
+-- The work trigger takes the same rule: a job at an Objekt whose payer is a
+-- Hausverwaltung bills its Auftraggeber.
 insert into public.jobs (id, organization_id, title, job_number, client_id, site_id, status, created_by) values
-('38040000-0000-4000-8000-000000000052', '38040000-0000-4000-8000-000000000010', 'Hinterhaus entlüften',
- 'B-82', '38040000-0000-4000-8000-000000000020', '38040000-0000-4000-8000-000000000032',
+('38040000-0000-4000-8000-000000000052', '38040000-0000-4000-8000-000000000010', 'Haus entlüften',
+ 'B-82', '38040000-0000-4000-8000-000000000020', '38040000-0000-4000-8000-000000000030',
  'nicht_bearbeitet', '38040000-0000-4000-8000-000000000002');
 do $$
 begin
   if not exists (select 1 from public.work_billing_parties party
     where party.organization_id = '38040000-0000-4000-8000-000000000010'
       and party.job_id = '38040000-0000-4000-8000-000000000052' and party.version = 1
-      and party.source = 'objekt' and party.recipient_client_id = '38040000-0000-4000-8000-000000000020') then
-    raise exception 'the work default changed for an Objekt whose customer holds the role';
+      and party.source = 'auftraggeber' and party.recipient_client_id = '38040000-0000-4000-8000-000000000020') then
+    raise exception 'the work default at an Objekt with a Hausverwaltung as payer is not the Auftraggeber';
   end if;
 end;
 $$;
 
+-- The Objekt's recorded Rechnungsempfänger, the forms' one-click choice: the
+-- current holder, the customer itself when it holds the role, none for an
+-- ended role or none at all. Another organization's Objekt is refused, and
+-- no browser role runs the read.
+do $$
+declare
+  v_org constant uuid := '38040000-0000-4000-8000-000000000010';
+begin
+  if public.get_site_billing_recipient(v_org, '38040000-0000-4000-8000-000000000030')
+      is distinct from '{"recipient": {"id": "38040000-0000-4000-8000-000000000021", "name": "Hausverwaltung Lindenhof GmbH"}}'::jsonb
+    or public.get_site_billing_recipient(v_org, '38040000-0000-4000-8000-000000000032') -> 'recipient' ->> 'id'
+      is distinct from '38040000-0000-4000-8000-000000000020'
+    or public.get_site_billing_recipient(v_org, '38040000-0000-4000-8000-000000000033')
+      is distinct from '{"recipient": null}'::jsonb
+    or public.get_site_billing_recipient(v_org, '38040000-0000-4000-8000-000000000031')
+      is distinct from '{"recipient": null}'::jsonb then
+    raise exception 'the Objekt''s recorded Rechnungsempfänger read wrong';
+  end if;
+  if has_function_privilege('authenticated', 'public.get_site_billing_recipient(uuid,uuid)', 'EXECUTE')
+    or has_function_privilege('anon', 'public.get_site_billing_recipient(uuid,uuid)', 'EXECUTE')
+    or not has_function_privilege('service_role', 'public.get_site_billing_recipient(uuid,uuid)', 'EXECUTE') then
+    raise exception 'the Objekt''s Rechnungsempfänger read is open to a browser role or closed to the server';
+  end if;
+end;
+$$;
+select pg_temp.expect_refusal('another organization''s Objekt read for its Rechnungsempfänger',
+  $sql$select public.get_site_billing_recipient('38040000-0000-4000-8000-000000000010', '38040000-0000-4000-8000-000000000039')$sql$,
+  'site_not_found');
+
 set local role service_role;
 
--- Create: the next number, the Objekt's recipient, 30 days without a profile, the actor responsible.
+-- Create: the next number, the Auftraggeber as recipient at an Objekt with another payer, 30 days without a profile, the actor responsible.
 select public.create_offer('38040000-0000-4000-8000-000000000002', '38040000-0000-4000-8000-000000000010',
   '38040000-0000-4000-8000-000000000101', '  Heizungstausch  ', '38040000-0000-4000-8000-000000000020',
   '38040000-0000-4000-8000-000000000030', '38040000-0000-4000-8000-000000000040', 'job',
@@ -195,7 +212,7 @@ begin
   if v_offer.offer_number is distinct from 'ANG-' || v_year || '-001'
     or v_offer.title is distinct from 'Heizungstausch'
     or v_offer.status is distinct from 'entwurf'
-    or v_offer.recipient_client_id is distinct from '38040000-0000-4000-8000-000000000021'::uuid
+    or v_offer.recipient_client_id is distinct from '38040000-0000-4000-8000-000000000020'::uuid
     or v_offer.recipient_is_default is distinct from true
     or v_offer.valid_until is distinct from (now() at time zone 'Europe/Berlin')::date + 30
     or v_offer.owner_user_id is distinct from '38040000-0000-4000-8000-000000000002'::uuid
@@ -316,8 +333,8 @@ create function pg_temp.header_events() returns bigint language sql as $$
 $$;
 
 -- A save writes the header and its history row with each changed field in
--- one call: the Garage has no Rechnungsempfänger, so the default recipient
--- becomes the customer.
+-- one call: the default recipient stays the customer at the Garage, as it was
+-- at the Haus with its Hausverwaltung, so the recipient is no changed field.
 do $$
 declare
   v_offer public.offers;
@@ -349,8 +366,7 @@ begin
     or v_event.offer_id is distinct from v_offer.id
     or v_event.actor_id is distinct from '38040000-0000-4000-8000-000000000002'::uuid
     or v_event.payload -> 'title' is distinct from '{"old": "Heizungstausch", "new": "Heizungstausch Altbau"}'::jsonb
-    or v_event.payload -> 'recipient_client_id' is distinct from
-      '{"old": "38040000-0000-4000-8000-000000000021", "new": "38040000-0000-4000-8000-000000000020"}'::jsonb
+    or v_event.payload ? 'recipient_client_id'
     or v_event.payload ? 'recipient_is_default' or v_event.payload ? 'contact_id' then
     raise exception 'the history row of the save is %', to_jsonb(v_event);
   end if;
@@ -474,6 +490,42 @@ begin
 end;
 $$;
 rollback to savepoint offer_header;
+
+-- An offer whose recorded default recipient is its Objekt's Hausverwaltung,
+-- as the rule before 20271001180000 wrote it, keeps it through a save that
+-- sends no recipient with the same Einsatzort, as the previous build's form
+-- does; a changed Einsatzort derives the default again: the customer.
+savepoint offer_legacy_recipient;
+update public.offers set recipient_client_id = '38040000-0000-4000-8000-000000000021'
+where organization_id = '38040000-0000-4000-8000-000000000010' and id = (select first_offer from ids);
+set local role service_role;
+do $$
+declare
+  v_offer public.offers;
+begin
+  perform public.update_offer('38040000-0000-4000-8000-000000000002', '38040000-0000-4000-8000-000000000010',
+    (select first_offer from ids), 1, gen_random_uuid(), 'Heizungstausch Altbau',
+    '38040000-0000-4000-8000-000000000030', '38040000-0000-4000-8000-000000000040', null, '2037-06-30', '', '',
+    '38040000-0000-4000-8000-000000000002');
+  select * into v_offer from public.offers where id = (select first_offer from ids);
+  if v_offer.title is distinct from 'Heizungstausch Altbau' or v_offer.version is distinct from 2
+    or v_offer.recipient_client_id is distinct from '38040000-0000-4000-8000-000000000021'::uuid
+    or v_offer.recipient_is_default is distinct from true then
+    raise exception 'a save without a recipient replaced the recorded default recipient of an offer: %', to_jsonb(v_offer);
+  end if;
+  perform public.update_offer('38040000-0000-4000-8000-000000000002', '38040000-0000-4000-8000-000000000010',
+    (select first_offer from ids), 2, gen_random_uuid(), 'Heizungstausch Altbau',
+    '38040000-0000-4000-8000-000000000031', '38040000-0000-4000-8000-000000000040', null, '2037-06-30', '', '',
+    '38040000-0000-4000-8000-000000000002');
+  select * into v_offer from public.offers where id = (select first_offer from ids);
+  if v_offer.recipient_client_id is distinct from '38040000-0000-4000-8000-000000000020'::uuid
+    or v_offer.recipient_is_default is distinct from true then
+    raise exception 'a changed Einsatzort kept the old Objekt''s Hausverwaltung as the default: %', to_jsonb(v_offer);
+  end if;
+end;
+$$;
+reset role;
+rollback to savepoint offer_legacy_recipient;
 
 -- Titel and Positionen (migration 20270201090000_write_titel_and_positionen_into_an_offer.sql).
 savepoint offer_content;
@@ -944,6 +996,12 @@ select pg_temp.expect_refusal('deleting an offer event',
   $sql$delete from public.offer_events where organization_id = '38040000-0000-4000-8000-000000000010'$sql$,
   'event_ledger_history_immutable');
 
+-- An offer recorded under the earlier default, with the Objekt's
+-- Hausverwaltung as its default recipient, keeps that recipient: the reads
+-- below name it.
+update public.offers set recipient_client_id = '38040000-0000-4000-8000-000000000021'
+where organization_id = '38040000-0000-4000-8000-000000000010' and id = (select first_offer from ids);
+
 -- The list finds by number, title and customer, filters by status and customer, and pages.
 set local role service_role;
 do $$
@@ -972,6 +1030,11 @@ begin
   if public.get_offer(v_org, '38040000-0000-4000-8000-000000000060') is not null
     or (public.list_offer_page('38040000-0000-4000-8000-000000000011', null, '', null, 1, 50) ->> 'total')::integer is distinct from 1 then
     raise exception 'an organization read another organization''s offer';
+  end if;
+  if (public.get_offer(v_org, (select first_offer from ids)) -> 'recipient' ->> 'id')
+      is distinct from '38040000-0000-4000-8000-000000000021' then
+    raise exception 'an offer recorded under the earlier default lost its recipient: %',
+      public.get_offer(v_org, (select first_offer from ids));
   end if;
   if (public.get_offer(v_org, (select first_offer from ids)) -> 'work' ->> 'number') is distinct from 'B-80'
     or (public.get_offer(v_org, (select first_offer from ids)) -> 'owner' ->> 'firstName') is distinct from 'Max' then
