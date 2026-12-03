@@ -191,12 +191,13 @@ test('the Einsatzort’s Rechnungsempfänger is one click away, keeps the focus 
     name: 'Hausverwaltung Lindenhof GmbH (Rechnungsempfänger am Einsatzort)',
     exact: true,
   });
-  // From the keyboard: the choice applies, leaves, and hands the focus to the recipient picker.
+  // From the keyboard: the choice applies and stays pressed, so the focus stays on it.
+  await expect(choice).toHaveAttribute('aria-pressed', 'false');
   await choice.focus();
   await page.keyboard.press('Enter');
   await expect(recipient).toContainText('Hausverwaltung Lindenhof GmbH');
-  await expect(choice).toHaveCount(0);
-  await expect(recipient).toBeFocused();
+  await expect(choice).toHaveAttribute('aria-pressed', 'true');
+  await expect(choice).toBeFocused();
 
   await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect(dialog.getByText(/wurden gerade geändert/)).toBeVisible();

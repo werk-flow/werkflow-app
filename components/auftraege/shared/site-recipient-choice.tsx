@@ -1,6 +1,6 @@
 'use client';
 
-import { Building2 } from 'lucide-react';
+import { Building2, Check } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { SectionError } from '@/components/ui/section-error';
@@ -11,22 +11,20 @@ import { readInBackground } from '@/lib/data/background-read-client';
 /**
  * The Rechnungsempfänger an Einsatzort records, offered as one click beside
  * the default recipient, the Auftraggeber. Renders nothing without an
- * Einsatzort, while it reads, when the Einsatzort records none, and when that
- * customer is already chosen; a failed read shows its retry.
+ * Einsatzort, while it reads and when the Einsatzort records none; a failed
+ * read shows its retry. Once that customer is the recipient, the button stays
+ * pressed, so the focus stays where the office pressed it.
  */
 export function SiteRecipientChoice({
   siteId,
   chosenId,
   onChoose,
-  pickerId,
   disabled,
 }: {
   siteId: string | null;
   /** The recipient the form holds now, the Auftraggeber when it follows the default. */
   chosenId: string | null;
   onChoose: (recipient: BillingParty) => void;
-  /** The recipient picker, which takes the focus once the choice is applied and this button is gone. */
-  pickerId: string;
   disabled: boolean;
 }) {
   const read = useClientRead({
@@ -38,20 +36,21 @@ export function SiteRecipientChoice({
   if (siteId === null) return null;
   if (read.failure) return <SectionError failure={read.failure} />;
   const recipient = read.data?.recipient;
-  if (!recipient || recipient.id === chosenId) return null;
+  if (!recipient) return null;
+  const chosen = recipient.id === chosenId;
   return (
     <Button
       type="button"
       variant="outline"
       size="sm"
       className="h-auto min-h-8 max-w-full py-1.5 text-left whitespace-normal"
+      aria-pressed={chosen}
       onClick={() => {
-        onChoose(recipient);
-        requestAnimationFrame(() => document.getElementById(pickerId)?.focus());
+        if (!chosen) onChoose(recipient);
       }}
       disabled={disabled}
     >
-      <Building2 className="text-muted-foreground" />
+      {chosen ? <Check className="text-primary-text" /> : <Building2 className="text-muted-foreground" />}
       {recipient.name} (Rechnungsempfänger am Einsatzort)
     </Button>
   );

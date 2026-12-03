@@ -317,7 +317,6 @@ function WorkBillingPartiesForm(props: FormProps) {
             siteId={props.siteId}
             chosenId={form.recipient?.id ?? null}
             onChoose={form.chooseRecipient}
-            pickerId={RECIPIENT_FIELD_ID}
             disabled={isPending}
           />
           <SaveOutcome reread={form.reread} error={form.error} />

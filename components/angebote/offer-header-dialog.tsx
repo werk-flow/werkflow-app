@@ -271,7 +271,6 @@ function OfferHeaderFields({
           siteId={form.siteId || null}
           chosenId={recipient?.id ?? offer.client.id}
           onChoose={(next) => setForm({ ...form, recipient: { chosen: true, recipient: next } })}
-          pickerId={RECIPIENT_FIELD}
           disabled={pending}
         />
         <div className="grid gap-4 sm:grid-cols-2">
