@@ -37,6 +37,8 @@ test('a package import the rule cannot read fails, since it could name any modul
     'const load = (name: string) => import(name);',
     'const load = (name: string) => import(`@/lib/${name}`);',
     "import { createRequire } from 'node:module';",
+    "import * as nodeModule from 'node:module'; nodeModule.createRequire('/');",
+    "const { createRequire } = await import('module');",
     "const load = (name: string) => require('@/lib/' + name);",
   ])
     expect(await boundaryFindings(source), source).toHaveLength(1);

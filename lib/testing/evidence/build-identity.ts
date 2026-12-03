@@ -26,6 +26,8 @@ const sourceFiles = [
   'instrumentation-client.ts',
   'package.json',
   'bun.lock',
+  // Its install section decides the layout the build resolves its modules from.
+  'bunfig.toml',
   'package-lock.json',
   'tsconfig.json',
   'postcss.config.mjs',

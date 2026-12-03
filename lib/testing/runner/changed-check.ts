@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { sourceImportGraph } from '../evidence/group-evidence';
+import { UNKNOWN_IMPORT_DEPENDENCY, sourceImportGraph } from '../evidence/group-evidence';
 import { errorCode } from './error-code';
 import { unitScanMatches } from './unit-scan-paths';
 
@@ -94,7 +94,17 @@ function unitTestsReaching(
 ): string[] {
   const packageFiles = changed.filter((file) => WORKSPACE_PACKAGE_FILE.test(file));
   if (packageFiles.length === 0) return [];
-  const reached = importersOf(graph, packageFiles);
+  // An import of a changed package that the graph cannot follow to a file may reach any of its files.
+  const manifests = new Set(
+    packageFiles.map((file) => file.split('/').slice(0, 2).join('/') + '/package.json'),
+  );
+  const unfollowed = [...graph]
+    .filter(
+      ([, imports]) =>
+        imports.includes(UNKNOWN_IMPORT_DEPENDENCY) && imports.some((file) => manifests.has(file)),
+    )
+    .map(([file]) => file);
+  const reached = importersOf(graph, [...packageFiles, ...unfollowed]);
   const fixtures = fixtureFiles(graph.keys());
   return [...unitTestSources]
     .filter(

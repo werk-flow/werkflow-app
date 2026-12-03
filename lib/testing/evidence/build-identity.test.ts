@@ -114,6 +114,14 @@ test('a workspace package edit invalidates builds; its linked dependencies are n
   expect(calculateBuildInputs(root, {}).sourceDigest).not.toBe(before.sourceDigest);
 });
 
+test('a changed install section of bunfig.toml invalidates builds', () => {
+  const root = fixture();
+  writeFileSync(join(root, 'bunfig.toml'), '[install]\nlinker = "hoisted"\n');
+  const before = calculateBuildInputs(root, {});
+  writeFileSync(join(root, 'bunfig.toml'), '[install]\nlinker = "isolated"\n');
+  expect(calculateBuildInputs(root, {}).sourceDigest).not.toBe(before.sourceDigest);
+});
+
 test('environment file and inherited backend changes invalidate without revealing secrets', () => {
   const root = fixture();
   const before = calculateBuildInputs(root, {});

@@ -168,3 +168,16 @@ test('every source extension a package may hold is formatted and linted', () => 
   expect(plan.linted).toEqual(sources);
   expect(plan.formatted).toEqual(sources);
 });
+
+test('a test that reaches a package through an export the graph cannot follow runs for any change in that package', () => {
+  const manifest = 'packages/contracts/package.json';
+  const graph = new Map<string, string[]>([
+    ['lib/a/conditional.test.ts', ['<unknown-import-dependency>', manifest]],
+    ['lib/b/plain.test.ts', ['packages/contracts/src/today.ts', manifest]],
+    ['lib/c/other.test.ts', ['<unknown-import-dependency>']],
+  ]);
+  const sources = new Map([...graph.keys()].map((test) => [test, '']));
+  expect(
+    changedCheckPlan(['packages/contracts/src/zod.ts'], () => false, sources, '.', graph).unitTests,
+  ).toEqual(['./lib/a/conditional.test.ts']);
+});

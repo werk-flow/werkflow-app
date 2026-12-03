@@ -7,6 +7,8 @@
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 
 const SERVER_ONLY_MODULES = [/^server-only$/, /^next(\/|$)/, /^@supabase\//];
+/** Node's module loader builds a require at run time, which reads any name. */
+const LOADER_MODULES = [/^(node:)?module$/];
 
 /** The folder of the package that holds `filename`, or null outside packages/. */
 function packageRootOf(cwd, filename) {
@@ -53,6 +55,8 @@ const packageBoundaryRule = {
         const target = resolve(directory, specifier);
         if (target !== packageRoot && !target.startsWith(packageRoot + sep))
           context.report({ node: source, messageId: 'outside', data });
+      } else if (LOADER_MODULES.some((pattern) => pattern.test(specifier))) {
+        context.report({ node: source, messageId: 'unreadable' });
       } else if (SERVER_ONLY_MODULES.some((pattern) => pattern.test(specifier))) {
         context.report({ node: source, messageId: 'serverOnly', data });
       }
@@ -67,10 +71,6 @@ const packageBoundaryRule = {
       'CallExpression[callee.name="require"]': (node) => check(node.arguments[0] ?? node),
       'CallExpression[callee.object.name="module"][callee.property.name="require"]': (node) =>
         check(node.arguments[0] ?? node),
-      // A require built at run time reads any name: it counts as an unreadable import.
-      'ImportDeclaration[source.value=/^(node:)?module$/] ImportSpecifier[imported.name="createRequire"]': (
-        node,
-      ) => context.report({ node, messageId: 'unreadable' }),
     };
   },
 };
