@@ -178,7 +178,9 @@ test('a newer version that arrives before a failed reread never replaces the kep
 // The default recipient is the Auftraggeber; the Rechnungsempfänger the
 // Einsatzort records is one click away, named with its role, and the save
 // sends it (werk-flow/werkflow-planning#675).
-test('the Einsatzort’s Rechnungsempfänger is one click away and the save sends it', async ({ page }) => {
+test('the Einsatzort’s Rechnungsempfänger is one click away, keeps the focus in the form, and the save sends it', async ({
+  page,
+}) => {
   await openContractFixture(page, 'billing-parties');
   await page.getByRole('button', { name: 'Rechnung ändern', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Auftraggeber und Rechnungsempfänger' });
@@ -189,10 +191,12 @@ test('the Einsatzort’s Rechnungsempfänger is one click away and the save send
     name: 'Hausverwaltung Lindenhof GmbH (Rechnungsempfänger am Einsatzort)',
     exact: true,
   });
-  await choice.click();
+  // From the keyboard: the choice applies, leaves, and hands the focus to the recipient picker.
+  await choice.focus();
+  await page.keyboard.press('Enter');
   await expect(recipient).toContainText('Hausverwaltung Lindenhof GmbH');
-  // Chosen, it is no longer offered.
   await expect(choice).toHaveCount(0);
+  await expect(recipient).toBeFocused();
 
   await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect(dialog.getByText(/wurden gerade geändert/)).toBeVisible();

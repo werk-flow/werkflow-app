@@ -18,12 +18,15 @@ export function SiteRecipientChoice({
   siteId,
   chosenId,
   onChoose,
+  pickerId,
   disabled,
 }: {
   siteId: string | null;
   /** The recipient the form holds now, the Auftraggeber when it follows the default. */
   chosenId: string | null;
   onChoose: (recipient: BillingParty) => void;
+  /** The recipient picker, which takes the focus once the choice is applied and this button is gone. */
+  pickerId: string;
   disabled: boolean;
 }) {
   const read = useClientRead({
@@ -42,7 +45,10 @@ export function SiteRecipientChoice({
       variant="outline"
       size="sm"
       className="h-auto min-h-8 max-w-full py-1.5 text-left whitespace-normal"
-      onClick={() => onChoose(recipient)}
+      onClick={() => {
+        onChoose(recipient);
+        requestAnimationFrame(() => document.getElementById(pickerId)?.focus());
+      }}
       disabled={disabled}
     >
       <Building2 className="text-muted-foreground" />
