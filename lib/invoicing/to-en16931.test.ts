@@ -5,6 +5,9 @@ import {
   CARD_INVOICE,
   DIRECT_DEBIT_INVOICE,
   EXEMPT_INVOICE,
+  MIXED_RATE_INVOICE,
+  PARTIAL_INVOICE,
+  PREPAYMENT_INVOICE,
   STANDARD_RATE_INVOICE,
   STORNO_INVOICE,
 } from './fixtures/reference-invoices';
@@ -22,6 +25,16 @@ describe('toEn16931', () => {
     );
     // Nothing is owed on a Storno, so it carries no payment terms.
     expect(xml).not.toContain('SpecifiedTradePaymentTerms');
+  });
+
+  test('each document type is written as its UNTDID 1001 code (BT-3)', () => {
+    for (const [draft, code] of [
+      [MIXED_RATE_INVOICE, '380'],
+      [PREPAYMENT_INVOICE, '386'],
+      [PARTIAL_INVOICE, '326'],
+    ] as const) {
+      expect(toEn16931(calculateInvoice(draft))).toContain(`<ram:TypeCode>${code}</ram:TypeCode>`);
+    }
   });
 
   test('Zahlungsziel and Skonto reach the payment terms, with the structured Skonto line', () => {
