@@ -24,6 +24,7 @@ const KNOWN_TEST_SEAMS: readonly string[] = [
   'lib/responsibilities/server.ts#ResponsibilityRuntimeState',
   'lib/security/csp-report.ts#buildContentSecurityPolicy',
   'lib/security/csp-report.ts#buildReportOnlyContentSecurityPolicy',
+  'lib/security/user-guard-install.ts#guardCommand',
   'lib/storage/r2.ts#assertOrganizationStorageKey',
   'lib/supabase/query-batches.ts#BATCH_CONCURRENCY',
   'lib/supabase/query-batches.ts#ID_BATCH_SIZE',

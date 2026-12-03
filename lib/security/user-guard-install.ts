@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 
 // The repository's read guard (.claude/hooks/refuse-boat-key-reads.ts) acts only in sessions opened
 // in werkflow-app. On a machine that holds a customer's raw documents, the owner installs the same
