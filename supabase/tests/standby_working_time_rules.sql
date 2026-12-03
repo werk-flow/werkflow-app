@@ -184,6 +184,7 @@ begin
 
   -- From May standby counts: a June result that credits remote standby with 0 percent,
   -- as the previous release would, is refused; 100 percent is stored.
+  update public.employee_records set entry_date = '2026-01-01' where organization_id = v_org;
   select array_agg(record.id order by record.id) into v_records
   from public.employee_records record where record.organization_id = v_org;
   select jsonb_agg(jsonb_build_object(
