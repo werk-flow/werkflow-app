@@ -23,21 +23,27 @@ import { formatBerlin, formatGermanDate } from '@/lib/utils';
 import { WorkChargingBasisDialog } from './work-charging-basis-dialog';
 
 /**
+ * Whether the work holds an order from an accepted offer (for a job, also
+ * its project's): `unknown` while the order read failed.
+ */
+type WorkOrderState = 'none' | 'present' | 'unknown';
+
+/**
  * „Abrechnungsgrundlage“ of a job or project for Admin and Büro: the newest
  * version is the work's order baseline, the older ones stay readable below
- * it. Work with an order from an accepted offer, or a job of a project with
- * one, has its Auftragsumfang instead: it records none, and versions it kept
- * from before read as superseded. `hasOrder` is also true while the order
- * read failed, so recording waits for a read that found none.
+ * it. Only work confirmed without an order records one. Work with an order has
+ * its Auftragsumfang instead, and versions it kept from before read as
+ * superseded; while the order read failed, the versions show without an
+ * action and the orders section reports the failure.
  */
 export function WorkChargingBasisSection({
   target,
   bases,
-  hasOrder,
+  order,
 }: {
   target: WorkLeadTarget;
   bases: WorkChargingBases;
-  hasOrder: boolean;
+  order: WorkOrderState;
 }) {
   const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
@@ -49,13 +55,13 @@ export function WorkChargingBasisSection({
     );
   }
   const [current, ...earlier] = bases.versions;
-  if (hasOrder && !current) return null;
+  if (order !== 'none' && !current) return null;
   const newestVersion = current?.version ?? 0;
   return (
     <section aria-labelledby="work-charging-basis-title" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <SectionTitle id="work-charging-basis-title">Abrechnungsgrundlage</SectionTitle>
-        {!hasOrder && current && (
+        {order === 'none' && current && (
           <Button
             type="button"
             variant="outline"
@@ -69,7 +75,7 @@ export function WorkChargingBasisSection({
         )}
       </div>
       {current ? (
-        <ChargingBasisVersions current={current} earlier={earlier} superseded={hasOrder} />
+        <ChargingBasisVersions current={current} earlier={earlier} superseded={order === 'present'} />
       ) : (
         <div className="space-y-3 rounded-lg border bg-card p-4 shadow-xs">
           <EmptyState

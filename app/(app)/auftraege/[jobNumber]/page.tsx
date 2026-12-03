@@ -243,7 +243,7 @@ async function JobDetailData({ jobNumber }: { jobNumber: string }) {
           <WorkChargingBasisSection
             target={{ targetType: 'job', targetId: job.id }}
             bases={chargingResult?.success ? { versions: chargingResult.versions } : 'failed'}
-            hasOrder={Boolean(result.orders?.job || result.orders?.project)}
+            order={result.orders?.job || result.orders?.project ? 'present' : 'none'}
           />
         </>
       }

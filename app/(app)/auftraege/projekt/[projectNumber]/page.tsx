@@ -201,7 +201,7 @@ function projectScopeSection({
           target={officeTarget}
           bases={chargingResult?.success ? { versions: chargingResult.versions } : 'failed'}
           // Recording waits for an order read that found none.
-          hasOrder={!ordersResult.success || ordersResult.orders.length > 0}
+          order={!ordersResult.success ? 'unknown' : ordersResult.orders.length > 0 ? 'present' : 'none'}
         />
       </>
     );

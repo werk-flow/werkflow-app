@@ -182,7 +182,7 @@ function nestedJobDetailRegions(
         <WorkChargingBasisSection
           target={{ targetType: 'job', targetId: job.id }}
           bases={chargingResult?.success ? { versions: chargingResult.versions } : 'failed'}
-          hasOrder={Boolean(orders?.job || orders?.project)}
+          order={orders?.job || orders?.project ? 'present' : 'none'}
         />
       </>
     ),

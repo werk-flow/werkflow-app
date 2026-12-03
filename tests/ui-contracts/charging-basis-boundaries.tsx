@@ -38,7 +38,7 @@ export function ChargingBasisContractFixture(): React.JSX.Element {
       <WorkChargingBasisSection
         target={{ targetType: 'job', targetId: 'contract-job' }}
         bases={bases}
-        hasOrder={false}
+        order="none"
       />
     </main>
   );
