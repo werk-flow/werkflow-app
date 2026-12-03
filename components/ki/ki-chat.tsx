@@ -178,6 +178,7 @@ function KiInput({
   onDecided: (threadId: string, rows: AiThreadRow[]) => void;
   children: React.ReactNode;
 }): React.JSX.Element {
+  'use memo';
   const expiries = entries.flatMap((entry) =>
     entry.role === 'tool' && entry.approval?.state === 'pending'
       ? [Date.parse(entry.approval.expiresAt)]
@@ -211,8 +212,7 @@ export function KiChat(props: {
   initialWindow: AiThreadWindow | null;
 }): React.JSX.Element {
   'use memo';
-  const { list, views, readWindow, known, threadId, show, openThread, turn, draft, error, place } =
-    useKiChat(props);
+  const { list, views, readWindow, known, threadId, show, openThread, turn, error, place } = useKiChat(props);
   const live = turn.live?.threadId === threadId ? turn.live : null;
   const prefetch = useThreadPrefetch(known, readWindow);
   const threads = <KiThreads list={list} threadId={threadId} onOpen={openThread} prefetch={prefetch} />;
@@ -245,7 +245,7 @@ export function KiChat(props: {
                 onBack={() => openThread(null)}
                 onRetry={show}
                 onLoadOlder={readWindow}
-                onAnswer={(text) => turn.send(text, draft, [], true)}
+                onAnswer={(text) => turn.send(text, turn.draft, [], true)}
               />
             )}
           </div>
@@ -260,7 +260,7 @@ export function KiChat(props: {
         >
           <KiComposer
             organizationId={props.organizationId}
-            draft={draft}
+            draft={turn.draft}
             running={live !== null}
             stopping={turn.live !== null && turn.live.stoppedAt !== null}
             error={error}

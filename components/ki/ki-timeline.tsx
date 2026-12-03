@@ -75,6 +75,7 @@ function KiApprovalRow({
   approval: NonNullable<AiToolRow['approval']>;
   thread: { organizationId: string; threadId: string };
 }): React.JSX.Element {
+  'use memo';
   const waiting = approval.state === 'pending';
   const now = useWallClockTick(60_000, waiting, Date.parse(approval.expiresAt));
   if (approvalShownState(approval, now) !== 'pending')
@@ -89,6 +90,8 @@ function KiApprovalRow({
       running="waiting"
       organizationId={thread.organizationId}
       threadId={thread.threadId}
+      open={false}
+      onToggle={() => undefined}
     />
   );
 }

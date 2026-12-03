@@ -770,7 +770,7 @@ export function useKiChat(input: {
       showOnly(null);
     };
   });
-  const open = useCallback(
+  const openThread = useCallback(
     (id: string | null) => {
       window.history.pushState(null, '', kiThreadHref(id));
       show(id);
@@ -793,17 +793,5 @@ export function useKiChat(input: {
   const unsaved = turn.live?.provisional === true && !turn.live.started && turn.live.threadId === threadId;
   useKiLive({ threadId: unsaved ? null : threadId, onEvent: receive, onJoin: catchUp });
   const error = turn.error?.draft === turn.draft ? turn.error.message : null;
-  return {
-    list,
-    views,
-    readWindow,
-    known,
-    threadId,
-    show,
-    openThread: open,
-    turn,
-    draft: turn.draft,
-    error,
-    place,
-  };
+  return { list, views, readWindow, known, threadId, show, openThread, turn, error, place };
 }
