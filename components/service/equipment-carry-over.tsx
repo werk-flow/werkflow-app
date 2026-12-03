@@ -257,8 +257,8 @@ function EquipmentCarryOverSection({
           Wartungspläne und Komponenten
         </h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          Ein getauschtes Gerät bekommt einen neuen Vertrag: Seine Wartungspläne enden mit ihm. Erledigte
-          Wartungen bleiben beim Vorgänger.
+          Wähle für jeden Wartungsplan, ob er mit dem alten Gerät endet, auf das neue Gerät übernommen wird
+          oder beim Vorgänger bleibt. Erledigte Wartungen bleiben beim Vorgänger.
         </p>
       </div>
       {plansOverflow && (

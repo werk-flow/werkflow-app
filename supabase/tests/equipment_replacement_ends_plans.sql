@@ -34,7 +34,7 @@ insert into public.clients (id, organization_id, name) values
 insert into public.client_sites (id, organization_id, client_id, name, is_primary, created_by) values
 ('46770000-0000-4000-8000-000000000021', '46770000-0000-4000-8000-000000000010',
  '46770000-0000-4000-8000-000000000020', 'Heizraum', true, '46770000-0000-4000-8000-000000000001');
--- Two visit jobs: the first stays, the second is cancelled and reopened after the replacement.
+-- Two visit jobs: the first is cancelled and reopened before replacement, the second afterwards.
 insert into public.jobs (id, organization_id, created_by, client_id, site_id, job_number, title) values
 ('46770000-0000-4000-8000-000000000030', '46770000-0000-4000-8000-000000000010',
  '46770000-0000-4000-8000-000000000001', '46770000-0000-4000-8000-000000000020',
@@ -218,6 +218,23 @@ do $$ begin
   end if;
 end $$;
 
+-- An earlier cancellation must not detach the retained visit on correction.
+reset role;
+set local session_replication_role = replica;
+insert into public.work_execution_events (
+  organization_id, job_id, event_type, from_state, to_state, previous_version, resulting_version,
+  gate_fingerprint, created_by
+) values
+('46770000-0000-4000-8000-000000000010', '46770000-0000-4000-8000-000000000030', 'cancelled',
+ 'not_started', 'cancelled', 1, 2, repeat('0', 64), '46770000-0000-4000-8000-000000000001'),
+('46770000-0000-4000-8000-000000000010', '46770000-0000-4000-8000-000000000030', 'restored',
+ 'cancelled', 'not_started', 2, 3, repeat('0', 64), '46770000-0000-4000-8000-000000000001');
+update public.jobs set execution_version = 3
+where organization_id = '46770000-0000-4000-8000-000000000010'
+  and id = '46770000-0000-4000-8000-000000000030';
+set local session_replication_role = origin;
+set local role service_role;
+
 -- The replacement ends the first plan and carries the second.
 select pg_temp.replace('46770000-0000-4000-8000-000000000010', '46770000-0000-4000-8000-000000000001',
   '46770000-0000-4000-8000-000000000060',
@@ -262,16 +279,20 @@ begin
   ) or (select count(*) from pg_temp.due_of(v_plan.id)) is distinct from 2::bigint then
     raise exception 'the ended plan''s open due work did not close as cancelled with „Gerät getauscht“';
   end if;
-  if (
-    select count(*) from public.maintenance_due_work_events event
-    join pg_temp.due_of(v_plan.id) due_work on due_work.id = event.maintenance_due_work_id
-    where event.organization_id = '46770000-0000-4000-8000-000000000010'
-      and event.event_type = 'cancelled'
-      and event.request_operation = 'equipment_replace'
-      and event.reason = 'Gerät getauscht'
-      and event.before_snapshot->>'status' = 'visit_created'
-  ) is distinct from 2::bigint then
-    raise exception 'each closed due item needs its history event in the same call';
+  if exists (
+    select 1 from pg_temp.due_of(v_plan.id) due_work
+    where (
+      select count(*) from public.maintenance_due_work_events event
+      where event.organization_id = due_work.organization_id
+        and event.maintenance_due_work_id = due_work.id
+        and event.event_type = 'cancelled'
+        and event.request_operation = 'equipment_replace'
+        and event.reason = 'Gerät getauscht'
+        and event.before_snapshot->>'status' = 'visit_created'
+        and event.after_snapshot->>'status' = 'cancelled'
+    ) is distinct from 1::bigint
+  ) then
+    raise exception 'each closed due item needs exactly one history event from visit_created to cancelled';
   end if;
   if not exists (
     select 1 from public.installed_equipment_events event
@@ -365,14 +386,19 @@ begin
   if v_second.status is distinct from 'open' or v_second.job_id is not null then
     raise exception 'an item whose visit job was cancelled since the replacement must open again without the job';
   end if;
-  if (
-    select count(*) from public.maintenance_due_work_events event
-    where event.organization_id = '46770000-0000-4000-8000-000000000010'
-      and event.maintenance_due_work_id in (v_first.id, v_second.id)
-      and event.event_type = 'equipment_replaced'
-      and event.request_operation = 'equipment_replace_correct'
-  ) is distinct from 2::bigint then
-    raise exception 'each restored due item needs its history event';
+  if exists (
+    select 1 from pg_temp.due_of('46770000-0000-4000-8000-000000000050') due_work
+    where (
+      select count(*) from public.maintenance_due_work_events event
+      where event.organization_id = due_work.organization_id
+        and event.maintenance_due_work_id = due_work.id
+        and event.event_type = 'equipment_replaced'
+        and event.request_operation = 'equipment_replace_correct'
+        and event.before_snapshot->>'status' = 'cancelled'
+        and event.after_snapshot->>'status' = due_work.status::text
+    ) is distinct from 1::bigint
+  ) then
+    raise exception 'each restored due item needs exactly one history event from cancelled to its restored status';
   end if;
   if (
     select array_agg(link.equipment_id) from public.maintenance_plans plan
@@ -393,6 +419,29 @@ select pg_temp.replace('46770000-0000-4000-8000-000000000010', '46770000-0000-40
   jsonb_build_array(pg_temp.plan_choice('46770000-0000-4000-8000-000000000050', 'end'),
     pg_temp.plan_choice('46770000-0000-4000-8000-000000000053', 'leave', 'Abgasmessung bleibt am Altgerät')),
   '46770000-0000-4000-8000-000000000075');
+do $$
+declare
+  v_reopened public.maintenance_due_work%rowtype;
+begin
+  select * into v_reopened from pg_temp.due_of('46770000-0000-4000-8000-000000000050') offset 1 limit 1;
+  if v_reopened.status is distinct from 'cancelled'
+     or v_reopened.exception_reason is distinct from 'Gerät getauscht' then
+    raise exception 'the second replacement must cancel the due item reopened by correction';
+  end if;
+  if (
+    select count(*) from public.maintenance_due_work_events event
+    where event.organization_id = '46770000-0000-4000-8000-000000000010'
+      and event.maintenance_due_work_id = v_reopened.id
+      and event.idempotency_key = md5('46770000-0000-4000-8000-000000000075:' || v_reopened.id::text)::uuid
+      and event.event_type = 'cancelled'
+      and event.request_operation = 'equipment_replace'
+      and event.reason = 'Gerät getauscht'
+      and event.before_snapshot->>'status' = 'open'
+      and event.after_snapshot->>'status' = 'cancelled'
+  ) is distinct from 1::bigint then
+    raise exception 'the reopened due item needs its own second-replacement event from open to cancelled';
+  end if;
+end $$;
 select public.set_maintenance_plan_archived(
   '46770000-0000-4000-8000-000000000010', '46770000-0000-4000-8000-000000000050',
   (select plan.version from public.maintenance_plans plan
@@ -412,6 +461,28 @@ select pg_temp.expect_refusal('correction of an archived ended plan', $sql$
        and event.idempotency_key = '46770000-0000-4000-8000-000000000075'),
     now(), 'Wieder falsch', '46770000-0000-4000-8000-000000000001', '46770000-0000-4000-8000-000000000077')
 $sql$, 'installed_equipment_correction_plan_archived');
+
+-- Check function grants by OID, independently of schema access.
+reset role;
+do $$
+declare
+  v_function oid;
+  v_role text;
+begin
+  foreach v_function in array array[
+    'app_private.end_maintenance_plan_with_equipment(public.maintenance_plans,bigint,uuid,uuid,uuid)'::regprocedure::oid,
+    'app_private.restore_maintenance_plan_ended_with_equipment(uuid,uuid,bigint,uuid,text,uuid,uuid)'::regprocedure::oid
+  ] loop
+    if has_function_privilege('service_role', v_function, 'EXECUTE') is distinct from true then
+      raise exception 'service_role must have EXECUTE on %', v_function::regprocedure;
+    end if;
+    foreach v_role in array array['anon', 'authenticated'] loop
+      if has_function_privilege(v_role, v_function, 'EXECUTE') is distinct from false then
+        raise exception '% must not have EXECUTE on %', v_role, v_function::regprocedure;
+      end if;
+    end loop;
+  end loop;
+end $$;
 
 -- Browser roles cannot execute the new helpers.
 reset role;
