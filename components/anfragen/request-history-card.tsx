@@ -1,5 +1,6 @@
 import { History } from 'lucide-react';
 
+import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import { formatBerlinDateTime as formatDateTime } from '@/lib/utils';
 import { REQUEST_ATTACHED_LABEL } from '@/lib/requests/types';
 import type { RequestEventEntry } from './request-detail-content';
@@ -41,6 +42,7 @@ export function RequestHistoryCard({ events }: { events: RequestEventEntry[] }) 
               <span>
                 {EVENT_LABELS[event.eventType] ?? UNKNOWN_EVENT_LABEL}
                 {event.actorName ? <span className="text-muted-foreground"> · {event.actorName}</span> : null}
+                {event.viaAi ? <span className="text-muted-foreground"> · via {AI_PRODUCT_NAME}</span> : null}
               </span>
             </li>
           ))}

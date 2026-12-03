@@ -39,6 +39,69 @@ export type Database = {
   };
   public: {
     Tables: {
+      ai_approvals: {
+        Row: {
+          arguments: Json;
+          arguments_hash: string;
+          created_at: string;
+          decided_at: string | null;
+          expires_at: string;
+          id: string;
+          item_key: string;
+          organization_id: string;
+          status: Database["public"]["Enums"]["ai_approval_status"];
+          thread_id: string;
+          tool_call_id: string;
+          tool_name: string;
+          user_id: string;
+        };
+        Insert: {
+          arguments: Json;
+          arguments_hash: string;
+          created_at?: string;
+          decided_at?: string | null;
+          expires_at: string;
+          id?: string;
+          item_key: string;
+          organization_id: string;
+          status?: Database["public"]["Enums"]["ai_approval_status"];
+          thread_id: string;
+          tool_call_id: string;
+          tool_name: string;
+          user_id: string;
+        };
+        Update: {
+          arguments?: Json;
+          arguments_hash?: string;
+          created_at?: string;
+          decided_at?: string | null;
+          expires_at?: string;
+          id?: string;
+          item_key?: string;
+          organization_id?: string;
+          status?: Database["public"]["Enums"]["ai_approval_status"];
+          thread_id?: string;
+          tool_call_id?: string;
+          tool_name?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_approvals_thread_id_item_key_fkey";
+            columns: ["thread_id", "item_key"];
+            isOneToOne: true;
+            referencedRelation: "ai_thread_items";
+            referencedColumns: ["thread_id", "idempotency_key"];
+          },
+          {
+            foreignKeyName: "ai_approvals_thread_id_organization_id_fkey";
+            columns: ["thread_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "ai_threads";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
       ai_organization_settings: {
         Row: {
           enabled: boolean;
@@ -20102,6 +20165,16 @@ export type Database = {
         };
         Returns: string;
       };
+      decide_ai_card: {
+        Args: {
+          p_arguments: Json;
+          p_decision: string;
+          p_organization_id: string;
+          p_thread_id: string;
+          p_user_id: string;
+        };
+        Returns: Json;
+      };
       decide_entry_change_request: {
         Args: {
           p_actor_id: string;
@@ -22101,6 +22174,15 @@ export type Database = {
         };
         Returns: Database["public"]["Enums"]["ai_thread_item_status"];
       };
+      read_ai_card: {
+        Args: {
+          p_approval_ids: string[];
+          p_organization_id: string;
+          p_thread_id: string;
+          p_user_id: string;
+        };
+        Returns: Json;
+      };
       read_inventory_item_prices_on_day: {
         Args: {
           p_item_ids: string[];
@@ -22212,6 +22294,23 @@ export type Database = {
       };
       read_work_lead_scope: {
         Args: { p_organization_id: string; p_user_id: string };
+        Returns: Json;
+      };
+      record_ai_approval: {
+        Args: {
+          p_arguments: Json;
+          p_body: Json;
+          p_item_key: string;
+          p_ledger_key: string;
+          p_model_id: string;
+          p_organization_id: string;
+          p_outcome: string;
+          p_prompt_version: string;
+          p_run_id: string;
+          p_tool_call_id: string;
+          p_tool_name: string;
+          p_user_id: string;
+        };
         Returns: Json;
       };
       record_ai_run_attempt: {
@@ -25824,6 +25923,12 @@ export type Database = {
       };
     };
     Enums: {
+      ai_approval_status:
+        | "pending"
+        | "executed"
+        | "denied"
+        | "failed"
+        | "expired";
       ai_run_status: "reserved" | "succeeded" | "failed" | "cancelled";
       ai_thread_item_kind:
         | "user_message"
@@ -26492,6 +26597,13 @@ export const Constants = {
   },
   public: {
     Enums: {
+      ai_approval_status: [
+        "pending",
+        "executed",
+        "denied",
+        "failed",
+        "expired",
+      ],
       ai_run_status: ["reserved", "succeeded", "failed", "cancelled"],
       ai_thread_item_kind: [
         "user_message",

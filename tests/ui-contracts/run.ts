@@ -360,6 +360,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('components/ki/ki-attachments.tsx'))
                 return { path: join(import.meta.dir, 'ki-files-boundaries.ts') };
             });
+            // A WerkFlow KI change card decides through a held stand-in.
+            builder.onResolve({ filter: /^@\/lib\/ai\/approval-actions$/ }, (args) => {
+              if (args.importer.endsWith('components/ki/ki-approval-card.tsx'))
+                return { path: join(import.meta.dir, 'ki-approval-boundaries.ts') };
+            });
             // The WerkFlow KI card switches through a held stand-in whose response renders the route.
             builder.onResolve({ filter: /^@\/lib\/ai\/settings-actions$/ }, () => ({
               path: join(import.meta.dir, 'ai-settings-service-boundaries.ts'),

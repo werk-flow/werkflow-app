@@ -5,6 +5,7 @@ import { readInBatches } from '@/lib/supabase/query-batches';
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { isManagerRole } from '@/lib/roles';
 import { formatSiteAddress } from '@/lib/clients/types';
+import { madeViaAi } from '@/lib/ai/provenance';
 import {
   isCallbackOverdue,
   toClientRequest,
@@ -190,6 +191,24 @@ function attachedLinkOf(entry: AttachedEntryRow | null): RequestDetailData['atta
 }
 
 /** The page's props from both waves; the events are null when their read or the actor read failed. */
+/** The request's history as its card lists it: who acted, and whether WerkFlow KI made the change. */
+function historyEntries(
+  events: ClientRequestEvent[],
+  actors: NonNullable<LabelWave[8]['data']>,
+): RequestEventEntry[] {
+  const actorById = new Map(actors.map((profile) => [profile.id, profile]));
+  return events.map((event) => {
+    const actor = event.createdBy ? actorById.get(event.createdBy) : null;
+    return {
+      id: event.id,
+      eventType: event.eventType,
+      createdAt: event.createdAt,
+      actorName: actor ? formatProfileName(actor) : null,
+      viaAi: madeViaAi(event.eventPayload),
+    };
+  });
+}
+
 function requestDetailData({
   request,
   events,
@@ -223,17 +242,7 @@ function requestDetailData({
   billingParties: RequestDetailData['billingParties'];
   labelWave: LabelWave;
 }): RequestDetailData {
-  const actorById = new Map((actorsResult.data ?? []).map((profile) => [profile.id, profile]));
-
-  const eventEntries: RequestEventEntry[] = events.map((event) => {
-    const actor = event.createdBy ? actorById.get(event.createdBy) : null;
-    return {
-      id: event.id,
-      eventType: event.eventType,
-      createdAt: event.createdAt,
-      actorName: actor ? formatProfileName(actor) : null,
-    };
-  });
+  const eventEntries = historyEntries(events, actorsResult.data ?? []);
 
   const site = siteResult.data;
   const contact = contactResult.data;

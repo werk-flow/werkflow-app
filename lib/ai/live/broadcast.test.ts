@@ -178,6 +178,7 @@ test('a stopped turn sends its rows but no text and no end: the stop route sent 
     control: 'read',
     outcome: status === 'streaming' ? null : 'failed',
     hasDetail: false,
+    approval: null,
   });
   live.start(started);
   await flush();
