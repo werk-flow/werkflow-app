@@ -20,7 +20,10 @@ export const MAINTENANCE_VISIT_SQL_FILES: readonly string[] = [
 /** The areas whose changes select the group. */
 export const MAINTENANCE_VISIT_SQL_SCOPES: readonly string[] = ['service', 'work', 'attention', 'documents'];
 
-/** An offer's header, content, Positionsarten, Nachlässe, sending, Annahme and conversion into work (`sql:offers`). */
+/**
+ * An offer's header, content, Positionsarten, Nachlässe, sending, Annahme,
+ * conversion into work and the billing steps of that work (`sql:offers`).
+ */
 export const OFFER_SQL_FILES: readonly string[] = [
   'offers.sql',
   'offers_concurrency.sql',
@@ -30,6 +33,8 @@ export const OFFER_SQL_FILES: readonly string[] = [
   'offer_acceptance.sql',
   'offer_conversion.sql',
   'offer_conversion_concurrency.sql',
+  'billing_steps.sql',
+  'billing_steps_concurrency.sql',
 ];
 
 /** An invoice's Storno and correction, its kind, and a Schlussrechnung's deductions (`sql:invoice-cancel`). */
