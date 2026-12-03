@@ -29,9 +29,7 @@ export function OfferSkontoTierFields({
       <div className="space-y-1">
         <h3 className="text-sm font-semibold">Skonto für Anzahlung</h3>
         <p className="text-sm text-muted-foreground">
-          {tiers.length === 0
-            ? 'Keine Stufen. Das Angebot nennt keinen Skonto für eine Anzahlung.'
-            : 'Das Angebot nennt jede Stufe, zum Beispiel 2 % Skonto bei 20 % Anzahlung.'}
+          Jede Stufe nennt, wie viel Skonto eine Anzahlung bringt, zum Beispiel 2 % Skonto bei 20 % Anzahlung.
         </p>
       </div>
       {tiers.length > 0 && (
