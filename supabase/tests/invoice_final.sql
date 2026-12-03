@@ -101,6 +101,7 @@ from (values
   ('late', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'abschlagsrechnung'),
   ('project', 'project', '38100000-0000-4000-8000-000000000060'::uuid, 'abschlagsrechnung'),
   ('earlier', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'abschlagsrechnung'),
+  ('readdressed', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'abschlagsrechnung'),
   ('final', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'schlussrechnung'),
   ('small', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'schlussrechnung'),
   ('second', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'schlussrechnung'),
@@ -116,6 +117,9 @@ select pg_temp.expect_refusal('a Schlussrechnung without work', format('select p
 update public.invoices set client_id = '38100000-0000-4000-8000-000000000021',
   recipient_client_id = '38100000-0000-4000-8000-000000000021'
 where id = pg_temp.id('earlier');
+-- An Abschlag of the same customer addressed to an earlier Rechnungsempfänger.
+update public.invoices set recipient_client_id = '38100000-0000-4000-8000-000000000021'
+where id = pg_temp.id('readdressed');
 
 -- Lines at the server's amounts: 19 % only, or 19 % and 7 %.
 create function pg_temp.fill(p_name text, p_lines jsonb, p_totals jsonb) returns integer language sql as $$
@@ -138,6 +142,8 @@ select pg_temp.fill(name, lines, totals) from (values
     '{"lineNetCents":50000,"taxCents":9500,"grossCents":59500}'::jsonb),
   ('late', jsonb_build_array(pg_temp.line(30000, 1900)),
     '{"lineNetCents":30000,"taxCents":5700,"grossCents":35700}'::jsonb),
+  ('readdressed', jsonb_build_array(pg_temp.line(100000, 1900)),
+    '{"lineNetCents":100000,"taxCents":19000,"grossCents":119000}'::jsonb),
   ('earlier', jsonb_build_array(pg_temp.line(100000, 1900)),
     '{"lineNetCents":100000,"taxCents":19000,"grossCents":119000}'::jsonb),
   ('project', jsonb_build_array(pg_temp.line(100000, 1900)),
@@ -194,7 +200,7 @@ do $$
 declare
   v_name text;
 begin
-  foreach v_name in array array['anzahlung', 'abschlag', 'cancelled', 'project', 'earlier', 'visit'] loop
+  foreach v_name in array array['anzahlung', 'abschlag', 'cancelled', 'project', 'earlier', 'readdressed', 'visit'] loop
     perform pg_temp.issue(v_name);
   end loop;
   perform public.cancel_invoice('38100000-0000-4000-8000-000000000002', '38100000-0000-4000-8000-000000000010',
@@ -205,7 +211,8 @@ end;
 $$;
 
 -- The draft reads what it would deduct now: the job's issued, uncancelled instalments with their net per
--- rate and their VAT; no draft, no cancelled one, no project's, none of an earlier customer, no Rechnung.
+-- rate and their VAT; no draft, no cancelled one, no project's, none of an earlier customer or Rechnungsempfänger,
+-- no Rechnung.
 do $$
 declare
   v_answer jsonb := public.get_invoice_with_line_sources('38100000-0000-4000-8000-000000000010',
@@ -253,6 +260,9 @@ from (values
     '{"lineNetCents":110000,"taxCents":19700,"grossCents":129700}'), 'invoice_deductions_moved'),
   ('a copy with the earlier customer''s Abschlag', format('select pg_temp.issue_final(%L, pg_temp.copy() || jsonb_build_array(%L::jsonb), %L)',
     'final', pg_temp.deduction('earlier', 1900, 100000, 19000),
+    '{"lineNetCents":110000,"taxCents":19700,"grossCents":129700}'), 'invoice_deductions_moved'),
+  ('a copy with the Abschlag to an earlier Rechnungsempfänger', format('select pg_temp.issue_final(%L, pg_temp.copy() || jsonb_build_array(%L::jsonb), %L)',
+    'final', pg_temp.deduction('readdressed', 1900, 100000, 19000),
     '{"lineNetCents":110000,"taxCents":19700,"grossCents":129700}'), 'invoice_deductions_moved'),
   ('totals that are not the lines less the deductions', format('select pg_temp.issue_final(%L, pg_temp.copy(), %L)',
     'final', '{"lineNetCents":520000,"taxCents":96400,"grossCents":616400}'), 'invoice_deductions_moved'),

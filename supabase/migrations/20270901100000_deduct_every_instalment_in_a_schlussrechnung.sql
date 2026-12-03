@@ -14,9 +14,10 @@
 -- 3. guard_final_invoice, under the series' row lock that every issue and
 --    cancel takes first, so two of them never interleave:
 --    a. a Schlussrechnung is issued only with the deductions of exactly every
---       issued, uncancelled instalment of its work and its customer (an
---       instalment billed to the work's earlier customer is not this
---       customer's prepayment), each rate's net the sum of
+--       issued, uncancelled instalment of its work, its customer and its
+--       Rechnungsempfänger (an instalment billed to an earlier customer or
+--       addressed to an earlier recipient is not this buyer's prepayment),
+--       each rate's net the sum of
 --       that instalment's lines and its VAT the instalment's VAT, its own net
 --       its lines less the deducted net, nothing negative due, and no other
 --       Schlussrechnung of the work standing;
@@ -206,6 +207,7 @@ begin
   -- At most 100 instalments, as the server deducts and the reader answers them.
   if (select count(*) from public.invoices instalment
       where instalment.organization_id = new.organization_id and instalment.client_id = new.client_id
+        and instalment.recipient_client_id = new.recipient_client_id
         and instalment.kind in ('anzahlungsrechnung', 'abschlagsrechnung')
         and instalment.status = 'ausgestellt' and instalment.cancels_invoice_id is null
         and (instalment.job_id = new.job_id or instalment.project_id = new.project_id)) > 100
@@ -217,6 +219,7 @@ begin
     select instalment.id, instalment.invoice_number, instalment.issue_date, instalment.kind, instalment.tax_cents
     from public.invoices instalment
     where instalment.organization_id = new.organization_id and instalment.client_id = new.client_id
+        and instalment.recipient_client_id = new.recipient_client_id
       and instalment.kind in ('anzahlungsrechnung', 'abschlagsrechnung')
       and instalment.status = 'ausgestellt' and instalment.cancels_invoice_id is null
       and (instalment.job_id = new.job_id or instalment.project_id = new.project_id)
@@ -427,7 +430,8 @@ grant execute on function public.issue_final_invoice(
 create or replace function public.get_invoice_with_line_sources(p_organization_id uuid, p_invoice_id uuid)
 returns jsonb language sql stable security invoker set search_path = '' as $$
   with own as (
-    select invoice.kind, invoice.status, invoice.client_id, invoice.job_id, invoice.project_id,
+    select invoice.kind, invoice.status, invoice.client_id, invoice.recipient_client_id, invoice.job_id,
+      invoice.project_id,
       invoice.cancels_invoice_id
     from public.invoices invoice
     where invoice.id = p_invoice_id and invoice.organization_id = p_organization_id
@@ -440,11 +444,12 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
       and instalment.cancels_invoice_id is null
       and (instalment.job_id = own.job_id or instalment.project_id = own.project_id)
   ),
-  -- What a Schlussrechnung draft would deduct now: the work's issued, uncancelled instalments of its customer.
+  -- What a Schlussrechnung draft would deduct now: the work's issued, uncancelled instalments of its customer and
+  -- Rechnungsempfänger.
   deductible as materialized (
     select instalment.* from public.invoices instalment, own
     where own.kind = 'schlussrechnung' and own.status = 'entwurf' and instalment.organization_id = p_organization_id
-      and instalment.client_id = own.client_id
+      and instalment.client_id = own.client_id and instalment.recipient_client_id = own.recipient_client_id
       and instalment.kind in ('anzahlungsrechnung', 'abschlagsrechnung') and instalment.status = 'ausgestellt'
       and instalment.cancels_invoice_id is null
       and (instalment.job_id = own.job_id or instalment.project_id = own.project_id)
