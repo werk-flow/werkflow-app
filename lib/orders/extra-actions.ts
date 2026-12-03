@@ -5,7 +5,7 @@ import { logError } from '@/lib/logging';
 import { resolveActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
-import { writeRefusalFor } from '@/lib/supabase/write-refusal';
+import { isConfirmedWriteRefusal, writeRefusalFor } from '@/lib/supabase/write-refusal';
 import { revalidateWorkEvidenceViews } from '@/lib/work-artifacts/revalidate';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
@@ -111,7 +111,10 @@ export async function createExtraOffer(
     const { data, error } = await createSupabaseAdminClient().rpc('create_extra_offer', args);
     const answer = uuidSchema.safeParse(data);
     if (error || !answer.success) {
-      return offerRefusal(error, 'save_failed', 'createExtraOffer: create_extra_offer failed');
+      // Only a refusal rolled back; after a lost answer the offer may exist, and the same key reopens it.
+      return isConfirmedWriteRefusal(error)
+        ? offerRefusal(error, 'save_failed', 'createExtraOffer: create_extra_offer failed')
+        : { success: false, error: 'save_outcome_unknown' };
     }
     // Back on the work's page shows the Nachtragsangebot beside its Nachtrag.
     revalidateWorkEvidenceViews();

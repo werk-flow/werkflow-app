@@ -20,7 +20,11 @@ const FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   extra_offer_accepted: 'Das Nachtragsangebot zu dieser Fassung ist schon angenommen.',
   order_not_found: 'Zu dieser Arbeit gibt es keinen Auftrag mehr.',
   client_archived: 'Der Kunde ist archiviert.',
+  save_outcome_unknown: 'Ob das Nachtragsangebot angelegt wurde, ist unklar. Versuche es erneut.',
 };
+
+/** Failures after which the offer may exist: the next press keeps the key and opens it. */
+const OUTCOME_UNKNOWN = new Set(['save_outcome_unknown', 'unexpected_error']);
 
 /**
  * „Nachtragsangebot erstellen“: a draft offer for the Nachtrag, which opens in
@@ -43,7 +47,7 @@ export function ExtraOfferButton({ extra, disabled }: { extra: OfficeOrderExtra;
       }).catch(() => null);
       if (!result?.success) {
         // A lost answer keeps the key, so the next press opens the offer it may have written.
-        if (result) attempt.settle();
+        if (result && !OUTCOME_UNKNOWN.has(result.error)) attempt.settle();
         setError(result ? describeFailure(result.error, FAILURE_MESSAGES, FAILED) : FAILED);
         return;
       }

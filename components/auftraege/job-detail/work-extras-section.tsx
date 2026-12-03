@@ -134,15 +134,15 @@ function stepOffered(extra: OfficeOrderExtra, step: OrderExtraDialogStep): boole
 
 /**
  * Whether the Nachtrag takes a Nachtragsangebot: it is neither withdrawn nor
- * declined, none is open, and the revision it reports now has none accepted.
+ * declined, and the revision it reports now has none open or accepted. One of
+ * an earlier revision can no longer be accepted and blocks nothing.
  */
 function offerable(extra: OfficeOrderExtra): boolean {
   if (extra.leadState === 'withdrawn' || extra.decision === 'declined') return false;
   return !extra.offers.some(
     (offer) =>
-      offer.status === 'entwurf' ||
-      offer.status === 'gesendet' ||
-      (offer.current && offer.status === 'angenommen'),
+      offer.current &&
+      (offer.status === 'entwurf' || offer.status === 'gesendet' || offer.status === 'angenommen'),
   );
 }
 

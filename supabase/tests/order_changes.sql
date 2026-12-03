@@ -205,6 +205,18 @@ select pg_temp.expect_refusal('a stale page writes a Nachtragsangebot', format(
   $$select public.create_extra_offer('39500000-0000-4000-8000-000000000002', '39500000-0000-4000-8000-000000000010',
     %L, 99, gen_random_uuid())$$, pg_temp.id('extra')), 'order_extra_changed');
 
+-- Another offer's attempt key never answers a Nachtragsangebot with that offer.
+do $$
+declare
+  v_key uuid := gen_random_uuid();
+begin
+  perform public.create_offer('39500000-0000-4000-8000-000000000002', '39500000-0000-4000-8000-000000000010',
+    v_key, 'Wartung Hofweg 1', '39500000-0000-4000-8000-000000000020', null, null, null, null);
+  perform pg_temp.expect_refusal('a Nachtragsangebot under an ordinary offer''s key',
+    format('select pg_temp.extra_offer(%L, %L)', pg_temp.id('extra'), v_key), 'invalid_input');
+end;
+$$;
+
 -- The Nachtragsangebot is an offer of its own for the job's customer and job, named after the Nachweis; a
 -- repeated press answers it, a second one is refused while it is open.
 do $$
@@ -344,24 +356,34 @@ begin
 end;
 $$;
 
--- An Annahme of a scope the Nachweis no longer reports is refused, and the Nachtrag of its new revision takes a
--- new Nachtragsangebot.
+-- A change keeps the state of the revision it priced: a new revision of the Nachweis neither hides nor declines
+-- it. An open Nachtragsangebot of an earlier revision blocks no new one, and its Annahme is refused.
 do $$
 declare
-  v_offer uuid;
+  v_stale uuid;
 begin
   perform pg_temp.return_for_correction(pg_temp.id('artifact'));
   insert into ids values ('revision 2', gen_random_uuid());
   perform pg_temp.submit(pg_temp.id('artifact'), pg_temp.id('revision 2'), 'Zwei Heizkörper Bad',
     (select version from public.work_artifacts where id = pg_temp.id('artifact')), pg_temp.id('artifact'));
-  v_offer := pg_temp.extra_offer(pg_temp.id('extra'));
+  perform pg_temp.decide(pg_temp.id('extra'), 'declined', 'Zweiter Heizkörper nicht beauftragt');
+  if jsonb_array_length(pg_temp.field_scope()) is distinct from 2
+    or public.get_work_orders('39500000-0000-4000-8000-000000000010', 'job', '39500000-0000-4000-8000-000000000050')
+      -> 0 -> 'changes' -> 0 ->> 'decision' is distinct from 'released'
+  then raise exception 'a step on a newer revision leaves the change of the earlier one released'; end if;
+
+  perform pg_temp.decide(pg_temp.id('extra'), 'released');
+  v_stale := pg_temp.extra_offer(pg_temp.id('extra'));
   perform pg_temp.return_for_correction(pg_temp.id('artifact'));
   insert into ids values ('revision 3', gen_random_uuid());
   perform pg_temp.submit(pg_temp.id('artifact'), pg_temp.id('revision 3'), 'Drei Heizkörper Bad',
     (select version from public.work_artifacts where id = pg_temp.id('artifact')), pg_temp.id('revision 2'));
+  if pg_temp.extra_offer(pg_temp.id('extra')) is null then
+    raise exception 'an open Nachtragsangebot of an earlier revision blocks no new one';
+  end if;
   perform pg_temp.expect_refusal('the Annahme of a revision the Nachweis no longer reports', format(
     $q$select pg_temp.send_and_accept(%L, pg_temp.change_content(),
-      '{"netCents": 48125, "taxCents": 8769, "grossCents": 56894}', gen_random_uuid())$q$, v_offer),
+      '{"netCents": 48125, "taxCents": 8769, "grossCents": 56894}', gen_random_uuid())$q$, v_stale),
     'order_extra_changed');
 end;
 $$;
@@ -381,6 +403,52 @@ begin
     (select version from public.work_artifacts where id = v_artifact), 'review_withdrawn', null, null, null, null, null);
   perform pg_temp.expect_refusal('a withdrawn Nachtrag', $q$select pg_temp.extra_offer(pg_temp.id('second extra'))$q$,
     'order_extra_withdrawn');
+end;
+$$;
+
+-- On a project's job, the field reads the project's changes and its own job's, never another job's; the
+-- project's scope holds them all.
+reset role;
+insert into public.jobs (id, organization_id, title, job_number, client_id, status, created_by) values
+('39500000-0000-4000-8000-000000000060', '39500000-0000-4000-8000-000000000010', 'Bad Hofweg 1',
+ 'CHANGE-2', '39500000-0000-4000-8000-000000000020', 'nicht_bearbeitet', '39500000-0000-4000-8000-000000000001'),
+('39500000-0000-4000-8000-000000000061', '39500000-0000-4000-8000-000000000010', 'Küche Hofweg 1',
+ 'CHANGE-3', '39500000-0000-4000-8000-000000000020', 'nicht_bearbeitet', '39500000-0000-4000-8000-000000000001');
+set local role service_role;
+do $$
+declare
+  v_offer uuid := public.create_offer('39500000-0000-4000-8000-000000000002', '39500000-0000-4000-8000-000000000010',
+    gen_random_uuid(), 'Sanierung Hofweg 1', '39500000-0000-4000-8000-000000000020', null, null, null, null);
+  v_project uuid;
+  v_artifact uuid := gen_random_uuid();
+  v_extra uuid;
+begin
+  perform pg_temp.send_and_accept(v_offer, jsonb_build_array(jsonb_build_object('title', 'Sanierung', 'netCents', 80000,
+      'positions', jsonb_build_array(pg_temp.priced('Sanierungspauschale', '1', 'piece', 80000, 80000, 1900, null)))),
+    '{"netCents": 80000, "taxCents": 15200, "grossCents": 95200}', gen_random_uuid());
+  v_project := (public.convert_offer_to_work('39500000-0000-4000-8000-000000000002',
+    '39500000-0000-4000-8000-000000000010', v_offer, 3, gen_random_uuid(), 'project', 'Sanierung Hofweg 1') ->> 'workId')::uuid;
+  update public.jobs set project_id = v_project
+  where organization_id = '39500000-0000-4000-8000-000000000010'
+    and id in ('39500000-0000-4000-8000-000000000060', '39500000-0000-4000-8000-000000000061');
+  perform public.create_work_artifact_revision('39500000-0000-4000-8000-000000000010',
+    '39500000-0000-4000-8000-000000000003', v_artifact, v_artifact, null, '39500000-0000-4000-8000-000000000060',
+    null, 'change_work', 'customer_facing', now(), 'Zusätzliches Waschbecken',
+    '{"changeDescription": "Waschbecken im Bad ergänzen", "changeReason": "Wunsch der Kundin", "requestedByContext": "Erika Musterfrau"}',
+    null, null, true, gen_random_uuid(), null);
+  select id into v_extra from public.order_extras
+  where organization_id = '39500000-0000-4000-8000-000000000010' and work_artifact_id = v_artifact;
+  perform pg_temp.send_and_accept(pg_temp.extra_offer(v_extra), pg_temp.change_content(),
+    '{"netCents": 48125, "taxCents": 8769, "grossCents": 56894}', gen_random_uuid());
+  perform pg_temp.decide(v_extra, 'released');
+  if jsonb_array_length(public.get_work_scope('39500000-0000-4000-8000-000000000010', 'job',
+      '39500000-0000-4000-8000-000000000060')) is distinct from 2
+    or jsonb_array_length(public.get_work_scope('39500000-0000-4000-8000-000000000010', 'project', v_project))
+      is distinct from 2
+  then raise exception 'the job and the project read the released change of the project''s order'; end if;
+  if jsonb_array_length(public.get_work_scope('39500000-0000-4000-8000-000000000010', 'job',
+      '39500000-0000-4000-8000-000000000061')) is distinct from 1
+  then raise exception 'another job of the project reads no change from this job''s Nachweis'; end if;
 end;
 $$;
 

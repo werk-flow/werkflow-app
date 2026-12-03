@@ -112,3 +112,8 @@ await assertRefused(
   { success: false, error: 'invalid_input' },
   'none',
 );
+
+// A lost answer is no refusal: the offer may exist, so the action says the outcome is unknown and the
+// button keeps its key, which reopens that offer.
+world.rpc = () => ({ data: null, error: { message: 'fetch failed' } });
+assert.deepEqual(await offerFor(ownExtra), { success: false, error: 'save_outcome_unknown' });
