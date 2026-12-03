@@ -16,6 +16,7 @@ import type {
   EquipmentDetail,
   EquipmentFormInput,
   EquipmentListItem,
+  EquipmentRow,
 } from '@/lib/installed-equipment/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import {
@@ -56,6 +57,8 @@ type UseEquipmentFormOptions = {
   onSaved: (() => void) | undefined;
   /** A replacement's choice per running plan and component; without it a replacement carries none. */
   carryOver: EquipmentCarryOverController | undefined;
+  /** Takes the saved successor; true keeps the dialog open on the replacement's result. */
+  onReplaced: ((successor: EquipmentRow) => boolean) | undefined;
 };
 
 export type EquipmentFormController = {
@@ -175,6 +178,17 @@ async function saveEquipment({
   };
 }
 
+/** Missing input by control id, in visual order: the form's fields, then a replacement's choices. */
+function submitErrorsById(
+  missingFields: Partial<Record<EquipmentRequiredField, string>>,
+  carryOver: EquipmentCarryOverController | undefined,
+): Record<string, string | undefined> {
+  return {
+    ...Object.fromEntries(EQUIPMENT_REQUIRED_FIELD_IDS.map(([key, id]) => [id, missingFields[key]])),
+    ...carryOver?.errors,
+  };
+}
+
 /**
  * The customer is searched on the server; its sites and equipment load
  * when it is chosen. A record under edit keeps its own labels meanwhile.
@@ -203,6 +217,7 @@ export function useEquipmentForm({
   onSubmitted,
   onSaved,
   carryOver,
+  onReplaced,
 }: UseEquipmentFormOptions): EquipmentFormController {
   const router = useRouter();
   const { run: runCreate, isPending: isCreating } = useServerAction(createInstalledEquipment);
@@ -226,11 +241,9 @@ export function useEquipmentForm({
   async function handleSubmit(): Promise<void> {
     setError(null);
     setAttempted(true);
-    const errorsById = {
-      ...Object.fromEntries(EQUIPMENT_REQUIRED_FIELD_IDS.map(([key, id]) => [id, missingFields[key]])),
-      ...(mode === 'replace' ? carryOver?.errors : {}),
-    };
-    if (focusFirstInvalidField(errorsById)) return;
+    if (focusFirstInvalidField(submitErrorsById(missingFields, mode === 'replace' ? carryOver : undefined))) {
+      return;
+    }
     const idempotencyKey = crypto.randomUUID();
     const effectiveAt = new Date().toISOString();
     if (mode === 'create' && onSubmitted) {
@@ -258,6 +271,7 @@ export function useEquipmentForm({
       setError(carryOver?.errorMessage(result.error) ?? equipmentErrorMessage(result.error));
       return;
     }
+    if (mode === 'replace' && onReplaced?.(result.equipment)) return;
     onOpenChange(false);
     if (mode === 'edit' && onSaved) {
       onSaved();

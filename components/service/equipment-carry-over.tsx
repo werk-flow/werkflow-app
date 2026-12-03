@@ -1,5 +1,7 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
+
 import { useState, type ReactElement } from 'react';
 
 import { Badge } from '@/components/ui/badge';
@@ -14,7 +16,9 @@ import {
   replacementErrorMessage,
 } from '@/lib/installed-equipment/replacement-messages';
 import { defaultPlanAction } from '@/lib/installed-equipment/replacement-plan-choice';
+import { replacementRenewals, type ReplacementRenewal } from '@/lib/installed-equipment/replacement-renewal';
 import type {
+  EquipmentRow,
   EquipmentCarryOverInput,
   EquipmentDetail,
   EquipmentListItem,
@@ -23,6 +27,7 @@ import type {
 } from '@/lib/installed-equipment/types';
 import { formatLocalCalendarDay, parseIsoLocalDate } from '@/lib/utils';
 import { EquipmentFormDialog } from './equipment-form-dialog';
+import { useReplacementRenewal } from './equipment-replacement-renewal';
 
 const REASON_MESSAGE = 'Bitte begründe, warum der Wartungsplan beim Vorgänger bleibt.';
 
@@ -194,7 +199,7 @@ function CarryPlanRow({
           Wartungsplan {plan.planNumber} · {plan.templateName}
         </p>
         <div className="mt-0.5 space-y-0.5 text-xs text-muted-foreground">
-          {plan.coverageNumber && <p>Wartungsvertrag {plan.coverageNumber}</p>}
+          {plan.contract?.coverageNumber && <p>Wartungsvertrag {plan.contract?.coverageNumber}</p>}
           {plan.nextDueDate && <NextDue value={plan.nextDueDate} />}
         </div>
       </div>
@@ -315,17 +320,47 @@ export function EquipmentReplaceDialog({
   onOpenChange: (open: boolean) => void;
   initial: EquipmentDetail;
 }): ReactElement {
+  const router = useRouter();
   const controller = useEquipmentCarryOver(initial);
+  const [outcome, setOutcome] = useState<{ successor: EquipmentRow; renewals: ReplacementRenewal[] } | null>(
+    null,
+  );
+  function leave(): void {
+    onOpenChange(false);
+    if (outcome) router.push(`/service/anlagen/${encodeURIComponent(outcome.successor.equipment_number)}`);
+  }
+  const renewal = useReplacementRenewal({
+    predecessor: initial,
+    successor: outcome?.successor ?? null,
+    renewals: outcome?.renewals ?? [],
+    onLeave: leave,
+  });
   return (
-    <EquipmentFormDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      mode="replace"
-      initial={initial}
-      carryOver={{
-        controller,
-        render: (showErrors) => <EquipmentCarryOverSection controller={controller} showErrors={showErrors} />,
-      }}
-    />
+    <>
+      <EquipmentFormDialog
+        open={open && renewal.formOpen}
+        onOpenChange={(next) => {
+          if (next) return;
+          if (outcome) leave();
+          else onOpenChange(false);
+        }}
+        mode="replace"
+        initial={initial}
+        carryOver={{
+          controller,
+          render: (showErrors) => (
+            <EquipmentCarryOverSection controller={controller} showErrors={showErrors} />
+          ),
+          result: renewal.result,
+          onReplaced: (successor) => {
+            const renewals = replacementRenewals(controller.plans, controller.actionOf);
+            if (renewals.length === 0) return false;
+            setOutcome({ successor, renewals });
+            return true;
+          },
+        }}
+      />
+      {renewal.dialogs}
+    </>
   );
 }

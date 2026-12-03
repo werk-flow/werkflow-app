@@ -19,19 +19,27 @@ function coverageErrorMessage(code: string): string {
   return describeFailure(code, COVERAGE_ERROR_MESSAGES, GENERIC_ERROR);
 }
 
+/** Values a new contract starts with. */
+export type MaintenanceCoveragePrefill = {
+  clientId: string;
+  siteId: string;
+  description: string;
+  operationalNote: string;
+};
+
 /** The coverage's own fields, each with its setter. */
-function useCoverageFields() {
-  const [clientId, setClientId] = useState('');
-  const [siteId, setSiteId] = useState('');
+function useCoverageFields(prefill: MaintenanceCoveragePrefill | undefined) {
+  const [clientId, setClientId] = useState(prefill?.clientId ?? '');
+  const [siteId, setSiteId] = useState(prefill?.siteId ?? '');
   const [status, setStatus] = useState<'active' | 'terminated'>('active');
   const [reference, setReference] = useState('');
-  const [description, setDescription] = useState('');
+  const [description, setDescription] = useState(prefill?.description ?? '');
   const [validFrom, setValidFrom] = useState('');
   const [validUntil, setValidUntil] = useState('');
   const [noticeDate, setNoticeDate] = useState('');
   const [renewalDate, setRenewalDate] = useState('');
   const [reviewDueDate, setReviewDueDate] = useState('');
-  const [operationalNote, setOperationalNote] = useState('');
+  const [operationalNote, setOperationalNote] = useState(prefill?.operationalNote ?? '');
   return {
     status,
     setStatus,
@@ -99,11 +107,15 @@ function coverageSubmissionResult(
 export function useMaintenanceCoverageForm({
   onOpenChange,
   onSubmitted,
+  prefill,
+  onCreated,
 }: {
   onOpenChange: (open: boolean) => void;
   onSubmitted: ((submission: MaintenanceCoverageCreateSubmission) => void) | undefined;
+  prefill: MaintenanceCoveragePrefill | undefined;
+  onCreated: ((coverageId: string) => void) | undefined;
 }) {
-  const fields = useCoverageFields();
+  const fields = useCoverageFields(prefill);
   const { clientId, siteId, reference } = fields;
   const [error, setError] = useState<string | null>(null);
   const [attempted, setAttempted] = useState(false);
@@ -122,7 +134,8 @@ export function useMaintenanceCoverageForm({
       return;
     }
     // The action's response renders the route with the new coverage.
-    onOpenChange(false);
+    if (onCreated) onCreated(mutationIdentity.current.coverageId);
+    else onOpenChange(false);
   });
   const clientError = clientId ? undefined : 'Bitte wähle einen Kunden.';
 

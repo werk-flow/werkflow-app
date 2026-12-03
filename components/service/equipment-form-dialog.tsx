@@ -26,6 +26,7 @@ import {
   EQUIPMENT_SUBTYPES_BY_CATEGORY,
   type EquipmentCategory,
   type EquipmentDetail,
+  type EquipmentRow,
   type EquipmentState,
 } from '@/lib/installed-equipment/types';
 import type { EquipmentCarryOverController } from './equipment-carry-over';
@@ -64,6 +65,10 @@ type EquipmentFormDialogProps = {
   carryOver?: {
     controller: EquipmentCarryOverController;
     render: (showErrors: boolean) => ReactNode;
+    /** The replacement's result, with its body and footer, shown in place of the form once set. */
+    result?: ReactNode;
+    /** Takes the saved successor; true keeps the dialog open on its result instead of opening the successor. */
+    onReplaced?: (successor: EquipmentRow) => boolean;
   };
 };
 
@@ -204,6 +209,42 @@ function EquipmentClassificationFields({
   );
 }
 
+/** Why an edit or a replacement happens; both require it. */
+function EquipmentReasonField({ controller }: { controller: EquipmentFormController }): ReactElement {
+  const { form, updateField, fieldErrors } = controller;
+  return (
+    <Field label="Grund der Änderung" htmlFor="equipment-reason" required error={fieldErrors.reason}>
+      <Textarea
+        value={form.reason ?? ''}
+        onChange={(event) => updateField('reason', event.target.value)}
+        placeholder="Warum wird diese Änderung vorgenommen?"
+      />
+    </Field>
+  );
+}
+
+/** The dialog's title and description: the mode's, or a replacement's result once it shows. */
+function dialogCopy(mode: EquipmentFormMode, showsResult: boolean): { title: string; description: string } {
+  if (showsResult) {
+    return {
+      title: 'Anlage ersetzt',
+      description:
+        'Die neue Anlage ist angelegt. Für jeden beendeten Wartungsplan kannst du jetzt einen neuen Vertrag anlegen, vorausgefüllt aus dem alten.',
+    };
+  }
+  if (mode === 'replace') {
+    return {
+      title: 'Anlage ersetzen',
+      description:
+        'Die bisherige Anlage und ihre Historie bleiben erhalten. Die neue Anlage erhält eine eigene Nummer.',
+    };
+  }
+  return {
+    title: mode === 'create' ? 'Anlage erfassen' : 'Anlagendaten bearbeiten',
+    description: 'Ordne die Anlage einem vorhandenen Kunden und Einsatzort zu.',
+  };
+}
+
 export function EquipmentFormDialog({
   open,
   onOpenChange,
@@ -220,67 +261,58 @@ export function EquipmentFormDialog({
     onSubmitted,
     onSaved,
     carryOver: carryOver?.controller,
+    onReplaced: carryOver?.onReplaced,
   });
-  const { form, updateField, fieldErrors, isPending, handleSubmit } = controller;
-  const title =
-    mode === 'create' ? 'Anlage erfassen' : mode === 'edit' ? 'Anlagendaten bearbeiten' : 'Anlage ersetzen';
+  const { form, updateField, isPending, handleSubmit } = controller;
+  const result = carryOver?.result;
+  const { title, description } = dialogCopy(mode, Boolean(result));
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange} pending={isPending}>
       <DialogContent size="3xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>
-            {mode === 'replace'
-              ? 'Die bisherige Anlage und ihre Historie bleiben erhalten. Die neue Anlage erhält eine eigene Nummer.'
-              : 'Ordne die Anlage einem vorhandenen Kunden und Einsatzort zu.'}
-          </DialogDescription>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            if (!isPending) void handleSubmit();
-          }}
-          noValidate
-          className="flex min-h-0 flex-1 flex-col gap-4"
-        >
-          <DialogBody>
-            <div className="grid gap-4 py-1 sm:grid-cols-2">
-              <EquipmentAssignmentFields controller={controller} mode={mode} />
-              <EquipmentClassificationFields controller={controller} mode={mode} />
-            </div>
+        {result ?? (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              if (!isPending) void handleSubmit();
+            }}
+            noValidate
+            className="flex min-h-0 flex-1 flex-col gap-4"
+          >
+            <DialogBody>
+              <div className="grid gap-4 py-1 sm:grid-cols-2">
+                <EquipmentAssignmentFields controller={controller} mode={mode} />
+                <EquipmentClassificationFields controller={controller} mode={mode} />
+              </div>
 
-            <EquipmentTechnicalFields form={form} updateField={updateField} mode={mode} />
+              <EquipmentTechnicalFields form={form} updateField={updateField} mode={mode} />
 
-            <EquipmentWarrantyFields form={form} updateField={updateField} />
+              <EquipmentWarrantyFields form={form} updateField={updateField} />
 
-            {mode !== 'create' && (
-              <Field
-                label="Grund der Änderung"
-                htmlFor="equipment-reason"
-                required
-                error={fieldErrors.reason}
+              {mode !== 'create' && <EquipmentReasonField controller={controller} />}
+              {mode === 'replace' && carryOver?.render(controller.attempted)}
+              <ErrorText>{controller.error}</ErrorText>
+            </DialogBody>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onOpenChange(false)}
+                disabled={isPending}
               >
-                <Textarea
-                  value={form.reason ?? ''}
-                  onChange={(event) => updateField('reason', event.target.value)}
-                  placeholder="Warum wird diese Änderung vorgenommen?"
-                />
-              </Field>
-            )}
-            {mode === 'replace' && carryOver?.render(controller.attempted)}
-            <ErrorText>{controller.error}</ErrorText>
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>
-              Abbrechen
-            </Button>
-            <Button pending={isPending} type="submit" disabled={isPending}>
-              {mode === 'replace' ? 'Nachfolger anlegen' : 'Speichern'}
-            </Button>
-          </DialogFooter>
-        </form>
+                Abbrechen
+              </Button>
+              <Button pending={isPending} type="submit" disabled={isPending}>
+                {mode === 'replace' ? 'Nachfolger anlegen' : 'Speichern'}
+              </Button>
+            </DialogFooter>
+          </form>
+        )}
       </DialogContent>
     </Dialog>
   );
