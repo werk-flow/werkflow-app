@@ -13,6 +13,7 @@ import {
 import { ownedBerlinWeekAtOffset } from '../../golden/support/date-ownership';
 import { createAdminClient } from '../../golden/support/db/shared';
 import type { TestWorld } from '../../golden/support/world';
+import { detailDestination } from './surface-routes';
 import { prepareVisualCalendarWeek, VISUAL_NAMES, type VisualDetails } from './visual-fixtures';
 
 // The page families of the visual references (tests/audit/visual/references.spec.ts):
@@ -178,6 +179,14 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     heading: DOCUMENT_LIBRARY_TITLE,
   },
   { id: 'inventar', role: 'admin', covers: ['/inventar'], route: fixed('/inventar'), heading: 'Inventar' },
+  {
+    id: 'zaehlung',
+    role: 'admin',
+    covers: ['/inventar/zaehlung/[countId]'],
+    route: async (_details, page, world) =>
+      (await detailDestination('/inventar/zaehlung/[countId]', page, world, '')).route,
+    heading: 'Zählung',
+  },
   {
     id: 'angebote',
     role: 'admin',
