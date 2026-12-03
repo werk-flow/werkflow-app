@@ -20,12 +20,14 @@ const SAVE_ERROR = 'Der Wartungsvorlauf konnte nicht gespeichert werden. Versuch
 
 export function MaintenanceLookaheadCard({ organizationId, days }: { organizationId: string; days: number }) {
   useRealtimeRouterRefresh({ tables: ['organization_settings'] });
+  const [receivedDays, setReceivedDays] = useState(days);
   const [savedDays, setSavedDays] = useState(days);
   const [value, setValue] = useState(String(days));
   const [dirty, setDirty] = useState(false);
   const [fieldError, setFieldError] = useState<string>();
   const [saveError, setSaveError] = useState<string>();
-  if (savedDays !== days) {
+  if (receivedDays !== days) {
+    setReceivedDays(days);
     setSavedDays(days);
     if (!dirty) {
       setValue(String(days));
@@ -53,6 +55,7 @@ export function MaintenanceLookaheadCard({ organizationId, days }: { organizatio
         return;
       }
       setValue(String(result.days));
+      setSavedDays(result.days);
       setDirty(false);
       showBanner({ message: 'Der Wartungsvorlauf wurde gespeichert.', variant: 'success' });
     } catch {
