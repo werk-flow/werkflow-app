@@ -1,9 +1,6 @@
 Menü öffnen
 Kalender
 Aufgaben
-(
-3
-)
 Kalender
 01.01. – 01.01.26
 Heute
