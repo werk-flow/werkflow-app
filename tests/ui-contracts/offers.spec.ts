@@ -851,6 +851,60 @@ test('an Annahme with a signed copy sends its upload, keeps it for a lost answer
   expect(await staged()).toHaveLength(2);
 });
 
+// Copy failures after an unknown write outcome preserve the upload and attempt,
+// so an unchanged retry confirms the original Annahme without uploading again.
+test('an Annahme reuses one upload and attempt through an unknown outcome and a copy failure until confirmation', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractOfferSent = true;
+  });
+  await openContractFixture(page, 'offers');
+  await page.getByRole('button', { name: 'Annahme erfassen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Annahme von Revision 1 erfassen' });
+  await dialog.getByRole('textbox', { name: 'Angenommen von' }).fill('Erika Musterfrau');
+  await dialog.getByRole('combobox', { name: 'Angenommen per' }).click();
+  await page.getByRole('option', { name: 'Unterschriebenes Angebot', exact: true }).click();
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name: 'Annahme Lindenhof.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.7 signed'),
+  });
+  await expect(dialog.getByText('Annahme Lindenhof.pdf', { exact: true })).toBeVisible();
+  const record = dialog.getByRole('button', { name: 'Annahme erfassen', exact: true });
+  const sent = (index: number) =>
+    page.evaluate((at) => {
+      const input = window.uiContractWrites.calls[at]?.input;
+      return typeof input === 'object' && input !== null && 'document' in input && 'attemptKey' in input
+        ? { document: input.document, attemptKey: input.attemptKey }
+        : null;
+    }, index);
+  const staged = () => page.evaluate(() => window.uiContractStagedUploads.slice());
+
+  await record.click();
+  await expectHeldWrite(page, 'accept-offer');
+  const first = await sent(0);
+  expect(first?.document).toEqual({
+    documentId: '97000000-0000-4000-8000-000000000001',
+    fileName: 'Annahme Lindenhof.pdf',
+  });
+  await answerHeldWrite(page, 'save_outcome_unknown');
+  await expect(record).toBeEnabled();
+  await record.click();
+  await expect.poll(() => page.evaluate(() => window.uiContractWrites.answer !== null)).toBe(true);
+  expect(await sent(1)).toEqual(first);
+  await answerHeldWrite(page, 'upload_failed');
+  await expect(record).toBeEnabled();
+  await record.click();
+  await expect.poll(() => page.evaluate(() => window.uiContractWrites.answer !== null)).toBe(true);
+  expect(await sent(2)).toEqual(first);
+  expect(await staged()).toEqual(['Annahme Lindenhof.pdf']);
+  await page.evaluate(() => window.uiContractOfferMovedOnRender?.(3));
+  await answerHeldWrite(page, null);
+  await expect(dialog).toBeHidden();
+  await expect(visibleText(page, 'Die Annahme von ANG-2026-001 ist erfasst.', true)).toBeVisible();
+});
+
 // „In Arbeit übernehmen“: a new job without a title marks the field, focuses it and sends nothing.
 // The conversion is sent against the version the dialog opened on. When the page then shows the
 // work, the trigger goes, but the dialog stays until the conversion has settled, and its banner

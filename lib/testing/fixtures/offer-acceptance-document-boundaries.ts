@@ -254,6 +254,22 @@ assert.deepEqual(await accept('92200000-0000-4000-8000-000000000011', offerId, r
   updatedAt: now,
 });
 assert.equal(bucket.size, 0, 'a committed acceptance replay touched storage');
+// A committed replay can still have staging bytes, for example after a lost
+// response. Remove only this caller's upload, preserving the registered copy
+// and uploads owned by another person or organization.
+const replayUpload = stage('92200000-0000-4000-8000-000000000011');
+const foreignUpload = stage('92200000-0000-4000-8000-000000000011', ORGANIZATION_B);
+const otherUserUpload = replayUpload.replace(CALLER_ID, '92200000-0000-4000-8000-000000000099');
+bucket.set(otherUserUpload, { body: '%PDF-1.7 other', contentType: 'application/pdf' });
+bucket.set(copyPath, { body: '%PDF-1.7 registered', contentType: 'application/pdf' });
+assert.equal((await accept('92200000-0000-4000-8000-000000000011', offerId, replayKey)).success, true);
+assert.ok(!bucket.has(replayUpload), 'a committed acceptance replay left its staging upload');
+assert.deepEqual(
+  keys(),
+  [copyPath, foreignUpload, otherUserUpload].sort(),
+  'a committed acceptance replay removed registered bytes or another caller’s upload',
+);
+bucket.clear();
 world.tables.offer_events = [];
 
 // The first read sees no event; the original request commits and removes

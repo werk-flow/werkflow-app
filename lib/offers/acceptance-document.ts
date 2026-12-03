@@ -30,16 +30,13 @@ type AcceptanceDocument = {
 async function copyAcceptanceUpload(
   context: { orgId: string; userId: string },
   upload: AcceptanceUpload,
+  path: string,
 ): Promise<
   | { success: true; document: AcceptanceDocument; settle: (registered: boolean) => Promise<void> }
   | ActionFailure
 > {
   const organizationId = context.orgId;
   const fileName = upload.fileName.trim();
-  const path = bindUploadPathToCreator(
-    buildDocumentStoragePath({ organizationId, documentId: upload.documentId, fileName }),
-    context.userId,
-  );
   let copy;
   try {
     copy = await copyStagedUpload({ organizationId, path });
@@ -75,8 +72,17 @@ export async function prepareAcceptanceDocument(
   input: Pick<AcceptOfferInput, 'offerId' | 'attemptKey' | 'document'>,
 ): Promise<Awaited<ReturnType<typeof copyAcceptanceUpload>> | null> {
   if (!input.document) return null;
-  if (await hasCommittedAcceptance(context.orgId, input)) return null;
-  const copied = await copyAcceptanceUpload(context, input.document);
+  const organizationId = context.orgId;
+  const path = bindUploadPathToCreator(
+    buildDocumentStoragePath({ organizationId, ...input.document }),
+    context.userId,
+  );
+  if (await hasCommittedAcceptance(organizationId, input)) {
+    // No new copy was made: discard only the caller's staging upload, never the registered document.
+    await discardStorageObjects({ organizationId, paths: [uploadStagingPath(organizationId, path)] });
+    return null;
+  }
+  const copied = await copyAcceptanceUpload(context, input.document, path);
   // The original request may commit and clean staging after the first read.
   if (
     !copied.success &&

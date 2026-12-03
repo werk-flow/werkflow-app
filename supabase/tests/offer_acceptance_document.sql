@@ -250,8 +250,12 @@ from (values
   ('delete the document', 'delete from public.documents where id = ''38625000-0000-4000-8000-000000000301''',
     'document_filed'),
   ('point the Annahme at another document', $direct$update public.offer_acceptance_documents
-    set document_id = '38625000-0000-4000-8000-000000000320'$direct$, 'event_ledger_history_immutable'),
-  ('remove the Annahme''s document', 'delete from public.offer_acceptance_documents',
+    set document_id = '38625000-0000-4000-8000-000000000320'
+    where organization_id = '38625000-0000-4000-8000-000000000010'
+      and document_id = '38625000-0000-4000-8000-000000000301'$direct$, 'event_ledger_history_immutable'),
+  ('remove the Annahme''s document', $direct$delete from public.offer_acceptance_documents
+    where organization_id = '38625000-0000-4000-8000-000000000010'
+      and document_id = '38625000-0000-4000-8000-000000000301'$direct$,
     'event_ledger_history_immutable')
 ) as cases(label, statement, refusal);
 

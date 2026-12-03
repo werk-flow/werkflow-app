@@ -152,6 +152,8 @@ type FieldErrors = {
   [Id in typeof FIELD.name | typeof FIELD.date | typeof FIELD.channel]?: string | undefined;
 };
 
+const KEEP_STAGED_UPLOAD_ERRORS = new Set(['save_outcome_unknown', 'unexpected_error', 'upload_failed']);
+
 /** The form's values, its field errors once submitted, and the submit that records the Annahme. */
 function useAcceptOffer(
   offer: AcceptableOffer,
@@ -224,8 +226,7 @@ function useAcceptOffer(
       // Recorded, so this tab skips the Realtime echo of its own write (lib/realtime/own-writes.ts).
       const result = await ownWrites.track(acceptOffer(input)).catch(() => null);
       if (!result?.success) {
-        if (result && result.error !== 'save_outcome_unknown' && result.error !== 'unexpected_error')
-          staged.current = null;
+        if (result && !KEEP_STAGED_UPLOAD_ERRORS.has(result.error)) staged.current = null;
         setError(
           result ? describeFailure(result.error, ACCEPT_FAILURE_MESSAGES, DECISION_FAILED) : DECISION_FAILED,
         );
