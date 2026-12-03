@@ -63,6 +63,59 @@ describe('structure probe tables and fields', () => {
     expect(structure.fields).toEqual([]);
   });
 
+  test('a label inside an item stays in its table, so the place column below stays masked', () => {
+    const { structure, shown } = analyze(
+      [
+        60,
+        [
+          [30, 'Name'],
+          [150, 'Ort'],
+          [250, 'Bemerkung'],
+        ],
+      ],
+      [
+        78,
+        [
+          [30, 'Mustermann'],
+          [150, 'Bogen'],
+          [250, 'Hinweis: anrufen'],
+        ],
+      ],
+      [
+        96,
+        [
+          [30, 'Musterfrau'],
+          [150, 'Bogen'],
+          [250, 'ok'],
+        ],
+      ],
+    );
+    expect(structure.tables.map((table) => table.rows)).toEqual([2]);
+    expect(shown).not.toContain('Bogen');
+  });
+
+  test('an item that opens with a label and a colon fills its columns and is counted', () => {
+    const { structure } = analyze(
+      [
+        60,
+        [
+          [50, 'Leistung'],
+          [200, 'Menge'],
+          [260, 'Einheit'],
+        ],
+      ],
+      [
+        78,
+        [
+          [50, 'Material: Rohr'],
+          [200, '3'],
+          [260, 'Stk'],
+        ],
+      ],
+    );
+    expect(structure.tables.map((table) => table.rows)).toEqual([1]);
+  });
+
   test('a cell too wide for its column stops the row count, not the masking of name and place columns', () => {
     const { structure, shown } = analyze(
       [

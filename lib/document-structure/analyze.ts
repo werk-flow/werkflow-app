@@ -84,12 +84,15 @@ function fieldValue(row: Row, cellIndex: number, wordIndex: number): RowWord[] |
   const cell = row.cells[cellIndex];
   const word = cell?.words[wordIndex];
   if (cell === undefined || word === undefined || !isLabel(word)) return null;
-  const rest = cell.words.slice(wordIndex + 1);
+  // pdftotext may emit the colon as a word of its own: „Firma :“.
+  const loneColon = cell.words[wordIndex + 1]?.redacted.text === ':';
+  const rest = cell.words.slice(wordIndex + (loneColon ? 2 : 1));
   const valueWords = rest.length > 0 ? rest : (row.cells[cellIndex + 1]?.words ?? []);
   const end = valueWords.findIndex(isLabel);
   const value = end === -1 ? valueWords : valueWords.slice(0, end);
   // Without a colon, a label needs a redacted value: "Datum Monteur" is not a field.
-  return value.length === 0 || (!hasColon(word) && value[0]?.redacted.kept === true) ? null : value;
+  const colon = loneColon || hasColon(word);
+  return value.length === 0 || (!colon && value[0]?.redacted.kept === true) ? null : value;
 }
 
 /**
@@ -118,17 +121,21 @@ function fieldStats(rows: readonly Row[]): FieldStat[] {
 }
 
 function isHeader(row: Row): boolean {
-  const words = row.cells.flatMap((cell) => cell.words).filter((word) => word.redacted.counted);
-  return isHeaderRow(words.map((word) => (word.redacted.kept ? word.redacted.text : null)));
+  return isHeaderRow(
+    row.cells
+      .flatMap((cell) => cell.words)
+      .map((word) => ({ text: word.redacted.text, canLabel: word.redacted.kept })),
+  );
 }
 
-/** A gap, a new header, a field row or a totals row ends a table. */
+/** A gap, a new header, a row that opens with a field, or a totals row ends a table. */
 const endsTable = (row: Row, above: Row, header: Row, wordHeight: number) =>
   row.box[1] - above.box[3] > 2 * wordHeight ||
   isHeader(row) ||
-  row.cells.some((cell) => cell.words.some((word) => isLabel(word) && hasColon(word))) ||
-  // „Datum   12.12.2026“ below the items is a field; „Material | 3 | Stk“ fills its row and is an item.
-  (fieldValue(row, 0, 0) !== null && row.cells.length < header.cells.length / 2) ||
+  // A row that opens with a field and fills few columns is a field („Datum   12.12.2026“,
+  // „Zahlungsziel: 14 Tage“); one that fills its columns is an item („Material: Rohr | 3 | Stk“),
+  // and a label inside a cell („Hinweis: anrufen“) is part of its item.
+  (fieldValue(row, 0, 0) !== null && row.cells.length < Math.max(2, header.cells.length / 2)) ||
   TOTAL_WORDS.has(labelKey(row.cells[0]?.words.find((word) => word.redacted.kept)?.redacted.text ?? ''));
 
 /**

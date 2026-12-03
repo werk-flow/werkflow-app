@@ -85,12 +85,23 @@ describe('structure probe redaction: names after a marker', () => {
     expect(redact('Herrn', 'Thomas Wasser', 'Wasser')).toEqual(['Herrn', '[NAME?] [NAME?]', 'Wasser']);
   });
 
-  test('a name run crosses a cell gap, but stops at the next label of a table header', () => {
+  test('a name run crosses a cell gap, but not in a table header row', () => {
     expect(redact(['Firma:', 'Holz'], ['Kunde', 'Wasser Bad'])).toEqual([
       'Firma: [NAME?]',
       'Kunde [NAME?] [NAME?]',
     ]);
     expect(redact(['Datum', 'Monteur', 'von', 'bis'])).toEqual(['Datum Monteur von bis']);
+  });
+
+  test('a row with a colon is no table header, a lone colon included', () => {
+    expect(redact(['Firma:', 'Anlage Material Service'], ['Firma :', 'Anlage Material Service'])).toEqual([
+      'Firma: [NAME?] [NAME?] [NAME?]',
+      'Firma : [NAME?] [NAME?] [NAME?]',
+    ]);
+  });
+
+  test('a marker inside a name is masked and restarts the count', () => {
+    expect(redact(['Name:', 'Kunde Rohr'])).toEqual(['Name: [NAME?] [NAME?]']);
   });
 
   test('a marker closed by a comma names no one', () => {
