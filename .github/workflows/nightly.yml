@@ -1,6 +1,6 @@
 name: Nightly
 # ci-alert finds its dispatches by this name (werk-flow/werkflow-planning ops/ci-alert.py).
-run-name: ${{ inputs.scheduled && !inputs.alert_proof && 'Scheduled nightly' || 'Nightly' }}
+run-name: ${{ github.ref == 'refs/heads/main' && inputs.scheduled && inputs.slot && inputs.token && !inputs.alert_proof && format('Scheduled {0} · {1}', inputs.slot, inputs.token) || 'Nightly' }}
 
 # Every browser group on main once a night, so a date- or data-dependent
 # failure surfaces without a change. The wall-clock `audit:performance:*` groups
@@ -22,10 +22,22 @@ on:
         description: Use the nightly skip decision (the ci-alert timer's dispatch)
         type: boolean
         default: false
+      slot:
+        description: The workflow and date of the ci-alert timer's slot
+        type: string
+        default: ''
+      token:
+        description: The ci-alert timer's correlation token for this slot
+        type: string
+        default: ''
       alert_proof:
         description: 'Proof run only: failure or success. Skips the suite and reports on "CI alert: nightly (proof)"'
         type: string
         default: ''
+
+# ci-alert reads this window from main. The CI schedule test uses it with the nightly's job timeouts.
+env:
+  CI_ALERT_DISPATCH_WINDOW_MINUTES: '60'
 
 # The browser shards of ci.yml read the Build job's state.
 permissions:
@@ -38,7 +50,7 @@ jobs:
   # (.github/scripts/full-run-verdict.sh, the release gate's reader). Only a scheduled run asks.
   decide:
     name: Decide
-    if: inputs.scheduled && !inputs.alert_proof
+    if: github.ref == 'refs/heads/main' && inputs.scheduled && !inputs.alert_proof
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
