@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { MoreHorizontal, Pencil, SlidersHorizontal } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
@@ -25,6 +24,7 @@ import { isInventoryUnitCode } from '@/lib/inventory/units';
 import { cn } from '@/lib/utils';
 import type { PendingItemDraft } from './inventory-form-state';
 import { itemTypeClasses, stockStatusClasses, WARNING_BADGE_CLASSES } from './inventory-row-format';
+import { InventoryTransferDialog } from './inventory-transfer-dialog';
 
 type ItemRowActions = {
   onEdit: (item: InventoryOverviewItem) => void;
@@ -229,10 +229,6 @@ export function ItemActionsMenu({
   );
 }
 
-const transferDialog = lazyDialog(() =>
-  import('./inventory-transfer-dialog').then((module) => module.InventoryTransferDialog),
-);
-
 /** A stock row presets its own place, while every active place remains a destination. */
 export function TransferStockButton({
   item,
@@ -247,17 +243,11 @@ export function TransferStockButton({
   if (!locations.some((location) => location.isActive && location.id !== fromLocationId)) return null;
   return (
     <>
-      <Button
-        variant="outline"
-        size="sm"
-        onFocus={transferDialog.preload}
-        onMouseEnter={transferDialog.preload}
-        onClick={() => setOpen(true)}
-      >
+      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
         Umlagern
       </Button>
       {open && (
-        <transferDialog.Dialog
+        <InventoryTransferDialog
           open={open}
           onOpenChange={setOpen}
           item={item}
