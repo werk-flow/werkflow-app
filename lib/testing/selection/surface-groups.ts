@@ -66,6 +66,7 @@ const MANAGER_GROUPS: Readonly<Record<InventoriedRoute, Exclude<SurfaceGroup, Fi
   '/auftraege/projekt/[projectNumber]': 'work',
   '/auftraege/projekt/[projectNumber]/uebergabe': 'work',
   '/auftraege/uebergaben/[targetType]/[targetId]': 'work',
+  '/auftraege/abrechnung/[targetType]/[targetId]': 'work',
   '/auftraege/[jobNumber]': 'job',
   '/auftraege/[jobNumber]/uebergabe': 'job',
   '/auftraege/projekt/[projectNumber]/[jobNumber]': 'job',

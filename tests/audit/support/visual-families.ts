@@ -11,6 +11,7 @@ import {
   TIME_AREA_HEADER,
 } from '../../golden/support/steps/time-tracking';
 import { ownedBerlinWeekAtOffset } from '../../golden/support/date-ownership';
+import { createAdminClient } from '../../golden/support/db/shared';
 import type { TestWorld } from '../../golden/support/world';
 import { prepareMaintenanceContract } from './maintenance-contract-fixture';
 import { prepareVisualCalendarWeek, VISUAL_NAMES, type VisualDetails } from './visual-fixtures';
@@ -28,6 +29,17 @@ async function visualCalendarRoute(world: TestWorld): Promise<string> {
   const monday = ownedBerlinWeekAtOffset('visual-references', 165);
   await prepareVisualCalendarWeek(world, monday);
   return `/kalender?date=${monday}`;
+}
+/** The billing review of the visual job, which holds no order: its empty state. */
+async function visualBillingRoute(world: TestWorld): Promise<string> {
+  const { data } = await createAdminClient()
+    .from('jobs')
+    .select('id')
+    .eq('organization_id', world.orgId)
+    .eq('job_number', VISUAL_NAMES.jobNumber)
+    .single();
+  if (!data) throw new Error('The visual job is missing.');
+  return `/auftraege/abrechnung/auftrag/${data.id}`;
 }
 /** A fixed month for the prepared period: before the seeded entry dates, so its result is constant. */
 const PERIOD_MONTH = '2026-03';
@@ -127,6 +139,13 @@ export const APP_FAMILIES: readonly AppFamily[] = [
       '/auftraege/uebergaben/[targetType]/[targetId]',
     ],
     route: fixed(`/auftraege/${VISUAL_NAMES.jobNumber}/uebergabe`),
+    heading: VISUAL_NAMES.job,
+  },
+  {
+    id: 'abrechnung',
+    role: 'admin',
+    covers: ['/auftraege/abrechnung/[targetType]/[targetId]'],
+    route: (_details, _page, world) => visualBillingRoute(world),
     heading: VISUAL_NAMES.job,
   },
   {

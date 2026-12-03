@@ -24,7 +24,27 @@
 -- Revisions, actions and all detail tables carry content the
 -- server hides from coworkers (lib/work-artifacts/actions.ts), so only the
 -- service role reads them.
+
+-- The KI live channel check below inserts into realtime.messages, which is
+-- partitioned by day. Realtime creates a day's partition only while a tenant
+-- is connected, so an idle stack or a shifted clock lacks today's and every
+-- insert fails. Only Realtime's admin may add one, so the file signs in as the
+-- superuser, adds the partition for this transaction's day if it is missing,
+-- and runs the rest as `postgres`. The rollback removes both.
+\connect - supabase_admin
 begin;
+
+set local role supabase_realtime_admin;
+do $$
+declare
+  day constant date := now()::date;
+begin
+  execute format('create table if not exists realtime.%I partition of realtime.messages for values from (%L) to (%L)',
+    'messages_' || to_char(day, 'YYYY_MM_DD'), day, day + 1);
+end;
+$$;
+reset role;
+set session authorization postgres;
 
 insert into auth.users (
   id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,

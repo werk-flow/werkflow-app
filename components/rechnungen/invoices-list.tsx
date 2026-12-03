@@ -11,7 +11,7 @@ import { formatEuroCents } from '@/lib/document-rendering/format';
 import {
   INVOICE_KIND_LABELS,
   INVOICE_STATUS_LABELS,
-  isInstalment,
+  billsWorkChain,
   type InvoiceListEntry,
   type InvoiceStatus,
 } from '@/lib/invoices/types';
@@ -42,9 +42,9 @@ function refersToLabel(entry: InvoiceListEntry): string | null {
   return `${entry.refersTo.kind === 'storno' ? 'Storno' : 'Korrektur'} zu ${number}`;
 }
 
-/** „Anzahlungsrechnung“ or „Abschlagsrechnung“; null for a plain Rechnung. */
+/** „Anzahlungsrechnung“, „Abschlagsrechnung“ or „Schlussrechnung“; null for a plain Rechnung. */
 function kindLabel(entry: InvoiceListEntry): string | null {
-  return isInstalment(entry.kind) ? INVOICE_KIND_LABELS[entry.kind] : null;
+  return billsWorkChain(entry.kind) ? INVOICE_KIND_LABELS[entry.kind] : null;
 }
 
 /** Desktop table; a row opens the invoice and prefetches it on intent. */

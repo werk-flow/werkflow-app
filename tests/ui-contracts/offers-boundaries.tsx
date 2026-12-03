@@ -23,8 +23,11 @@ import type { OfferCostedSection, OfferWithCosts } from '@/lib/offers/types';
 // erfassen“ records its Annahme with a Bedarfsposition to choose. With
 // `uiContractOfferAccepted` set, the offer is accepted and „In Arbeit
 // übernehmen“ converts it; the spec renders the page with its work.
+// `uiContractOfferMovedOnRender` renders the page after a send, a started
+// revision or an Annahme: no action of the earlier state is offered any more.
 declare global {
   interface Window {
+    uiContractOfferMovedOnRender: ((version: number) => void) | null;
     uiContractOfferSent?: boolean;
     uiContractOfferAccepted?: boolean;
     uiContractOfferConvertedRender: ((version: number) => void) | null;
@@ -102,7 +105,12 @@ export function OffersContractFixture(): React.JSX.Element {
   const [sent] = useState(() => window.uiContractOfferSent === true);
   const [accepted] = useState(() => window.uiContractOfferAccepted === true);
   const [converted, setConverted] = useState(false);
+  const [movedOn, setMovedOn] = useState(false);
   useEffect(() => {
+    window.uiContractOfferMovedOnRender = (next) => {
+      setVersion(next);
+      setMovedOn(true);
+    };
     window.uiContractOfferConvertedRender = (next) => {
       setVersion(next);
       setConverted(true);
@@ -120,11 +128,11 @@ export function OffersContractFixture(): React.JSX.Element {
         {accepted && <ConvertOfferButton offer={{ ...OFFER, version }} converted={converted} />}
         {sent ? (
           <>
-            <StartOfferRevisionButton offer={{ ...OFFER, version }} sentRevision={1} />
+            <StartOfferRevisionButton offer={{ ...OFFER, version }} sentRevision={1} startable={!movedOn} />
             <AcceptOfferButton
               offer={{ ...OFFER, status: 'gesendet', version }}
               revision={{ revision: 1, sentOn: '2026-01-02', validUntil: '2099-12-31' }}
-              content={SENT_CONTENT}
+              content={movedOn ? null : SENT_CONTENT}
             />
           </>
         ) : (
@@ -133,7 +141,7 @@ export function OffersContractFixture(): React.JSX.Element {
             owners={[{ userId: '93000000-0000-4000-8000-000000000001', name: 'Erika Musterfrau' }]}
           />
         )}
-        <OfferSendActions offer={{ ...OFFER, version, ...content }} />
+        <OfferSendActions offer={{ ...OFFER, version, ...content }} sendable={!sent && !movedOn} />
         <OfferContentEditor offer={{ ...OFFER, version, ...content }} />
       </main>
     </BannerProvider>

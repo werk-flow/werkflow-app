@@ -432,6 +432,166 @@ export type Database = {
           },
         ];
       };
+      billing_step_positions: {
+        Row: {
+          amount_cents: number;
+          cost_amount_cents: number | null;
+          cost_price_quantity: number | null;
+          decision: string;
+          exclusion_reason: string | null;
+          id: string;
+          material_line_id: string | null;
+          name: string;
+          order_line_id: string | null;
+          organization_id: string;
+          position: number;
+          price_quantity: number;
+          quantity: number;
+          source_kind: string;
+          step_id: string;
+          tax_rate_basis_points: number;
+          unit: string;
+          unit_label: string;
+          unit_price_cents: number;
+        };
+        Insert: {
+          amount_cents: number;
+          cost_amount_cents?: number | null;
+          cost_price_quantity?: number | null;
+          decision: string;
+          exclusion_reason?: string | null;
+          id?: string;
+          material_line_id?: string | null;
+          name: string;
+          order_line_id?: string | null;
+          organization_id: string;
+          position: number;
+          price_quantity: number;
+          quantity: number;
+          source_kind: string;
+          step_id: string;
+          tax_rate_basis_points: number;
+          unit: string;
+          unit_label: string;
+          unit_price_cents: number;
+        };
+        Update: {
+          amount_cents?: number;
+          cost_amount_cents?: number | null;
+          cost_price_quantity?: number | null;
+          decision?: string;
+          exclusion_reason?: string | null;
+          id?: string;
+          material_line_id?: string | null;
+          name?: string;
+          order_line_id?: string | null;
+          organization_id?: string;
+          position?: number;
+          price_quantity?: number;
+          quantity?: number;
+          source_kind?: string;
+          step_id?: string;
+          tax_rate_basis_points?: number;
+          unit?: string;
+          unit_label?: string;
+          unit_price_cents?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "billing_step_positions_material_line_id_fkey";
+            columns: ["material_line_id"];
+            isOneToOne: false;
+            referencedRelation: "job_material_lines";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "billing_step_positions_order_line_id_fkey";
+            columns: ["order_line_id"];
+            isOneToOne: false;
+            referencedRelation: "order_lines";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "billing_step_positions_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "billing_step_positions_step_fk";
+            columns: ["step_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "billing_steps";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
+      billing_steps: {
+        Row: {
+          attempt_key: string;
+          corrects_step_id: string | null;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          job_id: string | null;
+          number: number;
+          organization_id: string;
+          project_id: string | null;
+        };
+        Insert: {
+          attempt_key: string;
+          corrects_step_id?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          job_id?: string | null;
+          number: number;
+          organization_id: string;
+          project_id?: string | null;
+        };
+        Update: {
+          attempt_key?: string;
+          corrects_step_id?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          job_id?: string | null;
+          number?: number;
+          organization_id?: string;
+          project_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "billing_steps_corrects_fk";
+            columns: ["corrects_step_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "billing_steps";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "billing_steps_job_fk";
+            columns: ["job_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "jobs";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "billing_steps_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "billing_steps_project_fk";
+            columns: ["project_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
       client_communication_preference_events: {
         Row: {
           actor_id: string;
@@ -3883,6 +4043,7 @@ export type Database = {
           quantity_before: number;
           quantity_delta: number;
           reason: string | null;
+          transfer_id: string | null;
         };
         Insert: {
           actor_id?: string | null;
@@ -3901,6 +4062,7 @@ export type Database = {
           quantity_before: number;
           quantity_delta: number;
           reason?: string | null;
+          transfer_id?: string | null;
         };
         Update: {
           actor_id?: string | null;
@@ -3919,6 +4081,7 @@ export type Database = {
           quantity_before?: number;
           quantity_delta?: number;
           reason?: string | null;
+          transfer_id?: string | null;
         };
         Relationships: [
           {
@@ -4438,6 +4601,70 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "inventory_suppliers_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      invoice_deductions: {
+        Row: {
+          deducted_invoice_id: string;
+          id: string;
+          invoice_id: string;
+          invoice_number: string;
+          issue_date: string;
+          kind: string;
+          net_cents: number;
+          organization_id: string;
+          tax_category: string;
+          tax_cents: number;
+          tax_rate_basis_points: number;
+        };
+        Insert: {
+          deducted_invoice_id: string;
+          id?: string;
+          invoice_id: string;
+          invoice_number: string;
+          issue_date: string;
+          kind: string;
+          net_cents: number;
+          organization_id: string;
+          tax_category: string;
+          tax_cents: number;
+          tax_rate_basis_points: number;
+        };
+        Update: {
+          deducted_invoice_id?: string;
+          id?: string;
+          invoice_id?: string;
+          invoice_number?: string;
+          issue_date?: string;
+          kind?: string;
+          net_cents?: number;
+          organization_id?: string;
+          tax_category?: string;
+          tax_cents?: number;
+          tax_rate_basis_points?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "invoice_deductions_deducted_fk";
+            columns: ["deducted_invoice_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "invoices";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "invoice_deductions_invoice_fk";
+            columns: ["invoice_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "invoices";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "invoice_deductions_organization_id_fkey";
             columns: ["organization_id"];
             isOneToOne: false;
             referencedRelation: "organizations";
@@ -5927,6 +6154,70 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "organizations";
             referencedColumns: ["id"];
+          },
+        ];
+      };
+      maintenance_billing_decisions: {
+        Row: {
+          actor_id: string | null;
+          billing_day: string | null;
+          created_at: string;
+          id: string;
+          idempotency_key: string;
+          invoice_number: string | null;
+          job_id: string;
+          kind: string;
+          organization_id: string;
+          reason: string | null;
+          reverses_id: string | null;
+        };
+        Insert: {
+          actor_id?: string | null;
+          billing_day?: string | null;
+          created_at?: string;
+          id?: string;
+          idempotency_key: string;
+          invoice_number?: string | null;
+          job_id: string;
+          kind: string;
+          organization_id: string;
+          reason?: string | null;
+          reverses_id?: string | null;
+        };
+        Update: {
+          actor_id?: string | null;
+          billing_day?: string | null;
+          created_at?: string;
+          id?: string;
+          idempotency_key?: string;
+          invoice_number?: string | null;
+          job_id?: string;
+          kind?: string;
+          organization_id?: string;
+          reason?: string | null;
+          reverses_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "maintenance_billing_decisions_job_id_organization_id_fkey";
+            columns: ["job_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "jobs";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "maintenance_billing_decisions_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "maintenance_billing_decisions_reverses_id_organization_id_fkey";
+            columns: ["reverses_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "maintenance_billing_decisions";
+            referencedColumns: ["id", "organization_id"];
           },
         ];
       };
@@ -20405,6 +20696,10 @@ export type Database = {
       };
       generate_project_number: { Args: { p_org_id: string }; Returns: string };
       generate_request_number: { Args: { p_org_id: string }; Returns: string };
+      get_billing_review: {
+        Args: { p_kind: string; p_organization_id: string; p_work_id: string };
+        Returns: Json;
+      };
       get_invite_by_code: {
         Args: { p_invite_code: string };
         Returns: {
@@ -20576,6 +20871,26 @@ export type Database = {
           p_supplier_name: string;
         };
         Returns: string;
+      };
+      issue_final_invoice: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_deductions: Json;
+          p_expected_issue_date: string;
+          p_expected_number: string;
+          p_expected_version: number;
+          p_invoice_id: string;
+          p_organization_id: string;
+          p_original_content_hash?: string;
+          p_original_document_id?: string;
+          p_original_file_name?: string;
+          p_original_size_bytes?: number;
+          p_original_storage_path?: string;
+          p_snapshot: Json;
+          p_totals: Json;
+        };
+        Returns: Json;
       };
       issue_invoice: {
         Args: {
@@ -21660,6 +21975,17 @@ export type Database = {
           unit: string;
         }[];
       };
+      read_maintenance_billing_page: {
+        Args: {
+          p_include_rows?: boolean;
+          p_organization_id: string;
+          p_page: number;
+          p_page_size: number;
+          p_search: string;
+          p_settled: boolean;
+        };
+        Returns: Json;
+      };
       read_maintenance_workspace_page: {
         Args: {
           p_coverage_page: number;
@@ -21846,6 +22172,20 @@ export type Database = {
           p_quantity: number;
         };
         Returns: number;
+      };
+      record_maintenance_billing_decision: {
+        Args: {
+          p_actor_id: string;
+          p_billing_day?: string;
+          p_idempotency_key: string;
+          p_invoice_number?: string;
+          p_job_id: string;
+          p_kind: string;
+          p_organization_id: string;
+          p_reason?: string;
+          p_reverses_id?: string;
+        };
+        Returns: string;
       };
       record_maintenance_visit_missed: {
         Args: {
@@ -22706,6 +23046,17 @@ export type Database = {
         };
         Returns: Json;
       };
+      reverse_maintenance_billing_decision: {
+        Args: {
+          p_actor_id: string;
+          p_decision_id: string;
+          p_idempotency_key: string;
+          p_job_id: string;
+          p_organization_id: string;
+          p_reason: string;
+        };
+        Returns: string;
+      };
       review_time_entries: {
         Args: {
           p_actor_id: string;
@@ -22801,6 +23152,19 @@ export type Database = {
           p_source_fingerprint: string;
           p_source_scope_key: string;
           p_sources: Json;
+        };
+        Returns: Json;
+      };
+      save_billing_step: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_corrects_step_id: string;
+          p_expected_steps: number;
+          p_kind: string;
+          p_organization_id: string;
+          p_positions: Json;
+          p_work_id: string;
         };
         Returns: Json;
       };
@@ -23889,6 +24253,19 @@ export type Database = {
           p_reason: string;
         };
         Returns: number;
+      };
+      transfer_inventory_stock: {
+        Args: {
+          p_actor_id: string;
+          p_from_location_id: string;
+          p_item_id: string;
+          p_note: string;
+          p_operation_id: string;
+          p_organization_id: string;
+          p_quantity: number;
+          p_to_location_id: string;
+        };
+        Returns: string;
       };
       transition_client_follow_up: {
         Args: {

@@ -1,5 +1,6 @@
 'use client';
 
+import { TransferStockButton } from './inventory-item-row-parts';
 import { Warehouse } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -25,11 +26,13 @@ export function LocationsView({
   items,
   itemCounts,
   pendingDraft,
+  transferLocations,
 }: {
   locations: InventoryLocation[];
   items: InventoryOverviewItem[];
   itemCounts: Record<string, number>;
   pendingDraft: PendingLocationDraft | null;
+  transferLocations: InventoryLocation[];
 }) {
   const shownLocations = withPendingDraft(locations, pendingDraft);
   if (shownLocations.length === 0) {
@@ -48,6 +51,7 @@ export function LocationsView({
           <LocationCard
             key={location.id}
             location={location}
+            transferLocations={transferLocations}
             items={items}
             itemCount={itemCounts[location.id] ?? 0}
           />
@@ -85,10 +89,12 @@ function LocationCard({
   location,
   items,
   itemCount,
+  transferLocations,
 }: {
   location: InventoryLocation;
   items: InventoryOverviewItem[];
   itemCount: number;
+  transferLocations: InventoryLocation[];
 }) {
   const locationItems = items
     .filter((item) => item.stockByLocation.some((stock) => stock.locationId === location.id))
@@ -127,11 +133,21 @@ function LocationCard({
           {previewItems.map((item) => {
             const stock = item.stockByLocation.find((entry) => entry.locationId === location.id);
             return (
-              <div key={item.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+              <div
+                key={item.id}
+                className="flex flex-wrap items-center justify-between gap-3 px-3 py-2 text-sm"
+              >
                 <span className="min-w-0 truncate font-medium">{item.name}</span>
                 <span className="shrink-0 tabular-nums text-muted-foreground">
-                  {formatInventoryQuantity(stock?.quantityOnHand ?? 0, item.unit)}
+                  {formatInventoryQuantity(stock?.quantityOnHand ?? 0, item.unit, 3)}
                 </span>
+                {item.isActive && item.trackQuantity && location.isActive && (
+                  <TransferStockButton
+                    item={item}
+                    locations={transferLocations}
+                    fromLocationId={location.id}
+                  />
+                )}
               </div>
             );
           })}

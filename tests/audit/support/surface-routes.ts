@@ -28,6 +28,7 @@ const DYNAMIC_ROUTES: ReadonlySet<string> = new Set<DynamicPhoneRoute>([
   '/auftraege/projekt/[projectNumber]/[jobNumber]',
   '/auftraege/projekt/[projectNumber]/[jobNumber]/uebergabe',
   '/auftraege/uebergaben/[targetType]/[targetId]',
+  '/auftraege/abrechnung/[targetType]/[targetId]',
   '/service/anlagen/[equipmentNumber]',
   '/service/faelle/[caseNumber]',
   '/service/wartung/vertraege/[coverageNumber]',
@@ -127,6 +128,8 @@ export async function detailDestination(
       return { route: `/rechnungen/${details.invoiceId}`, heading: 'Rechnungsentwurf' };
     case '/auftraege/uebergaben/[targetType]/[targetId]':
       return { route: `/auftraege/uebergaben/auftrag/${details.jobId}`, heading: names.job };
+    case '/auftraege/abrechnung/[targetType]/[targetId]':
+      return { route: `/auftraege/abrechnung/auftrag/${details.jobId}`, heading: names.job };
   }
 }
 
