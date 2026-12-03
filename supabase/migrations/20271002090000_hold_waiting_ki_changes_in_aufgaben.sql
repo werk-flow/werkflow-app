@@ -2,10 +2,15 @@
 -- (werk-flow/werkflow-planning#536, part 2): the office's pending sets and the
 -- caller's own open approvals come back in one call, so Aufgaben make no
 -- further backend request (lab.office.cold-start).
+
+-- A person's waiting approvals by expiry: the read seeks past the ones that
+-- expired unanswered and never touches the decided ones.
+create index ai_approvals_waiting_idx on public.ai_approvals (organization_id, user_id, status, expires_at);
+
 -- The office's pending Aufgaben sets (public.read_manager_attention_sets) and
--- the caller's own pending WerkFlow KI approvals, in one call: the approvals
--- join Aufgaben without another backend request. Each set holds at most
--- p_limit + 1 rows; one more is an overflow.
+-- the caller's own approvals that wait and have not expired, soonest expiry
+-- first, while WerkFlow KI is switched on: only then can the card be decided.
+-- Each set holds at most p_limit + 1 rows; one more is an overflow.
 create function public.read_office_attention_sets(p_organization_id uuid, p_user_id uuid, p_limit integer)
 returns jsonb
 language sql
@@ -15,9 +20,9 @@ set search_path to ''
 as $$
   select public.read_manager_attention_sets(p_organization_id, p_limit) || pg_catalog.jsonb_build_object(
     'ai_approvals', coalesce((
-      select pg_catalog.jsonb_agg(pg_catalog.to_jsonb(pending) order by pending.created_at, pending.id)
+      select pg_catalog.jsonb_agg(pg_catalog.to_jsonb(pending) order by pending.expires_at, pending.id)
       from (
-        select approval.id, approval.thread_id, approval.created_at, approval.expires_at,
+        select approval.id, approval.thread_id, approval.expires_at,
           item.body -> 'approval' ->> 'title' as title
         from public.ai_approvals approval
         join public.ai_thread_items item
@@ -27,7 +32,11 @@ as $$
           and approval.user_id = p_user_id
           and approval.status = 'pending'
           and approval.expires_at > now()
-        order by approval.created_at, approval.id
+          and exists (
+            select from public.ai_organization_settings setting
+            where setting.organization_id = p_organization_id and setting.enabled
+          )
+        order by approval.expires_at, approval.id
         limit p_limit + 1
       ) pending
     ), '[]'::jsonb)

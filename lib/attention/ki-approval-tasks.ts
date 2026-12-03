@@ -4,6 +4,7 @@
 // (werk-flow/werkflow-planning#536). The database returns them with the
 // office's pending sets (`./manager-sets`), so they cost no backend request.
 
+import { isAiReleasedFor } from '@/lib/ai/release-gate';
 import { kiThreadHref } from '@/lib/ai/thread-types';
 import type { ActionContext } from '@/lib/org/action-context';
 import { LIST_ROW_CAP } from '@/lib/supabase/query-batches';
@@ -26,12 +27,17 @@ export const pendingApprovalSetSchema = z.object({
 
 export type PendingApprovalRow = z.infer<typeof pendingApprovalRowSchema>;
 
-/** Each open approval of the caller, oldest first, linking to its card in the chat. */
+/**
+ * Each open approval of the caller, soonest expiry first, linking to its card
+ * in the chat; none while WerkFlow KI is not released to the organization, as
+ * the database leaves them out while it is switched off: no card can be
+ * decided then. The set reader returns none for a role without confirm tools.
+ */
 export async function deriveKiApprovalTasks(
   context: ActionContext,
   managerSets: ManagerAttentionSetsRead,
 ): Promise<{ tasks: AttentionTask[]; failed: boolean }> {
-  if (context.role !== 'admin' && context.role !== 'buero') return { tasks: [], failed: false };
+  if (!isAiReleasedFor(context.orgId)) return { tasks: [], failed: false };
   const sets = await managerSets;
   if (sets.failed) return { tasks: [], failed: true };
   return {

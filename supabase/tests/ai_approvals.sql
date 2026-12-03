@@ -467,6 +467,12 @@ begin
   ) then
     raise exception 'An Aufgaben entry lost its card title';
   end if;
+  -- While WerkFlow KI is switched off, no card can be decided, so none is a task.
+  perform public.set_ai_organization_enabled(v_org, 'ae600000-0000-4000-8000-000000000001', false);
+  if jsonb_array_length(public.read_office_attention_sets(v_org, v_author, 50) -> 'ai_approvals') is distinct from 0 then
+    raise exception 'A switched-off organization kept WerkFlow KI tasks';
+  end if;
+  perform public.set_ai_organization_enabled(v_org, 'ae600000-0000-4000-8000-000000000001', true);
   -- An expired change no longer waits: the card's other change is decided without it.
   if pg_temp.card_verdict(v_author, array['aged:1']) is distinct from 'ok' then
     raise exception 'An expired change kept its card from being decided';

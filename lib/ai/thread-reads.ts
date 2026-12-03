@@ -91,8 +91,9 @@ export async function getAiThreadPage(
  * the ones before `beforeSequence` when older history pages in. A catch-up
  * from the live channel's cursor reads the messages from `afterSequence` on,
  * oldest first; when more follow than one window holds, it reads the latest
- * window instead, which says that older messages exist. A thread that is not
- * the caller's reads as not found.
+ * window instead, which says that older messages exist, reaching back to the
+ * cursor. A thread opens reaching back to the turn of a card that still waits
+ * for the caller. A thread that is not the caller's reads as not found.
  */
 export async function getAiThreadWindow(
   input: z.infer<typeof aiThreadWindowInput>,
@@ -111,34 +112,33 @@ export async function getAiThreadWindow(
   if (afterSequence !== undefined) {
     const newer = await items({ after: afterSequence });
     if (newer === 'load_failed') return { success: false, error: 'load_failed' };
-    if (!newer.hasOlder) return { success: true, window: newer };
+    if (!newer.window.hasOlder) return { success: true, window: newer.window };
   }
-  const window = await items(beforeSequence === undefined ? {} : { before: beforeSequence });
-  if (window === 'load_failed') return { success: false, error: 'load_failed' };
+  const latest = await items(beforeSequence === undefined ? {} : { before: beforeSequence });
+  if (latest === 'load_failed') return { success: false, error: 'load_failed' };
+  const { window } = latest;
   if (beforeSequence !== undefined || !window.hasOlder) return { success: true, window };
-  const back = await readBackToWaitingCard(supabase, auth.context, parsed.data.threadId, window);
+  // A catch-up reaches back to its cursor, so a card decided meanwhile shows decided; an open reaches
+  // back to the turn of a card that still waits.
+  const from = afterSequence ?? (await readWaitingTurnStart(supabase, auth.context, parsed.data.threadId));
+  if (from === 'load_failed') return { success: false, error: 'load_failed' };
+  const back = from === null ? [] : await readBackTo(supabase, orgId, parsed.data.threadId, from, latest);
   if (back === 'load_failed') return { success: false, error: 'load_failed' };
   return { success: true, window: { ...window, messages: [...back, ...window.messages] } };
 }
 
-/** Entries a window reaches back for a waiting card below it, at most. */
-const WAITING_CARD_REACH = 200;
+/** Entries a window reaches back at most, for a catch-up's cursor or a waiting card below it. */
+const REACH_BACK = 200;
 
 /**
- * The entries from the oldest card still waiting for the caller below the
- * window up to the window, so the card shows however many entries its own
- * turn added after it: a waiting card blocks new turns of its thread. The
- * window stays connected, so paging and the live cursor go on from it. Past
- * the reach, the window stays as it is.
+ * Where the turn of the oldest card still waiting for the caller starts: its
+ * question, else its answer, else the card. Null when no card waits.
  */
-async function readBackToWaitingCard(
+async function readWaitingTurnStart(
   supabase: ThreadClient,
   caller: { orgId: string; userId: string },
   threadId: string,
-  window: AiThreadWindow,
-): Promise<AiThreadEntry[] | 'load_failed'> {
-  const oldest = window.messages[0]?.sequence;
-  if (oldest === undefined) return [];
+): Promise<number | null | 'load_failed'> {
   // Approvals are server-only: the author's own, read by the service.
   const waiting = await createSupabaseAdminClient()
     .from('ai_approvals')
@@ -155,34 +155,53 @@ async function readBackToWaitingCard(
     logError('getAiThreadWindow: waiting card read failed', waiting.error);
     return 'load_failed';
   }
-  if (!waiting.data) return [];
-  const card = await supabase
+  if (!waiting.data) return null;
+  const command = waiting.data.item_key.split(':')[0] ?? waiting.data.item_key;
+  const start = await supabase
     .from('ai_thread_items')
     .select('sequence')
     .eq('organization_id', caller.orgId)
     .eq('thread_id', threadId)
-    .eq('idempotency_key', waiting.data.item_key)
-    .maybeSingle();
-  if (card.error) {
-    logError('getAiThreadWindow: waiting card read failed', card.error);
+    .in('idempotency_key', [waiting.data.item_key, `${command}:user`, `${command}:assistant`])
+    .limit(3);
+  if (start.error) {
+    logError('getAiThreadWindow: waiting card read failed', start.error);
     return 'load_failed';
   }
-  if (!card.data || card.data.sequence >= oldest) return [];
+  return start.data.length > 0 ? Math.min(...start.data.map((item) => item.sequence)) : null;
+}
+
+/**
+ * The entries from `from` up to the window, so the window stays connected and
+ * paging and the live cursor go on from it. Past the reach or the window's byte
+ * cap, nothing: the window stays as it is.
+ */
+async function readBackTo(
+  supabase: ThreadClient,
+  organizationId: string,
+  threadId: string,
+  from: number,
+  latest: { window: AiThreadWindow; bytes: number },
+): Promise<AiThreadEntry[] | 'load_failed'> {
+  const oldest = latest.window.messages[0]?.sequence;
+  if (oldest === undefined || from >= oldest) return [];
   const gap = await supabase
     .from('ai_thread_items')
     .select('idempotency_key, sequence, kind, status, body')
-    .eq('organization_id', caller.orgId)
+    .eq('organization_id', organizationId)
     .eq('thread_id', threadId)
-    .gte('sequence', card.data.sequence)
+    .gte('sequence', from)
     .lt('sequence', oldest)
     .order('sequence')
-    .limit(WAITING_CARD_REACH + 1);
+    .limit(REACH_BACK + 1);
   if (gap.error) {
-    logError('getAiThreadWindow: waiting card read failed', gap.error);
+    logError('getAiThreadWindow: reach-back read failed', gap.error);
     return 'load_failed';
   }
-  if (gap.data.length > WAITING_CARD_REACH) return [];
-  return gap.data.flatMap((item) => messageFromItem(item)?.entry ?? []);
+  if (gap.data.length > REACH_BACK) return [];
+  const shown = gap.data.flatMap((item) => messageFromItem(item) ?? []);
+  const bytes = shown.reduce((sum, entry) => sum + entry.bytes, latest.bytes);
+  return bytes > WINDOW_BYTES ? [] : shown.map((entry) => entry.entry);
 }
 
 type ThreadClient = Awaited<ReturnType<typeof createSupabaseServerClient>>;
@@ -294,7 +313,7 @@ async function readWindowItems(
   organizationId: string,
   threadId: string,
   bound: { after?: number; before?: number },
-): Promise<AiThreadWindow | 'load_failed'> {
+): Promise<{ window: AiThreadWindow; bytes: number } | 'load_failed'> {
   let query = supabase
     .from('ai_thread_items')
     .select('idempotency_key, sequence, kind, status, body')
@@ -314,11 +333,14 @@ async function readWindowItems(
   let read = 0;
   for (const item of data.slice(0, WINDOW_MESSAGES)) {
     const shown = messageFromItem(item);
+    if (read > 0 && bytes + (shown?.bytes ?? 0) > WINDOW_BYTES) break;
     bytes += shown?.bytes ?? 0;
-    if (read > 0 && bytes > WINDOW_BYTES) break;
     read += 1;
     if (shown) messages.push(shown.entry);
   }
   const hasOlder = read < data.length;
-  return { messages: bound.after === undefined ? messages.reverse() : messages, hasOlder };
+  return {
+    window: { messages: bound.after === undefined ? messages.reverse() : messages, hasOlder },
+    bytes,
+  };
 }

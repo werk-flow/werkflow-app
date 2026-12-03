@@ -2,7 +2,7 @@ import 'server-only';
 
 // The pending office sets of a manager's attention derivation, read in one
 // call (read_office_attention_sets, migration
-// 20270703090000_confirm_ki_changes_before_they_run.sql): the open requests, the
+// 20271002090000_hold_waiting_ki_changes_in_aufgaben.sql): the open requests, the
 // field workers' open access proposals, the open jobs whose visits are over,
 // the open due maintenance up to a day past its lead time, and the caller's
 // own WerkFlow KI changes that wait for their confirmation. `./actions` starts the

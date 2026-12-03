@@ -14,6 +14,9 @@ const card = (state: string) => async (scope: Locator) => {
   await expect(scope.getByText(state)).toBeVisible();
 };
 
+// The thread of the waiting card the Aufgaben capture seeded, which its task links to.
+let waitingThread = '';
+
 const both = { widths: [1280, 375], schemes: ['light', 'dark'] } as const;
 const base = {
   role: 'buero',
@@ -62,14 +65,16 @@ acceptanceSet({
       ...base,
       id: 'buero-aufgaben-ki',
       route: '/aufgaben',
-      // The waiting card of the pending capture is also the Büro member's Aufgaben task.
+      // The waiting card of the pending capture is also the Büro member's Aufgaben task, linking to its
+      // thread. The expired card's seed shows its expiry only on its row; its approval still waits, so
+      // it is a task too.
       destination: async (world: TestWorld) => {
-        await kiThreadWithApproval(world, 'pending');
+        waitingThread = (await kiThreadWithApproval(world, 'pending')).route;
         return { route: '/aufgaben' };
       },
-      // The expired card's seed shows its expiry only on its row; its approval still waits, so it is a task too.
       act: async (scope: Locator) => {
-        await expect(scope.getByText('Neue Anfrage: Heizung im Keller fällt aus').first()).toBeVisible();
+        const task = scope.getByTestId('attention-ki-approval-tasks').locator(`a[href="${waitingThread}"]`);
+        await expect(task).toContainText('Neue Anfrage: Heizung im Keller fällt aus');
       },
     },
     {
