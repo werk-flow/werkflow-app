@@ -49,6 +49,40 @@ insert into public.maintenance_due_work(id,organization_id,maintenance_plan_id,m
 insert into public.job_assignments(organization_id,job_id,user_id,assigned_by) values ('47400000-0000-4000-8000-000000000010','47400000-0000-4000-8000-000000000040','47400000-0000-4000-8000-000000000002','47400000-0000-4000-8000-000000000001');
 set local session_replication_role = origin;
 
+-- The search filters before the page: an older visit that matches no equipment term takes page 1
+-- of an unfiltered read, but a filtered read's page 1 holds the matching visit. The probe's rows
+-- roll back to the savepoint.
+savepoint billing_search_probe;
+set local session_replication_role = replica;
+insert into public.jobs(id,organization_id,created_by,client_id,site_id,job_number,title) values
+('47400000-0000-4000-8000-000000000041','47400000-0000-4000-8000-000000000010','47400000-0000-4000-8000-000000000001','47400000-0000-4000-8000-000000000020','47400000-0000-4000-8000-000000000030','AUF-REPORT-0','Älterer Wartungsbesuch');
+insert into public.maintenance_plan_revisions
+select (jsonb_populate_record(null::public.maintenance_plan_revisions, to_jsonb(revision)
+  || jsonb_build_object('id', '47400000-0000-4000-8000-000000000064', 'revision_number', 2))).*
+from public.maintenance_plan_revisions revision where revision.id = '47400000-0000-4000-8000-000000000061';
+insert into public.maintenance_due_work(id,organization_id,maintenance_plan_id,maintenance_plan_revision_id,original_due_date,due_date,window_start_date,window_end_date,status,scope_outcome,completed_on,job_id,version,created_by,updated_by) values
+('47400000-0000-4000-8000-000000000074','47400000-0000-4000-8000-000000000010','47400000-0000-4000-8000-000000000060','47400000-0000-4000-8000-000000000064','2025-12-01','2025-12-01','2025-11-21','2025-12-11','completed','complete','2025-12-01','47400000-0000-4000-8000-000000000041',2,'47400000-0000-4000-8000-000000000001','47400000-0000-4000-8000-000000000001');
+set local session_replication_role = origin;
+do $$ declare
+  org constant uuid := '47400000-0000-4000-8000-000000000010';
+  result jsonb;
+begin
+  result := public.read_maintenance_billing_page(org, '', false, 1, 1);
+  if (result->>'total')::int is distinct from 2 or result->'rows'->0->>'job_id' is distinct from '47400000-0000-4000-8000-000000000041' then
+    raise exception 'the probe needs the older visit first on an unfiltered page: %', result;
+  end if;
+  foreach result in array array[
+    public.read_maintenance_billing_page(org, 'Gas', false, 1, 1),
+    public.read_maintenance_billing_page(org, 'AN-REPORT', false, 1, 1)
+  ] loop
+    if (result->>'total')::int is distinct from 1 or jsonb_array_length(result->'rows') is distinct from 1
+      or result->'rows'->0->>'job_id' is distinct from '47400000-0000-4000-8000-000000000040' then
+      raise exception 'equipment search must apply before the page: %', result;
+    end if;
+  end loop;
+end $$;
+rollback to savepoint billing_search_probe;
+
 create function pg_temp.refuse(statement text, expected text) returns void language plpgsql as $$
 begin
   begin execute statement;

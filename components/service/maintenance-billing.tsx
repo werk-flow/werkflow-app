@@ -198,7 +198,8 @@ function MaintenanceBillingContent({ view }: { view: BillingView }) {
               });
             } else rows.remove(target.row.job_id);
           }}
-          onFailed={() => rows.rollback(target.row.job_id)}
+          // A refused save restores its row and reads the list again, so a stale row cannot linger.
+          onFailed={() => void (rows.rollback(target.row.job_id), live.refresh())}
           onDenied={() => {
             setTarget(null);
             discardRefusedBillingPage(view, target.row.job_id, showBanner);
