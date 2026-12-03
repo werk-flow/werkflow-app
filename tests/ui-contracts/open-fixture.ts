@@ -1,8 +1,15 @@
 import { expect, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 
-/** Opens the isolated fixture page and mounts one named contract fixture from the bundle. */
-export async function openContractFixture(page: Page, fixture: Window['uiContractFixture']): Promise<void> {
+/**
+ * Opens the isolated fixture page and mounts one named contract fixture from the bundle. With
+ * `stylesheet`, the app's compiled stylesheet loads first, for contracts that need real layout.
+ */
+export async function openContractFixture(
+  page: Page,
+  fixture: Window['uiContractFixture'],
+  options: { stylesheet?: boolean } = {},
+): Promise<void> {
   assertWorkspaceTestLock();
   const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
   if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
@@ -13,6 +20,11 @@ export async function openContractFixture(page: Page, fixture: Window['uiContrac
     }),
   );
   await page.goto('http://localhost/ui-contracts');
+  if (options.stylesheet) {
+    const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
+    if (!css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
+    await page.addStyleTag({ path: css });
+  }
   await page.evaluate((name) => {
     window.uiContractFixture = name;
   }, fixture);

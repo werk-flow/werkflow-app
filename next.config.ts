@@ -8,6 +8,7 @@ const buildId = process.env.WERKFLOW_BUILD_ID;
 import { buildContentSecurityPolicy, buildReportOnlyContentSecurityPolicy } from './lib/security/csp-report';
 import { collectUiStringCatalog } from './lib/problem-reports/screenshot/extract-ui-strings';
 import { serviceWorkerScript } from './lib/offline/service-worker-script';
+import { REACT_COMPILER_OPTIONS } from './lib/react-compiler';
 
 type HeaderEnvironment = Readonly<Record<string, string | undefined>>;
 
@@ -56,6 +57,8 @@ const nextConfig = (phase: string): NextConfig => ({
     ],
   },
   cacheComponents: true,
+  // The React Compiler memoizes the WerkFlow KI chat's components, which declare 'use memo'.
+  reactCompiler: REACT_COMPILER_OPTIONS,
   // Keeps the prefetch behaviour the lab references measured (Next 16.4 warns
   // while this is unset). Partial Prefetching changes what every <Link> and
   // row-intent prefetch downloads, so adopting it is its own measured change.

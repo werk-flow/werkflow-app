@@ -4,6 +4,9 @@ import { calculateInvoice } from '@/lib/invoicing/calculate';
 import {
   CARD_INVOICE,
   DIRECT_DEBIT_INVOICE,
+  MIXED_RATE_INVOICE,
+  PARTIAL_INVOICE,
+  PREPAYMENT_INVOICE,
   STORNO_INVOICE,
 } from '@/lib/invoicing/fixtures/reference-invoices';
 import type { InvoiceDraft } from '@/lib/invoicing/model';
@@ -65,5 +68,32 @@ describe('the printed payment of an invoice', () => {
   test('a credit that is no Storno is a Guthaben', () => {
     const credit = { ...DIRECT_DEBIT_INVOICE, lines: [{ ...subscriptionLine, quantity: '-1' }] };
     expect(closingTextOf(credit)).toContain('Guthaben: 499,00 €. Es ist nichts zu zahlen.');
+  });
+});
+
+describe('the head of each kind of invoice', () => {
+  const documentOf = (draft: InvoiceDraft) => invoiceDocument(calculateInvoice(draft), LETTERHEAD);
+
+  test('the title names the kind with the number', () => {
+    expect(documentOf(MIXED_RATE_INVOICE).title).toBe('Rechnung RE-2026-0002');
+    expect(documentOf(STORNO_INVOICE).title).toBe('Stornorechnung RE-2026-0003');
+    expect(documentOf(PREPAYMENT_INVOICE).title).toBe('Anzahlungsrechnung RE-2026-0004');
+    expect(documentOf(PARTIAL_INVOICE).title).toBe('Abschlagsrechnung RE-2026-0005');
+  });
+
+  test('an Anzahlungsrechnung names the expected Leistungszeitraum; an Abschlagsrechnung the one done', () => {
+    expect(documentOf(PREPAYMENT_INVOICE).metaRows).toContainEqual({
+      label: 'Leistungszeitraum',
+      value: 'voraussichtlich 01.03.2027 – 30.04.2027',
+    });
+    const expectedDay = documentOf({ ...PREPAYMENT_INVOICE, delivery: { kind: 'date', date: '2027-03-15' } });
+    expect(expectedDay.metaRows).toContainEqual({
+      label: 'Leistungsdatum',
+      value: 'voraussichtlich 15.03.2027',
+    });
+    expect(documentOf(PARTIAL_INVOICE).metaRows).toContainEqual({
+      label: 'Leistungszeitraum',
+      value: '01.03.2027 – 31.03.2027',
+    });
   });
 });

@@ -39,6 +39,8 @@ const ACTIVITY_OPTIONS: Array<{ value: TimeSegmentKind; label: string }> = [
 type TimeCorrectionDialogFieldsProps = {
   entry: TimeEntry | undefined;
   form: TimeCorrectionDialogForm;
+  /** The entry is a boundary corrected on its own: only its time changes, so no kind is chosen. */
+  timeOnly?: boolean | undefined;
 };
 
 /**
@@ -278,7 +280,11 @@ function TimeCorrectionKindField({
   );
 }
 
-export function TimeCorrectionDialogFields({ entry, form }: TimeCorrectionDialogFieldsProps) {
+export function TimeCorrectionDialogFields({
+  entry,
+  form,
+  timeOnly = false,
+}: TimeCorrectionDialogFieldsProps) {
   const {
     loadingOptions,
     options,
@@ -312,7 +318,9 @@ export function TimeCorrectionDialogFields({ entry, form }: TimeCorrectionDialog
       ) : (
         <>
           {/* Added time has one kind („Zeit nachtragen“); only a correction of an entry chooses what changes. */}
-          {entry ? <TimeCorrectionKindField kind={kind} setKind={setKind} isOffice={isOffice} /> : null}
+          {entry && !timeOnly ? (
+            <TimeCorrectionKindField kind={kind} setKind={setKind} isOffice={isOffice} />
+          ) : null}
 
           <TimeCorrectionPersonFields entry={entry} form={form} canChoosePerson={isOffice} />
 
