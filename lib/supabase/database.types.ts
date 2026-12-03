@@ -510,9 +510,12 @@ export type Database = {
           position: number;
           price_quantity: number;
           quantity: number;
+          source_key: string;
           source_kind: string;
           step_id: string;
           tax_rate_basis_points: number;
+          time_job_id: string | null;
+          time_user_id: string | null;
           unit: string;
           unit_label: string;
           unit_price_cents: number;
@@ -531,9 +534,12 @@ export type Database = {
           position: number;
           price_quantity: number;
           quantity: number;
+          source_key?: string;
           source_kind: string;
           step_id: string;
           tax_rate_basis_points: number;
+          time_job_id?: string | null;
+          time_user_id?: string | null;
           unit: string;
           unit_label: string;
           unit_price_cents: number;
@@ -552,9 +558,12 @@ export type Database = {
           position?: number;
           price_quantity?: number;
           quantity?: number;
+          source_key?: string;
           source_kind?: string;
           step_id?: string;
           tax_rate_basis_points?: number;
+          time_job_id?: string | null;
+          time_user_id?: string | null;
           unit?: string;
           unit_label?: string;
           unit_price_cents?: number;
@@ -586,6 +595,13 @@ export type Database = {
             columns: ["step_id", "organization_id"];
             isOneToOne: false;
             referencedRelation: "billing_steps";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "billing_step_positions_time_job_fk";
+            columns: ["time_job_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "jobs";
             referencedColumns: ["id", "organization_id"];
           },
         ];
@@ -23718,6 +23734,7 @@ export type Database = {
           p_kind: string;
           p_organization_id: string;
           p_positions: Json;
+          p_time_revision?: number;
           p_work_id: string;
         };
         Returns: Json;
