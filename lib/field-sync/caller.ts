@@ -53,7 +53,7 @@ type FieldSyncRefusal = ActionFailure<'refused'> & {
 
 export type FieldSyncContext = { success: true; context: ActionContext } | FieldSyncRefusal;
 
-function refused(status: 400 | 401 | 403, verdict: FieldSyncVerdict): FieldSyncRefusal {
+function contextRefusal(status: 400 | 401 | 403, verdict: FieldSyncVerdict): FieldSyncRefusal {
   return { success: false, error: 'refused', extra: { status, verdict } };
 }
 
@@ -68,13 +68,13 @@ export async function resolveFieldSyncContext(request: Request): Promise<FieldSy
   const caller = await identifyFieldSyncCaller(request);
   if (!caller.success) {
     return caller.error === 'forbidden_origin'
-      ? refused(403, FORBIDDEN)
-      : refused(401, { outcome: 'retry', code: 'unauthenticated' });
+      ? contextRefusal(403, FORBIDDEN)
+      : contextRefusal(401, { outcome: 'retry', code: 'unauthenticated' });
   }
   const organizationHint = request.headers.get(ORGANIZATION_HEADER);
   if (organizationHint !== null && !uuidSchema.safeParse(organizationHint).success)
-    return refused(400, INVALID);
+    return contextRefusal(400, INVALID);
   const context = await resolveActiveContextForUser(caller.userId, organizationHint ?? undefined);
-  if (!context.success) return refused(403, FORBIDDEN);
+  if (!context.success) return contextRefusal(403, FORBIDDEN);
   return { success: true, context: context.context };
 }
