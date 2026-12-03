@@ -13,6 +13,8 @@ declare global {
     uiContractArticleRead: (() => void) | null;
     /** While true, the article has no sale price today and the read refuses it. */
     uiContractArticleUnpriced: boolean;
+    /** The names of the files „Annahme erfassen“ staged, in order. */
+    uiContractStagedUploads: string[];
   }
 }
 
@@ -20,6 +22,7 @@ window.uiContractOfferCreates = 0;
 window.uiContractHoldArticleRead = false;
 window.uiContractArticleRead = null;
 window.uiContractArticleUnpriced = false;
+window.uiContractStagedUploads = [];
 
 export async function createOffer(): Promise<{ success: false; error: string }> {
   window.uiContractOfferCreates += 1;
@@ -130,13 +133,28 @@ export async function startOfferRevision(
       };
 }
 
-/** „Annahme erfassen“ of the sent offer: the Annahme the spec answers. */
+/**
+ * The signed copy „Annahme erfassen“ stages before it records: each upload is
+ * counted and stored under the next document id, the first ending in 1.
+ */
+export async function stageDocumentUpload(
+  file: File,
+): Promise<{ success: true; documentId: string } | { success: false; reason: string }> {
+  window.uiContractStagedUploads.push(file.name);
+  return {
+    success: true,
+    documentId: `97000000-0000-4000-8000-${String(window.uiContractStagedUploads.length).padStart(12, '0')}`,
+  };
+}
+
+/** „Annahme erfassen“ of the sent offer: the Annahme the spec answers; `answer_lost` throws as a lost answer. */
 export async function acceptOffer(
   input: unknown,
 ): Promise<
   { success: true; offerId: string; version: number; updatedAt: string } | { success: false; error: string }
 > {
   const refusal = await holdWrite('accept-offer', input);
+  if (refusal === 'answer_lost') throw new Error('The answer of the Annahme was lost.');
   return refusal
     ? { success: false, error: refusal }
     : { success: true, offerId: 'contract-offer', version: 2, updatedAt: '2026-11-28T08:00:00.000000+00:00' };

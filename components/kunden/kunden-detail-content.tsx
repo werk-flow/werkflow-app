@@ -22,6 +22,7 @@ import { EmbeddedAuftraegeSection } from '@/components/shared/embedded-auftraege
 import { ContextualDocumentsSection } from '@/components/dokumente/contextual-documents-section';
 import { ClientFinancePlaceholder } from '@/components/kunden/client-finance-placeholder';
 import { ClientConditionsSection } from '@/components/kunden/client-conditions-section';
+import { ClientPaymentTermsSection } from '@/components/kunden/client-payment-terms-section';
 import { ClientOffersSection } from '@/components/kunden/client-offers-section';
 import { buildClientMetadataFields } from '@/components/kunden/client-metadata-fields';
 import { ClientHeldRolesCard } from '@/components/kunden/client-held-roles-card';
@@ -32,6 +33,7 @@ import { useClientRemoval } from '@/components/kunden/use-client-deletion';
 import { useCommunicationContactGuard } from '@/components/kunden/use-communication-contact-guard';
 import type { OfferPage } from '@/lib/offers/list-page';
 import type { CustomerConditions } from '@/lib/price-catalog/customer-conditions';
+import type { CustomerPaymentTerms } from '@/lib/invoices/customer-payment-terms';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 
 import type { ClientContact, ClientSite } from '@/lib/clients/types';
@@ -74,6 +76,7 @@ interface KundenDetailContentProps {
   offers: OfferPage | null;
   /** The customer's Kundenkonditionen, newest version first; null for a failed read. */
   conditions: CustomerConditions | null;
+  paymentTerms: CustomerPaymentTerms | null;
 }
 
 export function KundenDetailContent({
@@ -83,16 +86,11 @@ export function KundenDetailContent({
   relations,
   siteRoles,
   documents,
-  linkedWork,
-  members,
   isAdminOrManager,
-  visibleColumns,
-  currentUserId,
-  relationshipBundle,
   equipment,
   equipmentLoadFailed,
-  offers,
-  conditions,
+  // Linked work, members, columns, history, offers and terms: the activity column's alone.
+  ...activity
 }: KundenDetailContentProps) {
   const removal = useClientRemoval(client);
   const contactGuard = useCommunicationContactGuard({ clientId: client.id });
@@ -135,17 +133,11 @@ export function KundenDetailContent({
           />
 
           <KundenDetailActivityColumn
+            {...activity}
             client={client}
             relations={relations}
-            linkedWork={linkedWork}
-            members={members}
             isAdminOrManager={isAdminOrManager}
-            visibleColumns={visibleColumns}
-            currentUserId={currentUserId}
-            relationshipBundle={relationshipBundle}
-            offers={offers}
             archived={archivedAt !== null}
-            conditions={conditions}
           />
         </DetailColumns>
       </PageBody>
@@ -176,10 +168,12 @@ function KundenDetailActivityColumn({
   offers,
   archived,
   conditions,
+  paymentTerms,
 }: Pick<
   KundenDetailContentProps,
   | 'offers'
   | 'conditions'
+  | 'paymentTerms'
   | 'client'
   | 'relations'
   | 'linkedWork'
@@ -213,6 +207,7 @@ function KundenDetailActivityColumn({
       />
       <ClientOffersSection clientId={client.id} offers={offers} />
       <ClientConditionsSection clientId={client.id} archived={archived} conditions={conditions} />
+      <ClientPaymentTermsSection clientId={client.id} archived={archived} terms={paymentTerms} />
     </div>
   );
 }
@@ -268,7 +263,6 @@ function KundenDetailOverviewColumn({
         <RegionLoadError>Die Rollen an Einsatzorten konnten nicht geladen werden.</RegionLoadError>
       )}
 
-      {/* Financial Summary Placeholder */}
       <KundenDocumentsColumn client={client} documents={documents} isAdminOrManager={isAdminOrManager} />
     </div>
   );

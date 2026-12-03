@@ -138,6 +138,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('client-conditions-section.tsx'))
                 return { path: join(import.meta.dir, 'customer-conditions-service-boundaries.ts') };
             });
+            // The payment terms section saves through its contract's stand-in.
+            builder.onResolve({ filter: /^@\/lib\/invoices\/customer-payment-terms-actions$/ }, (args) => {
+              if (args.importer.endsWith('client-payment-terms-section.tsx'))
+                return { path: join(import.meta.dir, 'customer-payment-terms-service-boundaries.ts') };
+            });
             // The billing review's save waits at the write gate.
             builder.onResolve({ filter: /^@\/lib\/orders\/billing-actions$/ }, () => ({
               path: join(import.meta.dir, 'billing-review-service-boundaries.ts'),
@@ -280,6 +285,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('use-work-artifact-customer-actions.ts'))
                 return { path: join(import.meta.dir, 'work-artifact-boundaries.ts') };
             });
+            // „Annahme erfassen“ stages its signed copy through the offers contract's stand-in.
+            builder.onResolve({ filter: /^@\/lib\/documents\/upload-client$/ }, (args) => {
+              if (args.importer.endsWith('offer-acceptance-dialog.tsx'))
+                return { path: join(import.meta.dir, 'offers-service-boundaries.ts') };
+            });
             // The job edit dialog's save, which its focus contract never reaches,
             // and the job header's handle on the lazily loaded dialog.
             builder.onResolve(
@@ -302,15 +312,15 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 return { path: join(import.meta.dir, 'work-handover-service-boundaries.ts') };
             });
             // The invoice editor, settings form and „Versand“: held catalog read and settings save, inert
-            // issue, delivery, router and realtime.
+            // issue, release, delivery, router and realtime.
             builder.onResolve(
               {
                 filter:
-                  /^(?:@\/lib\/invoices\/(?:line-source-actions|issue-actions|settings-actions|delivery-actions)|@\/hooks\/use-realtime-router-refresh|next\/navigation|next\/link)$/,
+                  /^(?:@\/lib\/invoices\/(?:line-source-actions|issue-actions|release-actions|settings-actions|delivery-actions)|@\/hooks\/use-realtime-router-refresh|next\/navigation|next\/link)$/,
               },
               (args) => {
                 if (
-                  /(?:invoice-(?:editor|catalog-line|issue|delivery|delivery-dialogs)|invoice-settings-form)\.tsx$/.test(
+                  /(?:invoice-(?:editor|catalog-line|issue|release|delivery|delivery-dialogs)|invoice-settings-form)\.tsx$/.test(
                     args.importer,
                   )
                 )

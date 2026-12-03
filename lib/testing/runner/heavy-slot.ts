@@ -250,7 +250,11 @@ export function runInHeavySlot(commands: readonly (readonly string[])[], heavy =
     try {
       let exitCode = 0;
       for (const command of commands) {
-        const code = await runSessionCommand(command, { signal, stdio: 'inherit' });
+        const code = await runSessionCommand(command, {
+          signal,
+          stdio: 'inherit',
+          processGroup: 'inherit-if-contained',
+        });
         if (exitCode === 0) exitCode = code;
       }
       return exitCode;
