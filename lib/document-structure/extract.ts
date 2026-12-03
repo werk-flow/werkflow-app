@@ -1,0 +1,97 @@
+import { readFileSync } from 'node:fs';
+import { imageMagick, runBinary, type BinaryResult } from './binaries';
+import { isTextPage, parseBboxLayout, parseOsd, parseTesseractTsv } from './extractor-output';
+import type { ExtractedDocument, OcrPage, Page } from './types';
+
+// Reads one document's words with their positions through the local
+// binaries. Bytes move only through pipes; no raw text touches the disk.
+
+type ExtractionStep = 'read' | 'format' | 'pdftotext' | 'pdftoppm' | 'imagemagick' | 'tesseract';
+
+export type Extraction =
+  | { ok: true; document: ExtractedDocument }
+  | { ok: false; step: ExtractionStep; exitCode: number | null };
+
+type PageResult = { ok: true; page: Page } | { ok: false; step: ExtractionStep; exitCode: number | null };
+
+const extractionFailure = (step: ExtractionStep, result: Extract<BinaryResult, { ok: false }>) =>
+  ({ ok: false, step, exitCode: result.exitCode }) as const;
+
+// The file's own bytes decide its format, never its name. Every binary gets
+// those bytes on stdin, never the path: no file name shows in the process list,
+// and no binary reopens a different file. ImageMagick reads them behind an
+// explicit decoder, so no other coder or delegate runs.
+const SIGNATURES = {
+  pdf: [0x25, 0x50, 0x44, 0x46],
+  png: [0x89, 0x50, 0x4e, 0x47],
+  jpeg: [0xff, 0xd8, 0xff],
+} as const;
+
+const hasSignature = (bytes: Buffer, format: keyof typeof SIGNATURES) =>
+  SIGNATURES[format].every((byte, index) => bytes[index] === byte);
+
+const wrongFormat = { ok: false, step: 'format', exitCode: null } as const;
+
+/** The file's bytes, or null when it cannot be read; the error, which quotes the path, is dropped. */
+function readBytes(file: string): Buffer | null {
+  try {
+    return readFileSync(file);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Text from the PDF's text layer. A page whose text covers too little of it
+ * (none, or a stamp on a scan) is rendered at 300 dpi and read by OCR instead,
+ * so no word is read twice.
+ */
+export function extractPdf(file: string): Extraction {
+  const bytes = readBytes(file);
+  if (bytes === null) return { ok: false, step: 'read', exitCode: null };
+  if (!hasSignature(bytes, 'pdf')) return wrongFormat;
+  const layout = runBinary('pdftotext', ['-bbox-layout', '-', '-'], bytes);
+  if (!layout.ok) return extractionFailure('pdftotext', layout);
+  const pages = parseBboxLayout(layout.stdout.toString('utf8'));
+  for (const [index, page] of pages.entries()) {
+    if (isTextPage(page)) continue;
+    const number = String(page.number);
+    const raster = runBinary('pdftoppm', ['-r', '300', '-png', '-f', number, '-l', number, '-'], bytes);
+    if (!raster.ok) return extractionFailure('pdftoppm', raster);
+    const read = ocrPage({ bytes: raster.stdout, format: 'png' }, page.number);
+    if (!read.ok) return read;
+    pages[index] = read.page;
+  }
+  return { ok: true, document: { kind: 'pdf', pages } };
+}
+
+/** A photo or scan: upright by its EXIF orientation, then by Tesseract's orientation detection. */
+export function extractImage(file: string): Extraction {
+  const bytes = readBytes(file);
+  if (bytes === null) return { ok: false, step: 'read', exitCode: null };
+  const format = hasSignature(bytes, 'png') ? 'png' : hasSignature(bytes, 'jpeg') ? 'jpeg' : null;
+  if (format === null) return wrongFormat;
+  const read = ocrPage({ bytes, format }, 1);
+  return read.ok ? { ok: true, document: { kind: 'image', pages: [read.page] } } : read;
+}
+
+function ocrPage(source: { bytes: Buffer; format: 'png' | 'jpeg' }, pageNumber: number): PageResult {
+  const magick = imageMagick();
+  const upright = runBinary(magick, [`${source.format}:-`, '-auto-orient', 'png:-'], source.bytes);
+  if (!upright.ok) return extractionFailure('imagemagick', upright);
+  // A page with too little text has no orientation; it stays as it is.
+  const osd = runBinary('tesseract', ['stdin', 'stdout', '--psm', '0'], upright.stdout);
+  const orientation: OcrPage = (osd.ok ? parseOsd(osd.stdout.toString('utf8')) : null) ?? {
+    rotation: 0,
+    rotationConfidence: null,
+  };
+  let image = upright.stdout;
+  if (orientation.rotation !== 0) {
+    const rotated = runBinary(magick, ['png:-', '-rotate', String(orientation.rotation), 'png:-'], image);
+    if (!rotated.ok) return extractionFailure('imagemagick', rotated);
+    image = rotated.stdout;
+  }
+  const words = runBinary('tesseract', ['stdin', 'stdout', '-l', 'deu', '--psm', '3', 'tsv'], image);
+  if (!words.ok) return extractionFailure('tesseract', words);
+  return { ok: true, page: parseTesseractTsv(words.stdout.toString('utf8'), pageNumber, orientation) };
+}

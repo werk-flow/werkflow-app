@@ -221,6 +221,15 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   {
+    path: 'scripts/migration/structure-probe-self-test.ts',
+    coveredBy: [{ module: 'lib/document-structure/probe.ts', test: 'lib/document-structure/probe.test.ts' }],
+  },
+  {
+    path: 'scripts/migration/structure-probe.ts',
+    coveredBy: [{ module: 'lib/document-structure/probe.ts', test: 'lib/document-structure/probe.test.ts' }],
+  },
+
+  {
     path: 'scripts/prod-watch.ts',
     coveredBy: [
       { module: 'lib/production-watch/watch.ts', test: 'lib/production-watch/watch.test.ts' },
