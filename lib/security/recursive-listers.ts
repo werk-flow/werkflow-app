@@ -1,0 +1,68 @@
+import type { ShellWord } from './shell-words';
+
+// Programs that print the name of every file below a folder. The read guard
+// (lib/security/boat-key-access.ts) refuses them on a folder whose file names
+// are private, such as a customer's raw documents.
+
+/** Whether the program prints the name of every file below a folder it is given or runs in. */
+export function listsRecursively(name: string, args: readonly ShellWord[]): boolean {
+  if (['find', 'tree', 'fd', 'fdfind'].includes(name)) return true;
+  const texts = args.map((arg) => arg.text);
+  if (name === 'ls') return texts.some((text) => /^-[a-zA-Z]*R/.test(text) || text === '--recursive');
+  // `du` prints every folder name below its operand, and every file name with `-a`.
+  return name === 'du';
+}
+
+const FD_VALUE_FLAGS = [
+  '-e',
+  '--extension',
+  '-t',
+  '--type',
+  '-d',
+  '--max-depth',
+  '--min-depth',
+  '--exact-depth',
+  '-E',
+  '--exclude',
+  '-x',
+  '--exec',
+  '-X',
+  '--exec-batch',
+  '-j',
+  '--threads',
+  '-S',
+  '--size',
+  '--changed-within',
+  '--changed-before',
+  '-o',
+  '--owner',
+  '--ignore-file',
+  '-c',
+  '--color',
+  '--max-results',
+  '--format',
+  '--path-separator',
+  '--base-directory',
+  '--search-path',
+];
+/** The listers' options that take the next word as their value, which is no folder operand. */
+const LISTER_VALUE_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ['du', new Set(['-d', '--max-depth', '-B', '--block-size', '-t', '--threshold', '-X', '--exclude-from'])],
+  ['tree', new Set(['-L', '-P', '-I', '-o', '-H', '-T', '--filelimit', '--charset', '--sort', '--timefmt'])],
+  ['ls', new Set(['-I', '--ignore', '-w', '--width', '-T', '--tabsize', '--hide', '--sort', '--format'])],
+  ['fd', new Set(FD_VALUE_FLAGS)],
+  ['fdfind', new Set(FD_VALUE_FLAGS)],
+]);
+
+/** Whether a lister other than `find` is given a folder operand, so it lists only its operands. */
+export function listerNamesFolder(name: string, args: readonly ShellWord[]): boolean {
+  const valueFlags = LISTER_VALUE_FLAGS.get(name) ?? new Set<string>();
+  let operands = 0;
+  for (let index = 0; index < args.length; index++) {
+    const text = args[index]?.text ?? '';
+    if (valueFlags.has(text)) index++;
+    else if (!text.startsWith('-')) operands++;
+  }
+  // fd's first operand is its pattern.
+  return operands > (name === 'fd' || name === 'fdfind' ? 1 : 0);
+}

@@ -4,6 +4,7 @@ import {
   boatKeyCommandRefusal,
   boatKeyToolRefusal,
   liveBackupsOnDisk,
+  realPathOnDisk,
   shellFolder,
 } from '../../lib/security/boat-key-access';
 import { shellCommand } from '../../lib/testing/runner/edit-guard';
@@ -34,6 +35,7 @@ const context = {
   cwd: typeof cwd === 'string' && cwd ? cwd : process.cwd(),
   home: homedir(),
   liveBackupsUnder: liveBackupsOnDisk,
+  realPathOf: realPathOnDisk,
 };
 let reason: string | undefined;
 try {

@@ -9,13 +9,18 @@ import { join } from 'node:path';
 
 import { z } from 'zod';
 
-import { guardCommand, withClaudeGuard, withCodexGuard } from './user-guard-install';
+import { claudeHooksDisabled, guardCommand, withClaudeGuard, withCodexGuard } from './user-guard-install';
 
 const written = z.object({
   model: z.string().optional(),
   permissions: z.object({ deny: z.array(z.string()), allow: z.array(z.string()).optional() }).optional(),
   hooks: z.object({
-    PreToolUse: z.array(z.object({ matcher: z.string(), hooks: z.array(z.object({ command: z.string() })) })),
+    PreToolUse: z.array(
+      z.object({
+        matcher: z.string(),
+        hooks: z.array(z.object({ command: z.string(), onFailure: z.string().optional() })),
+      }),
+    ),
   }),
 });
 const read = (text: string) => written.parse(JSON.parse(text));
@@ -40,6 +45,7 @@ test('Claude: the guard runs before Bash, Read, Grep and Glob, and the deny rule
   for (const tool of ['Bash', 'Read', 'Grep', 'Glob'])
     expect(new RegExp(`^(?:${ours.matcher})$`).test(tool)).toBe(true);
   expect(ours.hooks[0]?.command).toBe(guardCommand(hook));
+  expect(ours.hooks[0]?.onFailure).toBe('block');
   expect(withClaudeGuard(once, hook)).toBe(once);
 });
 
@@ -67,6 +73,10 @@ test('the installed command passes a call the guard passes and refuses one it re
     expect(run('console.error("Refused: guarded."); process.exit(2);')).toEqual({ status: 2, reason: true });
     expect(run('throw new Error("broken");')).toEqual({ status: 2, reason: true });
     expect(run('setInterval(() => {}, 1000);')).toEqual({ status: 2, reason: true });
+    expect(run('process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);')).toEqual({
+      status: 2,
+      reason: true,
+    });
     rmSync(guard);
     const missing = spawnSync('sh', ['-c', guardCommand(guard)], { input: '{}', encoding: 'utf8' });
     expect(missing.status).toBe(2);
@@ -74,4 +84,10 @@ test('the installed command passes a call the guard passes and refuses one it re
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
+});
+
+test('settings that turn every Claude hook off are detected, so the install stops', () => {
+  expect(claudeHooksDisabled(JSON.stringify({ disableAllHooks: true }))).toBe(true);
+  expect(claudeHooksDisabled(JSON.stringify({ disableAllHooks: false }))).toBe(false);
+  expect(claudeHooksDisabled(undefined)).toBe(false);
 });

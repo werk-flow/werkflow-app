@@ -1,6 +1,7 @@
-import { type Dirent, readdirSync } from 'node:fs';
+import { type Dirent, readdirSync, realpathSync } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
+import { listerNamesFolder, listsRecursively } from './recursive-listers';
 import { type ShellWord, SCRIPT_FLAG, SHELLS, program, readShell } from './shell-words';
 
 // Only the process that uses a workstation secret reads it
@@ -265,7 +266,29 @@ type Context = {
    * undefined when the guard cannot tell. The disk for the hook, a list in tests.
    */
   liveBackupsUnder: (folder: string, depth: number) => readonly string[] | undefined;
+  /** The path with its links resolved, undefined when missing; the disk for the hook, none in tests. */
+  realPathOf?: (path: string) => string | undefined;
 };
+
+/** The guarded file or folder a path names, lies in, or reaches through a symbolic link. */
+function secretReached(
+  files: readonly SecretFile[],
+  path: string,
+  context: Context,
+): GuardedSecret | undefined {
+  const real = context.realPathOf?.(path);
+  return secretAt(files, path) ?? (real === undefined ? undefined : secretAt(files, real));
+}
+
+/** The path with every link resolved, for the hook; undefined for a path that does not exist. */
+export function realPathOnDisk(path: string): string | undefined {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    // best-effort: a path that does not exist links nowhere; the plain path is still checked.
+    return undefined;
+  }
+}
 
 /** Real folders that hold no checkout's backup, which the walk skips; a link under these names is walked. */
 const UNWALKED = new Set(['node_modules', '.git', '.next']);
@@ -459,7 +482,11 @@ function pathsOf(text: string, folders: readonly string[], home: string): string
     : /^-[a-zA-Z]./.test(word)
       ? [word.slice(2)]
       : [];
-  return [word, ...attached].flatMap((candidate) => {
+  // A file named inside a value: curl's `-F name=@file;type=x` and `-d @file`, dd's `if=file`.
+  const inValue = [/^[^=]*=@?([^;]+)/.exec(word)?.[1], /^@([^;]+)/.exec(word)?.[1]].filter(
+    (value): value is string => value !== undefined,
+  );
+  return [word, ...attached, ...inValue].flatMap((candidate) => {
     const path = expandedPath(candidate, home);
     if (path === undefined || path === '') return [];
     return isAbsolute(path) ? [resolve(path)] : folders.map((folder) => resolve(folder, path));
@@ -482,23 +509,6 @@ function readsRecursively(name: string, args: readonly ShellWord[], viaXargs: bo
   const flag = COPIERS.get(name);
   if (COPIERS.has(name)) return flag === undefined || texts.some((text) => flag.test(text));
   return name === 'find' && (viaXargs || texts.some((text) => FIND_RUNS.has(text)));
-}
-
-/** Whether the program prints the name of every file below a folder it is given or runs in. */
-function listsRecursively(name: string, args: readonly ShellWord[]): boolean {
-  if (['find', 'tree', 'fd', 'fdfind'].includes(name)) return true;
-  const texts = args.map((arg) => arg.text);
-  if (name === 'ls') return texts.some((text) => /^-[a-zA-Z]*R/.test(text) || text === '--recursive');
-  // `du` prints every folder name below its operand, and every file name with `-a`.
-  return name === 'du';
-}
-
-/** Whether a recursive lister lists the folder it runs in: it is given no folder operand. */
-function listsWorkingFolder(name: string, args: readonly ShellWord[]): boolean {
-  if (name === 'find') return readsWorkingFolder(name, args);
-  const operands = args.filter((arg) => !arg.text.startsWith('-')).length;
-  // fd's first operand is its pattern.
-  return operands <= (name === 'fd' || name === 'fdfind' ? 1 : 0);
 }
 
 /** The refusals for a recursive listing of each folder that holds a secret whose file names are private. */
@@ -589,7 +599,7 @@ function lineRefusal(
     for (const word of words) {
       if (patterns.includes(word)) continue;
       for (const path of pathsOf(word.text, folders, home)) {
-        const named = secretAt(secrets, path);
+        const named = secretReached(secrets, path, context);
         if (named)
           refusals.push({ why: `the command names a file that holds ${named.holds}.`, secrets: [named] });
         const matched = word.globs
@@ -618,16 +628,15 @@ function lineRefusal(
     const operands = run.args.flatMap((arg) =>
       pathsOf(arg.text, folders, home).map((path) => (arg.globs ? globRoot(path) : path)),
     );
-    const roots = [...folders, ...operands];
-    if (!readsRecursively(run.name, run.args, run.viaXargs || viaXargs)) {
-      if (listsRecursively(run.name, run.args)) {
-        const listed = listsWorkingFolder(run.name, run.args) ? roots : operands;
-        refusals.push(...listingRefusals(run.name, listed, secrets, home));
-      }
-      continue;
-    }
+    // A lister given its own folders walks only those, also when a pipe or -exec makes it a reader.
+    const listing = listsRecursively(run.name, run.args);
+    const ownFolders =
+      run.name === 'find' ? !readsWorkingFolder(run.name, run.args) : listerNamesFolder(run.name, run.args);
+    const walked = listing && ownFolders ? operands : [...folders, ...operands];
+    if (listing) refusals.push(...listingRefusals(run.name, walked, secrets, home));
+    if (!readsRecursively(run.name, run.args, run.viaXargs || viaXargs)) continue;
     const liveRoots = liveBackupRoots(run, operands, folders);
-    for (const folder of roots) {
+    for (const folder of walked) {
       const inside = secretsUnder(
         [...secrets, ...(liveRoots.includes(folder) ? liveBackups(folder, Infinity) : [])],
         folder,
@@ -729,7 +738,7 @@ export function boatKeyToolRefusal(
   // Codex's view_image reads an image's bytes from `path` without the shell.
   if (call.tool_name === 'Read' || call.tool_name === 'view_image') {
     const path = field('file_path') ?? field('path');
-    const read = path === undefined ? undefined : secretAt(secrets, path);
+    const read = path === undefined ? undefined : secretReached(secrets, path, context);
     if (read) return refusalText({ why: `the file holds ${read.holds}.`, secrets: [read] });
   }
   if (call.tool_name === 'Grep') {
@@ -744,8 +753,11 @@ export function boatKeyToolRefusal(
         : [];
     const [cannotTell] = untold;
     if (cannotTell) return refusalText(cannotTell);
+    const linked = secretReached(secrets, path, context);
     const searched =
-      basename(path) === LIVE_BACKUP ? [LIVE_BACKUP_SECRET] : secretsUnder([...secrets, ...live], path);
+      basename(path) === LIVE_BACKUP
+        ? [LIVE_BACKUP_SECRET]
+        : [...new Set([...secretsUnder([...secrets, ...live], path), ...(linked ? [linked] : [])])];
     if (searched.length)
       return refusalText({
         why: `the search would read files that hold ${held(searched)}.`,
@@ -758,7 +770,9 @@ export function boatKeyToolRefusal(
     const path = field('path') ?? cwd;
     const raw: unknown = Reflect.get(input, 'pattern');
     const pattern = typeof raw === 'string' ? resolve(path, raw.replace(/^~(?=\/|$)/, home)) : undefined;
-    const base = pattern === undefined ? path : /[*?[]/.test(pattern) ? globRoot(pattern) : pattern;
+    const literal = pattern === undefined ? path : /[*?[]/.test(pattern) ? globRoot(pattern) : pattern;
+    // A link into a guarded folder lists its names too.
+    const base = context.realPathOf?.(literal) ?? literal;
     const reachesBelow = (target: string) =>
       pattern === undefined ||
       pattern.includes('**') ||

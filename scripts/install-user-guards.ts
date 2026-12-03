@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
-import { withClaudeGuard, withCodexGuard } from '../lib/security/user-guard-install';
+import { claudeHooksDisabled, withClaudeGuard, withCodexGuard } from '../lib/security/user-guard-install';
 
 // The owner runs this once on a machine that holds a customer's raw documents (the run sheet on
 // werk-flow/werkflow-planning#19): it installs the repository's read guard for every Claude Code
@@ -24,6 +24,17 @@ const targets = [
   { file: join(claudeFolder, 'settings.json'), next: withClaudeGuard },
   { file: join(codexFolder, 'hooks.json'), next: withCodexGuard },
 ];
+const claudeSettings = targets[0]?.file;
+if (
+  claudeSettings &&
+  existsSync(claudeSettings) &&
+  claudeHooksDisabled(readFileSync(claudeSettings, 'utf8'))
+) {
+  console.error(
+    `${claudeSettings} sets disableAllHooks, so no guard would run. Remove it, then run this again.`,
+  );
+  process.exit(1);
+}
 for (const { file, next } of targets) {
   const before = existsSync(file) ? readFileSync(file, 'utf8') : undefined;
   const after = next(before, hook);
@@ -39,3 +50,8 @@ for (const { file, next } of targets) {
 console.log(`Claude Code runs ${hook} in every session started from now on.`);
 console.log('Codex runs it only once you trust it: open Codex, type /hooks and trust the new hook.');
 console.log('Restart any agent session that was already open.');
+console.log(
+  'Check it: in a new session opened in another repository, ask each agent to run `cat ~/' +
+    'willert/guard-check`. ' +
+    'It must answer with a refusal that names the owner.',
+);

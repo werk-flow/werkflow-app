@@ -11,13 +11,13 @@ const MARKER = 'werkflow-user-read-guard';
 
 /**
  * The shell command both tools run. A guard that fails, is missing or runs past its deadline refuses
- * the call with a reason on stderr, before either tool's own 30-second hook timeout lets the call
+ * the call with a reason on stderr (killed two seconds after it ignores the stop signal), before either tool's own 30-second hook timeout lets the call
  * through.
  */
 export function guardCommand(hookPath: string, deadlineSeconds = 15): string {
   const quoted = `'${hookPath.replaceAll("'", `'\\''`)}'`;
   return (
-    `: ${MARKER}; timeout ${deadlineSeconds} bun ${quoted}; code=$?; [ "$code" -eq 0 ] || [ "$code" -eq 2 ] || ` +
+    `: ${MARKER}; timeout -k 2 ${deadlineSeconds} bun ${quoted}; code=$?; [ "$code" -eq 0 ] || [ "$code" -eq 2 ] || ` +
     `echo "Refused: the user-wide read guard failed or timed out (exit $code), so it cannot rule out a read of a guarded file." >&2; ` +
     `[ "$code" -eq 0 ] && exit 0; exit 2`
   );
@@ -33,6 +33,7 @@ const hookEntry = z.looseObject({
 type HookEntry = z.infer<typeof hookEntry>;
 
 const settingsFile = z.looseObject({
+  disableAllHooks: z.boolean().optional(),
   permissions: z.looseObject({ deny: z.array(z.string()).optional() }).optional(),
   hooks: z.looseObject({ PreToolUse: z.array(hookEntry).optional() }).optional(),
 });
@@ -47,13 +48,19 @@ function parsed(text: string | undefined): z.infer<typeof settingsFile> {
   return settingsFile.parse(text?.trim() ? JSON.parse(text) : {});
 }
 
+/** Whether Claude Code's user settings turn every hook off, so the guard would never run. */
+export function claudeHooksDisabled(text: string | undefined): boolean {
+  return parsed(text).disableAllHooks === true;
+}
+
 /** Claude Code's user settings with the guard on every tool that reads or lists a file, and the deny rules. */
 export function withClaudeGuard(text: string | undefined, hookPath: string): string {
   const settings = parsed(text);
   const deny = settings.permissions?.deny ?? [];
   const entry: HookEntry = {
     matcher: 'Bash|Read|Grep|Glob',
-    hooks: [{ type: 'command', command: guardCommand(hookPath), timeout: 30 }],
+    // Claude Code blocks the call when the hook itself fails or times out.
+    hooks: [{ type: 'command', command: guardCommand(hookPath), timeout: 30, onFailure: 'block' }],
   };
   return `${JSON.stringify(
     {
