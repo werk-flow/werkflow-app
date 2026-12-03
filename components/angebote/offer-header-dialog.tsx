@@ -34,6 +34,7 @@ import {
   shownHeaderRecipient,
   type HeaderRecipientChoice,
 } from '@/lib/offers/header-recipient';
+import { parseSkontoTierForms, skontoTierForms, type SkontoTierForm } from '@/lib/offers/skonto-tiers';
 import type { OfferDetail } from '@/lib/offers/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
@@ -43,6 +44,7 @@ import {
   OfferTitleField,
   offerTitleError,
 } from './offer-customer-fields';
+import { OfferSkontoTierFields } from './offer-skonto-tier-fields';
 
 const VALID_UNTIL_FIELD = 'offer-valid-until';
 const OWNER_FIELD = 'offer-owner';
@@ -71,6 +73,8 @@ type HeaderForm = {
   openingText: string;
   closingText: string;
   ownerUserId: string;
+  /** „Skonto für Anzahlung“ as typed, in the form's order. */
+  skontoTiers: SkontoTierForm[];
 };
 
 function formOf(offer: OfferDetail): HeaderForm {
@@ -83,6 +87,7 @@ function formOf(offer: OfferDetail): HeaderForm {
     openingText: offer.openingText,
     closingText: offer.closingText,
     ownerUserId: offer.owner?.userId ?? '',
+    skontoTiers: skontoTierForms(offer.skontoTiers),
   };
 }
 
@@ -91,10 +96,11 @@ function headerErrors(form: HeaderForm): Record<string, string | undefined> {
     [OFFER_TITLE_FIELD]: offerTitleError(form.title),
     [VALID_UNTIL_FIELD]: form.validUntil ? undefined : 'Wähle, bis wann das Angebot gilt.',
     [OWNER_FIELD]: form.ownerUserId ? undefined : 'Wähle, wer für das Angebot verantwortlich ist.',
+    ...parseSkontoTierForms(form.skontoTiers).errors,
   };
 }
 
-/** The save's input: an empty choice is none; the recipient as headerRecipientToSave sends it. */
+/** The save's input: an empty choice is none, the recipient as headerRecipientToSave sends it, the tiers go by share. */
 function headerInput(offer: OfferDetail, expectedVersion: number, attemptKey: string, form: HeaderForm) {
   return {
     offerId: offer.id,
@@ -108,6 +114,7 @@ function headerInput(offer: OfferDetail, expectedVersion: number, attemptKey: st
     openingText: form.openingText,
     closingText: form.closingText,
     ownerUserId: form.ownerUserId,
+    skontoTiers: parseSkontoTierForms(form.skontoTiers).tiers,
   };
 }
 
@@ -294,6 +301,12 @@ function OfferHeaderFields({
           </Field>
         </div>
       </div>
+      <OfferSkontoTierFields
+        tiers={form.skontoTiers}
+        onChange={(skontoTiers) => setForm({ ...form, skontoTiers })}
+        errors={shown}
+        pending={pending}
+      />
       <OfferTextFields form={form} setForm={setForm} pending={pending} />
     </>
   );

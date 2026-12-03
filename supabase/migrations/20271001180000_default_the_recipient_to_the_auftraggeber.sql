@@ -12,8 +12,9 @@
 --    the Einsatzort stays: an offer whose default was the Objekt's
 --    Rechnungsempfänger keeps it through a save of the previous build, whose
 --    form sends no recipient for a default. The new form names that
---    recipient, and sends the customer when the office chooses it. Rebuilt
---    from 20261230110000; only the recipient line changed.
+--    recipient, and sends the customer when the office chooses it. The
+--    fourteen-argument function is rebuilt from 20271001140000 with only the
+--    recipient line changed; the thirteen-argument call delegates to it.
 -- 3. get_site_billing_recipient: the Objekt's Rechnungsempfänger on today's
 --    Berlin date whose holder is not archived, the rule the default held
 --    before. The office's recipient forms offer it as a one-click choice.
@@ -52,7 +53,8 @@ $$;
 revoke all on function app_private.default_billing_recipient(uuid, uuid, uuid) from public, anon, authenticated;
 grant execute on function app_private.default_billing_recipient(uuid, uuid, uuid) to service_role;
 
--- 2. The header save of 20261230110000, with the recipient rule above.
+-- 2. The header save of 20271001140000, with the recipient rule above. The
+-- previous release's thirteen-argument call delegates to it.
 create or replace function public.update_offer(
   p_actor_id uuid,
   p_organization_id uuid,
@@ -66,7 +68,8 @@ create or replace function public.update_offer(
   p_valid_until date,
   p_opening_text text,
   p_closing_text text,
-  p_owner_user_id uuid
+  p_owner_user_id uuid,
+  p_skonto_tiers jsonb
 )
 returns jsonb
 language plpgsql
@@ -85,6 +88,7 @@ begin
     or p_opening_text is null or p_closing_text is null
     or btrim(coalesce(p_title, '')) = '' or char_length(btrim(p_title)) > 200
     or char_length(p_opening_text) > 4000 or char_length(p_closing_text) > 4000
+    or (p_skonto_tiers is not null and not app_private.skonto_tiers_are_valid(p_skonto_tiers))
   then
     raise exception 'invalid_input';
   end if;
@@ -101,6 +105,10 @@ begin
     return jsonb_build_object('version', v_replayed, 'updatedAt', v_old.updated_at);
   end if;
   if v_old.status <> 'entwurf' then raise exception 'offer_not_editable'; end if;
+  -- An older build shows no tiers, so it saves no header of an offer that holds some.
+  if p_skonto_tiers is null and v_old.skonto_tiers <> '[]'::jsonb then
+    raise exception 'offer_not_editable';
+  end if;
   if v_old.version <> p_expected_version then raise exception 'offer_changed'; end if;
 
   if p_site_id is not null and not exists (
@@ -148,12 +156,13 @@ begin
   v_new.opening_text := p_opening_text;
   v_new.closing_text := p_closing_text;
   v_new.owner_user_id := p_owner_user_id;
+  v_new.skonto_tiers := coalesce(p_skonto_tiers, v_old.skonto_tiers);
 
   select coalesce(jsonb_object_agg(field, jsonb_build_object('old', old_row -> field, 'new', new_row -> field)), '{}')
   into v_changes
   from (select to_jsonb(v_old) as old_row, to_jsonb(v_new) as new_row) rows,
     unnest(array['title', 'site_id', 'contact_id', 'recipient_client_id', 'recipient_is_default',
-      'valid_until', 'opening_text', 'closing_text', 'owner_user_id']) field
+      'valid_until', 'opening_text', 'closing_text', 'owner_user_id', 'skonto_tiers']) field
   where (old_row -> field) is distinct from (new_row -> field);
   if v_changes = '{}' then
     return jsonb_build_object('version', v_old.version, 'updatedAt', v_old.updated_at);
@@ -164,6 +173,7 @@ begin
     recipient_client_id = v_new.recipient_client_id, recipient_is_default = v_new.recipient_is_default,
     valid_until = v_new.valid_until, opening_text = v_new.opening_text,
     closing_text = v_new.closing_text, owner_user_id = v_new.owner_user_id,
+    skonto_tiers = v_new.skonto_tiers,
     version = offer.version + 1, updated_by = p_actor_id
   where offer.organization_id = p_organization_id and offer.id = p_offer_id
     and offer.version = p_expected_version
@@ -177,10 +187,10 @@ begin
   return jsonb_build_object('version', v_old.version + 1, 'updatedAt', v_new.updated_at);
 end;
 $$;
-revoke all on function public.update_offer(uuid, uuid, uuid, integer, uuid, text, uuid, uuid, uuid, date, text, text, uuid)
-  from public, anon, authenticated;
-grant execute on function public.update_offer(uuid, uuid, uuid, integer, uuid, text, uuid, uuid, uuid, date, text, text, uuid)
-  to service_role;
+revoke all on function public.update_offer(uuid, uuid, uuid, integer, uuid, text, uuid, uuid, uuid, date, text, text,
+  uuid, jsonb) from public, anon, authenticated;
+grant execute on function public.update_offer(uuid, uuid, uuid, integer, uuid, text, uuid, uuid, uuid, date, text, text,
+  uuid, jsonb) to service_role;
 
 -- 3. {recipient: {id, name}} with the Objekt's current Rechnungsempfänger,
 -- or {recipient: null} when it records none. The customer itself may hold

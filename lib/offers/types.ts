@@ -4,6 +4,7 @@ import type { InvoiceLineValues, InvoiceTaxRate } from '@/lib/invoices/types';
 import type { CatalogPriceSource, PriceSourceClaim } from '@/lib/price-catalog/customer-conditions';
 import { z } from '@/lib/zod';
 import type { AcceptedScopeSection, ScopeTotals } from './accepted-scope';
+import type { SkontoTier } from './skonto-tiers';
 
 // An Angebot: number, title, customer, recipient, validity, texts and the
 // responsible member, and its content of Titel with Positionen
@@ -14,7 +15,8 @@ import type { AcceptedScopeSection, ScopeTotals } from './accepted-scope';
 // its Leistung and its cost in 20270501090000_calculate_offers_with_leistungen_and_costs.sql,
 // its price source in 20270601100000_price_new_offer_positions_by_customer_conditions.sql,
 // its type in 20270701100000_keep_bedarfs_and_alternativpositionen_out_of_an_offer_total.sql,
-// a Nachlass or Zuschlag in 20270701140000_add_discount_and_surcharge_positions_to_an_offer.sql).
+// a Nachlass or Zuschlag in 20270701140000_add_discount_and_surcharge_positions_to_an_offer.sql,
+// its „Skonto für Anzahlung“ in 20271001140000_agree_skonto_for_anzahlung_on_offer_terms.sql).
 
 /** Every status of an offer. */
 export const OFFER_STATUSES = ['entwurf', 'gesendet', 'angenommen', 'abgelehnt', 'zurueckgezogen'] as const;
@@ -143,6 +145,8 @@ export type OfferDetail = {
   validUntil: string;
   openingText: string;
   closingText: string;
+  /** „Skonto für Anzahlung“, ordered by share; none when the terms carry none. */
+  skontoTiers: SkontoTier[];
   client: OfferParty;
   site: (OfferParty & { address: string }) | null;
   contact: OfferParty | null;

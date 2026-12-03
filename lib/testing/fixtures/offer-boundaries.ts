@@ -101,6 +101,7 @@ const header = {
   openingText: '',
   closingText: '',
   ownerUserId: CALLER_ID,
+  skontoTiers: [],
 };
 // The Einsatzort's Rechnungsempfänger chosen in one click.
 const headerWithSitePayer = { ...header, siteId: ownSiteId, recipientClientId: sitePayerId };
@@ -383,6 +384,7 @@ world.rpc = ({ name }) =>
             validUntil: '2026-12-14',
             openingText: '',
             closingText: '',
+            skontoTiers: [],
             client: { id: ownClientId, name: 'Haustechnik Sonnenberg GmbH' },
             site: { id: ownClientId, name: 'Lindenhof 3', street: null, postalCode: '12345', city: null },
             contact: null,

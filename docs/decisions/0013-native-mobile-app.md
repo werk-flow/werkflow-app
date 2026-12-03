@@ -232,3 +232,75 @@ The Surfaces table's iOS rows are enforced from the first mobile screen, like An
 - **Look and gestures.** Each platform gets its own patterns from the shared registry: on iOS the native stack with swipe back from anywhere on the screen, iOS sheets and large titles; on Android the back button and Material patterns. A screen never copies the other platform's look.
 
 The revisit trigger "Field research shows most field workers carry iPhones: bring the App Store forward" now concerns publication only.
+
+## Amendment 2026-12-03: what an external review of the plan changed
+
+An external review of the mobile plan (werk-flow/werkflow-planning#688) found gaps; the mobile epic's lead decided each finding (werk-flow/werkflow-planning#692). Where the text above disagrees, this section wins.
+
+### Writes: operations where offline needs them
+
+Recorded time, site evidence (report, photos, signature) and material bookings stay v1 operations, online or offline, so each keeps one replay path. A change that only ever happens online, such as a profile or a setting, may use a plain v1 route handler over the same domain core. The rule "every native write is an operation" in "Offline sync" item 4 is narrowed to this.
+
+### A shared phone: each send is bound to its person
+
+The envelope naming no person does not by itself stop another person's session from sending an operation: the server attributes it to whoever holds the bearer token. So:
+
+- Every stored operation carries its person, organization and a session generation. Before each call, the app checks them against the live session and never sends with a newer session's token, as the web outbox's holder check does (`lib/field-sync/device/time-outbox-send.ts`). A response for an ended session never reaches the next person's screen. Transfers stop before a handover completes.
+- The v1 envelope gains an optional actor hint, which the server refuses on a mismatch with the caller, as it refuses a mismatched organization hint. Older clients omit it.
+- Signing in needs the network, so the next person at a handover needs signal. The handover screen says so; the app promises no offline account switch.
+
+### Photos on the device
+
+SQLCipher encrypts the database, not files. A photo is copied into app-private storage before the screen says it is saved: on iOS under an explicit file-protection class, the strongest one that still lets the background upload run; on Android in app-internal storage only. Photos are excluded from backups, verified on the built binary. Every copy (source, thumbnail, temporary upload file) is deleted once the server accepted the photo. A handover or sign-out never deletes an unsent photo: it stays bound to its person. A row whose file is missing fails visibly. The photo bytes rely on the phone's own storage encryption; app-level encryption would need a decrypted copy for each background upload and comes back only if a threat appears that the phone's encryption does not cover.
+
+A restore without the Keystore key on Android, or a reinstall with a surviving Keychain entry on iOS, fails visibly. The app never replaces an unreadable store with an empty one.
+
+### Background upload is reconciled, not trusted
+
+The upload's identity, its immutable object key, the file and the registration state are stored before the upload starts. At the next foreground the app asks the server whether an uncertain upload arrived, renews the upload URL for the same key when it expired, and registers the photo once. Registration is idempotent by object key.
+
+### The signature names the report revision
+
+The customer's signature is captured offline and stored before success. Its operation names the report revision the customer saw; a replay after the office changed the report is a `conflict`. Editing signed content drops the signature and asks for a new one.
+
+### What the phone keeps offline
+
+The 0010 day rule holds, with one exception: an Einsatz the person is clocked in on keeps its work pack past Berlin midnight until its event chain closes, for at most 24 hours. Material offline is the Einsatz's planned articles plus the person's recently used ones; the full catalog is searched online. Documents open online only in the first release. The work pack states whether it is complete and when the server confirmed it.
+
+### Local store versions and over-the-air rollback
+
+A JavaScript-only update can change the local store without changing the native fingerprint, and a rollback then runs older code on it. So local schema changes are additive and stay readable by the older code of the same runtime, and queued payload versions stay readable until they are sent. A change that cannot hold this is a fingerprint source, so it needs a new runtime and a store build. An update applies only at the next cold start, never during a save, a signature or a recording.
+
+### Versions and builds
+
+Requests carry the platform (`X-WerkFlow-App-Platform`), the app version and the build number; the over-the-air update id travels for diagnosis only. The minimum version is per platform and is raised only after its replacement reaches every affected user. A blocked app still shows the work it keeps, its status and help. The gate is compatibility, never authorization: a request without the headers passes.
+
+Each build and update records its platform, variant, environment and runtime. Staging is rebuilt when its runtime changes and can never reach PROD or take a production update. Android `versionCode` and iOS build numbers only rise. Server deployment, store promotion and over-the-air publication name one verified commit, through the weekday `release` workflow.
+
+### Builds in CI without an account
+
+Expo's local build (`eas build --local`) needs an Expo login even though it compiles locally. CI therefore builds with `expo prebuild` and Gradle for Android and an unsigned simulator `xcodebuild` for iOS, and uses EAS only once its account exists for the release lanes. This replaces `eas build --local` in "Testing on devices" and in the first amendment's CI list. A CI check fails on an app permission outside a list kept in the repository. The fingerprint check uses a configuration that adds the sources Expo's default misses.
+
+### Parity reads a field-flow map
+
+The Tier 2 check reads one small map from each field flow id to its platforms and its Maestro flow, and checks that CI ran that flow on each platform with at least one assertion. The Surfaces tables stay in each spec as summaries; the check no longer derives requirements from a whole feature spec, which mixes office and field flows.
+
+### Store compliance
+
+"The app sells nothing" is not on its own why Apple's purchase rules do not apply; the basis is guideline 3.1.3(c), apps for organizations' own staff. The encryption export answer is made again for the built binary, which uses SQLCipher and an encrypted session, not "HTTPS only". Each release checks the built binary's permissions, privacy manifest and required-reason APIs, and data safety answers. Over-the-air updates stay within the reviewed purpose of the app. „Konto löschen“ reaches a working request page, and Impressum and Datenschutz are linked before sign-in too.
+
+### Lean libraries
+
+Legend-State is added only when a screen needs observable state the store cannot give, and never persists the rows the store holds. Skia is added only if native drawing fails for the signature. A keyboard library, FlashList and Whisper stay out until a test shows the stock behavior fails. PowerSync stays rejected; besides the upload queue it also syncs reads, which this app's bounded read set does not need.
+
+### Costs
+
+Expo's Free plan also caps update bandwidth at 100 GiB a month and includes 15 iOS builds (expo.dev/pricing, read 2026-12-03). The release lanes measure update size against that before anything is bought.
+
+### Design
+
+The visual design follows the web app's UI and UX overhaul. Decided now, because it is costly to change later: three root destinations (Heute, Zeit, Mehr) with an Einsatz stack, typed routes, platform adapters in the registry, semantic color roles with each platform's own type scale and text scaling, and a save result that tells „Auf diesem Gerät gespeichert“ apart from „Übertragen“.
+
+### The move to `apps/web`
+
+The move waits for a suitable window and no longer gates shipping the app.
