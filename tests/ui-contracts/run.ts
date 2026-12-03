@@ -162,6 +162,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/inventory\/wholesaler-import-actions$/ }, () => ({
               path: join(import.meta.dir, 'wholesaler-import-boundaries.tsx'),
             }));
+            // The Lager view's „Zählen“ opens no count in any contract.
+            builder.onResolve({ filter: /^@\/lib\/inventory\/stock-count-actions$/ }, () => ({
+              path: join(import.meta.dir, 'stock-count-boundaries.ts'),
+            }));
             builder.onResolve({ filter: /^@\/lib\/inventory\/supplier-catalog-actions$/ }, () => ({
               path: join(import.meta.dir, 'supplier-catalog-boundaries.tsx'),
             }));
