@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { getBusinessTodayIso } from '../../../../lib/date-time/berlin';
-import { convertedJobNumber, seedConvertedOffer } from './offer-conversions';
+import { readOfferWork, seedConvertedOffer } from './offer-conversions';
 import { createAdminClient } from './shared';
 import type { TestWorld } from '../world';
 
@@ -57,4 +57,11 @@ export async function seedOrderExtra(world: TestWorld, title: string): Promise<s
     )
     .throwOnError();
   return convertedJobNumber(world, offerId);
+}
+
+/** The number of the job the offer became. */
+export async function convertedJobNumber(world: TestWorld, offerId: string): Promise<string> {
+  const work = await readOfferWork(world, offerId);
+  if (!work) throw new Error('The converted offer has no work.');
+  return work.number;
 }

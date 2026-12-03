@@ -1,6 +1,6 @@
 import { expect, type Locator } from '@playwright/test';
-import { convertedJobNumber, seedConvertedOffer } from '../../../golden/support/db/offer-conversions';
-import { seedOrderExtra } from '../../../golden/support/db/order-extras';
+import { seedConvertedOffer } from '../../../golden/support/db/offer-conversions';
+import { convertedJobNumber, seedOrderExtra } from '../../../golden/support/db/order-extras';
 import {
   openWorkArtifact,
   workArtifactDialog,
