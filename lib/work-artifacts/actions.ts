@@ -140,7 +140,7 @@ async function viewerFacts(
   const [lead, extra] = await Promise.all([
     leadFlags(context, opened, via),
     opened.artifact.kind === 'change_work'
-      ? readFieldArtifactExtra(context.orgId, opened.target, opened.artifact.id)
+      ? readFieldArtifactExtra(context.orgId, opened.artifact.id)
       : null,
   ]);
   if (!lead || extra === 'load_failed') return null;

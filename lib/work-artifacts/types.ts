@@ -1,5 +1,5 @@
 import type { ActionFailure } from '@/lib/action-result';
-import type { FieldOrderExtra } from '@/lib/orders/extra-types';
+import type { FieldExtraState } from '@/lib/orders/extra-types';
 import type { Database, Json } from '@/lib/supabase/database.types';
 
 export type WorkArtifactKind = Database['public']['Enums']['work_artifact_kind'];
@@ -40,8 +40,8 @@ export type WorkArtifactDetail = WorkArtifactRow & {
   canLeadReview: boolean;
   /** The viewer reads it only as the work's lead: no new revision, customer step, link or export. */
   leadReadOnly: boolean;
-  /** The Nachtrag a Regie- oder Änderungsnachweis on work with an order reported, without its price. */
-  extra?: FieldOrderExtra;
+  /** Where the Nachtrag of a Regie- oder Änderungsnachweis on work with an order stands, without a price. */
+  extra?: FieldExtraState;
 };
 
 export type MeasurementLineInput = {

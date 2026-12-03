@@ -4,8 +4,10 @@
 -- the submission opens the Nachtrag in the same call; the work's lead
 -- confirms or returns it, a lead of other work cannot; only Admin and Büro
 -- price, release, dispute or decline it, at the version they saw; each step
--- writes history that never changes; the field's read holds no price; a
--- foreign organization is refused; no signed-in role reads either table.
+-- writes history that never changes; a new revision opens the decision
+-- again; a withdrawn or voided Nachweis withdraws its Nachtrag; the field's
+-- read holds no price; a foreign organization is refused; no signed-in role
+-- reads either table, and a lead reads no coworker's draft.
 -- One rolled-back transaction.
 begin;
 
@@ -276,26 +278,26 @@ begin
 end;
 $$;
 
--- The field's read holds no price status, no amount and no price step; the office's holds them.
+-- The field's and the lead's read holds the lead's state and the office's decision only: no price status,
+-- amount, price step or version. The office's holds the price and every step.
 do $$
 declare
-  v_field jsonb := public.get_work_extras('39400000-0000-4000-8000-000000000010', 'job',
-    '39400000-0000-4000-8000-000000000040', false);
+  v_field jsonb := public.get_artifact_extra_state('39400000-0000-4000-8000-000000000010', pg_temp.id('artifact'));
   v_office jsonb := public.get_work_extras('39400000-0000-4000-8000-000000000010', 'job',
-    '39400000-0000-4000-8000-000000000040', true);
+    '39400000-0000-4000-8000-000000000040');
 begin
-  if jsonb_array_length(v_field) is distinct from 1 or v_field::text ~ '(priceStatus|amountCents|42000|45000|priced|agreed|disputed|bestreitet)'
-    or v_field -> 0 ->> 'priceBasis' is distinct from 'time_and_material' then
+  if v_field is distinct from '{"leadState": "confirmed", "decision": "declined", "returnReason": null}'::jsonb then
     raise exception 'a lead''s or worker''s read has no price: %', v_field;
   end if;
-  if v_office -> 0 ->> 'priceStatus' is distinct from 'disputed' or (v_office -> 0 ->> 'amountCents')::bigint is distinct from 42000
+  if v_office -> 0 ->> 'priceStatus' is distinct from 'disputed'
+    or (v_office -> 0 ->> 'amountCents')::bigint is distinct from 42000
     or jsonb_array_length(v_office -> 0 -> 'events') is distinct from 10 then
     raise exception 'the office reads the price and every step: %', v_office;
   end if;
   if public.get_work_extras('39400000-0000-4000-8000-000000000011', 'job',
-      '39400000-0000-4000-8000-000000000040', true) is distinct from '[]' then
-    raise exception 'a foreign organization reads no Nachtrag';
-  end if;
+      '39400000-0000-4000-8000-000000000040') is distinct from '[]'
+    or public.get_artifact_extra_state('39400000-0000-4000-8000-000000000011', pg_temp.id('artifact')) is not null
+  then raise exception 'a foreign organization reads no Nachtrag'; end if;
 end;
 $$;
 
@@ -313,8 +315,16 @@ select pg_temp.expect_refusal('a Nachtrag moves to other work', format(
   'update public.order_extras set job_id = %L where id = %L', '39400000-0000-4000-8000-000000000031',
   pg_temp.id('extra')), 'order_extra_identity_immutable');
 
--- No signed-in role reads either table; the lead reads the Nachweis row of the work they lead through
--- the Data API, the lead of other work does not.
+-- The Monteur's internal draft of another Regie- oder Änderungsnachweis on the led job.
+insert into ids values ('draft', gen_random_uuid());
+select public.create_work_artifact_revision('39400000-0000-4000-8000-000000000010',
+  '39400000-0000-4000-8000-000000000003', pg_temp.id('draft'), pg_temp.id('draft'), null,
+  '39400000-0000-4000-8000-000000000040', null, 'change_work', 'internal_only', now(), 'Entwurf Leitung',
+  '{"changeDescription": "Noch offen", "changeReason": "Noch offen", "requestedByContext": "Kundin"}',
+  null, null, false, null, null);
+
+-- No signed-in role reads either table; the lead reads the submitted Nachweis of the work they lead
+-- through the Data API, never a coworker's draft, and the lead of other work reads none.
 do $$
 begin
   perform set_config('request.jwt.claims', json_build_object('sub', '39400000-0000-4000-8000-000000000004',
@@ -327,12 +337,56 @@ begin
   if not exists (select 1 from public.work_artifacts where id = pg_temp.id('artifact')) then
     raise exception 'the project lead reads the Regie- oder Änderungsnachweis of their work';
   end if;
+  if exists (select 1 from public.work_artifacts where id = pg_temp.id('draft')) then
+    raise exception 'the project lead reads no coworker''s draft';
+  end if;
   perform set_config('request.jwt.claims', json_build_object('sub', '39400000-0000-4000-8000-000000000005',
     'role', 'authenticated')::text, true);
   if exists (select 1 from public.work_artifacts where id = pg_temp.id('artifact')) then
     raise exception 'a lead of other work reads no Nachweis of this work';
   end if;
   execute 'reset role';
+end;
+$$;
+
+-- A new revision is a new scope: its decision and price open again, and the earlier steps stay. Withdrawn
+-- from review or voided, the Nachtrag takes no office step and leaves the office's Aufgaben.
+set local role service_role;
+do $$
+declare
+  v_voided uuid := gen_random_uuid();
+begin
+  insert into ids values ('revision 3', gen_random_uuid());
+  perform pg_temp.submit(pg_temp.id('artifact'), pg_temp.id('revision 3'), '39400000-0000-4000-8000-000000000040',
+    '{}', (select version from public.work_artifacts where id = pg_temp.id('artifact')), pg_temp.id('revision 2'));
+  if (select row(decision, price_status, amount_cents, lead_state)::text from public.order_extras
+      where id = pg_temp.id('extra')) is distinct from '(open,unpriced,,reported)'
+    or pg_temp.open_extras() is distinct from '["unpriced"]'
+    or not exists (select 1 from public.order_extra_events where order_extra_id = pg_temp.id('extra')
+      and event_type = 'declined' and revision_id = pg_temp.id('revision 2'))
+  then raise exception 'a new revision opens the decision and the price again and keeps the earlier steps'; end if;
+
+  perform public.record_work_artifact_action('39400000-0000-4000-8000-000000000010',
+    '39400000-0000-4000-8000-000000000003', pg_temp.id('artifact'), pg_temp.id('revision 3'), gen_random_uuid(),
+    (select version from public.work_artifacts where id = pg_temp.id('artifact')), 'review_withdrawn', null, null,
+    null, null, null);
+  if (select lead_state from public.order_extras where id = pg_temp.id('extra')) is distinct from 'withdrawn'
+    or pg_temp.open_extras() is distinct from '[]' then
+    raise exception 'a Nachweis withdrawn from review withdraws its Nachtrag from the office''s Aufgaben';
+  end if;
+  perform pg_temp.expect_refusal('a withdrawn Nachtrag is released', $q$select pg_temp.decide('released')$q$,
+    'order_extra_withdrawn');
+
+  perform pg_temp.submit(v_voided, v_voided, '39400000-0000-4000-8000-000000000040', '{}');
+  perform public.void_work_artifact('39400000-0000-4000-8000-000000000010', '39400000-0000-4000-8000-000000000002',
+    v_voided, gen_random_uuid(), (select version from public.work_artifacts where id = v_voided),
+    'Doppelt erfasst');
+  if (select lead_state from public.order_extras where work_artifact_id = v_voided) is distinct from 'withdrawn'
+    or (select reason from public.order_extra_events event join public.order_extras extra
+        on extra.id = event.order_extra_id and extra.organization_id = event.organization_id
+      where extra.work_artifact_id = v_voided and event.event_type = 'withdrawn'
+        and event.organization_id = '39400000-0000-4000-8000-000000000010') is distinct from 'Doppelt erfasst'
+  then raise exception 'a voided Nachweis withdraws its Nachtrag with the reason'; end if;
 end;
 $$;
 

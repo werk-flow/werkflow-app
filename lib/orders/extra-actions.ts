@@ -24,6 +24,7 @@ const refusal = writeRefusalFor(
     'order_extra_changed',
     'order_extra_unchanged',
     'order_extra_attempt_conflict',
+    'order_extra_withdrawn',
   ]),
 );
 

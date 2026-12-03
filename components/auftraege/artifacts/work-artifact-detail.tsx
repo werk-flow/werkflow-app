@@ -16,7 +16,7 @@ import {
   EXTRA_DECISION_LABELS,
   EXTRA_LEAD_STATE_LABELS,
   EXTRA_PRICE_BASIS_LABELS,
-  type FieldOrderExtra,
+  type FieldExtraState,
 } from '@/lib/orders/extra-types';
 import { AUTHORIZATION_STATE_LABELS } from './work-artifact-content';
 
@@ -77,16 +77,14 @@ export function ArtifactDetail({ detail, currentRevision, currentUserId, documen
 }
 
 /** Where the Nachtrag of this Nachweis stands with the project lead and the office, without a price. */
-function ArtifactExtraStatus({ extra }: { extra: FieldOrderExtra }) {
-  const returned =
-    extra.leadState === 'returned' ? extra.events.findLast((event) => event.type === 'returned') : null;
+function ArtifactExtraStatus({ extra }: { extra: FieldExtraState }) {
   return (
     <div className="space-y-1 rounded-md border p-4 text-sm">
       <p className="font-medium">Nachtrag</p>
       <p>
         {`Projektleitung: ${EXTRA_LEAD_STATE_LABELS[extra.leadState]} · Büro: ${EXTRA_DECISION_LABELS[extra.decision]}`}
       </p>
-      {returned?.reason && <p className="text-muted-foreground wrap-anywhere">{returned.reason}</p>}
+      {extra.returnReason && <p className="text-muted-foreground wrap-anywhere">{extra.returnReason}</p>}
     </div>
   );
 }

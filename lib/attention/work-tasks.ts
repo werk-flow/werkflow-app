@@ -127,9 +127,8 @@ async function readWorkArtifactAttentionTargets(
 
 /**
  * Whether the viewer reviews the artifact as the „Projektleitung“ of its work,
- * which reviews its Regie- und Änderungsnachweise like an approval holder, and
- * where its task links: a lead not assigned to a project's job opens it from
- * the project's page.
+ * which reviews its Regie- und Änderungsnachweise like an approval holder,
+ * from a page they can open, and where its task links.
  */
 function reviewTarget(
   artifact: WorkArtifactAttentionRow,
@@ -138,19 +137,21 @@ function reviewTarget(
   leadScope: WorkLeadScope | null,
   canAccessTarget: boolean,
 ): { leads: boolean; targetHref: string } {
-  const leads =
+  const targetHref = workTargetHref(job, project);
+  const leadsWork =
     artifact.kind === 'change_work' &&
     leadScope !== null &&
     (artifact.job_id
       ? leadScope.jobIds.has(artifact.job_id)
       : leadScope.projectIds.has(artifact.project_id ?? ''));
-  const leadProjectNumber = leads && !canAccessTarget ? job?.project?.project_number : null;
-  return {
-    leads,
-    targetHref: leadProjectNumber
-      ? `/auftraege/projekt/${encodeURIComponent(leadProjectNumber)}`
-      : workTargetHref(job, project),
-  };
+  // An assigned lead and the lead of a project-level Nachweis open their work's page.
+  if (!leadsWork || canAccessTarget || !artifact.job_id) return { leads: leadsWork, targetHref };
+  // A lead not assigned to a project's job opens it from the project's page; a standalone job's
+  // field page refuses them, so that review has no task (werk-flow/werkflow-planning#390 follow-up).
+  const leadProjectNumber = job?.project?.project_number;
+  return leadProjectNumber
+    ? { leads: true, targetHref: `/auftraege/projekt/${encodeURIComponent(leadProjectNumber)}` }
+    : { leads: false, targetHref };
 }
 
 type AttentionTargets = NonNullable<Awaited<ReturnType<typeof readWorkArtifactAttentionTargets>>>;

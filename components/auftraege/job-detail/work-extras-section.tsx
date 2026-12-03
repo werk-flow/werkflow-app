@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { useHydrated } from '@/hooks/use-hydrated';
+import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import {
   EXTRA_AUTHORIZATION_CHANNEL_LABELS,
@@ -38,6 +39,8 @@ const DECISION_BADGE = { open: 'outline', released: 'success', declined: 'second
  */
 export function WorkExtrasSection({ extras }: { extras: OfficeOrderExtra[] | 'failed' }) {
   const hydrated = useHydrated();
+  // A Nachweis's submission, its lead's review and another session's step each touch the Nachweis.
+  useRealtimeRouterRefresh({ tables: ['work_artifacts'] });
   const [open, setOpen] = useState<{ extra: OfficeOrderExtra; step: OrderExtraDialogStep } | null>(null);
   if (extras === 'failed') {
     return (
@@ -107,6 +110,8 @@ const STEP_LABELS: Readonly<Record<OrderExtraDialogStep, string>> = {
 
 /** The steps that change something: the server refuses one that does not (`order_extra_unchanged`). */
 function stepOffered(extra: OfficeOrderExtra, step: OrderExtraDialogStep): boolean {
+  // A Nachtrag whose Nachweis was withdrawn or voided waits for a new submission.
+  if (extra.leadState === 'withdrawn') return false;
   if (step === 'released') return extra.decision !== 'released';
   if (step === 'declined') return extra.decision !== 'declined';
   if (step === 'disputed') return extra.priceStatus !== 'disputed';

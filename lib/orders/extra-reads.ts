@@ -5,9 +5,9 @@ import { formatProfileName } from '@/lib/members/profile-name';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { WorkLeadTarget } from '@/lib/projects/work-lead-types';
 import {
-  fieldExtrasSchema,
+  fieldExtraStateSchema,
   officeExtrasSchema,
-  type FieldOrderExtra,
+  type FieldExtraState,
   type OfficeOrderExtra,
 } from './extra-types';
 
@@ -16,7 +16,7 @@ import {
 // the server reads them, with the service role, after its caller has
 // established who may read what: readWorkOrders the office, which reads the
 // price; the Nachweis's detail the assigned field worker and the lead, who
-// read the field projection only.
+// read where the Nachtrag stands (get_artifact_extra_state) and nothing else.
 
 type Person = { firstName: string | null; lastName: string | null; email: string | null } | null;
 
@@ -33,21 +33,16 @@ function named<Event extends { actor: Person }>({
   };
 }
 
-async function readExtras(organizationId: string, target: WorkLeadTarget, withPrices: boolean) {
-  return createSupabaseAdminClient().rpc('get_work_extras', {
-    p_organization_id: organizationId,
-    p_kind: target.targetType,
-    p_work_id: target.targetId,
-    p_with_prices: withPrices,
-  });
-}
-
 /** The Nachträge of a job or project with their prices; null on a failed read. The caller checked the manager. */
 export async function readOfficeWorkExtras(
   organizationId: string,
   target: WorkLeadTarget,
 ): Promise<OfficeOrderExtra[] | null> {
-  const { data, error } = await readExtras(organizationId, target, true);
+  const { data, error } = await createSupabaseAdminClient().rpc('get_work_extras', {
+    p_organization_id: organizationId,
+    p_kind: target.targetType,
+    p_work_id: target.targetId,
+  });
   const extras = officeExtrasSchema.safeParse(data);
   if (error || !extras.success) {
     logReadFailure('readOfficeWorkExtras: get_work_extras failed', error);
@@ -57,21 +52,22 @@ export async function readOfficeWorkExtras(
 }
 
 /**
- * The Nachtrag of one Regie- oder Änderungsnachweis without its price: null
- * while it has none, `load_failed` on a failed read. The caller checked that
- * the viewer may read the Nachweis.
+ * Where the Nachtrag of one Regie- oder Änderungsnachweis stands, without a
+ * price: null while it has none, `load_failed` on a failed read. The caller
+ * checked that the viewer may read the Nachweis.
  */
 export async function readFieldArtifactExtra(
   organizationId: string,
-  target: WorkLeadTarget,
   artifactId: string,
-): Promise<FieldOrderExtra | null | 'load_failed'> {
-  const { data, error } = await readExtras(organizationId, target, false);
-  const extras = fieldExtrasSchema.safeParse(data);
-  if (error || !extras.success) {
-    logReadFailure('readFieldArtifactExtra: get_work_extras failed', error);
+): Promise<FieldExtraState | null | 'load_failed'> {
+  const { data, error } = await createSupabaseAdminClient().rpc('get_artifact_extra_state', {
+    p_organization_id: organizationId,
+    p_artifact_id: artifactId,
+  });
+  const state = fieldExtraStateSchema.safeParse(data);
+  if (error || !state.success) {
+    logReadFailure('readFieldArtifactExtra: get_artifact_extra_state failed', error);
     return 'load_failed';
   }
-  const extra = extras.data.find((candidate) => candidate.artifactId === artifactId);
-  return extra ? { ...extra, events: extra.events.map(named) } : null;
+  return state.data;
 }

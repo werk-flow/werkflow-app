@@ -183,14 +183,15 @@ export async function readOfferWork(organizationId: string, offerId: string): Pr
 }
 
 /**
- * A job's orders and Nachträge with prices; a job of an ordered project reads
- * its Nachträge only, a job the job read found without an order reads none.
+ * A job's orders and Nachträge with prices; a job of an ordered project, or
+ * one holding Nachträge, reads its Nachträge only, a job the job read found
+ * without either reads none.
  */
 export async function readJobOrders(
   jobId: string,
   presence: JobOrderPresence | undefined,
 ): Promise<WorkOrdersRead> {
-  return presence?.job || presence?.project
+  return presence?.job || presence?.project || presence?.extras
     ? readWorkOrders({ targetType: 'job', targetId: jobId }, presence.job)
     : { success: true, orders: [], extras: [] };
 }

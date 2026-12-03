@@ -56,6 +56,7 @@ const FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   order_extra_changed: 'Der Nachtrag wurde inzwischen geändert. Schließe den Dialog und prüfe ihn erneut.',
   order_extra_unchanged: 'Der Nachtrag steht schon so. Es gibt nichts zu speichern.',
   order_extra_not_found: 'Der Nachtrag wurde nicht gefunden.',
+  order_extra_withdrawn: 'Der Nachweis wurde zurückgezogen. Der Nachtrag wartet auf eine neue Einreichung.',
 };
 
 type StepValues = { amount: string; agreed: boolean; reason: string };

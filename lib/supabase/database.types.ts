@@ -21248,6 +21248,10 @@ export type Database = {
       };
       generate_project_number: { Args: { p_org_id: string }; Returns: string };
       generate_request_number: { Args: { p_org_id: string }; Returns: string };
+      get_artifact_extra_state: {
+        Args: { p_artifact_id: string; p_organization_id: string };
+        Returns: Json;
+      };
       get_billing_review: {
         Args: { p_kind: string; p_organization_id: string; p_work_id: string };
         Returns: Json;
@@ -21347,12 +21351,7 @@ export type Database = {
         Returns: Json;
       };
       get_work_extras: {
-        Args: {
-          p_kind: string;
-          p_organization_id: string;
-          p_with_prices: boolean;
-          p_work_id: string;
-        };
+        Args: { p_kind: string; p_organization_id: string; p_work_id: string };
         Returns: Json;
       };
       get_work_handover_gate_snapshot: {
@@ -26475,12 +26474,17 @@ export type Database = {
         | "reported"
         | "confirmed"
         | "returned"
+        | "withdrawn"
         | "priced"
         | "agreed"
         | "released"
         | "disputed"
         | "declined";
-      order_extra_lead_state: "reported" | "confirmed" | "returned";
+      order_extra_lead_state:
+        | "reported"
+        | "confirmed"
+        | "returned"
+        | "withdrawn";
       order_extra_price_status: "unpriced" | "priced" | "agreed" | "disputed";
       org_role: "admin" | "buero" | "employee";
       organization_responsibility:
@@ -27185,13 +27189,19 @@ export const Constants = {
         "reported",
         "confirmed",
         "returned",
+        "withdrawn",
         "priced",
         "agreed",
         "released",
         "disputed",
         "declined",
       ],
-      order_extra_lead_state: ["reported", "confirmed", "returned"],
+      order_extra_lead_state: [
+        "reported",
+        "confirmed",
+        "returned",
+        "withdrawn",
+      ],
       order_extra_price_status: ["unpriced", "priced", "agreed", "disputed"],
       org_role: ["admin", "buero", "employee"],
       organization_responsibility: [

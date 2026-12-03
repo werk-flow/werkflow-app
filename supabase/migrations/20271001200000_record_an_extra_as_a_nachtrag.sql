@@ -12,30 +12,39 @@
 --    from the field. create_work_artifact_revision writes the four columns;
 --    it is the body of 20261201100003 otherwise.
 -- 2. order_extras: one Nachtrag per Nachweis, the current state of the lead's
---    review (reported, confirmed, returned), the office's decision (open,
---    released, declined) and the price (unpriced, priced, agreed, disputed)
---    with its net amount in cents. order_extra_events: every step with the
---    state it left, never changed. A decided step is corrected by a new step.
+--    review (reported, confirmed, returned, or withdrawn with its Nachweis),
+--    the office's decision (open, released, declined) and the price
+--    (unpriced, priced, agreed, disputed) with its net amount in cents.
+--    order_extra_events: every step with the state it left, never changed.
+--    A decided step is corrected by a new step.
 -- 3. record_order_extra_from_review: in the same call as the Nachweis's
 --    action, a submitted Nachweis on work with an order (the job's, its
 --    project's, or the project's) opens its Nachtrag as reported or reports
---    its new revision; the lead's or an approval holder's review confirms or
---    returns it. A Nachweis on work without an order stays as before.
+--    its new revision, which the office decides afresh: a new revision opens
+--    the decision and the price again, and the earlier steps stay in the
+--    history with the revision they decided. The lead's or an approval
+--    holder's review confirms or returns it; withdrawing the Nachweis from
+--    review or voiding it withdraws the Nachtrag, which takes no office step
+--    and leaves Aufgaben until a new submission. A Nachweis on work without
+--    an order stays as before.
 -- 4. decide_order_extra: Admin and Büro price, agree, release, dispute or
 --    decline a Nachtrag under its row lock, at the version they saw, with its
 --    history entry in the same call. Each step touches the Nachweis, whose
 --    Realtime signal reaches the work's pages and, through
 --    touch_work_lead, its lead.
--- 5. get_work_extras: the Nachträge of a job or project. Without p_with_prices
---    the answer holds no price status and no amount: the server passes it
---    for Admin and Büro only.
+-- 5. get_work_extras: the Nachträge of a job or project with their prices,
+--    which only the server reads for Admin and Büro. get_artifact_extra_state:
+--    where one Nachweis's Nachtrag stands, for the field and the lead: the
+--    lead's state, the office's decision and the lead's return reason, and
+--    nothing else, no price, no version and no office step.
 -- 6. read_manager_attention_sets also returns the unpriced and disputed
 --    Nachträge that are not declined (order_extras), for the office's
 --    Aufgaben without another request. The other sets stay as in
 --    20270415090000.
 -- 7. A project lead reads the Regie- und Änderungsnachweise of the work they
---    lead through the Data API, as they already do through the server, so
---    their Aufgaben list and Realtime see a submitted one.
+--    lead through the Data API once they left the draft, as they already do
+--    through the server, so their Aufgaben list and Realtime see a submitted
+--    one. A draft, an author's internal one included, stays out.
 --
 -- Division of work: lib/orders/extras-*.ts establishes identity, the role,
 -- the organization and, for the read, the assignment or the lead holding.
@@ -66,11 +75,11 @@ comment on column public.work_artifact_change_details.price_basis is
   'How the extra will be charged, as the field recorded it; never an amount.';
 
 -- 2. The Nachtrag and its history.
-create type public.order_extra_lead_state as enum ('reported', 'confirmed', 'returned');
+create type public.order_extra_lead_state as enum ('reported', 'confirmed', 'returned', 'withdrawn');
 create type public.order_extra_decision as enum ('open', 'released', 'declined');
 create type public.order_extra_price_status as enum ('unpriced', 'priced', 'agreed', 'disputed');
 create type public.order_extra_event_type as enum (
-  'reported', 'confirmed', 'returned', 'priced', 'agreed', 'released', 'disputed', 'declined'
+  'reported', 'confirmed', 'returned', 'withdrawn', 'priced', 'agreed', 'released', 'disputed', 'declined'
 );
 
 create table public.order_extras (
@@ -218,15 +227,23 @@ begin
     ) values (
       new.organization_id, new.artifact_id, v_artifact.job_id, v_artifact.project_id, new.revision_id
     )
+    -- A new revision is a new scope: its decision and price open again.
     on conflict (work_artifact_id, organization_id) do update set
       evidence_revision_id = excluded.evidence_revision_id,
       lead_state = 'reported',
+      decision = case when extra.evidence_revision_id = excluded.evidence_revision_id
+        then extra.decision else 'open' end,
+      price_status = case when extra.evidence_revision_id = excluded.evidence_revision_id
+        then extra.price_status else 'unpriced' end,
+      amount_cents = case when extra.evidence_revision_id = excluded.evidence_revision_id
+        then extra.amount_cents end,
       version = extra.version + 1,
       updated_at = now()
     returning * into v_extra;
     v_event := 'reported';
   else
-    v_event := case when new.action_type = 'internal_approved' then 'confirmed' else 'returned' end;
+    v_event := case new.action_type when 'internal_approved' then 'confirmed'
+      when 'review_withdrawn' then 'withdrawn' when 'voided' then 'withdrawn' else 'returned' end;
     update public.order_extras extra set
       lead_state = v_event::text::public.order_extra_lead_state,
       version = extra.version + 1,
@@ -249,7 +266,8 @@ $$;
 revoke all on function app_private.record_order_extra_from_review() from public, anon, authenticated;
 create trigger record_order_extra after insert on public.work_artifact_actions
   for each row
-  when (new.action_type in ('review_requested', 'internal_approved', 'internal_rejected', 'correction_requested'))
+  when (new.action_type in ('review_requested', 'review_withdrawn', 'internal_approved', 'internal_rejected',
+    'correction_requested', 'voided'))
   execute function app_private.record_order_extra_from_review();
 
 -- 4. The office's step p_step on the Nachtrag p_extra_id, still at
@@ -311,6 +329,7 @@ begin
     return jsonb_build_object('version', v_extra.version, 'replay', true);
   end if;
   if v_extra.version <> p_expected_version then raise exception 'order_extra_changed'; end if;
+  if v_extra.lead_state = 'withdrawn' then raise exception 'order_extra_withdrawn'; end if;
 
   v_decision := case v_step when 'released' then 'released' when 'declined' then 'declined'
     else v_extra.decision end;
@@ -350,13 +369,10 @@ grant execute on function public.decide_order_extra(uuid, uuid, uuid, integer, u
   to service_role;
 
 -- 5. The Nachträge of the job or project p_work_id (p_kind 'job' or
--- 'project'), newest first, each with the facts of the Nachweis revision that
--- reported it last and its history, oldest first. Without p_with_prices the
--- answer holds no price status, no amount and no office step but release
--- and decline, those without their reason.
-create function public.get_work_extras(
-  p_organization_id uuid, p_kind text, p_work_id uuid, p_with_prices boolean
-)
+-- 'project'), newest first, for Admin and Büro: each with the facts of the
+-- Nachweis revision that reported it last, its price and its history, oldest
+-- first.
+create function public.get_work_extras(p_organization_id uuid, p_kind text, p_work_id uuid)
 returns jsonb language sql stable security invoker set search_path = '' as $$
   select coalesce(jsonb_agg(jsonb_build_object(
       'id', extra.id,
@@ -364,6 +380,8 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
       'version', extra.version,
       'leadState', extra.lead_state,
       'decision', extra.decision,
+      'priceStatus', extra.price_status,
+      'amountCents', extra.amount_cents,
       'createdAt', extra.created_at,
       'revisionNumber', revision.revision_number,
       'title', revision.title,
@@ -379,25 +397,21 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
         select coalesce(jsonb_agg(jsonb_build_object(
             'id', event.id,
             'type', event.event_type,
-            'reason', case when p_with_prices or event.event_type in ('reported', 'confirmed', 'returned')
-              then event.reason end,
+            'reason', event.reason,
+            'priceStatus', event.price_status,
+            'amountCents', event.amount_cents,
             'createdAt', event.created_at,
             'revisionNumber', event_revision.revision_number,
             'actor', (select jsonb_build_object('firstName', profile.first_name,
                 'lastName', profile.last_name, 'email', profile.email)
               from public.profiles profile where profile.id = event.actor_id)
-          ) || case when p_with_prices then jsonb_build_object('priceStatus', event.price_status,
-              'amountCents', event.amount_cents) else '{}'::jsonb end
-          order by event.created_at, event.id), '[]'::jsonb)
+          ) order by event.created_at, event.id), '[]'::jsonb)
         from public.order_extra_events event
         join public.work_artifact_revisions event_revision
           on event_revision.id = event.revision_id and event_revision.organization_id = p_organization_id
         where event.organization_id = p_organization_id and event.order_extra_id = extra.id
-          and (p_with_prices or event.event_type not in ('priced', 'agreed', 'disputed'))
       )
-    ) || case when p_with_prices then jsonb_build_object('priceStatus', extra.price_status,
-        'amountCents', extra.amount_cents) else '{}'::jsonb end
-    order by extra.created_at desc, extra.id), '[]'::jsonb)
+    ) order by extra.created_at desc, extra.id), '[]'::jsonb)
   from public.order_extras extra
   join public.work_artifact_revisions revision
     on revision.id = extra.evidence_revision_id and revision.organization_id = p_organization_id
@@ -407,8 +421,30 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
     and ((p_kind = 'job' and extra.job_id = p_work_id)
       or (p_kind = 'project' and extra.project_id = p_work_id));
 $$;
-revoke all on function public.get_work_extras(uuid, text, uuid, boolean) from public, anon, authenticated;
-grant execute on function public.get_work_extras(uuid, text, uuid, boolean) to service_role;
+revoke all on function public.get_work_extras(uuid, text, uuid) from public, anon, authenticated;
+grant execute on function public.get_work_extras(uuid, text, uuid) to service_role;
+
+-- Where the Nachtrag of the Nachweis p_artifact_id stands, for the field and
+-- the lead: the lead's state, the office's decision, and the reason of the
+-- lead's newest return while it stands returned. Null while it has none.
+create function public.get_artifact_extra_state(p_organization_id uuid, p_artifact_id uuid)
+returns jsonb language sql stable security invoker set search_path = '' as $$
+  select jsonb_build_object(
+    'leadState', extra.lead_state,
+    'decision', extra.decision,
+    'returnReason', case when extra.lead_state = 'returned' then (
+      select event.reason from public.order_extra_events event
+      where event.organization_id = p_organization_id and event.order_extra_id = extra.id
+        and event.event_type = 'returned'
+      order by event.created_at desc, event.id desc
+      limit 1
+    ) end
+  )
+  from public.order_extras extra
+  where extra.organization_id = p_organization_id and extra.work_artifact_id = p_artifact_id;
+$$;
+revoke all on function public.get_artifact_extra_state(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.get_artifact_extra_state(uuid, uuid) to service_role;
 
 -- 6. The office's pending sets with the open Nachträge.
 create or replace function public.read_manager_attention_sets(p_organization_id uuid, p_limit integer)
@@ -532,6 +568,7 @@ as $$
           on project.id = coalesce(extra.project_id, job.project_id) and project.organization_id = p_organization_id
         where extra.organization_id = p_organization_id
           and extra.decision <> 'declined'
+          and extra.lead_state <> 'withdrawn'
           and extra.price_status in ('unpriced', 'disputed')
         order by extra.created_at, extra.id
         limit p_limit + 1
@@ -548,6 +585,7 @@ create policy "Project leads can view the change records of their work"
 on public.work_artifacts for select to authenticated
 using (
   kind = 'change_work'
+  and status <> 'draft'
   and app_private.is_work_lead(organization_id, job_id, project_id, (select auth.uid()))
 );
 
