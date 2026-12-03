@@ -1,16 +1,16 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hasBinary, imageMagick, runBinary } from './binaries';
+import { hasBinary, imageMagick, runBinary } from '../../lib/document-structure/binaries';
 import {
   FIXTURE_DOCUMENTS,
   MADE_UP_VALUES,
   fixturePdfPage,
   type FixtureDocument,
 } from '@/lib/testing/fixtures/document-structure';
-import { writePdf } from './pdf-writer';
-import { filesUnder, runProbe } from './probe';
-import { isAllowedWord } from './redact';
+import { writePdf } from '../../lib/document-structure/pdf-writer';
+import { filesUnder, runProbe } from '../../lib/document-structure/probe';
+import { isAllowedWord } from '../../lib/document-structure/redact';
 
 // The probe on real binaries: the synthetic documents as PDFs, as a scanned
 // PDF and as two phone photos (one turned by its EXIF tag, one turned in its

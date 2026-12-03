@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util';
 import { getBusinessTodayIso } from '../../lib/date-time/berlin';
 import { decideOutputFolder, type OutputDecision } from '../../lib/export-profile/output-safety';
 import { indexPathFor, runProbe } from '../../lib/document-structure/probe';
-import { runSelfTest } from '../../lib/document-structure/self-test';
+import { runSelfTest } from './structure-probe-self-test';
 
 // Reads the layout of a folder of customer documents (PDFs, phone photos)
 // into a redacted structure the owner reviews before sharing (epic
