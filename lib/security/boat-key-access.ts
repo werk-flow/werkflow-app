@@ -1,6 +1,7 @@
 import { type Dirent, readdirSync } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
+import { globReaches, globRoot, within } from './path-reach';
 import { listerNamesFolder, listsRecursively } from './recursive-listers';
 import { type ShellWord, SCRIPT_FLAG, SHELLS, program, readShell } from './shell-words';
 
@@ -323,39 +324,6 @@ function expandedPath(text: string, home: string): string | undefined {
   return /[$`]/.test(path) ? undefined : path;
 }
 
-/** Whether `path` is `folder` or lies inside it. */
-function within(path: string, folder: string): boolean {
-  const rest = relative(folder, path);
-  return rest === '' || (!rest.startsWith('..') && !isAbsolute(rest));
-}
-
-/** The folder a glob's literal prefix names: `~/.config/*` reads under `~/.config`. */
-function globRoot(path: string): string {
-  const literal = path.slice(0, path.search(/[*?[]/));
-  return literal.endsWith(sep) ? literal.slice(0, -1) || sep : resolve(literal, '..');
-}
-
-/**
- * Whether a glob may name `target` or a file inside it: its literal folder lies in the target, or
- * the glob or one of its leading folders matches the target, as `~/.werkflow-*` followed by a file
- * name matches the guarded folder `~/.werkflow-stripe-sandbox`. Like the shell, a wildcard at the
- * start of a name skips a dot file: `cat *` reads no `.env.live-backup`.
- */
-function globReaches(pattern: string, target: string): boolean {
-  if (within(globRoot(pattern), target)) return true;
-  const parts = pattern.split(sep);
-  const names = target.split(sep);
-  return (
-    parts.length >= names.length &&
-    names.every((name, index) => {
-      const part = parts[index] ?? '';
-      return (
-        part === name || (!(name.startsWith('.') && !part.startsWith('.')) && new Bun.Glob(part).match(name))
-      );
-    })
-  );
-}
-
 /**
  * Whether a search tool surely names a path to search beside its pattern. An option that may take
  * a value (`-A 3`, `--exclude-dir x`, `-d recurse`) hides which word is a path, so it names none.
@@ -501,6 +469,13 @@ function readsRecursively(name: string, args: readonly ShellWord[], viaXargs: bo
   return name === 'find' && (viaXargs || texts.some((text) => FIND_RUNS.has(text)));
 }
 
+/** A glob, and the same glob from where its literal folder's links point: `link/w*` matches below the target. */
+function linkedGlobs(glob: string, context: Context): string[] {
+  const root = globRoot(glob);
+  const real = context.realPathOf?.(root);
+  return real === undefined || real === root ? [glob] : [glob, real + glob.slice(root.length)];
+}
+
 /** The folders a walk starts from, each with the folder its links resolve to: a link to home walks home. */
 function withLinkTargets(folders: readonly string[], context: Context): string[] {
   return [...new Set(folders.flatMap((folder) => [folder, context.realPathOf?.(folder) ?? folder]))];
@@ -602,7 +577,7 @@ function lineRefusal(
           ? [
               ...new Set(
                 [...secrets, ...liveBackups(globRoot(path), globDepth(path))]
-                  .filter((file) => globReaches(path, file.path))
+                  .filter((file) => linkedGlobs(path, context).some((glob) => globReaches(glob, file.path)))
                   .map((file) => file.secret),
               ),
             ]
@@ -773,10 +748,14 @@ export function boatKeyToolRefusal(
     const literal = pattern === undefined ? path : /[*?[]/.test(pattern) ? globRoot(pattern) : pattern;
     // A link into a guarded folder lists its names too.
     const base = context.realPathOf?.(literal) ?? literal;
+    const globs = pattern === undefined ? [] : linkedGlobs(pattern, context);
     const reachesBelow = (target: string) =>
       pattern === undefined ||
-      pattern.includes('**') ||
-      (globReaches(pattern, target) && pattern.split(sep).length > target.split(sep).length);
+      globs.some(
+        (glob) =>
+          glob.includes('**') ||
+          (globReaches(glob, target) && glob.split(sep).length > target.split(sep).length),
+      );
     const listed = [
       ...new Set(
         secrets

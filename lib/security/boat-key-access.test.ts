@@ -746,3 +746,20 @@ test("Claude's Grep through a link to home searches home, and is refused", () =>
   expect(grep('/home/agent/code/home-link')).toContain('Willert');
   expect(grep('/home/agent/code/werkflow-app')).toBeUndefined();
 });
+
+test('a wildcard pattern from a link to home is matched from home too, in the shell and in Glob', () => {
+  const withLinks = {
+    ...context,
+    realPathOf: (path: string) => (path === '/home/agent/code/home-link' ? '/home/agent' : path),
+  };
+  expect(boatKeyCommandRefusal('cat ~/code/home-link/w*/muster-export/*.pdf', withLinks)).toContain(
+    'Willert',
+  );
+  expect(
+    boatKeyToolRefusal(
+      { tool_name: 'Glob', tool_input: { pattern: 'w*/*/*.pdf', path: '/home/agent/code/home-link' } },
+      withLinks,
+    ),
+  ).toContain('file names');
+  expect(boatKeyCommandRefusal('cat ~/code/home-link/code/*.md', withLinks)).toBeUndefined();
+});
