@@ -513,10 +513,9 @@ export const DIALOG_INVENTORY = {
       { route: '/service/anlagen/[equipmentNumber]', role: 'admin', opener: 'service.equipment-work-link' },
     ],
   },
-  'components/service/maintenance-coverage-dialog.tsx#MaintenanceCoverageDialog|Operative Abdeckung erfassen':
-    {
-      audits: [{ route: '/service/wartung', role: 'admin', opener: 'service.coverage' }],
-    },
+  'components/service/maintenance-coverage-dialog.tsx#MaintenanceCoverageDialog|Wartungsvertrag erfassen': {
+    audits: [{ route: '/service/wartung', role: 'admin', opener: 'service.coverage' }],
+  },
   'components/service/maintenance-coverage-documents-dialog.tsx#MaintenanceCoverageDocumentsDialog|Dokumente zu {coverage.coverageNumber}':
     {
       audits: [{ route: '/service/wartung', role: 'admin', opener: 'service.coverage-documents' }],
@@ -555,6 +554,9 @@ export const DIALOG_INVENTORY = {
   },
   'components/service/maintenance-plan-action-dialog.tsx#MaintenancePlanActionDialog|{title}': {
     audits: [{ route: '/service/wartung', role: 'admin', opener: 'service.plan-action' }],
+  },
+  'components/service/maintenance-plan-contract-dialog.tsx#MaintenancePlanContractDialog|Vertrag zuordnen': {
+    audits: [{ route: '/service/wartung', role: 'admin', opener: 'service.plan-contract' }],
   },
   "components/service/maintenance-plan-dialog.tsx#MaintenancePlanDialog|{initial ? 'Wartungsplan überarbeiten' : 'Wartungsplan anlegen'}":
     {

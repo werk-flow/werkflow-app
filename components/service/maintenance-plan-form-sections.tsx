@@ -22,6 +22,7 @@ import {
 } from '@/lib/maintenance/types';
 import type { ServiceCaseClientOption } from '@/lib/service-cases/types';
 import { formatBerlinLocalDate } from '@/lib/date-time/berlin';
+import { contractOptionLabel } from './maintenance-plan-contract-dialog';
 import type { MaintenancePlanFormController } from './use-maintenance-plan-form';
 import { parseIsoLocalDate } from '@/lib/utils';
 
@@ -38,7 +39,7 @@ type MaintenancePlanScopeFieldsProps = {
 /**
  * Customer, site, coverage and template: what the plan applies to. The
  * customer is searched on the server, the chosen customer's sites are read
- * when it is chosen, and the coverages of the chosen site are searched on the
+ * when it is chosen, and the contracts of the chosen site or of all its customer's sites are searched on the
  * server; no list of the whole organization reaches the dialog.
  */
 export function MaintenancePlanScopeFields({
@@ -95,24 +96,24 @@ export function MaintenancePlanScopeFields({
           emptyMessage="Kein Einsatzort gefunden"
         />
       </Field>
-      <Field label="Operative Abdeckung (optional)" htmlFor="maintenance-coverage" className="sm:col-span-2">
+      <Field label="Wartungsvertrag (optional)" htmlFor="maintenance-coverage" className="sm:col-span-2">
         <SearchableSelect
           value={form.maintenanceCoverageId}
           onChange={(maintenanceCoverageId) => setForm((value) => ({ ...value, maintenanceCoverageId }))}
           options={coverageSearch.options.map((coverage) => ({
             value: coverage.value,
-            label: coverage.description ? `${coverage.label} · ${coverage.description}` : coverage.label,
+            label: contractOptionLabel(coverage),
           }))}
           onSearchChange={coverageSearch.onSearchChange}
           loading={coverageSearch.loading}
           loadFailure={coverageSearch.loadFailure}
           onLoadMore={coverageSearch.onLoadMore}
           disabled={!site || isRevision}
-          placeholder="Keine Abdeckung verknüpfen"
-          searchPlaceholder="Abdeckung suchen…"
-          emptyMessage="Keine Abdeckung gefunden"
+          placeholder="Kein Vertrag"
+          searchPlaceholder="Vertrag suchen…"
+          emptyMessage="Kein Wartungsvertrag gefunden"
           allowNone
-          noneLabel="Keine Abdeckung verknüpfen"
+          noneLabel="Kein Vertrag"
         />
       </Field>
       <MaintenanceTemplateField controller={controller} templates={templates} />

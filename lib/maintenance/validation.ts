@@ -20,7 +20,8 @@ export const maintenanceCoverageSchema = z
   .object({
     coverageId: uuidSchema,
     clientId: uuidSchema,
-    siteId: uuidSchema,
+    /** Null: the contract covers every Einsatzort of its customer. */
+    siteId: uuidSchema.nullable(),
     reference: nullableTrimmedText(1, 160),
     description: nullableTrimmedText(1, 5000),
     status: z.enum(MAINTENANCE_COVERAGE_STATUSES),
@@ -99,6 +100,11 @@ export const maintenanceTransitionSchema = z.object({
 export const maintenanceArchiveSchema = maintenanceTransitionSchema
   .omit({ toStatus: true })
   .extend({ archived: z.boolean() });
+
+/** „Vertrag zuordnen“: the plan's new contract, or null for „Kein Vertrag“. */
+export const maintenancePlanCoverageSchema = maintenanceTransitionSchema
+  .pick({ planId: true, expectedVersion: true, idempotencyKey: true })
+  .extend({ maintenanceCoverageId: uuidSchema.nullable() });
 
 export const maintenanceServiceCaseLinkSchema = maintenanceTransitionSchema
   .pick({ planId: true, reason: true, idempotencyKey: true })

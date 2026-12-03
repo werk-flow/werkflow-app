@@ -287,11 +287,11 @@ export async function seedServiceCaseJobLink(
     .throwOnError();
 }
 
-/** Records an active operational coverage for a customer's site. */
+/** Records an active Wartungsvertrag for a customer's site, or for all its sites with a null site. */
 export async function seedMaintenanceCoverage(
   input: SeedActor & {
     clientId: string;
-    siteId: string;
+    siteId: string | null;
     reference: string;
     validFrom: string;
     validUntil: string;
