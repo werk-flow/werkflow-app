@@ -1,3 +1,4 @@
+import { InvoiceReleaseSetting } from '@/components/settings/invoice-release-setting';
 import { InvoiceSettingsForm } from '@/components/settings/invoice-settings-form';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { readInvoiceSettings } from '@/lib/invoices/settings-reads';
@@ -20,10 +21,17 @@ export default async function RechnungenSettingsPage() {
     );
   }
   return (
-    <InvoiceSettingsForm
-      organizationId={membership.orgId}
-      settings={settings}
-      canEdit={membership.role === 'admin'}
-    />
+    <div className="space-y-6">
+      <InvoiceSettingsForm
+        organizationId={membership.orgId}
+        settings={settings}
+        canEdit={membership.role === 'admin'}
+      />
+      <InvoiceReleaseSetting
+        organizationId={membership.orgId}
+        required={settings.releaseRequired}
+        canEdit={membership.role === 'admin'}
+      />
+    </div>
   );
 }
