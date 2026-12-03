@@ -27,6 +27,7 @@ import { writeOfferContent } from './content-writes';
 // organization and writes the history in the same call
 // (supabase/migrations/20261210130000_keep_offers_for_the_right_customer_and_recipient.sql,
 // 20261230110000_change_the_header_of_a_draft_offer.sql,
+// 20271001140000_agree_skonto_for_anzahlung_on_offer_terms.sql,
 // 20270701090000_start_the_next_revision_of_a_sent_offer.sql).
 
 const createRefusal = writeRefusalFor(
@@ -116,6 +117,7 @@ export async function updateOffer(
         p_opening_text: input.openingText,
         p_closing_text: input.closingText,
         p_owner_user_id: input.ownerUserId,
+        p_skonto_tiers: input.skontoTiers,
       }),
     );
     const saved = savedHeaderSchema.safeParse(data);
