@@ -2,7 +2,7 @@
 
 import { describeFailure } from '@/lib/action-messages';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { useSaveChangesSubmit } from '@/components/settings/use-save-changes-submit';
@@ -41,15 +41,18 @@ export function AuftraegeColumnSettingsForm({
 
   const form = useForm<AuftraegeColumnPreferencesValues>({
     resolver: zodResolver(auftraegeColumnPreferencesSchema),
-    defaultValues: {
-      visibleColumns: initialVisibleColumns,
-    },
+    defaultValues: { visibleColumns: initialVisibleColumns },
   });
 
+  const savedColumns = useRef(initialVisibleColumns);
   useEffect(() => {
-    form.reset({
-      visibleColumns: initialVisibleColumns,
-    });
+    if (
+      savedColumns.current.length === initialVisibleColumns.length &&
+      savedColumns.current.every((column, index) => column === initialVisibleColumns[index])
+    )
+      return;
+    savedColumns.current = initialVisibleColumns;
+    form.reset({ visibleColumns: initialVisibleColumns });
   }, [form, initialVisibleColumns]);
 
   const toggleColumn = (columnId: AuftraegeColumnId, checked: boolean) => {
@@ -77,9 +80,7 @@ export function AuftraegeColumnSettingsForm({
       }
 
       // The action's response renders the route with the saved columns.
-      form.reset({
-        visibleColumns: result.visibleColumns,
-      });
+      form.reset({ visibleColumns: result.visibleColumns });
       showBanner({
         message: 'Deine Aufträge-Spalten wurden gespeichert.',
         variant: 'success',

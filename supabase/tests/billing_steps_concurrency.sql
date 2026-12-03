@@ -5,7 +5,9 @@
 -- for the organization's lock and, once the first commits, is refused. A use
 -- correction that holds the material line makes a step wait and then count
 -- the lower use; a use at a new purchase price makes it wait and then keep
--- that use's cost.
+-- that use's cost. An open time step holds the organization's time revision,
+-- so no time write commits between its check and its commit
+-- (werk-flow/werkflow-planning#662).
 --
 -- The sessions need committed rows, so this file writes one synthetic
 -- organization through dblink connections and deletes it at the start (a run
@@ -263,6 +265,38 @@ begin
     raise exception 'the step must keep the cost of the use it waited for, 9,50 € per meter, it kept %', v_cost;
   end if;
 end $$;
+
+-- A time step holds the organization's time revision until it commits: while the first session's
+-- step of 2 h stays open, a time write cannot take the revision row, so no Zeitkorrektur commits
+-- between the step's check and its commit. (A revision that moved before the check is refused with
+-- time_changed: supabase/tests/billing_step_time.sql.)
+select dblink_exec('billing_race_setup', $write$insert into public.time_entries (user_id, organization_id,
+    entry_type, timestamp, is_manual, status)
+  values ('39210000-0000-4000-8000-000000000002', '39210000-0000-4000-8000-000000000010', 'clock_in',
+    now() - interval '40 days', true, 'approved')$write$);
+select dblink_exec('billing_race_first', 'begin');
+select dblink_exec('billing_race_first', 'set local role service_role');
+select * from dblink('billing_race_first', format(
+  'select public.save_billing_step(''39210000-0000-4000-8000-000000000002'',
+    ''39210000-0000-4000-8000-000000000010'', ''job'', ''39210000-0000-4000-8000-000000000050'', 2, %L, null, %L,
+    (select revision from public.time_timeline_revisions
+      where organization_id = ''39210000-0000-4000-8000-000000000010''))::text',
+  '39210000-0000-4000-8000-000000000205',
+  jsonb_build_array(jsonb_build_object('sourceKind', 'time',
+    'sourceId', '39210000-0000-4000-8000-000000000050:39210000-0000-4000-8000-000000000002',
+    'name', 'Arbeitszeit', 'quantity', '2', 'available', '2', 'decision', 'billable', 'unitPriceCents', 6800,
+    'priceQuantity', 1, 'taxRateBasisPoints', 1900, 'amountCents', 13600, 'unitLabel', 'Std'))))
+  as first(answer text);
+do $$
+begin
+  perform dblink_exec('billing_race_setup', $lock$select revision from public.time_timeline_revisions
+    where organization_id = '39210000-0000-4000-8000-000000000010' for update nowait$lock$, false);
+  if dblink_error_message('billing_race_setup') !~ 'could not obtain lock' then
+    raise exception 'a time write could take the revision while a time step was open: %',
+      dblink_error_message('billing_race_setup');
+  end if;
+end $$;
+select dblink_exec('billing_race_first', 'rollback');
 
 select dblink_exec('billing_race_setup', statement) from billing_race_cleanup;
 select dblink_disconnect('billing_race_second');

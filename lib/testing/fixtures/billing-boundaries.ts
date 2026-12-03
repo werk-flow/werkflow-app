@@ -123,6 +123,8 @@ const reviewAnswer = {
     },
   ],
   material: [{ lineId: pipeLine, fromOrder: false, articleBillable: true, billable: '0', excluded: '2.500' }],
+  timeJobs: [],
+  time: [],
   steps: [
     {
       id: stepId,
@@ -162,7 +164,7 @@ world.rpc = ({ name, args }) => {
   if (name === 'get_offer_price_condition') return { data: { condition: null }, error: null };
   if (name === 'get_billing_review') {
     if (args.p_organization_id !== ORGANIZATION_A || args.p_work_id !== ownJob)
-      return { data: { orders: [], material: [], steps: [] }, error: null };
+      return { data: { orders: [], material: [], timeJobs: [], time: [], steps: [] }, error: null };
     return { data: structuredClone(reviewAnswer), error: null };
   }
   if (name === 'save_billing_step') return { data: { stepId, number: 2, replay: false }, error: null };
@@ -364,7 +366,7 @@ for (const role of ['admin', 'buero'] as const) {
 
   // The office's review values the kept cost from the frozen basis the database returns:
   // 2,5 m at 8 € per meter.
-  const review = await readBillingReview(own, { material: false });
+  const review = await readBillingReview(own, { material: false, time: false });
   assert.ok(review.success);
   assert.deepEqual(
     review.review.steps[0]?.positions.map(({ costCents, costBasis }) => ({ costCents, costBasis })),
