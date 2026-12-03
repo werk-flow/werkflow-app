@@ -163,6 +163,20 @@ function answer(world: AiTurnWorld, name: string, args: Row): Outcome | Promise<
     // A message with files attaches them too (lib/testing/fixtures/ai-file-boundaries.ts models that).
     case 'start_ai_turn_with_files':
       return startTurn(world, args);
+    // The chat window's reach-back measure: the thread's entries in the span, at most one past the cap.
+    case 'measure_ai_thread_span': {
+      const span = rows('ai_thread_items')
+        .filter(
+          (row) =>
+            row.organization_id === organizationId &&
+            row.thread_id === args.p_thread_id &&
+            Number(row.sequence) >= Number(args.p_from) &&
+            Number(row.sequence) < Number(args.p_before),
+        )
+        .slice(0, Number(args.p_max_rows) + 1);
+      const bytes = span.reduce((sum, row) => sum + Buffer.byteLength(JSON.stringify(row.body), 'utf8'), 0);
+      return ok({ rows: span.length, bytes });
+    }
     case 'read_ai_answer_status': {
       const item = rows('ai_thread_items').find(
         (row) => row.id === args.p_item_id && row.organization_id === organizationId,

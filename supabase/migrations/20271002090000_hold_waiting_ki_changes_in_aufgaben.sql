@@ -44,3 +44,32 @@ as $$
 $$;
 revoke all on function public.read_office_attention_sets(uuid, uuid, integer) from public, anon, authenticated;
 grant execute on function public.read_office_attention_sets(uuid, uuid, integer) to service_role;
+
+-- How many entries of a thread lie from p_from up to p_before, at most
+-- p_max_rows + 1, and their bytes: the chat's window measures a reach back to a
+-- waiting card before it reads the entries, so no body it would discard leaves
+-- the database. Only the service calls it, for a thread it read as the caller's.
+create function public.measure_ai_thread_span(
+  p_organization_id uuid, p_thread_id uuid, p_from bigint, p_before bigint, p_max_rows integer
+)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path to ''
+as $$
+  select pg_catalog.jsonb_build_object(
+    'rows', pg_catalog.count(*),
+    'bytes', coalesce(pg_catalog.sum(pg_catalog.octet_length(span.body::text)), 0)
+  )
+  from (
+    select item.body
+    from public.ai_thread_items item
+    where item.organization_id = p_organization_id and item.thread_id = p_thread_id
+      and item.sequence >= p_from and item.sequence < p_before
+    order by item.sequence
+    limit p_max_rows + 1
+  ) span;
+$$;
+revoke all on function public.measure_ai_thread_span(uuid, uuid, bigint, bigint, integer) from public, anon, authenticated;
+grant execute on function public.measure_ai_thread_span(uuid, uuid, bigint, bigint, integer) to service_role;

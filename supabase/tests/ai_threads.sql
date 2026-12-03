@@ -31,6 +31,13 @@ begin
       raise exception 'service_role lost execute on %', signature;
     end if;
   end loop;
+  -- The chat window's span measure is the service's; no client role reaches it.
+  foreach api_role in array array['anon', 'authenticated'] loop
+    if has_function_privilege(api_role, 'public.measure_ai_thread_span(uuid, uuid, bigint, bigint, integer)',
+        'execute') then
+      raise exception 'A client role may measure a WerkFlow KI thread: %', api_role;
+    end if;
+  end loop;
   foreach ai_table in array array['ai_organization_settings', 'ai_threads', 'ai_thread_items', 'ai_runs',
       'ai_run_attempts'] loop
     foreach api_role in array array['anon', 'authenticated', 'service_role'] loop
@@ -168,6 +175,20 @@ begin
     raise exception 'An item over the byte cap was written';
   exception when check_violation then null;
   end;
+  -- The chat window's span measure counts the thread's items in the span, at most one past the
+  -- cap, with their bytes; another organization's id measures nothing.
+  if public.measure_ai_thread_span('ae000000-0000-4000-8000-000000000010',
+      'ae000000-0000-4000-8000-000000000020', 1, 3, 10)
+      is distinct from jsonb_build_object('rows', 2, 'bytes', (select sum(octet_length(body::text))
+        from public.ai_thread_items where thread_id = 'ae000000-0000-4000-8000-000000000020'))
+    or public.measure_ai_thread_span('ae000000-0000-4000-8000-000000000010',
+      'ae000000-0000-4000-8000-000000000020', 2, 3, 10) ->> 'rows' is distinct from '1'
+    or public.measure_ai_thread_span('ae000000-0000-4000-8000-000000000010',
+      'ae000000-0000-4000-8000-000000000020', 1, 3, 0) ->> 'rows' is distinct from '1'
+    or public.measure_ai_thread_span('ae000000-0000-4000-8000-000000000011',
+      'ae000000-0000-4000-8000-000000000020', 1, 3, 10) ->> 'rows' is distinct from '0' then
+    raise exception 'The span measure counted the wrong items';
+  end if;
 end;
 $$;
 

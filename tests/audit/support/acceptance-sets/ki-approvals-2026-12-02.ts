@@ -7,7 +7,7 @@ import { acceptanceSet } from '../acceptance-sets';
  * werk-flow/werkflow-planning#536 of 2026-12-02: WerkFlow KI's card for a
  * proposed Anfrage, waiting in place of the composer, then captured, denied
  * and expired in the thread, the captured Anfrage's history „via WerkFlow KI“,
- * and the waiting change as its author's Aufgaben task (part 2).
+ * and the waiting change as its author's Aufgaben task and on the office start (part 2).
  */
 const card = (state: string) => async (scope: Locator) => {
   await expect(scope.getByRole('region', { name: 'Änderung von WerkFlow KI' })).toBeVisible();
@@ -74,6 +74,22 @@ acceptanceSet({
       },
       act: async (scope: Locator) => {
         const task = scope.getByTestId('attention-ki-approval-tasks').locator(`a[href="${waitingThread}"]`);
+        await expect(task).toContainText('Neue Anfrage: Heizung im Keller fällt aus');
+      },
+    },
+    {
+      ...base,
+      id: 'buero-start-ki',
+      route: '/dashboard',
+      // The office start shows the Aufgaben sections, the waiting change among them.
+      destination: async (world: TestWorld) => {
+        waitingThread = (await kiThreadWithApproval(world, 'pending')).route;
+        return { route: '/dashboard' };
+      },
+      act: async (scope: Locator) => {
+        const task = scope
+          .getByTestId('office-start-attention-ki-approval-tasks')
+          .locator(`a[href="${waitingThread}"]`);
         await expect(task).toContainText('Neue Anfrage: Heizung im Keller fällt aus');
       },
     },
