@@ -1,7 +1,10 @@
 import type { MaintenanceCoverageItem, MaintenancePlanItem } from './types';
 
 export type MaintenanceContractDetail = {
-  coverage: MaintenanceCoverageItem;
+  coverage: Omit<MaintenanceCoverageItem, 'runningPlanCount'>;
+};
+
+export type MaintenanceContractPlanPage = {
   plans: MaintenancePlanItem[];
   total: number;
   page: number;

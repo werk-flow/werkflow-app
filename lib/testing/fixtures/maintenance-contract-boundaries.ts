@@ -26,12 +26,16 @@ const world = installActionWorld({
   maintenance_plans: [],
   clients: [{ id: ownId, organization_id: ORGANIZATION_A, name: 'Hausverwaltung Lindenhof GmbH' }],
 });
-const { getMaintenanceContractDetail, findMaintenanceContracts } = await import(
+const { getMaintenanceContractDetail, getMaintenanceContractPlans, findMaintenanceContracts } = await import(
   '@/lib/maintenance/contract-reads'
 );
 
 signInAs(world, 'employee');
 for (const coverageNumber of ['WDV-2026-1', 'WDV-2026-2']) {
+  assert.deepEqual(await getMaintenanceContractPlans({ coverageNumber, page: 1 }), {
+    success: false,
+    error: 'not_authorized',
+  });
   assert.deepEqual(await getMaintenanceContractDetail({ coverageNumber, page: 1 }), {
     success: false,
     error: 'not_authorized',
@@ -42,6 +46,10 @@ assert.equal(world.adminClientRequests, 0, 'employees, assigned or not, never cr
 
 for (const role of ['admin', 'buero'] as const) {
   signInAs(world, role);
+  assert.deepEqual(await getMaintenanceContractPlans({ coverageNumber: 'WDV-2026-2', page: 1 }), {
+    success: false,
+    error: 'maintenance_coverage_not_found',
+  });
   assert.deepEqual(await getMaintenanceContractDetail({ coverageNumber: 'WDV-2026-2', page: 1 }), {
     success: false,
     error: 'maintenance_coverage_not_found',
@@ -51,7 +59,9 @@ for (const role of ['admin', 'buero'] as const) {
   if (!result.success) throw new Error('Contract detail failed.');
   assert.equal(result.detail.coverage.clientName, 'Hausverwaltung Lindenhof GmbH');
   assert.equal(result.detail.coverage.siteName, null);
-  assert.deepEqual(result.detail.plans, []);
+  const plans = await getMaintenanceContractPlans({ coverageNumber: 'WDV-2026-1', page: 1 });
+  if (!plans.success) throw new Error('Empty plan page failed.');
+  assert.deepEqual(plans.planPage.plans, []);
 }
 // The server pages before projecting plans, and the total is not the page length.
 const revisionId = '8e100000-0000-4000-8000-000000000003';
@@ -94,20 +104,37 @@ world.tables.installed_equipment = [
     voided_at: null,
   },
 ];
-const secondPage = await getMaintenanceContractDetail({ coverageNumber: 'WDV-2026-1', page: 2 });
+const secondPage = await getMaintenanceContractPlans({ coverageNumber: 'WDV-2026-1', page: 2 });
 if (!secondPage.success) throw new Error('Second contract page failed.');
-assert.equal(secondPage.detail.total, 51);
+assert.equal(secondPage.planPage.total, 51);
 assert.deepEqual(
-  secondPage.detail.plans.flatMap((plan) => plan.equipment.map((item) => item.name)),
+  secondPage.planPage.plans.flatMap((plan) => plan.equipment.map((item) => item.name)),
   ['Gastherme Lindenhof'],
   'an ended plan still identifies its archived Anlage',
 );
 assert.deepEqual(
-  secondPage.detail.plans.map((plan) => [plan.planNumber, plan.siteName, plan.intervalMonths]),
+  secondPage.planPage.plans.map((plan) => [plan.planNumber, plan.siteName, plan.intervalMonths]),
   [['WP-2026-51', 'Lindenhof 1', 6]],
 );
 world.failingTables.add('maintenance_plan_revisions');
-assert.deepEqual(await getMaintenanceContractDetail({ coverageNumber: 'WDV-2026-1', page: 2 }), {
+assert.deepEqual(await getMaintenanceContractPlans({ coverageNumber: 'WDV-2026-1', page: 2 }), {
+  success: false,
+  error: 'maintenance_load_failed',
+});
+assert.equal(
+  (await getMaintenanceContractDetail({ coverageNumber: 'WDV-2026-1', page: 2 })).success,
+  true,
+  'a failed plan revision never hides the contract facts',
+);
+world.failingTables.clear();
+world.tables.maintenance_plans = world.tables.maintenance_plans?.slice(0, 1) ?? [];
+const recovered = await getMaintenanceContractPlans({ coverageNumber: 'WDV-2026-1', page: 2 });
+if (!recovered.success) throw new Error('Shrinking list failed to recover.');
+assert.equal(recovered.planPage.page, 1);
+assert.equal(recovered.planPage.total, 1);
+assert.equal(recovered.planPage.plans[0]?.planNumber, 'WP-2026-1');
+world.failingTables.add('maintenance_plans');
+assert.deepEqual(await getMaintenanceContractPlans({ coverageNumber: 'WDV-2026-1', page: 2 }), {
   success: false,
   error: 'maintenance_load_failed',
 });

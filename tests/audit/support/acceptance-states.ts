@@ -271,11 +271,11 @@ export async function withState(
   view: OpenedView,
   plan: StatePlan,
   width: number,
-  capture: (prove: () => Promise<void>) => Promise<void>,
+  capture: (prove: () => Promise<void>, scope: Locator) => Promise<void>,
 ): Promise<void> {
   const { scope, interception } = await reachState(context, view, plan, width);
   try {
-    await capture(() => expectState(context.page, scope, plan, interception));
+    await capture(() => expectState(context.page, scope, plan, interception), scope);
   } finally {
     await interception.release();
   }

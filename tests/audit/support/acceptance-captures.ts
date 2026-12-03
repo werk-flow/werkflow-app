@@ -183,6 +183,15 @@ export async function writeCapture(
   await testInfo.attach(file, { body: image, contentType: 'image/png' });
 }
 
+/** The same below-fold target applies to ready, loading and failed captures. */
+async function revealCapture(scope: Locator, text: string | undefined): Promise<void> {
+  if (!text) return;
+  await scope
+    .getByText(text, { exact: true })
+    .first()
+    .evaluate((element) => element.scrollIntoView({ block: 'center' }));
+}
+
 /**
  * Captures a spec in its declared loading or error state at each width and
  * scheme: each width reaches the state anew through the test's route
@@ -201,13 +210,19 @@ async function captureState(
     capture.state,
     capture.view.kind === 'dialog' && capture.view.overFailedPage
       ? 'dialog-over-failed-page'
-      : capture.view.kind,
+      : capture.view.kind === 'page' && capture.view.serverError
+        ? 'server-error-page'
+        : capture.view.kind,
   );
   const context = { page, role: capture.role, world, businessDate, route };
   const identity = { id: capture.id, role: capture.role, view: capture.view.kind };
   try {
     for (const width of capture.widths)
-      await withState(context, view, plan, width, async (prove) => {
+      await withState(context, view, plan, width, async (prove, scope) => {
+        if (capture.reveal) {
+          await prove();
+          await revealCapture(scope, capture.reveal);
+        }
         for (const scheme of capture.schemes) {
           await page.emulateMedia({ colorScheme: scheme });
           await prove();
@@ -286,12 +301,7 @@ export async function captureAcceptance(
         }
       }
       if (sources.act) await sources.act(scope, world);
-      if (capture.reveal) {
-        await scope
-          .getByText(capture.reveal, { exact: true })
-          .first()
-          .evaluate((element) => element.scrollIntoView({ block: 'center' }));
-      }
+      await revealCapture(scope, capture.reveal);
       const identity = { id: capture.id, role: capture.role, view: view.kind };
       for (const scheme of capture.schemes) {
         await page.emulateMedia({ colorScheme: scheme });

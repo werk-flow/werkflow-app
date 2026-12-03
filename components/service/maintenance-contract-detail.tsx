@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { ClipboardList } from 'lucide-react';
 import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
@@ -6,7 +7,11 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ListRow } from '@/components/ui/list-row';
-import { groupContractPlans, type MaintenanceContractDetail } from '@/lib/maintenance/contract-page';
+import {
+  groupContractPlans,
+  type MaintenanceContractDetail,
+  type MaintenanceContractPlanPage,
+} from '@/lib/maintenance/contract-page';
 import { MAINTENANCE_COVERAGE_STATUS_LABELS, MAINTENANCE_PLAN_STATUS_LABELS } from '@/lib/maintenance/types';
 import { isMaintenanceDueOverdue } from '@/lib/maintenance/overdue';
 import { maintenancePlanSearchHref } from '@/lib/maintenance/workspace-page';
@@ -14,8 +19,14 @@ import { formatGermanDate } from '@/lib/utils';
 import { Fact } from './fact';
 import { MaintenanceContractPagination } from './maintenance-contract-pagination';
 
-export function MaintenanceContractContent({ detail }: { detail: MaintenanceContractDetail }) {
-  const { coverage, plans, page, total, today } = detail;
+export function MaintenanceContractContent({
+  detail,
+  children,
+}: {
+  detail: MaintenanceContractDetail;
+  children: ReactNode;
+}) {
+  const { coverage } = detail;
   return (
     <div className="space-y-6 wrap-anywhere">
       <LiveRouteRefresh
@@ -42,24 +53,31 @@ export function MaintenanceContractContent({ detail }: { detail: MaintenanceCont
         <h3 id="contract-plans" className="font-semibold">
           Wartungspläne
         </h3>
-        {plans.length === 0 ? (
-          <EmptyState
-            icon={ClipboardList}
-            title={
-              total === 0 ? 'Noch keine Wartungspläne zugeordnet' : 'Keine Wartungspläne auf dieser Seite'
-            }
-            description={
-              total === 0
-                ? 'Ordne in der Wartung einen Plan mit „Vertrag zuordnen“ diesem Vertrag zu.'
-                : 'Gehe auf eine vorherige Seite.'
-            }
-          />
-        ) : (
-          <ContractPlanGroups plans={plans} today={today} />
-        )}
-        <MaintenanceContractPagination page={page} total={total} />
+        {children}
       </section>
     </div>
+  );
+}
+
+export function MaintenanceContractPlans({ planPage }: { planPage: MaintenanceContractPlanPage }) {
+  const { plans, page, total, today } = planPage;
+  return (
+    <>
+      {plans.length === 0 ? (
+        <EmptyState
+          icon={ClipboardList}
+          title={total === 0 ? 'Noch keine Wartungspläne zugeordnet' : 'Keine Wartungspläne auf dieser Seite'}
+          description={
+            total === 0
+              ? 'Ordne in der Wartung einen Plan mit „Vertrag zuordnen“ diesem Vertrag zu.'
+              : 'Gehe auf eine vorherige Seite.'
+          }
+        />
+      ) : (
+        <ContractPlanGroups plans={plans} today={today} />
+      )}
+      <MaintenanceContractPagination page={page} total={total} />
+    </>
   );
 }
 
@@ -107,7 +125,7 @@ function ContractFacts({ coverage }: Pick<MaintenanceContractDetail, 'coverage'>
   );
 }
 
-function ContractPlanGroups({ plans, today }: Pick<MaintenanceContractDetail, 'plans' | 'today'>) {
+function ContractPlanGroups({ plans, today }: Pick<MaintenanceContractPlanPage, 'plans' | 'today'>) {
   return (
     <>
       {groupContractPlans(plans).map((group) => (

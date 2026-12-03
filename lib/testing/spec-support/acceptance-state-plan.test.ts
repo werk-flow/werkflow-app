@@ -154,3 +154,16 @@ test('probe: a settled capture still refuses a failed region, so only a declared
   );
   expect(fixture).toContain('if (capture.state) {');
 });
+
+test('a fixture-backed server error captures its failed region without failing healthy browser reads', () => {
+  const plan = stateCapturePlan('error', 'server-error-page');
+  expect(plan).toMatchObject({ reach: 'page-load', shows: 'failed-region', intercepts: [] });
+  for (const request of [ACTION, BACKGROUND_READ, NAVIGATION])
+    expect(interceptsRequest(plan, request, TARGET)).toBeNull();
+  expect(() => stateCapturePlan('loading', 'server-error-page')).toThrow();
+  const captures = acceptanceSets()
+    .flatMap((set) => set.captures)
+    .filter((capture) => capture.view.kind === 'page' && capture.view.serverError);
+  expect(captures.length).toBeGreaterThan(0);
+  for (const capture of captures) expect(capture.state).toBe('error');
+});

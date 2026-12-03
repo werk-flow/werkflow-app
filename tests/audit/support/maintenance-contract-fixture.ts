@@ -1,6 +1,8 @@
 import { addLocalMonthsClamped, formatBerlinLocalDate } from '../../../lib/date-time/berlin';
 import {
   readMaintenanceContract,
+  readContractPlanRevision,
+  setContractPlanRevision,
   type PersistedMaintenanceContract,
 } from '../../golden/support/db/maintenance-contract';
 import { createAdminClient } from '../../golden/support/db/shared';
@@ -13,11 +15,13 @@ import {
 import { seedPublishedWorkTemplate } from '../../golden/support/db/work';
 import type { TestWorld } from '../../golden/support/world';
 import { surfaceFixture } from './surface-fixtures';
+import { isSurfaceAuditWorld } from './layout-fixtures';
 
 /** Synthetic contract used by layout and acceptance checks, full or without plans. */
 export async function prepareMaintenanceContract(
   world: TestWorld,
   full = true,
+  planFailure = false,
 ): Promise<PersistedMaintenanceContract> {
   let number: string;
   if (world.auditGroup === 'visual/references.spec.ts') {
@@ -28,16 +32,27 @@ export async function prepareMaintenanceContract(
       .eq('reference', 'Altvertrag 4711')
       .maybeSingle()
       .throwOnError();
-    number = data?.coverage_number ?? (await seedContract(world, full, formatBerlinLocalDate(new Date())));
-  } else {
-    number = await surfaceFixture(world, `service.contract-detail-${full ? 'full' : 'empty'}`, () =>
-      seedContract(world, full, formatBerlinLocalDate(new Date())),
+    number =
+      data?.coverage_number ??
+      (await seedContract(world, full, formatBerlinLocalDate(new Date()), planFailure));
+  } else if (isSurfaceAuditWorld(world)) {
+    number = await surfaceFixture(
+      world,
+      `service.contract-detail-${planFailure ? 'failure' : full ? 'full' : 'empty'}`,
+      () => seedContract(world, full, formatBerlinLocalDate(new Date()), planFailure),
     );
+  } else {
+    number = await seedContract(world, full, formatBerlinLocalDate(new Date()), planFailure);
   }
   return readMaintenanceContract(world.orgId, number);
 }
 
-async function seedContract(world: TestWorld, full: boolean, today: string): Promise<string> {
+async function seedContract(
+  world: TestWorld,
+  full: boolean,
+  today: string,
+  planFailure: boolean,
+): Promise<string> {
   const actor = { orgId: world.orgId, actorId: world.users.admin.id };
   const houses = ['Lindenhof 1', 'Lindenhof 2'];
   const customer = await seedCustomer({
@@ -94,6 +109,10 @@ async function seedContract(world: TestWorld, full: boolean, today: string): Pro
       businessDate: today,
       coverageId: contract.id,
     });
+  }
+  if (planFailure) {
+    const plan = await readContractPlanRevision(world.orgId, contract.id);
+    await setContractPlanRevision(world.orgId, plan.id, null);
   }
   return contract.coverageNumber;
 }

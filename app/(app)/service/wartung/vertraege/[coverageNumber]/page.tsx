@@ -1,9 +1,16 @@
 import { Suspense } from 'react';
 import { notFound, redirect } from 'next/navigation';
-import { MaintenanceContractSkeleton } from '@/components/loading-states/maintenance-contract-skeleton';
-import { MaintenanceContractContent } from '@/components/service/maintenance-contract-detail';
+import {
+  MaintenanceContractSkeleton,
+  MaintenanceContractPlansSkeleton,
+} from '@/components/loading-states/maintenance-contract-skeleton';
+import {
+  MaintenanceContractContent,
+  MaintenanceContractPlans,
+} from '@/components/service/maintenance-contract-detail';
 import { RegionLoadError } from '@/components/shared/region-load-error';
-import { getMaintenanceContractDetail } from '@/lib/maintenance/contract-reads';
+import { maintenanceContractHref } from '@/lib/maintenance/contract-page';
+import { getMaintenanceContractDetail, getMaintenanceContractPlans } from '@/lib/maintenance/contract-reads';
 import { parseListPage } from '@/lib/ui/list-pagination';
 
 type Props = {
@@ -21,10 +28,8 @@ export default function MaintenanceContractPage(props: Props) {
 
 async function ContractDetail({ params, searchParams }: Props) {
   const [{ coverageNumber }, query] = await Promise.all([params, searchParams]);
-  const result = await getMaintenanceContractDetail({
-    coverageNumber,
-    page: parseListPage(typeof query.page === 'string' ? query.page : undefined),
-  });
+  const page = parseListPage(typeof query.page === 'string' ? query.page : undefined);
+  const result = await getMaintenanceContractDetail({ coverageNumber, page });
   if (!result.success) {
     if (
       result.error === 'not_authorized' ||
@@ -39,5 +44,24 @@ async function ContractDetail({ params, searchParams }: Props) {
       </RegionLoadError>
     );
   }
-  return <MaintenanceContractContent key={result.detail.coverage.id} detail={result.detail} />;
+  return (
+    <MaintenanceContractContent key={result.detail.coverage.id} detail={result.detail}>
+      <Suspense key={page} fallback={<MaintenanceContractPlansSkeleton />}>
+        <ContractPlans coverageNumber={coverageNumber} page={page} />
+      </Suspense>
+    </MaintenanceContractContent>
+  );
+}
+
+async function ContractPlans({ coverageNumber, page }: { coverageNumber: string; page: number }) {
+  const result = await getMaintenanceContractPlans({ coverageNumber, page });
+  if (!result.success)
+    return (
+      <RegionLoadError title="Die Wartungspläne konnten nicht geladen werden">
+        Versuche es erneut.
+      </RegionLoadError>
+    );
+  if (result.planPage.page !== page)
+    redirect(`${maintenanceContractHref(coverageNumber)}?page=${result.planPage.page}`);
+  return <MaintenanceContractPlans planPage={result.planPage} />;
 }

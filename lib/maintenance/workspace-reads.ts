@@ -177,7 +177,7 @@ const unique = (ids: string[]): string[] => [...new Set(ids)];
  * page never carries the customers, sites or equipment of the whole
  * organization. Null after logging a failed read.
  */
-async function readMaintenanceLookups(
+export async function readMaintenanceLookups(
   context: ManagerContext,
   ids: LookupIds,
   includeArchivedEquipment: boolean,
@@ -545,11 +545,11 @@ async function readWorkspacePageRows(context: ManagerContext, dueIds: string[], 
   };
 }
 
-export function toMaintenanceCoverageItem(
-  coverage: Tables<'maintenance_coverages'> & { running_plans: Array<{ count: number }> },
+export function toMaintenanceCoverageFacts(
+  coverage: Tables<'maintenance_coverages'>,
   lookups: MaintenanceLookups,
   today: string,
-): MaintenanceCoverageItem {
+): Omit<MaintenanceCoverageItem, 'runningPlanCount'> {
   return {
     id: coverage.id,
     coverageNumber: coverage.coverage_number,
@@ -568,8 +568,18 @@ export function toMaintenanceCoverageItem(
     reviewDueDate: coverage.review_due_date,
     operationalNote: coverage.operational_note,
     renewalSignal: renewalSignal(coverage.review_due_date, today),
-    runningPlanCount: coverage.running_plans[0]?.count ?? 0,
     version: coverage.version,
+  };
+}
+
+function toMaintenanceCoverageItem(
+  coverage: Tables<'maintenance_coverages'> & { running_plans: Array<{ count: number }> },
+  lookups: MaintenanceLookups,
+  today: string,
+): MaintenanceCoverageItem {
+  return {
+    ...toMaintenanceCoverageFacts(coverage, lookups, today),
+    runningPlanCount: coverage.running_plans[0]?.count ?? 0,
   };
 }
 
