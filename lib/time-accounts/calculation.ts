@@ -2,6 +2,7 @@ import { addLocalDays, formatBerlinLocalDate, resolveBerlinWallTime } from '@/li
 import {
   standbyCountsOn,
   standbyIsWorkingTime,
+  zeitkontoFollowsStandbyRule,
   type StandbyRuleVersion,
 } from '@/lib/time-tracking/standby-rule';
 import type {
@@ -61,22 +62,27 @@ function ruleMatches(rule: TimeCreditRule, context: TimeActivityContext): boolea
   if (rule.activityKind === 'travel') {
     return context.travelRoute === rule.travelRoute && context.travelRole === rule.travelRole;
   }
+  if (rule.activityKind === 'standby') {
+    return context.standbyContext === rule.standbyContext;
+  }
   return true;
 }
 
 /**
- * The credit of one activity on one day. Standby follows the organization's
- * standby rule, the one rule the day views count by (`standby-rule.ts`): all
- * of it where it is working time, none elsewhere; the policy's own standby
- * weights do not apply. Every other activity follows its credit rule.
+ * The credit of one activity on one day. Where the standby rule decides the
+ * Zeitkonto (`zeitkontoFollowsStandbyRule`), standby follows it, the one rule
+ * the day views count by: all of it where it is working time, none elsewhere.
+ * Every other activity, and standby of an older organization before its first
+ * switch, follows its credit rule.
  */
 function resolveCreditPercentage(
   policy: TimeAccountPolicy,
   context: TimeActivityContext,
-  standbyCountsThatDay: boolean,
+  standbyRules: readonly StandbyRuleVersion[],
+  localDate: string,
 ): TimeCreditPercentage {
-  if (context.activityKind === 'standby') {
-    return standbyIsWorkingTime(context.standbyContext, standbyCountsThatDay) ? 100 : 0;
+  if (context.activityKind === 'standby' && zeitkontoFollowsStandbyRule(standbyRules, localDate)) {
+    return standbyIsWorkingTime(context.standbyContext, standbyCountsOn(standbyRules, localDate)) ? 100 : 0;
   }
   const matches = policy.creditRules.filter((rule) => ruleMatches(rule, context));
   const [match] = matches;
@@ -208,7 +214,8 @@ function buildActivityBuckets(
       const percentage = resolveCreditPercentage(
         policyByDate?.get(bucket.localDate) ?? policy,
         bucket.context,
-        standbyCountsOn(standbyRules, bucket.localDate),
+        standbyRules,
+        bucket.localDate,
       );
       const creditedSeconds = (bucket.sourceSeconds * percentage) / 100;
       const sourceRounded = roundSecondsToMinutes(bucket.sourceSeconds);

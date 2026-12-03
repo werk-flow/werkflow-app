@@ -138,7 +138,12 @@ export function withStandbyAfter(day: LiveDay, minutes: number, running: boolean
 
 /** A standby rule that counts standby without a call-out on every day of the fixtures. */
 export const STANDBY_COUNTS: StandbyRuleVersion[] = [
-  { effectiveFrom: '1970-01-01', countsAsWorkingTime: true, recordedAt: '1970-01-01T00:00:00.000Z' },
+  {
+    effectiveFrom: '1970-01-01',
+    countsAsWorkingTime: true,
+    recordedAt: '1970-01-01T00:00:00.000Z',
+    carriedOver: false,
+  },
 ];
 
 /**

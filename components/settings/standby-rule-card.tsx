@@ -191,6 +191,12 @@ export function StandbyRuleCard({
         <p>
           Heute: <span className="font-medium">{ruleLabel(settings.countsToday)}</span>
         </p>
+        {settings.zeitkontoFollowsRule ? null : (
+          <p className="text-muted-foreground">
+            Bis zur ersten Umstellung schreibt dein Zeitkonto Bereitschaft weiter nach euren Gutschriftregeln
+            gut.
+          </p>
+        )}
         {settings.lines.length > 0 ? (
           <ul aria-label="Verlauf der Bereitschaftsregel" className="divide-y">
             {settings.lines.map((line) => (

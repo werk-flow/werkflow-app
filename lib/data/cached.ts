@@ -288,7 +288,7 @@ export const getCachedOrganizationSettings = cache(
             .maybeSingle(),
           admin
             .from('standby_working_time_rules')
-            .select('effective_from, counts_as_working_time, recorded_at')
+            .select('effective_from, counts_as_working_time, recorded_at, carried_over')
             .eq('organization_id', oid)
             .order('effective_from')
             .order('recorded_at')

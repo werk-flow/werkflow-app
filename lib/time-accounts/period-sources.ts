@@ -297,7 +297,7 @@ async function loadPeriodSources(
     // Read fresh, not cached: the close compares the same rows in its fingerprint.
     admin
       .from('standby_working_time_rules')
-      .select('effective_from, counts_as_working_time, recorded_at')
+      .select('effective_from, counts_as_working_time, recorded_at, carried_over')
       .eq('organization_id', context.orgId)
       .lte('effective_from', bounds.end)
       .order('effective_from')

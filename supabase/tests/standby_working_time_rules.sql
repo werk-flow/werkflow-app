@@ -6,8 +6,9 @@
 -- after, and the history refuses UPDATE and DELETE. The server writes only
 -- through the function. A switch holds the period-order lock a close takes. A
 -- switch that reaches a period changes its fingerprint; a carried-over row and
--- a later switch do not. A preparation that credits standby against the rule
--- is refused.
+-- a later switch do not. Where the rule decides the Zeitkonto, a preparation
+-- that credits standby against it is refused; an organization from before the
+-- rule keeps its credit rules until its first switch.
 begin;
 
 insert into auth.users (
@@ -139,6 +140,7 @@ declare
   v_order_lock constant bigint := hashtextextended(v_org::text || ':p1-23-period-order', 0);
   v_before standby_fingerprints;
   v_records uuid[];
+  v_older_record uuid;
   v_employee_results jsonb;
   v_standby_row jsonb;
 begin
@@ -181,6 +183,30 @@ begin
   then
     raise exception 'a carried-over rule moved a fingerprint';
   end if;
+
+  -- An organization from before the rule, before its first switch: its policy's
+  -- 50 percent credit of standby away from the site is stored, not refused.
+  update public.employee_records set entry_date = '2026-01-01' where organization_id = v_foreign_org;
+  select jsonb_agg(jsonb_build_object(
+    'id', md5('older-result' || record.id::text)::uuid, 'employee_record_id', record.id,
+    'policy_version_id', null, 'previous_balance_minutes', 0, 'target_minutes', 0,
+    'source_seconds', 0, 'source_minutes', 0, 'credited_minutes', 0, 'vacation_minutes', 0,
+    'sickness_minutes', 0, 'account_event_minutes', 0, 'period_delta_minutes', 0,
+    'overtime_candidate_minutes', 0, 'closing_balance_minutes', 0, 'authoritative_targets', false
+  ) order by record.id), (array_agg(record.id order by record.id))[1]
+  into v_employee_results, v_older_record
+  from public.employee_records record where record.organization_id = v_foreign_org;
+  perform public.prepare_time_period(
+    '68300000-0000-4000-8000-000000000003', v_foreign_org, '2026-06-01', '2026-06-30',
+    app_private.compute_p1_23_source_fingerprint(v_foreign_org, '2026-06-01', '2026-06-30'),
+    v_employee_results,
+    jsonb_build_array(jsonb_build_object(
+      'id', '68300000-0000-4000-8000-000000000063',
+      'employee_result_id', md5('older-result' || v_older_record::text)::uuid,
+      'employee_record_id', v_older_record, 'local_date', '2026-06-10', 'activity_kind', 'standby',
+      'standby_context', 'remote', 'credit_percentage', 50, 'source_seconds', 3600, 'source_minutes', 60,
+      'credited_seconds', 1800, 'credited_minutes', 30, 'rounding_delta_seconds', 0)),
+    '[]', '[]', '68300000-0000-4000-8000-000000000064', repeat('a', 64));
 
   -- From May standby counts: a June result that credits remote standby with 0 percent,
   -- as the previous release would, is refused; 100 percent is stored.

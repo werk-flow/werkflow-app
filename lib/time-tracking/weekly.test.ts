@@ -202,7 +202,12 @@ describe('standby without a call-out under the organization’s rule', () => {
       ...STANDBY_POLICY,
       standbyRules: [
         ...STANDBY_COUNTS,
-        { effectiveFrom: '2026-09-08', countsAsWorkingTime: false, recordedAt: '2026-09-07T18:00:00.000Z' },
+        {
+          effectiveFrom: '2026-09-08',
+          countsAsWorkingTime: false,
+          recordedAt: '2026-09-07T18:00:00.000Z',
+          carriedOver: false,
+        },
       ],
     };
     const entries = liveDayEntriesOf(lateStandby, new Date('2026-09-07T22:30:00.000Z'));
@@ -222,7 +227,12 @@ describe('standby without a call-out under the organization’s rule', () => {
       ...STANDBY_POLICY,
       standbyRules: [
         ...STANDBY_COUNTS,
-        { effectiveFrom, countsAsWorkingTime: false, recordedAt: '2026-09-07T18:00:00.000Z' },
+        {
+          effectiveFrom,
+          countsAsWorkingTime: false,
+          recordedAt: '2026-09-07T18:00:00.000Z',
+          carriedOver: false,
+        },
       ],
     });
     const monday = (policy: BreakPolicy) =>

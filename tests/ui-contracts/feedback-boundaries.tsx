@@ -120,6 +120,7 @@ const STANDBY_RULE: StandbyRuleSettings = {
   ],
   ruleCount: 2,
   countsToday: false,
+  zeitkontoFollowsRule: true,
   today: '2026-12-03',
 };
 

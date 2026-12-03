@@ -9,6 +9,8 @@ export type StandbyRuleVersion = {
   effectiveFrom: string;
   countsAsWorkingTime: boolean;
   recordedAt: string;
+  /** The starting value of an organization that existed before the rule, no Admin's switch. */
+  carriedOver: boolean;
 };
 
 /** The rows of `standby_working_time_rules` the day views and the Zeitkonto read. */
@@ -16,6 +18,7 @@ export type StandbyRuleRow = {
   effective_from: string;
   counts_as_working_time: boolean;
   recorded_at: string;
+  carried_over: boolean;
 };
 
 function byStartThenRecorded(left: StandbyRuleVersion, right: StandbyRuleVersion): number {
@@ -30,6 +33,7 @@ export function toStandbyRuleVersions(rows: readonly StandbyRuleRow[]): StandbyR
       effectiveFrom: row.effective_from,
       countsAsWorkingTime: row.counts_as_working_time,
       recordedAt: row.recorded_at,
+      carriedOver: row.carried_over,
     }))
     .sort(byStartThenRecorded);
 }
@@ -52,6 +56,23 @@ function standbyRuleOn(
  */
 export function standbyCountsOn(versions: readonly StandbyRuleVersion[], localDate: string): boolean {
   return standbyRuleOn(versions, localDate)?.countsAsWorkingTime ?? false;
+}
+
+/**
+ * Whether the rule decides the Zeitkonto's standby credit on a Berlin date:
+ * always for an organization created with the rule, for an older one (a
+ * carried-over version) from its first switch's start on. Before it, the
+ * credit rules' standby weights stand, so the Zeitkonto moves only through an
+ * audited switch. The database checks the same (app_private.standby_credit_follows_rule).
+ */
+export function zeitkontoFollowsStandbyRule(
+  versions: readonly StandbyRuleVersion[],
+  localDate: string,
+): boolean {
+  return (
+    !versions.some((version) => version.carriedOver) ||
+    versions.some((version) => !version.carriedOver && version.effectiveFrom <= localDate)
+  );
 }
 
 /**

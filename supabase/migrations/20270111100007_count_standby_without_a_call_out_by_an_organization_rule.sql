@@ -8,14 +8,15 @@
 --    row applies from its start date until a later one; on the same start
 --    date the later recorded row wins. A row records who switched, when, and
 --    the value in force on that date before the switch. An organization
---    without a row counts no standby without a call-out: that is the default
---    of a new organization.
--- 2. Existing organizations keep what they count today. One without a
---    credited-time policy gets a carried-over row that counts standby, as
---    its day view does. One with a policy keeps no row: its Zeitkonto already
---    credits standby away from the site with 0 percent (the starter rules in
---    lib/time-accounts/defaults.ts), and the day view now follows it, so no
---    balance moves.
+--    without a row counts no standby without a call-out, in the day views and
+--    the Zeitkonto alike: that is a new organization.
+-- 2. Existing organizations keep what they count today; the Zeitkonto moves
+--    only through an audited switch. Each gets a carried-over row: its day
+--    view counts standby unless its default credited-time policy credits
+--    standby away from the site with 0 percent. Until its first switch, its
+--    Zeitkonto keeps crediting standby by the policy's weights, as before; from
+--    that switch's start date on, the rule decides there too
+--    (app_private.standby_credit_follows_rule).
 -- 3. save_standby_working_time_rule, the only writer: Admin only, and only a
 --    real switch. A trigger refuses a start date in or before a closed period;
 --    it takes the organization's period-order lock, which a close and a reopen
@@ -25,11 +26,12 @@
 -- 4. The period fingerprint includes every switch that reaches the period, so
 --    a switch after a preparation makes the close refuse until the period is
 --    prepared again. A period no switch reaches keeps its fingerprint.
--- 5. A stored daily result credits standby as the rule says (100 percent where
---    it is working time, 0 elsewhere), or the preparation is refused
---    (standby_credit_mismatch). After an Instant Rollback the previous
---    release, which credits by the policy's weights, cannot store a result
---    that disagrees with a switch.
+-- 5. Where the rule decides the Zeitkonto, a stored daily result credits
+--    standby as it says (100 percent where it is working time, 0 elsewhere),
+--    or the preparation is refused (standby_credit_mismatch). After an Instant
+--    Rollback the previous release, which credits by the policy's weights,
+--    cannot store a result that disagrees with a switch: not rollback-safe
+--    for preparing a month a switch reaches, refused and never miscredited.
 --
 -- Expand-only: new objects, a fingerprint that is unchanged until the first
 -- switch, and a check that refuses only results that disagree with a switch.
@@ -68,12 +70,21 @@ create trigger guard_event_ledger_history before update or delete on public.stan
 insert into public.standby_working_time_rules (
   organization_id, effective_from, counts_as_working_time, carried_over
 )
-select organization.id, date '1970-01-01', true, true
-from public.organizations organization
-where not exists (
-  select 1 from public.time_account_policy_versions policy_version
-  where policy_version.organization_id = organization.id
-);
+select organization.id, date '1970-01-01', coalesce((
+  -- The weight of standby away from the site in the default policy's version
+  -- in force today, else its latest: above 0 its day view counts standby.
+  select credit_rule.credit_percentage > 0
+  from public.time_account_policies policy
+  join public.time_account_policy_versions policy_version on policy_version.policy_id = policy.id
+  join public.time_account_policy_credit_rules credit_rule
+    on credit_rule.policy_version_id = policy_version.id
+  where policy.organization_id = organization.id and policy.is_default and policy.retired_at is null
+    and credit_rule.activity_kind = 'standby' and credit_rule.standby_context = 'remote'
+  order by policy_version.effective_from <= current_date desc, policy_version.effective_from desc,
+    policy_version.version desc
+  limit 1
+), true), true
+from public.organizations organization;
 
 -- A switch applies to every day from its start: none may lie in a closed
 -- period (WFP01 period_closed). The period-order lock first, as a close and a
@@ -125,6 +136,30 @@ as $$
 $$;
 
 revoke all on function app_private.standby_counts_on(uuid, date) from public, anon, authenticated, service_role;
+
+-- Whether the rule decides the Zeitkonto's standby credit on a Berlin date:
+-- always for an organization created with the rule (no carried-over row), for
+-- an older one from its first switch's start on. Before it, the credit rules'
+-- weights stand (lib/time-tracking/standby-rule.ts, zeitkontoFollowsStandbyRule).
+create function app_private.standby_credit_follows_rule(p_organization_id uuid, p_local_date date)
+returns boolean
+language sql
+stable
+security definer
+set search_path to ''
+as $$
+  select not exists (
+    select 1 from public.standby_working_time_rules rule
+    where rule.organization_id = p_organization_id and rule.carried_over
+  ) or exists (
+    select 1 from public.standby_working_time_rules rule
+    where rule.organization_id = p_organization_id and not rule.carried_over
+      and rule.effective_from <= p_local_date
+  );
+$$;
+
+revoke all on function app_private.standby_credit_follows_rule(uuid, date)
+  from public, anon, authenticated, service_role;
 
 -- 3. An Admin switches the rule from a start date.
 create function public.save_standby_working_time_rule(
@@ -259,7 +294,7 @@ returns text language sql stable security definer set search_path = '' as $$
   ), '{}'::jsonb))::text, 'sha256'), 'hex');
 $$;
 
--- 5. A stored daily result credits standby as the rule says.
+-- 5. Where the rule decides the Zeitkonto, a stored daily result credits standby as it says.
 create function app_private.refuse_standby_credit_against_the_rule()
 returns trigger
 language plpgsql
@@ -267,7 +302,8 @@ security definer
 set search_path to ''
 as $$
 begin
-  if new.credit_percentage is distinct from (
+  if app_private.standby_credit_follows_rule(new.organization_id, new.local_date)
+    and new.credit_percentage is distinct from (
     case when new.standby_context = 'on_site'
       or app_private.standby_counts_on(new.organization_id, new.local_date)
     then 100 else 0 end

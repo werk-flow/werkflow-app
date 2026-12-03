@@ -19,6 +19,7 @@ const versionArbitrary: fc.Arbitrary<StandbyRuleVersion> = fc.record({
   recordedAt: fc
     .integer({ min: Date.UTC(2025, 0, 1), max: Date.UTC(2028, 0, 1) })
     .map((ms) => new Date(ms).toISOString()),
+  carriedOver: fc.boolean(),
 });
 
 /** The rule read off the versions without the module: the last one in force by start, then recording. */

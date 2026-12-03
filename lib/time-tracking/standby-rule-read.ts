@@ -6,7 +6,7 @@ import { logError } from '@/lib/logging';
 import { formatProfileName } from '@/lib/members/profile-name';
 import { readProfileReferences } from '@/lib/profile-reference';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { standbyCountsOn, toStandbyRuleVersions } from './standby-rule';
+import { standbyCountsOn, toStandbyRuleVersions, zeitkontoFollowsStandbyRule } from './standby-rule';
 
 /** One switch of the standby rule as the settings show it: who, when, before and after. */
 export type StandbyRuleHistoryLine = {
@@ -27,6 +27,8 @@ export type StandbyRuleSettings = {
   /** What a save compares under its lock: a concurrent switch refuses it. */
   ruleCount: number;
   countsToday: boolean;
+  /** False for an organization from before the rule until its first switch: its credit rules still decide. */
+  zeitkontoFollowsRule: boolean;
   today: string;
 };
 
@@ -70,6 +72,9 @@ export async function readStandbyRuleSettings(
     ]),
   );
   const today = getBusinessTodayIso();
+  // Read in the other readers' order (start, recording, id ascending), so an exact tie
+  // resolves to the same switch as in the day views, the Zeitkonto and the database.
+  const versions = toStandbyRuleVersions(rows.toReversed());
   return {
     success: true,
     settings: {
@@ -83,9 +88,8 @@ export async function readStandbyRuleSettings(
         recordedAt: row.recorded_at,
       })),
       ruleCount: rows.length,
-      // Read in the other readers' order (start, recording, id ascending), so an exact tie
-      // resolves to the same switch as in the day views, the Zeitkonto and the database.
-      countsToday: standbyCountsOn(toStandbyRuleVersions(rows.toReversed()), today),
+      countsToday: standbyCountsOn(versions, today),
+      zeitkontoFollowsRule: zeitkontoFollowsStandbyRule(versions, today),
       today,
     },
   };
