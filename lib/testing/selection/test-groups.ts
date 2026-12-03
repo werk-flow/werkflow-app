@@ -643,7 +643,7 @@ export function staticGates(): (TestGroup & { script: string })[] {
     gate('docs', ['scripts/check-docs.ts'], 'docs:check'),
     gate('coverage', ['scripts/check-test-coverage.ts'], 'test:coverage'),
     gate('unused', ['knip.ts'], 'unused:check'),
-    gate('format', ['.prettierrc.json'], 'format:check'),
+    gate('format', ['.prettierrc.json', 'scripts/check-format.ts'], 'format:check'),
     gate('migration-order', ['scripts/check-migration-order.ts'], 'migrations:order'),
   ];
 }

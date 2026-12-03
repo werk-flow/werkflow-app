@@ -1,3 +1,5 @@
+import { unitScanMatches } from './unit-scan-paths';
+
 /** The branch `check:changed` compares with: the merge base of HEAD and this ref. */
 export const CHANGED_CHECK_BASE = 'origin/main';
 
@@ -39,26 +41,17 @@ function namesPath(source: string, file: string): boolean {
   );
 }
 
-/** A literal Bun.Glob pattern can name repository paths that a test scans at runtime. */
-function namesGlob(source: string, files: readonly string[]): boolean {
-  for (const [, , pattern] of source.matchAll(/\bnew\s+Bun\.Glob\(\s*(['"`])([^'"`\\\r\n]+)\1\s*\)/g)) {
-    if (pattern === undefined) continue;
-    const glob = new Bun.Glob(pattern);
-    if (files.some((file) => glob.match(file))) return true;
-  }
-  return false;
-}
-
 /** What `check:changed` runs for a set of changed files, each relative to the repository root. */
 export function changedCheckPlan(
   changed: readonly string[],
   exists: (file: string) => boolean,
   unitTestSources: ReadonlyMap<string, string> = new Map(),
+  repositoryRoot = process.cwd(),
 ): ChangedCheckPlan {
   const unitTests = new Set<string>();
   for (const file of changed) {
     if (UNIT_TEST.test(file)) {
-      unitTests.add(file);
+      if (exists(file)) unitTests.add(file);
       continue;
     }
     const stem = SOURCE.exec(file)?.[1];
@@ -72,11 +65,15 @@ export function changedCheckPlan(
   const outsideLib = changed.filter((file) => !file.startsWith('lib/'));
   if (outsideLib.length)
     for (const [test, source] of unitTestSources)
-      if (outsideLib.some((file) => namesPath(source, file)) || namesGlob(source, outsideLib))
+      if (
+        outsideLib.some((file) => namesPath(source, file)) ||
+        unitScanMatches({ test, source, files: outsideLib, repositoryRoot })
+      )
         unitTests.add(test);
+  const present = changed.filter(exists);
   return {
-    formatted: changed.filter((file) => FORMATTED.test(file)),
-    linted: changed.filter((file) => LINTED.test(file)),
+    formatted: present.filter((file) => FORMATTED.test(file)),
+    linted: present.filter((file) => LINTED.test(file)),
     unitTests: [...unitTests].map((file) => `./${file}`).sort(),
   };
 }
