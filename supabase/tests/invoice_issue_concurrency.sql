@@ -326,6 +326,43 @@ begin
   end if;
 end $$;
 
+-- The same race with a second writer under Repeatable Read, whose snapshot predates the first one's
+-- commit: it cannot read the other prefix, so it fails to serialize instead of committing beside it.
+select dblink_exec('issue_race_second', 'begin isolation level repeatable read');
+select * from dblink('issue_race_second', $read$select count(*) from public.invoice_number_series
+  where organization_id = '38070000-0000-4000-8000-000000000010'$read$) as snapshot(series bigint);
+select dblink_exec('issue_race_first', 'begin');
+select dblink_exec('issue_race_first', 'set local role service_role');
+select dblink_exec('issue_race_first', $add$insert into public.invoice_number_series (organization_id, name,
+  number_prefix) values ('38070000-0000-4000-8000-000000000010', 'Heizung', 'HZ-')$add$);
+select dblink_send_query('issue_race_second', $add$insert into public.invoice_number_series (organization_id, name,
+  number_prefix) values ('38070000-0000-4000-8000-000000000010', 'Heizung alt', 'hz-')$add$);
+do $$
+declare
+  v_pid integer := (select pid from issue_race_second_pid);
+  v_deadline timestamptz := clock_timestamp() + interval '10 seconds';
+begin
+  while cardinality(pg_blocking_pids(v_pid)) = 0 loop
+    if clock_timestamp() > v_deadline then
+      raise exception 'a second overlapping prefix under Repeatable Read never waited for the first';
+    end if;
+  end loop;
+end $$;
+select dblink_exec('issue_race_first', 'commit');
+do $$
+declare
+  v_message text;
+begin
+  perform * from dblink_get_result('issue_race_second', false) as result(status text);
+  v_message := dblink_error_message('issue_race_second');
+  perform * from dblink_get_result('issue_race_second', false) as done(status text);
+  if position('could not serialize' in coalesce(v_message, '')) = 0
+    and position('invoice_series_prefix_taken' in coalesce(v_message, '')) = 0 then
+    raise exception 'a concurrent overlapping prefix under Repeatable Read answered %', v_message;
+  end if;
+end $$;
+select dblink_exec('issue_race_second', 'rollback');
+
 select dblink_exec('issue_race_setup', statement) from issue_race_cleanup;
 
 select dblink_disconnect('issue_race_second');

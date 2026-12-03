@@ -89,6 +89,20 @@ const SECRET_COLUMNS = {
   organization_invites: ['invite_code'],
 } satisfies { [Table in ExportTable]?: readonly ColumnOf<Table>[] };
 type SecretColumn = (typeof SECRET_COLUMNS)[keyof typeof SECRET_COLUMNS][number];
+/**
+ * Columns no code reads any more, kept until a later release drops them: their frozen values would
+ * mislead, so the export leaves them out. R4's number series moved to invoice_number_series.
+ */
+const RETIRED_COLUMNS = {
+  invoice_settings: [
+    'number_prefix',
+    'number_with_year',
+    'number_min_digits',
+    'next_number',
+    'number_year',
+    'first_issued_at',
+  ],
+} satisfies { [Table in ExportTable]?: readonly ColumnOf<Table>[] };
 /** Every column the export writes: each column of an exported table but the secrets. */
 export type LabeledColumn = Exclude<ExportColumn, SecretColumn>;
 
@@ -341,9 +355,10 @@ function isLabeledColumn(name: string): name is keyof typeof COLUMN_LABELS {
   return Object.hasOwn(COLUMN_LABELS, name);
 }
 
-function isSecretColumn(table: ExportTable, column: string): boolean {
-  return Object.entries(SECRET_COLUMNS).some(
-    ([secretTable, columns]) => secretTable === table && columns.some((secret) => secret === column),
+/** Whether `lists` names `column` of `table`. */
+function listed(lists: Record<string, readonly string[]>, table: ExportTable, column: string): boolean {
+  return Object.entries(lists).some(
+    ([listedTable, columns]) => listedTable === table && columns.some((name) => name === column),
   );
 }
 
@@ -357,7 +372,7 @@ export type ExportedColumn = { column: string; label: string };
  */
 export function exportedColumns(table: ExportTable, columns: readonly string[]): ExportedColumn[] {
   return columns.flatMap((column) => {
-    if (isSecretColumn(table, column)) return [];
+    if (listed(SECRET_COLUMNS, table, column) || listed(RETIRED_COLUMNS, table, column)) return [];
     if (!isLabeledColumn(column)) throw new Error('export_dictionary_incomplete');
     return [{ column, label: COLUMN_LABELS[column] }];
   });

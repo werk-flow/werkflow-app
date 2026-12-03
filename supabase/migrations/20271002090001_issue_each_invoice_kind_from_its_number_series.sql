@@ -49,10 +49,12 @@
 -- No issue, cancel or settings write runs while R4's counters are copied and every issued invoice
 -- is named: an issue that committed in between would leave „Standard“ behind its last number. The
 -- runner applies the file as one implicit transaction, which refuses a top-level LOCK; taken in a
--- block, the lock holds until the migration commits.
+-- block, the lock holds until the migration commits. invoices first, in the mode its ALTER below needs,
+-- since an issue in flight holds its draft's row before it reaches invoice_settings.
 do $$
 begin
-  lock table public.invoice_settings, public.invoices in share row exclusive mode;
+  lock table public.invoices in access exclusive mode;
+  lock table public.invoice_settings in share row exclusive mode;
 end;
 $$;
 
@@ -256,9 +258,17 @@ begin
       raise exception 'invoice_numbers_fixed';
     end if;
   end if;
-  -- Two writers of one organization's prefixes take turns, so each check sees the other's committed row.
-  if tg_op = 'INSERT' or new.number_prefix is distinct from old.number_prefix then
-    perform pg_advisory_xact_lock(hashtextextended('invoice_number_series:' || new.organization_id::text, 0));
+  -- Two writers of one organization's prefixes take turns on its invoice_settings row. The update makes
+  -- a writer whose snapshot predates the other's commit fail to serialize, under any isolation level. An
+  -- organization's first series has no prefix to meet.
+  if (tg_op = 'INSERT' or new.number_prefix is distinct from old.number_prefix) and exists (
+    select 1 from public.invoice_number_series other
+    where other.organization_id = new.organization_id and other.id <> new.id
+  ) then
+    insert into public.invoice_settings (organization_id) values (new.organization_id)
+    on conflict (organization_id) do nothing;
+    update public.invoice_settings settings set updated_at = settings.updated_at
+    where settings.organization_id = new.organization_id;
   end if;
   if (tg_op = 'INSERT' or new.number_prefix is distinct from old.number_prefix) and exists (
     select 1 from public.invoice_number_series other
@@ -341,12 +351,10 @@ $$;
 revoke all on function app_private.invoice_series_id(uuid, text, uuid) from public, anon, authenticated;
 grant execute on function app_private.invoice_series_id(uuid, text, uuid) to service_role;
 
--- An issue names its series, whoever writes: after every guard (triggers fire by name), under the
--- organization's lock and the series' row lock, which issue_invoice holds already. A series a draft
--- names is replaced here. Without the organization's invoice_settings row the release and
--- Schlussrechnung guards locked nothing, so the issue is refused, as R4's series row required it.
--- Refusal: invoice_number_moved.
-create function app_private.take_invoice_series()
+-- Every issue, whoever writes, takes the organization's invoice_settings row before the release and
+-- Schlussrechnung guards read under it (triggers fire by name, claim_ before guard_), and is refused
+-- without it, as R4's series row required one. Refusal: invoice_number_moved.
+create function app_private.claim_invoice_numbering()
 returns trigger
 language plpgsql
 security invoker
@@ -357,6 +365,23 @@ begin
   if not found then
     raise exception 'invoice_number_moved';
   end if;
+  return new;
+end;
+$$;
+revoke all on function app_private.claim_invoice_numbering() from public, anon, authenticated, service_role;
+create trigger claim_invoice_numbering before update on public.invoices
+  for each row when (old.status = 'entwurf' and new.status <> 'entwurf')
+  execute function app_private.claim_invoice_numbering();
+
+-- An issue names its series, whoever writes: after every guard (take_ after guard_), under the series'
+-- row lock, which issue_invoice holds already. A series a draft names is replaced here.
+create function app_private.take_invoice_series()
+returns trigger
+language plpgsql
+security invoker
+set search_path to ''
+as $$
+begin
   new.series_id := app_private.invoice_series_id(new.organization_id, new.kind, new.cancels_invoice_id);
   perform 1 from public.invoice_number_series series
   where series.id = new.series_id and series.organization_id = new.organization_id
