@@ -1,3 +1,5 @@
+import { z } from '../../zod';
+
 const SCRIPT_OPERAND = /^(?:\.\/)?((?:scripts|\.github)\/[\w./-]+\.(?:[cm]?[jt]sx?|sh))$/;
 const LAUNCHER = /^(?:bun(?: run)?|node|bash|sh)\s+/;
 const INSTALL_LIFECYCLE = ['preinstall', 'install', 'postinstall', 'prepare'];
@@ -41,4 +43,31 @@ export function jobCommandInputs(
   }
   commands.forEach(visit);
   return [...inputs];
+}
+
+/** Read executable steps. Environment values and workflow metadata are data. */
+const yamlCommands = z.object({
+  run: z.string().optional(),
+  steps: z.array(z.unknown()).optional(),
+  jobs: z.record(z.string(), z.unknown()).optional(),
+  runs: z.unknown().optional(),
+});
+
+export function workflowJobCommands(text: string): string[] {
+  const commands: string[] = [];
+  function visit(value: unknown): void {
+    const node = yamlCommands.parse(value);
+    if (node.run !== undefined)
+      commands.push(
+        node.run
+          .split('\n')
+          .filter((line) => !/^\s*#/.test(line))
+          .join('\n'),
+      );
+    (node.steps ?? []).forEach(visit);
+    Object.values(node.jobs ?? {}).forEach(visit);
+    if (node.runs !== undefined) visit(node.runs);
+  }
+  visit(Bun.YAML.parse(text));
+  return commands;
 }

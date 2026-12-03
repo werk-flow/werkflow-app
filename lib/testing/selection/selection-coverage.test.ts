@@ -5,7 +5,7 @@ import { groupExecutionInputs } from '../evidence/group-qualification';
 import { sourceImportGraph } from '../evidence/group-evidence';
 import { temporaryDirectory } from '../temporary-directory';
 import { prepareCiPlan, scriptsCiRuns } from './ci-plan';
-import { jobCommandInputs } from './job-command-inputs';
+import { jobCommandInputs, workflowJobCommands } from './job-command-inputs';
 import { fastTierPlan } from './fast-tier';
 import { selectionCoverageProblems } from './selection-coverage';
 import type { prepareRepositoryPlan } from './repository-plan';
@@ -159,7 +159,11 @@ test('a workflow mention affects scheduling without proving that the job execute
     './scripts/two.sh',
     'node scripts/three.mjs',
   ];
-  const jobInputs = new Set(jobCommandInputs(commands, {}));
+  const workflow = JSON.stringify({
+    env: { UNUSED: `bash ${orphan}` },
+    jobs: { checks: { steps: commands.map((run) => ({ run })) } },
+  });
+  const jobInputs = new Set(jobCommandInputs(workflowJobCommands(workflow), {}));
   expect(scriptsCiRuns(commands, {})).toContain(orphan);
   expect([...jobInputs]).toEqual([real, 'scripts/one.sh', 'scripts/two.sh', 'scripts/three.mjs']);
   const groups = [unit];

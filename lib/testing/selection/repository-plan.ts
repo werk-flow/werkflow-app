@@ -20,7 +20,7 @@ import { FAST_TIER_GRAPH_ROOTS, prepareFastTier, tailwindScan } from './fast-tie
 import { GROUP_DURATIONS_FILE, readGroupDurations } from './group-durations';
 import { RUNTIME_LOADED_SUPPORT } from './group-selection';
 import { renderedSurfaceFiles, surfaceRoots } from './surface-closure';
-import { jobCommandInputs } from './job-command-inputs';
+import { jobCommandInputs, workflowJobCommands } from './job-command-inputs';
 import { testExecutionPaths } from './test-execution-paths';
 import type { TestGroup } from './test-groups';
 
@@ -36,35 +36,6 @@ type RepositoryPlan = {
   invoices: ReturnType<typeof eInvoiceReason>;
   durations: ReturnType<typeof readGroupDurations>;
 };
-
-const yamlCommands = z.object({
-  run: z.string().optional(),
-  env: z.record(z.string(), z.unknown()).optional(),
-  steps: z.array(z.unknown()).optional(),
-  jobs: z.record(z.string(), z.unknown()).optional(),
-  runs: z.unknown().optional(),
-});
-
-function shellCommandsFromYaml(text: string): string[] {
-  const commands: string[] = [];
-  function visit(value: unknown): void {
-    const node = yamlCommands.parse(value);
-    if (node.run !== undefined)
-      commands.push(
-        node.run
-          .split('\n')
-          .filter((line) => !/^\s*#/.test(line))
-          .join('\n'),
-      );
-    for (const env of Object.values(node.env ?? {}))
-      if (typeof env === 'string' && /^(?:bash|sh) /.test(env)) commands.push(env);
-    (node.steps ?? []).forEach(visit);
-    Object.values(node.jobs ?? {}).forEach(visit);
-    if (node.runs !== undefined) visit(node.runs);
-  }
-  visit(Bun.YAML.parse(text));
-  return commands;
-}
 
 function readCiConfiguration(repository: string): {
   ciScripts: string[];
@@ -89,7 +60,7 @@ function readCiConfiguration(repository: string): {
     ...readdirSync(join(repository, workflows))
       .filter((file) => file.endsWith('.yml'))
       .map((file) => read(`${workflows}/${file}`)),
-  ].flatMap(shellCommandsFromYaml);
+  ].flatMap(workflowJobCommands);
   // The prepare job invokes these package commands through process.execPath and argument arrays.
   const workflowScripts = jobCommandInputs(
     [...workflowCommands, 'bun install', 'bun run env:local'],

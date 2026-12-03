@@ -377,4 +377,5 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   },
   { path: '.github/vercel/ignored-build-step.sh', tests: ['lib/testing/vercel-build-step.test.ts'] },
   { path: 'scripts/ci/schedule.ts', tests: ['lib/testing/ci/schedule.test.ts'] },
+  { path: '.github/scripts/health-check.sh', tests: ['lib/testing/health-check.test.ts'] },
 ];
