@@ -163,7 +163,13 @@ function PresentationControls(): React.JSX.Element {
           Antwort erhalten
         </Button>
         <Button onClick={() => setLocations([savedLocation])}>Serverliste erhalten</Button>
-        <LocationsView locations={locations} items={[]} itemCounts={{}} pendingDraft={pendingLocation} />
+        <LocationsView
+          transferLocations={locations}
+          locations={locations}
+          items={[]}
+          itemCounts={{}}
+          pendingDraft={pendingLocation}
+        />
       </section>
       <Button
         onClick={() => showBanner({ variant: 'success', message: 'Erster Hinweis', autoDismissMs: null })}

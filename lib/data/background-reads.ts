@@ -64,6 +64,8 @@ import { serviceCaseListQuerySchema } from '@/lib/service-cases/list-page';
 import { getServiceCasePage } from '@/lib/service-cases/list-page-server';
 import { getOwnSicknessReports, getSicknessReportsForRecord } from '@/lib/sickness/actions';
 import { getSchoolDaysForRecord } from '@/lib/personnel/school-day-actions';
+import { getMaintenanceBillingPage } from '@/lib/maintenance/billing-reads';
+import { billingQuerySchema } from '@/lib/maintenance/billing-types';
 import { getMaintenanceEvidenceOptions, getMaintenanceWorkspace } from '@/lib/maintenance/actions';
 import { getOnCallOverview } from '@/lib/on-call/actions';
 import { getCompletedVisitPage, getServiceReportDelivery } from '@/lib/service-reports/page-actions';
@@ -303,6 +305,7 @@ export const BACKGROUND_READS = {
     getSchoolDaysForRecord(input.employeeRecordId),
   ),
   'job-picker-jobs': defineRead(jobPickerRequestSchema, (input) => getJobsForPicker(input)),
+  'maintenance-billing': defineRead(billingQuerySchema, getMaintenanceBillingPage),
   'maintenance-workspace': defineRead(
     maintenanceWorkspaceQuerySchema.extend({ organizationId: uuidSchema }),
     (input) => getMaintenanceWorkspace(input),

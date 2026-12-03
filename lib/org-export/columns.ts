@@ -94,6 +94,8 @@ export type LabeledColumn = Exclude<ExportColumn, SecretColumn>;
 export const TABLE_FILES: Record<ExportTable, string> = {
   attention_events: 'Hinweise_Ereignisse',
   attention_read_states: 'Hinweise_Lesestatus',
+  billing_step_positions: 'Abrechnungsschritte_Positionen',
+  billing_steps: 'Abrechnungsschritte',
   client_communication_preference_events: 'Kunden_Kontaktwünsche_Ereignisse',
   client_communication_preferences: 'Kunden_Kontaktwünsche',
   client_communication_settings: 'Kunden_Kommunikationseinstellungen',
@@ -163,6 +165,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   leistung_price_versions: 'Leistungen_Preise',
   leistungen: 'Leistungen',
   maintenance_coverage_events: 'Wartungsverträge_Ereignisse',
+  maintenance_billing_decisions: 'Wartungsabrechnungsentscheidungen',
   maintenance_coverages: 'Wartungsverträge',
   maintenance_due_evidence_links: 'Wartungen_Nachweisverknüpfungen',
   maintenance_due_work: 'Wartungen_Fällige_Arbeiten',

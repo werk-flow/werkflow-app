@@ -36,6 +36,8 @@ Pläne
 0
 Verträge
 0
+Abrechnung
+0
 Keine offenen Wartungsfälligkeiten
 Aktiviere einen Wartungsplan, damit Fälligkeiten für die nächsten 18 Monate erzeugt werden.
 Abgeschlossene Wartungsbesuche

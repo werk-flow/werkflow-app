@@ -22,7 +22,7 @@ import type { FieldScopeOrder, JobOrderPresence, OfferWork, WorkOrder } from './
 
 type WorkTarget = WorkLeadTarget;
 
-const personSchema = z
+export const personSchema = z
   .object({ firstName: z.string().nullable(), lastName: z.string().nullable(), email: z.string().nullable() })
   .nullable();
 
@@ -74,6 +74,7 @@ export async function readWorkOrders(rawTarget: WorkTarget): Promise<ActionResul
     success: true,
     orders: orders.data.map(({ netCents, taxCents, grossCents, convertedBy, ...order }) => ({
       ...order,
+      work: target.data,
       convertedBy: convertedBy
         ? formatProfileName({
             first_name: convertedBy.firstName,

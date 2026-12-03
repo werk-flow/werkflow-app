@@ -144,3 +144,7 @@ Stripe handles payments for WerkFlow's own subscriptions (werk-flow/werkflow-pla
 ## Amendment 2026-11-06: the Java validators wait for XRechnung
 
 The first Railway worker does not come with the invoice module. ZUGFeRD stays the only output for now. CI runs Mustang and veraPDF on made-up reference invoices, and a real invoice passes the EN 16931 rules at run time without Java. The worker question returns before XRechnung output is built (werk-flow/werkflow-planning#256).
+
+## Amendment 2026-12-03: the auth re-evaluation before the mobile app
+
+Sequencing step 6 is done. [Decision 0013](0013-native-mobile-app.md#auth-on-the-phone) re-evaluated sign-in for the React Native app and keeps Supabase Auth: the phone holds a Supabase session in the Keystore, sends its access token as a bearer token to versioned route handlers, and the server loads the membership on every request. Invitations and password resets stay on the web. The revisit trigger for the app's session model stays.
