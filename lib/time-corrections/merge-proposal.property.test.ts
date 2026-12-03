@@ -260,46 +260,74 @@ describe('An edit of recorded time', () => {
 });
 
 // "Corrections": a correction of time that came from an approved correction changes exactly the
-// interval it names. Every other interval of the application stays as it was, or it is refused.
+// interval it names. Every other interval of the application stays as it was, or it is refused, and
+// no application ends with facts of two people.
 
-/** An approved correction of 2–4 separate intervals, each one activity or one with a break, in time order. */
+const BREAK = createActivitySelection('break');
+
+/** One activity of a drawn interval: the facts that start and end it, and whether it is a break. */
+type DrawnActivity = { opening: number; closing: number; pause: boolean };
+
+/**
+ * An approved correction of 1–3 separate intervals in time order. Each is a session of 1–3 pieces
+ * of work, each piece its own activity, with a break between two pieces, as a forgotten day's
+ * timeline stores them: the break start names the break, the break end the piece after it, the
+ * clock-out the last piece.
+ */
 const applicationArbitrary = fc
   .array(
     fc.tuple(
-      fc.integer({ min: 1, max: 120 }),
-      fc.integer({ min: 30, max: 180 }),
-      fc.boolean(),
-      fc.constantFrom(...ACTIVITIES),
+      fc.integer({ min: 1, max: 60 }),
+      fc.array(fc.tuple(fc.integer({ min: 10, max: 60 }), fc.constantFrom(...ACTIVITIES)), {
+        minLength: 1,
+        maxLength: 3,
+      }),
+      fc.integer({ min: 5, max: 20 }),
     ),
-    { minLength: 2, maxLength: 4 },
+    { minLength: 1, maxLength: 3 },
   )
   .map((shapes) => {
-    // 02:00 in Berlin: at most 20 hours, so no interval reaches midnight.
+    // 02:00 in Berlin: at most 14 hours, so no interval reaches midnight.
     let cursor = Date.parse('2026-10-14T00:00:00.000Z');
     const facts: TimeCorrectionFact[] = [];
-    const intervals = shapes.map(([gap, minutes, withBreak, activity], index) => {
-      const start = cursor + gap * MINUTE_MS;
-      cursor = start + minutes * MINUTE_MS;
-      const context = contextOf(activity);
+    const intervals = shapes.map(([gap, pieces, pauseMinutes], index) => {
       const from = facts.length;
-      facts.push(correctionFact(`i${index}-in`, 'clock_in', start, context));
-      if (withBreak) {
-        facts.push(correctionFact(`i${index}-bs`, 'break_start', start + 10 * MINUTE_MS, context));
-        facts.push(correctionFact(`i${index}-be`, 'break_end', start + 20 * MINUTE_MS, context));
+      const activities: DrawnActivity[] = [];
+      cursor += gap * MINUTE_MS;
+      for (const [piece, [minutes, activity]] of pieces.entries()) {
+        const id = `i${index}-p${piece}`;
+        if (piece === 0) {
+          facts.push(correctionFact(`${id}-in`, 'clock_in', cursor, contextOf(activity)));
+        } else {
+          facts.push(correctionFact(`${id}-bs`, 'break_start', cursor, contextOf(BREAK)));
+          activities.push({ opening: facts.length - 1, closing: facts.length, pause: true });
+          cursor += pauseMinutes * MINUTE_MS;
+          facts.push(correctionFact(`${id}-be`, 'break_end', cursor, contextOf(activity)));
+        }
+        activities.push({ opening: facts.length - 1, closing: facts.length, pause: false });
+        cursor += minutes * MINUTE_MS;
       }
-      facts.push(correctionFact(`i${index}-out`, 'clock_out', cursor, context));
-      return { from, to: facts.length, withBreak };
+      const last = pieces.at(-1)?.[1];
+      if (!last) throw new Error('A session has a piece of work.');
+      facts.push(correctionFact(`i${index}-out`, 'clock_out', cursor, contextOf(last)));
+      return { from, to: facts.length, activities };
     });
     return { before: snapshot(facts), intervals };
   });
 
-/** The application with a drawn target fact and the interval that holds it. */
+/**
+ * The application with a drawn target fact, the interval that holds it, and the activity it names:
+ * the one it starts, or for a clock-out the one it ends.
+ */
 const targetedApplicationArbitrary = fc.tuple(applicationArbitrary, fc.nat()).map(([application, draw]) => {
   const target = draw % application.before.facts.length;
   const interval = application.intervals.find(({ from, to }) => target >= from && target < to);
   const fact = application.before.facts[target];
-  if (!interval || !fact) throw new Error('Every fact lies in an interval.');
-  return { ...application, target, fact, interval };
+  const activity = interval?.activities.find(({ opening, closing }) =>
+    fact?.entryType === 'clock_out' ? closing === target : opening === target,
+  );
+  if (!interval || !fact || !activity) throw new Error('Every fact lies in an activity of an interval.');
+  return { ...application, target, fact, interval, activity };
 });
 
 const correctApplication = (
@@ -309,6 +337,49 @@ const correctApplication = (
   proposed: TimeCorrectionFact[],
 ) =>
   mergeApplicationCorrection({ kind, before, proposed: snapshot(proposed), factId, newFactIdPrefix: 'new' });
+
+type CorrectionKind = Parameters<typeof mergeApplicationCorrection>[0]['kind'];
+
+/** The proposal the dialog sends for a kind on the named activity. */
+function proposalFor(
+  kind: CorrectionKind,
+  facts: readonly TimeCorrectionFact[],
+  { activity, fact }: { activity: DrawnActivity; fact: TimeCorrectionFact },
+  newKind: TimeSegmentKind,
+): TimeCorrectionFact[] {
+  const opening = facts[activity.opening];
+  const closing = facts[activity.closing];
+  if (!opening || !closing) throw new Error('An activity has a start and an end.');
+  const middle = new Date((Date.parse(opening.timestamp) + Date.parse(closing.timestamp)) / 2).toISOString();
+  const piece = (entryType: TimeCorrectionFact['entryType'], timestamp: string) => ({
+    ...fact,
+    factId: `piece-${entryType}-${timestamp}`,
+    entryType,
+    timestamp,
+  });
+  if (kind === 'delete') return [];
+  if (kind === 'split') {
+    return [
+      piece('clock_in', opening.timestamp),
+      piece('clock_out', middle),
+      piece('clock_in', middle),
+      piece('clock_out', closing.timestamp),
+    ];
+  }
+  if (kind === 'reassign') return [{ ...fact, employeeRecordId: 'other-record', userId: 'other' }];
+  if (kind === 'reclassify') return [{ ...fact, activityKind: newKind }];
+  if (kind === 'reallocate') return [{ ...fact, jobId: 'job-new' }];
+  return [{ ...fact, timestamp: new Date(Date.parse(fact.timestamp) + MINUTE_MS).toISOString() }];
+}
+
+const KINDS: CorrectionKind[] = ['edit', 'delete', 'split', 'reclassify', 'reallocate', 'reassign'];
+const NEW_KINDS: TimeSegmentKind[] = ['work', 'callout', 'break'];
+
+/** The facts of a result's named interval, and every fact before and after it. */
+function partsOf(result: TimeCorrectionFact[], before: TimeCorrectionSnapshot, from: number, to: number) {
+  const after = result.length - (before.facts.length - to);
+  return { head: result.slice(0, from), changed: result.slice(from, after), tail: result.slice(after) };
+}
 
 describe('A correction of one interval of an approved correction', () => {
   test('that edits changes only the time of the fact it names', () => {
@@ -330,82 +401,178 @@ describe('A correction of one interval of an approved correction', () => {
     );
   });
 
-  test('that deletes, splits or reallocates changes only its interval, or is refused inside a session with a break', () => {
+  test('of any kind keeps every other interval as it was and the application one person’s', () => {
     fc.assert(
       fc.property(
         targetedApplicationArbitrary,
-        fc.constantFrom('delete' as const, 'split' as const, 'reallocate' as const),
-        ({ before, fact, interval }, kind) => {
-          const start = before.facts[interval.from];
-          const end = before.facts[interval.to - 1];
-          if (!start || !end) throw new Error('An interval has a start and an end.');
-          const middle = new Date(
-            (Date.parse(start.timestamp) + Date.parse(end.timestamp)) / 2,
-          ).toISOString();
-          const proposed =
-            kind === 'delete'
-              ? []
-              : kind === 'reallocate'
-                ? [{ ...start, jobId: 'job-new' }]
-                : [start, { ...end, timestamp: middle }, { ...start, timestamp: middle }, end];
+        fc.constantFrom(...KINDS),
+        fc.constantFrom(...NEW_KINDS),
+        (application, kind, newKind) => {
+          const { before, fact, interval } = application;
+          const proposed = proposalFor(kind, before.facts, application, newKind);
           const result = correctApplication(kind, before, fact.factId, proposed);
-          if (interval.withBreak) {
-            expect(result).toEqual({ success: false, error: 'time_correction_multiple_intervals' });
-            return;
-          }
-          if (!result.success) throw new Error(result.error);
+          if (!result.success) return;
           const { facts } = result.snapshot;
-          const after = facts.length - (before.facts.length - interval.to);
-          expect(facts.slice(0, interval.from)).toEqual(before.facts.slice(0, interval.from));
-          expect(facts.slice(after)).toEqual(before.facts.slice(interval.to));
+          const { head, tail } = partsOf(facts, before, interval.from, interval.to);
+          expect(head).toEqual(before.facts.slice(0, interval.from));
+          expect(tail).toEqual(before.facts.slice(interval.to));
           expect(new Set(facts.map((item) => item.factId)).size).toBe(facts.length);
-          // The named interval itself changed: an unchanged snapshot fails here.
-          const replaced = facts.slice(interval.from, after);
-          const targetIds = new Set(
-            before.facts.slice(interval.from, interval.to).map((item) => item.factId),
+          expect(new Set(facts.map((item) => `${item.employeeRecordId}:${item.userId}`)).size).toBeLessThan(
+            2,
           );
-          if (kind === 'delete') {
-            expect(replaced).toEqual([]);
-            expect(facts.some((item) => targetIds.has(item.factId))).toBe(false);
-          } else if (kind === 'split') {
-            expect(replaced.map((item) => [item.entryType, item.timestamp])).toEqual([
-              [start.entryType, start.timestamp],
-              [end.entryType, middle],
-              [start.entryType, middle],
-              [end.entryType, end.timestamp],
-            ]);
-            // Both pieces keep the stored activity, job and details.
-            for (const piece of replaced) {
-              expect([piece.activityKind, piece.activity, piece.jobId]).toEqual([
-                start.activityKind,
-                start.activity,
-                start.jobId,
-              ]);
-            }
-          } else {
-            // Only an activity that carries a job moves (merge-proposal.ts); others stay as stored.
-            expect(replaced).toHaveLength(interval.to - interval.from);
-            const carriesJob = new Set(['work', 'callout', 'travel']);
-            replaced.forEach((piece, index) => {
-              const stored = before.facts[interval.from + index];
-              if (!stored) throw new Error('A reallocation keeps the interval length.');
-              if (carriesJob.has(piece.activityKind ?? '')) expect(piece.jobId).toBe('job-new');
-              else expect(piece).toEqual(stored);
-            });
-          }
         },
       ),
     );
   });
 
-  test('that reassigns is refused, so no application is moved in part', () => {
+  test('that reassigns moves an application of one interval whole, and refuses part of one', () => {
     fc.assert(
-      fc.property(targetedApplicationArbitrary, ({ before, fact }) => {
+      fc.property(targetedApplicationArbitrary, ({ before, fact, intervals }) => {
         const result = correctApplication('reassign', before, fact.factId, [
           { ...fact, employeeRecordId: 'other-record', userId: 'other' },
         ]);
-        expect(result).toEqual({ success: false, error: 'time_correction_multiple_intervals' });
+        expect(result).toEqual(
+          intervals.length === 1
+            ? {
+                success: true,
+                snapshot: snapshot(
+                  before.facts.map((item) => ({
+                    ...item,
+                    employeeRecordId: 'other-record',
+                    userId: 'other',
+                  })),
+                ),
+              }
+            : { success: false, error: 'time_correction_multiple_intervals' },
+        );
       }),
+    );
+  });
+
+  test('that deletes removes its activity, and a break that would start or end the session with it', () => {
+    fc.assert(
+      fc.property(targetedApplicationArbitrary, ({ before, fact, interval, activity }) => {
+        const result = correctApplication('delete', before, fact.factId, []);
+        const facts = before.facts;
+        const pieces = interval.activities.filter((item) => !item.pause);
+        const isFirst = activity === pieces[0];
+        const isLast = activity === pieces.at(-1);
+        if (activity.pause || (!isFirst && !isLast)) {
+          expect(result).toEqual({ success: false, error: 'time_correction_multiple_intervals' });
+          return;
+        }
+        if (!result.success) throw new Error(result.error);
+        const { changed } = partsOf(result.snapshot.facts, before, interval.from, interval.to);
+        const shape = (items: readonly TimeCorrectionFact[]) =>
+          items.map((item) => [item.entryType, item.timestamp, item.activity]);
+        if (isFirst && isLast) {
+          expect(changed).toEqual([]);
+        } else if (isFirst) {
+          // The session starts when the break after the activity ends, with the piece after it.
+          const resume = facts[activity.closing + 1];
+          if (!resume) throw new Error('A break has an end.');
+          expect(shape(changed)).toEqual(
+            shape([{ ...resume, entryType: 'clock_in' }, ...facts.slice(activity.closing + 2, interval.to)]),
+          );
+          expect(changed.slice(1)).toEqual(facts.slice(activity.closing + 2, interval.to));
+        } else {
+          // The session ends when the break before the activity begins, with the piece before it.
+          const pause = facts[activity.opening - 1];
+          const previous = interval.activities.find((item) => item.closing === activity.opening - 1);
+          const previousOpening = previous && facts[previous.opening];
+          if (!pause || !previousOpening) throw new Error('A break follows a piece of work.');
+          expect(changed.slice(0, -1)).toEqual(facts.slice(interval.from, activity.opening - 1));
+          expect(shape(changed.slice(-1))).toEqual([
+            ['clock_out', pause.timestamp, previousOpening.activity],
+          ]);
+        }
+      }),
+    );
+  });
+
+  test('that splits adds its split time and keeps the stored activity, job and every break', () => {
+    fc.assert(
+      fc.property(targetedApplicationArbitrary, (application) => {
+        const { before, fact, interval, activity } = application;
+        const proposed = proposalFor('split', before.facts, application, 'work');
+        const result = correctApplication('split', before, fact.factId, proposed);
+        if (activity.pause) {
+          expect(result).toEqual({ success: false, error: 'time_correction_multiple_intervals' });
+          return;
+        }
+        if (!result.success) throw new Error(result.error);
+        const { changed } = partsOf(result.snapshot.facts, before, interval.from, interval.to);
+        const opening = before.facts[activity.opening];
+        const middle = proposed[1]?.timestamp;
+        const splitEnd = proposed[3]?.timestamp;
+        if (!opening || !middle || !splitEnd)
+          throw new Error('A split has a start, a split time and an end.');
+        const context = (item: TimeCorrectionFact) => [item.activityKind, item.activity, item.jobId];
+        const added = changed.filter((item) => item.factId.startsWith('new:'));
+        expect(added.map((item) => [item.entryType, item.timestamp])).toEqual(
+          interval.activities.length === 1
+            ? [
+                ['clock_in', opening.timestamp],
+                ['clock_out', middle],
+                ['clock_in', middle],
+                ['clock_out', splitEnd],
+              ]
+            : [
+                ['clock_out', middle],
+                ['clock_in', middle],
+              ],
+        );
+        for (const item of added) expect(context(item)).toEqual(context(opening));
+        // Inside a session every stored fact stays, the breaks among them.
+        if (interval.activities.length > 1) {
+          expect(changed.filter((item) => !item.factId.startsWith('new:'))).toEqual(
+            before.facts.slice(interval.from, interval.to),
+          );
+        }
+      }),
+    );
+  });
+
+  test('that reallocates or reclassifies changes only the facts that carry its activity', () => {
+    fc.assert(
+      fc.property(
+        targetedApplicationArbitrary,
+        fc.constantFrom('reallocate' as const, 'reclassify' as const),
+        fc.constantFrom(...NEW_KINDS),
+        (application, kind, newKind) => {
+          const { before, fact, interval, activity } = application;
+          const proposed = proposalFor(kind, before.facts, application, newKind);
+          const result = correctApplication(kind, before, fact.factId, proposed);
+          const session = interval.activities.length > 1;
+          if (activity.pause || (session && kind === 'reclassify' && newKind === 'break')) {
+            expect(result).toEqual({ success: false, error: 'time_correction_multiple_intervals' });
+            return;
+          }
+          if (!result.success) throw new Error(result.error);
+          const { changed } = partsOf(result.snapshot.facts, before, interval.from, interval.to);
+          const closing = before.facts[activity.closing];
+          // The activity's start carries it, and the clock-out that ends it; a whole pair is both.
+          const carriers = new Set([
+            activity.opening,
+            ...(closing?.entryType === 'clock_out' ? [activity.closing] : []),
+          ]);
+          const carriesJob = new Set(['work', 'callout', 'travel']);
+          changed.forEach((item, offset) => {
+            const index = interval.from + offset;
+            const stored = before.facts[index];
+            if (!stored) throw new Error('A reallocation or reclassification keeps every fact.');
+            expect([item.factId, item.entryType, item.timestamp]).toEqual([
+              stored.factId,
+              stored.entryType,
+              stored.timestamp,
+            ]);
+            if (!carriers.has(index)) expect(item).toEqual(stored);
+            else if (kind === 'reclassify') expect(item.activityKind).toBe(newKind);
+            else if (carriesJob.has(item.activityKind ?? '')) expect(item.jobId).toBe('job-new');
+            else expect(item).toEqual(stored);
+          });
+        },
+      ),
     );
   });
 });
