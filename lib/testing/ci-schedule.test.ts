@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { temporaryDirectory } from './temporary-directory';
 import { FULL_RUN_SLOTS } from './ci/full-run';
 import { CLOCK_WORK } from './ci/schedule';
+import { CI_PROFILES } from './ci/profiles';
 import { readWorkflow, workflowsFolder } from './ci-workflow';
 
 const repositoryRoot = resolve(import.meta.dir, '../..');
@@ -13,8 +14,6 @@ const candidateScript = join(repositoryRoot, '.github/scripts/release-candidate.
 // The owner's target (2026-11-07): PROD is live by 05:00 Berlin on every weekday.
 const LIVE_BY = '05:00';
 const RELEASE_DECIDES = '03:30';
-// The longest start delay measured on an evening line (#184): 440 minutes.
-const GITHUB_DELAY_MEASURED_MINUTES = 440;
 // A full run, nightly or the release's own: 23 to 29 minutes since 2026-10-31, plus headroom.
 const FULL_RUN_MINUTES = 45;
 // The slowest full run on record, before the CI overhaul (2026-10-30).
@@ -25,7 +24,6 @@ const SHIP_MINUTES = 10;
 const TIMER_PASS_MINUTES = 10;
 
 const releaseWorkflow = readFileSync(join(repositoryRoot, workflowsFolder(), 'release.yml'), 'utf8');
-const nightlyWorkflow = readFileSync(join(repositoryRoot, workflowsFolder(), 'nightly.yml'), 'utf8');
 const mainFullRunWorkflow = readFileSync(
   join(repositoryRoot, workflowsFolder(), 'main-full-run.yml'),
   'utf8',
@@ -68,14 +66,32 @@ test('no cron and no hold job: the release waits for a dispatch, and the timer f
   );
 });
 
-test("the nightly's full run usually ends before the release decides, so the release reuses it", () => {
-  const cron = /- cron: '(\d+) (\d+) \* \* \*'\n {6}timezone: Europe\/Berlin/.exec(nightlyWorkflow);
-  expect(cron).not.toBeNull();
-  const firesAt = Number(cron?.[2]) * 60 + Number(cron?.[1]);
-  // The worst delay measured on an evening line with the slowest full run on record.
-  expect(firesAt + GITHUB_DELAY_MEASURED_MINUTES + SLOWEST_FULL_RUN_MINUTES - 24 * 60).toBeLessThanOrEqual(
-    minutesOf(RELEASE_DECIDES),
-  );
+test("the nightly's full run fits before the next release decides, even at the end of its dispatch window", () => {
+  const nightly = CI_PROFILES.fleet.schedules.nightly;
+  if (nightly.clock !== 'dispatch') throw new Error('The CI alert timer must dispatch the nightly.');
+  expect(nightly.dispatchedBy).toContain('17:00 Berlin');
+  const endsAt = minutesOf('17:00') + 60 + SLOWEST_FULL_RUN_MINUTES;
+  expect(endsAt).toBeLessThanOrEqual(24 * 60 + minutesOf(RELEASE_DECIDES));
+});
+
+test.each([
+  ['nightly.yml', 'Scheduled nightly', 'Nightly', ' && !inputs.alert_proof'],
+  [
+    'date-lookahead.yml',
+    'Scheduled date look-ahead',
+    'Date look-ahead',
+    ' && !inputs.date && !inputs.alert_proof',
+  ],
+])('%s names only its scheduled plan as the timer run', (file, scheduled, manual, guards) => {
+  const workflow = readWorkflow(file);
+  expect(Object.keys(workflow.at('on') ?? {})).toEqual(['workflow_dispatch']);
+  expect(workflow.at('on', 'workflow_dispatch', 'inputs', 'scheduled')).toMatchObject({
+    type: 'boolean',
+    default: false,
+  });
+  const runName =
+    'run-name: ${{ inputs.scheduled' + guards + " && '" + scheduled + "' || '" + manual + "' }}";
+  expect(readFileSync(join(repositoryRoot, workflowsFolder(), file), 'utf8')).toContain(`\n${runName}\n`);
 });
 
 test('main gets a full run for landed changes every 6 hours from 06:00 to 20:00 Berlin, and no job waits for it', () => {

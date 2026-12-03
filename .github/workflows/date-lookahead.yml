@@ -1,4 +1,6 @@
 name: Date look-ahead
+# ci-alert finds its dispatches by this name (werk-flow/werkflow-planning ops/ci-alert.py).
+run-name: ${{ inputs.scheduled && !inputs.date && !inputs.alert_proof && 'Scheduled date look-ahead' || 'Date look-ahead' }}
 
 # The suite on the dates still to come, so a test that fails on a date alone surfaces weeks before
 # that date arrives (docs/technical/recovery-and-incidents.md, "Monitoring"). Each leg moves its own
@@ -8,12 +10,14 @@ name: Date look-ahead
 # job's name carries the date, and the next green run closes the issue. Started by hand, `date` runs
 # one date, to reproduce a failure; that run reports nothing. Window suites run at 1, 2, 3, 7 and
 # 14 days out, keeping the first and last checks with fewer repeats. Other legs keep their cadence.
+# The ci-alert timer dispatches the whole plan at 05:15 UTC with scheduled=true.
 on:
-  schedule:
-    # GitHub starts this hours late, so it arrives in the afternoon, clear of the nightly (22:30 Berlin).
-    - cron: '15 5 * * *'
   workflow_dispatch:
     inputs:
+      scheduled:
+        description: Identify the ci-alert timer's daily dispatch
+        type: boolean
+        default: false
       date:
         description: 'One date (YYYY-MM-DD) instead of the planned dates; reports nothing'
         type: string

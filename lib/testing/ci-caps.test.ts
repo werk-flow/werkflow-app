@@ -35,7 +35,7 @@ test('a run starts at most the planned browser shards at once, and the date look
 
 test('a scheduled nightly skips only on a successful decision that found a green full run', () => {
   const nightly = readWorkflow('nightly.yml');
-  expect(nightly.at('jobs', 'decide', 'if')).toBe("github.event_name == 'schedule'");
+  expect(nightly.at('jobs', 'decide', 'if')).toBe('inputs.scheduled && !inputs.alert_proof');
   expect(nightly.at('jobs', 'decide', 'outputs')).toEqual({
     head_has_full_run: '${{ steps.decide.outputs.head_has_full_run }}',
   });

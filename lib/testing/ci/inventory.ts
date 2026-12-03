@@ -34,11 +34,12 @@ type ConductorClock = ClockWorkName | 'full-run';
 
 /**
  * What fires a timed schedule: its workflow's cron on GitHub, the conductor's clock, or both where
- * they differ. A profile names the clock it uses (profiles.ts); one with neither cannot be written.
+ * they differ. A profile names its clock or the external dispatcher (profiles.ts).
  */
 type TimeTrigger = { on: 'time' } & (
   | { workflow: WorkflowCron; conductor?: ConductorClock }
   | { workflow?: undefined; conductor: ConductorClock }
+  | { workflow?: undefined; conductor?: undefined; dispatch: true }
 );
 
 /** The GitHub event that dispatches a workflow, as its `on:` says. */
@@ -75,17 +76,13 @@ export const SCHEDULES = {
     sources: ['lib/testing/ci/schedule.ts', 'nightly.yml#decide', 'nightly.yml#full', 'nightly.yml#alert'],
     trigger: {
       on: 'time',
-      workflow: { workflow: 'nightly.yml', cron: '0 17 * * *', timezone: BERLIN_TIME_ZONE },
       conductor: 'nightly',
     },
   },
   'nightly-quarantine': {
     runs: "The list of quarantined tests in the nightly's summary (scripts/list-quarantines.ts).",
     sources: ['nightly.yml#quarantine'],
-    trigger: {
-      on: 'time',
-      workflow: { workflow: 'nightly.yml', cron: '0 17 * * *', timezone: BERLIN_TIME_ZONE },
-    },
+    trigger: { on: 'time', dispatch: true },
   },
   'main-full-run': {
     runs: "A full run of main's head when untested changes landed (fullRunDue).",
@@ -106,7 +103,7 @@ export const SCHEDULES = {
       'date-lookahead.yml#leg',
       'date-lookahead.yml#alert',
     ],
-    trigger: { on: 'time', workflow: { workflow: 'date-lookahead.yml', cron: '15 5 * * *' } },
+    trigger: { on: 'time', dispatch: true },
   },
   'health-ci-queue': {
     runs: "The week's p90 wait of CI jobs for a machine, against its ceiling (.github/scripts/ci-queue.sh).",
