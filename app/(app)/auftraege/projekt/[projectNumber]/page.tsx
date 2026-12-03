@@ -183,7 +183,12 @@ function projectScopeSection(
   leadScopeResult: Awaited<ReturnType<typeof readWorkScope>> | null,
 ): ReactNode {
   if (ordersResult)
-    return <WorkOrdersSection orders={ordersResult.success ? ordersResult.orders : 'failed'} />;
+    return (
+      <WorkOrdersSection
+        orders={ordersResult.success ? ordersResult.orders : 'failed'}
+        extras={ordersResult.success ? ordersResult.extras : 'failed'}
+      />
+    );
   if (!leadScopeResult) return null;
   return <FieldScopeSection scope={leadScopeResult.success ? leadScopeResult.scope : 'failed'} />;
 }

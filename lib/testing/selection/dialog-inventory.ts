@@ -690,6 +690,14 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'work.assign-employees' }],
     },
+  'components/auftraege/job-detail/order-extra-dialog.tsx#OrderExtraDialog|{TITLES[step]}': {
+    audits: [
+      { route: '/auftraege/[jobNumber]', role: 'admin', opener: 'work.order-extra-price' },
+      { route: '/auftraege/[jobNumber]', role: 'admin', opener: 'work.order-extra-release' },
+      { route: '/auftraege/[jobNumber]', role: 'admin', opener: 'work.order-extra-dispute' },
+      { route: '/auftraege/[jobNumber]', role: 'admin', opener: 'work.order-extra-decline' },
+    ],
+  },
   'components/auftraege/job-detail/job-detail-delete-dialog.tsx#JobDetailDeleteDialog|Auftrag löschen?': {
     audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'work.delete-job' }],
   },

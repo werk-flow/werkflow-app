@@ -54,6 +54,7 @@ world.rpc = ({ name, args }) => {
       access_proposals: [],
       overdue_jobs: [],
       due_maintenance: setsByOrganization.get(organizationId) ?? [],
+      order_extras: [],
     },
     error: null,
   };

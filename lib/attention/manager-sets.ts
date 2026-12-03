@@ -16,6 +16,7 @@ import { Constants } from '@/lib/supabase/database.types';
 import { LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
+import { openExtraSetSchema, type OpenExtraRow } from './extra-tasks';
 import { overdueJobSetSchema, type OverdueJobRow } from './job-tasks';
 import { dueMaintenanceSetSchema, type DueMaintenanceRow } from './maintenance-due-tasks';
 
@@ -44,6 +45,7 @@ const openProposalRowSchema = z.object({
 // Each set holds at most LIST_ROW_CAP + 1 rows; one more than the cap is an overflow.
 const setsSchema = overdueJobSetSchema.extend({
   ...dueMaintenanceSetSchema.shape,
+  ...openExtraSetSchema.shape,
   requests: z.array(openRequestRowSchema).max(LIST_ROW_CAP),
   access_proposals: z.array(openProposalRowSchema).max(LIST_ROW_CAP),
 });
@@ -59,13 +61,21 @@ export type ManagerAttentionSetsRead = Promise<
       accessProposals: OpenProposalRow[];
       overdueJobs: OverdueJobRow[];
       dueMaintenance: DueMaintenanceRow[];
+      orderExtras: OpenExtraRow[];
     }
   | { failed: true }
 >;
 
 export async function readManagerAttentionSets(context: ActionContext): ManagerAttentionSetsRead {
   if (context.role !== 'admin' && context.role !== 'buero') {
-    return { failed: false, requests: [], accessProposals: [], overdueJobs: [], dueMaintenance: [] };
+    return {
+      failed: false,
+      requests: [],
+      accessProposals: [],
+      overdueJobs: [],
+      dueMaintenance: [],
+      orderExtras: [],
+    };
   }
   const { data, error } = await createSupabaseAdminClient().rpc('read_manager_attention_sets', {
     p_organization_id: context.orgId,
@@ -82,5 +92,6 @@ export async function readManagerAttentionSets(context: ActionContext): ManagerA
     accessProposals: parsed.data.access_proposals,
     overdueJobs: parsed.data.overdue_jobs,
     dueMaintenance: parsed.data.due_maintenance,
+    orderExtras: parsed.data.order_extras,
   };
 }

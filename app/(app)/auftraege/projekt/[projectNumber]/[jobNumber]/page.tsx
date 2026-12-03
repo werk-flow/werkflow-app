@@ -167,7 +167,12 @@ function nestedJobDetailRegions(
     lifecycleSnapshot: lifecycleResult?.success ? lifecycleResult.snapshot : null,
     handoverWorkspace,
     requestEntries: requestEntriesResult?.success ? requestEntriesResult.entries : undefined,
-    ordersSection: <WorkOrdersSection orders={ordersResult?.success ? ordersResult.orders : 'failed'} />,
+    ordersSection: (
+      <WorkOrdersSection
+        orders={ordersResult?.success ? ordersResult.orders : 'failed'}
+        extras={ordersResult?.success ? ordersResult.extras : 'failed'}
+      />
+    ),
   } satisfies Partial<ComponentProps<typeof JobDetailContent>>;
 }
 

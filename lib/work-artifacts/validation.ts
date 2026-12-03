@@ -77,6 +77,10 @@ const workArtifactContentSchema = z.object({
   expectedMaterialSummary: artifactText,
   actualMaterialSummary: artifactText,
   authorizationState: z.enum(['not_requested', 'requested', 'authorized', 'rejected']).optional(),
+  authorizedBy: z.string().trim().max(200).optional(),
+  authorizationChannel: z.enum(Constants.public.Enums.work_artifact_change_authorization_channel).optional(),
+  authorizedOn: z.string().date().optional(),
+  priceBasis: z.enum(Constants.public.Enums.work_artifact_change_price_basis).optional(),
   scheduleImpact: artifactText,
 });
 

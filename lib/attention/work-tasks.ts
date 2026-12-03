@@ -14,6 +14,7 @@ import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/qu
 import { readHandoverCandidateProjects } from '@/lib/attention/pending-sets';
 import type { Tables } from '@/lib/supabase/database.types';
 import { isHiddenCoworkerDraft } from '@/lib/work-artifacts/field-visibility';
+import { getWorkLeadScope, type WorkLeadScope } from '@/lib/responsibilities/work-lead';
 import { logError } from '@/lib/logging';
 import { workTargetHref, workTargetLabel } from './task-labels';
 import type { AttentionTask } from './types';
@@ -57,7 +58,9 @@ async function readWorkArtifactAttentionTargets(
       readInBatches(jobIds, (batch) =>
         admin
           .from('jobs')
-          .select('id, project_id, title, description, job_number')
+          .select(
+            'id, project_id, title, description, job_number, project:projects!jobs_project_id_fkey(project_number)',
+          )
           .eq('organization_id', context.orgId)
           .in('id', [...batch]),
       ),
@@ -122,6 +125,36 @@ async function readWorkArtifactAttentionTargets(
   };
 }
 
+/**
+ * Whether the viewer reviews the artifact as the „Projektleitung“ of its work,
+ * which reviews its Regie- und Änderungsnachweise like an approval holder, and
+ * where its task links: a lead not assigned to a project's job opens it from
+ * the project's page.
+ */
+function reviewTarget(
+  artifact: WorkArtifactAttentionRow,
+  job: AttentionTargets['jobs'] extends Map<string, infer Job> ? Job | undefined : never,
+  project: Parameters<typeof workTargetHref>[1],
+  leadScope: WorkLeadScope | null,
+  canAccessTarget: boolean,
+): { leads: boolean; targetHref: string } {
+  const leads =
+    artifact.kind === 'change_work' &&
+    leadScope !== null &&
+    (artifact.job_id
+      ? leadScope.jobIds.has(artifact.job_id)
+      : leadScope.projectIds.has(artifact.project_id ?? ''));
+  const leadProjectNumber = leads && !canAccessTarget ? job?.project?.project_number : null;
+  return {
+    leads,
+    targetHref: leadProjectNumber
+      ? `/auftraege/projekt/${encodeURIComponent(leadProjectNumber)}`
+      : workTargetHref(job, project),
+  };
+}
+
+type AttentionTargets = NonNullable<Awaited<ReturnType<typeof readWorkArtifactAttentionTargets>>>;
+
 function toWorkArtifactTasks(
   context: ActionContext,
   isManager: boolean,
@@ -129,7 +162,8 @@ function toWorkArtifactTasks(
   artifacts: WorkArtifactAttentionRow[],
   revisionRows: WorkArtifactRevisionAttentionRow[],
   defectRows: WorkDefectAttentionRow[],
-  targets: NonNullable<Awaited<ReturnType<typeof readWorkArtifactAttentionTargets>>>,
+  targets: AttentionTargets,
+  leadScope: WorkLeadScope | null,
 ): AttentionTask[] {
   const revisions = new Map(revisionRows.map((revision) => [revision.id, revision]));
   const defects = new Map(defectRows.map((defect) => [defect.revision_id, defect]));
@@ -143,7 +177,6 @@ function toWorkArtifactTasks(
     if (!revision || isHiddenCoworkerDraft(context, artifact, revision)) continue;
     const job = artifact.job_id ? jobs.get(artifact.job_id) : undefined;
     const project = artifact.project_id ? projects.get(artifact.project_id) : undefined;
-    const targetHref = workTargetHref(job, project);
     const targetLabel = workTargetLabel(job, project);
     const canAccessTarget =
       isManager ||
@@ -151,10 +184,10 @@ function toWorkArtifactTasks(
         ? assignedJobIds.has(artifact.job_id)
         : artifact.project_id !== null && assignedProjectIds.has(artifact.project_id));
 
+    const { leads, targetHref } = reviewTarget(artifact, job, project, leadScope, canAccessTarget);
     if (
       artifact.status === 'submitted' &&
-      isApprovalHolder &&
-      canAccessTarget &&
+      ((isApprovalHolder && canAccessTarget) || leads) &&
       revision.created_by !== context.userId
     ) {
       tasks.push({
@@ -278,8 +311,22 @@ export async function deriveWorkArtifactTasks(context: ActionContext): Promise<D
     facts.revisions,
     dueDefectsResult.data ?? [],
     facts.targets,
+    facts.leadScope,
   );
   return { tasks, failed: false };
+}
+
+/**
+ * The viewer's lead scope, read only while a Regie- oder Änderungsnachweis
+ * waits for review: null when none does, `load_failed` when the rule failed.
+ */
+async function readLeadScopeForReview(
+  context: ActionContext,
+  artifacts: WorkArtifactAttentionRow[],
+): Promise<WorkLeadScope | null | 'load_failed'> {
+  if (!artifacts.some((artifact) => artifact.kind === 'change_work' && artifact.status === 'submitted'))
+    return null;
+  return (await getWorkLeadScope(context)) ?? 'load_failed';
 }
 
 /** The current revisions of the artifacts and the targets that decide who sees them; null when a read failed. */
@@ -303,9 +350,12 @@ async function readWorkArtifactTaskFacts(
     logError('Failed to load work artifact attention facts', revisionsResult.error);
     return null;
   }
-  const targets = await readWorkArtifactAttentionTargets(admin, context, isManager, artifacts);
-  if (!targets) return null;
-  return { revisions: revisionsResult.data ?? [], targets };
+  const [targets, leadScope] = await Promise.all([
+    readWorkArtifactAttentionTargets(admin, context, isManager, artifacts),
+    readLeadScopeForReview(context, artifacts),
+  ]);
+  if (!targets || leadScope === 'load_failed') return null;
+  return { revisions: revisionsResult.data ?? [], targets, leadScope };
 }
 
 type CompletedProjectRow = Omit<HandoverProjectRow, 'completedOn'>;

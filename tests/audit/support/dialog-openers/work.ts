@@ -74,6 +74,7 @@ import type { TestWorld } from '../../../golden/support/world';
 import type { DialogOpener } from '../dialog-opener';
 import { auditCheckpoint } from '../checkpoints';
 import { prepareLayoutDetails } from '../layout-fixtures';
+import { seedOrderExtra } from '../../../golden/support/db/order-extras';
 import { surfaceFixture, type SurfaceContext } from '../surface-fixtures';
 import { worldName } from '../../../../lib/testing/seed-world-plan';
 
@@ -188,7 +189,34 @@ function listRowMenuButton({ page }: SurfaceContext, record: LayoutRecord): Loca
   return workListRowActionsButton(page, record === 'job' ? details.jobNumber : details.projectNumber);
 }
 
+/** A step's button on the Nachtrag of a job the audit seeds once per world. */
+async function orderExtraStepButton({ page, world }: SurfaceContext, name: string): Promise<Locator> {
+  const jobNumber = await surfaceFixture(world, 'work.order-extra', () =>
+    seedOrderExtra(world, 'Nachtrag Lärchenweg'),
+  );
+  await page.goto(`/auftraege/${encodeURIComponent(jobNumber)}`);
+  return page
+    .getByRole('article', { name: 'Zusätzlicher Heizkörper Bad' })
+    .getByRole('button', { name, exact: true });
+}
+
 export const WORK_OPENERS = {
+  'work.order-extra-price': {
+    trigger: (context) => orderExtraStepButton(context, 'Preis erfassen'),
+    layer: (page) => page.getByRole('dialog', { name: 'Preis erfassen', exact: true }),
+  },
+  'work.order-extra-release': {
+    trigger: (context) => orderExtraStepButton(context, 'Freigeben'),
+    layer: (page) => page.getByRole('dialog', { name: 'Nachtrag freigeben', exact: true }),
+  },
+  'work.order-extra-dispute': {
+    trigger: (context) => orderExtraStepButton(context, 'Als strittig markieren'),
+    layer: (page) => page.getByRole('dialog', { name: 'Als strittig markieren', exact: true }),
+  },
+  'work.order-extra-decline': {
+    trigger: (context) => orderExtraStepButton(context, 'Ablehnen'),
+    layer: (page) => page.getByRole('dialog', { name: 'Nachtrag ablehnen', exact: true }),
+  },
   'work.artifact': {
     trigger: async ({ page }) => workArtifactCreateButton(page),
     layer: workArtifactCreateDialog,

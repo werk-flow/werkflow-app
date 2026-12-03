@@ -11,6 +11,13 @@ import {
   type WorkArtifactActionType,
   type WorkArtifactDetail,
 } from '@/lib/work-artifacts/types';
+import {
+  EXTRA_AUTHORIZATION_CHANNEL_LABELS,
+  EXTRA_DECISION_LABELS,
+  EXTRA_LEAD_STATE_LABELS,
+  EXTRA_PRICE_BASIS_LABELS,
+  type FieldOrderExtra,
+} from '@/lib/orders/extra-types';
 import { AUTHORIZATION_STATE_LABELS } from './work-artifact-content';
 
 const ACTION_LABELS: Readonly<Record<WorkArtifactActionType, string>> = {
@@ -62,8 +69,24 @@ export function ArtifactDetail({ detail, currentRevision, currentUserId, documen
           <p className="mt-1 whitespace-pre-wrap text-sm">{value}</p>
         </div>
       ))}
+      {detail.extra && <ArtifactExtraStatus extra={detail.extra} />}
       <ArtifactRevisionLinks detail={detail} currentRevision={currentRevision} documents={documents} />
       <ArtifactHistory detail={detail} currentUserId={currentUserId} />
+    </div>
+  );
+}
+
+/** Where the Nachtrag of this Nachweis stands with the project lead and the office, without a price. */
+function ArtifactExtraStatus({ extra }: { extra: FieldOrderExtra }) {
+  const returned =
+    extra.leadState === 'returned' ? extra.events.findLast((event) => event.type === 'returned') : null;
+  return (
+    <div className="space-y-1 rounded-md border p-4 text-sm">
+      <p className="font-medium">Nachtrag</p>
+      <p>
+        {`Projektleitung: ${EXTRA_LEAD_STATE_LABELS[extra.leadState]} · Büro: ${EXTRA_DECISION_LABELS[extra.decision]}`}
+      </p>
+      {returned?.reason && <p className="text-muted-foreground wrap-anywhere">{returned.reason}</p>}
     </div>
   );
 }
@@ -218,6 +241,13 @@ function artifactDetailFields(
     ['Erwartetes Material', change?.expected_material_summary],
     ['Tatsächliches Material', change?.actual_material_summary],
     ['Autorisierungsstand', change && AUTHORIZATION_STATE_LABELS[change.authorization_state]],
+    ['Kundenantwort von', change?.authorized_by],
+    [
+      'Kundenantwort über',
+      change?.authorization_channel && EXTRA_AUTHORIZATION_CHANNEL_LABELS[change.authorization_channel],
+    ],
+    ['Kundenantwort am', formatGermanDate(change?.authorized_on, { empty: '' })],
+    ['Abrechnung', change?.price_basis && EXTRA_PRICE_BASIS_LABELS[change.price_basis]],
     ['Terminauswirkung', change?.schedule_impact],
   ].filter(([, value]) => value !== null && value !== undefined && value !== '');
 }

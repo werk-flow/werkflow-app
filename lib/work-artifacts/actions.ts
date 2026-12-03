@@ -30,6 +30,7 @@ import { buildWorkArtifactExport } from './export';
 import { mapArtifactError } from './errors';
 import { authorizeWorkArtifactRead, authorizeWorkArtifactTarget } from './target-access';
 import { isWorkLeadOf } from '@/lib/responsibilities/work-lead';
+import { readFieldArtifactExtra } from '@/lib/orders/extra-reads';
 import {
   readRenderedExport,
   refuseWorkArtifactExport,
@@ -130,6 +131,22 @@ async function leadFlags(
   return { canLeadReview: lead, leadReadOnly: via === 'lead' };
 }
 
+/** The lead flags and, for a Regie- oder Änderungsnachweis, its Nachtrag without price; null when a read failed. */
+async function viewerFacts(
+  context: AuthContext,
+  opened: { artifact: WorkArtifactRow; target: WorkArtifactTarget },
+  via: 'work' | 'lead',
+): Promise<Pick<WorkArtifactDetail, 'canLeadReview' | 'leadReadOnly' | 'extra'> | null> {
+  const [lead, extra] = await Promise.all([
+    leadFlags(context, opened, via),
+    opened.artifact.kind === 'change_work'
+      ? readFieldArtifactExtra(context.orgId, opened.target, opened.artifact.id)
+      : null,
+  ]);
+  if (!lead || extra === 'load_failed') return null;
+  return extra ? { ...lead, extra } : lead;
+}
+
 export async function getWorkArtifactDetail(
   rawArtifactId: string,
 ): Promise<{ success: true; artifact: WorkArtifactDetail } | ActionFailure> {
@@ -191,12 +208,12 @@ export async function getWorkArtifactDetail(
   if ([revisions, actions, lines, defects, changes, documents, sources].some((result) => result.error)) {
     return { success: false, error: 'work_artifact_load_failed' };
   }
-  const lead = await leadFlags(auth.context, opened, access.via);
-  if (!lead) return { success: false, error: 'work_artifact_load_failed' };
+  const viewer = await viewerFacts(auth.context, opened, access.via);
+  if (!viewer) return { success: false, error: 'work_artifact_load_failed' };
   return {
     success: true,
     artifact: {
-      ...lead,
+      ...viewer,
       ...toVisibleArtifactDetail(auth.context, opened.artifact, {
         revisions: revisions.data ?? [],
         actions: actions.data ?? [],

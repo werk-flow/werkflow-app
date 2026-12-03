@@ -1,4 +1,5 @@
 import type { ActionFailure } from '@/lib/action-result';
+import type { FieldOrderExtra } from '@/lib/orders/extra-types';
 import type { Database, Json } from '@/lib/supabase/database.types';
 
 export type WorkArtifactKind = Database['public']['Enums']['work_artifact_kind'];
@@ -39,6 +40,8 @@ export type WorkArtifactDetail = WorkArtifactRow & {
   canLeadReview: boolean;
   /** The viewer reads it only as the work's lead: no new revision, customer step, link or export. */
   leadReadOnly: boolean;
+  /** The Nachtrag a Regie- oder Änderungsnachweis on work with an order reported, without its price. */
+  extra?: FieldOrderExtra;
 };
 
 export type MeasurementLineInput = {
@@ -93,6 +96,12 @@ export type WorkArtifactContentInput = {
   expectedMaterialSummary?: string;
   actualMaterialSummary?: string;
   authorizationState?: Database['public']['Enums']['work_artifact_change_authorization_state'];
+  /** Who authorized or refused it for the customer, how and on which day, as recorded on site. */
+  authorizedBy?: string;
+  authorizationChannel?: Database['public']['Enums']['work_artifact_change_authorization_channel'];
+  authorizedOn?: string;
+  /** How it will be charged; never an amount, which only the office enters on the Nachtrag. */
+  priceBasis?: Database['public']['Enums']['work_artifact_change_price_basis'];
   scheduleImpact?: string;
 };
 
