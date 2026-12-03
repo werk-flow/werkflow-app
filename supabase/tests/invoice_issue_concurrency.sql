@@ -294,6 +294,38 @@ begin
   end if;
 end $$;
 
+-- Two writers adding overlapping prefixes at once, here directly: the second waits for the first and is
+-- refused, so two series never commit prefixes that could print the same number.
+select dblink_exec('issue_race_first', 'begin');
+select dblink_exec('issue_race_first', 'set local role service_role');
+select dblink_exec('issue_race_first', $add$insert into public.invoice_number_series (organization_id, name,
+  number_prefix) values ('38070000-0000-4000-8000-000000000010', 'Wartung', 'WA-')$add$);
+select dblink_send_query('issue_race_second', $add$insert into public.invoice_number_series (organization_id, name,
+  number_prefix) values ('38070000-0000-4000-8000-000000000010', 'Wartung alt', 'wa-')$add$);
+do $$
+declare
+  v_pid integer := (select pid from issue_race_second_pid);
+  v_deadline timestamptz := clock_timestamp() + interval '10 seconds';
+begin
+  while cardinality(pg_blocking_pids(v_pid)) = 0 loop
+    if clock_timestamp() > v_deadline then
+      raise exception 'a second overlapping prefix never waited for the first';
+    end if;
+  end loop;
+end $$;
+select dblink_exec('issue_race_first', 'commit');
+do $$
+declare
+  v_message text;
+begin
+  perform * from dblink_get_result('issue_race_second', false) as result(status text);
+  v_message := dblink_error_message('issue_race_second');
+  perform * from dblink_get_result('issue_race_second', false) as done(status text);
+  if position('invoice_series_prefix_taken' in coalesce(v_message, '')) = 0 then
+    raise exception 'a concurrent overlapping prefix answered %', v_message;
+  end if;
+end $$;
+
 select dblink_exec('issue_race_setup', statement) from issue_race_cleanup;
 
 select dblink_disconnect('issue_race_second');

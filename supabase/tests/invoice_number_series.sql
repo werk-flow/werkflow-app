@@ -37,7 +37,9 @@ insert into public.organization_members (organization_id, user_id, role) values
 ('38110000-0000-4000-8000-000000000010', '38110000-0000-4000-8000-000000000003', 'employee');
 insert into public.clients (id, organization_id, name, client_type, address) values
 ('38110000-0000-4000-8000-000000000020', '38110000-0000-4000-8000-000000000010',
- 'Hausverwaltung Lindenhof GmbH', 'gewerblich', 'Hofweg 1, 10117 Berlin');
+ 'Hausverwaltung Lindenhof GmbH', 'gewerblich', 'Hofweg 1, 10117 Berlin'),
+('38110000-0000-4000-8000-000000000021', '38110000-0000-4000-8000-000000000011',
+ 'Fremde Hausverwaltung GmbH', 'gewerblich', 'Fremdweg 1, 10117 Berlin');
 insert into public.jobs (id, organization_id, title, job_number, client_id, status, created_by) values
 ('38110000-0000-4000-8000-000000000050', '38110000-0000-4000-8000-000000000010', 'Heizung Neubau',
  'K-50', '38110000-0000-4000-8000-000000000020', 'nicht_bearbeitet', '38110000-0000-4000-8000-000000000002');
@@ -357,6 +359,42 @@ from (values
     number_prefix, first_issued_at) values (%L, ''Fertig'', ''F-'', now())', '38110000-0000-4000-8000-000000000010'),
     'invoice_numbers_fixed')
 ) as cases(label, statement, refusal);
+-- An issue written directly, with its history entry and under its series' next number, in an organization
+-- without its invoice_settings row is refused: the release and Schlussrechnung guards had no row to lock, as R4's series row required one.
+insert into ids values ('unlocked', public.create_invoice('38110000-0000-4000-8000-000000000004',
+  '38110000-0000-4000-8000-000000000011', gen_random_uuid(), '38110000-0000-4000-8000-000000000021', null, null,
+  'rechnung'));
+select public.save_invoice_draft('38110000-0000-4000-8000-000000000004', '38110000-0000-4000-8000-000000000011',
+  pg_temp.id('unlocked'), 1, gen_random_uuid(),
+  '{"serviceStart":"2037-11-02","serviceEnd":"2037-11-02","paymentDueDays":14,"discountDays":null,
+    "discountBasisPoints":null,"orderReference":"","buyerReference":"","openingText":"","closingText":""}',
+  '[{"name":"Monteurstunde","description":"","quantity":"1","unit":"hour","unitPriceCents":7200,
+     "priceQuantity":1,"taxCategory":"S","taxRateBasisPoints":1900,"netCents":7200}]',
+  '{"lineNetCents":7200,"taxCents":1368,"grossCents":8568}');
+do $$
+begin
+  if exists (select 1 from public.invoice_settings where organization_id = '38110000-0000-4000-8000-000000000011') then
+    raise exception 'the organization without settings has an invoice_settings row, so the case proves nothing';
+  end if;
+end;
+$$;
+select pg_temp.expect_refusal('a direct issue without the organization''s invoice_settings row', format(
+  $sql$do $x$ begin
+    insert into public.invoice_events (organization_id, invoice_id, event_type, status, version, payload, actor_id,
+      attempt_key)
+    values (%1$L, %2$L, 'issued', 'ausgestellt', 3, jsonb_build_object('invoiceNumber', %4$L,
+      'issueDate', (clock_timestamp() at time zone 'Europe/Berlin')::date, 'grossCents', 8568), %3$L,
+      gen_random_uuid());
+    update public.invoices invoice set status = 'ausgestellt', invoice_number = %4$L,
+      issue_date = (clock_timestamp() at time zone 'Europe/Berlin')::date, issued_at = now(), issued_by = %3$L,
+      updated_by = %3$L, version = invoice.version + 1,
+      issue_snapshot = '{"organizationName":"Fremd","profile":{},"files":{},"buyer":{}}'
+    where invoice.id = %2$L;
+  end $x$$sql$, '38110000-0000-4000-8000-000000000011', pg_temp.id('unlocked'),
+  '38110000-0000-4000-8000-000000000004',
+  public.get_invoice_next_number('38110000-0000-4000-8000-000000000011', pg_temp.id('unlocked'))
+    ->> 'nextInvoiceNumber'), 'invoice_number_moved');
+
 -- An unused series that no kind names is removed.
 select public.delete_invoice_number_series('38110000-0000-4000-8000-000000000001',
   '38110000-0000-4000-8000-000000000010', pg_temp.id('altsystem'), 2);

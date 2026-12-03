@@ -46,6 +46,16 @@
 -- Prevention: Tier 1 (the guards, the overlap rule, no client grant), Tier 2
 -- supabase/tests/invoice_number_series.sql and invoice_issue_concurrency.sql.
 
+-- No issue, cancel or settings write runs while R4's counters are copied and every issued invoice
+-- is named: an issue that committed in between would leave „Standard“ behind its last number. The
+-- runner applies the file as one implicit transaction, which refuses a top-level LOCK; taken in a
+-- block, the lock holds until the migration commits.
+do $$
+begin
+  lock table public.invoice_settings, public.invoices in share row exclusive mode;
+end;
+$$;
+
 -- 1. The series.
 create table public.invoice_number_series (
   id uuid primary key default gen_random_uuid(),
@@ -246,6 +256,10 @@ begin
       raise exception 'invoice_numbers_fixed';
     end if;
   end if;
+  -- Two writers of one organization's prefixes take turns, so each check sees the other's committed row.
+  if tg_op = 'INSERT' or new.number_prefix is distinct from old.number_prefix then
+    perform pg_advisory_xact_lock(hashtextextended('invoice_number_series:' || new.organization_id::text, 0));
+  end if;
   if (tg_op = 'INSERT' or new.number_prefix is distinct from old.number_prefix) and exists (
     select 1 from public.invoice_number_series other
     where other.organization_id = new.organization_id and other.id <> new.id
@@ -328,7 +342,10 @@ revoke all on function app_private.invoice_series_id(uuid, text, uuid) from publ
 grant execute on function app_private.invoice_series_id(uuid, text, uuid) to service_role;
 
 -- An issue names its series, whoever writes: after every guard (triggers fire by name), under the
--- series' row lock, which issue_invoice holds already. A series a draft names is replaced here.
+-- organization's lock and the series' row lock, which issue_invoice holds already. A series a draft
+-- names is replaced here. Without the organization's invoice_settings row the release and
+-- Schlussrechnung guards locked nothing, so the issue is refused, as R4's series row required it.
+-- Refusal: invoice_number_moved.
 create function app_private.take_invoice_series()
 returns trigger
 language plpgsql
@@ -336,6 +353,10 @@ security invoker
 set search_path to ''
 as $$
 begin
+  perform 1 from public.invoice_settings settings where settings.organization_id = new.organization_id for update;
+  if not found then
+    raise exception 'invoice_number_moved';
+  end if;
   new.series_id := app_private.invoice_series_id(new.organization_id, new.kind, new.cancels_invoice_id);
   perform 1 from public.invoice_number_series series
   where series.id = new.series_id and series.organization_id = new.organization_id
@@ -1035,19 +1056,7 @@ begin
   select * into v_settings from public.invoice_settings settings
   where settings.organization_id = p_organization_id
   for update;
-  if p_settings ? 'numberPrefix' then
-    select series.* into v_series from public.invoice_kind_series map
-    join public.invoice_number_series series
-      on series.id = map.series_id and series.organization_id = map.organization_id
-    where map.organization_id = p_organization_id and map.kind = 'rechnung'
-    for update of series;
-    -- A year-based series read in another year (a form opened before New Year's midnight) is read again.
-    if (p_settings ->> 'numberWithYear')::boolean and v_series.first_issued_at is null
-      and (p_settings ->> 'numberYear')::integer is distinct from v_year
-    then
-      raise exception 'invoice_year_changed';
-    end if;
-  end if;
+  -- The settings row first, then the series, in the order every issue locks them.
   if v_settings.organization_id is null then
     if p_expected_version <> 0 then raise exception 'stale_version'; end if;
     insert into public.invoice_settings (
@@ -1071,6 +1080,19 @@ begin
       updated_at = now()
     where settings.organization_id = p_organization_id
     returning settings.version into v_version;
+  end if;
+  if p_settings ? 'numberPrefix' then
+    select series.* into v_series from public.invoice_kind_series map
+    join public.invoice_number_series series
+      on series.id = map.series_id and series.organization_id = map.organization_id
+    where map.organization_id = p_organization_id and map.kind = 'rechnung'
+    for update of series;
+    -- A year-based series read in another year (a form opened before New Year's midnight) is read again.
+    if (p_settings ->> 'numberWithYear')::boolean and v_series.first_issued_at is null
+      and (p_settings ->> 'numberYear')::integer is distinct from v_year
+    then
+      raise exception 'invoice_year_changed';
+    end if;
   end if;
   if v_series.first_issued_at is null and v_series.id is not null then
     update public.invoice_number_series series set
