@@ -25,7 +25,7 @@ const pipe: BillingSource = {
   handedOn: { billable: 0, excluded: 12_500 },
   price: { unitPriceCents: 1500, priceQuantity: 1, taxRateBasisPoints: 1900 },
   rateLeistungId: null,
-  heldAtPrice: 0,
+  heldAtPrices: [],
   taxRateBasisPoints: 1900,
   cost: null,
   inOrder: true,
@@ -118,7 +118,7 @@ const lena: BillingSource = {
   available: 4_000,
   handedOn: { billable: 4_500, excluded: 0 },
   price: { unitPriceCents: 6800, priceQuantity: 1, taxRateBasisPoints: 1900 },
-  heldAtPrice: 4_500,
+  heldAtPrices: [{ unitPriceCents: 6800, priceQuantity: 1, taxRateBasisPoints: 1900, thousandths: 4_500 }],
   inOrder: false,
 };
 
@@ -153,14 +153,16 @@ test('a credit takes back billed time first and excluded time with its own reaso
     ...lena,
     available: 1_000,
     handedOn: { billable: 1_000, excluded: 2_000 },
-    heldAtPrice: 1_000,
+    heldAtPrices: [
+      { unitPriceCents: 6800, priceQuantity: 1 as const, taxRateBasisPoints: 1900, thousandths: 1_000 },
+    ],
   };
   expect(initialRowForm(partly)).toMatchObject({ choice: 'billable', quantity: '-1' });
   const excludedOnly = {
     ...lena,
     available: 1_000,
     handedOn: { billable: 0, excluded: 2_000 },
-    heldAtPrice: 0,
+    heldAtPrices: [],
   };
   expect(initialRowForm(excludedOnly)).toMatchObject({
     choice: 'excluded',
@@ -239,8 +241,32 @@ test('a credit of time billed at two prices takes back at most what the steps ho
     available: 0,
     handedOn: { billable: 3_000, excluded: 0 },
     price: { unitPriceCents: 9000, priceQuantity: 1 as const, taxRateBasisPoints: 1900 },
-    heldAtPrice: 1_000,
+    heldAtPrices: [
+      { unitPriceCents: 6000, priceQuantity: 1 as const, taxRateBasisPoints: 1900, thousandths: 2_000 },
+      { unitPriceCents: 9000, priceQuantity: 1 as const, taxRateBasisPoints: 1900, thousandths: 1_000 },
+    ],
   };
+  const form = initialRowForm(twoPrices);
+  for (const kind of ['time', 'travel'] as const) {
+    const source = { ...twoPrices, kind };
+    const parse = (quantity: string, price = '90,00') =>
+      parseStepForm([source], {
+        [sourceKey(source)]: { ...form, quantity, price },
+      });
+    expect(parse('-3')).toMatchObject({
+      ok: false,
+      errors: {
+        [`billing-${sourceKey(source)}-quantity`]: 'Zu diesem Preis kannst du höchstens 1 Std zurücknehmen.',
+      },
+    });
+    expect(rowAmountCents(source, { ...form, quantity: '-3' })).toBeNull();
+    expect(parse('-1')).toMatchObject({ ok: true, value: [{ quantity: '-1', unitPriceCents: 9000 }] });
+    expect(parse('-2', '60,00')).toMatchObject({
+      ok: true,
+      value: [{ quantity: '-2', unitPriceCents: 6000 }],
+    });
+    expect(parse('-1', '80,00')).toMatchObject({ ok: false });
+  }
   expect(initialRowForm(twoPrices)).toEqual({
     choice: 'billable',
     quantity: '-1',

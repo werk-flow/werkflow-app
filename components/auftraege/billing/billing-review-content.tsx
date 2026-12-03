@@ -393,7 +393,9 @@ function CorrectionForm({
       {held.map(({ position, thousandths }) => (
         <div key={position.id} className="grid gap-2 border-t pt-3 text-sm sm:grid-cols-2 sm:items-end">
           <p className="wrap-anywhere">
-            <span className="font-medium">{position.name}</span>
+            <span className="font-medium">
+              {[position.name, position.detail].filter(Boolean).join(' · ')}
+            </span>
             <span className="block text-muted-foreground">
               {`${position.decision === 'billable' ? 'Abrechenbar' : 'Ausgeschlossen'} ${quantityLabel(thousandths, position.unitLabel)}`}
             </span>

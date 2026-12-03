@@ -68,6 +68,22 @@ export function overReviewed(source: BillingSource): boolean {
   return remainingThousandths(source.available, source.handedOn) !== 0 && openOf(source) === 0;
 }
 
+/** Billable hours still held at the selected frozen price, in thousandths. */
+function heldAtPrice(source: BillingSource, unitPriceCents: number): number {
+  return source.heldAtPrices
+    .filter(
+      (price) =>
+        price.unitPriceCents === unitPriceCents &&
+        price.priceQuantity === (source.price?.priceQuantity ?? 1) &&
+        price.taxRateBasisPoints === source.taxRateBasisPoints,
+    )
+    .reduce((sum, price) => sum + price.thousandths, 0);
+}
+
+function creditExceedsPrice(source: BillingSource, quantity: number, price: number): boolean {
+  return isTimeKind(source.kind) && quantity < 0 && -quantity > heldAtPrice(source, price);
+}
+
 /**
  * A credit of time a Zeitkorrektur lowered: billed time is taken back first,
  * at most what the steps hold billed at the prefilled price, so the rest stays
@@ -77,8 +93,9 @@ function creditForm(
   source: BillingSource,
   remaining: number,
 ): Pick<RowForm, 'choice' | 'quantity' | 'reason'> {
-  return source.heldAtPrice > 0
-    ? { choice: 'billable', quantity: quantityInputOf(Math.max(remaining, -source.heldAtPrice)), reason: '' }
+  const held = heldAtPrice(source, source.price?.unitPriceCents ?? 0);
+  return held > 0
+    ? { choice: 'billable', quantity: quantityInputOf(Math.max(remaining, -held)), reason: '' }
     : {
         choice: 'excluded',
         quantity: quantityInputOf(Math.max(remaining, -source.handedOn.excluded)),
@@ -134,7 +151,8 @@ export function rowAmountCents(
     quantity === null ||
     !fitsRemaining(quantity, openOf(source)) ||
     price === null ||
-    price === undefined
+    price === undefined ||
+    creditExceedsPrice(source, quantity, price)
   )
     return null;
   const priceQuantity = source.price?.priceQuantity ?? 1;
@@ -168,6 +186,15 @@ export function parseStepForm(
         `Gib eine Menge bis ${quantityLabel(remaining, source.unitLabel)} an.`;
     }
     if (price === null || price === undefined) errors[rowFieldId(key, 'price')] = 'Gib einen Preis an.';
+    if (
+      form.choice === 'billable' &&
+      quantity !== null &&
+      price !== null &&
+      price !== undefined &&
+      creditExceedsPrice(source, quantity, price)
+    )
+      errors[rowFieldId(key, 'quantity')] =
+        `Zu diesem Preis kannst du höchstens ${quantityLabel(heldAtPrice(source, price), source.unitLabel)} zurücknehmen.`;
     if (form.choice === 'excluded' && !form.reason.trim())
       errors[rowFieldId(key, 'reason')] = 'Gib einen Grund an.';
     if (quantity === null || price === null || price === undefined) continue;

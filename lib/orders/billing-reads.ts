@@ -247,7 +247,7 @@ function materialSource(
       taxRateBasisPoints,
     },
     rateLeistungId: null,
-    heldAtPrice: 0,
+    heldAtPrices: [],
     taxRateBasisPoints,
     cost: newestCostBasis(line.events),
     inOrder: totals?.fromOrder ?? false,
@@ -286,6 +286,27 @@ async function readMaterialSources(
 
 const TIME_NAMES: Record<TimeSourceKind, string> = { time: 'Arbeitszeit', travel: 'Fahrtzeit' };
 const HOUR_LABEL = INVENTORY_UNITS.find((unit) => unit.code === 'hour')?.shortLabel ?? 'Std';
+
+/** Frozen billable positions supply every price balance, including credits and corrections. */
+function heldTimePrices(
+  row: ReviewRow,
+  kind: TimeSourceKind,
+  sourceId: string,
+): BillingSource['heldAtPrices'] {
+  return row.steps.flatMap((step) =>
+    step.positions
+      .filter(
+        (position) =>
+          position.sourceKind === kind && position.sourceId === sourceId && position.decision === 'billable',
+      )
+      .map((position) => ({
+        unitPriceCents: position.unitPriceCents,
+        priceQuantity: position.priceQuantity,
+        taxRateBasisPoints: position.taxRateBasisPoints,
+        thousandths: thousandthsOf(position.quantity),
+      })),
+  );
+}
 
 /**
  * Each person's approved time and travel on the work's jobs as sources, with
@@ -355,7 +376,7 @@ function timeSources(
           handedOn,
           price: price ?? null,
           rateLeistungId: rate?.leistungId ?? null,
-          heldAtPrice: credited ? thousandthsOf(credited.held) : 0,
+          heldAtPrices: heldTimePrices(row, kind, timeSourceId(jobId, userId)),
           taxRateBasisPoints: price?.taxRateBasisPoints ?? 1900,
           cost: rate?.cost ?? null,
           inOrder: false,
@@ -418,7 +439,7 @@ function orderSources(order: ReviewRow['orders'][number]): BillingReview['orders
         taxRateBasisPoints: line.taxRateBasisPoints,
       },
       rateLeistungId: null,
-      heldAtPrice: 0,
+      heldAtPrices: [],
       taxRateBasisPoints: line.taxRateBasisPoints,
       cost: null,
       inOrder: true,

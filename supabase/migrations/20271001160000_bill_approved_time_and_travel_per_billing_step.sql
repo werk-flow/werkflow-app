@@ -356,7 +356,7 @@ begin
   end if;
   -- Neither a credit nor a correction of time takes back more than the steps hold: per source, a
   -- decision's total, and billed time's per frozen price, stay at or above 0. So a credit and a
-  -- correction never take back the same hours, and a credit only at a price that was billed.
+  -- correction never take back the same hours or cents, and a credit only at a price that was billed.
   if v_has_time and exists (
     select 1 from public.billing_step_positions position
     where position.organization_id = p_organization_id and position.source_key in (
@@ -366,8 +366,10 @@ begin
     group by grouping sets ((position.source_key, position.decision),
       (position.source_key, position.decision, position.unit_price_cents, position.price_quantity,
         position.tax_rate_basis_points))
-    having sum(position.quantity) < 0
-      and (grouping(position.unit_price_cents) = 1 or position.decision = 'billable')
+    having (sum(position.quantity) < 0
+      and (grouping(position.unit_price_cents) = 1 or position.decision = 'billable'))
+      or (grouping(position.unit_price_cents) = 0 and position.decision = 'billable'
+        and sum(position.amount_cents) < 0)
   ) then
     raise exception 'quantity_exceeds_remaining';
   end if;

@@ -92,7 +92,7 @@ create function pg_temp.timed(p_quantity text, p_available text, p_decision text
     'sourceId', coalesce(p_job, pg_temp.id('job')) || ':39300000-0000-4000-8000-000000000003',
     'name', case p_kind when 'time' then 'Arbeitszeit' else 'Fahrtzeit' end, 'quantity', p_quantity,
     'available', p_available, 'decision', p_decision, 'reason', p_reason, 'unitPriceCents', p_cents,
-    'priceQuantity', 1, 'taxRateBasisPoints', 1900, 'amountCents', 0, 'rateLeistungId', p_rate,
+    'priceQuantity', 1, 'taxRateBasisPoints', 1900, 'amountCents', case when p_decision = 'billable' then round(p_quantity::numeric * p_cents) else 0 end, 'rateLeistungId', p_rate,
     'costAmountCents', p_cost, 'costPriceQuantity', case when p_cost is not null then 1 end, 'unitLabel', 'Std'));
 $$;
 
@@ -172,11 +172,17 @@ $$;
 -- The step checked its hours against the time revision the server read: a step that read before a
 -- change of recorded time is refused, also without a revision; an order line needs none.
 reset role;
-select pg_temp.record_time();
-set local role service_role;
-select pg_temp.expect_refusal('a step after a change of recorded time',
-  format('select pg_temp.save(%L, 1, %s)', jsonb_build_array(pg_temp.timed('0.5', '5')), pg_temp.revision() - 1),
-  'time_changed');
+do $$
+declare
+  v_revision bigint := pg_temp.revision();
+begin
+  perform pg_temp.record_time();
+  set local role service_role;
+  perform pg_temp.expect_refusal('a step after a change of recorded time',
+    format('select pg_temp.save(%L, 1, %s)', jsonb_build_array(pg_temp.timed('0.5', '5')), v_revision),
+    'time_changed');
+end;
+$$;
 select pg_temp.expect_refusal('a time step without a revision',
   format('select pg_temp.save(%L, 1, null)', jsonb_build_array(pg_temp.timed('0.5', '5'))), 'time_changed');
 
@@ -220,7 +226,7 @@ begin
   from public.billing_step_positions position
   join public.billing_steps step on step.id = position.step_id
   where step.job_id = pg_temp.id('job') and position.source_kind = 'time';
-  if v_kept is distinct from '4.500 0 | -0.500 -3400' then
+  if v_kept is distinct from '4.500 30600 | -0.500 -3400' then
     raise exception 'step 1 must stay at 4,5 h and step 2 credit 0,5 h, they hold %', v_kept;
   end if;
 end;
@@ -317,6 +323,16 @@ select pg_temp.save(jsonb_build_array(pg_temp.travel('-0.5', '1.75', 4000)), 8);
 select pg_temp.expect_refusal('a correction of hours a credit took back already',
   format('select pg_temp.save(%L, 9, null, %L)', jsonb_build_array(pg_temp.travel('-0.5', '0', 4000)),
     pg_temp.id('travel40')), 'quantity_exceeds_remaining');
+
+-- Two credits from the same cents snapshot must not return 14 ct of the 13 ct billed,
+-- even when their hours reach exactly zero.
+select pg_temp.save(jsonb_build_array(pg_temp.timed('0.008', '0.008', p_cents => 1600)
+  || '{"amountCents": 13}'), 9);
+select pg_temp.save(jsonb_build_array(pg_temp.timed('-0.004', '0', p_cents => 1600)
+  || '{"amountCents": -7}'), 10);
+select pg_temp.expect_refusal('a second stale credit must not take cents below zero',
+  format('select pg_temp.save(%L, 11)', jsonb_build_array(pg_temp.timed('-0.004', '0', p_cents => 1600)
+    || '{"amountCents": -7}')), 'quantity_exceeds_remaining');
 
 -- A step's time positions never change, for the server or the database owner.
 select pg_temp.expect_refusal('the server''s change of a time position',

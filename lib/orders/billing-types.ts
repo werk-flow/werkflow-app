@@ -71,8 +71,8 @@ export type BillingSource = {
   price: BillingPrice | null;
   /** The Leistung whose rate prices time or travel, whose cost rate the step keeps; null otherwise. */
   rateLeistungId: string | null;
-  /** Time's hours the steps still hold billed at `price`, which a credit takes back at most; 0 otherwise. */
-  heldAtPrice: number;
+  /** Frozen billable time positions, including credits and corrections, for each price's balance. */
+  heldAtPrices: (BillingPrice & { thousandths: number })[];
   /** The VAT rate a position takes: the order line's, or the article's. */
   taxRateBasisPoints: number;
   /** Material's cost per price quantity from its newest use, time's its rate's; null for an order line or none. */
