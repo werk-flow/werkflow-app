@@ -6,8 +6,9 @@
 // again, stays submitted while the next one issues; a pressed batch issues each draft through the
 // single release, oldest submission first, keeps one the rules refuse
 // submitted and still issues the others, and leaves a draft submitted since
-// alone; and a press repeated after a lost answer replays the first issue
-// under its key instead of checking again. supabase/tests/invoice_release_queue.sql proves
+// alone; a press repeated after a lost answer replays the first issue
+// under its key instead of checking again; and an issue whose answer was
+// lost is looked up by its key and reported issued. supabase/tests/invoice_release_queue.sql proves
 // the list's function, invoice_release.sql the issue under release.
 import assert from 'node:assert/strict';
 import { mock, setSystemTime } from 'bun:test';
@@ -176,12 +177,37 @@ const issuedAnswer = (originalDocumentId: unknown) => ({
   error: null,
 });
 
+/** The draft `id` as issued under RE-2037-007 with its original filed. */
+function issuedAs(id: string) {
+  return waitingDraft(id, {
+    status: 'ausgestellt',
+    version: 4,
+    invoiceNumber: 'RE-2037-007',
+    issueDate: today,
+    issueSnapshot: {
+      organizationName: 'Haustechnik Sonnenberg',
+      profile: { ...EMPTY_COMPANY_PROFILE_DETAILS, companyName: 'Haustechnik Sonnenberg GmbH' },
+      files: { logo: null, stationery_first: null, stationery_following: null },
+      buyer: {
+        name: 'Hausverwaltung Lindenhof GmbH',
+        address: { lines: ['Hofweg 1'], postalCode: '10117', city: 'Berlin', countryCode: 'DE' },
+      },
+    },
+    original: { documentId: '96300000-0000-4000-8000-000000000001', filed: true },
+    chain: [{ id, invoiceNumber: 'RE-2037-007', status: 'ausgestellt', kind: 'rechnung', issueDate: today }],
+  });
+}
+
 /** How many more reads of the ready draft answer it as it was, and what the reads after them answer. */
 let readyStaysPlainFor = Number.POSITIVE_INFINITY;
 let readyThen: 'another recipient' | 'a failed read' = 'another recipient';
 
 /** Organization A's waiting drafts in submission order, and the invoices the caller issued under which key. */
-function answerWaiting(waiting: Array<keyof typeof ids>, issuedUnder: Array<[string, string]> = []) {
+function answerWaiting(
+  waiting: Array<keyof typeof ids>,
+  issuedUnder: Array<[string, string]> = [],
+  loseAnswerOf: keyof typeof keys | null = null,
+) {
   world.rpc = ({ name, args }) => {
     if (name === 'get_invoice_release') {
       const submitted =
@@ -232,6 +258,12 @@ function answerWaiting(waiting: Array<keyof typeof ids>, issuedUnder: Array<[str
           : { data: { ...invoices.ready, recipient: otherRecipient }, error: null };
       }
       return { data: entry ? (invoices[entry] ?? null) : null, error: null };
+    }
+    if (name === 'issue_invoice' && loseAnswerOf && args.p_invoice_id === ids[loseAnswerOf]) {
+      // The issue commits, and its answer never arrives.
+      issuedUnder.push([ids[loseAnswerOf], keys[loseAnswerOf]]);
+      invoices[loseAnswerOf] = issuedAs(ids[loseAnswerOf]);
+      return { data: null, error: { message: 'fetch failed' } };
     }
     if (name === 'issue_invoice') return issuedAnswer(args.p_original_document_id ?? null);
     return { data: null, error: null };
@@ -338,31 +370,7 @@ assert.equal(stored.length, 1, 'the ready draft stored one original');
 // The answer was lost; the ready draft is issued now under the press's key, the undated one still waits.
 // The repeated press replays the first issue under its key, without a new check or original, and
 // refuses the undated one again.
-invoices.ready = waitingDraft(ids.ready, {
-  status: 'ausgestellt',
-  version: 4,
-  invoiceNumber: 'RE-2037-007',
-  issueDate: today,
-  issueSnapshot: {
-    organizationName: 'Haustechnik Sonnenberg',
-    profile: { ...EMPTY_COMPANY_PROFILE_DETAILS, companyName: 'Haustechnik Sonnenberg GmbH' },
-    files: { logo: null, stationery_first: null, stationery_following: null },
-    buyer: {
-      name: 'Hausverwaltung Lindenhof GmbH',
-      address: { lines: ['Hofweg 1'], postalCode: '10117', city: 'Berlin', countryCode: 'DE' },
-    },
-  },
-  original: { documentId: '96300000-0000-4000-8000-000000000001', filed: true },
-  chain: [
-    {
-      id: ids.ready,
-      invoiceNumber: 'RE-2037-007',
-      status: 'ausgestellt',
-      kind: 'rechnung',
-      issueDate: today,
-    },
-  ],
-});
+invoices.ready = issuedAs(ids.ready);
 answerWaiting(['undated', 'credit', 'late'], [[ids.ready, keys.ready]]);
 world.rpcCalls.length = 0;
 checkedNumbers.length = 0;
@@ -385,3 +393,12 @@ assert.deepEqual([checkedNumbers, stored], [[], []], 'the repeated press checked
 // Issued meanwhile by another Admin's press, under another key: the stale press issues nothing.
 answerWaiting(['undated', 'credit', 'late']);
 await assertChanged('a draft another Admin released', batch);
+
+// The late draft's issue commits but its answer is lost: the press looks it up by its key and reports it issued.
+answerWaiting(['undated', 'credit', 'late'], [], 'late');
+const lost = await releaseUnremarkableInvoices({ invoices: [pressed('late')] });
+assert.deepEqual(lost, {
+  success: true,
+  released: [{ invoiceId: ids.late, invoiceNumber: 'RE-2037-007', originalFiled: true }],
+  failed: [],
+});

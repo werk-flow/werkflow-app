@@ -12,15 +12,19 @@ import { unusualReasonsOf } from './unusual';
 
 type PressedInvoice = BatchReleaseInput['invoices'][number];
 
+/** Refusals that do not say whether the issue committed: its answer was lost or unreadable. */
+const UNCERTAIN_ISSUES = new Set(['issue_failed', 'unexpected_error']);
+
 /**
  * „Alle unauffälligen freigeben“: issues the batch the Admin saw, each draft
  * through „Freigeben“ (issueInvoice) with its own attempt key, in the order
  * the list showed them (oldest submission first). Nothing issues when a
  * pressed draft is not waiting for release or changed since: issued under
  * another key, returned, at another version, standing out, or a
- * Schlussrechnung deducting other instalments. A draft that stands out by its turn, or that the rules or the
- * database refuse, stays submitted and the answer names why; the others
- * still issue.
+ * Schlussrechnung deducting other instalments. A draft that stands out by
+ * its turn, or that the rules or the database refuse, is not issued and the
+ * answer names why; the others still issue. An issue whose answer was lost
+ * is looked up by its key before the answer calls it not issued.
  */
 export async function releaseUnremarkableInvoices(
   rawInput: BatchReleaseInput,
@@ -64,7 +68,7 @@ export async function releaseUnremarkableInvoices(
         outcome.failed.push({ invoiceId: entry.invoiceId, error: result.error, findings });
       }
     }
-    return { success: true, ...outcome };
+    return { success: true, ...(await settledOutcome(context, pressed, outcome)) };
   } catch (error) {
     logError('releaseUnremarkableInvoices: unexpected error', error);
     return { success: false, error: 'unexpected_error' };
@@ -117,5 +121,54 @@ async function refusalBeforeIssue(organizationId: string, pressed: PressedInvoic
   } catch (error) {
     logError('releaseUnremarkableInvoices: a draft could not be read again', error);
     return 'load_failed';
+  }
+}
+
+/**
+ * The outcome with each issue whose answer was lost but whose key issued it
+ * among the released ones. When that lookup fails too, such a draft is
+ * reported as `issue_unconfirmed`, never as not issued.
+ */
+async function settledOutcome(
+  context: { orgId: string; userId: string },
+  pressed: readonly PressedInvoice[],
+  outcome: BatchReleaseOutcome,
+): Promise<BatchReleaseOutcome> {
+  const uncertain = new Set(
+    outcome.failed
+      .filter((failure) => UNCERTAIN_ISSUES.has(failure.error))
+      .map((failure) => failure.invoiceId),
+  );
+  if (uncertain.size === 0) return outcome;
+  try {
+    const issued = await replayedInvoices(
+      context,
+      pressed.filter((entry) => uncertain.has(entry.invoiceId)),
+    );
+    const read = await Promise.all([...issued].map((id) => readIssuedInvoice(context.orgId, id)));
+    const confirmed = read.flatMap((invoice) =>
+      invoice?.issue
+        ? [
+            {
+              invoiceId: invoice.id,
+              invoiceNumber: invoice.issue.invoiceNumber,
+              originalFiled: invoice.original?.filed ?? false,
+            },
+          ]
+        : [],
+    );
+    const confirmedIds = new Set(confirmed.map((entry) => entry.invoiceId));
+    return {
+      released: [...outcome.released, ...confirmed],
+      failed: outcome.failed.filter((failure) => !confirmedIds.has(failure.invoiceId)),
+    };
+  } catch (error) {
+    logError('releaseUnremarkableInvoices: uncertain issues could not be looked up', error);
+    return {
+      released: outcome.released,
+      failed: outcome.failed.map((failure) =>
+        uncertain.has(failure.invoiceId) ? { ...failure, error: 'issue_unconfirmed' } : failure,
+      ),
+    };
   }
 }
