@@ -248,32 +248,33 @@ do $$ begin
     'maintenance_plan_coverage_change_not_allowed');
 end $$;
 
--- The plan form's search: at S2 the customer-wide contracts, without S1's.
+-- The plan form's search, compared with the exact expected contracts: at S2 the customer-wide
+-- K0 and K2 without S1's K1; at S1 its own K1 and the customer-wide ones; by site alone, only
+-- the site's own customer's customer-wide contracts, never C2's K4.
+create function pg_temp.coverage_option_ids(p_client_id uuid, p_site_id uuid) returns uuid[]
+language sql as $$
+  select coalesce(array_agg((option->>'id')::uuid order by (option->>'id')::uuid), '{}')
+  from jsonb_array_elements(public.search_coverage_options('47300000-0000-4000-8000-000000000010', '',
+    p_client_id, p_site_id, 0)->'options') option;
+$$;
+
 do $$ declare
+  v_customer_wide constant uuid[] := array[
+    '47300000-0000-4000-8000-000000000040', '47300000-0000-4000-8000-000000000042']::uuid[];
   v_ids uuid[];
 begin
-  select array_agg((option->>'id')::uuid order by option->>'coverageNumber') into v_ids
-  from jsonb_array_elements(public.search_coverage_options('47300000-0000-4000-8000-000000000010', '',
-    '47300000-0000-4000-8000-000000000020', '47300000-0000-4000-8000-000000000031', 0)->'options') option;
-  -- coalesce: an empty search makes v_ids null, and a null membership must fail too.
-  if not coalesce('47300000-0000-4000-8000-000000000040'::uuid = any(v_ids), false)
-     or not coalesce('47300000-0000-4000-8000-000000000042'::uuid = any(v_ids), false)
-     or coalesce('47300000-0000-4000-8000-000000000041'::uuid = any(v_ids), false) then
+  v_ids := pg_temp.coverage_option_ids('47300000-0000-4000-8000-000000000020', '47300000-0000-4000-8000-000000000031');
+  if v_ids is distinct from v_customer_wide then
     raise exception 'the search at S2 does not offer exactly the customer-wide contracts: %', v_ids;
   end if;
-  select array_agg((option->>'id')::uuid) into v_ids
-  from jsonb_array_elements(public.search_coverage_options('47300000-0000-4000-8000-000000000010', '',
-    '47300000-0000-4000-8000-000000000020', '47300000-0000-4000-8000-000000000030', 0)->'options') option;
-  if coalesce(array_length(v_ids, 1), 0) <> 3 then
-    raise exception 'the search at S1 does not offer its own and the customer-wide contracts: %', v_ids;
+  v_ids := pg_temp.coverage_option_ids('47300000-0000-4000-8000-000000000020', '47300000-0000-4000-8000-000000000030');
+  if v_ids is distinct from array['47300000-0000-4000-8000-000000000040', '47300000-0000-4000-8000-000000000041',
+       '47300000-0000-4000-8000-000000000042']::uuid[] then
+    raise exception 'the search at S1 does not offer exactly its own and the customer-wide contracts: %', v_ids;
   end if;
-  -- Without a customer, a site still offers only its own customer's customer-wide contracts.
-  select array_agg((option->>'id')::uuid) into v_ids
-  from jsonb_array_elements(public.search_coverage_options('47300000-0000-4000-8000-000000000010', '',
-    null, '47300000-0000-4000-8000-000000000031', 0)->'options') option;
-  if coalesce('47300000-0000-4000-8000-000000000044'::uuid = any(v_ids), false)
-     or not coalesce('47300000-0000-4000-8000-000000000040'::uuid = any(v_ids), false) then
-    raise exception 'a site-only search offered another customer''s customer-wide contract: %', v_ids;
+  v_ids := pg_temp.coverage_option_ids(null, '47300000-0000-4000-8000-000000000031');
+  if v_ids is distinct from v_customer_wide then
+    raise exception 'a site-only search does not offer exactly its customer''s customer-wide contracts: %', v_ids;
   end if;
 end $$;
 
