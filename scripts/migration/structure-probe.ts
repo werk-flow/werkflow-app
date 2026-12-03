@@ -11,13 +11,14 @@ import { runSelfTest } from '../../lib/document-structure/self-test';
 // into a redacted structure the owner reviews before sharing (epic
 // werk-flow/werkflow-planning#19). Offline: no network, only the local
 // binaries pdftotext, pdftoppm, ImageMagick and Tesseract. It prints counts
-// and output paths only, never document text or a file name.
+// and output paths only, never document text or a file name. Run it with
+// `--silent`: without it, `bun run` echoes the command line, input path included.
 //
-//   bun run migration:structure-probe -- --in <folder> --out <folder>
-//   bun run migration:structure-probe -- --self-test
+//   bun run --silent migration:structure-probe -- --in <folder> --out <folder>
+//   bun run --silent migration:structure-probe -- --self-test
 
-const USAGE = `Usage: bun run migration:structure-probe -- --in <folder> --out <folder>
-       bun run migration:structure-probe -- --self-test
+const USAGE = `Usage: bun run --silent migration:structure-probe -- --in <folder> --out <folder>
+       bun run --silent migration:structure-probe -- --self-test
 
   --in <folder>   The documents (PDF, JPEG, PNG). Must be outside every Git repository.
   --out <folder>  New or empty, outside every Git repository and the input. The file-name

@@ -1,10 +1,11 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { hasBinary, imageMagick, runBinary } from './binaries';
 import { FIXTURE_DOCUMENTS, MADE_UP_VALUES, fixturePdfPage, type FixtureDocument } from './fixtures';
 import { writePdf } from './pdf-writer';
-import { runProbe } from './probe';
+import { filesUnder, runProbe } from './probe';
+import { isAllowedWord } from './redact';
 
 // The probe on real binaries: the synthetic documents as PDFs, as a scanned
 // PDF and as two phone photos (one turned by its EXIF tag, one turned in its
@@ -126,11 +127,10 @@ function writeInputs(input: string): Map<string, string> {
   return expected;
 }
 
-function filesUnder(folder: string): string[] {
-  return readdirSync(folder).flatMap((name) => {
-    const path = join(folder, name);
-    return statSync(path).isDirectory() ? filesUnder(path) : [path];
-  });
+/** Words of a redacted text that are neither a placeholder nor on the allow-list: always none. */
+function unlistedWords(text: string): string[] {
+  const withoutMarks = text.replace(/^--- page \d+ ---$/gm, '').replace(/\[[^\]\n]*\]/g, ' ');
+  return (withoutMarks.match(/[\p{L}\p{N}][\p{L}\p{N}.'-]*/gu) ?? []).filter((word) => !isAllowedWord(word));
 }
 
 /** Runs the probe on synthetic documents through the real binaries. */
@@ -158,6 +158,7 @@ export function runSelfTest(): SelfTestReport {
       const found = outcome(name);
       return found?.status === 'ok' ? found.structure : null;
     };
+    const redactedFiles = filesUnder(output).filter((file) => file.endsWith('redacted.txt'));
     const outputText = filesUnder(output)
       .map((file) => readFileSync(file, 'utf8'))
       .join('\n')
@@ -174,6 +175,10 @@ export function runSelfTest(): SelfTestReport {
       {
         name: 'no made-up value in any output file',
         ok: MADE_UP_VALUES.every((value) => !outputText.includes(value.toLocaleLowerCase('de'))),
+      },
+      {
+        name: 'every word in redacted.txt outside a placeholder is on the allow-list',
+        ok: redactedFiles.every((file) => unlistedWords(readFileSync(file, 'utf8')).length === 0),
       },
       {
         name: 'foto-exif.jpg: OCR confidence recorded',

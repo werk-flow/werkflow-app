@@ -50,7 +50,7 @@ Call `logError('<function>: <what failed>', error)` from `lib/logging.ts`, which
 
 ### Profile a customer export
 
-A customer's export or documents stay on the owner's machine, in no repository. The owner runs `bun scripts/migration/profile-export.ts <export-folder>` or `bun run migration:structure-probe` offline; each writes only structure and withholds what its self-check flags. The owner reads it before sharing. Only that reaches an agent; fixtures derive from it. Wrong turn: opening an export row to "check one field".
+A customer's export or documents stay on the owner's machine, in no repository. The owner runs `bun scripts/migration/profile-export.ts <export-folder>` or `bun run --silent migration:structure-probe` offline; each writes only structure and withholds what its self-check flags. The owner reads it before sharing. Only that reaches an agent; fixtures derive from it. Wrong turn: opening an export row to "check one field".
 
 ## Trust boundaries
 

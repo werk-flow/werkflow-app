@@ -1,6 +1,5 @@
 import type { DocumentType } from './analyze';
 import type { PdfPage } from './pdf-writer';
-import type { Block, ExtractedDocument } from './types';
 
 // Synthetic SHK documents for the structure probe's tests and self-test: a
 // made-up company („Haustechnik Sonnenberg GmbH“) and made-up people,
@@ -58,7 +57,7 @@ export const FIXTURE_DOCUMENTS: readonly FixtureDocument[] = [
         ['1003', 'Koch', 'Thomas', 'Am Ring 12-14', '01234', 'Essen', '+49 30 1234567', 't.koch@example.com'],
         [
           '1004',
-          'Brückner-Lehnhoff',
+          'Kamin',
           'Klaus',
           'Hauptstr. 7',
           '98765',
@@ -81,7 +80,7 @@ export const FIXTURE_DOCUMENTS: readonly FixtureDocument[] = [
     name: 'angebot',
     type: 'angebot',
     labels: ['Angebotsnummer', 'Kundennummer', 'Datum', 'Bauvorhaben', 'Zahlungsbedingungen'],
-    table: { columns: ['Pos.', 'Menge', 'Einheit', 'Bezeichnung', 'Einzelpreis', 'Gesamtpreis'], rows: 6 },
+    table: { columns: ['Pos.', 'Menge', 'Einheit', 'Bezeichnung', 'Einzelpreis', 'Gesamtpreis'], rows: 3 },
     rows: [
       line(40, SENDER),
       line(80, 'Herrn'),
@@ -110,6 +109,34 @@ export const FIXTURE_DOCUMENTS: readonly FixtureDocument[] = [
       line(440, 'Mit freundlichen Grüßen'),
       line(454, 'gez. Erika Musterfrau'),
       line(800, CONTACT),
+    ],
+  },
+  {
+    name: 'rechnung',
+    type: 'rechnung',
+    labels: ['Rechnungsnummer', 'Rechnungsdatum', 'Firma', 'Zahlungsziel'],
+    table: { columns: ['Pos.', 'Menge', 'Einheit', 'Bezeichnung', 'Einzelpreis', 'Gesamtpreis'], rows: 1 },
+    rows: [
+      line(40, SENDER),
+      row(80, [50, 'Firma:'], [200, 'Wasser Rohr']),
+      line(94, 'Am Lindenweg 12, 12345 Bogen'),
+      title(140, 'Rechnung'),
+      row(170, [50, 'Rechnungsnummer: RE-2026-0311'], [330, 'Rechnungsdatum: 04.12.2026']),
+      line(190, 'Holz: Wartung der Heizungsanlage'),
+      ...[
+        ['Pos.', 'Menge', 'Einheit', 'Bezeichnung', 'Einzelpreis', 'Gesamtpreis'],
+        ['1', '1', 'Psch.', 'Wartung Gas-Brennwerttherme', '189,00 €', '189,00 €'],
+      ].map((cells, index) =>
+        row(
+          220 + index * 18,
+          ...cells.map((text, column) => [[50, 85, 130, 175, 400, 480][column] ?? 0, text] as const),
+        ),
+      ),
+      row(256, [175, 'Netto'], [480, '189,00 €']),
+      row(270, [175, 'zzgl. 19% MwSt.'], [480, '35,91 €']),
+      row(284, [175, 'Gesamtbetrag'], [480, '224,91 €']),
+      line(314, 'Zahlungsziel: 14 Tage'),
+      line(344, 'gez. Brückner-Lehnhoff'),
     ],
   },
   {
@@ -184,6 +211,11 @@ export const FIXTURE_DOCUMENTS: readonly FixtureDocument[] = [
 /** Every made-up value that must never appear in the probe's output. */
 export const MADE_UP_VALUES: readonly string[] = [
   'Mustermann',
+  'Kamin',
+  'Wasser Rohr',
+  'Bogen',
+  'RE-2026',
+  '224,91',
   'Musterfrau',
   'Erika',
   'Max ',
@@ -227,26 +259,8 @@ export const MADE_UP_VALUES: readonly string[] = [
   '905,31',
 ];
 
+/** The font size of a row that names none. */
 const FONT_SIZE = 10;
-const CHARACTER_WIDTH = 0.5;
-const SPACE_WIDTH = 0.28;
-
-/** The fixture as an extractor would yield it: one block per cell, word boxes estimated from the font size. */
-export function fixtureDocument(fixture: FixtureDocument): ExtractedDocument {
-  const blocks: Block[] = fixture.rows.flatMap(({ y, size = FONT_SIZE, cells }) =>
-    cells.map(([x, text]) => {
-      let cursor = x;
-      const words = text.split(' ').map((word) => {
-        const width = word.length * size * CHARACTER_WIDTH;
-        const box = [cursor, y - size, cursor + width, y] as const;
-        cursor += width + size * SPACE_WIDTH;
-        return { text: word, box, confidence: null };
-      });
-      return { lines: [{ words }] };
-    }),
-  );
-  return { kind: 'pdf', pages: [{ number: 1, width: 595, height: 842, blocks, ocr: null }] };
-}
 
 /** The fixture as one A4 page for the PDF writer. */
 export function fixturePdfPage(fixture: FixtureDocument): PdfPage {

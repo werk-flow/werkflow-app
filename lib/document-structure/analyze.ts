@@ -1,4 +1,5 @@
 import { layoutOf, redactedText, type Cell, type Layout, type Row, type RowWord } from './layout';
+import { FIELD_LABELS, labelKey, NAME_LABELS, TABLE_HEADER_WORDS, TOTAL_WORDS } from './labels';
 import { boxOf, type Box, type ExtractedDocument } from './types';
 
 // The structure of one document, built only from redacted tokens: a type
@@ -31,34 +32,14 @@ const TYPE_KEYWORDS: Record<(typeof DOCUMENT_TYPES)[number], string> = {
   kundenliste: 'kundenliste:3 kundennummer kunden-nr. kd.-nr. vorname nachname telefon e-mail plz',
 };
 
-const FIELD_LABELS = new Set(
-  (
-    'kundennummer kunden-nr. kd.-nr. rechnungsnummer rechnungs-nr. angebotsnummer angebots-nr. auftragsnummer auftrags-nr. ' +
-    'vertragsnummer objektnummer datum rechnungsdatum angebotsdatum leistungsdatum telefon tel. fax mobil e-mail email ' +
-    'iban bic ust-idnr. steuernummer zahlungsziel laufzeit intervall vertragsbeginn kündigungsfrist monteur ansprechpartner ' +
-    'baustelle bauvorhaben objekt anlage seite uhrzeit arbeitszeit vergabenummer bindefrist kunde'
-  ).split(' '),
-);
-
-const TABLE_HEADER_WORDS = new Set(
-  (
-    'pos. pos position menge einheit me bezeichnung beschreibung artikel artikelnummer art.-nr. einzelpreis ep ' +
-    'gesamtpreis gp betrag preis summe name vorname nachname firma anschrift adresse straße str. plz ort telefon tel. ' +
-    'e-mail email kundennummer kunden-nr. kd.-nr. nr. datum uhrzeit von bis pause std. std stunden arbeitszeit ' +
-    'mitarbeiter monteur leistung material stk oz kurztext langtext einheitspreis mobil bemerkung objekt anlage ' +
-    'intervall typ hersteller baujahr kunde'
-  ).split(' '),
-);
-
 type ShapeCount = { shape: string; count: number };
 type FieldStat = { label: string; count: number; shapes: ShapeCount[] };
 type TableColumn = { label: string; x0: number; x1: number; shapes: ShapeCount[] };
 type TableStat = { page: number; box: Box; rows: number; columns: TableColumn[] };
 type TypeGuess = { type: DocumentType; score: number; scores: Record<string, number> };
 
-const keyOf = (text: string) => text.toLocaleLowerCase('de').replace(/[^\p{L}\p{N}.-]+$/u, '');
 const keptKeys = (cell: Cell) =>
-  cell.words.filter((word) => word.redacted.kept).map((word) => keyOf(word.redacted.text));
+  cell.words.filter((word) => word.redacted.kept).map((word) => labelKey(word.redacted.text));
 const shapeOf = (text: string) => (text.length > 60 ? `${text.slice(0, 60)}…` : text);
 
 function countShapes(shapes: readonly string[]): ShapeCount[] {
@@ -87,10 +68,22 @@ function guessType(rows: readonly Row[]): TypeGuess {
   return { type, score: best[1], scores };
 }
 
-const isLabel = (word: RowWord) =>
-  word.redacted.kept && (word.redacted.text.endsWith(':') || FIELD_LABELS.has(keyOf(word.redacted.text)));
+const isLabel = (word: RowWord) => word.redacted.kept && FIELD_LABELS.has(labelKey(word.redacted.text));
+const hasColon = (word: RowWord) => /:\W*$/u.test(word.redacted.text);
 
-/** Labels followed by a colon or by a value on the same row, with the shapes of their values. */
+/** Masks every word an allow-list kept in a value that names someone („Firma: Holz Bau“). */
+function maskNames(words: readonly RowWord[]): void {
+  for (const { redacted } of words.filter((word) => word.redacted.kept)) {
+    redacted.text = '[NAME?]';
+    redacted.kept = false;
+  }
+}
+
+/**
+ * Known labels followed by a colon or by a value on the same row, with the
+ * shapes of their values. The values of name, company and place fields are
+ * masked in the document as they are found.
+ */
 function fieldStats(rows: readonly Row[]): FieldStat[] {
   const values = new Map<string, { label: string; shapes: string[] }>();
   for (const row of rows.filter((candidate) => !isHeader(candidate))) {
@@ -102,9 +95,9 @@ function fieldStats(rows: readonly Row[]): FieldStat[] {
         const end = valueWords.findIndex(isLabel);
         const value = end === -1 ? valueWords : valueWords.slice(0, end);
         // Without a colon, a label needs a redacted value: "Datum Monteur" is not a field.
-        if (value.length === 0 || (!word.redacted.text.endsWith(':') && value[0]?.redacted.kept === true))
-          return;
-        const key = keyOf(word.redacted.text);
+        if (value.length === 0 || (!hasColon(word) && value[0]?.redacted.kept === true)) return;
+        const key = labelKey(word.redacted.text);
+        if (NAME_LABELS.has(key)) maskNames(value);
         const entry = values.get(key) ?? { label: word.redacted.text.replace(/:$/, ''), shapes: [] };
         entry.shapes.push(shapeOf(redactedText(value)));
         values.set(key, entry);
@@ -119,12 +112,23 @@ function fieldStats(rows: readonly Row[]): FieldStat[] {
 function isHeader(row: Row): boolean {
   const words = row.cells.flatMap((cell) => cell.words).filter((word) => word.redacted.counted);
   const headerWords = words.filter(
-    (word) => word.redacted.kept && TABLE_HEADER_WORDS.has(keyOf(word.redacted.text)),
+    (word) => word.redacted.kept && TABLE_HEADER_WORDS.has(labelKey(word.redacted.text)),
   );
   return headerWords.length >= 3 && headerWords.length >= 0.6 * words.length;
 }
 
-/** Tables: a header row of label words, and the rows beneath whose cells each fit one column. */
+const endsTable = (row: Row, above: Row, wordHeight: number) =>
+  row.box[1] - above.box[3] > 2 * wordHeight ||
+  isHeader(row) ||
+  row.cells.some((cell) => cell.words.some((word) => isLabel(word) && hasColon(word))) ||
+  TOTAL_WORDS.has(labelKey(row.cells[0]?.words.find((word) => word.redacted.kept)?.redacted.text ?? ''));
+
+/**
+ * Tables: a header row of label words, and the rows beneath whose cells each
+ * fit one column, until a gap, a totals row or a field row. A one-cell row
+ * continues the row above and is not counted. Name and place columns are
+ * masked in the document.
+ */
 function tableStats(layout: Layout): TableStat[] {
   const tables: TableStat[] = [];
   const slack = layout.wordHeight;
@@ -141,16 +145,23 @@ function tableStats(layout: Layout): TableStat[] {
     });
     const columnOf = (cell: Cell) =>
       bounds.findIndex((bound) => cell.box[0] >= bound.start && cell.box[2] <= bound.end);
+    const nameColumns = header.cells.map((cell) =>
+      cell.words.some((word) => word.redacted.kept && NAME_LABELS.has(labelKey(word.redacted.text))),
+    );
     const shapes: string[][] = header.cells.map(() => []);
     let rows = 0;
+    let above = header;
     for (const row of layout.rows.slice(headerIndex + 1)) {
-      if (row.page !== header.page || isHeader(row)) break;
+      if (row.page !== header.page || endsTable(row, above, layout.wordHeight)) break;
       const columns = row.cells.map(columnOf);
       if (columns.some((column) => column === -1)) break;
-      columns.forEach((column, index) =>
-        shapes[column]?.push(shapeOf(redactedText(row.cells[index]?.words ?? []))),
-      );
-      rows += 1;
+      above = row;
+      columns.forEach((column, index) => {
+        const words = row.cells[index]?.words ?? [];
+        if (nameColumns[column] === true) maskNames(words);
+        if (row.cells.length > 1) shapes[column]?.push(shapeOf(redactedText(words)));
+      });
+      if (row.cells.length > 1) rows += 1;
     }
     tables.push({
       page: header.page,
@@ -217,6 +228,9 @@ const roundBox = (box: Box): Box => [
 /** The redacted structure of one extracted document. */
 export function analyzeDocument(document: ExtractedDocument): DocumentStructure {
   const layout = layoutOf(document);
+  // Tables and fields mask name values in the layout, so they come before any text is taken from it.
+  const tables = tableStats(layout);
+  const fields = fieldStats(layout.rows);
   const tokens = [...layout.redactedWords.values()].filter((token) => token.counted);
   const blocks = document.pages.flatMap((page) =>
     page.blocks.map((block) => {
@@ -247,8 +261,8 @@ export function analyzeDocument(document: ExtractedDocument): DocumentStructure 
     typeGuess: guessType(layout.rows),
     ocr: ocrSummary(document),
     blocks,
-    fields: fieldStats(layout.rows),
-    tables: tableStats(layout).map((table) => ({
+    fields,
+    tables: tables.map((table) => ({
       ...table,
       box: roundBox(table.box),
       columns: table.columns.map((column) => ({

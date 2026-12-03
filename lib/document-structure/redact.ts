@@ -1,5 +1,6 @@
 import { ALLOW_LIST_ENTRIES } from './allow-list';
 import { DENY_LIST_ENTRIES } from './deny-list';
+import { FIELD_LABELS, labelKey, TABLE_HEADER_WORDS } from './labels';
 
 // Allow-list redaction of extracted words. Every token becomes a typed
 // placeholder unless it is a reviewed allow-list word; a name deny-list wins
@@ -46,10 +47,14 @@ const SHAPES: readonly (readonly [string, RegExp])[] = [
   ],
 ];
 
+// Salutations, addressee markers and the labels of name fields: the words after them name someone.
 const MARKERS = new Set(
-  'herr herrn hr. frau fr. familie fam. firma ansprechpartner ansprechpartnerin inhaber inhaberin monteur techniker unterschrift gez.'.split(
-    ' ',
-  ),
+  (
+    'herr herrn hr. frau fr. familie fam. firma ansprechpartner ansprechpartnerin inhaber inhaberin monteur ' +
+    'techniker unterschrift gez. name vorname nachname kunde kundin auftraggeber bauherr bauherrin eigentümer ' +
+    'mieter empfänger rechnungsempfänger mitarbeiter mitarbeiterin bearbeiter sachbearbeiter ort ' +
+    'geschäftsführer geschäftsführerin'
+  ).split(' '),
 );
 const TWO_WORD_MARKERS = new Set(['z. hd.', 'zu händen']);
 const TITLES = new Set(['dr.', 'prof.', 'ing.', 'dipl.', 'dipl.-ing.']);
@@ -60,6 +65,8 @@ const TIME = /^\d{1,2}:\d{2}(?::\d{2})?$/;
 const MONEY = /^[-+]?(?:€|EUR)?(?:\d{1,3}(?:\.\d{3})+|\d+),(?:\d{2}|-)(?:€|EUR)?$/;
 const PERCENT = /^\d{1,3}(?:,\d{1,2})?%$/;
 const LEADING = /^[([{"'„“”‚‘’«»]+/;
+// Punctuation the probe shows as it is. Any other symbol (Ⓜ, emoji, a control) becomes a placeholder.
+const SAFE_PUNCTUATION = /^[\s.,;:!?\-–—/\\()[\]{}"'„“”‚‘’«»&+*#%€$§°·…_=<>|~^@]*$/u;
 const TRAILING = /[)\]}"'„“”‚‘’«»,;:!?]+$/;
 
 type Parts = { leading: string; core: string; trailing: string };
@@ -79,7 +86,17 @@ function split(token: string): Parts {
 
 /** An order or customer code as its shape: letters A, digits 9, punctuation kept. */
 function codeShape(core: string): string {
-  const shape = core.replace(/\p{L}/gu, 'A').replace(/\p{N}/gu, '9').replace(/\s/gu, '');
+  const shape = [...core.replace(/\s/gu, '')]
+    .map((character) =>
+      /\p{L}/u.test(character)
+        ? 'A'
+        : /\p{N}/u.test(character)
+          ? '9'
+          : SAFE_PUNCTUATION.test(character)
+            ? character
+            : '?',
+    )
+    .join('');
   return `[CODE:${shape.length > 24 ? `${shape.slice(0, 24)}…` : shape}]`;
 }
 
@@ -92,6 +109,7 @@ function numberPlaceholder(core: string): string {
 }
 
 const isNameCandidate = (core: string) => /^\p{L}/u.test(core) && !/\p{N}/u.test(core);
+const hasValue = (text: string) => !SAFE_PUNCTUATION.test(text);
 const startsUpper = (core: string) => /^\p{Lu}/u.test(core);
 
 /** Whether a name after a marker ends at this token: a comma or colon, or a sentence's full stop. */
@@ -127,7 +145,7 @@ function shapeHits(tokens: readonly string[]): ShapeHit[] {
         match.index + match[0].length,
         (starts[last] ?? 0) + (tokens[last] ?? '').length,
       );
-      const keep = (edge: string) => (/^[^\p{L}\p{N}]*$/u.test(edge) ? edge : '');
+      const keep = (edge: string) => (SAFE_PUNCTUATION.test(edge) ? edge : '');
       hits.push({ first, last, text: `${keep(before)}${placeholder}${keep(after)}` });
     }
   }
@@ -138,32 +156,45 @@ function plzAndOrt(tokens: readonly string[], index: number): boolean {
   const next = tokens[index + 1];
   if (next === undefined || !/^\d{5}$/.test(split(tokens[index] ?? '').core)) return false;
   const { core } = split(next);
-  return startsUpper(core) && isNameCandidate(core) && !isAllowedWord(core);
+  // Stricter than an allow-list check: „12345 Bogen“ is a place even though Bogen is a trade word.
+  // Only a label is no place: „10023 Pos.“.
+  const key = labelKey(core);
+  return startsUpper(core) && isNameCandidate(core) && !FIELD_LABELS.has(key) && !TABLE_HEADER_WORDS.has(key);
 }
 
 type RowState = { namesLeft: number };
 
 function redactRow(cells: readonly (readonly string[])[], state: RowState): RedactedToken[] {
   const tokens = cells.flat();
-  const cellEnds = new Set(cells.map((_, index) => cells.slice(0, index + 1).flat().length - 1));
   const out: (RedactedToken | undefined)[] = tokens.map(() => undefined);
-  const counted = (token: string) => /[\p{L}\p{N}]/u.test(token);
-  for (const hit of shapeHits(tokens)) {
-    for (let index = hit.first; index <= hit.last; index += 1)
-      out[index] = {
-        text: index === hit.first ? hit.text : '',
-        kept: false,
-        counted: counted(tokens[index] ?? ''),
-      };
+  const cellStarts: number[] = [];
+  for (const cell of cells) {
+    const offset =
+      cellStarts.length === 0 ? 0 : (cellStarts.at(-1) ?? 0) + (cells[cellStarts.length - 1]?.length ?? 0);
+    cellStarts.push(offset);
+    // A shape never spans a wide gap: two number columns are not one phone number.
+    for (const hit of shapeHits(cell)) {
+      for (let index = hit.first; index <= hit.last; index += 1)
+        out[offset + index] = {
+          text: index === hit.first ? hit.text : '',
+          kept: false,
+          counted: /[\p{L}\p{N}]/u.test(cell[index] ?? ''),
+        };
+    }
   }
   let previous = '';
   tokens.forEach((token, index) => {
-    const lastInRow = index === tokens.length - 1;
     if (out[index] !== undefined) state.namesLeft = 0;
     else out[index] = redactToken(tokens, index, previous, state, out);
     previous = normalizeWord(split(token).core);
-    // A wide gap separates like a comma; only a marker that ends its row reaches the next.
-    if (cellEnds.has(index) && !lastInRow && state.namesLeft > 0) state.namesLeft = 0;
+    // A name run crosses a gap („Firma:   Holz“) but stops at a table header's next label („Monteur   von“).
+    const nextCell = cellStarts.indexOf(index + 1);
+    if (
+      nextCell !== -1 &&
+      state.namesLeft > 0 &&
+      TABLE_HEADER_WORDS.has(labelKey(cells[nextCell]?.[0] ?? ''))
+    )
+      state.namesLeft = 0;
   });
   return out.map((token) => token ?? { text: '', kept: false, counted: false });
 }
@@ -191,7 +222,10 @@ function redactToken(
     state.namesLeft = 0;
     return wrap('[PLZ]');
   }
-  if (!counted) return { text: token, kept: false, counted: false };
+  if (!counted)
+    return hasValue(token)
+      ? { text: '[ZEICHEN]', kept: false, counted: true }
+      : { text: token, kept: false, counted: false };
   if (!isNameCandidate(parts.core)) {
     state.namesLeft = 0;
     return wrap(numberPlaceholder(parts.core));
@@ -201,7 +235,8 @@ function redactToken(
     return wrap('[NAME?]');
   }
   const allowed = isAllowedWord(parts.core);
-  state.namesLeft = isMarker ? NAMES_AFTER_MARKER : 0;
+  // „Ort, Datum“ under a signature line: a marker closed by a comma names no one.
+  state.namesLeft = isMarker && !/[,;]/.test(parts.trailing) ? NAMES_AFTER_MARKER : 0;
   return wrap(allowed ? parts.core : startsUpper(parts.core) ? '[NAME?]' : '[WORT]', allowed);
 }
 
@@ -211,8 +246,8 @@ export type TokenRow = readonly (readonly string[])[];
 /**
  * Redacts rows of words. A marker (Herr, Frau, Firma, Monteur, gez. …) turns
  * up to three following words into [NAME?], allow-listed or not, until a
- * comma, colon, full stop or cell gap; a marker that ends its row carries
- * to the next row.
+ * comma, colon, full stop or the next label of a table header; a marker
+ * that ends its row carries to the next row.
  */
 export function redactRows(rows: readonly TokenRow[]): RedactedToken[][] {
   const state: RowState = { namesLeft: 0 };

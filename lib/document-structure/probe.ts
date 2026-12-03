@@ -27,11 +27,12 @@ const KNOWN_EXTENSIONS = new Set(
   ),
 );
 
-function walk(folder: string): string[] {
+/** Every regular file below a folder; links are not followed. */
+export function filesUnder(folder: string): string[] {
   return readdirSync(folder).flatMap((name) => {
     const path = join(folder, name);
     const stat = lstatSync(path);
-    if (stat.isDirectory()) return walk(path);
+    if (stat.isDirectory()) return filesUnder(path);
     return stat.isFile() ? [path] : [];
   });
 }
@@ -56,9 +57,13 @@ export type ProbeResult = {
 export function runProbe(input: string, output: string, extract: Extractor = extractDocument): ProbeResult {
   const indexPath = indexPathFor(output);
   if (existsSync(indexPath)) throw new Error('structure probe: the index file exists already');
+  // Reserved before anything is written: a second run on the same folder stops here.
+  writeFileSync(indexPath, '', { flag: 'wx', mode: 0o600 });
   const documents: { file: string; kind: DocumentKind }[] = [];
   const unsupported = new Map<string, number>();
-  for (const file of walk(input).sort((first, second) => (first < second ? -1 : first > second ? 1 : 0))) {
+  for (const file of filesUnder(input).sort((first, second) =>
+    first < second ? -1 : first > second ? 1 : 0,
+  )) {
     const extension = extname(file).toLowerCase();
     const kind = KINDS[extension];
     if (kind !== undefined) documents.push({ file, kind });
@@ -91,6 +96,6 @@ export function runProbe(input: string, output: string, extract: Extractor = ext
     const name = relative(input, file).replace(/[\p{C}]/gu, '?');
     return `${outcomes[position]?.id ?? '?'}\t${name}\n`;
   });
-  writeFileSync(indexPath, index.join(''), { flag: 'wx' });
+  writeFileSync(indexPath, index.join(''), { mode: 0o600 });
   return { outcomes, unsupported, indexPath };
 }

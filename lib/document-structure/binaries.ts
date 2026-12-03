@@ -7,9 +7,9 @@ import { delimiter, join } from 'node:path';
 // through pipes. Its stderr is discarded: a tool's message can quote a file
 // name or document text.
 
-export const PROBE_BINARIES = ['pdftotext', 'pdftoppm', 'convert', 'magick', 'tesseract'] as const;
+const PROBE_BINARIES = ['pdftotext', 'pdftoppm', 'convert', 'magick', 'tesseract'] as const;
 
-export type ProbeBinary = (typeof PROBE_BINARIES)[number];
+type ProbeBinary = (typeof PROBE_BINARIES)[number];
 
 export type BinaryResult = { ok: true; stdout: Buffer } | { ok: false; exitCode: number | null };
 

@@ -2,9 +2,10 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { temporaryDirectory } from '../testing/temporary-directory';
+import { FIXTURE_DOCUMENTS, MADE_UP_VALUES, fixturePdfPage, type FixtureDocument } from './fixtures';
+import { filesUnder, runProbe, type ProbeResult } from './probe';
 import { isAllowedWord } from './redact';
-import { FIXTURE_DOCUMENTS, MADE_UP_VALUES, fixtureDocument } from './fixtures';
-import { runProbe, type ProbeResult } from './probe';
+import type { Block, ExtractedDocument } from './types';
 
 // The probe end to end on the synthetic documents, with the extractor
 // replaced by their word layout, so CI needs none of the binaries.
@@ -12,15 +13,28 @@ import { runProbe, type ProbeResult } from './probe';
 let workspace = '';
 let output = '';
 let result: ProbeResult;
+const WRITTEN = FIXTURE_DOCUMENTS.map((_, index) => `doc-00${index + 1}`);
 const SOURCE_NAMES = FIXTURE_DOCUMENTS.map(
   (fixture, index) => `Ordner ${index}/Mustermann ${fixture.name}.pdf`,
 );
 
-function filesUnder(folder: string): string[] {
-  return readdirSync(folder).flatMap((name) => {
-    const path = join(folder, name);
-    return statSync(path).isDirectory() ? filesUnder(path) : [path];
+const CHARACTER_WIDTH = 0.5;
+const SPACE_WIDTH = 0.28;
+
+/** The fixture as an extractor would yield it: one block per cell, word boxes estimated from the font size. */
+function fixtureDocument(fixture: FixtureDocument): ExtractedDocument {
+  const page = fixturePdfPage(fixture);
+  const blocks: Block[] = page.texts.map(({ x, y, size, text }) => {
+    let cursor = x;
+    const words = text.split(' ').map((word) => {
+      const width = word.length * size * CHARACTER_WIDTH;
+      const box = [cursor, y - size, cursor + width, y] as const;
+      cursor += width + size * SPACE_WIDTH;
+      return { text: word, box, confidence: null };
+    });
+    return { lines: [{ words }] };
   });
+  return { kind: 'pdf', pages: [{ number: 1, width: page.width, height: page.height, blocks, ocr: null }] };
 }
 
 const structureOf = (id: string) => {
@@ -50,23 +64,9 @@ beforeAll(() => {
 
 describe('structure probe output', () => {
   test('documents are doc-NNN in path order, a failed one is named by step and exit code', () => {
-    expect(result.outcomes.map((outcome) => outcome.id)).toEqual([
-      'doc-001',
-      'doc-002',
-      'doc-003',
-      'doc-004',
-      'doc-005',
-      'doc-006',
-    ]);
-    expect(result.outcomes[5]).toEqual({ id: 'doc-006', status: 'failed', step: 'pdftotext', exitCode: 1 });
-    expect(readdirSync(output).sort()).toEqual([
-      'doc-001',
-      'doc-002',
-      'doc-003',
-      'doc-004',
-      'doc-005',
-      'summary.md',
-    ]);
+    expect(result.outcomes.map((outcome) => outcome.id)).toEqual([...WRITTEN, 'doc-007']);
+    expect(result.outcomes[6]).toEqual({ id: 'doc-007', status: 'failed', step: 'pdftotext', exitCode: 1 });
+    expect(readdirSync(output).sort()).toEqual([...WRITTEN, 'summary.md']);
     expect(result.unsupported).toEqual(
       new Map([
         ['.heic', 1],
@@ -97,14 +97,19 @@ describe('structure probe output', () => {
   });
 
   test('redacted.txt holds only allow-list words, punctuation and placeholders', () => {
-    for (const id of ['doc-001', 'doc-002', 'doc-003', 'doc-004', 'doc-005']) {
-      const text = readFileSync(join(output, id, 'redacted.txt'), 'utf8').replace(/^--- page \d+ ---$/gm, '');
-      const words = text.replace(/\[[^\]\n]*\]/g, ' ').match(/[\p{L}\p{N}][\p{L}\p{N}.'-]*/gu) ?? [];
-      expect({ id, outside: words.filter((word) => /\p{N}/u.test(word) || !isAllowedWord(word)) }).toEqual({
-        id,
-        outside: [],
-      });
+    for (const id of WRITTEN) {
+      const text = readFileSync(join(output, id, 'redacted.txt'), 'utf8')
+        .replace(/^--- page \d+ ---$/gm, '')
+        .replace(/\[[^\]\n]*\]/g, ' ');
+      const outside = (text.match(/[\p{L}\p{N}][\p{L}\p{N}.'-]*/gu) ?? []).filter(
+        (word) => !isAllowedWord(word),
+      );
+      expect({ id, outside }).toEqual({ id, outside: [] });
     }
+  });
+
+  test('the name index is readable by its owner only', () => {
+    expect(statSync(result.indexPath).mode & 0o777).toBe(0o600);
   });
 
   test.each(
@@ -141,10 +146,15 @@ describe('structure probe output', () => {
   test('summary.md lists every document, the field labels and the checklist', () => {
     const summary = readFileSync(join(output, 'summary.md'), 'utf8');
     expect(summary).toContain('| doc-001 | pdf | kundenliste (7) | 1 |');
-    expect(summary).toContain('| doc-006 | – | – | – | – | – | – | pdftotext failed (exit 1) |');
+    expect(summary).toContain('| doc-007 | – | – | – | – | – | – | pdftotext failed (exit 1) |');
     expect(summary).toContain('| Kundennummer | 1 | 1 |');
     expect(summary).toContain('Unsupported files, not read: 1 × .heic, 1 × (other).');
     expect(summary).toContain('## Before you copy this folder');
+  });
+
+  test('only known labels become fields, so a trade word used as a name at a line start stays out of the summary', () => {
+    expect(readFileSync(join(output, 'summary.md'), 'utf8')).not.toContain('Holz');
+    expect(structureOf('doc-002').fields.map((field) => field.label)).not.toContain('Holz');
   });
 
   test('a second run refuses while the name index exists', () => {

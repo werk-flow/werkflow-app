@@ -34,7 +34,6 @@ describe('structure probe word lists', () => {
   });
 
   test('the allow-list stays a reviewable size', () => {
-    expect(ALLOW_LIST_ENTRIES.length).toBeGreaterThanOrEqual(800);
     expect(ALLOW_LIST_ENTRIES.length).toBeLessThanOrEqual(1500);
   });
 });

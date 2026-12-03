@@ -31,8 +31,17 @@ describe('structure probe redaction: shapes are blanked before any word', () => 
     expect(redact(row)).toEqual([expected]);
   });
 
-  test('five digits before an allow-listed word are a number, not a place', () => {
-    expect(redact('12345 Stück')).toEqual(['[ZAHL-5] Stück']);
+  test('five digits before a capitalized word are PLZ and Ort, even an allow-listed one; before a label a number', () => {
+    expect(redact('12345 Bogen')).toEqual(['[PLZ] [ORT]']);
+    expect(redact('Kundennummer 10023 Pos. 7')).toEqual(['Kundennummer [ZAHL-5] Pos. [ZAHL-1]']);
+  });
+
+  test('a shape stays inside its cell: two number columns are not one phone number', () => {
+    expect(redact(['01234', '567890'])).toEqual(['[ZAHL-5] [ZAHL-6]']);
+  });
+
+  test('a symbol outside plain punctuation never passes, alone or in a code', () => {
+    expect(redact('Ⓜⓐⓧ A9Ⓜⓐⓧ – & €')).toEqual(['[ZEICHEN] [CODE:A9???] – & €']);
   });
 });
 
@@ -75,8 +84,16 @@ describe('structure probe redaction: names after a marker', () => {
     expect(redact('Herrn', 'Thomas Wasser', 'Wasser')).toEqual(['Herrn', '[NAME?] [NAME?]', 'Wasser']);
   });
 
-  test('a cell gap ends the names, so a table header stays readable', () => {
+  test('a name run crosses a cell gap, but stops at the next label of a table header', () => {
+    expect(redact(['Firma:', 'Holz'], ['Kunde', 'Wasser Bad'])).toEqual([
+      'Firma: [NAME?]',
+      'Kunde [NAME?] [NAME?]',
+    ]);
     expect(redact(['Datum', 'Monteur', 'von', 'bis'])).toEqual(['Datum Monteur von bis']);
+  });
+
+  test('a marker closed by a comma names no one', () => {
+    expect(redact('Ort, Datum')).toEqual(['Ort, Datum']);
   });
 });
 

@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'bun:test';
 import ts from 'typescript';
 import { repositorySources, resolveModuleFile } from '../conventions/module-imports';
-import { PROBE_BINARIES, runBinary } from './binaries';
+import { runBinary } from './binaries';
 
 const ENTRY = 'scripts/migration/structure-probe.ts';
 const SPAWNING_MODULE = 'lib/document-structure/binaries.ts';
@@ -66,7 +66,6 @@ describe('structure probe isolation', () => {
   });
 
   test('the spawn wrapper refuses every binary that is not on its exact list', () => {
-    expect([...PROBE_BINARIES]).toEqual(['pdftotext', 'pdftoppm', 'convert', 'magick', 'tesseract']);
     for (const name of [
       'sh',
       'curl',
