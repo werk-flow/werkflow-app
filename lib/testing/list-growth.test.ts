@@ -1,6 +1,4 @@
-// The owner's growth labels, `approved: list growth` and `approved: context growth`, rerun Fast, and
-// with it Check, in the PR's own newest CI run on its head (.github/workflows/list-growth.yml).
-// Another PR on the same head has runs of its own.
+// Growth labels rerun Fast. The CI cost label reruns Plan, which also reruns Fast and Check.
 import { expect, test } from 'bun:test';
 import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -24,13 +22,16 @@ case "$*" in
   'api repos/owner/repo/actions/workflows/ci.yml/runs?'*) jq -r "$filter" "$STUB/runs.json" ;;
   'run watch '*) ;;
   'api repos/owner/repo/pulls/5 '*) echo "$SHA" ;;
-  'run view '*) echo 77 ;;
+  'run view '*) jq -nr '{jobs: [{name: "Fast", databaseId: 77}, {name: "Plan", databaseId: 88}]}' | jq -r "$filter" ;;
   'run rerun '*) ;;
   *) echo "unexpected gh $*" >&2; exit 1 ;;
 esac
 `;
 
-test("the label reruns the PR's own newest run on its head, never another PR's", () => {
+test.each([
+  { job: 'Fast', id: 77 },
+  { job: 'Plan', id: 88 },
+])("$job reruns in the PR's own newest run on its head, never another PR's", ({ job, id }) => {
   const stub = temporaryDirectory('list-growth-');
   writeFileSync(join(stub, 'gh'), GH_STUB);
   chmodSync(join(stub, 'gh'), 0o755);
@@ -39,7 +40,7 @@ test("the label reruns the PR's own newest run on its head, never another PR's",
     join(stub, 'runs.json'),
     JSON.stringify({ workflow_runs: [run(30, 6), run(20, 5, 'b'.repeat(40)), run(10, 5), run(9, 5)] }),
   );
-  const result = listGrowth.runStep('rerun', "Rerun the head commit's Fast job", {
+  const result = listGrowth.runStep('rerun', "Rerun the head commit's approval check", {
     env: {
       PATH: `${stub}:${process.env.PATH}`,
       STUB: stub,
@@ -47,16 +48,23 @@ test("the label reruns the PR's own newest run on its head, never another PR's",
       GH_REPO: 'owner/repo',
       PR: '5',
       SHA,
+      JOB: job,
     },
   });
-  expect(result.output).toContain('Reran Fast and Check in CI run 10');
+  expect(result.output).toContain(`Reran ${job} and Check in CI run 10`);
   expect(result.passed).toBe(true);
-  expect(readFileSync(join(stub, 'gh.calls'), 'utf8')).toContain('run rerun 10 --job 77');
+  expect(readFileSync(join(stub, 'gh.calls'), 'utf8')).toContain(`run rerun 10 --job ${id}`);
 });
 
-test('each of the owner’s growth labels reruns Fast, and so does no other label', () => {
+test('only growth and CI cost labels rerun the approval check', () => {
   const condition = listGrowth.text('jobs', 'rerun', 'if');
   const named = [...condition.matchAll(/github\.event\.label\.name == '([^']+)'/g)].map((match) => match[1]);
-  expect(named.toSorted()).toEqual([...GROWTH_APPROVAL_LABELS].toSorted());
-  expect(listGrowth.text('concurrency', 'group')).toContain(condition.replace(/^\$\{\{\s*|\s*\}\}$/g, ''));
+  expect(named.toSorted()).toEqual([...GROWTH_APPROVAL_LABELS, 'approved: ci cost'].toSorted());
+  const growth = GROWTH_APPROVAL_LABELS.map((label) => `github.event.label.name == '${label}'`).join(' || ');
+  expect(listGrowth.text('concurrency', 'group')).toBe(
+    `list-growth-\${{ github.event.pull_request.number }}-\${{ ${growth} }}-\${{ github.event.label.name == 'approved: ci cost' }}`,
+  );
+  expect(listGrowth.text('jobs', 'rerun', 'steps', 0, 'env', 'JOB').trim()).toBe(
+    "${{ github.event.label.name == 'approved: ci cost' && 'Plan' || 'Fast' }}",
+  );
 });
