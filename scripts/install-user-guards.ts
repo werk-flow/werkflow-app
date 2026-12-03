@@ -1,0 +1,37 @@
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+
+import { withClaudeGuard, withCodexGuard } from '../lib/security/user-guard-install';
+
+// The owner runs this once on a machine that holds a customer's raw documents (the run sheet on
+// werk-flow/werkflow-planning#19): it installs the repository's read guard for every Claude Code
+// and Codex session of this user, in every repository. Run it from the main checkout, which stays
+// where it is; the hooks call this checkout's guard. It keeps a copy of each file it changes.
+//
+//   bun run guards:install-user
+
+const hook = resolve(import.meta.dir, '../.claude/hooks/refuse-boat-key-reads.ts');
+if (!existsSync(hook)) {
+  console.error(`The guard is missing at ${hook}.`);
+  process.exit(1);
+}
+const stamp = new Date().toISOString().replaceAll(':', '-');
+const targets = [
+  { file: join(homedir(), '.claude/settings.json'), next: withClaudeGuard },
+  { file: join(homedir(), '.codex/hooks.json'), next: withCodexGuard },
+];
+for (const { file, next } of targets) {
+  const before = existsSync(file) ? readFileSync(file, 'utf8') : undefined;
+  const after = next(before, hook);
+  if (after === before) {
+    console.log(`unchanged: ${file}`);
+    continue;
+  }
+  mkdirSync(dirname(file), { recursive: true });
+  if (before !== undefined) copyFileSync(file, `${file}.before-guard-${stamp}`);
+  writeFileSync(file, after);
+  console.log(`installed: ${file}`);
+}
+console.log(`Both tools now run ${hook} before every read.`);
+console.log('Codex runs a new hook only once you trust it: open Codex, type /hooks and trust it.');

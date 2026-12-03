@@ -1,0 +1,89 @@
+import { z } from 'zod';
+
+// The repository's read guard (.claude/hooks/refuse-boat-key-reads.ts) acts only in sessions opened
+// in werkflow-app. On a machine that holds a customer's raw documents, the owner installs the same
+// guard user-wide, so a Claude Code or Codex session opened in any repository refuses them too
+// (docs/technical/security.md, "Profile a customer export"). These functions add the guard to
+// the two user-level files and leave every other setting as it was.
+
+/** Where the installed hook entries come from, so a second install replaces them instead of adding more. */
+const MARKER = 'werkflow-user-read-guard';
+
+/** The shell command both tools run: a guard that fails or is missing refuses the call. */
+export function guardCommand(hookPath: string): string {
+  const quoted = `'${hookPath.replaceAll("'", `'\\''`)}'`;
+  return (
+    `: ${MARKER}; bun ${quoted}; code=$?; [ "$code" -eq 0 ] || [ "$code" -eq 2 ] || ` +
+    `echo "Refused: the user-wide read guard failed with exit $code, so it cannot rule out a read of a guarded file." >&2; ` +
+    `[ "$code" -eq 0 ] && exit 0; exit 2`
+  );
+}
+
+/** The rules Claude's own file tools follow without the hook. */
+const USER_DENY_RULES = ['Read(~/willert/**)', 'Edit(~/willert/**)'] as const;
+
+const hookEntry = z.looseObject({
+  matcher: z.string().optional(),
+  hooks: z.array(z.looseObject({ type: z.string(), command: z.string().optional() })),
+});
+type HookEntry = z.infer<typeof hookEntry>;
+
+const settingsFile = z.looseObject({
+  permissions: z.looseObject({ deny: z.array(z.string()).optional() }).optional(),
+  hooks: z.looseObject({ PreToolUse: z.array(hookEntry).optional() }).optional(),
+});
+
+/** The entries without one this installer wrote before. */
+function withoutOurs(entries: readonly HookEntry[]): HookEntry[] {
+  return entries.filter((entry) => !entry.hooks.some((hook) => hook.command?.includes(MARKER)));
+}
+
+/** Parses a user-level settings file; an empty or missing file is an empty object. */
+function parsed(text: string | undefined): z.infer<typeof settingsFile> {
+  return settingsFile.parse(text?.trim() ? JSON.parse(text) : {});
+}
+
+/** Claude Code's user settings with the guard on every tool that reads or lists a file, and the deny rules. */
+export function withClaudeGuard(text: string | undefined, hookPath: string): string {
+  const settings = parsed(text);
+  const deny = settings.permissions?.deny ?? [];
+  const entry: HookEntry = {
+    matcher: 'Bash|Read|Grep|Glob',
+    hooks: [{ type: 'command', command: guardCommand(hookPath), timeout: 20 }],
+  };
+  return `${JSON.stringify(
+    {
+      ...settings,
+      permissions: {
+        ...settings.permissions,
+        deny: [...deny, ...USER_DENY_RULES.filter((rule) => !deny.includes(rule))],
+      },
+      hooks: {
+        ...settings.hooks,
+        PreToolUse: [...withoutOurs(settings.hooks?.PreToolUse ?? []), entry],
+      },
+    },
+    null,
+    2,
+  )}\n`;
+}
+
+/** Codex's user hooks with the guard on every shell call, the only way Codex reads a file. */
+export function withCodexGuard(text: string | undefined, hookPath: string): string {
+  const settings = parsed(text);
+  const entry: HookEntry = {
+    matcher: '^Bash$',
+    hooks: [{ type: 'command', command: guardCommand(hookPath), timeout: 20 }],
+  };
+  return `${JSON.stringify(
+    {
+      ...settings,
+      hooks: {
+        ...settings.hooks,
+        PreToolUse: [...withoutOurs(settings.hooks?.PreToolUse ?? []), entry],
+      },
+    },
+    null,
+    2,
+  )}\n`;
+}

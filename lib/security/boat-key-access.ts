@@ -10,6 +10,9 @@ import { type ShellWord, SCRIPT_FLAG, SHELLS, program, readShell } from './shell
 // `.env.live-backup`. The PreToolUse hook
 // .claude/hooks/refuse-boat-key-reads.ts refuses an agent's call that would
 // read, print, copy or search one of these files, for Claude Code and Codex alike.
+// Willert's raw documents under `~/willert/` are guarded the same way: only the
+// owner reads them, through the structure probe, and their file names are
+// private too, so a recursive listing of a folder that holds them refuses.
 //
 // Threat model: the guard stops accidental and habitual reads, and a read that
 // a report's text prompts a report thread to make. Agents run as the owner's
@@ -30,6 +33,8 @@ type GuardedSecret = {
    */
   mention: RegExp;
   instead: string;
+  /** Whether its file names are private too, so a recursive listing of a folder that holds it reads it. */
+  namesPrivate?: boolean;
 };
 
 /** The file that holds a checkout's PROD keys. It has this name in any checkout, so no home path fixes it. */
@@ -88,6 +93,19 @@ const GUARDED_SECRETS: readonly GuardedSecret[] = [
     instead:
       "Agents' Stripe sandbox key is STRIPE_SANDBOX_KEY in the agent key file; only the process that uses it reads it, " +
       'through lib/security/staging-agent-keys.ts (docs/technical/machine-setup.md, "Agent keys").',
+  },
+  {
+    // The beta partner's documents, and the structure probe's output before the owner approved it.
+    files: ['willert'],
+    holds: "Willert's raw customer documents",
+    // The folder in the home folder however a command spells home, in a POSIX or a Windows path.
+    // werkflow-business's `docs/willert/` and werkflow-planning's `willert/structure/` stay readable.
+    mention: /(?:~|\$HOME\b|\$\{HOME\}|[\\/](?:home|Users)[\\/][^\\/\s'"]+)[\\/]willert(?![\w.-])/i,
+    instead:
+      "Only the owner reads Willert's documents under ~/willert/: they run the structure probe in their own " +
+      'terminal by the run sheet on werk-flow/werkflow-planning#19 and copy the approved structure into ' +
+      "werkflow-planning's willert/structure/, which agents may read. No agent runs the probe.",
+    namesPrivate: true,
   },
   LIVE_BACKUP_SECRET,
 ];
@@ -466,6 +484,41 @@ function readsRecursively(name: string, args: readonly ShellWord[], viaXargs: bo
   return name === 'find' && (viaXargs || texts.some((text) => FIND_RUNS.has(text)));
 }
 
+/** Whether the program prints the name of every file below a folder it is given or runs in. */
+function listsRecursively(name: string, args: readonly ShellWord[]): boolean {
+  if (['find', 'tree', 'fd', 'fdfind'].includes(name)) return true;
+  const texts = args.map((arg) => arg.text);
+  if (name === 'ls') return texts.some((text) => /^-[a-zA-Z]*R/.test(text) || text === '--recursive');
+  if (name === 'du') return texts.some((text) => /^-[a-zA-Z]*a/.test(text) || text === '--all');
+  return false;
+}
+
+/** The refusals for a recursive listing of each folder that holds a secret whose file names are private. */
+function listingRefusals(
+  name: string,
+  roots: readonly string[],
+  secrets: readonly SecretFile[],
+  home: string,
+): Refusal[] {
+  const named = secrets.filter((file) => file.secret.namesPrivate);
+  return roots.flatMap((folder) => {
+    const listed = secretsUnder(named, folder);
+    return listed.length
+      ? [
+          {
+            why: `${name} would list every file name under ${shortPath(folder, home)}, whose names are private: ${held(listed)}.`,
+            secrets: listed,
+          },
+        ]
+      : [];
+  });
+}
+
+/** A folder as a refusal names it, with the home folder as `~`. */
+function shortPath(folder: string, home: string): string {
+  return folder === home ? '~' : folder.replace(home + sep, '~/');
+}
+
 /**
  * The folders a line may run in: the working folder, and every target of `cd`, `pushd` and
  * `env -C`, each resolved against every folder before it, so chained changes are followed.
@@ -553,12 +606,16 @@ function lineRefusal(
         script !== undefined && depth < 4 ? lineRefusal(script, folders, context, depth + 1) : undefined;
       if (inner) refusals.push(inner);
     }
-    if (!readsRecursively(run.name, run.args, run.viaXargs || viaXargs)) continue;
     // Any word may be a folder operand, and a reader given none reads where it runs.
     const operands = run.args.flatMap((arg) =>
       pathsOf(arg.text, folders, home).map((path) => (arg.globs ? globRoot(path) : path)),
     );
     const roots = [...folders, ...operands];
+    if (!readsRecursively(run.name, run.args, run.viaXargs || viaXargs)) {
+      if (listsRecursively(run.name, run.args))
+        refusals.push(...listingRefusals(run.name, roots, secrets, home));
+      continue;
+    }
     const liveRoots = liveBackupRoots(run, operands, folders);
     for (const folder of roots) {
       const inside = secretsUnder(
@@ -567,7 +624,7 @@ function lineRefusal(
       );
       if (inside.length)
         refusals.push({
-          why: `${run.name} would read every file under ${folder === home ? '~' : folder.replace(home + sep, '~/')}, ${held(inside)} included.`,
+          why: `${run.name} would read every file under ${shortPath(folder, home)}, ${held(inside)} included.`,
           secrets: inside,
         });
     }
@@ -682,6 +739,37 @@ export function boatKeyToolRefusal(
       return refusalText({
         why: `the search would read files that hold ${held(searched)}.`,
         secrets: searched,
+      });
+  }
+  if (call.tool_name === 'Glob') {
+    // The Glob tool prints file names, which are private for some secrets: a pattern that may reach
+    // such a folder from the searched path, or any search inside it, lists them.
+    const path = field('path') ?? cwd;
+    const raw: unknown = Reflect.get(input, 'pattern');
+    const pattern = typeof raw === 'string' ? resolve(path, raw.replace(/^~(?=\/|$)/, home)) : undefined;
+    const patternRoot = pattern !== undefined && /[*?[]/.test(pattern) ? globRoot(pattern) : pattern;
+    const listed = [
+      ...new Set(
+        secrets
+          .filter(
+            (file) =>
+              file.secret.namesPrivate &&
+              (within(path, file.path) ||
+                (within(file.path, path) &&
+                  (pattern === undefined ||
+                    pattern.includes('**') ||
+                    // A pattern deeper than the folder lists the names inside it.
+                    (globReaches(pattern, file.path) &&
+                      pattern.split(sep).length > file.path.split(sep).length))) ||
+                (patternRoot !== undefined && within(patternRoot, file.path))),
+          )
+          .map((file) => file.secret),
+      ),
+    ];
+    if (listed.length)
+      return refusalText({
+        why: `the pattern would list the file names of ${held(listed)}.`,
+        secrets: listed,
       });
   }
   return undefined;
