@@ -133,6 +133,10 @@ const draft = {
   validUntil: '2037-12-20',
   openingText: 'Sehr geehrte Damen und Herren,',
   closingText: 'Mit freundlichen Grüßen',
+  skontoTiers: [
+    { prepaymentShareBasisPoints: 2000, skontoBasisPoints: 200 },
+    { prepaymentShareBasisPoints: 5000, skontoBasisPoints: 500 },
+  ],
   client: { id: clientId, name: 'WEG Lindenstraße 5' },
   site: null,
   contact: null,
@@ -294,6 +298,8 @@ assert.ok(
   previewText.includes('Hausverwaltung Lindenhof GmbH') && previewText.includes('WEG Lindenstraße 5'),
 );
 assert.ok(previewText.includes('Hinweis zur Ausführung'), previewText);
+// The offer's terms print the Skonto für Anzahlung as a plain term.
+assert.ok(previewText.includes('5 % Skonto bei 50 % Anzahlung'), previewText);
 // The Leistung's Position prints with its number and amount like the one typed by hand.
 assert.ok(/1\.2\s*Wartung Gastherme/.test(previewText) && previewText.includes('129,00'), previewText);
 assert.ok(
@@ -338,6 +344,8 @@ for (const printed of [
   '"positionTypes":true',
   // It printed Nachlässe and Zuschläge, which send_offer requires of an offer holding one.
   '"adjustments":true',
+  // It printed the Skonto für Anzahlung, which the revision's insert requires of an offer holding tiers.
+  '"skontoTiers":true',
 ]) {
   assert.ok(snapshot.includes(printed), `${printed} missing from ${snapshot}`);
 }

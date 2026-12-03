@@ -70,4 +70,7 @@ Pflichtfeld
 Skonto in %
 innerhalb Tagen
 Speichern
+Freigabe
+Rechnungen brauchen Freigabe
+Das Büro bereitet Rechnungen vor und legt sie zur Freigabe vor. Nur Admins stellen sie aus und stornieren sie.
 Nicht eingestempelt

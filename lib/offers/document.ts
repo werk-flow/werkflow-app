@@ -11,6 +11,7 @@ import { taxRateBasisPoints } from '@/lib/invoicing/calculate';
 import { formatGermanDate } from '@/lib/utils';
 import { offerAmounts } from './amounts';
 import { positionNumbers } from './numbering';
+import { skontoTermText } from './skonto-tiers';
 import type { OfferAdjustmentPosition, OfferDetail } from './types';
 
 // An offer as the PDF its customer gets, mapped into the renderer's plain
@@ -20,13 +21,22 @@ import type { OfferAdjustmentPosition, OfferDetail } from './types';
 // parentheses, outside the sums; an Alternativposition names its Position and
 // the difference. A Nachlass or Zuschlag prints its amount in the sum and
 // what it is a percentage of, with its parts by VAT rate when it has several.
+// „Skonto für Anzahlung“ prints as one plain term before the closing text.
 
 type Letterhead = Pick<BusinessDocument, 'sender' | 'footerColumns' | 'stationery'>;
 
 /** The offer facts the PDF prints. */
 export type PrintedOffer = Pick<
   OfferDetail,
-  'offerNumber' | 'title' | 'validUntil' | 'openingText' | 'closingText' | 'client' | 'site' | 'sections'
+  | 'offerNumber'
+  | 'title'
+  | 'validUntil'
+  | 'openingText'
+  | 'closingText'
+  | 'skontoTiers'
+  | 'client'
+  | 'site'
+  | 'sections'
 > & { recipient: { id: string; name: string; address: string | null } };
 
 /** The lines of an address text, such as „Hofweg 1, 10117 Berlin“, also written over several lines. */
@@ -164,6 +174,6 @@ export function offerDocument(
       vatCents: amounts.totals.taxCents,
       grossCents: amounts.totals.grossCents,
     },
-    closingText: offer.closingText,
+    closingText: [skontoTermText(offer.skontoTiers), offer.closingText].filter(Boolean).join('\n\n'),
   };
 }

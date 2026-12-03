@@ -52,7 +52,7 @@
         ]
       },
       {
-        "matcher": "^Bash$",
+        "matcher": "^(Bash|view_image)$",
         "hooks": [
           {
             "type": "command",

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ts from 'typescript';
 
@@ -13,13 +13,10 @@ const root = resolve(import.meta.dir, '../..');
 const PROMPT_TITLES = new Set(['Zeitraum wählen']);
 const CANON_TITLE = /^(Noch kein|Kein)/;
 
-const productSources: ReadonlyArray<{ file: string; text: string }> = ['app', 'components'].flatMap(
-  (directory) =>
-    readdirSync(resolve(root, directory), { recursive: true, encoding: 'utf8' })
-      .map((name) => `${directory}/${name.replaceAll('\\', '/')}`)
-      .filter((file) => file.endsWith('.tsx'))
-      .map((file) => ({ file, text: readFileSync(resolve(root, file), 'utf8') })),
-);
+const productSources = [...new Bun.Glob('{app,components}/**/*.tsx').scanSync({ cwd: root, dot: true })]
+  .map((file) => file.replaceAll('\\', '/'))
+  .sort()
+  .map((file) => ({ file, text: readFileSync(resolve(root, file), 'utf8') }));
 
 function parse(file: string, text: string): ts.SourceFile {
   return ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);

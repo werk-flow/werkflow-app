@@ -8,13 +8,21 @@ import type { InvoiceLineSource } from './line-sources';
 /** Every status the database check allows. `storniert`: an issued invoice a Stornorechnung cancels. */
 export const INVOICE_STATUSES = ['entwurf', 'ausgestellt', 'storniert'] as const;
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
-export const invoiceStatusSchema = z.enum(INVOICE_STATUSES);
 
 /** The statuses of an issued invoice. */
 export const ISSUED_STATUSES = ['ausgestellt', 'storniert'] as const satisfies readonly InvoiceStatus[];
 
-export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
+/**
+ * What the list filters by: a status, or „Zur Freigabe“, a draft submitted
+ * for the Admin's release, which „Entwurf“ then leaves out.
+ */
+export const INVOICE_LIST_FILTERS = ['entwurf', 'zur_freigabe', 'ausgestellt', 'storniert'] as const;
+export type InvoiceListFilter = (typeof INVOICE_LIST_FILTERS)[number];
+export const invoiceListFilterSchema = z.enum(INVOICE_LIST_FILTERS);
+
+export const INVOICE_STATUS_LABELS: Record<InvoiceListFilter, string> = {
   entwurf: 'Entwurf',
+  zur_freigabe: 'Zur Freigabe',
   ausgestellt: 'Ausgestellt',
   storniert: 'Storniert',
 };
@@ -95,6 +103,8 @@ export type InvoiceListEntry = {
   /** Null while it is a draft. */
   invoiceNumber: string | null;
   status: InvoiceStatus;
+  /** A draft submitted for the Admin's release. */
+  submitted: boolean;
   kind: InvoiceKind;
   clientName: string;
   /** The Rechnungsempfänger's name when it is not the customer. */

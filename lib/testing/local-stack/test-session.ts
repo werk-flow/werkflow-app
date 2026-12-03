@@ -4,6 +4,8 @@ import { errorCode } from '../runner/error-code';
 /** Why a cancelled session stops its operation: Ctrl+C, a closed terminal or a terminating host, never a test. */
 export const SESSION_CANCELLED_MESSAGE = 'The test session was cancelled.';
 
+const SESSION_PROCESS_GROUP = 'WERKFLOW_SESSION_PROCESS_GROUP';
+
 function abortReason(signal: AbortSignal): Error {
   return signal.reason instanceof Error ? signal.reason : new Error(SESSION_CANCELLED_MESSAGE);
 }
@@ -59,6 +61,8 @@ export async function runSessionCommand(
     signal: AbortSignal;
     cwd?: string;
     env?: NodeJS.ProcessEnv;
+    /** Use the outer gate's group in a wrapper, or keep those wrappers in this command's group. */
+    processGroup?: 'inherit-if-contained' | 'contain-subcommands';
     stdio?: 'inherit' | 'ignore';
     onStdout?: (chunk: Buffer) => void;
     onStderr?: (chunk: Buffer) => void;
@@ -67,11 +71,13 @@ export async function runSessionCommand(
   if (options.signal.aborted) throw abortReason(options.signal);
   const [executable, ...args] = command;
   if (!executable) throw new Error('A test session command requires an executable.');
+  const env = options.env ?? process.env;
+  const ownsGroup = options.processGroup !== 'inherit-if-contained' || env[SESSION_PROCESS_GROUP] !== '1';
   const child = spawn(executable, args, {
     cwd: options.cwd,
-    env: options.env,
+    env: options.processGroup === 'contain-subcommands' ? { ...env, [SESSION_PROCESS_GROUP]: '1' } : env,
     stdio: options.onStdout || options.onStderr ? ['ignore', 'pipe', 'pipe'] : (options.stdio ?? 'inherit'),
-    detached: true,
+    detached: ownsGroup,
   });
   if (options.onStdout) child.stdout?.on('data', options.onStdout);
   else child.stdout?.resume();
@@ -79,6 +85,11 @@ export async function runSessionCommand(
   else child.stderr?.resume();
   let termination: Promise<void> | undefined;
   const onAbort = (): void => {
+    if (!ownsGroup) {
+      // The outer session owns the group, including this process.
+      child.kill('SIGKILL');
+      return;
+    }
     termination ??= terminateTree(child);
     // eslint-disable-next-line no-restricted-syntax -- harness teardown on abort: the awaiting caller receives the same rejection
     void termination.catch(() => undefined);
@@ -116,7 +127,8 @@ export async function withTestSession<T>(
   const forwardAbort = (): void => {
     controller.abort(options.signal?.reason);
   };
-  for (const name of CANCELLING_SIGNALS) process.once(name, abort);
+  // Keep absorbing signals while the first cancellation drains the session.
+  for (const name of CANCELLING_SIGNALS) process.on(name, abort);
   options.signal?.addEventListener('abort', forwardAbort, { once: true });
   if (options.signal?.aborted) forwardAbort();
   try {
