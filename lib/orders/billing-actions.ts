@@ -3,7 +3,6 @@
 import { revalidatePath } from 'next/cache';
 
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
-import type { PriceQuantity } from '@/lib/inventory/line-amount';
 import { logError } from '@/lib/logging';
 import { resolveActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -29,11 +28,12 @@ import {
 // The action resolves the caller's organization and manager role, reads the
 // work's sources again, and computes each position's amount by E1's line
 // rule: an order line at its own price, material at the price the office
-// confirmed, a correction at the frozen price and cost of the position it
-// hands back. Only a new material position needs today's article prices. The
-// one database call checks the actor, the sources and what remains under the
-// organization's lock, and under the same lock keeps a new material
-// position's cost from its line's newest use.
+// confirmed, a correction at the frozen price of the position it hands back,
+// naming that position's frozen cost basis. Only a new material position needs
+// today's article prices. The one database call checks the actor, the sources
+// and what remains under the organization's lock, and under the same lock
+// keeps a new material position's cost basis from its line's newest use. No
+// cost amount is stored: the reads value it (`positionCostsCents`).
 
 const savedSchema = z.object({ stepId: uuidSchema, number: z.number().int().positive() });
 
@@ -51,7 +51,6 @@ const refusal = writeRefusalFor(
 );
 
 type Input = z.output<typeof saveBillingStepSchema>;
-type CostBasis = { amountCents: number; priceQuantity: PriceQuantity } | null;
 
 type PositionBase = {
   sourceKind: string;
@@ -117,10 +116,10 @@ function newStepPositions(review: BillingReview, input: Input) {
 
 /**
  * A correction's positions: each hands back part of a position of the step it
- * names, at that position's frozen price, VAT rate and cost, also when its
- * material has moved to other work since. Its amounts are what the position
+ * names, at that position's frozen price, VAT rate and cost basis, also when
+ * its material has moved to other work since. Its amount is what the position
  * then holds, valued once by the line rule, less what it held: a return of
- * everything in parts leaves amount and cost at 0.
+ * everything in parts leaves the amount at 0.
  */
 function correctionPositions(
   steps: readonly BillingStep[],
@@ -138,8 +137,6 @@ function correctionPositions(
       taxRateBasisPoints: original.taxRateBasisPoints,
     };
     const held = heldBalance(steps, step, original);
-    const cost: CostBasis = original.costBasis;
-    const costAfter = cost && positionAmountCents(held.thousandths + thousandths, cost);
     positions.push({
       ...stepPosition(
         {
@@ -153,9 +150,8 @@ function correctionPositions(
         saleAmountCents(held.thousandths + thousandths, price) - held.amountCents,
         original.unitLabel,
       ),
-      costCents: costAfter === null ? null : costAfter - (held.costCents ?? 0),
-      costAmountCents: cost?.amountCents ?? null,
-      costPriceQuantity: cost?.priceQuantity ?? null,
+      costAmountCents: original.costBasis?.amountCents ?? null,
+      costPriceQuantity: original.costBasis?.priceQuantity ?? null,
     });
   }
   return positions;

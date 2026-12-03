@@ -18,7 +18,7 @@ import { workLeadTargetSchema } from '@/lib/projects/work-lead-types';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
-import { newestCostBasis, thousandthsOf, usedThousandths } from './billing-quantities';
+import { newestCostBasis, positionCostsCents, thousandthsOf, usedThousandths } from './billing-quantities';
 import {
   BILLING_DECISIONS,
   BILLING_SOURCE_KINDS,
@@ -31,8 +31,9 @@ import { personSchema } from './reads';
 
 // The reads of the billing review (get_billing_review in
 // supabase/migrations/20271001090000_review_billable_work_per_billing_step.sql).
-// Only Admin and Büro read them. The office's review carries the kept costs;
-// the reader for invoice drafts carries none.
+// Only Admin and Büro read them. The office's review carries the kept costs,
+// valued here from each position's frozen cost basis by E1's line rule; the
+// reader for invoice drafts carries none.
 
 const handedOnSchema = { billable: z.string(), excluded: z.string() };
 
@@ -50,17 +51,12 @@ const positionSchema = z.object({
   priceQuantity: z.literal(PRICE_QUANTITIES),
   taxRateBasisPoints: z.number().int(),
   amountCents: z.number().int(),
-  costCents: z.number().int().nullable(),
   costAmountCents: z.number().int().nullable(),
   costPriceQuantity: z.literal(PRICE_QUANTITIES).nullable(),
 });
 
 /** A position as the reader for invoice drafts passes it on: without its cost. */
-const reviewedPositionSchema = positionSchema.omit({
-  costCents: true,
-  costAmountCents: true,
-  costPriceQuantity: true,
-});
+const reviewedPositionSchema = positionSchema.omit({ costAmountCents: true, costPriceQuantity: true });
 
 const reviewRowSchema = z.object({
   orders: z.array(
@@ -293,6 +289,17 @@ export async function readBillingReview(
   const material =
     row.orders.length && withMaterial ? await readMaterialSources(caller.context, work.data, row) : [];
   if (!material) return { success: false, error: 'load_failed' };
+  const steps = row.steps.map(({ positions, ...step }) => ({
+    ...step,
+    positions: positions.map(({ costAmountCents, costPriceQuantity, ...position }) => ({
+      ...position,
+      costBasis:
+        costAmountCents !== null && costPriceQuantity !== null
+          ? { amountCents: costAmountCents, priceQuantity: costPriceQuantity }
+          : null,
+    })),
+  }));
+  const costs = positionCostsCents(steps);
   return {
     success: true,
     review: {
@@ -321,15 +328,9 @@ export async function readBillingReview(
         })),
       })),
       material,
-      steps: row.steps.map(({ createdBy, positions, ...step }) => ({
+      steps: steps.map(({ createdBy, positions, ...step }) => ({
         ...step,
-        positions: positions.map(({ costAmountCents, costPriceQuantity, ...position }) => ({
-          ...position,
-          costBasis:
-            costAmountCents !== null && costPriceQuantity !== null
-              ? { amountCents: costAmountCents, priceQuantity: costPriceQuantity }
-              : null,
-        })),
+        positions: positions.map((position) => ({ ...position, costCents: costs.get(position.id) ?? null })),
         createdBy: createdBy
           ? formatProfileName({
               first_name: createdBy.firstName,

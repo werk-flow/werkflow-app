@@ -183,7 +183,6 @@ export const COLUMN_LABELS: Record<LabeledColumn, string> = {
   corrects_revision_id: 'Korrigiert Fassung (ID)',
   corrects_step_id: 'Korrigiert Abrechnungsschritt (ID)',
   cost_amount_cents: 'Einkaufspreis beim Verbrauch (Cent)',
-  cost_cents: 'Kosten (Cent)',
   cost_price_quantity: 'Preismenge (Basiseinheiten)',
   cost_rate_cents: 'Kostensatz (Cent)',
   coverage_fingerprint: 'Prüfsumme Wartungsvertrag',

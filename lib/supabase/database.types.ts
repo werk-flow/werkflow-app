@@ -436,7 +436,6 @@ export type Database = {
         Row: {
           amount_cents: number;
           cost_amount_cents: number | null;
-          cost_cents: number | null;
           cost_price_quantity: number | null;
           decision: string;
           exclusion_reason: string | null;
@@ -458,7 +457,6 @@ export type Database = {
         Insert: {
           amount_cents: number;
           cost_amount_cents?: number | null;
-          cost_cents?: number | null;
           cost_price_quantity?: number | null;
           decision: string;
           exclusion_reason?: string | null;
@@ -480,7 +478,6 @@ export type Database = {
         Update: {
           amount_cents?: number;
           cost_amount_cents?: number | null;
-          cost_cents?: number | null;
           cost_price_quantity?: number | null;
           decision?: string;
           exclusion_reason?: string | null;

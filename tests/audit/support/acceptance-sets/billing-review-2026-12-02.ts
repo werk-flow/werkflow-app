@@ -65,7 +65,6 @@ async function seedStep(world: TestWorld, jobId: string): Promise<void> {
     priceQuantity: 1,
     taxRateBasisPoints: 1900,
     amountCents,
-    costCents: null,
   });
   await admin
     .rpc(

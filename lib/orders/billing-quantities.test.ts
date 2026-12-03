@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test';
+import { lineAmountCents } from '@/lib/inventory/line-amount';
 import {
   fitsRemaining,
   newestCostBasis,
   parseQuantityInput,
   positionAmountCents,
+  positionCostsCents,
   quantityText,
   remainingThousandths,
   usedThousandths,
@@ -117,4 +119,48 @@ test('a newer use without a purchase price leaves the cost basis empty, never an
       { quantity: -0.5, cost: null },
     ]),
   ).toBeNull();
+});
+
+// The database freezes only a position's cost per price quantity; the page values it by E1's one
+// line rule, never by a copy of it.
+const position = (id: string, quantity: string, decision = 'billable') => ({
+  id,
+  sourceKind: 'material',
+  sourceId: 'pipe',
+  decision,
+  quantity,
+  costBasis: { amountCents: 1234, priceQuantity: 100 as const },
+});
+
+test('a position’s cost at its frozen basis per 100 is E1’s line amount of its three-decimal quantity', () => {
+  const costs = positionCostsCents([
+    {
+      id: 'step-1',
+      correctsStepId: null,
+      positions: [position('a', '2.125'), position('b', '0.375', 'excluded')],
+    },
+  ]);
+  expect(costs.get('a')).toBe(lineAmountCents('2.125', 1234, 100));
+  expect(costs.get('b')).toBe(lineAmountCents('0.375', 1234, 100));
+  expect([costs.get('a'), costs.get('b')]).toEqual([26, 5]);
+});
+
+test('a position without a cost basis costs nothing known', () => {
+  const costs = positionCostsCents([
+    { id: 'step-1', correctsStepId: null, positions: [{ ...position('a', '1'), costBasis: null }] },
+  ]);
+  expect(costs.get('a')).toBeNull();
+});
+
+test('corrections returning everything in parts leave the kept cost at 0', () => {
+  // 1 m at 0,01 € per meter costs 1 cent. Valued alone, each half would hand back a cent and leave -1;
+  // valued as what the position then holds, the first half hands back none and the second the cent.
+  const cent = { amountCents: 1, priceQuantity: 1 as const };
+  const steps = [
+    { id: 'step-1', correctsStepId: null, positions: [{ ...position('a', '1.000'), costBasis: cent }] },
+    { id: 'step-2', correctsStepId: 'step-1', positions: [{ ...position('b', '-0.500'), costBasis: cent }] },
+    { id: 'step-3', correctsStepId: 'step-1', positions: [{ ...position('c', '-0.500'), costBasis: cent }] },
+  ];
+  const costs = positionCostsCents(steps);
+  expect([costs.get('a'), costs.get('b'), costs.get('c')]).toEqual([1, 0, -1]);
 });

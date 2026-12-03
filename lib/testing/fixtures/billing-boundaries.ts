@@ -145,7 +145,6 @@ const reviewAnswer = {
           priceQuantity: 1,
           taxRateBasisPoints: 1900,
           amountCents: 3750,
-          costCents: 2000,
           costAmountCents: 800,
           costPriceQuantity: 1,
         },
@@ -281,7 +280,6 @@ for (const role of ['admin', 'buero'] as const) {
       priceQuantity: 1,
       taxRateBasisPoints: 1900,
       amountCents: -1500,
-      costCents: -800,
       costAmountCents: 800,
       costPriceQuantity: 1,
       unitLabel: 'm',
@@ -299,7 +297,6 @@ for (const role of ['admin', 'buero'] as const) {
     exclusionReason: null,
     unitPriceCents: 1,
     amountCents: 1,
-    costCents: null,
     costAmountCents: null,
     costPriceQuantity: null,
   };
@@ -338,7 +335,6 @@ for (const role of ['admin', 'buero'] as const) {
     priceQuantity: 1,
     taxRateBasisPoints: 1900,
     amountCents: 0,
-    costCents: null,
     costAmountCents: null,
     costPriceQuantity: null,
     unitLabel: 'm',
@@ -365,6 +361,15 @@ for (const role of ['admin', 'buero'] as const) {
   assert.deepEqual([firstHalf.amountCents, secondHalf.amountCents], [0, -1]);
   assert.equal(cent.amountCents + firstHalf.amountCents + secondHalf.amountCents, 0);
   world.rpc = previousRpc;
+
+  // The office's review values the kept cost from the frozen basis the database returns:
+  // 2,5 m at 8 € per meter.
+  const review = await readBillingReview(own, { material: false });
+  assert.ok(review.success);
+  assert.deepEqual(
+    review.review.steps[0]?.positions.map(({ costCents, costBasis }) => ({ costCents, costBasis })),
+    [{ costCents: 2000, costBasis: { amountCents: 800, priceQuantity: 1 } }],
+  );
 
   // The reader for invoice drafts names each position's step and carries no cost.
   const positions = await readReviewedPositions(own);

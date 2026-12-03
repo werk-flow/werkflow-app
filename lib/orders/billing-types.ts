@@ -4,7 +4,7 @@ import { MAX_PRICE_CENTS } from '@/lib/price-catalog/money';
 import { workLeadTargetSchema, type WorkLeadTarget } from '@/lib/projects/work-lead-types';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
-import type { HandedOn } from './billing-quantities';
+import type { CostBasis, HandedOn } from './billing-quantities';
 
 // „Abrechnung prüfen“: per billing step the office hands on what of a job or
 // project with an order is billable now, or excludes it with a reason
@@ -49,7 +49,7 @@ export type BillingSource = {
   /** The VAT rate a position takes: the order line's, or the article's. */
   taxRateBasisPoints: number;
   /** Material's cost per price quantity from its newest use; null for an order line or without a snapshot. */
-  cost: { amountCents: number; priceQuantity: PriceQuantity } | null;
+  cost: CostBasis | null;
   /** Material planned from an order line is part of the Auftragsumfang's price. */
   inOrder: boolean;
   /** Material whose article is marked not billable. */
@@ -69,9 +69,10 @@ export type BillingStepPosition = BillingPrice & {
   decision: BillingDecision;
   exclusionReason: string | null;
   amountCents: number;
+  /** Its cost at `costBasis` by E1's line rule (`positionCostsCents`); null without a basis. */
   costCents: number | null;
-  /** The cost per price quantity `costCents` was computed from; a correction hands back at it. */
-  costBasis: { amountCents: number; priceQuantity: PriceQuantity } | null;
+  /** The cost per price quantity the step froze; a correction hands back at it. */
+  costBasis: CostBasis | null;
 };
 
 export type BillingStep = {

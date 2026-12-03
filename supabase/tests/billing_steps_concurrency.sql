@@ -227,7 +227,7 @@ select * from dblink('billing_race_first', $use$
 $use$) as first(answer text);
 select dblink_send_query('billing_race_second', replace(
   pg_temp.step('job', '39210000-0000-4000-8000-000000000050', '39210000-0000-4000-8000-000000000204', 1, '1'),
-  '"unitLabel"', '"costCents": 800, "costAmountCents": 800, "costPriceQuantity": 1, "unitLabel"'));
+  '"unitLabel"', '"costAmountCents": 800, "costPriceQuantity": 1, "unitLabel"'));
 
 do $$
 declare
@@ -253,13 +253,13 @@ begin
   end if;
   perform * from dblink_get_result('billing_race_second', false) as result(answer text);
   select kept into v_cost from dblink('billing_race_setup', $read$
-    select position.cost_cents || ' ' || position.cost_amount_cents || ' ' || position.cost_price_quantity
+    select position.cost_amount_cents || ' ' || position.cost_price_quantity
     from public.billing_step_positions position
     join public.billing_steps step on step.id = position.step_id
     where step.organization_id = '39210000-0000-4000-8000-000000000010'
       and step.attempt_key = '39210000-0000-4000-8000-000000000204'
   $read$) as kept(kept text);
-  if v_cost is distinct from '950 950 1' then
+  if v_cost is distinct from '950 1' then
     raise exception 'the step must keep the cost of the use it waited for, 9,50 € per meter, it kept %', v_cost;
   end if;
 end $$;

@@ -6,7 +6,7 @@
 --    the step it corrects. billing_step_positions: the step's positions, each
 --    with its source (an order line of the Auftragsumfang, or a job material
 --    line), its quantity, billable or excluded with a reason, its frozen net
---    sale price, VAT rate and amount, and for material its kept cost. Both
+--    sale price, VAT rate and amount, and for material its kept cost basis. Both
 --    are ledgers: no update, no delete outside an organization's teardown.
 -- 2. save_billing_step: in one call it checks the actor, serialises the
 --    organization's steps, refuses a step the page did not see the latest
@@ -27,11 +27,12 @@
 --
 -- The amounts come from the server (lib/orders/billing-*.ts) by E1's line
 -- rule; the database stores them and checks an order line's price is the
--- line's. A new material position's kept cost comes from the database: its
--- line's newest use, read under the line's lock with what remains, valued by
--- app_private.line_amount_cents, E1's line rule in SQL. Only the server reads
+-- line's. A new material position's kept cost basis comes from the database:
+-- its line's newest use's cost per price quantity, read under the line's lock
+-- with what remains. The database stores no cost amount: the server values a
+-- position's cost by E1's line rule where it reads it. Only the server reads
 -- either table, with the service role: no signed-in role holds a grant on a
--- column of them, the kept cost included.
+-- column of them, the kept cost basis included.
 --
 -- Expand-only: two new tables, two new public functions; record_inventory_movement
 -- keeps its signature, result and grants, and a previous build's take or
@@ -93,11 +94,9 @@ create table public.billing_step_positions (
   price_quantity integer not null,
   tax_rate_basis_points integer not null,
   amount_cents bigint not null,
-  -- What the position cost the company, and the cost per price quantity it was
-  -- computed from, so a correction hands back at the same cost; null where its
-  -- source has no cost (an order line) or the article had no purchase price.
-  -- Office only.
-  cost_cents bigint,
+  -- What the position cost the company per price quantity, as its use kept
+  -- it, so a correction hands back at the same cost; null where its source
+  -- has no cost (an order line) or the use had no purchase price. Office only.
   cost_amount_cents bigint,
   cost_price_quantity integer,
   constraint billing_step_positions_step_fk foreign key (step_id, organization_id)
@@ -115,7 +114,7 @@ create table public.billing_step_positions (
       and char_length(exclusion_reason) <= 500)
   ),
   constraint billing_step_positions_cost_check check (
-    (cost_cents is null) = (cost_amount_cents is null) and (cost_amount_cents is null) = (cost_price_quantity is null)
+    (cost_amount_cents is null) = (cost_price_quantity is null)
     and (cost_price_quantity is null or cost_price_quantity in (1, 10, 100, 1000))
   ),
   constraint billing_step_positions_price_check check (
@@ -178,17 +177,6 @@ $$;
 revoke all on function app_private.billing_source_totals(uuid, uuid[], uuid[]) from public, anon, authenticated;
 grant execute on function app_private.billing_source_totals(uuid, uuid[], uuid[]) to service_role;
 
--- E1's line rule (lib/inventory/line-amount.ts): quantity × amount ÷ price
--- quantity, rounded half away from zero to the cent once, in exact numeric
--- arithmetic. supabase/tests/billing_steps.sql runs line-amount.test.ts's table.
-create function app_private.line_amount_cents(p_quantity numeric, p_amount_cents bigint, p_price_quantity integer)
-returns bigint language sql immutable strict set search_path = '' as $$
-  select (sign(p_quantity * p_amount_cents)
-    * div(abs(p_quantity * p_amount_cents) * 2000 + p_price_quantity * 1000, p_price_quantity * 2000))::bigint;
-$$;
-revoke all on function app_private.line_amount_cents(numeric, bigint, integer) from public, anon, authenticated;
-grant execute on function app_private.line_amount_cents(numeric, bigint, integer) to service_role;
-
 -- How far a handed-on total lies outside 0 … available, in either sign: a
 -- credit line's available quantity is negative.
 create function app_private.billing_overshoot(p_total numeric, p_available numeric)
@@ -204,12 +192,11 @@ grant execute on function app_private.billing_overshoot(numeric, numeric) to ser
 -- reason, unitPriceCents, priceQuantity, taxRateBasisPoints, amountCents,
 -- unitLabel}; an order line's name, unit and label come from the line, a
 -- material line's name and unit from its article. A new material position
--- keeps the cost of its line's newest use, read here under the line's lock; an
--- order line keeps none. A correction names the work's step
--- p_corrects_step_id and hands back, as negative quantities at that step's
--- prices, what it handed on; its positions also carry costCents,
--- costAmountCents and costPriceQuantity, the frozen cost basis of the
--- position they hand back.
+-- keeps the cost per price quantity of its line's newest use, read here under
+-- the line's lock; an order line keeps none. A correction names the work's
+-- step p_corrects_step_id and hands back, as negative quantities at that
+-- step's prices, what it handed on; its positions also carry costAmountCents
+-- and costPriceQuantity, the frozen cost basis of the position they hand back.
 -- The answer is {stepId, number, replay}. A call under the attempt key of an
 -- earlier step answers it with replay true and writes nothing.
 -- Refusals: invalid_input, not_authorized, work_not_found, work_without_order,
@@ -315,7 +302,7 @@ begin
       (item.value ->> 'unitPriceCents')::bigint as unit_price_cents,
       (item.value ->> 'priceQuantity')::integer as price_quantity,
       (item.value ->> 'taxRateBasisPoints')::integer as tax_rate_basis_points,
-      (item.value ->> 'amountCents')::bigint as amount_cents, (item.value ->> 'costCents')::bigint as cost_cents,
+      (item.value ->> 'amountCents')::bigint as amount_cents,
       (item.value ->> 'costAmountCents')::bigint as cost_amount_cents,
       (item.value ->> 'costPriceQuantity')::integer as cost_price_quantity, item.value ->> 'unitLabel' as unit_label
     from jsonb_array_elements(p_positions) with ordinality item(value, ordinality)
@@ -337,7 +324,7 @@ begin
     union all
     -- Material counts in the unit its uses were recorded in, also after its article's unit changed.
     -- A correction hands back at the cost basis it names, which the check below holds to the corrected
-    -- position's; a new position keeps its line's newest use's cost, as the line's lock holds it.
+    -- position's; a new position keeps its line's newest use's cost basis, as the line's lock holds it.
     select input.*, null::uuid, line.id, item.name,
       coalesce((select event.unit from public.job_material_use_events event
         where event.organization_id = p_organization_id and event.job_material_line_id = line.id
@@ -364,17 +351,11 @@ begin
   )
   insert into public.billing_step_positions (organization_id, step_id, position, source_kind, order_line_id,
     material_line_id, name, unit, unit_label, quantity, decision, exclusion_reason, unit_price_cents,
-    price_quantity, tax_rate_basis_points, amount_cents, cost_cents, cost_amount_cents, cost_price_quantity)
+    price_quantity, tax_rate_basis_points, amount_cents, cost_amount_cents, cost_price_quantity)
   select p_organization_id, v_step_id, resolved.ordinality, resolved.source_kind, resolved.order_line_id,
     resolved.material_line_id, resolved.name, resolved.unit, coalesce(resolved.source_unit_label, resolved.unit),
     resolved.quantity, resolved.decision, resolved.reason, resolved.unit_price_cents, resolved.price_quantity,
     resolved.tax_rate_basis_points, resolved.amount_cents,
-    case
-      when resolved.kept_cost_amount_cents is null or resolved.kept_cost_price_quantity is null then null
-      when p_corrects_step_id is null then app_private.line_amount_cents(resolved.quantity,
-        resolved.kept_cost_amount_cents, resolved.kept_cost_price_quantity)
-      else resolved.cost_cents
-    end,
     case when resolved.kept_cost_price_quantity is not null then resolved.kept_cost_amount_cents end,
     case when resolved.kept_cost_amount_cents is not null then resolved.kept_cost_price_quantity end
   from resolved;
@@ -556,8 +537,8 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
                 'unitLabel', position.unit_label, 'decision', position.decision,
                 'exclusionReason', position.exclusion_reason, 'unitPriceCents', position.unit_price_cents,
                 'priceQuantity', position.price_quantity, 'taxRateBasisPoints', position.tax_rate_basis_points,
-                'amountCents', position.amount_cents, 'costCents', position.cost_cents,
-                'costAmountCents', position.cost_amount_cents, 'costPriceQuantity', position.cost_price_quantity)
+                'amountCents', position.amount_cents, 'costAmountCents', position.cost_amount_cents,
+                'costPriceQuantity', position.cost_price_quantity)
               order by position.position), '[]'::jsonb)
             from public.billing_step_positions position
             where position.organization_id = p_organization_id and position.step_id = step.id)

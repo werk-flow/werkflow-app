@@ -68,11 +68,59 @@ export function fitsRemaining(quantity: number, remaining: number): boolean {
 /** A material line's cost basis: its newest use's snapshot per price quantity; null when that use has none. */
 export function newestCostBasis(
   events: readonly { quantity: number; cost: { amountCents: number; priceQuantity: number } | null }[],
-): { amountCents: number; priceQuantity: PriceQuantity } | null {
+): CostBasis | null {
   // The newest use decides, also when no purchase price applied to it; a correction never does.
   const cost = events.findLast((event) => event.quantity > 0)?.cost;
   if (!cost || !isPriceQuantity(cost.priceQuantity)) return null;
   return { amountCents: cost.amountCents, priceQuantity: cost.priceQuantity };
+}
+
+/** A cost per price quantity, as a material use keeps it and a billing step freezes it. */
+export type CostBasis = { amountCents: number; priceQuantity: PriceQuantity };
+
+/** A saved position as its cost is read: what it hands on or back, and its frozen cost basis. */
+type CostedPosition = {
+  id: string;
+  sourceKind: string;
+  sourceId: string;
+  decision: string;
+  /** The stored decimal, „2.500“. */
+  quantity: string;
+  costBasis: CostBasis | null;
+};
+
+/**
+ * Each saved position's cost, by position id: its quantity at its frozen cost
+ * basis by E1's one line rule; null without a basis. A correction's cost is
+ * what the corrected step's position then holds, valued once, less what it held
+ * before, as its amount is: a return of everything in parts leaves 0. `steps`
+ * come in their order, a correction after the step it names.
+ */
+export function positionCostsCents(
+  steps: readonly { id: string; correctsStepId: string | null; positions: readonly CostedPosition[] }[],
+): Map<string, number | null> {
+  const held = new Map<string, number>();
+  const costs = new Map<string, number | null>();
+  for (const step of steps) {
+    for (const position of step.positions) {
+      const key = [
+        step.correctsStepId ?? step.id,
+        position.sourceKind,
+        position.sourceId,
+        position.decision,
+      ].join(':');
+      const thousandths = thousandthsOf(position.quantity);
+      // An original position is valued alone, once; a correction against what its position held.
+      const before = step.correctsStepId ? (held.get(key) ?? 0) : 0;
+      held.set(key, (held.get(key) ?? 0) + thousandths);
+      const basis = position.costBasis;
+      costs.set(
+        position.id,
+        basis && positionAmountCents(before + thousandths, basis) - positionAmountCents(before, basis),
+      );
+    }
+  }
+  return costs;
 }
 
 /** A position's amount of `thousandths` at a price, by E1's one line rule. */

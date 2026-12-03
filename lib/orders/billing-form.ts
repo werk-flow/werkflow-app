@@ -142,12 +142,12 @@ export function parseStepForm(
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value: positions };
 }
 
-/** What a position still holds after the corrections of its step: quantity in thousandths, amount and cost. */
+/** What a position still holds after the corrections of its step: quantity in thousandths and amount. */
 export function heldBalance(
   steps: readonly BillingStep[],
   step: BillingStep,
   position: BillingStepPosition,
-): { thousandths: number; amountCents: number; costCents: number | null } {
+): { thousandths: number; amountCents: number } {
   const corrections = steps
     .filter((candidate) => candidate.correctsStepId === step.id)
     .flatMap((correction) => correction.positions)
@@ -163,10 +163,6 @@ export function heldBalance(
       thousandthsOf(position.quantity),
     ),
     amountCents: corrections.reduce((sum, part) => sum + part.amountCents, position.amountCents),
-    costCents:
-      position.costCents === null
-        ? null
-        : corrections.reduce((sum, part) => sum + (part.costCents ?? 0), position.costCents),
   };
 }
 

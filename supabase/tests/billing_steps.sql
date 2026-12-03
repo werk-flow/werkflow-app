@@ -109,21 +109,20 @@ create function pg_temp.ordered(p_number text, p_quantity text, p_decision text 
   select jsonb_build_object('sourceKind', 'auftragsumfang', 'sourceId', line.id, 'quantity', p_quantity,
     'decision', p_decision, 'reason', p_reason, 'unitPriceCents', line.unit_price_cents,
     'priceQuantity', line.price_quantity, 'taxRateBasisPoints', line.tax_rate_basis_points,
-    'amountCents', 0, 'costCents', null)
+    'amountCents', 0)
   from public.order_lines line
   join public.orders work_order on work_order.id = line.order_id
   where work_order.job_id = pg_temp.id('job') and line.number = p_number;
 $$;
 grant execute on function pg_temp.ordered(text, text, text, text) to service_role;
 
--- A position of the used pipe at 15 € per meter; a cost of p_cost cents at 8 € per meter, which a
+-- A position of the used pipe at 15 € per meter; a cost basis of p_cost cents per meter, which a
 -- correction names and a new step's position may name in vain.
 create function pg_temp.material(p_quantity text, p_decision text default 'billable', p_reason text default null,
   p_cost bigint default null) returns jsonb language sql as $$
   select jsonb_build_object('sourceKind', 'material', 'sourceId', pg_temp.id('pipe'), 'quantity', p_quantity,
     'decision', p_decision, 'reason', p_reason, 'unitPriceCents', 1500, 'priceQuantity', 1,
-    'taxRateBasisPoints', 1900, 'amountCents', 0, 'costCents', p_cost,
-    'costAmountCents', case when p_cost is not null then 800 end,
+    'taxRateBasisPoints', 1900, 'amountCents', 0, 'costAmountCents', p_cost,
     'costPriceQuantity', case when p_cost is not null then 1 end, 'unitLabel', 'm');
 $$;
 grant execute on function pg_temp.material(text, text, text, bigint) to service_role;
@@ -191,8 +190,8 @@ $$;
 do $$
 declare
   v_answer jsonb := pg_temp.save(jsonb_build_array(pg_temp.ordered('1.1', '1'), pg_temp.ordered('1.2', '5'),
-    pg_temp.ordered('1.3', '-1'), pg_temp.material('10', 'billable', null, 8000),
-    pg_temp.material('2.5', 'excluded', 'Gewährleistung', 2000)), 0, '39200000-0000-4000-8000-000000000101');
+    pg_temp.ordered('1.3', '-1'), pg_temp.material('10', 'billable', null, 800),
+    pg_temp.material('2.5', 'excluded', 'Gewährleistung', 800)), 0, '39200000-0000-4000-8000-000000000101');
   v_step public.billing_steps;
   v_positions text[];
 begin
@@ -217,12 +216,13 @@ begin
 end;
 $$;
 
--- An excluded item keeps its cost.
+-- An excluded item keeps its cost basis: 8 € per meter, as its use kept it.
 do $$
 begin
-  if (select position.cost_cents from public.billing_step_positions position
-      where position.step_id = pg_temp.id('step1') and position.decision = 'excluded') is distinct from 2000 then
-    raise exception 'an excluded item must keep its cost';
+  if (select position.cost_amount_cents || ' ' || position.cost_price_quantity
+      from public.billing_step_positions position
+      where position.step_id = pg_temp.id('step1') and position.decision = 'excluded') is distinct from '800 1' then
+    raise exception 'an excluded item must keep its cost basis';
   end if;
 end;
 $$;
@@ -255,7 +255,9 @@ begin
     or (v_material ->> 'billable')::numeric + (v_material ->> 'excluded')::numeric is distinct from 12.5
     or jsonb_array_length(v_review -> 'orders' -> 0 -> 'lines') is distinct from 4
     or jsonb_array_length(v_review -> 'steps') is distinct from 1
-    or v_review -> 'steps' -> 0 -> 'positions' -> 4 ->> 'costCents' is distinct from '2000'
+    or v_review -> 'steps' -> 0 -> 'positions' -> 4 ->> 'costAmountCents' is distinct from '800'
+    or v_review -> 'steps' -> 0 -> 'positions' -> 4 ->> 'costPriceQuantity' is distinct from '1'
+    or v_review -> 'steps' -> 0 -> 'positions' -> 4 ? 'costCents'
     or v_review -> 'steps' -> 0 -> 'createdBy' ->> 'firstName' is distinct from 'Max' then
     raise exception 'the review must show what remains, it read %', v_review;
   end if;
@@ -373,9 +375,12 @@ select pg_temp.expect_refusal('a correction that hands on',
   format('select pg_temp.save(jsonb_build_array(pg_temp.ordered(''1.2'', ''1'')), 3, gen_random_uuid(), %L)',
     pg_temp.id('step2')), 'quantity_exceeds_remaining');
 select pg_temp.expect_refusal('a correction at another price',
-  format('select pg_temp.save(jsonb_build_array(pg_temp.material(''-1'', ''billable'', null, -800)
+  format('select pg_temp.save(jsonb_build_array(pg_temp.material(''-1'', ''billable'', null, 800)
     || ''{"unitPriceCents": 1600}''), 3, gen_random_uuid(), %L)', pg_temp.id('step1')),
   'quantity_exceeds_remaining');
+select pg_temp.expect_refusal('a correction at another cost basis',
+  format('select pg_temp.save(jsonb_build_array(pg_temp.material(''-1'', ''billable'', null, 950)),
+    3, gen_random_uuid(), %L)', pg_temp.id('step1')), 'quantity_exceeds_remaining');
 
 -- A later correction event lowers the used pipe to 11,5 m: no new step hands on more, a correction
 -- of step 1 hands 1 m back, and the line keeps what remains billable.
@@ -389,7 +394,7 @@ begin
     and event.job_material_line_id = pg_temp.id('pipe') and event.quantity = 3;
   perform public.record_job_material_use('39200000-0000-4000-8000-000000000010',
     '39200000-0000-4000-8000-000000000002', pg_temp.id('pipe'), -1, 'Rest zurück ins Lager', v_second);
-  v_answer := pg_temp.save(jsonb_build_array(pg_temp.material('-1', 'billable', null, -800)), 3, gen_random_uuid(),
+  v_answer := pg_temp.save(jsonb_build_array(pg_temp.material('-1', 'billable', null, 800)), 3, gen_random_uuid(),
     pg_temp.id('step1'));
   if (select line.billable_quantity from public.job_material_lines line where line.id = pg_temp.id('pipe'))
       is distinct from 9.000 then
@@ -418,14 +423,13 @@ values ('39200000-0000-4000-8000-000000000010', pg_temp.id('job'), pg_temp.id('p
 set local role service_role;
 do $$
 declare
-  v_answer jsonb := pg_temp.save(jsonb_build_array(pg_temp.material('0.5', 'billable', null, 400)), 4);
+  v_answer jsonb := pg_temp.save(jsonb_build_array(pg_temp.material('0.5', 'billable', null, 800)), 4);
   v_position public.billing_step_positions;
 begin
   select * into v_position from public.billing_step_positions position
   where position.step_id = (v_answer ->> 'stepId')::uuid;
-  if v_position.cost_amount_cents is distinct from 950 or v_position.cost_price_quantity is distinct from 1
-    or v_position.cost_cents is distinct from 475 then
-    raise exception 'a new step must keep its line''s newest use''s cost, not the page''s, it kept %',
+  if v_position.cost_amount_cents is distinct from 950 or v_position.cost_price_quantity is distinct from 1 then
+    raise exception 'a new step must keep its line''s newest use''s cost basis, not the page''s, it kept %',
       to_jsonb(v_position);
   end if;
 end;
@@ -453,34 +457,6 @@ select pg_temp.expect_refusal('an owner''s deletion of a position',
   format('delete from public.billing_step_positions where step_id = %L', pg_temp.id('step1')),
   'event_ledger_history_immutable');
 
--- The SQL twin of E1's line rule passes line-amount.test.ts's table of cases.
-do $$
-declare
-  v_case record;
-begin
-  for v_case in select * from (values
-    ('0,125 m at 12,34 € per 100 m', 0.125, 1234, 100, 2),
-    ('a half cent rounds up', 0.5, 1, 1, 1),
-    ('a half cent below zero rounds down', -0.5, 1, 1, -1),
-    ('a tie on an even cent still rounds away', 2.5, 1, 1, 3),
-    ('a half cent from a price per 1000', 500, 1, 1000, 1),
-    ('just under a half cent', 499.999, 1, 1000, 0),
-    ('a negative price per 10', 2, -333, 10, -67),
-    ('a negative quantity', -0.125, 1234, 100, -2),
-    ('zero', 0, 1234, 1, 0),
-    ('the largest quantity numeric(12,3) takes', 999999999.999, 1234, 100, 12340000000),
-    ('a sum a float product gets wrong (0.1 × 3 × 10,05 €)', 0.3, 1005, 1, 302)
-  ) line_case(label, quantity, amount, price_quantity, expected) loop
-    if app_private.line_amount_cents(v_case.quantity::numeric(12, 3), v_case.amount, v_case.price_quantity)
-        is distinct from v_case.expected::bigint then
-      raise exception 'the line rule in SQL: % gave %, expected %', v_case.label,
-        app_private.line_amount_cents(v_case.quantity::numeric(12, 3), v_case.amount, v_case.price_quantity),
-        v_case.expected;
-    end if;
-  end loop;
-end;
-$$;
-
 -- No signed-in role reads a step, a position or its cost, and none calls a function.
 do $$
 declare
@@ -500,7 +476,7 @@ select set_config('request.jwt.claims',
   json_build_object('sub', '39200000-0000-4000-8000-000000000003', 'role', 'authenticated')::text, true);
 set local role authenticated;
 select pg_temp.expect_refusal('the employee''s read of steps', 'select * from public.billing_steps', '42501');
-select pg_temp.expect_refusal('the employee''s read of a cost', 'select cost_cents from public.billing_step_positions',
+select pg_temp.expect_refusal('the employee''s read of a cost', 'select cost_amount_cents from public.billing_step_positions',
   '42501');
 select pg_temp.expect_refusal('the employee''s review read',
   format('select public.get_billing_review(''39200000-0000-4000-8000-000000000010'', ''job'', %L)',
@@ -513,7 +489,7 @@ select set_config('request.jwt.claims',
   json_build_object('sub', '39200000-0000-4000-8000-000000000004', 'role', 'authenticated')::text, true);
 set local role authenticated;
 select pg_temp.expect_refusal('a foreign organization''s admin''s read of steps', 'select * from public.billing_steps', '42501');
-select pg_temp.expect_refusal('a foreign organization''s admin''s read of a cost', 'select cost_cents from public.billing_step_positions',
+select pg_temp.expect_refusal('a foreign organization''s admin''s read of a cost', 'select cost_amount_cents from public.billing_step_positions',
   '42501');
 select pg_temp.expect_refusal('a foreign organization''s admin''s review read',
   format('select public.get_billing_review(''39200000-0000-4000-8000-000000000010'', ''job'', %L)',
