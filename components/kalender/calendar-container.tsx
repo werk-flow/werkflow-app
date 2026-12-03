@@ -38,7 +38,7 @@ import { BoardAbsencesContext, useIndexedBoardAbsences } from './board-absences-
 
 export type CalendarView = 'day' | 'week' | 'month';
 
-interface CalendarContainerProps {
+export interface CalendarContainerProps {
   organizationId: string;
   currentUserId: string;
   currentUserRole: OrgRole;

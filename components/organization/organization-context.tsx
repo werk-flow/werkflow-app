@@ -425,6 +425,11 @@ export function RequestedOrganizationScope({
   return <OrganizationContext.Provider value={value}>{children}</OrganizationContext.Provider>;
 }
 
+/** The caller's role in the active organization; null outside an organization's scope, as in a loading file's test render. */
+export function useActiveOrgRole(): OrgRole | null {
+  return useContext(OrganizationContext)?.activeOrg?.role ?? null;
+}
+
 // Hook
 export function useOrganization() {
   const context = useContext(OrganizationContext);

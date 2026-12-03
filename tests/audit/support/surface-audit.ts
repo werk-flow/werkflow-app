@@ -90,6 +90,11 @@ async function auditPageTab(context: SurfaceContext, value: string): Promise<voi
   const label = `${role} ${route} tab ${value}`;
   await page.setViewportSize(DESKTOP);
   const trigger = inPageTab(page.getByRole('main'), value);
+  // A pane switch for narrow screens (`data-narrow-only`, the office's start page) opens at the
+  // phone's width and is hidden from 1280 px on, where its panes stand side by side.
+  const narrowOnly =
+    (await page.getByRole('main').locator('[data-narrow-only]').filter({ has: trigger }).count()) > 0;
+  if (narrowOnly) await page.setViewportSize(PHONE);
   await trigger.click();
   await expect(trigger).toHaveAttribute('data-state', 'active');
   await settled(page);
@@ -99,9 +104,12 @@ async function auditPageTab(context: SurfaceContext, value: string): Promise<voi
     await softly(at, () =>
       viewport.width === PHONE.width ? expectPhoneMeasures(page, at) : expectNoSidewaysOverflow(page, at),
     );
-    await softly(`${at}: the active tab stays in its strip's view`, () =>
-      expect(trigger).toBeInViewport({ ratio: 0.95 }),
-    );
+    if (narrowOnly && viewport.width >= DESKTOP.width)
+      await softly(`${at}: the pane switch gives way to both panes`, () => expect(trigger).toBeHidden());
+    else
+      await softly(`${at}: the active tab stays in its strip's view`, () =>
+        expect(trigger).toBeInViewport({ ratio: 0.95 }),
+      );
     if (viewport.width === PHONE.width || viewport.width === DESKTOP.width)
       await axeBothThemes(page, at, { fieldWorker: role === 'employee' });
     if (viewport.width === PHONE.width && role === 'employee')

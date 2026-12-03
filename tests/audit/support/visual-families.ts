@@ -115,7 +115,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     role: 'admin',
     covers: ['/dashboard'],
     route: fixed('/dashboard'),
-    heading: 'Dashboard',
+    heading: 'Kalender',
   },
   { id: 'aufgaben', role: 'admin', covers: ['/aufgaben'], route: fixed('/aufgaben'), heading: 'Aufgaben' },
   { id: 'auftraege', role: 'admin', covers: ['/auftraege'], route: fixed('/auftraege'), heading: 'Aufträge' },

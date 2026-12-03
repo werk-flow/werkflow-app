@@ -1,34 +1,42 @@
 Menü öffnen
-Dashboard
-Bereitschaft jetzt
-Wer außerhalb der Arbeitszeit erreichbar ist.
-Gerade hat niemand Bereitschaft.
-Bereitschaft planen
-Braucht deine Entscheidung
-Keine offenen Entscheidungen.
-Nichts wartet auf dich. Neue Ausnahmen erscheinen hier sofort.
-Was jetzt ansteht
-Offene Anfragen
+Kalender
+Aufgaben
 (
 3
 )
-ANF-2026-0301 ·
-Heizung im Dachgeschoss bleibt kalt
-Offen
-· Hoch
-· heute eingegangen
-· Nicht zugewiesen
-ANF-2026-0302 ·
-Angebot für ein barrierefreies Bad
-Offen
-· Normal
-· heute eingegangen
-· Nicht zugewiesen
-ANF-2026-0303 ·
-Wasserfleck an der Decke im Flur
-In Klärung
-· Normal
-· heute eingegangen
-· Nicht zugewiesen
-Alle in Aufgaben
+Kalender
+01.01. – 01.01.26
+Heute
+Einsätze
+Parkplatz
+Kalendereintrag
+Tag
+Plantafel
+Monat
+Arbeitszeiten
+Termine
+Mitarbeiter (
+4
+)
+Mo
+01.01.
+Keine Termine
+Di
+01.01.
+Keine Termine
+Mi
+01.01.
+Keine Termine
+Do
+01.01.
+Keine Termine
+Fr
+01.01.
+Keine Termine
+Sa
+01.01.
+Keine Termine
+So
+01.01.
+Keine Termine
 Nicht eingestempelt

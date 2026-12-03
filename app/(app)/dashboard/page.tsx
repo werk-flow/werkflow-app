@@ -6,12 +6,15 @@ import { resolveActiveOrgId } from '@/lib/org/cookies';
 import { getCachedUser, getCachedMemberCount, getCachedMemberships } from '@/lib/data/cached';
 import { UrlFlashBanner } from '@/components/ui/banner';
 import { DashboardCards } from '@/components/dashboard/dashboard-cards';
-import { OfficeStart } from '@/components/dashboard/office-start';
+import { OfficeStart, OfficeStartCalendar } from '@/components/dashboard/office-start';
 import { WorkerStart } from '@/components/dashboard/worker-start';
 import { DashboardContentSkeleton } from '@/components/loading-states/dashboard-content-skeleton';
+import { KalenderPageSkeleton } from '@/components/loading-states/kalender-page-skeleton';
+import { readCalendarPage } from '@/components/kalender/calendar-page-read';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { isManagerRole } from '@/lib/roles';
+import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { isManagerRole, type OrgRole } from '@/lib/roles';
 
 async function DashboardData({ activeOrgId }: { activeOrgId: string | null }) {
   if (!activeOrgId) return <DashboardCards initialMemberCount={null} />;
@@ -20,6 +23,58 @@ async function DashboardData({ activeOrgId }: { activeOrgId: string | null }) {
 
   // „Bereitschaft jetzt“ reads in the browser: the clock actions render this page again and change no shift.
   return <DashboardCards initialMemberCount={memberCount} />;
+}
+
+/** The confirmations a redirect to the start page carries, for every role. */
+function FlashBanners() {
+  return (
+    <>
+      <Suspense fallback={null}>
+        <UrlFlashBanner
+          paramKey="joined"
+          messageTemplate="Du wurdest erfolgreich zu dieser Organisation hinzugefügt."
+        />
+      </Suspense>
+      <Suspense fallback={null}>
+        <UrlFlashBanner paramKey="created" messageTemplate="Organisation erstellt — Du bist jetzt Admin." />
+      </Suspense>
+      <Suspense fallback={null}>
+        <UrlFlashBanner
+          paramKey="already_member"
+          messageTemplate="Du bist bereits Teil dieser Organisation."
+          variant="info"
+        />
+      </Suspense>
+      <Suspense fallback={null}>
+        <UrlFlashBanner
+          paramKey="org_deleted"
+          messageTemplate="Die Organisation wurde erfolgreich gelöscht."
+        />
+      </Suspense>
+    </>
+  );
+}
+
+/**
+ * The office's calendar, read on the server like `/kalender`: the start page
+ * opens on the day's plan. A clock action renders it again, as on `/kalender`.
+ */
+async function OfficeCalendarData({
+  activeOrgId,
+  userId,
+  role,
+}: {
+  activeOrgId: string;
+  userId: string;
+  role: OrgRole;
+}) {
+  const read = await readCalendarPage({
+    activeOrgId,
+    userId,
+    currentUserRole: role,
+    businessDate: getBusinessTodayIso(),
+  });
+  return <OfficeStartCalendar read={read} />;
 }
 
 export default async function DashboardPage() {
@@ -43,42 +98,30 @@ export default async function DashboardPage() {
   // (WorkerStart). Only the gate is rendered here; the refresh takes person and organization from the client contexts.
   const keepsToday = role === 'employee';
 
+  if (activeOrgId && role && isManagerRole(role)) {
+    // The office's start page has no header of its own: the calendar's carries the page title.
+    return (
+      <PageShell>
+        <FlashBanners />
+        <OfficeStart
+          calendar={
+            <Suspense fallback={<KalenderPageSkeleton embedded />}>
+              <OfficeCalendarData activeOrgId={activeOrgId} userId={user.id} role={role} />
+            </Suspense>
+          }
+        />
+      </PageShell>
+    );
+  }
+
   return (
     <PageShell>
       <PageHeader title="Dashboard" />
-
-      <Suspense fallback={null}>
-        <UrlFlashBanner
-          paramKey="joined"
-          messageTemplate="Du wurdest erfolgreich zu dieser Organisation hinzugefügt."
-        />
-      </Suspense>
-
-      <Suspense fallback={null}>
-        <UrlFlashBanner paramKey="created" messageTemplate="Organisation erstellt — Du bist jetzt Admin." />
-      </Suspense>
-
-      <Suspense fallback={null}>
-        <UrlFlashBanner
-          paramKey="already_member"
-          messageTemplate="Du bist bereits Teil dieser Organisation."
-          variant="info"
-        />
-      </Suspense>
-
-      <Suspense fallback={null}>
-        <UrlFlashBanner
-          paramKey="org_deleted"
-          messageTemplate="Die Organisation wurde erfolgreich gelöscht."
-        />
-      </Suspense>
-
+      <FlashBanners />
       <PageBody className="space-y-4">
         {/* Each start reads in the browser: every clock action renders this page again. */}
         {keepsToday ? (
           <WorkerStart />
-        ) : role && isManagerRole(role) ? (
-          <OfficeStart />
         ) : (
           <Suspense fallback={<DashboardContentSkeleton />}>
             <DashboardData activeOrgId={activeOrgId} />
