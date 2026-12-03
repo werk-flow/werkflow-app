@@ -20,6 +20,7 @@ export const MANAGER_PHONE_ROUTES = [
   '/angebote',
   '/angebote/leistungen',
   '/rechnungen',
+  '/rechnungen/freigabe',
   '/service/faelle',
   '/service/anlagen',
   '/service/wartung',

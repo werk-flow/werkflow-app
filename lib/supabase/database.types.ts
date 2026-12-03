@@ -21689,6 +21689,15 @@ export type Database = {
         };
         Returns: Json;
       };
+      list_submitted_invoices: {
+        Args: { p_organization_id: string };
+        Returns: {
+          id: string;
+          submitted_at: string;
+          submitted_by_name: string;
+          version: number;
+        }[];
+      };
       list_time_correction_history_page: {
         Args: {
           p_caller_user_id: string;

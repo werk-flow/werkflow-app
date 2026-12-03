@@ -82,6 +82,7 @@ const MANAGER_GROUPS: Readonly<Record<InventoriedRoute, Exclude<SurfaceGroup, Fi
   '/angebote/leistungen': 'commercial',
   '/rechnungen': 'commercial',
   '/rechnungen/[invoiceId]': 'commercial',
+  '/rechnungen/freigabe': 'commercial',
   '/service/faelle': 'service',
   '/service/anlagen': 'service',
   '/service/wartung': 'service',

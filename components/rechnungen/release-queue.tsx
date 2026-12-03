@@ -1,0 +1,258 @@
+'use client';
+
+import { Stamp } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useRef, useState } from 'react';
+
+import { ClientRecipientLine } from '@/components/shared/client-recipient-line';
+import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
+import { useBanner } from '@/components/ui/banner';
+import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ListRow } from '@/components/ui/list-row';
+import { SectionError } from '@/components/ui/section-error';
+import { TextLink } from '@/components/ui/text-link';
+import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
+import { useServerAction } from '@/hooks/use-server-action';
+import { describeFailure } from '@/lib/action-messages';
+import { formatEuroCents } from '@/lib/document-rendering/format';
+import { releaseUnremarkableInvoices } from '@/lib/invoices/batch-release-actions';
+import {
+  batchOf,
+  type BatchReleaseFailure,
+  type BatchReleaseInput,
+  type ReleaseQueueEntry,
+} from '@/lib/invoices/batch-release';
+import { INVOICE_KIND_LABELS } from '@/lib/invoices/types';
+import { UNUSUAL_REASON_LABELS } from '@/lib/invoices/unusual';
+import { formatBerlinDateTime } from '@/lib/utils';
+import { INVOICE_FAILURE_MESSAGES } from './invoice-failure-messages';
+
+const RELEASE_FAILED = INVOICE_FAILURE_MESSAGES.batch_release_failed ?? '';
+
+/** A draft the last press did not issue, with why; it waits on in the list. */
+type ShownFailure = { id: string; clientName: string; reason: string };
+
+/**
+ * The Admin's release list: the unremarkable drafts, released together with
+ * one press, and the unusual ones, each with why it stands out, to open and
+ * release or return one by one. Another session's submit, release or return
+ * reads the list again.
+ */
+export function ReleaseQueue({ entries }: { entries: readonly ReleaseQueueEntry[] }) {
+  useRealtimeRouterRefresh({ tables: ['invoices', 'clients'] });
+  const [failures, setFailures] = useState<ShownFailure[]>([]);
+  const unremarkable = entries.filter((entry) => entry.reasons.length === 0);
+  const unusual = entries.filter((entry) => entry.reasons.length > 0);
+  if (entries.length === 0 && failures.length === 0) {
+    return (
+      <EmptyState
+        icon={Stamp}
+        title="Keine Rechnung wartet auf Freigabe"
+        description="Sobald das Büro eine Rechnung zur Freigabe vorlegt, steht sie hier."
+      />
+    );
+  }
+  return (
+    <div className="space-y-8">
+      {failures.length > 0 && (
+        <SectionError title="Diese Rechnungen wurden nicht freigegeben und warten weiter:">
+          <ul className="list-disc space-y-1 pl-5">
+            {failures.map((failure) => (
+              <li key={failure.id}>
+                <TextLink href={`/rechnungen/${failure.id}`}>{failure.clientName}</TextLink>: {failure.reason}
+              </li>
+            ))}
+          </ul>
+        </SectionError>
+      )}
+      <section className="space-y-3" aria-labelledby="freigabe-unauffaellig">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <h3 id="freigabe-unauffaellig" className="text-base font-semibold">
+              Unauffällig ({unremarkable.length})
+            </h3>
+            <p className="text-sm text-muted-foreground">
+              Nichts Ungewöhnliches: Du gibst sie gemeinsam frei.
+            </p>
+          </div>
+          {unremarkable.length > 0 && (
+            <BatchReleaseButton
+              batch={batchOf(entries)}
+              waiting={unremarkable.length}
+              onFailures={setFailures}
+            />
+          )}
+        </div>
+        {unremarkable.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Gerade wartet keine unauffällige Rechnung.</p>
+        ) : (
+          <QueueRows entries={unremarkable} />
+        )}
+      </section>
+      <section className="space-y-3" aria-labelledby="freigabe-auffaellig">
+        <div className="space-y-1">
+          <h3 id="freigabe-auffaellig" className="text-base font-semibold">
+            Auffällig ({unusual.length})
+          </h3>
+          <p className="text-sm text-muted-foreground">
+            Öffne jede einzeln und gib sie frei oder mit einem Hinweis zurück.
+          </p>
+        </div>
+        {unusual.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Keine Rechnung fällt auf.</p>
+        ) : (
+          <QueueRows entries={unusual} />
+        )}
+      </section>
+    </div>
+  );
+}
+
+/** Each draft as a link to its page: customer, kind, amount, who submitted it, and any reasons. */
+function QueueRows({ entries }: { entries: readonly ReleaseQueueEntry[] }) {
+  return (
+    <div className="space-y-2">
+      {entries.map((entry) => (
+        <ListRow key={entry.id} rowId={entry.id} asChild interactive>
+          <Link
+            href={`/rechnungen/${entry.id}`}
+            aria-label={`Rechnung öffnen: ${entry.clientName}, ${INVOICE_KIND_LABELS[entry.kind]}`}
+          >
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 text-sm font-medium">
+                  <ClientRecipientLine clientName={entry.clientName} recipientName={entry.recipientName} />
+                </div>
+                <span className="shrink-0 text-sm font-medium tabular-nums">
+                  {formatEuroCents(entry.grossCents)}
+                </span>
+              </div>
+              <p className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+                <span>{INVOICE_KIND_LABELS[entry.kind]}</span>
+                <span>
+                  vorgelegt{entry.submittedByName ? ` von ${entry.submittedByName}` : ''} am{' '}
+                  {formatBerlinDateTime(entry.submittedAt)}
+                </span>
+              </p>
+              {entry.reasons.length > 0 && (
+                <ul className="list-disc space-y-0.5 pl-5 text-sm text-warning-text">
+                  {entry.reasons.map((reason) => (
+                    <li key={reason}>{UNUSUAL_REASON_LABELS[reason]}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </Link>
+        </ListRow>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * „Alle unauffälligen freigeben (n)“. The confirmation fixes the batch it
+ * shows and one attempt key per draft when it opens, so a press repeated
+ * after a lost answer issues nothing twice.
+ */
+function BatchReleaseButton({
+  batch,
+  waiting,
+  onFailures,
+}: {
+  batch: readonly ReleaseQueueEntry[];
+  /** All unremarkable drafts; a press takes at most `batch`, the oldest. */
+  waiting: number;
+  onFailures: (failures: ShownFailure[]) => void;
+}) {
+  const router = useRouter();
+  const { showBanner } = useBanner();
+  const { run } = useServerAction(releaseUnremarkableInvoices);
+  const seen = useRef<{ entries: readonly ReleaseQueueEntry[]; input: BatchReleaseInput } | null>(null);
+  const label =
+    batch.length < waiting
+      ? `Die ältesten ${batch.length} freigeben`
+      : `Alle unauffälligen freigeben (${batch.length})`;
+  return (
+    <ConfirmActionDialog
+      onOpenChange={(open) => {
+        if (!open) return;
+        seen.current = {
+          entries: batch,
+          input: {
+            invoices: batch.map((entry) => ({
+              invoiceId: entry.id,
+              expectedVersion: entry.version,
+              attemptKey: crypto.randomUUID(),
+              deductedInvoiceIds: entry.deductedInvoiceIds,
+            })),
+          },
+        };
+      }}
+      trigger={
+        <Button type="button">
+          <Stamp className="size-4" />
+          {label}
+        </Button>
+      }
+      title={batch.length === 1 ? 'Eine Rechnung freigeben?' : `${batch.length} Rechnungen freigeben?`}
+      description={
+        <>
+          <p>
+            Jede erhält ihre eigene Rechnungsnummer und das heutige Rechnungsdatum, in der Reihenfolge, in der
+            sie vorgelegt wurden. Danach lässt sich keine mehr ändern oder löschen.
+          </p>
+          {batch.length < waiting && (
+            <p className="mt-2">
+              Die übrigen {waiting - batch.length} gibst du danach mit einem weiteren Klick frei.
+            </p>
+          )}
+        </>
+      }
+      confirmLabel="Freigeben"
+      onConfirm={async () => {
+        const pressed = seen.current;
+        if (!pressed) return RELEASE_FAILED;
+        const result = await run(pressed.input).catch(() => null);
+        if (!result) return INVOICE_FAILURE_MESSAGES.batch_release_lost ?? RELEASE_FAILED;
+        if (!result.success) {
+          router.refresh();
+          return describeFailure(result.error, INVOICE_FAILURE_MESSAGES, RELEASE_FAILED);
+        }
+        onFailures(shownFailuresOf(result.failed, pressed.entries));
+        showBanner(releasedBanner(result.released.length));
+        router.refresh();
+        return null;
+      }}
+    />
+  );
+}
+
+/** Each draft the press did not issue, named by its customer, with the refusal or the rules' findings. */
+function shownFailuresOf(
+  failed: readonly BatchReleaseFailure[],
+  entries: readonly ReleaseQueueEntry[],
+): ShownFailure[] {
+  const names = new Map(entries.map((entry) => [entry.id, entry.clientName]));
+  return failed.map((failure) => ({
+    id: failure.invoiceId,
+    clientName: names.get(failure.invoiceId) ?? 'Rechnung',
+    reason:
+      failure.findings.length > 0
+        ? `Die Prüfung fand fehlende Angaben (${failure.findings.map((finding) => finding.label).join(', ')}).`
+        : describeFailure(failure.error, INVOICE_FAILURE_MESSAGES, RELEASE_FAILED),
+  }));
+}
+
+/** How many drafts the press issued. */
+function releasedBanner(released: number): { variant: 'success' | 'info'; message: string } {
+  if (released === 0) return { variant: 'info', message: 'Keine Rechnung wurde freigegeben.' };
+  return {
+    variant: 'success',
+    message:
+      released === 1
+        ? 'Eine Rechnung ist freigegeben und ausgestellt.'
+        : `${released} Rechnungen sind freigegeben und ausgestellt.`,
+  };
+}
