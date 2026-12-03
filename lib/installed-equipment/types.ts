@@ -1,4 +1,5 @@
 import { describeFailure } from '@/lib/action-messages';
+import type { MaintenancePlanItem, MaintenanceCoverageItem } from '@/lib/maintenance/types';
 import type { ActionResult } from '@/lib/action-result';
 import type { Database, Json } from '@/lib/supabase/database.types';
 
@@ -297,9 +298,26 @@ export type EquipmentReplacementPlan = {
   nextDueDate: string | null;
   /** The plan's current revision names other Anlagen too: ending it ends their maintenance as well. */
   coversOtherEquipment: boolean;
-  /** The number of the plan's Wartungsvertrag; null without one. */
-  coverageNumber: string | null;
+  /** The current revision's terms, which pre-fill the successor's new plan once this one ends. */
+  terms: Pick<
+    MaintenancePlanItem,
+    | 'templateVersionId'
+    | 'intervalMonths'
+    | 'dueWindowBeforeDays'
+    | 'dueWindowAfterDays'
+    | 'plannedDurationMinutes'
+    | 'nextDueBasis'
+    | 'operationalInstructions'
+  >;
+  /** The plan's Wartungsvertrag, which pre-fills the new contract once the plan ends. */
+  contract: EquipmentReplacementContract | null;
 };
+
+/** The Wartungsvertrag of a running plan, as the replace dialog offers to renew it. */
+export type EquipmentReplacementContract = Pick<
+  MaintenanceCoverageItem,
+  'id' | 'coverageNumber' | 'clientId' | 'siteId' | 'description' | 'operationalNote'
+>;
 
 export type EquipmentCorrectionInput = {
   equipmentId: string;

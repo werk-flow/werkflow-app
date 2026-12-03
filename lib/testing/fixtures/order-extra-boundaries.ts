@@ -1,0 +1,76 @@
+// The office's Nachtrag steps over the in-memory database: a field worker
+// (who may lead the work) prices, releases, disputes or declines nothing and
+// never reaches the database; another organization's Nachtrag is refused by
+// the one database function the step calls, which carries the caller's own
+// organization and person. supabase/tests/order_extras.sql proves the
+// function's refusals, the lead's review, the history and the price-free read.
+import assert from 'node:assert/strict';
+import { mock } from 'bun:test';
+import { CALLER_ID, ORGANIZATION_A, installActionWorld, signInAs } from './action-boundary-world';
+import type { OfficeExtraStepInput } from '@/lib/orders/extra-types';
+import { assertRefused, refuseForeignIds } from './operations-boundary-refusals';
+
+const ownExtra = '97100000-0000-4000-8000-000000000101';
+const foreignExtra = '97100000-0000-4000-8000-000000000109';
+
+const world = installActionWorld({});
+mock.module('next/cache', () => ({ updateTag: () => {}, revalidatePath: () => {}, revalidateTag: () => {} }));
+const { decideOrderExtra } = await import('@/lib/orders/extra-actions');
+
+// Each press of the office's steps on a Nachtrag at version 2.
+const step = (input: OfficeExtraStepInput) =>
+  decideOrderExtra({ ...input, attemptKey: '97100000-0000-4000-8000-000000000201' });
+const at = (extraId: string) => ({ extraId, expectedVersion: 2 });
+const steps: readonly (readonly [string, OfficeExtraStepInput])[] = [
+  ['priced', { ...at(ownExtra), step: 'priced', amountCents: 45000 }],
+  ['agreed', { ...at(ownExtra), step: 'agreed', amountCents: 45000 }],
+  ['released', { ...at(ownExtra), step: 'released' }],
+  ['disputed', { ...at(ownExtra), step: 'disputed', reason: 'Kundin bestreitet den Umfang' }],
+  ['declined', { ...at(ownExtra), step: 'declined', reason: 'Nicht beauftragt' }],
+];
+
+// A field worker sets no price, no release, no dispute and no decline.
+signInAs(world, 'employee');
+await assertRefused(
+  world,
+  steps.map(([name, input]) => [name, () => step(input)] as const),
+  { success: false, error: 'not_authorized' },
+  'none',
+);
+
+for (const role of ['admin', 'buero'] as const) {
+  signInAs(world, role);
+  refuseForeignIds(world, new Map([[foreignExtra, 'order_extra_not_found']]), { version: 3, replay: false });
+  await assertRefused(
+    world,
+    [['a foreign Nachtrag', () => step({ ...at(foreignExtra), step: 'released' })]],
+    { success: false, error: 'order_extra_not_found' },
+    'one-call',
+  );
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await step({ ...at(ownExtra), step: 'priced', amountCents: 45000 }), {
+    success: true,
+    version: 3,
+  });
+  assert.deepEqual(
+    world.rpcCalls.map((call) => [
+      call.name,
+      call.args.p_organization_id,
+      call.args.p_actor_id,
+      call.args.p_amount_cents,
+    ]),
+    [['decide_order_extra', ORGANIZATION_A, CALLER_ID, 45000]],
+  );
+}
+
+// A negative amount, a dispute without its reason and a bad id never reach the database.
+await assertRefused(
+  world,
+  [
+    ['negative amount', () => step({ ...at(ownExtra), step: 'priced', amountCents: -1 })],
+    ['dispute without reason', () => step({ ...at(ownExtra), step: 'disputed', reason: ' ' })],
+    ['bad id', () => step({ ...at('not-a-uuid'), step: 'released' })],
+  ],
+  { success: false, error: 'invalid_input' },
+  'none',
+);

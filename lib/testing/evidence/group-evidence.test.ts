@@ -296,6 +296,19 @@ test('static relative and root imports follow source files including emitted ext
   );
 });
 
+test('a static import header retains type dependencies and ignores commented-out imports', () => {
+  withImportFiles(
+    {
+      'lib/work.ts':
+        "// import './missing';\nimport type { Status } from './status';\nexport type Work = { status: Status };",
+      'lib/status.ts': "export type Status = 'open';",
+    },
+    (root, listed) => {
+      expect(sourceImportGraph(root, listed).get('lib/work.ts')).toEqual(['lib/status.ts']);
+    },
+  );
+});
+
 test('an entry-limited import graph parses only the modules its entries reach', () => {
   withImportFiles(
     {

@@ -146,7 +146,7 @@ test("each timed schedule fires at the time of the clock its profile names: the 
       const placement = profile.schedules[name];
       if (trigger.on !== 'time' || !('clock' in placement)) continue;
       if (placement.clock === 'dispatch') {
-        // No clock fires it: every workflow of the item starts only by workflow_dispatch.
+        // An external dispatcher starts each workflow of the item by workflow_dispatch.
         expect(trigger.workflow, `${profile.name} ${name}`).toBeUndefined();
         expect(placement.dispatchedBy.length, `${profile.name} ${name}`).toBeGreaterThan(0);
         for (const workflow of workflowsOf(name))
@@ -221,12 +221,12 @@ test("the fleet profile is #582's design: the mirror's cap, batches of 4, and ev
   expect(fleet.jobsAtOnce).toBe(MIRROR_JOB_CAP);
   expect(fleet.maxBatch).toBe(MAX_BATCH);
   expect(fleet.jobs.browser.atOnce).toBe('all');
-  // On GitHub Actions no conductor's clock fires anything: nightly.yml's cron runs the nightly and
-  // its quarantine list, and the release and main's full run wait for a dispatch.
-  expect(fleet.schedules.nightly.clock).toBe('workflow');
+  // The ci-alert timer dispatches these workflows on GitHub Actions.
+  expect(fleet.schedules.nightly.clock).toBe('dispatch');
   expect(fleet.schedules['release-candidate'].clock).toBe('dispatch');
   expect(fleet.schedules['main-full-run'].clock).toBe('dispatch');
-  expect(fleet.schedules['nightly-quarantine'].clock).toBe('workflow');
+  expect(fleet.schedules['nightly-quarantine'].clock).toBe('dispatch');
+  expect(fleet.schedules['date-lookahead'].clock).toBe('dispatch');
   expect(readWorkflow('date-lookahead.yml').at('jobs', 'leg', 'strategy', 'max-parallel')).toBe(
     fleet.schedules['date-lookahead'].atOnce,
   );

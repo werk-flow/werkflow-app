@@ -15,7 +15,9 @@ import { listProductSources, parseProductSource } from './product-sources';
 
 const KNOWN_TEST_SEAMS: readonly string[] = [
   'lib/calendar/messages.ts#CALENDAR_REFUSAL_CODES',
+  'lib/document-structure/analyze.ts#DocumentType',
   'lib/installed-equipment/validation.ts#equipmentFormSchema',
+  'lib/invoices/billing-position-reads.ts#readInvoicedBillingPositions',
   'lib/jobs/option-server.ts#loadJobEntityOptions',
   'lib/offers/reads.ts#readWorkSkontoTerms',
   'lib/orders/billing-reads.ts#readReviewedPositions',
