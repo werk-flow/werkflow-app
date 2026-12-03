@@ -64,33 +64,46 @@ function leaksIn(text: string, officeIds: readonly string[]): string[] {
   ];
 }
 
-/** A body the page received, or null when it could not be read. */
-type Answer = { url: string; body: string | null };
+/** A content response captured before delivery to the browser. */
+type Answer = { url: string; status: number; body: string | null };
 
-/**
- * Every body the app and Supabase answered the page with, scripts and styles
- * aside. A body counts once its request finished: a stream that stays open,
- * such as a live count, never ends and is not read. The browser drops a body
- * when the page navigates, so the spec awaits the reads before each
- * navigation.
- */
-function recordAnswers(page: Page): () => Promise<Answer[]> {
-  const answers: Promise<Answer>[] = [];
-  page.on('requestfinished', (request) => {
-    if (/\/_next\/static\/|\.(?:css|js|woff2?|png|svg|ico)(?:\?|$)/.test(request.url())) return;
-    answers.push(
-      (async () => {
-        const response = await request.response();
-        try {
-          return { url: request.url(), body: (await response?.text()) ?? '' };
-        } catch {
-          // A redirect has no body, and a navigation drops a background read's body.
-          return { url: request.url(), body: null };
-        }
-      })(),
-    );
+function answerIssues(answer: Answer, officeIds: readonly string[]): string[] {
+  if (!answer.body) {
+    return (answer.status >= 300 && answer.status < 400) || answer.status === 204
+      ? []
+      : [`${answer.url}: content body could not be inspected (status ${answer.status})`];
+  }
+  // An offer page echoes the offer id from its own address.
+  return leaksIn(
+    answer.body,
+    officeIds.filter((id) => !answer.url.includes(id)),
+  ).map((leak) => `${answer.url}: ${leak}`);
+}
+
+/** Read content at the source, before navigation can discard the browser's copy. */
+async function recordAnswers(page: Page, origin: string): Promise<() => Answer[]> {
+  const answers: Answer[] = [];
+  await page.route('**/*', async (route) => {
+    const url = route.request().url();
+    if (new URL(url).origin !== origin) return route.continue();
+    const response = await route.fetch({ maxRedirects: 0 });
+    // Keep binary assets intact; the audit inspects application content.
+    if (/\/_next\/static\/|\.(?:css|js|woff2?|png|svg|ico)(?:\?|$)/.test(url)) {
+      await route.fulfill({ response });
+      return;
+    }
+    let body: string;
+    try {
+      body = await response.text();
+    } catch {
+      answers.push({ url, status: response.status(), body: null });
+      await route.abort();
+      return;
+    }
+    answers.push({ url, status: response.status(), body });
+    await route.fulfill({ response, body });
   });
-  return () => Promise.all(answers);
+  return () => answers;
 }
 
 /** The tables and views of the public schema with their columns, as the generated types name them. */
@@ -141,8 +154,10 @@ test('as assigned employee and as project lead, no page, action, Data API read o
   employeePage: page,
   bueroPage,
   world,
+  baseURL,
 }) => {
-  const answers = recordAnswers(page);
+  if (!baseURL) throw new Error('The price audit needs the app origin.');
+  const answers = await recordAnswers(page, new URL(baseURL).origin);
   const { job, project, offerIds, documentIds } =
     await test.step('the office converts two priced offers', async () => {
       const forJob = await seedPricedAcceptedOffer(world, 'Preisschutz Auftrag');
@@ -174,7 +189,6 @@ test('as assigned employee and as project lead, no page, action, Data API read o
   });
 
   await test.step('the project lead reads the project scope the same way', async () => {
-    await answers();
     await page.goto(`/auftraege/projekt/${encodeURIComponent(project.number)}`);
     const scope = workScope(page);
     for (const position of PRICED_OFFER_SCOPE.positions) await expectFieldScopePosition(scope, position);
@@ -195,11 +209,9 @@ test('as assigned employee and as project lead, no page, action, Data API read o
 
   await test.step('the offers stay with the office, and search finds the job without them', async () => {
     for (const offerId of offerIds) {
-      await answers();
       await page.goto(`/angebote/${offerId}`);
       await expect(page).toHaveURL(/\/dashboard$/);
     }
-    await answers();
     await page.goto('/angebote');
     await expect(page).toHaveURL(/\/dashboard$/);
     const search = await searchEverywhere(page, `Heizraum Ahornweg ${world.runId}`);
@@ -234,8 +246,13 @@ test('as assigned employee and as project lead, no page, action, Data API read o
     }
     expect(leaks).toEqual([]);
     const reads = [
-      client.rpc('get_work_orders', { p_organization_id: world.orgId, p_kind: 'job', p_work_id: job.workId }),
-      client.rpc('get_work_scope', { p_organization_id: world.orgId, p_kind: 'job', p_work_id: job.workId }),
+      ...[
+        { p_kind: 'job', p_work_id: job.workId },
+        { p_kind: 'project', p_work_id: project.workId },
+      ].flatMap((work) => [
+        client.rpc('get_work_orders', { p_organization_id: world.orgId, ...work }),
+        client.rpc('get_work_scope', { p_organization_id: world.orgId, ...work }),
+      ]),
       ...offerIds.map((offerId) =>
         client.rpc('get_offer_order', { p_organization_id: world.orgId, p_offer_id: offerId }),
       ),
@@ -254,18 +271,12 @@ test('as assigned employee and as project lead, no page, action, Data API read o
     ]) {
       expect(leaksIn(payload, [])).not.toEqual([]);
     }
-    const read = await answers();
-    expect(
-      read.flatMap((answer) =>
-        // A page the spec opened by an offer's id echoes that id from its own address.
-        answer.body
-          ? leaksIn(
-              answer.body,
-              officeIds.filter((id) => !answer.url.includes(id)),
-            ).map((leak) => `${answer.url}: ${leak}`)
-          : [],
-      ),
-    ).toEqual([]);
+    const unreadable = { url: 'https://audit.invalid/content', status: 200, body: null };
+    expect(answerIssues(unreadable, [])).toEqual([
+      `${unreadable.url}: content body could not be inspected (status 200)`,
+    ]);
+    const read = answers();
+    expect(read.flatMap((answer) => answerIssues(answer, officeIds))).toEqual([]);
     // The bodies were read: the work pages with the work's title, and the search's background read with the job.
     const inspected = [
       { label: 'job page', text: job.title, path: `/auftraege/${job.number}`, kind: null },
