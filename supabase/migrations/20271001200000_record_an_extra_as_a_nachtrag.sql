@@ -219,13 +219,15 @@ begin
   select * into v_artifact from public.work_artifacts artifact
   where artifact.id = new.artifact_id and artifact.organization_id = new.organization_id;
   if v_artifact.kind is distinct from 'change_work' then return null; end if;
+  -- The caller holds the Nachweis's row lock; the Nachtrag is locked after it, as decide_order_extra does.
+  select * into v_extra from public.order_extras extra
+  where extra.work_artifact_id = new.artifact_id and extra.organization_id = new.organization_id
+  for update;
 
   if new.action_type = 'review_requested' then
     -- The order decides whether a Nachtrag opens; one that exists follows its Nachweis wherever the work moved.
-    if not exists (
-      select 1 from public.order_extras extra
-      where extra.work_artifact_id = new.artifact_id and extra.organization_id = new.organization_id
-    ) and not app_private.work_has_order(new.organization_id, v_artifact.job_id, v_artifact.project_id) then
+    if v_extra.id is null
+      and not app_private.work_has_order(new.organization_id, v_artifact.job_id, v_artifact.project_id) then
       return null;
     end if;
     insert into public.order_extras as extra (
@@ -248,6 +250,7 @@ begin
     returning * into v_extra;
     v_event := 'reported';
   else
+    if v_extra.id is null then return null; end if;
     v_event := case new.action_type when 'internal_approved' then 'confirmed'
       when 'review_withdrawn' then 'withdrawn' when 'voided' then 'withdrawn' else 'returned' end;
     -- A review step decides the revision the Nachtrag reports; withdrawing or voiding ends it whatever it reports.

@@ -6,7 +6,7 @@
 // failure. supabase/tests/work_leads.sql proves the rule and the database's
 // own refusals.
 import assert from 'node:assert/strict';
-import { CALLER_ID, ORGANIZATION_A, installActionWorld, signInAs } from './action-boundary-world';
+import { CALLER_ID, ORGANIZATION_A, installActionWorld, signInAs, tableRows } from './action-boundary-world';
 import { databaseSnapshot } from './workforce-boundary-support';
 
 const projectA = '8c000000-0000-4000-8000-000000000001';
@@ -175,11 +175,14 @@ assert.deepEqual(await approve(changeRecord, changeRevision), { success: false, 
 assert.deepEqual(writes(), []);
 
 // A saved draft sent to review keeps the submit's rule: a recorded answer of the customer without who,
-// how and when is refused before the database writes; with them, the review request is written.
+// how and when is refused before the database writes; with them, the review request is written. Only a
+// writer of the work learns that: the unassigned lead is refused before the answer is read.
 world.rpc = ({ name }) =>
-  name === 'record_work_artifact_action'
-    ? { data: { version: 2, status: 'submitted' }, error: null }
-    : { data: null, error: { code: 'P0001', message: `unexpected_function_${name}` } };
+  name === 'read_work_lead_scope'
+    ? { data: structuredClone(leadScope), error: null }
+    : name === 'record_work_artifact_action'
+      ? { data: { version: 2, status: 'submitted' }, error: null }
+      : { data: null, error: { code: 'P0001', message: `unexpected_function_${name}` } };
 const requestReview = () =>
   recordWorkArtifactAction({
     artifactId: changeRecord,
@@ -188,6 +191,9 @@ const requestReview = () =>
     expectedVersion: 1,
     actionType: 'review_requested',
   });
+world.tables.work_artifacts = tableRows(world, 'work_artifacts').map((row) =>
+  row.id === changeRecord ? { ...row, current_revision_id: changeRevision, status: 'draft' } : row,
+);
 const answer = {
   organization_id: ORGANIZATION_A,
   revision_id: changeRevision,
@@ -197,6 +203,10 @@ world.tables.work_artifact_change_details = [
   { ...answer, authorized_by: 'Erika Musterfrau', authorization_channel: null, authorized_on: null },
 ];
 world.rpcCalls.length = 0;
+assert.deepEqual(await requestReview(), notAuthorized);
+world.tables.job_assignments = [
+  { id: crypto.randomUUID(), organization_id: ORGANIZATION_A, job_id: jobA1, user_id: CALLER_ID },
+];
 assert.deepEqual(await requestReview(), { success: false, error: 'authorization_facts_required' });
 assert.deepEqual(writes(), [], 'an incomplete answer reached the database');
 world.tables.work_artifact_change_details = [

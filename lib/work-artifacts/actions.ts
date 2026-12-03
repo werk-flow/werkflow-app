@@ -355,17 +355,32 @@ async function authorizeReviewer(
 
 /**
  * A saved draft sent to review keeps the submit's rule: a recorded answer of
- * the customer names who gave it, how and when (Q13). The database keeps no
- * such rule, so a previous build's submit still saves.
+ * the customer names who gave it, how and when (Q13). The answer is read only
+ * for a caller who may write the Nachweis, of its current revision, so the
+ * refusal tells nobody else what a revision holds; the database keeps no such
+ * rule, so a previous build's submit still saves.
  */
-async function refuseIncompleteAnswer(orgId: string, revisionId: string): Promise<ActionFailure | null> {
+async function refuseIncompleteAnswer(
+  context: AuthContext,
+  input: { artifactId: string; revisionId: string },
+): Promise<ActionFailure | null> {
+  const admin = createSupabaseAdminClient();
+  const opened = await readArtifactForDetail(admin, context.orgId, input.artifactId);
+  if (!opened.success) return opened;
+  if (opened.artifact.kind !== 'change_work') return null;
+  const access = await authorizeWorkArtifactTarget(context, opened.target);
+  if (!access.success) return access;
+  const hiddenDraft = await refuseHiddenCoworkerDraft(admin, context, opened.artifact);
+  if (hiddenDraft) return hiddenDraft;
+  // Another revision is refused by the database as not current.
+  if (opened.artifact.current_revision_id !== input.revisionId) return null;
   const { data, error } = await loggedRead(
     'recordWorkArtifactAction: work_artifact_change_details read failed',
-    createSupabaseAdminClient()
+    admin
       .from('work_artifact_change_details')
       .select('authorization_state, authorized_by, authorization_channel, authorized_on')
-      .eq('organization_id', orgId)
-      .eq('revision_id', revisionId)
+      .eq('organization_id', context.orgId)
+      .eq('revision_id', input.revisionId)
       .maybeSingle(),
   );
   if (error) return { success: false, error: 'load_failed' };
@@ -385,7 +400,7 @@ export async function recordWorkArtifactAction(
   if (!auth.success) return auth;
   const admin = createSupabaseAdminClient();
   if (parsed.data.actionType === 'review_requested') {
-    const answer = await refuseIncompleteAnswer(auth.context.orgId, parsed.data.revisionId);
+    const answer = await refuseIncompleteAnswer(auth.context, parsed.data);
     if (answer) return answer;
   }
   let responsibilitySnapshot: Json | null = null;

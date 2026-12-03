@@ -91,7 +91,7 @@ const REQUIRED_CODES: Readonly<Record<RequiredContentField, string>> = {
 };
 
 /** A submitted answer of the customer names who gave it, how and on which day (Q13). */
-const ANSWER_FACTS = ['authorizedBy', 'authorizationChannel', 'authorizedOn'] as const;
+export const ANSWER_FACTS = ['authorizedBy', 'authorizationChannel', 'authorizedOn'] as const;
 
 /** The fields the form marks as required for a kind: everything its submit needs. */
 export function requiredWorkArtifactFields(kind: WorkArtifactKind): ReadonlySet<WorkArtifactRuleField> {
