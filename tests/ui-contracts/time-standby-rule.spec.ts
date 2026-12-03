@@ -26,6 +26,7 @@ test('the Admin’s save is pending at once, sends the switch and confirms it', 
   await expect(save(page)).toBeDisabled();
   await expectHeldWrite(page, 'save-standby-rule');
   expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toEqual({
+    organizationId: '00000000-0000-4000-8000-0000000000a1',
     countsAsWorkingTime: true,
     effectiveFrom: '2027-01-01',
     expectedRuleCount: 2,

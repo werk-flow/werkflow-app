@@ -9,10 +9,13 @@ import { logError } from '@/lib/logging';
 import { resolveActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
+import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import { isPeriodClosedError } from './closed-periods';
 
 const saveStandbyRuleInputSchema = z.object({
+  // The organization the form was rendered for: another tab may have switched the active one since.
+  organizationId: uuidSchema,
   countsAsWorkingTime: z.boolean(),
   effectiveFrom: z.string().max(10),
   // The number of switches the form showed: a concurrent switch refuses the save.
@@ -26,6 +29,7 @@ export type SaveStandbyRuleResult = ActionResult<
   | 'forbidden'
   | 'invalid_input'
   | 'invalid_date'
+  | 'organization_changed'
   | 'period_closed'
   | 'no_changes'
   | 'settings_changed'
@@ -58,7 +62,8 @@ export async function saveStandbyRule(input: unknown): Promise<SaveStandbyRuleRe
   const { userId, orgId, role } = auth.context;
   if (role !== 'admin') return { success: false, error: 'forbidden' };
   if (!parsed.success) return { success: false, error: 'invalid_input' };
-  const { countsAsWorkingTime, effectiveFrom, expectedRuleCount } = parsed.data;
+  const { organizationId, countsAsWorkingTime, effectiveFrom, expectedRuleCount } = parsed.data;
+  if (organizationId !== orgId) return { success: false, error: 'organization_changed' };
   if (!isValidIsoDate(effectiveFrom)) return { success: false, error: 'invalid_date' };
 
   const { error } = await createSupabaseAdminClient().rpc(

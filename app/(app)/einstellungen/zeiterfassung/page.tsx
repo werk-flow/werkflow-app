@@ -29,7 +29,11 @@ export default async function TimeTrackingSettingsPage() {
         role={activeMembership.role}
       />
       {standbyRule.success ? (
-        <StandbyRuleCard settings={standbyRule.settings} canEdit={activeMembership.role === 'admin'} />
+        <StandbyRuleCard
+          settings={standbyRule.settings}
+          organizationId={activeMembership.orgId}
+          canEdit={activeMembership.role === 'admin'}
+        />
       ) : (
         <RegionLoadError title="Die Bereitschaftsregel konnte nicht geladen werden">
           Die Regel ist gerade nicht erreichbar. Versuche es in einem Moment erneut.

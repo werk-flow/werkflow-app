@@ -16,19 +16,27 @@
 --    credits standby away from the site with 0 percent (the starter rules in
 --    lib/time-accounts/defaults.ts), and the day view now follows it, so no
 --    balance moves.
--- 3. save_standby_working_time_rule: Admin only, and only a real switch. A
---    trigger refuses a start date in or before a closed period with the same
---    period locks as a write of recorded time. The save touches
---    organization_settings so open views reload. Recorded minutes never change.
+-- 3. save_standby_working_time_rule, the only writer: Admin only, and only a
+--    real switch. A trigger refuses a start date in or before a closed period;
+--    it takes the organization's period-order lock, which a close and a reopen
+--    take first, so no close runs between its check and its commit, also for
+--    a month without a period row yet. The save touches organization_settings,
+--    creating its default row if missing, so open views reload. Recorded
+--    minutes never change.
 -- 4. The period fingerprint includes every switch that reaches the period, so
 --    a switch after a preparation makes the close refuse until the period is
 --    prepared again. A period no switch reaches keeps its fingerprint.
+-- 5. A stored daily result credits standby as the rule says (100 percent where
+--    it is working time, 0 elsewhere), or the preparation is refused
+--    (standby_credit_mismatch). After an Instant Rollback the previous
+--    release, which credits by the policy's weights, cannot store a result
+--    that disagrees with a switch.
 --
--- Expand-only: a new table and function, and a fingerprint that is unchanged
--- until the first switch.
+-- Expand-only: new objects, a fingerprint that is unchanged until the first
+-- switch, and a check that refuses only results that disagree with a switch.
 --
--- Prevention: Tier 1 (ledger guard, grants, function checks), Tier 2
--- supabase/tests/standby_working_time_rules.sql.
+-- Prevention: Tier 1 (ledger guard, grants, function checks, the credit
+-- check), Tier 2 supabase/tests/standby_working_time_rules.sql.
 
 -- 1. The rule's history.
 create table public.standby_working_time_rules (
@@ -56,10 +64,23 @@ create index standby_working_time_rules_recorded_by_fk_idx
 create trigger guard_event_ledger_history before update or delete on public.standby_working_time_rules
   for each row execute function app_private.guard_event_ledger_history();
 
+-- 2. Existing organizations keep what they count today, written before the
+-- guard below: these rows predate the rule and reach no closed period's result.
+insert into public.standby_working_time_rules (
+  organization_id, effective_from, counts_as_working_time, carried_over
+)
+select organization.id, date '1970-01-01', true, true
+from public.organizations organization
+where not exists (
+  select 1 from public.time_account_policy_versions policy_version
+  where policy_version.organization_id = organization.id
+);
+
 -- A switch applies to every day from its start: none may lie in a closed
--- period. The same share locks as a write of recorded time hold off a
--- concurrent close (WFP01 period_closed), for any writer, not only the save
--- function below. The carried-over rows of this migration predate the rule.
+-- period (WFP01 period_closed). The period-order lock first, as a close and a
+-- reopen take it: a close of a month that has no period row yet waits for
+-- this commit, and its fingerprint then includes the switch. Then the same
+-- share locks as a write of recorded time.
 create function app_private.refuse_standby_rule_in_closed_period()
 returns trigger
 language plpgsql
@@ -67,9 +88,8 @@ security definer
 set search_path to ''
 as $$
 begin
-  if not new.carried_over then
-    perform app_private.assert_time_facts_period_open(new.organization_id, new.effective_from, 'infinity'::date);
-  end if;
+  perform pg_advisory_xact_lock(hashtextextended(new.organization_id::text || ':p1-23-period-order', 0));
+  perform app_private.assert_time_facts_period_open(new.organization_id, new.effective_from, 'infinity'::date);
   return new;
 end;
 $$;
@@ -80,21 +100,32 @@ revoke all on function app_private.refuse_standby_rule_in_closed_period()
 create trigger refuse_standby_rule_in_closed_period before insert on public.standby_working_time_rules
   for each row execute function app_private.refuse_standby_rule_in_closed_period();
 
--- Server-only: the day views read it through the cached organization settings.
+-- Server-only: the day views read it through the cached organization
+-- settings; the save function below is its only writer.
 alter table public.standby_working_time_rules enable row level security;
 revoke all on table public.standby_working_time_rules from public, anon, authenticated, service_role;
-grant select, insert on table public.standby_working_time_rules to service_role;
+grant select on table public.standby_working_time_rules to service_role;
 
--- 2. Existing organizations keep what they count today.
-insert into public.standby_working_time_rules (
-  organization_id, effective_from, counts_as_working_time, carried_over
-)
-select organization.id, date '1970-01-01', true, true
-from public.organizations organization
-where not exists (
-  select 1 from public.time_account_policy_versions policy_version
-  where policy_version.organization_id = organization.id
-);
+-- Whether standby without a call-out counts as working time on a Berlin date:
+-- the switch with the latest start on or before it, the later recorded one on
+-- the same start; none counts nothing (lib/time-tracking/standby-rule.ts).
+create function app_private.standby_counts_on(p_organization_id uuid, p_local_date date)
+returns boolean
+language sql
+stable
+security definer
+set search_path to ''
+as $$
+  select coalesce((
+    select rule.counts_as_working_time
+    from public.standby_working_time_rules rule
+    where rule.organization_id = p_organization_id and rule.effective_from <= p_local_date
+    order by rule.effective_from desc, rule.recorded_at desc, rule.id desc
+    limit 1
+  ), false);
+$$;
+
+revoke all on function app_private.standby_counts_on(uuid, date) from public, anon, authenticated, service_role;
 
 -- 3. An Admin switches the rule from a start date.
 create function public.save_standby_working_time_rule(
@@ -135,12 +166,7 @@ begin
     raise exception 'settings_changed';
   end if;
 
-  select rule.counts_as_working_time into v_previous
-  from public.standby_working_time_rules rule
-  where rule.organization_id = p_organization_id and rule.effective_from <= p_effective_from
-  order by rule.effective_from desc, rule.recorded_at desc, rule.id desc
-  limit 1;
-  v_previous := coalesce(v_previous, false);
+  v_previous := app_private.standby_counts_on(p_organization_id, p_effective_from);
   if v_previous = p_counts_as_working_time then
     raise exception 'standby_rule_unchanged';
   end if;
@@ -151,10 +177,12 @@ begin
     p_organization_id, p_effective_from, p_counts_as_working_time, v_previous, p_actor_id
   );
 
-  -- Open week views and member lists reload on this table's change.
-  update public.organization_settings settings
-  set updated_at = now()
-  where settings.organization_id = p_organization_id;
+  -- Open week views and member lists reload on this table's change. A row
+  -- missing so far gets the column defaults, which are the break rule's
+  -- defaults (getDefaultTimeTrackingSettings).
+  insert into public.organization_settings as settings (organization_id)
+  values (p_organization_id)
+  on conflict (organization_id) do update set updated_at = now();
 end;
 $$;
 
@@ -226,3 +254,29 @@ returns text language sql stable security definer set search_path = '' as $$
     having count(*) > 0
   ), '{}'::jsonb))::text, 'sha256'), 'hex');
 $$;
+
+-- 5. A stored daily result credits standby as the rule says.
+create function app_private.refuse_standby_credit_against_the_rule()
+returns trigger
+language plpgsql
+security definer
+set search_path to ''
+as $$
+begin
+  if new.credit_percentage is distinct from (
+    case when new.standby_context = 'on_site'
+      or app_private.standby_counts_on(new.organization_id, new.local_date)
+    then 100 else 0 end
+  ) then
+    raise exception 'standby_credit_mismatch';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function app_private.refuse_standby_credit_against_the_rule()
+  from public, anon, authenticated, service_role;
+
+create trigger refuse_standby_credit_against_the_rule before insert on public.time_period_daily_results
+  for each row when (new.activity_kind = 'standby')
+  execute function app_private.refuse_standby_credit_against_the_rule();

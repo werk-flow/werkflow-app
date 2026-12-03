@@ -1,8 +1,8 @@
 // The actual standby-rule save over the in-memory database: only the Admin of
 // the active organization switches the rule; Büro, an employee and a signed-out
-// caller reach no database function. An organization id in the input is never
-// read: the function gets the caller's own organization and the caller as the
-// Admin it checks again. The database's refusals map to the form's codes.
+// caller reach no database function. A form rendered for another organization
+// than the active one is refused; the function gets the caller's own
+// organization and the caller as the Admin it checks again. The database's refusals map to the form's codes.
 import assert from 'node:assert/strict';
 import {
   CALLER_ID,
@@ -13,7 +13,12 @@ import {
 } from './action-boundary-world';
 
 const world = installActionWorld({});
-const save = { countsAsWorkingTime: false, effectiveFrom: '2026-12-01', expectedRuleCount: 1 };
+const save = {
+  organizationId: ORGANIZATION_A,
+  countsAsWorkingTime: false,
+  effectiveFrom: '2026-12-01',
+  expectedRuleCount: 1,
+};
 const { saveStandbyRule } = await import('@/lib/time-tracking/standby-rule-actions');
 
 // Signed out: refused before any database access.
@@ -28,9 +33,17 @@ for (const role of ['buero', 'employee'] as const) {
 }
 assert.equal(world.rpcCalls.length, 0, 'a lower role reached the database');
 
-// The Admin of organization A naming organization B saves only A's rule, as the caller.
+// The Admin of organization A naming organization B, as a form left open from another
+// tab would, is refused before the function call.
 signInAs(world, 'admin');
-assert.deepEqual(await saveStandbyRule({ ...save, organizationId: ORGANIZATION_B }), { success: true });
+assert.deepEqual(await saveStandbyRule({ ...save, organizationId: ORGANIZATION_B }), {
+  success: false,
+  error: 'organization_changed',
+});
+assert.equal(world.rpcCalls.length, 0, 'a foreign organization reached the database');
+
+// The Admin's save of their own organization: the function gets it and the caller.
+assert.deepEqual(await saveStandbyRule(save), { success: true });
 assert.deepEqual(
   world.rpcCalls.map((call) => [call.name, call.args]),
   [

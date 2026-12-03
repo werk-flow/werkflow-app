@@ -30,7 +30,8 @@ const uncountedStandby = (minutes: number, policy: BreakPolicy): number =>
 /** The member's day at `nowMs`, from the status the office reads of the day's entries. */
 function memberDay(day: LiveDay, policy: BreakPolicy, target: number | undefined) {
   setSystemTime(new Date(day.nowMs));
-  const status = memberStatusOf(liveDayEntriesOf(day.segments), policy);
+  // Every live day lies on Monday, 7 September 2026, in Berlin.
+  const status = memberStatusOf(liveDayEntriesOf(day.segments), policy, '2026-09-07');
   return { status, ...memberLiveDay(status, target, day.nowMs) };
 }
 

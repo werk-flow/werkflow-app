@@ -63,6 +63,8 @@ describe('the Berlin calendar week', () => {
 /** Monday, 7 September 2026, in Berlin (CEST). */
 const MONDAY = LIVE_DAY_START;
 const MONDAY_END = LIVE_DAY_END;
+/** The Berlin date of the live day, Monday's. */
+const LIVE_DAY_DATE = '2026-09-07';
 const STANDBY_POLICY: BreakPolicy = {
   breakMode: 'automatic',
   autoBreakThresholdMinutes: 360,
@@ -193,6 +195,27 @@ describe('standby without a call-out under the organization’s rule', () => {
     });
   });
 
+  test('counts a standby that ends at Berlin midnight by its own day, in the week as for the office', () => {
+    // 21:00–00:00 standby away from the site; the rule stops counting it from Tuesday on.
+    const lateStandby = [standbyAt('late', 'remote', '2026-09-07T19:00:00.000Z', '2026-09-07T22:00:00.000Z')];
+    const policy: BreakPolicy = {
+      ...STANDBY_POLICY,
+      standbyRules: [
+        ...STANDBY_COUNTS,
+        { effectiveFrom: '2026-09-08', countsAsWorkingTime: false, recordedAt: '2026-09-07T18:00:00.000Z' },
+      ],
+    };
+    const entries = liveDayEntriesOf(lateStandby, new Date('2026-09-07T22:30:00.000Z'));
+    const [weekDay] = buildWeeklyTimeData(entries, MONDAY, policy, [liveDayTarget(480)]);
+    const status = memberStatusOf(entries, policy, LIVE_DAY_DATE);
+
+    // The live day's window ends a millisecond before midnight.
+    expect(weekDay?.workMinutes).toBeCloseTo(180, 2);
+    expect(
+      memberLiveDay(status, 480, Date.parse('2026-09-07T22:30:00.000Z')).breakdown.workMinutes,
+    ).toBeCloseTo(180, 2);
+  });
+
   test('counts a day by the rule in force on it: a switch from the next day leaves it alone', () => {
     const closed = workThenRufbereitschaft('remote', '2026-09-07T15:00:00.000Z');
     const switchedOff = (effectiveFrom: string): BreakPolicy => ({
@@ -260,6 +283,7 @@ function todaysSplits(
   const status = memberStatusOf(
     applyApprovedTimeCorrections(liveDayEntriesOf(segments), applications, 'org'),
     policy,
+    LIVE_DAY_DATE,
   );
   return {
     dashboard: computeZeiterfassungLiveTotals(state, presence, targetMinutes, nowMs).breakdown,
@@ -343,6 +367,7 @@ describe('today’s totals and the week', () => {
     const status = memberStatusOf(
       [unclosedStart(), ...liveDayEntriesOf(workThenStandby(null))],
       STANDBY_POLICY,
+      LIVE_DAY_DATE,
     );
 
     expect(status.isOnStandby).toBe(true);
@@ -357,6 +382,7 @@ describe('today’s totals and the week', () => {
     const status = memberStatusOf(
       [unclosedStart('standby'), ...liveDayEntriesOf(workThenBreak)],
       STANDBY_POLICY,
+      LIVE_DAY_DATE,
     );
 
     expect(status.status).toBe('on_break');

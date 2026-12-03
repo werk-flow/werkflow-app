@@ -153,9 +153,11 @@ export function ZeiterfassungDashboardHero({
       className="flex flex-col items-center py-8"
     >
       <TimeProgressRing
-        totalMinutes={liveTotalMinutes}
+        // Standby that is no working time fills no part of the ring and no overtime; its
+        // minutes run inside the timeline, so the ring then draws from the totals alone.
+        totalMinutes={liveTotalMinutes - totals.liveUncountedStandbyMinutes}
         breakMinutes={breakdown.breakMinutes}
-        timelineSegments={ringTimelineSegments}
+        timelineSegments={totals.liveUncountedStandbyMinutes > 0 ? undefined : ringTimelineSegments}
         // An unknown target draws no overtime ring, never one past 8 h.
         targetMinutes={todayTargetMinutes ?? Number.POSITIVE_INFINITY}
         size={260}

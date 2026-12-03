@@ -3,8 +3,11 @@
 -- a new organization has no switch, so standby without a call-out counts
 -- nothing. Only the organization's Admin switches it, from a start date after
 -- every closed period; the switch records who, when, and the value before and
--- after, and the history refuses UPDATE and DELETE. A switch that reaches a
--- period changes its fingerprint; a carried-over row and a later switch do not.
+-- after, and the history refuses UPDATE and DELETE. The server writes only
+-- through the function. A switch holds the period-order lock a close takes. A
+-- switch that reaches a period changes its fingerprint; a carried-over row and
+-- a later switch do not. A preparation that credits standby against the rule
+-- is refused.
 begin;
 
 insert into auth.users (
@@ -88,13 +91,13 @@ begin
     raise exception 'a switch before a closed period was saved';
   exception when sqlstate 'WFP01' then null;
   end;
-  -- Also for a writer that skips the function.
+  -- The server cannot write the history past the function.
   begin
     insert into public.standby_working_time_rules (
       organization_id, effective_from, counts_as_working_time, previous_counts_as_working_time, recorded_by
-    ) values (v_org, '2026-03-31', true, false, v_admin);
-    raise exception 'a direct switch inside a closed period was saved';
-  exception when sqlstate 'WFP01' then null;
+    ) values (v_org, '2026-06-01', true, false, v_admin);
+    raise exception 'the server wrote a switch past the function';
+  exception when insufficient_privilege then null;
   end;
 
   -- The value already in force, and a form older than the history, are refused.
@@ -132,8 +135,31 @@ do $$
 declare
   v_org constant uuid := '68300000-0000-4000-8000-000000000010';
   v_foreign_org constant uuid := '68300000-0000-4000-8000-000000000011';
+  v_admin constant uuid := '68300000-0000-4000-8000-000000000001';
+  v_order_lock constant bigint := hashtextextended(v_org::text || ':p1-23-period-order', 0);
   v_before standby_fingerprints;
+  v_records uuid[];
+  v_employee_results jsonb;
+  v_standby_row jsonb;
 begin
+  -- The switch holds the period-order lock until commit: a close of any month waits for it.
+  if not exists (
+    select 1 from pg_catalog.pg_locks lock_row
+    where lock_row.locktype = 'advisory' and lock_row.pid = pg_backend_pid() and lock_row.objsubid = 1
+      and ((lock_row.classid::bigint << 32) | lock_row.objid::bigint) = v_order_lock
+  ) then
+    raise exception 'a switch does not hold the period-order lock';
+  end if;
+
+  -- Also postgres, a writer past every grant, cannot start a switch in a closed period.
+  begin
+    insert into public.standby_working_time_rules (
+      organization_id, effective_from, counts_as_working_time, previous_counts_as_working_time, recorded_by
+    ) values (v_org, '2026-03-31', true, false, v_admin);
+    raise exception 'a direct switch inside a closed period was saved';
+  exception when sqlstate 'WFP01' then null;
+  end;
+
   select * into strict v_before from standby_fingerprints;
   if app_private.compute_p1_23_source_fingerprint(v_org, '2026-04-01', '2026-04-30')
     is distinct from v_before.april
@@ -156,6 +182,42 @@ begin
     raise exception 'a carried-over rule moved a fingerprint';
   end if;
 
+  -- From May standby counts: a June result that credits remote standby with 0 percent,
+  -- as the previous release would, is refused; 100 percent is stored.
+  select array_agg(record.id order by record.id) into v_records
+  from public.employee_records record where record.organization_id = v_org;
+  select jsonb_agg(jsonb_build_object(
+    'id', md5('standby-result' || record_id::text)::uuid, 'employee_record_id', record_id,
+    'policy_version_id', null, 'previous_balance_minutes', 0, 'target_minutes', 0,
+    'source_seconds', 0, 'source_minutes', 0, 'credited_minutes', 0, 'vacation_minutes', 0,
+    'sickness_minutes', 0, 'account_event_minutes', 0, 'period_delta_minutes', 0,
+    'overtime_candidate_minutes', 0, 'closing_balance_minutes', 0, 'authoritative_targets', false
+  )) into v_employee_results from unnest(v_records) record_id;
+  v_standby_row := jsonb_build_object(
+    'id', '68300000-0000-4000-8000-000000000060',
+    'employee_result_id', md5('standby-result' || v_records[1]::text)::uuid,
+    'employee_record_id', v_records[1], 'local_date', '2026-06-10', 'activity_kind', 'standby',
+    'standby_context', 'remote', 'credit_percentage', 0, 'source_seconds', 3600, 'source_minutes', 60,
+    'credited_seconds', 0, 'credited_minutes', 0, 'rounding_delta_seconds', 0
+  );
+  begin
+    perform public.prepare_time_period(
+      v_admin, v_org, '2026-06-01', '2026-06-30',
+      app_private.compute_p1_23_source_fingerprint(v_org, '2026-06-01', '2026-06-30'),
+      v_employee_results, jsonb_build_array(v_standby_row), '[]', '[]',
+      '68300000-0000-4000-8000-000000000061', repeat('e', 64));
+    raise exception 'a result crediting standby against the rule was stored';
+  exception when others then
+    if sqlerrm is distinct from 'standby_credit_mismatch' then raise; end if;
+  end;
+  perform public.prepare_time_period(
+    v_admin, v_org, '2026-06-01', '2026-06-30',
+    app_private.compute_p1_23_source_fingerprint(v_org, '2026-06-01', '2026-06-30'),
+    v_employee_results,
+    jsonb_build_array(v_standby_row || jsonb_build_object(
+      'credit_percentage', 100, 'credited_seconds', 3600, 'credited_minutes', 60)),
+    '[]', '[]', '68300000-0000-4000-8000-000000000062', repeat('f', 64));
+
   -- The history is a ledger: no rewrite, no deletion, also not as postgres.
   begin
     update public.standby_working_time_rules set counts_as_working_time = false where organization_id = v_org;
@@ -172,11 +234,12 @@ begin
 end;
 $$;
 
--- Server-only: no client reads the history or calls the save; the server writes only through it.
+-- Server-only: no client reads the history or calls the save; the server writes only through the save.
 do $$
 begin
   if has_table_privilege('authenticated', 'public.standby_working_time_rules', 'select')
     or has_table_privilege('anon', 'public.standby_working_time_rules', 'select')
+    or has_table_privilege('service_role', 'public.standby_working_time_rules', 'insert')
     or has_table_privilege('service_role', 'public.standby_working_time_rules', 'update')
     or has_table_privilege('service_role', 'public.standby_working_time_rules', 'delete')
     or has_function_privilege('authenticated', 'public.save_standby_working_time_rule(uuid, uuid, boolean, date, integer)', 'execute')

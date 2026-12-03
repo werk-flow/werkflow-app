@@ -3,7 +3,14 @@
 import type { SaveStandbyRuleResult } from '@/lib/time-tracking/standby-rule-actions';
 import { holdWrite } from './held-write-boundary';
 
-const REFUSALS = ['forbidden', 'period_closed', 'no_changes', 'settings_changed', 'update_failed'] as const;
+const REFUSALS = [
+  'forbidden',
+  'organization_changed',
+  'period_closed',
+  'no_changes',
+  'settings_changed',
+  'update_failed',
+] as const;
 type Refusal = (typeof REFUSALS)[number];
 const isRefusal = (code: string): code is Refusal => REFUSALS.some((refusal) => refusal === code);
 

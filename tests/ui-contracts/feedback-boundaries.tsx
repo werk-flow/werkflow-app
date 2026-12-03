@@ -94,6 +94,8 @@ function AiSettingsHost(): React.JSX.Element {
   );
 }
 
+const STANDBY_RULE_ORGANIZATION = '00000000-0000-4000-8000-0000000000a1';
+
 /** A rule switched off from December, after the carried-over rule that counted standby. */
 const STANDBY_RULE: StandbyRuleSettings = {
   lines: [
@@ -456,9 +458,11 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
     case 'ai-settings':
       return <AiSettingsHost />;
     case 'time-standby-rule-admin':
-      return <StandbyRuleCard settings={STANDBY_RULE} canEdit />;
+      return <StandbyRuleCard settings={STANDBY_RULE} organizationId={STANDBY_RULE_ORGANIZATION} canEdit />;
     case 'time-standby-rule-buero':
-      return <StandbyRuleCard settings={STANDBY_RULE} canEdit={false} />;
+      return (
+        <StandbyRuleCard settings={STANDBY_RULE} organizationId={STANDBY_RULE_ORGANIZATION} canEdit={false} />
+      );
   }
 }
 

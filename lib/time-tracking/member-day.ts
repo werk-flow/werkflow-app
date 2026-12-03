@@ -12,7 +12,6 @@ import {
   type BreakPolicyValues,
   type TimeBreakdown,
 } from './settings';
-import { formatBerlinLocalDate } from '@/lib/date-time/berlin';
 import { standbyCountsOn, startsUncountedStandby, uncountedStandbySessionMinutes } from './standby-rule';
 import type { TimeEntry, WorkSession } from './types';
 import { dayBreakPolicy } from './weekly';
@@ -57,8 +56,15 @@ function latestClockInEntry(memberEntries: TimeEntry[]): TimeEntry | undefined {
 /** A member without a status has recorded nothing today. */
 const NO_TIME: TimeBreakdown = { workMinutes: 0, breakMinutes: 0, overtimeMinutes: 0 };
 
-/** One member's status today, from that member's entries of the day. */
-export function memberStatusOf(memberEntries: TimeEntry[], settings: BreakPolicy): MemberStatus {
+/**
+ * One member's status on a Berlin day (`localDate`), from that member's
+ * entries of the day; the day's standby counts by that day's rule.
+ */
+export function memberStatusOf(
+  memberEntries: TimeEntry[],
+  settings: BreakPolicy,
+  localDate: string,
+): MemberStatus {
   const currentState = deriveCurrentClockState(memberEntries);
   const breakPolicy = dayBreakPolicy(settings, memberEntries, currentState.isClockedIn);
   const workSessions = calculateWorkSessions(memberEntries);
@@ -71,11 +77,7 @@ export function memberStatusOf(memberEntries: TimeEntry[], settings: BreakPolicy
   // The latest open session is the running one; an earlier unpaired start does not run.
   const runningSession = workSessions.findLast((session) => session.clockOut === null && !session.isOrphan);
   const runningActivity = currentState.status === 'working' ? runningSession : undefined;
-  // The entries are one day's: its standby counts by that day's rule.
-  const lastEntry = memberEntries.at(-1);
-  const ruleCountsStandby =
-    lastEntry !== undefined &&
-    standbyCountsOn(settings.standbyRules, formatBerlinLocalDate(new Date(lastEntry.timestamp)));
+  const ruleCountsStandby = standbyCountsOn(settings.standbyRules, localDate);
 
   // If clocked in, find the last clock_in timestamp and check if it's pending
   let clockInTime: string | null = null;

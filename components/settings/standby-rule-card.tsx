@@ -25,6 +25,7 @@ const RULE_LABELS = {
 const ERROR_MESSAGES = {
   forbidden: 'Nur der Admin kann diese Regel ändern.',
   invalid_date: 'Bitte wähle ein gültiges Datum.',
+  organization_changed: 'Inzwischen ist eine andere Organisation aktiv. Lade die Seite neu.',
   period_closed:
     'In diesem Zeitraum ist ein Monat abgeschlossen. Wähle ein Datum nach dem letzten abgeschlossenen Monat.',
   no_changes: 'Ab diesem Datum gilt die Regel schon so.',
@@ -63,7 +64,31 @@ function HistoryLine({ line }: { line: StandbyRuleHistoryLine }) {
   );
 }
 
-function StandbyRuleForm({ settings }: { settings: StandbyRuleSettings }) {
+/** The form's footer: what a switch changes, and the save with its pending state. */
+function StandbyRuleFooter({ isPending }: { isPending: boolean }) {
+  return (
+    <CardFooter className="flex flex-col items-start gap-3 border-t sm:flex-row sm:items-center sm:justify-between">
+      <p className="text-sm text-muted-foreground">
+        Die Regel gilt für jeden Tag ab dem Datum. Abgeschlossene Monate und erfasste Minuten bleiben, wie sie
+        sind.
+      </p>
+      <span className="flex items-center gap-2">
+        <InlinePending active={isPending} label="Bereitschaftsregel wird gespeichert" />
+        <Button type="submit" disabled={isPending}>
+          {isPending ? 'Speichert…' : 'Regel speichern'}
+        </Button>
+      </span>
+    </CardFooter>
+  );
+}
+
+function StandbyRuleForm({
+  settings,
+  organizationId,
+}: {
+  settings: StandbyRuleSettings;
+  organizationId: string;
+}) {
   const { showBanner } = useBanner();
   const { run, isPending } = useServerAction(saveStandbyRule);
   const [countsAsWorkingTime, setCountsAsWorkingTime] = useState(!settings.countsToday);
@@ -78,6 +103,7 @@ function StandbyRuleForm({ settings }: { settings: StandbyRuleSettings }) {
     if (focusFirstInvalidField({ [DATE_FIELD_ID]: missingDate }) || !effectiveFrom) return;
     try {
       const result = await run({
+        organizationId,
         countsAsWorkingTime,
         effectiveFrom: toLocalDateString(effectiveFrom),
         expectedRuleCount: settings.ruleCount,
@@ -130,18 +156,7 @@ function StandbyRuleForm({ settings }: { settings: StandbyRuleSettings }) {
           />
         </Field>
       </CardContent>
-      <CardFooter className="flex flex-col items-start gap-3 border-t sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-muted-foreground">
-          Die Regel gilt für jeden Tag ab dem Datum. Abgeschlossene Monate und erfasste Minuten bleiben, wie
-          sie sind.
-        </p>
-        <span className="flex items-center gap-2">
-          <InlinePending active={isPending} label="Bereitschaftsregel wird gespeichert" />
-          <Button type="submit" disabled={isPending}>
-            {isPending ? 'Speichert…' : 'Regel speichern'}
-          </Button>
-        </span>
-      </CardFooter>
+      <StandbyRuleFooter isPending={isPending} />
     </form>
   );
 }
@@ -152,7 +167,16 @@ function StandbyRuleForm({ settings }: { settings: StandbyRuleSettings }) {
  * every switch with who made it and the value before, and for the Admin the
  * form for the next switch. Büro reads it.
  */
-export function StandbyRuleCard({ settings, canEdit }: { settings: StandbyRuleSettings; canEdit: boolean }) {
+export function StandbyRuleCard({
+  settings,
+  organizationId,
+  canEdit,
+}: {
+  settings: StandbyRuleSettings;
+  /** The organization the page was rendered for; the save names it. */
+  organizationId: string;
+  canEdit: boolean;
+}) {
   return (
     <Card>
       <CardHeader>
@@ -178,7 +202,7 @@ export function StandbyRuleCard({ settings, canEdit }: { settings: StandbyRuleSe
         )}
       </CardContent>
       {canEdit ? (
-        <StandbyRuleForm settings={settings} />
+        <StandbyRuleForm settings={settings} organizationId={organizationId} />
       ) : (
         <CardFooter className="border-t">
           <p className="text-sm text-muted-foreground">
