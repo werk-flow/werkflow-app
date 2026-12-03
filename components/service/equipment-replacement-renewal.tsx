@@ -11,23 +11,25 @@ import { useBanner } from '@/components/ui/banner';
 import { getBusinessTodayIso } from '@/lib/date-time/berlin';
 import {
   renewedContractFields,
+  renewedContractSelection,
   renewedPlanSchedule,
   type ReplacementRenewal,
 } from '@/lib/installed-equipment/replacement-renewal';
 import type { EquipmentDetail, EquipmentRow } from '@/lib/installed-equipment/types';
-import { getMaintenanceCatalogs } from '@/lib/maintenance/actions';
+import { readInBackground } from '@/lib/data/background-read-client';
+import type { MaintenanceCoverageCreated } from './use-maintenance-coverage-form';
 import type { MaintenanceTemplateOption } from '@/lib/maintenance/types';
 import { MaintenanceCoverageDialog } from './maintenance-coverage-dialog';
 import { MaintenancePlanDialog } from './maintenance-plan-dialog';
 import { EMPTY_MAINTENANCE_PLAN_FORM, type MaintenancePlanFormState } from './maintenance-plan-form-state';
 
 /** How far the office renewed one ended plan: nothing yet, the contract, or contract and plan. */
-type RenewalProgress = { coverageId: string; planSaved: boolean };
+type RenewalProgress = { coverage: MaintenanceCoverageCreated; planSaved: boolean };
 
 type RenewalStep =
   | { kind: 'result' }
   | { kind: 'contract'; renewal: ReplacementRenewal }
-  | { kind: 'plan'; renewal: ReplacementRenewal; coverageId: string };
+  | { kind: 'plan'; renewal: ReplacementRenewal; coverage: MaintenanceCoverageCreated };
 
 /** The successor's new plan, pre-filled from the plan the replacement ended. */
 function successorPlanForm(
@@ -158,7 +160,7 @@ function RenewalDialogs({
   successor: EquipmentRow;
   templates: MaintenanceTemplateOption[] | null;
   onClose: () => void;
-  onContractCreated: (coverageId: string) => void;
+  onContractCreated: (coverage: MaintenanceCoverageCreated) => void;
   onPlanCreated: () => void;
 }): ReactNode {
   if (step.kind === 'contract')
@@ -172,7 +174,8 @@ function RenewalDialogs({
         onCreated={onContractCreated}
       />
     );
-  if (step.kind === 'plan')
+  if (step.kind === 'plan') {
+    const selection = renewedContractSelection(step.coverage, successor);
     return (
       <MaintenancePlanDialog
         open
@@ -180,22 +183,66 @@ function RenewalDialogs({
           if (!open) onClose();
         }}
         templates={templates}
-        prefill={successorPlanForm(step.renewal, predecessor, successor, step.coverageId, templates)}
+        notice={selection.notice}
+        prefill={successorPlanForm(step.renewal, predecessor, successor, selection.coverageId, templates)}
         onCreated={onPlanCreated}
       />
     );
+  }
   return null;
+}
+
+/** Loads only the plan's inputs. A failure returns to the saved contract's retry, never repeats its save. */
+function useRenewalPlanPreparation(
+  predecessorId: string,
+  replacementKey: string | null,
+  onPrepared: (
+    renewal: ReplacementRenewal,
+    coverage: MaintenanceCoverageCreated,
+    templates: MaintenanceTemplateOption[],
+  ) => void,
+) {
+  const [error, setError] = useState<string | null>(null);
+  const { run, isPending } = useServerAction(
+    async (renewal: ReplacementRenewal, coverage: MaintenanceCoverageCreated) => {
+      setError(null);
+      if (!replacementKey) return;
+      try {
+        const prepared = await readInBackground('replacement-renewal-plan', {
+          predecessorId,
+          replacementKey,
+          planId: renewal.plan.id,
+        });
+        if (!prepared.success) {
+          setError(
+            'Die Angaben für den Wartungsplan konnten nicht geladen werden. Bitte versuche es erneut.',
+          );
+          return;
+        }
+        onPrepared(
+          { ...renewal, plan: { ...renewal.plan, nextDueDate: prepared.nextDueDate } },
+          coverage,
+          prepared.templates,
+        );
+      } catch {
+        setError('Die Angaben für den Wartungsplan konnten nicht geladen werden. Bitte versuche es erneut.');
+      }
+    },
+  );
+  return { run, isPending, error };
 }
 
 /** Optional contract and plan creation after the replacement has been saved. */
 export function useReplacementRenewal({
   predecessor,
   successor,
+  replacementKey,
   renewals,
   onLeave,
 }: {
   predecessor: EquipmentDetail;
   successor: EquipmentRow | null;
+  replacementKey: string | null;
   renewals: readonly ReplacementRenewal[];
   onLeave: () => void;
 }): { result: ReactNode; dialogs: ReactNode; formOpen: boolean } {
@@ -203,35 +250,31 @@ export function useReplacementRenewal({
   const [progress, setProgress] = useState<ReadonlyMap<string, RenewalProgress>>(new Map());
   const [templates, setTemplates] = useState<MaintenanceTemplateOption[] | null>(null);
   const { showBanner } = useBanner();
-  const [error, setError] = useState<string | null>(null);
-  const { run: renew, isPending } = useServerAction(async (renewal: ReplacementRenewal) => {
-    setError(null);
-    try {
-      if (!templates) {
-        const catalogs = await getMaintenanceCatalogs();
-        if (!catalogs.success) {
-          setError('Die Arbeitsvorlagen konnten nicht geladen werden. Bitte versuche es erneut.');
-          return;
-        }
-        setTemplates(catalogs.catalogs.templates);
-      }
-      const coverageId = progress.get(renewal.plan.id)?.coverageId;
-      setStep(coverageId ? { kind: 'plan', renewal, coverageId } : { kind: 'contract', renewal });
-    } catch {
-      setError('Die Arbeitsvorlagen konnten nicht geladen werden. Bitte versuche es erneut.');
-    }
-  });
-  function contractCreated(coverageId: string): void {
+  const preparation = useRenewalPlanPreparation(
+    predecessor.id,
+    replacementKey,
+    (renewal, coverage, loaded) => {
+      setTemplates(loaded);
+      setStep({ kind: 'plan', renewal, coverage });
+    },
+  );
+  async function renew(renewal: ReplacementRenewal): Promise<void> {
+    const saved = progress.get(renewal.plan.id);
+    if (saved) await preparation.run(renewal, saved.coverage);
+    else setStep({ kind: 'contract', renewal });
+  }
+  function contractCreated(coverage: MaintenanceCoverageCreated): void {
     if (step.kind !== 'contract') return;
     showBanner({ variant: 'success', message: 'Der neue Wartungsvertrag wurde angelegt.' });
-    setProgress((current) => new Map(current).set(step.renewal.plan.id, { coverageId, planSaved: false }));
-    setStep({ kind: 'plan', renewal: step.renewal, coverageId });
+    setProgress((current) => new Map(current).set(step.renewal.plan.id, { coverage, planSaved: false }));
+    setStep({ kind: 'result' });
+    void preparation.run(step.renewal, coverage);
   }
   function planCreated(): void {
     if (step.kind !== 'plan') return;
     showBanner({ variant: 'success', message: 'Der neue Wartungsplan wurde angelegt.' });
     setProgress((current) =>
-      new Map(current).set(step.renewal.plan.id, { coverageId: step.coverageId, planSaved: true }),
+      new Map(current).set(step.renewal.plan.id, { coverage: step.coverage, planSaved: true }),
     );
     setStep({ kind: 'result' });
   }
@@ -241,9 +284,9 @@ export function useReplacementRenewal({
       <RenewalResult
         renewals={renewals}
         progress={progress}
-        isPending={isPending}
+        isPending={preparation.isPending}
         renew={renew}
-        error={error}
+        error={preparation.error}
         onLeave={onLeave}
       />
     ),

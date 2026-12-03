@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 
-import { renewedContractFields, renewedPlanSchedule, replacementRenewals } from './replacement-renewal';
+import {
+  renewedContractSelection,
+  renewedContractFields,
+  renewedPlanSchedule,
+  replacementRenewals,
+} from './replacement-renewal';
 import type {
   EquipmentReplacementContract,
   EquipmentReplacementPlan,
@@ -89,5 +94,19 @@ describe('the successor plan schedule', () => {
 
   test('leaves the template empty when its version is no longer published', () => {
     expect(renewedPlanSchedule(plan('1'), new Set(), '2026-12-03').templateVersionId).toBe('');
+  });
+});
+
+describe('an edited contract scope', () => {
+  const successor = { client_id: 'client-1', site_id: 'site-1' };
+  test.each([
+    ['client-1', null, 'coverage-1'],
+    ['client-1', 'site-1', 'coverage-1'],
+    ['client-1', 'site-2', ''],
+    ['client-2', null, ''],
+  ])('customer %s, site %s selects %s', (clientId, siteId, coverageId) => {
+    const result = renewedContractSelection({ id: 'coverage-1', clientId, siteId }, successor);
+    expect(result.coverageId).toBe(coverageId);
+    expect(Boolean(result.notice)).toBe(coverageId === '');
   });
 });

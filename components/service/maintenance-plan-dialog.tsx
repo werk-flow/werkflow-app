@@ -30,6 +30,7 @@ export type {
 
 type MaintenancePlanDialogProps = {
   open: boolean;
+  notice?: string | null;
   onOpenChange: (open: boolean) => void;
   /** Null: the catalog read failed, and the template field shows the failure. */
   templates: MaintenanceTemplateOption[] | null;
@@ -49,6 +50,7 @@ type MaintenancePlanDialogProps = {
 
 export function MaintenancePlanDialog({
   open,
+  notice,
   onOpenChange,
   templates,
   initial,
@@ -89,6 +91,11 @@ export function MaintenancePlanDialog({
           className="flex min-h-0 flex-1 flex-col gap-4"
         >
           <DialogBody>
+            {notice && (
+              <p role="note" className="text-sm text-muted-foreground">
+                {notice}
+              </p>
+            )}
             <div className="grid gap-4 py-2 sm:grid-cols-2">
               <MaintenancePlanScopeFields controller={controller} templates={templates} initial={initial} />
               <MaintenancePlanScheduleFields form={form} setForm={setForm} fieldErrors={fieldErrors} />

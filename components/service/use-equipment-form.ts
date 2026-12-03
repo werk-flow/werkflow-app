@@ -58,7 +58,7 @@ type UseEquipmentFormOptions = {
   /** A replacement's choice per running plan and component; without it a replacement carries none. */
   carryOver: EquipmentCarryOverController | undefined;
   /** Takes the saved successor; true keeps the dialog open on the replacement's result. */
-  onReplaced: ((successor: EquipmentRow) => boolean) | undefined;
+  onReplaced: ((successor: EquipmentRow, replacementKey: string) => boolean) | undefined;
 };
 
 export type EquipmentFormController = {
@@ -271,7 +271,7 @@ export function useEquipmentForm({
       setError(carryOver?.errorMessage(result.error) ?? equipmentErrorMessage(result.error));
       return;
     }
-    if (mode === 'replace' && onReplaced?.(result.equipment)) return;
+    if (mode === 'replace' && onReplaced?.(result.equipment, idempotencyKey)) return;
     onOpenChange(false);
     if (mode === 'edit' && onSaved) {
       onSaved();

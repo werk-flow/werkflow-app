@@ -171,10 +171,10 @@ export function useMaintenancePlanForm({
       // form mounted until the server accepts it so a correctable domain
       // error (for example a missing overlap reason) remains beside the
       // user's filled values.
-      void run(createResult);
+      void run(createResult).catch(() => setError(GENERIC_MAINTENANCE_PLAN_ERROR));
       return;
     }
-    void run();
+    void run().catch(() => setError(GENERIC_MAINTENANCE_PLAN_ERROR));
   }
 
   return { form, setForm, error, fieldErrors, isPending, clientOption, site, submit };

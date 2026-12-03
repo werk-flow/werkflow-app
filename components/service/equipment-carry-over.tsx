@@ -322,15 +322,18 @@ export function EquipmentReplaceDialog({
 }): ReactElement {
   const router = useRouter();
   const controller = useEquipmentCarryOver(initial);
-  const [outcome, setOutcome] = useState<{ successor: EquipmentRow; renewals: ReplacementRenewal[] } | null>(
-    null,
-  );
+  const [outcome, setOutcome] = useState<{
+    successor: EquipmentRow;
+    replacementKey: string;
+    renewals: ReplacementRenewal[];
+  } | null>(null);
   function leave(): void {
     onOpenChange(false);
     if (outcome) router.push(`/service/anlagen/${encodeURIComponent(outcome.successor.equipment_number)}`);
   }
   const renewal = useReplacementRenewal({
     predecessor: initial,
+    replacementKey: outcome?.replacementKey ?? null,
     successor: outcome?.successor ?? null,
     renewals: outcome?.renewals ?? [],
     onLeave: leave,
@@ -352,10 +355,10 @@ export function EquipmentReplaceDialog({
             <EquipmentCarryOverSection controller={controller} showErrors={showErrors} />
           ),
           result: renewal.result,
-          onReplaced: (successor) => {
+          onReplaced: (successor, replacementKey) => {
             const renewals = replacementRenewals(controller.plans, controller.actionOf);
             if (renewals.length === 0) return false;
-            setOutcome({ successor, renewals });
+            setOutcome({ successor, replacementKey, renewals });
             return true;
           },
         }}

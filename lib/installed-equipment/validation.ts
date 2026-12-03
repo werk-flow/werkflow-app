@@ -196,3 +196,9 @@ export const equipmentSourceSchema = z
       });
     }
   });
+
+export const replacementRenewalSchema = z.object({
+  predecessorId: uuidSchema,
+  planId: uuidSchema,
+  replacementKey: uuidSchema,
+});

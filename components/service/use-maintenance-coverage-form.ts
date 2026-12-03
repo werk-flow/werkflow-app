@@ -4,6 +4,7 @@ import { describeFailure } from '@/lib/action-messages';
 import { useRef, useState } from 'react';
 
 import { useServerAction } from '@/hooks/use-server-action';
+import type { MaintenanceCoverageItem } from '@/lib/maintenance/types';
 import { createMaintenanceCoverage } from '@/lib/maintenance/actions';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import type { MaintenanceCoverageCreateSubmission } from './maintenance-coverage-dialog';
@@ -18,6 +19,8 @@ const COVERAGE_ERROR_MESSAGES: Record<string, string> = {
 function coverageErrorMessage(code: string): string {
   return describeFailure(code, COVERAGE_ERROR_MESSAGES, GENERIC_ERROR);
 }
+
+export type MaintenanceCoverageCreated = Pick<MaintenanceCoverageItem, 'id' | 'clientId' | 'siteId'>;
 
 /** Values a new contract starts with. */
 export type MaintenanceCoveragePrefill = {
@@ -113,7 +116,7 @@ export function useMaintenanceCoverageForm({
   onOpenChange: (open: boolean) => void;
   onSubmitted: ((submission: MaintenanceCoverageCreateSubmission) => void) | undefined;
   prefill: MaintenanceCoveragePrefill | undefined;
-  onCreated: ((coverageId: string) => void) | undefined;
+  onCreated: ((coverage: MaintenanceCoverageCreated) => void) | undefined;
 }) {
   const fields = useCoverageFields(prefill);
   const { clientId, siteId, reference } = fields;
@@ -134,7 +137,7 @@ export function useMaintenanceCoverageForm({
       return;
     }
     // The action's response renders the route with the new coverage.
-    if (onCreated) onCreated(mutationIdentity.current.coverageId);
+    if (onCreated) onCreated({ id: mutationIdentity.current.coverageId, clientId, siteId: siteId || null });
     else onOpenChange(false);
   });
   const clientError = clientId ? undefined : 'Bitte wähle einen Kunden.';
@@ -158,7 +161,7 @@ export function useMaintenanceCoverageForm({
       onOpenChange(false);
       return;
     }
-    void run();
+    void run().catch(() => setError(GENERIC_ERROR));
   }
 
   return {

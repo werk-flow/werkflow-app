@@ -2,6 +2,7 @@ import type {
   EquipmentReplacementContract,
   EquipmentReplacementPlan,
   EquipmentReplacementPlanAction,
+  EquipmentRow,
 } from './types';
 
 /** An ended plan with its contract: the replacement offers a new contract, pre-filled from it. */
@@ -55,4 +56,21 @@ export function renewedPlanSchedule(
     effectiveFromDate: firstDueDate && firstDueDate < today ? firstDueDate : today,
     firstDueDate,
   };
+}
+
+/** A changed contract scope cannot silently become an invalid plan selection. */
+export function renewedContractSelection(
+  coverage: Pick<EquipmentReplacementContract, 'id' | 'clientId' | 'siteId'>,
+  successor: Pick<EquipmentRow, 'client_id' | 'site_id'>,
+): { coverageId: string; notice: string | null } {
+  const compatible =
+    coverage.clientId === successor.client_id &&
+    (coverage.siteId === null || coverage.siteId === successor.site_id);
+  return compatible
+    ? { coverageId: coverage.id, notice: null }
+    : {
+        coverageId: '',
+        notice:
+          'Der neue Vertrag gilt für einen anderen Kunden oder Einsatzort. Wähle einen passenden Vertrag für diese Anlage.',
+      };
 }

@@ -68,7 +68,7 @@ type EquipmentFormDialogProps = {
     /** The replacement's result, with its body and footer, shown in place of the form once set. */
     result?: ReactNode;
     /** Takes the saved successor; true keeps the dialog open on its result instead of opening the successor. */
-    onReplaced?: (successor: EquipmentRow) => boolean;
+    onReplaced?: (successor: EquipmentRow, replacementKey: string) => boolean;
   };
 };
 
