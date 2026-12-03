@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { ErrorText } from '@/components/ui/error-text';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
 import { describeFailure } from '@/lib/action-messages';
 import { createInvoiceDraftFromStep } from '@/lib/invoices/billing-step-actions';
@@ -50,6 +51,8 @@ const CHOICES: ReadonlyArray<{ kind: StepInvoiceKind; label: string }> = [
  * lost answer sends the same key and opens the first draft.
  */
 export function InvoiceFromStepButton({ stepId, disabled }: { stepId: string; disabled: boolean }) {
+  // A press before hydration would find no menu to open.
+  const hydrated = useHydrated();
   const router = useRouter();
   const [attempt, setAttempt] = useState<{ kind: StepInvoiceKind; key: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -81,7 +84,7 @@ export function InvoiceFromStepButton({ stepId, disabled }: { stepId: string; di
             variant="outline"
             size="sm"
             className="gap-1.5"
-            disabled={disabled}
+            disabled={disabled || !hydrated}
             pending={isPending}
           >
             <ReceiptText className="size-4" />
