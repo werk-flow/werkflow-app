@@ -26,14 +26,19 @@ const START_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
  * „Bearbeiten“ of a sent offer: after a confirmation the offer becomes the
  * draft of its next revision, with the Positionen as sent. The sent revision
  * stays as it was and the newest sent one until the next is recorded as sent.
+ * Once the page shows the draft (`startable` false) the trigger goes, but an
+ * open confirmation stays until its start has settled and its banner shows.
  */
 export function StartOfferRevisionButton({
   offer,
   sentRevision,
+  startable,
 }: {
   offer: Pick<OfferDetail, 'id' | 'offerNumber' | 'version'>;
   /** The newest sent revision, which the draft follows. */
   sentRevision: number;
+  /** The offer is sent and no draft of its next revision is open. */
+  startable: boolean;
 }) {
   const hydrated = useHydrated();
   const { showBanner } = useBanner();
@@ -48,10 +53,12 @@ export function StartOfferRevisionButton({
   return (
     <ConfirmActionDialog
       trigger={
-        <Button variant="outline" size="sm" disabled={!hydrated}>
-          <Pencil className="size-4" />
-          Bearbeiten
-        </Button>
+        startable && (
+          <Button variant="outline" size="sm" disabled={!hydrated}>
+            <Pencil className="size-4" />
+            Bearbeiten
+          </Button>
+        )
       }
       title={`Revision ${next} bearbeiten?`}
       description={

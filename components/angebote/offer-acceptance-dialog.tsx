@@ -61,22 +61,33 @@ type AcceptableOffer = Pick<OfferDetail, 'id' | 'offerNumber' | 'version' | 'sta
 /**
  * „Annahme erfassen“ of the newest sent revision: who accepted it, on which
  * day and how, with the chosen Bedarfs- and Alternativpositionen. The office
- * states what it observed; WerkFlow checks no signature.
+ * states what it observed; WerkFlow checks no signature. Once the page shows
+ * the decision (`content` null) the trigger goes, but an open dialog stays on
+ * the content it opened with until its Annahme has settled and its banner shows.
  */
-export function AcceptOfferButton(props: {
+export function AcceptOfferButton({
+  offer,
+  revision,
+  content,
+}: {
   offer: AcceptableOffer;
   revision: Pick<OfferRevision, 'revision' | 'sentOn' | 'validUntil'>;
-  content: RevisionContent;
+  /** The revision's content while the customer's decision is open; null once it is decided. */
+  content: RevisionContent | null;
 }) {
   const hydrated = useHydrated();
-  const [open, setOpen] = useState(false);
+  const [opened, setOpened] = useState<RevisionContent | null>(null);
   return (
     <>
-      <Button type="button" disabled={!hydrated} onClick={() => setOpen(true)}>
-        <CheckCircle2 className="size-4" />
-        Annahme erfassen
-      </Button>
-      {open && <AcceptOfferDialog {...props} onClose={() => setOpen(false)} />}
+      {content && (
+        <Button type="button" disabled={!hydrated} onClick={() => setOpened(content)}>
+          <CheckCircle2 className="size-4" />
+          Annahme erfassen
+        </Button>
+      )}
+      {opened && (
+        <AcceptOfferDialog offer={offer} revision={revision} content={opened} onClose={() => setOpened(null)} />
+      )}
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
@@ -829,16 +829,82 @@ declare global {
   }
 }
 
-// A recorded send, start of a revision or Annahme confirms only once the page shows it. When the
-// revalidated page never arrives, the shared banner says the view is stale, and no success banner
-// claims the change is on screen, not even one the stale banner replaced.
-test.describe('an offer change whose page never arrives shows no success', () => {
+/** One of the three changes, driven up to its held write: its trigger, dialog and success banner. */
+type OfferChange = {
+  sent: boolean;
+  trigger: string;
+  dialog: (page: Page) => Locator;
+  hold: (page: Page) => Promise<void>;
+  success: string;
+};
+
+const OFFER_CHANGES: Record<string, OfferChange> = {
+  '„Als gesendet festhalten“': {
+    sent: false,
+    trigger: 'Vorschau',
+    dialog: (page) => page.getByRole('dialog', { name: 'Vorschau ANG-2026-001' }),
+    hold: async (page) => {
+      await page.evaluate(() =>
+        window.uiContractOfferContentRender?.(2, [
+          { title: 'Wartung', positions: [{ kind: 'text', name: 'Jährliche Wartung', description: '' }] },
+        ]),
+      );
+      await page.getByRole('button', { name: 'Vorschau', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'Vorschau ANG-2026-001' });
+      await expect(dialog.locator('iframe')).toHaveAttribute('src', /^blob:/);
+      await dialog.getByRole('combobox', { name: 'Gesendet per' }).click();
+      await page.getByRole('option', { name: 'Heruntergeladen', exact: true }).click();
+      await dialog.getByRole('button', { name: 'Als gesendet festhalten', exact: true }).click();
+      await expectHeldWrite(page, 'send-offer');
+    },
+    success: 'ist als gesendet festgehalten',
+  },
+  '„Bearbeiten“ of a sent offer': {
+    sent: true,
+    trigger: 'Bearbeiten',
+    dialog: (page) => page.getByRole('alertdialog', { name: 'Revision 2 bearbeiten?' }),
+    hold: async (page) => {
+      await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+      await page
+        .getByRole('alertdialog', { name: 'Revision 2 bearbeiten?' })
+        .getByRole('button', { name: 'Revision 2 bearbeiten', exact: true })
+        .click();
+      await expectHeldWrite(page, 'start-offer-revision');
+    },
+    success: 'ist als Entwurf angelegt',
+  },
+  '„Annahme erfassen“': {
+    sent: true,
+    trigger: 'Annahme erfassen',
+    dialog: (page) => page.getByRole('dialog', { name: 'Annahme von Revision 1 erfassen' }),
+    hold: async (page) => {
+      await page.getByRole('button', { name: 'Annahme erfassen', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'Annahme von Revision 1 erfassen' });
+      await dialog.getByRole('textbox', { name: 'Angenommen von' }).fill('Erika Musterfrau');
+      await dialog.getByRole('combobox', { name: 'Angenommen per' }).click();
+      await page.getByRole('option', { name: 'Telefon', exact: true }).click();
+      await dialog.getByRole('button', { name: 'Annahme erfassen', exact: true }).click();
+      await expectHeldWrite(page, 'accept-offer');
+    },
+    success: 'ist erfasst',
+  },
+};
+
+// A recorded send, start of a revision or Annahme confirms only once the page shows it. The page
+// that shows it offers the action no more: the trigger goes, but the dialog stays until the change
+// has settled, then closes with its success banner. When the revalidated page never arrives, the
+// shared banner says the view is stale, and no success banner claims the change is on screen, not
+// even one the stale banner replaced.
+test.describe('an offer change confirms only on its page', () => {
   const STALE =
     'Die Änderung wurde gespeichert, die Ansicht aber noch nicht aktualisiert. Bitte aktualisiere die Seite.';
 
   test.beforeEach(async ({ page }) => {
     // Before the draft's „Gültig bis“; the settle wait runs on this clock.
     await page.clock.install({ time: new Date('2026-11-30T09:00:00Z') });
+    await page.route('http://localhost/api/angebote/vorschau**', (route) =>
+      route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4\n' }),
+    );
     // Every banner text that renders, also one replaced at once.
     await page.addInitScript(() => {
       const shown: string[] = [];
@@ -854,60 +920,35 @@ test.describe('an offer change whose page never arrives shows no success', () =>
     });
   });
 
-  async function expectOnlyTheStaleBanner(page: Page, success: string): Promise<void> {
-    await answerHeldWrite(page, null);
-    await page.clock.runFor(15_001);
-    await expect(textInDom(page, STALE)).toHaveCount(1);
-    const shown = await page.evaluate(() => window.uiContractShownBanners.slice());
-    expect(shown.filter((text) => text.includes(success))).toEqual([]);
+  async function open(page: Page, change: OfferChange): Promise<void> {
+    if (change.sent) {
+      await page.addInitScript(() => {
+        window.uiContractOfferSent = true;
+      });
+    }
+    await openContractFixture(page, 'offers');
+    await change.hold(page);
   }
 
-  test('„Als gesendet festhalten“', async ({ page }) => {
-    await page.route('http://localhost/api/angebote/vorschau**', (route) =>
-      route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4\n' }),
-    );
-    await openContractFixture(page, 'offers');
-    await page.evaluate(() =>
-      window.uiContractOfferContentRender?.(2, [
-        { title: 'Wartung', positions: [{ kind: 'text', name: 'Jährliche Wartung', description: '' }] },
-      ]),
-    );
-    await page.getByRole('button', { name: 'Vorschau', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Vorschau ANG-2026-001' });
-    await expect(dialog.locator('iframe')).toHaveAttribute('src', /^blob:/);
-    await dialog.getByRole('combobox', { name: 'Gesendet per' }).click();
-    await page.getByRole('option', { name: 'Heruntergeladen', exact: true }).click();
-    await dialog.getByRole('button', { name: 'Als gesendet festhalten', exact: true }).click();
-    await expectHeldWrite(page, 'send-offer');
-    await expectOnlyTheStaleBanner(page, 'ist als gesendet festgehalten');
-  });
-
-  test('„Bearbeiten“ of a sent offer', async ({ page }) => {
-    await page.addInitScript(() => {
-      window.uiContractOfferSent = true;
+  for (const [name, change] of Object.entries(OFFER_CHANGES)) {
+    test(`${name}: the page that hides its trigger confirms it`, async ({ page }) => {
+      await open(page, change);
+      // The revalidated page arrives with the answer, without the trigger: the dialog stays until it settled.
+      await page.evaluate(() => window.uiContractOfferMovedOnRender?.(2));
+      await expect(page.getByRole('main').getByRole('button', { name: change.trigger, exact: true })).toHaveCount(0);
+      await expect(change.dialog(page)).toBeVisible();
+      await answerHeldWrite(page, null);
+      await expect(page.locator('[data-banner-id]').filter({ hasText: change.success })).toBeVisible();
+      await expect(change.dialog(page)).toHaveCount(0);
     });
-    await openContractFixture(page, 'offers');
-    await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
-    await page
-      .getByRole('alertdialog', { name: 'Revision 2 bearbeiten?' })
-      .getByRole('button', { name: 'Revision 2 bearbeiten', exact: true })
-      .click();
-    await expectHeldWrite(page, 'start-offer-revision');
-    await expectOnlyTheStaleBanner(page, 'ist als Entwurf angelegt');
-  });
 
-  test('„Annahme erfassen“', async ({ page }) => {
-    await page.addInitScript(() => {
-      window.uiContractOfferSent = true;
+    test(`${name}: a page that never arrives shows no success`, async ({ page }) => {
+      await open(page, change);
+      await answerHeldWrite(page, null);
+      await page.clock.runFor(15_001);
+      await expect(textInDom(page, STALE)).toHaveCount(1);
+      const shown = await page.evaluate(() => window.uiContractShownBanners.slice());
+      expect(shown.filter((text) => text.includes(change.success))).toEqual([]);
     });
-    await openContractFixture(page, 'offers');
-    await page.getByRole('button', { name: 'Annahme erfassen', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Annahme von Revision 1 erfassen' });
-    await dialog.getByRole('textbox', { name: 'Angenommen von' }).fill('Erika Musterfrau');
-    await dialog.getByRole('combobox', { name: 'Angenommen per' }).click();
-    await page.getByRole('option', { name: 'Telefon', exact: true }).click();
-    await dialog.getByRole('button', { name: 'Annahme erfassen', exact: true }).click();
-    await expectHeldWrite(page, 'accept-offer');
-    await expectOnlyTheStaleBanner(page, 'ist erfasst');
-  });
+  }
 });
