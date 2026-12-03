@@ -207,10 +207,6 @@ export const WORK_OPENERS = {
     trigger: (context) => orderExtraStepButton(context, 'Preis erfassen'),
     layer: (page) => page.getByRole('dialog', { name: 'Preis erfassen', exact: true }),
   },
-  'work.order-extra-dispute': {
-    trigger: (context) => orderExtraStepButton(context, 'Als strittig markieren'),
-    layer: (page) => page.getByRole('dialog', { name: 'Als strittig markieren', exact: true }),
-  },
   'work.artifact': {
     trigger: async ({ page }) => workArtifactCreateButton(page),
     layer: workArtifactCreateDialog,
