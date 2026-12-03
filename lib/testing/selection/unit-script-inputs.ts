@@ -329,4 +329,42 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   { path: 'scripts/unit-test-timeout.ts', tests: ['lib/testing/runner/workspace-lock-coverage.test.ts'] },
+  { path: '.claude/hooks/refuse-account-sign-in.ts', tests: ['lib/security/account-sign-in.test.ts'] },
+  { path: '.claude/hooks/refuse-boat-key-reads.ts', tests: ['lib/security/boat-key-access.test.ts'] },
+  {
+    path: '.claude/hooks/refuse-child-start-without-room.ts',
+    tests: ['lib/testing/runner/child-start.test.ts'],
+  },
+  { path: '.claude/hooks/refuse-heavy-commands.ts', tests: ['lib/testing/runner/heavy-command.test.ts'] },
+  { path: '.claude/hooks/refuse-pattern-kill.ts', tests: ['lib/testing/runner/pattern-kill.test.ts'] },
+  { path: '.claude/hooks/refuse-production-mcp.ts', tests: ['lib/security/production-access.test.ts'] },
+  { path: '.claude/hooks/refuse-second-stack.ts', tests: ['lib/testing/runner/second-stack.test.ts'] },
+  {
+    path: '.claude/hooks/refuse-shared-stack-migration.ts',
+    tests: ['lib/testing/local-stack/shared-stack-migration.test.ts'],
+  },
+  {
+    path: '.claude/hooks/refuse-unresolvable-delete.ts',
+    tests: ['lib/testing/runner/unresolvable-delete.test.ts'],
+  },
+  {
+    path: '.claude/hooks/refuse-device-without-room.ts',
+    coveredBy: [
+      { module: 'lib/testing/runner/device-room.ts', test: 'lib/testing/runner/device-room.test.ts' },
+    ],
+  },
+  { path: 'scripts/ci/queue.ts', tests: ['lib/testing/ci/queue-adapter.test.ts'] },
+  { path: 'scripts/ci/queue-adapter.ts', tests: ['lib/testing/ci/queue-adapter.test.ts'] },
+  { path: 'scripts/ci/mirror-job.ts', tests: ['lib/testing/ci/mirror-job.test.ts'] },
+  { path: 'scripts/ci/publish-check.ts', tests: ['lib/testing/ci/check-app-queue.test.ts'] },
+  { path: '.github/scripts/check-app.sh', tests: ['lib/testing/ci/check-app-gates.test.ts'] },
+  { path: 'scripts/ci/mirror-api.ts', tests: ['lib/testing/ci/mirror-api.test.ts'] },
+  { path: 'scripts/ci/mirror-executor.ts', tests: ['lib/testing/ci/mirror-executor.test.ts'] },
+  { path: 'scripts/ci/mirror-push.ts', tests: ['lib/testing/ci/mirror-push.test.ts'] },
+  { path: 'scripts/ci/process-executor.ts', tests: ['lib/testing/ci/process-executor.test.ts'] },
+  { path: 'scripts/ci/run-commit.ts', tests: ['lib/testing/ci/run-commit-cli.test.ts'] },
+  {
+    path: 'scripts/ci/full-run.ts',
+    coveredBy: [{ module: 'lib/testing/ci/full-run.ts', test: 'lib/testing/ci/full-run.test.ts' }],
+  },
 ];

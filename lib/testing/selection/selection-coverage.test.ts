@@ -1,53 +1,144 @@
 import { expect, test } from 'bun:test';
-import { resolve } from 'node:path';
-import { prepareRepositoryPlan } from './repository-plan';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { groupExecutionInputs } from '../evidence/group-qualification';
+import { sourceImportGraph } from '../evidence/group-evidence';
+import { temporaryDirectory } from '../temporary-directory';
+import { prepareCiPlan } from './ci-plan';
+import { fastTierPlan } from './fast-tier';
 import { selectionCoverageProblems } from './selection-coverage';
+import type { prepareRepositoryPlan } from './repository-plan';
 import type { TestGroup } from './test-groups';
 
-const repository = resolve(import.meta.dir, '../../..');
-const unitSpec = 'lib/testing/selection/selection-coverage.test.ts';
+const timing = { requireFreshness: false, requireReadiness: false, exclusive: false };
+const unitSpec = 'lib/example.test.ts';
+const browserSpec = 'tests/audit/example.spec.ts';
 const wallClockSpec = 'tests/audit/performance/calendar.spec.ts';
-const mapped = 'scripts/check-test-coverage.ts';
-const unmapped = 'scripts/unmapped-source.ts';
-const groups: TestGroup[] = [
-  {
-    id: 'unit:all',
-    kind: 'unit',
-    files: [unitSpec],
-    scopes: ['*'],
-    isolation: 'process',
-    timing: { requireFreshness: false, requireReadiness: false, exclusive: false },
-  },
-  {
-    id: 'audit:unselectable',
-    kind: 'audit',
-    files: [wallClockSpec],
-    scopes: ['planning'],
-    isolation: 'group-world',
-    timing: { requireFreshness: false, requireReadiness: false, exclusive: false },
-    changeTrigger: 'release-only',
-  },
-];
-const paths = [unitSpec, wallClockSpec, 'next.config.ts', mapped, unmapped];
-const plan = await prepareRepositoryPlan(repository, groups, paths);
+const unit: TestGroup = {
+  id: 'unit:all',
+  kind: 'unit',
+  files: [unitSpec],
+  scopes: ['*'],
+  isolation: 'process',
+  timing,
+};
+const audit: TestGroup = {
+  id: 'audit:example',
+  kind: 'audit',
+  files: [browserSpec],
+  scopes: ['*'],
+  isolation: 'group-world',
+  timing,
+  changeTrigger: 'own-test',
+};
+const measured: TestGroup = {
+  ...audit,
+  id: 'audit:unselectable',
+  files: [wallClockSpec],
+  changeTrigger: 'release-only',
+};
 
-test('an unmapped source fails even though the unit suite is always scheduled', () => {
-  expect(plan({ files: [unmapped] }).fast.unit).toContain('unit:all');
-  expect(plan({ files: [mapped] }).fast.pathSelections.has('unit:all')).toBe(true);
-  expect(
-    selectionCoverageProblems({ paths, groups, plan }).filter((problem) =>
-      problem.startsWith('No test group selects'),
-    ),
-  ).toEqual([
-    `No test group selects ${unmapped}. Add a group input or change trigger that covers this path, or add a supported exception in SELECTION_EXCEPTIONS.`,
+function fixturePlan(
+  groups: readonly TestGroup[],
+  graph: ReadonlyMap<string, readonly string[]> = new Map(),
+  files: ReadonlySet<string> = new Set(),
+): Awaited<ReturnType<typeof prepareRepositoryPlan>> {
+  const durations = { source: 'fixture', defaultSeconds: 1, groups: {} };
+  const browser = prepareCiPlan({
+    groups: groups.map((group) => ({
+      ...group,
+      trigger: group.changeTrigger,
+      ...groupExecutionInputs(group, graph, files),
+    })),
+    runnerModules: [],
+    actionJobs: {},
+    durations,
+  });
+  return Object.assign(
+    (diff: { files: readonly string[] } | undefined, fullRun?: string) => ({
+      plan: browser({ changedFiles: diff?.files, fullRun, rowChanges: [], dependencies: {} }),
+      fast: fastTierPlan({
+        groups,
+        graph,
+        changedFiles: diff?.files,
+        fullReason: fullRun,
+        everyGroupOf: {},
+        rowChanges: [],
+        tailwindScans: () => false,
+      }),
+      invoices: undefined,
+      durations,
+    }),
+    { jobInputs: new Set<string>() },
+  );
+}
+
+test('an unrelated test helper gets scheduled by fallback without earning path coverage', () => {
+  const helper = 'lib/testing/unrelated-helper.ts';
+  const root = temporaryDirectory('selection-fallback-');
+  mkdirSync(join(root, 'tests/audit'), { recursive: true });
+  mkdirSync(join(root, 'lib/testing'), { recursive: true });
+  writeFileSync(join(root, helper), 'export const unrelated = 1;');
+  writeFileSync(join(root, browserSpec), 'await import(path);');
+  const paths = [unitSpec, browserSpec, helper];
+  const groups = [unit, audit];
+  const plan = fixturePlan(groups, sourceImportGraph(root, paths), new Set(paths));
+  expect(plan({ files: [helper] }).plan.browser.map(({ id }) => id)).toContain(audit.id);
+  expect(plan({ files: [helper] }).plan.pathSelections.has(audit.id)).toBe(false);
+  expect(selectionCoverageProblems({ paths, groups, plan, exceptions: [] })).toEqual([
+    expect.stringContaining(`No test group covers ${helper} (fallback only)`),
   ]);
 });
 
-test('a group reached only in a full run requires an explicit exception', () => {
-  expect(plan({ files: [] }, 'Nightly run').plan.browser.map((group) => group.id)).toContain(
-    'audit:unselectable',
-  );
-  expect(selectionCoverageProblems({ paths, groups, plan })).toContain(
-    'Test group audit:unselectable is unreachable. Add a tracked input or change trigger that selects it, or document its full-run trigger in SELECTION_EXCEPTIONS.',
-  );
+test('generic tooling cannot cover an orphan CI script', () => {
+  const file = 'scripts/ci/orphan.ts';
+  const groups = [unit, audit];
+  const paths = [unitSpec, browserSpec, file];
+  const plan = fixturePlan(groups, new Map(), new Set(paths));
+  expect(plan({ files: [file] }).plan.tooling.browser).toBeDefined();
+  expect(selectionCoverageProblems({ paths, groups, plan, exceptions: [] })).toEqual([
+    expect.stringContaining(`No test group covers ${file} (tooling rule only)`),
+  ]);
+});
+
+test('the inventory checks code at the root and in product and operator directories', () => {
+  const paths = [
+    unitSpec,
+    'orphan.ts',
+    'hooks/orphan.ts',
+    'eslint-rules/orphan.mjs',
+    '.github/scripts/orphan.sh',
+    '.claude/hooks/orphan.ts',
+    'docs/README.md',
+  ];
+  const groups = [unit];
+  const plan = fixturePlan(groups);
+  const problems = selectionCoverageProblems({ paths, groups, plan, exceptions: [] });
+  expect(problems).toHaveLength(5);
+  for (const path of paths.slice(1, 6)) expect(problems).toContainEqual(expect.stringContaining(path));
+});
+
+test('an exception must reach its declared full-run route', () => {
+  const paths = [unitSpec, wallClockSpec];
+  const exceptions = [
+    {
+      kind: 'group' satisfies 'group',
+      id: measured.id,
+      route: 'full' satisfies 'full',
+      reason: 'Measures wall clock.',
+    },
+  ];
+  const groups = [unit, measured];
+  expect(
+    selectionCoverageProblems({
+      paths,
+      groups,
+      plan: fixturePlan(groups, new Map(), new Set(paths)),
+      exceptions,
+    }),
+  ).toEqual([]);
+  const dropped = [unit, { ...measured, kind: 'canary' satisfies 'canary' }];
+  expect(
+    selectionCoverageProblems({ paths, groups: dropped, plan: fixturePlan(dropped), exceptions }),
+  ).toContainEqual(expect.stringContaining(`${measured.id} is absent from its full plan`));
 });

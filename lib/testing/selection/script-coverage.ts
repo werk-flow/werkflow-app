@@ -1,18 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import ts from 'typescript';
+import { testExecutionPaths } from './test-execution-paths';
 import { scriptTestImports } from '../evidence/group-evidence';
 import type { TestGroup } from './test-groups';
 import { SCRIPT_UNIT_COVERAGE, type ScriptUnitCoverage } from './unit-script-inputs';
-
-function referencesScript(file: string, text: string, path: string): boolean {
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
-  function visit(node: ts.Node): boolean | undefined {
-    if (ts.isStringLiteralLike(node) && (node.text === path || node.text.endsWith('/' + path))) return true;
-    return ts.forEachChild(node, visit);
-  }
-  return visit(source) === true;
-}
 
 /** Each explicit script trigger must name a tracked unit test and the delegation or script it tests. */
 export function scriptCoverageProblems({
@@ -32,7 +23,9 @@ export function scriptCoverageProblems({
     repositoryRoot,
     tracked,
     scripts.map(({ path }) => path),
-    scripts.flatMap(({ coveredBy }) => coveredBy.map(({ test }) => test)),
+    coverage.flatMap((entry) =>
+      'coveredBy' in entry ? entry.coveredBy.map(({ test }) => test) : entry.tests,
+    ),
   );
   const problems: string[] = [];
   const seen = new Set<string>();
@@ -68,10 +61,11 @@ export function scriptCoverageProblems({
         if (
           unitFiles.has(test) &&
           tracked.has(test) &&
-          !referencesScript(test, readFileSync(resolve(repositoryRoot, test), 'utf8'), path)
+          !imports.get(test)?.has(path) &&
+          !testExecutionPaths(test, readFileSync(resolve(repositoryRoot, test), 'utf8')).has(path)
         )
           problems.push(
-            `Script ${path} is absent from ${test}. Name a unit test that exercises the script and references its path.`,
+            `Script ${path} is absent from ${test}. Pass its path to an import, invocation or file read in the unit test.`,
           );
     }
   }

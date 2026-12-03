@@ -153,6 +153,7 @@ type FastTierDiff = {
 };
 
 type FastTierInputs = {
+  subprocessInputs?: readonly string[];
   groups: readonly FastTierGroup[];
   graph: ReadonlyMap<string, readonly string[]>;
   /** `tailwindScan` of `app/globals.css`; undefined counts every file as scanned. */
@@ -166,10 +167,10 @@ export function prepareFastTier(input: FastTierInputs): (diff: FastTierDiff) => 
   const componentAreas = input.groups
     .filter((group) => group.kind === 'ui')
     .map((group) => ({ group, imports: closure(input.graph, group.files) }));
-  const unitInputs = closure(
-    input.graph,
-    input.groups.filter((group) => group.kind === 'unit').flatMap((group) => group.files),
-  ).files;
+  const unitInputs = closure(input.graph, [
+    ...input.groups.filter((group) => group.kind === 'unit').flatMap((group) => group.files),
+    ...(input.subprocessInputs ?? []),
+  ]).files;
   return (diff) =>
     planFastTier({ ...input, ...diff }, componentHarness, sqlHarness, componentAreas, unitInputs);
 }
@@ -279,14 +280,6 @@ function selectSql(
   if (harness.unresolved && changed.length)
     take(groups, "The SQL job's scripts have an unresolved import", false);
   for (const file of changed) {
-    // The restore query reads the invoice originals queued by the storage purge workflow.
-    if (file === 'scripts/recovery/invoice-original-queue-entries.sql') {
-      take(
-        groups.filter((group) => group.id === 'sql:storage-purge'),
-        `Storage purge recovery query changed (${file})`,
-      );
-      continue;
-    }
     const owners = groups.filter((group) => group.files.includes(file));
     if (owners.length) take(owners, `Its assertions changed (${file})`);
     else if (

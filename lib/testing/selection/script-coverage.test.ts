@@ -76,8 +76,11 @@ test('each named test must be tracked and registered in the unit suite', () => {
 
 test('direct tests reference the actual shell path in executable source', () => {
   const coverage: readonly ScriptUnitCoverage[] = [{ path: shell, tests: [unit] }];
-  expect(check({ coverage, testText: `run('${shell}');` })).toEqual([]);
+  expect(check({ coverage, testText: `Bun.spawn(['bash', '${shell}']);` })).toEqual([]);
+  expect(check({ coverage, testText: `const label = '${shell}';` })).toEqual([
+    `Script ${shell} is absent from ${unit}. Pass its path to an import, invocation or file read in the unit test.`,
+  ]);
   expect(check({ coverage, testText: `// ${shell}` })).toEqual([
-    `Script ${shell} is absent from ${unit}. Name a unit test that exercises the script and references its path.`,
+    `Script ${shell} is absent from ${unit}. Pass its path to an import, invocation or file read in the unit test.`,
   ]);
 });

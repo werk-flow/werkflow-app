@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 // one-process unit run leave a `window` global, and the cases replace the
 // database and the network. Their own process keeps both apart.
 test('a refund mails its Stornorechnung, and any new invoice, to the billing contact once; a refused send stays failed and goes on the next delivery', async () => {
-  const child = Bun.spawn([process.execPath, 'test', './lib/testing/fixtures/werkflow-refund-mails.ts'], {
+  const child = Bun.spawn([process.execPath, 'test', 'lib/testing/fixtures/werkflow-refund-mails.ts'], {
     cwd: resolve(import.meta.dir, '../..'),
     stdout: 'pipe',
     stderr: 'pipe',

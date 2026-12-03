@@ -23,6 +23,7 @@ import { expandGroupAliases } from '../lib/testing/selection/component-areas';
 import {
   getGroupTimingRequirements,
   getTestGroups,
+  groupsForTarget,
   isPerformanceSpec,
   type TestGroup,
 } from '../lib/testing/selection/test-groups';
@@ -305,9 +306,7 @@ async function main(): Promise<void> {
     `[verify] Inputs and history read in ${((performance.now() - planningStarted) / 1000).toFixed(1)}s; qualifying groups...`,
   );
   const qualification = createGroupQualification(repository, groups, snapshot);
-  const candidates = groups.filter((group) =>
-    options.target === 'cloud' ? group.kind === 'canary' : group.kind !== 'canary',
-  );
+  const candidates = groupsForTarget(groups, options.target);
   // Against every group, so an alias of an incompatible kind still fails below instead of selecting nothing.
   const groupIds = options.groupIds && expandGroupAliases(options.groupIds, groups);
   if (groupIds?.some((id) => !candidates.some((group) => group.id === id)))

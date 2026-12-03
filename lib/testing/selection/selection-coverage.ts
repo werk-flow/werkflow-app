@@ -1,24 +1,32 @@
 import { REGISTRY_ROWS } from './ci-plan';
 import type { prepareRepositoryPlan } from './repository-plan';
-import type { TestGroup } from './test-groups';
+import { groupsForTarget, type TestGroup } from './test-groups';
+import { SCRIPT_UNIT_COVERAGE } from './unit-script-inputs';
 
 type SelectionException =
-  | { kind: 'source' | 'group'; id: string; reason: string }
+  | { kind: 'source'; id: string; reason: string }
+  | { kind: 'group'; id: string; route: 'full' | 'cloud'; reason: string }
   | { kind: 'script'; id: string; owner: string; reason: string };
 
 const WALL_CLOCK = 'CI full runs execute the steps untimed. The timing check needs a quiet machine.';
 const SELECTION_EXCEPTIONS: readonly SelectionException[] = [
-  { kind: 'group', id: 'audit:performance:calendar', reason: WALL_CLOCK },
-  { kind: 'group', id: 'audit:performance:calendar-live', reason: WALL_CLOCK },
-  { kind: 'group', id: 'audit:performance:field', reason: WALL_CLOCK },
-  { kind: 'group', id: 'audit:performance:lists', reason: WALL_CLOCK },
-  { kind: 'group', id: 'audit:performance:planning', reason: WALL_CLOCK },
+  { kind: 'group', route: 'full', id: 'audit:performance:calendar', reason: WALL_CLOCK },
+  { kind: 'group', route: 'full', id: 'audit:performance:calendar-live', reason: WALL_CLOCK },
+  { kind: 'group', route: 'full', id: 'audit:performance:field', reason: WALL_CLOCK },
+  { kind: 'group', route: 'full', id: 'audit:performance:lists', reason: WALL_CLOCK },
+  { kind: 'group', route: 'full', id: 'audit:performance:planning', reason: WALL_CLOCK },
   {
     kind: 'group',
+    route: 'cloud',
     id: 'canary:providers',
     reason: 'Requires the explicit cloud target and DEV provider credentials.',
   },
-  { kind: 'group', id: 'canary:security', reason: 'Requires the explicit cloud target and DEV credentials.' },
+  {
+    kind: 'group',
+    route: 'cloud',
+    id: 'canary:security',
+    reason: 'Requires the explicit cloud target and DEV credentials.',
+  },
   {
     kind: 'script',
     id: 'scripts/boat/build-snapshot.ts',
@@ -76,55 +84,111 @@ const SELECTION_EXCEPTIONS: readonly SelectionException[] = [
     reason:
       'Uses the Management API to compare the live auth settings and reconcile DEV under operator control.',
   },
+  {
+    kind: 'script',
+    id: 'scripts/recovery/invoice-original-queue-entries.sql',
+    owner: 'Document storage maintainer',
+    reason:
+      'Used during restore to identify invoice objects requiring review. The storage purge SQL tests do not execute this query yet.',
+  },
+  {
+    kind: 'source',
+    id: 'lib/testing/workload-archive/planning-benchmark-workload.json',
+    reason: 'Archived generated workload evidence for the opt-in planning benchmark.',
+  },
 ];
 
-const SOURCE = /^(app|components|lib|supabase|scripts)\//;
+const SOURCE_TREE = /^(app|components|hooks|lib|public|supabase)\//;
+const SCRIPT_TREE = /^(scripts|\.github\/scripts|\.claude\/hooks)\//;
+const CODE = /\.(?:[cm]?[jt]sx?|sh|sql)$/;
 const LIB_TEST = /^lib\/.*\.(test|spec)\.[cm]?[jt]sx?$/;
+
+function sourcePath(path: string): boolean {
+  if (LIB_TEST.test(path) || /(?:^|\/)\.gitignore$|\.mdx?$/.test(path)) return false;
+  return (
+    SOURCE_TREE.test(path) ||
+    SCRIPT_TREE.test(path) ||
+    ((path.startsWith('eslint-rules/') || !path.includes('/')) && CODE.test(path))
+  );
+}
+
+function exceptionProblems(
+  exceptions: readonly SelectionException[],
+  tracked: ReadonlySet<string>,
+  groups: readonly TestGroup[],
+  plan: Awaited<ReturnType<typeof prepareRepositoryPlan>>,
+  selected: ReadonlySet<string>,
+): string[] {
+  const full = new Set(plan({ files: [] }, 'Coverage full run').plan.browser.map(({ id }) => id));
+  const cloud = new Set(groupsForTarget(groups, 'cloud').map(({ id }) => id));
+  return exceptions.flatMap((entry) => {
+    if (entry.kind !== 'group')
+      return tracked.has(entry.id)
+        ? []
+        : [`Stale exception for ${entry.id}. Remove it from SELECTION_EXCEPTIONS.`];
+    const route = entry.route === 'full' ? full : cloud;
+    if (!route.has(entry.id))
+      return [
+        `Test group ${entry.id} is absent from its ${entry.route} plan. Fix the route or remove its stale entry from SELECTION_EXCEPTIONS.`,
+      ];
+    return selected.has(entry.id)
+      ? [
+          `Test group ${entry.id} has a concrete selecting path. Remove its stale entry from SELECTION_EXCEPTIONS.`,
+        ]
+      : [];
+  });
+}
 
 /** Check one-file diffs through the CI planner and collect group reachability in the same pass. */
 export function selectionCoverageProblems(input: {
   paths: readonly string[];
   groups: readonly TestGroup[];
   plan: Awaited<ReturnType<typeof prepareRepositoryPlan>>;
+  exceptions?: readonly SelectionException[];
 }): string[] {
+  const exceptions = input.exceptions ?? SELECTION_EXCEPTIONS;
   const problems: string[] = [];
   const nonStatic = new Set(input.groups.filter((group) => group.kind !== 'static').map((group) => group.id));
-  const sourcesExcepted = new Set(
-    SELECTION_EXCEPTIONS.filter((entry) => entry.kind === 'source' || entry.kind === 'script').map(
-      (entry) => entry.id,
-    ),
-  );
-  const groupsExcepted = new Set(
-    SELECTION_EXCEPTIONS.filter((entry) => entry.kind === 'group').map((entry) => entry.id),
-  );
-  const unreachable = new Set(input.groups.map((group) => group.id).filter((id) => !groupsExcepted.has(id)));
+  const sourcesExcepted = new Set(exceptions.filter((entry) => entry.kind !== 'group').map(({ id }) => id));
+  const groupsExcepted = new Set(exceptions.filter((entry) => entry.kind === 'group').map(({ id }) => id));
+  const unreachable = new Set(input.groups.map(({ id }) => id).filter((id) => !groupsExcepted.has(id)));
+  const selected = new Set<string>();
   const tracked = new Set(input.paths);
+  const mappedScripts = new Set(SCRIPT_UNIT_COVERAGE.map(({ path }) => path));
   const groupFiles = input.groups.flatMap((group) => group.files.filter((file) => tracked.has(file)));
   for (const file of new Set([...groupFiles, ...tracked])) {
-    const source = SOURCE.test(file) && !LIB_TEST.test(file) && !sourcesExcepted.has(file);
-    if (!source && !unreachable.size) continue;
-    // Exercise registry changes without relying on the wider tooling selection for logic edits.
+    const source =
+      (sourcePath(file) || (input.plan.jobInputs.has(file) && CODE.test(file))) && !sourcesExcepted.has(file);
+    if (!source && !unreachable.size && !groupsExcepted.size) continue;
     const { plan, fast } = input.plan({
       files: [file],
       rowChanges: Object.hasOwn(REGISTRY_ROWS, file) ? [file] : [],
     });
     const direct = [...plan.pathSelections, ...fast.pathSelections, ...fast.static, ...fast.lint];
-    for (const id of direct) unreachable.delete(id);
-    if (!source) continue;
-
-    const toolingSelectedTests =
-      (plan.tooling.browser && plan.browser.length) ||
-      (plan.tooling.fast.ui && fast.components.length) ||
-      (plan.tooling.fast.sql && fast.sql.length) ||
-      (plan.tooling.everyGroup && (plan.browser.length || fast.sql.length || fast.components.length));
-    if (!direct.some((id) => nonStatic.has(id)) && !toolingSelectedTests)
-      problems.push(
-        `No test group selects ${file}. Add a group input or change trigger that covers this path, or add a supported exception in SELECTION_EXCEPTIONS.`,
-      );
+    for (const id of direct) {
+      selected.add(id);
+      unreachable.delete(id);
+    }
+    if (!source || input.plan.jobInputs.has(file) || mappedScripts.has(file)) continue;
+    const script = SCRIPT_TREE.test(file);
+    const concrete = direct.some((id) => nonStatic.has(id));
+    if (!script && concrete) continue;
+    const rejection =
+      plan.tooling.browser || plan.tooling.everyGroup || Object.keys(plan.tooling.fast).length
+        ? 'tooling rule only'
+        : concrete
+          ? 'no checked script record or job input'
+          : plan.browser.length || fast.sql.length || fast.components.length
+            ? 'fallback only'
+            : 'static gates or unconditional unit suite only';
+    const registry = script
+      ? 'SCRIPT_UNIT_COVERAGE, a job that executes it, or SELECTION_EXCEPTIONS'
+      : 'the group’s execution inputs or SCRIPT_UNIT_COVERAGE with its unit test';
+    problems.push(`No test group covers ${file} (${rejection}). Declare ${file} in ${registry}.`);
   }
   for (const id of unreachable)
     problems.push(
-      `Test group ${id} is unreachable. Add a tracked input or change trigger that selects it, or document its full-run trigger in SELECTION_EXCEPTIONS.`,
+      `Test group ${id} is unreachable by concrete selection. Declare a tracked input in getTestGroups or its verified route in SELECTION_EXCEPTIONS.`,
     );
-  return problems;
+  return [...problems, ...exceptionProblems(exceptions, tracked, input.groups, input.plan, selected)];
 }

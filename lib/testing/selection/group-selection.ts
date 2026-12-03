@@ -84,13 +84,13 @@ export const RUNTIME_LOADED_SUPPORT: Readonly<Record<string, string>> = {
   'tests/audit/visual/references.spec.ts': 'tests/audit/visual/references.spec.ts-snapshots/',
 };
 
-/** Whether a group executes `file`: an execution input, or a path under a directory a module it executes loads. */
-function executes(group: SelectableGroup, file: string): boolean {
-  const inputs = group.executionInputs ?? [];
+type IndexedGroup = SelectableGroup & { inputs: ReadonlySet<string>; rendered: ReadonlySet<string> };
+
+function executes(group: IndexedGroup, file: string): boolean {
   return (
-    inputs.includes(file) ||
+    group.inputs.has(file) ||
     Object.entries(RUNTIME_LOADED_SUPPORT).some(
-      ([loader, directory]) => file.startsWith(directory) && inputs.includes(loader),
+      ([loader, directory]) => file.startsWith(directory) && group.inputs.has(loader),
     )
   );
 }
@@ -123,7 +123,7 @@ function scopeOwners(file: string): string[] {
 /** Facts shared by all browser groups considering the same changed file. */
 function browserInput(
   file: string,
-  groups: readonly SelectableGroup[],
+  sharedSupport: ReadonlySet<string>,
 ): {
   file: string;
   testInput: boolean;
@@ -140,23 +140,14 @@ function browserInput(
     file,
     testInput,
     runner: isRunnerInput(file),
-    sharedSupport:
-      testInput &&
-      !file.endsWith('.spec.ts') &&
-      groups.some(
-        (group) =>
-          (group.kind === 'golden' || group.kind === 'audit') && group.executionInputs?.includes(file),
-      ),
+    sharedSupport: testInput && !file.endsWith('.spec.ts') && sharedSupport.has(file),
     rows,
     product: rows[0]?.name ?? (productFile ? 'product code' : undefined),
     owners: productFile ? scopeOwners(file) : [],
   };
 }
 
-function browserSelection(
-  input: ReturnType<typeof browserInput>,
-  group: SelectableGroup,
-): string | undefined {
+function browserSelection(input: ReturnType<typeof browserInput>, group: IndexedGroup): string | undefined {
   const trigger = group.trigger ?? 'scope';
   const criticalSupport =
     trigger === 'critical' && input.sharedSupport ? 'Critical journey: test support changed' : undefined;
@@ -186,21 +177,50 @@ function browserSelection(
  * failed or was blocked, it selects those browser groups and the groups whose
  * own test code changed instead (repair mode).
  */
-export function groupSelections(input: {
+type GroupSelectionRequest = {
   mode: 'change' | 'release';
-  groups: readonly SelectableGroup[];
   changedFiles: readonly string[];
   unresolvedGroupIds: readonly string[];
-}): Map<string, GroupSelection> {
+};
+
+export function groupSelections(
+  input: GroupSelectionRequest & {
+    groups: readonly SelectableGroup[];
+  },
+): Map<string, GroupSelection> {
+  return prepareGroupSelections(input.groups)(input);
+}
+
+/** Index execution inputs once for repeated CI diff plans. */
+export function prepareGroupSelections(
+  groups: readonly SelectableGroup[],
+): (input: GroupSelectionRequest) => Map<string, GroupSelection> {
+  const indexed = groups.map((group) => ({
+    ...group,
+    inputs: new Set(group.executionInputs),
+    rendered: new Set(group.renderedFiles),
+  }));
+  const sharedSupport = new Set(groups.filter(isBrowser).flatMap((group) => group.executionInputs ?? []));
+  return (input) => selectGroups(input, indexed, sharedSupport);
+}
+
+function isBrowser(group: SelectableGroup): boolean {
+  return group.kind === 'golden' || group.kind === 'audit';
+}
+
+function selectGroups(
+  input: GroupSelectionRequest,
+  groups: readonly IndexedGroup[],
+  sharedSupport: ReadonlySet<string>,
+): Map<string, GroupSelection> {
   const selections = new Map<string, GroupSelection>();
-  const isBrowser = (group: SelectableGroup): boolean => group.kind === 'golden' || group.kind === 'audit';
-  const repairing = input.groups.some(
+  const repairing = groups.some(
     (group) =>
       isBrowser(group) && group.trigger !== 'release-only' && input.unresolvedGroupIds.includes(group.id),
   );
-  const browserInputs = input.changedFiles.map((file) => browserInput(file, input.groups));
+  const browserInputs = input.changedFiles.map((file) => browserInput(file, sharedSupport));
   const runnerChanges = browserInputs.filter((file) => file.runner).map((file) => file.file);
-  for (const group of input.groups) {
+  for (const group of groups) {
     if (input.mode === 'release') {
       selections.set(group.id, { reason: 'Release coverage', changedFiles: [] });
     } else if (group.trigger === 'release-only') {
@@ -211,7 +231,7 @@ export function groupSelections(input: {
       const surfaceChanges = input.changedFiles.filter((file) =>
         group.id === VISUAL_REFERENCE_GROUP
           ? !isTestInput(file) && !RENDERS_NOTHING.test(file)
-          : group.renderedFiles?.includes(file),
+          : group.rendered.has(file),
       );
       // A pass counts only on the current content of every file that selected the group, product files included.
       if (testChanges.length && !group.id.startsWith(MEASURED_GROUP_PREFIX))
@@ -261,7 +281,7 @@ export function groupSelections(input: {
 }
 
 /** The changed spec and test support files a browser group executes. */
-function ownTestChanges(group: SelectableGroup, changedFiles: readonly string[]): string[] {
+function ownTestChanges(group: IndexedGroup, changedFiles: readonly string[]): string[] {
   return changedFiles.filter((file) => isTestInput(file) && executes(group, file));
 }
 

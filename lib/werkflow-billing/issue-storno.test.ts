@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 // earlier files of the one-process unit run leave and remove a `window`
 // global. The cases run in their own process so the rule check sees Node.
 test('a refund of a paid invoice becomes one checked Storno naming the cancelled document, or nothing, a stable code and one alarm', async () => {
-  const child = Bun.spawn([process.execPath, 'test', './lib/testing/fixtures/werkflow-storno-cases.ts'], {
+  const child = Bun.spawn([process.execPath, 'test', 'lib/testing/fixtures/werkflow-storno-cases.ts'], {
     cwd: resolve(import.meta.dir, '../..'),
     stdout: 'pipe',
     stderr: 'pipe',
