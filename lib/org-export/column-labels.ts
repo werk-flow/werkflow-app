@@ -87,6 +87,7 @@ export const COLUMN_LABELS: Record<LabeledColumn, string> = {
   before_state: 'Zustand davor',
   bic: 'BIC',
   billing_day: 'Abrechnungsdatum',
+  billing_position_id: 'Abrechnungsposition (ID)',
   reverses_id: 'Zurückgenommene Entscheidung (ID)',
   billable_quantity: 'Abrechenbare Menge',
   blocker_id: 'Hindernis-ID',

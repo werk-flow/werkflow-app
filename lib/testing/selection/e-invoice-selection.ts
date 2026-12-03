@@ -5,7 +5,10 @@ export const E_INVOICE_STEP = 'step:e-invoices';
 
 /** The check: it renders the reference invoices, then runs Mustang and veraPDF on them. */
 export const E_INVOICE_CHECK = 'lib/document-rendering/fixtures/check-reference-e-invoices.ts';
-const E_INVOICE_WRITER = 'lib/document-rendering/fixtures/write-reference-e-invoices.ts';
+export const E_INVOICE_GRAPH_ROOTS: readonly string[] = [
+  E_INVOICE_CHECK,
+  'lib/document-rendering/fixtures/write-reference-e-invoices.ts',
+];
 
 /**
  * The folders whose files the renderer and the invoice core read at run time besides their imports:
@@ -39,7 +42,7 @@ export function eInvoiceReason(input: {
   if (input.fullReason !== undefined) return input.fullReason;
   if (input.toolingReason !== undefined) return input.toolingReason;
   const code = input.changedFiles.filter((file) => !isDocsFile(file) && !input.lintOnly.includes(file));
-  const reached = closure(input.graph, [E_INVOICE_CHECK, E_INVOICE_WRITER]);
+  const reached = closure(input.graph, E_INVOICE_GRAPH_ROOTS);
   if (reached.unresolved && code.length) return 'The e-invoice check has an unresolved import';
   const file = code.find(
     (candidate) =>

@@ -227,16 +227,36 @@ function importSite(node: ts.Node): { argument: ts.Expression | undefined } | un
   return undefined;
 }
 
-function sourceFileImports(repositoryRoot: string, file: string, resolution: ImportResolution): string[] {
-  const source = ts.createSourceFile(
-    file,
-    readFileSync(resolve(repositoryRoot, file), 'utf8'),
-    ts.ScriptTarget.Latest,
-    true,
-  );
+// A leading block of ordinary static imports needs no syntax tree for the module body.
+const IMPORT_HEADER =
+  /^(?:\s+|\/\/[^\r\n\u2028\u2029]*|\/\*[\s\S]*?\*\/|(?:'use (?:server|client|strict)'|"use (?:server|client|strict)");|import\s+(?:(?:type\s+)?(?:[\w$]+(?:\s*,\s*)?)?(?:\*\s+as\s+[\w$]+|\{[^{}]*\})?\s+from\s+)?(?:'[^'\n\\]*'|"[^"\n\\]*");)+/;
+// Keep parsing the full tree if the body could contain a call, re-export, or escaped identifier.
+const IMPORT_SITE_TOKEN =
+  /\b(?:import|require|from)(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\r\n\u2028\u2029]*)*['"`(<?]|\\u/;
+
+function sourceFileImports(
+  repositoryRoot: string,
+  file: string,
+  resolution: ImportResolution,
+  runtimeOnly: boolean,
+): string[] {
+  const code = readFileSync(resolve(repositoryRoot, file), 'utf8');
+  const header = IMPORT_HEADER.exec(code)?.[0] ?? '';
+  if (!IMPORT_SITE_TOKEN.test(code.slice(header.length)) && (!runtimeOnly || !/\btype\b/.test(header))) {
+    const imported = ts.preProcessFile(header).importedFiles.flatMap(({ fileName }) => {
+      const dependency = resolveSourceImport(resolution, file, fileName);
+      return dependency === undefined ? [] : [dependency];
+    });
+    return [...new Set(imported)];
+  }
+
+  const source = ts.createSourceFile(file, code, {
+    languageVersion: ts.ScriptTarget.Latest,
+    jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+  });
   const imports = new Set<string>();
   function visit(node: ts.Node): void {
-    const site = importSite(node);
+    const site = runtimeOnly && isErasedImport(node) ? undefined : importSite(node);
     if (site) {
       const { argument } = site;
       if (argument && (ts.isStringLiteral(argument) || ts.isNoSubstitutionTemplateLiteral(argument))) {
@@ -250,6 +270,69 @@ function sourceFileImports(repositoryRoot: string, file: string, resolution: Imp
   return [...imports];
 }
 
+function isErasedImport(node: ts.Node): boolean {
+  if (ts.isImportDeclaration(node)) return runtimeImportName(node) === undefined;
+  if (ts.isImportEqualsDeclaration(node)) return node.isTypeOnly;
+  return (
+    ts.isExportDeclaration(node) &&
+    (node.isTypeOnly ||
+      (node.exportClause !== undefined &&
+        ts.isNamedExports(node.exportClause) &&
+        node.exportClause.elements.length > 0 &&
+        node.exportClause.elements.every((item) => item.isTypeOnly)))
+  );
+}
+
+function runtimeImportName(node: ts.Node): string | undefined {
+  if (!ts.isImportDeclaration(node) || !ts.isStringLiteral(node.moduleSpecifier)) return undefined;
+  const clause = node.importClause;
+  if (clause?.isTypeOnly) return undefined;
+  const bindings = clause?.namedBindings;
+  if (
+    !clause?.name &&
+    bindings &&
+    ts.isNamedImports(bindings) &&
+    bindings.elements.length &&
+    bindings.elements.every((item) => item.isTypeOnly)
+  )
+    return undefined;
+  return node.moduleSpecifier.text;
+}
+
+/** Resolve runtime dependencies declared by scripts or loaded by their unit tests. */
+export function scriptTestImports(
+  repositoryRoot: string,
+  files: ReadonlySet<string>,
+  scripts: readonly string[],
+  tests: readonly string[],
+): Map<string, Set<string>> {
+  const resolution = importResolution(repositoryRoot, [...files]);
+  const testFiles = new Set(tests);
+  const imports = new Map<string, Set<string>>();
+  for (const file of new Set([...scripts, ...tests])) {
+    if (!files.has(file)) continue;
+    const source = ts.createSourceFile(
+      file,
+      readFileSync(resolve(repositoryRoot, file), 'utf8'),
+      ts.ScriptTarget.Latest,
+    );
+    const dependencies = new Set<string>();
+    const visit = (node: ts.Node): void => {
+      const argument = ts.isCallExpression(node) ? importSite(node)?.argument : undefined;
+      const name =
+        argument && (ts.isStringLiteral(argument) || ts.isNoSubstitutionTemplateLiteral(argument))
+          ? argument.text
+          : runtimeImportName(node);
+      const dependency = name === undefined ? undefined : resolveSourceImport(resolution, file, name);
+      if (dependency !== undefined) dependencies.add(dependency);
+      if (testFiles.has(file)) ts.forEachChild(node, visit);
+    };
+    source.statements.forEach(visit);
+    imports.set(file, dependencies);
+  }
+  return imports;
+}
+
 /**
  * Static package imports are qualified through the globally selected lockfile.
  * With `entries`, only the source files those entries reach are parsed: the
@@ -259,6 +342,7 @@ export function sourceImportGraph(
   repositoryRoot: string,
   files: readonly string[],
   entries?: readonly string[],
+  mode: 'all' | 'runtime' = 'all',
 ): Map<string, string[]> {
   const resolution = importResolution(repositoryRoot, files);
   const graph = new Map<string, string[]>();
@@ -267,7 +351,7 @@ export function sourceImportGraph(
   for (const file of pending) {
     if (graph.has(file) || !/\.[cm]?[jt]sx?$/.test(file) || !existsSync(resolve(repositoryRoot, file)))
       continue;
-    const imports = sourceFileImports(repositoryRoot, file, resolution);
+    const imports = sourceFileImports(repositoryRoot, file, resolution, mode === 'runtime');
     graph.set(file, imports);
     if (entries) pending.push(...imports);
   }

@@ -392,6 +392,9 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/invoices\/actions$/ }, () => ({
               path: join(import.meta.dir, 'invoice-service-boundaries.ts'),
             }));
+            builder.onResolve({ filter: /^@\/lib\/invoices\/billing-step-actions$/ }, () => ({
+              path: join(import.meta.dir, 'invoice-from-step-service-boundaries.ts'),
+            }));
             builder.onResolve({ filter: /^@\/lib\/qualifications\/actions$/ }, () => ({
               path: join(import.meta.dir, 'qualification-service-boundaries.ts'),
             }));
