@@ -58,14 +58,19 @@ export async function resolveActionContext(): Promise<
 /**
  * A verified user in the active organization, for an entry point that
  * verified the identity itself: a route handler that also accepts a bearer
- * access token (lib/field-sync/caller.ts). The organization cookie selects
- * among the current memberships, as for every other caller.
+ * access token (lib/field-sync/caller.ts). An explicit organization hint
+ * takes precedence over the cookie. Either selects only among current
+ * memberships, falling back to the first.
  */
 export async function resolveActiveContextForUser(
   userId: string,
+  organizationHint?: string,
 ): Promise<ActionContextResult<'no_active_org'>> {
   const [memberships, cookieStore] = await Promise.all([getCachedMemberships(userId), cookies()]);
-  const membership = selectActiveMembership(memberships, cookieStore.get(CURRENT_ORG_COOKIE)?.value);
+  const membership = selectActiveMembership(
+    memberships,
+    organizationHint ?? cookieStore.get(CURRENT_ORG_COOKIE)?.value,
+  );
   if (!membership) return { success: false, error: 'no_active_org' };
   return { success: true, context: contextOf(userId, membership.orgId, membership.role) };
 }

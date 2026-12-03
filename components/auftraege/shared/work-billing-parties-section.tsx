@@ -223,6 +223,7 @@ export function WorkBillingPartiesSection({
           kind={kind}
           workId={id}
           current={versions[0] ?? null}
+          siteId={shownSite?.id ?? null}
           onSaved={view.refresh}
           onReread={view.refresh}
           stale={view.isStale}

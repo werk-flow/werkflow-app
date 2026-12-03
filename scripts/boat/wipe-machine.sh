@@ -31,9 +31,12 @@ restored=(.supabase .cache/werkflow-heavy .config/nextjs-nodejs)
 # Boat's machine agent writes a skill and a small config when it hands out a machine, the snapshot's
 # base image included (no credential file by any CLI's name, decision 15); and the desktop session's
 # keyring, which the session creates then, after `record`, with no daemon left running. A run's
-# browsers keep their secrets in Playwright's basic store, never there. Removed, then checked gone.
+# browsers keep their secrets in Playwright's basic store, never there. Also the GitHub CLI's state,
+# where the base image's gh writes a random device id on its first call (static:migration-order
+# calls it), so every full plan's wipe failed and deleted its machine (#823). Removed, then checked
+# gone.
 unkept_stores=(.claude .claude.json .codex .gemini .cursor .pi .kimi-code .prime .vibe .config/opencode
-  .local/share/opencode .config/amp .local/share/amp .local/share/keyrings)
+  .local/share/opencode .config/amp .local/share/amp .local/share/keyrings .local/state/gh)
 # The only places in the home folder where a path may appear or change after `record` and stay: the
 # npm packages Bun installed (public), Boat's machine agent and its desktop driver (pid file and
 # version check), the snapshot's seed clone that Boat copies in while the run starts (a run only
