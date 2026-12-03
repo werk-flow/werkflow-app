@@ -71,6 +71,27 @@ type InvoiceLine = {
   tax: InvoiceTax;
 };
 
+/** An earlier invoice this one names (BG-3). */
+type PrecedingInvoice = { number: string; issueDate: IsoDate };
+
+/** One VAT row of an invoice as issued: category and rate, net basis and VAT. */
+export type InvoiceTaxSubtotal = {
+  tax: InvoiceTax;
+  basisCents: number;
+  taxCents: number;
+};
+
+/**
+ * An earlier invoice whose amounts a final invoice deducts (UStG § 14 Abs. 5):
+ * per VAT row its net and its VAT as it was issued, which the final invoice
+ * subtracts from the whole work's. `name` names its deduction line.
+ */
+export type InvoiceDeduction = {
+  invoice: PrecedingInvoice;
+  name: string;
+  amounts: InvoiceTaxSubtotal[];
+};
+
 /** Leistungsdatum or Leistungszeitraum. */
 type InvoiceDelivery = { kind: 'date'; date: IsoDate } | { kind: 'period'; start: IsoDate; end: IsoDate };
 
@@ -123,7 +144,13 @@ export type InvoiceDraft = InvoiceDraftPayment & {
   /** The buyer's order number (BT-13). */
   orderReference: string | null;
   /** The invoice a corrected invoice replaces (BG-3). */
-  precedingInvoice: { number: string; issueDate: IsoDate } | null;
+  precedingInvoice: PrecedingInvoice | null;
+  /**
+   * The instalments a final invoice deducts, each with its net and VAT per
+   * rate as it was issued; each is a preceding invoice (BG-3) too. None for
+   * any other invoice.
+   */
+  deductions?: InvoiceDeduction[];
   paymentTerms: InvoicePaymentTerms;
   /** The amount already paid (BT-113), for example a settled card charge; none when absent. */
   paidCents?: number;
@@ -132,18 +159,25 @@ export type InvoiceDraft = InvoiceDraftPayment & {
   lines: InvoiceLine[];
 };
 
-/** One VAT breakdown row (BG-23): category and rate, summed over its lines. */
-export type InvoiceTaxSubtotal = {
-  tax: InvoiceTax;
-  basisCents: number;
-  taxCents: number;
-};
-
-/** A draft with every amount computed by `calculateInvoice`; the payee is its credit-transfer payment. */
-export type CalculatedInvoice = Omit<InvoiceDraft, 'lines' | 'payee' | 'payment' | 'paidCents'> & {
+/**
+ * A draft with every amount computed by `calculateInvoice`; the payee is its
+ * credit-transfer payment. A final invoice's lines end with one deduction
+ * line per deducted invoice and VAT row, and its VAT breakdown (BG-23) is the
+ * whole work's less the deducted VAT.
+ */
+export type CalculatedInvoice = Omit<
+  InvoiceDraft,
+  'lines' | 'payee' | 'payment' | 'paidCents' | 'deductions'
+> & {
   payment: InvoicePayment | null;
   lines: Array<InvoiceLine & { netCents: number }>;
   dueDate: IsoDate;
+  deductions: InvoiceDeduction[];
+  /** The draft's own lines before any deduction: the whole work. */
+  undeducted: Pick<CalculatedInvoice['totals'], 'lineNetCents' | 'taxCents' | 'grossCents'> & {
+    taxSubtotals: InvoiceTaxSubtotal[];
+  };
+  /** One row per category and rate (BG-23). */
   taxSubtotals: InvoiceTaxSubtotal[];
   totals: {
     /** BT-106, BT-109: no document allowances or charges, so both are the line sum. */

@@ -7,6 +7,7 @@ import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
+import { deductionEntriesOf } from './amounts';
 import { issueSnapshotSchema, type IssueSnapshot } from './issue-model';
 import { invoiceLineSourceSchema } from './line-sources';
 import type { InvoiceListQuery, InvoicePage } from './list-page';
@@ -18,6 +19,7 @@ import {
   INVOICE_TAX_RATES,
   INVOICE_WORK_LABELS,
   ISSUED_STATUSES,
+  MAX_DEDUCTED_INSTALMENTS,
   invoiceWorkKindSchema,
   type InvoiceDetail,
   type InvoiceWorkKind,
@@ -139,6 +141,46 @@ const invoiceSchema = z.object({
       }),
     )
     .max(200),
+  // A Schlussrechnung's frozen deductions, a draft's deductible instalments now (the oldest 100).
+  deductions: z
+    .array(
+      z.object({
+        invoiceId: uuidSchema,
+        invoiceNumber: z.string(),
+        issueDate: z.iso.date(),
+        kind: z.enum(INSTALMENT_KINDS),
+        taxRateBasisPoints: z.literal(INVOICE_TAX_RATES),
+        netCents: z.number().int(),
+        taxCents: z.number().int(),
+      }),
+    )
+    .max(MAX_DEDUCTED_INSTALMENTS * INVOICE_TAX_RATES.length),
+  nonDeductibleCount: z.number().int().nonnegative(),
+  nonDeductible: z
+    .array(
+      z.object({
+        invoiceNumber: z.string(),
+        kind: z.enum(INSTALMENT_KINDS),
+        recipientName: z.string(),
+      }),
+    )
+    .max(MAX_DEDUCTED_INSTALMENTS),
+  deductibleCount: z.number().int().nonnegative(),
+  deductible: z
+    .array(
+      z.object({
+        invoiceId: uuidSchema,
+        invoiceNumber: z.string(),
+        issueDate: z.iso.date(),
+        kind: z.enum(INSTALMENT_KINDS),
+        taxCents: z.number().int(),
+        rates: z
+          .array(z.object({ taxRateBasisPoints: z.literal(INVOICE_TAX_RATES), netCents: z.number().int() }))
+          .min(1)
+          .max(INVOICE_TAX_RATES.length),
+      }),
+    )
+    .max(MAX_DEDUCTED_INSTALMENTS),
 });
 
 /** The invoice with each line's catalog source beside the line's values. */
@@ -179,7 +221,7 @@ export async function readIssuedInvoice(
   if (selected.data === null) return null;
   const parsed = invoiceWithLineSourcesSchema.safeParse(selected.data);
   if (!parsed.success) throw new Error('invoice_read_failed');
-  const { work, issueSnapshot, chain, ...invoice } = parsed.data;
+  const { work, issueSnapshot, chain, deductible, deductions, ...invoice } = parsed.data;
   let issue: IssueFacts | null = null;
   if (invoice.invoiceNumber !== null && invoice.issueDate !== null) {
     const snapshot = issueSnapshotSchema.safeParse(issueSnapshot);
@@ -191,6 +233,8 @@ export async function readIssuedInvoice(
     issue,
     status: constrainedValue(INVOICE_STATUSES, invoice.status, 'invoices.status'),
     kind: constrainedValue(INVOICE_KINDS, invoice.kind, 'invoices.kind'),
+    // A draft deducts what the work's instalments give now; an issued one what it froze.
+    deductions: invoice.status === 'entwurf' ? deductionEntriesOf(deductible) : deductions,
     instalments: invoice.instalments.map((entry) => ({
       ...entry,
       kind: constrainedValue(INSTALMENT_KINDS, entry.kind, 'invoices.kind'),

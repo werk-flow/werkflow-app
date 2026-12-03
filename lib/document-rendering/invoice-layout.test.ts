@@ -5,6 +5,7 @@ import {
   CARD_INVOICE,
   DIRECT_DEBIT_INVOICE,
   MIXED_RATE_INVOICE,
+  FINAL_INVOICE,
   PARTIAL_INVOICE,
   PREPAYMENT_INVOICE,
   STORNO_INVOICE,
@@ -94,6 +95,65 @@ describe('the head of each kind of invoice', () => {
     expect(documentOf(PARTIAL_INVOICE).metaRows).toContainEqual({
       label: 'Leistungszeitraum',
       value: '01.03.2027 – 31.03.2027',
+    });
+  });
+});
+
+describe('a Schlussrechnung', () => {
+  const document = invoiceDocument(calculateInvoice(FINAL_INVOICE), LETTERHEAD, 'Schlussrechnung');
+
+  test('is titled by the caller and closes the work’s own lines with the whole work and its VAT per rate', () => {
+    expect(document.title).toBe('Schlussrechnung RE-2026-0006');
+    const [work] = document.sections;
+    expect(work?.positions).toHaveLength(5);
+    expect(work?.positions.at(-1)).toEqual({
+      kind: 'text',
+      text: 'Gesamtleistung',
+      description:
+        'netto 53.439,47 € · brutto 63.588,18 €\nUSt. 19 % auf 53.399,57 €: 10.145,92 €\nUSt. 7 % auf 39,90 €: 2,79 €',
+    });
+    expect(work?.subtotalCents).toBe(5343947);
+  });
+
+  test('then prints each deduction with its VAT as issued, and what is left, as the e-invoice states it', () => {
+    const [, deductions] = document.sections;
+    expect(deductions?.title).toBe('Abzüge');
+    expect(deductions?.positions).toEqual([
+      {
+        kind: 'adjustment',
+        number: 'A1',
+        text: 'Abzug Anzahlungsrechnung RE-2026-0004 vom 14.11.2026',
+        description: '',
+        amountCents: -960000,
+        mark: 'abzüglich USt. 19 % auf 9.600,00 €: 1.824,00 €',
+      },
+      {
+        kind: 'adjustment',
+        number: 'A2',
+        text: 'Abzug Abschlagsrechnung RE-2026-0005 vom 14.11.2026, 19 %',
+        description: '',
+        amountCents: -1529000,
+        mark: 'abzüglich USt. 19 % auf 15.290,00 €: 2.905,10 €',
+      },
+      {
+        kind: 'adjustment',
+        number: 'A3',
+        text: 'Abzug Abschlagsrechnung RE-2026-0005 vom 14.11.2026, 7 %',
+        description: '',
+        amountCents: -3990,
+        mark: 'abzüglich USt. 7 % auf 39,90 €: 2,79 €',
+      },
+    ]);
+    expect(deductions?.subtotalCents).toBe(-2492990);
+    // 10.145,92 € − 1.824,00 € − 2.905,10 € = 5.416,82 €.
+    expect(document.totals).toEqual({
+      byRate: [
+        { rateBasisPoints: 1900, netCents: 2850957, vatCents: 541682, grossCents: 3392639 },
+        { rateBasisPoints: 700, netCents: 0, vatCents: 0, grossCents: 0 },
+      ],
+      netCents: 2850957,
+      vatCents: 541682,
+      grossCents: 3392639,
     });
   });
 });

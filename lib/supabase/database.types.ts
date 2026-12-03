@@ -4445,6 +4445,70 @@ export type Database = {
           },
         ];
       };
+      invoice_deductions: {
+        Row: {
+          deducted_invoice_id: string;
+          id: string;
+          invoice_id: string;
+          invoice_number: string;
+          issue_date: string;
+          kind: string;
+          net_cents: number;
+          organization_id: string;
+          tax_category: string;
+          tax_cents: number;
+          tax_rate_basis_points: number;
+        };
+        Insert: {
+          deducted_invoice_id: string;
+          id?: string;
+          invoice_id: string;
+          invoice_number: string;
+          issue_date: string;
+          kind: string;
+          net_cents: number;
+          organization_id: string;
+          tax_category: string;
+          tax_cents: number;
+          tax_rate_basis_points: number;
+        };
+        Update: {
+          deducted_invoice_id?: string;
+          id?: string;
+          invoice_id?: string;
+          invoice_number?: string;
+          issue_date?: string;
+          kind?: string;
+          net_cents?: number;
+          organization_id?: string;
+          tax_category?: string;
+          tax_cents?: number;
+          tax_rate_basis_points?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "invoice_deductions_deducted_fk";
+            columns: ["deducted_invoice_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "invoices";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "invoice_deductions_invoice_fk";
+            columns: ["invoice_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "invoices";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "invoice_deductions_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       invoice_events: {
         Row: {
           actor_id: string | null;
@@ -20576,6 +20640,26 @@ export type Database = {
           p_supplier_name: string;
         };
         Returns: string;
+      };
+      issue_final_invoice: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_deductions: Json;
+          p_expected_issue_date: string;
+          p_expected_number: string;
+          p_expected_version: number;
+          p_invoice_id: string;
+          p_organization_id: string;
+          p_original_content_hash?: string;
+          p_original_document_id?: string;
+          p_original_file_name?: string;
+          p_original_size_bytes?: number;
+          p_original_storage_path?: string;
+          p_snapshot: Json;
+          p_totals: Json;
+        };
+        Returns: Json;
       };
       issue_invoice: {
         Args: {
