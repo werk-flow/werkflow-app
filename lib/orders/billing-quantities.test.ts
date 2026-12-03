@@ -108,3 +108,13 @@ test('a material position costs its quantity at the newest use snapshot, rounded
   expect(basis && positionAmountCents(-1_000, basis)).toBe(-12);
   expect(newestCostBasis([{ quantity: 1, cost: null }])).toBeNull();
 });
+
+test('a newer use without a purchase price leaves the cost basis empty, never an older use’s', () => {
+  expect(
+    newestCostBasis([
+      { quantity: 2, cost: { amountCents: 800, priceQuantity: 1 } },
+      { quantity: 1, cost: null },
+      { quantity: -0.5, cost: null },
+    ]),
+  ).toBeNull();
+});

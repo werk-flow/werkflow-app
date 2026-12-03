@@ -27,10 +27,13 @@
 --
 -- The amounts come from the server (lib/orders/billing-*.ts) by E1's line
 -- rule; the database stores them and checks an order line's price is the
--- line's. Only the server reads either table, with the service role: no
--- signed-in role holds a grant on a column of them, the kept cost included.
+-- line's. A new material position's kept cost comes from the database: its
+-- line's newest use, read under the line's lock with what remains, valued by
+-- app_private.line_amount_cents, E1's line rule in SQL. Only the server reads
+-- either table, with the service role: no signed-in role holds a grant on a
+-- column of them, the kept cost included.
 --
--- Expand-only: two new tables, two new functions; record_inventory_movement
+-- Expand-only: two new tables, two new public functions; record_inventory_movement
 -- keeps its signature, result and grants, and a previous build's take or
 -- return no longer moves the billable quantity it never showed in a decision.
 --
@@ -175,6 +178,17 @@ $$;
 revoke all on function app_private.billing_source_totals(uuid, uuid[], uuid[]) from public, anon, authenticated;
 grant execute on function app_private.billing_source_totals(uuid, uuid[], uuid[]) to service_role;
 
+-- E1's line rule (lib/inventory/line-amount.ts): quantity × amount ÷ price
+-- quantity, rounded half away from zero to the cent once, in exact numeric
+-- arithmetic. supabase/tests/billing_steps.sql runs line-amount.test.ts's table.
+create function app_private.line_amount_cents(p_quantity numeric, p_amount_cents bigint, p_price_quantity integer)
+returns bigint language sql immutable strict set search_path = '' as $$
+  select (sign(p_quantity * p_amount_cents)
+    * div(abs(p_quantity * p_amount_cents) * 2000 + p_price_quantity * 1000, p_price_quantity * 2000))::bigint;
+$$;
+revoke all on function app_private.line_amount_cents(numeric, bigint, integer) from public, anon, authenticated;
+grant execute on function app_private.line_amount_cents(numeric, bigint, integer) to service_role;
+
 -- How far a handed-on total lies outside 0 … available, in either sign: a
 -- credit line's available quantity is negative.
 create function app_private.billing_overshoot(p_total numeric, p_available numeric)
@@ -188,10 +202,14 @@ grant execute on function app_private.billing_overshoot(numeric, numeric) to ser
 -- 'project') as p_actor_id, while the work holds p_expected_steps steps.
 -- p_positions is an array of {sourceKind, sourceId, quantity, decision,
 -- reason, unitPriceCents, priceQuantity, taxRateBasisPoints, amountCents,
--- costCents, costAmountCents, costPriceQuantity, unitLabel}; an order line's name, unit and label come from the
--- line, a material line's name and unit from its article. A correction names
--- the work's step p_corrects_step_id and hands back, as negative quantities at
--- that step's prices, what it handed on.
+-- unitLabel}; an order line's name, unit and label come from the line, a
+-- material line's name and unit from its article. A new material position
+-- keeps the cost of its line's newest use, read here under the line's lock; an
+-- order line keeps none. A correction names the work's step
+-- p_corrects_step_id and hands back, as negative quantities at that step's
+-- prices, what it handed on; its positions also carry costCents,
+-- costAmountCents and costPriceQuantity, the frozen cost basis of the
+-- position they hand back.
 -- The answer is {stepId, number, replay}. A call under the attempt key of an
 -- earlier step answers it with replay true and writes nothing.
 -- Refusals: invalid_input, not_authorized, work_not_found, work_without_order,
@@ -304,7 +322,8 @@ begin
   ),
   resolved as (
     select input.*, line.id as order_line_id, null::uuid as material_line_id, line.name, line.unit,
-      line.unit_label as source_unit_label
+      line.unit_label as source_unit_label, null::bigint as kept_cost_amount_cents,
+      null::integer as kept_cost_price_quantity
     from input
     join public.order_lines line on line.organization_id = p_organization_id and line.id = input.source_id
       and line.kind = 'free' and line.quantity is not null
@@ -317,11 +336,15 @@ begin
     where input.source_kind = 'auftragsumfang'
     union all
     -- Material counts in the unit its uses were recorded in, also after its article's unit changed.
+    -- A correction hands back at the cost basis it names, which the check below holds to the corrected
+    -- position's; a new position keeps its line's newest use's cost, as the line's lock holds it.
     select input.*, null::uuid, line.id, item.name,
       coalesce((select event.unit from public.job_material_use_events event
         where event.organization_id = p_organization_id and event.job_material_line_id = line.id
         order by event.created_at, event.id limit 1), item.unit),
-      input.unit_label
+      input.unit_label,
+      case when p_corrects_step_id is null then newest_use.cost_amount_cents else input.cost_amount_cents end,
+      case when p_corrects_step_id is null then newest_use.cost_price_quantity else input.cost_price_quantity end
     from input
     join public.job_material_lines line on line.organization_id = p_organization_id
       and line.id = input.source_id and line.status <> 'cancelled'
@@ -331,6 +354,12 @@ begin
           where corrected.organization_id = p_organization_id and corrected.step_id = p_corrects_step_id
             and corrected.material_line_id = line.id))
     join public.inventory_items item on item.organization_id = p_organization_id and item.id = line.item_id
+    left join lateral (
+      select event.cost_amount_cents, event.cost_price_quantity from public.job_material_use_events event
+      where event.organization_id = p_organization_id and event.job_material_line_id = line.id
+        and event.quantity > 0
+      order by event.created_at desc, event.id desc limit 1
+    ) newest_use on true
     where input.source_kind = 'material'
   )
   insert into public.billing_step_positions (organization_id, step_id, position, source_kind, order_line_id,
@@ -339,8 +368,15 @@ begin
   select p_organization_id, v_step_id, resolved.ordinality, resolved.source_kind, resolved.order_line_id,
     resolved.material_line_id, resolved.name, resolved.unit, coalesce(resolved.source_unit_label, resolved.unit),
     resolved.quantity, resolved.decision, resolved.reason, resolved.unit_price_cents, resolved.price_quantity,
-    resolved.tax_rate_basis_points, resolved.amount_cents, resolved.cost_cents, resolved.cost_amount_cents,
-    resolved.cost_price_quantity
+    resolved.tax_rate_basis_points, resolved.amount_cents,
+    case
+      when resolved.kept_cost_amount_cents is null or resolved.kept_cost_price_quantity is null then null
+      when p_corrects_step_id is null then app_private.line_amount_cents(resolved.quantity,
+        resolved.kept_cost_amount_cents, resolved.kept_cost_price_quantity)
+      else resolved.cost_cents
+    end,
+    case when resolved.kept_cost_price_quantity is not null then resolved.kept_cost_amount_cents end,
+    case when resolved.kept_cost_amount_cents is not null then resolved.kept_cost_price_quantity end
   from resolved;
   get diagnostics v_inserted = row_count;
   if v_inserted <> jsonb_array_length(p_positions) then raise exception 'source_not_found'; end if;

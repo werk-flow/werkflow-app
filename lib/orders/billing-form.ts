@@ -2,6 +2,7 @@ import { formatQuantity } from '@/lib/document-rendering/format';
 import { centsToEuroInput, parseEuroCents } from '@/lib/price-catalog/money';
 import {
   fitsRemaining,
+  openThousandths,
   parseQuantityInput,
   positionAmountCents,
   quantityText,
@@ -49,12 +50,22 @@ export function quantityLabel(thousandths: number, unitLabel: string): string {
   return `${formatQuantity(quantityText(thousandths))} ${unitLabel}`;
 }
 
+/** What a new step may hand on of the source (`openThousandths`). */
+export function openOf(source: BillingSource): number {
+  return openThousandths(source.available, source.handedOn);
+}
+
+/** Whether earlier steps handed on more of the source than its lowered use left. */
+export function overReviewed(source: BillingSource): boolean {
+  return remainingThousandths(source.available, source.handedOn) !== 0 && openOf(source) === 0;
+}
+
 /**
  * What remains prefilled; material in the order's price or of an unbillable
- * article prefilled as excluded. A source with nothing left takes no part.
+ * article prefilled as excluded. A source with nothing open takes no part.
  */
 export function initialRowForm(source: BillingSource): RowForm {
-  const remaining = remainingThousandths(source.available, source.handedOn);
+  const remaining = openOf(source);
   const reason =
     remaining === 0
       ? ''
@@ -77,14 +88,14 @@ function rowPriceCents(source: BillingSource, form: RowForm): number | null | un
   return source.kind === 'material' ? parseEuroCents(form.price) : source.price?.unitPriceCents;
 }
 
-/** The net amount a billable row adds to the step; null while it does not read or nothing of it remains. */
+/** The net amount a billable row adds to the step; null while the save would refuse its quantity or price. */
 export function rowAmountCents(source: BillingSource, form: RowForm): number | null {
   const quantity = parseQuantityInput(form.quantity);
   const price = rowPriceCents(source, form);
   if (
     form.choice !== 'billable' ||
-    remainingThousandths(source.available, source.handedOn) === 0 ||
     quantity === null ||
+    !fitsRemaining(quantity, openOf(source)) ||
     price === null ||
     price === undefined
   )
@@ -105,8 +116,8 @@ export function parseStepForm(
   for (const source of sources) {
     const key = sourceKey(source);
     const form = forms[key];
-    const remaining = remainingThousandths(source.available, source.handedOn);
-    // A source with nothing left shows no controls and takes no part, whatever its form holds.
+    const remaining = openOf(source);
+    // A source with nothing open shows no controls and takes no part, whatever its form holds.
     if (!form || form.choice === 'skip' || remaining === 0) continue;
     const quantity = parseQuantityInput(form.quantity);
     const price = rowPriceCents(source, form);

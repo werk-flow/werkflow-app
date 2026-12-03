@@ -46,6 +46,16 @@ export function remainingThousandths(available: number, handedOn: HandedOn): num
   return available - handedOn.billable - handedOn.excluded;
 }
 
+/**
+ * What a new step may hand on of a source: what remains, in the sign of what
+ * the source holds. 0 also when earlier steps handed on more than a lowered use
+ * left; only a correction of such a step hands it back.
+ */
+export function openThousandths(available: number, handedOn: HandedOn): number {
+  const remaining = remainingThousandths(available, handedOn);
+  return Math.sign(remaining) === Math.sign(available) ? remaining : 0;
+}
+
 /** Whether a step may hand on `quantity` of what remains: in its sign and no more of it. */
 export function fitsRemaining(quantity: number, remaining: number): boolean {
   return (
@@ -55,11 +65,12 @@ export function fitsRemaining(quantity: number, remaining: number): boolean {
   );
 }
 
-/** A material line's cost basis: its newest use's snapshot per price quantity; null without one. */
+/** A material line's cost basis: its newest use's snapshot per price quantity; null when that use has none. */
 export function newestCostBasis(
   events: readonly { quantity: number; cost: { amountCents: number; priceQuantity: number } | null }[],
 ): { amountCents: number; priceQuantity: PriceQuantity } | null {
-  const cost = events.findLast((event) => event.quantity > 0 && event.cost)?.cost;
+  // The newest use decides, also when no purchase price applied to it; a correction never does.
+  const cost = events.findLast((event) => event.quantity > 0)?.cost;
   if (!cost || !isPriceQuantity(cost.priceQuantity)) return null;
   return { amountCents: cost.amountCents, priceQuantity: cost.priceQuantity };
 }

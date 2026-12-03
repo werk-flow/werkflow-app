@@ -36,6 +36,10 @@ insert into public.inventory_items (id, organization_id, name, item_type, unit, 
  'material', 'piece', 'GBT-25', true),
 ('39200000-0000-4000-8000-000000000041', '39200000-0000-4000-8000-000000000010', 'Kupferrohr 15 mm',
  'material', 'meter', 'KR-15', true);
+-- The pipe's purchase price: 8 € per meter, so every use keeps that cost.
+insert into public.inventory_item_prices (organization_id, item_id, kind, unit, amount_cents, price_quantity, valid_from, source) values
+('39200000-0000-4000-8000-000000000010', '39200000-0000-4000-8000-000000000041',
+ 'purchase', 'meter', 800, 1, (now() at time zone 'Europe/Berlin')::date - 30, 'manual');
 insert into public.inventory_locations (id, organization_id, name, location_type) values
 ('39200000-0000-4000-8000-000000000042', '39200000-0000-4000-8000-000000000010', 'Hauptlager', 'storage');
 -- A job without an order.
@@ -112,7 +116,8 @@ create function pg_temp.ordered(p_number text, p_quantity text, p_decision text 
 $$;
 grant execute on function pg_temp.ordered(text, text, text, text) to service_role;
 
--- A position of the used pipe at 15 € per meter; a cost of p_cost cents at 8 € per meter.
+-- A position of the used pipe at 15 € per meter; a cost of p_cost cents at 8 € per meter, which a
+-- correction names and a new step's position may name in vain.
 create function pg_temp.material(p_quantity text, p_decision text default 'billable', p_reason text default null,
   p_cost bigint default null) returns jsonb language sql as $$
   select jsonb_build_object('sourceKind', 'material', 'sourceId', pg_temp.id('pipe'), 'quantity', p_quantity,
@@ -291,8 +296,18 @@ select pg_temp.expect_refusal('a source decided twice in one step',
 select pg_temp.expect_refusal('an order line at another price',
   'select pg_temp.save(jsonb_build_array(pg_temp.ordered(''1.2'', ''1'') || ''{"unitPriceCents": 1}''), 1)',
   'source_not_found');
+-- A step of the organization's other job, the one without an order, as a fixture row.
+with step as (
+  insert into public.billing_steps (organization_id, job_id, number, attempt_key, created_by)
+  values ('39200000-0000-4000-8000-000000000010', '39200000-0000-4000-8000-000000000050', 1, gen_random_uuid(),
+    '39200000-0000-4000-8000-000000000002')
+  returning id)
+insert into ids select 'other_step', step.id from step;
 select pg_temp.expect_refusal('a correction of a step of another work',
-  format('select pg_temp.save(jsonb_build_array(pg_temp.ordered(''1.2'', ''1'')), 1, gen_random_uuid(), %L)',
+  format('select pg_temp.save(jsonb_build_array(pg_temp.ordered(''1.2'', ''-1'')), 1, gen_random_uuid(), %L)',
+    pg_temp.id('other_step')), 'step_not_found');
+select pg_temp.expect_refusal('a correction of a step that does not exist',
+  format('select pg_temp.save(jsonb_build_array(pg_temp.ordered(''1.2'', ''-1'')), 1, gen_random_uuid(), %L)',
     gen_random_uuid()), 'step_not_found');
 select pg_temp.expect_refusal('a step of work without an order',
   'select pg_temp.save(jsonb_build_array(pg_temp.ordered(''1.2'', ''1'')), 0, gen_random_uuid(), null,
@@ -390,6 +405,32 @@ select pg_temp.expect_refusal('a correction of a correction',
 select pg_temp.expect_refusal('used pipe beyond the corrected use',
   'select pg_temp.save(jsonb_build_array(pg_temp.material(''0.001'')), 4)', 'quantity_exceeds_remaining');
 
+-- 0,5 m more is used a second later, at a purchase price risen to 9,50 € per meter: the event as
+-- record_job_material_use writes it, stamped later than this transaction's other uses. A step whose page
+-- still read the old cost keeps the newest use's: the database reads it with what remains, under the
+-- line's lock.
+reset role;
+insert into public.job_material_use_events (organization_id, job_id, job_material_line_id, item_id, unit, quantity,
+  cost_amount_cents, cost_price_quantity, actor_id, created_at)
+values ('39200000-0000-4000-8000-000000000010', pg_temp.id('job'), pg_temp.id('pipe'),
+  '39200000-0000-4000-8000-000000000041', 'meter', 0.5, 950, 1, '39200000-0000-4000-8000-000000000002',
+  now() + interval '1 second');
+set local role service_role;
+do $$
+declare
+  v_answer jsonb := pg_temp.save(jsonb_build_array(pg_temp.material('0.5', 'billable', null, 400)), 4);
+  v_position public.billing_step_positions;
+begin
+  select * into v_position from public.billing_step_positions position
+  where position.step_id = (v_answer ->> 'stepId')::uuid;
+  if v_position.cost_amount_cents is distinct from 950 or v_position.cost_price_quantity is distinct from 1
+    or v_position.cost_cents is distinct from 475 then
+    raise exception 'a new step must keep its line''s newest use''s cost, not the page''s, it kept %',
+      to_jsonb(v_position);
+  end if;
+end;
+$$;
+
 -- A step and its positions never change.
 select pg_temp.expect_refusal('the server''s change of a step',
   format('update public.billing_steps set number = 9 where id = %L', pg_temp.id('step1')), '42501');
@@ -398,6 +439,10 @@ select pg_temp.expect_refusal('the server''s change of a position',
 select pg_temp.expect_refusal('the server''s deletion of a step',
   format('delete from public.billing_steps where id = %L', pg_temp.id('step1')), '42501');
 reset role;
+-- Step 2 has no correction, so no foreign key holds it: only the ledger guard refuses.
+select pg_temp.expect_refusal('an owner''s deletion of a step',
+  format('delete from public.billing_steps where id = %L', pg_temp.id('step2')),
+  'event_ledger_history_immutable');
 select pg_temp.expect_refusal('an owner''s change of a step',
   format('update public.billing_steps set number = 9 where id = %L', pg_temp.id('step1')),
   'event_ledger_history_immutable');
@@ -407,6 +452,34 @@ select pg_temp.expect_refusal('an owner''s change of a position',
 select pg_temp.expect_refusal('an owner''s deletion of a position',
   format('delete from public.billing_step_positions where step_id = %L', pg_temp.id('step1')),
   'event_ledger_history_immutable');
+
+-- The SQL twin of E1's line rule passes line-amount.test.ts's table of cases.
+do $$
+declare
+  v_case record;
+begin
+  for v_case in select * from (values
+    ('0,125 m at 12,34 € per 100 m', 0.125, 1234, 100, 2),
+    ('a half cent rounds up', 0.5, 1, 1, 1),
+    ('a half cent below zero rounds down', -0.5, 1, 1, -1),
+    ('a tie on an even cent still rounds away', 2.5, 1, 1, 3),
+    ('a half cent from a price per 1000', 500, 1, 1000, 1),
+    ('just under a half cent', 499.999, 1, 1000, 0),
+    ('a negative price per 10', 2, -333, 10, -67),
+    ('a negative quantity', -0.125, 1234, 100, -2),
+    ('zero', 0, 1234, 1, 0),
+    ('the largest quantity numeric(12,3) takes', 999999999.999, 1234, 100, 12340000000),
+    ('a sum a float product gets wrong (0.1 × 3 × 10,05 €)', 0.3, 1005, 1, 302)
+  ) line_case(label, quantity, amount, price_quantity, expected) loop
+    if app_private.line_amount_cents(v_case.quantity::numeric(12, 3), v_case.amount, v_case.price_quantity)
+        is distinct from v_case.expected::bigint then
+      raise exception 'the line rule in SQL: % gave %, expected %', v_case.label,
+        app_private.line_amount_cents(v_case.quantity::numeric(12, 3), v_case.amount, v_case.price_quantity),
+        v_case.expected;
+    end if;
+  end loop;
+end;
+$$;
 
 -- No signed-in role reads a step, a position or its cost, and none calls a function.
 do $$

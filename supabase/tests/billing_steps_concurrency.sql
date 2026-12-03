@@ -4,7 +4,8 @@
 -- on the job, holds its transaction open; the second, on the project, waits
 -- for the organization's lock and, once the first commits, is refused. A use
 -- correction that holds the material line makes a step wait and then count
--- the lower use.
+-- the lower use; a use at a new purchase price makes it wait and then keep
+-- that use's cost.
 --
 -- The sessions need committed rows, so this file writes one synthetic
 -- organization through dblink connections and deletes it at the start (a run
@@ -208,6 +209,59 @@ begin
       dblink_error_message('billing_race_second');
   end if;
   perform * from dblink_get_result('billing_race_second', false) as result(answer text);
+end $$;
+
+-- A use at a new purchase price and a step at the same time: the page read the pipe without a cost,
+-- the purchase price rose to 9,50 € per meter, and a use of 1 m holds the material line. The job's
+-- step of 1 m, which names the old cost, waits for the line and keeps the cost of the use it waited for.
+select dblink_exec('billing_race_setup', $price$
+  insert into public.inventory_item_prices (organization_id, item_id, kind, unit, amount_cents, price_quantity,
+    valid_from, source)
+  values ('39210000-0000-4000-8000-000000000010', '39210000-0000-4000-8000-000000000041', 'purchase', 'meter',
+    950, 1, (now() at time zone 'Europe/Berlin')::date, 'manual')
+$price$);
+select dblink_exec('billing_race_first', 'begin');
+select * from dblink('billing_race_first', $use$
+  select public.record_job_material_use('39210000-0000-4000-8000-000000000010',
+    '39210000-0000-4000-8000-000000000002', '39210000-0000-4000-8000-000000000060', 1)::text
+$use$) as first(answer text);
+select dblink_send_query('billing_race_second', replace(
+  pg_temp.step('job', '39210000-0000-4000-8000-000000000050', '39210000-0000-4000-8000-000000000204', 1, '1'),
+  '"unitLabel"', '"costCents": 800, "costAmountCents": 800, "costPriceQuantity": 1, "unitLabel"'));
+
+do $$
+declare
+  v_pid integer := (select pid from billing_race_second_pid);
+  v_deadline timestamptz := clock_timestamp() + interval '10 seconds';
+begin
+  while cardinality(pg_blocking_pids(v_pid)) = 0 loop
+    if clock_timestamp() > v_deadline then
+      raise exception 'the step never waited for the use';
+    end if;
+  end loop;
+end $$;
+
+select dblink_exec('billing_race_first', 'commit');
+
+do $$
+declare
+  v_cost text;
+begin
+  perform * from dblink_get_result('billing_race_second', false) as result(answer text);
+  if dblink_error_message('billing_race_second') is distinct from 'OK' then
+    raise exception 'the step after the use ended with %', dblink_error_message('billing_race_second');
+  end if;
+  perform * from dblink_get_result('billing_race_second', false) as result(answer text);
+  select kept into v_cost from dblink('billing_race_setup', $read$
+    select position.cost_cents || ' ' || position.cost_amount_cents || ' ' || position.cost_price_quantity
+    from public.billing_step_positions position
+    join public.billing_steps step on step.id = position.step_id
+    where step.organization_id = '39210000-0000-4000-8000-000000000010'
+      and step.attempt_key = '39210000-0000-4000-8000-000000000204'
+  $read$) as kept(kept text);
+  if v_cost is distinct from '950 950 1' then
+    raise exception 'the step must keep the cost of the use it waited for, 9,50 € per meter, it kept %', v_cost;
+  end if;
 end $$;
 
 select dblink_exec('billing_race_setup', statement) from billing_race_cleanup;

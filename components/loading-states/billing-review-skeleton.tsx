@@ -23,7 +23,13 @@ export function BillingReviewSkeleton(): ReactElement {
                 <Skeleton className="h-5 w-24 rounded-full" />
               </div>
               <Skeleton className="h-4 w-96 max-w-full" />
-              <Skeleton className="h-9 w-full sm:w-1/4" />
+              {/* The decision field in the loaded row's controls grid; the other fields show only once chosen. */}
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid gap-2">
+                  <Skeleton className="h-4 w-24" />
+                  <Skeleton className="h-9 w-full" />
+                </div>
+              </div>
             </div>
           ))}
         </div>

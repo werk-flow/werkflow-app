@@ -20,6 +20,8 @@ import { saveBillingStep } from '@/lib/orders/billing-actions';
 import {
   heldBalance,
   initialRowForm,
+  openOf,
+  overReviewed,
   parseCorrectionForm,
   parseStepForm,
   quantityLabel,
@@ -29,7 +31,6 @@ import {
   type RowChoice,
   type RowForm,
 } from '@/lib/orders/billing-form';
-import { remainingThousandths, thousandthsOf } from '@/lib/orders/billing-quantities';
 import type {
   BillingPrice,
   BillingReview,
@@ -38,7 +39,7 @@ import type {
   SaveBillingStepInput,
 } from '@/lib/orders/billing-types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { formatBerlin } from '@/lib/utils';
+import { StepHistory } from './billing-step-history';
 
 const SAVE_FAILED = 'Der Schritt konnte nicht gespeichert werden. Versuche es erneut.';
 const SAVE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
@@ -201,9 +202,19 @@ function SourceControls({ source, form, errors, disabled, onChange }: RowProps) 
   );
 }
 
+/** The row's state: what is open, all reviewed, or more reviewed than its lowered use left. */
+function SourceBadge({ source }: { source: BillingSource }) {
+  if (overReviewed(source)) return <Badge variant="warning">Mehr geprüft als verbraucht</Badge>;
+  const open = openOf(source);
+  return (
+    <Badge variant={open === 0 ? 'success' : 'secondary'}>
+      {open === 0 ? 'Vollständig geprüft' : `Offen ${quantityLabel(open, source.unitLabel)}`}
+    </Badge>
+  );
+}
+
 function SourceRow({ source, form, errors, disabled, onChange }: RowProps) {
   const title = [source.number, source.name].filter(Boolean).join(' ');
-  const remaining = remainingThousandths(source.available, source.handedOn);
   const facts = [
     `${source.kind === 'material' ? 'Verbraucht' : 'Bestellt'} ${quantityLabel(source.available, source.unitLabel)}`,
     `davon abrechenbar ${quantityLabel(source.handedOn.billable, source.unitLabel)}`,
@@ -220,12 +231,16 @@ function SourceRow({ source, form, errors, disabled, onChange }: RowProps) {
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <p className="font-medium wrap-anywhere">{title}</p>
-        <Badge variant={remaining === 0 ? 'success' : 'secondary'}>
-          {remaining === 0 ? 'Vollständig geprüft' : `Offen ${quantityLabel(remaining, source.unitLabel)}`}
-        </Badge>
+        <SourceBadge source={source} />
       </div>
       <p className="text-muted-foreground">{facts.join(' · ')}</p>
-      {remaining !== 0 && (
+      {overReviewed(source) && (
+        <p>
+          Verbraucht ist jetzt weniger, als die Schritte schon geprüft haben. Korrigiere unten den passenden
+          Schritt.
+        </p>
+      )}
+      {openOf(source) !== 0 && (
         <SourceControls source={source} form={form} errors={errors} disabled={disabled} onChange={onChange} />
       )}
     </div>
@@ -234,8 +249,11 @@ function SourceRow({ source, form, errors, disabled, onChange }: RowProps) {
 
 function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepSave }) {
   const sources = [...review.orders.flatMap((order) => order.sources), ...review.material];
-  const [forms, setForms] = useState<Record<string, RowForm>>(() =>
-    Object.fromEntries(sources.map((source) => [sourceKey(source), initialRowForm(source)])),
+  const [edited, setEdited] = useState<Record<string, RowForm>>({});
+  // What each row shows, adds to the total and saves: its edit, or its default, also for a source a
+  // refresh added.
+  const forms: Record<string, RowForm> = Object.fromEntries(
+    sources.map((source) => [sourceKey(source), edited[sourceKey(source)] ?? initialRowForm(source)]),
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { save, isPending, error, setError } = stepSave;
@@ -246,7 +264,7 @@ function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepS
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     const parsed = parseStepForm(sources, forms);
-    const open = sources.find((source) => remainingThousandths(source.available, source.handedOn) !== 0);
+    const open = sources.find((source) => openOf(source) !== 0);
     const nothing: Record<string, string> =
       parsed.ok && parsed.value.length === 0 && open
         ? { [rowFieldId(sourceKey(open), 'choice')]: 'Wähle mindestens eine Position.' }
@@ -267,7 +285,7 @@ function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepS
       form={forms[sourceKey(source)] ?? initialRowForm(source)}
       errors={errors}
       disabled={isPending}
-      onChange={(form) => setForms((current) => ({ ...current, [sourceKey(source)]: form }))}
+      onChange={(form) => setEdited((current) => ({ ...current, [sourceKey(source)]: form }))}
     />
   );
   return (
@@ -381,59 +399,6 @@ function CorrectionForm({
   );
 }
 
-function StepHistory({ steps, onCorrect }: { steps: BillingStep[]; onCorrect: (step: BillingStep) => void }) {
-  return (
-    <section aria-labelledby="billing-steps-title" className="space-y-3">
-      <SectionTitle id="billing-steps-title">Abrechnungsschritte</SectionTitle>
-      {steps.length === 0 && <EmptyState size="compact" title="Noch kein Abrechnungsschritt gespeichert." />}
-      {[...steps].reverse().map((step) => (
-        <div key={step.id} className="space-y-2 rounded-lg border bg-card p-4 text-sm shadow-xs">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <p className="font-medium">
-              {`Schritt ${step.number}`}
-              {step.correctsStepId && (
-                <span className="font-normal text-muted-foreground">
-                  {` · korrigiert Schritt ${steps.find((other) => other.id === step.correctsStepId)?.number ?? ''}`}
-                </span>
-              )}
-            </p>
-            {/* Only an original step takes a correction. */}
-            {!step.correctsStepId && (
-              <Button type="button" variant="outline" size="sm" onClick={() => onCorrect(step)}>
-                Korrektur erfassen
-              </Button>
-            )}
-          </div>
-          <p className="text-muted-foreground">
-            {formatBerlin(step.createdAt, 'dateTime')}
-            {step.createdBy ? ` von ${step.createdBy}` : ''}
-          </p>
-          <ul className="divide-y">
-            {step.positions.map((position) => (
-              <li key={position.id} className="flex flex-wrap justify-between gap-x-3 gap-y-1 py-2">
-                <span className="min-w-0 wrap-anywhere">
-                  {`${position.name}, ${quantityLabel(thousandthsOf(position.quantity), position.unitLabel)}`}
-                  {position.decision === 'excluded' && (
-                    <span className="block text-muted-foreground">{`Ausgeschlossen: ${position.exclusionReason ?? ''}`}</span>
-                  )}
-                </span>
-                <span className="shrink-0 text-right tabular-nums">
-                  {position.decision === 'billable'
-                    ? formatEuroCents(position.amountCents)
-                    : 'Nicht berechnet'}
-                  {position.costCents !== null && (
-                    <span className="block text-muted-foreground">{`Kosten ${formatEuroCents(position.costCents)}`}</span>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
-    </section>
-  );
-}
-
 /**
  * „Abrechnung prüfen“ of a job or project with an order: the next step's
  * form, or a correction of a saved step, and every saved step with its
@@ -441,7 +406,13 @@ function StepHistory({ steps, onCorrect }: { steps: BillingStep[]; onCorrect: (s
  */
 export function BillingReviewContent({ review }: { review: BillingReview }) {
   const [correcting, setCorrecting] = useState<BillingStep | null>(null);
-  const stepSave = useStepSave(review, () => setCorrecting(null));
+  // The step form starts afresh after its own accepted save only: a step another person saved keeps
+  // the draft, which the save checks against the refreshed quantities.
+  const [savedSteps, setSavedSteps] = useState(0);
+  const stepSave = useStepSave(review, () => {
+    setCorrecting(null);
+    setSavedSteps((count) => count + 1);
+  });
   return (
     <div className="space-y-8">
       {correcting ? (
@@ -452,10 +423,11 @@ export function BillingReviewContent({ review }: { review: BillingReview }) {
           onClose={() => setCorrecting(null)}
         />
       ) : (
-        <StepForm key={review.steps.length} review={review} stepSave={stepSave} />
+        <StepForm key={savedSteps} review={review} stepSave={stepSave} />
       )}
       <StepHistory
         steps={review.steps}
+        disabled={stepSave.isPending}
         onCorrect={(step) => {
           stepSave.setError(null);
           setCorrecting(step);

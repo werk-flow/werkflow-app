@@ -27,11 +27,13 @@ import {
 // „Abrechnungsschritt speichern“ (save_billing_step in
 // supabase/migrations/20271001090000_review_billable_work_per_billing_step.sql).
 // The action resolves the caller's organization and manager role, reads the
-// work's sources again, and computes each position's amount and kept cost by
-// E1's line rule: an order line at its own price, material at the price the
-// office confirmed and its newest use's cost, a correction at the frozen
-// price and cost of the position it hands back. The one database call checks
-// the actor, the sources and what remains under the organization's lock.
+// work's sources again, and computes each position's amount by E1's line
+// rule: an order line at its own price, material at the price the office
+// confirmed, a correction at the frozen price and cost of the position it
+// hands back. Only a new material position needs today's article prices. The
+// one database call checks the actor, the sources and what remains under the
+// organization's lock, and under the same lock keeps a new material
+// position's cost from its line's newest use.
 
 const savedSchema = z.object({ stepId: uuidSchema, number: z.number().int().positive() });
 
@@ -51,37 +53,32 @@ const refusal = writeRefusalFor(
 type Input = z.output<typeof saveBillingStepSchema>;
 type CostBasis = { amountCents: number; priceQuantity: PriceQuantity } | null;
 
-type Amounts = { amountCents: number; costCents: number | null };
+type PositionBase = {
+  sourceKind: string;
+  sourceId: string;
+  quantity: string;
+  decision: string;
+  reason: string | null;
+};
 
-/** One position as save_billing_step takes it, with its frozen price, amounts and cost basis. */
-function stepPosition(
-  base: { sourceKind: string; sourceId: string; quantity: string; decision: string; reason: string | null },
-  price: BillingPrice,
-  amounts: Amounts,
-  cost: CostBasis,
-  unitLabel: string,
-) {
+/** One position as save_billing_step takes it, with its frozen price and amount. */
+function stepPosition(base: PositionBase, price: BillingPrice, amountCents: number, unitLabel: string) {
   return {
     ...base,
     unitPriceCents: price.unitPriceCents,
     priceQuantity: price.priceQuantity,
     taxRateBasisPoints: price.taxRateBasisPoints,
-    ...amounts,
-    costAmountCents: cost?.amountCents ?? null,
-    costPriceQuantity: cost?.priceQuantity ?? null,
+    amountCents,
     unitLabel,
   };
 }
 
-/** The amount and cost of `thousandths` by E1's line rule. */
-function amountsOf(thousandths: number, price: BillingPrice, cost: CostBasis): Amounts {
-  return {
-    amountCents: positionAmountCents(thousandths, {
-      amountCents: price.unitPriceCents,
-      priceQuantity: price.priceQuantity,
-    }),
-    costCents: cost && positionAmountCents(thousandths, cost),
-  };
+/** The amount of `thousandths` at a sale price by E1's line rule. */
+function saleAmountCents(thousandths: number, price: BillingPrice): number {
+  return positionAmountCents(thousandths, {
+    amountCents: price.unitPriceCents,
+    priceQuantity: price.priceQuantity,
+  });
 }
 
 /** A new step's positions from the work's sources: an order line at its own price, material at the confirmed one. */
@@ -110,8 +107,7 @@ function newStepPositions(review: BillingReview, input: Input) {
       stepPosition(
         { sourceKind, sourceId, quantity, decision, reason: decision === 'excluded' ? reason : null },
         price,
-        amountsOf(thousandths, price, source.cost),
-        source.cost,
+        saleAmountCents(thousandths, price),
         source.unitLabel,
       ),
     );
@@ -142,9 +138,10 @@ function correctionPositions(
       taxRateBasisPoints: original.taxRateBasisPoints,
     };
     const held = heldBalance(steps, step, original);
-    const after = amountsOf(held.thousandths + thousandths, price, original.costBasis);
-    positions.push(
-      stepPosition(
+    const cost: CostBasis = original.costBasis;
+    const costAfter = cost && positionAmountCents(held.thousandths + thousandths, cost);
+    positions.push({
+      ...stepPosition(
         {
           sourceKind: original.sourceKind,
           sourceId: original.sourceId,
@@ -153,19 +150,20 @@ function correctionPositions(
           reason: original.exclusionReason,
         },
         price,
-        {
-          amountCents: after.amountCents - held.amountCents,
-          costCents: after.costCents === null ? null : after.costCents - (held.costCents ?? 0),
-        },
-        original.costBasis,
+        saleAmountCents(held.thousandths + thousandths, price) - held.amountCents,
         original.unitLabel,
       ),
-    );
+      costCents: costAfter === null ? null : costAfter - (held.costCents ?? 0),
+      costAmountCents: cost?.amountCents ?? null,
+      costPriceQuantity: cost?.priceQuantity ?? null,
+    });
   }
   return positions;
 }
 
-type StepPositions = NonNullable<ReturnType<typeof newStepPositions>>;
+type StepPositions =
+  | NonNullable<ReturnType<typeof newStepPositions>>
+  | NonNullable<ReturnType<typeof correctionPositions>>;
 
 function positionsOf(review: BillingReview, input: Input): StepPositions | ActionFailure {
   if (!input.correction)
@@ -198,7 +196,9 @@ export async function saveBillingStep(
     const caller = await resolveActionContext();
     if (!caller.success) return caller;
     if (!caller.context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
-    const read = await readBillingReview(input.work);
+    const read = await readBillingReview(input.work, {
+      material: input.positions.some((position) => position.sourceKind === 'material'),
+    });
     if (!read.success) return read;
     const positions = positionsOf(read.review, input);
     if ('success' in positions) return positions;

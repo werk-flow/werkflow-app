@@ -114,12 +114,44 @@ async function readReviewRow(orgId: string, work: BillingWork): Promise<ReviewRo
   return row.data;
 }
 
+const projectHeaderSchema = z
+  .object({ id: uuidSchema, project_number: z.string().nullable(), name: z.string() })
+  .nullable();
+
+const jobHeaderSchema = z
+  .object({
+    id: uuidSchema,
+    job_number: z.string().nullable(),
+    title: z.string().nullable(),
+    job_project: z.object({ id: uuidSchema, project_number: z.string().nullable() }).nullable(),
+  })
+  .nullable();
+
+type WorkHeader = { number: string; title: string; href: string };
+
+/** The answer of a header read: null for no row, `load_failed` for a failed read or a malformed row. */
+function parsedHeader<Row>(
+  label: string,
+  answer: { data: unknown; error: unknown },
+  schema: z.ZodType<Row | null>,
+  toHeader: (row: Row) => WorkHeader,
+): WorkHeader | null | 'load_failed' {
+  if (answer.error) return 'load_failed';
+  const row = schema.safeParse(answer.data);
+  if (!row.success) {
+    logReadFailure(label, { code: 'malformed_result' });
+    return 'load_failed';
+  }
+  return row.data && toHeader(row.data);
+}
+
 /** The job's or project's number, title and detail route; null for none of the organization. */
-async function readWorkHeader(orgId: string, work: BillingWork) {
+async function readWorkHeader(orgId: string, work: BillingWork): Promise<WorkHeader | null | 'load_failed'> {
   const admin = createSupabaseAdminClient();
   if (work.targetType === 'project') {
-    const { data, error } = await loggedRead(
-      'readBillingReview: projects read failed',
+    const label = 'readBillingReview: projects read failed';
+    const answer = await loggedRead(
+      label,
       admin
         .from('projects')
         .select('id, project_number, name')
@@ -127,17 +159,15 @@ async function readWorkHeader(orgId: string, work: BillingWork) {
         .eq('id', work.targetId)
         .maybeSingle(),
     );
-    if (error) return 'load_failed';
-    return (
-      data && {
-        number: data.project_number ?? '',
-        title: data.name,
-        href: projectDetailHref({ id: data.id, projectNumber: data.project_number }),
-      }
-    );
+    return parsedHeader(label, answer, projectHeaderSchema, (project) => ({
+      number: project.project_number ?? '',
+      title: project.name,
+      href: projectDetailHref({ id: project.id, projectNumber: project.project_number }),
+    }));
   }
-  const { data, error } = await loggedRead(
-    'readBillingReview: jobs read failed',
+  const label = 'readBillingReview: jobs read failed';
+  const answer = await loggedRead(
+    label,
     admin
       .from('jobs')
       .select('id, job_number, title, job_project:projects!jobs_project_id_fkey(id, project_number)')
@@ -145,17 +175,14 @@ async function readWorkHeader(orgId: string, work: BillingWork) {
       .eq('id', work.targetId)
       .maybeSingle(),
   );
-  if (error) return 'load_failed';
-  return (
-    data && {
-      number: data.job_number ?? '',
-      title: data.title ?? 'Auftrag',
-      href: jobDetailHref(
-        { id: data.id, jobNumber: data.job_number },
-        data.job_project && { id: data.job_project.id, projectNumber: data.job_project.project_number },
-      ),
-    }
-  );
+  return parsedHeader(label, answer, jobHeaderSchema, (job) => ({
+    number: job.job_number ?? '',
+    title: job.title ?? 'Auftrag',
+    href: jobDetailHref(
+      { id: job.id, jobNumber: job.job_number },
+      job.job_project && { id: job.job_project.id, projectNumber: job.job_project.project_number },
+    ),
+  }));
 }
 
 function handedOnOf(row: { billable: string; excluded: string }) {
@@ -245,10 +272,13 @@ async function readMaterialSources(
 /**
  * The billing review of a job or project for Admin and Büro: its orders' lines
  * and its used material with what earlier steps handed on, and its steps with
- * their positions and kept costs.
+ * their positions and kept costs. Without `material`, the used material and
+ * today's article prices stay unread: a correction or a step of order lines
+ * needs neither.
  */
 export async function readBillingReview(
   rawWork: BillingWork,
+  { material: withMaterial = true }: { material?: boolean } = {},
 ): Promise<ActionResult<{ review: BillingReview }>> {
   const work = workLeadTargetSchema.safeParse(rawWork);
   if (!work.success) return { success: false, error: 'invalid_input' };
@@ -260,7 +290,8 @@ export async function readBillingReview(
   ]);
   if (header === 'load_failed' || !row) return { success: false, error: 'load_failed' };
   if (!header) return { success: false, error: 'work_not_found' };
-  const material = row.orders.length ? await readMaterialSources(caller.context, work.data, row) : [];
+  const material =
+    row.orders.length && withMaterial ? await readMaterialSources(caller.context, work.data, row) : [];
   if (!material) return { success: false, error: 'load_failed' };
   return {
     success: true,

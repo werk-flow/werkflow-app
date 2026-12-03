@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { initialRowForm, parseStepForm, rowAmountCents, sourceKey } from './billing-form';
+import { initialRowForm, overReviewed, parseStepForm, rowAmountCents, sourceKey } from './billing-form';
 import type { BillingSource } from './billing-types';
 
 // The next step's form after a step: material in the Auftragsumfang is
@@ -67,4 +67,29 @@ test('a row whose source another step used up adds nothing to the shown total', 
   const form = { choice: 'billable' as const, quantity: '2,5', price: '15,00', reason: '' };
   expect(rowAmountCents(pipe, form)).toBeNull();
   expect(rowAmountCents({ ...pipe, handedOn: { billable: 0, excluded: 10_000 } }, form)).toBe(3750);
+});
+
+test('the shown total leaves out a quantity beyond what remains, as the save refuses it', () => {
+  const open = { ...pipe, handedOn: { billable: 0, excluded: 10_000 } };
+  const form = { choice: 'billable' as const, quantity: '4', price: '15,00', reason: '' };
+  expect(rowAmountCents(open, form)).toBeNull();
+  expect(rowAmountCents(open, { ...form, quantity: '2,5' })).toBe(3750);
+});
+
+// A use correction lowered the used pipe to 11,5 m after a step handed on 12,5 m: a new step cannot
+// hand the meter back, only a correction of that step can.
+test('material used less than reviewed takes no part in a new step and asks for a correction', () => {
+  const lowered = { ...pipe, available: 11_500, handedOn: { billable: 12_500, excluded: 0 }, inOrder: false };
+  expect(overReviewed(lowered)).toBe(true);
+  expect(initialRowForm(lowered)).toMatchObject({ choice: 'skip', reason: '' });
+  const form = { choice: 'billable' as const, quantity: '-1', price: '15,00', reason: '' };
+  expect(parseStepForm([lowered], { [sourceKey(lowered)]: form })).toEqual({ ok: true, value: [] });
+  expect(rowAmountCents(lowered, form)).toBeNull();
+  // A credit line of the Auftragsumfang still hands on its negative quantity.
+  const credit = { ...montage, available: -1_000, handedOn: { billable: 0, excluded: 0 } };
+  expect(overReviewed(credit)).toBe(false);
+  expect(parseStepForm([credit], { [sourceKey(credit)]: { ...form, price: '' } })).toMatchObject({
+    ok: true,
+    value: [{ quantity: '-1', decision: 'billable' }],
+  });
 });

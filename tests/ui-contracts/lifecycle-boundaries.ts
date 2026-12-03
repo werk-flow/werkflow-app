@@ -85,6 +85,7 @@ declare global {
       | 'leistungen'
       | 'customer-conditions'
       | 'customer-conditions-section'
+      | 'billing-review'
       | 'offers'
       | 'invoice-editor'
       | 'invoice-settings'
