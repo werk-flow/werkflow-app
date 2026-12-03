@@ -3,7 +3,7 @@ import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { authorizeResponsibilityForTarget } from '@/lib/responsibilities/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import type { Json } from '@/lib/supabase/database.types';
+import type { Json } from '@werkflow/database-types';
 import { readInBatches } from '@/lib/supabase/query-batches';
 import { proposeCalendarCorrection } from './calendar-proposal';
 import {

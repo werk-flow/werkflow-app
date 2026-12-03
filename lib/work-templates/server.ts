@@ -9,7 +9,7 @@ import { failCachedRead } from '@/lib/data/cached-read-failure';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { DOCUMENT_CATEGORIES } from '@/lib/documents/types';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
-import type { Database, Json } from '@/lib/supabase/database.types';
+import type { Database, Json } from '@werkflow/database-types';
 import { jsonRecordOrEmpty } from '@/lib/supabase/json';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { constrainedValue } from '@/lib/validation/constrained-value';

@@ -1,7 +1,7 @@
 import { appendFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { Database } from '../../../lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { waitForFixturePublication } from '../../../lib/testing/fixture-publication';
 import { testSupabaseClientOptions } from '../../golden/support/client-options';
 import { requireEnv } from '../../golden/support/env';

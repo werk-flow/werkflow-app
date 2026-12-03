@@ -2,7 +2,7 @@ import 'server-only';
 
 import { logReadErrors } from '@/lib/data/read-request-cache';
 import type { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import type { Database, Json } from '@/lib/supabase/database.types';
+import type { Database, Json } from '@werkflow/database-types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { z } from '@/lib/zod';
 import { REPLACEMENT_PLAN_LIMIT } from './replacement-messages';

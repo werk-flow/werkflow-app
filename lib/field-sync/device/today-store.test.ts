@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 
 import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from 'bun:test';
 
-import type { FieldSyncToday } from '@/lib/field-sync/today-snapshot';
+import type { FieldSyncToday } from '@werkflow/contracts/today';
 import { dropTodayClaim, keepTodayFresh, onTodaySaved } from './today-refresh';
 import { claimToday, refreshTodayOnDevice, type TodayHolder } from './today-sync';
 import { readTodayOnDevice, saveTodayOnDevice } from './today-store';

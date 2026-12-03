@@ -4,7 +4,7 @@ import { readCompleteRows, readInBatches, LIST_ROW_CAP } from '@/lib/supabase/qu
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
 import type { ActionResult } from '@/lib/action-result';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 import {
   projectTimeSegmentsToLegacyTransitions,
   splitSegmentAtLocalDayBoundaries,

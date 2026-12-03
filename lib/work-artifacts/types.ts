@@ -1,5 +1,5 @@
 import type { ActionFailure } from '@/lib/action-result';
-import type { Database, Json } from '@/lib/supabase/database.types';
+import type { Database, Json } from '@werkflow/database-types';
 
 export type WorkArtifactKind = Database['public']['Enums']['work_artifact_kind'];
 export type WorkArtifactStatus = Database['public']['Enums']['work_artifact_status'];

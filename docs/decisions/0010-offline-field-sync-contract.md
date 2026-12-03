@@ -405,3 +405,10 @@ Decided for werk-flow/werkflow-planning#407. It adds a way on from a kept clock 
 - **Never sent.** No version takes a set-aside record in or sends it, also a later one that can read it: it would reach the server after the taps that followed it. Its time counts once: the server's record stands, and the person files the audited correction when time is missing.
 - **Kept and shown.** A set-aside record stays on the phone and shows in the clock with its tap time until its person deletes it. „Für den Support kopieren“ copies its key and stored record, which hold ids and times and no names.
 - **Deletion.** The clock's „Löschen“ and a session end's discard delete exactly the set-aside records they showed. A session end names them, so no session ends over them unasked. The wipe never names them, as it never names the kept store.
+
+## Amendment 2026-12-03: the contract moves into a workspace package
+
+Decided for werk-flow/werkflow-planning#693, so the native app ([decision 0013](0013-native-mobile-app.md#monorepo)) reads the same contract as the web device code. It changes no field, kind, outcome or code.
+
+- **Where the contract lives.** `@werkflow/contracts` (`packages/contracts/`) owns the operation envelope, the operations address, the v1 kinds, the outcome classes and codes, and the today snapshot's JSON shape (`packages/contracts/src/today.ts`, formerly `lib/field-sync/today-snapshot.ts`). The route handlers and the web device code import them from there.
+- **Still in the web app.** The payload schemas of `time.transition` and `work_artifact.draft` stay beside their replay modules under `lib/field-sync/` until the time and Arbeitsnachweis types they build on are in packages.

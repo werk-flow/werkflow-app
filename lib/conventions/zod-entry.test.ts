@@ -7,12 +7,12 @@ import { listProductSources, repositoryRoot } from './product-sources';
 // Tier 1 and 2 for Zod's eval probe (AGENTS.md "3. Security"). The content
 // security policy has no 'unsafe-eval'. Zod 4 probes `Function("")` when the
 // first object schema is built, and in the browser every page load then
-// reported one `eval` violation to /api/csp-report. lib/zod-members.ts sets
-// `jitless` before any schema exists, which holds only while every schema
-// module imports `z` from lib/zod.ts.
+// reported one `eval` violation to /api/csp-report. The contracts package's
+// zod.ts sets `jitless` before any schema exists, which holds only while every
+// schema module imports `z` from lib/zod.ts or, in a package, from that module.
 
 const ENTRY = 'lib/zod.ts';
-const MEMBERS = 'lib/zod-members.ts';
+const MEMBERS = 'packages/contracts/src/zod.ts';
 const ZOD_SPECIFIER = /\bfrom\s+['"]zod(?:\/[^'"]*)?['"]|\bimport\s*\(\s*['"]zod(?:\/[^'"]*)?['"]\s*\)/;
 
 /** How many times the `Function` constructor runs while a schema from `entry` is built and used. */

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 
 import { AuthUnavailableError } from '@/lib/auth/identity-errors';
 import { identifyFieldSyncCaller } from '@/lib/field-sync/caller';
-import type { FieldSyncVerdict } from '@/lib/field-sync/outcomes';
+import type { FieldSyncVerdict } from '@werkflow/contracts/outcomes';
 import { readFieldSyncToday } from '@/lib/field-sync/today';
 import { logError } from '@/lib/logging';
 import { resolveActiveContextForUser } from '@/lib/org/action-context';
@@ -11,7 +11,7 @@ import { uuidSchema } from '@/lib/validation/uuid';
 // GET /api/field-sync/v1/today: the caller's own job visits on the current
 // Berlin day, which a phone keeps to read without signal (decision record
 // 0010, "Device data"). The answer is the snapshot of
-// lib/field-sync/today-snapshot.ts with its version as the ETag; a request
+// packages/contracts/src/today.ts with its version as the ETag; a request
 // whose `If-None-Match` names the current version gets `304`. The optional
 // `organizationId` query value is a hint: one that differs from the caller's
 // active organization is refused, never switched to. A request that fails

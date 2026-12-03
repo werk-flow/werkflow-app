@@ -9,7 +9,7 @@
 // instruction a new version; a failed read is a retry, never a shorter day.
 import assert from 'node:assert/strict';
 import { formatBerlinLocalDate, getLocalDayEnd, getLocalDayStart } from '@/lib/date-time/berlin';
-import { fieldSyncTodaySchema } from '@/lib/field-sync/today-snapshot';
+import { fieldSyncTodaySchema } from '@werkflow/contracts/today';
 import {
   CALLER_ID,
   ORGANIZATION_A,

@@ -1,5 +1,5 @@
-import { uuidSchema } from '@/lib/validation/uuid';
-import { z } from '@/lib/zod';
+import { uuidSchema } from './uuid';
+import * as z from './zod';
 
 // The today snapshot of field sync v1 (decision record 0010): the caller's own
 // job visits on the current Berlin day, with the facts the field work pack

@@ -27,7 +27,7 @@ import {
 } from '@/lib/clients/types';
 import { toClientContact, toClientSite } from '@/lib/clients/relation-rows';
 import { logError } from '@/lib/logging';
-import { Constants, type Json } from '@/lib/supabase/database.types';
+import { Constants, type Json } from '@werkflow/database-types';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';

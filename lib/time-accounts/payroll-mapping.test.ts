@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { Constants } from '@/lib/supabase/database.types';
+import { Constants } from '@werkflow/database-types';
 import {
   followMappingVersion,
   invalidPayrollCodeKeys,

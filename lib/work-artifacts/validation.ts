@@ -1,5 +1,5 @@
 import { z } from '@/lib/zod';
-import { Constants } from '@/lib/supabase/database.types';
+import { Constants } from '@werkflow/database-types';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { workArtifactFieldIssues } from './field-rules';
 import { CUSTOMER_DECISION_TYPES, customerDecisionNeedsReason } from './customer-decision';

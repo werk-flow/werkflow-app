@@ -122,7 +122,7 @@ const SQL_HARNESS = [
   'scripts/generate-supabase-types.ts',
   'scripts/seed-demo-data.ts',
 ];
-const GENERATED_TYPES = 'lib/supabase/database.types.ts';
+const GENERATED_TYPES = 'packages/database-types/database.types.ts';
 /** The registries whose rows define the SQL groups and the component areas (ci-plan.ts, `REGISTRY_ROWS`). */
 const GROUP_REGISTRIES = ['lib/testing/selection/test-groups.ts', 'lib/testing/selection/component-areas.ts'];
 

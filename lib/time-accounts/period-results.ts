@@ -1,4 +1,4 @@
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 
 // The Monatswerte of a prepared period as the period page reads them. A
 // person without a complete Arbeitszeitregel or without an opened Zeitkonto

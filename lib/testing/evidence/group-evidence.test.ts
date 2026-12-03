@@ -318,6 +318,31 @@ test('an entry-limited import graph parses only the modules its entries reach', 
   );
 });
 
+test('a workspace package import follows the package export to its source file', () => {
+  withImportFiles(
+    {
+      'packages/contracts/package.json': JSON.stringify({
+        name: '@werkflow/contracts',
+        exports: { '.': './src/index.ts', './today': './src/today.ts' },
+      }),
+      'packages/contracts/src/index.ts': 'export const value = 1;',
+      'packages/contracts/src/today.ts': 'export const today = 1;',
+      'lib/people/save.ts':
+        'import { value } from "@werkflow/contracts"; import { today } from "@werkflow/contracts/today";',
+      'lib/people/read.ts': 'import { other } from "@werkflow/contracts/other";',
+    },
+    (root, listed) => {
+      const graph = sourceImportGraph(root, listed);
+      expect(graph.get('lib/people/save.ts')).toEqual([
+        'packages/contracts/src/index.ts',
+        'packages/contracts/src/today.ts',
+      ]);
+      // A subpath the package does not export cannot be followed, so it qualifies broadly.
+      expect(graph.get('lib/people/read.ts')).toEqual([UNKNOWN_IMPORT_DEPENDENCY]);
+    },
+  );
+});
+
 test('ordinary calls and static external packages do not create false import dependencies', () => {
   withImportFiles(
     {

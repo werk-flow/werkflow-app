@@ -1,4 +1,4 @@
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { COLUMN_LABELS } from './column-labels';
 
 // The German names of the organization export (werk-flow/werkflow-planning#287):

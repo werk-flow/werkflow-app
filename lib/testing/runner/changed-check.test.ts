@@ -1,8 +1,14 @@
 import { expect, test } from 'bun:test';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { temporaryDirectory } from '../temporary-directory';
-import { changedCheckPlan, isChangedCheckFile, unitTestSourcesOf } from './changed-check';
+import {
+  changedCheckPlan,
+  isChangedCheckFile,
+  unitTestImportGraph,
+  unitTestSourcesOf,
+} from './changed-check';
 
 test('formats and lints changed sources and runs the unit tests beside changed modules', () => {
   const changed = [
@@ -116,4 +122,33 @@ test('a change without sources runs no unit test', () => {
     linted: [],
     unitTests: [],
   });
+});
+
+test('a change in a workspace package runs the unit tests that reach it, through an import or a fixture they spawn', () => {
+  const root = resolve(import.meta.dir, '../../..');
+  const tests = [
+    'lib/field-sync/operations-http.test.ts',
+    'lib/field-sync/work-artifact-draft-http.test.ts',
+    'lib/field-sync/today-http.test.ts',
+    'lib/field-sync/device/today-store.test.ts',
+    'lib/inventory/line-amount.test.ts',
+  ];
+  const sources = new Map(tests.map((file) => [file, readFileSync(resolve(root, file), 'utf8')]));
+  const listed = execFileSync('git', ['ls-files', '-co', '--exclude-standard'], {
+    cwd: root,
+    encoding: 'utf8',
+  })
+    .split('\n')
+    .filter(Boolean);
+  const graph = unitTestImportGraph(root, listed, sources);
+  const plan = (changed: string[]): string[] =>
+    changedCheckPlan(changed, () => false, sources, root, graph).unitTests;
+  expect(plan(['packages/contracts/src/operations.ts'])).toEqual([
+    './lib/field-sync/operations-http.test.ts',
+    './lib/field-sync/work-artifact-draft-http.test.ts',
+  ]);
+  expect(plan(['packages/contracts/src/today.ts'])).toEqual([
+    './lib/field-sync/device/today-store.test.ts',
+    './lib/field-sync/today-http.test.ts',
+  ]);
 });

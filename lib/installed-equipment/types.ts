@@ -1,6 +1,6 @@
 import { describeFailure } from '@/lib/action-messages';
 import type { ActionResult } from '@/lib/action-result';
-import type { Database, Json } from '@/lib/supabase/database.types';
+import type { Database, Json } from '@werkflow/database-types';
 
 export const EQUIPMENT_CATEGORIES = [
   'heat_generation',

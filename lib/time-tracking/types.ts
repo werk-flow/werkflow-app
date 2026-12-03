@@ -3,7 +3,7 @@ import type { ProfileReference } from '@/lib/profile-reference';
 import type { OrgRole } from '@/lib/roles';
 import type { BreakDayPosition, BreakPolicy, BreakPolicyValues } from '@/lib/time-tracking/settings';
 import type { TimeValidationCode, TimeValidationFailure } from '@/lib/time-tracking/validation-messages';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 
 // Database types

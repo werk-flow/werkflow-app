@@ -4,7 +4,7 @@ import type { ActionFailure } from '@/lib/action-result';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { accessEndDatesByRecord, type AvailabilityRecord } from '@/lib/planning/availability';
 import type { AdminClient } from '@/lib/supabase/admin';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import type { CalendarBoardRowlessAssignee } from './board';
 

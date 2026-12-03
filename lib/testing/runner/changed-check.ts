@@ -1,5 +1,6 @@
 import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { sourceImportGraph } from '../evidence/group-evidence';
 import { errorCode } from './error-code';
 import { unitScanMatches } from './unit-scan-paths';
 
@@ -10,16 +11,71 @@ const FORMATTED = /\.(?:ts|tsx|mjs|js|cjs|json|jsonc|css)$/;
 const LINTED = /\.(?:ts|tsx|mjs|js|cjs)$/;
 const UNIT_TEST = /^lib\/.+\.test\.(?:ts|tsx|mjs)$/;
 const SOURCE = /^(lib\/.+)\.(?:ts|tsx|mjs)$/;
+const WORKSPACE_PACKAGE_FILE = /^packages\//;
+/** A fixture a unit test runs by its path (`Bun.spawn`), never by an import. */
+const SPAWNED_FIXTURE = /fixtures\/([\w.-]+\.tsx?)['"`]/g;
+const FIXTURE_DIRECTORY = 'lib/testing/fixtures/';
 
 export type ChangedCheckPlan = {
   formatted: string[];
   linted: string[];
   /**
-   * Changed tests, tests beside changed modules, and tests that name changed files by glob or
-   * by path outside lib/, in the runner's sorted order.
+   * Changed tests, tests beside changed modules, tests that name changed files by glob or by
+   * path outside lib/, and tests that reach a changed workspace package file, in the runner's
+   * sorted order.
    */
   unitTests: string[];
 };
+
+/** The fixtures under lib/testing/fixtures/ a unit test's source runs by their path. */
+function spawnedFixtures(source: string): string[] {
+  return [...source.matchAll(SPAWNED_FIXTURE)].map(([, name]) => `${FIXTURE_DIRECTORY}${name}`);
+}
+
+/**
+ * The import graph of the unit tests and the fixtures they spawn, through the workspace packages
+ * they import. `listed` holds every repository file an import may reach.
+ */
+export function unitTestImportGraph(
+  repositoryRoot: string,
+  listed: readonly string[],
+  unitTestSources: ReadonlyMap<string, string>,
+): Map<string, string[]> {
+  const entries = [...unitTestSources].flatMap(([test, source]) => [test, ...spawnedFixtures(source)]);
+  return sourceImportGraph(repositoryRoot, listed, entries);
+}
+
+/** Every file of `graph` that imports one of `files`, directly or through others, and `files` themselves. */
+function importersOf(graph: ReadonlyMap<string, readonly string[]>, files: readonly string[]): Set<string> {
+  const importers = new Map<string, string[]>();
+  for (const [file, imports] of graph)
+    for (const imported of imports) importers.set(imported, [...(importers.get(imported) ?? []), file]);
+  const reached = new Set(files);
+  const pending = [...files];
+  for (let file = pending.pop(); file !== undefined; file = pending.pop())
+    for (const importer of importers.get(file) ?? [])
+      if (!reached.has(importer)) {
+        reached.add(importer);
+        pending.push(importer);
+      }
+  return reached;
+}
+
+/** The unit tests that reach one of the changed workspace package files, by import or through a spawned fixture. */
+function unitTestsReaching(
+  changed: readonly string[],
+  unitTestSources: ReadonlyMap<string, string>,
+  graph: ReadonlyMap<string, readonly string[]>,
+): string[] {
+  const packageFiles = changed.filter((file) => WORKSPACE_PACKAGE_FILE.test(file));
+  if (packageFiles.length === 0) return [];
+  const reached = importersOf(graph, packageFiles);
+  return [...unitTestSources]
+    .filter(
+      ([test, source]) => reached.has(test) || spawnedFixtures(source).some((file) => reached.has(file)),
+    )
+    .map(([test]) => test);
+}
 
 /** Only regular files can be read as test sources or passed to a check. */
 export function isChangedCheckFile(repositoryRoot: string, file: string): boolean {
@@ -60,8 +116,9 @@ export function changedCheckPlan(
   exists: (file: string) => boolean,
   unitTestSources: ReadonlyMap<string, string> = new Map(),
   repositoryRoot = process.cwd(),
+  importGraph: ReadonlyMap<string, readonly string[]> = new Map(),
 ): ChangedCheckPlan {
-  const unitTests = new Set<string>();
+  const unitTests = new Set<string>(unitTestsReaching(changed, unitTestSources, importGraph));
   for (const file of changed) {
     if (UNIT_TEST.test(file)) {
       if (exists(file)) unitTests.add(file);

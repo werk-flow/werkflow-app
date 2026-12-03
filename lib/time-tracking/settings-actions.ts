@@ -8,7 +8,7 @@ import { logError } from '@/lib/logging';
 import { resolveActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { getLocalDayEnd, getLocalDayStart } from '@/lib/date-time/berlin';
 import { getEffectiveTimeEntries } from '@/lib/time-tracking/effective-entries';

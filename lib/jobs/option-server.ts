@@ -1,7 +1,7 @@
 import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database as DatabaseSchema } from '@/lib/supabase/database.types';
+import type { Database as DatabaseSchema } from '@werkflow/database-types';
 
 import type { ActionFailure } from '@/lib/action-result';
 import { logReadErrors } from '@/lib/data/read-request-cache';

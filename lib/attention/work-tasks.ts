@@ -12,7 +12,7 @@ import { getEffectiveResponsibilityHolderForActor } from '@/lib/responsibilities
 import { resolveProjectHandoverExecutionState } from '@/lib/work-handover/project-state';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { readHandoverCandidateProjects } from '@/lib/attention/pending-sets';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 import { isHiddenCoworkerDraft } from '@/lib/work-artifacts/field-visibility';
 import { logError } from '@/lib/logging';
 import { workTargetHref, workTargetLabel } from './task-labels';

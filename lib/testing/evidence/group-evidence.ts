@@ -121,7 +121,51 @@ type ImportResolution = {
   unknownBareResolution: boolean;
   aliases: readonly string[];
   supportedRootAlias: boolean;
+  /** Each workspace package's name with its exports, every subpath mapped to the source file it names. */
+  workspacePackages: ReadonlyMap<string, ReadonlyMap<string, string>>;
 };
+
+const workspacePackageSchema = z.object({
+  name: z.string(),
+  exports: z.union([z.string(), z.record(z.string(), z.string())]).optional(),
+});
+
+/**
+ * The workspace packages under packages/ by name (decision 0013, "Monorepo"), so an import of
+ * `@werkflow/<name>` reaches the source file its export names. An export that is no plain path maps
+ * to nothing, and an import of it then qualifies broadly.
+ */
+function workspacePackages(
+  repositoryRoot: string,
+  files: readonly string[],
+): Map<string, Map<string, string>> {
+  const packages = new Map<string, Map<string, string>>();
+  for (const file of files) {
+    if (!/^packages\/[^/]+\/package\.json$/.test(file)) continue;
+    const manifest = workspacePackageSchema.safeParse(
+      JSON.parse(readFileSync(resolve(repositoryRoot, file), 'utf8')),
+    );
+    if (!manifest.success) continue;
+    const exports = manifest.data.exports ?? {};
+    const entries = typeof exports === 'string' ? { '.': exports } : exports;
+    const folder = posix.dirname(file);
+    packages.set(
+      manifest.data.name,
+      new Map(Object.entries(entries).map(([subpath, target]) => [subpath, posix.join(folder, target)])),
+    );
+  }
+  return packages;
+}
+
+/** The source file a workspace package import names, unknown for an unexported subpath, or undefined. */
+function resolveWorkspaceImport(resolution: ImportResolution, name: string): string | undefined {
+  for (const [packageName, exports] of resolution.workspacePackages) {
+    if (name !== packageName && !name.startsWith(`${packageName}/`)) continue;
+    const target = exports.get(`.${name.slice(packageName.length)}`);
+    return target && resolution.available.has(target) ? target : UNKNOWN_IMPORT_DEPENDENCY;
+  }
+  return undefined;
+}
 
 const tsconfigSchema = z.object({
   extends: z.unknown().optional(),
@@ -152,7 +196,13 @@ function importResolution(repositoryRoot: string, files: readonly string[]): Imp
   const rootAliasTarget = rootAlias?.length === 1 ? rootAlias[0] : undefined;
   const supportedRootAlias =
     !config || (rootAliasTarget !== undefined && ['./*', '*'].includes(rootAliasTarget));
-  return { available, unknownBareResolution, aliases, supportedRootAlias };
+  return {
+    available,
+    unknownBareResolution,
+    aliases,
+    supportedRootAlias,
+    workspacePackages: workspacePackages(repositoryRoot, files),
+  };
 }
 
 function matchesAlias(aliases: readonly string[], name: string): boolean {
@@ -198,6 +248,8 @@ function resolveSourceImport(
 ): string | undefined {
   if (!name.startsWith('.') && !name.startsWith('@/')) {
     if (name.startsWith('node:')) return undefined;
+    const workspaceFile = resolveWorkspaceImport(resolution, name);
+    if (workspaceFile) return workspaceFile;
     return resolution.unknownBareResolution || matchesAlias(resolution.aliases, name)
       ? UNKNOWN_IMPORT_DEPENDENCY
       : undefined;
