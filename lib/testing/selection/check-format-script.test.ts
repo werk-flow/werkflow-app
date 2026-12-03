@@ -11,7 +11,7 @@ test('the format command checks the requested file and propagates a formatting f
   writeFileSync(join(folder, 'unrequested.ts'), 'export const value=2\n');
 
   const result = Bun.spawnSync([process.execPath, command, 'requested.ts'], { cwd: folder });
-  expect(result.exitCode).toBe(1);
+  expect(result.exitCode, result.stderr.toString()).toBe(1);
   expect(result.stderr.toString()).toContain('requested.ts');
   expect(result.stderr.toString()).not.toContain('unrequested.ts');
 });

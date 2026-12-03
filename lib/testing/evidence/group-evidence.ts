@@ -234,10 +234,15 @@ const IMPORT_HEADER =
 const IMPORT_SITE_TOKEN =
   /\b(?:import|require|from)(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\r\n\u2028\u2029]*)*['"`(<?]|\\u/;
 
-function sourceFileImports(repositoryRoot: string, file: string, resolution: ImportResolution): string[] {
+function sourceFileImports(
+  repositoryRoot: string,
+  file: string,
+  resolution: ImportResolution,
+  runtimeOnly: boolean,
+): string[] {
   const code = readFileSync(resolve(repositoryRoot, file), 'utf8');
   const header = IMPORT_HEADER.exec(code)?.[0] ?? '';
-  if (!IMPORT_SITE_TOKEN.test(code.slice(header.length))) {
+  if (!IMPORT_SITE_TOKEN.test(code.slice(header.length)) && (!runtimeOnly || !/\btype\b/.test(header))) {
     const imported = ts.preProcessFile(header).importedFiles.flatMap(({ fileName }) => {
       const dependency = resolveSourceImport(resolution, file, fileName);
       return dependency === undefined ? [] : [dependency];
@@ -251,7 +256,7 @@ function sourceFileImports(repositoryRoot: string, file: string, resolution: Imp
   });
   const imports = new Set<string>();
   function visit(node: ts.Node): void {
-    const site = importSite(node);
+    const site = runtimeOnly && isErasedImport(node) ? undefined : importSite(node);
     if (site) {
       const { argument } = site;
       if (argument && (ts.isStringLiteral(argument) || ts.isNoSubstitutionTemplateLiteral(argument))) {
@@ -263,6 +268,19 @@ function sourceFileImports(repositoryRoot: string, file: string, resolution: Imp
   }
   visit(source);
   return [...imports];
+}
+
+function isErasedImport(node: ts.Node): boolean {
+  if (ts.isImportDeclaration(node)) return runtimeImportName(node) === undefined;
+  if (ts.isImportEqualsDeclaration(node)) return node.isTypeOnly;
+  return (
+    ts.isExportDeclaration(node) &&
+    (node.isTypeOnly ||
+      (node.exportClause !== undefined &&
+        ts.isNamedExports(node.exportClause) &&
+        node.exportClause.elements.length > 0 &&
+        node.exportClause.elements.every((item) => item.isTypeOnly)))
+  );
 }
 
 function runtimeImportName(node: ts.Node): string | undefined {
@@ -324,6 +342,7 @@ export function sourceImportGraph(
   repositoryRoot: string,
   files: readonly string[],
   entries?: readonly string[],
+  mode: 'all' | 'runtime' = 'all',
 ): Map<string, string[]> {
   const resolution = importResolution(repositoryRoot, files);
   const graph = new Map<string, string[]>();
@@ -332,7 +351,7 @@ export function sourceImportGraph(
   for (const file of pending) {
     if (graph.has(file) || !/\.[cm]?[jt]sx?$/.test(file) || !existsSync(resolve(repositoryRoot, file)))
       continue;
-    const imports = sourceFileImports(repositoryRoot, file, resolution);
+    const imports = sourceFileImports(repositoryRoot, file, resolution, mode === 'runtime');
     graph.set(file, imports);
     if (entries) pending.push(...imports);
   }

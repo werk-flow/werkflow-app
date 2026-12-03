@@ -80,13 +80,6 @@ const SELECTION_EXCEPTIONS: readonly SelectionException[] = [
   },
   {
     kind: 'script',
-    id: 'scripts/sync-dev-auth-from-prod.ts',
-    owner: 'Supabase environments maintainer',
-    reason:
-      'Uses the Management API to compare the live auth settings and reconcile DEV under operator control.',
-  },
-  {
-    kind: 'script',
     id: 'scripts/recovery/invoice-original-queue-entries.sql',
     owner: 'Document storage maintainer',
     reason:
@@ -100,7 +93,7 @@ const SELECTION_EXCEPTIONS: readonly SelectionException[] = [
 ];
 
 const SOURCE_TREE = /^(app|components|hooks|lib|public|supabase)\//;
-const SCRIPT_TREE = /^(scripts|\.github\/scripts|\.claude\/hooks)\//;
+const SCRIPT_TREE = /^(scripts|\.github|\.claude\/hooks)\//;
 const CODE = /\.(?:[cm]?[jt]sx?|sh|sql)$/;
 const LIB_TEST = /^lib\/.*\.(test|spec)\.[cm]?[jt]sx?$/;
 
@@ -108,7 +101,7 @@ function sourcePath(path: string): boolean {
   if (LIB_TEST.test(path) || /(?:^|\/)\.gitignore$|\.mdx?$/.test(path)) return false;
   return (
     SOURCE_TREE.test(path) ||
-    SCRIPT_TREE.test(path) ||
+    (SCRIPT_TREE.test(path) && (CODE.test(path) || /^(?:scripts|\.github\/scripts)\//.test(path))) ||
     ((path.startsWith('eslint-rules/') || !path.includes('/')) && CODE.test(path))
   );
 }
@@ -119,14 +112,17 @@ function exceptionProblems(
   groups: readonly TestGroup[],
   plan: Awaited<ReturnType<typeof prepareRepositoryPlan>>,
   selected: ReadonlySet<string>,
+  coveredPaths: ReadonlySet<string>,
 ): string[] {
   const full = new Set(plan({ files: [] }, 'Coverage full run').plan.browser.map(({ id }) => id));
   const cloud = new Set(groupsForTarget(groups, 'cloud').map(({ id }) => id));
   return exceptions.flatMap((entry) => {
     if (entry.kind !== 'group')
-      return tracked.has(entry.id)
+      return tracked.has(entry.id) && !coveredPaths.has(entry.id)
         ? []
-        : [`Stale exception for ${entry.id}. Remove it from SELECTION_EXCEPTIONS.`];
+        : [
+            `Stale exception for ${entry.id}. The path is covered or absent. Remove it from SELECTION_EXCEPTIONS.`,
+          ];
     const route = entry.route === 'full' ? full : cloud;
     if (!route.has(entry.id))
       return [
@@ -154,13 +150,14 @@ export function selectionCoverageProblems(input: {
   const groupsExcepted = new Set(exceptions.filter((entry) => entry.kind === 'group').map(({ id }) => id));
   const unreachable = new Set(input.groups.map(({ id }) => id).filter((id) => !groupsExcepted.has(id)));
   const selected = new Set<string>();
+  const coveredPaths = new Set<string>();
   const tracked = new Set(input.paths);
   const mappedScripts = new Set(SCRIPT_UNIT_COVERAGE.map(({ path }) => path));
   const groupFiles = input.groups.flatMap((group) => group.files.filter((file) => tracked.has(file)));
   for (const file of new Set([...groupFiles, ...tracked])) {
     const source =
       (sourcePath(file) || (input.plan.jobInputs.has(file) && CODE.test(file))) && !sourcesExcepted.has(file);
-    if (!source && !unreachable.size && !groupsExcepted.size) continue;
+    if (!source && !sourcesExcepted.has(file) && !unreachable.size && !groupsExcepted.size) continue;
     const { plan, fast } = input.plan({
       files: [file],
       rowChanges: Object.hasOwn(REGISTRY_ROWS, file) ? [file] : [],
@@ -170,10 +167,11 @@ export function selectionCoverageProblems(input: {
       selected.add(id);
       unreachable.delete(id);
     }
-    if (!source || input.plan.jobInputs.has(file) || mappedScripts.has(file)) continue;
     const script = SCRIPT_TREE.test(file);
     const concrete = direct.some((id) => nonStatic.has(id));
-    if (!script && concrete) continue;
+    if (input.plan.jobInputs.has(file) || mappedScripts.has(file) || (!script && concrete))
+      coveredPaths.add(file);
+    if (!source || coveredPaths.has(file)) continue;
     const rejection =
       plan.tooling.browser || plan.tooling.everyGroup || Object.keys(plan.tooling.fast).length
         ? 'tooling rule only'
@@ -191,5 +189,8 @@ export function selectionCoverageProblems(input: {
     problems.push(
       `Test group ${id} is unreachable by concrete selection. Declare a tracked input in getTestGroups or its verified route in SELECTION_EXCEPTIONS.`,
     );
-  return [...problems, ...exceptionProblems(exceptions, tracked, input.groups, input.plan, selected)];
+  return [
+    ...problems,
+    ...exceptionProblems(exceptions, tracked, input.groups, input.plan, selected, coveredPaths),
+  ];
 }

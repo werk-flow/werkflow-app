@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { groupExecutionInputs } from '../evidence/group-qualification';
 import { sourceImportGraph } from '../evidence/group-evidence';
 import { temporaryDirectory } from '../temporary-directory';
-import { prepareCiPlan } from './ci-plan';
+import { prepareCiPlan, scriptsCiRuns } from './ci-plan';
+import { jobCommandInputs } from './job-command-inputs';
 import { fastTierPlan } from './fast-tier';
 import { selectionCoverageProblems } from './selection-coverage';
 import type { prepareRepositoryPlan } from './repository-plan';
@@ -108,14 +109,16 @@ test('the inventory checks code at the root and in product and operator director
     'hooks/orphan.ts',
     'eslint-rules/orphan.mjs',
     '.github/scripts/orphan.sh',
+    '.github/actions/example/orphan.sh',
+    '.github/vercel/orphan.sh',
     '.claude/hooks/orphan.ts',
     'docs/README.md',
   ];
   const groups = [unit];
   const plan = fixturePlan(groups);
   const problems = selectionCoverageProblems({ paths, groups, plan, exceptions: [] });
-  expect(problems).toHaveLength(5);
-  for (const path of paths.slice(1, 6)) expect(problems).toContainEqual(expect.stringContaining(path));
+  expect(problems).toHaveLength(7);
+  for (const path of paths.slice(1, 8)) expect(problems).toContainEqual(expect.stringContaining(path));
 });
 
 test('an exception must reach its declared full-run route', () => {
@@ -141,4 +144,38 @@ test('an exception must reach its declared full-run route', () => {
   expect(
     selectionCoverageProblems({ paths, groups: dropped, plan: fixturePlan(dropped), exceptions }),
   ).toContainEqual(expect.stringContaining(`${measured.id} is absent from its full plan`));
+});
+
+test('a workflow mention affects scheduling without proving that the job executes the script', () => {
+  const orphan = 'scripts/orphan.ts';
+  const real = 'scripts/real.ts';
+  const commands = [
+    `echo ${orphan}`,
+    `bun ${real}`,
+    'bash scripts/one.sh',
+    './scripts/two.sh',
+    'node scripts/three.mjs',
+  ];
+  const jobInputs = new Set(jobCommandInputs(commands, {}));
+  expect(scriptsCiRuns(commands, {})).toContain(orphan);
+  expect([...jobInputs]).toEqual([real, 'scripts/one.sh', 'scripts/two.sh', 'scripts/three.mjs']);
+  const groups = [unit];
+  const plan = Object.assign(fixturePlan(groups), { jobInputs });
+  expect(
+    selectionCoverageProblems({ paths: [unitSpec, orphan, real], groups, plan, exceptions: [] }),
+  ).toEqual([expect.stringContaining(`No test group covers ${orphan}`)]);
+});
+
+test('a verified job input makes a script exception stale', () => {
+  const file = 'scripts/covered.ts';
+  const groups = [unit];
+  const plan = Object.assign(fixturePlan(groups), { jobInputs: new Set([file]) });
+  expect(
+    selectionCoverageProblems({
+      paths: [unitSpec, file],
+      groups,
+      plan,
+      exceptions: [{ kind: 'script', id: file, reason: 'Previously manual.', owner: 'CI maintainer' }],
+    }),
+  ).toEqual([expect.stringContaining(`Stale exception for ${file}`)]);
 });

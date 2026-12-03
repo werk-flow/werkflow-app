@@ -20,6 +20,7 @@ import { FAST_TIER_GRAPH_ROOTS, prepareFastTier, tailwindScan } from './fast-tie
 import { GROUP_DURATIONS_FILE, readGroupDurations } from './group-durations';
 import { RUNTIME_LOADED_SUPPORT } from './group-selection';
 import { renderedSurfaceFiles, surfaceRoots } from './surface-closure';
+import { jobCommandInputs } from './job-command-inputs';
 import { testExecutionPaths } from './test-execution-paths';
 import type { TestGroup } from './test-groups';
 
@@ -89,20 +90,11 @@ function readCiConfiguration(repository: string): {
       .filter((file) => file.endsWith('.yml'))
       .map((file) => read(`${workflows}/${file}`)),
   ].flatMap(shellCommandsFromYaml);
-  const jobBodyCommands = CI_JOB_BODIES.map(read).map((text) =>
-    text
-      .split('\n')
-      .filter((line) => !/^\s*(?:\/\/|\/\*|\*)/.test(line))
-      .join('\n'),
+  // The prepare job invokes these package commands through process.execPath and argument arrays.
+  const workflowScripts = jobCommandInputs(
+    [...workflowCommands, 'bun install', 'bun run env:local'],
+    scripts,
   );
-  const workflowScripts = [
-    ...scriptsCiRuns([...workflowCommands, ...jobBodyCommands], scripts),
-    ...workflowCommands.flatMap((command) =>
-      [...command.matchAll(/\b(?:bash|sh|source)\s+["']?(\.github\/scripts\/[\w.-]+\.sh)\b/g)].flatMap(
-        ([, path]) => (path === undefined ? [] : [path]),
-      ),
-    ),
-  ];
   return { ciScripts, actionJobs: actionJobsOf(workflow, actions), workflowScripts };
 }
 
@@ -205,13 +197,18 @@ export async function prepareRepositoryPlan(
     subprocessInputs,
     tailwindScans: await tailwindScan(readFileSync(join(repository, 'app/globals.css'), 'utf8'), repository),
   });
-  return Object.assign(repositoryDiffPlanner(browserPlan, fastTier, graph, inputs.durations), {
-    jobInputs: jobExecutionInputs(graph, [
+  const jobRoots = runnerGraphRoots(
+    [],
+    [
+      ...CI_JOB_BODIES,
       ...workflowScripts,
       ...FAST_TIER_GRAPH_ROOTS,
       ...E_INVOICE_GRAPH_ROOTS,
       ...declaredJobInputs(groups, files),
-    ]),
+    ],
+  );
+  return Object.assign(repositoryDiffPlanner(browserPlan, fastTier, graph, inputs.durations), {
+    jobInputs: jobExecutionInputs(sourceImportGraph(repository, [...files], jobRoots, 'runtime'), jobRoots),
   });
 }
 

@@ -11,36 +11,51 @@ function callee(expression: ts.Expression): string | undefined {
   return expression.kind === ts.SyntaxKind.ImportKeyword ? 'import' : undefined;
 }
 
+// A syntax-only program binds local scopes without loading the rest of the repository.
+function lexicalChecker(source: ts.SourceFile): ts.TypeChecker {
+  const options = { noLib: true, noResolve: true };
+  const host = ts.createCompilerHost(options);
+  host.getSourceFile = (file) => (file === source.fileName ? source : undefined);
+  return ts.createProgram([source.fileName], options, host).getTypeChecker();
+}
+
 function appendBinding(
-  bindings: Map<string, ts.Expression[]>,
-  name: string,
+  bindings: Map<ts.Declaration, ts.Expression[]>,
+  declaration: ts.Declaration,
   expression: ts.Expression,
 ): void {
-  bindings.set(name, [...(bindings.get(name) ?? []), expression]);
+  bindings.set(declaration, [...(bindings.get(declaration) ?? []), expression]);
 }
 
 function bindingsOf(
   source: ts.SourceFile,
   calls: readonly ts.CallExpression[],
-): Map<string, ts.Expression[]> {
-  const bindings = new Map<string, ts.Expression[]>();
-  const bindFunction = (name: string, parameters: readonly ts.ParameterDeclaration[]): void => {
+  checker: ts.TypeChecker,
+): Map<ts.Declaration, ts.Expression[]> {
+  const bindings = new Map<ts.Declaration, ts.Expression[]>();
+  const bindFunction = (
+    declaration: ts.Declaration,
+    parameters: readonly ts.ParameterDeclaration[],
+  ): void => {
     for (const call of calls) {
-      if (!ts.isIdentifier(call.expression) || call.expression.text !== name) continue;
+      if (
+        !ts.isIdentifier(call.expression) ||
+        checker.getSymbolAtLocation(call.expression)?.valueDeclaration !== declaration
+      )
+        continue;
       parameters.forEach((parameter, index) => {
         const argument = call.arguments[index];
-        if (argument && ts.isIdentifier(parameter.name))
-          appendBinding(bindings, parameter.name.text, argument);
+        if (argument && ts.isIdentifier(parameter.name)) appendBinding(bindings, parameter, argument);
       });
     }
   };
   function visit(node: ts.Node): void {
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
-      appendBinding(bindings, node.name.text, node.initializer);
+      appendBinding(bindings, node, node.initializer);
       if (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))
-        bindFunction(node.name.text, node.initializer.parameters);
+        bindFunction(node, node.initializer.parameters);
     }
-    if (ts.isFunctionDeclaration(node) && node.name) bindFunction(node.name.text, node.parameters);
+    if (ts.isFunctionDeclaration(node) && node.name) bindFunction(node, node.parameters);
     ts.forEachChild(node, visit);
   }
   visit(source);
@@ -56,15 +71,20 @@ function combine(left: readonly string[], right: readonly string[], separator = 
 function pathValues(
   expression: ts.Expression,
   directory: string,
-  bindings: ReadonlyMap<string, readonly ts.Expression[]>,
+  bindings: ReadonlyMap<ts.Declaration, readonly ts.Expression[]>,
+  checker: ts.TypeChecker,
   budget: { remaining: number },
   seen = new Set<ts.Expression>(),
 ): string[] {
   if (budget.remaining-- <= 0 || seen.has(expression)) return [];
   const nested = new Set(seen).add(expression);
-  const values = (node: ts.Expression): string[] => pathValues(node, directory, bindings, budget, nested);
+  const values = (node: ts.Expression): string[] =>
+    pathValues(node, directory, bindings, checker, budget, nested);
   if (ts.isStringLiteralLike(expression)) return [expression.text];
-  if (ts.isIdentifier(expression)) return (bindings.get(expression.text) ?? []).flatMap(values);
+  if (ts.isIdentifier(expression)) {
+    const declaration = checker.getSymbolAtLocation(expression)?.valueDeclaration;
+    return declaration ? (bindings.get(declaration) ?? []).flatMap(values) : [];
+  }
   if (ts.isArrayLiteralExpression(expression)) return expression.elements.flatMap(values);
   if (ts.isSpreadElement(expression) || ts.isParenthesizedExpression(expression))
     return values(expression.expression);
@@ -119,14 +139,15 @@ export function testExecutionPaths(file: string, text: string): Set<string> {
     ts.forEachChild(node, visit);
   }
   visit(source);
-  const bindings = bindingsOf(source, calls);
+  const checker = lexicalChecker(source);
+  const bindings = bindingsOf(source, calls, checker);
   const directory = posix.dirname(file);
   const paths = new Set<string>();
   for (const call of calls) {
     const cwd = workingDirectory(call);
-    const bases = cwd ? pathValues(cwd, directory, bindings, { remaining: 200 }) : [directory];
+    const bases = cwd ? pathValues(cwd, directory, bindings, checker, { remaining: 200 }) : [directory];
     for (const node of callInputs(call)) {
-      for (const path of pathValues(node, directory, bindings, { remaining: 200 })) {
+      for (const path of pathValues(node, directory, bindings, checker, { remaining: 200 })) {
         if (path.startsWith('./') || path.startsWith('../'))
           for (const base of bases) paths.add(posix.normalize(posix.join(base, path)));
         else paths.add(path);

@@ -367,4 +367,14 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     path: 'scripts/ci/full-run.ts',
     coveredBy: [{ module: 'lib/testing/ci/full-run.ts', test: 'lib/testing/ci/full-run.test.ts' }],
   },
+  {
+    path: '.github/actions/local-stack/wait-for-edge-runtime.sh',
+    tests: ['lib/testing/local-stack/wait-for-edge-runtime.test.ts'],
+  },
+  {
+    path: '.github/actions/playwright/system-packages.sh',
+    tests: ['lib/testing/playwright-system-packages.test.ts'],
+  },
+  { path: '.github/vercel/ignored-build-step.sh', tests: ['lib/testing/vercel-build-step.test.ts'] },
+  { path: 'scripts/ci/schedule.ts', tests: ['lib/testing/ci/schedule.test.ts'] },
 ];
