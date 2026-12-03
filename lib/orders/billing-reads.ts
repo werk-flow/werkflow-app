@@ -25,7 +25,7 @@ import {
   usedThousandths,
 } from './billing-quantities';
 import { timeSourceId } from './billing-time';
-import { readPersonNames, readPriceCondition, readWorkTime, type WorkTime } from './billing-time-reads';
+import { readProfileNamesById, readPriceCondition, readWorkTime, type WorkTime } from './billing-time-reads';
 import {
   BILLING_DECISIONS,
   BILLING_SOURCE_KINDS,
@@ -382,7 +382,7 @@ async function readTimeSources(
   );
   if (!workTime) return null;
   const positions = row.steps.flatMap((step) => step.positions);
-  const names = await readPersonNames([
+  const names = await readProfileNamesById([
     ...workTime.approved.map((unit) => unit.userId),
     ...row.time.map((totals) => totals.userId),
     ...positions.flatMap((position) =>

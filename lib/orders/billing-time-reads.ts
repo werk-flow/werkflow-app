@@ -171,7 +171,7 @@ async function readTimeRate(
 }
 
 /** The display names of the people by user id; null when the read fails. */
-export async function readPersonNames(userIds: readonly string[]): Promise<Map<string, string> | null> {
+export async function readProfileNamesById(userIds: readonly string[]): Promise<Map<string, string> | null> {
   if (userIds.length === 0) return new Map();
   const { data, error } = await readInBatches([...new Set(userIds)], (batch) =>
     createSupabaseAdminClient()

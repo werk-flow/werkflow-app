@@ -2,7 +2,6 @@ import type { ReactElement } from 'react';
 import { redirect } from 'next/navigation';
 
 import { DetailPageHeader } from '@/components/shared/detail-page-header';
-import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -48,10 +47,6 @@ export function BillingReviewPage({
         subtitle={review.work.number ? `Abrechnung prüfen · ${review.work.number}` : 'Abrechnung prüfen'}
       />
       <PageBody maxWidth="wide">
-        {/* Recorded time and an approved Zeitkorrektur read the approved time again. */}
-        {review.orders.length > 0 && (
-          <LiveRouteRefresh tables={['time_entries', 'time_segments', 'time_correction_requests']} />
-        )}
         {review.orders.length ? (
           <BillingReviewContent review={review} />
         ) : (
