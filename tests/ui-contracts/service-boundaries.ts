@@ -41,6 +41,15 @@ export function initializeServiceBoundaries(): void {
   };
   window.fetch = Object.assign(
     async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
+      // Billing contracts answer the real background reader at the HTTP boundary.
+      if (
+        window.uiContractFixture.startsWith('maintenance-billing') &&
+        typeof input === 'string' &&
+        input.startsWith('/api/background-read?') &&
+        (init?.method ?? 'GET') === 'GET'
+      ) {
+        return browserFetch(input, init);
+      }
       // The clock contract intercepts this GET at Playwright's network boundary.
       if (
         window.uiContractFixture === 'customer' &&
@@ -211,7 +220,7 @@ export const deleteEntriesBatch = unexpectedWrite;
 export const updateEntry = unexpectedWrite;
 export const addManualEntry = unexpectedWrite;
 
-// `@/lib/inventory/actions` and `material-use-actions`: the job material section plans one line and records a use.
+// Inventory actions: the job material section plans one line and records a use; other writes fail closed.
 export const createJobMaterialLine = createJobMaterialLineContract;
 export const recordJobMaterialUse = recordJobMaterialUseContract;
 export const createProjectMaterialLine = unexpectedWrite;
@@ -220,6 +229,7 @@ export const deleteJobMaterialLine = unexpectedWrite;
 export const takeJobMaterial = unexpectedWrite;
 export const takeProjectMaterial = unexpectedWrite;
 export const returnJobMaterial = unexpectedWrite;
+export const transferInventoryStock = unexpectedWrite;
 export function useRouter(): {
   replace: (path: string) => void;
   refresh: () => void;

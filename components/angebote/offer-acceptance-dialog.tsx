@@ -201,7 +201,7 @@ function useAcceptOffer(
       if (file && staged.current?.file !== file) {
         const upload = await stageDocumentUpload(file);
         if (!upload.success) {
-          setError(DOCUMENT_FAILURE_MESSAGES[upload.error] ?? DOCUMENT_FAILED);
+          setError(describeFailure(upload.error, DOCUMENT_FAILURE_MESSAGES, DOCUMENT_FAILED));
           return;
         }
         staged.current = { file, documentId: upload.documentId };

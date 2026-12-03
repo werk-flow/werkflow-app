@@ -1,0 +1,133 @@
+import { useState } from 'react';
+import { BillingReviewContent } from '@/components/auftraege/billing/billing-review-content';
+import { Button } from '@/components/ui/button';
+import type { BillingReview, BillingSource, BillingStep } from '@/lib/orders/billing-types';
+
+// „Abrechnung prüfen“ of a made-up job (docs/features/jobs-and-projects.md):
+// one ordered Montage, used pipe, and one saved step. The save answers
+// through the write gate (billing-review-service-boundaries.ts); the page's
+// refreshes are held until the spec lets them land: one that adds a used
+// fitting without a step, one with a step another person saved, and the one
+// after the own save.
+
+const montage: BillingSource = {
+  kind: 'auftragsumfang',
+  id: '95500000-0000-4000-8000-000000000301',
+  number: '2.1',
+  name: 'Montagepauschale',
+  unit: 'hour',
+  unitLabel: 'Std.',
+  available: 8_000,
+  handedOn: { billable: 0, excluded: 0 },
+  price: { unitPriceCents: 6800, priceQuantity: 1, taxRateBasisPoints: 1900 },
+  taxRateBasisPoints: 1900,
+  cost: null,
+  inOrder: true,
+  notBillable: false,
+};
+
+const pipe: BillingSource = {
+  kind: 'material',
+  id: '95500000-0000-4000-8000-000000000601',
+  number: null,
+  name: 'Kupferrohr 15 mm',
+  unit: 'meter',
+  unitLabel: 'm',
+  available: 12_500,
+  handedOn: { billable: 0, excluded: 0 },
+  price: { unitPriceCents: 1500, priceQuantity: 1, taxRateBasisPoints: 1900 },
+  taxRateBasisPoints: 1900,
+  cost: { amountCents: 800, priceQuantity: 1 },
+  inOrder: false,
+  notBillable: false,
+};
+
+/** Material planned from the order: the form prefills it as excluded. */
+const fitting: BillingSource = {
+  ...pipe,
+  id: '95500000-0000-4000-8000-000000000602',
+  name: 'Pressfitting 15 mm',
+  unit: 'piece',
+  unitLabel: 'Stk.',
+  available: 4_000,
+  inOrder: true,
+};
+
+function step(id: string, number: number, createdBy: string): BillingStep {
+  return {
+    id,
+    number,
+    correctsStepId: null,
+    createdAt: '2026-12-02T08:00:00+00:00',
+    createdBy,
+    positions: [
+      {
+        id: `${id.slice(0, -3)}501`,
+        sourceKind: 'auftragsumfang',
+        sourceId: montage.id,
+        name: montage.name,
+        quantity: '1.000',
+        unit: 'hour',
+        unitLabel: 'Std.',
+        decision: 'billable',
+        exclusionReason: null,
+        unitPriceCents: 6800,
+        priceQuantity: 1,
+        taxRateBasisPoints: 1900,
+        amountCents: 6800,
+        costCents: null,
+        costBasis: null,
+      },
+    ],
+  };
+}
+
+const firstStep = step('95500000-0000-4000-8000-000000000401', 1, 'Max Mustermann');
+
+const order = { id: '95500000-0000-4000-8000-000000000101', offerNumber: 'ANG-2026-014' };
+
+const initial: BillingReview = {
+  work: {
+    targetType: 'job',
+    targetId: '95500000-0000-4000-8000-000000000201',
+    number: 'AUF-2026-031',
+    title: 'Heizung Hofweg 1',
+    href: '/auftraege/AUF-2026-031',
+  },
+  orders: [{ ...order, sources: [montage] }],
+  material: [pipe],
+  steps: [firstStep],
+};
+
+const handedOnOne = { ...montage, handedOn: { billable: 2_000, excluded: 0 } };
+
+const refreshes: Record<string, (review: BillingReview) => BillingReview> = {
+  'Verbrauch aktualisieren': (review) => ({ ...review, material: [...review.material, fitting] }),
+  'Fremden Schritt laden': (review) => ({
+    ...review,
+    orders: [{ ...order, sources: [handedOnOne] }],
+    steps: [...review.steps, step('95500000-0000-4000-8000-000000000411', 2, 'Erika Musterfrau')],
+  }),
+  'Gespeicherten Schritt laden': (review) => ({
+    ...review,
+    steps: [
+      ...review.steps,
+      step('95500000-0000-4000-8000-000000000421', review.steps.length + 1, 'Max Mustermann'),
+    ],
+  }),
+};
+
+export function BillingReviewContractFixture(): React.JSX.Element {
+  const [review, setReview] = useState(initial);
+  return (
+    <main className="space-y-4 p-4">
+      <h1>Komponentenverträge</h1>
+      {Object.entries(refreshes).map(([label, refresh]) => (
+        <Button key={label} variant="outline" onClick={() => setReview(refresh)}>
+          {label}
+        </Button>
+      ))}
+      <BillingReviewContent review={review} />
+    </main>
+  );
+}

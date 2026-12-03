@@ -10,6 +10,7 @@ test('the office work scope renders Nachlass and Zuschlag with the same amounts 
   const order: WorkOrder = {
     id: 'order-1',
     offerId: 'offer-1',
+    work: { targetType: 'job', targetId: '95200000-0000-4000-8000-000000000201' },
     offerNumber: 'ANG-2026-001',
     revision: 1,
     acceptedByName: 'Erika Musterfrau',
