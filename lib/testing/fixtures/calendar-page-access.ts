@@ -151,8 +151,11 @@ const window = (organizationId: string) => ({
 /** What the page hands the calendar: its members, board rows and visit titles, and every name and title in it. */
 async function renderedCalendar() {
   const tree = await renderTree(() => KalenderPage({ searchParams: Promise.resolve({ date }) }));
+  // The page hands the calendar its first render's read (CalendarFromRead).
   const props = field(
-    tree.find((element) => field(element, 'props', 'initialData') !== undefined),
+    tree.find((element) => field(element, 'props', 'read', 'props', 'initialData') !== undefined),
+    'props',
+    'read',
     'props',
   );
   assert.ok(props, 'the page rendered no calendar');
