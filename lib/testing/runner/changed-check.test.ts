@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
-import { changedCheckPlan, unitTestSourcesOf } from './changed-check';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { temporaryDirectory } from '../temporary-directory';
+import { changedCheckPlan, isChangedCheckFile, unitTestSourcesOf } from './changed-check';
 
 test('formats and lints changed sources and runs the unit tests beside changed modules', () => {
   const changed = [
@@ -53,6 +55,24 @@ test('a tracked unit test deleted before it is staged is not read', () => {
   expect([...sources.keys()]).toEqual(['lib/a/kept.test.ts']);
 });
 
+test('a directory replacing a tracked test is omitted from source reads and command arguments', () => {
+  const root = temporaryDirectory('changed-check-files-');
+  const removed = 'lib/removed.test.ts';
+  const kept = 'lib/kept.test.ts';
+  mkdirSync(join(root, removed), { recursive: true });
+  writeFileSync(join(root, kept), 'test source');
+  const isFile = (file: string): boolean => isChangedCheckFile(root, file);
+  const sources = unitTestSourcesOf([removed, kept], isFile, (file) =>
+    readFileSync(join(root, file), 'utf8'),
+  );
+  expect([...sources.keys()]).toEqual([kept]);
+  expect(changedCheckPlan([removed, kept], isFile, sources, root)).toEqual({
+    formatted: [kept],
+    linted: [kept],
+    unitTests: [`./${kept}`],
+  });
+});
+
 test('a changed offer component selects the EmptyState copy test that scans its source', () => {
   const copyTest = 'lib/ui/empty-state-copy.test.ts';
   const cacheTest = 'lib/data/read-request-cache.test.ts';
@@ -64,7 +84,8 @@ test('a changed offer component selects the EmptyState copy test that scans its 
   expect(selected('components/angebote/offer-header-dialog.tsx')).toEqual([`./${copyTest}`]);
   expect(selected('components/angebote/offer-header-facts.tsx')).toEqual([`./${copyTest}`]);
   expect(selected('components/angebote/offer-skonto-tier-fields.tsx')).toEqual([`./${copyTest}`]);
-  expect(selected('app/(app)/angebote/page.tsx')).toEqual([`./${copyTest}`]);
+  expect(selected('app/(app)/angebote/page.tsx')).toEqual([`./${cacheTest}`, `./${copyTest}`]);
+  expect(selected('lib/data/cached.ts')).toEqual([`./${cacheTest}`]);
   expect(selected('components/angebote/offer-helpers.ts')).toEqual([]);
   expect(selected('tests/ui-contracts/offers-boundaries.tsx')).toEqual([]);
   expect(selected('scripts/check-changed.ts')).toEqual([]);
@@ -74,7 +95,7 @@ test('a changed offer component selects the EmptyState copy test that scans its 
     () => false,
     sources,
   );
-  expect(deleted).toEqual({ formatted: [], linted: [], unitTests: [`./${copyTest}`] });
+  expect(deleted).toEqual({ formatted: [], linted: [], unitTests: [`./${cacheTest}`, `./${copyTest}`] });
 });
 
 test('a glob selects files relative to its literal cwd, and an unknown cwd selects none', () => {

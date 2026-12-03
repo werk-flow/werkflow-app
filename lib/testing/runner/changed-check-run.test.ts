@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { withTestSession } from '../local-stack/test-session';
 import { staticGates } from '../selection/test-groups';
 import { temporaryDirectory } from '../temporary-directory';
 import { changedCheckSteps } from './changed-check-run';
@@ -116,4 +117,18 @@ test('SIGTERM drains nested commands and releases the workspace lock', async () 
   const pid = Number(readFileSync(join(repositoryRoot, 'started'), 'utf8'));
   expect(() => process.kill(pid, 0)).toThrow();
   await withWorkspaceTestLock({ operation: 'after cancellation', repositoryRoot }, async () => {});
+});
+
+test('a second SIGTERM during cancellation still releases the workspace lock', async () => {
+  const repositoryRoot = temporaryDirectory('changed-check-repeat-signal-');
+  await expect(
+    withTestSession((signal) =>
+      withWorkspaceTestLock({ operation: 'cancel during the lock', repositoryRoot }, async () => {
+        process.emit('SIGTERM', 'SIGTERM');
+        expect(signal.aborted).toBe(true);
+        expect(process.emit('SIGTERM', 'SIGTERM')).toBe(true);
+      }),
+    ),
+  ).rejects.toThrow('The test session was cancelled.');
+  await withWorkspaceTestLock({ operation: 'after repeated cancellation', repositoryRoot }, async () => {});
 });

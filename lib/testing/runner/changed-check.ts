@@ -1,3 +1,6 @@
+import { statSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { errorCode } from './error-code';
 import { unitScanMatches } from './unit-scan-paths';
 
 /** The branch `check:changed` compares with: the merge base of HEAD and this ref. */
@@ -12,11 +15,21 @@ export type ChangedCheckPlan = {
   formatted: string[];
   linted: string[];
   /**
-   * Changed unit test files, the test files beside changed modules, and the unit tests that name a
-   * changed source outside lib/ by path or glob, in the runner's sorted order.
+   * Changed tests, tests beside changed modules, and tests that name changed files by glob or
+   * by path outside lib/, in the runner's sorted order.
    */
   unitTests: string[];
 };
+
+/** Only regular files can be read as test sources or passed to a check. */
+export function isChangedCheckFile(repositoryRoot: string, file: string): boolean {
+  try {
+    return statSync(resolve(repositoryRoot, file), { throwIfNoEntry: false })?.isFile() ?? false;
+  } catch (error) {
+    if (errorCode(error) === 'ENOTDIR') return false;
+    throw error;
+  }
+}
 
 /**
  * The source of each unit test git lists that is still on disk: `git ls-files` keeps listing a
@@ -63,11 +76,11 @@ export function changedCheckPlan(
   }
   // Convention tests can read files or scan whole folders at runtime.
   const outsideLib = changed.filter((file) => !file.startsWith('lib/'));
-  if (outsideLib.length)
+  if (changed.length)
     for (const [test, source] of unitTestSources)
       if (
         outsideLib.some((file) => namesPath(source, file)) ||
-        unitScanMatches({ test, source, files: outsideLib, repositoryRoot })
+        unitScanMatches({ test, source, files: changed, repositoryRoot })
       )
         unitTests.add(test);
   const present = changed.filter(exists);

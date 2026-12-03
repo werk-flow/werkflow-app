@@ -1,7 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { CHANGED_CHECK_BASE, changedCheckPlan, unitTestSourcesOf } from '../lib/testing/runner/changed-check';
+import {
+  CHANGED_CHECK_BASE,
+  changedCheckPlan,
+  isChangedCheckFile,
+  unitTestSourcesOf,
+} from '../lib/testing/runner/changed-check';
 import { changedCheckSteps, runChangedCheck } from '../lib/testing/runner/changed-check-run';
 
 // `bun run check:changed`: the fast check an agent runs before it pushes
@@ -21,7 +26,7 @@ function git(...args: string[]): string[] {
 
 const [base] = git('merge-base', 'HEAD', CHANGED_CHECK_BASE);
 if (!base) throw new Error(`No merge base with ${CHANGED_CHECK_BASE}; fetch it first.`);
-const present = (file: string): boolean => existsSync(resolve(repositoryRoot, file));
+const present = (file: string): boolean => isChangedCheckFile(repositoryRoot, file);
 const changed = [
   ...new Set([
     ...git('diff', '--name-only', '--no-renames', '-z', base, '--'),

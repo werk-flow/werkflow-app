@@ -127,7 +127,8 @@ export async function withTestSession<T>(
   const forwardAbort = (): void => {
     controller.abort(options.signal?.reason);
   };
-  for (const name of CANCELLING_SIGNALS) process.once(name, abort);
+  // Keep absorbing signals while the first cancellation drains the session.
+  for (const name of CANCELLING_SIGNALS) process.on(name, abort);
   options.signal?.addEventListener('abort', forwardAbort, { once: true });
   if (options.signal?.aborted) forwardAbort();
   try {
