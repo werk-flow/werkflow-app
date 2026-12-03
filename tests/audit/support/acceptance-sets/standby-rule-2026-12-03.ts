@@ -16,6 +16,8 @@ import { surfaceFixture } from '../surface-fixtures';
 
 const both = { widths: [1280, 375], schemes: ['light', 'dark'] } as const;
 const settings = { route: '/einstellungen/zeiterfassung', view: { kind: 'page' }, ...both } as const;
+/** The card lies below the break rule: each image scrolls its title to the middle. */
+const reveal = 'Bereitschaft ohne Einsatz';
 
 /** The Admin's switch from today: standby without a call-out counts as working time. */
 async function switched(world: TestWorld): Promise<SurfaceDestination> {
@@ -41,10 +43,10 @@ async function switched(world: TestWorld): Promise<SurfaceDestination> {
 }
 
 const captures: SetCapture[] = [
-  { id: 'admin-ohne-umstellung', role: 'admin', ...settings },
-  { id: 'buero-ohne-umstellung', role: 'buero', ...settings },
-  { id: 'admin-umgestellt', role: 'admin', ...settings, destination: switched },
-  { id: 'buero-umgestellt', role: 'buero', ...settings, destination: switched },
+  { id: 'admin-ohne-umstellung', role: 'admin', ...settings, reveal },
+  { id: 'buero-ohne-umstellung', role: 'buero', ...settings, reveal },
+  { id: 'admin-umgestellt', role: 'admin', ...settings, destination: switched, reveal },
+  { id: 'buero-umgestellt', role: 'buero', ...settings, destination: switched, reveal },
   // The section skeleton; the phone's held navigation shows none through the state harness.
   {
     id: stateCaptureId('admin-einstellungen', 'loading'),
