@@ -78,7 +78,9 @@ revoke all on function app_private.show_ai_approval(public.ai_approvals, jsonb)
 -- A confirm tool's call: its pending approval and its thread row with the
 -- card, and with a ledger key the call's ledger row, in one call
 -- (public.record_ai_tool_item). A retry under the same key finds the same
--- approval. When another write already claimed the call, no approval stays.
+-- approval. A new one needs its run still open, so no change joins a card
+-- after its turn settled. When another write already claimed the call, no
+-- approval stays.
 -- Returns the row's sequence and saved body, or null for a claimed call.
 create function public.record_ai_approval(
   p_organization_id uuid,
@@ -97,15 +99,24 @@ create function public.record_ai_approval(
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   v_thread_id uuid;
+  v_run_status public.ai_run_status;
   v_approval public.ai_approvals;
   v_new boolean;
   v_sequence bigint;
 begin
   if jsonb_typeof(p_body -> 'approval') is distinct from 'object' then raise exception 'ai_approval_invalid'; end if;
-  select run.thread_id into v_thread_id from public.ai_runs run
-  where run.id = p_run_id and run.organization_id = p_organization_id and run.user_id = p_user_id;
+  -- The run's lock orders a proposal with the run's settlement: a settled turn's card is final.
+  select run.thread_id, run.status into v_thread_id, v_run_status from public.ai_runs run
+  where run.id = p_run_id and run.organization_id = p_organization_id and run.user_id = p_user_id
+  for update;
   if v_thread_id is null then raise exception 'ai_run_not_found'; end if;
   perform app_private.assert_ai_thread_author(p_organization_id, p_user_id, v_thread_id);
+  if v_run_status <> 'reserved' and not exists (
+    select 1 from public.ai_approvals approval
+    where approval.thread_id = v_thread_id and approval.item_key = p_item_key
+  ) then
+    raise exception 'ai_run_settled';
+  end if;
 
   insert into public.ai_approvals (
     organization_id, thread_id, user_id, item_key, tool_call_id, tool_name, arguments, arguments_hash, expires_at
@@ -307,6 +318,10 @@ begin
   where setting.organization_id = p_organization_id and setting.enabled
   for share;
   v_enabled := found;
+  -- Then the actor's membership, which a member's removal locks before it deletes their threads.
+  perform 1 from public.organization_members member
+  where member.organization_id = p_organization_id and member.user_id = p_actor_id
+  for share;
   perform app_private.lock_ai_card(p_organization_id, p_approval_id);
   select * into v_approval from public.ai_approvals approval
   where approval.id = p_approval_id and approval.organization_id = p_organization_id
@@ -420,7 +435,7 @@ $$;
 -- written from the approved arguments themselves through create_client_request
 -- under the approval's id as the key, with "via WerkFlow KI" in its history,
 -- and marks the approval executed in the same transaction. A repeat returns
--- the first request and writes nothing. Refusals: those of
+-- the first request and writes nothing; `created` says which call wrote it. Refusals: those of
 -- app_private.lock_ai_approval and create_client_request, and
 -- ai_approval_key_taken when another capture already holds the key.
 create function public.create_client_request_from_ai_approval(
@@ -429,7 +444,7 @@ create function public.create_client_request_from_ai_approval(
   p_approval_id uuid,
   p_arguments jsonb
 )
-returns public.client_requests language plpgsql security definer set search_path = '' as $$
+returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   v_approval public.ai_approvals;
   v_request public.client_requests;
@@ -444,7 +459,7 @@ begin
   where request.organization_id = p_organization_id and request.attempt_key = v_approval.id;
   if v_approval.status = 'executed' then
     if v_request.id is null then raise exception 'ai_approval_closed'; end if;
-    return v_request;
+    return pg_catalog.jsonb_build_object('requestId', v_request.id, 'created', false);
   end if;
   if v_request.id is not null then raise exception 'ai_approval_key_taken'; end if;
 
@@ -469,7 +484,7 @@ begin
   perform app_private.show_ai_approval(v_approval, pg_catalog.jsonb_build_object(
     'label', coalesce(v_request.request_number, 'Anfrage'), 'href', '/anfragen/' || v_request.id
   ));
-  return v_request;
+  return pg_catalog.jsonb_build_object('requestId', v_request.id, 'created', true);
 end;
 $$;
 revoke all on function public.create_client_request_from_ai_approval(uuid, uuid, uuid, jsonb)

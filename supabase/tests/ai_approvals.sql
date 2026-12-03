@@ -156,6 +156,17 @@ begin
         -> 'approvals') is distinct from 2 then
     raise exception 'Half a card was taken, or its refusal did not return the whole card';
   end if;
+  -- A settled turn's card is final: no new change joins it, while a retry of a recorded one still answers.
+  begin
+    perform public.record_ai_approval(v_org, v_author, (select id from public.ai_runs
+      where organization_id = v_org and idempotency_key = 'approval-turn'), 'mixed:tool:3', 'toolu_late',
+      'anfrage_anlegen', '{"kurzbeschreibung":"Heizung spät"}',
+      '{"revision":2,"label":"Anfrage anlegen","control":"confirm","outcome":"ok","approval":{"title":"Neue Anfrage","fields":[]}}',
+      'ledger:late', 'claude-haiku-5-5', 'v1', 'tool_call_anfrage_anlegen_ok');
+    raise exception 'A change joined a card after its turn settled';
+  exception when raise_exception then
+    if sqlerrm <> 'ai_run_settled' then raise; end if;
+  end;
   if pg_temp.card_verdict(v_author, array['mixed:1', 'mixed:2']) is distinct from 'ok'
     or pg_temp.card_verdict(v_author, array['approve', 'deny']) is distinct from 'not_found'
     or pg_temp.card_verdict(v_admin, array['mixed:1', 'mixed:2']) is distinct from 'not_found' then
@@ -224,9 +235,11 @@ begin
   end if;
 
   -- The author's approval runs once; its history row says via WerkFlow KI with the thread and tool call.
-  if pg_temp.capture(v_org, v_author, v_approve, v_arguments) is not null
-    or pg_temp.capture(v_org, v_author, v_approve, v_arguments) is not null then
-    raise exception 'The author''s approval did not run';
+  if (public.create_client_request_from_ai_approval(v_org, v_author, v_approve, v_arguments) ->> 'created')
+      is distinct from 'true'
+    or (public.create_client_request_from_ai_approval(v_org, v_author, v_approve, v_arguments) ->> 'created')
+      is distinct from 'false' then
+    raise exception 'The author''s approval did not run once, or a repeat said it wrote the request';
   end if;
   if (select count(*) from public.client_requests where organization_id = v_org) <> 1
     or (select count(*) from public.client_request_events where organization_id = v_org) <> 1 then

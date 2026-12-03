@@ -7,6 +7,7 @@ import type { ActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { Json } from '@/lib/supabase/database.types';
 import { captureUsage } from '@/lib/usage-statistics/capture';
+import { z } from '@/lib/zod';
 
 // The Anfrage WerkFlow KI's `anfrage_anlegen` captures once its author
 // approved the card (werk-flow/werkflow-planning#536). The database writes it
@@ -37,7 +38,7 @@ export async function captureApprovedRequest(
   ctx: ActionContext,
   approval: { id: string; arguments: Json },
 ): Promise<{ success: true } | { success: false; error: string }> {
-  const { error } = await createSupabaseAdminClient().rpc('create_client_request_from_ai_approval', {
+  const { data, error } = await createSupabaseAdminClient().rpc('create_client_request_from_ai_approval', {
     p_organization_id: ctx.orgId,
     p_actor_id: ctx.userId,
     p_approval_id: approval.id,
@@ -48,7 +49,9 @@ export async function captureApprovedRequest(
     logError('captureApprovedRequest: capture failed', error);
     return { success: false, error: 'create_failed' };
   }
-  captureUsage(ctx.orgId, 'request', 'started');
+  // A repeat from another tab answers with the first request: only the call that wrote it counts.
+  if (z.object({ created: z.literal(true) }).safeParse(data).success)
+    captureUsage(ctx.orgId, 'request', 'started');
   revalidatePath('/anfragen');
   return { success: true };
 }

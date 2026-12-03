@@ -19012,49 +19012,7 @@ export type Database = {
           p_arguments: Json;
           p_organization_id: string;
         };
-        Returns: {
-          assigned_to: string | null;
-          attempt_key: string | null;
-          callback_due_at: string | null;
-          caller_address: string | null;
-          caller_email: string | null;
-          caller_name: string | null;
-          caller_phone: string | null;
-          category: Database["public"]["Enums"]["request_category"];
-          client_id: string | null;
-          closed_at: string | null;
-          closed_by: string | null;
-          closed_note: string | null;
-          closed_reason:
-            | Database["public"]["Enums"]["request_close_reason"]
-            | null;
-          contact_id: string | null;
-          converted_at: string | null;
-          converted_by: string | null;
-          converted_job_id: string | null;
-          converted_offer_id: string | null;
-          converted_project_id: string | null;
-          created_at: string;
-          created_by: string | null;
-          details: string | null;
-          equipment_id: string | null;
-          id: string;
-          organization_id: string;
-          received_at: string;
-          request_number: string | null;
-          site_id: string | null;
-          source: Database["public"]["Enums"]["request_source"];
-          status: Database["public"]["Enums"]["request_status"];
-          summary: string;
-          updated_at: string;
-          urgency: Database["public"]["Enums"]["request_urgency"];
-        };
-        SetofOptions: {
-          from: "*";
-          to: "client_requests";
-          isOneToOne: true;
-          isSetofReturn: false;
-        };
+        Returns: Json;
       };
       create_employee_record: {
         Args: {

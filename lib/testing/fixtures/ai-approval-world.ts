@@ -48,6 +48,7 @@ async function recordApproval(world: AiTurnWorld, args: Row, answer: Answer): Pr
   if (!run) return raise('ai_run_not_found');
   const approvals = rows(world, 'ai_approvals');
   let approval = approvals.find((row) => row.thread_id === run.thread_id && row.item_key === args.p_item_key);
+  if (!approval && run.status !== 'reserved') return raise('ai_run_settled');
   const fresh = !approval;
   if (!approval) {
     approval = {
@@ -120,7 +121,8 @@ function captureApproved(world: AiTurnWorld, args: Row): Outcome {
   const held = requests.find(
     (row) => row.organization_id === args.p_organization_id && row.attempt_key === approval.id,
   );
-  if (approval.status === 'executed') return held ? ok(held) : raise('ai_approval_closed');
+  if (approval.status === 'executed')
+    return held ? ok({ requestId: held.id, created: false }) : raise('ai_approval_closed');
   const switchedOn = rows(world, 'ai_organization_settings').some(
     (row) => row.organization_id === args.p_organization_id && row.enabled === true,
   );
@@ -158,7 +160,7 @@ function captureApproved(world: AiTurnWorld, args: Row): Outcome {
       },
     },
   });
-  return ok(request);
+  return ok({ requestId: request.id, created: true });
 }
 
 function closeApproval(world: AiTurnWorld, args: Row): Outcome {
