@@ -17,9 +17,10 @@ const PAYER = 'Hausverwaltung Ahornhof GmbH';
 const SITE = 'Haus Ahornweg';
 const TITLE = 'Heizungstausch Ahornweg';
 
-type Seeded = { offerId: string; jobNumber: string };
+const jobNumberOf = (world: TestWorld): string => testData`AUF-${world.runId}-AHORN`;
 
-async function seedAtPayingSite(world: TestWorld): Promise<Seeded> {
+/** Seeds the customer, its Hausverwaltung, the Einsatzort with its payer role, the offer and the job; answers the offer's id. */
+async function seedAtPayingSite(world: TestWorld): Promise<string> {
   const admin = createAdminClient();
   const actor = world.users.buero.id;
   const payer = await seedCustomer({
@@ -65,27 +66,27 @@ async function seedAtPayingSite(world: TestWorld): Promise<Seeded> {
     )
     .throwOnError();
   if (!offerId) throw new Error('The default recipient set created no offer.');
-  const jobNumber = testData`AUF-${world.runId}-AHORN`;
   await seedJob({
     orgId: world.orgId,
     actorId: actor,
-    jobNumber,
+    jobNumber: jobNumberOf(world),
     title: `${TITLE} ${world.runId}`,
     clientId: customer.clientId,
     siteId,
   });
-  return { offerId, jobNumber };
+  return offerId;
 }
 
 const seeded = (world: TestWorld) =>
   surfaceFixture(world, 'acceptance.default-recipient', () => seedAtPayingSite(world));
 
 async function offerPage(world: TestWorld): Promise<SurfaceDestination> {
-  return { route: `/angebote/${(await seeded(world)).offerId}`, heading: `${TITLE} ${world.runId}` };
+  return { route: `/angebote/${await seeded(world)}`, heading: `${TITLE} ${world.runId}` };
 }
 
 async function jobPage(world: TestWorld): Promise<SurfaceDestination> {
-  return { route: `/auftraege/${(await seeded(world)).jobNumber}`, heading: `${TITLE} ${world.runId}` };
+  await seeded(world);
+  return { route: `/auftraege/${jobNumberOf(world)}`, heading: `${TITLE} ${world.runId}` };
 }
 
 const both = { widths: [1280, 375], schemes: ['light', 'dark'] } as const;
