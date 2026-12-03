@@ -20,9 +20,8 @@
 --    real switch. A trigger refuses a start date in or before a closed period;
 --    it takes the organization's period-order lock, which a close and a reopen
 --    take first, so no close runs between its check and its commit, also for
---    a month without a period row yet. The save touches organization_settings,
---    creating its default row if missing, so open views reload. Recorded
---    minutes never change.
+--    a month without a period row yet. The save touches organization_settings
+--    so open views reload. Recorded minutes never change.
 -- 4. The period fingerprint includes every switch that reaches the period, so
 --    a switch after a preparation makes the close refuse until the period is
 --    prepared again. A period no switch reaches keeps its fingerprint.
@@ -177,12 +176,12 @@ begin
     p_organization_id, p_effective_from, p_counts_as_working_time, v_previous, p_actor_id
   );
 
-  -- Open week views and member lists reload on this table's change. A row
-  -- missing so far gets the column defaults, which are the break rule's
-  -- defaults (getDefaultTimeTrackingSettings).
-  insert into public.organization_settings as settings (organization_id)
-  values (p_organization_id)
-  on conflict (organization_id) do update set updated_at = now();
+  -- Open week views and member lists reload on this table's change. Every
+  -- organization gets its row at creation; a missing row stays missing, since
+  -- creating it would change the period fingerprint's holiday settings.
+  update public.organization_settings settings
+  set updated_at = now()
+  where settings.organization_id = p_organization_id;
 end;
 $$;
 
