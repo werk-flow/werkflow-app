@@ -62,6 +62,24 @@ await assertRefused(
   'none',
 );
 
+signInAs(world, 'buero');
+await assertRefused(
+  world,
+  [
+    [
+      'a version outside the RPC integer range',
+      () =>
+        recordWorkChargingBasis({
+          ...nachAufwand(ownJob),
+          expectedVersion: 2147483648,
+          reason: 'Change',
+        }),
+    ],
+  ],
+  { success: false, error: 'invalid_input' },
+  'none',
+);
+
 for (const role of ['admin', 'buero'] as const) {
   signInAs(world, role);
   // Another organization's job: the one write call refuses it; its inputs read finds no such work.

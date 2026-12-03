@@ -276,7 +276,17 @@ begin
   if found then
     if v_earlier.work_id <> p_work_id then raise exception 'invalid_input'; end if;
     return jsonb_build_object('basisId', v_earlier.id, 'version', v_earlier.version, 'workId', p_work_id,
-      'updatedAt', v_updated_at, 'replay', true);
+      'updatedAt', v_earlier.created_at, 'replay', true);
+  end if;
+
+  -- Conversion locks its offer, then either its job or its project, never
+  -- a project's child jobs. Locking job then parent here has no reverse edge.
+  if p_work_kind = 'job' then
+    perform 1 from public.projects project
+    where project.organization_id = p_organization_id
+      and project.id = (select job.project_id from public.jobs job
+        where job.organization_id = p_organization_id and job.id = p_work_id)
+    for update;
   end if;
 
   -- A job of a project with an order is covered by the project's Auftragsumfang.
@@ -328,7 +338,7 @@ begin
   insert into public.work_charging_bases (
     organization_id, job_id, project_id, work_id, version, replaces_id, reason, kind,
     fixed_price_cents, fixed_price_text, pricing, ordered_by_name, ordered_on, order_channel, note,
-    attempt_key, created_by
+    attempt_key, created_by, created_at
   ) values (
     p_organization_id,
     case when p_work_kind = 'job' then p_work_id end,
@@ -340,7 +350,7 @@ begin
     case when p_kind = 'festpreis' then btrim(p_fixed_price_text) end,
     case when p_kind = 'nach_aufwand' then p_pricing end,
     btrim(coalesce(p_ordered_by_name, '')), p_ordered_on, p_order_channel, btrim(coalesce(p_note, '')),
-    p_attempt_key, p_actor_id
+    p_attempt_key, p_actor_id, now()
   )
   returning id into v_id;
 

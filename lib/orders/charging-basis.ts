@@ -148,7 +148,7 @@ export const recordChargingBasisSchema = z
   .object({
     target: workLeadTargetSchema,
     /** The newest version the form was filled from, 0 for none: a version recorded meanwhile refuses the save. */
-    expectedVersion: z.number().int().min(0),
+    expectedVersion: z.number().int().min(0).max(2147483647),
     attemptKey: uuidSchema,
     reason: z.string().trim().max(2000),
     orderedByName: z.string().trim().min(1).max(200),

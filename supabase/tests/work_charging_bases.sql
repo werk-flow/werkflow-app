@@ -32,13 +32,13 @@ insert into public.clients (id, organization_id, name, client_type, address) val
 ('38930000-0000-4000-8000-000000000020', '38930000-0000-4000-8000-000000000010',
  'Hausverwaltung Lindenhof GmbH', 'gewerblich', 'Hofweg 1, 10117 Berlin');
 -- 50: the repair, assigned to the employee; 51: another job; 59: another organization's.
-insert into public.jobs (id, organization_id, title, job_number, client_id, status, created_by) values
+insert into public.jobs (id, organization_id, title, job_number, client_id, status, created_by, updated_at) values
 ('38930000-0000-4000-8000-000000000050', '38930000-0000-4000-8000-000000000010', 'Heizung tropft',
- 'B-50', '38930000-0000-4000-8000-000000000020', 'nicht_bearbeitet', '38930000-0000-4000-8000-000000000001'),
+ 'B-50', '38930000-0000-4000-8000-000000000020', 'nicht_bearbeitet', '38930000-0000-4000-8000-000000000001', '2026-01-01 00:00+00'),
 ('38930000-0000-4000-8000-000000000051', '38930000-0000-4000-8000-000000000010', 'Spülkasten',
- 'B-51', null, 'nicht_bearbeitet', '38930000-0000-4000-8000-000000000001'),
+ 'B-51', null, 'nicht_bearbeitet', '38930000-0000-4000-8000-000000000001', default),
 ('38930000-0000-4000-8000-000000000059', '38930000-0000-4000-8000-000000000011', 'Fremd',
- 'B-59', null, 'nicht_bearbeitet', '38930000-0000-4000-8000-000000000004');
+ 'B-59', null, 'nicht_bearbeitet', '38930000-0000-4000-8000-000000000004', default);
 insert into public.job_assignments (organization_id, job_id, user_id, assigned_by) values
 ('38930000-0000-4000-8000-000000000010', '38930000-0000-4000-8000-000000000050',
  '38930000-0000-4000-8000-000000000003', '38930000-0000-4000-8000-000000000001');
@@ -307,8 +307,8 @@ declare
   v_retry jsonb := pg_temp.record('38930000-0000-4000-8000-000000000002', 'job',
     '38930000-0000-4000-8000-000000000050', 0, 'festpreis', null, null, '38930000-0000-4000-8000-0000000000a1');
 begin
-  if (v_first ->> 'version')::integer is distinct from 1 or (v_first ->> 'replay')::boolean
-    or v_retry ->> 'basisId' is distinct from v_first ->> 'basisId' or not (v_retry ->> 'replay')::boolean
+  if (v_first ->> 'version')::integer is distinct from 1 or (v_first ->> 'replay')::boolean is distinct from false
+    or v_retry ->> 'basisId' is distinct from v_first ->> 'basisId' or (v_retry ->> 'replay')::boolean is distinct from true
   then
     raise exception 'the first version or its retry answered % and %', v_first, v_retry;
   end if;
@@ -327,6 +327,26 @@ begin
   end if;
 end;
 $$;
+
+-- Replaying an accepted version keeps its stamp after a later root write.
+-- Simulate a later transaction without the trigger replacing its stamp with this transaction's now().
+set local session_replication_role = replica;
+update public.jobs set updated_at = now() + interval '1 second'
+where id = '38930000-0000-4000-8000-000000000050';
+set local session_replication_role = origin;
+set local role service_role;
+do $$
+declare
+  v_retry jsonb := pg_temp.record('38930000-0000-4000-8000-000000000002', 'job',
+    '38930000-0000-4000-8000-000000000050', 0, 'festpreis', null, null, '38930000-0000-4000-8000-0000000000a1');
+begin
+  if v_retry ->> 'updatedAt' is distinct from
+    (select answer ->> 'updatedAt' from recorded where label = 'first') then
+    raise exception 'a replay must return the accepted writes stamp after a later write';
+  end if;
+end;
+$$;
+reset role;
 
 -- A recorded version cannot change or go, also for the server and the database owner.
 select pg_temp.expect_refusal('a changed version',

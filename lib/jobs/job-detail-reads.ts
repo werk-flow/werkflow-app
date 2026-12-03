@@ -383,6 +383,7 @@ export async function readJobByNumber(
     .order('version', { referencedTable: 'work_billing_parties', ascending: false })
     .order('started_at', { referencedTable: 'work_leads', ascending: false })
     .order('id', { referencedTable: 'work_leads' })
+    .limit(1, { referencedTable: 'job_charging_bases' })
     .maybeSingle();
 
   // A failed read is a failure the page shows with a retry, never an absent job.

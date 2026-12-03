@@ -132,6 +132,16 @@ describe('a recorded basis needs its facts, and a change its reason', () => {
   } as const;
   test.each([
     ['a first version without reason', base, true],
+    [
+      'the largest PostgreSQL integer version',
+      { ...base, expectedVersion: 2147483647, reason: 'Change' },
+      true,
+    ],
+    [
+      'a version outside PostgreSQL integer range',
+      { ...base, expectedVersion: 2147483648, reason: 'Change' },
+      false,
+    ],
     ['a change without reason', { ...base, expectedVersion: 1, reason: '  ' }, false],
     ['a change with reason', { ...base, expectedVersion: 1, reason: 'Festpreis vereinbart' }, true],
     ['no ordering person', { ...base, orderedByName: ' ' }, false],
