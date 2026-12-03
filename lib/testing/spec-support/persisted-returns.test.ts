@@ -63,11 +63,6 @@ const NON_PERSISTED_RETURNS: readonly { file: string; name: string; reason: stri
     reason: 'resolves a detail pattern to the page the audit opens, not a saved row',
   },
   {
-    file: 'tests/audit/support/surface-routes.ts',
-    name: 'openStockCountRoute',
-    reason: 'returns the address of the count „Zählen“ opened, not a saved row',
-  },
-  {
     file: 'tests/audit/support/layout-shifts.ts',
     name: 'shiftsAfterUsable',
     reason: 'reads the layout shifts of a rendered page, not a saved row',

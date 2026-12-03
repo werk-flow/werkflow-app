@@ -12,7 +12,7 @@ import {
 } from '../../golden/support/steps/time-tracking';
 import { ownedBerlinWeekAtOffset } from '../../golden/support/date-ownership';
 import type { TestWorld } from '../../golden/support/world';
-import { openStockCountRoute } from './surface-routes';
+import { detailDestination } from './surface-routes';
 import { prepareVisualCalendarWeek, VISUAL_NAMES, type VisualDetails } from './visual-fixtures';
 
 // The page families of the visual references (tests/audit/visual/references.spec.ts):
@@ -164,7 +164,8 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     id: 'zaehlung',
     role: 'admin',
     covers: ['/inventar/zaehlung/[countId]'],
-    route: (_details, page) => openStockCountRoute(page),
+    route: async (_details, page, world) =>
+      (await detailDestination('/inventar/zaehlung/[countId]', page, world, '')).route,
     heading: 'Zählung',
   },
   {

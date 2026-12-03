@@ -149,6 +149,7 @@ function CountEntry({ count, onReviewed }: { count: StockCount; onReviewed: (rev
                 error={drafts.errorOf(line.itemId)}
                 onEdit={(text) => drafts.edit(line, text)}
                 onSave={() => void drafts.save(line.itemId)}
+                onDiscard={() => drafts.discard(line.itemId)}
               />
             ))}
           </ul>
@@ -178,6 +179,7 @@ function CountLineRow({
   error,
   onEdit,
   onSave,
+  onDiscard,
 }: {
   line: StockCountLine;
   /** The unit the field counts in: the draft's when one is open. */
@@ -188,6 +190,7 @@ function CountLineRow({
   error: string | null;
   onEdit: (text: string) => void;
   onSave: () => void;
+  onDiscard: () => void;
 }) {
   const inputId = countInputId(line.itemId);
   return (
@@ -218,6 +221,11 @@ function CountLineRow({
           <InlinePending active={saving} keepSpace />
         </div>
       </Field>
+      {error && draft !== undefined ? (
+        <Button type="button" variant="link" size="sm" onClick={onDiscard}>
+          Eingabe verwerfen
+        </Button>
+      ) : null}
     </li>
   );
 }

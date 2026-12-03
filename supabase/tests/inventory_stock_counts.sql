@@ -289,6 +289,15 @@ begin
     v_org, v_count, '99300000-0000-4000-8000-000000000039'),
     'insert or update on table "inventory_stock_count_lines" violates foreign key constraint "inventory_stock_count_lines_item_fkey"',
     'a count line must not name another organization''s article');
+  -- A count holds its Lager against a delete, but not against its organization's deletion.
+  perform pg_temp.expect_refusal(format(
+    'delete from public.inventory_locations where id = %L', '99300000-0000-4000-8000-000000000021'),
+    'update or delete on table "inventory_locations" violates foreign key constraint "inventory_stock_counts_location_fkey" on table "inventory_stock_counts"',
+    'a Lager with a count must not be deleted on its own');
+  delete from public.organizations where id = v_foreign_org;
+  if exists (select 1 from public.inventory_stock_counts where id = v_foreign_count) then
+    raise exception 'an organization with an open count must be deletable';
+  end if;
   if has_table_privilege('service_role', 'public.inventory_stock_count_lines', 'insert')
     or has_table_privilege('service_role', 'public.inventory_stock_counts', 'update') then
     raise exception 'only the count functions write a count: service_role reads it';

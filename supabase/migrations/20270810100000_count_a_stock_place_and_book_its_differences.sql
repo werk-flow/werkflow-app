@@ -39,6 +39,10 @@
 -- Employees read no count: the select policy admits managers only, and the
 -- lines have no client grant.
 --
+-- The keys to a location, an article and a count refuse a delete with `no
+-- action`, checked at the end of the statement: an organization's deletion
+-- cascades to both sides first, a single delete is still refused.
+--
 -- Expand-only: two new tables, one nullable column on inventory_movements,
 -- and the unit guard's body with one more refusal.
 
@@ -56,14 +60,16 @@ create table public.inventory_stock_counts (
   updated_at timestamptz not null default now(),
   constraint inventory_stock_counts_booked_at check ((status = 'booked') = (booked_at is not null)),
   constraint inventory_stock_counts_location_fkey foreign key (location_id, organization_id)
-    references public.inventory_locations (id, organization_id) on delete restrict
+    references public.inventory_locations (id, organization_id) on delete no action
 );
 
 create unique index inventory_stock_counts_one_open_per_location
   on public.inventory_stock_counts (organization_id, location_id) where status = 'open';
 create unique index inventory_stock_counts_replident_idx
   on public.inventory_stock_counts (id, organization_id);
-create index inventory_stock_counts_location_id_fk_idx on public.inventory_stock_counts (location_id);
+create index inventory_stock_counts_organization_id_fk_idx on public.inventory_stock_counts (organization_id);
+create index inventory_stock_counts_location_fk_idx
+  on public.inventory_stock_counts (location_id, organization_id);
 create index inventory_stock_counts_started_by_fk_idx on public.inventory_stock_counts (started_by);
 create index inventory_stock_counts_booked_by_fk_idx on public.inventory_stock_counts (booked_by);
 
@@ -81,12 +87,15 @@ create table public.inventory_stock_count_lines (
   constraint inventory_stock_count_lines_count_fkey foreign key (stock_count_id, organization_id)
     references public.inventory_stock_counts (id, organization_id) on delete cascade,
   constraint inventory_stock_count_lines_item_fkey foreign key (item_id, organization_id)
-    references public.inventory_items (id, organization_id) on delete restrict
+    references public.inventory_items (id, organization_id) on delete no action
 );
 
 create index inventory_stock_count_lines_organization_id_fk_idx
   on public.inventory_stock_count_lines (organization_id);
-create index inventory_stock_count_lines_item_id_fk_idx on public.inventory_stock_count_lines (item_id);
+create index inventory_stock_count_lines_count_fk_idx
+  on public.inventory_stock_count_lines (stock_count_id, organization_id);
+create index inventory_stock_count_lines_item_fk_idx
+  on public.inventory_stock_count_lines (item_id, organization_id);
 
 comment on column public.inventory_stock_count_lines.counted_quantity is
   'The counted quantity in the article''s base unit; null is „nicht gezählt“ and books nothing.';
@@ -102,9 +111,9 @@ alter table public.inventory_movements add column stock_count_id uuid;
 -- @destructive: after release f5a7807baa05: the key holds only stock_count_id, a column this migration adds and that build never writes, so none of its writes can break it
 alter table public.inventory_movements
   add constraint inventory_movements_stock_count_fkey foreign key (stock_count_id, organization_id)
-    references public.inventory_stock_counts (id, organization_id) on delete restrict not valid;
-create index inventory_movements_stock_count_id_fk_idx
-  on public.inventory_movements (stock_count_id) where stock_count_id is not null;
+    references public.inventory_stock_counts (id, organization_id) on delete no action not valid;
+create index inventory_movements_stock_count_fk_idx
+  on public.inventory_movements (stock_count_id, organization_id) where stock_count_id is not null;
 comment on column public.inventory_movements.stock_count_id is
   'The count whose booked difference this correction is.';
 

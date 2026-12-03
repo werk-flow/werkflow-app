@@ -82,10 +82,14 @@ export async function detailDestination(
     return { route, heading: TIME_ACCOUNT_COPY.monthlyResults };
   }
   if (pattern === '/inventar/zaehlung/[countId]') {
-    return {
-      route: await openStockCountRoute(page, world.inventory.locationName),
-      heading: world.inventory.locationName,
-    };
+    // The first Lager's count, opened through „Zählen“ as the office does.
+    await page.goto('/inventar?tab=locations');
+    await page
+      .getByRole('button', { name: /zählen$/ })
+      .first()
+      .click();
+    await expect(page).toHaveURL(/\/inventar\/zaehlung\/[0-9a-f-]{36}$/);
+    return { route: new URL(page.url()).pathname, heading: 'Zählung' };
   }
   const details = await prepareLayoutDetails(world);
   const names = layoutNames(world);
@@ -129,20 +133,6 @@ export async function detailDestination(
     case '/auftraege/uebergaben/[targetType]/[targetId]':
       return { route: `/auftraege/uebergaben/auftrag/${details.jobId}`, heading: names.job };
   }
-}
-
-/**
- * Opens a Lager's count through „Zählen“, as the office does, and returns its
- * address: the named Lager's, or the first one's.
- */
-export async function openStockCountRoute(page: Page, locationName?: string): Promise<string> {
-  await page.goto('/inventar?tab=locations');
-  const zaehlen = locationName
-    ? page.getByRole('button', { name: `${locationName} zählen`, exact: true })
-    : page.getByRole('button', { name: /zählen$/ }).first();
-  await zaehlen.click();
-  await expect(page).toHaveURL(/\/inventar\/zaehlung\/[0-9a-f-]{36}$/);
-  return new URL(page.url()).pathname;
 }
 
 /**

@@ -28,6 +28,12 @@ function withEntry<Value>(
   return next;
 }
 
+/** The drafts with a new text for `line`, keeping the unit and line of its first keystroke. */
+function withDraft(drafts: Drafts, line: StockCountLine, text: string): Drafts {
+  const first = drafts[line.itemId];
+  return { ...drafts, [line.itemId]: { text, unit: first?.unit ?? line.unit, line: first?.line ?? line } };
+}
+
 /** The lines of drafts that `lines` no longer holds. */
 function unlistedLines(drafts: Drafts, lines: readonly StockCountLine[]): StockCountLine[] {
   return Object.values(drafts)
@@ -129,15 +135,12 @@ export function useStockCountDrafts(
     /** The lines of drafts the server no longer lists, so they can still be corrected or cleared. */
     unlisted: (lines: readonly StockCountLine[]) => unlistedLines(drafts, lines),
     errorOf: (itemId: string) => errors[itemId] ?? null,
-    edit: (line: StockCountLine, text: string) =>
-      updateDrafts((current) => ({
-        ...current,
-        [line.itemId]: {
-          text,
-          unit: current[line.itemId]?.unit ?? line.unit,
-          line: current[line.itemId]?.line ?? line,
-        },
-      })),
+    edit: (line: StockCountLine, text: string) => updateDrafts((current) => withDraft(current, line, text)),
+    /** Drops an article's typed quantity that cannot be saved; a saved entry stays as it is. */
+    discard: (itemId: string) => {
+      updateDrafts((current) => withEntry(current, itemId, null));
+      setError(itemId, null);
+    },
     save,
     settleAll,
   };
