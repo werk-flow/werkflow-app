@@ -11,6 +11,8 @@ import { WorkerStart } from '@/components/dashboard/worker-start';
 import { DashboardContentSkeleton } from '@/components/loading-states/dashboard-content-skeleton';
 import { KalenderPageSkeleton } from '@/components/loading-states/kalender-page-skeleton';
 import { readCalendarPage } from '@/components/kalender/calendar-page-read';
+import { CalendarReadError } from '@/components/kalender/calendar-read-error';
+import { OfficeStartPageSkeleton } from '@/components/loading-states/office-start-page-skeleton';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { getBusinessTodayIso } from '@/lib/date-time/berlin';
@@ -74,7 +76,11 @@ async function OfficeCalendarData({
     currentUserRole: role,
     businessDate: getBusinessTodayIso(),
   });
-  return <OfficeStartCalendar read={read} />;
+  return read.kind === 'ready' ? (
+    <OfficeStartCalendar calendar={read.props} fallback={<KalenderPageSkeleton embedded />} />
+  ) : (
+    <CalendarReadError kind={read.kind} embedded />
+  );
 }
 
 export default async function DashboardPage() {
@@ -104,6 +110,7 @@ export default async function DashboardPage() {
       <PageShell>
         <FlashBanners />
         <OfficeStart
+          fallback={<OfficeStartPageSkeleton />}
           calendar={
             <Suspense fallback={<KalenderPageSkeleton embedded />}>
               <OfficeCalendarData activeOrgId={activeOrgId} userId={user.id} role={role} />

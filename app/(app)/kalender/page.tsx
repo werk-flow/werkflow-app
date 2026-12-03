@@ -3,7 +3,8 @@ import { Suspense } from 'react';
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { calendarDateFromQuery } from '@/lib/calendar/date-range';
 import { readCalendarPage } from '@/components/kalender/calendar-page-read';
-import { CalendarFromRead } from '@/components/kalender/calendar-from-read';
+import { CalendarContainer } from '@/components/kalender/calendar-container';
+import { CalendarReadError } from '@/components/kalender/calendar-read-error';
 import { KalenderPageSkeleton } from '@/components/loading-states/kalender-page-skeleton';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
@@ -20,7 +21,12 @@ async function KalenderData({
   searchParams: Promise<{ date?: string | string[] }>;
 }) {
   const businessDate = calendarDateFromQuery((await searchParams).date, getBusinessTodayIso());
-  return <CalendarFromRead read={await readCalendarPage({ ...scope, businessDate })} />;
+  const read = await readCalendarPage({ ...scope, businessDate });
+  return read.kind === 'ready' ? (
+    <CalendarContainer {...read.props} />
+  ) : (
+    <CalendarReadError kind={read.kind} />
+  );
 }
 
 export default async function KalenderPage({

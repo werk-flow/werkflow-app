@@ -1,39 +1,78 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ComponentType, type ReactElement, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 
 import { useLiveAttentionOverview } from '@/components/aufgaben/use-aufgaben-overview';
-import type { CalendarPageRead } from '@/components/kalender/calendar-page-read';
+import type { CalendarContainerProps } from '@/components/kalender/calendar-container';
 import { EmbeddedCalendarContext } from '@/components/kalender/embedded-calendar-context';
 import { useOrganization } from '@/components/organization/organization-context';
-import { KalenderPageSkeleton } from '@/components/loading-states/kalender-page-skeleton';
-import { OfficeStartPageSkeleton } from '@/components/loading-states/office-start-page-skeleton';
 import { OfficeStartSkeleton } from '@/components/loading-states/office-start-skeleton';
 import { OnCallNowCard } from '@/components/on-call/on-call-now-card';
+import { SectionError } from '@/components/ui/section-error';
 import { groupOfficeStartTasks } from '@/lib/attention/task-sections';
+import { logError } from '@/lib/logging';
+import type { OfficeStartLayoutProps } from './office-start-layout';
 import { OfficeStartView } from './office-start-sections';
 
-// Only Büro and Admin render these: in their own chunks, the page's client
-// references, which every clock action's render sends, stay as they are for
-// the field worker, whose start page shares the route.
-const OfficeStartLayout = dynamic(
-  () => import('./office-start-layout').then((mod) => mod.OfficeStartLayout),
-  { loading: () => <OfficeStartPageSkeleton /> },
+// The calendar, the pane layout and the owner start load as their own chunks:
+// the field worker's start page shares this route, every clock action's render
+// sends its client references, and the field worker's phone prefetches its code
+// on every cold start. Their skeletons come from the server as props, so no
+// skeleton module joins this route's code either.
+
+/** A start page part whose code cannot load (a chunk a deployment removed, a dropped connection). */
+function StartPartLoadError(): ReactElement {
+  return (
+    <div className="p-4 sm:p-6">
+      <SectionError onRetry={() => window.location.reload()}>
+        Deine Startseite konnte nicht geladen werden. Bitte lade die Seite neu.
+      </SectionError>
+    </div>
+  );
+}
+
+/** Imports one part of the office start; a failed load shows the failure with a reload. */
+function startPart<Props extends object>(
+  name: string,
+  load: () => Promise<ComponentType<Props>>,
+): ComponentType<Props> {
+  return lazy(async () => {
+    try {
+      return { default: await load() };
+    } catch (error) {
+      logError(`OfficeStart: ${name} code failed to load`, error);
+      return { default: StartPartLoadError };
+    }
+  });
+}
+
+const OfficeStartLayout = startPart<OfficeStartLayoutProps>('layout', () =>
+  import('./office-start-parts').then((mod) => mod.OfficeStartLayout),
 );
-const LazyCalendarFromRead = dynamic(
-  () => import('@/components/kalender/calendar-from-read').then((mod) => mod.CalendarFromRead),
-  { loading: () => <KalenderPageSkeleton embedded /> },
+const LazyCalendarContainer = startPart<CalendarContainerProps>('calendar', () =>
+  import('./office-start-parts').then((mod) => mod.CalendarContainer),
 );
 const OwnerStartView = dynamic(() => import('./owner-start').then((mod) => mod.OwnerStartView), {
   loading: () => <OfficeStartSkeleton />,
 });
 
-/** The office's calendar on the start page, from the same read as `/kalender`, inside the start page's body. */
-export function OfficeStartCalendar({ read }: { read: CalendarPageRead }) {
+/**
+ * The office's calendar on the start page, from the same read as `/kalender`,
+ * inside the start page's body. `fallback` is the calendar's skeleton.
+ */
+export function OfficeStartCalendar({
+  calendar,
+  fallback,
+}: {
+  calendar: CalendarContainerProps;
+  fallback: ReactNode;
+}) {
   return (
     <EmbeddedCalendarContext value>
-      <LazyCalendarFromRead read={read} />
+      <Suspense fallback={fallback}>
+        <LazyCalendarContainer {...calendar} />
+      </Suspense>
     </EmbeddedCalendarContext>
   );
 }
@@ -44,25 +83,28 @@ export function OfficeStartCalendar({ read }: { read: CalendarPageRead }) {
  * Aufgaben sections without personnel approvals, each with its count and
  * first items). Between the two, Admin sees what needs the owner's decision,
  * from the same read. The tasks read in the browser, because every clock
- * action renders the dashboard's server component again.
+ * action renders the dashboard's server component again. `fallback` is the
+ * page's skeleton while the layout's code loads.
  */
-export function OfficeStart({ calendar }: { calendar: ReactNode }) {
+export function OfficeStart({ calendar, fallback }: { calendar: ReactNode; fallback: ReactNode }) {
   const { activeOrg } = useOrganization();
   const attention = useLiveAttentionOverview();
   const taskCount = attention.data
     ? groupOfficeStartTasks(attention.data.tasks).reduce((count, section) => count + section.tasks.length, 0)
     : null;
   return (
-    <OfficeStartLayout
-      calendar={calendar}
-      taskCount={taskCount}
-      tasks={
-        <div className="mx-auto max-w-3xl space-y-6">
-          <OnCallNowCard />
-          {activeOrg?.role === 'admin' && <OwnerStartView attention={attention} />}
-          <OfficeStartView attention={attention} />
-        </div>
-      }
-    />
+    <Suspense fallback={fallback}>
+      <OfficeStartLayout
+        calendar={calendar}
+        taskCount={taskCount}
+        tasks={
+          <div className="mx-auto max-w-3xl space-y-6">
+            <OnCallNowCard />
+            {activeOrg?.role === 'admin' && <OwnerStartView attention={attention} />}
+            <OfficeStartView attention={attention} />
+          </div>
+        }
+      />
+    </Suspense>
   );
 }

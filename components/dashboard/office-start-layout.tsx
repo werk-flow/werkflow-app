@@ -14,16 +14,14 @@ function isPane(value: string): value is OfficeStartPane {
  * leads and „Aufgaben“ is one tap away; from `xl` on both stand side by side
  * and the switch is hidden. The pane is session state, like a scroll position.
  */
-export function OfficeStartLayout({
-  calendar,
-  tasks,
-  taskCount,
-}: {
+export type OfficeStartLayoutProps = {
   calendar: ReactNode;
   tasks: ReactNode;
   /** The open tasks the start page lists, once read. */
   taskCount: number | null;
-}) {
+};
+
+export function OfficeStartLayout({ calendar, tasks, taskCount }: OfficeStartLayoutProps) {
   const [pane, setPane] = useState<OfficeStartPane>('calendar');
   return (
     <OfficeStartFrame
