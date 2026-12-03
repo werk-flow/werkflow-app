@@ -196,6 +196,16 @@ begin
     or pg_temp.card_verdict(v_admin, array['mixed:1', 'mixed:2']) is distinct from 'not_found' then
     raise exception 'A whole card was refused, or one across cards or of another person was taken';
   end if;
+  -- A member suspended after their context was resolved reads no arguments of their card.
+  insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
+  values (v_org, (select id from public.employee_records where organization_id = v_org and user_id = v_author),
+    'suspended', now());
+  if pg_temp.card_verdict(v_author, array['mixed:1', 'mixed:2']) is distinct from 'not_found' then
+    raise exception 'A suspended author read their card';
+  end if;
+  delete from public.personnel_access_lifecycles
+  where organization_id = v_org
+    and employee_record_id = (select id from public.employee_records where organization_id = v_org and user_id = v_author);
 end;
 $$;
 
@@ -333,6 +343,14 @@ begin
     perform app_private.close_ai_approval(v_org, v_author, (select id from public.ai_approvals
       where organization_id = v_org and item_key = 'mixed:tool:2'), 'denied');
     raise exception 'A card with a change that ran was denied';
+  exception when raise_exception then
+    if sqlerrm <> 'ai_card_approved' then raise; end if;
+  end;
+  -- A card whose only change ran is not denied: the denial is refused, not reported as taken.
+  begin
+    perform public.decide_ai_card(v_org, v_author, 'ae600000-0000-4000-8000-000000000020', 'deny',
+      jsonb_build_object(v_approve, null));
+    raise exception 'A card whose change ran was reported as denied';
   exception when raise_exception then
     if sqlerrm <> 'ai_card_approved' then raise; end if;
   end;

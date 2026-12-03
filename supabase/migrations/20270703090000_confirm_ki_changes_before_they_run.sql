@@ -187,8 +187,9 @@ revoke all on function app_private.ai_card_has(public.ai_approvals, public.ai_ap
 
 -- The whole card a decision names, read under its thread's lock, which every
 -- approval's write takes too: the author's changes of one turn in their
--- thread, oldest first, without their hash. Verdict not_found when an id is
--- not among them or the ids span cards; card_changed when the card still has
+-- thread, oldest first, without their hash. Verdict not_found when the
+-- caller is no longer an active member, an id is not among them or the ids
+-- span cards; card_changed when the card still has
 -- an unexpired waiting change the decision leaves out, or a turn of the
 -- thread still runs and may add one; else ok.
 create function public.read_ai_card(
@@ -212,6 +213,10 @@ begin
   perform 1 from public.organization_members member
   where member.organization_id = p_organization_id and member.user_id = p_user_id
   for share;
+  -- The caller's context was resolved before this call: a member removed or suspended since reads nothing.
+  if not found or not app_private.p1_24_has_effective_access(p_organization_id, p_user_id) then
+    return pg_catalog.jsonb_build_object('verdict', 'not_found', 'approvals', '[]'::jsonb);
+  end if;
   perform 1 from public.ai_threads thread
   where thread.id = p_thread_id and thread.organization_id = p_organization_id and thread.user_id = p_user_id
   for update;
@@ -541,6 +546,13 @@ begin
   v_card := public.read_ai_card(p_organization_id, p_user_id, p_thread_id,
     array(select key::uuid from pg_catalog.jsonb_object_keys(p_arguments) key));
   if v_card ->> 'verdict' is distinct from 'ok' then return v_card; end if;
+  -- A card with a change that ran is not denied, even when that was its only change.
+  if p_decision = 'deny' and exists (
+    select 1 from pg_catalog.jsonb_array_elements(v_card -> 'approvals') approval
+    where approval.value ->> 'status' = 'executed'
+  ) then
+    raise exception 'ai_card_approved';
+  end if;
   for v_approval in
     select approval.value from pg_catalog.jsonb_array_elements(v_card -> 'approvals') approval
     where approval.value ->> 'status' = 'pending'
@@ -560,7 +572,8 @@ begin
       else
         v_closing := 'failed';
       end if;
-    exception when raise_exception then
+    -- A customer deleted after its check fails only its own change, as a refused one does.
+    exception when raise_exception or foreign_key_violation then
       -- These refuse the whole decision and leave the card waiting: the person may decide again
       -- once the switch, their access or their role is back.
       if sqlerrm in ('ai_disabled', 'ai_actor_without_access', 'not_authorized') then raise; end if;

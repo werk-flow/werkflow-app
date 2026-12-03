@@ -221,7 +221,12 @@ const cardState = () => {
 {
   resetAiTables(world);
   signInAs(world, 'buero');
-  const batch = JSON.stringify({ name: 'anfrage_anlegen', input: ANFRAGE, mal: AI_APPROVALS_PER_CARD + 1 });
+  // Valid JSON with a space before the colon: the replay reads the count from the parsed request.
+  const batch = JSON.stringify({
+    name: 'anfrage_anlegen',
+    input: ANFRAGE,
+    mal: AI_APPROVALS_PER_CARD + 1,
+  }).replace('"mal":', '"mal" : ');
   await readTurn(world, await postTurn(`[replay:stapel] ${batch}`));
   const approvalIds = tableRows(world, 'ai_approvals').map((row) => String(row.id));
   assert.equal(approvalIds.length, AI_APPROVALS_PER_CARD, 'a card must hold at most its limit of changes');

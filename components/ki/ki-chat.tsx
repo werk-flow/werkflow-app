@@ -6,11 +6,12 @@ import { useState } from 'react';
 import { KiTimelineSkeleton } from '@/components/loading-states/ki-timeline-skeleton';
 import { PageBody } from '@/components/shared/page-shell';
 import { Button } from '@/components/ui/button';
+import { ErrorText } from '@/components/ui/error-text';
 import { SectionError } from '@/components/ui/section-error';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useWallClockTick } from '@/hooks/use-wall-clock-tick';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
-import type { AiThreadRow, AiThreadWindow } from '@/lib/ai/thread-types';
+import type { AiThreadRow, AiThreadWindow, AiToolRow } from '@/lib/ai/thread-types';
 import { waitingApprovals } from '@/lib/ui/ki-rows';
 import { KiApprovalCard } from './ki-approval-card';
 import { KiComposer } from './ki-composer';
@@ -163,7 +164,9 @@ function KiThread({
 /**
  * The card that waits for the person stands in for the composer while no
  * answer is written; the composer stays mounted with its draft (brief
- * non-negotiable 8) and comes back once the card is decided or expired.
+ * non-negotiable 8) and comes back once the card is decided or expired. A
+ * decision on its way keeps its card, even one that expires meanwhile, and
+ * its failure stays visible: on the card while it waits, else above the composer.
  */
 function KiInput({
   organizationId,
@@ -179,13 +182,16 @@ function KiInput({
   children: React.ReactNode;
 }): React.JSX.Element {
   'use memo';
+  const [held, setHeld] = useState<{ turn: string; rows: AiToolRow[] } | null>(null);
+  const [notice, setNotice] = useState<{ threadId: string; turn: string; message: string } | null>(null);
   const expiries = entries.flatMap((entry) =>
     entry.role === 'tool' && entry.approval?.state === 'pending'
       ? [Date.parse(entry.approval.expiresAt)]
       : [],
   );
   const now = useWallClockTick(60_000, expiries.length > 0, Math.max(0, ...expiries));
-  const card = threadId ? waitingApprovals(entries, now) : null;
+  const card = threadId ? (held ?? waitingApprovals(entries, now)) : null;
+  const failure = notice?.threadId === threadId ? notice : null;
   return (
     <>
       {threadId && card && (
@@ -193,11 +199,25 @@ function KiInput({
           <KiApprovalCard
             key={card.turn}
             rows={card.rows}
-            decide={{ organizationId, threadId, onDecided: (rows) => onDecided(threadId, rows) }}
+            decide={{
+              organizationId,
+              threadId,
+              failure: failure?.turn === card.turn ? failure.message : null,
+              onStart: () => {
+                setNotice(null);
+                setHeld(card);
+              },
+              onDecided: (rows) => onDecided(threadId, rows),
+              onSettled: (message) => {
+                setHeld(null);
+                setNotice(message ? { threadId, turn: card.turn, message } : null);
+              },
+            }}
           />
         </div>
       )}
       <div className="shrink-0" hidden={card !== null}>
+        {!card && <ErrorText className="px-4 pt-3">{failure?.message}</ErrorText>}
         {children}
       </div>
     </>

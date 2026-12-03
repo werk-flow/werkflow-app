@@ -77,20 +77,29 @@ export function KiApprovalCard({
   decide,
 }: {
   rows: readonly AiToolRow[];
-  /** The thread and organization the card belongs to, and where its new rows go; absent for a decided card. */
-  decide?: { organizationId: string; threadId: string; onDecided: (rows: AiThreadRow[]) => void };
+  /**
+   * The thread and organization the card belongs to, where its new rows go, and the decision's
+   * failure, which its holder keeps; absent for a decided card.
+   */
+  decide?: {
+    organizationId: string;
+    threadId: string;
+    failure: string | null;
+    onStart: () => void;
+    onDecided: (rows: AiThreadRow[]) => void;
+    onSettled: (failure: string | null) => void;
+  };
 }): React.JSX.Element {
   const approvals = rows.flatMap((row) => (row.approval ? [row.approval] : []));
   const until = Math.max(...approvals.map((approval) => Date.parse(approval.expiresAt)));
   const now = useWallClockTick(60_000, decide !== undefined, until);
   const action = useServerAction(decideKiChanges);
   const [choice, setChoice] = useState<'approve' | 'deny' | null>(null);
-  const [failure, setFailure] = useState<string | null>(null);
 
   async function choose(decision: 'approve' | 'deny'): Promise<void> {
     if (!decide) return;
     setChoice(decision);
-    setFailure(null);
+    decide.onStart();
     const result = await action
       .run({
         organizationId: decide.organizationId,
@@ -101,7 +110,9 @@ export function KiApprovalCard({
       .catch((): DecideKiChangesResult => ({ success: false, error: 'load_failed', rows: [] }));
     // A refusal carries the card too: a change that ran before a later one failed shows as run.
     if (result.rows.length > 0) decide.onDecided(result.rows);
-    if (!result.success) setFailure(describeFailure(result.error, DECISION_FAILURES, DECISION_FAILED));
+    decide.onSettled(
+      result.success ? null : describeFailure(result.error, DECISION_FAILURES, DECISION_FAILED),
+    );
   }
 
   return (
@@ -140,7 +151,7 @@ export function KiApprovalCard({
           </Button>
         </div>
       )}
-      {failure && <ErrorText>{failure}</ErrorText>}
+      <ErrorText>{decide?.failure}</ErrorText>
     </section>
   );
 }

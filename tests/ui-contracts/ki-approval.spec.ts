@@ -10,7 +10,7 @@ import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fi
 
 const THREAD_A = '00000000-0000-4000-8000-0000000000c1';
 
-const card = (state: AiApprovalCard['state']): AiToolRow => ({
+const card = (state: AiApprovalCard['state'], expiresAt = '2099-01-01T00:00:00.000Z'): AiToolRow => ({
   key: 'k:tool:1',
   sequence: 2,
   role: 'tool',
@@ -23,20 +23,20 @@ const card = (state: AiApprovalCard['state']): AiToolRow => ({
   approval: {
     id: '00000000-0000-4000-8000-0000000000e1',
     state,
-    expiresAt: '2099-01-01T00:00:00.000Z',
+    expiresAt,
     title: 'Neue Anfrage: Heizung fällt aus',
     fields: [{ label: 'Beschreibung', value: 'Erste Zeile\n[Link](/kunden) **fett**' }],
     result: state === 'executed' ? { label: 'Anfrage', href: '/anfragen/1' } : null,
   },
 });
 
-async function openWaitingCard(page: Page): Promise<void> {
+async function openWaitingCard(page: Page, waiting = card('pending')): Promise<void> {
   await openContractFixture(page, 'ki-chat');
   await page.evaluate(
     ([id, row]) => {
       window.uiContractKiWindows[id] = { messages: [row], hasOlder: false };
     },
-    [THREAD_A, card('pending')] as const,
+    [THREAD_A, waiting] as const,
   );
   await page
     .getByRole('complementary', { name: 'Chats' })
@@ -83,4 +83,42 @@ test('a decision that breaks off keeps the card with its reason and both buttons
   await expect(waiting(page).getByText('Deine Entscheidung konnte nicht gespeichert werden.')).toBeVisible();
   await expect(waiting(page).getByRole('button', { name: 'Ablehnen', exact: true })).toBeEnabled();
   await expect(waiting(page).getByRole('button', { name: 'Bestätigen', exact: true })).toBeEnabled();
+});
+
+test('a decision on its way keeps its card when the card expires, and its failure stays in view', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-12-03T10:00:00.000Z') });
+  await openWaitingCard(page, card('pending', '2026-12-03T10:00:30.000Z'));
+  const approve = waiting(page).getByRole('button', { name: 'Bestätigen', exact: true });
+  await approve.click();
+  await expectHeldWrite(page, 'decide-ki-changes');
+  await page.clock.fastForward('02:00');
+  await expect(approve).toHaveAttribute('aria-busy', 'true');
+  await answerHeldWrite(page, 'throw');
+  // Settled and expired, the waiting card leaves (the thread keeps its expired row); the composer comes
+  // back with the failure above it.
+  await expect(page.getByRole('button', { name: 'Bestätigen', exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole('list', { name: 'Verlauf' }).getByText('Abgelaufen, nichts angelegt'),
+  ).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' })).toBeVisible();
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Deine Entscheidung konnte nicht gespeichert werden.' }),
+  ).toBeVisible();
+});
+
+test('a refusal that carries the card shows the card as it reads now and the reason', async ({ page }) => {
+  await openWaitingCard(page);
+  await page.evaluate((row) => {
+    window.uiContractKiDecided = { approve: [row] };
+  }, card('executed'));
+  await waiting(page).getByRole('button', { name: 'Bestätigen', exact: true }).click();
+  await expectHeldWrite(page, 'decide-ki-changes');
+  await answerHeldWrite(page, 'card_changed');
+  await expect(page.getByRole('list', { name: 'Verlauf' }).getByText('Angelegt')).toBeVisible();
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Die Karte hat sich geändert. Prüf sie noch einmal.' }),
+  ).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' })).toBeVisible();
 });
