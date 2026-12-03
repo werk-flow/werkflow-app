@@ -32,6 +32,7 @@ const decisionsSchema = z.object({
       grossCents: z.number().int(),
       validUntil: z.iso.date(),
       recordedBy: personSchema,
+      document: z.object({ id: uuidSchema, name: z.string() }).nullable(),
       withdrawal: z
         .object({ reason: z.string(), withdrawnAt: z.string(), withdrawnBy: personSchema })
         .nullable(),

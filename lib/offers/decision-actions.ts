@@ -7,8 +7,9 @@ import { logError } from '@/lib/logging';
 import { resolveActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { toJson } from '@/lib/supabase/json';
-import { writeRefusalFor } from '@/lib/supabase/write-refusal';
+import { isConfirmedWriteRefusal, writeRefusalFor } from '@/lib/supabase/write-refusal';
 import { z } from '@/lib/zod';
+import { copyAcceptanceUpload } from './acceptance-document';
 import { acceptedScopeTotals } from './accepted-scope';
 import {
   acceptOfferSchema,
@@ -29,6 +30,7 @@ import { readRevisionContent } from './decision-reads';
 type DecisionResult = ActionResult<{ offerId: string; version: number; updatedAt: string }>;
 
 const decidedSchema = z.object({ version: z.number().int().positive(), updatedAt: z.string() });
+const acceptedSchema = decidedSchema.extend({ replay: z.boolean() });
 
 const refusal = writeRefusalFor(
   new Set([
@@ -53,10 +55,12 @@ async function officeCaller() {
 
 /**
  * „Annahme erfassen“: the newest sent revision is accepted by the person the
- * office names, on a day, through a channel, with the chosen options. The
+ * office names, on a day, through a channel, with the chosen options, and
+ * optionally the signed copy or the customer's email the browser uploaded. The
  * server computes the Auftragsumfang's totals from the frozen revision; the
- * database builds and freezes its lines. An open draft of the next revision
- * closes in the same call.
+ * database builds and freezes its lines and registers and files the document,
+ * linked to the offer and its customer only. An open draft of the next
+ * revision closes in the same call.
  */
 export async function acceptOffer(rawInput: AcceptOfferInput): Promise<DecisionResult> {
   const parsed = acceptOfferSchema.safeParse(rawInput);
@@ -72,7 +76,10 @@ export async function acceptOffer(rawInput: AcceptOfferInput): Promise<DecisionR
       ? acceptedScopeTotals(content, input.chosenOptions)
       : { netCents: 0, taxCents: 0, grossCents: 0 };
     if (!totals) return { success: false, error: 'invalid_input' };
-    const { data, error } = await createSupabaseAdminClient().rpc('accept_offer', {
+    const copied =
+      content && input.document ? await copyAcceptanceUpload(caller.context, input.document) : null;
+    if (copied && !copied.success) return copied;
+    const { data, error } = await createSupabaseAdminClient().rpc('accept_offer_with_document', {
       p_actor_id: userId,
       p_organization_id: orgId,
       p_offer_id: input.offerId,
@@ -85,8 +92,18 @@ export async function acceptOffer(rawInput: AcceptOfferInput): Promise<DecisionR
       p_note: input.note,
       p_chosen_options: input.chosenOptions,
       p_totals: toJson(totals),
+      p_document: copied ? toJson(copied.document) : null,
     });
-    return decided(input.offerId, data, error, 'acceptOffer: accept_offer failed');
+    const answer = acceptedSchema.safeParse(data);
+    // After an unknown outcome copy and upload stay: the Annahme may still commit, and a retry copies again.
+    if (copied && (answer.success || isConfirmedWriteRefusal(error))) {
+      await copied.settle(answer.success && !answer.data.replay);
+    }
+    if (copied && !answer.success && !isConfirmedWriteRefusal(error)) {
+      logError('acceptOffer: document registration outcome unknown', error);
+      return { success: false, error: 'save_outcome_unknown' };
+    }
+    return decided(input.offerId, data, error, 'acceptOffer: accept_offer_with_document failed');
   } catch (error) {
     logError('acceptOffer: unexpected error', error);
     return { success: false, error: 'unexpected_error' };
