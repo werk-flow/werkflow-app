@@ -6,7 +6,11 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { Json } from '@/lib/supabase/database.types';
 import { readInBatches } from '@/lib/supabase/query-batches';
 import { proposeCalendarCorrection } from './calendar-proposal';
-import { mergeApplicationCorrection, mergeCorrectionProposal } from './merge-proposal';
+import {
+  isActivityContextMissing,
+  mergeApplicationCorrection,
+  mergeCorrectionProposal,
+} from './merge-proposal';
 import { exceedsLongestOpenTime, splitCorrectionFactsAtMidnight } from './timeline-validation';
 import {
   loadEmployeeIdentities,
@@ -86,13 +90,7 @@ export function submissionShapeError(input: SubmitTimeCorrectionInput): string |
   // with no credit rule; a forgotten day's timeline carries them.
   if (
     (input.kind === 'add' || input.kind === 'missed_clock') &&
-    input.proposedFacts.some(
-      (fact) =>
-        !fact.activity &&
-        (fact.activityKind === 'travel' ||
-          fact.activityKind === 'standby' ||
-          fact.activityKind === 'internal_activity'),
-    )
+    input.proposedFacts.some(isActivityContextMissing)
   ) {
     return 'activity_context_required';
   }

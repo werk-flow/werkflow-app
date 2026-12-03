@@ -39,8 +39,8 @@ import {
   type DueAction,
   type MaintenanceCoverage,
 } from './maintenance-lists';
-import { MaintenancePlanActionDialog } from './maintenance-plan-action-dialog';
 import { MaintenancePlanCards, type PlanAction } from './maintenance-plan-cards';
+import { MaintenancePlanDialogs } from './maintenance-plan-dialogs';
 import { MaintenancePlanDialog } from './maintenance-plan-dialog';
 import { maintenanceSubmissions, useMaintenancePendingCreates } from './use-maintenance-pending-creates';
 
@@ -118,6 +118,7 @@ function useMaintenanceDialogTargets() {
   const [coverageDocuments, setCoverageDocuments] = useState<MaintenanceCoverage | null>(null);
   const [coverageFollowUp, setCoverageFollowUp] = useState<MaintenanceCoverage | null>(null);
   const [editPlan, setEditPlan] = useState<MaintenancePlanItem | null>(null);
+  const [contractPlan, setContractPlan] = useState<MaintenancePlanItem | null>(null);
   const [planAction, setPlanAction] = useState<PlanAction | null>(null);
   const [dueAction, setDueAction] = useState<DueAction | null>(null);
   return {
@@ -127,6 +128,8 @@ function useMaintenanceDialogTargets() {
     setCoverageFollowUp,
     editPlan,
     setEditPlan,
+    contractPlan,
+    setContractPlan,
     planAction,
     setPlanAction,
     dueAction,
@@ -242,6 +245,7 @@ function MaintenanceTabs({
               pendingPlans={pendingPlans}
               isBusy={isBusy}
               onEditClick={targets.setEditPlan}
+              onContractClick={targets.setContractPlan}
               onActionClick={targets.setPlanAction}
             />
             <ListPagination
@@ -261,7 +265,7 @@ function MaintenanceTabs({
               onDocumentsClick={targets.setCoverageDocuments}
             />
             <ListPagination
-              label="Abdeckungen"
+              label="Wartungsverträge"
               page={query.coveragePage}
               total={workspace.totals.coverages.total}
               busy={busy}
@@ -288,7 +292,7 @@ function MaintenanceWorkspaceDialogs({
   settleOn: (id: string) => () => void;
 }): ReactElement {
   const { coverageDocuments, setCoverageDocuments, coverageFollowUp, setCoverageFollowUp } = targets;
-  const { editPlan, setEditPlan, planAction, setPlanAction, dueAction, setDueAction } = targets;
+  const { dueAction, setDueAction } = targets;
   return (
     <>
       {coverageDocuments && (
@@ -311,27 +315,7 @@ function MaintenanceWorkspaceDialogs({
           owners={catalogs?.followUpOwners ?? null}
         />
       )}
-      {editPlan && (
-        <MaintenancePlanDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setEditPlan(null);
-          }}
-          templates={catalogs?.templates ?? null}
-          initial={editPlan}
-          onSaved={settleOn(editPlan.id)}
-        />
-      )}
-      {planAction && (
-        <MaintenancePlanActionDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setPlanAction(null);
-          }}
-          {...planAction}
-          onSaved={settleOn(planAction.plan.id)}
-        />
-      )}
+      <MaintenancePlanDialogs targets={targets} catalogs={catalogs} settleOn={settleOn} />
       {dueAction && (
         <MaintenanceDueActionDialog
           open
@@ -449,7 +433,7 @@ export function MaintenanceCreateButtons({
     <div className="flex flex-wrap gap-2">
       <Button type="button" variant="outline" onClick={() => setCoverageDialogOpen(true)}>
         <FileCheck2 className="size-4" />
-        Abdeckung erfassen
+        Wartungsvertrag erfassen
       </Button>
       <Button type="button" onClick={() => setPlanDialogOpen(true)}>
         <Plus className="size-4" />

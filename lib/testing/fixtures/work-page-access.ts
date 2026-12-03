@@ -139,7 +139,8 @@ const world = await installPageWorld({
   // The responsibility resolution reads the caller's role from these rows; `signInAsMember` sets them.
   organization_members: [],
   employee_records: [],
-  maintenance_coverages: [{ id: coverageId, organization_id: ORGANIZATION_A }],
+  // PostgREST returns the embedded running-plan count as an array.
+  maintenance_coverages: [{ id: coverageId, organization_id: ORGANIZATION_A, running_plans: [] }],
 });
 
 const { default: WorkTemplatesPage } = await import('@/app/(app)/arbeitsvorlagen/page');

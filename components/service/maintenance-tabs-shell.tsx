@@ -43,7 +43,7 @@ export function MaintenanceTabsShell({
           Pläne <span className="text-xs text-muted-foreground">{totals?.plans.total ?? '…'}</span>
         </TabsTrigger>
         <TabsTrigger value="coverages">
-          Abdeckungen <span className="text-xs text-muted-foreground">{totals?.coverages.total ?? '…'}</span>
+          Verträge <span className="text-xs text-muted-foreground">{totals?.coverages.total ?? '…'}</span>
         </TabsTrigger>
         <TabsTrigger value="billing">
           Abrechnung{' '}

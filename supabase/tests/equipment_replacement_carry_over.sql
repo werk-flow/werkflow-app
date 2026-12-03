@@ -11,7 +11,7 @@
 -- left behind needs a reason, a stale or incomplete choice refuses the whole
 -- replacement, more than 50 running plans refuse it by name, the successor
 -- reads the predecessor's history, a correction carries everything back, and
--- only the service role executes the functions.
+-- a carried plan keeps its contract, and only the service role executes the functions.
 -- Runs inside one transaction against the local stack and rolls back.
 begin;
 
@@ -118,6 +118,12 @@ begin
       'state', 'active', 'identifiers', '[]'::jsonb),
     '46600000-0000-4000-8000-000000000001', '46600000-0000-4000-8000-000000000043'
   );
+  perform public.create_maintenance_coverage(
+    '46600000-0000-4000-8000-000000000010', '46600000-0000-4000-8000-000000000044',
+    jsonb_build_object('clientId', '46600000-0000-4000-8000-000000000020',
+      'siteId', '46600000-0000-4000-8000-000000000021', 'reference', 'Wartungsvertrag 4711'),
+    '46600000-0000-4000-8000-000000000001', gen_random_uuid()
+  );
   -- Two active yearly plans on the predecessor; the first started a year
   -- before its overdue item.
   perform public.create_maintenance_plan_with_due_work(
@@ -125,7 +131,7 @@ begin
     '46600000-0000-4000-8000-000000000051',
     jsonb_build_object(
       'clientId', '46600000-0000-4000-8000-000000000020', 'siteId', '46600000-0000-4000-8000-000000000021',
-      'maintenanceCoverageId', null, 'status', 'active', 'templateVersionId', v_version_id,
+      'maintenanceCoverageId', '46600000-0000-4000-8000-000000000044', 'status', 'active', 'templateVersionId', v_version_id,
       'effectiveFromDate', v_first_due, 'firstDueDate', v_first_due, 'intervalMonths', 12,
       'dueWindowBeforeDays', 0, 'dueWindowAfterDays', 0, 'plannedDurationMinutes', 90,
       'nextDueBasis', 'planned_due_date', 'operationalInstructions', null, 'overlapReason', null,
@@ -277,6 +283,13 @@ declare
   v_revision public.maintenance_plan_revisions%rowtype;
   v_overdue public.maintenance_due_work%rowtype;
 begin
+  if (
+    select plan.maintenance_coverage_id from public.maintenance_plans plan
+    where plan.organization_id = '46600000-0000-4000-8000-000000000010'
+      and plan.id = '46600000-0000-4000-8000-000000000050'
+  ) is distinct from '46600000-0000-4000-8000-000000000044'::uuid then
+    raise exception 'a service-role replacement must carry the plan with its contract';
+  end if;
   select revision.* into v_revision
   from public.maintenance_plans plan
   join public.maintenance_plan_revisions revision on revision.id = plan.current_revision_id

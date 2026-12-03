@@ -112,6 +112,6 @@ export function getUnlinkLabel(context: ContextualDocumentLinkContext): string {
   if (context.requestId) return 'Verknüpfung zu dieser Anfrage entfernen';
   if (context.equipmentId) return 'Verknüpfung zu dieser Anlage entfernen';
   if (context.serviceCaseId) return 'Verknüpfung zu diesem Servicefall entfernen';
-  if (context.maintenanceCoverageId) return 'Verknüpfung zu dieser Abdeckung entfernen';
+  if (context.maintenanceCoverageId) return 'Verknüpfung zu diesem Wartungsvertrag entfernen';
   return 'Verknüpfung entfernen';
 }

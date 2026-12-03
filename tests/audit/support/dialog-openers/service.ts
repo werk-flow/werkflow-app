@@ -429,6 +429,17 @@ export const SERVICE_OPENERS = {
     },
     layer: (page) => maintenancePlanActionDialog(page, 'pause'),
   },
+  'service.plan-contract': {
+    trigger: async (context) => {
+      await openSeededMaintenance(context, 'plans');
+      return maintenancePlanCardAction(
+        context.page,
+        serviceAuditNames(context.world).maintenanceClient,
+        'contract',
+      );
+    },
+    layer: (page) => maintenancePlanActionDialog(page, 'contract'),
+  },
   'service.coverage-follow-up': {
     trigger: async (context) => {
       await openSeededMaintenance(context, 'coverages');
