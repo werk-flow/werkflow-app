@@ -144,7 +144,7 @@ describe('derived equipment form schemas', () => {
 });
 
 describe('equipment lifecycle validation', () => {
-  test('a replacement refuses a plan left on the predecessor without a reason', () => {
+  test('a replacement refuses a plan left on the predecessor without a reason and an unknown plan action', () => {
     const replacement = {
       ...base,
       predecessorId: '00000000-0000-4000-8000-000000000014',
@@ -154,15 +154,19 @@ describe('equipment lifecycle validation', () => {
       reason: 'Defekte Anlage fachgerecht ersetzt',
       idempotencyKey: '00000000-0000-4000-8000-000000000016',
     };
-    const plan = { planId: '00000000-0000-4000-8000-000000000017', expectedVersion: 3, carry: false };
-    const carryOver = (reason: string | null) => ({ plans: [{ ...plan, reason }], components: [] });
-    expect(equipmentReplacementSchema.safeParse({ ...replacement, carryOver: carryOver(' ') }).success).toBe(
-      false,
-    );
-    expect(
-      equipmentReplacementSchema.safeParse({ ...replacement, carryOver: carryOver('Plan endet hier') })
-        .success,
-    ).toBe(true);
+    const plan = { planId: '00000000-0000-4000-8000-000000000017', expectedVersion: 3 };
+    const carryOver = (action: string, reason: string | null) => ({
+      plans: [{ ...plan, action, reason }],
+      components: [],
+    });
+    const accepts = (action: string, reason: string | null) =>
+      equipmentReplacementSchema.safeParse({ ...replacement, carryOver: carryOver(action, reason) }).success;
+    expect(accepts('leave', ' ')).toBe(false);
+    expect(accepts('leave', 'Plan bleibt hier')).toBe(true);
+    // Ending or carrying a plan needs no reason; an unknown action is refused.
+    expect(accepts('end', null)).toBe(true);
+    expect(accepts('carry', null)).toBe(true);
+    expect(accepts('archive', null)).toBe(false);
   });
 
   test('keeps replacement out of the generic transition action', () => {
