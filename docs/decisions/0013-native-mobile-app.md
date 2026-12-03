@@ -1,0 +1,186 @@
+# 0013 — Native mobile app
+
+- **Status:** accepted (2026-12-03)
+- **Date:** 2026-12-03
+- **Owner:** Product owner (Tamay), who decided on 2026-12-03 to build a React Native app with Expo before V1, Google Play first (werk-flow/werkflow-planning#688). The research thread for #688 took the decisions below from that list and the evidence named here.
+- **Affects:** the repository layout, every route a phone calls, sign-in on the phone, device storage, CI, releases, the design system and every feature spec's surfaces; [decision 0010](0010-offline-field-sync-contract.md) keeps the sync contract, [decision 0001](0001-infrastructure-stack.md#amendment-2026-12-03-the-auth-re-evaluation-before-the-mobile-app) the auth provider
+
+## Context
+
+Field workers lose signal for hours, and dictation (werk-flow/werkflow-planning#494) needs the phone's own speech engine. The owner settled the frame in #688: Expo with config plugins, a monorepo (`apps/web`, `apps/mobile`, `packages/*`), the native app as the field tool and the web app as the full product, versioned route handlers for the phone, enforced parity, a staging app, store builds and over-the-air updates. This record decides how. It holds what the code cannot say. Each fact names its source and the date it was read.
+
+## Decision
+
+### Offline sync: the 0010 contract, on SQLite
+
+The native app keeps the [0010 contract](0010-offline-field-sync-contract.md) unchanged: the operation envelope, the outcome classes and codes, the replay rechecks, the conflict rules, the offline time window and the device data rules. Only the device layer is new.
+
+1. **Device store.** `expo-sqlite` with SQLCipher holds the day snapshot, the time outbox and the report drafts, one database per installation. Every reader names person and organization, as in the web stores.
+2. **Shared rules.** The pure rules move to a package that web and native import: the envelope and outcome types, the payload schemas, the shown-clock rule, the chain order and its stops, the seven-day limits. A spike measured the runtime import closure of these modules on 2026-12-03: none reaches `server-only`, `next/*` or a server Supabase client. Only `import type` edges do (`lib/roles.ts` imports `InviteRole` from a `'use server'` module); the extraction moves those types into plain type modules first.
+3. **What the native client drops.** About half the web device code exists because a browser has tabs, eviction and pages without code: the static kept store in localStorage, Web Locks between tabs, the service worker shell, the wipe signal between tabs. One app process has none of these. The native outbox writes an action to SQLite in the same tap, sends in order from one queue, and keeps the 0010 invariants that remain: an action is on the device before any call, one chain per person and organization, a stop on `rejected` or `conflict`, a session end that sends, names and asks.
+4. **Every native write is an operation.** Online or offline, the app sends an envelope to `/api/field-sync/v1/operations`; online it is sent at once. So recorded time has one replay path, and no second online path exists to keep equal.
+5. **UI state.** Legend-State holds observable UI state on top of the store. Its sync plugins stay unused.
+
+Rejected:
+
+- **PowerSync.** Its reads come from sync rules (sync streams) evaluated by its own service against a logical replication stream of Postgres. Those rules decide which rows reach a phone, a second authorization layer next to `lib/org/action-context.ts`, written in another language and checked by no boundary test we own. Every rule change would need its own proof that it matches the app-layer checks: membership, role, assignment, revocation. It also adds a processor for personal data, and writes still go through our backend. It needs Postgres logical replication and its own service; PowerSync Cloud starts at US$49 a month on Pro, with an EU region (docs.powersync.com, Supabase guide and cloud instances; powersync.com/pricing; read 2026-12-03). Its upload queue hands writes to our own `uploadData()`, so it would replace only the device queue we already own. It wins only on read freshness, and the field app reads one day's assignments.
+- **Legend-State's Supabase sync.** It reads and writes tables through PostgREST with RLS as the only lock, which owner decision 6 of #688 forbids (legendapp.com, v3 Supabase plugin, read 2026-12-03). Legend-State v3 is still marked beta there, so the app pins its version and uses only the observable core.
+
+### API: route handlers over the same domain cores
+
+1. **One owner per rule.** A domain rule lives in a core function in `lib/<domain>/` that takes a resolved `ActionContext`, as `recordTimeTransition` in `lib/time-tracking/transition-core.ts` already does. The web's Server Action and the phone's route handler are thin adapters: parse, resolve the caller, call the core, map the result. Neither holds a rule. A Tier 2 check fails when a handler under `app/api/field-sync/` imports a Supabase client or a `'use server'` module instead of a core.
+2. **Reads.** `GET /api/field-sync/v1/<resource>`, JSON with `ETag`, private and `no-store`, each read limited as its web page is. The first release needs: today (exists), a job's work pack, the person's own time and Zeitkonto, the material catalog of the organization, a job's documents as short-lived signed URLs, and an upload URL for a photo.
+3. **Writes.** New operation kinds join `v1` with their client handling: a correction request, a material booking, a signature, a photo registration. A kind the server does not name stays `invalid`, so an old server never half-accepts a new client.
+4. **Organization.** A native request names its organization in the `X-WerkFlow-Organization` header. It is a hint with the cookie's rule: the server selects among the caller's current memberships and falls back to the first, never trusts it. Today a bearer request carries no cookie and always gets the first membership, and the `organizationId` hint of `today` and of the envelope only refuses a mismatch, so a person in two organizations could never reach the second from the app. The header selects, as the cookie does; the envelope's and `today`'s hints keep refusing a mismatch with the selected one.
+5. **Boundary tests.** Each handler gets the boundary test that security.md asks for, with a foreign organization's id and a lower role, on the real handler with a bearer token.
+
+### Auth on the phone
+
+The re-evaluation that 0001 asked for keeps Supabase Auth. Nothing about the phone's sessions argues against it, and moving providers would add a second migration to the app's first release.
+
+- **Session.** `supabase-js` with PKCE, its session in `expo-secure-store` (Android Keystore, later iOS Keychain). Expo sets no size limit but some iOS versions refuse values over about 2 KB (docs.expo.dev SecureStore, SDK 58), so the session goes through Supabase's `LargeSecureStore` pattern: an AES key in SecureStore, the encrypted session beside it (supabase.com/docs/reference/javascript/initializing, read 2026-12-03). The client refreshes only while the app is in the foreground (`startAutoRefresh` on `AppState` active, as Supabase's React Native quickstart does).
+- **Requests.** Each call sends `Authorization: Bearer <access token>`. The server verifies it with Auth (`identifyFieldSyncCaller`) and loads the membership on every request, so a removed or suspended member is refused at the next request, whatever the token's lifetime.
+- **Accounts stay on the web.** The app only signs in. Accepting an invitation, setting the first password and resetting a password happen in the browser; the app opens the web page. This keeps account creation out of the app (see "Store distribution") and needs no App Links in the first release.
+- **Sign-out and revocation.** A sign-out first sends, then names what stays unsent and asks, as in 0010. A refusal for a missing membership (`forbidden` on the whole request) wipes the day snapshot and marks drafts „Kein Zugriff mehr“, with the 0010 limits. Unsent time events stay visible to their person until resolved or deleted.
+
+### A shared phone
+
+An SHK company may give each field worker a phone and share an on-call phone (Bereitschaftshandy) that changes hands at each handover. The app is built for the shared case:
+
+- **„Gerät übergeben“.** One action on the profile screen ends the session for a handover. It first sends, then names what stays unsent, then signs out and wipes the day snapshot, as a sign-out does under 0010. The next person signs in with their own account; the app never switches people without a sign-in.
+- **Unsent work stays with its person.** Every stored row names its person and organization, and a reader gets only the signed-in person's rows. The envelope names no person, so the server attributes an operation to the caller: another person's session can never send it. When work stays unsent at a handover, the screen says that it is sent only when that person signs in on this phone again, and offers to wait for signal first.
+- **Seven days.** An unsent event or draft follows the 0010 limits: after 7 days it shows „Nicht übertragen“, and its person sees it at their next sign-in on that phone.
+- **No shortcuts.** No PIN switch between saved accounts and no „angemeldet bleiben“ for several people. Each would keep a second person's session on a phone someone else holds.
+
+### Local data on a lost phone
+
+- The SQLite file is encrypted with SQLCipher. Its key is created on the device and kept in the Keystore entry of `expo-secure-store`, never in the bundle. `useSQLCipher` needs a native build, and a binary without SQLCipher ignores the key silently and writes plain text; the store reads `PRAGMA cipher_version` first and refuses to open without it (docs.expo.dev SQLite, SDK 58, read 2026-12-03).
+- The phone holds what 0010 allows: the person's own assignments for today, their unsent events and drafts, and the session. A thief with an unlocked phone and the app open sees that much. A lost phone is closed by the office removing or suspending access: the next request is refused and the app wipes. An issued access token stays valid until it expires ([revocation boundaries](../technical/security.md#revocation-boundaries)), but every request loads the membership again, so the token alone reaches nothing.
+- No secret ships in the bundle. Every `EXPO_PUBLIC_*` value is public; only the Supabase URL and its publishable key go there. Signing keys stay with Play App Signing and EAS.
+
+### Background work
+
+JavaScript does not run reliably in the background, and manufacturers' battery savers stop what does. `expo-background-task` runs JavaScript through WorkManager at most every 15 minutes, at the system's choice, and `expo-background-fetch` is deprecated (docs.expo.dev, SDK 58, read 2026-12-03). So:
+
+- Sending runs on the 0010 triggers: app start, return to the foreground, the network coming back, „Jetzt senden“, and each new action.
+- A photo upload the person started continues as a native background transfer: `expo-file-system`'s upload task runs in a background session, and its answer reaches JavaScript when the app is next in the foreground. It needs no foreground service, which apps targeting API 35 or later may run for `dataSync` six hours a day at most (developer.android.com, Android 15 behavior changes, read 2026-12-03). The registration of the uploaded photo is an operation, sent on the next trigger.
+- The app never promises that work sends while closed. The screen says what waits.
+
+### Dictation
+
+Dictation (werk-flow/werkflow-planning#494) uses the phone's own speech engine first, so no audio leaves the phone and no processor is added.
+
+- Android's `createOnDeviceSpeechRecognizer` and later iOS's on-device recognition, through the community module `expo-speech-recognition` (release v58.0.2, 2026-11-29). Android does not promise a German on-device model on every phone, and `EXTRA_PREFER_OFFLINE` "may have no effect" (developer.android.com, `RecognizerIntent`), so the app checks for the German model, offers its download, and shows dictation as unavailable without it rather than falling back to the network.
+- Whisper on the device (`whisper.rn`) is the fallback only if field tests show the OS engine fails SHK vocabulary. A German-capable model is large: base 142 MiB, small 466 MiB (whisper.cpp model table). It would download over Wi-Fi on request and never ship in the app.
+
+### Monorepo
+
+The target is the owner's layout. Bun workspaces hold it: `apps/web` (today's Next.js app), `apps/mobile` (Expo), `packages/*`. Expo supports Bun workspaces with automatic Metro configuration since SDK 52 and isolated dependencies since SDK 54; some React Native libraries still need hoisting (docs.expo.dev/guides/monorepos, modified 2026-11-17). The first PR proves the layout with a development build before any feature work. The app starts on SDK 58 with React Native 0.88 and the New Architecture.
+
+- **Packages.** `packages/contracts` (envelope, outcomes, payload schemas, the read shapes), `packages/domain` (pure rules for time, money and dates, `lib/date-time/berlin.ts` first), `packages/copy` (German failure sentences such as `lib/action-messages.ts`), `packages/database-types` (`database.types.ts`), `packages/design-tokens`. A package never imports from an app. `supabase/` stays at the root.
+- **One React.** The Expo SDK pins React and React Native. The web app follows the SDK's React version, so the workspaces resolve one copy; a mismatch breaks the app at start. T3 Code holds web and mobile on one React the same way (`pnpm-workspace.yaml` catalog, read 2026-12-03).
+- **Two steps.** First, a PR adds the workspaces, `packages/*` and `apps/mobile` while the web app stays at the root, and moves the shared modules into packages. Mobile work starts on that. Second, one scripted PR moves the web app to `apps/web`.
+- **The move PR.** A script does the `git mv` and rewrites every path reference, and its tests prove that no reference names an old path. On 2026-12-03 about 1,700 references named root paths outside the moved code: 910 in `lib/testing/selection` (the coverage map), 278 in `docs/`, 147 in `eslint.config.mjs`, 142 in the skills, 113 in `scripts/`, 78 in `eslint-rules/`. Hooks, `docs:check`, `check:changed`, `.t3/setup-done` and `scripts/setup-worktree.ts` move with it. The PR lands in a window with no other open PR; every later branch rebases with the same script. Because it changes paths `AGENTS.md` names, the owner merges it.
+- **Vercel.** `vercel.json` moves to `apps/web`, with `bun install --filter` for its workspace (vercel.com/docs/monorepos, read 2026-12-03). The one Vercel project serves staging through the API and PROD through Git, so the project's Root Directory cannot switch for both at once. The staging deploy passes `projectSettings.rootDirectory` per deployment (the create-deployment API accepts it). The project setting flips when the first release after the move ships, and a rollback across the move passes the old root.
+
+### Release and versions
+
+- **Two apps.** A staging app (own application id, talks to DEV) on Google Play's internal testing track, and the production app (talks to PROD). Each build profile sets its id and backend through `APP_VARIANT` in `app.config.ts`, as T3 Code does (`pingdotgg/t3code`, `apps/mobile/app.config.ts`, read 2026-12-03).
+- **Runtime version.** The `fingerprint` policy: an over-the-air update reaches only builds with the same native fingerprint, computed by `@expo/fingerprint` (docs.expo.dev/eas-update/runtime-versions, modified 2026-11-02). CI computes it on the same OS and package manager as the build, because T3 Code found that a macOS fingerprint differs from the Linux build's.
+- **Fingerprint check.** A PR job computes the Android fingerprint of the PR and of its base and labels a change „Native Change“. Such PRs merge as a batch right before a store build, so `main` stays shippable over the air in between. T3 Code's `mobile-fingerprint-check.yml` and `mobile-fingerprint-label.yml` are the model: the check runs PR code with a read-only token, a trusted workflow sets the label.
+- **Store build.** For a new native module, permission or SDK. Built from CI on Linux, never a laptop, submitted to the internal track, promoted with a staged rollout.
+- **Over the air.** For JavaScript, copy and images. Each merge to `main` publishes an update to the staging app's channel; the weekly `release` publishes to production with a staged rollout and can roll back (`eas update --rollout-percentage`, `eas update:rollback`; docs.expo.dev/eas-update/rollouts and rollbacks, modified 2026-11-02). The update downloads in the background and applies at the next start, without the user.
+- **Minimum version.** Every request carries the app's version. The server answers `426` with `outcome: retry, code: update_required` below a minimum it holds as one value, and the app then blocks with an update screen. The first store build already knows that code: 0010 counts an unknown code with a 4xx status as `rejected`, so a build without it would park its work instead of asking for the update. The version travels in an `X-WerkFlow-App-Version` header. The server keeps every published API version working until no supported build sends it; expand-only migrations already help.
+- **Yearly SDK upgrade.** Google raises the target API level each year: since 2026-08-31, new apps and updates target Android 16, API 36 (support.google.com/googleplay/android-developer/answer/11926878, read 2026-12-03). One Expo SDK upgrade a year at least, before each August.
+
+### Testing on devices
+
+netcup has no hardware virtualization, and CI must depend on neither the Mac nor a chat.
+
+- **Unit and contract tests** run in CI like today's, on the shared packages and the mobile store.
+- **Android end to end.** Maestro flows run on an Android emulator in CI. Boat sandboxes have `/dev/kvm` and boot an Android 14 emulator in 20 to 30 seconds, and Boat serves GitHub Actions jobs under `runs-on: boat…` labels (docs.boat.dev/machines/virtualization, read 2026-12-03). GitHub's own Linux runners have KVM for the emulator too (GitHub changelog 2024-04-02), at US$0.006 a minute for a 2-core runner in a private repository (docs.github.com, runner pricing, read 2026-12-03). The Maestro CLI is free under Apache 2.0; Maestro Cloud (US$250 per device a month) is not needed. The job builds the app locally (`eas build --local`), as T3 Code's workflows do, so CI spends no EAS build credits.
+- **Agents.** A thread drives the emulator on a Boat machine or a real phone on a workstation through T3 Code's Device panel, whose local host lists phones over `adb` and Android Studio's emulators. Expo's hosted simulators bill per session and need an Expo token; they cost US$0.10 a minute and stay unused until iOS (expo.dev/pricing, read 2026-12-03). EAS Workflows' Maestro job is still alpha (docs.expo.dev/eas/workflows/pre-packaged-jobs, modified 2026-11-18).
+- **iOS, later.** Maestro on an iOS simulator in EAS Workflows or a macOS runner, decided with the App Store release.
+
+### Design system
+
+- **Tokens once.** Colors, radii, spacing and type live in `packages/design-tokens`; the web's Tailwind theme and the app's styles both read them. The app styles with uniwind (Tailwind v4 classes in React Native, MIT, the free core; uniwind.dev, read 2026-12-03), as T3 Code does, so a class name means the same on both surfaces. NativeWind v5 is a release candidate its docs call not ready for production (nativewind.dev/v5).
+- **A mobile registry.** `apps/mobile/components/ui/` holds the native controls: buttons, inputs, lists (LegendList), sheets, the date and time pickers of the platform. The Tier 1 and Tier 2 rules of `components/ui/` apply in kind: lint refuses a raw `Pressable` or `TextInput` outside the registry and a hard-coded color.
+- **Native patterns, not copied screens.** The Android back button, bottom sheets, large touch targets for gloves, contrast in sunlight, font scaling, German screen reader labels. The `werkflow-design` skill gains a mobile section with these rules when the first screen is built.
+
+### Store distribution
+
+- **Google Play, public listing, an organization account where Google accepts one.** The 12-tester closed test applies to personal accounts created after 2023-11-13: Google's registration guide marks that step "Personal accounts only" (support.google.com/googleplay/android-developer/answer/6112435 and answer/14151465, read 2026-12-03). An organization account needs a D-U-N-S number, free, which Google says can take up to 30 days (answer/13628312). The fee is US$25 once.
+- **Who holds the accounts.** The owner decides the holder (#688). The facts that decide it, read 2026-12-03:
+  - *Google.* An organization account is for "an organization or business" (answer/13634885); for Germany Google accepts a commercial register extract, a trade licence (Gewerbeschein) or a VAT registration certificate (answer/15633622), and D&B assigns D-U-N-S numbers to Einzelunternehmen too. No Google page says whether a sole proprietor passes organization verification. If Google refuses it, a personal account runs the closed test with 12 testers for 14 days, which a beta customer's field workers can be.
+  - *A Workspace address.* Its admin must have Google Play Console switched on under Apps, Additional Google services (knowledge.workspace.google.com, updated 2026-11-16).
+  - *A later UG or GmbH.* A verified personal account can change to an organization account in place (answer/16260648). An organization account can hand its ownership to a user of another organization (answer/16909862). Otherwise an app transfer moves users, ratings, reviews and statistics to a new account, with both registration transaction ids (answer/6230247).
+  - *Apple.* A sole proprietor must enroll as an individual, with their own name as the seller (developer.apple.com, program enrollment). Apple later changes an individual membership to an organization on request, with the D-U-N-S number, or an app transfer keeps the bundle id, ratings and reviews once a version is released (App Store Connect Help, app transfer).
+- **Managed Google Play private apps** need the customer to run Android Enterprise with an EMM, and a private app cannot be public under the same package (support.google.com/googleplay/work/answer/9495634). Most SHK businesses have no EMM, so the public listing is the default; a private app is an option per customer later.
+- **The app sells nothing.** No subscribe, upgrade or Stripe link in the app, so Play Billing and Apple's in-app purchase rules do not apply.
+- **Account deletion.** Google's rule applies "if your app allows users to create an account from within your app", which includes finishing an account's creation there (answer/10144311, answer/13327111). Apple's 5.1.1(v) applies to apps that "support account creation". Because invitations and passwords stay on the web, the app creates no account. It still has a „Konto löschen“ entry that opens the web page where a person asks for deletion: Google asks every developer the Data safety deletion questions, and the entry costs one link. Deletion keeps the time and money records the employer must retain, which both stores allow when disclosed.
+- **EU trader status.** Both stores show a trader's address, phone and email to EU users; Google requires the declaration from existing accounts by 2027-02-01 (answer/17594752). The owner chooses the contact (#688, Owner queue).
+- **Apple, later.** A public App Store listing. Custom Apps need each customer in Apple Business Manager; unlisted distribution still passes App Review and suits a link-only rollout (developer.apple.com/support/unlisted-app-distribution, read 2026-12-03).
+
+### Costs
+
+Prices read on 2026-12-03, in US dollars before VAT. Each is an owner decision under #688's Owner queue.
+
+| Item | Price | Source |
+| --- | --- | --- |
+| Google Play developer account | 25 once | Play Console Help, answer 6112435 |
+| Apple Developer Program (later) | 99 a year | developer.apple.com, program enrollment |
+| Expo plan | Free: 15 Android builds a month, 1,000 update users. Starter: 19 a month plus usage, 3,000 update users. Production: 199 a month, 50,000 update users | expo.dev/pricing |
+| Android emulator tests in CI | Boat or GitHub runner minutes; about 0.006 a minute on GitHub | docs.github.com, runner pricing |
+| Crash reporting (if chosen) | Sentry Developer free, Team 29 a month | sentry.io/pricing |
+
+An update user is an installation that downloads an update in the month. Builds run locally in CI, so build credits matter only for iOS later. Free covers the staging app and a beta; Starter becomes needed once more than 1,000 installations take updates in a month.
+
+### Parity: surfaces and the Tier 2 check
+
+Every feature spec gets a **Surfaces** table in its Current Product Baseline:
+
+| Surface | Value |
+| --- | --- |
+| Web desktop | `required`, `optional` or `n/a` |
+| Web phone | `required`, `optional` or `n/a` |
+| Android | `required`, `optional` or `n/a` |
+| iOS | `required`, `optional` or `n/a` |
+| Offline | `yes` or `no` |
+
+The check, a unit test under `lib/conventions/`:
+
+1. It parses each table under `docs/features/` and fails on a missing table, a missing row or an unknown value.
+2. For each flow id of the [user flow catalog](../product/user-flow-catalog.md) that a spec marks `Android: required`, it fails unless a screen under `apps/mobile/app/` names the flow id and a Maestro flow under `apps/mobile/e2e/` names it too.
+3. `Offline: yes` requires an operation kind in `v1` or a read the device stores.
+
+iOS rows are written now and enforced from the App Store release. The `AGENTS.md` change ("Hit every surface" gains Android and iOS) comes with the epic and is the owner's merge.
+
+### Push notifications
+
+Push adds Google's FCM, later Apple's APNs, as a processor, so it waits for the owner (#688, Owner queue); the first release works without it. When it comes, the server sends through FCM directly, never through Expo's push service, so no second processor joins. A notification says only that something changed and carries no name; the app loads the content through its own API. The server deletes a device's token at sign-out and at a handover. The legal register holds the reasoning (werk-flow/werkflow-planning `ops/legal/lawyer-questions.md`, LQ-62).
+
+### Crash reporting
+
+Crash reports carry device data and can carry personal data, so the processor is the owner's choice (#688, Owner queue). The recommendation is Sentry with its EU region (event data in Frankfurt; organization metadata can stay in the US), the free Developer plan to start (docs.sentry.io data storage location; sentry.io/pricing; read 2026-12-03). Until then the app reports failures through the field sync outcome codes and `logError` on the server, and ships no crash SDK.
+
+## Consequences
+
+- E7 (werk-flow/werkflow-planning#22) plans its offline scope on this record. The web's phone view keeps its offline flows for iPhone users until the App Store release.
+- `resolveActiveContextForUser` takes an organization hint from a header.
+- Each feature spec gains a Surfaces table when the mobile epic starts.
+
+## Rejected alternatives
+
+- **PowerSync and Legend-State's Supabase sync.** Above.
+- **A managed identity provider for the app.** No session need of the phone fails on Supabase Auth.
+- **Accepting invitations in the app.** It would make the app create accounts under both stores' rules, and needs App Links in the first release.
+- **EAS cloud builds for every PR.** Local builds in CI cost no build credits and keep the fingerprint computed where the build runs.
+- **Moving the web app first.** The scripted move blocks every open PR for a day; the packages and the mobile app do not need it to start.
+
+## Revisit triggers
+
+- Field research shows workers need more than today's assignments offline: revisit the read side, still without a second authorization layer.
+- Field research shows most field workers carry iPhones: bring the App Store forward.
+- A store changes its account deletion rule to cover sign-in-only apps.
+- Expo or Bun drops support for the workspace layout.
