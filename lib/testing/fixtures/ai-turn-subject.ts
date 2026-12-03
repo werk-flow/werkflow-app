@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { AI_SUBJECT_TASKS } from '@/lib/ai/subject';
 import { signInAs, tableRows } from './action-boundary-world';
 import { postTurn, readTurn, resetAiTables, toolCallOutcomes } from './ai-turn-world';
-import { IDS, installAiToolWorld, seedToolTables, toolResults } from './ai-tool-world';
+import { IDS, callTool, installAiToolWorld, seedToolTables, toolResults } from './ai-tool-world';
 
 const world = await installAiToolWorld();
 const TASK = AI_SUBJECT_TASKS.auftrag.task;
@@ -101,6 +101,18 @@ for (const sent of [
   assert.ok(
     JSON.stringify(toolResults(world.streamRequests[1])[0]?.output).includes('Heizung Müller warten'),
     'an employee must read an assigned job by its id',
+  );
+}
+
+// Only the job the turn's message names reads by its id: any other id, also an own job's, is read as a
+// number, so neither a missing subject nor a number that looks like an id can reach another job.
+{
+  signInAs(world, 'buero');
+  const { output } = await callTool(world, 'auftrag_lesen', { nummer: IDS.assignedJob });
+  assert.deepEqual(
+    output,
+    { type: 'json', value: { auftrag: null } },
+    "a job's id must not read the job unless the turn's message names it",
   );
 }
 

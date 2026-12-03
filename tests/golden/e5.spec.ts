@@ -1,5 +1,6 @@
 import { expect, test } from './support/fixtures';
 import { kiJobFor, kiOrganizationFor } from './support/db/ki';
+import { dismissDialog, pressKey } from './support/steps/interaction';
 import { openPage, openRolePage } from './support/streamed-content';
 import {
   KI_REPLAY,
@@ -162,8 +163,22 @@ test.describe('E5 WerkFlow KI @E5', () => {
       await page.setViewportSize({ width: 375, height: 812 });
       await page.goto(`/auftraege/${job.number}`);
       await askKiPanel(page);
-      const box = await kiPanel(page).boundingBox();
+      const panel = kiPanel(page);
+      const box = await panel.boundingBox();
       expect(box, 'the sheet covers the whole phone screen').toEqual({ x: 0, y: 0, width: 375, height: 812 });
+      expect(
+        await panel.evaluate((sheet) => sheet.scrollWidth <= sheet.clientWidth),
+        'the sheet never scrolls sideways',
+      ).toBe(true);
+
+      await test.step('Escape schließt das Blatt, und die Tastatur öffnet denselben Chat wieder', async () => {
+        const button = page.getByRole('button', { name: KI_REPLAY.panelButton, exact: true });
+        await dismissDialog(panel);
+        await expect(button).toBeFocused();
+        await pressKey(page, 'Enter', { into: button });
+        await expect(panel.getByText(KI_REPLAY.panelAnswer)).toBeVisible();
+        await expect(panel.getByRole('button', { name: KI_REPLAY.panelTask, exact: true })).toHaveCount(0);
+      });
     } finally {
       await context.close();
     }

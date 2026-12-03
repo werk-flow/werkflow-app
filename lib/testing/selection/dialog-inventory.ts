@@ -131,7 +131,7 @@ export const DIALOG_INVENTORY = {
   },
   'components/ki/ki-panel.tsx#KiPanel|{AI_PRODUCT_NAME}': {
     skip: 'released-organization-only',
-    note: 'The job pages render „Mit KI zusammenfassen“ only in a released organization; the E5 journey (tests/golden/e5.spec.ts) opens the panel there at 375 px and on a computer.',
+    note: 'The job pages render „Mit KI zusammenfassen“ only in a released organization; the E5 journey (tests/golden/e5.spec.ts) opens the panel there on a computer and at 375 px, where it checks the full-screen sheet, sideways overflow, Escape with focus back on the button and the keyboard reopen.',
   },
   'components/manual-entry-dialog.tsx#ManualEntryDialog|{title}': {
     audits: [

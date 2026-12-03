@@ -147,7 +147,7 @@ export function serializedInput(
  * WerkFlow wrote around the object's id, never a text of the page. Only this
  * turn's message carries it; the saved message holds the person's words alone.
  */
-export function subjectNote(subject: AiSubject): string {
+function subjectNote(subject: AiSubject): string {
   return `(WerkFlow: Die Person hat den Auftrag mit der ID ${subject.id} geöffnet. Lies ihn mit auftrag_lesen und dieser ID als nummer.)`;
 }
 

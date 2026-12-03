@@ -432,7 +432,9 @@ type TurnHost = {
 /** The draft the composer shows: the thread's own, or the new chat's while a new thread waits to be saved. */
 function draftFor(host: TurnHost, live: LiveTurn | null): string {
   const provisional = live?.provisional && !live.started && live.threadId === host.threadId;
-  return draftKey(host.userId, host.organizationId, provisional ? null : host.threadId);
+  // A panel's new chat keeps its own draft and retry per page object, apart from the chat page's.
+  const newChat = host.subject ? `neu:${host.subject.kind}:${host.subject.id}` : null;
+  return draftKey(host.userId, host.organizationId, provisional ? newChat : (host.threadId ?? newChat));
 }
 
 /** Moves the address to the thread while it is on screen; a turn of a page the person left never gets here. */
@@ -741,7 +743,7 @@ export function useKiChat(input: {
   const missing = useRef<(threadId: string) => void>(() => undefined);
   const { views, readWindow, reopen, settle, place, supersedeReads, receive, catchUp, known } =
     useThreadViews(organizationId, input.initialThreadId, input.initialWindow, missing);
-  const { threadId, shownRef, show, showOnly } = useShownThread(input.initialThreadId, reopen);
+  const { threadId, shownRef, show, showOnly } = useShownThread(input.initialThreadId, reopen, !subject);
   useEffect(() => {
     missing.current = (id) => {
       list.evict(id);

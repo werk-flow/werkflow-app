@@ -10,7 +10,6 @@ import { JOB_PRIORITY_LABELS, JOB_STATUS_LABELS, type JobWithDetails } from '@/l
 import { readJobScope } from '@/lib/orders/reads';
 import type { FieldScopeOrder } from '@/lib/orders/types';
 import { formatEmployeeRecordName } from '@/lib/personnel/types';
-import { isUuid } from '@/lib/validation/uuid';
 import { WORK_EXECUTION_LABELS } from '@/lib/work-lifecycle/types';
 import { z } from '@/lib/zod';
 
@@ -185,12 +184,11 @@ export const auftragLesen = defineTool({
   idempotency: 'not_needed',
   dataClasses: ['work', 'customer', 'staff-name'],
   writesMemory: false,
-  async execute(input, ctx) {
-    // A page names its job by id (subjectNote, B8); a number that only looks like one still reads by number.
-    const byId = isUuid(input.nummer) ? await readJobById(ctx, input.nummer, 'auftragLesen') : null;
+  async execute(input, ctx, run) {
+    // Only the job the turn's panel names reads by its id (B8); every other input is a number.
     const read =
-      byId && (byId.success || byId.error !== 'job_not_found')
-        ? byId
+      run.subject?.kind === 'auftrag' && run.subject.id === input.nummer
+        ? await readJobById(ctx, input.nummer, 'auftragLesen')
         : await readJobByNumber(ctx, input.nummer, 'auftragLesen');
     if (!read.success) {
       if (read.error === 'job_not_found') return { status: 'ok', value: { auftrag: null } };

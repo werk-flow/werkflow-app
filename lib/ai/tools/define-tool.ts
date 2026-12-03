@@ -4,6 +4,7 @@ import { type ToolResultPart, type ToolSet, tool } from 'ai';
 
 import type { ToolValue } from '@/lib/ai/context';
 import type { AiTokenUsage } from '@/lib/ai/cost';
+import type { AiSubject } from '@/lib/ai/subject';
 import type { AiToolControl } from '@/lib/ai/thread-types';
 import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
@@ -50,6 +51,8 @@ export type AiModelCallRecord = (
 export type AiToolRun = {
   /** The turn's thread, whose author is the caller. */
   threadId: string;
+  /** The page object the turn's message names (B8), from the request, never from the model; or null. */
+  subject: AiSubject | null;
   /**
    * The sequence of the person's message that started the turn: the tool reads
    * only what the thread held before it, never a later message's file.

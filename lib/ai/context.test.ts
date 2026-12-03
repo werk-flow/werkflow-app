@@ -8,7 +8,6 @@ import {
   carriesUntrustedText,
   serializedInput,
   recordText,
-  subjectNote,
   untrustedToolOutput,
 } from '@/lib/ai/context';
 import { AI_SYSTEM_PROMPT } from '@/lib/ai/prompt/system-prompt';
@@ -166,10 +165,12 @@ test("a page's subject reaches the model as WerkFlow's note with its id after th
     inputTokenCap: CAP,
     subject,
   });
-  expect(context.messages).toEqual([
+  expect(context.messages.slice(0, 2)).toEqual([
     { role: 'user', content: 'Was steht heute an?' },
     { role: 'assistant', content: 'Zwei Aufträge.' },
-    { role: 'user', content: `Fasse diesen Auftrag zusammen.\n\n${subjectNote(subject)}` },
   ]);
-  expect(subjectNote(subject)).toContain(subject.id);
+  expect(context.messages[2]).toEqual({
+    role: 'user',
+    content: `Fasse diesen Auftrag zusammen.\n\n(WerkFlow: Die Person hat den Auftrag mit der ID ${subject.id} geöffnet. Lies ihn mit auftrag_lesen und dieser ID als nummer.)`,
+  });
 });
