@@ -1437,16 +1437,21 @@ insert into auth.users (
  'authenticated', 'authenticated', 'standby-ledger-owner@example.test', '', now(), '{}',
  '{"first_name":"Owner","last_name":"Standby"}', now(), now()),
 ('68310000-0000-4000-8000-000000000002', '00000000-0000-0000-0000-000000000000',
- 'authenticated', 'authenticated', 'standby-ledger-admin@example.test', '', now(), '{}',
- '{"first_name":"Admin","last_name":"Standby"}', now(), now());
+ 'authenticated', 'authenticated', 'standby-ledger-buero@example.test', '', now(), '{}',
+ '{"first_name":"Büro","last_name":"Standby"}', now(), now());
 insert into public.organizations (id, name, admin_id, unique_code) values
 ('68310000-0000-4000-8000-000000000010', 'Standby ledger SQL',
  '68310000-0000-4000-8000-000000000001', 'STBYLEDG');
 insert into public.organization_members (organization_id, user_id, role) values
-('68310000-0000-4000-8000-000000000010', '68310000-0000-4000-8000-000000000002', 'admin');
+('68310000-0000-4000-8000-000000000010', '68310000-0000-4000-8000-000000000002', 'buero');
+-- A switch whose recorder's account goes away below, written past the function.
+insert into public.standby_working_time_rules (
+  organization_id, effective_from, counts_as_working_time, previous_counts_as_working_time, recorded_by
+) values ('68310000-0000-4000-8000-000000000010', '2037-06-01', true, false,
+  '68310000-0000-4000-8000-000000000002');
 set local role service_role;
-select public.save_standby_working_time_rule('68310000-0000-4000-8000-000000000002',
-  '68310000-0000-4000-8000-000000000010', true, '2037-12-01', 0);
+select public.save_standby_working_time_rule('68310000-0000-4000-8000-000000000001',
+  '68310000-0000-4000-8000-000000000010', false, '2037-12-01', 1);
 
 -- The server role holds no INSERT, UPDATE or DELETE grant; a browser session holds none at all.
 do $$
@@ -1499,7 +1504,9 @@ begin
   exception when raise_exception then
     if sqlerrm is distinct from 'event_ledger_history_immutable' then raise; end if;
   end;
-  if not exists (select 1 from public.standby_working_time_rules
+  if (select count(*) from public.standby_working_time_rules
+      where organization_id = '68310000-0000-4000-8000-000000000010') is distinct from 2::bigint
+    or not exists (select 1 from public.standby_working_time_rules
       where organization_id = '68310000-0000-4000-8000-000000000010' and counts_as_working_time)
   then raise exception 'a refused standby switch edit changed the history'; end if;
 end;
