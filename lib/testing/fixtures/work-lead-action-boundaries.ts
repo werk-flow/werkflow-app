@@ -98,7 +98,9 @@ const approve = (artifactId: string, revisionId: string) =>
     actionType: 'internal_approved',
   });
 const writes = () =>
-  world.rpcCalls.filter((call) => call.name !== 'read_work_lead_scope' && call.name !== 'get_artifact_extra_state');
+  world.rpcCalls.filter(
+    (call) => call.name !== 'read_work_lead_scope' && call.name !== 'get_artifact_extra_state',
+  );
 
 // An employee who is not the lead, and the lead of project B, review and read
 // nothing in project A; nothing is written.
@@ -137,10 +139,10 @@ const detail = await getWorkArtifactDetail(changeRecord);
 assert.ok(detail.success, JSON.stringify(detail));
 assert.deepEqual([detail.artifact.canLeadReview, detail.artifact.leadReadOnly], [true, true]);
 // A lead's read of the Nachtrag has no price: it reads where the Nachtrag stands, and a stray price stays out.
-assert.deepEqual(
-  world.rpcCalls.find((call) => call.name === 'get_artifact_extra_state')?.args,
-  { p_organization_id: ORGANIZATION_A, p_artifact_id: changeRecord },
-);
+assert.deepEqual(world.rpcCalls.find((call) => call.name === 'get_artifact_extra_state')?.args, {
+  p_organization_id: ORGANIZATION_A,
+  p_artifact_id: changeRecord,
+});
 assert.deepEqual(detail.artifact.extra, { leadState: 'reported', decision: 'released', returnReason: null });
 assert.equal((await getWorkArtifacts(jobTarget)).success, true);
 world.rpcCalls.length = 0;

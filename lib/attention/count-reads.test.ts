@@ -332,7 +332,7 @@ if (ISOLATED) {
       }
     });
 
-    test('the lead of a project reviews a submitted Regie- oder Änderungsnachweis of its job from the project page, and reads the lead rule only while one waits', async () => {
+    test('the lead of a project reviews a submitted Regie- oder Änderungsnachweis of its job from the project page, the lead of a standalone job they are not assigned to gets no task, and the lead rule is read only while one waits', async () => {
       const job = '7f3a4b5c-6d7e-4f80-91a2-b3c4d5e6f708';
       seededRows = {
         work_artifacts: [
@@ -383,6 +383,21 @@ if (ISOLATED) {
           tasks: [{ sourceId: '8a4b5c6d-7e8f-4a91-a2b3-c4d5e6f70819', targetHref: '/auftraege/projekt/P-7' }],
           leadReads: 1,
         });
+        // A standalone job's page refuses a lead not assigned to it, so its review has no task.
+        seededRows = {
+          ...seededRows,
+          jobs: [
+            {
+              id: job,
+              project_id: null,
+              title: 'Heizung',
+              description: null,
+              job_number: 'A-7',
+              project: null,
+            },
+          ],
+        };
+        expect(await reviewTasks()).toEqual({ tasks: [], leadReads: 1 });
       } finally {
         seededRows = {};
         leadScope = { projectIds: [], jobIds: [] };

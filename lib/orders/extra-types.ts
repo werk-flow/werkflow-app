@@ -94,7 +94,9 @@ export const officeExtrasSchema = z.array(
     requestedBy: z.string(),
     authorizationState: z.enum(Constants.public.Enums.work_artifact_change_authorization_state),
     authorizedBy: z.string().nullable(),
-    authorizationChannel: z.enum(Constants.public.Enums.work_artifact_change_authorization_channel).nullable(),
+    authorizationChannel: z
+      .enum(Constants.public.Enums.work_artifact_change_authorization_channel)
+      .nullable(),
     authorizedOn: z.iso.date().nullable(),
     priceBasis: z.enum(Constants.public.Enums.work_artifact_change_price_basis).nullable(),
     scheduleImpact: z.string().nullable(),
