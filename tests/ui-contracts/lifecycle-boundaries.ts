@@ -94,6 +94,7 @@ declare global {
       | 'invoice-deliveries-stale-retry'
       | 'maintenance-billing'
       | 'maintenance-billing-invoiced'
+      | 'maintenance-billing-access'
       | 'service-report-delivery'
       | 'offer-delivery'
       | 'site-access-review'

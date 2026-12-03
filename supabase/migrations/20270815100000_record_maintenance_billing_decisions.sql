@@ -1,3 +1,11 @@
+-- E2c owns invoice eligibility for visit settlement. Corrections count; Stornorechnungen do not.
+create function app_private.maintenance_invoice_settles_visit(p_invoice public.invoices)
+returns boolean language sql immutable security invoker set search_path = '' as $$
+  select (p_invoice).status = 'ausgestellt' and (p_invoice).cancels_invoice_id is null;
+$$;
+revoke all on function app_private.maintenance_invoice_settles_visit(public.invoices) from public, anon, authenticated;
+grant execute on function app_private.maintenance_invoice_settles_visit(public.invoices) to service_role;
+
 -- Office settlement of completed maintenance jobs; no invoice or price writes.
 create table public.maintenance_billing_decisions (
   id uuid primary key default gen_random_uuid(),
@@ -78,8 +86,8 @@ begin
       raise exception 'maintenance_billing_stale';
     end if;
   elsif v_standing is not null or exists (
-    select 1 from public.invoices where organization_id = p_organization_id and job_id = p_job_id
-      and status = 'ausgestellt' and cancels_invoice_id is null
+    select 1 from public.invoices invoice where invoice.organization_id = p_organization_id and invoice.job_id = p_job_id
+      and app_private.maintenance_invoice_settles_visit(invoice)
   ) then raise exception 'maintenance_billing_stale'; end if;
   insert into public.maintenance_billing_decisions (
     organization_id, job_id, kind, invoice_number, billing_day, reason, reverses_id, actor_id, idempotency_key
@@ -115,7 +123,7 @@ create function public.read_maintenance_billing_page(
     select j.id as job_id, visit.visit_day,
       (exists(select 1 from standing d where d.job_id = j.id)
         or exists(select 1 from public.invoices i where i.organization_id = p_organization_id
-          and i.job_id = j.id and i.status = 'ausgestellt' and i.cancels_invoice_id is null)) as settled
+          and i.job_id = j.id and app_private.maintenance_invoice_settles_visit(i))) as settled
     from public.jobs j
     join lateral (
       select max(w.completed_on) as visit_day from public.maintenance_due_work w
@@ -160,7 +168,7 @@ create function public.read_maintenance_billing_page(
     left join public.profiles actor on actor.id = member.user_id
     left join lateral (
       select i.invoice_number from public.invoices i where i.organization_id = p_organization_id
-        and i.job_id = j.id and i.status = 'ausgestellt' and i.cancels_invoice_id is null
+        and i.job_id = j.id and app_private.maintenance_invoice_settles_visit(i)
       order by i.issued_at, i.id limit 1
     ) inv on true
     join lateral (
@@ -168,7 +176,10 @@ create function public.read_maintenance_billing_page(
         array_agg(distinct w.scope_outcome::text) as outcomes,
         string_agg(distinct concat_ws(' ', eq.equipment_number, eq.name), ', ') as equipment,
         bool_or(exists(select 1 from public.maintenance_service_reports r
-          where r.organization_id = p_organization_id and r.maintenance_due_work_id = w.id)) as has_report
+          join public.documents document on document.organization_id = p_organization_id and document.id = r.document_id
+          where r.organization_id = p_organization_id and r.maintenance_due_work_id = w.id
+            and document.deleted_at is null and document.filed_at is not null
+            and document.metadata ->> 'contentHash' ~ '^[0-9a-f]{64}$')) as has_report
       from public.maintenance_due_work w
       join public.maintenance_plans p on p.organization_id = p_organization_id and p.id = w.maintenance_plan_id
       left join public.maintenance_coverages cov on cov.organization_id = p_organization_id and cov.id = p.maintenance_coverage_id

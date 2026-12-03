@@ -1,6 +1,8 @@
-import { useState } from 'react';
-import { MaintenanceBilling, type BillingView } from '@/components/service/maintenance-billing';
-import { useOptimisticList } from '@/hooks/use-optimistic-list';
+import { useSyncExternalStore } from 'react';
+import { MaintenanceBilling, MaintenanceOfficeBoundary } from '@/components/service/maintenance-billing';
+import { useMaintenanceBilling } from '@/components/service/use-maintenance-billing';
+import { Button } from '@/components/ui/button';
+import type { OrgRole } from '@/lib/roles';
 import { BannerProvider } from '@/components/ui/banner';
 import type { MaintenanceBillingPage, MaintenanceBillingRow } from '@/lib/maintenance/billing-types';
 import { holdWrite } from './held-write-boundary';
@@ -43,6 +45,52 @@ const invoiceOnlyRow: MaintenanceBillingRow = {
   werkflow_invoice_number: 'RE-2037-42',
 };
 let accepted = false;
+let readError: string | null = null;
+let role: OrgRole = 'buero';
+const roleListeners = new Set<() => void>();
+declare global {
+  interface Window {
+    maintenanceBillingAccess: { failRead: (error: string | null) => void; setRole: (next: OrgRole) => void };
+  }
+}
+window.maintenanceBillingAccess = {
+  failRead: (error) => {
+    readError = error;
+  },
+  setRole: (next) => {
+    role = next;
+    for (const listener of roleListeners) listener();
+  },
+};
+function subscribeRole(listener: () => void) {
+  roleListeners.add(listener);
+  return () => {
+    roleListeners.delete(listener);
+  };
+}
+export function useOrganization() {
+  const currentRole = useSyncExternalStore(subscribeRole, () => role);
+  return {
+    activeOrgId: row.job_id,
+    activeOrg: { role: currentRole },
+    refreshMemberships: async () => undefined,
+  };
+}
+export function useSearchParams() {
+  return new URLSearchParams({
+    billingState: window.uiContractFixture === 'maintenance-billing' ? 'open' : 'settled',
+  });
+}
+export function readMaintenanceBillingContract() {
+  if (readError) return { success: false as const, error: readError };
+  const invoiced = window.uiContractFixture !== 'maintenance-billing';
+  const page: MaintenanceBillingPage = {
+    total: accepted && !invoiced ? 0 : 1,
+    openCount: invoiced || accepted ? 0 : 1,
+    rows: accepted ? (invoiced ? [invoiceOnlyRow] : []) : [invoiced ? invoicedRow : row],
+  };
+  return { success: true as const, page };
+}
 export async function recordMaintenanceBillingDecision(input: unknown) {
   const refusal = await holdWrite('billing-decision', input);
   if (refusal) return { success: false as const, error: refusal };
@@ -56,40 +104,23 @@ export function useRouter() {
   return { refresh: () => undefined };
 }
 
-export function MaintenanceBillingContractFixture({ invoiced = false }: { invoiced?: boolean }) {
-  const [data, setData] = useState<MaintenanceBillingPage | undefined>({
-    total: 1,
-    openCount: invoiced ? 0 : 1,
-    rows: [invoiced ? invoicedRow : row],
-  });
-  const [settled, setSettled] = useState(invoiced);
-  const rows = useOptimisticList({ items: data?.rows ?? [], getId: (item) => item.job_id });
-  const view: BillingView = {
-    live: {
-      data,
-      isLoading: false,
-      isRefreshing: false,
-      isStale: false,
-      error: null,
-      invalidate: () => undefined,
-      setData,
-      refresh: async () => {
-        if (accepted)
-          setData({ total: invoiced ? 1 : 0, openCount: 0, rows: invoiced ? [invoiceOnlyRow] : [] });
-      },
-    },
-    rows,
-    page: 1,
-    settled,
-    busy: false,
-    changeState: (value) => setSettled(value === 'settled'),
-    changePage: () => undefined,
-  };
+function BillingReaderFixture() {
+  const view = useMaintenanceBilling('', true, { busy: false, navigate: () => undefined });
+  return (
+    <>
+      <Button onClick={() => void view.live.refresh()}>Abrechnung aktualisieren</Button>
+      <MaintenanceBilling view={view} />
+    </>
+  );
+}
+export function MaintenanceBillingContractFixture() {
   return (
     <BannerProvider>
       <main>
         <h1>Komponentenverträge</h1>
-        <MaintenanceBilling view={view} />
+        <MaintenanceOfficeBoundary>
+          <BillingReaderFixture />
+        </MaintenanceOfficeBoundary>
       </main>
     </BannerProvider>
   );

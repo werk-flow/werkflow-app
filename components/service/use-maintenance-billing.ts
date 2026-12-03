@@ -20,7 +20,7 @@ export function useMaintenanceBilling(
   const params = useSearchParams();
   const page = parseListPage(params.get('billingPage') ?? undefined);
   const settled = params.get('billingState') === 'settled';
-  const live = useLiveView<MaintenanceBillingPage>({
+  const live = useLiveView<MaintenanceBillingPage | null>({
     tables: [
       'profiles',
       'organization_members',
@@ -48,6 +48,11 @@ export function useMaintenanceBilling(
         { organizationId: activeOrgId, search, page, settled, includeRows: active },
         signal,
       );
+      if (
+        !result.success &&
+        ['not_authorized', 'not_authenticated', 'not_a_member', 'no_active_org'].includes(result.error)
+      )
+        return { ok: true as const, data: null };
       return result.success
         ? { ok: true as const, data: result.page }
         : { ok: false as const, error: result.error };

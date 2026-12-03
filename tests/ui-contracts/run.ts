@@ -312,9 +312,15 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               },
             );
             builder.onResolve(
-              { filter: /^(?:@\/lib\/maintenance\/billing-actions|next\/navigation)$/ },
+              {
+                filter:
+                  /^(?:@\/lib\/maintenance\/billing-actions|@\/components\/organization\/organization-context|next\/navigation)$/,
+              },
               (args) => {
-                if (/maintenance-billing(?:-dialog)?\.tsx$/.test(args.importer))
+                if (
+                  /maintenance-billing(?:-dialog)?\.tsx$/.test(args.importer) ||
+                  args.importer.endsWith('use-maintenance-billing.ts')
+                )
                   return { path: join(import.meta.dir, 'maintenance-billing-boundaries.tsx') };
               },
             );

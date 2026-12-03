@@ -50,3 +50,32 @@ test('reversing an office decision keeps an invoice-settled visit in place while
   await expect(row.getByText('Rechnung RE-2037-42', { exact: true })).toBeVisible();
   await expect(row.getByRole('button', { name: 'Zurücknehmen', exact: true })).toHaveCount(0);
 });
+
+test('an authorization refusal discards billing details while a transient read failure retains the stale page', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'maintenance-billing-access');
+  const main = page.getByRole('main', { includeHidden: true });
+  const invoice = main.getByText('Rechnung RE-2037-42', { exact: true });
+  await expect(invoice).toBeVisible();
+  await page.evaluate(() => window.maintenanceBillingAccess.failRead('load_failed'));
+  await page.getByRole('button', { name: 'Abrechnung aktualisieren', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'eventuell nicht mehr aktuell' })).toBeVisible();
+  await expect(invoice).toBeVisible();
+  await page.evaluate(() => window.maintenanceBillingAccess.failRead('not_authorized'));
+  await page.getByRole('button', { name: 'Erneut laden', exact: true }).click();
+  await expect(invoice).toHaveCount(0);
+  await expect(main.getByText('Du hast keinen Zugriff auf die Abrechnung.', { exact: true })).toBeVisible();
+});
+
+test('losing the office role unmounts the billing reader and its open decision dialog', async ({ page }) => {
+  await openContractFixture(page, 'maintenance-billing-access');
+  const main = page.getByRole('main', { includeHidden: true });
+  await page.getByRole('button', { name: 'Zurücknehmen', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.evaluate(() => window.maintenanceBillingAccess.setRole('employee'));
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(main.getByText('Rechnung RE-2037-42', { exact: true })).toHaveCount(0);
+  await expect(main.getByText('Im Vertrag enthalten', { exact: false })).toHaveCount(0);
+  await expect(main.getByText('Du hast keinen Zugriff auf die Wartung.', { exact: true })).toBeVisible();
+});

@@ -1,6 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { useOrganization } from '@/components/organization/organization-context';
+import { isManagerRole } from '@/lib/roles';
 import { useRouter } from 'next/navigation';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { Button } from '@/components/ui/button';
@@ -18,6 +20,14 @@ import { MaintenanceBillingDialog, type BillingTarget } from './maintenance-bill
 import type { useMaintenanceBilling } from './use-maintenance-billing';
 
 export type BillingView = ReturnType<typeof useMaintenanceBilling>;
+
+/** A role change removes the office reader and its retained page, including open dialogs. */
+export function MaintenanceOfficeBoundary({ children }: { children: ReactNode }) {
+  const { activeOrg, refreshMemberships } = useOrganization();
+  if (!activeOrg || !isManagerRole(activeOrg.role))
+    return <SectionError onRetry={refreshMemberships}>Du hast keinen Zugriff auf die Wartung.</SectionError>;
+  return children;
+}
 
 type BillingRowProps = {
   row: MaintenanceBillingRow;
@@ -102,7 +112,9 @@ function BillingReadState({ live }: Pick<BillingView, 'live'>) {
     );
   return (
     <SectionError onRetry={() => void live.refresh()} retryPending={live.isRefreshing}>
-      Die Abrechnung konnte nicht geladen werden.
+      {live.data === null
+        ? 'Du hast keinen Zugriff auf die Abrechnung.'
+        : 'Die Abrechnung konnte nicht geladen werden.'}
     </SectionError>
   );
 }

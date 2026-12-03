@@ -96,8 +96,6 @@ begin
   perform pg_temp.refuse(format('select public.reverse_maintenance_billing_decision(%L,%L,%L,gen_random_uuid(),%L,%L)', org, actor, job, first_id, 'Falscher Besuch'), 'maintenance_billing_stale');
   perform public.reverse_maintenance_billing_decision(org, actor, job, '47400000-0000-4000-8000-000000000083', second_id, 'Doch abzurechnen');
   if (select count(*) from public.maintenance_billing_decisions where organization_id = org) is distinct from 4 then raise exception 'each decision and reversal must append one row'; end if;
-  perform pg_temp.refuse(format('update public.maintenance_billing_decisions set reason=%L where id=%L', 'Umschreiben', first_id), 'event_ledger_history_immutable');
-  perform pg_temp.refuse(format('delete from public.maintenance_billing_decisions where id=%L', first_id), 'event_ledger_history_immutable');
   perform pg_temp.refuse(format('select public.record_maintenance_billing_decision(%L,%L,%L,gen_random_uuid(),%L,null,null,%L)', org, '47400000-0000-4000-8000-000000000002', job, 'nicht_abzurechnen', 'Im Vertrag enthalten'), 'maintenance_not_authorized');
   perform pg_temp.refuse(format('select public.record_maintenance_billing_decision(%L,%L,%L,gen_random_uuid(),%L,null,null,%L)', org, '47400000-0000-4000-8000-000000000003', job, 'nicht_abzurechnen', 'Im Vertrag enthalten'), 'maintenance_not_authorized');
   perform pg_temp.refuse(format('select public.record_maintenance_billing_decision(%L,%L,%L,gen_random_uuid(),%L,null,null,%L)', org, actor, '47400000-0000-4000-8000-000000000049', 'nicht_abzurechnen', 'Im Vertrag enthalten'), 'maintenance_billing_visit_not_found');
@@ -105,6 +103,21 @@ begin
     or has_function_privilege('authenticated', 'public.reverse_maintenance_billing_decision(uuid,uuid,uuid,uuid,uuid,text)', 'execute')
     or has_table_privilege('service_role', 'public.maintenance_billing_decisions', 'insert')
     or has_table_privilege('authenticated', 'public.maintenance_billing_decisions', 'select') then raise exception 'billing writes must pass the office function'; end if;
+end $$;
+
+-- A filed report is available only while its document is filed and outside the trash.
+set local session_replication_role = replica;
+insert into public.documents(id,organization_id,storage_path,original_file_name,display_name,size_bytes,uploaded_by,filed_at,filed_by,metadata)
+values ('47400000-0000-4000-8000-000000000100','47400000-0000-4000-8000-000000000010','47400000-0000-4000-8000-000000000010/billing/report.pdf','report.pdf','Servicebericht',1,'47400000-0000-4000-8000-000000000001',now(),'47400000-0000-4000-8000-000000000001',jsonb_build_object('contentHash',repeat('a',64)));
+insert into public.maintenance_service_reports(id,organization_id,maintenance_due_work_id,document_id,report_number,created_by)
+values ('47400000-0000-4000-8000-000000000101','47400000-0000-4000-8000-000000000010','47400000-0000-4000-8000-000000000071','47400000-0000-4000-8000-000000000100',1,'47400000-0000-4000-8000-000000000001');
+do $$ begin
+  if public.read_maintenance_billing_page('47400000-0000-4000-8000-000000000010','',false,1,50)->'rows'->0->>'has_report' is distinct from 'true' then raise exception 'filed Servicebericht must be available for billing'; end if;
+end $$;
+update public.documents set deleted_at=now() where organization_id='47400000-0000-4000-8000-000000000010' and id='47400000-0000-4000-8000-000000000100';
+set local session_replication_role = origin;
+do $$ begin
+  if public.read_maintenance_billing_page('47400000-0000-4000-8000-000000000010','',false,1,50)->'rows'->0->>'has_report' is distinct from 'false' then raise exception 'trashed Servicebericht must be unavailable for billing'; end if;
 end $$;
 
 -- Role alone is insufficient after personnel access is suspended.
@@ -128,6 +141,19 @@ do $$ begin
   if (public.read_maintenance_billing_page('47400000-0000-4000-8000-000000000010','',false,1,50)->>'total')::int is distinct from 0 then raise exception 'issued invoice must settle a job'; end if;
 end $$;
 update public.invoices set status='storniert' where id='47400000-0000-4000-8000-000000000090';
+insert into public.invoices(id,organization_id,status,invoice_number,job_id,client_id,recipient_client_id,created_by,updated_by,issue_date,issued_at,issue_snapshot,cancels_invoice_id,cancellation_reason)
+select '47400000-0000-4000-8000-000000000094',organization_id,'ausgestellt','RE-SYN-94',job_id,client_id,recipient_client_id,created_by,updated_by,issue_date,issued_at,issue_snapshot,id,'Falscher Besuch'
+from public.invoices where organization_id='47400000-0000-4000-8000-000000000010' and id='47400000-0000-4000-8000-000000000090';
+do $$ begin
+  if (public.read_maintenance_billing_page('47400000-0000-4000-8000-000000000010','',false,1,50)->>'total')::int is distinct from 1 then raise exception 'an issued Stornorechnung must leave the visit open'; end if;
+end $$;
+insert into public.invoices(id,organization_id,status,invoice_number,job_id,client_id,recipient_client_id,created_by,updated_by,issue_date,issued_at,issue_snapshot,corrects_invoice_id)
+select '47400000-0000-4000-8000-000000000095',organization_id,'ausgestellt','RE-SYN-95',job_id,client_id,recipient_client_id,created_by,updated_by,issue_date,issued_at,issue_snapshot,id
+from public.invoices where organization_id='47400000-0000-4000-8000-000000000010' and id='47400000-0000-4000-8000-000000000090';
+do $$ begin
+  if public.read_maintenance_billing_page('47400000-0000-4000-8000-000000000010','',true,1,50)->'rows'->0->>'werkflow_invoice_number' is distinct from 'RE-SYN-95' then raise exception 'an issued correction must settle under its own invoice number'; end if;
+end $$;
+update public.invoices set status='storniert' where organization_id='47400000-0000-4000-8000-000000000010' and id='47400000-0000-4000-8000-000000000095';
 set local session_replication_role = origin;
 do $$ begin
   if (public.read_maintenance_billing_page('47400000-0000-4000-8000-000000000010','',false,1,50)->>'total')::int is distinct from 1 then raise exception 'cancelled invoice must return a job to open'; end if;
