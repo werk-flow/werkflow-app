@@ -18,14 +18,18 @@ insert into auth.users (
  '{"first_name":"Lena","last_name":"Monteurin"}', now(), now()),
 ('38120000-0000-4000-8000-000000000004', '00000000-0000-0000-0000-000000000000',
  'authenticated', 'authenticated', 'release-outsider@example.test', '', now(), '{}',
- '{"first_name":"Otto","last_name":"Fremd"}', now(), now());
+ '{"first_name":"Otto","last_name":"Fremd"}', now(), now()),
+('38120000-0000-4000-8000-000000000005', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'release-leaver@example.test', '', now(), '{}',
+ '{"first_name":"Paula","last_name":"Weggang"}', now(), now());
 
 insert into public.organizations (id, name, admin_id, unique_code) values
 ('38120000-0000-4000-8000-000000000010', 'Haustechnik Sonnenberg Freigabe', '38120000-0000-4000-8000-000000000001', 'RELSQLA'),
 ('38120000-0000-4000-8000-000000000011', 'Fremde Haustechnik Freigabe', '38120000-0000-4000-8000-000000000004', 'RELSQLB');
 insert into public.organization_members (organization_id, user_id, role) values
 ('38120000-0000-4000-8000-000000000010', '38120000-0000-4000-8000-000000000002', 'buero'),
-('38120000-0000-4000-8000-000000000010', '38120000-0000-4000-8000-000000000003', 'employee');
+('38120000-0000-4000-8000-000000000010', '38120000-0000-4000-8000-000000000003', 'employee'),
+('38120000-0000-4000-8000-000000000010', '38120000-0000-4000-8000-000000000005', 'buero');
 insert into public.clients (id, organization_id, name, client_type, address) values
 ('38120000-0000-4000-8000-000000000020', '38120000-0000-4000-8000-000000000010',
  'Hausverwaltung Lindenhof GmbH', 'gewerblich', 'Hofweg 1, 10117 Berlin');
@@ -75,7 +79,7 @@ set local role service_role;
 insert into ids
 select name, public.create_invoice('38120000-0000-4000-8000-000000000002', '38120000-0000-4000-8000-000000000010',
   gen_random_uuid(), '38120000-0000-4000-8000-000000000020', null, null)
-from unnest(array['off', 'blocked', 'submitted', 'waiting', 'cancelled', 'empty']) name;
+from unnest(array['off', 'blocked', 'submitted', 'waiting', 'cancelled', 'left', 'empty']) name;
 create function pg_temp.fill(p_name text, p_version integer default 1) returns integer language sql as $$
   select public.save_invoice_draft('38120000-0000-4000-8000-000000000002', '38120000-0000-4000-8000-000000000010',
     pg_temp.id(p_name), p_version, gen_random_uuid(),
@@ -85,7 +89,7 @@ create function pg_temp.fill(p_name text, p_version integer default 1) returns i
        "priceQuantity":1,"taxCategory":"S","taxRateBasisPoints":1900,"netCents":10800}]',
     '{"lineNetCents":10800,"taxCents":2052,"grossCents":12852}')
 $$;
-select pg_temp.fill(name) from unnest(array['off', 'blocked', 'submitted', 'waiting', 'cancelled']) name;
+select pg_temp.fill(name) from unnest(array['off', 'blocked', 'submitted', 'waiting', 'cancelled', 'left']) name;
 
 -- Issues under the series' next number and today's Berlin day, as the server checks it.
 create function pg_temp.issue(p_actor uuid, p_name text, p_version integer, p_attempt uuid default gen_random_uuid())
@@ -147,6 +151,8 @@ do $$
 begin
   if (public.get_invoice_release('38120000-0000-4000-8000-000000000010') ->> 'required')::boolean
     is distinct from true
+    or (public.get_invoice_settings('38120000-0000-4000-8000-000000000010') ->> 'releaseRequired')::boolean
+      is distinct from true
   then
     raise exception 'the Admin''s change left the setting off';
   end if;
@@ -204,10 +210,10 @@ do $$
 declare
   v_release jsonb := public.get_invoice_release('38120000-0000-4000-8000-000000000010', pg_temp.id('submitted'));
 begin
-  if (select (status, version, submitted_by) from public.invoices where id = pg_temp.id('submitted'))
-    is distinct from ('entwurf'::text, 3, '38120000-0000-4000-8000-000000000002'::uuid)
+  if (select (status, version, submitted_at is not null) from public.invoices where id = pg_temp.id('submitted'))
+    is distinct from ('entwurf'::text, 3, true)
   then
-    raise exception 'the submit left the invoice as %', (select row(status, version, submitted_by)
+    raise exception 'the submit left the invoice as %', (select row(status, version, submitted_at)
       from public.invoices where id = pg_temp.id('submitted'));
   end if;
   if (select count(*) from public.invoice_events
@@ -260,12 +266,12 @@ select pg_temp.expect_refusal('a direct field change on a submitted invoice', $s
   where id = pg_temp.id('submitted') and organization_id = '38120000-0000-4000-8000-000000000010'
 $sql$, 'invoice_submitted');
 select pg_temp.expect_refusal('a direct return without its history', $sql$
-  update public.invoices set submitted_at = null, submitted_by = null, version = version + 1
+  update public.invoices set submitted_at = null, version = version + 1
   where id = pg_temp.id('submitted') and organization_id = '38120000-0000-4000-8000-000000000010'
 $sql$, 'invoice_submitted');
 select pg_temp.expect_refusal('a direct submission without its history', $sql$
-  update public.invoices set submitted_at = now(), submitted_by = '38120000-0000-4000-8000-000000000002',
-    version = version + 1, updated_by = '38120000-0000-4000-8000-000000000002'
+  update public.invoices set submitted_at = now(), version = version + 1,
+    updated_by = '38120000-0000-4000-8000-000000000002'
   where id = pg_temp.id('blocked') and organization_id = '38120000-0000-4000-8000-000000000010'
 $sql$, 'invoice_submitted');
 
@@ -288,8 +294,8 @@ do $$
 declare
   v_release jsonb := public.get_invoice_release('38120000-0000-4000-8000-000000000010', pg_temp.id('submitted'));
 begin
-  if (select (status, version, submitted_at, submitted_by) from public.invoices where id = pg_temp.id('submitted'))
-    is distinct from ('entwurf'::text, 4, null::timestamptz, null::uuid)
+  if (select (status, version, submitted_at) from public.invoices where id = pg_temp.id('submitted'))
+    is distinct from ('entwurf'::text, 4, null::timestamptz)
   then
     raise exception 'the return left the invoice submitted';
   end if;
@@ -335,6 +341,24 @@ $$;
 select pg_temp.expect_refusal('a second release', $sql$
   select pg_temp.issue('38120000-0000-4000-8000-000000000001', 'submitted', 6)
 $sql$, 'invoice_not_draft');
+
+-- A Büro member submits, the Admin releases, and the member's account is then deleted: the issued
+-- invoice names no submitter a deleted account would have to clear.
+select public.submit_invoice('38120000-0000-4000-8000-000000000005', '38120000-0000-4000-8000-000000000010',
+  pg_temp.id('left'), 2, gen_random_uuid());
+select pg_temp.issue('38120000-0000-4000-8000-000000000001', 'left', 3);
+reset role;
+delete from auth.users where id = '38120000-0000-4000-8000-000000000005';
+set local role service_role;
+do $$
+begin
+  if (select (status, submitted_at is not null) from public.invoices where id = pg_temp.id('left'))
+    is distinct from ('ausgestellt'::text, true)
+  then
+    raise exception 'deleting the submitter''s account changed the released invoice';
+  end if;
+end;
+$$;
 
 -- The Admin issues a draft directly and cancels.
 select pg_temp.issue('38120000-0000-4000-8000-000000000001', 'cancelled', 2);

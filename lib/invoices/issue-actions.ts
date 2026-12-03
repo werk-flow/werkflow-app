@@ -142,7 +142,7 @@ export async function issueInvoice(rawInput: IssueInvoiceInput): Promise<IssueIn
     const snapshot = await readIssueSnapshot(admin, context, invoice);
     if (!snapshot) return { success: false, error: 'load_failed' };
     const final = finalIssueOf(invoice);
-    return await issueUnderCheckedNumber(context.orgId, invoice, snapshot, (next, stored) =>
+    return await issueUnderCheckedNumber(context, invoice, snapshot, (next, stored) =>
       issueChecked(admin, context, input, { snapshot, final }, next, stored),
     );
   } catch (error) {

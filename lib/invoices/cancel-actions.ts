@@ -151,7 +151,7 @@ export async function cancelInvoice(rawInput: CancelInvoiceInput): Promise<Cance
             null,
           )
         : await issueUnderCheckedNumber(
-            context.orgId,
+            context,
             { ...stornoOf({ ...original, ...issue }, input.reason), recipient: original.recipient },
             issue.snapshot,
             (next, stored) => cancelChecked(context, input, next, stored),

@@ -67,8 +67,10 @@ export function InvoicesContent({
           <WaitingForRelease
             count={waitingCount}
             onShow={() => {
+              // The count is the organization's, so the list it opens drops the search.
+              setSearch('');
               setStatus('zur_freigabe');
-              navigation.navigate({ status: 'zur_freigabe', page: 1 });
+              navigation.navigate({ status: 'zur_freigabe', q: null, page: 1 });
             }}
           />
         )}

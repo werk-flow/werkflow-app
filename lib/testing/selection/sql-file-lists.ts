@@ -46,6 +46,7 @@ export const INVOICE_CANCEL_SQL_FILES: readonly string[] = [
   'invoice_kinds.sql',
   'invoice_final.sql',
   'invoice_release.sql',
+  'invoice_release_concurrency.sql',
 ];
 
 /** Rate limits and WerkFlow KI's threads, turn charges, tool rows and files (`sql:rate-limits`). */

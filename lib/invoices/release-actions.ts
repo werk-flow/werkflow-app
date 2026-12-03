@@ -37,10 +37,14 @@ const refusal = writeRefusalFor(
     'invoice_submitted',
     'invoice_not_submitted',
     'invoice_release_off',
+    'invoice_release_moved',
   ]),
 );
 
 const versionSchema = z.number().int().min(1);
+
+/** How often the switch is called when a release in flight moved a waiting invoice. */
+const SWITCH_ATTEMPTS = 3;
 
 /**
  * Submits a draft for the Admin's release. The issue's checks run first,
@@ -134,11 +138,21 @@ export async function setInvoiceReleaseRequired(
       return { success: false, error: 'organization_changed' };
     }
     if (caller.context.role !== 'admin') return { success: false, error: 'not_authorized' };
-    const { data, error } = await createSupabaseAdminClient().rpc('set_invoice_release_required', {
-      p_actor_id: caller.context.userId,
-      p_organization_id: caller.context.orgId,
-      p_release_required: parsed.data.releaseRequired,
-    });
+    const call = () =>
+      createSupabaseAdminClient().rpc('set_invoice_release_required', {
+        p_actor_id: caller.context.userId,
+        p_organization_id: caller.context.orgId,
+        p_release_required: parsed.data.releaseRequired,
+      });
+    // A release in flight of an invoice submitted meanwhile refuses the switch; it waits for it on the next call.
+    let { data, error } = await call();
+    for (
+      let attempt = 1;
+      attempt < SWITCH_ATTEMPTS && error?.message === 'invoice_release_moved';
+      attempt += 1
+    ) {
+      ({ data, error } = await call());
+    }
     const returned = z.number().int().nonnegative().safeParse(data);
     if (error || !returned.success) {
       return refusal(error, 'save_failed', 'setInvoiceReleaseRequired: set_invoice_release_required failed');

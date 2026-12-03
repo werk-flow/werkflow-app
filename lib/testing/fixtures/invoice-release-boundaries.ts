@@ -14,6 +14,7 @@ import {
   installActionWorld,
   signInAs,
 } from './action-boundary-world';
+import { EMPTY_COMPANY_PROFILE_DETAILS } from '@/lib/company-profile/profile';
 import { companyProfileRow } from './company-profile-rows';
 import { assertRefused } from './operations-boundary-refusals';
 
@@ -22,12 +23,14 @@ const foreignInvoiceId = '98200000-0000-4000-8000-000000000009';
 const attemptKey = '99200000-0000-4000-8000-000000000001';
 const clientId = '97200000-0000-4000-8000-000000000001';
 
-// The submit stores nothing: any storage call fails the run.
+// No submit, and no refused issue or cancel, stores an object.
+const stored: string[] = [];
 const realStorage = await import('@/lib/storage/r2');
 mock.module('@/lib/storage/r2', () => ({
   ...realStorage,
-  putStorageObject: () => {
-    throw new Error('a submit stored an object');
+  putStorageObject: async ({ path }: { path: string }) => {
+    stored.push(path);
+    return { created: true };
   },
 }));
 
@@ -54,6 +57,8 @@ const world = installActionWorld({
 const { returnInvoiceToDraft, setInvoiceReleaseRequired, submitInvoiceForRelease } = await import(
   '@/lib/invoices/release-actions'
 );
+const { issueInvoice } = await import('@/lib/invoices/issue-actions');
+const { cancelInvoice } = await import('@/lib/invoices/cancel-actions');
 
 const draft = {
   id: invoiceId,
@@ -115,6 +120,7 @@ const settings = {
   paymentDueDays: 14,
   discountDays: null,
   discountBasisPoints: null,
+  releaseRequired: true,
 };
 const submitInput = { invoiceId, expectedVersion: 2, attemptKey };
 const returnInput = { ...submitInput, note: 'Bitte prüfen' };
@@ -195,6 +201,7 @@ const answers = world.rpc;
 world.rpc = (call) => (call.name === 'submit_invoice' ? { data: 3, error: null } : answers(call));
 world.rpcCalls.length = 0;
 assert.deepEqual(await submitInvoiceForRelease(submitInput), { success: true, version: 3 });
+assert.deepEqual(stored, [], 'a submit stored an object');
 const submitted = world.rpcCalls.find((call) => call.name === 'submit_invoice');
 assert.deepEqual(submitted?.args, {
   p_actor_id: CALLER_ID,
@@ -213,6 +220,59 @@ assert.deepEqual(await submitInvoiceForRelease(submitInput), {
   success: false,
   error: 'invoice_release_off',
 });
+
+// While only the Admin issues, Büro's issue and cancel are refused before an original is checked or stored.
+const issued = {
+  ...draft,
+  status: 'ausgestellt',
+  version: 3,
+  invoiceNumber: 'RE-2037-006',
+  issueDate: '2037-11-19',
+  issueSnapshot: {
+    organizationName: 'Haustechnik Sonnenberg',
+    profile: { ...EMPTY_COMPANY_PROFILE_DETAILS, companyName: 'Haustechnik Sonnenberg GmbH' },
+    files: { logo: null, stationery_first: null, stationery_following: null },
+    buyer: {
+      name: 'Hausverwaltung Lindenhof GmbH',
+      address: { lines: ['Hofweg 1'], postalCode: '10117', city: 'Berlin', countryCode: 'DE' },
+    },
+  },
+  original: { documentId: '96200000-0000-4000-8000-000000000001', filed: true },
+  chain: [
+    {
+      id: invoiceId,
+      invoiceNumber: 'RE-2037-006',
+      status: 'ausgestellt',
+      kind: 'rechnung',
+      issueDate: '2037-11-19',
+    },
+  ],
+};
+for (const [label, invoice, call] of [
+  ['issueInvoice', draft, () => issueInvoice(submitInput)],
+  [
+    'cancelInvoice',
+    issued,
+    () => cancelInvoice({ invoiceId, attemptKey, reason: 'Falscher Betrag', correct: false }),
+  ],
+] as const) {
+  world.rpc = ({ name }) => {
+    if (name === 'get_invoice_settings') return { data: settings, error: null };
+    return name === 'get_invoice_with_line_sources'
+      ? { data: invoice, error: null }
+      : { data: null, error: null };
+  };
+  world.rpcCalls.length = 0;
+  checkedNumbers.length = 0;
+  stored.length = 0;
+  assert.deepEqual(await call(), { success: false, error: 'invoice_release_required' }, label);
+  assert.deepEqual(
+    world.rpcCalls.map((call) => call.name),
+    ['get_invoice_with_line_sources', 'get_invoice_settings'],
+    `${label} as Büro reached more than its reads`,
+  );
+  assert.deepEqual([checkedNumbers, stored], [[], []], `${label} as Büro checked or stored an original`);
+}
 
 // A settings change for an organization the caller switched away from changes nothing there.
 signInAs(world, 'admin');

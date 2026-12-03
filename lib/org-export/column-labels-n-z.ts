@@ -378,7 +378,6 @@ export const COLUMN_LABELS_N_TO_Z = {
   subject_kind: 'Art des versendeten Dokuments',
   subject_user_id: 'Betroffen (Personen-ID)',
   submitted_at: 'Zur Freigabe vorgelegt am',
-  submitted_by: 'Zur Freigabe vorgelegt von (ID)',
   substitute_employee_record_id: 'Vertretung (Mitarbeiter-ID)',
   subtype: 'Untertyp',
   summary: 'Zusammenfassung',

@@ -6,16 +6,17 @@
 -- 1. invoice_settings.release_required, off by default.
 -- 2. A draft is submitted („Zur Freigabe“) while invoices.submitted_at is
 --    set; its status stays 'entwurf', so the issue, its guards and the series
---    read it as the draft it is. submitted_by names who submitted it. An
---    issued invoice keeps both.
+--    read it as the draft it is. Its 'submitted' history entry names who
+--    submitted it, so no column keeps a person a deleted account would clear
+--    on an issued invoice. An issued invoice keeps submitted_at.
 -- 3. guard_invoice_release, on every update of a draft, under the series' row
 --    lock that every issue and cancel takes first:
 --    a. while the setting is on, a draft turns issued only by an Admin, so a
 --       Büro member neither issues nor cancels (a Stornorechnung is issued
 --       too); an Admin's issue of a submitted draft is its release;
 --    b. a draft is submitted only as submit_invoice leaves it: the setting
---       on, its 'submitted' history entry first, only the submission,
---       version and change columns changed;
+--       on, its 'submitted' history entry by the updater first, only the
+--       submission, version and change columns changed;
 --    c. a submitted draft returns to a draft only as return_invoice or
 --       set_invoice_release_required leaves it: an Admin's 'returned' entry
 --       first, only the same columns changed;
@@ -26,15 +27,19 @@
 --    guard_submitted_invoice_lines keeps its lines.
 -- 4. submit_invoice, return_invoice and set_invoice_release_required write
 --    their history entries and the change in one call; turning the setting
---    off returns every waiting invoice to a draft, each with its entry.
--- 5. get_invoice_release answers the setting, how many invoices wait, and an
+--    off returns every waiting invoice to a draft, each with its entry. The
+--    switch locks the waiting invoices before the series, as an issue does.
+-- 5. get_invoice_settings also answers the setting, so the issue and cancel
+--    actions refuse Büro before they store an original. get_invoice_release
+--    answers the setting, how many invoices wait, and an
 --    invoice's submission or last return; list_invoice_page filters
 --    'zur_freigabe' and marks each submitted draft.
 --
--- Expand-only: two columns, a setting column, a wider history type check, two
--- indexes, new functions and triggers, list_invoice_page replaced with its
--- signature. Rollback: the previous release shows a submitted draft as an
--- Entwurf; its save and Büro's issue are refused by the guard.
+-- Expand-only: a column, a setting column, a wider history type check, an
+-- index, new functions and triggers, list_invoice_page and
+-- get_invoice_settings replaced with their signatures (a key more each).
+-- Rollback: the previous release shows a submitted draft as an Entwurf; its
+-- save and Büro's issue are refused by the guard.
 --
 -- Prevention: Tier 1 (the guards), Tier 2 supabase/tests/invoice_release.sql.
 
@@ -42,10 +47,7 @@
 alter table public.invoice_settings add column release_required boolean not null default false;
 
 -- 2. The submission.
-alter table public.invoices
-  add column submitted_at timestamptz,
-  add column submitted_by uuid references auth.users (id) on delete set null;
-create index invoices_submitted_by_idx on public.invoices (submitted_by);
+alter table public.invoices add column submitted_at timestamptz;
 create index invoices_waiting_release_idx on public.invoices (organization_id)
   where status = 'entwurf' and submitted_at is not null;
 
@@ -83,9 +85,9 @@ set search_path to ''
 as $$
 declare
   -- What submit_invoice, return_invoice and set_invoice_release_required write.
-  v_submission constant text[] := array['submitted_at', 'submitted_by', 'version', 'updated_by', 'updated_at'];
+  v_submission constant text[] := array['submitted_at', 'version', 'updated_by', 'updated_at'];
   -- What a deleted work or person clears.
-  v_cleared constant text[] := array['job_id', 'project_id', 'service_case_id', 'created_by', 'updated_by', 'submitted_by'];
+  v_cleared constant text[] := array['job_id', 'project_id', 'service_case_id', 'created_by', 'updated_by'];
   -- What a Schlussrechnung's issue sets beside its deductions before it issues.
   v_final constant text[] := array['line_net_cents', 'tax_cents', 'gross_cents'];
   v_required boolean;
@@ -120,29 +122,26 @@ begin
     if not coalesce(v_required, false) then
       raise exception 'invoice_release_off';
     end if;
-    if new.submitted_at is distinct from now() or new.submitted_by is null
-      or new.updated_by is distinct from new.submitted_by or new.version <> old.version + 1
+    if new.submitted_at is distinct from now() or new.updated_by is null or new.version <> old.version + 1
       or to_jsonb(new) - v_submission is distinct from to_jsonb(old) - v_submission
       or not exists (
         select 1 from public.invoice_events event
         where event.organization_id = old.organization_id and event.invoice_id = old.id
           and event.event_type = 'submitted' and event.version = new.version
-          and event.actor_id = new.submitted_by and event.created_at = now())
+          and event.actor_id = new.updated_by and event.created_at = now())
     then
       raise exception 'invoice_submitted';
     end if;
-    perform app_private.lock_office_actor(old.organization_id, new.submitted_by);
+    perform app_private.lock_office_actor(old.organization_id, new.updated_by);
     return new;
   end if;
   if old.submitted_at is null then
-    -- A draft that was never submitted names no submitter.
-    if new.submitted_by is not null then raise exception 'invoice_submitted'; end if;
     return new;
   end if;
 
   -- c. The return, as return_invoice or set_invoice_release_required leaves it: an Admin's entry first.
   if new.submitted_at is null then
-    if new.submitted_by is not null or new.version <> old.version + 1
+    if new.version <> old.version + 1
       or to_jsonb(new) - v_submission is distinct from to_jsonb(old) - v_submission
       or not exists (
         select 1 from public.invoice_events event
@@ -258,7 +257,6 @@ begin
   -- The guard checks the setting under the series' row lock.
   update public.invoices invoice set
     submitted_at = now(),
-    submitted_by = p_actor_id,
     version = invoice.version + 1,
     updated_by = p_actor_id,
     updated_at = now()
@@ -317,7 +315,6 @@ begin
   );
   update public.invoices invoice set
     submitted_at = null,
-    submitted_by = null,
     version = invoice.version + 1,
     updated_by = p_actor_id,
     updated_at = now()
@@ -331,7 +328,7 @@ grant execute on function public.return_invoice(uuid, uuid, uuid, integer, uuid,
 
 -- Turns „Rechnungen brauchen Freigabe“ on or off, Admin only, under the series' row lock. Turning it off
 -- returns every waiting invoice to a draft, each with its 'returned' entry. Returns how many it returned.
--- Refusals: invalid_input, not_authorized.
+-- Refusals: invalid_input, not_authorized, invoice_release_moved.
 create function public.set_invoice_release_required(
   p_actor_id uuid,
   p_organization_id uuid,
@@ -353,6 +350,13 @@ begin
   if not app_private.invoice_admin(p_organization_id, p_actor_id) then
     raise exception 'not_authorized';
   end if;
+  -- The waiting invoices before the series, in the order an issue takes them, so a release in flight,
+  -- which holds its invoice and waits for the series, finishes first.
+  perform 1 from public.invoices invoice
+  where invoice.organization_id = p_organization_id and invoice.status = 'entwurf'
+    and invoice.submitted_at is not null
+  order by invoice.id
+  for update;
   insert into public.invoice_settings (organization_id) values (p_organization_id)
   on conflict (organization_id) do nothing;
   perform 1 from public.invoice_settings settings where settings.organization_id = p_organization_id for update;
@@ -367,8 +371,16 @@ begin
     where invoice.organization_id = p_organization_id and invoice.status = 'entwurf'
       and invoice.submitted_at is not null
     order by invoice.id
-    for update
   loop
+    -- One submitted after the first lock and released by a call that now waits for the series: never wait
+    -- for it here. The server calls again, and the first lock then waits for that release.
+    if not exists (
+      select 1 from public.invoices locked
+      where locked.id = v_invoice.id and locked.organization_id = p_organization_id
+      for update skip locked
+    ) then
+      raise exception 'invoice_release_moved';
+    end if;
     insert into public.invoice_events (
       organization_id, invoice_id, event_type, status, version, payload, actor_id, attempt_key
     ) values (
@@ -377,7 +389,6 @@ begin
     );
     update public.invoices invoice set
       submitted_at = null,
-      submitted_by = null,
       version = invoice.version + 1,
       updated_by = p_actor_id,
       updated_at = now()
@@ -412,7 +423,12 @@ as $$
         'at', invoice.submitted_at,
         'byName', nullif(btrim(concat_ws(' ', profile.first_name, profile.last_name)), ''))
       from public.invoices invoice
-      left join public.profiles profile on profile.id = invoice.submitted_by
+      left join lateral (
+        select submitted.actor_id from public.invoice_events submitted
+        where submitted.invoice_id = invoice.id and submitted.organization_id = p_organization_id
+          and submitted.event_type = 'submitted' and submitted.version = invoice.version
+      ) submitter on true
+      left join public.profiles profile on profile.id = submitter.actor_id
       where invoice.id = p_invoice_id and invoice.organization_id = p_organization_id
         and invoice.status = 'entwurf' and invoice.submitted_at is not null),
     'returned', (
@@ -507,3 +523,53 @@ create or replace function public.list_invoice_page(
 $$;
 revoke all on function public.list_invoice_page(uuid, text, text, integer, integer) from public, anon, authenticated;
 grant execute on function public.list_invoice_page(uuid, text, text, integer, integer) to service_role;
+
+-- As in 20270205090000_issue_invoices_with_gapless_numbers.sql, with the release setting, which the issue and
+-- cancel actions read with the series' next number.
+create or replace function public.get_invoice_settings(p_organization_id uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path to ''
+as $$
+declare
+  v_settings public.invoice_settings;
+  v_version integer := 0;
+  v_year integer := extract(year from (now() at time zone 'Europe/Berlin'))::integer;
+  v_sequence integer;
+begin
+  select * into v_settings from public.invoice_settings settings
+  where settings.organization_id = p_organization_id;
+  if found then
+    v_version := v_settings.version;
+  else
+    v_settings := jsonb_populate_record(null::public.invoice_settings, '{}');
+    v_settings.number_prefix := 'RE-';
+    v_settings.number_with_year := true;
+    v_settings.number_min_digits := 3;
+    v_settings.next_number := 1;
+    v_settings.payment_due_days := 14;
+  end if;
+  v_sequence := app_private.next_invoice_sequence(v_settings, v_year);
+  return jsonb_build_object(
+    'version', v_version,
+    'numberPrefix', v_settings.number_prefix,
+    'numberWithYear', v_settings.number_with_year,
+    'numberMinDigits', v_settings.number_min_digits,
+    'nextNumber', v_sequence,
+    -- None once issue_invoice refuses the sequence: an exhausted series advertises no number.
+    'nextInvoiceNumber', case when v_sequence < 999999999
+      then app_private.format_invoice_number(v_settings, v_year, v_sequence) end,
+    -- The Berlin year the preview is for; a save of the series read in another year is refused.
+    'numberYear', v_year,
+    'numbersFixed', v_settings.first_issued_at is not null,
+    'paymentDueDays', v_settings.payment_due_days,
+    'discountDays', v_settings.discount_days,
+    'discountBasisPoints', v_settings.discount_basis_points,
+    'releaseRequired', coalesce(v_settings.release_required, false)
+  );
+end;
+$$;
+revoke all on function public.get_invoice_settings(uuid) from public, anon, authenticated;
+grant execute on function public.get_invoice_settings(uuid) to service_role;

@@ -4898,7 +4898,6 @@ export type Database = {
           stationery_following_storage_path: string | null;
           status: string;
           submitted_at: string | null;
-          submitted_by: string | null;
           tax_cents: number;
           updated_at: string;
           updated_by: string | null;
@@ -4940,7 +4939,6 @@ export type Database = {
           stationery_following_storage_path?: string | null;
           status?: string;
           submitted_at?: string | null;
-          submitted_by?: string | null;
           tax_cents?: number;
           updated_at?: string;
           updated_by?: string | null;
@@ -4982,7 +4980,6 @@ export type Database = {
           stationery_following_storage_path?: string | null;
           status?: string;
           submitted_at?: string | null;
-          submitted_by?: string | null;
           tax_cents?: number;
           updated_at?: string;
           updated_by?: string | null;

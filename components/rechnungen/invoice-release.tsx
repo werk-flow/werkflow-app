@@ -48,7 +48,10 @@ export function SubmitInvoiceButton({
 }) {
   const router = useRouter();
   const { showBanner } = useBanner();
-  const [attemptKey] = useState(() => crypto.randomUUID());
+  // One key per submit of this version: a retry of a lost answer replays it, a later submit after a
+  // return takes a new one.
+  const [attempt, setAttempt] = useState(() => ({ key: crypto.randomUUID(), version: invoice.version }));
+  const attemptKey = attempt.version === invoice.version ? attempt.key : null;
   const [error, setError] = useState<string | null>(null);
   const { run, isPending } = useServerAction(submitInvoiceForRelease);
   const submit = async () => {
@@ -58,9 +61,13 @@ export function SubmitInvoiceButton({
       setError('Speichere zuerst deine Änderungen, damit die Rechnung sie enthält.');
       return;
     }
-    const result = await run({ invoiceId: invoice.id, expectedVersion: invoice.version, attemptKey }).catch(
-      () => null,
-    );
+    const key = attemptKey ?? crypto.randomUUID();
+    if (!attemptKey) setAttempt({ key, version: invoice.version });
+    const result = await run({
+      invoiceId: invoice.id,
+      expectedVersion: invoice.version,
+      attemptKey: key,
+    }).catch(() => null);
     if (!result) {
       setError(SUBMIT_FAILED);
       return;
@@ -70,6 +77,7 @@ export function SubmitInvoiceButton({
       else setError(describeFailure(result.error, INVOICE_FAILURE_MESSAGES, SUBMIT_FAILED));
       return;
     }
+    setAttempt({ key: crypto.randomUUID(), version: invoice.version });
     showBanner({ variant: 'success', message: 'Die Rechnung liegt zur Freigabe vor.' });
     router.refresh();
   };
