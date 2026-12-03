@@ -161,7 +161,8 @@ export async function seedDecidedOffer(
       p_sent_on: berlinToday(),
       p_recipient_name: recipient,
       p_recipient_address: 'Zedernallee 4, 10115 Berlin',
-      p_snapshot: { positionTypes: true },
+      // A rendering that printed the tiers says so, or the send refuses them.
+      p_snapshot: { positionTypes: true, ...(saved ? { skontoTiers: true } : {}) },
       p_document_id: documentId,
       p_storage_path: `${world.orgId}/${documentId}/Angebot.pdf`,
       p_file_name: `Angebot ${offerId}.pdf`,
