@@ -285,6 +285,12 @@ export const DIALOG_INVENTORY = {
   'components/inventar/job-material-selection-dialog.tsx#MaterialSelectionDialog|{title}': {
     audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'inventory.job-materials' }],
   },
+  'components/inventar/job-material-reservation-dialog.tsx#JobMaterialReservationDialog|Material reservieren':
+    {
+      audits: [
+        { route: '/auftraege/[jobNumber]', role: 'admin', opener: 'inventory.job-material-reservation' },
+      ],
+    },
   'components/inventar/location-select-with-create.tsx#CreateLocationDialog|Lager erstellen': {
     audits: [{ route: '/inventar', role: 'admin', opener: 'inventory.create-location' }],
   },

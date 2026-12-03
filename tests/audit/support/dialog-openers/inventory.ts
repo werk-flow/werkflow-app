@@ -22,6 +22,8 @@ import {
 } from '../../../golden/support/steps/inventory';
 import { confirmed, openMenuItem } from '../../../golden/support/steps/shared';
 import { createAdminClient } from '../../../golden/support/db/shared';
+import { seedJob } from '../../../golden/support/db/work';
+import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { seedLeistung } from '../../../golden/support/db/price-catalog';
 import {
   createLeistungButton,
@@ -329,6 +331,40 @@ export const INVENTORY_OPENERS = {
       return button;
     },
     layer: materialPlanLayer,
+  },
+  'inventory.job-material-reservation': {
+    trigger: async ({ page, world }) => {
+      // A job of its own with one planned line, so no other audit's job page gains a line.
+      const jobNumber = await surfaceFixture(world, 'inventory.reservation-job', async () => {
+        const number = `RES-${world.runId}`;
+        const jobId = await seedJob({
+          orgId: world.orgId,
+          actorId: world.users.admin.id,
+          jobNumber: number,
+          title: worldName('Bad Reservierung', world.runId),
+        });
+        const { error } = await createAdminClient().rpc(
+          'plan_job_material',
+          rpcArgs('plan_job_material', {
+            p_organization_id: world.orgId,
+            p_actor_id: world.users.admin.id,
+            p_job_id: jobId,
+            p_project_id: null,
+            p_item_id: world.inventory.itemId,
+            p_planned_quantity: 2,
+            p_preferred_location_id: world.inventory.locationId,
+            p_notes: null,
+            p_source_kind: null,
+            p_source_id: null,
+          }),
+        );
+        if (error) throw new Error(`Failed to plan the reservation line: ${error.message}`);
+        return number;
+      });
+      await page.goto(`/auftraege/${jobNumber}`);
+      return page.getByRole('button', { name: 'Reservieren', exact: true }).first();
+    },
+    layer: (page) => page.getByRole('dialog', { name: 'Material reservieren', exact: true }),
   },
   'inventory.location': {
     trigger: async ({ page }) => createLocationButton(page),
