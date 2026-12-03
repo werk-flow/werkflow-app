@@ -36,6 +36,8 @@ const VERSION_BUMP_EXEMPTIONS: Readonly<Record<string, string>> = {
     'a relative balance change (`current_balance_minutes + minutes`) that decides nothing on the account; the update’s own row lock orders it after any writer that holds the account',
   'public.create_time_account_policy_version::time_account_policies':
     'the only writer of time_account_policies; every call serializes on the organization’s time_policy advisory lock before it reads, and p_operation_id answers a retry',
+  'public.set_invoice_release_required::invoices':
+    'an Admin’s switch, idempotent by its target value: it returns each waiting invoice it reads `for update`, and a repeat finds none waiting',
   'app_private.sync_legacy_job_planning_occurrence::planning_occurrences':
     'a trigger that mirrors the job row its statement changed onto the projected occurrence; it reads no occurrence first, and the cancel’s own `status <> cancelled` filter is rechecked under the update’s row lock',
 };

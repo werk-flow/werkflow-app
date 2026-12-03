@@ -20,9 +20,11 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 async function InvoicesData({
   organizationId,
   searchParams,
+  isAdmin,
 }: {
   organizationId: string;
   searchParams: SearchParams;
+  isAdmin: boolean;
 }) {
   const query = parseInvoiceListQuery(await searchParams);
   const page = await readInvoicePage(organizationId, query).catch((error: unknown) => {
@@ -40,7 +42,7 @@ async function InvoicesData({
       </>
     );
   }
-  return <InvoicesContent {...page} query={query} />;
+  return <InvoicesContent {...page} query={query} isAdmin={isAdmin} />;
 }
 
 export default async function InvoicesPage({
@@ -73,7 +75,11 @@ export default async function InvoicesPage({
         />
         <PageBody>
           <Suspense fallback={<InvoicesListSkeleton />}>
-            <InvoicesData organizationId={membership.orgId} searchParams={searchParams} />
+            <InvoicesData
+              organizationId={membership.orgId}
+              searchParams={searchParams}
+              isAdmin={membership.role === 'admin'}
+            />
           </Suspense>
         </PageBody>
       </PageShell>

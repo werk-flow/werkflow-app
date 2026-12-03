@@ -43,6 +43,7 @@ const refusal = writeRefusalFor(
     'invoice_numbers_exhausted',
     'invoice_work_required',
     'invoice_deducted',
+    'invoice_release_required',
   ]),
 );
 
@@ -150,7 +151,7 @@ export async function cancelInvoice(rawInput: CancelInvoiceInput): Promise<Cance
             null,
           )
         : await issueUnderCheckedNumber(
-            context.orgId,
+            context,
             { ...stornoOf({ ...original, ...issue }, input.reason), recipient: original.recipient },
             issue.snapshot,
             (next, stored) => cancelChecked(context, input, next, stored),

@@ -163,6 +163,7 @@ const settingsOf = (organizationId: unknown) =>
         paymentDueDays: 14,
         discountDays: null,
         discountBasisPoints: null,
+        releaseRequired: false,
       }
     : null;
 
