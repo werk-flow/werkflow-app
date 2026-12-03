@@ -19,8 +19,8 @@ export function isMaintenanceDueOverdue(
  * überfällig or due within the lead time: on `today` or up to
  * the organization’s lookahead in Berlin days after it. A visit job, an exception or
  * a completion takes it out. `read_manager_attention_sets` returns the
- * candidates through at least the previous build's fixed window, with a
- * day of midnight slack; this rule decides the exact configured window.
+ * configured candidates with one day of midnight slack; this rule decides
+ * the exact configured window.
  */
 export function isMaintenanceDueForAufgaben(
   due: { dueDate: string; status: MaintenanceDueStatus },

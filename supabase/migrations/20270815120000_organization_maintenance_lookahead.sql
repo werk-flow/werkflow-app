@@ -36,9 +36,46 @@ $$;
 revoke all on function public.update_maintenance_lookahead(uuid, uuid, integer) from public, anon, authenticated;
 grant execute on function public.update_maintenance_lookahead(uuid, uuid, integer) to service_role;
 
--- Keep at least the old 14-day candidates for Instant Rollback. New builds
--- still apply the exact configured window, including a shorter one.
--- Preserve the signature and the existing sets. Add the window beside its candidates.
+-- Both builds use one candidate query, with independent window limits.
+create function app_private.maintenance_attention_candidates(
+  p_organization_id uuid, p_limit integer, p_lookahead_days integer
+) returns jsonb language sql stable security invoker set search_path = '' as $$
+  select coalesce((
+      select jsonb_agg(to_jsonb(due_item) order by due_item.due_date, due_item.id)
+      from (
+        select
+          due.id, due.due_date, plan.plan_number,
+          (
+            select site.name
+            from public.client_sites site
+            where site.id = plan.site_id and site.organization_id = p_organization_id
+          ) as site_name,
+          coalesce((
+            select jsonb_agg(equipment.name order by equipment.name, equipment.id)
+            from public.maintenance_plan_revision_equipment link
+            join public.installed_equipment equipment
+              on equipment.id = link.equipment_id and equipment.organization_id = p_organization_id
+            where link.maintenance_plan_revision_id = due.maintenance_plan_revision_id
+              and link.organization_id = p_organization_id
+              and equipment.archived_at is null
+              and equipment.voided_at is null
+          ), '[]'::jsonb) as equipment_names
+        from public.maintenance_due_work due
+        join public.maintenance_plans plan
+          on plan.id = due.maintenance_plan_id and plan.organization_id = p_organization_id
+        where due.organization_id = p_organization_id
+          and due.status = 'open'
+          and due.due_date <= (now() at time zone 'Europe/Berlin')::date + p_lookahead_days + 1
+        order by due.due_date, due.id
+        limit p_limit + 1
+      ) due_item
+    ), '[]'::jsonb);
+$$;
+revoke all on function app_private.maintenance_attention_candidates(uuid,integer,integer) from public, anon, authenticated;
+grant execute on function app_private.maintenance_attention_candidates(uuid,integer,integer) to service_role;
+
+-- Keep the legacy candidates unchanged for Instant Rollback. New builds use
+-- the configured array, so neither window overflows because of the other.
 create or replace function public.read_manager_attention_sets(p_organization_id uuid, p_limit integer)
 returns jsonb
 language sql
@@ -119,39 +156,13 @@ as $$
         limit p_limit + 1
       ) overdue_job
     ), '[]'::jsonb),
-    'due_maintenance', coalesce((
-      select jsonb_agg(to_jsonb(due_item) order by due_item.due_date, due_item.id)
-      from (
-        select
-          due.id, due.due_date, plan.plan_number,
-          (
-            select site.name
-            from public.client_sites site
-            where site.id = plan.site_id and site.organization_id = p_organization_id
-          ) as site_name,
-          coalesce((
-            select jsonb_agg(equipment.name order by equipment.name, equipment.id)
-            from public.maintenance_plan_revision_equipment link
-            join public.installed_equipment equipment
-              on equipment.id = link.equipment_id and equipment.organization_id = p_organization_id
-            where link.maintenance_plan_revision_id = due.maintenance_plan_revision_id
-              and link.organization_id = p_organization_id
-              and equipment.archived_at is null
-              and equipment.voided_at is null
-          ), '[]'::jsonb) as equipment_names
-        from public.maintenance_due_work due
-        join public.maintenance_plans plan
-          on plan.id = due.maintenance_plan_id and plan.organization_id = p_organization_id
-        where due.organization_id = p_organization_id
-          and due.status = 'open'
-          and due.due_date <= (now() at time zone 'Europe/Berlin')::date + greatest(14, coalesce((
-            select settings.maintenance_lookahead_days from public.organization_settings settings
-            where settings.organization_id = p_organization_id
-          ), 14)) + 1
-        order by due.due_date, due.id
-        limit p_limit + 1
-      ) due_item
-    ), '[]'::jsonb)
+    'due_maintenance', app_private.maintenance_attention_candidates(p_organization_id, p_limit, 14),
+    'configured_due_maintenance', app_private.maintenance_attention_candidates(
+      p_organization_id, p_limit, coalesce((
+        select settings.maintenance_lookahead_days from public.organization_settings settings
+        where settings.organization_id = p_organization_id
+      ), 14)
+    )
   );
 $$;
 revoke all on function public.read_manager_attention_sets(uuid, integer) from public, anon, authenticated;

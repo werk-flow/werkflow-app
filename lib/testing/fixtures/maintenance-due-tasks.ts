@@ -45,6 +45,7 @@ const setsByOrganization = new Map<string, DueMaintenanceRow[]>([
 ]);
 
 let lookaheadDays = 14;
+let legacyOverflow = false;
 const world = installActionWorld({});
 world.rpc = ({ name, args }) => {
   assert.equal(name, 'read_manager_attention_sets');
@@ -55,7 +56,10 @@ world.rpc = ({ name, args }) => {
       requests: [],
       access_proposals: [],
       overdue_jobs: [],
-      due_maintenance: setsByOrganization.get(organizationId) ?? [],
+      due_maintenance: legacyOverflow
+        ? Array.from({ length: LIST_ROW_CAP + 1 }, () => due(overdueId, '2026-11-02'))
+        : [],
+      configured_due_maintenance: setsByOrganization.get(organizationId) ?? [],
     },
     error: null,
   };
@@ -145,6 +149,12 @@ const requestsBefore = world.adminClientRequests;
 assert.deepEqual(await tasksOfCaller(), []);
 assert.deepEqual(world.rpcCalls, [], 'a field worker reads no office set');
 assert.equal(world.adminClientRequests, requestsBefore, 'a field worker reaches no service-role client');
+
+// An unused legacy array may overflow without failing the configured window.
+signInAs(world, 'buero');
+legacyOverflow = true;
+assert.equal((await tasksOfCaller()).length, 3);
+legacyOverflow = false;
 
 // One row more than the cap is an overflow: the derivation fails instead of showing a shortened list.
 setsByOrganization.set(
