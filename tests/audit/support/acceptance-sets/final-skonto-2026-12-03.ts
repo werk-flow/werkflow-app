@@ -155,7 +155,8 @@ const both = { widths: [1280, 375], schemes: ['light', 'dark'] } as const;
  * werk-flow/werkflow-planning#650 of 2026-12-03: a Schlussrechnung draft
  * whose Anzahlung reached the 2 % tier, with the Skonto per VAT rate and the
  * remainder after it, and one the office took it off, for Admin and Büro.
- * Before the change the draft showed only „Abzüge“ (werk-flow/werkflow-app#787).
+ * Before the change the draft showed only „Abzüge“ (werk-flow/werkflow-app#787),
+ * captured from this set against that page in werk-flow/werkflow-app#833.
  */
 function officeCaptures(role: 'admin' | 'buero'): SetCapture[] {
   const page = { role, route: '/rechnungen/[invoiceId]', view: { kind: 'page' }, ...both } as const;
@@ -165,6 +166,13 @@ function officeCaptures(role: 'admin' | 'buero'): SetCapture[] {
       ...page,
       destination: destination(REACHED_TITLE, false),
       reveal: 'Skonto für Anzahlung',
+    },
+    // The remainder after the Skonto, the screen the draft showed before as „Abzüge“ alone.
+    {
+      id: `${role}-skonto-abzuege`,
+      ...page,
+      destination: destination(REACHED_TITLE, false),
+      reveal: 'Abzüge',
     },
     {
       id: `${role}-skonto-entfernt`,
