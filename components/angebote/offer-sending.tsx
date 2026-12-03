@@ -180,6 +180,18 @@ function useOfferSend(offer: SendableOffer, preview: PdfPreview, onSent: () => v
 }
 
 /**
+ * The draft's versions the preview renders. A changed draft renders anew; once the page shows the
+ * offer sent, the preview keeps the last draft's PDF while the send settles.
+ */
+function useDraftVersions(offer: SendableOffer, sendable: boolean): [number, number] {
+  const [shown, setShown] = useState({ version: offer.version, contentVersion: offer.contentVersion });
+  if (sendable && (shown.version !== offer.version || shown.contentVersion !== offer.contentVersion)) {
+    setShown({ version: offer.version, contentVersion: offer.contentVersion });
+  }
+  return [shown.version, shown.contentVersion];
+}
+
+/**
  * The saved draft as the PDF its customer gets, rendered by the server, and
  * „Als gesendet festhalten“ below it: the office names how it sent the offer,
  * and the server files exactly the PDF shown here, or refuses when its
@@ -194,15 +206,9 @@ function OfferPreviewDialog({
   sendable: boolean;
   onClose: () => void;
 }) {
-  // The draft's versions the preview renders. A changed draft renders anew; once the page shows
-  // the offer sent, the preview keeps the last draft's PDF while the send settles.
-  const [shown, setShown] = useState({ version: offer.version, contentVersion: offer.contentVersion });
-  if (sendable && (shown.version !== offer.version || shown.contentVersion !== offer.contentVersion)) {
-    setShown({ version: offer.version, contentVersion: offer.contentVersion });
-  }
   const preview = usePdfRead({
     path: `/api/angebote/vorschau?angebot=${offer.id}`,
-    deps: [shown.version, shown.contentVersion],
+    deps: useDraftVersions(offer, sendable),
     failureMessage: 'Die Vorschau konnte nicht erstellt werden.',
   });
   const send = useOfferSend(offer, preview, onClose);
