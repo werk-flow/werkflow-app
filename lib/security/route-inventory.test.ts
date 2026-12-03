@@ -96,18 +96,13 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
   },
   'app/api/field-sync/v1/operations/route.ts': {
     authorization:
-      'verified identity from an Authorization bearer token or, after the same-origin JSON guard, the cookie session; an identity check that cannot complete answers retry; the active organization and role from the current memberships, an operation naming another organization refused, the session it expects must belong to the caller, and transition_time_activity reauthorizes and applies the closed-period and offline-window rules; validated bounded batch, private no-store responses',
-    mustCall: [
-      'identifyFieldSyncCaller',
-      'fieldSyncBatchSchema',
-      'resolveActiveContextForUser',
-      'runFieldSyncOperations',
-    ],
+      'verified identity from an Authorization bearer token or, after the same-origin JSON guard, the cookie session; an identity check that cannot complete answers retry; the active organization and role from the current memberships, selected by the X-WerkFlow-Organization hint only among them, an operation naming another organization refused, the session it expects must belong to the caller, and transition_time_activity reauthorizes and applies the closed-period and offline-window rules; validated bounded batch, private no-store responses',
+    mustCall: ['resolveFieldSyncContext', 'fieldSyncBatchSchema', 'runFieldSyncOperations'],
   },
   'app/api/field-sync/v1/today/route.ts': {
     authorization:
-      "verified identity from an Authorization bearer token or, after the same-origin JSON guard, the cookie session; an identity check that cannot complete answers retry; the active organization from the current memberships, an organization hint naming another refused; reads only the caller's own scheduled visits on the Berlin day of jobs the caller is assigned to, with named field columns, every read scoped to that organization; private no-store responses",
-    mustCall: ['identifyFieldSyncCaller', 'resolveActiveContextForUser', 'readFieldSyncToday'],
+      "verified identity from an Authorization bearer token or, after the same-origin JSON guard, the cookie session; an identity check that cannot complete answers retry; the active organization from the current memberships, selected by the X-WerkFlow-Organization hint only among them, an organization hint naming another refused; reads only the caller's own scheduled visits on the Berlin day of jobs the caller is assigned to, with named field columns, every read scoped to that organization; private no-store responses",
+    mustCall: ['resolveFieldSyncContext', 'readFieldSyncToday'],
   },
   'app/sw.js/route.ts': {
     authorization:
