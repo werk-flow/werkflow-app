@@ -9,6 +9,7 @@ import {
   TIME_ACCOUNT_COPY,
 } from '../../golden/support/steps/time-tracking';
 import type { TestWorld } from '../../golden/support/world';
+import { prepareMaintenanceContract } from './maintenance-contract-fixture';
 import { layoutNames, prepareLayoutDetails } from './layout-fixtures';
 
 /** A concrete page of the route inventory, with the heading that proves its record loaded. */
@@ -29,6 +30,7 @@ const DYNAMIC_ROUTES: ReadonlySet<string> = new Set<DynamicPhoneRoute>([
   '/auftraege/uebergaben/[targetType]/[targetId]',
   '/service/anlagen/[equipmentNumber]',
   '/service/faelle/[caseNumber]',
+  '/service/wartung/vertraege/[coverageNumber]',
   '/zeiterfassung/perioden/[periodId]',
 ]);
 
@@ -52,6 +54,10 @@ export async function detailDestination(
   world: TestWorld,
   businessDate: string,
 ): Promise<{ route: string; heading: string }> {
+  if (pattern === '/service/wartung/vertraege/[coverageNumber]') {
+    const { coverageNumber: number } = await prepareMaintenanceContract(world);
+    return { route: `/service/wartung/vertraege/${number}`, heading: `Wartungsvertrag ${number}` };
+  }
   if (pattern === '/zeiterfassung/perioden/[periodId]') {
     await page.goto('/zeiterfassung/perioden');
     const content = page.getByRole('main').locator('[data-page-body]');

@@ -156,7 +156,7 @@ type MaintenanceLookups = {
   clientNames: Map<string, string>;
   /** Every site a listed plan or coverage names, including deactivated sites. */
   siteNames: Map<string, string>;
-  /** Active equipment only: the plan editor offers and keeps these. */
+  /** The equipment named by the selected revisions. */
   equipment: Map<string, MaintenanceEquipmentOption>;
   templates: Map<string, MaintenanceTemplateOption>;
   coverageNumbers: Map<string, string>;
@@ -180,6 +180,7 @@ const unique = (ids: string[]): string[] => [...new Set(ids)];
 async function readMaintenanceLookups(
   context: ManagerContext,
   ids: LookupIds,
+  includeArchivedEquipment: boolean,
 ): Promise<MaintenanceLookups | null> {
   const { admin, organizationId } = context;
   const [clients, sites, equipment, versions, coverages] = await Promise.all([
@@ -197,15 +198,15 @@ async function readMaintenanceLookups(
         .eq('organization_id', organizationId)
         .in('id', [...batch]),
     ),
-    readInBatches(unique(ids.equipmentIds), (batch) =>
-      admin
+    readInBatches(unique(ids.equipmentIds), (batch) => {
+      const query = admin
         .from('installed_equipment')
         .select('id, equipment_number, name')
         .eq('organization_id', organizationId)
-        .is('archived_at', null)
         .is('voided_at', null)
-        .in('id', [...batch]),
-    ),
+        .in('id', [...batch]);
+      return includeArchivedEquipment ? query : query.is('archived_at', null);
+    }),
     readInBatches(unique(ids.templateVersionIds), (batch) =>
       admin
         .from('work_template_versions')
@@ -418,16 +419,17 @@ async function readPlanRelations(
 }
 
 /**
- * The plan items of the given plans with their current revision, active
- * equipment and open due work inside the horizon, plus the lookups of every
+ * The plan items with their current revision, equipment (active by default)
+ * and open due work inside the horizon, plus the lookups of every
  * record the page references (the caller's ids and the plans' own). Null
  * after logging a failed read.
  */
-async function readPlanItems(
+export async function readPlanItems(
   context: ManagerContext,
   planRows: Tables<'maintenance_plans'>[],
   throughDate: string,
   pageIds: Pick<LookupIds, 'clientIds' | 'siteIds'>,
+  includeArchivedEquipment = false,
 ): Promise<{ items: Map<string, MaintenancePlanItem>; lookups: MaintenanceLookups } | null> {
   const relations = await readPlanRelations(context, planRows, throughDate);
   if (!relations) return null;
@@ -437,15 +439,19 @@ async function readPlanItems(
     (link) => link.maintenance_plan_revision_id,
   );
   const openDueByPlan = groupBy(relations.openDue, (due) => due.maintenance_plan_id);
-  const lookups = await readMaintenanceLookups(context, {
-    clientIds: [...pageIds.clientIds, ...planRows.map((plan) => plan.client_id)],
-    siteIds: [...pageIds.siteIds, ...planRows.map((plan) => plan.site_id)],
-    equipmentIds: relations.equipmentLinks.map((link) => link.equipment_id),
-    templateVersionIds: relations.revisions.map((revision) => revision.template_version_id),
-    coverageIds: planRows.flatMap((plan) =>
-      plan.maintenance_coverage_id ? [plan.maintenance_coverage_id] : [],
-    ),
-  });
+  const lookups = await readMaintenanceLookups(
+    context,
+    {
+      clientIds: [...pageIds.clientIds, ...planRows.map((plan) => plan.client_id)],
+      siteIds: [...pageIds.siteIds, ...planRows.map((plan) => plan.site_id)],
+      equipmentIds: relations.equipmentLinks.map((link) => link.equipment_id),
+      templateVersionIds: relations.revisions.map((revision) => revision.template_version_id),
+      coverageIds: planRows.flatMap((plan) =>
+        plan.maintenance_coverage_id ? [plan.maintenance_coverage_id] : [],
+      ),
+    },
+    includeArchivedEquipment,
+  );
   if (!lookups) return null;
   const items = new Map<string, MaintenancePlanItem>();
   for (const plan of planRows) {
@@ -539,7 +545,7 @@ async function readWorkspacePageRows(context: ManagerContext, dueIds: string[], 
   };
 }
 
-function toMaintenanceCoverageItem(
+export function toMaintenanceCoverageItem(
   coverage: Tables<'maintenance_coverages'> & { running_plans: Array<{ count: number }> },
   lookups: MaintenanceLookups,
   today: string,

@@ -12,6 +12,7 @@ import {
 } from '../../golden/support/steps/time-tracking';
 import { ownedBerlinWeekAtOffset } from '../../golden/support/date-ownership';
 import type { TestWorld } from '../../golden/support/world';
+import { prepareMaintenanceContract } from './maintenance-contract-fixture';
 import { prepareVisualCalendarWeek, VISUAL_NAMES, type VisualDetails } from './visual-fixtures';
 
 // The page families of the visual references (tests/audit/visual/references.spec.ts):
@@ -283,6 +284,14 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     role: 'admin',
     covers: ['/service/wartung'],
     route: fixed('/service/wartung'),
+    heading: SERVICE_AREA_HEADER.title,
+  },
+  {
+    id: 'service-vertrag',
+    role: 'admin',
+    covers: ['/service/wartung/vertraege/[coverageNumber]'],
+    route: async (_details, _page, world) =>
+      `/service/wartung/vertraege/${(await prepareMaintenanceContract(world)).coverageNumber}`,
     heading: SERVICE_AREA_HEADER.title,
   },
   {

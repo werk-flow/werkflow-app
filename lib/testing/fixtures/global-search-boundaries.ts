@@ -367,6 +367,7 @@ world.rpc = ({ name, args }) => {
   }
   if (name === 'list_equipment_page') return { data: { total: 0, hasAny: false, ids: [] }, error: null };
   if (name === 'match_installed_equipment') return matchInstalledEquipment(args);
+  if (name === 'search_coverage_options') return { data: { options: [], hasMore: false }, error: null };
   if (name === 'list_document_page') return { data: { total: 0, ids: [] }, error: null };
   throw new Error(`The search called ${name}`);
 };
@@ -380,6 +381,7 @@ const LIST_FUNCTIONS = [
   'list_request_page',
   'list_equipment_page',
   'list_document_page',
+  'search_coverage_options',
 ];
 
 async function search(
@@ -420,6 +422,7 @@ for (const role of ['admin', 'buero'] as const) {
       ['anfragen', 'loaded'],
       ['anlagen', 'loaded'],
       ['dokumente', 'loaded'],
+      ['wartungsvertraege', 'loaded'],
     ],
     `${role} searches every domain and reads no HR, time or price table`,
   );
