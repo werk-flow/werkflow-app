@@ -165,8 +165,9 @@ function KiThread({
  * The card that waits for the person stands in for the composer while no
  * answer is written; the composer stays mounted with its draft (brief
  * non-negotiable 8) and comes back once the card is decided or expired. A
- * decision on its way keeps its card, even one that expires meanwhile, and
- * its failure stays visible: on the card while it waits, else above the composer.
+ * decision on its way keeps its card in its own thread, even one that expires
+ * meanwhile, busy through a switch to another chat and back, and its failure
+ * stays visible: on the card while it waits, else above the composer.
  */
 function KiInput({
   organizationId,
@@ -182,7 +183,13 @@ function KiInput({
   children: React.ReactNode;
 }): React.JSX.Element {
   'use memo';
-  const [held, setHeld] = useState<{ turn: string; rows: AiToolRow[] } | null>(null);
+  // The card a decision is on its way for, in its own thread, with the button that started it.
+  const [held, setHeld] = useState<{
+    threadId: string;
+    turn: string;
+    rows: AiToolRow[];
+    choice: 'approve' | 'deny';
+  } | null>(null);
   const [notice, setNotice] = useState<{ threadId: string; turn: string; message: string } | null>(null);
   const expiries = entries.flatMap((entry) =>
     entry.role === 'tool' && entry.approval?.state === 'pending'
@@ -190,7 +197,8 @@ function KiInput({
       : [],
   );
   const now = useWallClockTick(60_000, expiries.length > 0, Math.max(0, ...expiries));
-  const card = threadId ? (held ?? waitingApprovals(entries, now)) : null;
+  const kept = held?.threadId === threadId ? held : null;
+  const card = threadId ? (kept ?? waitingApprovals(entries, now)) : null;
   const failure = notice?.threadId === threadId ? notice : null;
   return (
     <>
@@ -203,9 +211,10 @@ function KiInput({
               organizationId,
               threadId,
               failure: failure?.turn === card.turn ? failure.message : null,
-              onStart: () => {
+              pending: kept?.choice ?? null,
+              onStart: (choice) => {
                 setNotice(null);
-                setHeld(card);
+                setHeld({ threadId, turn: card.turn, rows: card.rows, choice });
               },
               onDecided: (rows) => onDecided(threadId, rows),
               onSettled: (message) => {

@@ -122,3 +122,26 @@ test('a refusal that carries the card shows the card as it reads now and the rea
   ).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' })).toBeVisible();
 });
+
+test('a decision on its way stays with its own chat: another chat shows no card, and back it is still busy', async ({
+  page,
+}) => {
+  await openWaitingCard(page);
+  await page.evaluate((row) => {
+    window.uiContractKiDecided = { approve: [row] };
+  }, card('executed'));
+  await waiting(page).getByRole('button', { name: 'Bestätigen', exact: true }).click();
+  await expectHeldWrite(page, 'decide-ki-changes');
+  const chats = page.getByRole('complementary', { name: 'Chats' });
+  await chats.getByRole('link', { name: 'Entlüften' }).click();
+  await expect(page.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Bestätigen', exact: true })).toHaveCount(0);
+  await chats.getByRole('link', { name: 'Material für die Heizung' }).click();
+  await expect(waiting(page).getByRole('button', { name: 'Bestätigen', exact: true })).toHaveAttribute(
+    'aria-busy',
+    'true',
+  );
+  await expect(waiting(page).getByRole('button', { name: 'Ablehnen', exact: true })).toBeDisabled();
+  await answerHeldWrite(page, null);
+  await expect(page.getByRole('list', { name: 'Verlauf' }).getByText('Angelegt')).toBeVisible();
+});

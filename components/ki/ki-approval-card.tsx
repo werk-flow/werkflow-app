@@ -1,7 +1,6 @@
 'use client';
 
 import { CircleCheck, CircleSlash, Clock, TriangleAlert } from 'lucide-react';
-import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
@@ -85,7 +84,9 @@ export function KiApprovalCard({
     organizationId: string;
     threadId: string;
     failure: string | null;
-    onStart: () => void;
+    /** The decision on its way, which its holder keeps through a remount. */
+    pending: 'approve' | 'deny' | null;
+    onStart: (choice: 'approve' | 'deny') => void;
     onDecided: (rows: AiThreadRow[]) => void;
     onSettled: (failure: string | null) => void;
   };
@@ -94,12 +95,10 @@ export function KiApprovalCard({
   const until = Math.max(...approvals.map((approval) => Date.parse(approval.expiresAt)));
   const now = useWallClockTick(60_000, decide !== undefined, until);
   const action = useServerAction(decideKiChanges);
-  const [choice, setChoice] = useState<'approve' | 'deny' | null>(null);
 
   async function choose(decision: 'approve' | 'deny'): Promise<void> {
     if (!decide) return;
-    setChoice(decision);
-    decide.onStart();
+    decide.onStart(decision);
     const result = await action
       .run({
         organizationId: decide.organizationId,
@@ -136,15 +135,15 @@ export function KiApprovalCard({
           {/* One decision at a time: the other button waits while one runs. */}
           <Button
             variant="outline"
-            pending={action.isPending && choice === 'deny'}
-            disabled={action.isPending && choice !== 'deny'}
+            pending={decide.pending === 'deny'}
+            disabled={decide.pending === 'approve'}
             onClick={() => void choose('deny')}
           >
             Ablehnen
           </Button>
           <Button
-            pending={action.isPending && choice === 'approve'}
-            disabled={action.isPending && choice !== 'approve'}
+            pending={decide.pending === 'approve'}
+            disabled={decide.pending === 'deny'}
             onClick={() => void choose('approve')}
           >
             {approvals.length > 1 ? `Alle ${approvals.length} bestätigen` : 'Bestätigen'}
