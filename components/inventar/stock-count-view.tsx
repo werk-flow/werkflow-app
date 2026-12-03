@@ -203,10 +203,11 @@ function CountLineRow({
           {line.counted === null && !saving ? ' · nicht gezählt' : ''}
         </p>
       </div>
-      <Field label={`${line.name}: gezählte Menge`} hideLabel htmlFor={inputId} error={error}>
+      <Field label="Gezählte Menge" hideLabel htmlFor={inputId} error={error}>
         <div className="flex items-center gap-2">
           <Input
             id={inputId}
+            aria-label={`${line.name}: gezählte Menge`}
             inputMode="decimal"
             enterKeyHint="done"
             readOnly={readOnly}
