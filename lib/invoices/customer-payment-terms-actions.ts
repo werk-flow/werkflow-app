@@ -8,12 +8,17 @@ import { resolveActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';
+import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import { saveCustomerPaymentTermsSchema, type SaveCustomerPaymentTermsInput } from './customer-payment-terms';
 
 // The refusals save_client_payment_terms raises.
 const refusal = writeRefusalFor(new Set(['client_not_found', 'client_archived', 'stale_version']));
-const answerSchema = z.object({ version: z.number().int().positive(), updatedAt: z.string() });
+const answerSchema = z.object({
+  version: z.number().int().positive(),
+  clientId: uuidSchema,
+  updatedAt: z.string(),
+});
 
 /**
  * Saves a customer's own Zahlungsziel and Skonto, or „wie in den
@@ -24,7 +29,7 @@ const answerSchema = z.object({ version: z.number().int().positive(), updatedAt:
  */
 export async function saveCustomerPaymentTerms(
   rawInput: SaveCustomerPaymentTermsInput,
-): Promise<ActionResult<{ version: number }>> {
+): Promise<ActionResult<{ version: number; clientId: string; updatedAt: string }>> {
   const parsed = saveCustomerPaymentTermsSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const input = parsed.data;
@@ -49,7 +54,9 @@ export async function saveCustomerPaymentTerms(
     }
     // The customer page renders the new terms into this answer; another session hears it through Realtime.
     revalidatePath(`/kunden/${input.clientId}`);
-    return { success: true, version: saved.data.version };
+    // The customer row's stamp names the echo of this save, which the saving tab skips.
+    const { version, clientId, updatedAt } = saved.data;
+    return { success: true, version, clientId, updatedAt };
   } catch (error) {
     logError('saveCustomerPaymentTerms: unexpected error', error);
     return { success: false, error: 'unexpected_error' };

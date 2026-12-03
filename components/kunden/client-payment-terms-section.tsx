@@ -195,8 +195,8 @@ function PaymentTermsDialog({
           <DialogHeader>
             <DialogTitle>Zahlungsbedingungen</DialogTitle>
             <DialogDescription>
-              Neue Rechnungsentwürfe an diesen Kunden beginnen damit. Entwürfe, die es schon gibt, behalten
-              ihre Bedingungen.
+              Neue Rechnungsentwürfe an diesen Kunden beginnen damit. Entwürfe, die es schon gibt, und
+              Korrekturen behalten ihre Bedingungen.
             </DialogDescription>
           </DialogHeader>
           <DialogBody>

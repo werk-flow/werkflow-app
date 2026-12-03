@@ -60,18 +60,18 @@ grant select, insert, update on table public.client_payment_terms to service_rol
 -- 2. The terms that apply to a customer: its own, else the organization's, else
 -- their defaults. A null customer takes the organization's.
 create function app_private.client_payment_terms(p_organization_id uuid, p_client_id uuid)
-returns table (payment_due_days integer, discount_days integer, discount_basis_points integer, own boolean)
+returns table (payment_due_days integer, discount_days integer, discount_basis_points integer)
 language sql
 stable
 security invoker
 set search_path to ''
 as $$
-  select own.payment_due_days, own.discount_days, own.discount_basis_points, true
+  select own.payment_due_days, own.discount_days, own.discount_basis_points
   from public.client_payment_terms own
   where own.organization_id = p_organization_id and own.client_id = p_client_id
     and own.payment_due_days is not null
   union all
-  select coalesce(settings.payment_due_days, 14), settings.discount_days, settings.discount_basis_points, false
+  select coalesce(settings.payment_due_days, 14), settings.discount_days, settings.discount_basis_points
   from (select 1) one
   left join public.invoice_settings settings on settings.organization_id = p_organization_id
   where not exists (
@@ -135,7 +135,7 @@ grant execute on function public.get_client_payment_terms(uuid, uuid) to service
 -- p_terms holds paymentDueDays, discountDays and discountBasisPoints, or is
 -- null for „wie in den Einstellungen“. Admin and Büro. A press repeated after
 -- a lost answer finds its own terms stored and answers them. Returns the new
--- version and the customer row's stamp, which names the echo of this save.
+-- version, the customer and its row's stamp, which name the echo of this save.
 -- Refusals: invalid_input, not_authorized, client_not_found, client_archived,
 -- stale_version, and a check violation.
 create function public.save_client_payment_terms(
@@ -181,7 +181,8 @@ begin
       and (v_own.payment_due_days, v_own.discount_days, v_own.discount_basis_points)
         is not distinct from (v_due, v_discount_days, v_discount_basis_points)
     then
-      return jsonb_build_object('version', v_own.version, 'updatedAt', v_client.updated_at);
+      return jsonb_build_object('version', v_own.version, 'clientId', p_client_id,
+        'updatedAt', v_client.updated_at);
     end if;
     raise exception 'stale_version';
   end if;
@@ -203,7 +204,7 @@ begin
   update public.clients client set updated_at = now()
   where client.organization_id = p_organization_id and client.id = p_client_id
   returning client.updated_at into v_updated_at;
-  return jsonb_build_object('version', v_version, 'updatedAt', v_updated_at);
+  return jsonb_build_object('version', v_version, 'clientId', p_client_id, 'updatedAt', v_updated_at);
 end;
 $$;
 revoke all on function public.save_client_payment_terms(uuid, uuid, uuid, integer, jsonb)

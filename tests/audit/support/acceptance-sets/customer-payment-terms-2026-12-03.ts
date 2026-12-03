@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { createAdminClient } from '../../../golden/support/db/shared';
 import type { TestWorld } from '../../../golden/support/world';
+import { stateCaptureId } from '../acceptance-state-plan';
 import { acceptanceSet, type SetCapture } from '../acceptance-sets';
 import type { SurfaceDestination } from '../surface-routes';
 import { surfaceFixture } from '../surface-fixtures';
@@ -47,8 +48,12 @@ const customerOnSettings = async (world: TestWorld): Promise<SurfaceDestination>
 /**
  * werk-flow/werkflow-planning#682 of 2026-12-03: the „Zahlungsbedingungen“
  * section on the customer detail, as „Wie in den Einstellungen“ and with the
- * customer's own terms, and its dialog, for Admin and Büro. A field worker
- * reaches no customer detail (lib/testing/fixtures/office-page-access.ts).
+ * customer's own terms, its dialog and the page loading, for Admin and Büro.
+ * The section reads with the page, so its failed read is the server render's
+ * RegionLoadError, which no browser capture can force
+ * (acceptance-state-plan.ts). A field worker reaches no customer detail
+ * (lib/testing/fixtures/office-page-access.ts). The page before this change:
+ * the set customer-payment-terms-before-2026-12-03 of the PR's base.
  */
 function roleCaptures(role: 'admin' | 'buero'): SetCapture[] {
   const page = {
@@ -71,6 +76,13 @@ function roleCaptures(role: 'admin' | 'buero'): SetCapture[] {
       view: { kind: 'page' },
       destination: customerWithOwnTerms,
       reveal: 'Zahlungsbedingungen ändern',
+    },
+    {
+      id: stateCaptureId(`${role}-zahlungsbedingungen`, 'loading'),
+      ...page,
+      view: { kind: 'page' },
+      destination: customerWithOwnTerms,
+      state: 'loading',
     },
     {
       id: `${role}-zahlungsbedingungen-dialog`,

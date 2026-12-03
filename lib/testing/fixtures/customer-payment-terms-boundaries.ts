@@ -35,9 +35,11 @@ await assertRefused(
 
 // Another organization's customer is refused by the one function call, with its code.
 signInAs(world, 'buero');
+const updatedAt = '2026-12-03T08:00:00.000000+00:00';
 refuseForeignIds(world, new Map([[foreignClientId, 'client_not_found']]), {
   version: 1,
-  updatedAt: '2026-12-03T08:00:00Z',
+  clientId: ownClientId,
+  updatedAt,
 });
 await assertRefused(
   world,
@@ -58,10 +60,12 @@ await assertRefused(
   'none',
 );
 
-// Büro saves in its own organization, as itself; „wie in den Einstellungen“ sends no terms.
+// Büro saves in its own organization, as itself; „wie in den Einstellungen“ sends no terms. The answer
+// names the customer and its row's stamp, so the saving tab skips the echo of its own save.
 world.rpcCalls.length = 0;
-assert.deepEqual(await save(ownClientId), { success: true, version: 1 });
-assert.deepEqual(await save(ownClientId, null), { success: true, version: 1 });
+const saved = { success: true, version: 1, clientId: ownClientId, updatedAt };
+assert.deepEqual(await save(ownClientId), saved);
+assert.deepEqual(await save(ownClientId, null), saved);
 assert.deepEqual(
   world.rpcCalls.map((call) => [
     call.name,
