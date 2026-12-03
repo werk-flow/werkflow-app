@@ -47,7 +47,7 @@ insert into public.projects (id, organization_id, name, project_number, client_i
  'P-60', '38930000-0000-4000-8000-000000000020', '38930000-0000-4000-8000-000000000001');
 
 -- 80 Monteurstunde and 81 Helferstunde (Arbeit), 82 Anfahrt, 83 a Pauschale, 84 an Arbeit archived on
--- 2026-05-01, 85 Meisterstunde, whose list price starts only in 2027, 89 another organization's.
+-- 2026-05-01, 85 Meisterstunde, whose list price starts only in 2037, 89 another organization's.
 insert into public.leistungen (id, organization_id, leistung_number, name, kind, unit, tax_rate_basis_points,
   archived_at) values
 ('38930000-0000-4000-8000-000000000080', '38930000-0000-4000-8000-000000000010', 'L-1', 'Monteurstunde',
@@ -78,7 +78,7 @@ insert into public.leistung_price_versions (id, organization_id, leistung_id, va
 ('38930000-0000-4000-8000-000000000094', '38930000-0000-4000-8000-000000000010',
  '38930000-0000-4000-8000-000000000084', '2026-01-01', 6000, null),
 ('38930000-0000-4000-8000-000000000095', '38930000-0000-4000-8000-000000000010',
- '38930000-0000-4000-8000-000000000085', '2027-01-01', 9500, null),
+ '38930000-0000-4000-8000-000000000085', '2037-01-01', 9500, null),
 ('38930000-0000-4000-8000-000000000099', '38930000-0000-4000-8000-000000000011',
  '38930000-0000-4000-8000-000000000089', '2026-01-01', 9000, null);
 -- The customer's conditions from 2026-03-01: 10 % on material, 5 % on Arbeit, own Anfahrt and Meister prices.

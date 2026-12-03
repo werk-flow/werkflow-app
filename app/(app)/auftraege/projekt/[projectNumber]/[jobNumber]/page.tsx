@@ -142,7 +142,8 @@ function nestedJobDetailRegions(
     chargingResult,
   }: Awaited<ReturnType<typeof loadNestedJobDetailReads>>,
   memberRows: readonly OrgMemberInfo[],
-  job: { id: string; orders?: JobOrderPresence | undefined },
+  // The job read: its order presence sits beside the job.
+  { job, orders }: { job: { id: string }; orders?: JobOrderPresence | undefined },
 ) {
   const members: OrgMemberOption[] = memberRows.map((member) => ({
     userId: member.user_id,
@@ -181,7 +182,7 @@ function nestedJobDetailRegions(
         <WorkChargingBasisSection
           target={{ targetType: 'job', targetId: job.id }}
           bases={chargingResult?.success ? { versions: chargingResult.versions } : 'failed'}
-          hasOrder={Boolean(job.orders?.job || job.orders?.project)}
+          hasOrder={Boolean(orders?.job || orders?.project)}
         />
       </>
     ),
@@ -250,10 +251,7 @@ async function NestedJobDetailData({
 
   const { project } = projectResult.details;
   const { job } = jobResult;
-  const regions = nestedJobDetailRegions(reads, membersResult.members, {
-    id: job.id,
-    ...(jobResult.orders ? { orders: jobResult.orders } : {}),
-  });
+  const regions = nestedJobDetailRegions(reads, membersResult.members, jobResult);
   if (job.project?.id !== project.id) {
     return (
       <RouteRedirect href="/auftraege">

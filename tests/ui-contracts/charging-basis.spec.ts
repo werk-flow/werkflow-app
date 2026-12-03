@@ -1,9 +1,10 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 const openDialog = async (page: Page): Promise<Locator> => {
   await openContractFixture(page, 'charging-basis');
-  await expect(page.getByText('Keine Abrechnungsgrundlage erfasst.')).toBeVisible();
+  await expect(visibleText(page, 'Keine Abrechnungsgrundlage erfasst.')).toBeVisible();
   await page.getByRole('button', { name: 'Abrechnungsgrundlage erfassen', exact: true }).click();
   return page.getByRole('dialog', { name: 'Abrechnungsgrundlage erfassen' });
 };
@@ -96,7 +97,7 @@ test('a save holds the dialog, keeps its values after a refusal and closes once 
   await page.evaluate(() => window.landChargingBasisRender?.());
   await expect(dialog).toHaveCount(0);
   await expect(savedBanner(page)).toBeVisible();
-  await expect(page.getByText('Festpreis 480,00 € netto')).toBeVisible();
+  await expect(visibleText(page, 'Festpreis 480,00 € netto')).toBeVisible();
 });
 
 test('a change of a recorded version asks for its reason', async ({ page }) => {
