@@ -31,8 +31,12 @@ const coreOnlyRule = {
   },
   create(context) {
     function check(source) {
-      if (typeof source?.value !== 'string') return;
-      const specifier = source.value;
+      // A template literal without substitutions names its module as plainly as a string.
+      const specifier =
+        source?.type === 'TemplateLiteral' && source.expressions.length === 0
+          ? source.quasis[0]?.value.cooked
+          : source?.value;
+      if (typeof specifier !== 'string') return;
       let forbidden = specifier.startsWith('@/lib/supabase/') || specifier.startsWith('@supabase/');
       if (!forbidden) {
         const file = ts.resolveModuleName(specifier, context.filename, compilerOptions, ts.sys).resolvedModule
