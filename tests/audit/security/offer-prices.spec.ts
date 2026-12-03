@@ -81,11 +81,12 @@ function answerIssues(answer: Answer, officeIds: readonly string[]): string[] {
 }
 
 /** Read content at the source, before navigation can discard the browser's copy. */
-async function recordAnswers(page: Page, origin: string): Promise<() => Answer[]> {
+async function recordAnswers(page: Page, origins: readonly string[]): Promise<() => Answer[]> {
   const answers: Answer[] = [];
   await page.route('**/*', async (route) => {
     const url = route.request().url();
-    if (new URL(url).origin !== origin) return route.continue();
+    // The app and Supabase: every answer the page reads from either is inspected.
+    if (!origins.includes(new URL(url).origin)) return route.continue();
     const response = await route.fetch({ maxRedirects: 0 });
     // Keep binary assets intact; the audit inspects application content.
     if (/\/_next\/static\/|\.(?:css|js|woff2?|png|svg|ico)(?:\?|$)/.test(url)) {
@@ -157,7 +158,10 @@ test('as assigned employee and as project lead, no page, action, Data API read o
   baseURL,
 }) => {
   if (!baseURL) throw new Error('The price audit needs the app origin.');
-  const answers = await recordAnswers(page, new URL(baseURL).origin);
+  const answers = await recordAnswers(page, [
+    new URL(baseURL).origin,
+    new URL(requireEnv('NEXT_PUBLIC_SUPABASE_URL')).origin,
+  ]);
   const { job, project, offerIds, documentIds } =
     await test.step('the office converts two priced offers', async () => {
       const forJob = await seedPricedAcceptedOffer(world, 'Preisschutz Auftrag');
