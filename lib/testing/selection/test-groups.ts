@@ -445,7 +445,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ['invoice-drafts', ['invoice_drafts.sql', 'invoice_line_sources.sql'], ['commercial', 'customers']],
   ['invoice-issue', ['invoice_issue.sql', 'invoice_issue_concurrency.sql'], ['commercial', 'documents']],
   ['document-deliveries', ['document_deliveries.sql'], ['commercial', 'documents']],
-  ['invoice-cancel', ['invoice_cancel.sql', 'invoice_kinds.sql'], ['commercial', 'documents']],
+  ['invoice-cancel', sql.INVOICE_CANCEL_SQL_FILES, ['commercial', 'documents']],
   ['closed-period-writes', ['closed_period_writes.sql'], ['time']],
   ['entry-change-request-decisions', ['entry_change_request_decisions.sql'], ['time']],
   ['own-time-entry-changes', ['own_time_entry_changes.sql', 'pending_entry_withdrawals.sql'], ['time']],

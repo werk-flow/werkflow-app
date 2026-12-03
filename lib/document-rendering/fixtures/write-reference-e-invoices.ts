@@ -67,7 +67,9 @@ async function render(draft: InvoiceDraft, letterhead: Letterhead): Promise<Uint
   const check = await checkEn16931(xml);
   if (!check.valid)
     throw new Error(`${draft.number} fails the EN 16931 rules: ${JSON.stringify(check.errors)}`);
-  return renderEInvoicePdf(invoiceDocument(invoice, letterhead), xml);
+  // A final invoice is titled as the app titles it.
+  const title = invoice.deductions.length ? 'Schlussrechnung' : undefined;
+  return renderEInvoicePdf(invoiceDocument(invoice, letterhead, title), xml);
 }
 
 const out = process.argv[2];

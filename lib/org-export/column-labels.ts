@@ -220,6 +220,7 @@ export const COLUMN_LABELS: Record<LabeledColumn, string> = {
   decision_reason: 'Entscheidungsgrund',
   decisions: 'Entscheidungen',
   declared_kind: 'Angegebene Art',
+  deducted_invoice_id: 'Abgezogene Rechnung (ID)',
   default_expiry_warning_days: 'Ablaufwarnung (Tage)',
   defects: 'Mängel',
   delegation_id: 'Vertretung-ID',
