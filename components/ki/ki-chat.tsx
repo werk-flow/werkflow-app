@@ -199,7 +199,7 @@ function KiInput({
   const now = useWallClockTick(60_000, expiries.length > 0, Math.max(0, ...expiries));
   const kept = held?.threadId === threadId ? held : null;
   const card = threadId ? (kept ?? waitingApprovals(entries, now)) : null;
-  const failure = notice?.threadId === threadId ? notice : null;
+  const refused = notice?.threadId === threadId ? notice : null;
   return (
     <>
       {threadId && card && (
@@ -210,7 +210,7 @@ function KiInput({
             decide={{
               organizationId,
               threadId,
-              failure: failure?.turn === card.turn ? failure.message : null,
+              failure: refused?.turn === card.turn ? refused.message : null,
               pending: kept?.choice ?? null,
               onStart: (choice) => {
                 setNotice(null);
@@ -226,7 +226,7 @@ function KiInput({
         </div>
       )}
       <div className="shrink-0" hidden={card !== null}>
-        {!card && <ErrorText className="px-4 pt-3">{failure?.message}</ErrorText>}
+        {!card && <ErrorText className="px-4 pt-3">{refused?.message}</ErrorText>}
         {children}
       </div>
     </>
