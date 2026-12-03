@@ -13,6 +13,7 @@ const admin = {
       select: () => builder,
       order: () => builder,
       range: () => builder,
+      in: () => builder,
       eq: (key: string, value: unknown) => {
         filters.set(key, value);
         return builder;
@@ -23,7 +24,10 @@ const admin = {
       }),
       then: (resolve: (value: { data: unknown[]; error: { code: string } | null }) => void) =>
         resolve({
-          data: table === 'maintenance_due_work_events' ? events : [],
+          data:
+            table === 'maintenance_due_work_events'
+              ? events
+              : [{ maintenance_plan_revision_id: 'current-revision' }],
           error: failed ? { code: 'unavailable' } : null,
         }),
     };
@@ -44,9 +48,13 @@ mock.module('@/lib/jobs/auth', () => ({
 mock.module('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => admin }));
 const { getReplacementRenewalDate } = await import('./actions');
 
-function cancelled(id: string, date: string, key = replacementKey) {
+function cancelled(id: string, date: string, key = replacementKey, revisionId = 'current-revision') {
   const hash = createHash('md5').update(`${key}:${id}`).digest('hex');
-  return { maintenance_due_work_id: id, idempotency_key: hash, before_snapshot: { due_date: date } };
+  return {
+    maintenance_due_work_id: id,
+    idempotency_key: hash,
+    before_snapshot: { due_date: date, maintenance_plan_revision_id: revisionId },
+  };
 }
 beforeEach(() => {
   failed = false;
@@ -85,5 +93,16 @@ test('a missing replacement-plan event refuses a foreign or unrelated plan', asy
   expect(await getReplacementRenewalDate({ planId: replacementKey, predecessorId, replacementKey })).toEqual({
     success: false,
     error: 'installed_equipment_not_found',
+  });
+});
+
+test('a prior revision of another Anlage cannot set the successor date', async () => {
+  events = [
+    cancelled('other-device-visit', '2027-03-01', replacementKey, 'older-revision'),
+    cancelled('predecessor-visit', '2027-06-01'),
+  ];
+  expect(await getReplacementRenewalDate({ planId, predecessorId, replacementKey })).toEqual({
+    success: true,
+    nextDueDate: '2027-06-01',
   });
 });

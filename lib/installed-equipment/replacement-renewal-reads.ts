@@ -3,7 +3,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import type { ActionResult } from '@/lib/action-result';
 import { logReadErrors } from '@/lib/data/read-request-cache';
-import { readAllRows, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
+import { readAllRows, readInBatches, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { z } from '@/lib/zod';
 import type { EquipmentReadContext } from './history-reads';
 
@@ -11,9 +11,34 @@ const dueEventsSchema = z.array(
   z.object({
     maintenance_due_work_id: z.string(),
     idempotency_key: z.string(),
-    before_snapshot: z.object({ due_date: z.string().date() }),
+    before_snapshot: z.object({ due_date: z.string().date(), maintenance_plan_revision_id: z.string() }),
   }),
 );
+
+/** Revision links are immutable; use the recorded revision, not the plan's current equipment. */
+async function readPredecessorRevisions(
+  context: EquipmentReadContext,
+  revisionIds: string[],
+  predecessorId: string,
+) {
+  const result = await readInBatches(revisionIds, (batch) =>
+    context.admin
+      .from('maintenance_plan_revision_equipment')
+      .select('maintenance_plan_revision_id')
+      .eq('organization_id', context.organizationId)
+      .eq('equipment_id', predecessorId)
+      .in('maintenance_plan_revision_id', [...batch]),
+  );
+  const parsed = z.array(z.object({ maintenance_plan_revision_id: z.string() })).safeParse(result.data);
+  if (result.error || !parsed.success) {
+    logReadErrors(
+      'readReplacementRenewalDate: revision read failed',
+      result.error ?? { code: 'unexpected_row_shape' },
+    );
+    return null;
+  }
+  return new Set(parsed.data.map((row) => row.maintenance_plan_revision_id));
+}
 
 /** Read the obligations this exact replacement ended, after any visit completed while its form was open. */
 export async function readReplacementRenewalDate(
@@ -66,12 +91,19 @@ export async function readReplacementRenewalDate(
     );
     return { success: false, error: 'installed_equipment_load_failed' };
   }
-  const dates = parsed.data
-    .filter(
-      (event) =>
-        event.idempotency_key.replaceAll('-', '') ===
-        createHash('md5').update(`${replacementKey}:${event.maintenance_due_work_id}`).digest('hex'),
-    )
+  const endedItems = parsed.data.filter(
+    (event) =>
+      event.idempotency_key.replaceAll('-', '') ===
+      createHash('md5').update(`${replacementKey}:${event.maintenance_due_work_id}`).digest('hex'),
+  );
+  const revisions = await readPredecessorRevisions(
+    context,
+    endedItems.map((event) => event.before_snapshot.maintenance_plan_revision_id),
+    predecessorId,
+  );
+  if (!revisions) return { success: false, error: 'installed_equipment_load_failed' };
+  const dates = endedItems
+    .filter((event) => revisions.has(event.before_snapshot.maintenance_plan_revision_id))
     .map((event) => event.before_snapshot.due_date)
     .sort();
   return { success: true, nextDueDate: dates[0] ?? null };
