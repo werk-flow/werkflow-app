@@ -65,11 +65,26 @@ export function standbyCountsOn(versions: readonly StandbyRuleVersion[], localDa
 }
 
 /**
+ * The start of the versions carried over for an organization that existed
+ * before the rule. A switch must start after it, or the carried-over version
+ * would win again from that day on; the database refuses it too
+ * (save_standby_working_time_rule).
+ */
+export const STANDBY_RULE_CARRIED_OVER_FROM = '1970-01-01';
+
+/**
  * Whether the rule decides the Zeitkonto's standby credit on a Berlin date:
  * always for an organization created with the rule, for an older one (a
  * carried-over version) from its first switch's start on. Before it, the
  * credit rules' standby weights stand, so the Zeitkonto moves only through an
- * audited switch. The database checks the same (app_private.standby_credit_follows_rule).
+ * audited switch.
+ *
+ * The database checks a stored credit on fewer days: only from the start of
+ * an organization's first Admin switch on (app_private.standby_credit_checked_on),
+ * so the previous release can still prepare a new organization's months after
+ * an Instant Rollback. On every day it checks, this is true as well;
+ * `standby-rule.property.test.ts` and supabase/tests/standby_working_time_rules.sql
+ * prove the two agree.
  */
 export function zeitkontoFollowsStandbyRule(
   versions: readonly StandbyRuleVersion[],

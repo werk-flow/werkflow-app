@@ -9,6 +9,7 @@ const REFUSALS = [
   'period_closed',
   'no_changes',
   'settings_changed',
+  'history_full',
   'update_failed',
 ] as const;
 type Refusal = (typeof REFUSALS)[number];

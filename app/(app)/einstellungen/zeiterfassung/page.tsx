@@ -7,7 +7,7 @@ import { RegionLoadError } from '@/components/shared/region-load-error';
 import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { getCachedOrganizationCalendar, getCachedOrganizationSettings } from '@/lib/data/cached';
+import { getCachedOrganizationBreakRule, getCachedOrganizationCalendar } from '@/lib/data/cached';
 import { readSettingsSectionMembership } from '@/lib/settings/section-access';
 import { breakPolicyFormValues } from '@/lib/time-tracking/break-rule-form';
 import { readStandbyRuleSettings } from '@/lib/time-tracking/standby-rule-read';
@@ -15,8 +15,9 @@ import { readStandbyRuleSettings } from '@/lib/time-tracking/standby-rule-read';
 export default async function TimeTrackingSettingsPage() {
   const { membership: activeMembership } = await readSettingsSectionMembership('zeiterfassung');
 
-  const [settings, calendar, standbyRule] = await Promise.all([
-    getCachedOrganizationSettings(activeMembership.orgId),
+  // The break rule alone: a failed standby-rule read fails only its card, never the break and holiday sections.
+  const [breakRule, calendar, standbyRule] = await Promise.all([
+    getCachedOrganizationBreakRule(activeMembership.orgId),
     getCachedOrganizationCalendar(activeMembership.orgId),
     readStandbyRuleSettings(activeMembership.orgId),
   ]);
@@ -25,7 +26,7 @@ export default async function TimeTrackingSettingsPage() {
     <div className="space-y-6">
       <LiveRouteRefresh tables={['organization_settings', 'organization_closure_days']} />
       <TimeTrackingSettingsForm
-        initialSettings={breakPolicyFormValues(settings)}
+        initialSettings={breakPolicyFormValues(breakRule)}
         role={activeMembership.role}
       />
       {standbyRule.success ? (

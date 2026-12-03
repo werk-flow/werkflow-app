@@ -6,9 +6,11 @@
 -- after, and the history refuses UPDATE and DELETE. The server writes only
 -- through the function. A switch holds the period-order lock a close takes. A
 -- switch that reaches a period changes its fingerprint; a carried-over row and
--- a later switch do not. Where the rule decides the Zeitkonto, a preparation
--- that credits standby against it is refused; an organization from before the
--- rule keeps its credit rules until its first switch.
+-- a later switch do not. A switch on or before the carried-over rows' 1
+-- January 1970 is refused. From the start of an organization's first Admin
+-- switch on, a preparation that credits standby against the rule is refused;
+-- before it nothing is checked, for a new and an older organization alike
+-- (lib/time-tracking/standby-rule.property.test.ts holds the same cases).
 begin;
 
 insert into auth.users (
@@ -114,6 +116,19 @@ begin
   exception when others then
     if sqlerrm is distinct from 'settings_changed' then raise; end if;
   end;
+  -- A start on or before the carried-over rows' 1 January 1970 would lose to them from that day on.
+  begin
+    perform public.save_standby_working_time_rule(v_admin, v_org, true, '1970-01-01', 0);
+    raise exception 'a switch on the carried-over rows'' start was saved';
+  exception when others then
+    if sqlerrm is distinct from 'standby_rule_before_carried_over' then raise; end if;
+  end;
+  begin
+    perform public.save_standby_working_time_rule(v_admin, v_org, true, '1969-12-31', 0);
+    raise exception 'a switch before the carried-over rows'' start was saved';
+  exception when others then
+    if sqlerrm is distinct from 'standby_rule_before_carried_over' then raise; end if;
+  end;
   if exists (select 1 from public.standby_working_time_rules where organization_id = v_org) then
     raise exception 'a refused switch left a row';
   end if;
@@ -143,6 +158,7 @@ declare
   v_older_record uuid;
   v_employee_results jsonb;
   v_standby_row jsonb;
+  v_stored public.time_period_daily_results;
 begin
   -- The switch holds the period-order lock until commit: a close of any month waits for it.
   if not exists (
@@ -207,6 +223,33 @@ begin
       'standby_context', 'remote', 'credit_percentage', 50, 'source_seconds', 3600, 'source_minutes', 60,
       'credited_seconds', 1800, 'credited_minutes', 30, 'rounding_delta_seconds', 0)),
     '[]', '[]', '68300000-0000-4000-8000-000000000064', repeat('a', 64));
+  select * into v_stored from public.time_period_daily_results
+  where organization_id = v_foreign_org and id = '68300000-0000-4000-8000-000000000063';
+  if v_stored.id is null then
+    raise exception 'an older organization''s standby credit before its first switch was not stored';
+  end if;
+  if v_stored.credit_percentage is distinct from 50 then
+    raise exception 'an older organization''s standby was stored at % percent, not its policy''s 50',
+      v_stored.credit_percentage;
+  end if;
+  if v_stored.credited_minutes is distinct from 30 then
+    raise exception 'an older organization''s standby hour was stored as % credited minutes, not 30',
+      v_stored.credited_minutes;
+  end if;
+
+  -- The database checks a stored credit only from the start of an Admin's first switch on.
+  if app_private.standby_credit_checked_on(gen_random_uuid(), '2026-06-10') then
+    raise exception 'the credit check covers an organization without any switch';
+  end if;
+  if app_private.standby_credit_checked_on(v_foreign_org, '2026-06-10') then
+    raise exception 'the credit check covers an older organization before its first switch';
+  end if;
+  if app_private.standby_credit_checked_on(v_org, '2026-04-30') then
+    raise exception 'the credit check covers a day before the first switch';
+  end if;
+  if not app_private.standby_credit_checked_on(v_org, '2026-05-01') then
+    raise exception 'the credit check skips the first switch''s start';
+  end if;
 
   -- From May standby counts: a June result that credits remote standby with 0 percent,
   -- as the previous release would, is refused; 100 percent is stored.
@@ -220,6 +263,29 @@ begin
     'sickness_minutes', 0, 'account_event_minutes', 0, 'period_delta_minutes', 0,
     'overtime_candidate_minutes', 0, 'closing_balance_minutes', 0, 'authoritative_targets', false
   )) into v_employee_results from unnest(v_records) record_id;
+
+  -- April lies before the switch from May: a new organization's month the previous
+  -- release prepares by its policy's weights after a rollback, 50 percent, is stored.
+  perform public.prepare_time_period(
+    v_admin, v_org, '2026-04-01', '2026-04-30',
+    app_private.compute_p1_23_source_fingerprint(v_org, '2026-04-01', '2026-04-30'),
+    (select jsonb_agg(employee_result || jsonb_build_object(
+      'id', md5('april-result' || (employee_result ->> 'employee_record_id'))::uuid))
+     from jsonb_array_elements(v_employee_results) employee_result),
+    jsonb_build_array(jsonb_build_object(
+      'id', '68300000-0000-4000-8000-000000000065',
+      'employee_result_id', md5('april-result' || v_records[1]::text)::uuid,
+      'employee_record_id', v_records[1], 'local_date', '2026-04-10', 'activity_kind', 'standby',
+      'standby_context', 'remote', 'credit_percentage', 50, 'source_seconds', 3600, 'source_minutes', 60,
+      'credited_seconds', 1800, 'credited_minutes', 30, 'rounding_delta_seconds', 0)),
+    '[]', '[]', '68300000-0000-4000-8000-000000000066', repeat('b', 64));
+  select * into v_stored from public.time_period_daily_results
+  where organization_id = v_org and id = '68300000-0000-4000-8000-000000000065';
+  if v_stored.id is null or v_stored.credit_percentage is distinct from 50 then
+    raise exception 'a new organization''s month before its first switch was refused or changed: %',
+      to_jsonb(v_stored);
+  end if;
+
   v_standby_row := jsonb_build_object(
     'id', '68300000-0000-4000-8000-000000000060',
     'employee_result_id', md5('standby-result' || v_records[1]::text)::uuid,
@@ -244,6 +310,18 @@ begin
     jsonb_build_array(v_standby_row || jsonb_build_object(
       'credit_percentage', 100, 'credited_seconds', 3600, 'credited_minutes', 60)),
     '[]', '[]', '68300000-0000-4000-8000-000000000062', repeat('f', 64));
+  select * into v_stored from public.time_period_daily_results
+  where organization_id = v_org and id = '68300000-0000-4000-8000-000000000060';
+  if v_stored.id is null then
+    raise exception 'a standby credit by the switched rule was not stored';
+  end if;
+  if v_stored.credit_percentage is distinct from 100 then
+    raise exception 'standby the switched rule counts was stored at % percent, not 100', v_stored.credit_percentage;
+  end if;
+  if v_stored.credited_minutes is distinct from 60 then
+    raise exception 'a standby hour the switched rule counts was stored as % credited minutes, not 60',
+      v_stored.credited_minutes;
+  end if;
 
   -- The history is a ledger: no rewrite, no deletion, also not as postgres.
   begin

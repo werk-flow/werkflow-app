@@ -118,20 +118,21 @@ describe('Today’s live totals on the dashboard', () => {
     );
   });
 
-  test('deduct the same break whether or not standby follows, running or ended', () => {
+  test('deduct the same break whether or not standby follows, running or ended, on site or not', () => {
     fc.assert(
       fc.property(
         liveDayArbitrary.filter((day) => day.running === null),
         standbyAfterArbitrary,
         fc.boolean(),
+        fc.constantFrom('unspecified', 'on_site'),
         liveDayPolicyArbitrary,
         liveDayTargetArbitrary,
-        (day, standby, running, policy, target) => {
+        (day, standby, running, place, policy, target) => {
           const before = dashboardTotals(day, policy, target).totals.breakdown;
-          const after = dashboardTotals(withStandbyAfter(day, standby, running), policy, target).totals
+          const after = dashboardTotals(withStandbyAfter(day, standby, running, place), policy, target).totals
             .breakdown;
-          // The added standby has no place: it is working time only where the rule counts it.
-          const counted = policy.standbyRules.length > 0 ? standby : 0;
+          // Standby on site always is working time; without a place only where the rule counts it.
+          const counted = place === 'on_site' || policy.standbyRules.length > 0 ? standby : 0;
           expect(after.breakMinutes).toBe(before.breakMinutes);
           expect(after.workMinutes + after.overtimeMinutes).toBe(
             before.workMinutes + before.overtimeMinutes + counted,

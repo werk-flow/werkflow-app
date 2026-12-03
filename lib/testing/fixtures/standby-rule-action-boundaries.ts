@@ -70,14 +70,26 @@ assert.deepEqual(await saveStandbyRule({ ...save, countsAsWorkingTime: 'yes' }),
   success: false,
   error: 'invalid_input',
 });
+// A start on or before the carried-over rule's 1 January 1970 would lose to it from that day on.
+for (const effectiveFrom of ['1970-01-01', '1969-12-31']) {
+  assert.deepEqual(
+    await saveStandbyRule({ ...save, effectiveFrom }),
+    { success: false, error: 'date_too_early' },
+    `a switch from ${effectiveFrom} was sent`,
+  );
+}
 assert.equal(world.rpcCalls.length, 0);
+assert.deepEqual(await saveStandbyRule({ ...save, effectiveFrom: '1970-01-02' }), { success: true });
+world.rpcCalls.length = 0;
 
-// The database's refusals: another organization's Admin, a closed period, an unchanged rule, a stale form.
+// The database's refusals: another organization's Admin, a closed period, an unchanged rule, a stale
+// form, and a full history, which no retry helps; anything else is a failed save.
 for (const [error, code] of [
   [{ code: 'P0001', message: 'not_authorized' }, 'forbidden'],
   [{ code: 'WFP01', message: 'period_closed' }, 'period_closed'],
   [{ code: 'P0001', message: 'standby_rule_unchanged' }, 'no_changes'],
   [{ code: 'P0001', message: 'settings_changed' }, 'settings_changed'],
+  [{ code: 'P0001', message: 'standby_rule_history_full' }, 'history_full'],
   [{ code: 'XX000', message: 'connection lost' }, 'update_failed'],
 ] as const) {
   world.rpc = () => ({ data: null, error });

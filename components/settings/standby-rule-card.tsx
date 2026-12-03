@@ -25,11 +25,14 @@ const RULE_LABELS = {
 const ERROR_MESSAGES = {
   forbidden: 'Nur der Admin kann diese Regel ändern.',
   invalid_date: 'Bitte wähle ein gültiges Datum.',
+  date_too_early: 'Wähle ein Datum nach dem 1. Januar 1970.',
   organization_changed: 'Inzwischen ist eine andere Organisation aktiv. Lade die Seite neu.',
   period_closed:
     'In diesem Zeitraum ist ein Monat abgeschlossen. Wähle ein Datum nach dem letzten abgeschlossenen Monat.',
   no_changes: 'Ab diesem Datum gilt die Regel schon so.',
   settings_changed: 'Die Regel wurde gerade woanders geändert. Lade die Seite neu und versuche es erneut.',
+  history_full:
+    'Der Verlauf hat schon 500 Umstellungen, mehr nimmt er nicht auf. Der Support hilft dir gern weiter.',
   update_failed: 'Die Bereitschaftsregel konnte nicht gespeichert werden.',
 } satisfies Record<string, string>;
 

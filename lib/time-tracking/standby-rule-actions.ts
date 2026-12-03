@@ -12,6 +12,7 @@ import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import { isPeriodClosedError } from './closed-periods';
+import { STANDBY_RULE_CARRIED_OVER_FROM } from './standby-rule';
 
 const saveStandbyRuleInputSchema = z.object({
   // The organization the form was rendered for: another tab may have switched the active one since.
@@ -29,10 +30,12 @@ export type SaveStandbyRuleResult = ActionResult<
   | 'forbidden'
   | 'invalid_input'
   | 'invalid_date'
+  | 'date_too_early'
   | 'organization_changed'
   | 'period_closed'
   | 'no_changes'
   | 'settings_changed'
+  | 'history_full'
   | 'update_failed'
 >;
 
@@ -40,6 +43,8 @@ const DATABASE_REFUSALS = {
   not_authorized: 'forbidden',
   settings_changed: 'settings_changed',
   standby_rule_unchanged: 'no_changes',
+  // The history holds at most 500 switches; it is append-only, so no retry helps.
+  standby_rule_history_full: 'history_full',
   invalid_input: 'invalid_input',
 } as const;
 
@@ -65,6 +70,7 @@ export async function saveStandbyRule(input: unknown): Promise<SaveStandbyRuleRe
   const { organizationId, countsAsWorkingTime, effectiveFrom, expectedRuleCount } = parsed.data;
   if (organizationId !== orgId) return { success: false, error: 'organization_changed' };
   if (!isValidIsoDate(effectiveFrom)) return { success: false, error: 'invalid_date' };
+  if (effectiveFrom <= STANDBY_RULE_CARRIED_OVER_FROM) return { success: false, error: 'date_too_early' };
 
   const { error } = await createSupabaseAdminClient().rpc(
     'save_standby_working_time_rule',
