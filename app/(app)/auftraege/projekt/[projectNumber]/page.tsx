@@ -200,7 +200,8 @@ function projectScopeSection({
         <WorkChargingBasisSection
           target={officeTarget}
           bases={chargingResult?.success ? { versions: chargingResult.versions } : 'failed'}
-          hasOrder={ordersResult.success && ordersResult.orders.length > 0}
+          // Recording waits for an order read that found none.
+          hasOrder={!ordersResult.success || ordersResult.orders.length > 0}
         />
       </>
     );

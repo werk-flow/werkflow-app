@@ -484,6 +484,27 @@ select pg_temp.bases_read_by('38930000-0000-4000-8000-000000000002');
 select pg_temp.bases_read_by('38930000-0000-4000-8000-000000000003');
 select pg_temp.bases_read_by('38930000-0000-4000-8000-000000000004');
 
+-- A recorder who left the organization stays named, without their current email.
+do $$
+declare
+  v_recorder jsonb;
+begin
+  v_recorder := public.get_work_charging_bases('38930000-0000-4000-8000-000000000010', 'job',
+    '38930000-0000-4000-8000-000000000050') #> '{1,recordedBy}';
+  if v_recorder ->> 'email' is distinct from 'basis-buero@example.test' then
+    raise exception 'a member recorder read %', v_recorder;
+  end if;
+  delete from public.organization_members member
+  where member.organization_id = '38930000-0000-4000-8000-000000000010'
+    and member.user_id = '38930000-0000-4000-8000-000000000002';
+  v_recorder := public.get_work_charging_bases('38930000-0000-4000-8000-000000000010', 'job',
+    '38930000-0000-4000-8000-000000000050') #> '{1,recordedBy}';
+  if v_recorder ->> 'lastName' is distinct from 'Mustermann' or v_recorder -> 'email' is distinct from 'null'::jsonb then
+    raise exception 'a former member recorder read %', v_recorder;
+  end if;
+end;
+$$;
+
 -- The permitted cleanups: a deleted recorder's versions stay with the author nulled, and the
 -- organization's deletion takes its versions with it.
 delete from auth.users where id = '38930000-0000-4000-8000-000000000002';

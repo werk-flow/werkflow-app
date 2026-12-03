@@ -25,8 +25,10 @@ import { WorkChargingBasisDialog } from './work-charging-basis-dialog';
 /**
  * „Abrechnungsgrundlage“ of a job or project for Admin and Büro: the newest
  * version is the work's order baseline, the older ones stay readable below
- * it. Work converted from an accepted offer has its Auftragsumfang instead:
- * it records none and shows only versions it already had.
+ * it. Work with an order from an accepted offer, or a job of a project with
+ * one, has its Auftragsumfang instead: it records none, and versions it kept
+ * from before read as superseded. `hasOrder` is also true while the order
+ * read failed, so recording waits for a read that found none.
  */
 export function WorkChargingBasisSection({
   target,
@@ -67,20 +69,7 @@ export function WorkChargingBasisSection({
         )}
       </div>
       {current ? (
-        <div className="space-y-3 rounded-lg border bg-card p-4 text-sm shadow-xs">
-          <ChargingBasisVersionView version={current} />
-          {earlier.length > 0 && (
-            <FormDisclosure label={`Frühere Fassungen (${earlier.length})`}>
-              <ol className="space-y-3">
-                {earlier.map((version) => (
-                  <li key={version.id} className="rounded-md border p-3">
-                    <ChargingBasisVersionView version={version} />
-                  </li>
-                ))}
-              </ol>
-            </FormDisclosure>
-          )}
-        </div>
+        <ChargingBasisVersions current={current} earlier={earlier} superseded={hasOrder} />
       ) : (
         <div className="space-y-3 rounded-lg border bg-card p-4 shadow-xs">
           <EmptyState
@@ -102,6 +91,40 @@ export function WorkChargingBasisSection({
         />
       )}
     </section>
+  );
+}
+
+/** The newest version, the earlier ones in a disclosure, and whether an order superseded them. */
+function ChargingBasisVersions({
+  current,
+  earlier,
+  superseded,
+}: {
+  current: ChargingBasisVersion;
+  earlier: readonly ChargingBasisVersion[];
+  superseded: boolean;
+}) {
+  return (
+    <div className="space-y-3 rounded-lg border bg-card p-4 text-sm shadow-xs">
+      {superseded && (
+        <p className="text-muted-foreground">
+          Abgelöst durch den Auftragsumfang aus dem angenommenen Angebot. Die erfassten Fassungen bleiben
+          lesbar.
+        </p>
+      )}
+      <ChargingBasisVersionView version={current} />
+      {earlier.length > 0 && (
+        <FormDisclosure label={`Frühere Fassungen (${earlier.length})`}>
+          <ol className="space-y-3">
+            {earlier.map((version) => (
+              <li key={version.id} className="rounded-md border p-3">
+                <ChargingBasisVersionView version={version} />
+              </li>
+            ))}
+          </ol>
+        </FormDisclosure>
+      )}
+    </div>
   );
 }
 

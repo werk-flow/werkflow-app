@@ -19,7 +19,7 @@
 --    are no longer the ones of its day. It touches the work's row, which the
 --    office's pages hear through Realtime.
 -- 4. get_work_charging_bases: the office's read of a work's versions, newest
---    first.
+--    first, each naming who recorded it; a former member without their email.
 -- 5. prevent_historic_work_delete: as in 20270701160000, and work holding a
 --    charging basis is work with history.
 --
@@ -387,8 +387,12 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
       'orderChannel', basis.order_channel,
       'note', basis.note,
       'recordedAt', basis.created_at,
+      -- A former member stays named, without their current email.
       'recordedBy', (select jsonb_build_object('firstName', profile.first_name,
-          'lastName', profile.last_name, 'email', profile.email)
+          'lastName', profile.last_name,
+          'email', case when exists (select 1 from public.organization_members member
+            where member.organization_id = p_organization_id and member.user_id = profile.id)
+            then profile.email end)
         from public.profiles profile where profile.id = basis.created_by)
     ) order by basis.version desc), '[]'::jsonb)
   from public.work_charging_bases basis
