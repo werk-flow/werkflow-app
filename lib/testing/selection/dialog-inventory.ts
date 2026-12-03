@@ -777,7 +777,6 @@ export const DIALOG_INVENTORY = {
 } as const satisfies Readonly<Record<string, DialogInventoryEntry>>;
 
 type DialogKey = keyof typeof DIALOG_INVENTORY;
-
 type AuditedEntry = Extract<(typeof DIALOG_INVENTORY)[DialogKey], { audits: unknown }>;
 
 /** Every opener id the inventory names; the opener map must implement each one. */

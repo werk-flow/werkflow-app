@@ -114,6 +114,8 @@ async function recordMovement(
     if (error.message === 'material_idempotency_conflict')
       return { success: false, error: 'material_idempotency_conflict' };
     if (error.message === 'material_line_item_changed') return { success: false, error: 'line_changed' };
+    // The office removed the line after the dialog opened.
+    if (error.message === 'material_line_cancelled') return { success: false, error: 'line_not_found' };
     // A removal would leave less stock than planned lines hold there (migration 20271020090000).
     if (error.message === 'stock_reserved') return { success: false, error: 'stock_reserved' };
     logError('Error recording inventory movement.', { code: error.code ?? 'unknown' });
@@ -429,7 +431,9 @@ export async function getJobMaterialLines(
     return { success: false, error: 'lines_failed' };
   }
 
-  const hydrated = await hydrateJobMaterialLines(admin, auth.context.orgId, data);
+  const hydrated = await hydrateJobMaterialLines(admin, auth.context.orgId, data, {
+    office: auth.context.isManagerOrAbove,
+  });
   if (!hydrated.success) return hydrated;
   const { lines } = hydrated;
 

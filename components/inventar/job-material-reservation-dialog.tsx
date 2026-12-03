@@ -249,9 +249,12 @@ function useReservationForm({
 
   async function save(target: ReservationPlace, next: number, success: string) {
     setError(null);
-    const result = await run({ lineId: line.id, locationId: target.locationId, quantity: next }).catch(
-      () => null,
-    );
+    const result = await run({
+      lineId: line.id,
+      itemId: line.itemId,
+      locationId: target.locationId,
+      quantity: next,
+    }).catch(() => null);
     const failure = reservationFailure(result, target, line.unit);
     if (failure) {
       setError(failure);

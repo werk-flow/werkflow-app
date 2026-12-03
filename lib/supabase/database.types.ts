@@ -4319,13 +4319,6 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
-            foreignKeyName: "inventory_reservation_events_job_material_line_id_fkey";
-            columns: ["job_material_line_id"];
-            isOneToOne: false;
-            referencedRelation: "job_material_lines";
-            referencedColumns: ["id"];
-          },
-          {
             foreignKeyName: "inventory_reservation_events_location_id_fkey";
             columns: ["location_id"];
             isOneToOne: false;
@@ -22069,6 +22062,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      list_shortened_material_lines: {
+        Args: { p_line_ids: string[]; p_organization_id: string };
+        Returns: string[];
+      };
       list_time_correction_history_page: {
         Args: {
           p_caller_user_id: string;
@@ -24384,6 +24381,7 @@ export type Database = {
       set_job_material_reservation: {
         Args: {
           p_actor_id: string;
+          p_item_id: string;
           p_line_id: string;
           p_location_id: string;
           p_organization_id: string;

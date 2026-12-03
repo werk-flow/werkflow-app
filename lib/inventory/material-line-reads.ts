@@ -154,11 +154,16 @@ function toJobMaterialLines(
   });
 }
 
-/** The display lines of the given material line rows, or `lines_failed` when any lookup read fails. */
+/**
+ * The display lines of the given material line rows, or `lines_failed` when
+ * any lookup read fails. Only an office reader (`office`) gets the
+ * „Reservierung gekürzt“ facts; the caller strips the other reservation facts.
+ */
 export async function hydrateJobMaterialLines(
   admin: AdminClient,
   orgId: string,
   rows: JobMaterialLineRow[],
+  { office }: { office: boolean },
 ): Promise<ActionResult<{ lines: JobMaterialLine[] }>> {
   if (rows.length === 0) return { success: true, lines: [] };
 
@@ -171,11 +176,13 @@ export async function hydrateJobMaterialLines(
     await Promise.all([
       readMaterialLineSupportRows(admin, orgId, itemIds, locationIds),
       readItemReservations(admin, orgId, itemIds),
-      readShortenedLineIds(
-        admin,
-        orgId,
-        rows.map((line) => line.id),
-      ),
+      office
+        ? readShortenedLineIds(
+            admin,
+            orgId,
+            rows.map((line) => line.id),
+          )
+        : new Set<string>(),
     ]);
   const hydrationError =
     itemsResult.error ?? categoriesResult.error ?? locationsResult.error ?? stockResult.error;
@@ -295,7 +302,7 @@ export async function readProjectMaterialSummary(
   }
 
   const rows = linesResult.data;
-  const hydrated = await hydrateJobMaterialLines(admin, orgId, rows);
+  const hydrated = await hydrateJobMaterialLines(admin, orgId, rows, { office: true });
   if (!hydrated.success) return hydrated;
   return { success: true, summary: summarizeProjectMaterial(hydrated.lines, jobsResult.data) };
 }

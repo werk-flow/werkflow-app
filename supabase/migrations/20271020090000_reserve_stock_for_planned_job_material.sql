@@ -23,9 +23,15 @@
 --    (`material_line_reserved`). remove_job_material_line releases them first.
 -- 5. Cancelling a job or project (a work_execution_events row with to_state
 --    cancelled) releases the reservations of its own lines, attributed to the
---    person who cancelled. A job moved to another project keeps its lines and
---    so their reservations. Deleting a job deletes its lines, their
---    reservations and their history, as it deletes the rest of its plan.
+--    person who cancelled; a reservation waits for a running cancellation and
+--    is then refused. A job moved to another project keeps its lines and so
+--    their reservations. Deleting a job or a line releases its reservations;
+--    the history keeps the line's id. A take on a removed (cancelled) line is
+--    refused.
+-- 6. Every writer of an article's reservations takes one advisory lock per
+--    article last, after the stock and line locks it needs, so crossed takes
+--    never wait on each other's reservation rows. A change touches its line,
+--    which Realtime publishes, so other sessions read the new availability.
 
 create table public.inventory_reservations (
   id uuid primary key default gen_random_uuid(),
@@ -47,7 +53,8 @@ create index inventory_reservations_location_idx on public.inventory_reservation
 create table public.inventory_reservation_events (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references public.organizations (id) on delete cascade,
-  job_material_line_id uuid not null references public.job_material_lines (id) on delete cascade,
+  -- No foreign key: the history outlives a deleted line, and its id stays stable.
+  job_material_line_id uuid not null,
   item_id uuid not null references public.inventory_items (id),
   location_id uuid not null references public.inventory_locations (id),
   kind text not null check (kind in (
@@ -77,27 +84,22 @@ revoke all on table public.inventory_reservation_events from public, anon, authe
 grant select on table public.inventory_reservations to service_role;
 grant select on table public.inventory_reservation_events to service_role;
 
--- The history is append-only. It goes only with its line: a deleted job takes
--- its lines along, and their reservation history with them.
-create function app_private.guard_inventory_reservation_events()
-returns trigger
-language plpgsql
+-- The history is append-only, as the other inventory ledgers.
+create trigger guard_inventory_reservation_events_append_only
+before update or delete on public.inventory_reservation_events
+for each row execute function app_private.guard_inventory_ledger_append_only();
+
+-- The lock every writer of an article's reservations takes last (point 6).
+create function app_private.lock_item_reservations(p_organization_id uuid, p_item_id uuid)
+returns void
+language sql
 security invoker
 set search_path = ''
 as $$
-begin
-  if tg_op = 'DELETE' and (
-    old.organization_id::text = any(string_to_array(coalesce(
-      current_setting('app.deleting_organization_ids', true), ''), ','))
-    or not exists (select 1 from public.job_material_lines line where line.id = old.job_material_line_id)
-  ) then return old; end if;
-  raise exception 'inventory_ledger_append_only';
-end;
+  select pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+    p_organization_id::text || ':item_reservations:' || p_item_id::text, 0));
 $$;
-revoke all on function app_private.guard_inventory_reservation_events() from public, anon, authenticated, service_role;
-create trigger guard_inventory_reservation_events_append_only
-before update or delete on public.inventory_reservation_events
-for each row execute function app_private.guard_inventory_reservation_events();
+revoke all on function app_private.lock_item_reservations(uuid, uuid) from public, anon, authenticated, service_role;
 
 -- No write leaves a Lager with less stock than its reservations.
 create function app_private.refuse_stock_below_reservations()
@@ -211,6 +213,11 @@ declare
   v_left numeric(12,3);
   v_excess numeric(12,3);
 begin
+  if not exists (
+    select 1 from public.inventory_reservations reservation
+    where reservation.organization_id = p_organization_id and reservation.item_id = p_item_id
+  ) then return; end if;
+  perform app_private.lock_item_reservations(p_organization_id, p_item_id);
   if p_line_id is not null then
     select greatest(0, line.planned_quantity - line.taken_quantity - p_taken) into v_left
     from public.job_material_lines line where line.id = p_line_id;
@@ -228,6 +235,12 @@ begin
     end loop;
   end if;
 
+  -- Stock that still covers the reservations shortens nothing.
+  if (select coalesce(sum(reservation.quantity), 0) from public.inventory_reservations reservation
+      where reservation.organization_id = p_organization_id
+        and reservation.item_id = p_item_id and reservation.location_id = p_location_id) <= p_stock_after then
+    return;
+  end if;
   for v_reservation in
     select * from public.inventory_reservations reservation
     where reservation.organization_id = p_organization_id
@@ -250,13 +263,16 @@ revoke all on function app_private.fit_reservations_to_take(uuid, uuid, uuid, uu
 
 -- Sets the reservation of a planned line at one Lager to p_quantity; 0
 -- releases it. Admin and Büro only. The same quantity again changes nothing.
--- Refusals: not_authorized, quantity_required, line_not_found, work_cancelled,
--- item_not_found, location_not_found, reservation_exceeds_plan and
--- reservation_exceeds_stock (detail: the quantity still possible).
+-- p_item_id is the article the caller showed; a line that holds another one
+-- now is refused. Refusals: not_authorized, quantity_required,
+-- line_not_found, material_line_item_changed, work_cancelled, item_not_found,
+-- location_not_found, reservation_exceeds_plan and reservation_exceeds_stock
+-- (detail: the quantity still possible).
 create function public.set_job_material_reservation(
   p_organization_id uuid,
   p_actor_id uuid,
   p_line_id uuid,
+  p_item_id uuid,
   p_location_id uuid,
   p_quantity numeric
 ) returns numeric
@@ -286,9 +302,19 @@ begin
   end if;
   v_quantity := p_quantity;
 
-  select line.item_id into v_item from public.job_material_lines line
+  select * into v_line from public.job_material_lines line
   where line.id = p_line_id and line.organization_id = p_organization_id;
   if not found then raise exception 'line_not_found'; end if;
+  v_item := v_line.item_id;
+  if v_item is distinct from p_item_id then raise exception 'material_line_item_changed'; end if;
+  -- The work first: a running cancellation holds it, and this then sees it cancelled.
+  if v_line.job_id is not null then
+    perform 1 from public.jobs job
+    where job.id = v_line.job_id and job.organization_id = p_organization_id for share;
+  else
+    perform 1 from public.projects project
+    where project.id = v_line.project_id and project.organization_id = p_organization_id for share;
+  end if;
   perform 1 from public.inventory_items item where item.organization_id = p_organization_id
     and item.id = v_item and item.is_active and item.track_quantity for share;
   if not found then raise exception 'item_not_found'; end if;
@@ -296,7 +322,7 @@ begin
     and location.id = p_location_id and location.is_active for share;
   if not found then raise exception 'location_not_found'; end if;
 
-  -- Stock row, then line: the order of record_inventory_movement.
+  -- Stock row, then line, then the article's reservations: the order of record_inventory_movement.
   select stock.quantity_on_hand into v_on_hand from public.inventory_stock_levels stock
   where stock.organization_id = p_organization_id and stock.item_id = v_item
     and stock.location_id = p_location_id
@@ -314,6 +340,7 @@ begin
   )) then
     raise exception 'work_cancelled';
   end if;
+  perform app_private.lock_item_reservations(p_organization_id, v_item);
 
   select * into v_current from public.inventory_reservations reservation
   where reservation.job_material_line_id = p_line_id and reservation.location_id = p_location_id
@@ -348,16 +375,18 @@ begin
     perform app_private.lower_inventory_reservation(v_current, v_current.quantity - v_quantity,
       'released', p_actor_id, null);
   end if;
+  -- The line is published: other sessions read the new availability.
+  update public.job_material_lines line set updated_at = now() where line.id = p_line_id;
   return v_quantity;
 end;
 $$;
-revoke all on function public.set_job_material_reservation(uuid, uuid, uuid, uuid, numeric)
+revoke all on function public.set_job_material_reservation(uuid, uuid, uuid, uuid, uuid, numeric)
   from public, anon, authenticated;
-grant execute on function public.set_job_material_reservation(uuid, uuid, uuid, uuid, numeric) to service_role;
+grant execute on function public.set_job_material_reservation(uuid, uuid, uuid, uuid, uuid, numeric) to service_role;
 
 -- Removes a planned line for Admin and Büro: its reservations are released,
--- attributed to the actor; a line with movements or reservation history is
--- cancelled so its history keeps the line, any other line is deleted.
+-- attributed to the actor; a line with movements is cancelled so its ledger
+-- keeps the line, any other line is deleted (the reservation history keeps its id).
 -- Refusals: not_authorized, line_not_found, material_use_recorded.
 create function public.remove_job_material_line(
   p_organization_id uuid,
@@ -388,6 +417,7 @@ begin
   ) then
     raise exception 'material_use_recorded';
   end if;
+  perform app_private.lock_item_reservations(p_organization_id, v_line.item_id);
   for v_reservation in
     select * from public.inventory_reservations reservation
     where reservation.job_material_line_id = p_line_id
@@ -397,9 +427,7 @@ begin
     perform app_private.lower_inventory_reservation(v_reservation, v_reservation.quantity,
       'line_removed', p_actor_id, null);
   end loop;
-  if v_line.taken_quantity > 0 or v_line.returned_quantity > 0 or exists (
-    select 1 from public.inventory_reservation_events event where event.job_material_line_id = p_line_id
-  ) then
+  if v_line.taken_quantity > 0 or v_line.returned_quantity > 0 then
     update public.job_material_lines line set status = 'cancelled', updated_at = now()
     where line.id = p_line_id;
     return 'cancelled';
@@ -422,6 +450,22 @@ as $$
 declare
   v_reservation public.inventory_reservations;
 begin
+  -- The reserved lines first (their row change is the published signal), then
+  -- the articles' reservation locks in article order (point 6).
+  update public.job_material_lines line set updated_at = now()
+  where line.organization_id = new.organization_id
+    and ((new.job_id is not null and line.job_id = new.job_id)
+      or (new.job_id is null and line.job_id is null and line.project_id = new.project_id))
+    and exists (select 1 from public.inventory_reservations reservation where reservation.job_material_line_id = line.id);
+  perform app_private.lock_item_reservations(new.organization_id, article.item_id)
+  from (
+    select distinct reservation.item_id from public.inventory_reservations reservation
+    join public.job_material_lines line on line.id = reservation.job_material_line_id
+    where reservation.organization_id = new.organization_id
+      and ((new.job_id is not null and line.job_id = new.job_id)
+        or (new.job_id is null and line.job_id is null and line.project_id = new.project_id))
+    order by reservation.item_id
+  ) article;
   for v_reservation in
     select reservation.* from public.inventory_reservations reservation
     join public.job_material_lines line on line.id = reservation.job_material_line_id
@@ -443,9 +487,70 @@ after insert on public.work_execution_events
 for each row when (new.to_state = 'cancelled')
 execute function app_private.release_reservations_of_cancelled_work();
 
+-- A line deleted with its job or project releases what it still holds; the
+-- history keeps the release under the line's id. The person who deleted the
+-- work is not known here, so the release names no actor. An organization's
+-- deletion skips it.
+create function app_private.release_reservations_of_deleted_line()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_reservation public.inventory_reservations;
+begin
+  if old.organization_id::text = any(string_to_array(coalesce(
+    current_setting('app.deleting_organization_ids', true), ''), ','))
+  then return old; end if;
+  if not exists (
+    select 1 from public.inventory_reservations reservation where reservation.job_material_line_id = old.id
+  ) then return old; end if;
+  perform app_private.lock_item_reservations(old.organization_id, old.item_id);
+  for v_reservation in
+    select * from public.inventory_reservations reservation
+    where reservation.job_material_line_id = old.id
+    order by reservation.location_id
+    for update
+  loop
+    perform app_private.lower_inventory_reservation(v_reservation, v_reservation.quantity,
+      'line_removed', null, null);
+  end loop;
+  return old;
+end;
+$$;
+revoke all on function app_private.release_reservations_of_deleted_line() from public, anon, authenticated, service_role;
+create trigger release_reservations_of_deleted_line
+before delete on public.job_material_lines
+for each row execute function app_private.release_reservations_of_deleted_line();
+
+-- The lines among p_line_ids whose latest decisive reservation change was a
+-- take for other work („Reservierung gekürzt“): a new reservation, a release
+-- or a cancellation acknowledges it, a take on the line itself does not.
+-- One row per line, whatever the history's length.
+create function public.list_shortened_material_lines(p_organization_id uuid, p_line_ids uuid[])
+returns setof uuid
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select latest.line_id from (
+    select distinct on (event.job_material_line_id) event.job_material_line_id as line_id, event.kind
+    from public.inventory_reservation_events event
+    where event.organization_id = p_organization_id and event.job_material_line_id = any(p_line_ids)
+      and event.kind in ('reserved', 'released', 'shortened', 'line_removed', 'work_cancelled')
+    order by event.job_material_line_id, event.created_at desc, event.id desc
+  ) latest
+  where latest.kind = 'shortened';
+$$;
+revoke all on function public.list_shortened_material_lines(uuid, uuid[]) from public, anon, authenticated;
+grant execute on function public.list_shortened_material_lines(uuid, uuid[]) to service_role;
+
 -- Books one stock movement as in 20271001090000. A take fits the reservations
 -- to it before the stock row changes (point 3 above); the movement row comes
--- first so their history names it.
+-- first so their history names it. A take on a cancelled line is refused
+-- (material_line_cancelled), after a repeat of a booked take answers.
 create or replace function public.record_inventory_movement(
   p_organization_id uuid,
   p_actor_id uuid,
@@ -474,6 +579,7 @@ declare
   line_taken numeric(12,3);
   line_returned numeric(12,3);
   line_used numeric(12,3);
+  line_status text;
   v_reason text := nullif(btrim(coalesce(p_reason, '')), '');
   v_booked public.inventory_movements%rowtype;
 begin
@@ -560,8 +666,8 @@ begin
   for update;
 
   if p_job_material_line_id is not null then
-    select line.item_id, line.taken_quantity, line.returned_quantity, line.used_quantity
-      into line_item, line_taken, line_returned, line_used
+    select line.item_id, line.taken_quantity, line.returned_quantity, line.used_quantity, line.status
+      into line_item, line_taken, line_returned, line_used, line_status
     from public.job_material_lines line
     where line.id = p_job_material_line_id
       and line.organization_id = p_organization_id
@@ -569,6 +675,10 @@ begin
 
     if found and line_item <> p_item_id then
       raise exception 'material_line_item_changed';
+    end if;
+    -- A removed line takes nothing more; what it holds can still come back.
+    if line_status = 'cancelled' and p_movement_type = 'job_take' then
+      raise exception 'material_line_cancelled';
     end if;
   end if;
 

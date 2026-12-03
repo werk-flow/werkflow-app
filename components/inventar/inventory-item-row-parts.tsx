@@ -279,7 +279,9 @@ function StockPlaces({ item, locations }: { item: InventoryOverviewItem; locatio
             {stock.reservedQuantity > 0 && (
               <span className="text-muted-foreground">
                 {' '}
-                · {formatInventoryQuantity(stock.reservedQuantity, item.unit, 3)} reserviert
+                · {formatInventoryQuantity(stock.reservedQuantity, item.unit, 3)} reserviert ·{' '}
+                {formatInventoryQuantity(stock.quantityOnHand - stock.reservedQuantity, item.unit, 3)}{' '}
+                verfügbar
               </span>
             )}
           </span>

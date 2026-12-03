@@ -45,9 +45,11 @@ export async function readItemReservations(
 }
 
 /**
- * The lines whose latest reservation change was a take for other work
- * („Reservierung gekürzt“), or `null` when the read fails. A new reservation
- * or a release by hand acknowledges it.
+ * The lines whose latest decisive reservation change was a take for other
+ * work („Reservierung gekürzt“), or `null` when the read fails. A new
+ * reservation, a release or a cancellation acknowledges it; a take on the line
+ * itself does not. The database answers one row per line
+ * (`list_shortened_material_lines`), whatever the history's length.
  */
 export async function readShortenedLineIds(
   admin: AdminClient,
@@ -55,25 +57,10 @@ export async function readShortenedLineIds(
   lineIds: string[],
 ): Promise<Set<string> | null> {
   const { data, error } = await readInBatches(lineIds, (batch) =>
-    readCompleteRows(
-      (from, to) =>
-        admin
-          .from('inventory_reservation_events')
-          .select('id, job_material_line_id, kind, created_at')
-          .eq('organization_id', orgId)
-          .in('job_material_line_id', [...batch])
-          .order('created_at', { ascending: false })
-          .order('id', { ascending: false })
-          .range(from, to),
-      LIST_ROW_CAP,
-    ),
+    admin.rpc('list_shortened_material_lines', { p_organization_id: orgId, p_line_ids: [...batch] }),
   );
   if (error) return null;
-  const latestKind = new Map<string, string>();
-  for (const event of data) {
-    if (!latestKind.has(event.job_material_line_id)) latestKind.set(event.job_material_line_id, event.kind);
-  }
-  return new Set([...latestKind].filter(([, kind]) => kind === 'shortened').map(([lineId]) => lineId));
+  return new Set(data);
 }
 
 /** The reserved quantity per `itemId:locationId` and per article. */

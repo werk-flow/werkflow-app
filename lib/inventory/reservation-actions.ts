@@ -17,6 +17,8 @@ import { invalidateInventory } from './write-support';
 
 const reservationSchema = z.object({
   lineId: uuidSchema,
+  /** The article the dialog showed; a line that holds another one now is refused. */
+  itemId: uuidSchema,
   locationId: uuidSchema,
   quantity: z.number().finite().min(0).max(999999999.999).multipleOf(0.001),
 });
@@ -61,6 +63,7 @@ export async function setJobMaterialReservation(
       p_organization_id: auth.context.orgId,
       p_actor_id: auth.context.userId,
       p_line_id: input.lineId,
+      p_item_id: input.itemId,
       p_location_id: input.locationId,
       p_quantity: input.quantity,
     }),

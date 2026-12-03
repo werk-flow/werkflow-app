@@ -145,7 +145,11 @@ function LocationCard({
                 <span className="shrink-0 tabular-nums text-muted-foreground">
                   {formatInventoryQuantity(stock?.quantityOnHand ?? 0, item.unit, 3)}
                   {(stock?.reservedQuantity ?? 0) > 0 &&
-                    ` · ${formatInventoryQuantity(stock?.reservedQuantity ?? 0, item.unit, 3)} reserviert`}
+                    ` · ${formatInventoryQuantity(stock?.reservedQuantity ?? 0, item.unit, 3)} reserviert · ${formatInventoryQuantity(
+                      (stock?.quantityOnHand ?? 0) - (stock?.reservedQuantity ?? 0),
+                      item.unit,
+                      3,
+                    )} verfügbar`}
                 </span>
                 {item.isActive && item.trackQuantity && location.isActive && (
                   <TransferStockButton

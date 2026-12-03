@@ -74,8 +74,11 @@ const world = installActionWorld({
 mock.module('next/cache', () => ({ updateTag: () => {}, revalidatePath: () => {}, revalidateTag: () => {} }));
 const { setJobMaterialReservation } = await import('@/lib/inventory/reservation-actions');
 const { getJobMaterialLines } = await import('@/lib/inventory/actions');
-const input = { lineId, locationId: lagerId, quantity: 4 };
+const input = { lineId, itemId, locationId: lagerId, quantity: 4 };
 
+// The latest decisive change of the line was a take for other work.
+world.rpc = ({ name }) =>
+  name === 'list_shortened_material_lines' ? { data: [lineId], error: null } : { data: null, error: null };
 signInAs(world, 'employee');
 await assertRefused(
   world,
@@ -94,6 +97,11 @@ assert.deepEqual(
     availableQuantity,
   })),
   [{ reservations: [], reservationShortened: false, stockByPlace: [], availableQuantity: 10 }],
+);
+assert.equal(
+  world.rpcCalls.some((call) => call.name === 'list_shortened_material_lines'),
+  false,
+  'an employee read must not read the reservation history',
 );
 
 signInAs(world, 'buero');

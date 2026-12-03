@@ -64,7 +64,7 @@ create function pg_temp.reserved(line uuid, place uuid) returns numeric language
 
 -- This assertion goes red on main before the migration exists.
 do $$ begin
-  if to_regprocedure('public.set_job_material_reservation(uuid,uuid,uuid,uuid,numeric)') is null then
+  if to_regprocedure('public.set_job_material_reservation(uuid,uuid,uuid,uuid,uuid,numeric)') is null then
     raise exception 'planned job material must be reservable through one database function';
   end if;
 end $$;
@@ -82,11 +82,11 @@ declare
   detail text;
 begin
   perform public.record_inventory_movement(org, admin, fitting, lager, 'initial_count', 6);
-  if public.set_job_material_reservation(org, admin, line_a, lager, 6) is distinct from 6 then
+  if public.set_job_material_reservation(org, admin, line_a, fitting, lager, 6) is distinct from 6 then
     raise exception 'a reservation within stock and plan must be held';
   end if;
   begin
-    perform public.set_job_material_reservation(org, admin, line_b, lager, 6);
+    perform public.set_job_material_reservation(org, admin, line_b, fitting, lager, 6);
     raise exception 'a second reservation of the same 6 pieces must be refused';
   exception when others then
     get stacked diagnostics detail = pg_exception_detail;
@@ -94,9 +94,9 @@ begin
       raise exception 'the second reservation must name the shortfall: % %', sqlerrm, detail;
     end if;
   end;
-  perform public.set_job_material_reservation(org, admin, line_a, lager, 4);
+  perform public.set_job_material_reservation(org, admin, line_a, fitting, lager, 4);
   begin
-    perform public.set_job_material_reservation(org, admin, line_b, lager, 3);
+    perform public.set_job_material_reservation(org, admin, line_b, fitting, lager, 3);
     raise exception 'a reservation above what is left must be refused';
   exception when others then
     get stacked diagnostics detail = pg_exception_detail;
@@ -104,25 +104,30 @@ begin
       raise exception 'the reservation must name the 2 pieces still free: % %', sqlerrm, detail;
     end if;
   end;
-  perform public.set_job_material_reservation(org, admin, line_b, lager, 2);
+  perform public.set_job_material_reservation(org, admin, line_b, fitting, lager, 2);
   if (select sum(quantity) from public.inventory_reservations where location_id = lager) is distinct from 6 then
     raise exception 'the reservations of a Lager must add up to at most its stock';
   end if;
-  if pg_temp.refusal(format('select public.set_job_material_reservation(%L, %L, %L, %L, 7)',
-      org, admin, line_b, 'c1800000-0000-4000-8000-000000000031')) is distinct from 'reservation_exceeds_plan' then
+  if pg_temp.refusal(format('select public.set_job_material_reservation(%L, %L, %L, %L, %L, 7)',
+      org, admin, line_b, fitting, 'c1800000-0000-4000-8000-000000000031')) is distinct from 'reservation_exceeds_plan' then
     raise exception 'a line must not reserve more than its open planned quantity';
   end if;
-  if pg_temp.refusal(format('select public.set_job_material_reservation(%L, %L, %L, %L, 1)',
-      org, employee, line_b, lager)) is distinct from 'not_authorized' then
+  if pg_temp.refusal(format('select public.set_job_material_reservation(%L, %L, %L, %L, %L, 1)',
+      org, employee, line_b, fitting, lager)) is distinct from 'not_authorized' then
     raise exception 'an employee must not reserve stock';
   end if;
-  if pg_temp.refusal(format('select public.set_job_material_reservation(%L, %L, %L, %L, 1)',
-      'c1800000-0000-4000-8000-000000000011', 'c1800000-0000-4000-8000-000000000003', line_b, lager))
+  if pg_temp.refusal(format('select public.set_job_material_reservation(%L, %L, %L, %L, %L, 1)',
+      'c1800000-0000-4000-8000-000000000011', 'c1800000-0000-4000-8000-000000000003', line_b, fitting, lager))
       not in ('line_not_found', 'not_authorized') then
     raise exception 'a foreign organization must not reach a line';
   end if;
+  if pg_temp.refusal(format('select public.set_job_material_reservation(%L, %L, %L, %L, %L, 1)',
+      org, admin, line_b, 'c1800000-0000-4000-8000-000000000021', lager))
+      is distinct from 'material_line_item_changed' then
+    raise exception 'a reservation for an article the line no longer holds must be refused';
+  end if;
   -- The same quantity again writes no event.
-  perform public.set_job_material_reservation(org, admin, line_b, lager, 2);
+  perform public.set_job_material_reservation(org, admin, line_b, fitting, lager, 2);
   if (select count(*) from public.inventory_reservation_events where job_material_line_id = line_b) is distinct from 1
     or not exists (select 1 from public.inventory_reservation_events where job_material_line_id = line_a
       and kind = 'released' and quantity_delta = -2 and quantity_after = 4 and actor_id = admin) then
@@ -205,6 +210,10 @@ begin
       and actor_id = employee) then
     raise exception 'a take for another job must shorten the newest reservation, never be refused';
   end if;
+  if array(select public.list_shortened_material_lines(org, array[line_a, line_b, line_c]))
+      is distinct from array[line_b] then
+    raise exception 'only the line whose latest change was a take for other work reads as shortened';
+  end if;
   -- An unplanned take shortens too.
   perform public.take_unplanned_inventory_material(org, employee, 'c1800000-0000-4000-8000-000000000052', null,
     fitting, lager, 1, null, null);
@@ -225,7 +234,7 @@ declare
   line_a constant uuid := 'c1800000-0000-4000-8000-0000000000a1';
 begin
   perform public.record_inventory_movement(org, admin, fitting, lager, 'stock_in', 10);
-  perform public.set_job_material_reservation(org, admin, line_a, lager, 5);
+  perform public.set_job_material_reservation(org, admin, line_a, fitting, lager, 5);
   if pg_temp.refusal(format('update public.job_material_lines set planned_quantity = 7 where id = %L', line_a))
       is distinct from 'material_line_reserved' then
     raise exception 'a line must not plan less than its reservations and its take';
@@ -253,7 +262,7 @@ declare
   line_b constant uuid := 'c1800000-0000-4000-8000-0000000000b1';
   job_b constant uuid := 'c1800000-0000-4000-8000-000000000051';
 begin
-  perform public.set_job_material_reservation(org, admin, line_b, lager, 4);
+  perform public.set_job_material_reservation(org, admin, line_b, fitting, lager, 4);
   perform public.transition_work_execution_p1_15(org, admin, 'job', job_b,
     (select execution_version from public.jobs where id = job_b), 'cancelled', 'Kunde hat abgesagt');
   if pg_temp.reserved(line_b, lager) is distinct from 0 or pg_temp.reserved(line_a, lager) is distinct from 5
@@ -261,13 +270,13 @@ begin
       and kind = 'work_cancelled' and quantity_delta = -4 and actor_id = admin) then
     raise exception 'a cancelled job must release only its own reservations, attributed';
   end if;
-  if pg_temp.refusal(format('select public.set_job_material_reservation(%L, %L, %L, %L, 1)',
-      org, admin, line_b, lager)) is distinct from 'work_cancelled' then
+  if pg_temp.refusal(format('select public.set_job_material_reservation(%L, %L, %L, %L, %L, 1)',
+      org, admin, line_b, fitting, lager)) is distinct from 'work_cancelled' then
     raise exception 'a cancelled job must not reserve again';
   end if;
 end $$;
 
--- Removing a line releases first and keeps its history; deleting a job takes its plan along.
+-- Removing a line releases first; deleting a job releases its lines' reservations; the history stays.
 do $$
 declare
   org constant uuid := 'c1800000-0000-4000-8000-000000000010';
@@ -292,8 +301,14 @@ begin
       and kind = 'line_removed' and quantity_delta = -5 and actor_id = admin) then
     raise exception 'removing a reserved line must release it and keep the line for its history';
   end if;
+  if pg_temp.refusal(format('select public.record_inventory_movement(%L, %L, %L, %L, %L, -1, %L, %L, %L)',
+      org, admin, 'c1800000-0000-4000-8000-000000000020', lager, 'job_take',
+      'c1800000-0000-4000-8000-000000000050', 'c1800000-0000-4000-8000-000000000041', line_a))
+      is distinct from 'material_line_cancelled' then
+    raise exception 'a take on a removed line must be refused';
+  end if;
   perform public.record_inventory_movement(org, admin, pipe, lager, 'initial_count', 20);
-  perform public.set_job_material_reservation(org, admin, line_d, lager, 5);
+  perform public.set_job_material_reservation(org, admin, line_d, pipe, lager, 5);
   if pg_temp.refusal('update public.inventory_reservation_events set quantity_after = 0 where organization_id = ''c1800000-0000-4000-8000-000000000010''')
       is distinct from 'inventory_ledger_append_only'
     or pg_temp.refusal('delete from public.inventory_reservation_events where organization_id = ''c1800000-0000-4000-8000-000000000010''') is distinct from 'inventory_ledger_append_only' then
@@ -301,8 +316,11 @@ begin
   end if;
   delete from public.jobs where id = 'c1800000-0000-4000-8000-000000000053';
   if exists (select 1 from public.inventory_reservations where job_material_line_id = line_d)
-    or exists (select 1 from public.inventory_reservation_events where job_material_line_id = line_d) then
-    raise exception 'deleting a job must delete its planned lines with their reservations';
+    or not exists (select 1 from public.inventory_reservation_events where job_material_line_id = line_d
+      and kind = 'reserved')
+    or not exists (select 1 from public.inventory_reservation_events where job_material_line_id = line_d
+      and kind = 'line_removed' and quantity_delta = -5 and actor_id is null) then
+    raise exception 'deleting a job must release its reservations and keep their history';
   end if;
   perform public.record_inventory_movement(org, admin, pipe, lager, 'stock_out', -20);
 end $$;

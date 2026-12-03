@@ -54,8 +54,8 @@ begin
 end $$;
 
 select dblink_exec('reserve_first', 'begin');
-select * from dblink('reserve_first', $first$select public.set_job_material_reservation('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-0000000000a1', 'c1810000-0000-4000-8000-000000000030', 6)$first$) as held(quantity numeric);
-select dblink_send_query('reserve_second', $second$select pg_temp.try_reserve($call$select public.set_job_material_reservation('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-0000000000b1', 'c1810000-0000-4000-8000-000000000030', 6)$call$)$second$);
+select * from dblink('reserve_first', $first$select public.set_job_material_reservation('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-0000000000a1', 'c1810000-0000-4000-8000-000000000020', 'c1810000-0000-4000-8000-000000000030', 6)$first$) as held(quantity numeric);
+select dblink_send_query('reserve_second', $second$select pg_temp.try_reserve($call$select public.set_job_material_reservation('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-0000000000b1', 'c1810000-0000-4000-8000-000000000020', 'c1810000-0000-4000-8000-000000000030', 6)$call$)$second$);
 select pg_temp.await_reserve_wait();
 select dblink_exec('reserve_first', 'commit');
 do $$ declare answer text; begin
@@ -71,6 +71,57 @@ do $$ declare total numeric; begin
   $read$) as facts(reserved numeric);
   if total is distinct from 6 then
     raise exception 'concurrent reservations must never exceed the stock of their Lager: %', total;
+  end if;
+end $$;
+
+-- A reservation while the job's cancellation runs waits for it, then sees the job cancelled.
+select dblink_exec('reserve_setup', $release$do $$ begin perform public.set_job_material_reservation('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-0000000000a1', 'c1810000-0000-4000-8000-000000000020', 'c1810000-0000-4000-8000-000000000030', 0); end $$;$release$);
+select dblink_exec('reserve_first', 'begin');
+select * from dblink('reserve_first', $first$select count(*) from public.transition_work_execution_p1_15('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'job', 'c1810000-0000-4000-8000-000000000051', (select execution_version from public.jobs where id = 'c1810000-0000-4000-8000-000000000051'), 'cancelled', 'Kunde hat abgesagt')$first$) as cancelled(transitions bigint);
+select dblink_send_query('reserve_second', $second$select pg_temp.try_reserve($call$select public.set_job_material_reservation('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-0000000000b1', 'c1810000-0000-4000-8000-000000000020', 'c1810000-0000-4000-8000-000000000030', 2)$call$)$second$);
+select pg_temp.await_reserve_wait();
+select dblink_exec('reserve_first', 'commit');
+do $$ declare answer text; begin
+  select result into answer from dblink_get_result('reserve_second') as result(result text);
+  perform * from dblink_get_result('reserve_second') as done(result text);
+  if answer is distinct from 'work_cancelled' then
+    raise exception 'a reservation racing the job''s cancellation must not outlive it: %', answer;
+  end if;
+end $$;
+
+-- Crossed takes: A holds at Fahrzeug 1 and takes at the Hauptlager, B the other way round.
+-- The second waits for the first and books; neither is refused or deadlocks.
+select dblink_exec('reserve_setup', $setup$insert into public.inventory_locations (id, organization_id, name, location_type)
+values ('c1810000-0000-4000-8000-000000000031', 'c1810000-0000-4000-8000-000000000010', 'Fahrzeug 1', 'vehicle');
+insert into public.jobs (id, organization_id, title, created_by)
+values ('c1810000-0000-4000-8000-000000000052', 'c1810000-0000-4000-8000-000000000010', 'Bad Obergeschoss',
+  'c1810000-0000-4000-8000-000000000001');
+insert into public.job_material_lines (id, organization_id, job_id, item_id, planned_quantity)
+values ('c1810000-0000-4000-8000-0000000000c1', 'c1810000-0000-4000-8000-000000000010',
+  'c1810000-0000-4000-8000-000000000052', 'c1810000-0000-4000-8000-000000000020', 6);
+do $$ begin
+  perform public.record_inventory_movement('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-000000000020', 'c1810000-0000-4000-8000-000000000031', 'initial_count', 6);
+  perform public.set_job_material_reservation('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-0000000000a1', 'c1810000-0000-4000-8000-000000000020', 'c1810000-0000-4000-8000-000000000031', 3);
+  perform public.set_job_material_reservation('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-0000000000c1', 'c1810000-0000-4000-8000-000000000020', 'c1810000-0000-4000-8000-000000000030', 3);
+end $$;$setup$);
+select dblink_exec('reserve_first', 'begin');
+select * from dblink('reserve_first', $first$select movement_id from public.record_inventory_movement('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-000000000020', 'c1810000-0000-4000-8000-000000000030', 'job_take', -1, 'c1810000-0000-4000-8000-000000000050', null, 'c1810000-0000-4000-8000-0000000000a1')$first$) as taken(movement_id uuid);
+select dblink_send_query('reserve_second', $second$select pg_temp.try_reserve($call$select public.record_inventory_movement('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-000000000020', 'c1810000-0000-4000-8000-000000000031', 'job_take', -1, 'c1810000-0000-4000-8000-000000000052', null, 'c1810000-0000-4000-8000-0000000000c1')$call$)$second$);
+select pg_temp.await_reserve_wait();
+select dblink_exec('reserve_first', 'commit');
+do $$ declare answer text; begin
+  select result into answer from dblink_get_result('reserve_second') as result(result text);
+  perform * from dblink_get_result('reserve_second') as done(result text);
+  if answer is distinct from 'reserved' then
+    raise exception 'crossed takes must both book: %', answer;
+  end if;
+end $$;
+do $$ declare held numeric; begin
+  select reserved into held from dblink('reserve_setup', $read$
+    select sum(quantity) from public.inventory_reservations where organization_id = 'c1810000-0000-4000-8000-000000000010'
+  $read$) as facts(reserved numeric);
+  if held is distinct from 6 then
+    raise exception 'takes that stock still covers must leave the other reservations whole: %', held;
   end if;
 end $$;
 select dblink_exec('reserve_setup', $cleanup$delete from public.organizations where id = 'c1810000-0000-4000-8000-000000000010'$cleanup$);
