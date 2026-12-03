@@ -31,8 +31,7 @@ const ERROR_MESSAGES = {
     'In diesem Zeitraum ist ein Monat abgeschlossen. Wähle ein Datum nach dem letzten abgeschlossenen Monat.',
   no_changes: 'Ab diesem Datum gilt die Regel schon so.',
   settings_changed: 'Die Regel wurde gerade woanders geändert. Lade die Seite neu und versuche es erneut.',
-  history_full:
-    'Der Verlauf hat schon 500 Umstellungen, mehr nimmt er nicht auf. Der Support hilft dir gern weiter.',
+  history_full: 'Der Verlauf ist voll: Er fasst höchstens 500 Einträge. Der Support hilft dir gern weiter.',
   update_failed: 'Die Bereitschaftsregel konnte nicht gespeichert werden.',
 } satisfies Record<string, string>;
 

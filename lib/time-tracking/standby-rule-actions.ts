@@ -43,7 +43,7 @@ const DATABASE_REFUSALS = {
   not_authorized: 'forbidden',
   settings_changed: 'settings_changed',
   standby_rule_unchanged: 'no_changes',
-  // The history holds at most 500 switches; it is append-only, so no retry helps.
+  // The history holds at most 500 entries; it is append-only, so no retry helps.
   standby_rule_history_full: 'history_full',
   invalid_input: 'invalid_input',
 } as const;

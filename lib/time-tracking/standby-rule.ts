@@ -66,9 +66,9 @@ export function standbyCountsOn(versions: readonly StandbyRuleVersion[], localDa
 
 /**
  * The start of the versions carried over for an organization that existed
- * before the rule. A switch must start after it, or the carried-over version
- * would win again from that day on; the database refuses it too
- * (save_standby_working_time_rule).
+ * before the rule, reserved for them. A switch must start after it: one
+ * before it would lose to the carried-over version from that day on. The
+ * database refuses it too (save_standby_working_time_rule).
  */
 export const STANDBY_RULE_CARRIED_OVER_FROM = '1970-01-01';
 

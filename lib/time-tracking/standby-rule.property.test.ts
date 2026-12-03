@@ -112,19 +112,32 @@ describe('The standby rule', () => {
       recorded_at: '2026-12-03T06:00:00+00:00',
       carried_over: true,
     };
-    const fromMay = {
+    const switchFromMay = (counts: boolean) => ({
       effective_from: '2026-05-01',
-      counts_as_working_time: true,
+      counts_as_working_time: counts,
       recorded_at: '2026-12-03T07:00:00+00:00',
       carried_over: false,
-    };
-    // [case, rows, day, the database checks, the app credits by the rule]
+    });
+    // [case, rows, day, the database checks, the app credits by the rule]; each switch changes the value.
     const cases = [
-      ['a new organization without a switch', [], '2026-06-10', false, true],
-      ['a new organization before its first switch', [fromMay], '2026-04-10', false, true],
-      ['a new organization from its first switch', [fromMay], '2026-06-10', true, true],
+      ['an organization without any switch', [], '2026-06-10', false, true],
+      ['a new organization before its first switch', [switchFromMay(true)], '2026-04-30', false, true],
+      ['a new organization from its first switch', [switchFromMay(true)], '2026-05-01', true, true],
       ['an older organization without a switch', [carriedOver], '2026-06-10', false, false],
-      ['an older organization from its first switch', [carriedOver, fromMay], '2026-06-10', true, true],
+      [
+        'an older organization before its first switch',
+        [carriedOver, switchFromMay(false)],
+        '2026-04-30',
+        false,
+        false,
+      ],
+      [
+        'an older organization after its first switch',
+        [carriedOver, switchFromMay(false)],
+        '2026-06-10',
+        true,
+        true,
+      ],
     ] as const;
     for (const [name, rows, day, checks, follows] of cases) {
       const versions = toStandbyRuleVersions(rows);

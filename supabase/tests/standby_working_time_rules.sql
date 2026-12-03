@@ -250,6 +250,15 @@ begin
   if not app_private.standby_credit_checked_on(v_org, '2026-05-01') then
     raise exception 'the credit check skips the first switch''s start';
   end if;
+  -- The older organization's Admin switches from May: the check starts there too.
+  perform public.save_standby_working_time_rule(
+    '68300000-0000-4000-8000-000000000003', v_foreign_org, false, '2026-05-01', 1);
+  if app_private.standby_credit_checked_on(v_foreign_org, '2026-04-30') then
+    raise exception 'the credit check covers an older organization''s day before its first switch';
+  end if;
+  if not app_private.standby_credit_checked_on(v_foreign_org, '2026-06-10') then
+    raise exception 'the credit check skips an older organization after its first switch';
+  end if;
 
   -- From May standby counts: a June result that credits remote standby with 0 percent,
   -- as the previous release would, is refused; 100 percent is stored.
@@ -264,8 +273,10 @@ begin
     'overtime_candidate_minutes', 0, 'closing_balance_minutes', 0, 'authoritative_targets', false
   )) into v_employee_results from unnest(v_records) record_id;
 
-  -- April lies before the switch from May: a new organization's month the previous
-  -- release prepares by its policy's weights after a rollback, 50 percent, is stored.
+  -- April lies before the switch from May: the database checks no credit there,
+  -- so a weight the rule would not give, 50 percent, is stored. (The app writes only
+  -- the starter policy, whose 0 percent for standby away from the site the rule
+  -- gives too, so the previous release and this one credit a new organization alike.)
   perform public.prepare_time_period(
     v_admin, v_org, '2026-04-01', '2026-04-30',
     app_private.compute_p1_23_source_fingerprint(v_org, '2026-04-01', '2026-04-30'),

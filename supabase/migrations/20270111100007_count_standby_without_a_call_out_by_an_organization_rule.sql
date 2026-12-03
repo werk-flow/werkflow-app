@@ -213,9 +213,9 @@ begin
   if p_expected_rule_count >= 500 then
     raise exception 'standby_rule_history_full';
   end if;
-  -- The carried-over rows start on 1 January 1970: a switch on or before it
-  -- would lose to them from that day on (lib/time-tracking/standby-rule.ts,
-  -- STANDBY_RULE_CARRIED_OVER_FROM).
+  -- 1 January 1970 is the carried-over rows' start: a switch before it would
+  -- lose to them from that day on, and the date itself stays theirs
+  -- (lib/time-tracking/standby-rule.ts, STANDBY_RULE_CARRIED_OVER_FROM).
   if p_effective_from <= date '1970-01-01' then
     raise exception 'standby_rule_before_carried_over';
   end if;

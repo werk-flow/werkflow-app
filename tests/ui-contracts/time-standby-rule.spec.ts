@@ -76,7 +76,7 @@ test('a full history is refused with its own reason, not as a failed save', asyn
   await expectHeldWrite(page, 'save-standby-rule');
   await answerHeldWrite(page, 'history_full');
 
-  await expect(page.getByRole('alert')).toContainText('Der Verlauf hat schon 500 Umstellungen');
+  await expect(page.getByRole('alert')).toContainText('Der Verlauf ist voll');
   await expect(page.getByRole('alert')).not.toContainText('konnte nicht gespeichert werden');
 });
 
