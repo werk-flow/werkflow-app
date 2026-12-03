@@ -40,6 +40,8 @@ export type ServiceReport = {
   openDefects: string[];
   /** What follows an unfinished visit, in words for the customer; null for a finished one. */
   nextStep: string | null;
+  /** Regular maintenance recommendations from the completed visit, in customer words. */
+  nextMaintenance: string[];
   /** The customer's signature on a customer-facing evidence revision, with its Berlin day `YYYY-MM-DD`. */
   signature: { signerName: string; signedOn: string } | null;
 };
