@@ -27,7 +27,7 @@ import type { PackageInsert, PackageInsertLine, PackageLine, PackageSkipReason }
 // action resolves the caller's organization and manager role on the server
 // and passes only those; the database function checks the actor again and
 // refuses every id outside the organization
-// (supabase/migrations/20271001210000_fill_an_offer_from_leistungspakete.sql).
+// (supabase/migrations/20271003130000_fill_an_offer_from_leistungspakete.sql).
 
 const PACKAGES_PATH = '/angebote/leistungspakete';
 

@@ -1,7 +1,7 @@
 -- Leistungspakete: every save is a version that never changes, an offer
 -- Position keeps the version it was inserted from through every later save,
 -- and no client role and no other organization reads a Paket
--- (migration 20271001210000_fill_an_offer_from_leistungspakete.sql).
+-- (migration 20271003130000_fill_an_offer_from_leistungspakete.sql).
 begin;
 
 insert into auth.users (

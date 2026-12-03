@@ -18,7 +18,7 @@ import type { SkontoTier } from './skonto-tiers';
 // its type in 20270701100000_keep_bedarfs_and_alternativpositionen_out_of_an_offer_total.sql,
 // a Nachlass or Zuschlag in 20270701140000_add_discount_and_surcharge_positions_to_an_offer.sql,
 // its „Skonto für Anzahlung“ in 20271001140000_agree_skonto_for_anzahlung_on_offer_terms.sql,
-// its Leistungspaket in 20271001210000_fill_an_offer_from_leistungspakete.sql).
+// its Leistungspaket in 20271003130000_fill_an_offer_from_leistungspakete.sql).
 
 /** Every status of an offer. */
 export const OFFER_STATUSES = ['entwurf', 'gesendet', 'angenommen', 'abgelehnt', 'zurueckgezogen'] as const;

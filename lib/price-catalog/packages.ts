@@ -2,7 +2,7 @@ import type { InvoiceCatalogLine, OfferCatalogLine } from '@/lib/invoices/line-s
 import type { InvoiceTaxRate } from '@/lib/invoices/types';
 
 // A Leistungspaket: a named, ordered set of lines that fills an offer's Titel
-// in one step (supabase/migrations/20271001210000_fill_an_offer_from_leistungspakete.sql).
+// in one step (supabase/migrations/20271003130000_fill_an_offer_from_leistungspakete.sql).
 // A line is an article or a Leistung with a quantity, or a free line with its
 // own text, unit, net price and VAT rate. Every save is a new version that
 // never changes, so a Paket changed later never changes an offer that used it.
