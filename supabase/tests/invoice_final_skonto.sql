@@ -32,9 +32,6 @@ insert into public.organization_members (organization_id, user_id, role) values
 insert into public.clients (id, organization_id, name, client_type, address) values
 ('38300000-0000-4000-8000-000000000020', '38300000-0000-4000-8000-000000000010',
  'Hausverwaltung Lindenhof GmbH', 'gewerblich', 'Hofweg 1, 10117 Berlin');
-insert into public.jobs (id, organization_id, title, job_number, client_id, status, created_by) values
-('38300000-0000-4000-8000-000000000050', '38300000-0000-4000-8000-000000000010', 'Heizung Neubau',
- 'K-50', '38300000-0000-4000-8000-000000000020', 'nicht_bearbeitet', '38300000-0000-4000-8000-000000000002');
 
 create function pg_temp.expect_refusal(p_label text, p_statement text, p_refusal text) returns void
 language plpgsql as $$
@@ -80,11 +77,52 @@ grant select, insert on ids to service_role;
 create function pg_temp.id(p_name text) returns uuid language sql as $$ select id from ids where name = p_name $$;
 grant execute on function pg_temp.id(text) to service_role;
 
+-- The job's order agreed 2 % Skonto from 10 % Anzahlung and 5 % from 50 %.
+create function pg_temp.tiers() returns jsonb language sql as $$
+  select '[{"prepaymentShareBasisPoints": 1000, "skontoBasisPoints": 200},
+    {"prepaymentShareBasisPoints": 5000, "skontoBasisPoints": 500}]'::jsonb
+$$;
+grant execute on function pg_temp.tiers() to service_role;
+
 set local role service_role;
+
+-- The job comes from an accepted offer with those tiers, through the offer's functions.
+do $$
+declare
+  v_actor constant uuid := '38300000-0000-4000-8000-000000000002';
+  v_org constant uuid := '38300000-0000-4000-8000-000000000010';
+  v_offer uuid := public.create_offer(v_actor, v_org, gen_random_uuid(), 'Heizung Neubau',
+    '38300000-0000-4000-8000-000000000020', null, null, null, null);
+  v_document uuid := gen_random_uuid();
+  v_version integer := 1;
+begin
+  perform public.update_offer(v_actor, v_org, v_offer, 1, gen_random_uuid(), 'Heizung Neubau', null, null, null,
+    (now() at time zone 'Europe/Berlin')::date + 30, '', '', v_actor, pg_temp.tiers());
+  perform public.save_offer_content(v_actor, v_org, v_offer, 1, gen_random_uuid(),
+    '[{"title": "Heizung", "netCents": 100000, "positions": [{"kind": "free", "name": "Heizung",
+      "description": "", "quantity": "1", "unit": "piece", "unitLabel": "Stk.", "unitPriceCents": 100000,
+      "priceQuantity": 1, "taxRateBasisPoints": 1900, "amountCents": 100000,
+      "positionType": {"kind": "normal"}}]}]'::jsonb,
+    '{"netCents": 100000, "taxCents": 19000, "grossCents": 119000, "positionTypes": true}');
+  select version into v_version from public.offers where id = v_offer;
+  perform public.send_offer(v_actor, v_org, v_offer, v_version,
+    (select content_version from public.offers where id = v_offer), gen_random_uuid(), 'post',
+    (now() at time zone 'Europe/Berlin')::date, 'Hausverwaltung Lindenhof GmbH', 'Hofweg 1, 10117 Berlin',
+    '{"positionTypes": true, "adjustments": true, "skontoTiers": true}', v_document,
+    v_org || '/' || v_document || '/Angebot.pdf', 'Angebot.pdf', 2048, repeat('c', 64));
+  select version into v_version from public.offers where id = v_offer;
+  perform public.accept_offer(v_actor, v_org, v_offer, v_version, gen_random_uuid(), 1, 'Erika Musterfrau',
+    (now() at time zone 'Europe/Berlin')::date, 'unterschrift', '', '{}',
+    '{"netCents": 100000, "taxCents": 19000, "grossCents": 119000}');
+  select version into v_version from public.offers where id = v_offer;
+  insert into ids values ('job', (public.convert_offer_to_work(v_actor, v_org, v_offer, v_version,
+    gen_random_uuid(), 'job', 'Heizung Neubau') ->> 'workId')::uuid);
+end;
+$$;
 
 insert into ids
 select name, public.create_invoice('38300000-0000-4000-8000-000000000002', '38300000-0000-4000-8000-000000000010',
-  gen_random_uuid(), '38300000-0000-4000-8000-000000000020', 'job', '38300000-0000-4000-8000-000000000050', kind)
+  gen_random_uuid(), '38300000-0000-4000-8000-000000000020', 'job', pg_temp.id('job'), kind)
 from (values ('anzahlung', 'anzahlungsrechnung'), ('abschlag', 'abschlagsrechnung'),
   ('final', 'schlussrechnung')) as cases(name, kind);
 insert into ids values ('plain', public.create_invoice('38300000-0000-4000-8000-000000000002',
@@ -159,8 +197,7 @@ create function pg_temp.issue_final(
   p_actor uuid default '38300000-0000-4000-8000-000000000002',
   p_organization uuid default '38300000-0000-4000-8000-000000000010',
   p_removed boolean default false,
-  -- The job has no order, so its tiers are [].
-  p_tiers jsonb default '[]'
+  p_tiers jsonb default pg_temp.tiers()
 ) returns jsonb language sql as $$
   select public.issue_final_invoice(p_actor, p_organization, pg_temp.id('final'), p_version, gen_random_uuid(),
     pg_temp.snapshot(), pg_temp.next_number(), (now() at time zone 'Europe/Berlin')::date, pg_temp.deductions(),
@@ -240,12 +277,20 @@ from (values
   ('a removed Skonto issued', pg_temp.skonto(), pg_temp.left_over(), true)
 ) as cases(label, allowances, totals, removed);
 select pg_temp.set_skonto('final', false);
+-- The percentage the tiers give, and none other: 20.000 € prepaid of 120.000 € reach 10 %, so 2 %.
+select pg_temp.expect_refusal(label, format('select pg_temp.issue_final(%L, %L, 2)', allowances, totals),
+  'invoice_skonto_moved')
+from (values
+  ('the 50 % tier''s Skonto', jsonb_build_array(pg_temp.allowance(1900, 500, 100000, 5000),
+    pg_temp.allowance(700, 500, 20000, 1000)), '{"lineNetCents":59000,"taxCents":9762,"grossCents":68762}'::jsonb),
+  ('no Skonto where a tier is reached', '[]'::jsonb, '{"lineNetCents":65000,"taxCents":10550,"grossCents":75550}')
+) as cases(label, allowances, totals);
 -- Prepared from tiers the work no longer has, as when an order was converted into it meanwhile: refused.
 select pg_temp.expect_refusal(label, format('select pg_temp.issue_final(%L, %L, 2, %L, %L, false, %L)',
   pg_temp.skonto(), pg_temp.left_over(), '38300000-0000-4000-8000-000000000002',
   '38300000-0000-4000-8000-000000000010', tiers), 'invoice_skonto_moved')
 from (values
-  ('tiers the work never agreed', '[{"prepaymentShareBasisPoints":2000,"skontoBasisPoints":200}]'),
+  ('tiers the work no longer has', '[]'),
   ('a conflict the work does not have', null)
 ) as cases(label, tiers);
 -- Prepared while it was removed, issued after another session took it back: refused, not issued without it.

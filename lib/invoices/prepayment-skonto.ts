@@ -9,7 +9,8 @@ import type { InvoiceAllowanceEntry, InvoiceDeductionEntry } from './types';
 // whole work's net, and the highest tier at or below it applies. The office
 // removes it when the Anzahlung was not paid in time. The percentage comes off
 // the whole work's net per VAT rate before the instalments are deducted
-// (lib/invoicing/calculate.ts); the database checks the amounts at issue
+// (lib/invoicing/calculate.ts); at issue the database checks that percentage
+// against the tiers and the amounts against the lines, mirroring this rule
 // (supabase/migrations/20271005090000_deduct_the_skonto_for_anzahlung_in_a_schlussrechnung.sql).
 
 /** BT-98 and BT-97 of the allowance; the database admits only this pair. */
