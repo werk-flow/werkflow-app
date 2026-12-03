@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { parseBboxLayout, parseOsd, parseTesseractTsv } from './extractor-output';
+import { isTextPage, parseBboxLayout, parseOsd, parseTesseractTsv } from './extractor-output';
 
 const BBOX_LAYOUT = `<!DOCTYPE html><html xmlns="http://www.w3.org/1999/xhtml"><head></head><body><doc>
   <page width="595.000000" height="842.000000">
@@ -65,5 +65,19 @@ describe('structure probe extractor output', () => {
       'Page number: 0\nOrientation in degrees: 90\nRotate: 270\nOrientation confidence: 14.61\nScript: Latin\n';
     expect(parseOsd(osd)).toEqual({ rotation: 270, rotationConfidence: 14.61 });
     expect(parseOsd('Too few characters. Skipping this page\n')).toBeNull();
+  });
+
+  test('a page is a text page when its words cover enough of it; a scan with a stamp in its text layer is not', () => {
+    const word = (x: number, y: number, text: string) =>
+      `<word xMin="${x}" yMin="${y}" xMax="${x + 60}" yMax="${y + 12}">${text}</word>`;
+    const page = (lines: string[]) =>
+      `<page width="595" height="842"><flow><block><line>${lines.join('')}</line></block></flow></page>`;
+    const textLines = Array.from({ length: 80 }, (_, index) =>
+      word(50 + (index % 6) * 80, 60 + Math.floor(index / 6) * 16, 'Wartung'),
+    );
+    const pages = parseBboxLayout(
+      `<doc>${page(textLines)}${page([word(500, 810, 'Seite'), word(540, 810, '1')])}${page([])}</doc>`,
+    );
+    expect(pages.map(isTextPage)).toEqual([true, false, false]);
   });
 });

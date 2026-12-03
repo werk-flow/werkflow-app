@@ -128,6 +128,18 @@ function writeInputs(input: string): Map<string, string> {
     writePdf([{ ...fixturePdfPage(fixtureNamed('wartungsvertrag')), texts: [], scan }]),
   );
   expected.set('scan.pdf', 'wartungsvertrag');
+  // A stamp in the text layer over a scanned body: the body must still be read.
+  writeFileSync(
+    join(input, 'scan-mit-stempel.pdf'),
+    writePdf([
+      {
+        ...fixturePdfPage(fixtureNamed('wartungsvertrag')),
+        texts: [{ x: 480, y: 820, size: 9, text: 'Seite 1 von 1' }],
+        scan,
+      },
+    ]),
+  );
+  expected.set('scan-mit-stempel.pdf', 'wartungsvertrag');
   writeFileSync(join(input, 'notiz.heic'), '');
   return expected;
 }
@@ -196,7 +208,10 @@ export function runSelfTest(): SelfTestReport {
             (page) => page.rotation !== 0 && page.rotationConfidence !== null,
           ) === true,
       },
-      { name: 'scan.pdf: page read by OCR', ok: (structure('scan.pdf')?.ocr ?? null) !== null },
+      ...['scan.pdf', 'scan-mit-stempel.pdf'].map((name) => ({
+        name: `${name}: page read by OCR`,
+        ok: (structure(name)?.ocr ?? null) !== null,
+      })),
       { name: 'unsupported .heic counted, not read', ok: result.unsupported.get('.heic') === 1 },
       { name: 'name index outside the output folder', ok: !result.indexPath.startsWith(`${output}/`) },
     ];

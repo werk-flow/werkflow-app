@@ -96,7 +96,12 @@ function fieldValue(row: Row, cellIndex: number, wordIndex: number): RowWord[] |
   const colonCell =
     rest.length === 0 && row.cells[cellIndex + 1]?.words.map((next) => next.redacted.text).join('') === ':';
   const valueWords = rest.length > 0 ? rest : (row.cells[cellIndex + (colonCell ? 2 : 1)]?.words ?? []);
-  const end = valueWords.findIndex(isLabel);
+  // A name value ends only at a label with its own colon: „Firma: Rohr Material Wasser“ is one name.
+  const endsValue = NAME_LABELS.has(labelKey(word.redacted.text))
+    ? (next: RowWord, index: number) =>
+        isLabel(next) && (hasColon(next) || valueWords[index + 1]?.redacted.text === ':')
+    : isLabel;
+  const end = valueWords.findIndex(endsValue);
   const value = end === -1 ? valueWords : valueWords.slice(0, end);
   // Without a colon, a label needs a redacted value: "Datum Monteur" is not a field.
   const colon = loneColon || colonCell || hasColon(word);
@@ -136,22 +141,46 @@ function isHeader(row: Row): boolean {
   );
 }
 
-/** A gap, a new header, a row that opens with a field, or a totals row ends a table. */
+/** A gap, a new header or a row that opens with a field ends a table. */
 const endsTable = (row: Row, above: Row, header: Row) =>
   row.box[1] - above.box[3] > 2 * header.wordHeight ||
   isHeader(row) ||
   // A row that opens with a field and fills few columns is a field („Datum   12.12.2026“,
   // „Zahlungsziel: 14 Tage“); one that fills its columns is an item („Material: Rohr | 3 | Stk“),
   // and a label inside a cell („Hinweis: anrufen“) is part of its item.
-  (fieldValue(row, 0, 0) !== null && row.cells.length < Math.max(2, header.cells.length / 2)) ||
-  TOTAL_WORDS.has(labelKey(row.cells[0]?.words.find((word) => word.redacted.kept)?.redacted.text ?? ''));
+  (fieldValue(row, 0, 0) !== null && row.cells.length < Math.max(2, header.cells.length / 2));
+
+const AMOUNT = /\[(?:BETRAG|PROZENT|ZAHL-\d+)\]/u;
+const TOTAL_COMPANIONS = new Set(['eur', 'inkl.']);
+
+/**
+ * A totals row opens with a totals word, holds an amount, and holds nothing
+ * else but totals words, EUR, inkl. and amounts: „Netto   4.764,80 €“, not
+ * „Netto   Bogen   0123 456789“.
+ */
+function isTotalsRow(row: Row): boolean {
+  const words = row.cells.flatMap((cell) => cell.words).filter((word) => word.redacted.counted);
+  const isTotal = (word: RowWord) => word.redacted.kept && TOTAL_WORDS.has(labelKey(word.redacted.text));
+  const isAmount = (word: RowWord) => !word.redacted.kept && AMOUNT.test(word.redacted.text);
+  return (
+    words[0] !== undefined &&
+    isTotal(words[0]) &&
+    words.some(isAmount) &&
+    words.every(
+      (word) =>
+        isTotal(word) ||
+        isAmount(word) ||
+        (word.redacted.kept && TOTAL_COMPANIONS.has(labelKey(word.redacted.text))),
+    )
+  );
+}
 
 /**
  * Tables: a header row of label words, and the rows beneath whose cells each
- * fit one column, until a gap, a header, a field row or a totals row. A
- * one-cell row continues the row above and is not counted. Counting stops at
- * the first row that does not fit; masking does not: every cell that reaches
- * into a name or place column is masked to the table's end.
+ * fit one column, until a gap, a header or a field row. A one-cell row
+ * continues the row above and is not counted. Counting stops at a totals row
+ * and at the first row that does not fit; masking does not: every cell that
+ * reaches into a name or place column is masked to the table's end.
  */
 function tableStats(layout: Layout): { tables: TableStat[]; tableRows: Set<Row> } {
   const tables: TableStat[] = [];
@@ -182,11 +211,13 @@ function tableStats(layout: Layout): { tables: TableStat[]; tableRows: Set<Row> 
     for (const row of layout.rows.slice(headerIndex + 1)) {
       if (row.page !== header.page || endsTable(row, above, header)) break;
       above = row;
+      // Before the masking below, which may hide its totals word.
+      const totals = isTotalsRow(row);
       for (const cell of row.cells)
         if (nameBounds.some((bound) => cell.box[2] > bound.start && cell.box[0] < bound.end))
           maskNames(cell.words);
       const columns = row.cells.map(columnOf);
-      if (columns.some((column) => column === -1)) counting = false;
+      if (totals || columns.some((column) => column === -1)) counting = false;
       if (!counting) continue;
       tableRows.add(row);
       columns.forEach((column, index) => {

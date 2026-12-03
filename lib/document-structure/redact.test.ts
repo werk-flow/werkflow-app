@@ -60,6 +60,11 @@ describe('structure probe redaction: tokens', () => {
     expect(redact(row)).toEqual([expected]);
   });
 
+  test('an allow-listed unit with a digit or superscript stays; an unlisted identifier stays a code', () => {
+    expect(redact('CO2 O2 m² m³ m2 kW')).toEqual(['CO2 O2 m² m³ m2 kW']);
+    expect(redact('CO3 X²')).toEqual(['[CODE:AA9] [CODE:A9]']);
+  });
+
   test('a code shape is capped at 24 characters', () => {
     expect(redact('K-1234567890-1234567890-12345')).toEqual(['[CODE:A-9999999999-9999999999-…]']);
   });
@@ -81,15 +86,36 @@ describe('structure probe redaction: names after a marker', () => {
     expect(redact('z. Hd. Heizung Wasser')).toEqual(['z. Hd. [NAME?] [NAME?]']);
   });
 
-  test('a marker that ends its row reaches the next row', () => {
-    expect(redact('Herrn', 'Thomas Wasser', 'Wasser')).toEqual(['Herrn', '[NAME?] [NAME?]', 'Wasser']);
+  test('a marker that ends its row reaches the next row, for three words', () => {
+    expect(redact('Herrn', 'Thomas Wasser', 'Wasser Heizung')).toEqual([
+      'Herrn',
+      '[NAME?] [NAME?]',
+      '[NAME?] Heizung',
+    ]);
+    expect(redact('Herr', 'Hans Holz')).toEqual(['Herr', '[NAME?] [NAME?]']);
+  });
+
+  test('a name run goes on in the next row until its count, a comma, colon or full stop ends it', () => {
+    expect(redact('Herr Hans', 'Holz')).toEqual(['Herr [NAME?]', '[NAME?]']);
+    expect(redact('Herr Hans,', 'Holz')).toEqual(['Herr [NAME?],', 'Holz']);
+  });
+
+  test('a name run stops before a field label with its own colon, in its row or the next', () => {
+    expect(redact('Kunde: Holz', 'Datum: 03.12.2026')).toEqual(['Kunde: [NAME?]', 'Datum: [DATUM]']);
+    expect(redact('Kunde: Holz Datum: 03.12.2026')).toEqual(['Kunde: [NAME?] Datum: [DATUM]']);
+    expect(redact(['Firma:', 'Holz'], ['Telefon', ':', '0123 456789'])).toEqual([
+      'Firma: [NAME?]',
+      'Telefon : [TELEFON]',
+    ]);
+  });
+
+  test('a table header row starts no name run carried from the row above', () => {
+    expect(redact('Herr Hans', ['Name', 'Ort', 'Telefon'])).toEqual(['Herr [NAME?]', 'Name Ort Telefon']);
   });
 
   test('a name run crosses a cell gap, but not in a table header row', () => {
-    expect(redact(['Firma:', 'Holz'], ['Kunde', 'Wasser Bad'])).toEqual([
-      'Firma: [NAME?]',
-      'Kunde [NAME?] [NAME?]',
-    ]);
+    expect(redact(['Firma:', 'Holz'])).toEqual(['Firma: [NAME?]']);
+    expect(redact(['Kunde', 'Wasser Bad'])).toEqual(['Kunde [NAME?] [NAME?]']);
     expect(redact(['Datum', 'Monteur', 'von', 'bis'])).toEqual(['Datum Monteur von bis']);
   });
 

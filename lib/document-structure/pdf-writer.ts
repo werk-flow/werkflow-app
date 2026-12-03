@@ -1,6 +1,6 @@
 // A minimal PDF writer for the structure probe's self-test: text in
-// Helvetica, WinAnsi encoded, at given positions, or one JPEG filling the
-// page as a scan. It renders only the synthetic documents in lib/testing/fixtures/document-structure.ts.
+// Helvetica, WinAnsi encoded, at given positions, over an optional JPEG
+// filling the page as a scan. It renders only the synthetic documents in lib/testing/fixtures/document-structure.ts.
 
 type PdfText = { x: number; y: number; size: number; text: string };
 
@@ -30,12 +30,11 @@ function pdfString(text: string): string {
 }
 
 function contentStream(page: PdfPage): string {
-  if (page.scan !== undefined) return `q ${page.width} 0 0 ${page.height} 0 0 cm /Im1 Do Q`;
-  return page.texts
-    .map(
-      (item) => `BT /F1 ${item.size} Tf ${item.x} ${page.height - item.y} Td ${pdfString(item.text)} Tj ET`,
-    )
-    .join('\n');
+  const scan = page.scan === undefined ? [] : [`q ${page.width} 0 0 ${page.height} 0 0 cm /Im1 Do Q`];
+  const texts = page.texts.map(
+    (item) => `BT /F1 ${item.size} Tf ${item.x} ${page.height - item.y} Td ${pdfString(item.text)} Tj ET`,
+  );
+  return [...scan, ...texts].join('\n');
 }
 
 /** The bytes of a PDF with one page per entry. */

@@ -213,4 +213,95 @@ describe('structure probe tables and fields', () => {
     expect(structure.tables.map((table) => table.rows)).toEqual([0]);
     expect(shown).not.toContain('Bogen');
   });
+
+  test('a name value ends only at a label with its own colon; a label without one stays masked inside it', () => {
+    const { structure, shown } = analyze([
+      60,
+      [
+        [50, 'Firma:'],
+        [200, 'Anlage Service Rohr Material Wasser'],
+      ],
+    ]);
+    expect(shown).not.toMatch(/Anlage|Service|Rohr|Material|Wasser/);
+    expect(structure.fields.map((field) => field.label)).toEqual(['Firma']);
+    const next = analyze([60, [[50, 'Firma: Anlage Rohr Datum: 03.12.2026']]]);
+    expect(next.structure.fields.map((field) => field.label)).toEqual(['Datum', 'Firma']);
+  });
+
+  test('a customer row that opens with a totals word stays in its table, its name and place cells masked', () => {
+    const { structure, shown } = analyze(
+      [
+        60,
+        [
+          [30, 'Firma'],
+          [150, 'Ort'],
+          [250, 'Telefon'],
+        ],
+      ],
+      [
+        78,
+        [
+          [30, 'Mustermann'],
+          [150, 'Bogen'],
+          [250, '0123 456789'],
+        ],
+      ],
+      [
+        96,
+        [
+          [30, 'Netto'],
+          [150, 'Bogen'],
+          [250, '0123 456789'],
+        ],
+      ],
+      [
+        114,
+        [
+          [30, 'Musterfrau'],
+          [150, 'Bogen'],
+          [250, '0987 654321'],
+        ],
+      ],
+    );
+    expect(structure.tables.map((table) => table.rows)).toEqual([3]);
+    expect(shown).not.toMatch(/Netto|Bogen/);
+  });
+
+  test('a totals row stops the row count, not the masking of name and place columns', () => {
+    const { structure, shown } = analyze(
+      [
+        60,
+        [
+          [30, 'Firma'],
+          [150, 'Ort'],
+          [250, 'Betrag'],
+        ],
+      ],
+      [
+        78,
+        [
+          [30, 'Mustermann'],
+          [150, 'Musterstadt'],
+          [250, '400,00 €'],
+        ],
+      ],
+      [
+        96,
+        [
+          [30, 'Netto'],
+          [250, '400,00 €'],
+        ],
+      ],
+      [
+        114,
+        [
+          [30, 'Musterfrau'],
+          [150, 'Bogen'],
+          [250, '100,00 €'],
+        ],
+      ],
+    );
+    expect(structure.tables.map((table) => table.rows)).toEqual([1]);
+    expect(shown).not.toMatch(/Netto|Bogen/);
+  });
 });

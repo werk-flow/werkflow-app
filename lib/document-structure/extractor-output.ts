@@ -2,7 +2,8 @@ import { decodeXmlEntities, parseXmlAttributes } from '../export-profile/xml-tex
 import type { Block, PageBox, Line, OcrPage, Page, ExtractedWord } from './types';
 
 // Parsers for the two extractors' outputs: `pdftotext -bbox-layout` XHTML
-// and Tesseract's TSV and OSD text. They hold no rule about what is shown.
+// and Tesseract's TSV and OSD text, and the test that tells a text page from
+// a scan. They hold no rule about what is shown.
 
 function attributeNumber(attributes: Map<string, string>, name: string): number {
   const value = Number.parseFloat(attributes.get(name) ?? '');
@@ -96,4 +97,20 @@ export function parseOsd(text: string): OcrPage | null {
     rotation: Number(rotate),
     rotationConfidence: confidence === undefined ? null : Number(confidence),
   };
+}
+
+// A text page's words cover several percent of it, a sparse letter page
+// included; a stamp or page number on a scan covers a tenth of a percent.
+const MIN_TEXT_COVERAGE = 0.01;
+
+/**
+ * True when the page's text layer is the page: its words cover at least 1 %
+ * of it. Otherwise the page is read by OCR, which reads its text layer too,
+ * so a scanned body under an embedded stamp is not lost.
+ */
+export function isTextPage(page: Page): boolean {
+  const covered = page.blocks
+    .flatMap((block) => block.lines.flatMap((line) => line.words))
+    .reduce((sum, { box }) => sum + Math.max(0, box[2] - box[0]) * Math.max(0, box[3] - box[1]), 0);
+  return covered > 0 && covered >= MIN_TEXT_COVERAGE * page.width * page.height;
 }

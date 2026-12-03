@@ -185,6 +185,7 @@ function redactRow(cells: readonly (readonly string[])[], state: RowState): Reda
   }
   // A name run crosses a gap („Firma:   Material Rohr“), except in a table header („Monteur   von“).
   const headerRow = isHeaderRow(tokens.map((token) => ({ text: token, canLabel: true })));
+  if (headerRow) state.namesLeft = 0;
   let previous = '';
   tokens.forEach((token, index) => {
     const nextInCell = !cellStarts.includes(index + 1);
@@ -225,9 +226,13 @@ function redactToken(
       : { text: token, kept: false, counted: false };
   if (!isNameCandidate(parts.core)) {
     state.namesLeft = 0;
-    return wrap(numberPlaceholder(parts.core));
+    // A reviewed unit with a digit or superscript (CO2, m³) stays; any other is a code.
+    const unit = /^\p{L}/u.test(parts.core) && isAllowedWord(parts.core);
+    return unit ? wrap(parts.core, true) : wrap(numberPlaceholder(parts.core));
   }
-  if (state.namesLeft > 0) {
+  // A field label with its own colon ends a name, in its row or the next: „Firma: Holz“ / „Datum: …“.
+  const ownColon = parts.trailing.includes(':') || tokens[index + 1] === ':';
+  if (state.namesLeft > 0 && !(ownColon && FIELD_LABELS.has(labelKey(parts.core)))) {
     // A marker inside a name is part of it and starts the count again: „Name:   Kunde Rohr“.
     state.namesLeft = endsNameRun(parts) ? 0 : isMarker ? NAMES_AFTER_MARKER : state.namesLeft - 1;
     return wrap('[NAME?]');
@@ -244,17 +249,15 @@ export type TokenRow = readonly (readonly string[])[];
 /**
  * Redacts rows of words. A marker (Herr, Frau, Firma, Monteur, gez. …) turns
  * up to three following words into [NAME?], allow-listed or not, until a
- * comma, colon or full stop, across wide gaps except in a table header row;
- * a marker that ends its row carries to the next row.
+ * comma, colon or full stop, across wide gaps and rows except into or
+ * within a table header row.
  */
 export function redactRows(rows: readonly TokenRow[]): RedactedToken[][] {
   const state: RowState = { namesLeft: 0 };
-  return rows.map((row) => {
-    const redacted = redactRow(
+  return rows.map((row) =>
+    redactRow(
       row.map((cell) => cell.map((token) => token.normalize('NFC'))),
       state,
-    );
-    if (state.namesLeft < NAMES_AFTER_MARKER) state.namesLeft = 0;
-    return redacted;
-  });
+    ),
+  );
 }
