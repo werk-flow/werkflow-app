@@ -60,16 +60,22 @@ const SEND_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
 
 const CHANNEL_FIELD_ID = 'offer-send-channel';
 
-/** „Vorschau“ of a draft, for the page header; the preview is where the office records it as sent. */
-export function OfferSendActions({ offer }: { offer: SendableOffer }) {
+/**
+ * „Vorschau“ of a draft, for the page header; the preview is where the office records it as sent.
+ * Once the page shows the offer sent (`sendable` false) the trigger goes, but an open preview stays
+ * until its send has settled and its banner shows.
+ */
+export function OfferSendActions({ offer, sendable }: { offer: SendableOffer; sendable: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button type="button" variant="outline" onClick={() => setOpen(true)}>
-        <FileText className="size-4" />
-        Vorschau
-      </Button>
-      {open && <OfferPreviewDialog offer={offer} onClose={() => setOpen(false)} />}
+      {sendable && (
+        <Button type="button" variant="outline" onClick={() => setOpen(true)}>
+          <FileText className="size-4" />
+          Vorschau
+        </Button>
+      )}
+      {open && <OfferPreviewDialog offer={offer} sendable={sendable} onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -154,11 +160,12 @@ function useOfferSend(offer: SendableOffer, preview: PdfPreview, onSent: () => v
         if (result?.error === 'preview_outdated') preview.reload();
         return;
       }
-      await settle(since);
-      showBanner({
-        variant: 'success',
-        message: `${offer.offerNumber} ist als gesendet festgehalten (Revision ${result.revision}). Das PDF liegt bei den Revisionen.`,
-      });
+      // A view that did not settle already says so; success shows only for a settled view.
+      if (await settle.confirmChange(since))
+        showBanner({
+          variant: 'success',
+          message: `${offer.offerNumber} ist als gesendet festgehalten (Revision ${result.revision}). Das PDF liegt bei den Revisionen.`,
+        });
       onSent();
     });
   };
@@ -173,15 +180,35 @@ function useOfferSend(offer: SendableOffer, preview: PdfPreview, onSent: () => v
 }
 
 /**
+ * The draft's versions the preview renders. A changed draft renders anew; once the page shows the
+ * offer sent, the preview keeps the last draft's PDF while the send settles.
+ */
+function useDraftVersions(offer: SendableOffer, sendable: boolean): [number, number] {
+  const [shown, setShown] = useState({ version: offer.version, contentVersion: offer.contentVersion });
+  if (sendable && (shown.version !== offer.version || shown.contentVersion !== offer.contentVersion)) {
+    setShown({ version: offer.version, contentVersion: offer.contentVersion });
+  }
+  return [shown.version, shown.contentVersion];
+}
+
+/**
  * The saved draft as the PDF its customer gets, rendered by the server, and
  * „Als gesendet festhalten“ below it: the office names how it sent the offer,
  * and the server files exactly the PDF shown here, or refuses when its
  * rendering changed since. WerkFlow sends nothing itself.
  */
-function OfferPreviewDialog({ offer, onClose }: { offer: SendableOffer; onClose: () => void }) {
+function OfferPreviewDialog({
+  offer,
+  sendable,
+  onClose,
+}: {
+  offer: SendableOffer;
+  sendable: boolean;
+  onClose: () => void;
+}) {
   const preview = usePdfRead({
     path: `/api/angebote/vorschau?angebot=${offer.id}`,
-    deps: [offer.version, offer.contentVersion],
+    deps: useDraftVersions(offer, sendable),
     failureMessage: 'Die Vorschau konnte nicht erstellt werden.',
   });
   const send = useOfferSend(offer, preview, onClose);
