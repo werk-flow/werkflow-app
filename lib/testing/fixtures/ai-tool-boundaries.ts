@@ -170,6 +170,27 @@ async function readLatestFile(role: 'admin' | 'buero' | 'employee', attach: () =
 
 const pdf = { body: lieferscheinPdf('sauber'), mimeType: 'application/pdf', pages: 1 };
 
+const ANFRAGE = { kurzbeschreibung: 'Heizung fällt aus', kundeId: IDS.client };
+
+/**
+ * A proposed Anfrage changes nothing: the turn ends at its card, and only the
+ * caller's own pending approval exists, in their thread and organization (B7).
+ */
+async function proposedOnly(): Promise<void> {
+  assert.deepEqual(tableRows(world, 'client_requests'), [], 'a proposal must capture no Anfrage');
+  assert.equal(world.streamRequests.length, 1, 'the turn must end at the card');
+  assert.deepEqual(
+    tableRows(world, 'ai_approvals').map((row) => [
+      row.organization_id,
+      row.user_id,
+      row.thread_id,
+      row.status,
+    ]),
+    [[ORGANIZATION_A, CALLER_ID, THREAD_ID, 'pending']],
+    "the approval must be the caller's own and wait",
+  );
+}
+
 const QUESTION = { frage: 'Welchen Kunden meinst du?', optionen: ['Müller Haustechnik', 'Müller Bau'] };
 const PLAN = { schritte: [{ text: 'Aufträge suchen', erledigt: false }] };
 
@@ -323,6 +344,31 @@ const CASES = {
       assert.equal(extractionRequests(world).length, 0);
       assert.equal(tableRows(world, 'ai_runs').length, 0);
     },
+  },
+  anfrage_anlegen: {
+    // The model names org B's customer: the card is refused and no approval exists; A's customer
+    // shows on the card by name and number, never as the id the model sent.
+    async foreignOrganization() {
+      signInAs(world, 'buero');
+      assert.equal(await callHarnessTool('anfrage_anlegen', { ...ANFRAGE, kundeId: IDS.foreignClient }), 200);
+      assert.deepEqual(
+        tableRows(world, 'ai_approvals'),
+        [],
+        "another organization's customer must get no card",
+      );
+      assert.deepEqual(toolCallOutcomes(world), ['tool_call_anfrage_anlegen_refused']);
+      signInAs(world, 'buero');
+      assert.equal(await callHarnessTool('anfrage_anlegen', ANFRAGE), 200);
+      await proposedOnly();
+      const [row] = tableRows(world, 'ai_thread_items').filter((item) => item.kind === 'tool_call');
+      assert.equal(shows(row?.body, 'Müller Haustechnik · K-1001'), true, 'the card names the customer');
+      assert.equal(shows(row?.body, IDS.client), false, 'the card shows no id');
+    },
+    async lowerRole() {
+      await notOfferedTo('anfrage_anlegen', ANFRAGE, 'record_ai_approval');
+      assert.deepEqual(tableRows(world, 'ai_approvals'), [], 'an employee must get no card');
+    },
+    suspendedMember: () => suspendedMember('anfrage_anlegen', ANFRAGE),
   },
   frage_stellen: {
     foreignOrganization: () => ownThreadOnly('frage_stellen', QUESTION, 'question', 'admin'),

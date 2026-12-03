@@ -38,6 +38,8 @@ export type RequestEventEntry = {
   eventType: string;
   createdAt: string;
   actorName: string | null;
+  /** WerkFlow KI made the change once the actor approved it. */
+  viaAi: boolean;
 };
 
 export type RequestDetailData = {

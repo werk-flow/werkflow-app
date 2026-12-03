@@ -16,6 +16,8 @@ const REPLACEMENT_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   installed_equipment_replacement_plan_reason_required:
     'Bitte begründe, warum der Wartungsplan beim Vorgänger bleibt.',
   installed_equipment_replacement_too_many_plans: REPLACEMENT_TOO_MANY_PLANS_MESSAGE,
+  installed_equipment_correction_plan_archived:
+    'Ein Wartungsplan, der mit diesem Austausch endete, ist inzwischen archiviert. Stelle ihn zuerst wieder her, dann kannst du den Austausch korrigieren.',
   maintenance_template_version_unavailable:
     'Die Arbeitsvorlage eines Wartungsplans ist nicht mehr veröffentlicht. Lass den Plan beim Vorgänger oder überarbeite ihn zuerst.',
 };

@@ -39,6 +39,69 @@ export type Database = {
   };
   public: {
     Tables: {
+      ai_approvals: {
+        Row: {
+          arguments: Json;
+          arguments_hash: string;
+          created_at: string;
+          decided_at: string | null;
+          expires_at: string;
+          id: string;
+          item_key: string;
+          organization_id: string;
+          status: Database["public"]["Enums"]["ai_approval_status"];
+          thread_id: string;
+          tool_call_id: string;
+          tool_name: string;
+          user_id: string;
+        };
+        Insert: {
+          arguments: Json;
+          arguments_hash: string;
+          created_at?: string;
+          decided_at?: string | null;
+          expires_at: string;
+          id?: string;
+          item_key: string;
+          organization_id: string;
+          status?: Database["public"]["Enums"]["ai_approval_status"];
+          thread_id: string;
+          tool_call_id: string;
+          tool_name: string;
+          user_id: string;
+        };
+        Update: {
+          arguments?: Json;
+          arguments_hash?: string;
+          created_at?: string;
+          decided_at?: string | null;
+          expires_at?: string;
+          id?: string;
+          item_key?: string;
+          organization_id?: string;
+          status?: Database["public"]["Enums"]["ai_approval_status"];
+          thread_id?: string;
+          tool_call_id?: string;
+          tool_name?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_approvals_thread_id_item_key_fkey";
+            columns: ["thread_id", "item_key"];
+            isOneToOne: true;
+            referencedRelation: "ai_thread_items";
+            referencedColumns: ["thread_id", "idempotency_key"];
+          },
+          {
+            foreignKeyName: "ai_approvals_thread_id_organization_id_fkey";
+            columns: ["thread_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "ai_threads";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
       ai_organization_settings: {
         Row: {
           enabled: boolean;
@@ -4091,6 +4154,7 @@ export type Database = {
           quantity_before: number;
           quantity_delta: number;
           reason: string | null;
+          stock_count_id: string | null;
           transfer_id: string | null;
         };
         Insert: {
@@ -4110,6 +4174,7 @@ export type Database = {
           quantity_before: number;
           quantity_delta: number;
           reason?: string | null;
+          stock_count_id?: string | null;
           transfer_id?: string | null;
         };
         Update: {
@@ -4129,6 +4194,7 @@ export type Database = {
           quantity_before?: number;
           quantity_delta?: number;
           reason?: string | null;
+          stock_count_id?: string | null;
           transfer_id?: string | null;
         };
         Relationships: [
@@ -4186,6 +4252,142 @@ export type Database = {
             columns: ["project_id"];
             isOneToOne: false;
             referencedRelation: "projects";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "inventory_movements_stock_count_fkey";
+            columns: ["stock_count_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_stock_counts";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
+      inventory_stock_count_lines: {
+        Row: {
+          counted_quantity: number | null;
+          counted_unit: string | null;
+          created_at: string;
+          id: string;
+          item_id: string;
+          organization_id: string;
+          reviewed_on_hand: number | null;
+          stock_count_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          counted_quantity?: number | null;
+          counted_unit?: string | null;
+          created_at?: string;
+          id?: string;
+          item_id: string;
+          organization_id: string;
+          reviewed_on_hand?: number | null;
+          stock_count_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          counted_quantity?: number | null;
+          counted_unit?: string | null;
+          created_at?: string;
+          id?: string;
+          item_id?: string;
+          organization_id?: string;
+          reviewed_on_hand?: number | null;
+          stock_count_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "inventory_stock_count_lines_count_fkey";
+            columns: ["stock_count_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_stock_counts";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "inventory_stock_count_lines_item_fkey";
+            columns: ["item_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_items";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "inventory_stock_count_lines_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      inventory_stock_counts: {
+        Row: {
+          booked_at: string | null;
+          booked_by: string | null;
+          created_at: string;
+          id: string;
+          location_id: string;
+          organization_id: string;
+          reviewed_revision: number | null;
+          revision: number;
+          started_by: string | null;
+          status: string;
+          updated_at: string;
+        };
+        Insert: {
+          booked_at?: string | null;
+          booked_by?: string | null;
+          created_at?: string;
+          id?: string;
+          location_id: string;
+          organization_id: string;
+          reviewed_revision?: number | null;
+          revision?: number;
+          started_by?: string | null;
+          status?: string;
+          updated_at?: string;
+        };
+        Update: {
+          booked_at?: string | null;
+          booked_by?: string | null;
+          created_at?: string;
+          id?: string;
+          location_id?: string;
+          organization_id?: string;
+          reviewed_revision?: number | null;
+          revision?: number;
+          started_by?: string | null;
+          status?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "inventory_stock_counts_booked_by_fkey";
+            columns: ["booked_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "inventory_stock_counts_location_fkey";
+            columns: ["location_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_locations";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "inventory_stock_counts_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "inventory_stock_counts_started_by_fkey";
+            columns: ["started_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
             referencedColumns: ["id"];
           },
         ];
@@ -18519,6 +18721,15 @@ export type Database = {
         };
         Returns: Json;
       };
+      book_inventory_stock_count: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_revision: number;
+          p_stock_count_id: string;
+        };
+        Returns: Json;
+      };
       cancel_ai_turn: {
         Args: {
           p_command_id: string;
@@ -20197,6 +20408,16 @@ export type Database = {
         };
         Returns: string;
       };
+      decide_ai_card: {
+        Args: {
+          p_arguments: Json;
+          p_decision: string;
+          p_organization_id: string;
+          p_thread_id: string;
+          p_user_id: string;
+        };
+        Returns: Json;
+      };
       decide_entry_change_request: {
         Args: {
           p_actor_id: string;
@@ -20386,6 +20607,14 @@ export type Database = {
           p_file_id: string;
           p_organization_id: string;
           p_user_id: string;
+        };
+        Returns: undefined;
+      };
+      discard_inventory_stock_count: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_stock_count_id: string;
         };
         Returns: undefined;
       };
@@ -21001,6 +21230,10 @@ export type Database = {
       };
       get_organization_deletion_scope: {
         Args: { p_organization_id: string };
+        Returns: Json;
+      };
+      get_site_billing_recipient: {
+        Args: { p_organization_id: string; p_site_id: string };
         Returns: Json;
       };
       get_time_period_source_fingerprint: {
@@ -22205,6 +22438,15 @@ export type Database = {
         };
         Returns: Database["public"]["Enums"]["ai_thread_item_status"];
       };
+      read_ai_card: {
+        Args: {
+          p_approval_ids: string[];
+          p_organization_id: string;
+          p_thread_id: string;
+          p_user_id: string;
+        };
+        Returns: Json;
+      };
       read_inventory_item_prices_on_day: {
         Args: {
           p_item_ids: string[];
@@ -22226,6 +22468,10 @@ export type Database = {
           tax_rate_basis_points: number;
           unit: string;
         }[];
+      };
+      read_inventory_stock_count: {
+        Args: { p_organization_id: string; p_stock_count_id: string };
+        Returns: Json;
       };
       read_maintenance_billing_page: {
         Args: {
@@ -22316,6 +22562,23 @@ export type Database = {
       };
       read_work_lead_scope: {
         Args: { p_organization_id: string; p_user_id: string };
+        Returns: Json;
+      };
+      record_ai_approval: {
+        Args: {
+          p_arguments: Json;
+          p_body: Json;
+          p_item_key: string;
+          p_ledger_key: string;
+          p_model_id: string;
+          p_organization_id: string;
+          p_outcome: string;
+          p_prompt_version: string;
+          p_run_id: string;
+          p_tool_call_id: string;
+          p_tool_name: string;
+          p_user_id: string;
+        };
         Returns: Json;
       };
       record_ai_run_attempt: {
@@ -23340,6 +23603,14 @@ export type Database = {
         };
         Returns: string;
       };
+      review_inventory_stock_count: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_stock_count_id: string;
+        };
+        Returns: number;
+      };
       review_time_entries: {
         Args: {
           p_actor_id: string;
@@ -23568,6 +23839,18 @@ export type Database = {
           p_unit: string;
         };
         Returns: string;
+      };
+      save_inventory_stock_count_line: {
+        Args: {
+          p_actor_id: string;
+          p_add?: boolean;
+          p_counted_quantity: number;
+          p_item_id: string;
+          p_organization_id: string;
+          p_stock_count_id: string;
+          p_unit?: string;
+        };
+        Returns: number;
       };
       save_invoice_draft: {
         Args: {
@@ -24496,6 +24779,14 @@ export type Database = {
           user_item_sequence: number;
           verdict: string;
         }[];
+      };
+      start_inventory_stock_count: {
+        Args: {
+          p_actor_id: string;
+          p_location_id: string;
+          p_organization_id: string;
+        };
+        Returns: string;
       };
       start_offer_revision: {
         Args: {
@@ -25948,6 +26239,12 @@ export type Database = {
       };
     };
     Enums: {
+      ai_approval_status:
+        | "pending"
+        | "executed"
+        | "denied"
+        | "failed"
+        | "expired";
       ai_run_status: "reserved" | "succeeded" | "failed" | "cancelled";
       ai_thread_item_kind:
         | "user_message"
@@ -26009,7 +26306,8 @@ export type Database = {
         | "maintenance_plan_carried_over"
         | "maintenance_plan_left"
         | "component_carried_over"
-        | "parent_replaced";
+        | "parent_replaced"
+        | "maintenance_plan_ended";
       installed_equipment_identifier_type:
         | "serial_number"
         | "manufacturer_product_number"
@@ -26616,6 +26914,13 @@ export const Constants = {
   },
   public: {
     Enums: {
+      ai_approval_status: [
+        "pending",
+        "executed",
+        "denied",
+        "failed",
+        "expired",
+      ],
       ai_run_status: ["reserved", "succeeded", "failed", "cancelled"],
       ai_thread_item_kind: [
         "user_message",
@@ -26683,6 +26988,7 @@ export const Constants = {
         "maintenance_plan_left",
         "component_carried_over",
         "parent_replaced",
+        "maintenance_plan_ended",
       ],
       installed_equipment_identifier_type: [
         "serial_number",

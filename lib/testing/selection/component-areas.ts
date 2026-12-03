@@ -62,6 +62,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
     'organization',
     [
       'ai-settings',
+      'ki-approval',
       'ki-chat',
       'ki-rows',
       'ki-files',

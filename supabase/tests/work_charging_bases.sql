@@ -1,7 +1,7 @@
 -- Work without an accepted offer records its Abrechnungsgrundlage as versions
 -- that never change, and a „nach Aufwand“ snapshot outlives a later condition
 -- or price change
--- (migration 20271001150000_record_the_charging_basis_of_work_without_an_offer.sql).
+-- (migration 20271001193000_record_the_charging_basis_of_work_without_an_offer.sql).
 begin;
 
 insert into auth.users (

@@ -56,7 +56,7 @@ import { getWeeklyTargets } from '@/lib/personnel/target-actions';
 import { getNextProjectNumber, getProjectDetails } from '@/lib/projects/actions';
 import { getNextRequestNumber } from '@/lib/requests/actions';
 import { getRequestWorkTargets, getWorkRequestEntries } from '@/lib/requests/work-attach-server';
-import { getWorkBillingParties } from '@/lib/billing-parties/server';
+import { getSiteBillingRecipient, getWorkBillingParties } from '@/lib/billing-parties/server';
 import { BILLING_WORK_KINDS } from '@/lib/billing-parties/types';
 import { WORK_TARGET_KINDS } from '@/lib/requests/types';
 import { getServiceCaseDetailByNumber, getServiceClientOption } from '@/lib/service-cases/actions';
@@ -343,6 +343,10 @@ export const BACKGROUND_READS = {
   ),
   'client-relations': defineRead(z.object({ clientId: uuidSchema }), (input) =>
     getClientRelations(input.clientId),
+  ),
+  // The Rechnungsempfänger an Einsatzort records, the recipient forms' one-click choice.
+  'site-billing-recipient': defineRead(z.object({ siteId: uuidSchema }), (input) =>
+    getSiteBillingRecipient(input.siteId),
   ),
   'attachable-documents': defineRead(attachableDocumentsInputSchema, (input) =>
     getAttachableDocuments(input),

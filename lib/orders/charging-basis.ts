@@ -7,7 +7,7 @@ import { z } from '@/lib/zod';
 
 // The Abrechnungsgrundlage: the order baseline of a job or project without an
 // accepted offer, as versions that never change
-// (supabase/migrations/20271001150000_record_the_charging_basis_of_work_without_an_offer.sql).
+// (supabase/migrations/20271001193000_record_the_charging_basis_of_work_without_an_offer.sql).
 // „Nach Aufwand“ freezes the rates for the work's Auftraggeber on the day of
 // the order; „Festpreis“ holds a net amount and its text. This module is the
 // one rule that resolves the rates, by the Kundenkonditionen's own rule

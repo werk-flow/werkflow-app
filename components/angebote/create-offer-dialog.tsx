@@ -82,7 +82,7 @@ export function CreateOfferDialog({ onClose }: { onClose: () => void }) {
           <DialogHeader>
             <DialogTitle>Angebot anlegen</DialogTitle>
             <DialogDescription>
-              Rechnungsempfänger, Gültigkeit und Texte übernimmt das Angebot aus Einsatzort und Firmenprofil.
+              Rechnungsempfänger ist der Kunde. Gültigkeit und Texte kommen aus dem Firmenprofil.
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4">
