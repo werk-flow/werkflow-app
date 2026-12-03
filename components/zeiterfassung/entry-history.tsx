@@ -18,6 +18,7 @@ import { Constants } from '@/lib/supabase/database.types';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 import { isEntryInClosedPeriod } from '@/lib/time-tracking/closed-period-dates';
 import type { TimeEntry } from '@/lib/time-tracking/types';
+import { correctsTimeOnly } from '@/lib/time-corrections/entry-source';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { useLiveView, type LiveViewResult, type LiveViewState } from '@/hooks/use-live-view';
@@ -211,7 +212,7 @@ function EntryHistoryCards({ entries, ...actionProps }: EntryHistoryRowsProps) {
           {entry.isManual && (
             <span className="inline-block rounded bg-muted px-1.5 py-0.5 text-xs">Manuell</span>
           )}
-          <EntryHistoryRowAction entry={entry} {...actionProps} />
+          <EntryHistoryRowAction entry={entry} timeOnly={correctsTimeOnly(entry)} {...actionProps} />
         </ListRow>
       ))}
     </div>
@@ -247,7 +248,12 @@ function EntryHistoryTable({ entries, ...actionProps }: EntryHistoryRowsProps) {
                 {entry.reviewedAt ? formatBerlinDateTime(entry.reviewedAt) : '-'}
               </TableCell>
               <TableCell className="text-right">
-                <EntryHistoryRowAction entry={entry} {...actionProps} align="end" />
+                <EntryHistoryRowAction
+                  entry={entry}
+                  timeOnly={correctsTimeOnly(entry)}
+                  {...actionProps}
+                  align="end"
+                />
               </TableCell>
             </TableRow>
           ))}
@@ -399,6 +405,9 @@ function useEntryHistoryView(query: EntryHistoryQuery, hasRange: boolean): LiveV
   });
 }
 
+/** The entry a correction opens on (null for added time), and whether only its time changes. */
+type HistoryCorrection = { entry: TimeEntry | null; timeOnly: boolean };
+
 export function EntryHistory({
   organizationId,
   members = [],
@@ -410,7 +419,7 @@ export function EntryHistory({
   const [memberFilter, setMemberFilter] = useState<string>('all');
   const { dateFrom, setDateFrom, dateTo, setDateTo } = useHistoryDates();
   const hasRange = dateFrom !== undefined && dateTo !== undefined;
-  const [correctionEntry, setCorrectionEntry] = useState<TimeEntry | null | undefined>(undefined);
+  const [correction, setCorrection] = useState<HistoryCorrection | undefined>(undefined);
   // The corrected row (or the toolbar for an added time) shows the settle
   // spinner from the dialog's close until the live read carries the change.
   const settling = useBusyIds();
@@ -449,7 +458,7 @@ export function EntryHistory({
         setStatusFilter={setStatusFilter}
         onRefresh={view.refresh}
         hydrated={hydrated}
-        onAddTime={addsTimeHere ? () => setCorrectionEntry(null) : undefined}
+        onAddTime={addsTimeHere ? () => setCorrection({ entry: null, timeOnly: false }) : undefined}
         isSettlingNewEntry={settling.isBusy(NEW_ENTRY_ID)}
       />
 
@@ -461,24 +470,25 @@ export function EntryHistory({
         members={members}
         settling={settling}
         hydrated={hydrated}
-        setCorrectionEntry={setCorrectionEntry}
+        setCorrectionEntry={(entry, timeOnly) => setCorrection({ entry, timeOnly })}
         closedPeriods={closedPeriods}
         currentUserId={currentUserId}
         withdraw={withdraw}
       />
       <ErrorText>{withdrawError}</ErrorText>
-      {correctionEntry !== undefined ? (
+      {correction !== undefined ? (
         <TimeCorrectionDialog
-          key={correctionEntry?.id ?? 'add'}
+          key={correction.entry?.id ?? 'add'}
           organizationId={organizationId}
-          entry={correctionEntry ?? undefined}
+          entry={correction.entry ?? undefined}
+          timeOnly={correction.timeOnly}
           open
           hideTrigger
           closedPeriods={closedPeriods}
           onOpenChange={(nextOpen) => {
-            if (!nextOpen) setCorrectionEntry(undefined);
+            if (!nextOpen) setCorrection(undefined);
           }}
-          onSubmitted={() => void settling.run(correctionEntry?.id ?? NEW_ENTRY_ID, view.refresh)}
+          onSubmitted={() => void settling.run(correction.entry?.id ?? NEW_ENTRY_ID, view.refresh)}
         />
       ) : null}
     </section>
