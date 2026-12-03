@@ -120,10 +120,6 @@ export type FieldOrderExtra = ExtraOf<z.infer<typeof fieldExtrasSchema>[number]>
 /** A Nachtrag as Admin and Büro read it, with its price and every step. */
 export type OfficeOrderExtra = ExtraOf<z.infer<typeof officeExtrasSchema>[number]>;
 
-/** The office's steps on a Nachtrag. */
-export const OFFICE_EXTRA_STEPS = ['priced', 'agreed', 'released', 'disputed', 'declined'] as const;
-export type OfficeExtraStep = (typeof OFFICE_EXTRA_STEPS)[number];
-
 const reasonSchema = z.string().trim().min(3).max(1000);
 
 export const decideExtraSchema = z.discriminatedUnion('step', [

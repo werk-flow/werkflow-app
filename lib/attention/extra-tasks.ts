@@ -31,7 +31,7 @@ export const openExtraSetSchema = z.object({
 export type OpenExtraRow = z.infer<typeof openExtraRowSchema>;
 
 /** One task per open Nachtrag, oldest first, linked to its job's or project's page. */
-export function toOrderExtraTasks(rows: readonly OpenExtraRow[]): AttentionTask[] {
+function toOrderExtraTasks(rows: readonly OpenExtraRow[]): AttentionTask[] {
   return rows.map((row): AttentionTask => {
     const project = row.project_id ? { id: row.project_id, projectNumber: row.project_number } : null;
     return {
