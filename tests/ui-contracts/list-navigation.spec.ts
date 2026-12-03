@@ -108,6 +108,18 @@ test('a queued return to the current URL stays pending until dispatched and then
   ]);
 });
 
+test('clearing a search before its first dispatch cancels it without making a router request', async ({
+  page,
+}) => {
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?page=1'));
+  const search = page.getByRole('textbox', { name: 'Liste durchsuchen' });
+  await search.fill('verwerfen');
+  await search.fill('');
+  await expect(page.getByLabel('Listenstatus')).toHaveText('Bereit');
+  await page.clock.runFor(250);
+  expect(await page.evaluate(() => window.listNavigationContract.requests)).toEqual([]);
+});
+
 test('a keystroke between a URL commit and its passive effects still navigates', async ({ page }) => {
   await page.getByRole('textbox', { name: 'Liste durchsuchen' }).fill('alt');
   await page.clock.runFor(251);
