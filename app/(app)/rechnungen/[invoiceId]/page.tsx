@@ -6,6 +6,7 @@ import { InvoiceChain } from '@/components/rechnungen/invoice-chain';
 import { InvoiceDeliverySection } from '@/components/rechnungen/invoice-delivery-section';
 import { InvoiceEditor } from '@/components/rechnungen/invoice-editor';
 import { DeleteInvoiceDraftButton, InvoiceFacts } from '@/components/rechnungen/invoice-header';
+import { InvoiceInstalments } from '@/components/rechnungen/invoice-instalments';
 import { IssuedInvoiceOriginal } from '@/components/rechnungen/invoice-issue';
 import { InvoiceStatusBadge } from '@/components/rechnungen/invoices-list';
 import { InvoiceDeliverySkeleton, InvoicePageSkeleton } from '@/components/rechnungen/invoices-skeleton';
@@ -14,7 +15,7 @@ import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { RouteRedirect } from '@/components/shared/route-redirect';
 import { readInvoice } from '@/lib/invoices/reads';
-import type { InvoiceDetail } from '@/lib/invoices/types';
+import { INVOICE_KIND_LABELS, isInstalment, type InvoiceDetail } from '@/lib/invoices/types';
 import { logError } from '@/lib/logging';
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { isManagerRole } from '@/lib/roles';
@@ -76,6 +77,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ invoic
               )}
               <InvoiceChain invoice={invoice} />
               <InvoiceFacts invoice={invoice} />
+              <InvoiceInstalments invoice={invoice} />
               <InvoiceEditor invoice={invoice} />
             </div>
           </PageBody>
@@ -85,9 +87,12 @@ export default async function InvoicePage({ params }: { params: Promise<{ invoic
   );
 }
 
+/** „Abschlagsrechnung RE-2027-014“; a draft of an instalment by its kind, its status badge says „Entwurf“. */
 function invoiceTitle(invoice: InvoiceDetail): string {
-  if (!invoice.invoiceNumber) return 'Rechnungsentwurf';
-  return `${invoice.cancels ? 'Stornorechnung' : 'Rechnung'} ${invoice.invoiceNumber}`;
+  if (!invoice.invoiceNumber) {
+    return isInstalment(invoice.kind) ? INVOICE_KIND_LABELS[invoice.kind] : 'Rechnungsentwurf';
+  }
+  return `${invoice.cancels ? 'Stornorechnung' : INVOICE_KIND_LABELS[invoice.kind]} ${invoice.invoiceNumber}`;
 }
 
 /**
@@ -105,9 +110,11 @@ function invoiceActions(invoice: InvoiceDetail): React.ReactNode {
     return undefined;
   }
   const issued = { id: invoice.id, invoiceNumber: invoice.invoiceNumber };
+  // An instalment whose Auftrag or Projekt was deleted is only cancelled: its correction could not be issued.
+  const correctable = !isInstalment(invoice.kind) || invoice.work !== null;
   return (
     <>
-      <CancelInvoiceButton invoice={issued} mode="correct" />
+      {correctable && <CancelInvoiceButton invoice={issued} mode="correct" />}
       <CancelInvoiceButton invoice={issued} mode="cancel" />
     </>
   );

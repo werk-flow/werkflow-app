@@ -11,10 +11,13 @@ import { issueSnapshotSchema, type IssueSnapshot } from './issue-model';
 import { invoiceLineSourceSchema } from './line-sources';
 import type { InvoiceListQuery, InvoicePage } from './list-page';
 import {
+  INSTALMENT_KINDS,
   INVOICE_CHAIN_KINDS,
+  INVOICE_KINDS,
   INVOICE_STATUSES,
   INVOICE_TAX_RATES,
   INVOICE_WORK_LABELS,
+  ISSUED_STATUSES,
   invoiceWorkKindSchema,
   type InvoiceDetail,
   type InvoiceWorkKind,
@@ -33,6 +36,7 @@ const invoicePageSchema = z.object({
         id: uuidSchema,
         invoiceNumber: z.string().nullable(),
         status: z.string(),
+        kind: z.string(),
         clientName: z.string(),
         recipientName: z.string().nullable(),
         grossCents: z.number().int(),
@@ -62,6 +66,7 @@ export async function readInvoicePage(organizationId: string, query: InvoiceList
     entries: parsed.data.rows.map((row) => ({
       ...row,
       status: constrainedValue(INVOICE_STATUSES, row.status, 'invoices.status'),
+      kind: constrainedValue(INVOICE_KINDS, row.kind, 'invoices.kind'),
     })),
   };
 }
@@ -118,6 +123,22 @@ const invoiceSchema = z.object({
   lines: z.array(lineSchema).max(500),
   // In line order: the Leistung or article each line came from, or null.
   lineSources: z.array(invoiceLineSourceSchema.nullable()).max(500),
+  kind: z.string(),
+  instalmentCount: z.number().int().nonnegative(),
+  // The oldest issued instalments of the work; instalmentCount says how many there are.
+  instalments: z
+    .array(
+      z.object({
+        id: uuidSchema,
+        invoiceNumber: z.string(),
+        issueDate: z.iso.date(),
+        kind: z.string(),
+        status: z.string(),
+        lineNetCents: z.number().int(),
+        grossCents: z.number().int(),
+      }),
+    )
+    .max(200),
 });
 
 /** The invoice with each line's catalog source beside the line's values. */
@@ -169,6 +190,12 @@ export async function readIssuedInvoice(
     ...invoice,
     issue,
     status: constrainedValue(INVOICE_STATUSES, invoice.status, 'invoices.status'),
+    kind: constrainedValue(INVOICE_KINDS, invoice.kind, 'invoices.kind'),
+    instalments: invoice.instalments.map((entry) => ({
+      ...entry,
+      kind: constrainedValue(INSTALMENT_KINDS, entry.kind, 'invoices.kind'),
+      status: constrainedValue(ISSUED_STATUSES, entry.status, 'invoices.status'),
+    })),
     chain: chain.map((entry) => ({
       ...entry,
       status: constrainedValue(INVOICE_STATUSES, entry.status, 'invoices.status'),

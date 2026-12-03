@@ -22,16 +22,23 @@ type Measure = { bytes: number; rows: number; messages: number };
 const measured: Record<string, Measure> = {};
 const bytesOf = (value: unknown): number => Buffer.byteLength(JSON.stringify(value), 'utf8');
 
-/** Sixty finished turns of a long Kundendienst conversation: short questions, answers of 1 to 12 KB. */
-function seedHeavyThread(): void {
+/** A thread ten times as long as the heavy one, whose latest sixty turns are the heavy thread's. */
+const LONG_THREAD_ID = '40000000-0000-4000-8000-000000000002';
+const LONG_THREAD_TURNS = 600;
+
+/**
+ * Sixty finished turns of a long Kundendienst conversation: short questions, answers of 1 to 12 KB.
+ * The long thread has 540 turns before the same sixty.
+ */
+function seedHeavyThread(threadId = THREAD_ID, earlier = 0): void {
   tableRows(world, 'ai_threads').push({
-    id: THREAD_ID,
+    id: threadId,
     organization_id: organizationId,
     user_id: world.callerId,
     title: 'Heizungsanlage Familie Beispiel',
     updated_at: '2026-11-27T08:00:00.000Z',
   });
-  for (let turn = 1; turn <= 60; turn += 1) {
+  for (let turn = 1 - earlier; turn <= 60; turn += 1) {
     const paragraphs = turn % 10 === 0 ? 48 : 4 + (turn % 5) * 2;
     const answer = Array.from(
       { length: paragraphs },
@@ -43,10 +50,10 @@ function seedHeavyThread(): void {
       [2, 'assistant_message', answer],
     ] as const)
       tableRows(world, 'ai_thread_items').push({
-        id: `heavy-${turn}-${offset}`,
+        id: `heavy-${threadId}-${turn}-${offset}`,
         organization_id: organizationId,
-        thread_id: THREAD_ID,
-        sequence: (turn - 1) * 2 + offset,
+        thread_id: threadId,
+        sequence: (turn + earlier - 1) * 2 + offset,
         kind,
         status: 'complete',
         idempotency_key: `heavy-${turn}:${kind === 'user_message' ? 'user' : 'assistant'}`,
@@ -62,6 +69,7 @@ function seedHeavyThread(): void {
  */
 async function readWindow(
   input: { afterSequence?: number } = {},
+  threadId = THREAD_ID,
 ): Promise<{ window: AiThreadWindow; bytes: number }> {
   const ascending = input.afterSequence !== undefined;
   tableRows(world, 'ai_thread_items').sort((left, right) =>
@@ -69,7 +77,7 @@ async function readWindow(
       ? Number(left.sequence) - Number(right.sequence)
       : Number(right.sequence) - Number(left.sequence),
   );
-  const result = await getAiThreadWindow({ organizationId, threadId: THREAD_ID, ...input });
+  const result = await getAiThreadWindow({ organizationId, threadId, ...input });
   assert.ok(result.success, 'the author reads their thread');
   return { window: result.window, bytes: bytesOf(result) };
 }
@@ -126,6 +134,25 @@ measured['thread open'] = {
 };
 assert.ok(opened.window.hasOlder, 'a heavy thread opens with a window and pages older messages in');
 assert.ok(opened.window.messages.length <= 40, 'a thread opens with at most 40 messages');
+
+// A thread ten times as long opens as fast (brief non-negotiable 5, werk-flow/werkflow-planning#537):
+// it reads as many rows and sends the same bytes, but for the digits its longer sequence numbers take.
+{
+  seedHeavyThread(LONG_THREAD_ID, LONG_THREAD_TURNS - 60);
+  const rows = world.rowsRead;
+  const long = await readWindow({}, LONG_THREAD_ID);
+  assert.equal(world.rowsRead - rows, 42, 'a long thread reads its own row and one window of items');
+  const unnumbered = (window: AiThreadWindow) =>
+    bytesOf(window.messages.map((message) => ({ ...message, sequence: 0 })));
+  assert.equal(
+    unnumbered(long.window),
+    unnumbered(opened.window),
+    'a thread ten times as long must open with the same window as the heavy thread',
+  );
+  const digits = (window: AiThreadWindow) =>
+    window.messages.reduce((sum, message) => sum + String(message.sequence).length, 0);
+  assert.equal(long.bytes - opened.bytes, digits(long.window) - digits(opened.window));
+}
 
 // One live turn: the sending tab reads the turn's stream; another tab follows the channel only.
 {
