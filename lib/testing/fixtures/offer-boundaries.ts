@@ -272,7 +272,14 @@ assert.deepEqual(
       CALLER_ID,
       ownOfferId,
       // 1,5 h at 72,50 € is 108,75 €, less 3 % (3,2625 €, so 3,26 €): 105,49 €; 19 % VAT on it is 20,0431 €.
-      { netCents: 10549, taxCents: 2004, grossCents: 12553, positionTypes: true, adjustments: true },
+      {
+        netCents: 10549,
+        taxCents: 2004,
+        grossCents: 12553,
+        positionTypes: true,
+        adjustments: true,
+        packages: true,
+      },
       [
         '"positionType":{"kind":"normal"}',
         '"positionType":{"kind":"bedarf"}',
@@ -374,6 +381,7 @@ world.rpc = ({ name }) =>
         data: pageOf({
           costs: [],
           priceSources: [],
+          packageSources: [],
           offer: {
             id: ownOfferId,
             offerNumber: 'ANG-2026-1',
@@ -413,6 +421,7 @@ world.rpc = ({ name }) =>
         data: pageOf({
           costs: [[{ amountCents: 250_000_000, priceQuantity: 1000 }]],
           priceSources: [[null]],
+          packageSources: [[null]],
           offer: {
             ...sparse,
             site: null,
@@ -457,6 +466,7 @@ assert.deepEqual(
     source: null,
     cost: { amountCents: 250_000_000, priceQuantity: 1000 },
     priceSource: { kind: 'manuell' },
+    packageSource: null,
   },
   'a stored cost above the editor limit did not load',
 );

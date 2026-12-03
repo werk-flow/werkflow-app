@@ -59,9 +59,14 @@ function usePackageSubmit(
   onSave: (input: SavePackageInput) => Promise<ActionResult>,
   onClose: () => void,
 ) {
-  const [form, setForm] = useState<PackageForm>(() => packageFormOf(entry));
-  // One key per opening: a press repeated after a lost answer stores one version.
-  const [attemptKey] = useState(() => crypto.randomUUID());
+  const [form, setFormText] = useState<PackageForm>(() => packageFormOf(entry));
+  // One key per text: a press repeated after a lost answer stores one version, and
+  // a changed text after a refused or lost save is a new attempt, never the first one's replay.
+  const [attemptKey, setAttemptKey] = useState(() => crypto.randomUUID());
+  const setForm = (next: PackageForm) => {
+    setFormText(next);
+    setAttemptKey(crypto.randomUUID());
+  };
   // The stored lines' articles and Leistungen show their names before the picker reads them.
   const [known] = useState(() => knownEntries(entry));
   const [attempted, setAttempted] = useState(false);

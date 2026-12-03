@@ -150,7 +150,7 @@ async function insertLine(
   line: PackageLine,
   scope: { organizationId: string; offerId: string },
 ): Promise<LineRead> {
-  if (line.kind === 'free' || !line.entryId) {
+  if (line.kind === 'free') {
     if (line.unitPriceCents === null || line.taxRateBasisPoints === null) return { failed: 'load_failed' };
     return {
       line: {
@@ -164,6 +164,8 @@ async function insertLine(
       },
     };
   }
+  // The database keeps a catalog line's entry: a missing one is a broken read.
+  if (!line.entryId) return { failed: 'load_failed' };
   // An archived entry is left out before its price is read.
   if (line.archived) return { skipped: 'archived' };
   const ref = { kind: line.kind, id: line.entryId };
@@ -193,7 +195,8 @@ async function insertLine(
  * draft offer carries, by the offer's customer's conditions, each with the
  * Paket's quantity. An archived article or Leistung, or one without a sale
  * price today, is left out and named. Nothing is written: the editor adds
- * every line or none, and its save stores them. Admin and Büro only.
+ * every line or none, and its save stores them. Admin and Büro only, for an
+ * offer in „Entwurf“.
  */
 export async function readOfferPackage(
   rawInput: ReadOfferPackageInput,
@@ -210,7 +213,7 @@ export async function readOfferPackage(
       // A Paket of only free lines reads no condition of the offer: the offer is checked here.
       createSupabaseAdminClient()
         .from('offers')
-        .select('id')
+        .select('id, status')
         .eq('organization_id', organizationId)
         .eq('id', offerId)
         .maybeSingle(),
@@ -220,6 +223,8 @@ export async function readOfferPackage(
       return { success: false, error: 'load_failed' };
     }
     if (!offer.data) return { success: false, error: 'offer_not_found' };
+    // Only a draft takes new Positionen; a stale editor learns now, not at its save.
+    if (offer.data.status !== 'entwurf') return { success: false, error: 'offer_not_editable' };
     if (!found) return { success: false, error: 'package_not_found' };
     if (found.archived) return { success: false, error: 'package_archived' };
     const reads = await Promise.all(found.lines.map((line) => insertLine(line, { organizationId, offerId })));

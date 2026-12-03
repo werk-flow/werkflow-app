@@ -19,6 +19,7 @@ const MESSAGES: Readonly<Record<string, string>> = {
   package_not_found: 'Dieses Leistungspaket gibt es nicht mehr. Wähle ein anderes.',
   package_archived: 'Dieses Leistungspaket ist archiviert und lässt sich nicht mehr übernehmen.',
   offer_not_found: 'Das Angebot gibt es nicht mehr.',
+  offer_not_editable: 'Das Angebot ist kein Entwurf mehr. Seine Positionen kannst du nicht mehr ändern.',
 };
 
 const SKIP_REASONS: Record<PackageSkipReason, string> = {

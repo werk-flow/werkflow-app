@@ -7736,6 +7736,7 @@ export type Database = {
           created_at: string;
           created_by: string | null;
           id: string;
+          line_count: number;
           name: string;
           offer_package_id: string;
           organization_id: string;
@@ -7746,6 +7747,7 @@ export type Database = {
           created_at?: string;
           created_by?: string | null;
           id?: string;
+          line_count: number;
           name: string;
           offer_package_id: string;
           organization_id: string;
@@ -7756,6 +7758,7 @@ export type Database = {
           created_at?: string;
           created_by?: string | null;
           id?: string;
+          line_count?: number;
           name?: string;
           offer_package_id?: string;
           organization_id?: string;

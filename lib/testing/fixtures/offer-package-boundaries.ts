@@ -20,6 +20,7 @@ import {
 import { assertRefused } from './operations-boundary-refusals';
 
 const offerId = '99100000-0000-4000-8000-000000000001';
+const sentOfferId = '99100000-0000-4000-8000-000000000002';
 const foreignOfferId = '99100000-0000-4000-8000-000000000009';
 const clientId = '99200000-0000-4000-8000-000000000001';
 const packageId = '99300000-0000-4000-8000-000000000001';
@@ -32,8 +33,9 @@ const archivedArticleId = '99700000-0000-4000-8000-000000000002';
 
 const world = installActionWorld({
   offers: [
-    { id: offerId, organization_id: ORGANIZATION_A, client_id: clientId },
-    { id: foreignOfferId, organization_id: ORGANIZATION_B, client_id: clientId },
+    { id: offerId, organization_id: ORGANIZATION_A, client_id: clientId, status: 'entwurf' },
+    { id: sentOfferId, organization_id: ORGANIZATION_A, client_id: clientId, status: 'gesendet' },
+    { id: foreignOfferId, organization_id: ORGANIZATION_B, client_id: clientId, status: 'entwurf' },
   ],
   offer_packages: [
     { id: packageId, organization_id: ORGANIZATION_A, name: 'Heizungswartung', archived_at: null },
@@ -282,6 +284,14 @@ await assertRefused(
   world,
   [['readOfferPackage foreign offer', () => readOfferPackage({ offerId: foreignOfferId, packageId })]],
   { success: false, error: 'offer_not_found' },
+  'one-call',
+);
+
+// A sent offer takes no new Positionen: a stale editor learns it before any price is read.
+await assertRefused(
+  world,
+  [['readOfferPackage sent offer', () => readOfferPackage({ offerId: sentOfferId, packageId })]],
+  { success: false, error: 'offer_not_editable' },
   'one-call',
 );
 

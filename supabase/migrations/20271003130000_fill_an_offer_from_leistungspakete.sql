@@ -31,7 +31,8 @@
 --
 -- Expand-only: three new tables, one nullable column with a NOT VALID foreign
 -- key and check, and two functions keep their signatures and their answers
--- for every caller older code makes.
+-- for every caller older code makes; an older build's save of an offer that
+-- holds a Paket Position is refused instead of dropping its reference.
 --
 -- Prevention: Tier 1 (the history guard, the organization-scoped foreign keys,
 -- the checks, RLS and the grants), Tier 2 supabase/tests/offer_packages.sql.
@@ -69,6 +70,8 @@ create table public.offer_package_versions (
   -- 1, 2, 3 … per Paket, in saving order.
   version integer not null,
   name text not null,
+  -- The version's lines are positions 1 to line_count, all written with the version.
+  line_count integer not null,
   attempt_key uuid not null,
   created_by uuid references auth.users (id) on delete set null,
   created_at timestamptz not null default clock_timestamp(),
@@ -78,7 +81,8 @@ create table public.offer_package_versions (
   constraint offer_package_versions_version_key unique (offer_package_id, version),
   constraint offer_package_versions_attempt_key unique (organization_id, attempt_key),
   constraint offer_package_versions_version_check check (version >= 1),
-  constraint offer_package_versions_name_check check (length(btrim(name)) between 1 and 200)
+  constraint offer_package_versions_name_check check (length(btrim(name)) between 1 and 200),
+  constraint offer_package_versions_line_count_check check (line_count between 1 and 50)
 );
 
 create index offer_package_versions_package_idx on public.offer_package_versions (offer_package_id, organization_id);
@@ -159,6 +163,26 @@ for each row execute function app_private.keep_offer_package_history();
 create trigger offer_package_lines_keep_history
 before update or delete on public.offer_package_lines
 for each row execute function app_private.keep_offer_package_history();
+
+-- A saved version takes no further line: a line's position is one of the
+-- version's line_count places, and the primary key holds each place once.
+create function app_private.keep_offer_package_version_closed()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  if not exists (select 1 from public.offer_package_versions version
+    where version.id = new.version_id and version.organization_id = new.organization_id
+      and new.position <= version.line_count)
+  then
+    raise exception 'offer_package_version_is_immutable';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function app_private.keep_offer_package_version_closed() from public, anon, authenticated;
+
+create trigger offer_package_lines_keep_version_closed
+before insert on public.offer_package_lines
+for each row execute function app_private.keep_offer_package_version_closed();
 
 -- RLS without a policy: client roles see no row even if a grant appeared later.
 alter table public.offer_packages enable row level security;
@@ -286,8 +310,11 @@ begin
     set name = btrim(p_name), version = v_version, updated_by = p_actor_id
     where package.organization_id = p_organization_id and package.id = p_package_id;
   end if;
-  insert into public.offer_package_versions (organization_id, offer_package_id, version, name, attempt_key, created_by)
-  values (p_organization_id, v_package_id, v_version, btrim(p_name), p_attempt_key, p_actor_id)
+  insert into public.offer_package_versions (
+    organization_id, offer_package_id, version, name, line_count, attempt_key, created_by
+  ) values (
+    p_organization_id, v_package_id, v_version, btrim(p_name), jsonb_array_length(p_lines), p_attempt_key, p_actor_id
+  )
   returning id into v_version_id;
   insert into public.offer_package_lines (
     organization_id, version_id, position, kind, item_id, leistung_id, quantity, name, description, unit,
@@ -425,7 +452,9 @@ grant execute on function public.get_offer_package(uuid, uuid) to service_role;
 
 -- 6. As in 20270701140000_add_discount_and_surcharge_positions_to_an_offer.sql; a priced Position
 -- may name the Paket version it was inserted from (packageSource: {versionId}), one of the
--- organization.
+-- organization. A caller that does not say it knows them (`packages: true` in p_totals) is
+-- refused for an offer holding one (offer_not_editable): a rolled-back build would otherwise
+-- drop the reference on its next save.
 create or replace function public.save_offer_content(
   p_actor_id uuid,
   p_organization_id uuid,
@@ -570,6 +599,14 @@ begin
     and exists (select 1 from public.offer_positions line
       where line.organization_id = p_organization_id and line.offer_id = p_offer_id
         and line.position_type <> 'normal')
+  then
+    raise exception 'offer_not_editable';
+  end if;
+  -- A caller older than Leistungspakete would drop a Position's Paket version.
+  if p_totals ->> 'packages' is distinct from 'true'
+    and exists (select 1 from public.offer_positions line
+      where line.organization_id = p_organization_id and line.offer_id = p_offer_id
+        and line.package_version_id is not null)
   then
     raise exception 'offer_not_editable';
   end if;

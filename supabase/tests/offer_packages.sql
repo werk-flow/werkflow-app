@@ -193,6 +193,10 @@ select pg_temp.expect_refusal('a free line at an unknown tax rate',
       'quantity', '1', 'unitPriceCents', 100, 'taxRateBasisPoints', 1600)))$sql$, '23514');
 
 -- A version and its lines never change and are never deleted; a Paket is archived, never deleted.
+select pg_temp.expect_refusal('a line appended to a saved version',
+  format($sql$insert into public.offer_package_lines (organization_id, version_id, position, kind, leistung_id, quantity)
+    values ('38870000-0000-4000-8000-000000000010', %L, 4, 'leistung', '38870000-0000-4000-8000-000000000080', 1)$sql$,
+    (select first_version from ids)), 'offer_package_version_is_immutable');
 select pg_temp.expect_refusal('an update of a version''s line',
   format($sql$update public.offer_package_lines set quantity = 9 where version_id = %L
     and organization_id = '38870000-0000-4000-8000-000000000010'$sql$, (select first_version from ids)), '42501');
@@ -273,10 +277,16 @@ create function pg_temp.save_content(p_sections jsonb) returns jsonb language sq
   select public.save_offer_content('38870000-0000-4000-8000-000000000002', '38870000-0000-4000-8000-000000000010',
     (select id from public.offers where organization_id = '38870000-0000-4000-8000-000000000010'),
     (select content_version from public.offers where organization_id = '38870000-0000-4000-8000-000000000010'),
-    gen_random_uuid(), p_sections, '{"netCents": 4450, "taxCents": 846, "grossCents": 5296}');
+    gen_random_uuid(), p_sections, '{"netCents": 4450, "taxCents": 846, "grossCents": 5296, "packages": true}');
 $$;
+select public.save_offer_package('38870000-0000-4000-8000-000000000004', '38870000-0000-4000-8000-000000000011',
+  null, 0, '38870000-0000-4000-8000-000000000109', 'Fremdes Paket', jsonb_build_array(jsonb_build_object(
+    'kind', 'article', 'articleId', '38870000-0000-4000-8000-000000000049', 'quantity', '1')));
 select pg_temp.expect_refusal('a Paket version of another organization',
-  $sql$select pg_temp.save_content(pg_temp.content(jsonb_build_object('versionId', gen_random_uuid()), 'free'))$sql$,
+  $sql$select pg_temp.save_content(pg_temp.content(jsonb_build_object('versionId', (select version.id
+    from public.offer_package_versions version
+    where version.organization_id = '38870000-0000-4000-8000-000000000011'
+      and version.attempt_key = '38870000-0000-4000-8000-000000000109')), 'free'))$sql$,
   'package_not_found');
 select pg_temp.expect_refusal('a Paket version on a text line',
   $sql$select pg_temp.save_content(pg_temp.content(jsonb_build_object('versionId',
@@ -305,6 +315,15 @@ begin
   end if;
 end;
 $$;
+
+-- A caller older than Pakete would drop the reference: its save of this offer is refused.
+select pg_temp.expect_refusal('an older caller''s save of an offer holding a Paket Position',
+  $sql$select public.save_offer_content('38870000-0000-4000-8000-000000000002', '38870000-0000-4000-8000-000000000010',
+    (select id from public.offers where organization_id = '38870000-0000-4000-8000-000000000010'),
+    (select content_version from public.offers where organization_id = '38870000-0000-4000-8000-000000000010'),
+    gen_random_uuid(), pg_temp.content(null, 'free'),
+    '{"netCents": 4450, "taxCents": 846, "grossCents": 5296, "positionTypes": true, "adjustments": true}')$sql$,
+  'offer_not_editable');
 
 -- A Paket saved after the insert, archived as it is, leaves the offer's Position as it was.
 select pg_temp.save('38870000-0000-4000-8000-000000000002', (select package from ids), 2, gen_random_uuid(),
