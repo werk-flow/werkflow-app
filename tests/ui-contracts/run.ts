@@ -138,6 +138,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('client-conditions-section.tsx'))
                 return { path: join(import.meta.dir, 'customer-conditions-service-boundaries.ts') };
             });
+            // The payment terms section saves through its contract's stand-in.
+            builder.onResolve({ filter: /^@\/lib\/invoices\/customer-payment-terms-actions$/ }, (args) => {
+              if (args.importer.endsWith('client-payment-terms-section.tsx'))
+                return { path: join(import.meta.dir, 'customer-payment-terms-service-boundaries.ts') };
+            });
             // The billing review's save waits at the write gate.
             builder.onResolve({ filter: /^@\/lib\/orders\/billing-actions$/ }, () => ({
               path: join(import.meta.dir, 'billing-review-service-boundaries.ts'),

@@ -354,6 +354,16 @@ export function conditionsDialog(page: Page): Locator {
   return page.getByRole('dialog', { name: 'Konditionen festlegen', exact: true });
 }
 
+/** Opens the customer's Zahlungsbedingungen. */
+export function paymentTermsButton(page: Page): Locator {
+  return page.getByRole('button', { name: 'Zahlungsbedingungen ändern', exact: true });
+}
+
+/** The dialog that sets the customer's own Zahlungsziel and Skonto. */
+export function paymentTermsDialog(page: Page): Locator {
+  return page.getByRole('dialog', { name: 'Zahlungsbedingungen', exact: true });
+}
+
 /** The dialog that adds a work site to the customer. */
 export function customerSiteDialog(page: Page): Locator {
   return page.getByRole('dialog', { name: CUSTOMER_COPY.addSite, exact: true });
