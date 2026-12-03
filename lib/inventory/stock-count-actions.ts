@@ -128,13 +128,15 @@ async function writeLine(
 }
 
 /** Notes the quantity on hand of every counted article for the review. */
-export async function reviewInventoryStockCount(rawInput: { countId: string }): Promise<ActionResult> {
+export async function reviewInventoryStockCount(rawInput: {
+  countId: string;
+}): Promise<ActionResult<{ revision: number }>> {
   const parsed = stockCountIdSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const auth = await resolveManagerContext();
   if (!auth.success) return auth;
 
-  const { error } = await createSupabaseAdminClient().rpc(
+  const { data, error } = await createSupabaseAdminClient().rpc(
     'review_inventory_stock_count',
     rpcArgs('review_inventory_stock_count', {
       p_organization_id: auth.context.orgId,
@@ -144,7 +146,8 @@ export async function reviewInventoryStockCount(rawInput: { countId: string }): 
   );
   if (error) return countRefusal(error, 'save_failed', 'reviewInventoryStockCount: review failed');
   revalidateCount(parsed.data.countId);
-  return { success: true };
+  // The revision this review gave: the booking names it.
+  return { success: true, revision: data };
 }
 
 /**

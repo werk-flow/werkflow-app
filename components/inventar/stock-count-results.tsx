@@ -83,7 +83,12 @@ function ReviewSummary({ count }: { count: StockCount }) {
  * „Zählung buchen“: books the reviewed revision. A count changed since is
  * reviewed again at once, and the articles whose stock moved are named.
  */
-function useCountBooking(count: StockCount, onChanged: (itemIds: readonly string[]) => void) {
+function useCountBooking(
+  count: StockCount,
+  reviewedRevision: number | null,
+  onReviewed: (revision: number) => void,
+  onChanged: (itemIds: readonly string[]) => void,
+) {
   const settle = useSettleOnChange(count);
   const { showBanner } = useBanner();
   const [error, setError] = useState<string | null>(null);
@@ -91,14 +96,17 @@ function useCountBooking(count: StockCount, onChanged: (itemIds: readonly string
   const [unreviewedRevision, setUnreviewedRevision] = useState<number | null>(null);
   const book = useServerAction(async () => {
     const since = settle.markChange();
-    const result = await bookInventoryStockCount({ countId: count.id, revision: count.revision }).catch(
-      () => null,
-    );
+    const result = await bookInventoryStockCount({
+      countId: count.id,
+      revision: reviewedRevision ?? 0,
+    }).catch(() => null);
     if (result?.success && result.status === 'changed') {
       // The review again, with the stock as it is now.
       const again = await reviewInventoryStockCount({ countId: count.id }).catch(() => null);
-      if (again?.success) await settle(since);
-      else setUnreviewedRevision(count.revision);
+      if (again?.success) {
+        onReviewed(again.revision);
+        await settle(since);
+      } else setUnreviewedRevision(count.revision);
     } else if (result?.success) {
       await settle(since);
     }
@@ -130,11 +138,15 @@ function useCountBooking(count: StockCount, onChanged: (itemIds: readonly string
 
 export function CountReview({
   count,
+  reviewedRevision,
+  onReviewed,
   changedItemIds,
   onChanged,
   onBack,
 }: {
   count: StockCount;
+  reviewedRevision: number | null;
+  onReviewed: (revision: number) => void;
   changedItemIds: readonly string[];
   onChanged: (itemIds: readonly string[]) => void;
   onBack: () => void;
@@ -144,8 +156,14 @@ export function CountReview({
   const listed = count.lines.filter(
     (line) => differences.includes(line) || (line.counted !== null && changedItemIds.includes(line.itemId)),
   );
-  const { book, confirm, error, needsReview } = useCountBooking(count, onChanged);
-  const stale = count.reviewedRevision !== count.revision || needsReview;
+  const { book, confirm, error, needsReview } = useCountBooking(
+    count,
+    reviewedRevision,
+    onReviewed,
+    onChanged,
+  );
+  // Another entry or review since this screen's review shows here first; the booking would refuse it.
+  const stale = count.revision !== reviewedRevision || needsReview;
 
   return (
     <section className="space-y-4" aria-labelledby="stock-count-review">
@@ -174,7 +192,7 @@ export function CountReview({
       <ErrorText>{error}</ErrorText>
       <div className="flex flex-wrap gap-2">
         {stale ? (
-          <ReviewAgain count={count} />
+          <ReviewAgain count={count} onReviewed={onReviewed} />
         ) : (
           <Button onClick={() => void confirm()} pending={book.isPending}>
             Zählung buchen
@@ -188,13 +206,16 @@ export function CountReview({
   );
 }
 
-function ReviewAgain({ count }: { count: StockCount }) {
+function ReviewAgain({ count, onReviewed }: { count: StockCount; onReviewed: (revision: number) => void }) {
   const settle = useSettleOnChange(count);
   const [error, setError] = useState<string | null>(null);
   const review = useServerAction(async () => {
     const since = settle.markChange();
     const result = await reviewInventoryStockCount({ countId: count.id }).catch(() => null);
-    if (result?.success) await settle(since);
+    if (result?.success) {
+      onReviewed(result.revision);
+      await settle(since);
+    }
     return result;
   });
   return (

@@ -73,6 +73,7 @@ create table public.inventory_stock_count_lines (
   stock_count_id uuid not null,
   item_id uuid not null,
   counted_quantity numeric(12,3) check (counted_quantity >= 0),
+  counted_unit text,
   reviewed_on_hand numeric(12,3) check (reviewed_on_hand >= 0),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -89,6 +90,8 @@ create index inventory_stock_count_lines_item_id_fk_idx on public.inventory_stoc
 
 comment on column public.inventory_stock_count_lines.counted_quantity is
   'The counted quantity in the article''s base unit; null is „nicht gezählt“ and books nothing.';
+comment on column public.inventory_stock_count_lines.counted_unit is
+  'The article''s unit when the quantity was counted; a booked count shows its result in it.';
 comment on column public.inventory_stock_count_lines.reviewed_on_hand is
   'The quantity on hand the last review showed; the booking refuses the count when it changed since.';
 
@@ -237,7 +240,7 @@ begin
   v_count := app_private.lock_open_inventory_stock_count(p_organization_id, p_stock_count_id);
 
   if p_counted_quantity is null and not p_add then
-    update public.inventory_stock_count_lines line set counted_quantity = null
+    update public.inventory_stock_count_lines line set counted_quantity = null, counted_unit = null
     where line.stock_count_id = v_count.id and line.item_id = p_item_id;
     if found then
       update public.inventory_stock_counts set revision = revision + 1
@@ -263,9 +266,15 @@ begin
     values (p_organization_id, v_count.id, p_item_id)
     on conflict (stock_count_id, item_id) do nothing;
   else
-    insert into public.inventory_stock_count_lines (organization_id, stock_count_id, item_id, counted_quantity)
-    values (p_organization_id, v_count.id, p_item_id, p_counted_quantity)
-    on conflict (stock_count_id, item_id) do update set counted_quantity = excluded.counted_quantity;
+    insert into public.inventory_stock_count_lines (
+      organization_id, stock_count_id, item_id, counted_quantity, counted_unit
+    )
+    values (
+      p_organization_id, v_count.id, p_item_id, p_counted_quantity,
+      case when p_counted_quantity is null then null else v_unit end
+    )
+    on conflict (stock_count_id, item_id) do update
+      set counted_quantity = excluded.counted_quantity, counted_unit = excluded.counted_unit;
   end if;
 
   update public.inventory_stock_counts set revision = revision + 1
@@ -554,7 +563,9 @@ as $$
     join count_row on count_row.location_id = stock.location_id and count_row.status = 'open'
     where stock.organization_id = p_organization_id and stock.quantity_on_hand > 0
   ), lines as (
-    select item.id, item.name, item.internal_sku, item.unit,
+    select item.id, item.name, item.internal_sku,
+      -- A booked count keeps the unit it was counted in, whatever the article has today.
+      case when count_row.status = 'booked' then coalesce(line.counted_unit, item.unit) else item.unit end as unit,
       coalesce(stock.quantity_on_hand, 0) as on_hand, line.counted_quantity, line.reviewed_on_hand
     from listed
     join public.inventory_items item on item.id = listed.item_id and item.organization_id = p_organization_id

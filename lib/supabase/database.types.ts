@@ -3992,6 +3992,7 @@ export type Database = {
       inventory_stock_count_lines: {
         Row: {
           counted_quantity: number | null;
+          counted_unit: string | null;
           created_at: string;
           id: string;
           item_id: string;
@@ -4002,6 +4003,7 @@ export type Database = {
         };
         Insert: {
           counted_quantity?: number | null;
+          counted_unit?: string | null;
           created_at?: string;
           id?: string;
           item_id: string;
@@ -4012,6 +4014,7 @@ export type Database = {
         };
         Update: {
           counted_quantity?: number | null;
+          counted_unit?: string | null;
           created_at?: string;
           id?: string;
           item_id?: string;

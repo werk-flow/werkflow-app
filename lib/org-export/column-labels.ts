@@ -186,6 +186,7 @@ export const COLUMN_LABELS: Record<LabeledColumn, string> = {
   cost_price_quantity: 'Preismenge (Basiseinheiten)',
   cost_rate_cents: 'Kostensatz (Cent)',
   counted_quantity: 'Gezählte Menge',
+  counted_unit: 'Gezählte Einheit',
   coverage_fingerprint: 'Prüfsumme Wartungsvertrag',
   coverage_number: 'Vertragsnummer',
   coverage_snapshot: 'Stand Wartungsvertrag',

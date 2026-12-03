@@ -46,6 +46,8 @@ export function StockCountView({ count }: { count: StockCount }) {
   useRealtimeRouterRefresh({ tables: ['inventory_stock_counts', 'inventory_stock_levels'] });
   const [step, setStep] = useState<'count' | 'review'>('count');
   const [changedItemIds, setChangedItemIds] = useState<readonly string[]>([]);
+  // The revision this screen reviewed: a booking names it, and another one in the props asks for a new review.
+  const [reviewedRevision, setReviewedRevision] = useState<number | null>(null);
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -64,6 +66,8 @@ export function StockCountView({ count }: { count: StockCount }) {
       ) : step === 'review' ? (
         <CountReview
           count={count}
+          reviewedRevision={reviewedRevision}
+          onReviewed={setReviewedRevision}
           changedItemIds={changedItemIds}
           onChanged={setChangedItemIds}
           onBack={() => setStep('count')}
@@ -71,7 +75,8 @@ export function StockCountView({ count }: { count: StockCount }) {
       ) : (
         <CountEntry
           count={count}
-          onReviewed={() => {
+          onReviewed={(revision) => {
+            setReviewedRevision(revision);
             setChangedItemIds([]);
             setStep('review');
           }}
@@ -81,7 +86,7 @@ export function StockCountView({ count }: { count: StockCount }) {
   );
 }
 
-function CountEntry({ count, onReviewed }: { count: StockCount; onReviewed: () => void }) {
+function CountEntry({ count, onReviewed }: { count: StockCount; onReviewed: (revision: number) => void }) {
   const settle = useSettleOnChange(count);
   const busy = useBusyIds();
   const [search, setSearch] = useState('');
@@ -95,7 +100,7 @@ function CountEntry({ count, onReviewed }: { count: StockCount; onReviewed: () =
     event.preventDefault();
     void review.run(async () => {
       setReviewActionError(null);
-      const failed = await drafts.settleAll(count.lines);
+      const failed = await drafts.settleAll();
       if (Object.keys(failed).length > 0) {
         // A field the search hides comes back before it takes the focus.
         flushSync(() => setSearch(''));
@@ -109,7 +114,7 @@ function CountEntry({ count, onReviewed }: { count: StockCount; onReviewed: () =
         setReviewActionError(describeCountFailure(result?.error ?? ''));
         return;
       }
-      if (await settle.confirmChange(since)) onReviewed();
+      if (await settle.confirmChange(since)) onReviewed(result.revision);
     });
   };
 
@@ -147,8 +152,8 @@ function CountEntry({ count, onReviewed }: { count: StockCount; onReviewed: () =
                 saving={busy.isBusy(line.itemId)}
                 draft={drafts.draftOf(line.itemId)}
                 error={drafts.errorOf(line.itemId)}
-                onEdit={(text) => drafts.edit(line.itemId, text)}
-                onSave={() => void drafts.save(line)}
+                onEdit={(text) => drafts.edit(line, text)}
+                onSave={() => void drafts.save(line.itemId)}
               />
             ))}
           </ul>
