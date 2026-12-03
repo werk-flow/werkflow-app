@@ -1,7 +1,7 @@
 'use client';
 
 import { CheckCircle2 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/dialog';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
+import { FileInput } from '@/components/ui/file-input';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -29,6 +30,7 @@ import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@/lib/action-messages';
 import { getBusinessTodayIso } from '@/lib/date-time/berlin';
 import { formatAlternativeMark, formatEuroCents } from '@/lib/document-rendering/format';
+import { stageDocumentUpload, type UploadFailureReason } from '@/lib/documents/upload-client';
 import {
   acceptedScopeTotals,
   offerOptions,
@@ -54,7 +56,22 @@ const FIELD = {
   date: 'offer-accept-date',
   channel: 'offer-accept-channel',
   note: 'offer-accept-note',
+  document: 'offer-accept-document',
 } as const;
+
+const DOCUMENT_FAILED = 'Die Datei konnte nicht hochgeladen werden. Versuche es erneut.';
+const DOCUMENT_FAILURE_MESSAGES: Readonly<Partial<Record<UploadFailureReason, string>>> = {
+  too_large: 'Die Datei ist größer als 50 MB. Wähle eine kleinere Datei.',
+  empty: 'Die Datei ist leer. Wähle eine andere Datei.',
+};
+const ACCEPT_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
+  ...DECISION_FAILURE_MESSAGES,
+  save_outcome_unknown: 'Die Annahme konnte nicht bestätigt werden. Versuche es erneut.',
+  file_missing: DOCUMENT_FAILED,
+  upload_failed: DOCUMENT_FAILED,
+  file_empty: DOCUMENT_FAILURE_MESSAGES.empty ?? DOCUMENT_FAILED,
+  file_too_large: DOCUMENT_FAILURE_MESSAGES.too_large ?? DOCUMENT_FAILED,
+};
 
 type AcceptableOffer = Pick<OfferDetail, 'id' | 'offerNumber' | 'version' | 'status'>;
 
@@ -128,10 +145,14 @@ type AcceptanceForm = {
   channel: AcceptanceChannel | null;
   chosen: string[];
   note: string;
+  /** The signed copy or the customer's email; optional. */
+  file: File | null;
 };
 type FieldErrors = {
   [Id in typeof FIELD.name | typeof FIELD.date | typeof FIELD.channel]?: string | undefined;
 };
+
+const KEEP_STAGED_UPLOAD_ERRORS = new Set(['save_outcome_unknown', 'unexpected_error', 'upload_failed']);
 
 /** The form's values, its field errors once submitted, and the submit that records the Annahme. */
 function useAcceptOffer(
@@ -150,7 +171,11 @@ function useAcceptOffer(
     channel: null,
     chosen: [],
     note: '',
+    file: null,
   });
+  // The chosen file's bytes in storage: a retry after a lost answer sends the same upload, so its
+  // values and key stay those of the first press. A refusal discards the upload on the server.
+  const staged = useRef<{ file: File; documentId: string } | null>(null);
   const [attempted, setAttempted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { run, isPending } = usePendingTask();
@@ -174,6 +199,17 @@ function useAcceptOffer(
     if (focusFirstInvalidField(errors) || !channel) return;
     void run(async () => {
       setError(null);
+      const { file } = form;
+      if (file && staged.current?.file !== file) {
+        const upload = await stageDocumentUpload(file);
+        if (!upload.success) {
+          setError(describeFailure(upload.error, DOCUMENT_FAILURE_MESSAGES, DOCUMENT_FAILED));
+          return;
+        }
+        staged.current = { file, documentId: upload.documentId };
+      }
+      const document =
+        file && staged.current ? { documentId: staged.current.documentId, fileName: file.name } : null;
       const since = settle.markChange();
       const values = {
         offerId: offer.id,
@@ -184,15 +220,15 @@ function useAcceptOffer(
         channel,
         note: form.note,
         chosenOptions: form.chosen,
+        document,
       };
       const input = { ...values, attemptKey: attempt.keyFor(JSON.stringify(values)) };
       // Recorded, so this tab skips the Realtime echo of its own write (lib/realtime/own-writes.ts).
       const result = await ownWrites.track(acceptOffer(input)).catch(() => null);
       if (!result?.success) {
+        if (result && !KEEP_STAGED_UPLOAD_ERRORS.has(result.error)) staged.current = null;
         setError(
-          result
-            ? describeFailure(result.error, DECISION_FAILURE_MESSAGES, DECISION_FAILED)
-            : DECISION_FAILED,
+          result ? describeFailure(result.error, ACCEPT_FAILURE_MESSAGES, DECISION_FAILED) : DECISION_FAILED,
         );
         return;
       }
@@ -261,15 +297,7 @@ function AcceptOfferDialog({
               />
             )}
             {totals && <ScopeTotalsLine totals={totals} />}
-            <Field label="Notiz" htmlFor={FIELD.note}>
-              <Textarea
-                id={FIELD.note}
-                value={form.note}
-                maxLength={2000}
-                disabled={isPending}
-                onChange={(event) => update({ note: event.target.value })}
-              />
-            </Field>
+            <AcceptanceEvidence form={form} update={update} disabled={isPending} />
             <ErrorText>{error}</ErrorText>
           </DialogBody>
           <DialogFooter>
@@ -387,5 +415,55 @@ function ScopeTotalsLine({ totals }: { totals: ScopeTotals }) {
       Auftragsumfang: <span className="tabular-nums">{formatEuroCents(totals.netCents)}</span> netto,{' '}
       <span className="font-medium tabular-nums">{formatEuroCents(totals.grossCents)}</span> brutto
     </p>
+  );
+}
+
+function AcceptanceEvidence({
+  form,
+  update,
+  disabled,
+}: {
+  form: Pick<AcceptanceForm, 'file' | 'note'>;
+  update: (patch: Partial<AcceptanceForm>) => void;
+  disabled: boolean;
+}) {
+  const { file } = form;
+  return (
+    <>
+      <Field
+        label="Unterschriebenes Angebot oder E-Mail"
+        htmlFor={FIELD.document}
+        description="Optional. Die Datei liegt danach bei den Dokumenten, nur mit dem Angebot und dem Kunden verknüpft."
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <FileInput
+            buttonLabel="Datei auswählen"
+            fileName={file?.name ?? null}
+            disabled={disabled}
+            onSelect={(file) => update({ file })}
+          />
+          {file && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={disabled}
+              onClick={() => update({ file: null })}
+            >
+              Entfernen
+            </Button>
+          )}
+        </div>
+      </Field>
+      <Field label="Notiz" htmlFor={FIELD.note}>
+        <Textarea
+          id={FIELD.note}
+          value={form.note}
+          maxLength={2000}
+          disabled={disabled}
+          onChange={(event) => update({ note: event.target.value })}
+        />
+      </Field>
+    </>
   );
 }
