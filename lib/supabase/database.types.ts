@@ -4651,6 +4651,7 @@ export type Database = {
           issued_at: string | null;
           issued_by: string | null;
           job_id: string | null;
+          kind: string;
           line_net_cents: number;
           logo_storage_path: string | null;
           opening_text: string;
@@ -4690,6 +4691,7 @@ export type Database = {
           issued_at?: string | null;
           issued_by?: string | null;
           job_id?: string | null;
+          kind?: string;
           line_net_cents?: number;
           logo_storage_path?: string | null;
           opening_text?: string;
@@ -4729,6 +4731,7 @@ export type Database = {
           issued_at?: string | null;
           issued_by?: string | null;
           job_id?: string | null;
+          kind?: string;
           line_net_cents?: number;
           logo_storage_path?: string | null;
           opening_text?: string;
@@ -6001,7 +6004,7 @@ export type Database = {
           reference: string | null;
           renewal_date: string | null;
           review_due_date: string | null;
-          site_id: string;
+          site_id: string | null;
           status: Database["public"]["Enums"]["maintenance_coverage_status"];
           updated_at: string;
           updated_by: string;
@@ -6022,7 +6025,7 @@ export type Database = {
           reference?: string | null;
           renewal_date?: string | null;
           review_due_date?: string | null;
-          site_id: string;
+          site_id?: string | null;
           status?: Database["public"]["Enums"]["maintenance_coverage_status"];
           updated_at?: string;
           updated_by: string;
@@ -6043,7 +6046,7 @@ export type Database = {
           reference?: string | null;
           renewal_date?: string | null;
           review_due_date?: string | null;
-          site_id?: string;
+          site_id?: string | null;
           status?: Database["public"]["Enums"]["maintenance_coverage_status"];
           updated_at?: string;
           updated_by?: string;
@@ -18997,17 +19000,30 @@ export type Database = {
           isSetofReturn: false;
         };
       };
-      create_invoice: {
-        Args: {
-          p_actor_id: string;
-          p_attempt_key: string;
-          p_client_id: string;
-          p_organization_id: string;
-          p_work_id: string;
-          p_work_kind: string;
-        };
-        Returns: string;
-      };
+      create_invoice:
+        | {
+            Args: {
+              p_actor_id: string;
+              p_attempt_key: string;
+              p_client_id: string;
+              p_organization_id: string;
+              p_work_id: string;
+              p_work_kind: string;
+            };
+            Returns: string;
+          }
+        | {
+            Args: {
+              p_actor_id: string;
+              p_attempt_key: string;
+              p_client_id: string;
+              p_kind: string;
+              p_organization_id: string;
+              p_work_id: string;
+              p_work_kind: string;
+            };
+            Returns: string;
+          };
       create_job_instruction_item: {
         Args: {
           p_actor_id: string;
@@ -19158,7 +19174,7 @@ export type Database = {
           reference: string | null;
           renewal_date: string | null;
           review_due_date: string | null;
-          site_id: string;
+          site_id: string | null;
           status: Database["public"]["Enums"]["maintenance_coverage_status"];
           updated_at: string;
           updated_by: string;
@@ -23508,6 +23524,40 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      set_maintenance_plan_coverage: {
+        Args: {
+          p_actor_id: string;
+          p_expected_version: number;
+          p_idempotency_key: string;
+          p_maintenance_coverage_id: string;
+          p_maintenance_plan_id: string;
+          p_organization_id: string;
+        };
+        Returns: {
+          archived_at: string | null;
+          archived_by: string | null;
+          client_id: string;
+          created_at: string;
+          created_by: string;
+          current_revision_id: string | null;
+          generation_through_date: string | null;
+          id: string;
+          maintenance_coverage_id: string | null;
+          organization_id: string;
+          plan_number: string;
+          site_id: string;
+          status: Database["public"]["Enums"]["maintenance_plan_status"];
+          updated_at: string;
+          updated_by: string;
+          version: number;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "maintenance_plans";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
       set_organization_user_preference: {
         Args: {
           p_organization_id: string;
@@ -25342,7 +25392,8 @@ export type Database = {
         | "status_changed"
         | "horizon_extended"
         | "archived"
-        | "restored";
+        | "restored"
+        | "coverage_changed";
       maintenance_plan_status: "draft" | "active" | "suspended" | "terminated";
       maintenance_scope_outcome: "complete" | "partial" | "unresolved";
       org_role: "admin" | "buero" | "employee";
@@ -26027,6 +26078,7 @@ export const Constants = {
         "horizon_extended",
         "archived",
         "restored",
+        "coverage_changed",
       ],
       maintenance_plan_status: ["draft", "active", "suspended", "terminated"],
       maintenance_scope_outcome: ["complete", "partial", "unresolved"],

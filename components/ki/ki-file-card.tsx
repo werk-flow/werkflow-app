@@ -1,7 +1,7 @@
 'use client';
 
 import { FileText, Image as ImageIcon } from 'lucide-react';
-import { memo, useState } from 'react';
+import { useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -20,6 +20,7 @@ export function fileFacts(file: Pick<AiChatFile, 'mimeType' | 'sizeBytes' | 'pag
 }
 
 export function FileTypeIcon({ mimeType }: { mimeType: string }): React.JSX.Element {
+  'use memo';
   return mimeType === 'application/pdf' ? (
     <FileText className="size-5 shrink-0 text-muted-foreground" />
   ) : (
@@ -53,7 +54,7 @@ async function openFile(organizationId: string, fileId: string): Promise<string 
  * made on its side, marked as a KI-Entwurf (B20). Its name is plain text, never
  * Markdown (B11).
  */
-export const KiFileCard = memo(function KiFileCard({
+export function KiFileCard({
   organizationId,
   file,
   unconfirmed,
@@ -62,6 +63,7 @@ export const KiFileCard = memo(function KiFileCard({
   file: AiChatFile;
   unconfirmed: boolean;
 }): React.JSX.Element {
+  'use memo';
   const opening = usePendingTask();
   const [error, setError] = useState<string | null>(null);
   const made = file.origin === 'agent';
@@ -96,4 +98,4 @@ export const KiFileCard = memo(function KiFileCard({
       {error && <ErrorText>{error}</ErrorText>}
     </div>
   );
-});
+}

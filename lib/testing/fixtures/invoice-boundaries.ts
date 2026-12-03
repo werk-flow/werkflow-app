@@ -13,6 +13,8 @@ import { installPageWorld, refusal, renderTree } from './page-render';
 
 const ownClientId = '97000000-0000-4000-8000-000000000001';
 const foreignClientId = '97000000-0000-4000-8000-000000000009';
+const ownJobId = '97100000-0000-4000-8000-000000000001';
+const foreignJobId = '97100000-0000-4000-8000-000000000009';
 const ownInvoiceId = '98000000-0000-4000-8000-000000000001';
 const foreignInvoiceId = '98000000-0000-4000-8000-000000000009';
 const attemptKey = '99000000-0000-4000-8000-000000000001';
@@ -65,6 +67,16 @@ await assertRefused(
   world,
   [
     ['createInvoice', () => createInvoice({ attemptKey, clientId: ownClientId, work: null })],
+    [
+      'createInvoice Abschlagsrechnung',
+      () =>
+        createInvoice({
+          attemptKey,
+          clientId: ownClientId,
+          work: { kind: 'job', id: ownJobId },
+          kind: 'abschlagsrechnung',
+        }),
+    ],
     ['saveInvoiceDraft', () => save(ownInvoiceId)],
     ['deleteInvoiceDraft', () => remove(ownInvoiceId)],
   ],
@@ -86,6 +98,7 @@ refuseForeignIds(
   new Map([
     [foreignClientId, 'client_not_found'],
     [foreignInvoiceId, 'invoice_not_found'],
+    [foreignJobId, 'work_not_found'],
   ]),
   ownInvoiceId,
 );
@@ -110,13 +123,46 @@ await assertRefused(
   'one-call',
 );
 
-// A bad id, a unit outside the list or a fourth decimal never reaches the database.
+await assertRefused(
+  world,
+  [
+    [
+      'createInvoice Anzahlungsrechnung for a foreign job',
+      () =>
+        createInvoice({
+          attemptKey,
+          clientId: ownClientId,
+          work: { kind: 'job', id: foreignJobId },
+          kind: 'anzahlungsrechnung',
+        }),
+    ],
+  ],
+  { success: false, error: 'work_not_found' },
+  'one-call',
+);
+
+// A bad id, a unit outside the list, a fourth decimal or an instalment without an Auftrag or Projekt
+// never reaches the database.
 await assertRefused(
   world,
   [
     [
       'createInvoice bad customer id',
       () => createInvoice({ attemptKey, clientId: 'not-a-uuid', work: null }),
+    ],
+    [
+      'createInvoice Abschlagsrechnung without work',
+      () => createInvoice({ attemptKey, clientId: ownClientId, work: null, kind: 'abschlagsrechnung' }),
+    ],
+    [
+      'createInvoice Anzahlungsrechnung for a Servicefall',
+      () =>
+        createInvoice({
+          attemptKey,
+          clientId: ownClientId,
+          work: { kind: 'service_case', id: ownJobId },
+          kind: 'anzahlungsrechnung',
+        }),
     ],
     [
       'saveInvoiceDraft unknown unit',
@@ -155,6 +201,7 @@ assert.deepEqual(await createInvoice({ attemptKey, clientId: ownClientId, work: 
   success: true,
   invoiceId: ownInvoiceId,
 });
+assert.equal(world.rpcCalls[0]?.args.p_kind, 'rechnung', 'a create without a kind is a plain Rechnung');
 assert.deepEqual(await save(ownInvoiceId), { success: true, version: 2 });
 assert.deepEqual(await remove(ownInvoiceId), { success: true });
 assert.deepEqual(

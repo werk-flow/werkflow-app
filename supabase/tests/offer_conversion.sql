@@ -145,7 +145,7 @@ select name, public.create_offer('38800000-0000-4000-8000-000000000002', '388000
   gen_random_uuid(), name, '38800000-0000-4000-8000-000000000020', '38800000-0000-4000-8000-000000000030', null,
   case when name = 'existing' then 'job' end,
   case when name = 'existing' then '38800000-0000-4000-8000-000000000050'::uuid end)
-from unnest(array['job', 'project', 'existing', 'stale', 'unaccepted']) name;
+from unnest(array['job', 'project', 'existing', 'stale', 'unaccepted', 'late']) name;
 select pg_temp.accepted_offer(pg_temp.id(name)) from ids where name <> 'unaccepted';
 
 -- „job“ becomes a new job for the accepted customer with the next number and the site's address,
@@ -281,6 +281,81 @@ begin
     or v_parties.source is distinct from 'buero'
     or (select count(*) from public.jobs where organization_id = '38800000-0000-4000-8000-000000000010') <> 2 then
     raise exception 'binding the offer''s job answered % with the parties %', v_answer, to_jsonb(v_parties);
+  end if;
+end;
+$$;
+
+-- A refusal of the conversion's last write, its history entry, leaves nothing behind: no work, no
+-- order or baseline line, no billing parties, no planned material, and the offer as it was.
+create function pg_temp.footprint() returns jsonb language sql as $$
+  select jsonb_build_object(
+    'jobs', (select count(*) from public.jobs where organization_id = '38800000-0000-4000-8000-000000000010'),
+    'projects', (select count(*) from public.projects where organization_id = '38800000-0000-4000-8000-000000000010'),
+    'orders', (select count(*) from public.orders where organization_id = '38800000-0000-4000-8000-000000000010'),
+    'orderLines', (select count(*) from public.order_lines
+      where organization_id = '38800000-0000-4000-8000-000000000010'),
+    'billingParties', (select count(*) from public.work_billing_parties
+      where organization_id = '38800000-0000-4000-8000-000000000010'),
+    'material', (select count(*) from public.job_material_lines
+      where organization_id = '38800000-0000-4000-8000-000000000010'),
+    'offer', (select to_jsonb(offer) from public.offers offer where offer.id = pg_temp.id('late')),
+    'offerEvents', (select count(*) from public.offer_events where offer_id = pg_temp.id('late')));
+$$;
+grant execute on function pg_temp.footprint() to service_role;
+reset role;
+-- It refuses only once every other write of the conversion is in place, so the refusal is the last step.
+create function pg_temp.refuse_conversion_history() returns trigger language plpgsql as $$
+declare
+  v_work uuid := (new.payload ->> 'workId')::uuid;
+  v_order uuid := (new.payload ->> 'orderId')::uuid;
+begin
+  if new.event_type is distinct from 'converted' or new.offer_id is distinct from pg_temp.id('late') then
+    return new;
+  end if;
+  if not exists (select 1 from public.jobs where id = v_work union all select 1 from public.projects where id = v_work)
+    or not exists (select 1 from public.orders where id = v_order and offer_id = new.offer_id)
+    or (select count(*) from public.order_lines where order_id = v_order) is distinct from 7::bigint
+    or not exists (select 1 from public.work_billing_parties where work_id = v_work and source = 'buero')
+    or (select count(*) from public.job_material_lines material
+        join public.order_lines line on line.id = material.source_id and material.source_kind = 'order_line'
+        where line.order_id = v_order) is distinct from 2::bigint
+    or (select version from public.offers where id = new.offer_id) is distinct from new.version then
+    raise exception 'the history entry came before the conversion''s writes';
+  end if;
+  raise exception 'history refused';
+end;
+$$;
+create trigger "ZZ_test_refuse_conversion_history" before insert on public.offer_events
+  for each row execute function pg_temp.refuse_conversion_history();
+set local role service_role;
+do $$
+declare
+  v_before jsonb := pg_temp.footprint();
+  v_target text;
+begin
+  foreach v_target in array array['job', 'project'] loop
+    perform pg_temp.expect_refusal('a ' || v_target || ' conversion whose history is refused',
+      format('select pg_temp.convert(%L, %L, gen_random_uuid())', pg_temp.id('late'), v_target),
+      'history refused');
+    if pg_temp.footprint() is distinct from v_before then
+      raise exception 'a refused % conversion left % behind of %', v_target, pg_temp.footprint(), v_before;
+    end if;
+  end loop;
+end;
+$$;
+reset role;
+alter table public.offer_events disable trigger "ZZ_test_refuse_conversion_history";
+set local role service_role;
+-- Without the refusal the same offer converts, so the refused run reached the history entry.
+do $$
+declare
+  v_before jsonb := pg_temp.footprint();
+  v_answer jsonb := pg_temp.convert(pg_temp.id('late'), 'job', gen_random_uuid());
+begin
+  if v_answer ->> 'replay' is distinct from 'false'
+    or (pg_temp.footprint() ->> 'material')::int - (v_before ->> 'material')::int is distinct from 2
+    or (pg_temp.footprint() ->> 'billingParties')::int <= (v_before ->> 'billingParties')::int then
+    raise exception 'the offer refused before converted as % with %', v_answer, pg_temp.footprint();
   end if;
 end;
 $$;
