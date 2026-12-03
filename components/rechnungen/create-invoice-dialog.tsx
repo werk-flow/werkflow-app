@@ -26,14 +26,21 @@ import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
 import { describeFailure } from '@/lib/action-messages';
 import { createInvoice } from '@/lib/invoices/actions';
 import {
+  INSTALMENT_WORK_KINDS,
+  INVOICE_KIND_LABELS,
+  INVOICE_KINDS,
   INVOICE_WORK_KINDS,
   INVOICE_WORK_LABELS,
+  invoiceKindSchema,
   invoiceWorkKindSchema,
+  billsWorkChain,
+  type InvoiceKind,
   type InvoiceWorkKind,
 } from '@/lib/invoices/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { INVOICE_FAILURE_MESSAGES } from './invoice-failure-messages';
 
+const KIND_FIELD = 'invoice-kind';
 const CLIENT_FIELD = 'invoice-client';
 const WORK_KIND_FIELD = 'invoice-work-kind';
 const WORK_FIELD = 'invoice-work';
@@ -46,7 +53,16 @@ const OPTION_KIND: Record<InvoiceWorkKind, 'jobs' | 'projects' | 'service-cases'
   service_case: 'service-cases',
 };
 
-type Form = { client: ClientSelectItem | null; workKind: InvoiceWorkKind | null; workId: string };
+type Form = {
+  kind: InvoiceKind;
+  client: ClientSelectItem | null;
+  workKind: InvoiceWorkKind | null;
+  workId: string;
+};
+
+/** An instalment and a Schlussrechnung bill one Auftrag or Projekt: no Servicefall and never none. */
+const takesWork = (kind: InvoiceKind, workKind: InvoiceWorkKind): boolean =>
+  !billsWorkChain(kind) || INSTALMENT_WORK_KINDS.some((instalmentWork) => instalmentWork === workKind);
 
 /** What a page's „Rechnung erstellen“ fills in: its customer and, on a work's page, that work. */
 export type InvoicePreset = {
@@ -57,14 +73,23 @@ export type InvoicePreset = {
 function formErrors(form: Form): Record<string, string | undefined> {
   return {
     [CLIENT_FIELD]: form.client ? undefined : 'Wähle den Kunden.',
+    [WORK_KIND_FIELD]:
+      billsWorkChain(form.kind) && !form.workKind
+        ? `Eine ${INVOICE_KIND_LABELS[form.kind]} gehört zu einem Auftrag oder Projekt. Wähle eins.`
+        : undefined,
     [WORK_FIELD]:
-      form.workKind && !form.workId ? 'Wähle aus, wofür die Rechnung ist, oder „Ohne Bezug“.' : undefined,
+      form.workKind && !form.workId
+        ? billsWorkChain(form.kind)
+          ? `Wähle ${form.workKind === 'project' ? 'das Projekt' : 'den Auftrag'}.`
+          : 'Wähle aus, wofür die Rechnung ist, oder „Ohne Bezug“.'
+        : undefined,
   };
 }
 
 /**
- * „Rechnung erstellen“: the customer, optionally one of its jobs, projects or
- * Servicefälle. The draft opens on its own page, where lines and terms are
+ * „Rechnung erstellen“: the kind, the customer, and one of its jobs, projects
+ * or Servicefälle, optional for a plain Rechnung and a job or project for an
+ * instalment. The draft opens on its own page, where lines and terms are
  * filled in. A press repeated after a lost answer sends the same key and
  * opens the first draft.
  */
@@ -73,6 +98,7 @@ export function CreateInvoiceDialog({ onClose, preset }: { onClose: () => void; 
   // A changed form gets a new key: only a repeat of the same press answers with the first draft.
   const [attemptKey, setAttemptKey] = useState(() => crypto.randomUUID());
   const [form, setFormState] = useState<Form>({
+    kind: 'rechnung',
     client: preset?.client ?? null,
     workKind: preset?.work?.kind ?? null,
     workId: preset?.work?.id ?? '',
@@ -94,7 +120,7 @@ export function CreateInvoiceDialog({ onClose, preset }: { onClose: () => void; 
     const work = form.workKind && form.workId ? { kind: form.workKind, id: form.workId } : null;
     void run(async () => {
       setError(null);
-      const result = await createInvoice({ attemptKey, clientId, work }).catch(() => null);
+      const result = await createInvoice({ attemptKey, clientId, work, kind: form.kind }).catch(() => null);
       if (!result?.success) {
         setError(result ? describeFailure(result.error, INVOICE_FAILURE_MESSAGES, SAVE_FAILED) : SAVE_FAILED);
         return;
@@ -117,22 +143,19 @@ export function CreateInvoiceDialog({ onClose, preset }: { onClose: () => void; 
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4">
-            <Field label="Kunde" htmlFor={CLIENT_FIELD} required error={shownErrors[CLIENT_FIELD]}>
-              <ClientSelectWithCreate
-                id={CLIENT_FIELD}
-                value={form.client?.id ?? ''}
-                selectedClient={form.client}
-                onValueChange={(_value, client) =>
-                  setForm({
-                    client,
-                    workKind: form.workKind,
-                    workId: client?.id === form.client?.id ? form.workId : '',
-                  })
-                }
-                disabled={pending}
-              />
-            </Field>
-            <WorkFields form={form} onChange={setForm} error={shownErrors[WORK_FIELD]} disabled={pending} />
+            <KindField form={form} onChange={setForm} disabled={pending} />
+            <ClientField
+              form={form}
+              onChange={setForm}
+              error={shownErrors[CLIENT_FIELD]}
+              disabled={pending}
+            />
+            <WorkFields
+              form={form}
+              onChange={setForm}
+              errors={{ kind: shownErrors[WORK_KIND_FIELD], work: shownErrors[WORK_FIELD] }}
+              disabled={pending}
+            />
             <ErrorText>{error}</ErrorText>
           </DialogBody>
           <DialogFooter>
@@ -149,8 +172,8 @@ export function CreateInvoiceDialog({ onClose, preset }: { onClose: () => void; 
   );
 }
 
-/** „Abrechnen für“: none, or one job, project or Servicefall of the chosen customer. */
-function WorkFields({
+/** „Kunde“: a new customer clears the work of the earlier one. */
+function ClientField({
   form,
   onChange,
   error,
@@ -161,6 +184,78 @@ function WorkFields({
   error: string | undefined;
   disabled: boolean;
 }) {
+  return (
+    <Field label="Kunde" htmlFor={CLIENT_FIELD} required error={error}>
+      <ClientSelectWithCreate
+        id={CLIENT_FIELD}
+        value={form.client?.id ?? ''}
+        selectedClient={form.client}
+        onValueChange={(_value, client) =>
+          onChange({ ...form, client, workId: client?.id === form.client?.id ? form.workId : '' })
+        }
+        disabled={disabled}
+      />
+    </Field>
+  );
+}
+
+/** „Art“: the kind; an instalment keeps only a chosen Auftrag or Projekt. */
+function KindField({
+  form,
+  onChange,
+  disabled,
+}: {
+  form: Form;
+  onChange: (form: Form) => void;
+  disabled: boolean;
+}) {
+  return (
+    <Field label="Art" htmlFor={KIND_FIELD} required>
+      <Select
+        value={form.kind}
+        onValueChange={(value) => {
+          const kind = invoiceKindSchema.safeParse(value).data ?? 'rechnung';
+          const keepsWork = form.workKind !== null && takesWork(kind, form.workKind);
+          onChange({
+            ...form,
+            kind,
+            workKind: keepsWork ? form.workKind : null,
+            workId: keepsWork ? form.workId : '',
+          });
+        }}
+        disabled={disabled}
+      >
+        <SelectTrigger id={KIND_FIELD} className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {INVOICE_KINDS.map((kind) => (
+            <SelectItem key={kind} value={kind}>
+              {INVOICE_KIND_LABELS[kind]}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Field>
+  );
+}
+
+/**
+ * „Abrechnen für“: none, or one job, project or Servicefall of the chosen
+ * customer; for an instalment one job or project.
+ */
+function WorkFields({
+  form,
+  onChange,
+  errors,
+  disabled,
+}: {
+  form: Form;
+  onChange: (form: Form) => void;
+  errors: { kind: string | undefined; work: string | undefined };
+  disabled: boolean;
+}) {
+  const instalment = billsWorkChain(form.kind);
   const clientId = form.client?.id;
   const workSearch = useJobEntityOptions(
     { kind: OPTION_KIND[form.workKind ?? 'job'], purpose: 'invoice-work', ...(clientId ? { clientId } : {}) },
@@ -170,20 +265,20 @@ function WorkFields({
   const workOptions = workSearch.options.filter((option) => option.clientId === clientId);
   return (
     <>
-      <Field label="Abrechnen für" htmlFor={WORK_KIND_FIELD}>
+      <Field label="Abrechnen für" htmlFor={WORK_KIND_FIELD} required={instalment} error={errors.kind}>
         <Select
-          value={form.workKind ?? NO_WORK}
+          value={form.workKind ?? (instalment ? '' : NO_WORK)}
           onValueChange={(value) =>
             onChange({ ...form, workKind: invoiceWorkKindSchema.safeParse(value).data ?? null, workId: '' })
           }
           disabled={disabled || !form.client}
         >
           <SelectTrigger id={WORK_KIND_FIELD} className="w-full">
-            <SelectValue />
+            <SelectValue placeholder="Auftrag oder Projekt wählen" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={NO_WORK}>Ohne Bezug</SelectItem>
-            {INVOICE_WORK_KINDS.map((kind) => (
+            {!instalment && <SelectItem value={NO_WORK}>Ohne Bezug</SelectItem>}
+            {INVOICE_WORK_KINDS.filter((kind) => takesWork(form.kind, kind)).map((kind) => (
               <SelectItem key={kind} value={kind}>
                 {INVOICE_WORK_LABELS[kind]}
               </SelectItem>
@@ -192,7 +287,7 @@ function WorkFields({
         </Select>
       </Field>
       {form.workKind && (
-        <Field label={INVOICE_WORK_LABELS[form.workKind]} htmlFor={WORK_FIELD} required error={error}>
+        <Field label={INVOICE_WORK_LABELS[form.workKind]} htmlFor={WORK_FIELD} required error={errors.work}>
           <SearchableSelect
             id={WORK_FIELD}
             value={form.workId}

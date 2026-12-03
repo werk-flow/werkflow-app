@@ -45,8 +45,8 @@ export function buildTimeCorrectionProposedFacts({
     employeeRecordId: baseEmployeeRecordId,
     entryType,
     timestamp: new Date(localValue).toISOString(),
-    jobId: jobId === 'none' ? null : jobId,
-    activityKind,
+    jobId: kind === 'split' ? (entry?.jobId ?? null) : jobId === 'none' ? null : jobId,
+    activityKind: kind === 'split' ? (entry?.activityKind ?? 'work') : activityKind,
   });
   let proposedFacts: TimeCorrectionProposedFact[] = [];
   if (kind === 'split') {

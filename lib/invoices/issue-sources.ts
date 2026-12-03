@@ -3,8 +3,26 @@ import 'server-only';
 import { readCompanyProfile } from '@/lib/company-profile/reads';
 import { getCachedMemberships } from '@/lib/data/cached';
 import type { AdminClient } from '@/lib/supabase/admin';
+import { draftAmounts } from './amounts';
 import { postalAddressOf, type IssueFinding, type IssueSnapshot } from './issue-model';
-import type { InvoiceDetail } from './types';
+import { billsWorkChain, INVOICE_KIND_LABELS, MAX_DEDUCTED_INSTALMENTS, type InvoiceDetail } from './types';
+
+/** What keeps a Schlussrechnung from its number besides the fields: too many instalments, or more deducted than billed. */
+function finalFindings(invoice: InvoiceDetail): IssueFinding[] {
+  if (invoice.kind !== 'schlussrechnung' || invoice.lines.length === 0) return [];
+  if (invoice.deductibleCount > MAX_DEDUCTED_INSTALMENTS) {
+    return [
+      {
+        label: `Höchstens ${MAX_DEDUCTED_INSTALMENTS} Anzahlungen und Abschläge je Schlussrechnung (es sind ${invoice.deductibleCount})`,
+        href: null,
+      },
+    ];
+  }
+  // Its Stornorechnung would ask the customer to pay, so a negative Schlussrechnung could never be cancelled.
+  return draftAmounts(invoice.lines, invoice.deductions).totals.grossCents < 0
+    ? [{ label: 'Positionen, die die abgezogenen Anzahlungen und Abschläge mindestens decken', href: null }]
+    : [];
+}
 
 // What a draft is issued from: its own lines and terms, one read of the
 // company profile, and the Rechnungsempfänger's name and address. The issue
@@ -12,9 +30,18 @@ import type { InvoiceDetail } from './types';
 
 /** What a draft lacks before the rules can read it. */
 export function completenessFindings(invoice: InvoiceDetail): IssueFinding[] {
+  const serviceLabel =
+    invoice.kind === 'anzahlungsrechnung'
+      ? 'Voraussichtliches Leistungsdatum oder voraussichtlicher Leistungszeitraum'
+      : 'Leistungsdatum oder Leistungszeitraum';
   return [
+    // A deleted Auftrag or Projekt leaves its instalment without the work it is part of.
+    ...(billsWorkChain(invoice.kind) && !invoice.work
+      ? [{ label: `Auftrag oder Projekt der ${INVOICE_KIND_LABELS[invoice.kind]}`, href: null }]
+      : []),
     ...(invoice.lines.length === 0 ? [{ label: 'Mindestens eine Position', href: null }] : []),
-    ...(invoice.serviceStart ? [] : [{ label: 'Leistungsdatum oder Leistungszeitraum', href: null }]),
+    ...(invoice.serviceStart ? [] : [{ label: serviceLabel, href: null }]),
+    ...finalFindings(invoice),
     ...(postalAddressOf(invoice.recipient.address)
       ? []
       : [

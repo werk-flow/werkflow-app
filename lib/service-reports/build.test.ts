@@ -34,6 +34,7 @@ type CustomerSafeKey =
   | 'value'
   | 'openDefects'
   | 'nextStep'
+  | 'nextMaintenance'
   | 'signature'
   | 'signerName'
   | 'signedOn';
@@ -53,6 +54,7 @@ const source: ServiceReportSource = {
       manufacturer: 'Musterwerk',
       model: 'Therm 25',
       locationDetail: 'Keller',
+      nextDueDate: null,
     },
   ],
   evidence: [
@@ -130,6 +132,7 @@ describe('the Servicebericht model', () => {
       readings: [{ description: 'Kondensatleitung', location: 'Keller', value: '2,5 m' }],
       openDefects: [],
       nextStep: null,
+      nextMaintenance: [],
       signature: { signerName: 'Erika Musterfrau', signedOn: '2026-11-14' },
     });
   });
@@ -167,5 +170,46 @@ describe('the Servicebericht model', () => {
     expect(report.workDone).toEqual([]);
     expect(report.readings).toEqual([]);
     expect(report.signature).toBeNull();
+  });
+});
+
+describe('the next regular maintenance recommendation', () => {
+  test.each([
+    ['2027-01-31', 'Januar 2027'],
+    ['2028-02-29', 'Februar 2028'],
+    ['2026-01-01', 'Januar 2026'],
+  ])('prints the saved month of %s, including past dates and year changes', (nextDueDate, month) => {
+    const report = buildServiceReport({
+      ...source,
+      completedOn: '2026-12-31',
+      equipment: source.equipment.map((item) => ({ ...item, nextDueDate })),
+    });
+    expect(report.nextMaintenance).toEqual([`empfohlen im ${month}`]);
+  });
+
+  test('names each Anlage when their next maintenance months differ', () => {
+    const first = source.equipment[0];
+    if (!first) throw new Error('fixture needs an Anlage');
+    const report = buildServiceReport({
+      ...source,
+      equipment: [
+        { ...first, nextDueDate: '2027-01-31' },
+        { ...first, name: 'Wärmepumpe', equipmentNumber: 'AN-0008', nextDueDate: '2027-07-01' },
+      ],
+    });
+    expect(report.nextMaintenance).toEqual([
+      'Gas-Brennwertkessel · Anlage AN-0007: empfohlen im Januar 2027',
+      'Wärmepumpe · Anlage AN-0008: empfohlen im Juli 2027',
+    ]);
+  });
+
+  test('prints no recommendation when the plan has no next date and keeps a Rückkehr separate', () => {
+    const report = buildServiceReport({
+      ...source,
+      equipment: source.equipment.map((item) => ({ ...item, nextDueDate: null })),
+      finding: { defects: ['Undicht'], nextAction: 'return_visit', targetDate: '2026-12-01' },
+    });
+    expect(report.nextMaintenance).toEqual([]);
+    expect(report.nextStep).toContain('01.12.2026');
   });
 });

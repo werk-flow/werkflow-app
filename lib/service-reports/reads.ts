@@ -213,6 +213,7 @@ export type VisitReportFacts = Omit<ServiceReportSource, 'issuedOn' | 'recipient
 async function readReportEquipment(
   context: ServiceManagerContext,
   revisionId: string,
+  nextDueDate: string | null,
 ): Promise<ServiceReportSource['equipment'] | null> {
   const links = await readCompleteRows(
     (from, to) =>
@@ -243,6 +244,7 @@ async function readReportEquipment(
     manufacturer: item.manufacturer,
     model: item.model,
     locationDetail: item.location_detail,
+    nextDueDate,
   }));
 }
 
@@ -341,7 +343,7 @@ export async function readVisitReportFacts(
     'readVisitReportFacts: due work read failed',
     context.admin
       .from('maintenance_due_work')
-      .select('id, status, completed_on, scope_outcome, job_id, maintenance_plan_revision_id')
+      .select('id, status, completed_on, scope_outcome, job_id, maintenance_plan_revision_id, next_due_date')
       .eq('organization_id', context.organizationId)
       .eq('id', dueWorkId)
       .maybeSingle(),
@@ -359,7 +361,7 @@ export async function readVisitReportFacts(
       .eq('organization_id', context.organizationId)
       .eq('id', due.job_id)
       .maybeSingle(),
-    readReportEquipment(context, due.maintenance_plan_revision_id),
+    readReportEquipment(context, due.maintenance_plan_revision_id, due.next_due_date),
     readReportEvidence(context, due.id),
     context.admin
       .from('maintenance_visit_findings')

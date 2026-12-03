@@ -52,6 +52,7 @@ function negatedCents(cents: number): number {
 type StornoSource = Pick<
   InvoiceDetail,
   | 'id'
+  | 'kind'
   | 'serviceStart'
   | 'serviceEnd'
   | 'orderReference'
@@ -60,6 +61,7 @@ type StornoSource = Pick<
   | 'lineNetCents'
   | 'taxCents'
   | 'grossCents'
+  | 'deductions'
 > & { invoiceNumber: string; issueDate: string };
 
 /** The terms, lines, totals and links of a Stornorechnung. */
@@ -75,9 +77,10 @@ type StornoFacts = Omit<StornoSource, 'id' | 'invoiceNumber' | 'issueDate'> &
     | 'cancellationReason'
   >;
 
-/** What the Stornorechnung of `original` holds, as cancel_invoice copies it. */
+/** What the Stornorechnung of `original` holds, its kind included, as cancel_invoice copies it. */
 export function stornoOf(original: StornoSource, reason: string): StornoFacts {
   return {
+    kind: original.kind,
     serviceStart: original.serviceStart,
     serviceEnd: original.serviceEnd,
     paymentDueDays: 0,
@@ -97,5 +100,7 @@ export function stornoOf(original: StornoSource, reason: string): StornoFacts {
     grossCents: negatedCents(original.grossCents),
     cancels: { id: original.id, invoiceNumber: original.invoiceNumber, issueDate: original.issueDate },
     cancellationReason: reason,
+    // A Schlussrechnung's deductions as issued; the e-invoice of its Stornorechnung negates them.
+    deductions: original.deductions,
   };
 }

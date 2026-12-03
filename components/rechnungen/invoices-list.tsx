@@ -8,7 +8,13 @@ import { ListRow } from '@/components/ui/list-row';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { formatEuroCents } from '@/lib/document-rendering/format';
-import { INVOICE_STATUS_LABELS, type InvoiceListEntry, type InvoiceStatus } from '@/lib/invoices/types';
+import {
+  INVOICE_KIND_LABELS,
+  INVOICE_STATUS_LABELS,
+  billsWorkChain,
+  type InvoiceListEntry,
+  type InvoiceStatus,
+} from '@/lib/invoices/types';
 import { ClientRecipientLine } from '@/components/shared/client-recipient-line';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { formatGermanDate } from '@/lib/utils';
@@ -36,6 +42,11 @@ function refersToLabel(entry: InvoiceListEntry): string | null {
   return `${entry.refersTo.kind === 'storno' ? 'Storno' : 'Korrektur'} zu ${number}`;
 }
 
+/** „Anzahlungsrechnung“, „Abschlagsrechnung“ or „Schlussrechnung“; null for a plain Rechnung. */
+function kindLabel(entry: InvoiceListEntry): string | null {
+  return billsWorkChain(entry.kind) ? INVOICE_KIND_LABELS[entry.kind] : null;
+}
+
 /** Desktop table; a row opens the invoice and prefetches it on intent. */
 export function InvoicesTable({ entries }: { entries: readonly InvoiceListEntry[] }) {
   const router = useRouter();
@@ -61,6 +72,7 @@ export function InvoicesTable({ entries }: { entries: readonly InvoiceListEntry[
                 >
                   {numberLabel(entry)}
                 </Link>
+                {kindLabel(entry) && <p className="text-xs text-muted-foreground">{kindLabel(entry)}</p>}
                 {entry.refersTo && <p className="text-xs text-muted-foreground">{refersToLabel(entry)}</p>}
               </TableCell>
               <TableCell className="max-w-0">
@@ -87,7 +99,7 @@ export function InvoicesCards({ entries }: { entries: readonly InvoiceListEntry[
         <ListRow key={entry.id} rowId={entry.id} asChild interactive>
           <Link
             href={invoicePath(entry)}
-            aria-label={`Rechnung öffnen: ${[entry.clientName, numberLabel(entry), refersToLabel(entry)].filter(Boolean).join(', ')}`}
+            aria-label={`Rechnung öffnen: ${[entry.clientName, kindLabel(entry), numberLabel(entry), refersToLabel(entry)].filter(Boolean).join(', ')}`}
           >
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex items-center justify-between gap-2">
@@ -98,6 +110,7 @@ export function InvoicesCards({ entries }: { entries: readonly InvoiceListEntry[
                 <p className="truncate text-xs text-muted-foreground">Rechnung an {entry.recipientName}</p>
               )}
               <p className="flex flex-wrap gap-x-2 text-xs text-muted-foreground tabular-nums">
+                {kindLabel(entry) && <span>{kindLabel(entry)}</span>}
                 <span>{numberLabel(entry)}</span>
                 {entry.refersTo && <span>{refersToLabel(entry)}</span>}
                 <span>{formatEuroCents(entry.grossCents)}</span>

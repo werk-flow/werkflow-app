@@ -58,6 +58,7 @@ const line = (
 /** An issued invoice of these lines, its amounts computed by the core as at issue. */
 function issued(lines: InvoiceLineValues[], buyerReference = '', orderReference = 'BE-4711') {
   const facts = {
+    kind: 'rechnung' as const,
     serviceStart: '2037-11-02',
     serviceEnd: '2037-11-06',
     paymentDueDays: 14,
@@ -69,6 +70,7 @@ function issued(lines: InvoiceLineValues[], buyerReference = '', orderReference 
     closingText: '',
     cancels: null,
     cancellationReason: null,
+    deductions: [],
   };
   const draft = invoiceDraftOf(
     { ...facts, lines: lines.map((entry) => ({ ...entry, netCents: 0, source: null })) },
@@ -201,7 +203,7 @@ describe("a Stornorechnung's head", () => {
     if (!calculated) throw new Error('no Leistungsdatum');
     return renderInvoicePdf(
       '98300000-0000-4000-8000-0000000000aa',
-      { calculated, units, snapshot: SNAPSHOT },
+      { calculated, units, kind: 'rechnung', snapshot: SNAPSHOT },
       null,
     ).then(
       () => true,

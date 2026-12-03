@@ -24,6 +24,8 @@ import {
   type StoredOriginal,
 } from './original';
 import { readIssuedInvoice } from './reads';
+import { draftAmounts } from './amounts';
+import type { InvoiceDetail } from './types';
 
 // „Ausstellen“ (supabase/migrations/20270205090000_issue_invoices_with_gapless_numbers.sql).
 // Order of work: the server builds the invoice from the draft and one
@@ -43,10 +45,47 @@ const refusal = writeRefusalFor(
     'invoice_not_draft',
     'stale_version',
     'invoice_incomplete',
+    'invoice_work_required',
     'invoice_number_moved',
     'invoice_numbers_exhausted',
+    'invoice_final_issued',
+    'invoice_deductions_moved',
+    'invoice_final_negative',
+    'invoice_deductions_exceeded',
   ]),
 );
+
+/** Whether `ids` names exactly the instalments `deductions` deduct, each once. */
+function sameInstalments(ids: readonly string[] | null, deductions: InvoiceDetail['deductions']): boolean {
+  const deducted = new Set(deductions.map((entry) => entry.invoiceId));
+  const seen = new Set(ids);
+  return (
+    ids !== null &&
+    seen.size === ids.length &&
+    seen.size === deducted.size &&
+    ids.every((id) => deducted.has(id))
+  );
+}
+
+/**
+ * What a Schlussrechnung's issue copies besides the number: each deduction as
+ * the server computed it, and the totals left after them; null for any other kind.
+ */
+function finalIssueOf(invoice: InvoiceDetail) {
+  if (invoice.kind !== 'schlussrechnung') return null;
+  return {
+    p_deductions: toJson(
+      invoice.deductions.map(({ invoiceId, taxRateBasisPoints, netCents, taxCents }) => ({
+        invoiceId,
+        taxCategory: taxRateBasisPoints === 0 ? 'Z' : 'S',
+        taxRateBasisPoints,
+        netCents,
+        taxCents,
+      })),
+    ),
+    p_totals: toJson(draftAmounts(invoice.lines, invoice.deductions).totals),
+  };
+}
 
 export type IssueInvoiceResult =
   | ActionResult<{ invoiceNumber: string; originalFiled: boolean }>
@@ -78,17 +117,32 @@ export async function issueInvoice(rawInput: IssueInvoiceInput): Promise<IssueIn
     // Issued already: the function answers a retry of the same press with its first issue, else refuses.
     if (invoice.issue) {
       const { snapshot, invoiceNumber, issueDate } = invoice.issue;
-      return await issueChecked(admin, context, input, snapshot, { number: invoiceNumber, issueDate }, null);
+      return await issueChecked(
+        admin,
+        context,
+        input,
+        { snapshot, final: finalIssueOf(invoice) },
+        { number: invoiceNumber, issueDate },
+        null,
+      );
     }
     if (invoice.status !== 'entwurf') return { success: false, error: 'invoice_not_draft' };
     if (invoice.version !== input.expectedVersion) return { success: false, error: 'stale_version' };
 
+    // The office confirmed the deductions it saw; an instalment issued or cancelled since then asks for a reload.
+    if (
+      invoice.kind === 'schlussrechnung' &&
+      !sameInstalments(input.deductedInvoiceIds ?? null, invoice.deductions)
+    ) {
+      return { success: false, error: 'invoice_deductions_moved' };
+    }
     const missing = completenessFindings(invoice);
     if (missing.length > 0) return { success: false, error: 'invoice_check_failed', findings: missing };
     const snapshot = await readIssueSnapshot(admin, context, invoice);
     if (!snapshot) return { success: false, error: 'load_failed' };
+    const final = finalIssueOf(invoice);
     return await issueUnderCheckedNumber(context.orgId, invoice, snapshot, (next, stored) =>
-      issueChecked(admin, context, input, snapshot, next, stored),
+      issueChecked(admin, context, input, { snapshot, final }, next, stored),
     );
   } catch (error) {
     logError('issueInvoice: unexpected error', error);
@@ -98,24 +152,25 @@ export async function issueInvoice(rawInput: IssueInvoiceInput): Promise<IssueIn
 
 /**
  * Assigns the checked number and date, freezes the checked draft and files
- * the original stored for them in one call. A stored original that is not the invoice's registered one is
+ * the original stored for them in one call; a Schlussrechnung copies its
+ * deductions in that call. A stored original that is not the invoice's registered one is
  * discarded; after an unknown outcome it stays, as the call may commit.
  */
 async function issueChecked(
   admin: ReturnType<typeof createSupabaseAdminClient>,
   context: { userId: string; orgId: string },
   input: { invoiceId: string; expectedVersion: number; attemptKey: string },
-  snapshot: IssueSnapshot,
+  issue: { snapshot: IssueSnapshot; final: ReturnType<typeof finalIssueOf> },
   checked: NextIssue,
   stored: StoredOriginal | null,
 ): Promise<IssueInvoiceResult> {
-  const { data, error } = await admin.rpc('issue_invoice', {
+  const args = {
     p_actor_id: context.userId,
     p_organization_id: context.orgId,
     p_invoice_id: input.invoiceId,
     p_expected_version: input.expectedVersion,
     p_attempt_key: input.attemptKey,
-    p_snapshot: toJson(snapshot),
+    p_snapshot: toJson(issue.snapshot),
     p_expected_number: checked.number,
     p_expected_issue_date: checked.issueDate,
     ...(stored && {
@@ -125,7 +180,10 @@ async function issueChecked(
       p_original_size_bytes: stored.sizeBytes,
       p_original_content_hash: stored.contentHash,
     }),
-  });
+  };
+  const { data, error } = issue.final
+    ? await admin.rpc('issue_final_invoice', { ...args, ...issue.final })
+    : await admin.rpc('issue_invoice', args);
   const issued = issuedSchema.safeParse(data);
   const registeredOther = issued.success && issued.data.originalDocumentId !== stored?.documentId;
   if (stored && (isConfirmedWriteRefusal(error) || registeredOther)) {

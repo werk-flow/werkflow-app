@@ -29,6 +29,7 @@ const report: ServiceReport = {
   workDone: ['Brenner gereinigt, Zündelektrode getauscht.'],
   readings: [{ description: 'Kondensatleitung', location: 'Keller', value: '2,5 m' }],
   openDefects: ['Ausdehnungsgefäß ohne Vordruck'],
+  nextMaintenance: ['empfohlen im Januar 2027'],
   nextStep: 'Für die offenen Mängel ist ein weiterer Besuch bis 01.12.2026 geplant.',
   signature: { signerName: 'Erika Musterfrau', signedOn: '2026-11-14' },
 };
@@ -59,6 +60,8 @@ test('a Servicebericht prints the visit for the customer and no amount', async (
     'Brenner gereinigt, Zündelektrode getauscht.',
     'Kondensatleitung · Keller · 2,5 m',
     'Teilweise erledigt',
+    'Nächste Wartung',
+    'empfohlen im Januar 2027',
     '– Ausdehnungsgefäß ohne Vordruck',
     'Für die offenen Mängel ist ein weiterer Besuch bis 01.12.2026 geplant.',
     'Bestätigt von Erika Musterfrau am 14.11.2026',
@@ -68,4 +71,11 @@ test('a Servicebericht prints the visit for the customer and no amount', async (
   }
   expect(text).not.toContain('€');
   expect(text).not.toContain('Gesamt');
+});
+
+test('no next regular date prints no maintenance heading', () => {
+  const letterhead = offerLetterhead(EMPTY_COMPANY_PROFILE_DETAILS, {}, 'Haustechnik Sonnenberg GmbH');
+  const document = serviceReportDocument({ ...report, nextMaintenance: [] }, letterhead);
+  expect(document.openingText).not.toContain('Nächste Wartung');
+  expect(document.openingText).toContain('Nächster Schritt');
 });
