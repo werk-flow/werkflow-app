@@ -34,13 +34,15 @@ export const TABLE_HEADER_WORDS = words(`
 `);
 
 /**
- * True for a table header row: at least three header words, and at least 60 %
- * of its words. Each entry is one counted word: its label key, or null for a
- * word that cannot be a label (a placeholder).
+ * True for a table header row: at least three header words, at least 60 % of
+ * its words, and no label with a colon („Firma:   Anlage Material Service“
+ * is a field). Each entry is one counted word as shown, or null for a word
+ * that cannot be a label (a placeholder).
  */
-export function isHeaderRow(keys: readonly (string | null)[]): boolean {
-  const headerWords = keys.filter((key) => key !== null && TABLE_HEADER_WORDS.has(key)).length;
-  return headerWords >= 3 && headerWords >= 0.6 * keys.length;
+export function isHeaderRow(words: readonly (string | null)[]): boolean {
+  if (words.some((word) => word !== null && /:\W*$/u.test(word))) return false;
+  const headerWords = words.filter((word) => word !== null && TABLE_HEADER_WORDS.has(labelKey(word))).length;
+  return headerWords >= 3 && headerWords >= 0.6 * words.length;
 }
 
 /** Fields and table columns whose values name a person, company or place: their words are always masked. */

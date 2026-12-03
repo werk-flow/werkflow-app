@@ -2,10 +2,10 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { temporaryDirectory } from '../testing/temporary-directory';
-import { FIXTURE_DOCUMENTS, MADE_UP_VALUES, fixturePdfPage, type FixtureDocument } from './fixtures';
+import { fixtureDocument } from '../testing/fixtures/document-structure-layout';
+import { FIXTURE_DOCUMENTS, MADE_UP_VALUES } from './fixtures';
 import { filesUnder, runProbe, type ProbeResult } from './probe';
 import { isAllowedWord } from './redact';
-import type { Block, ExtractedDocument } from './types';
 
 // The probe end to end on the synthetic documents, with the extractor
 // replaced by their word layout, so CI needs none of the binaries.
@@ -17,25 +17,6 @@ const WRITTEN = FIXTURE_DOCUMENTS.map((_, index) => `doc-00${index + 1}`);
 const SOURCE_NAMES = FIXTURE_DOCUMENTS.map(
   (fixture, index) => `Ordner ${index}/Mustermann ${fixture.name}.pdf`,
 );
-
-const CHARACTER_WIDTH = 0.5;
-const SPACE_WIDTH = 0.28;
-
-/** The fixture as an extractor would yield it: one block per cell, word boxes estimated from the font size. */
-function fixtureDocument(fixture: FixtureDocument): ExtractedDocument {
-  const page = fixturePdfPage(fixture);
-  const blocks: Block[] = page.texts.map(({ x, y, size, text }) => {
-    let cursor = x;
-    const words = text.split(' ').map((word) => {
-      const width = word.length * size * CHARACTER_WIDTH;
-      const box = [cursor, y - size, cursor + width, y] as const;
-      cursor += width + size * SPACE_WIDTH;
-      return { text: word, box, confidence: null };
-    });
-    return { lines: [{ words }] };
-  });
-  return { kind: 'pdf', pages: [{ number: 1, width: page.width, height: page.height, blocks, ocr: null }] };
-}
 
 const structureOf = (id: string) => {
   const found = result.outcomes.find((outcome) => outcome.id === id);

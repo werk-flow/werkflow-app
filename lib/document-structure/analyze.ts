@@ -119,24 +119,28 @@ function fieldStats(rows: readonly Row[]): FieldStat[] {
 
 function isHeader(row: Row): boolean {
   const words = row.cells.flatMap((cell) => cell.words).filter((word) => word.redacted.counted);
-  return isHeaderRow(words.map((word) => (word.redacted.kept ? labelKey(word.redacted.text) : null)));
+  return isHeaderRow(words.map((word) => (word.redacted.kept ? word.redacted.text : null)));
 }
 
-const endsTable = (row: Row, above: Row, wordHeight: number) =>
+/** A gap, a new header, a field row or a totals row ends a table. */
+const endsTable = (row: Row, above: Row, header: Row, wordHeight: number) =>
   row.box[1] - above.box[3] > 2 * wordHeight ||
   isHeader(row) ||
   row.cells.some((cell) => cell.words.some((word) => isLabel(word) && hasColon(word))) ||
-  fieldValue(row, 0, 0) !== null ||
+  // „Datum   12.12.2026“ below the items is a field; „Material | 3 | Stk“ fills its row and is an item.
+  (fieldValue(row, 0, 0) !== null && row.cells.length < header.cells.length / 2) ||
   TOTAL_WORDS.has(labelKey(row.cells[0]?.words.find((word) => word.redacted.kept)?.redacted.text ?? ''));
 
 /**
  * Tables: a header row of label words, and the rows beneath whose cells each
- * fit one column, until a gap, a totals row or a row that starts a field. A one-cell row
- * continues the row above and is not counted. Name and place columns are
- * masked in the document.
+ * fit one column, until a gap, a header, a field row or a totals row. A
+ * one-cell row continues the row above and is not counted. Counting stops at
+ * the first row that does not fit; masking does not: every cell that reaches
+ * into a name or place column is masked to the table's end.
  */
-function tableStats(layout: Layout): TableStat[] {
+function tableStats(layout: Layout): { tables: TableStat[]; tableRows: Set<Row> } {
   const tables: TableStat[] = [];
+  const tableRows = new Set<Row>();
   const slack = layout.wordHeight;
   layout.rows.forEach((header, headerIndex) => {
     if (!isHeader(header)) return;
@@ -151,21 +155,27 @@ function tableStats(layout: Layout): TableStat[] {
     });
     const columnOf = (cell: Cell) =>
       bounds.findIndex((bound) => cell.box[0] >= bound.start && cell.box[2] <= bound.end);
-    const nameColumns = header.cells.map((cell) =>
-      cell.words.some((word) => word.redacted.kept && NAME_LABELS.has(labelKey(word.redacted.text))),
+    const nameBounds = bounds.filter((_, index) =>
+      (header.cells[index]?.words ?? []).some(
+        (word) => word.redacted.kept && NAME_LABELS.has(labelKey(word.redacted.text)),
+      ),
     );
     const shapes: string[][] = header.cells.map(() => []);
     let rows = 0;
+    let counting = true;
     let above = header;
     for (const row of layout.rows.slice(headerIndex + 1)) {
-      if (row.page !== header.page || endsTable(row, above, layout.wordHeight)) break;
-      const columns = row.cells.map(columnOf);
-      if (columns.some((column) => column === -1)) break;
+      if (row.page !== header.page || endsTable(row, above, header, layout.wordHeight)) break;
       above = row;
+      for (const cell of row.cells)
+        if (nameBounds.some((bound) => cell.box[2] > bound.start && cell.box[0] < bound.end))
+          maskNames(cell.words);
+      const columns = row.cells.map(columnOf);
+      if (columns.some((column) => column === -1)) counting = false;
+      if (!counting) continue;
+      tableRows.add(row);
       columns.forEach((column, index) => {
-        const words = row.cells[index]?.words ?? [];
-        if (nameColumns[column] === true) maskNames(words);
-        if (row.cells.length > 1) shapes[column]?.push(shapeOf(redactedText(words)));
+        if (row.cells.length > 1) shapes[column]?.push(shapeOf(redactedText(row.cells[index]?.words ?? [])));
       });
       if (row.cells.length > 1) rows += 1;
     }
@@ -181,7 +191,7 @@ function tableStats(layout: Layout): TableStat[] {
       })),
     });
   });
-  return tables;
+  return { tables, tableRows };
 }
 
 export type DocumentStructure = {
@@ -235,8 +245,9 @@ const roundBox = (box: Box): Box => [
 export function analyzeDocument(document: ExtractedDocument): DocumentStructure {
   const layout = layoutOf(document);
   // Tables and fields mask name values in the layout, so they come before any text is taken from it.
-  const tables = tableStats(layout);
-  const fields = fieldStats(layout.rows);
+  const { tables, tableRows } = tableStats(layout);
+  // A table's own rows hold items, not fields: „Material | 3 | Stk“.
+  const fields = fieldStats(layout.rows.filter((row) => !tableRows.has(row)));
   const tokens = [...layout.redactedWords.values()].filter((token) => token.counted);
   const blocks = document.pages.flatMap((page) =>
     page.blocks.map((block) => {

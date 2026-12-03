@@ -184,7 +184,7 @@ function redactRow(cells: readonly (readonly string[])[], state: RowState): Reda
     }
   }
   // A name run crosses a gap („Firma:   Material Rohr“), except in a table header („Monteur   von“).
-  const headerRow = isHeaderRow(tokens.filter((token) => /[\p{L}\p{N}]/u.test(token)).map(labelKey));
+  const headerRow = isHeaderRow(tokens.filter((token) => /[\p{L}\p{N}]/u.test(token)));
   let previous = '';
   tokens.forEach((token, index) => {
     const nextInCell = !cellStarts.includes(index + 1);
