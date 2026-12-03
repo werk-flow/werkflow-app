@@ -124,6 +124,30 @@ do $$ declare held numeric; begin
     raise exception 'takes that stock still covers must leave the other reservations whole: %', held;
   end if;
 end $$;
+
+-- A take on a project's own line while the project's cancellation runs waits
+-- for the project before it locks the line, so neither waits for the other in a cycle.
+select dblink_exec('reserve_setup', $setup$insert into public.projects (id, organization_id, name, created_by)
+values ('c1810000-0000-4000-8000-000000000040', 'c1810000-0000-4000-8000-000000000010', 'Neubau Lindenweg',
+  'c1810000-0000-4000-8000-000000000001');
+insert into public.job_material_lines (id, organization_id, project_id, item_id, planned_quantity)
+values ('c1810000-0000-4000-8000-0000000000d1', 'c1810000-0000-4000-8000-000000000010',
+  'c1810000-0000-4000-8000-000000000040', 'c1810000-0000-4000-8000-000000000020', 2);
+do $$ begin
+  perform public.set_job_material_reservation('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-0000000000d1', 'c1810000-0000-4000-8000-000000000020', 'c1810000-0000-4000-8000-000000000031', 2);
+end $$;$setup$);
+select dblink_exec('reserve_first', 'begin');
+select * from dblink('reserve_first', $first$select count(*) from public.transition_work_execution_p1_15('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'project', 'c1810000-0000-4000-8000-000000000040', (select execution_version from public.projects where id = 'c1810000-0000-4000-8000-000000000040'), 'cancelled', 'Bauherr hat abgesagt')$first$) as cancelled(transitions bigint);
+select dblink_send_query('reserve_second', $second$select pg_temp.try_reserve($call$select public.record_inventory_movement('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-000000000020', 'c1810000-0000-4000-8000-000000000031', 'job_take', -1, null, 'c1810000-0000-4000-8000-000000000040', 'c1810000-0000-4000-8000-0000000000d1')$call$)$second$);
+select pg_temp.await_reserve_wait();
+select dblink_exec('reserve_first', 'commit');
+do $$ declare answer text; begin
+  select result into answer from dblink_get_result('reserve_second') as result(result text);
+  perform * from dblink_get_result('reserve_second') as done(result text);
+  if answer is distinct from 'reserved' then
+    raise exception 'a take on a project line must wait for the project''s cancellation and then book: %', answer;
+  end if;
+end $$;
 select dblink_exec('reserve_setup', $cleanup$delete from public.organizations where id = 'c1810000-0000-4000-8000-000000000010'$cleanup$);
 select dblink_exec('reserve_setup', $cleanup$delete from auth.users where id = 'c1810000-0000-4000-8000-000000000001'$cleanup$);
 select dblink_disconnect('reserve_first');

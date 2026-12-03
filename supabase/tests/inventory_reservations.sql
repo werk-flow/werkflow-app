@@ -286,6 +286,10 @@ declare
   lager constant uuid := 'c1800000-0000-4000-8000-000000000030';
   line_a constant uuid := 'c1800000-0000-4000-8000-0000000000a1';
   line_d constant uuid := 'c1800000-0000-4000-8000-0000000000d1';
+  line_c constant uuid := 'c1800000-0000-4000-8000-0000000000c1';
+  fitting constant uuid := 'c1800000-0000-4000-8000-000000000020';
+  van constant uuid := 'c1800000-0000-4000-8000-000000000031';
+  take_id uuid;
   removal text;
 begin
   if pg_temp.refusal(format('select public.remove_job_material_line(%L, %L, %L)', org, employee, line_a))
@@ -307,6 +311,16 @@ begin
       is distinct from 'material_line_cancelled' then
     raise exception 'a take on a removed line must be refused';
   end if;
+  -- What a removed line still holds can come back; the line stays removed.
+  perform public.record_inventory_movement(org, admin, 'c1800000-0000-4000-8000-000000000020', lager, 'job_return', 1,
+    'c1800000-0000-4000-8000-000000000050', 'c1800000-0000-4000-8000-000000000041', line_a);
+  if (select status from public.job_material_lines where id = line_a) is distinct from 'cancelled'
+    or pg_temp.refusal(format('select public.record_inventory_movement(%L, %L, %L, %L, %L, -1, %L, %L, %L)',
+      org, admin, 'c1800000-0000-4000-8000-000000000020', lager, 'job_take',
+      'c1800000-0000-4000-8000-000000000050', 'c1800000-0000-4000-8000-000000000041', line_a))
+      is distinct from 'material_line_cancelled' then
+    raise exception 'a return must leave a removed line removed, and it must take nothing more';
+  end if;
   perform public.record_inventory_movement(org, admin, pipe, lager, 'initial_count', 20);
   perform public.set_job_material_reservation(org, admin, line_d, pipe, lager, 5);
   if pg_temp.refusal('update public.inventory_reservation_events set quantity_after = 0 where organization_id = ''c1800000-0000-4000-8000-000000000010''')
@@ -323,6 +337,17 @@ begin
     raise exception 'deleting a job must release its reservations and keep their history';
   end if;
   perform public.record_inventory_movement(org, admin, pipe, lager, 'stock_out', -20);
+  -- A take elsewhere that leaves the line nothing open releases its hold here, linked to the take,
+  -- and that release is no acknowledgement of a shortening.
+  perform public.set_job_material_reservation(org, admin, line_c, fitting, lager, 1);
+  perform public.record_inventory_movement(org, admin, fitting, van, 'stock_in', 1);
+  select movement_id into take_id from public.record_inventory_movement(org, admin, fitting, van, 'job_take', -1,
+    'c1800000-0000-4000-8000-000000000052', null, line_c);
+  if pg_temp.reserved(line_c, lager) is distinct from 0
+    or not exists (select 1 from public.inventory_reservation_events where job_material_line_id = line_c
+      and kind = 'released' and location_id = lager and movement_id = take_id) then
+    raise exception 'a take must release what its line no longer needs elsewhere, linked to the take';
+  end if;
 end $$;
 
 -- No client role reads or writes a reservation.

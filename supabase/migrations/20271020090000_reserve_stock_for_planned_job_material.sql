@@ -63,7 +63,9 @@ create table public.inventory_reservation_events (
   quantity_delta numeric(12,3) not null check (quantity_delta <> 0),
   quantity_after numeric(12,3) not null check (quantity_after >= 0),
   movement_id uuid references public.inventory_movements (id),
-  actor_id uuid references public.profiles (id),
+  -- Attribution without a foreign key, as the time ledger keeps it: a person
+  -- who only reserved can still delete their account.
+  actor_id uuid,
   -- Two events of one call keep their order: the line's latest event decides „Reservierung gekürzt“.
   created_at timestamptz not null default clock_timestamp()
 );
@@ -74,8 +76,6 @@ create index inventory_reservation_events_item_idx on public.inventory_reservati
 create index inventory_reservation_events_location_idx on public.inventory_reservation_events (location_id);
 create index inventory_reservation_events_movement_idx on public.inventory_reservation_events (movement_id)
   where movement_id is not null;
-create index inventory_reservation_events_actor_idx on public.inventory_reservation_events (actor_id)
-  where actor_id is not null;
 
 alter table public.inventory_reservations enable row level security;
 alter table public.inventory_reservation_events enable row level security;
@@ -231,7 +231,10 @@ begin
         case when v_reservation.location_id = p_location_id then p_taken else 0 end,
         (select sum(other.quantity) from public.inventory_reservations other
           where other.job_material_line_id = p_line_id) - v_left));
-      perform app_private.lower_inventory_reservation(v_reservation, v_excess, 'consumed', p_actor_id, p_movement_id);
+      -- Taken here is consumed; what the line no longer needs elsewhere is released by the take.
+      perform app_private.lower_inventory_reservation(v_reservation, v_excess,
+        case when v_reservation.location_id = p_location_id then 'consumed' else 'released' end,
+        p_actor_id, p_movement_id);
     end loop;
   end if;
 
@@ -540,6 +543,8 @@ as $$
     from public.inventory_reservation_events event
     where event.organization_id = p_organization_id and event.job_material_line_id = any(p_line_ids)
       and event.kind in ('reserved', 'released', 'shortened', 'line_removed', 'work_cancelled')
+      -- A release by a take on the line itself acknowledges nothing.
+      and not (event.kind = 'released' and event.movement_id is not null)
     order by event.job_material_line_id, event.created_at desc, event.id desc
   ) latest
   where latest.kind = 'shortened';
@@ -550,7 +555,8 @@ grant execute on function public.list_shortened_material_lines(uuid, uuid[]) to 
 -- Books one stock movement as in 20271001090000. A take fits the reservations
 -- to it before the stock row changes (point 3 above); the movement row comes
 -- first so their history names it. A take on a cancelled line is refused
--- (material_line_cancelled), after a repeat of a booked take answers.
+-- (material_line_cancelled), after a repeat of a booked take answers, and a
+-- return keeps it cancelled. The work is locked before the stock row.
 create or replace function public.record_inventory_movement(
   p_organization_id uuid,
   p_actor_id uuid,
@@ -651,6 +657,18 @@ begin
       and location.is_active = true
   ) then
     raise exception 'inventory location is not available for stock movement';
+  end if;
+
+  -- The work before the stock row and the line: the movement's foreign keys
+  -- would otherwise wait for it after the line, while a cancellation holds the
+  -- work and waits for the line.
+  if p_job_id is not null then
+    perform 1 from public.jobs job
+    where job.id = p_job_id and job.organization_id = p_organization_id for key share;
+  end if;
+  if p_project_id is not null then
+    perform 1 from public.projects project
+    where project.id = p_project_id and project.organization_id = p_organization_id for key share;
   end if;
 
   insert into public.inventory_stock_levels (organization_id, item_id, location_id, quantity_on_hand)
@@ -754,6 +772,8 @@ begin
       update public.job_material_lines line
       set returned_quantity = line.returned_quantity + absolute_delta,
           status = case
+            -- A removed line stays removed: its material comes back, nothing more is taken.
+            when line.status = 'cancelled' then 'cancelled'
             when line.taken_quantity <= line.returned_quantity + absolute_delta then 'returned'
             else 'partially_taken'
           end

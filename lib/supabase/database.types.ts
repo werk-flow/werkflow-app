@@ -4305,13 +4305,6 @@ export type Database = {
         };
         Relationships: [
           {
-            foreignKeyName: "inventory_reservation_events_actor_id_fkey";
-            columns: ["actor_id"];
-            isOneToOne: false;
-            referencedRelation: "profiles";
-            referencedColumns: ["id"];
-          },
-          {
             foreignKeyName: "inventory_reservation_events_item_id_fkey";
             columns: ["item_id"];
             isOneToOne: false;
