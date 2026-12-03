@@ -30,6 +30,7 @@ select dblink_connect('issue_race_second', 'dbname=postgres user=postgres');
 create temporary table issue_race_cleanup (statement text) on commit drop;
 insert into issue_race_cleanup values
   ('delete from public.organizations where id = ''38070000-0000-4000-8000-000000000010'''),
+  ('delete from public.organizations where id = ''38070000-0000-4000-8000-000000000011'''),
   ('delete from auth.users where id = ''38070000-0000-4000-8000-000000000001''');
 select dblink_exec('issue_race_setup', statement) from issue_race_cleanup;
 
@@ -363,14 +364,17 @@ begin
 end $$;
 select dblink_exec('issue_race_second', 'rollback');
 
--- A rename races an insert: the first writer moves „Heizung“ from HZ- to BH-, the second adds bh- meanwhile;
--- it waits for the rename and is refused.
+-- A rename of an organization's only series races an insert: the first writer moves a new organization's
+-- „Standard“ from RE- to BH-, the second adds bh- meanwhile; it waits for the rename and is refused.
+select dblink_exec('issue_race_setup', $setup$insert into public.organizations (id, name, admin_id, unique_code)
+  values ('38070000-0000-4000-8000-000000000011', 'Haustechnik Sonnenberg Umbenennung',
+    '38070000-0000-4000-8000-000000000001', 'ISSRENA')$setup$);
 select dblink_exec('issue_race_first', 'begin');
 select dblink_exec('issue_race_first', 'set local role service_role');
 select dblink_exec('issue_race_first', $rename$update public.invoice_number_series set number_prefix = 'BH-'
-  where organization_id = '38070000-0000-4000-8000-000000000010' and name = 'Heizung'$rename$);
+  where organization_id = '38070000-0000-4000-8000-000000000011' and name = 'Standard'$rename$);
 select dblink_send_query('issue_race_second', $add$insert into public.invoice_number_series (organization_id, name,
-  number_prefix) values ('38070000-0000-4000-8000-000000000010', 'Brenner', 'bh-')$add$);
+  number_prefix) values ('38070000-0000-4000-8000-000000000011', 'Brenner', 'bh-')$add$);
 do $$
 declare
   v_pid integer := (select pid from issue_race_second_pid);

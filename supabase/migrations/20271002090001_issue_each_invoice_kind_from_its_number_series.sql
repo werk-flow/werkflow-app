@@ -260,10 +260,14 @@ begin
   end if;
   -- Two writers of one organization's prefixes take turns on its invoice_settings row. The update makes
   -- a writer whose snapshot predates the other's commit fail to serialize, under any isolation level.
-  -- Every prefix change takes part; only an organization's first series, inserted with it, has none to meet.
-  if (tg_op = 'UPDATE' and new.number_prefix is distinct from old.number_prefix) or (tg_op = 'INSERT' and exists (
-    select 1 from public.invoice_number_series other
-    where other.organization_id = new.organization_id and other.id <> new.id
+  -- Every prefix change takes part; only an organization's first series, inserted with it, has none to
+  -- meet. An insert that cannot see its organization yet (created in a session not committed) takes part.
+  if (tg_op = 'UPDATE' and new.number_prefix is distinct from old.number_prefix) or (tg_op = 'INSERT' and (
+    exists (
+      select 1 from public.invoice_number_series other
+      where other.organization_id = new.organization_id and other.id <> new.id)
+    or not exists (
+      select 1 from public.organizations organization where organization.id = new.organization_id)
   )) then
     insert into public.invoice_settings (organization_id) values (new.organization_id)
     on conflict (organization_id) do nothing;
