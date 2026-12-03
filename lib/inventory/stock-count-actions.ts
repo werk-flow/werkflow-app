@@ -42,6 +42,8 @@ const countRefusal = writeRefusalFor(COUNT_REFUSALS);
 
 /** The articles whose stock changed since the review, as count_changed names them in its detail. */
 const changedItemIdsSchema = z.array(uuidSchema);
+/** The revision a review gave; the booking names it. */
+const reviewRevisionSchema = z.number().int().nonnegative();
 
 function changedItemIdsOf(detail: string | undefined): string[] {
   // An unreadable detail names no article; the screen still reviews again.
@@ -146,8 +148,12 @@ export async function reviewInventoryStockCount(rawInput: {
   );
   if (error) return countRefusal(error, 'save_failed', 'reviewInventoryStockCount: review failed');
   revalidateCount(parsed.data.countId);
-  // The revision this review gave: the booking names it.
-  return { success: true, revision: data };
+  const revision = reviewRevisionSchema.safeParse(data);
+  if (!revision.success) {
+    logError('reviewInventoryStockCount: unexpected answer shape');
+    return { success: false, error: 'save_failed' };
+  }
+  return { success: true, revision: revision.data };
 }
 
 /**
