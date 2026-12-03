@@ -1,6 +1,7 @@
 import { isInventoryUnitCode } from '@/lib/inventory/units';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
+import { paymentTermsFields, paymentTermsHold } from './customer-payment-terms';
 import { invoiceLineSourceRefSchema } from './line-sources';
 import {
   INSTALMENT_WORK_KINDS,
@@ -50,9 +51,7 @@ const termsSchema = z
   .object({
     serviceStart: isoDate.nullable(),
     serviceEnd: isoDate.nullable(),
-    paymentDueDays: z.number().int().min(0).max(365),
-    discountDays: z.number().int().min(1).nullable(),
-    discountBasisPoints: z.number().int().min(1).max(9999).nullable(),
+    ...paymentTermsFields,
     orderReference: z.string().trim().max(INVOICE_REFERENCE_MAX_LENGTH),
     buyerReference: z.string().trim().max(INVOICE_REFERENCE_MAX_LENGTH),
     openingText: z.string().trim().max(4000),
@@ -63,11 +62,7 @@ const termsSchema = z
       (terms.serviceStart === null) === (terms.serviceEnd === null) &&
       (terms.serviceStart === null || terms.serviceEnd === null || terms.serviceEnd >= terms.serviceStart),
   )
-  .refine(
-    (terms) =>
-      (terms.discountDays === null) === (terms.discountBasisPoints === null) &&
-      (terms.discountDays === null || terms.discountDays <= terms.paymentDueDays),
-  );
+  .refine(paymentTermsHold);
 
 export const saveInvoiceDraftSchema = z.object({
   invoiceId: uuidSchema,
