@@ -39,6 +39,7 @@ export const OFFER_SQL_FILES: readonly string[] = [
   'billing_steps_concurrency.sql',
   'billing_step_time.sql',
   'order_extras.sql',
+  'order_changes.sql',
 ];
 
 /** An invoice draft, its catalog lines, and the customer's terms it starts with (`sql:invoice-drafts`). */
