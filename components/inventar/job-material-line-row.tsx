@@ -1,14 +1,20 @@
 'use client';
 
-import { CheckCircle2, Hammer, Pencil, RotateCcw, Trash2 } from 'lucide-react';
+import { CheckCircle2, Hammer, PackageCheck, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
 import type { InventoryLocation, JobMaterialLine } from '@/lib/inventory/types';
-import { INVENTORY_ITEM_TYPE_LABELS, JOB_MATERIAL_STATUS_LABELS } from '@/lib/inventory/types';
+import {
+  formatInventoryQuantity,
+  INVENTORY_ITEM_TYPE_LABELS,
+  JOB_MATERIAL_STATUS_LABELS,
+} from '@/lib/inventory/types';
 import { cn } from '@/lib/utils';
 import { openMaterialQuantity } from './job-material-dialog-model';
+import { openPlannedQuantity } from './job-material-reservation-model';
+import { WARNING_BADGE_CLASSES } from './inventory-row-format';
 import { MaterialQuantityPills } from './material-movement-pill';
 
 function statusClasses(status: JobMaterialLine['status']): string {
@@ -38,6 +44,7 @@ export function MaterialLineRow({
   onReturn,
   onEdit,
   onDelete,
+  onReserve,
 }: {
   line: JobMaterialLine;
   isAdminOrManager: boolean;
@@ -51,6 +58,8 @@ export function MaterialLineRow({
   onReturn: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  /** The office's reservation of a planned line; omitted where the line is read-only. */
+  onReserve?: (() => void) | undefined;
 }) {
   const stillOpen = openMaterialQuantity(line);
 
@@ -58,7 +67,12 @@ export function MaterialLineRow({
     <div className="@container rounded-md border bg-background p-3" data-testid="job-material-line">
       {/* The line sits in a half-width column on detail pages; it goes side by side only where its own width allows. */}
       <div className="flex flex-col gap-3 @2xl:flex-row @2xl:items-start @2xl:justify-between">
-        <MaterialLineSummary line={line} isBusy={isBusy} showBillableData={showBillableData} />
+        <MaterialLineSummary
+          line={line}
+          isBusy={isBusy}
+          showBillableData={showBillableData}
+          locations={locations}
+        />
 
         {!readOnly && (
           <JobMaterialLineActions
@@ -71,6 +85,7 @@ export function MaterialLineRow({
             onReturn={onReturn}
             onEdit={onEdit}
             onDelete={onDelete}
+            onReserve={isAdminOrManager && openPlannedQuantity(line) > 0 ? onReserve : undefined}
           />
         )}
       </div>
@@ -83,10 +98,12 @@ function MaterialLineSummary({
   line,
   isBusy,
   showBillableData,
+  locations,
 }: {
   line: JobMaterialLine;
   isBusy: boolean;
   showBillableData: boolean;
+  locations: InventoryLocation[];
 }) {
   return (
     <div className="min-w-0">
@@ -104,6 +121,11 @@ function MaterialLineSummary({
             Direkt entnommen
           </Badge>
         )}
+        {line.reservationShortened && (
+          <Badge variant="outline" className={cn('text-xs', WARNING_BADGE_CLASSES)}>
+            Reservierung gekürzt
+          </Badge>
+        )}
       </div>
       <MaterialQuantityPills
         unit={line.unit}
@@ -116,6 +138,19 @@ function MaterialLineSummary({
       <p className="mt-2 text-xs text-muted-foreground">
         Lager: {line.preferredLocationName ?? 'Nicht festgelegt'}
       </p>
+      {line.reservations.length > 0 && (
+        <p className="mt-1 text-xs text-muted-foreground">
+          Reserviert:{' '}
+          {line.reservations
+            .map(
+              (reservation) =>
+                `${formatInventoryQuantity(reservation.quantity, line.unit, 3)} in ${
+                  locations.find((location) => location.id === reservation.locationId)?.name ?? 'einem Lager'
+                }`,
+            )
+            .join(', ')}
+        </p>
+      )}
       {line.notes && <p className="mt-2 text-xs text-muted-foreground">{line.notes}</p>}
     </div>
   );
@@ -132,6 +167,7 @@ function JobMaterialLineActions({
   onReturn,
   onEdit,
   onDelete,
+  onReserve,
 }: {
   isAdminOrManager: boolean;
   isBusy: boolean;
@@ -143,6 +179,7 @@ function JobMaterialLineActions({
   onReturn: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  onReserve: (() => void) | undefined;
 }) {
   const canReturn = stillOpen > 0 && (locations.length > 0 || !isAdminOrManager);
   return (
@@ -179,6 +216,12 @@ function JobMaterialLineActions({
         <RotateCcw className="size-3.5" />
         Zurücklegen
       </Button>
+      {onReserve && (
+        <Button variant="outline" size="sm" className="h-8 gap-1" onClick={onReserve} disabled={isBusy}>
+          <PackageCheck className="size-3.5" />
+          Reservieren
+        </Button>
+      )}
       {isAdminOrManager && <OfficeLineActions isBusy={isBusy} onEdit={onEdit} onDelete={onDelete} />}
     </div>
   );

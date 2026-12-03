@@ -27,6 +27,12 @@ import {
 } from './types';
 import { materialConsumptionTargetSchema } from './action-schemas';
 import { getJobContext, getProjectContext } from './job-project-access';
+import {
+  readItemReservations,
+  readShortenedLineIds,
+  sumReservations,
+  type StockReservation,
+} from './reservation-reads';
 
 // The material line reads behind the job and project Server Actions in
 // `./actions`. The callers authorize the job or project first; every read
@@ -87,10 +93,13 @@ function toJobMaterialLines(
   categories: InventoryCategory[],
   locations: InventoryLocation[],
   stockLevels: InventoryStockLevelRow[],
+  reservations: StockReservation[],
+  shortenedLineIds: Set<string>,
 ): JobMaterialLine[] {
   const itemMap = new Map(items.map((item) => [item.id, item]));
   const categoryMap = new Map(categories.map((category) => [category.id, category]));
   const locationMap = new Map(locations.map((location) => [location.id, location]));
+  const reserved = sumReservations(reservations);
 
   const stockByItem = new Map<string, number>();
   for (const stock of stockLevels) {
@@ -100,6 +109,10 @@ function toJobMaterialLines(
   return rows.flatMap((line): JobMaterialLine[] => {
     const item = itemMap.get(line.item_id);
     if (!item) return [];
+    const held = reservations.filter((reservation) => reservation.lineId === line.id);
+    const heldAt = (locationId: string): number =>
+      held.find((reservation) => reservation.locationId === locationId)?.quantity ?? 0;
+    const heldTotal = held.reduce((sum, reservation) => sum + reservation.quantity, 0);
 
     return [
       {
@@ -124,7 +137,18 @@ function toJobMaterialLines(
         isUnplanned: line.is_unplanned,
         status: toJobMaterialStatus(line.status),
         notes: line.notes,
-        availableQuantity: stockByItem.get(item.id) ?? 0,
+        availableQuantity:
+          (stockByItem.get(item.id) ?? 0) - ((reserved.byItem.get(item.id) ?? 0) - heldTotal),
+        reservations: held.map(({ locationId, quantity }) => ({ locationId, quantity })),
+        reservationShortened: shortenedLineIds.has(line.id),
+        stockByPlace: stockLevels
+          .filter((stock) => stock.item_id === item.id)
+          .map((stock) => ({
+            locationId: stock.location_id,
+            onHand: toNumber(stock.quantity_on_hand),
+            reservedByOthers:
+              (reserved.byPlace.get(`${item.id}:${stock.location_id}`) ?? 0) - heldAt(stock.location_id),
+          })),
       },
     ];
   });
@@ -143,17 +167,21 @@ export async function hydrateJobMaterialLines(
     new Set(rows.flatMap((line) => (line.preferred_location_id ? [line.preferred_location_id] : []))),
   );
 
-  const [itemsResult, categoriesResult, locationsResult, stockResult] = await readMaterialLineSupportRows(
-    admin,
-    orgId,
-    itemIds,
-    locationIds,
-  );
+  const [[itemsResult, categoriesResult, locationsResult, stockResult], reservations, shortenedLineIds] =
+    await Promise.all([
+      readMaterialLineSupportRows(admin, orgId, itemIds, locationIds),
+      readItemReservations(admin, orgId, itemIds),
+      readShortenedLineIds(
+        admin,
+        orgId,
+        rows.map((line) => line.id),
+      ),
+    ]);
   const hydrationError =
     itemsResult.error ?? categoriesResult.error ?? locationsResult.error ?? stockResult.error;
-  if (hydrationError) {
+  if (hydrationError || !reservations || !shortenedLineIds) {
     // A missing item read would drop its lines; never show a partial list.
-    logError('Error hydrating job material lines:', hydrationError);
+    logError('Error hydrating job material lines:', hydrationError ?? 'reservation read failed');
     return { success: false, error: 'lines_failed' };
   }
 
@@ -163,6 +191,8 @@ export async function hydrateJobMaterialLines(
     categoriesResult.data.map(toInventoryCategory),
     locationsResult.data.map(toInventoryLocation),
     stockResult.data,
+    reservations,
+    shortenedLineIds,
   );
   return { success: true, lines };
 }
