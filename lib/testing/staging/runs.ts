@@ -238,11 +238,17 @@ export function failureText(error: unknown, secrets: readonly string[]): string 
  * Runs one step of a journey whose failure names the step before the browser's action and kind, so
  * two waits on the same action, such as two `toHaveURL`, print apart. Its words are the step's own.
  */
-export async function namedStep<T>(step: string, run: () => Promise<T>): Promise<T> {
+export async function namedStep<T>(
+  step: string,
+  run: () => Promise<T>,
+  describeFailure?: () => Promise<string>,
+): Promise<T> {
   try {
     return await run();
   } catch (error) {
-    throw new StagingFailure(`${step}: ${failureText(error, [])}`);
+    // Diagnostics are best effort: a closed page must not replace the original failing step.
+    const details = describeFailure ? ` ${await describeFailure().catch(() => 'diagnostics=false')}` : '';
+    throw new StagingFailure(`${step}: ${failureText(error, [])}${details}`);
   }
 }
 
