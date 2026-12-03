@@ -176,11 +176,11 @@ begin
   exception when check_violation then null;
   end;
   -- The chat window's span measure counts the thread's items in the span, at most one past the
-  -- cap, with their bytes; another organization's id measures nothing.
+  -- cap, with a message's bytes as its text's, as the window counts them („Hallo“, „Gern.“);
+  -- another organization's id measures nothing.
   if public.measure_ai_thread_span('ae000000-0000-4000-8000-000000000010',
       'ae000000-0000-4000-8000-000000000020', 1, 3, 10)
-      is distinct from jsonb_build_object('rows', 2, 'bytes', (select sum(octet_length(body::text))
-        from public.ai_thread_items where thread_id = 'ae000000-0000-4000-8000-000000000020'))
+      is distinct from jsonb_build_object('rows', 2, 'bytes', 10)
     or public.measure_ai_thread_span('ae000000-0000-4000-8000-000000000010',
       'ae000000-0000-4000-8000-000000000020', 2, 3, 10) ->> 'rows' is distinct from '1'
     or public.measure_ai_thread_span('ae000000-0000-4000-8000-000000000010',

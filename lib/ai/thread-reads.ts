@@ -132,7 +132,7 @@ export async function getAiThreadWindow(
 
 /** Entries a window reaches back at most, for a catch-up's cursor or a waiting card below it. */
 const REACH_BACK = 200;
-/** Waiting changes of one thread the reach considers, oldest first. */
+/** Waiting changes of one thread the reach considers, the newest: the nearer a turn, the likelier it fits. */
 const WAITING_CHANGES = 50;
 
 /**
@@ -153,7 +153,7 @@ async function readWaitingTurnStarts(
     .eq('thread_id', threadId)
     .eq('status', 'pending')
     .gt('expires_at', new Date().toISOString())
-    .order('created_at')
+    .order('created_at', { ascending: false })
     .limit(WAITING_CHANGES);
   if (waiting.error) {
     logError('getAiThreadWindow: waiting card read failed', waiting.error);
@@ -231,7 +231,10 @@ async function readBackTo(
       logError('getAiThreadWindow: reach-back read failed', gap.error);
       return 'load_failed';
     }
-    return gap.data.flatMap((item) => messageFromItem(item)?.entry ?? []);
+    // A row may have grown since the measure, such as an answer still being written: the cap holds.
+    const shown = gap.data.flatMap((item) => messageFromItem(item) ?? []);
+    const bytes = shown.reduce((sum, entry) => sum + entry.bytes, latest.bytes);
+    return bytes > WINDOW_BYTES ? [] : shown.map((entry) => entry.entry);
   }
   return [];
 }

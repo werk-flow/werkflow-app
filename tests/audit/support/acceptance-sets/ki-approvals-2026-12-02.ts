@@ -14,8 +14,17 @@ const card = (state: string) => async (scope: Locator) => {
   await expect(scope.getByText(state)).toBeVisible();
 };
 
-// The thread of the waiting card the Aufgaben capture seeded, which its task links to.
+// The thread of the waiting card a capture seeded, which its task links to.
 let waitingThread = '';
+
+/** The KI section holds a task, named after its card, that opens the seeded waiting card's thread. */
+async function expectWaitingTask(section: Locator): Promise<void> {
+  const tasks = section.getByRole('link', { name: /^Neue Anfrage: Heizung im Keller fällt aus/ });
+  await expect(tasks.first()).toBeVisible();
+  await expect
+    .poll(() => tasks.evaluateAll((links) => links.map((link) => link.getAttribute('href'))))
+    .toContain(waitingThread);
+}
 
 const both = { widths: [1280, 375], schemes: ['light', 'dark'] } as const;
 const base = {
@@ -73,8 +82,7 @@ acceptanceSet({
         return { route: '/aufgaben' };
       },
       act: async (scope: Locator) => {
-        const task = scope.getByTestId('attention-ki-approval-tasks').locator(`a[href="${waitingThread}"]`);
-        await expect(task).toContainText('Neue Anfrage: Heizung im Keller fällt aus');
+        await expectWaitingTask(scope.getByTestId('attention-ki-approval-tasks'));
       },
     },
     {
@@ -87,10 +95,7 @@ acceptanceSet({
         return { route: '/dashboard' };
       },
       act: async (scope: Locator) => {
-        const task = scope
-          .getByTestId('office-start-attention-ki-approval-tasks')
-          .locator(`a[href="${waitingThread}"]`);
-        await expect(task).toContainText('Neue Anfrage: Heizung im Keller fällt aus');
+        await expectWaitingTask(scope.getByTestId('office-start-attention-ki-approval-tasks'));
       },
     },
     {

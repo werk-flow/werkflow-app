@@ -46,9 +46,11 @@ revoke all on function public.read_office_attention_sets(uuid, uuid, integer) fr
 grant execute on function public.read_office_attention_sets(uuid, uuid, integer) to service_role;
 
 -- How many entries of a thread lie from p_from up to p_before, at most
--- p_max_rows + 1, and their bytes: the chat's window measures a reach back to a
--- waiting card before it reads the entries, so no body it would discard leaves
--- the database. Only the service calls it, for a thread it read as the caller's.
+-- p_max_rows + 1, and their bytes as the window counts them (lib/ai/thread-reads.ts):
+-- a message's text, nothing for a file, a row's whole body. The chat's window
+-- measures a reach back to a waiting card before it reads the entries, so no
+-- body it would discard leaves the database. Only the service calls it, for a
+-- thread it read as the caller's.
 create function public.measure_ai_thread_span(
   p_organization_id uuid, p_thread_id uuid, p_from bigint, p_before bigint, p_max_rows integer
 )
@@ -60,10 +62,15 @@ set search_path to ''
 as $$
   select pg_catalog.jsonb_build_object(
     'rows', pg_catalog.count(*),
-    'bytes', coalesce(pg_catalog.sum(pg_catalog.octet_length(span.body::text)), 0)
+    'bytes', coalesce(pg_catalog.sum(case
+      when span.kind in ('user_message', 'assistant_message')
+        then pg_catalog.octet_length(coalesce(span.body ->> 'text', ''))
+      when span.kind = 'file' then 0
+      else pg_catalog.octet_length(span.body::text)
+    end), 0)
   )
   from (
-    select item.body
+    select item.kind, item.body
     from public.ai_thread_items item
     where item.organization_id = p_organization_id and item.thread_id = p_thread_id
       and item.sequence >= p_from and item.sequence < p_before
