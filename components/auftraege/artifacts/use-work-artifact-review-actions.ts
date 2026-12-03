@@ -12,6 +12,30 @@ import { contentFromDetail } from './work-artifact-content';
 import { workArtifactFieldErrors } from './work-artifact-field-errors';
 import type { WorkArtifactEditor } from './use-work-artifact-editor';
 
+/**
+ * A saved Regie- oder Änderungsnachweis whose answer lacks who, how or when
+ * opens the form with those fields marked and the first focused, as a refused
+ * save does; true when it does. Other rules stay with the database.
+ */
+function returnToMissingAnswer(editor: WorkArtifactEditor): boolean {
+  const { detail, currentRevision } = editor;
+  if (!detail || !currentRevision || detail.kind !== 'change_work') return false;
+  const issues = workArtifactFieldIssues({
+    kind: detail.kind,
+    title: currentRevision.title,
+    submit: true,
+    content: contentFromDetail(detail),
+  }).filter((issue) => ANSWER_FACTS.some((field) => field === issue.field));
+  if (issues.length === 0) return false;
+  // The form renders now, so its fields exist when the focus moves.
+  flushSync(() => {
+    editor.setEditing(true);
+    editor.setAttemptedSave({ submit: true });
+  });
+  focusFirstInvalidField(workArtifactFieldErrors(issues));
+  return true;
+}
+
 /** The shared action reason and the review transitions and voiding that require it. */
 export function useWorkArtifactReviewActions(editor: WorkArtifactEditor) {
   const { detail, currentRevision, load, handleMutationFailure, runArtifactTask, setError } = editor;
@@ -32,34 +56,11 @@ export function useWorkArtifactReviewActions(editor: WorkArtifactEditor) {
     return !focusFirstInvalidField({ 'artifact-action-reason': checkActionReason() });
   }
 
-  /**
-   * A saved Regie- oder Änderungsnachweis whose answer lacks who, how or when
-   * opens the form with those fields marked and the first focused, as a
-   * refused save does; true when it does. Other rules stay with the database.
-   */
-  function returnToMissingAnswer(): boolean {
-    if (!detail || !currentRevision || detail.kind !== 'change_work') return false;
-    const issues = workArtifactFieldIssues({
-      kind: detail.kind,
-      title: currentRevision.title,
-      submit: true,
-      content: contentFromDetail(detail),
-    }).filter((issue) => ANSWER_FACTS.some((field) => field === issue.field));
-    if (issues.length === 0) return false;
-    // The form renders now, so its fields exist when the focus moves.
-    flushSync(() => {
-      editor.setEditing(true);
-      editor.setAttemptedSave({ submit: true });
-    });
-    focusFirstInvalidField(workArtifactFieldErrors(issues));
-    return true;
-  }
-
   function act(actionType: WorkArtifactReviewActionType, reason?: string) {
     if (!detail || !currentRevision) return;
     if (reason !== undefined && !hasActionReason()) return;
     setError(null);
-    if (actionType === 'review_requested' && returnToMissingAnswer()) return;
+    if (actionType === 'review_requested' && returnToMissingAnswer(editor)) return;
     void runArtifactTask(actionType, async () => {
       const result = await recordWorkArtifactAction({
         artifactId: detail.id,
