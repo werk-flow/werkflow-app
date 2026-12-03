@@ -9,6 +9,7 @@ import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fi
 // fixture is the chat's own (tests/ui-contracts/ki-chat-boundaries.tsx).
 
 const THREAD_A = '00000000-0000-4000-8000-0000000000c1';
+const THREAD_B = '00000000-0000-4000-8000-0000000000c2';
 
 const card = (state: AiApprovalCard['state'], expiresAt = '2099-01-01T00:00:00.000Z'): AiToolRow => ({
   key: 'k:tool:1',
@@ -145,3 +146,37 @@ test('a decision on its way stays with its own chat: another chat shows no card,
   await answerHeldWrite(page, null);
   await expect(page.getByRole('list', { name: 'Verlauf' }).getByText('Angelegt')).toBeVisible();
 });
+
+for (const first of ['Material für die Heizung', 'Entlüften'] as const) {
+  test(`two chats decide at once, and the one in „${first}“ settling first leaves the other busy`, async ({
+    page,
+  }) => {
+    const threads = { 'Material für die Heizung': THREAD_A, Entlüften: THREAD_B } as const;
+    await openContractFixture(page, 'ki-chat');
+    await page.evaluate(
+      ([ids, row, decided]) => {
+        for (const id of ids) window.uiContractKiWindows[id] = { messages: [row], hasOlder: false };
+        window.uiContractKiDecided = { approve: [decided] };
+      },
+      [[THREAD_A, THREAD_B], card('pending'), card('executed')] as const,
+    );
+    const chats = page.getByRole('complementary', { name: 'Chats' });
+    const approve = waiting(page).getByRole('button', { name: 'Bestätigen', exact: true });
+    for (const title of ['Material für die Heizung', 'Entlüften'] as const) {
+      await chats.getByRole('link', { name: title }).click();
+      await approve.click();
+      await expect(approve).toHaveAttribute('aria-busy', 'true');
+    }
+    const settle = (title: keyof typeof threads) =>
+      page.evaluate((id) => window.uiContractKiHeld[id]?.(null), threads[title]);
+    const other = first === 'Entlüften' ? 'Material für die Heizung' : 'Entlüften';
+    await settle(first);
+    await chats.getByRole('link', { name: other }).click();
+    await expect(approve).toHaveAttribute('aria-busy', 'true');
+    await expect(waiting(page).getByRole('button', { name: 'Ablehnen', exact: true })).toBeDisabled();
+    await settle(other);
+    await expect(page.getByRole('list', { name: 'Verlauf' }).getByText('Angelegt')).toBeVisible();
+    await chats.getByRole('link', { name: first }).click();
+    await expect(page.getByRole('list', { name: 'Verlauf' }).getByText('Angelegt')).toBeVisible();
+  });
+}
