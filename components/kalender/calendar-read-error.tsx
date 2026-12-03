@@ -15,20 +15,19 @@ export function CalendarReadError({
   kind: Exclude<CalendarPageRead['kind'], 'ready'>;
   embedded?: boolean;
 }) {
-  if (kind !== 'preferences_failed') {
-    return (
+  // Every failure keeps the calendar's title, on the office start the page's level-one heading.
+  const failure =
+    kind === 'preferences_failed' ? (
+      <RegionLoadError>
+        Deine Kalenderansicht konnte nicht geladen werden. Bitte versuche es erneut.
+      </RegionLoadError>
+    ) : (
       <RegionLoadError title="Der Kalender konnte nicht geladen werden">
         {kind === 'members_failed'
           ? 'Die Mitarbeiterliste ist gerade nicht erreichbar. Versuche es in einem Moment erneut.'
           : 'Die Termine und Arbeitszeiten sind gerade nicht erreichbar. Versuche es in einem Moment erneut.'}
       </RegionLoadError>
     );
-  }
-  const failure = (
-    <RegionLoadError>
-      Deine Kalenderansicht konnte nicht geladen werden. Bitte versuche es erneut.
-    </RegionLoadError>
-  );
   return (
     <PageShell>
       <PageHeader title="Kalender" />
