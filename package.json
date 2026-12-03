@@ -58,6 +58,7 @@
     "auth:check": "bun scripts/check-supabase-project.ts auth",
     "advisors:check": "bun scripts/check-supabase-project.ts advisors",
     "agent-access:check": "bun scripts/agent-access-check.ts",
+    "guards:install-user": "bun scripts/install-user-guards.ts",
     "agent-keys:install": "bun scripts/agent-access-check.ts install",
     "browserbase": "bun scripts/browserbase.ts",
     "staging:invoice": "bun scripts/staging/invoice.ts",
