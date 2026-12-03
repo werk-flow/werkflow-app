@@ -2,7 +2,8 @@
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 import { inspectDialogs, readProductSources, type DialogContract } from '../../ui/dialog-discovery';
-import { DIALOG_INVENTORY, type DialogInventoryEntry } from './dialog-inventory';
+import { DIALOG_INVENTORY } from './dialog-inventory';
+import type { DialogInventoryEntry } from './dialog-inventory-types';
 import {
   DYNAMIC_PHONE_ROUTES,
   EMPLOYEE_PHONE_ROUTES,

@@ -1,4 +1,4 @@
-import type { InventoriedRoute, SurfaceRole } from './mobile-route-inventory';
+import type { DialogAudit, DialogInventoryEntry } from './dialog-inventory-types';
 
 /**
  * Every dialog, destructive confirmation and sheet that the product renders
@@ -12,32 +12,6 @@ import type { InventoriedRoute, SurfaceRole } from './mobile-route-inventory';
  * audit; the opener map in `tests/audit/support/dialog-openers.ts` is a
  * `Record` over the opener ids, so a missing opener does not compile.
  */
-type DialogAudit = {
-  route: InventoriedRoute;
-  role: SurfaceRole;
-  /** The opener in `tests/audit/support/dialog-openers.ts`, named `<area>.<dialog>`. */
-  opener: string;
-  /** The dialog's own tabs by their `value`, opened and measured one after another. */
-  tabs?: readonly string[];
-};
-
-/**
- * Why a dialog cannot be opened in the audit world. A dialog that opens only
- * after a server warning or with special data is opened with that data; it is
- * never skipped for being hard to reach.
- */
-type DialogSkipReason =
-  /** It renders only on a page outside the app shell and the route inventory. */
-  | 'outside-inventoried-pages'
-  /** It is a placeholder whose open state is always false. */
-  | 'never-opens'
-  /** It renders only in an organization released for WerkFlow KI, which the audit world's is not. */
-  | 'released-organization-only';
-
-export type DialogInventoryEntry =
-  | { audits: readonly DialogAudit[] }
-  | { skip: DialogSkipReason; note: string };
-
 export const DIALOG_INVENTORY = {
   "components/clock-fab.tsx#ClockFAB|{isClockedIn ? 'Laufende Zeiterfassung' : 'Zeiterfassung starten'}": {
     audits: [
