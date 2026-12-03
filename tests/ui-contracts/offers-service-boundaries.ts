@@ -235,3 +235,8 @@ export async function readOfferLeistungLine(): Promise<{ success: true; line: Of
 export function useRouter(): { push: () => void } {
   return { push: () => undefined };
 }
+
+/** No contract inserts or keeps a Leistungspaket: the boundary test drives the real actions. */
+export const readOfferPackage = unexpectedWrite;
+export const savePackage = unexpectedWrite;
+export const setPackageArchived = unexpectedWrite;

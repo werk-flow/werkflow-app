@@ -88,7 +88,8 @@ function CatalogLineFields(props: LineProps & { known: JobEntityOption[] }) {
   const search = useJobEntityOptions(
     { kind: article ? 'inventory-items' : 'leistungen' },
     line.entryId ? [line.entryId] : [],
-    known,
+    // Only this line's own stored entry: another line's may be of the other kind.
+    known.filter((option) => option.value === line.entryId),
   );
   return (
     <div className="grid gap-3 sm:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">

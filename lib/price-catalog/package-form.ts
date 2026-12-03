@@ -60,7 +60,7 @@ export function packageFormOf(entry: PackageListEntry | null): PackageForm {
   };
 }
 
-function parseLine(
+function parsePackageLine(
   line: PackageLineForm,
   index: number,
   errors: Record<string, string>,
@@ -104,7 +104,7 @@ export function parsePackageForm(form: PackageForm): ParsedPackage {
   if (form.lines.length > MAX_PACKAGE_LINES) {
     errors[PACKAGE_ADD_LINE_FIELD] = `Ein Paket hat höchstens ${String(MAX_PACKAGE_LINES)} Zeilen.`;
   }
-  const lines = form.lines.map((line, index) => parseLine(line, index, errors));
+  const lines = form.lines.map((line, index) => parsePackageLine(line, index, errors));
   const parsed = lines.filter((line) => line !== null);
   return Object.keys(errors).length > 0
     ? { ok: false, errors }

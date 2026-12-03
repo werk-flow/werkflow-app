@@ -60,6 +60,8 @@ function usePackageSubmit(
   onClose: () => void,
 ) {
   const [form, setFormText] = useState<PackageForm>(() => packageFormOf(entry));
+  // The version the text was filled from; a later list render does not move it.
+  const [baseVersion] = useState(() => entry?.version ?? 0);
   // One key per text: a press repeated after a lost answer stores one version, and
   // a changed text after a refused or lost save is a new attempt, never the first one's replay.
   const [attemptKey, setAttemptKey] = useState(() => crypto.randomUUID());
@@ -84,7 +86,7 @@ function usePackageSubmit(
       setError(null);
       const result = await onSave({
         packageId: entry?.id ?? null,
-        expectedVersion: entry?.version ?? 0,
+        expectedVersion: baseVersion,
         attemptKey,
         ...parsed.value,
       }).catch(() => null);
@@ -98,6 +100,7 @@ function usePackageSubmit(
   return {
     form,
     setForm,
+    baseVersion,
     known,
     errors: attempted && !parsed.ok ? parsed.errors : {},
     error,
@@ -121,7 +124,11 @@ export function PackageDialog({
   onClose: () => void;
   onSave: (input: SavePackageInput) => Promise<ActionResult>;
 }) {
-  const { form, setForm, known, errors, error, pending, submit } = usePackageSubmit(entry, onSave, onClose);
+  const { form, setForm, baseVersion, known, errors, error, pending, submit } = usePackageSubmit(
+    entry,
+    onSave,
+    onClose,
+  );
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()} pending={pending}>
@@ -131,7 +138,7 @@ export function PackageDialog({
             <DialogTitle>{entry ? 'Leistungspaket bearbeiten' : 'Leistungspaket anlegen'}</DialogTitle>
             <DialogDescription>
               {entry
-                ? `Fassung ${String(entry.version)}. Gespeichert wird eine neue Fassung; Angebote behalten ihre Positionen.`
+                ? `Fassung ${String(baseVersion)}. Gespeichert wird eine neue Fassung; Angebote behalten ihre Positionen.`
                 : 'Leistungen, Artikel und freie Positionen mit Mengen, die ein Titel im Angebot in einem Schritt übernimmt.'}
             </DialogDescription>
           </DialogHeader>

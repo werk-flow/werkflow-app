@@ -27,7 +27,7 @@ function lineLabel(line: PackageLine): string {
 }
 
 /** The lines in order, and how many of them name an archived article or Leistung. */
-function PackageLines({ entry }: { entry: PackageListEntry }) {
+function PackageLineSummary({ entry }: { entry: PackageListEntry }) {
   const archived = entry.lines.filter((line) => line.archived).length;
   return (
     <>
@@ -43,7 +43,7 @@ function PackageLines({ entry }: { entry: PackageListEntry }) {
   );
 }
 
-function rowMenu(entry: PackageListEntry, actions: PackageRowActions): RowActionMenuItem[] {
+function packageRowMenu(entry: PackageListEntry, actions: PackageRowActions): RowActionMenuItem[] {
   const edit = {
     label: 'Bearbeiten',
     icon: <Pencil className="size-4" />,
@@ -71,12 +71,12 @@ function rowMenu(entry: PackageListEntry, actions: PackageRowActions): RowAction
 }
 
 /** The row's menu with its pending marker. */
-function RowMenu({ entry, actions }: { entry: PackageListEntry; actions: PackageRowActions }) {
+function PackageRowMenu({ entry, actions }: { entry: PackageListEntry; actions: PackageRowActions }) {
   const busy = actions.isBusy(entry.id);
   return (
     <div className="flex items-center justify-end gap-1">
       <InlinePending active={busy} />
-      <RowActionsMenu actions={rowMenu(entry, actions)} disabled={busy} />
+      <RowActionsMenu actions={packageRowMenu(entry, actions)} disabled={busy} />
     </div>
   );
 }
@@ -115,11 +115,11 @@ export function PackagesTable({
                 <PackageName entry={entry} actions={actions} />
               </TableCell>
               <TableCell className="max-w-0">
-                <PackageLines entry={entry} />
+                <PackageLineSummary entry={entry} />
               </TableCell>
               <TableCell className="tabular-nums text-muted-foreground">{entry.version}</TableCell>
               <TableCell onClick={(event) => event.stopPropagation()}>
-                <RowMenu entry={entry} actions={actions} />
+                <PackageRowMenu entry={entry} actions={actions} />
               </TableCell>
             </TableRow>
           ))}
@@ -143,12 +143,12 @@ export function PackagesCards({
         <ListRow key={entry.id} rowId={entry.id} interactive onClick={() => actions.onEdit(entry)}>
           <div className="min-w-0 flex-1 space-y-1">
             <PackageName entry={entry} actions={actions} />
-            <PackageLines entry={entry} />
+            <PackageLineSummary entry={entry} />
             <p className="text-xs text-muted-foreground">Fassung {entry.version}</p>
             {entry.archived && <Badge variant="outline">Archiviert</Badge>}
           </div>
           <ListRowActions>
-            <RowMenu entry={entry} actions={actions} />
+            <PackageRowMenu entry={entry} actions={actions} />
           </ListRowActions>
         </ListRow>
       ))}

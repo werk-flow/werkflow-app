@@ -347,4 +347,20 @@ select pg_temp.expect_refusal('an admin''s Data API read of a Paket',
 select pg_temp.expect_refusal('an admin''s Data API read of a Paket line',
   'select count(*) from public.offer_package_lines', '42501');
 
+-- Deleting an organization removes its Pakete with their versions and lines, also a version an
+-- offer Position names (legitimate teardown).
+reset role;
+delete from public.organizations where id = '38870000-0000-4000-8000-000000000010';
+do $$
+begin
+  if exists (select 1 from public.offer_packages where organization_id = '38870000-0000-4000-8000-000000000010')
+    or exists (select 1 from public.offer_package_versions
+      where organization_id = '38870000-0000-4000-8000-000000000010')
+    or exists (select 1 from public.offer_package_lines
+      where organization_id = '38870000-0000-4000-8000-000000000010') then
+    raise exception 'organization cascade left Paket rows';
+  end if;
+end;
+$$;
+
 rollback;

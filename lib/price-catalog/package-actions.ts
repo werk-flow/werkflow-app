@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache';
 import type { ActionResult } from '@/lib/action-result';
 import { isInventoryUnitCode } from '@/lib/inventory/units';
 import { logError } from '@/lib/logging';
-import { resolveActionContext } from '@/lib/org/action-context';
+import { resolveManagerContext } from '@/lib/org/manager-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';
@@ -43,14 +43,6 @@ const saveRefusal = writeRefusalFor(
 );
 const savedSchema = z.object({ packageId: uuidSchema, version: z.number().int().positive() });
 
-/** The caller in the active organization, refused unless Admin or Büro. */
-async function resolveManager() {
-  const caller = await resolveActionContext();
-  if (!caller.success) return caller;
-  if (!caller.context.isManagerOrAbove) return { success: false as const, error: 'not_authorized' as const };
-  return caller;
-}
-
 /**
  * Saves a Paket as its next version with all of its lines, in one database
  * call. A new Paket names no id; an archived one stays archived. Earlier versions, and every offer Position
@@ -64,7 +56,7 @@ export async function savePackage(
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const input = parsed.data;
   try {
-    const caller = await resolveManager();
+    const caller = await resolveManagerContext();
     if (!caller.success) return caller;
     const { orgId, userId } = caller.context;
     const { data, error } = await createSupabaseAdminClient().rpc(
@@ -96,7 +88,7 @@ export async function setPackageArchived(rawInput: SetPackageArchivedInput): Pro
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const input = parsed.data;
   try {
-    const caller = await resolveManager();
+    const caller = await resolveManagerContext();
     if (!caller.success) return caller;
     const { orgId, userId } = caller.context;
     const admin = createSupabaseAdminClient();
@@ -205,7 +197,7 @@ export async function readOfferPackage(
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const { offerId, packageId } = parsed.data;
   try {
-    const caller = await resolveManager();
+    const caller = await resolveManagerContext();
     if (!caller.success) return caller;
     const organizationId = caller.context.orgId;
     const [found, offer] = await Promise.all([
