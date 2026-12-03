@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { z } from 'zod';
 import limit from '../lib/testing/selection/ci-cost-limit.json';
+import { integrationCost } from '../lib/testing/selection/integration-cost';
 import { prepareSelection } from './ci/selection';
 
 const repository = resolve(import.meta.dir, '..');
@@ -43,7 +44,7 @@ if (candidates.length === 250 || cohort.length !== mergedPullRequests)
 const selection = await prepareSelection(repository);
 const ranked = cohort
   .map(({ number, headRefOid, mergeCommit }) => {
-    const { cost, readable, plan } = selection({
+    const { fast, durations, readable, plan } = selection({
       kind: 'change',
       base: `${mergeCommit.oid}^1`,
       head: headRefOid,
@@ -52,7 +53,7 @@ const ranked = cohort
       throw new Error(
         `Cannot replay #${number}. Fetch its head and landing history before measuring the cohort.`,
       );
-    return { number, ...cost, exemption: plan.costExemption };
+    return { number, ...integrationCost(plan, fast, durations), exemption: plan.costExemption };
   })
   .sort((left, right) => left.seconds - right.seconds);
 

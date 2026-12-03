@@ -2,6 +2,7 @@ import { appendFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ciBrowserHoldUntil, midnightProofHoldUntil } from '../lib/testing/runner/group-schedule';
 import { componentShards, planLog, plannerOutputs } from '../lib/testing/selection/ci-plan';
+import { integrationCost } from '../lib/testing/selection/integration-cost';
 import { E_INVOICE_STEP } from '../lib/testing/selection/e-invoice-selection';
 import { costNotices } from './ci/cost-guard';
 import { prepareSelection } from './ci/selection';
@@ -25,7 +26,7 @@ if ((flag !== '--base' && flag !== '--full') || !value)
   throw new Error('Usage: bun scripts/ci-plan.ts --base <commit> | --full "<reason>"');
 
 const selection = await prepareSelection(repository);
-const { groups, plan, fast, invoices, durations, cost } = selection(
+const { groups, plan, fast, invoices, durations } = selection(
   flag === '--base' ? { kind: 'change', base: value, head: 'HEAD' } : { kind: 'full', reason: value },
 );
 for (const line of planLog(plan, fast.reasons, invoices)) console.info(line);
@@ -53,14 +54,17 @@ try {
   const notices =
     flag === '--base'
       ? costNotices({
-          cost,
+          cost: integrationCost(plan, fast, durations),
           base: value,
           checkout: repository,
           environment: process.env,
           exemption: plan.costExemption,
           select: (range) => {
             const selected = selection({ kind: 'change', ...range });
-            return { cost: selected.cost, exemption: selected.plan.costExemption };
+            return {
+              cost: integrationCost(selected.plan, selected.fast, selected.durations),
+              exemption: selected.plan.costExemption,
+            };
           },
         })
       : [];

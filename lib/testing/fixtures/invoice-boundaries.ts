@@ -232,6 +232,6 @@ assert.deepEqual(
   world.rpcCalls.map((call) => [call.name, call.args.p_organization_id]),
   [
     ['list_invoice_page', ORGANIZATION_A],
-    ['get_invoice_with_line_sources', ORGANIZATION_A],
+    ['get_invoice_with_billing_positions', ORGANIZATION_A],
   ],
 );
