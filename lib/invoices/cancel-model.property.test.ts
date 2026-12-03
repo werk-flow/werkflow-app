@@ -41,6 +41,7 @@ const issuedArbitrary = fc
       cancels: null,
       cancellationReason: null,
       deductions: [],
+      allowances: [],
     };
     const draft = invoiceDraftOf(stored, ISSUE_SNAPSHOT, ISSUE);
     if (!draft) throw new Error('an invoice with a Leistungsdatum has no draft');

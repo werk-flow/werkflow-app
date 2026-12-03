@@ -121,6 +121,8 @@ const issued = {
   nonDeductibleCount: 0,
   deductibleCount: 0,
   deductible: [],
+  prepaymentSkontoRemoved: false,
+  allowances: [],
 };
 
 // The database functions: one row per attempt key, a claim per attempt, a settle per claim.

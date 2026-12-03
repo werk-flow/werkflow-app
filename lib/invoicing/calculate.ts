@@ -8,6 +8,8 @@ import { lineAmountCents } from '@/lib/inventory/line-amount';
 
 import type {
   CalculatedInvoice,
+  InvoiceAllowance,
+  InvoiceAllowanceRow,
   InvoiceDeduction,
   InvoiceDraft,
   InvoicePayment,
@@ -103,19 +105,54 @@ function deductionLines(deduction: InvoiceDeduction, firstId: number): Calculate
 }
 
 /**
+ * The allowance on each VAT row of the own lines whose net is not zero: that
+ * net times the percentage, rounded half away from zero once per row, as a
+ * line is. The rows are the whole work's before any deduction.
+ */
+function allowanceRows(
+  allowance: InvoiceAllowance | null,
+  rows: readonly InvoiceTaxSubtotal[],
+): InvoiceAllowanceRow[] {
+  if (!allowance) return [];
+  const { percentBasisPoints } = allowance;
+  if (!Number.isInteger(percentBasisPoints) || percentBasisPoints < 1 || percentBasisPoints > 10000) {
+    throw new RangeError('An allowance lies between 0.01 and 100 percent.');
+  }
+  return rows
+    .filter((row) => row.basisCents !== 0)
+    .map((row) => ({
+      ...allowance,
+      tax: row.tax,
+      basisCents: row.basisCents,
+      amountCents: taxCentsOf(row.basisCents, percentBasisPoints),
+    }));
+}
+
+/**
  * Every amount of the draft, computed. A draft without lines, with a bad
  * quantity, with a sum beyond the safe integer range, with both a payee and
  * a payment, or with a paid amount that is negative, not whole cents or above
  * the gross throws a RangeError.
  *
+ * An allowance comes off each VAT row of the own lines (BG-20), and that
+ * row's VAT is computed on the reduced net (BR-S-08).
+ *
  * A final invoice's deductions follow its lines as deduction lines. Its VAT
- * per row is the whole work's, computed on its own lines, less each deducted
+ * per row is the whole work's, computed on its own lines after the allowance, less each deducted
  * invoice's VAT as issued, so the printed whole work, the deductions and the
  * remainder agree to the cent. That remainder may differ by a few cents from
  * its basis times the rate, which EN 16931 tolerates up to one unit (BR-CO-17).
  */
 export function calculateInvoice(draft: InvoiceDraft): CalculatedInvoice {
-  const { payee, payment: draftPayment, paidCents = 0, deductions = [], lines: draftLines, ...rest } = draft;
+  const {
+    payee,
+    payment: draftPayment,
+    paidCents = 0,
+    deductions = [],
+    allowance = null,
+    lines: draftLines,
+    ...rest
+  } = draft;
   if (draftLines.length === 0) throw new RangeError('An invoice has at least one line.');
   const payment = paymentOf({ payee, payment: draftPayment });
   const ownLines = draftLines.map((line) => ({
@@ -128,10 +165,12 @@ export function calculateInvoice(draft: InvoiceDraft): CalculatedInvoice {
     const row = rowOf(workRows, line.tax);
     row.basisCents = safeSum(row.basisCents, line.netCents);
   }
-  const work = [...workRows.values()].map((row) => ({
-    ...row,
-    taxCents: taxCentsOf(row.basisCents, taxRateBasisPoints(row.tax)),
-  }));
+  const allowances = allowanceRows(allowance, [...workRows.values()]);
+  const work = [...workRows.values()].map((row) => {
+    const allowed = allowances.find((entry) => taxKey(entry.tax) === taxKey(row.tax))?.amountCents ?? 0;
+    const basisCents = safeSum(row.basisCents, -allowed);
+    return { tax: row.tax, basisCents, taxCents: taxCentsOf(basisCents, taxRateBasisPoints(row.tax)) };
+  });
 
   const rows = new Map(work.map((row) => [taxKey(row.tax), { ...row }]));
   let nextDeductionId = 1;
@@ -151,9 +190,11 @@ export function calculateInvoice(draft: InvoiceDraft): CalculatedInvoice {
   const sumOf = (cents: readonly number[]) => cents.reduce((sum, value) => safeSum(sum, value), 0);
   const ownNetCents = sumOf(ownLines.map((line) => line.netCents));
   const ownTaxCents = sumOf(work.map((row) => row.taxCents));
+  const allowanceCents = sumOf(allowances.map((entry) => entry.amountCents));
   const lineNetCents = sumOf(lines.map((line) => line.netCents));
+  const taxBasisCents = safeSum(lineNetCents, -allowanceCents);
   const taxCents = sumOf(taxSubtotals.map((row) => row.taxCents));
-  const grossCents = safeSum(lineNetCents, taxCents);
+  const grossCents = safeSum(taxBasisCents, taxCents);
   if (!Number.isSafeInteger(paidCents) || paidCents < 0 || paidCents > Math.max(grossCents, 0)) {
     throw new RangeError('The paid amount lies between zero and the gross amount.');
   }
@@ -162,14 +203,25 @@ export function calculateInvoice(draft: InvoiceDraft): CalculatedInvoice {
     payment,
     lines,
     deductions,
+    allowances,
     dueDate: addLocalDays(draft.issueDate, draft.paymentTerms.dueInDays),
     undeducted: {
       taxSubtotals: work,
       lineNetCents: ownNetCents,
+      allowanceCents,
+      taxBasisCents: safeSum(ownNetCents, -allowanceCents),
       taxCents: ownTaxCents,
-      grossCents: safeSum(ownNetCents, ownTaxCents),
+      grossCents: safeSum(safeSum(ownNetCents, -allowanceCents), ownTaxCents),
     },
     taxSubtotals,
-    totals: { lineNetCents, taxCents, grossCents, paidCents, dueCents: grossCents - paidCents },
+    totals: {
+      lineNetCents,
+      allowanceCents,
+      taxBasisCents,
+      taxCents,
+      grossCents,
+      paidCents,
+      dueCents: grossCents - paidCents,
+    },
   };
 }

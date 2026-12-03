@@ -1,6 +1,6 @@
 {
   "area": "Invoices",
-  "rule": "line amounts, VAT per rate rounded once, totals, payment terms and Skonto, the save's limits, the e-invoice's amounts, typed euro amounts, a Stornorechnung's negated amounts",
+  "rule": "line amounts, VAT per rate rounded once, totals, payment terms and Skonto, the tier a Skonto für Anzahlung reaches, the save's limits, the e-invoice's amounts, typed euro amounts, a Stornorechnung's negated amounts",
   "roots": [
     "lib/invoicing",
     "lib/invoices",
@@ -17,6 +17,7 @@
     "lib/invoices/customer-payment-terms.ts",
     "lib/invoices/draft-form.ts",
     "lib/invoices/issue-model.ts",
+    "lib/invoices/prepayment-skonto.ts",
     "lib/invoices/settings.ts",
     "lib/invoicing/calculate.ts",
     "lib/invoicing/to-en16931.ts",
@@ -41,7 +42,7 @@
     "lib/invoices/line-sources.ts": "Types, schemas and the label of a line's catalog source.",
     "lib/invoices/list-page.ts": "Search and page parameters of the invoice list.",
     "lib/invoices/original.ts": "Renders, stores and files the original under a checked number; its amounts come from issue-model.ts and the invoice core, and the database assigns the number (invoice_issue.sql, invoice_issue_concurrency.sql).",
-    "lib/invoices/reads.ts": "Server reader of stored drafts; it computes no amount.",
+    "lib/invoices/reads.ts": "Server reader of stored drafts; a Schlussrechnung draft's Skonto comes from prepayment-skonto.ts and amounts.ts.",
     "lib/invoices/settings-actions.ts": "Server Action: authorize and save; the limits live in settings.ts.",
     "lib/invoices/settings-reads.ts": "Server reader of the settings; the database formats the numbers.",
     "lib/invoices/types.ts": "Types, status labels and the allowed VAT rates.",

@@ -1,5 +1,6 @@
 import { z } from '@/lib/zod';
 import type { DraftLineSource } from './line-sources';
+import type { PrepaymentSkonto } from './prepayment-skonto';
 
 // A Rechnung as the office keeps it: customer, recipient, the work it bills,
 // terms, lines and the totals the server computed
@@ -150,6 +151,19 @@ export type InvoiceDeductionEntry = {
   taxCents: number;
 };
 
+/**
+ * What a Schlussrechnung takes off one VAT rate as „Skonto für Anzahlung“:
+ * the percentage of the whole work's net of that rate before the instalments
+ * are deducted, and the amount. Once issued they are frozen; a draft's are
+ * what the reached tier gives now.
+ */
+export type InvoiceAllowanceEntry = {
+  taxRateBasisPoints: number;
+  percentBasisPoints: number;
+  basisCents: number;
+  amountCents: number;
+};
+
 /** One line as the editor and the database keep it. */
 export type InvoiceLineValues = {
   name: string;
@@ -219,6 +233,13 @@ export type InvoiceDetail = InvoiceTerms &
     }>;
     /** How many are excluded, including any the capped list leaves out. */
     nonDeductibleCount: number;
+    /**
+     * A Schlussrechnung's „Skonto für Anzahlung“ per VAT rate; a Stornorechnung
+     * of one has those of the invoice it cancels, as issued. Empty otherwise.
+     */
+    allowances: InvoiceAllowanceEntry[];
+    /** For a Schlussrechnung draft, the work's tiers and the tier its Anzahlungen reached; null otherwise. */
+    prepaymentSkonto: PrepaymentSkonto | null;
     /** Each line with its amount and the catalog entry or reviewed position it came from, if any. */
     lines: Array<InvoiceLineValues & { netCents: number; source: DraftLineSource | null }>;
   };

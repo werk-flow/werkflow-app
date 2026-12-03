@@ -263,7 +263,7 @@ function DraftActions({
   onFindings,
   action,
 }: {
-  invoice: Pick<InvoiceDetail, 'id' | 'version' | 'kind' | 'deductions'>;
+  invoice: Pick<InvoiceDetail, 'id' | 'version' | 'kind' | 'deductions' | 'allowances'>;
   unsaved: boolean;
   error: string | null;
   saving: boolean;

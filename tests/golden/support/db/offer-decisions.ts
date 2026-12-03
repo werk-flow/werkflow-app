@@ -70,11 +70,15 @@ const ACCEPTED_TOTALS = { netCents: 1_291_600, taxCents: 245_404, grossCents: 1_
 
 const berlinToday = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
 
-/** Seeds one offer titled `<title> <runId>` for a made-up customer, sent once, up to `stage`; answers its id. */
+/**
+ * Seeds one offer titled `<title> <runId>` for a made-up customer, sent once, up to `stage`; answers its id.
+ * `skontoTiers` are its terms' „Skonto für Anzahlung“, saved before the send; none by default.
+ */
 export async function seedDecidedOffer(
   world: TestWorld,
   title: string,
   stage: OfferDecisionStage,
+  skontoTiers: ReadonlyArray<{ prepaymentShareBasisPoints: number; skontoBasisPoints: number }> = [],
 ): Promise<string> {
   const admin = createAdminClient();
   const organization = { p_actor_id: world.users.buero.id, p_organization_id: world.orgId };
@@ -105,6 +109,36 @@ export async function seedDecidedOffer(
     )
     .throwOnError();
   if (!offerId) throw new Error('The offer decision fixture returned no offer.');
+  // The header save that carries the tiers is the offer's version 2; every later step expects one more.
+  const saved = skontoTiers.length ? 1 : 0;
+  if (saved) {
+    const { data: offer } = await admin
+      .from('offers')
+      .select('valid_until, opening_text, closing_text')
+      .eq('id', offerId)
+      .single()
+      .throwOnError();
+    await admin
+      .rpc(
+        'update_offer',
+        rpcArgs('update_offer', {
+          ...organization,
+          p_offer_id: offerId,
+          p_expected_version: 1,
+          p_attempt_key: randomUUID(),
+          p_title: `${title} ${world.runId}`,
+          p_site_id: null,
+          p_contact_id: null,
+          p_recipient_client_id: null,
+          p_valid_until: offer.valid_until,
+          p_opening_text: offer.opening_text,
+          p_closing_text: offer.closing_text,
+          p_owner_user_id: world.users.buero.id,
+          p_skonto_tiers: [...skontoTiers],
+        }),
+      )
+      .throwOnError();
+  }
   await admin
     .rpc('save_offer_content', {
       ...organization,
@@ -120,7 +154,7 @@ export async function seedDecidedOffer(
     .rpc('send_offer', {
       ...organization,
       p_offer_id: offerId,
-      p_expected_version: 1,
+      p_expected_version: 1 + saved,
       p_expected_content_version: 2,
       p_attempt_key: randomUUID(),
       p_channel: 'email',
@@ -140,7 +174,7 @@ export async function seedDecidedOffer(
       .rpc('accept_offer', {
         ...organization,
         p_offer_id: offerId,
-        p_expected_version: 2,
+        p_expected_version: 2 + saved,
         p_attempt_key: randomUUID(),
         p_revision: 1,
         p_accepted_by_name: 'Erika Musterfrau',
@@ -157,7 +191,7 @@ export async function seedDecidedOffer(
       .rpc('close_offer', {
         ...organization,
         p_offer_id: offerId,
-        p_expected_version: 2,
+        p_expected_version: 2 + saved,
         p_attempt_key: randomUUID(),
         p_outcome: stage,
         p_reason:

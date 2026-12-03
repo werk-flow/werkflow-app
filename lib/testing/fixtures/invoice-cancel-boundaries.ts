@@ -135,6 +135,8 @@ const original = {
   nonDeductibleCount: 0,
   deductibleCount: 0,
   deductible: [],
+  prepaymentSkontoRemoved: false,
+  allowances: [],
   lines: [
     {
       name: 'Monteurstunde',

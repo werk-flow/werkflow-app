@@ -321,10 +321,8 @@ const workSkontoTermsSchema = z
  * The Skonto terms of a job or project of the caller's organization, for
  * Admin and Büro. `work_not_found` for any other work. Its orders' accepted
  * revisions agree on one list of tiers; when two orders' differ,
- * `skonto_terms_conflict`, so no deduction rests on a guess.
- *
- * @internal E2c's Schlussrechnung (werk-flow/werkflow-planning#650) is its
- * product caller; until it imports the reader, only its boundary test does.
+ * `skonto_terms_conflict`, so no deduction rests on a guess. E2c's
+ * Schlussrechnung reads it (lib/invoices/reads.ts).
  */
 export async function readWorkSkontoTerms(rawWork: WorkLeadTarget): Promise<ActionResult<WorkSkontoTerms>> {
   const work = workLeadTargetSchema.safeParse(rawWork);

@@ -14,14 +14,18 @@ import type { TestWorld } from '../world';
 const convertedSchema = z.object({ workId: z.string() });
 
 /** Seeds an offer titled `<title> <runId>`, accepted and converted into a new job; answers the offer's id. */
-export async function seedConvertedOffer(world: TestWorld, title: string): Promise<string> {
-  const offerId = await seedDecidedOffer(world, title, 'angenommen');
+export async function seedConvertedOffer(
+  world: TestWorld,
+  title: string,
+  skontoTiers: Parameters<typeof seedDecidedOffer>[3] = [],
+): Promise<string> {
+  const offerId = await seedDecidedOffer(world, title, 'angenommen', skontoTiers);
   const { data } = await createAdminClient()
     .rpc('convert_offer_to_work', {
       p_actor_id: world.users.buero.id,
       p_organization_id: world.orgId,
       p_offer_id: offerId,
-      p_expected_version: 3,
+      p_expected_version: skontoTiers.length ? 4 : 3,
       p_attempt_key: randomUUID(),
       p_target: 'job',
       p_title: `${title} ${world.runId}`,

@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { SectionTitle } from '@/components/shared/section-title';
 import { formatEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
 import { draftAmounts, type DraftAmounts } from '@/lib/invoices/amounts';
+import { allowancePercentOf } from '@/lib/invoices/prepayment-skonto';
 import {
   INVOICE_KIND_LABELS,
   MAX_DEDUCTED_INSTALMENTS,
@@ -19,21 +20,22 @@ type DeductionsInvoice = Pick<
   | 'work'
   | 'lines'
   | 'deductions'
+  | 'allowances'
   | 'deductibleCount'
   | 'nonDeductible'
   | 'nonDeductibleCount'
 >;
 
 /**
- * The amounts after the deductions; a Stornorechnung's lines are negated, so its deductions are too. Null
- * while a line cannot be read.
+ * The amounts after the Skonto für Anzahlung and the deductions; a Stornorechnung's lines are negated, so
+ * its deductions are too, and the same percentage negates its Skonto. Null while a line cannot be read.
  */
 function amountsOf(invoice: DeductionsInvoice): DraftAmounts | null {
   const deductions = invoice.cancels
     ? invoice.deductions.map((entry) => ({ ...entry, netCents: -entry.netCents, taxCents: -entry.taxCents }))
     : invoice.deductions;
   try {
-    return draftAmounts(invoice.lines, deductions);
+    return draftAmounts(invoice.lines, deductions, allowancePercentOf(invoice.allowances));
   } catch (error) {
     if (error instanceof RangeError) return null;
     throw error;
@@ -154,16 +156,29 @@ function DeductionList({ deductions }: { deductions: readonly InvoiceDeductionEn
   );
 }
 
-/** The whole work, the deducted sum and what is left, gross; the VAT left per rate. */
+/** The whole work after any Skonto, the deducted sum and what is left, gross; the VAT left per rate. */
 function DeductionTotals({ amounts, storno }: { amounts: DraftAmounts; storno: boolean }) {
   const { undeducted, totals } = amounts;
+  const skonto = undeducted.allowanceCents !== 0;
   return (
     <dl
       aria-label="Restbetrag"
       className="ml-auto w-full max-w-sm space-y-1 border-t pt-2 text-sm tabular-nums"
     >
+      {skonto && (
+        <>
+          <div className="flex justify-between gap-4">
+            <dt>Gesamtleistung netto</dt>
+            <dd>{formatEuroCents(undeducted.lineNetCents)}</dd>
+          </div>
+          <div className="flex justify-between gap-4 text-muted-foreground">
+            <dt>{storno ? 'Skonto für Anzahlung' : 'abzüglich Skonto für Anzahlung'}</dt>
+            <dd>{formatEuroCents(-undeducted.allowanceCents)}</dd>
+          </div>
+        </>
+      )}
       <div className="flex justify-between gap-4">
-        <dt>Gesamtleistung brutto</dt>
+        <dt>{skonto ? 'Gesamtleistung brutto nach Skonto' : 'Gesamtleistung brutto'}</dt>
         <dd>{formatEuroCents(undeducted.grossCents)}</dd>
       </div>
       <div className="flex justify-between gap-4 text-muted-foreground">

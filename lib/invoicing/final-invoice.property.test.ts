@@ -7,7 +7,8 @@ import type { InvoiceTax } from './model';
 
 // Property tests (docs/technical/testing.md, "Property tests") of a final invoice
 // (docs/features/commercial-and-finance.md, "Schlussrechnung"): the whole work's VAT per rate
-// on its own lines, less each deducted instalment's VAT as it was issued, and the remainder stays
+// on its own lines after any Skonto für Anzahlung, less each deducted instalment's VAT as it was issued,
+// and the remainder stays
 // inside EN 16931's tolerance. lib/document-rendering/final-invoice.property.test.ts holds the PDF
 // to the e-invoice.
 
@@ -70,6 +71,8 @@ describe('A final invoice', () => {
         expect(final.undeducted).toEqual({
           taxSubtotals: work.taxSubtotals,
           lineNetCents: work.totals.lineNetCents,
+          allowanceCents: work.totals.allowanceCents,
+          taxBasisCents: work.totals.taxBasisCents,
           taxCents: work.totals.taxCents,
           grossCents: work.totals.grossCents,
         });
@@ -79,7 +82,41 @@ describe('A final invoice', () => {
           work.totals.lineNetCents - sum(deducted.map((row) => row.basisCents)),
         );
         expect(final.totals.taxCents).toBe(work.totals.taxCents - sum(deducted.map((row) => row.taxCents)));
-        expect(final.totals.grossCents).toBe(final.totals.lineNetCents + final.totals.taxCents);
+        expect(final.totals.grossCents).toBe(final.totals.taxBasisCents + final.totals.taxCents);
+      }),
+    );
+  });
+
+  test('takes the Skonto per rate on the whole work’s net, rounded once, and taxes the reduced net', () => {
+    fc.assert(
+      fc.property(finalInvoiceDraftArbitrary, (draft) => {
+        const final = calculateInvoice(draft);
+        const work = calculateInvoice({ ...draft, deductions: [], allowance: null });
+        const percent = BigInt(draft.allowance?.percentBasisPoints ?? 0);
+        const expected = work.taxSubtotals
+          .filter((row) => draft.allowance && row.basisCents !== 0)
+          .map((row) => ({
+            key: rateKey(row.tax),
+            basisCents: row.basisCents,
+            amountCents: Number(roundHalfAwayFromZero(BigInt(row.basisCents) * percent, BigInt(10_000))),
+          }));
+        expect(
+          final.allowances.map((row) => ({
+            key: rateKey(row.tax),
+            basisCents: row.basisCents,
+            amountCents: row.amountCents,
+          })),
+        ).toEqual(expected);
+        for (const row of final.undeducted.taxSubtotals) {
+          const allowed = expected.find((entry) => entry.key === rateKey(row.tax))?.amountCents ?? 0;
+          const net =
+            (work.taxSubtotals.find((entry) => rateKey(entry.tax) === rateKey(row.tax))?.basisCents ?? 0) -
+            allowed;
+          expect(row.basisCents).toBe(net);
+          expect(row.taxCents).toBe(
+            Number(roundHalfAwayFromZero(BigInt(net) * BigInt(taxRateBasisPoints(row.tax)), BigInt(10_000))),
+          );
+        }
       }),
     );
   });

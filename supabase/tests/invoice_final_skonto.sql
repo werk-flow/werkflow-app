@@ -1,0 +1,299 @@
+-- A Schlussrechnung's Skonto für Anzahlung: per VAT rate the whole work's net times one percentage, each
+-- rounded half away from zero, copied when it takes its number and never changed; a changed amount, base,
+-- rate or percentage, an allowance the office removed and totals that ignore it are refused at issue; the
+-- office removes and takes it back only on its own Schlussrechnung draft; a field worker and another
+-- organization do nothing; a Stornorechnung reads the allowances of the invoice it cancels
+-- (migration 20271005090000_deduct_the_skonto_for_anzahlung_in_a_schlussrechnung.sql).
+begin;
+
+insert into auth.users (
+  id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at
+) values
+('38300000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'skonto-admin@example.test', '', now(), '{}',
+ '{"first_name":"Erika","last_name":"Musterfrau"}', now(), now()),
+('38300000-0000-4000-8000-000000000002', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'skonto-buero@example.test', '', now(), '{}',
+ '{"first_name":"Max","last_name":"Mustermann"}', now(), now()),
+('38300000-0000-4000-8000-000000000003', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'skonto-employee@example.test', '', now(), '{}',
+ '{"first_name":"Lena","last_name":"Monteurin"}', now(), now()),
+('38300000-0000-4000-8000-000000000004', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'skonto-outsider@example.test', '', now(), '{}',
+ '{"first_name":"Otto","last_name":"Fremd"}', now(), now());
+
+insert into public.organizations (id, name, admin_id, unique_code) values
+('38300000-0000-4000-8000-000000000010', 'Haustechnik Sonnenberg Skonto', '38300000-0000-4000-8000-000000000001', 'SKOSQLA'),
+('38300000-0000-4000-8000-000000000011', 'Fremde Haustechnik Skonto', '38300000-0000-4000-8000-000000000004', 'SKOSQLB');
+insert into public.organization_members (organization_id, user_id, role) values
+('38300000-0000-4000-8000-000000000010', '38300000-0000-4000-8000-000000000002', 'buero'),
+('38300000-0000-4000-8000-000000000010', '38300000-0000-4000-8000-000000000003', 'employee');
+insert into public.clients (id, organization_id, name, client_type, address) values
+('38300000-0000-4000-8000-000000000020', '38300000-0000-4000-8000-000000000010',
+ 'Hausverwaltung Lindenhof GmbH', 'gewerblich', 'Hofweg 1, 10117 Berlin');
+insert into public.jobs (id, organization_id, title, job_number, client_id, status, created_by) values
+('38300000-0000-4000-8000-000000000050', '38300000-0000-4000-8000-000000000010', 'Heizung Neubau',
+ 'K-50', '38300000-0000-4000-8000-000000000020', 'nicht_bearbeitet', '38300000-0000-4000-8000-000000000002');
+
+create function pg_temp.expect_refusal(p_label text, p_statement text, p_refusal text) returns void
+language plpgsql as $$
+begin
+  begin
+    execute p_statement;
+  exception when others then
+    if sqlerrm is distinct from p_refusal and sqlstate is distinct from p_refusal then
+      raise exception '% refused with % (%) instead of %', p_label, sqlerrm, sqlstate, p_refusal;
+    end if;
+    return;
+  end;
+  raise exception '% was not refused', p_label;
+end;
+$$;
+grant execute on function pg_temp.expect_refusal(text, text, text) to service_role;
+
+-- Grants: the new functions and the table stay server-only, and no row changes once written.
+do $$
+declare
+  v_role text;
+begin
+  foreach v_role in array array['anon', 'authenticated'] loop
+    if has_function_privilege(v_role,
+        'public.issue_final_invoice(uuid,uuid,uuid,integer,uuid,jsonb,text,date,jsonb,jsonb,jsonb,uuid,text,text,bigint,text)',
+        'EXECUTE')
+      or has_function_privilege(v_role,
+        'public.set_invoice_prepayment_skonto(uuid,uuid,uuid,integer,uuid,boolean)', 'EXECUTE')
+      or has_table_privilege(v_role, 'public.invoice_allowances', 'SELECT')
+      or has_table_privilege(v_role, 'public.invoice_allowances', 'INSERT') then
+      raise exception '% reaches the Skonto für Anzahlung', v_role;
+    end if;
+  end loop;
+  if has_table_privilege('service_role', 'public.invoice_allowances', 'UPDATE')
+    or has_table_privilege('service_role', 'public.invoice_allowances', 'DELETE') then
+    raise exception 'the server may change a frozen allowance';
+  end if;
+end;
+$$;
+
+create temp table ids (name text primary key, id uuid) on commit drop;
+grant select, insert on ids to service_role;
+create function pg_temp.id(p_name text) returns uuid language sql as $$ select id from ids where name = p_name $$;
+grant execute on function pg_temp.id(text) to service_role;
+
+set local role service_role;
+
+insert into ids
+select name, public.create_invoice('38300000-0000-4000-8000-000000000002', '38300000-0000-4000-8000-000000000010',
+  gen_random_uuid(), '38300000-0000-4000-8000-000000000020', 'job', '38300000-0000-4000-8000-000000000050', kind)
+from (values ('anzahlung', 'anzahlungsrechnung'), ('abschlag', 'abschlagsrechnung'),
+  ('final', 'schlussrechnung')) as cases(name, kind);
+insert into ids values ('plain', public.create_invoice('38300000-0000-4000-8000-000000000002',
+  '38300000-0000-4000-8000-000000000010', gen_random_uuid(), '38300000-0000-4000-8000-000000000020', null, null,
+  'rechnung'));
+
+create function pg_temp.line(p_net bigint, p_rate integer) returns jsonb language sql as $$
+  select jsonb_build_object('name', 'Leistung', 'description', '', 'quantity', '1', 'unit', 'flat_rate',
+    'unitPriceCents', p_net, 'priceQuantity', 1, 'taxCategory', 'S', 'taxRateBasisPoints', p_rate, 'netCents', p_net)
+$$;
+select public.save_invoice_draft('38300000-0000-4000-8000-000000000002', '38300000-0000-4000-8000-000000000010',
+  pg_temp.id(name), 1, gen_random_uuid(),
+  '{"serviceStart":"2037-11-02","serviceEnd":"2037-11-30","paymentDueDays":14,"discountDays":null,
+    "discountBasisPoints":null,"orderReference":"","buyerReference":"","openingText":"","closingText":""}',
+  lines, totals)
+from (values
+  ('anzahlung', jsonb_build_array(pg_temp.line(20000, 1900)),
+    '{"lineNetCents":20000,"taxCents":3800,"grossCents":23800}'::jsonb),
+  ('abschlag', jsonb_build_array(pg_temp.line(30000, 1900), pg_temp.line(5000, 700)),
+    '{"lineNetCents":35000,"taxCents":6050,"grossCents":41050}'::jsonb),
+  ('plain', jsonb_build_array(pg_temp.line(10000, 1900)),
+    '{"lineNetCents":10000,"taxCents":1900,"grossCents":11900}'::jsonb),
+  -- The whole work: 1.000,00 € at 19 % and 200,00 € at 7 %.
+  ('final', jsonb_build_array(pg_temp.line(100000, 1900), pg_temp.line(20000, 700)),
+    '{"lineNetCents":120000,"taxCents":20400,"grossCents":140400}'::jsonb)
+) as cases(name, lines, totals);
+
+create function pg_temp.snapshot() returns jsonb language sql as $$
+  select '{"organizationName":"Haustechnik Sonnenberg","profile":{"companyName":"Haustechnik Sonnenberg GmbH"},
+    "files":{"logo":null,"stationery_first":null,"stationery_following":null},
+    "buyer":{"name":"Hausverwaltung Lindenhof GmbH","address":{"lines":["Hofweg 1"],"postalCode":"10117",
+    "city":"Berlin","countryCode":"DE"}}}'::jsonb
+$$;
+create function pg_temp.next_number() returns text language sql as $$
+  select public.get_invoice_settings('38300000-0000-4000-8000-000000000010') ->> 'nextInvoiceNumber'
+$$;
+do $$
+declare
+  v_name text;
+begin
+  foreach v_name in array array['anzahlung', 'abschlag'] loop
+    perform public.issue_invoice('38300000-0000-4000-8000-000000000002', '38300000-0000-4000-8000-000000000010',
+      pg_temp.id(v_name), 2, gen_random_uuid(), pg_temp.snapshot(), pg_temp.next_number(),
+      (now() at time zone 'Europe/Berlin')::date);
+  end loop;
+end;
+$$;
+
+create function pg_temp.deductions() returns jsonb language sql as $$
+  select jsonb_build_array(
+    jsonb_build_object('invoiceId', pg_temp.id('anzahlung'), 'taxCategory', 'S', 'taxRateBasisPoints', 1900,
+      'netCents', 20000, 'taxCents', 3800),
+    jsonb_build_object('invoiceId', pg_temp.id('abschlag'), 'taxCategory', 'S', 'taxRateBasisPoints', 1900,
+      'netCents', 30000, 'taxCents', 5700),
+    jsonb_build_object('invoiceId', pg_temp.id('abschlag'), 'taxCategory', 'S', 'taxRateBasisPoints', 700,
+      'netCents', 5000, 'taxCents', 350))
+$$;
+create function pg_temp.allowance(p_rate integer, p_percent integer, p_basis bigint, p_amount bigint) returns jsonb
+language sql as $$
+  select jsonb_build_object('taxCategory', 'S', 'taxRateBasisPoints', p_rate, 'percentBasisPoints', p_percent,
+    'basisCents', p_basis, 'amountCents', p_amount, 'reasonCode', '95', 'reason', 'Skonto für Anzahlung')
+$$;
+-- 2 % of 1.000,00 € and of 200,00 €; 19 % of 980,00 € and 7 % of 196,00 €, less the instalments' VAT.
+create function pg_temp.skonto() returns jsonb language sql as $$
+  select jsonb_build_array(pg_temp.allowance(1900, 200, 100000, 2000), pg_temp.allowance(700, 200, 20000, 400))
+$$;
+create function pg_temp.left_over() returns jsonb language sql as $$
+  select '{"lineNetCents":62600,"taxCents":10142,"grossCents":72742}'::jsonb
+$$;
+create function pg_temp.issue_final(
+  p_allowances jsonb, p_totals jsonb, p_version integer,
+  p_actor uuid default '38300000-0000-4000-8000-000000000002',
+  p_organization uuid default '38300000-0000-4000-8000-000000000010'
+) returns jsonb language sql as $$
+  select public.issue_final_invoice(p_actor, p_organization, pg_temp.id('final'), p_version, gen_random_uuid(),
+    pg_temp.snapshot(), pg_temp.next_number(), (now() at time zone 'Europe/Berlin')::date, pg_temp.deductions(),
+    p_totals, p_allowances)
+$$;
+create function pg_temp.set_skonto(
+  p_name text, p_version integer, p_removed boolean,
+  p_actor uuid default '38300000-0000-4000-8000-000000000002',
+  p_organization uuid default '38300000-0000-4000-8000-000000000010'
+) returns integer language sql as $$
+  select public.set_invoice_prepayment_skonto(p_actor, p_organization, pg_temp.id(p_name), p_version,
+    gen_random_uuid(), p_removed)
+$$;
+
+-- A changed allowance is refused at issue, each at the guard.
+select pg_temp.expect_refusal(label, format('select pg_temp.issue_final(%L, %L, 2)', allowances, totals), refusal)
+from (values
+  ('an amount a cent above the rule', jsonb_build_array(pg_temp.allowance(1900, 200, 100000, 2001),
+    pg_temp.allowance(700, 200, 20000, 400)), '{"lineNetCents":62599,"taxCents":10142,"grossCents":72741}'::jsonb,
+    'invoice_skonto_moved'),
+  ('a base that is not the rate''s whole work', jsonb_build_array(pg_temp.allowance(1900, 200, 80000, 1600),
+    pg_temp.allowance(700, 200, 20000, 400)), '{"lineNetCents":63000,"taxCents":10218,"grossCents":73218}',
+    'invoice_skonto_moved'),
+  ('a rate left out', jsonb_build_array(pg_temp.allowance(1900, 200, 100000, 2000)),
+    '{"lineNetCents":63000,"taxCents":10170,"grossCents":73170}', 'invoice_skonto_moved'),
+  ('two percentages', jsonb_build_array(pg_temp.allowance(1900, 200, 100000, 2000),
+    pg_temp.allowance(700, 500, 20000, 1000)), '{"lineNetCents":62000,"taxCents":10100,"grossCents":72100}',
+    'invoice_skonto_moved'),
+  ('a rate the work does not bill', pg_temp.skonto() || jsonb_build_array(jsonb_build_object('taxCategory', 'Z',
+    'taxRateBasisPoints', 0, 'percentBasisPoints', 200, 'basisCents', 1000, 'amountCents', 20, 'reasonCode', '95',
+    'reason', 'Skonto für Anzahlung')), '{"lineNetCents":62580,"taxCents":10142,"grossCents":72722}',
+    'invoice_skonto_moved'),
+  ('VAT computed before the Skonto', pg_temp.skonto(),
+    '{"lineNetCents":62600,"taxCents":10550,"grossCents":73150}', 'invoice_deductions_moved'),
+  ('totals that ignore the Skonto', pg_temp.skonto(),
+    '{"lineNetCents":65000,"taxCents":10550,"grossCents":75550}', 'invoice_deductions_moved'),
+  ('another reason', jsonb_build_array(pg_temp.allowance(1900, 200, 100000, 2000) || '{"reason":"Rabatt"}',
+    pg_temp.allowance(700, 200, 20000, 400)), pg_temp.left_over(), '23514')
+) as cases(label, allowances, totals, refusal);
+select pg_temp.expect_refusal('a field worker''s issue', format('select pg_temp.issue_final(%L, %L, 2, %L)',
+  pg_temp.skonto(), pg_temp.left_over(), '38300000-0000-4000-8000-000000000003'), 'not_authorized');
+select pg_temp.expect_refusal('another organization''s issue', format('select pg_temp.issue_final(%L, %L, 2, %L, %L)',
+  pg_temp.skonto(), pg_temp.left_over(), '38300000-0000-4000-8000-000000000004',
+  '38300000-0000-4000-8000-000000000011'), 'invoice_not_found');
+
+-- The office removes the Skonto only from its own Schlussrechnung draft.
+select pg_temp.expect_refusal(label, statement, refusal)
+from (values
+  ('a field worker removes it', format('select pg_temp.set_skonto(%L, 2, true, %L)', 'final',
+    '38300000-0000-4000-8000-000000000003'), 'not_authorized'),
+  ('another organization removes it', format('select pg_temp.set_skonto(%L, 2, true, %L, %L)', 'final',
+    '38300000-0000-4000-8000-000000000004', '38300000-0000-4000-8000-000000000011'), 'invoice_not_found'),
+  ('a plain Rechnung', format('select pg_temp.set_skonto(%L, 2, true)', 'plain'), 'invalid_input'),
+  ('an issued Anzahlung', format('select pg_temp.set_skonto(%L, 3, true)', 'anzahlung'), 'invoice_not_draft'),
+  ('a stale draft', format('select pg_temp.set_skonto(%L, 1, true)', 'final'), 'stale_version')
+) as cases(label, statement, refusal);
+
+-- Removed, it is refused at issue; taken back, it issues with the totals after it.
+do $$
+declare
+  -- Called first: the conditions below read what it wrote.
+  v_version integer := pg_temp.set_skonto('final', 2, true);
+begin
+  if v_version is distinct from 3
+    or not (select prepayment_skonto_removed from public.invoices where id = pg_temp.id('final'))
+    or not exists (select 1 from public.invoice_events where invoice_id = pg_temp.id('final') and version = 3
+      and event_type = 'saved' and payload = '{"prepaymentSkontoRemoved": true}') then
+    raise exception 'removing the Skonto did not save it with its history entry';
+  end if;
+end;
+$$;
+select pg_temp.expect_refusal('a removed Skonto issued', format('select pg_temp.issue_final(%L, %L, 3)',
+  pg_temp.skonto(), pg_temp.left_over()), 'invoice_skonto_moved');
+select pg_temp.set_skonto('final', 3, false);
+
+do $$
+declare
+  v_answer jsonb := pg_temp.issue_final(pg_temp.skonto(), pg_temp.left_over(), 4);
+begin
+  if (select (status, line_net_cents, tax_cents, gross_cents)::text from public.invoices
+      where id = pg_temp.id('final')) is distinct from '(ausgestellt,62600,10142,72742)' then
+    raise exception 'the Schlussrechnung was issued as % (answer %)',
+      (select to_jsonb(invoice) from public.invoices invoice where invoice.id = pg_temp.id('final')), v_answer;
+  end if;
+end;
+$$;
+set constraints invoice_allowance_issued immediate;
+set constraints invoice_deduction_issued immediate;
+
+-- Frozen: never changed or deleted, none added; the reader answers them, the Stornorechnung's those it cancels.
+select pg_temp.expect_refusal(label, statement, refusal)
+from (values
+  ('a frozen allowance changed', format('update public.invoice_allowances set amount_cents = 1 where invoice_id = %L',
+    pg_temp.id('final')), '42501'),
+  ('a frozen allowance deleted', format('delete from public.invoice_allowances where invoice_id = %L',
+    pg_temp.id('final')), '42501'),
+  ('an allowance added to an issued Schlussrechnung', format('insert into public.invoice_allowances
+    (organization_id, invoice_id, tax_category, tax_rate_basis_points, percent_basis_points, basis_cents,
+    amount_cents, reason_code, reason) values (%L, %L, ''Z'', 0, 200, 1000, 20, ''95'', ''Skonto für Anzahlung'')',
+    '38300000-0000-4000-8000-000000000010', pg_temp.id('final')), 'invoice_issued'),
+  ('an allowance on a plain draft', format('insert into public.invoice_allowances
+    (organization_id, invoice_id, tax_category, tax_rate_basis_points, percent_basis_points, basis_cents,
+    amount_cents, reason_code, reason) values (%L, %L, ''S'', 1900, 200, 10000, 200, ''95'', ''Skonto für Anzahlung'')',
+    '38300000-0000-4000-8000-000000000010', pg_temp.id('plain')), 'invoice_issued')
+) as cases(label, statement, refusal);
+reset role;
+select pg_temp.expect_refusal('a frozen allowance changed by the owner', format(
+  'update public.invoice_allowances set amount_cents = 1 where invoice_id = %L', pg_temp.id('final')),
+  'invoice_issued');
+set local role service_role;
+
+do $$
+declare
+  v_storno uuid;
+  v_expected jsonb := '[{"basisCents": 100000, "amountCents": 2000, "percentBasisPoints": 200, "taxRateBasisPoints": 1900},
+    {"basisCents": 20000, "amountCents": 400, "percentBasisPoints": 200, "taxRateBasisPoints": 700}]';
+begin
+  if public.get_invoice_with_billing_positions('38300000-0000-4000-8000-000000000010', pg_temp.id('final'))
+      -> 'allowances' is distinct from v_expected then
+    raise exception 'the issued Schlussrechnung reads %', public.get_invoice_with_billing_positions(
+      '38300000-0000-4000-8000-000000000010', pg_temp.id('final')) -> 'allowances';
+  end if;
+  if public.get_invoice_with_billing_positions('38300000-0000-4000-8000-000000000011', pg_temp.id('final'))
+      is not null then
+    raise exception 'another organization read the Schlussrechnung''s Skonto';
+  end if;
+  perform public.cancel_invoice('38300000-0000-4000-8000-000000000002', '38300000-0000-4000-8000-000000000010',
+    pg_temp.id('final'), gen_random_uuid(), 'Falscher Rechnungsempfänger', false, pg_temp.next_number(),
+    (now() at time zone 'Europe/Berlin')::date);
+  select id into v_storno from public.invoices where cancels_invoice_id = pg_temp.id('final');
+  if public.get_invoice_with_billing_positions('38300000-0000-4000-8000-000000000010', v_storno) -> 'allowances'
+      is distinct from v_expected
+    or exists (select 1 from public.invoice_allowances where invoice_id = v_storno) then
+    raise exception 'the Stornorechnung does not read the cancelled Skonto';
+  end if;
+end;
+$$;
+
+rollback;
