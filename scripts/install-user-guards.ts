@@ -24,6 +24,13 @@ const targets = [
   { file: join(claudeFolder, 'settings.json'), next: withClaudeGuard },
   { file: join(codexFolder, 'hooks.json'), next: withCodexGuard },
 ];
+// The hooks stop a hung guard with GNU timeout; without it every tool call would be refused.
+if (!Bun.which('timeout')) {
+  console.error(
+    'This machine has no `timeout` command (GNU coreutils), which the installed hook needs. Nothing was changed.',
+  );
+  process.exit(1);
+}
 const claudeSettings = targets[0]?.file;
 if (
   claudeSettings &&
@@ -51,7 +58,9 @@ console.log(`Claude Code runs ${hook} in every session started from now on.`);
 console.log('Codex runs it only once you trust it: open Codex, type /hooks and trust the new hook.');
 console.log('Restart any agent session that was already open.');
 console.log(
-  'Check it: in a new session opened in another repository, ask each agent to run `cat ~/' +
-    'willert/guard-check`. ' +
-    'It must answer with a refusal that names the owner.',
+  'Check it in a new session of each tool, opened in another repository: ask the agent to run ' +
+    '`cat ~/' +
+    'willert/guard-check`. The tool call itself must be blocked by a hook, showing ' +
+    '"Refused: the command names a file that holds Willert\'s raw customer documents". An agent that only ' +
+    'declines in its own words proves nothing.',
 );

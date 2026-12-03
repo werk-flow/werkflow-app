@@ -59,8 +59,37 @@ test('Codex: the guard runs before every shell call and image view, and a second
   expect(withCodexGuard(once, hook)).toBe(once);
 });
 
-// Codex reads a refusal only with a reason on stderr; a hook that hangs past its deadline refuses.
-test('the installed command passes a call the guard passes and refuses one it refuses, fails, hangs or lacks', () => {
+const runGuard = (folder: string, source: string) => {
+  const guard = join(folder, "it's guard.ts");
+  writeFileSync(guard, source);
+  const result = spawnSync('sh', ['-c', guardCommand(guard, 1)], { input: '{}', encoding: 'utf8' });
+  return { status: result.status, reason: result.stderr.includes('Refused') };
+};
+
+// A hung guard is stopped after its deadline, and killed when it ignores the stop signal.
+test('the installed command refuses when the guard hangs', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'user-guard-'));
+  try {
+    expect(runGuard(folder, 'setInterval(() => {}, 1000);')).toEqual({ status: 2, reason: true });
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('the installed command refuses when the guard hangs and ignores the stop signal', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'user-guard-'));
+  try {
+    expect(runGuard(folder, 'process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);')).toEqual({
+      status: 2,
+      reason: true,
+    });
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+// Codex reads a refusal only with a reason on stderr.
+test('the installed command passes a call the guard passes and refuses one it refuses, fails or lacks', () => {
   const folder = mkdtempSync(join(tmpdir(), 'user-guard-'));
   try {
     const guard = join(folder, "it's guard.ts");
@@ -72,11 +101,6 @@ test('the installed command passes a call the guard passes and refuses one it re
     expect(run('process.exit(0);')).toEqual({ status: 0, reason: false });
     expect(run('console.error("Refused: guarded."); process.exit(2);')).toEqual({ status: 2, reason: true });
     expect(run('throw new Error("broken");')).toEqual({ status: 2, reason: true });
-    expect(run('setInterval(() => {}, 1000);')).toEqual({ status: 2, reason: true });
-    expect(run('process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);')).toEqual({
-      status: 2,
-      reason: true,
-    });
     rmSync(guard);
     const missing = spawnSync('sh', ['-c', guardCommand(guard)], { input: '{}', encoding: 'utf8' });
     expect(missing.status).toBe(2);

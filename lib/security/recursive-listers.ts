@@ -47,7 +47,20 @@ const FD_VALUE_FLAGS = [
 ];
 /** The listers' options that take the next word as their value, which is no folder operand. */
 const LISTER_VALUE_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
-  ['du', new Set(['-d', '--max-depth', '-B', '--block-size', '-t', '--threshold', '-X', '--exclude-from'])],
+  [
+    'du',
+    new Set([
+      '-d',
+      '--max-depth',
+      '-B',
+      '--block-size',
+      '-t',
+      '--threshold',
+      '-X',
+      '--exclude-from',
+      '--exclude',
+    ]),
+  ],
   ['tree', new Set(['-L', '-P', '-I', '-o', '-H', '-T', '--filelimit', '--charset', '--sort', '--timefmt'])],
   ['ls', new Set(['-I', '--ignore', '-w', '--width', '-T', '--tabsize', '--hide', '--sort', '--format'])],
   ['fd', new Set(FD_VALUE_FLAGS)],
