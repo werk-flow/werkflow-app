@@ -31,6 +31,7 @@ export const OFFER_SQL_FILES: readonly string[] = [
   'offer_position_types.sql',
   'offer_adjustments.sql',
   'offer_acceptance.sql',
+  'offer_acceptance_document.sql',
   'offer_conversion.sql',
   'offer_conversion_concurrency.sql',
   'billing_steps.sql',
@@ -39,6 +40,13 @@ export const OFFER_SQL_FILES: readonly string[] = [
 ];
 
 /** An invoice's Storno and correction, its kind, and a Schlussrechnung's deductions (`sql:invoice-cancel`). */
+/** An invoice draft, its catalog lines, and the customer's terms it starts with (`sql:invoice-drafts`). */
+export const INVOICE_DRAFT_SQL_FILES: readonly string[] = [
+  'invoice_drafts.sql',
+  'invoice_line_sources.sql',
+  'client_payment_terms.sql',
+];
+
 export const INVOICE_CANCEL_SQL_FILES: readonly string[] = [
   'invoice_cancel.sql',
   'invoice_kinds.sql',

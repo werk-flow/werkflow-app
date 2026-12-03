@@ -235,6 +235,17 @@ export const acceptOfferSchema = z.object({
   note: z.string().trim().max(2000),
   /** The chosen Bedarfs- and Alternativpositionen by their printed numbers. */
   chosenOptions: z.array(z.string().regex(/^\d{1,4}\.\d{1,4}$/)).max(OFFER_CONTENT_LIMITS.positions),
+  /** The signed copy or the customer's email, uploaded under a library ticket; optional. */
+  document: z
+    .object({
+      documentId: uuidSchema,
+      fileName: z
+        .string()
+        .max(255)
+        .refine((name) => name.trim() !== ''),
+    })
+    .nullable()
+    .default(null),
 });
 
 export type AcceptOfferInput = z.input<typeof acceptOfferSchema>;

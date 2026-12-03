@@ -398,11 +398,16 @@ export function voidedByDrift(result: Pick<GroupResult, 'reason'>): boolean {
 function resultMatches(result: GroupResult, input: ResultMatch): boolean {
   if (result.groupId !== input.groupId) return false;
   if (result.fingerprint === input.fingerprint) return true;
+  const recorded = result.snapshot;
+  const current = input.snapshot;
   return Boolean(
     input.inputs &&
-      input.snapshot &&
-      result.snapshot &&
-      inputsUnchangedBetween(result.snapshot, input.snapshot, input.inputs),
+      current &&
+      recorded &&
+      // Whole-repository units inspect directory membership, so a deletion changes their inputs.
+      (input.groupId !== 'unit:all' ||
+        Object.keys(recorded.files).every((file) => current.files[file] !== undefined)) &&
+      inputsUnchangedBetween(recorded, current, input.inputs),
   );
 }
 

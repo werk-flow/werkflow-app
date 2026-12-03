@@ -233,6 +233,8 @@ export type OfferAcceptance = {
   late: boolean;
   /** Who recorded it; null once the person's account is deleted. */
   recordedBy: string | null;
+  /** The signed copy or the customer's email the office attached, in the library; office only. */
+  document: { id: string; name: string } | null;
   withdrawal: { reason: string; withdrawnAt: string; withdrawnBy: string | null } | null;
 };
 

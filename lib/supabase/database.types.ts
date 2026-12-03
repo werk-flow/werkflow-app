@@ -1087,6 +1087,54 @@ export type Database = {
           },
         ];
       };
+      client_payment_terms: {
+        Row: {
+          client_id: string;
+          discount_basis_points: number | null;
+          discount_days: number | null;
+          organization_id: string;
+          payment_due_days: number | null;
+          updated_at: string;
+          updated_by: string | null;
+          version: number;
+        };
+        Insert: {
+          client_id: string;
+          discount_basis_points?: number | null;
+          discount_days?: number | null;
+          organization_id: string;
+          payment_due_days?: number | null;
+          updated_at?: string;
+          updated_by?: string | null;
+          version?: number;
+        };
+        Update: {
+          client_id?: string;
+          discount_basis_points?: number | null;
+          discount_days?: number | null;
+          organization_id?: string;
+          payment_due_days?: number | null;
+          updated_at?: string;
+          updated_by?: string | null;
+          version?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "client_payment_terms_client_fk";
+            columns: ["client_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "clients";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "client_payment_terms_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       client_price_condition_leistungen: {
         Row: {
           condition_id: string;
@@ -7169,6 +7217,59 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "maintenance_due_work";
             referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
+      offer_acceptance_documents: {
+        Row: {
+          acceptance_id: string;
+          created_at: string;
+          document_id: string;
+          id: string;
+          organization_id: string;
+        };
+        Insert: {
+          acceptance_id: string;
+          created_at?: string;
+          document_id: string;
+          id?: string;
+          organization_id: string;
+        };
+        Update: {
+          acceptance_id?: string;
+          created_at?: string;
+          document_id?: string;
+          id?: string;
+          organization_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "offer_acceptance_documents_acceptance_fk";
+            columns: ["acceptance_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "offer_acceptances";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "offer_acceptance_documents_document_fk";
+            columns: ["document_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "documents";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "offer_acceptance_documents_document_fk";
+            columns: ["document_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "ordinary_documents";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "offer_acceptance_documents_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
           },
         ];
       };
@@ -17938,6 +18039,24 @@ export type Database = {
         };
         Returns: Json;
       };
+      accept_offer_with_document: {
+        Args: {
+          p_accepted_by_name: string;
+          p_accepted_on: string;
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_channel: string;
+          p_chosen_options: string[];
+          p_document: Json;
+          p_expected_version: number;
+          p_note: string;
+          p_offer_id: string;
+          p_organization_id: string;
+          p_revision: number;
+          p_totals: Json;
+        };
+        Returns: Json;
+      };
       accept_site_access_proposal: {
         Args: {
           p_actor_id: string;
@@ -20716,6 +20835,10 @@ export type Database = {
         Args: { p_kind: string; p_organization_id: string; p_work_id: string };
         Returns: Json;
       };
+      get_client_payment_terms: {
+        Args: { p_client_id: string; p_organization_id: string };
+        Returns: Json;
+      };
       get_invite_by_code: {
         Args: { p_invite_code: string };
         Returns: {
@@ -23220,6 +23343,16 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      save_client_payment_terms: {
+        Args: {
+          p_actor_id: string;
+          p_client_id: string;
+          p_expected_version: number;
+          p_organization_id: string;
+          p_terms: Json;
+        };
+        Returns: Json;
       };
       save_company_document_profile: {
         Args: {
