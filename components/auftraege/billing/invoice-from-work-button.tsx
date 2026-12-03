@@ -18,7 +18,7 @@ const CREATE_FAILED = 'Die Rechnung konnte nicht erstellt werden. Versuche es er
 /** The German sentence of each refusal of saveRemainingBillingStep. */
 const FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   nothing_to_bill:
-    'Es ist nichts mehr offen, das du abrechnen kannst. Die Schritte siehst du unter „Abrechnung prüfen“.',
+    'Es ist nichts mehr offen, das du abrechnen kannst. Unter „Abrechnung prüfen“ erstellst du eine Rechnung aus einem gespeicherten Schritt.',
   billing_price_missing: 'Für eine offene Position fehlt ein Preis. Trag ihn unter „Abrechnung prüfen“ ein.',
   billing_needs_review:
     'Eine offene Position musst du selbst entscheiden. Prüfe sie unter „Abrechnung prüfen“.',
@@ -31,9 +31,27 @@ const FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   save_failed: CREATE_FAILED,
 };
 
-/** The step stays when its draft fails; the review page drafts it from the step. */
-function draftFailed(stepNumber: number): string {
-  return `Abrechnungsschritt ${stepNumber} ist gespeichert, die Rechnung aber noch nicht. Versuche es erneut oder erstelle sie unter „Abrechnung prüfen“ aus dem Schritt.`;
+/**
+ * The sentence of a failed draft: the step stays, and the review page drafts it
+ * from the step once the reason is fixed. A lost answer may have created the
+ * draft, so the same press opens it.
+ */
+function draftFailed(stepNumber: number, error: string | null): string {
+  const saved = `Abrechnungsschritt ${stepNumber} ist gespeichert.`;
+  if (error === null) return `${saved} Ob die Rechnung angelegt wurde, ist unklar. Versuche es erneut.`;
+  const reasons: Readonly<Record<string, string>> = {
+    work_without_client:
+      'Der Auftrag hat keinen Kunden. Trag zuerst einen Kunden ein, dann versuche es erneut.',
+    client_archived: 'Der Kunde ist archiviert. Stelle ihn zuerst wieder her, dann versuche es erneut.',
+    billing_position_invoiced:
+      'Seine Positionen stehen schon auf einer anderen Rechnung, auch ein Entwurf zählt. Prüfe sie unter „Rechnungen“.',
+    invoice_too_many_lines:
+      'Eine Rechnung nimmt höchstens 500 Positionen auf. Lege die Rechnung unter „Rechnungen“ von Hand an.',
+  };
+  return `${saved} ${
+    reasons[error] ??
+    'Die Rechnung konnte nicht angelegt werden. Versuche es erneut oder erstelle sie unter „Abrechnung prüfen“ aus dem Schritt.'
+  }`;
 }
 
 /**
@@ -70,7 +88,7 @@ export function InvoiceFromWorkButton({ work }: { work: BillingWork }) {
         attemptKey: keys.draft,
       }).catch(() => null);
       if (!draft?.success) {
-        setError(draftFailed(step.number));
+        setError(draftFailed(step.number, draft?.error ?? null));
         return;
       }
       router.push(`/rechnungen/${draft.invoiceId}`);

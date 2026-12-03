@@ -60,7 +60,7 @@ async function pressForDraft(scope: Locator): Promise<void> {
 
 /** The press, once: the step is saved, its draft refused, and the sentence stays at later widths. */
 async function pressForFailure(scope: Locator): Promise<void> {
-  const failure = scope.getByText(/^Abrechnungsschritt 1 ist gespeichert, die Rechnung aber noch nicht\./);
+  const failure = scope.getByText(/^Abrechnungsschritt 1 ist gespeichert\. Der Auftrag hat keinen Kunden\./);
   if (!(await failure.isVisible())) await scope.getByRole('button', { name: BUTTON }).click();
   await expect(failure).toBeVisible();
   await failure.evaluate((element) => element.scrollIntoView({ block: 'center' }));

@@ -10,6 +10,8 @@ export async function createInvoiceDraftFromStep(input: {
   attemptKey: string;
 }): Promise<ActionResult<{ invoiceId: string }>> {
   const refusal = await holdWrite('createInvoiceDraftFromStep', input);
+  // `lost`: the answer never arrives, as when the connection drops.
+  if (refusal === 'lost') throw new Error('The answer was lost.');
   if (refusal !== null) return { success: false, error: refusal };
   return { success: true, invoiceId: '95600000-0000-4000-8000-000000000501' };
 }
