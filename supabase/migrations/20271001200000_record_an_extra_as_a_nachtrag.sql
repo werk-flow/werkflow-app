@@ -26,7 +26,9 @@
 --    holder's review confirms or returns it; withdrawing the Nachweis from
 --    review or voiding it withdraws the Nachtrag, which takes no office step
 --    and leaves Aufgaben until a new submission. A Nachweis on work without
---    an order stays as before.
+--    an order stays as before; a Nachtrag once opened follows its Nachweis
+--    wherever the work moves, and a review step decides only the revision it
+--    reports.
 -- 4. decide_order_extra: Admin and Büro price, agree, release, dispute or
 --    decline a Nachtrag under its row lock, at the version they saw, with its
 --    history entry in the same call. Each step touches the Nachweis, whose
@@ -219,7 +221,11 @@ begin
   if v_artifact.kind is distinct from 'change_work' then return null; end if;
 
   if new.action_type = 'review_requested' then
-    if not app_private.work_has_order(new.organization_id, v_artifact.job_id, v_artifact.project_id) then
+    -- The order decides whether a Nachtrag opens; one that exists follows its Nachweis wherever the work moved.
+    if not exists (
+      select 1 from public.order_extras extra
+      where extra.work_artifact_id = new.artifact_id and extra.organization_id = new.organization_id
+    ) and not app_private.work_has_order(new.organization_id, v_artifact.job_id, v_artifact.project_id) then
       return null;
     end if;
     insert into public.order_extras as extra (
@@ -244,11 +250,13 @@ begin
   else
     v_event := case new.action_type when 'internal_approved' then 'confirmed'
       when 'review_withdrawn' then 'withdrawn' when 'voided' then 'withdrawn' else 'returned' end;
+    -- A review step decides the revision the Nachtrag reports; withdrawing or voiding ends it whatever it reports.
     update public.order_extras extra set
       lead_state = v_event::text::public.order_extra_lead_state,
       version = extra.version + 1,
       updated_at = now()
     where extra.work_artifact_id = new.artifact_id and extra.organization_id = new.organization_id
+      and (v_event = 'withdrawn' or extra.evidence_revision_id = new.revision_id)
     returning * into v_extra;
     if not found then return null; end if;
   end if;
@@ -371,8 +379,9 @@ grant execute on function public.decide_order_extra(uuid, uuid, uuid, integer, u
 -- 5. The Nachträge of the job or project p_work_id (p_kind 'job' or
 -- 'project'), newest first, for Admin and Büro: each with the facts of the
 -- Nachweis revision that reported it last, its price and its history, oldest
--- first.
-create function public.get_work_extras(p_organization_id uuid, p_kind text, p_work_id uuid)
+-- first. At most p_limit + 1 Nachträge and p_limit + 1 steps of each, so the
+-- caller sees an overflow instead of a cut.
+create function public.get_work_extras(p_organization_id uuid, p_kind text, p_work_id uuid, p_limit integer)
 returns jsonb language sql stable security invoker set search_path = '' as $$
   select coalesce(jsonb_agg(jsonb_build_object(
       'id', extra.id,
@@ -395,34 +404,43 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
       'scheduleImpact', change.schedule_impact,
       'events', (
         select coalesce(jsonb_agg(jsonb_build_object(
-            'id', event.id,
-            'type', event.event_type,
-            'reason', event.reason,
-            'priceStatus', event.price_status,
-            'amountCents', event.amount_cents,
-            'createdAt', event.created_at,
-            'revisionNumber', event_revision.revision_number,
+            'id', step.id,
+            'type', step.event_type,
+            'reason', step.reason,
+            'priceStatus', step.price_status,
+            'amountCents', step.amount_cents,
+            'createdAt', step.created_at,
+            'revisionNumber', step.revision_number,
             'actor', (select jsonb_build_object('firstName', profile.first_name,
                 'lastName', profile.last_name, 'email', profile.email)
-              from public.profiles profile where profile.id = event.actor_id)
-          ) order by event.created_at, event.id), '[]'::jsonb)
-        from public.order_extra_events event
-        join public.work_artifact_revisions event_revision
-          on event_revision.id = event.revision_id and event_revision.organization_id = p_organization_id
-        where event.organization_id = p_organization_id and event.order_extra_id = extra.id
+              from public.profiles profile where profile.id = step.actor_id)
+          ) order by step.created_at, step.id), '[]'::jsonb)
+        from (
+          select event.*, event_revision.revision_number
+          from public.order_extra_events event
+          join public.work_artifact_revisions event_revision
+            on event_revision.id = event.revision_id and event_revision.organization_id = p_organization_id
+          where event.organization_id = p_organization_id and event.order_extra_id = extra.id
+          order by event.created_at, event.id
+          limit p_limit + 1
+        ) step
       )
     ) order by extra.created_at desc, extra.id), '[]'::jsonb)
-  from public.order_extras extra
+  from (
+    select * from public.order_extras candidate
+    where candidate.organization_id = p_organization_id
+      and ((p_kind = 'job' and candidate.job_id = p_work_id)
+        or (p_kind = 'project' and candidate.project_id = p_work_id))
+    order by candidate.created_at desc, candidate.id
+    limit p_limit + 1
+  ) extra
   join public.work_artifact_revisions revision
     on revision.id = extra.evidence_revision_id and revision.organization_id = p_organization_id
   join public.work_artifact_change_details change
-    on change.revision_id = revision.id and change.organization_id = p_organization_id
-  where extra.organization_id = p_organization_id
-    and ((p_kind = 'job' and extra.job_id = p_work_id)
-      or (p_kind = 'project' and extra.project_id = p_work_id));
+    on change.revision_id = revision.id and change.organization_id = p_organization_id;
 $$;
-revoke all on function public.get_work_extras(uuid, text, uuid) from public, anon, authenticated;
-grant execute on function public.get_work_extras(uuid, text, uuid) to service_role;
+revoke all on function public.get_work_extras(uuid, text, uuid, integer) from public, anon, authenticated;
+grant execute on function public.get_work_extras(uuid, text, uuid, integer) to service_role;
 
 -- Where the Nachtrag of the Nachweis p_artifact_id stands, for the field and
 -- the lead: the lead's state, the office's decision, and the reason of the

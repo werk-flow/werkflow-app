@@ -21351,7 +21351,12 @@ export type Database = {
         Returns: Json;
       };
       get_work_extras: {
-        Args: { p_kind: string; p_organization_id: string; p_work_id: string };
+        Args: {
+          p_kind: string;
+          p_limit: number;
+          p_organization_id: string;
+          p_work_id: string;
+        };
         Returns: Json;
       };
       get_work_handover_gate_snapshot: {

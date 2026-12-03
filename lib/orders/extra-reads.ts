@@ -3,6 +3,7 @@ import 'server-only';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { formatProfileName } from '@/lib/members/profile-name';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import type { WorkLeadTarget } from '@/lib/projects/work-lead-types';
 import {
   fieldExtraStateSchema,
@@ -33,20 +34,22 @@ function named<Event extends { actor: Person }>({
   };
 }
 
-/** The Nachträge of a job or project with their prices; null on a failed read. The caller checked the manager. */
+/** The Nachträge of a job or project with their prices; `load_failed` on a failed read or an overflow. The caller checked the manager. */
 export async function readOfficeWorkExtras(
   organizationId: string,
   target: WorkLeadTarget,
-): Promise<OfficeOrderExtra[] | null> {
+): Promise<OfficeOrderExtra[] | 'load_failed'> {
   const { data, error } = await createSupabaseAdminClient().rpc('get_work_extras', {
     p_organization_id: organizationId,
     p_kind: target.targetType,
     p_work_id: target.targetId,
+    p_limit: LIST_ROW_CAP,
   });
+  // An overflow fails the parse: the section shows its failure, never a cut list.
   const extras = officeExtrasSchema.safeParse(data);
   if (error || !extras.success) {
     logReadFailure('readOfficeWorkExtras: get_work_extras failed', error);
-    return null;
+    return 'load_failed';
   }
   return extras.data.map(({ events, ...extra }) => ({ ...extra, events: events.map(named) }));
 }

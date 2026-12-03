@@ -60,7 +60,7 @@ export function WorkArtifactChangeWorkFields({
       />
       <AuthorizationStateField content={content} patchContent={patchContent} />
       {(content.authorizationState === 'authorized' || content.authorizationState === 'rejected') && (
-        <AuthorizationFacts content={content} patchContent={patchContent} />
+        <AuthorizationFacts content={content} patchContent={patchContent} fieldState={fieldState} />
       )}
       <PriceBasisField content={content} patchContent={patchContent} />
       <TextField
@@ -116,18 +116,20 @@ function AuthorizationStateField({
 }
 
 /** The customer's answer as recorded on site: who gave it, how and on which day. */
-function AuthorizationFacts({
-  content,
-  patchContent,
-}: Pick<WorkArtifactContentFieldsProps, 'content' | 'patchContent'>) {
+function AuthorizationFacts({ content, patchContent, fieldState }: WorkArtifactContentFieldsProps) {
+  // Shown only for a recorded answer, whose submit needs all three.
+  const channel = fieldState('authorizationChannel');
+  const day = fieldState('authorizedOn');
   return (
     <div className="grid gap-4 sm:grid-cols-3">
       <TextField
+        {...fieldState('authorizedBy')}
+        required
         label="Von wem"
         value={content.authorizedBy}
         onChange={(value) => patchContent({ authorizedBy: value })}
       />
-      <Field label="Wie" htmlFor="artifact-authorization-channel">
+      <Field label="Wie" htmlFor={channel.id} required error={channel.error}>
         <Select
           value={content.authorizationChannel ?? ''}
           onValueChange={(value) => {
@@ -138,7 +140,7 @@ function AuthorizationFacts({
             if (authorizationChannel) patchContent({ authorizationChannel });
           }}
         >
-          <SelectTrigger id="artifact-authorization-channel" aria-label="Wie">
+          <SelectTrigger id={channel.id} aria-label="Wie">
             <SelectValue placeholder="Auswählen" />
           </SelectTrigger>
           <SelectContent>
@@ -151,7 +153,9 @@ function AuthorizationFacts({
         </Select>
       </Field>
       <DateField
-        id="artifact-authorized-on"
+        id={day.id}
+        required
+        error={day.error}
         label="Am"
         value={content.authorizedOn}
         onChange={(value) => patchContent({ authorizedOn: value || undefined })}

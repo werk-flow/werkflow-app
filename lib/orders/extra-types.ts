@@ -1,4 +1,6 @@
 import { MAX_PRICE_CENTS } from '@/lib/price-catalog/money';
+import type { WorkLeadTarget } from '@/lib/projects/work-lead-types';
+import { LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { Constants, type Database } from '@/lib/supabase/database.types';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
@@ -79,30 +81,33 @@ const officeEventSchema = z.object({
 });
 
 /** get_work_extras, for Admin and Büro. */
-export const officeExtrasSchema = z.array(
-  z.object({
-    id: uuidSchema,
-    artifactId: uuidSchema,
-    version: z.number().int().positive(),
-    leadState: z.enum(Constants.public.Enums.order_extra_lead_state),
-    decision: z.enum(Constants.public.Enums.order_extra_decision),
-    ...priceSchema.shape,
-    createdAt: z.string(),
-    revisionNumber: z.number().int().positive(),
-    title: z.string(),
-    changeDescription: z.string(),
-    requestedBy: z.string(),
-    authorizationState: z.enum(Constants.public.Enums.work_artifact_change_authorization_state),
-    authorizedBy: z.string().nullable(),
-    authorizationChannel: z
-      .enum(Constants.public.Enums.work_artifact_change_authorization_channel)
-      .nullable(),
-    authorizedOn: z.iso.date().nullable(),
-    priceBasis: z.enum(Constants.public.Enums.work_artifact_change_price_basis).nullable(),
-    scheduleImpact: z.string().nullable(),
-    events: z.array(officeEventSchema),
-  }),
-);
+export const officeExtrasSchema = z
+  .array(
+    z.object({
+      id: uuidSchema,
+      artifactId: uuidSchema,
+      version: z.number().int().positive(),
+      leadState: z.enum(Constants.public.Enums.order_extra_lead_state),
+      decision: z.enum(Constants.public.Enums.order_extra_decision),
+      ...priceSchema.shape,
+      createdAt: z.string(),
+      revisionNumber: z.number().int().positive(),
+      title: z.string(),
+      changeDescription: z.string(),
+      requestedBy: z.string(),
+      authorizationState: z.enum(Constants.public.Enums.work_artifact_change_authorization_state),
+      authorizedBy: z.string().nullable(),
+      authorizationChannel: z
+        .enum(Constants.public.Enums.work_artifact_change_authorization_channel)
+        .nullable(),
+      authorizedOn: z.iso.date().nullable(),
+      priceBasis: z.enum(Constants.public.Enums.work_artifact_change_price_basis).nullable(),
+      scheduleImpact: z.string().nullable(),
+      // Each list holds at most LIST_ROW_CAP + 1 entries; one more than the cap is an overflow.
+      events: z.array(officeEventSchema).max(LIST_ROW_CAP),
+    }),
+  )
+  .max(LIST_ROW_CAP);
 
 type OfficeExtraRow = z.infer<typeof officeExtrasSchema>[number];
 
@@ -110,6 +115,9 @@ type OfficeExtraRow = z.infer<typeof officeExtrasSchema>[number];
 export type OfficeOrderExtra = Omit<OfficeExtraRow, 'events'> & {
   events: (Omit<OfficeExtraRow['events'][number], 'actor'> & { actorName: string | null })[];
 };
+
+/** The Nachträge of one job or project, for Admin and Büro. */
+export type WorkExtras = { work: WorkLeadTarget; items: OfficeOrderExtra[] };
 
 /**
  * get_artifact_extra_state: where a Nachweis's Nachtrag stands, as the field

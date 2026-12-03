@@ -1,7 +1,10 @@
 import { expect, type Locator } from '@playwright/test';
 import { convertedJobNumber, seedConvertedOffer } from '../../../golden/support/db/offer-conversions';
 import { seedOrderExtra } from '../../../golden/support/db/order-extras';
-import { openWorkArtifact } from '../../../golden/support/spec-helpers/work-artifact-dialog';
+import {
+  openWorkArtifact,
+  workArtifactDialog,
+} from '../../../golden/support/spec-helpers/work-artifact-dialog';
 import type { TestWorld } from '../../../golden/support/world';
 import { stateCaptureId } from '../acceptance-state-plan';
 import { acceptanceSet, type SetCapture } from '../acceptance-sets';
@@ -25,10 +28,11 @@ function jobPage(title: string, withExtra: boolean) {
 
 /** The field worker opens the Regie- oder Änderungsnachweis: its facts and where its Nachtrag stands. */
 async function openNachweis(scope: Locator): Promise<void> {
-  const dialog = await openWorkArtifact(scope.page(), 'Zusätzlicher Heizkörper Bad', {
-    attempts: 3,
-    timeout: 5_000,
-  });
+  // The act runs once per width: the dialog the first width opened is still open for the next.
+  const open = workArtifactDialog(scope.page());
+  const dialog = (await open.isVisible())
+    ? open
+    : await openWorkArtifact(scope.page(), 'Zusätzlicher Heizkörper Bad', { attempts: 3, timeout: 5_000 });
   await expect(dialog.getByText('Nachtrag', { exact: true })).toBeVisible();
 }
 
@@ -75,7 +79,6 @@ function officeCaptures(role: 'admin' | 'buero'): SetCapture[] {
       role,
       route: '/aufgaben',
       view: { kind: 'page' },
-      reveal: 'Nachträge',
       ...both,
     },
   ];

@@ -19,7 +19,9 @@ import {
   EXTRA_PRICE_BASIS_LABELS,
   EXTRA_PRICE_STATUS_LABELS,
   type OfficeOrderExtra,
+  type WorkExtras,
 } from '@/lib/orders/extra-types';
+import type { WorkLeadTarget } from '@/lib/projects/work-lead-types';
 import { formatBerlin, formatGermanDate } from '@/lib/utils';
 import { OrderExtraDialog, type OrderExtraDialogStep } from './order-extra-dialog';
 
@@ -37,19 +39,20 @@ const DECISION_BADGE = { open: 'outline', released: 'success', declined: 'second
  * said on site, the lead's review, the price and the office's decision, with
  * the steps to take and the history. Shown beside the Auftragsumfang.
  */
-export function WorkExtrasSection({ extras }: { extras: OfficeOrderExtra[] | 'failed' }) {
+export function WorkExtrasSection({ extras: read }: { extras: WorkExtras | 'failed' }) {
   const hydrated = useHydrated();
   const [open, setOpen] = useState<{ extra: OfficeOrderExtra; step: OrderExtraDialogStep } | null>(null);
-  if (extras === 'failed') {
+  if (read === 'failed') {
     return (
       <RegionLoadError title="Die Nachträge konnten nicht geladen werden">
         Versuche es in einem Moment erneut.
       </RegionLoadError>
     );
   }
+  const extras = read.items;
   return (
     <section aria-labelledby="work-extras-title" className="space-y-3">
-      {hydrated && <ExtrasLiveRefresh />}
+      {hydrated && <ExtrasLiveRefresh work={read.work} />}
       <SectionTitle id="work-extras-title">Nachträge</SectionTitle>
       {extras.length === 0 ? (
         <EmptyState
@@ -101,8 +104,13 @@ export function WorkExtrasSection({ extras }: { extras: OfficeOrderExtra[] | 'fa
 }
 
 /** A Nachweis's submission, its lead's review and another session's step each touch the Nachweis. */
-function ExtrasLiveRefresh() {
-  useRealtimeRouterRefresh({ tables: ['work_artifacts'] });
+function ExtrasLiveRefresh({ work }: { work: WorkLeadTarget }) {
+  const column = work.targetType === 'job' ? 'job_id' : 'project_id';
+  useRealtimeRouterRefresh({
+    tables: ['work_artifacts'],
+    // Only this work's Nachweise; a removal names no work and refreshes.
+    eventFilter: (event) => !event.new || event.new[column] === work.targetId,
+  });
   return null;
 }
 

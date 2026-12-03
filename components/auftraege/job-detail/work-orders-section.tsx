@@ -3,7 +3,7 @@ import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
 import { TextLink } from '@/components/ui/text-link';
 import { billingReviewHref } from '@/lib/orders/billing-types';
-import type { OfficeOrderExtra } from '@/lib/orders/extra-types';
+import type { WorkExtras } from '@/lib/orders/extra-types';
 import type { WorkOrder } from '@/lib/orders/types';
 import { formatBerlin, formatGermanDate } from '@/lib/utils';
 import { WorkExtrasSection } from './work-extras-section';
@@ -19,8 +19,8 @@ export function WorkOrdersSection({
   extras,
 }: {
   orders: WorkOrder[] | 'failed';
-  /** The work's Nachträge; a job of an ordered project holds them without an order of its own. */
-  extras: OfficeOrderExtra[] | 'failed';
+  /** The work's Nachträge, null for work that can hold none; a job of an ordered project holds them without an order of its own. */
+  extras: WorkExtras | null | 'failed';
 }) {
   if (orders === 'failed') {
     return (
@@ -31,7 +31,7 @@ export function WorkOrdersSection({
   }
   const [first] = orders;
   if (!first) {
-    return extras === 'failed' || extras.length > 0 ? <WorkExtrasSection extras={extras} /> : null;
+    return extras ? <WorkExtrasSection extras={extras} /> : null;
   }
   return (
     <>
@@ -57,7 +57,7 @@ export function WorkOrdersSection({
           </div>
         ))}
       </section>
-      <WorkExtrasSection extras={extras} />
+      {extras && <WorkExtrasSection extras={extras} />}
     </>
   );
 }

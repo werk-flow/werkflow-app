@@ -20,7 +20,10 @@ type RequiredContentField =
   | 'defectSeverity'
   | 'changeDescription'
   | 'changeReason'
-  | 'requestedByContext';
+  | 'requestedByContext'
+  | 'authorizedBy'
+  | 'authorizationChannel'
+  | 'authorizedOn';
 
 export type WorkArtifactRuleField = 'title' | RequiredContentField;
 
@@ -36,7 +39,10 @@ export type WorkArtifactRuleDraft = {
   submit: boolean;
   content: {
     [Key in Exclude<RequiredContentField, 'measurementLines'>]?: WorkArtifactContentInput[Key] | undefined;
-  } & { measurementLines?: ReadonlyArray<{ description: string; quantity: string }> | undefined };
+  } & {
+    measurementLines?: ReadonlyArray<{ description: string; quantity: string }> | undefined;
+    authorizationState?: WorkArtifactContentInput['authorizationState'] | undefined;
+  };
 };
 
 const WORK_ARTIFACT_TITLE_MIN_LENGTH = 3;
@@ -79,7 +85,13 @@ const REQUIRED_CODES: Readonly<Record<RequiredContentField, string>> = {
   changeDescription: 'change_description_required',
   changeReason: 'change_reason_required',
   requestedByContext: 'requested_by_context_required',
+  authorizedBy: 'authorized_by_required',
+  authorizationChannel: 'authorization_channel_required',
+  authorizedOn: 'authorized_on_required',
 };
+
+/** A submitted answer of the customer names who gave it, how and on which day (Q13). */
+const ANSWER_FACTS = ['authorizedBy', 'authorizationChannel', 'authorizedOn'] as const;
 
 /** The fields the form marks as required for a kind: everything its submit needs. */
 export function requiredWorkArtifactFields(kind: WorkArtifactKind): ReadonlySet<WorkArtifactRuleField> {
@@ -101,6 +113,11 @@ export function workArtifactFieldIssues(draft: WorkArtifactRuleDraft): WorkArtif
   for (const field of SUBMIT_REQUIRED[kind]) {
     if (required.includes(field) && !filled(content[field]))
       issues.push({ field, code: REQUIRED_CODES[field] });
+  }
+  const answered = content.authorizationState === 'authorized' || content.authorizationState === 'rejected';
+  if (kind === 'change_work' && draft.submit && answered) {
+    for (const field of ANSWER_FACTS)
+      if (!filled(content[field])) issues.push({ field, code: REQUIRED_CODES[field] });
   }
   const { visitStartedAt, visitEndedAt } = content;
   if (visitStartedAt && visitEndedAt && new Date(visitEndedAt) <= new Date(visitStartedAt))

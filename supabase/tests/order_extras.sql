@@ -284,7 +284,7 @@ do $$
 declare
   v_field jsonb := public.get_artifact_extra_state('39400000-0000-4000-8000-000000000010', pg_temp.id('artifact'));
   v_office jsonb := public.get_work_extras('39400000-0000-4000-8000-000000000010', 'job',
-    '39400000-0000-4000-8000-000000000040');
+    '39400000-0000-4000-8000-000000000040', 50);
 begin
   if v_field is distinct from '{"leadState": "confirmed", "decision": "declined", "returnReason": null}'::jsonb then
     raise exception 'a lead''s or worker''s read has no price: %', v_field;
@@ -295,7 +295,9 @@ begin
     raise exception 'the office reads the price and every step: %', v_office;
   end if;
   if public.get_work_extras('39400000-0000-4000-8000-000000000011', 'job',
-      '39400000-0000-4000-8000-000000000040') is distinct from '[]'
+      '39400000-0000-4000-8000-000000000040', 50) is distinct from '[]'
+    or jsonb_array_length(public.get_work_extras('39400000-0000-4000-8000-000000000010', 'job',
+      '39400000-0000-4000-8000-000000000040', 0) -> 0 -> 'events') is distinct from 1
     or public.get_artifact_extra_state('39400000-0000-4000-8000-000000000011', pg_temp.id('artifact')) is not null
   then raise exception 'a foreign organization reads no Nachtrag'; end if;
 end;
@@ -349,8 +351,11 @@ begin
 end;
 $$;
 
--- A new revision is a new scope: its decision and price open again, and the earlier steps stay. Withdrawn
--- from review or voided, the Nachtrag takes no office step and leaves the office's Aufgaben.
+-- A new revision is a new scope: its decision and price open again, and the earlier steps stay, also after
+-- the job moved to a project without an order. Withdrawn from review or voided, the Nachtrag takes no office
+-- step and leaves the office's Aufgaben.
+update public.jobs set project_id = '39400000-0000-4000-8000-000000000030'
+where id = '39400000-0000-4000-8000-000000000040' and organization_id = '39400000-0000-4000-8000-000000000010';
 set local role service_role;
 do $$
 declare
@@ -361,6 +366,8 @@ begin
     '{}', (select version from public.work_artifacts where id = pg_temp.id('artifact')), pg_temp.id('revision 2'));
   if (select row(decision, price_status, amount_cents, lead_state)::text from public.order_extras
       where id = pg_temp.id('extra')) is distinct from '(open,unpriced,,reported)'
+    or (select evidence_revision_id from public.order_extras where id = pg_temp.id('extra'))
+      is distinct from pg_temp.id('revision 3')
     or pg_temp.open_extras() is distinct from '["unpriced"]'
     or not exists (select 1 from public.order_extra_events where order_extra_id = pg_temp.id('extra')
       and event_type = 'declined' and revision_id = pg_temp.id('revision 2'))
@@ -377,6 +384,9 @@ begin
   perform pg_temp.expect_refusal('a withdrawn Nachtrag is released', $q$select pg_temp.decide('released')$q$,
     'order_extra_withdrawn');
 
+  -- The job is back on the ordered project, so a new Nachweis opens a Nachtrag.
+  update public.jobs set project_id = pg_temp.id('project')
+  where id = '39400000-0000-4000-8000-000000000040' and organization_id = '39400000-0000-4000-8000-000000000010';
   perform pg_temp.submit(v_voided, v_voided, '39400000-0000-4000-8000-000000000040', '{}');
   perform public.void_work_artifact('39400000-0000-4000-8000-000000000010', '39400000-0000-4000-8000-000000000002',
     v_voided, gen_random_uuid(), (select version from public.work_artifacts where id = v_voided),

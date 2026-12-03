@@ -17,6 +17,9 @@ export const WORK_ARTIFACT_CONTROL_IDS = {
   changeDescription: 'artifact-change-description',
   changeReason: 'artifact-change-reason',
   requestedByContext: 'artifact-requested-by',
+  authorizedBy: 'artifact-authorized-by',
+  authorizationChannel: 'artifact-authorization-channel',
+  authorizedOn: 'artifact-authorized-on',
 } as const satisfies Record<WorkArtifactRuleField, string>;
 
 export const measurementLineDescriptionId = (line: number): string =>
@@ -40,6 +43,9 @@ const REQUIRED_MESSAGES: Readonly<Record<WorkArtifactRuleField, string>> = {
   changeDescription: 'Bitte beschreibe die Änderungs- oder Regiearbeit.',
   changeReason: 'Bitte gib den Grund an.',
   requestedByContext: 'Bitte gib an, wer die Arbeit angefordert hat.',
+  authorizedBy: 'Bitte gib an, wer zu- oder abgesagt hat.',
+  authorizationChannel: 'Bitte wähle, wie zu- oder abgesagt wurde.',
+  authorizedOn: 'Bitte wähle den Tag der Zu- oder Absage.',
 };
 
 /** The rule issues as the form's error map: keyed by control id, in visual order; measurement lines come last. */

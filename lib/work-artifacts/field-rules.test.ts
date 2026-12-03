@@ -6,6 +6,28 @@ const fields = (draft: Parameters<typeof workArtifactFieldIssues>[0]) =>
   workArtifactFieldIssues(draft).map((issue) => issue.field);
 
 describe('workArtifactFieldIssues', () => {
+  test('a submitted customer answer on a Regie- oder Änderungsnachweis names who gave it, how and when; a draft waits', () => {
+    const change = {
+      kind: 'change_work',
+      title: 'Heizkörper Bad',
+      content: {
+        changeDescription: 'Heizkörper ergänzen',
+        changeReason: 'Wunsch der Kundin',
+        requestedByContext: 'Erika Musterfrau',
+        authorizationState: 'authorized',
+      },
+    } as const;
+    expect(fields({ ...change, submit: true })).toEqual([
+      'authorizedBy',
+      'authorizationChannel',
+      'authorizedOn',
+    ]);
+    expect(fields({ ...change, submit: false })).toEqual([]);
+    expect(
+      fields({ ...change, submit: true, content: { ...change.content, authorizationState: 'requested' } }),
+    ).toEqual([]);
+  });
+
   test('a submitted work report names a missing Beginn and Ende, not only a sentence', () => {
     expect(
       fields({
