@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ClientPaymentTermsSection } from '@/components/kunden/client-payment-terms-section';
 import { Button } from '@/components/ui/button';
 import type { CustomerPaymentTerms } from '@/lib/invoices/customer-payment-terms';
@@ -8,16 +8,29 @@ import type { CustomerPaymentTerms } from '@/lib/invoices/customer-payment-terms
 // (customer-payment-terms-service-boundaries.ts) and settles on the page's
 // next render, which the spec lets land.
 
+declare global {
+  interface Window {
+    /** The page's refresh failing to read the terms, as it can while the dialog is open. */
+    uiContractFailPaymentTermsRefresh: (() => void) | undefined;
+  }
+}
+
 const organization = { paymentDueDays: 14, discountDays: null, discountBasisPoints: null };
 const own = { paymentDueDays: 30, discountDays: 10, discountBasisPoints: 200 };
 
 export function CustomerPaymentTermsContractFixture(): React.JSX.Element {
-  const [terms, setTerms] = useState<CustomerPaymentTerms>({
+  const [terms, setTerms] = useState<CustomerPaymentTerms | null>({
     version: 1,
     own: null,
     organization,
     applying: organization,
   });
+  useEffect(() => {
+    window.uiContractFailPaymentTermsRefresh = () => setTerms(null);
+    return () => {
+      window.uiContractFailPaymentTermsRefresh = undefined;
+    };
+  }, []);
   return (
     <main className="space-y-4 p-4">
       <h1>Komponentenverträge</h1>

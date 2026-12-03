@@ -243,7 +243,8 @@ export function ClientPaymentTermsSection({
   /** Null for a failed read. */
   terms: CustomerPaymentTerms | null;
 }) {
-  const [open, setOpen] = useState(false);
+  // The terms the open dialog started from; null while it is closed.
+  const [openedWith, setOpenedWith] = useState<CustomerPaymentTerms | null>(null);
   const { showBanner } = useBanner();
   const settle = useSettleOnChange(terms);
   // The render the save carries in its answer can land before the wait starts: wait from before the call.
@@ -275,7 +276,7 @@ export function ClientPaymentTermsSection({
         <div className="flex items-center gap-2">
           <InlinePending active={save.isSettling} label="Zahlungsbedingungen werden aktualisiert" />
           {!archived && terms && (
-            <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+            <Button type="button" variant="outline" size="sm" onClick={() => setOpenedWith(terms)}>
               Zahlungsbedingungen ändern
             </Button>
           )}
@@ -297,7 +298,10 @@ export function ClientPaymentTermsSection({
       ) : (
         <RegionLoadError>Die Zahlungsbedingungen dieses Kunden konnten nicht geladen werden.</RegionLoadError>
       )}
-      {open && terms && <PaymentTermsDialog terms={terms} onSave={onSave} onClose={() => setOpen(false)} />}
+      {/* A failed refresh while the dialog is open keeps it, with the terms it opened with, so no typed value is lost. */}
+      {openedWith && (
+        <PaymentTermsDialog terms={terms ?? openedWith} onSave={onSave} onClose={() => setOpenedWith(null)} />
+      )}
     </section>
   );
 }

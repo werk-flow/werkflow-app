@@ -67,3 +67,15 @@ test('a save holds the dialog, keeps its values after a refusal and settles once
   await expect(visibleText(page, '30 Tage, 2 % Skonto in 10 Tagen')).toBeVisible();
   await expect(settling(page)).toHaveCount(0);
 });
+
+// A refresh that fails to read the terms while the dialog is open keeps the dialog and the typed values;
+// the card behind it shows the read error.
+test('a failed refresh keeps the open dialog and its typed values', async ({ page }) => {
+  const dialog = await openDialog(page);
+  const due = dialog.getByRole('textbox', { name: 'Zahlungsziel in Tagen' });
+  await due.fill('30');
+  await page.evaluate(() => window.uiContractFailPaymentTermsRefresh?.());
+  await expect(visibleText(page, 'Die Zahlungsbedingungen dieses Kunden konnten nicht geladen werden.')).toBeVisible();
+  await expect(dialog).toBeVisible();
+  await expect(due).toHaveValue('30');
+});
