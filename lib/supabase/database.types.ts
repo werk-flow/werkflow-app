@@ -1071,6 +1071,54 @@ export type Database = {
           },
         ];
       };
+      client_payment_terms: {
+        Row: {
+          client_id: string;
+          discount_basis_points: number | null;
+          discount_days: number | null;
+          organization_id: string;
+          payment_due_days: number | null;
+          updated_at: string;
+          updated_by: string | null;
+          version: number;
+        };
+        Insert: {
+          client_id: string;
+          discount_basis_points?: number | null;
+          discount_days?: number | null;
+          organization_id: string;
+          payment_due_days?: number | null;
+          updated_at?: string;
+          updated_by?: string | null;
+          version?: number;
+        };
+        Update: {
+          client_id?: string;
+          discount_basis_points?: number | null;
+          discount_days?: number | null;
+          organization_id?: string;
+          payment_due_days?: number | null;
+          updated_at?: string;
+          updated_by?: string | null;
+          version?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "client_payment_terms_client_fk";
+            columns: ["client_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "clients";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "client_payment_terms_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       client_price_condition_leistungen: {
         Row: {
           condition_id: string;
@@ -20866,6 +20914,10 @@ export type Database = {
         Args: { p_kind: string; p_organization_id: string; p_work_id: string };
         Returns: Json;
       };
+      get_client_payment_terms: {
+        Args: { p_client_id: string; p_organization_id: string };
+        Returns: Json;
+      };
       get_invite_by_code: {
         Args: { p_invite_code: string };
         Returns: {
@@ -23402,6 +23454,16 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      save_client_payment_terms: {
+        Args: {
+          p_actor_id: string;
+          p_client_id: string;
+          p_expected_version: number;
+          p_organization_id: string;
+          p_terms: Json;
+        };
+        Returns: Json;
       };
       save_company_document_profile: {
         Args: {

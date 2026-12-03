@@ -129,31 +129,47 @@ export function emptyLine(key: string): DraftLineForm {
   };
 }
 
+/** Zahlungsziel and Skonto as the office types them. */
+export type PaymentTermsText = { paymentDueDays: string; discountPercent: string; discountDays: string };
+
+/**
+ * Zahlungsziel and an optional Skonto, which needs percent and days and ends
+ * by the Zahlungsziel. Each refusal goes into `errors` under its control id in
+ * `ids`; null while one is refused.
+ */
+export function parsePaymentTermsText(
+  text: PaymentTermsText,
+  ids: Readonly<Record<keyof PaymentTermsText, string>>,
+  errors: Record<string, string>,
+): Pick<InvoiceTerms, 'paymentDueDays' | 'discountDays' | 'discountBasisPoints'> | null {
+  const marked = Object.keys(errors).length;
+  const paymentDueDays = parseDays(text.paymentDueDays, 0);
+  if (paymentDueDays === null) errors[ids.paymentDueDays] = 'Gib das Zahlungsziel in Tagen an (0 bis 365).';
+  const hasDiscount = text.discountPercent.trim() !== '' || text.discountDays.trim() !== '';
+  const discountBasisPoints = hasDiscount ? parsePercentBasisPoints(text.discountPercent) : null;
+  const discountDays = hasDiscount ? parseDays(text.discountDays, 1) : null;
+  if (hasDiscount && discountBasisPoints === null) {
+    errors[ids.discountPercent] = 'Gib den Skonto in Prozent an, zum Beispiel 2 oder 2,5.';
+  }
+  if (hasDiscount && (discountDays === null || (paymentDueDays !== null && discountDays > paymentDueDays))) {
+    errors[ids.discountDays] = 'Gib die Skontofrist in Tagen an, höchstens bis zum Zahlungsziel.';
+  }
+  if (paymentDueDays === null || Object.keys(errors).length > marked) return null;
+  return { paymentDueDays, discountDays, discountBasisPoints };
+}
+
 function parseTerms(form: DraftForm, errors: Record<string, string>): InvoiceTerms | null {
-  const paymentDueDays = parseDays(form.paymentDueDays, 0);
-  if (paymentDueDays === null)
-    errors[TERM_FIELD_IDS.paymentDueDays] = 'Gib das Zahlungsziel in Tagen an (0 bis 365).';
   if (form.serviceEnd && !form.serviceStart)
     errors[TERM_FIELD_IDS.serviceStart] = 'Gib den ersten Leistungstag an.';
   if (form.serviceStart && form.serviceEnd && form.serviceEnd < form.serviceStart) {
     errors[TERM_FIELD_IDS.serviceEnd] = 'Das Ende liegt vor dem Beginn.';
   }
-  const hasDiscount = form.discountPercent.trim() !== '' || form.discountDays.trim() !== '';
-  const discountBasisPoints = hasDiscount ? parsePercentBasisPoints(form.discountPercent) : null;
-  const discountDays = hasDiscount ? parseDays(form.discountDays, 1) : null;
-  if (hasDiscount && discountBasisPoints === null) {
-    errors[TERM_FIELD_IDS.discountPercent] = 'Gib den Skonto in Prozent an, zum Beispiel 2 oder 2,5.';
-  }
-  if (hasDiscount && (discountDays === null || (paymentDueDays !== null && discountDays > paymentDueDays))) {
-    errors[TERM_FIELD_IDS.discountDays] = 'Gib die Skontofrist in Tagen an, höchstens bis zum Zahlungsziel.';
-  }
-  if (paymentDueDays === null) return null;
+  const payment = parsePaymentTermsText(form, TERM_FIELD_IDS, errors);
+  if (payment === null) return null;
   return {
     serviceStart: form.serviceStart || null,
     serviceEnd: form.serviceEnd || form.serviceStart || null,
-    paymentDueDays,
-    discountDays,
-    discountBasisPoints,
+    ...payment,
     orderReference: form.orderReference.trim(),
     buyerReference: form.buyerReference.trim(),
     openingText: form.openingText.trim(),

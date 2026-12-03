@@ -105,6 +105,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   client_follow_ups: 'Kunden_Wiedervorlagen',
   client_request_events: 'Anfragen_Ereignisse',
   client_requests: 'Anfragen',
+  client_payment_terms: 'Kunden_Zahlungsbedingungen',
   client_price_condition_leistungen: 'Kunden_Konditionen_Leistungspreise',
   client_price_conditions: 'Kunden_Konditionen',
   client_site_roles: 'Kunden_Objektrollen',
