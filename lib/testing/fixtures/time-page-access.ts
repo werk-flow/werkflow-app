@@ -5,7 +5,9 @@
 // another organization neither sees nor removes the organization's closure
 // day. The organization's Büro sees that closure day, and its owner sets the
 // holiday calendar and the break rule with the same calls, so each refusal
-// answers the role or the organization, not a missing row.
+// answers the role or the organization, not a missing row. A failed
+// standby-rule read fails only its card: the break rule and the holiday
+// calendar still render.
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
 import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs, tableRows } from './action-boundary-world';
@@ -34,20 +36,29 @@ const world = await installPageWorld({
   time_entries: [],
 });
 // The page reads the calendar through the cache; the uncached reader it wraps
-// answers from the world, and the default break rule stands in for the settings.
+// answers from the world, and the default break rule stands in for the stored
+// one. The settings with the standby rule fail as the cached read does when
+// the standby rule cannot be read, so a page that read them would fail whole.
 const cached = await import('@/lib/data/cached');
 const { readOrganizationCalendar } = await import('@/lib/personnel/calendar-reader');
 const { getDefaultTimeTrackingSettings } = await import('@/lib/time-tracking/settings');
 mock.module('@/lib/data/cached', () => ({
   ...cached,
   getCachedOrganizationCalendar: (organizationId: string) => readOrganizationCalendar(organizationId),
-  getCachedOrganizationSettings: async (organizationId: string) =>
+  getCachedOrganizationBreakRule: async (organizationId: string) =>
     getDefaultTimeTrackingSettings(organizationId),
+  getCachedOrganizationSettings: async (organizationId: string) => {
+    if (world.failingTables.has('standby_working_time_rules'))
+      throw new Error('organization_settings_read_failed');
+    return getDefaultTimeTrackingSettings(organizationId);
+  },
 }));
 
 const { default: TimeTrackingSettingsPage } = await import('@/app/(app)/einstellungen/zeiterfassung/page');
 const { TimeTrackingSettingsForm } = await import('@/components/settings/time-tracking-settings-form');
 const { HolidayCalendarSettings } = await import('@/components/settings/holiday-calendar-settings');
+const { StandbyRuleCard } = await import('@/components/settings/standby-rule-card');
+const { RegionLoadError } = await import('@/components/shared/region-load-error');
 const { setHolidayRegion, addClosureDay, removeClosureDay } = await import('@/lib/org/calendar-actions');
 const { updateTimeTrackingSettings } = await import('@/lib/time-tracking/settings-actions');
 
@@ -124,4 +135,19 @@ assert.equal((await updateTimeTrackingSettings(automaticBreak)).success, true);
 assert.deepEqual(
   world.rpcCalls.map((call) => [call.name, call.args.p_actor_id, call.args.p_organization_id]),
   [['update_time_tracking_settings', CALLER_ID, ORGANIZATION_A]],
+);
+
+// A failed standby-rule read shows only the card's retry state: the break rule and the
+// holiday calendar still render, and the card is the region error, not a rule.
+world.failingTables.add('standby_working_time_rules');
+const withoutStandbyRule = await renderTree(page);
+const renderedTypes = new Set(withoutStandbyRule.map((element) => element.type));
+assert.ok(renderedTypes.has(TimeTrackingSettingsForm), 'a failed standby-rule read hid the break rule');
+assert.ok(renderedTypes.has(HolidayCalendarSettings), 'a failed standby-rule read hid the holiday calendar');
+assert.ok(renderedTypes.has(RegionLoadError), 'a failed standby-rule read showed no retry');
+assert.ok(!renderedTypes.has(StandbyRuleCard), 'a failed standby-rule read showed a rule');
+world.failingTables.delete('standby_working_time_rules');
+assert.ok(
+  (await renderTree(page)).some((element) => element.type === StandbyRuleCard),
+  'a readable standby rule showed no card',
 );

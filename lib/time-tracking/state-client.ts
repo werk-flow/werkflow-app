@@ -61,14 +61,19 @@ const clockStateSchema = z
     recoveryReason: nullableText,
     legacyOpen: z.boolean(),
     standbyMinutes: z.number(),
+    // The previous release's server sends neither: all its standby counts, as it did.
+    uncountedStandbyMinutes: z.number().optional(),
+    standbyCountsAsWorkingTime: z.boolean().optional(),
     travelMinutes: z.number(),
     calloutMinutes: z.number(),
     internalMinutes: z.number(),
     fetchedAt: text,
   })
-  .transform(({ trackedBreakMinutes, ...state }) => ({
+  .transform(({ trackedBreakMinutes, uncountedStandbyMinutes, standbyCountsAsWorkingTime, ...state }) => ({
     ...state,
     trackedBreakMinutes: trackedBreakMinutes ?? state.breakMinutes,
+    uncountedStandbyMinutes: uncountedStandbyMinutes ?? 0,
+    standbyCountsAsWorkingTime: standbyCountsAsWorkingTime ?? true,
   })) satisfies z.ZodType<LiveClockState>;
 const failure = z.object({ success: z.literal(false), error: text });
 const clockResponse = z.discriminatedUnion('success', [

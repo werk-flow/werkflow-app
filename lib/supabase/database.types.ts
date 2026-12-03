@@ -12833,6 +12833,47 @@ export type Database = {
           },
         ];
       };
+      standby_working_time_rules: {
+        Row: {
+          carried_over: boolean;
+          counts_as_working_time: boolean;
+          effective_from: string;
+          id: string;
+          organization_id: string;
+          previous_counts_as_working_time: boolean | null;
+          recorded_at: string;
+          recorded_by: string | null;
+        };
+        Insert: {
+          carried_over?: boolean;
+          counts_as_working_time: boolean;
+          effective_from: string;
+          id?: string;
+          organization_id: string;
+          previous_counts_as_working_time?: boolean | null;
+          recorded_at?: string;
+          recorded_by?: string | null;
+        };
+        Update: {
+          carried_over?: boolean;
+          counts_as_working_time?: boolean;
+          effective_from?: string;
+          id?: string;
+          organization_id?: string;
+          previous_counts_as_working_time?: boolean | null;
+          recorded_at?: string;
+          recorded_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "standby_working_time_rules_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       storage_purge_queue: {
         Row: {
           attempts: number;
@@ -24041,6 +24082,16 @@ export type Database = {
           p_title: string;
         };
         Returns: string;
+      };
+      save_standby_working_time_rule: {
+        Args: {
+          p_actor_id: string;
+          p_counts_as_working_time: boolean;
+          p_effective_from: string;
+          p_expected_rule_count: number;
+          p_organization_id: string;
+        };
+        Returns: undefined;
       };
       save_work_handover_draft: {
         Args: {

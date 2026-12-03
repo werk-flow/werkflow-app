@@ -1,4 +1,5 @@
 import { liveMinutes } from './helpers';
+import { isUncountedStandby } from './standby-rule';
 import type { LiveClockState, TimeActivitySelection, TimeTransitionResult } from './types';
 
 /** What an accepted transition says about the clock, as far as the echo needs it. */
@@ -30,16 +31,21 @@ export function applyTransitionEcho(
   const wasBreak = previous.status === 'on_break';
   const previousKind = previous.currentActivity?.kind;
   const countIf = (kind: typeof previousKind) => (previousKind === kind ? elapsedMinutes : 0);
+  // Standby the day's rule does not count adds to the presence, never to the work.
+  const uncountedMinutes = isUncountedStandby(previous.currentActivity, previous.standbyCountsAsWorkingTime)
+    ? elapsedMinutes
+    : 0;
   const closed: LiveClockState = {
     ...previous,
     todayMinutes: previous.todayMinutes + elapsedMinutes,
-    workMinutes: previous.workMinutes + (wasBreak ? 0 : elapsedMinutes),
+    workMinutes: previous.workMinutes + (wasBreak ? 0 : elapsedMinutes - uncountedMinutes),
     breakMinutes: previous.breakMinutes + (wasBreak ? elapsedMinutes : 0),
     trackedBreakMinutes: previous.trackedBreakMinutes + (wasBreak ? elapsedMinutes : 0),
     // After a clock action today's last entry is now: the day counts by the current rule.
     dayBreakPolicy: null,
     travelMinutes: previous.travelMinutes + countIf('travel'),
     standbyMinutes: previous.standbyMinutes + countIf('standby'),
+    uncountedStandbyMinutes: previous.uncountedStandbyMinutes + uncountedMinutes,
     calloutMinutes: previous.calloutMinutes + countIf('callout'),
     internalMinutes: previous.internalMinutes + countIf('internal_activity'),
     timelineSegments:
