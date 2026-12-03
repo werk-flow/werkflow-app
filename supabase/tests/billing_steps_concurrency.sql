@@ -5,8 +5,8 @@
 -- for the organization's lock and, once the first commits, is refused. A use
 -- correction that holds the material line makes a step wait and then count
 -- the lower use; a use at a new purchase price makes it wait and then keep
--- that use's cost. A time write that holds the organization's time revision
--- makes a time step wait and then refuse the hours the server read before it
+-- that use's cost. An open time step holds the organization's time revision,
+-- so no time write commits between its check and its commit
 -- (werk-flow/werkflow-planning#662).
 --
 -- The sessions need committed rows, so this file writes one synthetic
@@ -266,55 +266,37 @@ begin
   end if;
 end $$;
 
--- A Zeitkorrektur between the server's read and the save: the server read the organization's
--- time revision and the approved 2 h, then a time write holds its transaction open. The job's
--- time step waits for it, then sees the revision moved and is refused: it never freezes hours
--- that are no longer the approved ones.
-create function pg_temp.record_time() returns text language sql as $$
-  select $write$insert into public.time_entries (user_id, organization_id, entry_type, timestamp, is_manual, status)
-    values ('39210000-0000-4000-8000-000000000002', '39210000-0000-4000-8000-000000000010', 'clock_in',
-      now() - interval '40 days' + random() * interval '1 hour', true, 'approved')$write$;
-$$;
-select dblink_exec('billing_race_setup', pg_temp.record_time());
-create temporary table billing_race_time on commit drop as
-select * from dblink('billing_race_setup', $read$
-  select revision from public.time_timeline_revisions where organization_id = '39210000-0000-4000-8000-000000000010'
-$read$) as time_revision(revision bigint);
+-- A time step holds the organization's time revision until it commits: while the first session's
+-- step of 2 h stays open, a time write cannot take the revision row, so no Zeitkorrektur commits
+-- between the step's check and its commit. (A revision that moved before the check is refused with
+-- time_changed: supabase/tests/billing_step_time.sql.)
+select dblink_exec('billing_race_setup', $write$insert into public.time_entries (user_id, organization_id,
+    entry_type, timestamp, is_manual, status)
+  values ('39210000-0000-4000-8000-000000000002', '39210000-0000-4000-8000-000000000010', 'clock_in',
+    now() - interval '40 days', true, 'approved')$write$);
 select dblink_exec('billing_race_first', 'begin');
-select dblink_exec('billing_race_first', pg_temp.record_time());
-select dblink_send_query('billing_race_second', format(
+select dblink_exec('billing_race_first', 'set local role service_role');
+select * from dblink('billing_race_first', format(
   'select public.save_billing_step(''39210000-0000-4000-8000-000000000002'',
     ''39210000-0000-4000-8000-000000000010'', ''job'', ''39210000-0000-4000-8000-000000000050'', 2, %L, null, %L,
-    %s)::text', '39210000-0000-4000-8000-000000000205',
+    (select revision from public.time_timeline_revisions
+      where organization_id = ''39210000-0000-4000-8000-000000000010''))::text',
+  '39210000-0000-4000-8000-000000000205',
   jsonb_build_array(jsonb_build_object('sourceKind', 'time',
     'sourceId', '39210000-0000-4000-8000-000000000050:39210000-0000-4000-8000-000000000002',
     'name', 'Arbeitszeit', 'quantity', '2', 'available', '2', 'decision', 'billable', 'unitPriceCents', 6800,
-    'priceQuantity', 1, 'taxRateBasisPoints', 1900, 'amountCents', 13600, 'unitLabel', 'Std')),
-  (select revision from billing_race_time)));
-
-do $$
-declare
-  v_pid integer := (select pid from billing_race_second_pid);
-  v_deadline timestamptz := clock_timestamp() + interval '10 seconds';
-begin
-  while cardinality(pg_blocking_pids(v_pid)) = 0 loop
-    if clock_timestamp() > v_deadline then
-      raise exception 'the time step never waited for the time write';
-    end if;
-  end loop;
-end $$;
-
-select dblink_exec('billing_race_first', 'commit');
-
+    'priceQuantity', 1, 'taxRateBasisPoints', 1900, 'amountCents', 13600, 'unitLabel', 'Std'))))
+  as first(answer text);
 do $$
 begin
-  perform * from dblink_get_result('billing_race_second', false) as result(answer text);
-  if dblink_error_message('billing_race_second') !~ 'time_changed' then
-    raise exception 'the time step after the time write ended with % instead of time_changed',
-      dblink_error_message('billing_race_second');
+  perform dblink_exec('billing_race_setup', $lock$select revision from public.time_timeline_revisions
+    where organization_id = '39210000-0000-4000-8000-000000000010' for update nowait$lock$, false);
+  if dblink_error_message('billing_race_setup') !~ 'could not obtain lock' then
+    raise exception 'a time write could take the revision while a time step was open: %',
+      dblink_error_message('billing_race_setup');
   end if;
-  perform * from dblink_get_result('billing_race_second', false) as result(answer text);
 end $$;
+select dblink_exec('billing_race_first', 'rollback');
 
 select dblink_exec('billing_race_setup', statement) from billing_race_cleanup;
 select dblink_disconnect('billing_race_second');

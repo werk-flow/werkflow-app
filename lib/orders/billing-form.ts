@@ -70,16 +70,20 @@ export function overReviewed(source: BillingSource): boolean {
 
 /**
  * A credit of time a Zeitkorrektur lowered: billed time is taken back first,
- * at most what steps billed; the rest is excluded time, taken back as such.
+ * at most what the steps hold billed at the prefilled price, so the rest stays
+ * open at its own; without billed time, excluded time as such.
  */
 function creditForm(
   source: BillingSource,
   remaining: number,
 ): Pick<RowForm, 'choice' | 'quantity' | 'reason'> {
-  const billed = source.handedOn.billable;
-  return billed > 0
-    ? { choice: 'billable', quantity: quantityInputOf(Math.max(remaining, -billed)), reason: '' }
-    : { choice: 'excluded', quantity: quantityInputOf(remaining), reason: TIME_CORRECTION_REASON };
+  return source.heldAtPrice > 0
+    ? { choice: 'billable', quantity: quantityInputOf(Math.max(remaining, -source.heldAtPrice)), reason: '' }
+    : {
+        choice: 'excluded',
+        quantity: quantityInputOf(Math.max(remaining, -source.handedOn.excluded)),
+        reason: TIME_CORRECTION_REASON,
+      };
 }
 
 /**
@@ -113,8 +117,16 @@ function rowPriceCents(source: BillingSource, form: RowForm): number | null | un
   return source.kind === 'auftragsumfang' ? source.price?.unitPriceCents : parseEuroCents(form.price);
 }
 
-/** The net amount a billable row adds to the step; null while the save would refuse its quantity or price. */
-export function rowAmountCents(source: BillingSource, form: RowForm): number | null {
+/**
+ * The net amount a billable row adds to the step, time's against what `steps`
+ * hold at its price as the save values it; null while the save would refuse
+ * its quantity or price.
+ */
+export function rowAmountCents(
+  source: BillingSource,
+  form: RowForm,
+  steps: readonly BillingStep[] = [],
+): number | null {
   const quantity = parseQuantityInput(form.quantity);
   const price = rowPriceCents(source, form);
   if (
@@ -125,10 +137,15 @@ export function rowAmountCents(source: BillingSource, form: RowForm): number | n
     price === undefined
   )
     return null;
-  return positionAmountCents(quantity, {
-    amountCents: price,
-    priceQuantity: source.price?.priceQuantity ?? 1,
-  });
+  const priceQuantity = source.price?.priceQuantity ?? 1;
+  if (isTimeKind(source.kind))
+    return timePositionAmountCents(
+      steps,
+      { sourceKind: source.kind, sourceId: source.id, decision: 'billable' },
+      quantity,
+      { unitPriceCents: price, priceQuantity },
+    );
+  return positionAmountCents(quantity, { amountCents: price, priceQuantity });
 }
 
 /** The step's positions, or each field's sentence. */
@@ -192,7 +209,8 @@ export function heldBalance(
 }
 
 /**
- * What a new time or travel position of `thousandths` at `price` amounts to:
+ * What a time or travel position of `thousandths` at `price` amounts to, new,
+ * a credit or a correction alike:
  * what the work's steps then hold of its source and decision at that price,
  * valued once by the line rule, less what they held. Credits and additions in
  * parts add up to the amount of their total: 0,05 h at 1 € bill 5 ct, and two

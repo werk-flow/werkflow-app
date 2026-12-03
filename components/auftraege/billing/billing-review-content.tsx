@@ -280,7 +280,7 @@ function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepS
   const { save, isPending, error, setError } = stepSave;
   const netCents = sources.reduce((sum, source) => {
     const form = forms[sourceKey(source)];
-    return sum + ((form && rowAmountCents(source, form)) ?? 0);
+    return sum + ((form && rowAmountCents(source, form, review.steps)) ?? 0);
   }, 0);
   const submit = (event: React.FormEvent) => {
     event.preventDefault();

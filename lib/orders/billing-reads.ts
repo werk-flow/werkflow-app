@@ -109,6 +109,7 @@ const reviewRowSchema = z.object({
           unitPriceCents: z.number().int(),
           priceQuantity: z.literal(PRICE_QUANTITIES),
           taxRateBasisPoints: z.number().int(),
+          held: z.string(),
         })
         .nullable(),
     }),
@@ -246,6 +247,7 @@ function materialSource(
       taxRateBasisPoints,
     },
     rateLeistungId: null,
+    heldAtPrice: 0,
     taxRateBasisPoints,
     cost: newestCostBasis(line.events),
     inOrder: totals?.fromOrder ?? false,
@@ -330,8 +332,14 @@ function timeSources(
         const job = row.timeJobs.find((candidate) => candidate.id === jobId);
         const handedOn = totals ? handedOnOf(totals) : { billable: 0, excluded: 0 };
         const rate = workTime.rates[kind];
-        const price =
-          remainingThousandths(available, handedOn) < 0 && totals?.lastPrice ? totals.lastPrice : rate?.price;
+        const credited = remainingThousandths(available, handedOn) < 0 ? totals?.lastPrice : null;
+        const price = credited
+          ? {
+              unitPriceCents: credited.unitPriceCents,
+              priceQuantity: credited.priceQuantity,
+              taxRateBasisPoints: credited.taxRateBasisPoints,
+            }
+          : rate?.price;
         return {
           kind,
           id: timeSourceId(jobId, userId),
@@ -347,6 +355,7 @@ function timeSources(
           handedOn,
           price: price ?? null,
           rateLeistungId: rate?.leistungId ?? null,
+          heldAtPrice: credited ? thousandthsOf(credited.held) : 0,
           taxRateBasisPoints: price?.taxRateBasisPoints ?? 1900,
           cost: rate?.cost ?? null,
           inOrder: false,
@@ -409,6 +418,7 @@ function orderSources(order: ReviewRow['orders'][number]): BillingReview['orders
         taxRateBasisPoints: line.taxRateBasisPoints,
       },
       rateLeistungId: null,
+      heldAtPrice: 0,
       taxRateBasisPoints: line.taxRateBasisPoints,
       cost: null,
       inOrder: true,

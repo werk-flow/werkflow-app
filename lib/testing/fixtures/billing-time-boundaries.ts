@@ -52,6 +52,7 @@ const world = installActionWorld({
     },
   ],
   projects: [{ id: project, organization_id: ORGANIZATION_A, project_number: 'PRJ-1', name: 'Neubau' }],
+  time_segments: [],
   time_timeline_revisions: [{ organization_id: ORGANIZATION_A, revision: 7 }],
   leistungen: [
     {
@@ -127,7 +128,7 @@ const review = () => ({
       jobId: ownJob,
       userId: lena,
       ...handedOn,
-      lastPrice: { unitPriceCents: 7200, priceQuantity: 1, taxRateBasisPoints: 1900 },
+      lastPrice: { unitPriceCents: 7200, priceQuantity: 1, taxRateBasisPoints: 1900, held: '2.500' },
     },
     ...(settledTravel
       ? [{ kind: 'travel', jobId: ownJob, userId: lena, billable: '0.000', excluded: '0', lastPrice: null }]

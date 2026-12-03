@@ -354,6 +354,18 @@ begin
   ) then
     raise exception 'quantity_exceeds_remaining';
   end if;
+  -- A correction of time never takes a decision's total below 0: a credit took it back already.
+  if p_corrects_step_id is not null and v_has_time and exists (
+    select 1 from public.billing_step_positions position
+    where position.organization_id = p_organization_id and position.source_key in (
+      select corrected.source_key from public.billing_step_positions corrected
+      where corrected.organization_id = p_organization_id and corrected.step_id = v_step_id
+        and corrected.source_kind in ('time', 'travel'))
+    group by position.source_key, position.decision
+    having sum(position.quantity) < 0
+  ) then
+    raise exception 'quantity_exceeds_remaining';
+  end if;
   -- Nothing beyond what remains: per source, the total and each decision's total stay within
   -- 0 … available, or move closer to it when a correction event lowered the available quantity.
   if exists (
@@ -473,8 +485,8 @@ grant execute on function public.save_billing_step(uuid, uuid, text, uuid, integ
 -- title}], the jobs whose approved time the review shows (the job, or the
 -- project's jobs), and time: [{kind, jobId, userId, billable, excluded,
 -- lastPrice}], what every step of the organization handed on of each time
--- source of them, with the newest price a step billed it at and still holds
--- after the corrections of its step (null without one). A time position's sourceId is `jobId:userId`.
+-- source of them, with the newest price a step billed it at that the steps
+-- still hold billed, and how much they hold at it (null without one). A time position's sourceId is `jobId:userId`.
 create or replace function public.get_billing_review(p_organization_id uuid, p_kind text, p_work_id uuid)
 returns jsonb language sql stable security invoker set search_path = '' as $$
   with work_orders as (
@@ -507,28 +519,37 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
     where job.organization_id = p_organization_id
       and ((p_kind = 'job' and job.id = p_work_id) or (p_kind = 'project' and job.project_id = p_work_id))
   ),
+  time_positions as (
+    select position.*, step.created_at as step_created_at, step.number as step_number
+    from public.billing_step_positions position
+    join public.billing_steps step on step.organization_id = p_organization_id and step.id = position.step_id
+    join time_jobs on time_jobs.id = position.time_job_id
+    where position.organization_id = p_organization_id and position.source_kind in ('time', 'travel')
+  ),
+  -- What every step holds billed of a time source at each price, its credits and corrections
+  -- included; a price billed most recently first.
+  time_prices as (
+    select position.source_kind, position.time_job_id, position.time_user_id, position.unit_price_cents,
+      position.price_quantity, position.tax_rate_basis_points, sum(position.quantity) as held,
+      max(position.step_created_at) filter (where position.quantity > 0) as billed_at,
+      max(position.step_number) filter (where position.quantity > 0) as billed_number
+    from time_positions position
+    where position.decision = 'billable'
+    group by position.source_kind, position.time_job_id, position.time_user_id, position.unit_price_cents,
+      position.price_quantity, position.tax_rate_basis_points
+  ),
   time_totals as (
     select position.source_kind, position.time_job_id, position.time_user_id,
       coalesce(sum(position.quantity) filter (where position.decision = 'billable'), 0) as billable,
       coalesce(sum(position.quantity) filter (where position.decision = 'excluded'), 0) as excluded,
-      (array_agg(jsonb_build_object('unitPriceCents', position.unit_price_cents,
-          'priceQuantity', position.price_quantity, 'taxRateBasisPoints', position.tax_rate_basis_points)
-        order by step.created_at desc, step.number desc, step.id desc, position.position desc)
-        filter (where position.decision = 'billable' and position.quantity + returned.quantity > 0))[1] as last_price
-    from public.billing_step_positions position
-    join public.billing_steps step on step.organization_id = p_organization_id and step.id = position.step_id
-    join time_jobs on time_jobs.id = position.time_job_id
-    -- What corrections of a position's step handed back of its source: a position returned in full
-    -- prices no credit.
-    cross join lateral (
-      select coalesce(sum(back.quantity), 0) as quantity
-      from public.billing_step_positions back
-      join public.billing_steps correction on correction.organization_id = p_organization_id
-        and correction.id = back.step_id and correction.corrects_step_id = position.step_id
-      where back.organization_id = p_organization_id and back.source_key = position.source_key
-        and back.decision = position.decision
-    ) returned
-    where position.organization_id = p_organization_id and position.source_kind in ('time', 'travel')
+      (select jsonb_build_object('unitPriceCents', price.unit_price_cents, 'priceQuantity', price.price_quantity,
+          'taxRateBasisPoints', price.tax_rate_basis_points, 'held', price.held::text)
+        from time_prices price
+        where price.source_kind = position.source_kind and price.time_job_id = position.time_job_id
+          and price.time_user_id = position.time_user_id and price.held > 0 and price.billed_at is not null
+        order by price.billed_at desc, price.billed_number desc, price.unit_price_cents desc
+        limit 1) as last_price
+    from time_positions position
     group by position.source_kind, position.time_job_id, position.time_user_id
   ),
   steps as (

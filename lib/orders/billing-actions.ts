@@ -167,7 +167,10 @@ function correctionPositions(
           reason: original.exclusionReason,
         },
         price,
-        saleAmountCents(held.thousandths + thousandths, price) - held.amountCents,
+        // Time keeps one balance per price across steps, credits and corrections alike.
+        isTimeKind(original.sourceKind)
+          ? timePositionAmountCents(steps, original, thousandths, price)
+          : saleAmountCents(held.thousandths + thousandths, price) - held.amountCents,
         original.unitLabel,
       ),
       costAmountCents: original.costBasis?.amountCents ?? null,

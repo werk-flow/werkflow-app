@@ -8,7 +8,9 @@ import type { TimeSourceKind } from './billing-types';
 // reader's activities (`jobActivityIntervals`, as the job's time card shows
 // them) that are closed and approved, summed and then rounded once to
 // thousandths of an hour. A pending, rejected, running or unclosed activity
-// bills nothing until it is approved and closed.
+// bills nothing until it is approved and closed, and neither does a day's
+// slice of a recorded activity that is still open: its end at midnight is
+// display only.
 
 /** Work and call-out bill as time, travel as travel; standby, internal activity and breaks bill nothing. */
 const SOURCE_KIND_OF: Partial<Record<TimeSegmentKind, TimeSourceKind>> = {
@@ -25,12 +27,23 @@ export function timeSourceId(jobId: string, userId: string): string {
   return `${jobId}:${userId}`;
 }
 
-/** Each person's approved time and travel on the job, from its corrected entries (`getTimeEntriesForJob`). */
-export function approvedTimeOfJob(jobId: string, entries: readonly TimeEntry[], now: Date): ApprovedTime[] {
+/**
+ * Each person's approved time and travel on the job, from its corrected
+ * entries (`getTimeEntriesForJob`), without the slices of the recorded
+ * segments in `openSegmentIds`.
+ */
+export function approvedTimeOfJob(
+  jobId: string,
+  entries: readonly TimeEntry[],
+  now: Date,
+  openSegmentIds: ReadonlySet<string> = new Set(),
+): ApprovedTime[] {
   const sums = new Map<string, { kind: TimeSourceKind; userId: string; milliseconds: number }>();
   for (const interval of jobActivityIntervals(entries, jobId, now)) {
     const kind = SOURCE_KIND_OF[interval.kind];
     if (!kind || interval.state !== 'closed' || interval.status !== 'approved') continue;
+    if ([interval.start, interval.end].some((entry) => openSegmentIds.has(entry.canonicalSegmentId ?? '')))
+      continue;
     const key = `${kind}:${interval.userId}`;
     const milliseconds = Date.parse(interval.end.timestamp) - Date.parse(interval.start.timestamp);
     const sum = sums.get(key);

@@ -43,23 +43,49 @@ async function readTimeRevision(orgId: string): Promise<number | null> {
   return row.data?.revision ?? 0;
 }
 
+/** The recorded segments of the jobs that are still open; null when the read fails. */
+async function readOpenSegmentIds(orgId: string, jobIds: readonly string[]): Promise<Set<string> | null> {
+  const { data, error } = await readInBatches(jobIds, (batch) =>
+    readCompleteRows(
+      (from, to) =>
+        createSupabaseAdminClient()
+          .from('time_segments')
+          .select('id')
+          .eq('organization_id', orgId)
+          .in('job_id', [...batch])
+          .is('ended_at', null)
+          .order('id')
+          .range(from, to),
+      LIST_ROW_CAP,
+    ),
+  );
+  if (error) {
+    logReadFailure('readWorkTime: time_segments read failed', error);
+    return null;
+  }
+  return new Set(data.map((row) => row.id));
+}
+
 /**
  * The approved time of the work's jobs as the job reads correct it; null when
  * a read fails or misses one of `jobIds`, whose time would otherwise count as 0.
  */
 async function readApprovedTime(
+  orgId: string,
   work: BillingWork,
   jobIds: readonly string[],
 ): Promise<ApprovedTime[] | null> {
   if (jobIds.length === 0) return [];
   const now = new Date();
+  const open = await readOpenSegmentIds(orgId, jobIds);
+  if (!open) return null;
   if (work.targetType === 'job') {
     const read = await getTimeEntriesForJob(work.targetId);
-    return read.success ? approvedTimeOfJob(work.targetId, read.entries, now) : null;
+    return read.success ? approvedTimeOfJob(work.targetId, read.entries, now, open) : null;
   }
   const read = await getTimeEntriesForProjectJobs(work.targetId);
   if (!read.success || jobIds.some((jobId) => !read.jobs.some((job) => job.jobId === jobId))) return null;
-  return read.jobs.flatMap((job) => approvedTimeOfJob(job.jobId, job.entries, now));
+  return read.jobs.flatMap((job) => approvedTimeOfJob(job.jobId, job.entries, now, open));
 }
 
 /**
@@ -183,7 +209,7 @@ export async function readWorkTime(
   const revision = await readTimeRevision(orgId);
   if (revision === null) return null;
   const [approved, time, travel] = await Promise.all([
-    readApprovedTime(work, jobIds),
+    readApprovedTime(orgId, work, jobIds),
     readTimeRate(orgId, 'time', offerId, day),
     readTimeRate(orgId, 'travel', offerId, day),
   ]);

@@ -244,7 +244,8 @@ declare
   v_expected jsonb := jsonb_build_array(
     jsonb_build_object('kind', 'time', 'jobId', pg_temp.id('job'), 'userId', '39300000-0000-4000-8000-000000000003',
       'billable', '4.750', 'excluded', '0.250',
-      'lastPrice', jsonb_build_object('unitPriceCents', 9000, 'priceQuantity', 1, 'taxRateBasisPoints', 1900)),
+      'lastPrice', jsonb_build_object('unitPriceCents', 9000, 'priceQuantity', 1, 'taxRateBasisPoints', 1900,
+        'held', '0.750')),
     jsonb_build_object('kind', 'travel', 'jobId', pg_temp.id('job'),
       'userId', '39300000-0000-4000-8000-000000000003', 'billable', '0', 'excluded', '1.250', 'lastPrice', null));
 begin
@@ -290,6 +291,11 @@ select pg_temp.expect_refusal('a billable credit beyond what was billed',
   format('select pg_temp.save(%L, 5)', jsonb_build_array(pg_temp.timed('-3.25', '0'))), 'quantity_exceeds_remaining');
 select pg_temp.save(jsonb_build_array(pg_temp.timed('-3', '0'), pg_temp.timed('-0.25', '0', 'excluded',
   'Zeitkorrektur')), 5);
+-- Step 1 still holds 3,5 h, but the credit took all billed time back: a correction of step 1 would
+-- bill below zero and is refused.
+select pg_temp.expect_refusal('a correction after a credit took the time back',
+  format('select pg_temp.save(%L, 6, null, %L)', jsonb_build_array(pg_temp.timed('-1', '0', p_cost => 4200)),
+    pg_temp.id('step1')), 'quantity_exceeds_remaining');
 
 -- A step's time positions never change, for the server or the database owner.
 select pg_temp.expect_refusal('the server''s change of a time position',

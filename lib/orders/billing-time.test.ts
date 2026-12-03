@@ -89,3 +89,23 @@ test('pending, rejected, running and unclosed time bills nothing until it is app
   ];
   expect(approvedTimeOfJob(job, entries, NOW)).toEqual([]);
 });
+
+test('a day slice of a recorded activity still open after midnight bills nothing until the activity ends', () => {
+  // Lena's night call-out from 22:00 is still running: the job read closes yesterday's slice at midnight.
+  const segment = '95500000-0000-4000-8000-000000000099';
+  const slice = (id: string, entryType: TimeEntryType, localDateTime: string): TimeEntry => ({
+    ...entry(lena, entryType, localDateTime, { activityKind: 'callout' }),
+    id,
+    canonicalSegmentId: segment,
+  });
+  const entries = [
+    slice(`${segment}:0:start`, 'clock_in', '2026-11-19T22:00'),
+    slice(`${segment}:0:end`, 'clock_out', '2026-11-20T00:00'),
+    slice(`${segment}:1:start`, 'clock_in', '2026-11-20T00:00'),
+  ];
+  expect(approvedTimeOfJob(job, entries, NOW, new Set([segment]))).toEqual([]);
+  // Once it has a recorded end, the read no longer names it open, and both slices bill.
+  expect(
+    approvedTimeOfJob(job, [...entries, slice(`${segment}:1:end`, 'clock_out', '2026-11-20T01:00')], NOW),
+  ).toEqual([{ kind: 'time', jobId: job, userId: lena, thousandths: 3000 }]);
+});
