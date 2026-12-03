@@ -315,7 +315,10 @@ function sourceFileImports(
   if (!IMPORT_SITE_TOKEN.test(code.slice(header.length)) && (!runtimeOnly || !/\btype\b/.test(header))) {
     const imported = ts.preProcessFile(header).importedFiles.flatMap(({ fileName }) => {
       const dependency = resolveSourceImport(resolution, file, fileName);
-      return dependency === undefined ? [] : [dependency];
+      return [
+        ...(dependency === undefined ? [] : [dependency]),
+        ...workspaceImportFiles(resolution, fileName),
+      ];
     });
     return [...new Set(imported)];
   }
@@ -397,6 +400,8 @@ export function scriptTestImports(
           : runtimeImportName(node);
       const dependency = name === undefined ? undefined : resolveSourceImport(resolution, file, name);
       if (dependency !== undefined) dependencies.add(dependency);
+      if (name !== undefined)
+        for (const workspaceFile of workspaceImportFiles(resolution, name)) dependencies.add(workspaceFile);
       if (testFiles.has(file)) ts.forEachChild(node, visit);
     };
     source.statements.forEach(visit);
