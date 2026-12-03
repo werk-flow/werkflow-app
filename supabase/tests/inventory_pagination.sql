@@ -125,28 +125,32 @@ begin
 end $$;
 
 -- Employee pages filter before counting and paging, even beyond the former 10,000-row cap.
+insert into public.inventory_locations(organization_id,name,location_type)
+values ('97000000-0000-4000-8000-000000000002','Location 14','vehicle'),
+  ('97000000-0000-4000-8000-000000000002','Location 15','vehicle');
 insert into public.inventory_stock_levels(organization_id,item_id,location_id,quantity_on_hand)
 select item.organization_id,item.id,location.id,3
 from public.inventory_items item join public.inventory_locations location
-  on location.organization_id=item.organization_id and location.name between 'Location 02' and 'Location 10'
+  on location.organization_id=item.organization_id and (location.name between 'Location 02' and 'Location 10' or location.name='Location 14')
 where item.organization_id='97000000-0000-4000-8000-000000000002';
 update public.inventory_items set is_active=false where organization_id='97000000-0000-4000-8000-000000000002' and name='Item 0001';
 update public.inventory_items set track_quantity=false where organization_id='97000000-0000-4000-8000-000000000002' and name='Item 0002';
 update public.inventory_locations set is_active=false where organization_id='97000000-0000-4000-8000-000000000002' and name='Location 10';
+set local role service_role;
 do $$ declare
  org constant uuid:='97000000-0000-4000-8000-000000000002';
- place uuid; result jsonb; first_page jsonb; second_page jsonb; last_page jsonb;
+ place uuid; result jsonb; first_page jsonb; second_page jsonb; last_page jsonb; second_places jsonb;
 begin
  select id into place from public.inventory_locations where organization_id=org and name='Location 01';
  if (select count(*) from public.inventory_stock_levels where organization_id=org) <= 10000 then
    raise exception 'employee paging fixture must exceed the former stock cap'; end if;
  result:=public.list_employee_inventory_stock(org,'{}');
- select value into first_page from jsonb_array_elements(result->'locations') where (value->>'id')::uuid=place;
+ select value into first_page from jsonb_array_elements(result->'places') where (value->>'id')::uuid=place;
  result:=public.list_employee_inventory_stock(org,jsonb_build_object(place::text,2));
- select value into second_page from jsonb_array_elements(result->'locations') where (value->>'id')::uuid=place;
+ select value into second_page from jsonb_array_elements(result->'places') where (value->>'id')::uuid=place;
  result:=public.list_employee_inventory_stock(org,jsonb_build_object(place::text,23));
- select value into last_page from jsonb_array_elements(result->'locations') where (value->>'id')::uuid=place;
- if (result->>'overflow')::boolean is distinct from false
+ select value into last_page from jsonb_array_elements(result->'places') where (value->>'id')::uuid=place;
+ if (result->>'placeTotal')::int is distinct from 14
    or (first_page->>'total')::int is distinct from 1103
    or jsonb_array_length(first_page->'rows') is distinct from 50
    or jsonb_array_length(second_page->'rows') is distinct from 50
@@ -158,21 +162,33 @@ begin
    or exists(select 1 from jsonb_array_elements(first_page->'rows') a
      join jsonb_array_elements(second_page->'rows') b on a.value->>'id'=b.value->>'id') then
    raise exception 'employee stock pages must be deterministic and disjoint'; end if;
- if jsonb_array_length(result->'locations') is distinct from 12
-   or exists(select 1 from jsonb_array_elements(result->'locations') location
+ if jsonb_array_length(result->'places') is distinct from 12
+   or exists(select 1 from jsonb_array_elements(result->'places') location
      where location->>'name' in ('Location 10','Foreign Lager')) then
    raise exception 'employee pages expose an archived or foreign Lager'; end if;
  if exists(select 1 from jsonb_array_elements(first_page->'rows') row
    where array(select jsonb_object_keys(row) order by 1) <> array['id','item','quantity']
      or array(select jsonb_object_keys(row->'item') order by 1) <> array['id','name','unit']) then
    raise exception 'employee stock pages carry more than safe stock facts'; end if;
+ second_places:=public.list_employee_inventory_stock(org,'{}',2);
+ if (second_places->>'placePage')::int is distinct from 2
+   or (second_places->>'placeTotal')::int is distinct from 14
+   or jsonb_array_length(second_places->'places') is distinct from 2
+   or (select sum(jsonb_array_length(value->'rows')) from jsonb_array_elements(result->'places')) > 600
+   or jsonb_array_length(second_places#>'{places,0,rows}') is distinct from 50
+   or exists(select 1 from jsonb_array_elements(result->'places') a
+     join jsonb_array_elements(second_places->'places') b on a.value->>'id'=b.value->>'id') then
+   raise exception 'employee responses must bound stock to twelve disjoint places while later Lager stay reachable'; end if;
+ if (select prosecdef from pg_proc where oid='public.list_employee_inventory_stock(uuid,jsonb,integer)'::regprocedure) then
+   raise exception 'the service-role stock read needs no definer privileges'; end if;
  result:=public.list_employee_inventory_stock('97000000-0000-4000-8000-000000000003',jsonb_build_object(place::text,2));
- if jsonb_array_length(result->'locations') is distinct from 1 then
+ if jsonb_array_length(result->'places') is distinct from 1 then
    raise exception 'a foreign place page parameter changed the organization scope'; end if;
- if has_function_privilege('anon','public.list_employee_inventory_stock(uuid,jsonb)','execute')
-   or has_function_privilege('authenticated','public.list_employee_inventory_stock(uuid,jsonb)','execute')
-   or not has_function_privilege('service_role','public.list_employee_inventory_stock(uuid,jsonb)','execute') then
+ if has_function_privilege('anon','public.list_employee_inventory_stock(uuid,jsonb,integer)','execute')
+   or has_function_privilege('authenticated','public.list_employee_inventory_stock(uuid,jsonb,integer)','execute')
+   or not has_function_privilege('service_role','public.list_employee_inventory_stock(uuid,jsonb,integer)','execute') then
    raise exception 'employee stock paging is a service-only reader'; end if;
 end $$;
+reset role;
 
 rollback;

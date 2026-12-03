@@ -26,8 +26,10 @@ export function EmployeeInventoryContent({ stock }: { stock: EmployeeInventorySt
             title="Noch keine Lager"
             description="Im Büro kann ein Lager oder Fahrzeug angelegt werden."
           />
+        ) : stock.places.length === 0 ? (
+          <EmptyState title="Auf dieser Seite gibt es keine Lager." />
         ) : (
-          stock.locations.map((location) => (
+          stock.places.map((location) => (
             <EmployeeLocationStock
               key={location.id}
               location={location}
@@ -35,6 +37,16 @@ export function EmployeeInventoryContent({ stock }: { stock: EmployeeInventorySt
               navigation={navigation}
             />
           ))
+        )}
+        {(stock.placeTotal > 12 || stock.placePage > 1) && (
+          <ListPagination
+            page={stock.placePage}
+            total={stock.placeTotal}
+            pageSize={12}
+            label="Lagerseiten"
+            busy={navigation.busy}
+            onPageChange={(page) => navigation.navigate({ stock_places_page: page })}
+          />
         )}
       </PageBody>
     </PageShell>
@@ -46,7 +58,7 @@ function EmployeeLocationStock({
   stock,
   navigation,
 }: {
-  location: EmployeeInventoryStock['locations'][number];
+  location: EmployeeInventoryStock['places'][number];
   stock: EmployeeInventoryStock;
   navigation: ReturnType<typeof useListNavigation>;
 }) {

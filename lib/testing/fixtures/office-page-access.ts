@@ -120,29 +120,42 @@ for (const href of officeNavigation)
 
 // Employee URL parameters cannot open an office view or cause an office RPC read.
 assert.ok(employeeNavigation.includes('/inventar'));
-const employeeStock = {
-  overflow: false,
-  locations: [
+const destination = { id: requestId, name: 'Fahrzeug 1', isActive: true };
+const stockPage = {
+  placePage: 1,
+  placeTotal: 1,
+  places: [
     {
       id: requestId,
       name: 'Fahrzeug 1',
-      isActive: true,
       page: 1,
       total: 1,
       rows: [{ id: clientId, quantity: 7, item: { id: clientId, name: 'Kupferrohr 15 mm', unit: 'meter' } }],
     },
   ],
 };
+const employeeStock = { ...stockPage, locations: [destination] };
+world.tables.inventory_locations = [
+  {
+    id: requestId,
+    name: destination.name,
+    is_active: true,
+    organization_id: ORGANIZATION_A,
+    supplier_id: clientId,
+  },
+  { id: colleagueId, name: 'Fremdes Lager', is_active: true, organization_id: ORGANIZATION_B },
+  { id: unassignedJobId, name: 'Archiviertes Lager', is_active: false, organization_id: ORGANIZATION_A },
+];
 world.rpc = ({ name }) =>
   name === 'list_employee_inventory_stock'
     ? {
         data: {
-          ...employeeStock,
+          ...stockPage,
           purchase_price_cents: 12345,
-          locations: employeeStock.locations.map((location) => ({
-            ...location,
+          places: stockPage.places.map((place) => ({
+            ...place,
             supplier_id: requestId,
-            rows: location.rows.map((row) => ({ ...row, item: { ...row.item, notes: 'Office only' } })),
+            rows: place.rows.map((row) => ({ ...row, item: { ...row.item, notes: 'Office only' } })),
           })),
         },
         error: null,
@@ -161,6 +174,7 @@ await render(() =>
   InventoryPage({
     searchParams: Promise.resolve({
       [`stock_page_${requestId}`]: '2',
+      stock_places_page: '3',
       tab: 'movements',
     }),
   }),
@@ -168,7 +182,20 @@ await render(() =>
 assert.deepEqual(world.rpcCalls.at(-1)?.args, {
   p_organization_id: ORGANIZATION_A,
   p_pages: { [requestId]: 2 },
+  p_place_page: 3,
 });
+// Transfer destinations stay complete even when the stock page contains only twelve places.
+world.rpc = () => ({ data: { ...stockPage, placeTotal: 14 }, error: null });
+world.tables.inventory_locations = Array.from({ length: 14 }, (_, index) => ({
+  id: `6a000000-0000-4000-8000-${index.toString(16).padStart(12, '0')}`,
+  name: `Lager ${index}`,
+  organization_id: ORGANIZATION_A,
+  is_active: true,
+}));
+assert.equal(
+  field(await render(() => InventoryPage({ searchParams })), 'props', 'stock', 'locations', 'length'),
+  14,
+);
 world.rpc = () => ({ data: null, error: { code: 'XX000', message: 'Fixture read failure' } });
 const failedStock = await render(() => InventoryPage({ searchParams }));
 assert.equal(
@@ -176,12 +203,19 @@ assert.equal(
   undefined,
   'a failed stock read must not render empty stock',
 );
-world.rpc = () => ({ data: { ...employeeStock, overflow: true }, error: null });
+world.rpc = () => ({ data: stockPage, error: null });
+world.tables.inventory_locations = Array.from({ length: 10001 }, (_, index) => ({
+  id: `6a000000-0000-4000-8000-${index.toString(16).padStart(12, '0')}`,
+  name: `Lager ${index}`,
+  organization_id: ORGANIZATION_A,
+  is_active: true,
+}));
 assert.equal(
   field(await render(() => InventoryPage({ searchParams })), 'props', 'stock'),
   undefined,
-  'a place overflow must fail visibly',
+  'a destination overflow must fail visibly',
 );
+world.tables.inventory_locations = [];
 
 // A field worker does not open a job of the own organization that is not assigned to them: the job
 // reader refuses it itself, not only the page's later assignment check.

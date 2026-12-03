@@ -21700,7 +21700,11 @@ export type Database = {
         Returns: Json;
       };
       list_employee_inventory_stock: {
-        Args: { p_organization_id: string; p_pages?: Json };
+        Args: {
+          p_organization_id: string;
+          p_pages?: Json;
+          p_place_page?: number;
+        };
         Returns: Json;
       };
       list_equipment_page: {

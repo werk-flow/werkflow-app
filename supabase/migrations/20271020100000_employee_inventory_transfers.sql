@@ -155,23 +155,26 @@ insert into public.inventory_page_signals (organization_id) select id from publi
   on conflict (organization_id) do nothing;
 
 
--- The server resolves membership before calling this reader. Every Lager has its own
--- URL page; neither archived metadata nor a large stock ledger can consume its page.
-create function public.list_employee_inventory_stock(p_organization_id uuid, p_pages jsonb default '{}')
-returns jsonb language sql stable security definer set search_path = '' as $$
+-- The server resolves membership before calling this reader. Only twelve active places
+-- contribute stock rows; the complete lightweight destination list is read separately.
+create function public.list_employee_inventory_stock(
+  p_organization_id uuid, p_pages jsonb default '{}', p_place_page integer default 1
+)
+returns jsonb language sql stable security invoker set search_path = '' as $$
   with places as materialized (
     select location.id, location.name
     from public.inventory_locations location
     where location.organization_id = p_organization_id and location.is_active
-    order by location.name, location.id limit 10001
   ), pages as (
     select place.*, coalesce((p_pages->>place.id::text)::integer, 1) as page
-    from (select * from places order by name, id limit 10000) place
+    from places place order by name, id
+    offset (greatest(1, least(p_place_page, 1000000)) - 1) * 12 limit 12
   )
   select jsonb_build_object(
-    'overflow', (select count(*) > 10000 from places),
-    'locations', coalesce(jsonb_agg(jsonb_build_object(
-      'id', place.id, 'name', place.name, 'isActive', true,
+    'placePage', greatest(1, least(p_place_page, 1000000)),
+    'placeTotal', (select count(*) from places),
+    'places', coalesce(jsonb_agg(jsonb_build_object(
+      'id', place.id, 'name', place.name,
       'page', place.page, 'total', totals.total, 'rows', listed.rows
     ) order by place.name, place.id), '[]'::jsonb)
   ) from pages place
@@ -198,5 +201,5 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     ) row
   ) listed;
 $$;
-revoke all on function public.list_employee_inventory_stock(uuid,jsonb) from public, anon, authenticated;
-grant execute on function public.list_employee_inventory_stock(uuid,jsonb) to service_role;
+revoke all on function public.list_employee_inventory_stock(uuid,jsonb,integer) from public, anon, authenticated;
+grant execute on function public.list_employee_inventory_stock(uuid,jsonb,integer) to service_role;
