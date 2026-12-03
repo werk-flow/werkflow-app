@@ -310,6 +310,7 @@ export const COLUMN_LABELS_N_TO_Z = {
   site_snapshot: 'Stand Standort',
   size_bytes: 'Größe (Bytes)',
   skipped: 'Übersprungene Zeilen',
+  skonto_tiers: 'Skonto für Anzahlung (Stufen)',
   snapshot: 'Angaben beim Senden',
   sort_order: 'Sortierung',
   source: 'Quelle',

@@ -10,6 +10,7 @@ import { z } from '@/lib/zod';
 import { signPriceSource } from '@/lib/price-catalog/price-source-proof';
 import { positionCostSchema, storedSectionSchema } from './action-schemas';
 import { decisionsOf } from './decision-reads';
+import { skontoTiersSchema } from './skonto-tiers';
 import type { OfferListQuery, OfferPage } from './list-page';
 import {
   OFFER_CHANNELS,
@@ -85,6 +86,7 @@ const offerSchema = z.object({
   validUntil: z.iso.date(),
   openingText: z.string(),
   closingText: z.string(),
+  skontoTiers: skontoTiersSchema,
   client: party,
   site: party
     .extend({ street: z.string().nullable(), postalCode: z.string().nullable(), city: z.string().nullable() })

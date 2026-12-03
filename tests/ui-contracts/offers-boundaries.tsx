@@ -46,6 +46,7 @@ const OFFER: OfferWithCosts = {
   validUntil: '2026-12-31',
   openingText: '',
   closingText: '',
+  skontoTiers: [],
   client: { id: '94000000-0000-4000-8000-000000000001', name: 'WEG Lindenstraße 5' },
   site: null,
   contact: null,
