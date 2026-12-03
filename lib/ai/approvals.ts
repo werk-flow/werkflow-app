@@ -60,6 +60,7 @@ const DECISION_REFUSALS: Readonly<Record<string, AiApprovalRefusal>> = {
   ai_disabled: 'disabled',
   ai_card_approved: 'decided',
   ai_actor_without_access: 'not_found',
+  not_authorized: 'not_authorized',
 };
 
 /** The card's rows as they read now, which every tab of the thread then shows. */

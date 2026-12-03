@@ -203,6 +203,15 @@ declare
   v_named integer;
   v_card jsonb;
 begin
+  -- The lock order of every approval path: the switch, as a turn's start takes it before the
+  -- thread; the author's membership, as a member's removal takes it before their threads; then
+  -- the thread. decide_ai_card reads the card first, so its writes find all three held.
+  perform 1 from public.ai_organization_settings setting
+  where setting.organization_id = p_organization_id
+  for share;
+  perform 1 from public.organization_members member
+  where member.organization_id = p_organization_id and member.user_id = p_user_id
+  for share;
   perform 1 from public.ai_threads thread
   where thread.id = p_thread_id and thread.organization_id = p_organization_id and thread.user_id = p_user_id
   for update;
@@ -321,13 +330,12 @@ declare
   v_approval public.ai_approvals;
   v_enabled boolean;
 begin
-  -- The switch first, then the thread, the order a turn's start takes them in. The shared row
-  -- lock holds a switch-off back until this write commits.
+  -- The order of read_ai_card, which decide_ai_card runs first: the switch, whose shared lock
+  -- holds a switch-off back until this write commits, the actor's membership, then the thread.
   perform 1 from public.ai_organization_settings setting
   where setting.organization_id = p_organization_id and setting.enabled
   for share;
   v_enabled := found;
-  -- Then the actor's membership, which a member's removal locks before it deletes their threads.
   perform 1 from public.organization_members member
   where member.organization_id = p_organization_id and member.user_id = p_actor_id
   for share;
@@ -508,8 +516,8 @@ revoke all on function app_private.create_client_request_from_ai_approval(uuid, 
 -- approval id; null when they no longer parse). Each change runs in its own
 -- savepoint: one its domain refuses, one past its expiry and one on a card
 -- denied meanwhile close as failed, expired or denied, and the others still
--- run. A switched-off organization, a lost access, a denial after a change
--- ran (ai_card_approved) and every other failure change nothing. Returns the
+-- run. A switched-off organization, a lost access or manager role, a denial
+-- after a change ran (ai_card_approved) and every other failure change nothing. Returns the
 -- verdict, the card, and the tool of each change it wrote.
 create function public.decide_ai_card(
   p_organization_id uuid,
@@ -553,7 +561,9 @@ begin
         v_closing := 'failed';
       end if;
     exception when raise_exception then
-      if sqlerrm in ('ai_disabled', 'ai_actor_without_access') then raise; end if;
+      -- These refuse the whole decision and leave the card waiting: the person may decide again
+      -- once the switch, their access or their role is back.
+      if sqlerrm in ('ai_disabled', 'ai_actor_without_access', 'not_authorized') then raise; end if;
       v_closing := case sqlerrm
         when 'ai_approval_closed' then null
         when 'ai_approval_expired' then 'expired'

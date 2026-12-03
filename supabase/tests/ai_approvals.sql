@@ -141,6 +141,23 @@ end;
 $$;
 
 
+-- Every approval path takes its locks as the card read does: the switch, the author's membership, then
+-- the thread, the order of a turn's start and of a member's removal. A deadlock needs two sessions, so
+-- the order is pinned in the definition instead.
+do $$
+declare
+  v_definition text := pg_get_functiondef('public.read_ai_card(uuid, uuid, uuid, uuid[])'::regprocedure);
+begin
+  if not (position('from public.ai_organization_settings' in v_definition)
+      < position('from public.organization_members' in v_definition)
+    and position('from public.organization_members' in v_definition)
+      < position('from public.ai_threads' in v_definition)
+    and position('from public.ai_organization_settings' in v_definition) > 0) then
+    raise exception 'The card read does not lock the switch, the membership and the thread in that order';
+  end if;
+end;
+$$;
+
 -- The checks below run as the owner: they call the app_private writes decide_ai_card runs.
 reset role;
 
@@ -339,6 +356,22 @@ begin
     or (select count(*) from public.ai_approvals
         where organization_id = v_org and item_key like 'whole:tool:%' and status = 'denied') <> 2 then
     raise exception 'A card denial did not deny every change';
+  end if;
+  -- A role lowered while the person decides refuses the whole decision: the card keeps waiting, and the
+  -- restored role decides it.
+  update public.organization_members set role = 'employee' where organization_id = v_org and user_id = v_author;
+  begin
+    perform public.decide_ai_card(v_org, v_author, 'ae600000-0000-4000-8000-000000000020', 'approve',
+      (select jsonb_object_agg(id, arguments) from public.ai_approvals
+        where organization_id = v_org and item_key like 'aged:tool:%'));
+    raise exception 'A lowered author decided a card';
+  exception when raise_exception then
+    if sqlerrm <> 'not_authorized' then raise; end if;
+  end;
+  update public.organization_members set role = 'buero' where organization_id = v_org and user_id = v_author;
+  if exists (select 1 from public.ai_approvals
+      where organization_id = v_org and item_key like 'aged:tool:%' and status <> 'pending') then
+    raise exception 'A refused decision left part of a card decided';
   end if;
   -- An approved card runs each change on its own: one with arguments that no longer parse ends as failed,
   -- the other runs; with the switch off nothing changes.

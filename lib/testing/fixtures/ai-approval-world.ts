@@ -245,7 +245,7 @@ function decideCard(world: AiTurnWorld, args: Row): Outcome {
       p_arguments: values[id],
     });
     const message = ran.error?.message;
-    if (message === 'ai_actor_without_access') return ran;
+    if (message === 'ai_actor_without_access' || message === 'not_authorized') return ran;
     if (!message && record(ran.data).created === true) written.push(row.tool_name);
     const closing =
       message === undefined ? null : Object.hasOwn(CLOSING, message) ? CLOSING[message] : 'failed';
