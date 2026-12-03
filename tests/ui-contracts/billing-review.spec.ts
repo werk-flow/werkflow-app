@@ -1,0 +1,78 @@
+import { expect, test, type Page } from '@playwright/test';
+import { visibleText } from '../golden/support/steps/shared';
+import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+
+// „Abrechnung prüfen“ (docs/features/jobs-and-projects.md): the step form
+// saves what each row shows, also a row a refresh added; a running save holds
+// the corrections; a step another person saved keeps the draft, and only the
+// own accepted step starts the form afresh.
+
+const row = (page: Page, title: string) => page.getByRole('group', { name: title, exact: true });
+
+async function decide(page: Page, title: string, choice: string) {
+  await row(page, title).getByRole('combobox', { name: 'Entscheidung' }).click();
+  await page.getByRole('option', { name: choice, exact: true }).click();
+}
+
+const writes = (page: Page) => page.evaluate(() => window.uiContractWrites.calls);
+const save = (page: Page) => page.getByRole('button', { name: 'Schritt speichern', exact: true });
+
+test('a used fitting a refresh adds saves as the exclusion its row shows', async ({ page }) => {
+  await openContractFixture(page, 'billing-review');
+  await page.getByRole('button', { name: 'Verbrauch aktualisieren', exact: true }).click();
+  const fitting = row(page, 'Pressfitting 15 mm');
+  await expect(fitting.getByRole('combobox', { name: 'Entscheidung' })).toHaveText('Ausschließen');
+  await expect(fitting.getByRole('textbox', { name: 'Grund' })).toHaveValue('Im Auftragsumfang enthalten');
+  await decide(page, '2.1 Montagepauschale', 'Abrechenbar');
+  await save(page).click();
+  await expectHeldWrite(page, 'saveBillingStep');
+  expect((await writes(page))[0]?.input).toMatchObject({
+    expectedSteps: 1,
+    correction: null,
+    positions: [
+      { sourceKind: 'auftragsumfang', quantity: '8', decision: 'billable' },
+      { sourceKind: 'material', quantity: '4', decision: 'excluded', reason: 'Im Auftragsumfang enthalten' },
+    ],
+  });
+});
+
+test('a running save holds the corrections, and a failed one keeps the entries', async ({ page }) => {
+  await openContractFixture(page, 'billing-review');
+  await decide(page, '2.1 Montagepauschale', 'Abrechenbar');
+  await row(page, '2.1 Montagepauschale').getByRole('textbox', { name: 'Menge (Std.)' }).fill('6,5');
+  await save(page).click();
+  await expectHeldWrite(page, 'saveBillingStep');
+  const correct = page.getByRole('button', { name: 'Korrektur erfassen', exact: true });
+  await expect(correct).toBeDisabled();
+  await answerHeldWrite(page, 'save_failed');
+  await expect(
+    visibleText(page, 'Der Schritt konnte nicht gespeichert werden. Versuche es erneut.'),
+  ).toBeVisible();
+  await expect(correct).toBeEnabled();
+  await expect(row(page, '2.1 Montagepauschale').getByRole('textbox', { name: 'Menge (Std.)' })).toHaveValue(
+    '6,5',
+  );
+});
+
+test('a step another person saved keeps the draft; the own accepted step starts afresh', async ({ page }) => {
+  await openContractFixture(page, 'billing-review');
+  await decide(page, 'Kupferrohr 15 mm', 'Abrechenbar');
+  const pipeQuantity = row(page, 'Kupferrohr 15 mm').getByRole('textbox', { name: 'Menge (m)' });
+  await pipeQuantity.fill('5');
+  await page.getByRole('button', { name: 'Fremden Schritt laden', exact: true }).click();
+  await expect(visibleText(page, 'Schritt 2', true)).toBeVisible();
+  await expect(pipeQuantity).toHaveValue('5');
+
+  await save(page).click();
+  await expectHeldWrite(page, 'saveBillingStep');
+  expect((await writes(page))[0]?.input).toMatchObject({
+    expectedSteps: 2,
+    positions: [{ sourceKind: 'material', quantity: '5', decision: 'billable' }],
+  });
+  await answerHeldWrite(page, null);
+  await page.getByRole('button', { name: 'Gespeicherten Schritt laden', exact: true }).click();
+  await expect(visibleText(page, 'Abrechnungsschritt 3 ist gespeichert.')).toBeVisible();
+  await expect(row(page, 'Kupferrohr 15 mm').getByRole('combobox', { name: 'Entscheidung' })).toHaveText(
+    'Nicht in diesem Schritt',
+  );
+});

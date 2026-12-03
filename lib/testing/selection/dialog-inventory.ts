@@ -261,6 +261,9 @@ export const DIALOG_INVENTORY = {
   'components/inventar/article-suppliers-panel.tsx#RemoveSupplierDialog|Lieferant „ {name} “ entfernen?': {
     audits: [{ route: '/inventar', role: 'admin', opener: 'inventory.article-supplier-remove' }],
   },
+  'components/inventar/inventory-transfer-dialog.tsx#InventoryTransferDialog|Bestand umlagern': {
+    audits: [{ route: '/inventar', role: 'admin', opener: 'inventory.transfer' }],
+  },
   'components/inventar/inventory-location-dialog.tsx#LocationDialog|Lager anlegen': {
     audits: [{ route: '/inventar', role: 'admin', opener: 'inventory.location' }],
   },
@@ -342,6 +345,9 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'customers.conditions' }],
     },
+  'components/kunden/client-payment-terms-section.tsx#PaymentTermsDialog|Zahlungsbedingungen': {
+    audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'customers.payment-terms' }],
+  },
   'components/kunden/client-site-roles-dialog.tsx#ClientSiteRolesDialog|Rollen am Einsatzort': {
     audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'customers.site-roles' }],
   },
@@ -511,6 +517,13 @@ export const DIALOG_INVENTORY = {
   'components/service/equipment-work-link-dialog.tsx#EquipmentWorkLinkDialog|Arbeit verknüpfen': {
     audits: [
       { route: '/service/anlagen/[equipmentNumber]', role: 'admin', opener: 'service.equipment-work-link' },
+    ],
+  },
+  'components/service/maintenance-billing-dialog.tsx#MaintenanceBillingDialog|{labels[target.kind]}': {
+    audits: [
+      { route: '/service/wartung', role: 'admin', opener: 'service.billing-sykasoft' },
+      { route: '/service/wartung', role: 'admin', opener: 'service.billing-exempt' },
+      { route: '/service/wartung', role: 'admin', opener: 'service.billing-reverse' },
     ],
   },
   'components/service/maintenance-coverage-dialog.tsx#MaintenanceCoverageDialog|Wartungsvertrag erfassen': {

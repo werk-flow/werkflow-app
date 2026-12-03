@@ -127,7 +127,7 @@ assert.deepEqual(
   ]),
   [
     [
-      'accept_offer',
+      'accept_offer_with_document',
       ORGANIZATION_A,
       CALLER_ID,
       ['1.2'],

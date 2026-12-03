@@ -1,5 +1,6 @@
 import { SectionTitle } from '@/components/shared/section-title';
 import { OfferWorkLink } from '@/components/angebote/offer-work-link';
+import { TextLink } from '@/components/ui/text-link';
 import { Badge } from '@/components/ui/badge';
 import { formatEuroCents, formatQuantity } from '@/lib/document-rendering/format';
 import type { AcceptedScopeSection, ScopeTotals } from '@/lib/offers/accepted-scope';
@@ -70,6 +71,14 @@ function StandingAcceptance({ acceptance, work }: { acceptance: OfferAcceptance;
           {acceptance.recordedBy ? ` · Annahme erfasst von ${acceptance.recordedBy}` : ' · Annahme erfasst'}
         </p>
         {acceptance.note && <p className="whitespace-pre-line text-muted-foreground">{acceptance.note}</p>}
+        {acceptance.document && (
+          <p>
+            {'Beleg der Annahme: '}
+            <TextLink href={`/dokumente?document=${acceptance.document.id}`}>
+              {acceptance.document.name}
+            </TextLink>
+          </p>
+        )}
         {work && (
           <p>
             {`In Arbeit als ${work.kind === 'job' ? 'Auftrag' : 'Projekt'} `}
