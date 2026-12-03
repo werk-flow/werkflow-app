@@ -78,11 +78,7 @@ export function WorkChargingBasisSection({
         <ChargingBasisVersions current={current} earlier={earlier} superseded={order === 'present'} />
       ) : (
         <div className="space-y-3 rounded-lg border bg-card p-4 shadow-xs">
-          <EmptyState
-            size="compact"
-            title="Keine Abrechnungsgrundlage erfasst."
-            description="Halte fest, ob nach Aufwand oder zum Festpreis beauftragt wurde."
-          />
+          <EmptyState size="compact" title="Keine Abrechnungsgrundlage erfasst." />
           <Button type="button" size="sm" disabled={!hydrated} onClick={() => setOpen(true)}>
             <Plus className="size-4" />
             Abrechnungsgrundlage erfassen

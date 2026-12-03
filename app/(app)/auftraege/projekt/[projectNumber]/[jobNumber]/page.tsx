@@ -23,7 +23,7 @@ import { getEffectiveResponsibilityHolderForActor } from '@/lib/responsibilities
 import { getWorkHandoverWorkspace } from '@/lib/work-handover/actions';
 import { readJobOrders } from '@/lib/orders/reads';
 import type { JobOrderPresence } from '@/lib/orders/types';
-import { readWorkChargingBases } from '@/lib/orders/charging-basis-reads';
+import { readJobChargingBases } from '@/lib/orders/charging-basis-reads';
 import { WorkChargingBasisSection } from '@/components/auftraege/job-detail/work-charging-basis-section';
 import NestedJobDetailLoading from './loading';
 
@@ -106,7 +106,9 @@ async function loadNestedJobDetailReads({
     requestEntriesPromise,
     // A job without an order reads none.
     jobResultPromise.then((result) => (result.success ? readJobOrders(result.job.id, result.orders) : null)),
-    afterJob(jobResultPromise, (id) => readWorkChargingBases({ targetType: 'job', targetId: id })),
+    jobResultPromise.then((result) =>
+      result.success ? readJobChargingBases(result.job.id, result.hasChargingBasis) : null,
+    ),
   ]);
   return {
     projectResult,

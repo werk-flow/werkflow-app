@@ -23,7 +23,7 @@ import { getWorkRequestEntries } from '@/lib/requests/work-attach-server';
 import { jobDetailHref } from '@/lib/jobs/routes';
 import { workLeadPanelFrom } from '@/lib/projects/work-lead-reads';
 import { readJobOrders } from '@/lib/orders/reads';
-import { readWorkChargingBases } from '@/lib/orders/charging-basis-reads';
+import { readJobChargingBases } from '@/lib/orders/charging-basis-reads';
 import { WorkChargingBasisSection } from '@/components/auftraege/job-detail/work-charging-basis-section';
 import JobDetailLoading from './loading';
 
@@ -110,7 +110,7 @@ function loadJobDetailReads(
     jobResultPromise.then((result) => (result.success ? readJobOrders(result.job.id, result.orders) : null)),
     // The Abrechnungsgrundlage of work without an accepted offer.
     jobResultPromise.then((result) =>
-      result.success ? readWorkChargingBases({ targetType: 'job', targetId: result.job.id }) : null,
+      result.success ? readJobChargingBases(result.job.id, result.hasChargingBasis) : null,
     ),
   ]);
 }

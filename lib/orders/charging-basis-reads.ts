@@ -47,6 +47,16 @@ function basisOf(row: VersionRow): ChargingBasisVersion['basis'] | null {
     : { kind: 'festpreis', fixedPriceCents: row.fixedPriceCents, fixedPriceText: row.fixedPriceText };
 }
 
+/** A job's versions; a job the job read found without one reads none. */
+export async function readJobChargingBases(
+  jobId: string,
+  hasChargingBasis: boolean | undefined,
+): Promise<ActionResult<{ versions: ChargingBasisVersion[] }>> {
+  return hasChargingBasis
+    ? readWorkChargingBases({ targetType: 'job', targetId: jobId })
+    : { success: true, versions: [] };
+}
+
 /**
  * The charging basis versions of a job or project, newest first, each with a
  * stable id: the newest is the work's baseline, the others its history.
