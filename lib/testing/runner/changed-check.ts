@@ -1,3 +1,8 @@
+import { statSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { errorCode } from './error-code';
+import { unitScanMatches } from './unit-scan-paths';
+
 /** The branch `check:changed` compares with: the merge base of HEAD and this ref. */
 export const CHANGED_CHECK_BASE = 'origin/main';
 
@@ -10,11 +15,21 @@ export type ChangedCheckPlan = {
   formatted: string[];
   linted: string[];
   /**
-   * Changed unit test files, the test files beside changed modules, and the unit tests that name a
-   * changed file outside lib/ or its folder by path, in the runner's sorted order.
+   * Changed tests, tests beside changed modules, and tests that name changed files by glob or
+   * by path outside lib/, in the runner's sorted order.
    */
   unitTests: string[];
 };
+
+/** Only regular files can be read as test sources or passed to a check. */
+export function isChangedCheckFile(repositoryRoot: string, file: string): boolean {
+  try {
+    return statSync(resolve(repositoryRoot, file), { throwIfNoEntry: false })?.isFile() ?? false;
+  } catch (error) {
+    if (errorCode(error) === 'ENOTDIR') return false;
+    throw error;
+  }
+}
 
 /**
  * The source of each unit test git lists that is still on disk: `git ls-files` keeps listing a
@@ -44,16 +59,14 @@ export function changedCheckPlan(
   changed: readonly string[],
   exists: (file: string) => boolean,
   unitTestSources: ReadonlyMap<string, string> = new Map(),
+  repositoryRoot = process.cwd(),
 ): ChangedCheckPlan {
   const unitTests = new Set<string>();
   for (const file of changed) {
     if (UNIT_TEST.test(file)) {
-      unitTests.add(file);
+      if (exists(file)) unitTests.add(file);
       continue;
     }
-    // A convention test reads package.json, a config or the specs of a folder by path, never by import.
-    if (!file.startsWith('lib/'))
-      for (const [test, source] of unitTestSources) if (namesPath(source, file)) unitTests.add(test);
     const stem = SOURCE.exec(file)?.[1];
     if (!stem) continue;
     for (const extension of ['ts', 'tsx', 'mjs']) {
@@ -61,9 +74,19 @@ export function changedCheckPlan(
       if (exists(candidate)) unitTests.add(candidate);
     }
   }
+  // Convention tests can read files or scan whole folders at runtime.
+  const outsideLib = changed.filter((file) => !file.startsWith('lib/'));
+  if (changed.length)
+    for (const [test, source] of unitTestSources)
+      if (
+        outsideLib.some((file) => namesPath(source, file)) ||
+        unitScanMatches({ test, source, files: changed, repositoryRoot })
+      )
+        unitTests.add(test);
+  const present = changed.filter(exists);
   return {
-    formatted: changed.filter((file) => FORMATTED.test(file)),
-    linted: changed.filter((file) => LINTED.test(file)),
+    formatted: present.filter((file) => FORMATTED.test(file)),
+    linted: present.filter((file) => LINTED.test(file)),
     unitTests: [...unitTests].map((file) => `./${file}`).sort(),
   };
 }
