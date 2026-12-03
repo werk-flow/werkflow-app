@@ -1,7 +1,6 @@
 import Link from 'next/link';
 
 import { ListRow } from '@/components/ui/list-row';
-import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import type { AttentionTask } from '@/lib/attention/types';
 import { formatVacationDays } from '@/lib/vacation/balance';
 import { REQUEST_STATUS_LABELS, REQUEST_URGENCY_LABELS } from '@/lib/requests/types';
@@ -142,7 +141,7 @@ function KiApprovalTaskRow({ task }: { task: Extract<AttentionTask, { sourceType
   return (
     <TaskLink
       href={task.href}
-      ariaLabel={`${task.title} in ${AI_PRODUCT_NAME} öffnen, ${until}`}
+      ariaLabel={`${task.title} in ${task.agentName} öffnen, ${until}`}
       sourceId={task.sourceId}
     >
       <p className="text-sm font-medium wrap-anywhere">{task.title}</p>

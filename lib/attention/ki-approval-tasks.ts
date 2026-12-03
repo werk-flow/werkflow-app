@@ -4,6 +4,7 @@
 // (werk-flow/werkflow-planning#536). The database returns them with the
 // office's pending sets (`./manager-sets`), so they cost no backend request.
 
+import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import { isAiReleasedFor } from '@/lib/ai/release-gate';
 import { kiThreadHref } from '@/lib/ai/thread-types';
 import type { ActionContext } from '@/lib/org/action-context';
@@ -46,6 +47,7 @@ export async function deriveKiApprovalTasks(
         sourceType: 'ki_approval',
         sourceId: row.id,
         title: row.title ?? 'Änderung',
+        agentName: AI_PRODUCT_NAME,
         href: kiThreadHref(row.thread_id),
         expiresAt: row.expires_at,
       }),

@@ -285,6 +285,11 @@ export type AttentionTask =
       sourceId: string;
       /** The card's title: the change and its validated values, never model prose. */
       title: string;
+      /**
+       * The assistant's name (lib/ai/name.ts), set by the server: a client page that imported it
+       * too would make the app shell's shared chunks split, one more script on every cold start.
+       */
+      agentName: string;
       href: string;
       expiresAt: string;
     };

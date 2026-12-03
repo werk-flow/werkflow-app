@@ -20,7 +20,6 @@ import {
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import {
@@ -46,7 +45,8 @@ export const SECTION_PRESENTATION: Record<
   },
   kiApproval: {
     icon: <Bot className="size-4" />,
-    title: `Änderungen von ${AI_PRODUCT_NAME}`,
+    // The section names its assistant from its tasks (sectionTitle).
+    title: 'Änderungen',
     testId: 'attention-ki-approval-tasks',
   },
   time: { icon: <Clock className="size-4" />, title: 'Zeitfreigaben', testId: 'attention-time-tasks' },
@@ -142,12 +142,22 @@ export function AufgabenTaskSection({ tasks }: { tasks: AttentionTask[] }) {
   );
 }
 
+/**
+ * A section's title. The WerkFlow KI section names the assistant its tasks carry: the server sets
+ * the name, so no client page imports lib/ai/name beside the app shell.
+ */
+export function sectionTitle(section: AttentionTaskSection): string {
+  const agent = section.tasks.find((task) => task.sourceType === 'ki_approval')?.agentName;
+  return agent ? `Änderungen von ${agent}` : SECTION_PRESENTATION[section.key].title;
+}
+
 function taskKey(task: AttentionTask): string {
   return `${task.sourceType}:${task.sourceId}`;
 }
 
 function TaskGroup({ section }: { section: AttentionTaskSection }) {
-  const { icon, title, testId, previewRows } = SECTION_PRESENTATION[section.key];
+  const { icon, testId, previewRows } = SECTION_PRESENTATION[section.key];
+  const title = sectionTitle(section);
   const [showAll, setShowAll] = useState(false);
   const restId = useId();
   const anchor = attentionSectionAnchor(section.key);
