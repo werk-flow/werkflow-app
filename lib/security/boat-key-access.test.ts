@@ -735,3 +735,14 @@ test("curl's multipart `<` file marker and du's --exclude value are read as they
   expect(refused("du --exclude '*.tmp'", home)).toContain('Willert');
   expect(refused("du --exclude '*.tmp' code", home)).toBeUndefined();
 });
+
+test("Claude's Grep through a link to home searches home, and is refused", () => {
+  const withLinks = {
+    ...context,
+    realPathOf: (path: string) => (path === '/home/agent/code/home-link' ? '/home/agent' : path),
+  };
+  const grep = (path: string) =>
+    boatKeyToolRefusal({ tool_name: 'Grep', tool_input: { pattern: 'Kunde', path } }, withLinks);
+  expect(grep('/home/agent/code/home-link')).toContain('Willert');
+  expect(grep('/home/agent/code/werkflow-app')).toBeUndefined();
+});

@@ -749,11 +749,15 @@ export function boatKeyToolRefusal(
         : [];
     const [cannotTell] = untold;
     if (cannotTell) return refusalText(cannotTell);
-    const linked = secretReached(secrets, path, context);
+    // ripgrep follows a root that is a link: search below the link and below its target.
     const searched =
       basename(path) === LIVE_BACKUP
         ? [LIVE_BACKUP_SECRET]
-        : [...new Set([...secretsUnder([...secrets, ...live], path), ...(linked ? [linked] : [])])];
+        : [
+            ...new Set(
+              withLinkTargets([path], context).flatMap((root) => secretsUnder([...secrets, ...live], root)),
+            ),
+          ];
     if (searched.length)
       return refusalText({
         why: `the search would read files that hold ${held(searched)}.`,
