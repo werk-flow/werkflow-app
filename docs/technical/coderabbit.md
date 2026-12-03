@@ -58,11 +58,13 @@ A PR is ready when all of these hold on its latest commit:
 
 Merge with `gh pr merge <n> --squash --auto`, after a fresh `git fetch` and a last look at the PR. The merge queue runs `ci.yml` on the PR on top of `main` and of the PRs ahead of it, and lands the PR when that run's `Check` passes ([decision 0012](../decisions/0012-pull-requests-ci-and-releases.md#merging-and-the-merge-queue)). That run adds the PR's component contracts and browser groups. A runner without a queue runs them on the PR's up-to-date head instead. Keep watching. The queue's run reports its checks on the queue's own commit, not on your PR; when it fails, `merge-queue-notice.yml` comments on the PR, which wakes your watch. The merge itself ends the watch without a wake (T3 Code 0.1.9), so [the notifier](machine-setup.md#keep-the-agents-moving) sends each thread that links the merged PR one message, once. A settled or archived thread gets none. The notifier also catches a PR the queue dropped without a failed run, for example on its check timeout: still `OPEN`, out of the queue and with no run in progress, it wakes the PR's lead once nothing has moved for 20 minutes. On the comment, confirm with `gh pr view <n> --json state,autoMergeRequest`, classify the failure ([testing.md, "Failures"](testing.md#failures)), fix it in a push, and run the merge command again once the gate holds. Never use `--admin` or another bypass.
 
+When the day's CI budget runs short, ci-alert on netcup takes PRs of [rank](#the-coderabbit-queue) 3 and 4 out of the merge queue, then rank 2, and labels them `ci-budget-held` (werk-flow/werkflow-planning#503). It never holds an alert fix. Leave auto-merge off on a held PR: ci-alert queues it again by Berlin midnight at the latest, and takes it out again if you queue it yourself.
+
 ### The CodeRabbit queue
 
 The review broker is `ops/coderabbit-queue.py` in `werk-flow/werkflow-planning`, named after its first vendor. It runs every 10 minutes on [the netcup VM, with the PC as backup](machine-setup.md#background-jobs), so no thread has to stay alive to hand out reviews. Both vendors count per PR author, and every PR has the same author, so all leads share each vendor's budget:
 
-- **CodeRabbit** (Essentials): about one review an hour at our volume, near 22 a day ([rate limits](https://docs.coderabbit.ai/management/rate-limits)).
+- **CodeRabbit** (Essentials): about two reviews an hour, measured with no refusal at more than 120 reviews a week (werk-flow/werkflow-planning#29; [rate limits](https://docs.coderabbit.ai/management/rate-limits)).
 - **Greptile**: the trial ends 2026-12-11. After that, the free Starter plan gives 50 credits a month, at most 2 a day, so the broker uses it sparingly. A review takes 1 to 2 hours to arrive (werk-flow/werkflow-planning#29). Keep watching and work on something else.
 
 Every level 2 PR is ranked one of four ways:

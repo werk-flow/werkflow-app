@@ -133,6 +133,7 @@ mock.module('@/lib/requests/work-attach-server', () => ({
 }));
 mock.module('@/lib/billing-parties/server', () => ({
   getWorkBillingParties: seam('work-billing-parties'),
+  getSiteBillingRecipient: seam('site-billing-recipient'),
   JOB_BILLING_PARTIES_EMBED: '',
   SITE_CONTACTS_EMBED: '',
   jobBillingPartiesFrom: () => null,
@@ -509,6 +510,7 @@ const inputs: Record<string, unknown> = {
   'work-template-preview': { versionId: jobId, targetType: 'job', jobId },
   'approved-artifact-actions': { targetType: 'job', targetId: jobId },
   'client-relations': { clientId: jobId },
+  'site-billing-recipient': { siteId: jobId },
   'attachable-documents': { targetType: 'job', targetId: jobId, searchQuery: 'Plan', category: 'all' },
   'inventory-picker-page': { search: '', exactItemId: jobId },
   'job-inventory-picker-options': { jobId, search: 'Rohr', exactItemId: jobId },
@@ -589,6 +591,7 @@ const readerArguments: Record<string, unknown> = {
   'published-work-templates': 'project',
   'assignment-team-options': undefined,
   'client-relations': jobId,
+  'site-billing-recipient': jobId,
   'inventory-picker-page': ['', jobId],
   'job-inventory-picker-options': [jobId, 'Rohr', jobId],
   'supplier-catalog-search': 'Kupferrohr',

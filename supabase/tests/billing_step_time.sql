@@ -3,7 +3,7 @@
 -- remaining, positive or negative, and a negative one becomes a credit; a step
 -- checks the approved hours it carries against the organization's time
 -- revision under its lock; employee and a foreign organization read nothing
--- (migration 20271001160000_bill_approved_time_and_travel_per_billing_step.sql).
+-- (migration 20271001190000_bill_approved_time_and_travel_per_billing_step.sql).
 begin;
 
 insert into auth.users (

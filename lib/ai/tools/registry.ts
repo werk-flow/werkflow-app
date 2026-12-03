@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { anfrageAnlegen } from '@/lib/ai/tools/anfrage-anlegen';
 import { artikelFinden } from '@/lib/ai/tools/artikel-finden';
 import { auftraegeFinden } from '@/lib/ai/tools/auftraege-finden';
 import { auftragLesen } from '@/lib/ai/tools/auftrag-lesen';
@@ -17,6 +18,7 @@ export const AI_TOOLS = [
   kundenFinden,
   artikelFinden,
   lieferscheinLesen,
+  anfrageAnlegen,
   frageStellen,
   planZeigen,
 ] as const;

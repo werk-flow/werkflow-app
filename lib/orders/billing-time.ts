@@ -3,7 +3,7 @@ import type { TimeEntry, TimeSegmentKind } from '@/lib/time-tracking/types';
 import type { TimeSourceKind } from './billing-types';
 
 // Approved time and travel as sources of a billing step
-// (supabase/migrations/20271001160000_bill_approved_time_and_travel_per_billing_step.sql).
+// (supabase/migrations/20271001190000_bill_approved_time_and_travel_per_billing_step.sql).
 // A source is one person's approved time, or travel, on one job: the job time
 // reader's activities (`jobActivityIntervals`, as the job's time card shows
 // them) that are closed and approved, summed and then rounded once to
