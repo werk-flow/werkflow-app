@@ -93,7 +93,9 @@ function CountEntry({ count, onReviewed }: { count: StockCount; onReviewed: (rev
   const [reviewActionError, setReviewActionError] = useState<string | null>(null);
   const review = usePendingTask();
   const drafts = useStockCountDrafts(count.id, busy, settle, describeCountFailure);
-  const shown = filterByQuery(count.lines, search, (line) => `${line.name} ${line.sku ?? ''}`);
+  // A draft whose row the server no longer lists stays on screen until it is saved or cleared.
+  const lines = [...count.lines, ...drafts.unlisted(count.lines)];
+  const shown = filterByQuery(lines, search, (line) => `${line.name} ${line.sku ?? ''}`);
 
   // Every typed quantity is saved first, so the review shows what the screen shows.
   const startReview = (event: FormEvent<HTMLFormElement>) => {
@@ -123,18 +125,10 @@ function CountEntry({ count, onReviewed }: { count: StockCount; onReviewed: (rev
       <h3 id="stock-count-entry" className="sr-only">
         Zählen
       </h3>
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-end">
-        <SearchInput
-          aria-label="Artikel in der Zählung suchen"
-          placeholder="Artikel suchen …"
-          value={search}
-          onValueChange={setSearch}
-        />
-        <AddArticle count={count} />
-      </div>
+      <CountToolbar count={count} search={search} onSearch={setSearch} />
       {/* Enter in a quantity field checks the differences, as the button does. */}
       <form onSubmit={startReview} className="space-y-4" aria-label="Gezählte Mengen">
-        {count.lines.length === 0 ? (
+        {lines.length === 0 ? (
           <EmptyState
             size="compact"
             title="Noch keine Artikel in diesem Lager."
@@ -151,6 +145,7 @@ function CountEntry({ count, onReviewed }: { count: StockCount; onReviewed: (rev
                 readOnly={review.isPending}
                 saving={busy.isBusy(line.itemId)}
                 draft={drafts.draftOf(line.itemId)}
+                unit={drafts.unitOf(line)}
                 error={drafts.errorOf(line.itemId)}
                 onEdit={(text) => drafts.edit(line, text)}
                 onSave={() => void drafts.save(line.itemId)}
@@ -176,6 +171,7 @@ function CountEntry({ count, onReviewed }: { count: StockCount; onReviewed: (rev
  */
 function CountLineRow({
   line,
+  unit,
   readOnly,
   saving,
   draft,
@@ -184,6 +180,8 @@ function CountLineRow({
   onSave,
 }: {
   line: StockCountLine;
+  /** The unit the field counts in: the draft's when one is open. */
+  unit: string;
   readOnly: boolean;
   saving: boolean;
   draft: string | undefined;
@@ -216,11 +214,34 @@ function CountLineRow({
             onChange={(event) => onEdit(event.target.value)}
             onBlur={onSave}
           />
-          <span className="w-16 text-sm text-muted-foreground">{getInventoryUnitLabel(line.unit)}</span>
+          <span className="w-16 text-sm text-muted-foreground">{getInventoryUnitLabel(unit)}</span>
           <InlinePending active={saving} keepSpace />
         </div>
       </Field>
     </li>
+  );
+}
+
+/** The search over the count's articles and „Artikel hinzufügen“. */
+function CountToolbar({
+  count,
+  search,
+  onSearch,
+}: {
+  count: StockCount;
+  search: string;
+  onSearch: (search: string) => void;
+}) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-end">
+      <SearchInput
+        aria-label="Artikel in der Zählung suchen"
+        placeholder="Artikel suchen …"
+        value={search}
+        onValueChange={onSearch}
+      />
+      <AddArticle count={count} />
+    </div>
   );
 }
 

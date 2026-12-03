@@ -12,6 +12,10 @@ const INVALID_QUANTITY = 'Bitte gib eine Menge ab 0 ein, z. B. 12,5.';
 
 type Entries = Readonly<Record<string, string>>;
 
+/** A typed quantity with the line, and its unit, the field showed when it was typed. */
+type Draft = { readonly text: string; readonly unit: string; readonly line: StockCountLine };
+type Drafts = Readonly<Record<string, Draft>>;
+
 /** The entries with `itemId` set to `value`, or without it for null. */
 function withEntry<Value>(
   entries: Readonly<Record<string, Value>>,
@@ -24,14 +28,17 @@ function withEntry<Value>(
   return next;
 }
 
+/** The lines of drafts that `lines` no longer holds. */
+function unlistedLines(drafts: Drafts, lines: readonly StockCountLine[]): StockCountLine[] {
+  return Object.values(drafts)
+    .map((draft) => draft.line)
+    .filter((line) => !lines.some((listed) => listed.itemId === line.itemId));
+}
+
 /** The id of an article's count field. */
 export function countInputId(itemId: string): string {
   return `stock-count-${itemId}`;
 }
-
-/** A typed quantity with the unit the field showed when it was typed. */
-type Draft = { readonly text: string; readonly unit: string };
-type Drafts = Readonly<Record<string, Draft>>;
 
 /**
  * The typed and not yet saved quantities of a count, with their errors. They
@@ -117,11 +124,19 @@ export function useStockCountDrafts(
 
   return {
     draftOf: (itemId: string) => drafts[itemId]?.text,
+    /** The unit a draft was typed in, shown beside it even after the article's unit changed. */
+    unitOf: (line: StockCountLine) => drafts[line.itemId]?.unit ?? line.unit,
+    /** The lines of drafts the server no longer lists, so they can still be corrected or cleared. */
+    unlisted: (lines: readonly StockCountLine[]) => unlistedLines(drafts, lines),
     errorOf: (itemId: string) => errors[itemId] ?? null,
     edit: (line: StockCountLine, text: string) =>
       updateDrafts((current) => ({
         ...current,
-        [line.itemId]: { text, unit: current[line.itemId]?.unit ?? line.unit },
+        [line.itemId]: {
+          text,
+          unit: current[line.itemId]?.unit ?? line.unit,
+          line: current[line.itemId]?.line ?? line,
+        },
       })),
     save,
     settleAll,
