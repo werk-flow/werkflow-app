@@ -218,7 +218,7 @@ export async function uploadDocumentDirect({
  */
 export async function stageDocumentUpload(
   file: File,
-): Promise<{ success: true; documentId: string } | { success: false; reason: UploadFailureReason }> {
+): Promise<ActionResult<{ documentId: string }, UploadFailureReason>> {
   try {
     const ticket = await createDocumentUploadTicket({
       kind: 'library',
@@ -227,12 +227,12 @@ export async function stageDocumentUpload(
       fileSizeBytes: file.size,
       mimeType: file.type || null,
     });
-    if (!ticket.success) return { success: false, reason: refusalReason(ticket.error) };
+    if (!ticket.success) return { success: false, error: refusalReason(ticket.error) };
     await putFileWithProgress(ticket.ticket.uploadUrl, file);
     return { success: true, documentId: ticket.ticket.documentId };
   } catch (error) {
     logError('Staged document upload failed', error);
-    return { success: false, reason: thrownReason(error) };
+    return { success: false, error: thrownReason(error) };
   }
 }
 
