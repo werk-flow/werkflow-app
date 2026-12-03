@@ -489,8 +489,16 @@ function listsRecursively(name: string, args: readonly ShellWord[]): boolean {
   if (['find', 'tree', 'fd', 'fdfind'].includes(name)) return true;
   const texts = args.map((arg) => arg.text);
   if (name === 'ls') return texts.some((text) => /^-[a-zA-Z]*R/.test(text) || text === '--recursive');
-  if (name === 'du') return texts.some((text) => /^-[a-zA-Z]*a/.test(text) || text === '--all');
-  return false;
+  // `du` prints every folder name below its operand, and every file name with `-a`.
+  return name === 'du';
+}
+
+/** Whether a recursive lister lists the folder it runs in: it is given no folder operand. */
+function listsWorkingFolder(name: string, args: readonly ShellWord[]): boolean {
+  if (name === 'find') return readsWorkingFolder(name, args);
+  const operands = args.filter((arg) => !arg.text.startsWith('-')).length;
+  // fd's first operand is its pattern.
+  return operands <= (name === 'fd' || name === 'fdfind' ? 1 : 0);
 }
 
 /** The refusals for a recursive listing of each folder that holds a secret whose file names are private. */
@@ -612,8 +620,10 @@ function lineRefusal(
     );
     const roots = [...folders, ...operands];
     if (!readsRecursively(run.name, run.args, run.viaXargs || viaXargs)) {
-      if (listsRecursively(run.name, run.args))
-        refusals.push(...listingRefusals(run.name, roots, secrets, home));
+      if (listsRecursively(run.name, run.args)) {
+        const listed = listsWorkingFolder(run.name, run.args) ? roots : operands;
+        refusals.push(...listingRefusals(run.name, listed, secrets, home));
+      }
       continue;
     }
     const liveRoots = liveBackupRoots(run, operands, folders);
@@ -716,8 +726,9 @@ export function boatKeyToolRefusal(
     return typeof value === 'string' ? resolve(cwd, value.replace(/^~(?=\/|$)/, home)) : undefined;
   };
   const secrets = secretFiles(home);
-  if (call.tool_name === 'Read') {
-    const path = field('file_path');
+  // Codex's view_image reads an image's bytes from `path` without the shell.
+  if (call.tool_name === 'Read' || call.tool_name === 'view_image') {
+    const path = field('file_path') ?? field('path');
     const read = path === undefined ? undefined : secretAt(secrets, path);
     if (read) return refusalText({ why: `the file holds ${read.holds}.`, secrets: [read] });
   }
@@ -742,26 +753,23 @@ export function boatKeyToolRefusal(
       });
   }
   if (call.tool_name === 'Glob') {
-    // The Glob tool prints file names, which are private for some secrets: a pattern that may reach
-    // such a folder from the searched path, or any search inside it, lists them.
+    // The Glob tool prints file names, which are private for some secrets: a pattern whose literal
+    // folder lies in such a folder, or that may reach below it from its literal folder, lists them.
     const path = field('path') ?? cwd;
     const raw: unknown = Reflect.get(input, 'pattern');
     const pattern = typeof raw === 'string' ? resolve(path, raw.replace(/^~(?=\/|$)/, home)) : undefined;
-    const patternRoot = pattern !== undefined && /[*?[]/.test(pattern) ? globRoot(pattern) : pattern;
+    const base = pattern === undefined ? path : /[*?[]/.test(pattern) ? globRoot(pattern) : pattern;
+    const reachesBelow = (target: string) =>
+      pattern === undefined ||
+      pattern.includes('**') ||
+      (globReaches(pattern, target) && pattern.split(sep).length > target.split(sep).length);
     const listed = [
       ...new Set(
         secrets
           .filter(
             (file) =>
               file.secret.namesPrivate &&
-              (within(path, file.path) ||
-                (within(file.path, path) &&
-                  (pattern === undefined ||
-                    pattern.includes('**') ||
-                    // A pattern deeper than the folder lists the names inside it.
-                    (globReaches(pattern, file.path) &&
-                      pattern.split(sep).length > file.path.split(sep).length))) ||
-                (patternRoot !== undefined && within(patternRoot, file.path))),
+              (within(base, file.path) || (within(file.path, base) && reachesBelow(file.path))),
           )
           .map((file) => file.secret),
       ),

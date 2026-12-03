@@ -9,12 +9,16 @@ import { z } from 'zod';
 /** Where the installed hook entries come from, so a second install replaces them instead of adding more. */
 const MARKER = 'werkflow-user-read-guard';
 
-/** The shell command both tools run: a guard that fails or is missing refuses the call. */
-export function guardCommand(hookPath: string): string {
+/**
+ * The shell command both tools run. A guard that fails, is missing or runs past its deadline refuses
+ * the call with a reason on stderr, before either tool's own 30-second hook timeout lets the call
+ * through.
+ */
+export function guardCommand(hookPath: string, deadlineSeconds = 15): string {
   const quoted = `'${hookPath.replaceAll("'", `'\\''`)}'`;
   return (
-    `: ${MARKER}; bun ${quoted}; code=$?; [ "$code" -eq 0 ] || [ "$code" -eq 2 ] || ` +
-    `echo "Refused: the user-wide read guard failed with exit $code, so it cannot rule out a read of a guarded file." >&2; ` +
+    `: ${MARKER}; timeout ${deadlineSeconds} bun ${quoted}; code=$?; [ "$code" -eq 0 ] || [ "$code" -eq 2 ] || ` +
+    `echo "Refused: the user-wide read guard failed or timed out (exit $code), so it cannot rule out a read of a guarded file." >&2; ` +
     `[ "$code" -eq 0 ] && exit 0; exit 2`
   );
 }
@@ -49,7 +53,7 @@ export function withClaudeGuard(text: string | undefined, hookPath: string): str
   const deny = settings.permissions?.deny ?? [];
   const entry: HookEntry = {
     matcher: 'Bash|Read|Grep|Glob',
-    hooks: [{ type: 'command', command: guardCommand(hookPath), timeout: 20 }],
+    hooks: [{ type: 'command', command: guardCommand(hookPath), timeout: 30 }],
   };
   return `${JSON.stringify(
     {
@@ -68,12 +72,12 @@ export function withClaudeGuard(text: string | undefined, hookPath: string): str
   )}\n`;
 }
 
-/** Codex's user hooks with the guard on every shell call, the only way Codex reads a file. */
+/** Codex's user hooks with the guard on every shell call and image view, the ways Codex reads a file. */
 export function withCodexGuard(text: string | undefined, hookPath: string): string {
   const settings = parsed(text);
   const entry: HookEntry = {
-    matcher: '^Bash$',
-    hooks: [{ type: 'command', command: guardCommand(hookPath), timeout: 20 }],
+    matcher: '^(Bash|view_image)$',
+    hooks: [{ type: 'command', command: guardCommand(hookPath), timeout: 30 }],
   };
   return `${JSON.stringify(
     {

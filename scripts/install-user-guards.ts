@@ -17,9 +17,12 @@ if (!existsSync(hook)) {
   process.exit(1);
 }
 const stamp = new Date().toISOString().replaceAll(':', '-');
+// Each tool's user folder, where an override moves it.
+const claudeFolder = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
+const codexFolder = process.env.CODEX_HOME || join(homedir(), '.codex');
 const targets = [
-  { file: join(homedir(), '.claude/settings.json'), next: withClaudeGuard },
-  { file: join(homedir(), '.codex/hooks.json'), next: withCodexGuard },
+  { file: join(claudeFolder, 'settings.json'), next: withClaudeGuard },
+  { file: join(codexFolder, 'hooks.json'), next: withCodexGuard },
 ];
 for (const { file, next } of targets) {
   const before = existsSync(file) ? readFileSync(file, 'utf8') : undefined;
@@ -33,5 +36,6 @@ for (const { file, next } of targets) {
   writeFileSync(file, after);
   console.log(`installed: ${file}`);
 }
-console.log(`Both tools now run ${hook} before every read.`);
-console.log('Codex runs a new hook only once you trust it: open Codex, type /hooks and trust it.');
+console.log(`Claude Code runs ${hook} in every session started from now on.`);
+console.log('Codex runs it only once you trust it: open Codex, type /hooks and trust the new hook.');
+console.log('Restart any agent session that was already open.');

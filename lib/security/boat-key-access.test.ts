@@ -598,7 +598,11 @@ test('a recursive read, copy or listing of a folder that holds ~/willert is refu
     'ls -R ~',
     'ls -laR /home/agent',
     'du -a ~',
+    // Plain du prints every folder name below its operand.
+    'du -h ~',
+    'cd ~ && du -sh',
     'fd pdf ~',
+    'cd ~ && fd pdf',
   ])
     expect(refused(command), command).toContain("Willert's raw customer documents");
 });
@@ -615,6 +619,11 @@ test("ordinary work, werkflow-business's docs/willert and werkflow-planning's wi
     'ls -R ~/code/werkflow-app/scripts',
     'find . -name "*.ts"',
     'grep -rn willert docs',
+    // A listing given its own folder lists only that folder, wherever it runs.
+    'cd ~ && find code/werkflow-planning/willert -type f',
+    'cd ~ && ls -R code/werkflow-app/scripts',
+    'cd ~ && du -sh code',
+    'cd ~ && fd pdf code',
   ])
     expect(refused(command), command).toBeUndefined();
 });
@@ -633,6 +642,12 @@ test('the file tools refuse ~/willert and a listing that reaches it', () => {
   expect(tool('Glob', { pattern: 'willert/*/*.jpeg', path: '/home/agent' })).toContain('file names');
   expect(tool('Glob', { pattern: '*', path: '/home/agent' })).toBeUndefined();
   expect(tool('Glob', { pattern: '**/*.ts' })).toBeUndefined();
+  expect(tool('Glob', { pattern: 'code/**/*.md', path: '/home/agent' })).toBeUndefined();
+  // Codex's view_image reads an image's bytes without the shell.
+  expect(tool('view_image', { path: '/home/agent/willert/muster-export/Ausschreibung.jpeg' })).toContain(
+    'Only the owner',
+  );
+  expect(tool('view_image', { path: '/home/agent/code/werkflow-app/public/icon.png' })).toBeUndefined();
   expect(tool('Glob', { pattern: 'willert/**', path: '/home/agent/code/werkflow-planning' })).toBeUndefined();
   expect(
     tool('Read', { file_path: '/home/agent/code/werkflow-business/docs/willert/leitfaden-john.txt' }),

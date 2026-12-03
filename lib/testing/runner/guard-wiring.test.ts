@@ -87,11 +87,14 @@ test('both agent tools run the sign-in guard before every shell call', () => {
 
 // Only the process that calls Boat reads the Boat API key (lib/security/boat-key-access.ts). Claude
 // reads files through Read and Grep as well as the shell, and lists file names through Glob, which
-// are private for Willert's documents; Codex reads and lists them only through the shell.
+// are private for Willert's documents; Codex reads them through the shell and view_image.
 test('both agent tools run the Boat key guard before every call that can read or list a file', () => {
   const tools = ['Bash', 'Read', 'Grep', 'Glob'];
   expect(guardedTools('.claude/settings.json', tools, BOAT_KEY_GUARD)).toEqual(tools);
-  expect(guardedTools('.codex/hooks.json', ['Bash'], BOAT_KEY_GUARD)).toEqual(['Bash']);
+  expect(guardedTools('.codex/hooks.json', ['Bash', 'view_image'], BOAT_KEY_GUARD)).toEqual([
+    'Bash',
+    'view_image',
+  ]);
 });
 
 // A whole-repository tsc, a broad lint or a Next build runs only in a heavy slot or on Boat

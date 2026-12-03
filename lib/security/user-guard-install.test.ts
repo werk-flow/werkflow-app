@@ -43,29 +43,34 @@ test('Claude: the guard runs before Bash, Read, Grep and Glob, and the deny rule
   expect(withClaudeGuard(once, hook)).toBe(once);
 });
 
-test('Codex: the guard runs before every shell call, and a second install replaces it', () => {
+test('Codex: the guard runs before every shell call and image view, and a second install replaces it', () => {
   const once = withCodexGuard(undefined, hook);
   const moved = withCodexGuard(once, '/elsewhere/refuse-boat-key-reads.ts');
   const entries = read(moved).hooks.PreToolUse;
   expect(entries).toHaveLength(1);
-  expect(entries[0]?.matcher).toBe('^Bash$');
+  expect(entries[0]?.matcher).toBe('^(Bash|view_image)$');
   expect(entries[0]?.hooks[0]?.command).toContain('/elsewhere/');
   expect(withCodexGuard(once, hook)).toBe(once);
 });
 
-test('the installed command passes a call the guard passes and refuses one it refuses, or when it fails', () => {
+// Codex reads a refusal only with a reason on stderr; a hook that hangs past its deadline refuses.
+test('the installed command passes a call the guard passes and refuses one it refuses, fails, hangs or lacks', () => {
   const folder = mkdtempSync(join(tmpdir(), 'user-guard-'));
   try {
     const guard = join(folder, "it's guard.ts");
     const run = (source: string) => {
       writeFileSync(guard, source);
-      return spawnSync('sh', ['-c', guardCommand(guard)], { input: '{}', encoding: 'utf8' }).status;
+      const result = spawnSync('sh', ['-c', guardCommand(guard, 1)], { input: '{}', encoding: 'utf8' });
+      return { status: result.status, reason: result.stderr.includes('Refused') };
     };
-    expect(run('process.exit(0);')).toBe(0);
-    expect(run('process.exit(2);')).toBe(2);
-    expect(run('throw new Error("broken");')).toBe(2);
+    expect(run('process.exit(0);')).toEqual({ status: 0, reason: false });
+    expect(run('console.error("Refused: guarded."); process.exit(2);')).toEqual({ status: 2, reason: true });
+    expect(run('throw new Error("broken");')).toEqual({ status: 2, reason: true });
+    expect(run('setInterval(() => {}, 1000);')).toEqual({ status: 2, reason: true });
     rmSync(guard);
-    expect(spawnSync('sh', ['-c', guardCommand(guard)], { input: '{}' }).status).toBe(2);
+    const missing = spawnSync('sh', ['-c', guardCommand(guard)], { input: '{}', encoding: 'utf8' });
+    expect(missing.status).toBe(2);
+    expect(missing.stderr).toContain('Refused');
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
