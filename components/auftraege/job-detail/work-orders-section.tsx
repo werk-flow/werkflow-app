@@ -2,13 +2,15 @@ import { AcceptedScopeList } from '@/components/angebote/offer-decision';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
 import { TextLink } from '@/components/ui/text-link';
+import { billingReviewHref } from '@/lib/orders/billing-types';
 import type { WorkOrder } from '@/lib/orders/types';
 import { formatBerlin, formatGermanDate } from '@/lib/utils';
 
 /**
  * „Auftragsumfang“ of a job or project for Admin and Büro: each accepted offer
  * it was converted from, with its prices, linked to the offer and its
- * revision. The baseline never changes. Work without an order shows nothing.
+ * revision, and the way to its billing review. The baseline never changes.
+ * Work without an order shows nothing.
  */
 export function WorkOrdersSection({ orders }: { orders: WorkOrder[] | 'failed' }) {
   if (orders === 'failed') {
@@ -18,10 +20,14 @@ export function WorkOrdersSection({ orders }: { orders: WorkOrder[] | 'failed' }
       </RegionLoadError>
     );
   }
-  if (orders.length === 0) return null;
+  const [first] = orders;
+  if (!first) return null;
   return (
     <section aria-labelledby="work-orders-title" className="space-y-3">
-      <SectionTitle id="work-orders-title">Auftragsumfang</SectionTitle>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SectionTitle id="work-orders-title">Auftragsumfang</SectionTitle>
+        <TextLink href={billingReviewHref(first.work)}>Abrechnung prüfen</TextLink>
+      </div>
       {orders.map((order) => (
         <div key={order.id} className="space-y-3 rounded-lg border bg-card p-4 text-sm shadow-xs">
           <div className="space-y-1 wrap-anywhere">

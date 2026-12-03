@@ -1,14 +1,16 @@
 import { isInventoryUnitCode } from '@/lib/inventory/units';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
+import { paymentTermsFields, paymentTermsHold } from './customer-payment-terms';
 import { invoiceLineSourceRefSchema } from './line-sources';
 import {
   INSTALMENT_WORK_KINDS,
   INVOICE_REFERENCE_MAX_LENGTH,
   INVOICE_TAX_RATES,
+  MAX_DEDUCTED_INSTALMENTS,
   invoiceKindSchema,
   invoiceWorkKindSchema,
-  isInstalment,
+  billsWorkChain,
 } from './types';
 
 // The inputs of the invoice actions. The editor checks the same limits before
@@ -23,10 +25,10 @@ export const createInvoiceSchema = z
     work: z.object({ kind: invoiceWorkKindSchema, id: uuidSchema }).nullable(),
     kind: invoiceKindSchema.default('rechnung'),
   })
-  // An instalment bills a part of one Auftrag or Projekt; the database refuses it otherwise too.
+  // An instalment and a Schlussrechnung bill one Auftrag or Projekt; the database refuses it otherwise too.
   .refine(
     ({ kind, work }) =>
-      !isInstalment(kind) ||
+      !billsWorkChain(kind) ||
       (work !== null && INSTALMENT_WORK_KINDS.some((workKind) => workKind === work.kind)),
   );
 export type CreateInvoiceInput = z.input<typeof createInvoiceSchema>;
@@ -49,9 +51,7 @@ const termsSchema = z
   .object({
     serviceStart: isoDate.nullable(),
     serviceEnd: isoDate.nullable(),
-    paymentDueDays: z.number().int().min(0).max(365),
-    discountDays: z.number().int().min(1).nullable(),
-    discountBasisPoints: z.number().int().min(1).max(9999).nullable(),
+    ...paymentTermsFields,
     orderReference: z.string().trim().max(INVOICE_REFERENCE_MAX_LENGTH),
     buyerReference: z.string().trim().max(INVOICE_REFERENCE_MAX_LENGTH),
     openingText: z.string().trim().max(4000),
@@ -62,11 +62,7 @@ const termsSchema = z
       (terms.serviceStart === null) === (terms.serviceEnd === null) &&
       (terms.serviceStart === null || terms.serviceEnd === null || terms.serviceEnd >= terms.serviceStart),
   )
-  .refine(
-    (terms) =>
-      (terms.discountDays === null) === (terms.discountBasisPoints === null) &&
-      (terms.discountDays === null || terms.discountDays <= terms.paymentDueDays),
-  );
+  .refine(paymentTermsHold);
 
 export const saveInvoiceDraftSchema = z.object({
   invoiceId: uuidSchema,
@@ -90,6 +86,8 @@ export const issueInvoiceSchema = z.object({
   expectedVersion: z.number().int().min(1),
   /** One key per opening of the issue dialog: a retried press answers with the first issue. */
   attemptKey: uuidSchema,
+  /** A Schlussrechnung's instalments the office saw deducted; the issue refuses another set. */
+  deductedInvoiceIds: z.array(uuidSchema).max(MAX_DEDUCTED_INSTALMENTS).optional(),
 });
 export type IssueInvoiceInput = z.input<typeof issueInvoiceSchema>;
 

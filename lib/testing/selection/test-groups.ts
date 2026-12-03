@@ -6,7 +6,6 @@ import { scenariosForFiles } from '../measured-scenarios';
 import { changeTrigger, type ChangeTrigger } from './change-triggers';
 import { componentAreaGroups } from './component-areas';
 import * as sql from './sql-file-lists';
-
 export interface TestGroup {
   readonly id: string;
   readonly kind: 'golden' | 'audit' | 'ui' | 'unit' | 'sql' | 'canary' | 'static';
@@ -19,7 +18,6 @@ export interface TestGroup {
   /** Set for golden and audit groups. */
   readonly changeTrigger?: ChangeTrigger;
 }
-
 export interface GroupTimingRequirements {
   readonly requireFreshness: boolean;
   readonly requireReadiness: boolean;
@@ -317,6 +315,7 @@ const auditDefinitions: readonly (readonly [string, string, readonly string[]])[
   // No browser request reaches PostHog while a counted workflow step runs (usage statistics).
   ['security:usage-statistics', 'security/usage-statistics.spec.ts', ['time']],
   ['security:offline-drafts', 'security/offline-drafts.spec.ts', ['standalone', 'work', 'documents']],
+  ['security:offer-prices', 'security/offer-prices.spec.ts', ['commercial', 'work', 'documents']],
   // The no-signal visit end to end, and the office's refusals of a replay (decision record 0010).
   [
     'security:offline-visit',
@@ -412,7 +411,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
     ['planning_occurrences.sql', 'planning_dispatch.sql', 'planning_operation_assessments.sql'],
     ['planning', 'work'],
   ],
-  ['service', ['service_boundaries.sql', 'assigned_equipment_search.sql'], ['service', 'customers', 'work']],
+  ['service', sql.SERVICE_SQL_FILES, ['service', 'customers', 'work']],
   ['service-atomic-writes', ['service_atomic_writes.sql'], ['service', 'planning']],
   ['equipment-replacement', ['equipment_replacement_carry_over.sql'], ['service']],
   ['maintenance-visit-next-actions', sql.MAINTENANCE_VISIT_SQL_FILES, sql.MAINTENANCE_VISIT_SQL_SCOPES],
@@ -420,6 +419,8 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
     'inventory-ledger',
     [
       'inventory_ledger.sql',
+      'inventory_transfers.sql',
+      'inventory_transfers_concurrency.sql',
       'inventory_atomic_writes.sql',
       'inventory_import_preview.sql',
       'inventory_article_prices.sql',
@@ -441,10 +442,10 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ],
   ['leistung-prices', ['leistung_prices.sql', 'client_price_conditions.sql'], ['commercial', 'customers']],
   ['offers', sql.OFFER_SQL_FILES, ['commercial', 'customers']],
-  ['invoice-drafts', ['invoice_drafts.sql', 'invoice_line_sources.sql'], ['commercial', 'customers']],
+  ['invoice-drafts', sql.INVOICE_DRAFT_SQL_FILES, ['commercial', 'customers']],
   ['invoice-issue', ['invoice_issue.sql', 'invoice_issue_concurrency.sql'], ['commercial', 'documents']],
   ['document-deliveries', ['document_deliveries.sql'], ['commercial', 'documents']],
-  ['invoice-cancel', ['invoice_cancel.sql', 'invoice_kinds.sql'], ['commercial', 'documents']],
+  ['invoice-cancel', sql.INVOICE_CANCEL_SQL_FILES, ['commercial', 'documents']],
   ['closed-period-writes', ['closed_period_writes.sql'], ['time']],
   ['entry-change-request-decisions', ['entry_change_request_decisions.sql'], ['time']],
   ['own-time-entry-changes', ['own_time_entry_changes.sql', 'pending_entry_withdrawals.sql'], ['time']],
@@ -616,8 +617,8 @@ export function getTestGroups(repositoryRoot: string): TestGroup[] {
 }
 
 /** Static gates run in every plan; each runs its package script. */
-function staticGates(): TestGroup[] {
-  const gate = (id: string, files: readonly string[], script: string): TestGroup => ({
+export function staticGates(): (TestGroup & { script: string })[] {
+  const gate = (id: string, files: readonly string[], script: string): TestGroup & { script: string } => ({
     id: `static:${id}`,
     kind: 'static',
     files,
@@ -642,7 +643,7 @@ function staticGates(): TestGroup[] {
     gate('docs', ['scripts/check-docs.ts'], 'docs:check'),
     gate('coverage', ['scripts/check-test-coverage.ts'], 'test:coverage'),
     gate('unused', ['knip.ts'], 'unused:check'),
-    gate('format', ['.prettierrc.json'], 'format:check'),
+    gate('format', ['.prettierrc.json', 'scripts/check-format.ts'], 'format:check'),
     gate('migration-order', ['scripts/check-migration-order.ts'], 'migrations:order'),
   ];
 }
@@ -739,8 +740,7 @@ function readSourceTiming(
       if (SCENARIO_HELPERS.has(imported)) scenarioNames.add(element.name.text);
     }
   }
-  let requireFreshness = false;
-  let requireReadiness = false;
+  let [requireFreshness, requireReadiness] = [false, false];
   const scenarioIds = new Set<string>();
   function visit(node: ts.Node): void {
     if (ts.isCallExpression(node)) {

@@ -58,7 +58,7 @@ export function MaintenanceCoverageDocumentsDialog({
         <DialogBody>
           {state.status === 'loading' ? (
             <ContextualDocumentsSkeleton
-              description="Bestätigte Vertrags- und Fristunterlagen dieser operativen Abdeckung."
+              description="Bestätigte Vertrags- und Fristunterlagen dieses Wartungsvertrags."
               canUpload
               canAttach
             />
@@ -69,12 +69,12 @@ export function MaintenanceCoverageDocumentsDialog({
                 setAttempt((count) => count + 1);
               }}
             >
-              Die Dokumente dieser Abdeckung konnten nicht geladen werden.
+              Die Dokumente dieses Wartungsvertrags konnten nicht geladen werden.
             </SectionError>
           ) : (
             <ContextualDocumentsSection
               title="Dokumente & Bilder"
-              description="Bestätigte Vertrags- und Fristunterlagen dieser operativen Abdeckung."
+              description="Bestätigte Vertrags- und Fristunterlagen dieses Wartungsvertrags."
               documents={state.documents}
               documentTarget={{
                 kind: 'maintenance_coverage',

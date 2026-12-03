@@ -47,7 +47,7 @@ const INVENTORY_MOVEMENT_COLUMNS: readonly SkeletonColumn[] = [
 ];
 
 /** The kinds the app books today; older kinds still show under „Alle Bewegungen“. */
-const KIND_FILTER_OPTIONS: readonly InventoryHistoryKind[] = [
+const KIND_FILTER_OPTIONS: readonly (InventoryHistoryKind | 'transfer')[] = [
   'initial_count',
   'stock_in',
   'stock_out',
@@ -55,6 +55,7 @@ const KIND_FILTER_OPTIONS: readonly InventoryHistoryKind[] = [
   'job_use',
   'job_use_correction',
   'job_return',
+  'transfer',
 ];
 
 /**
@@ -150,7 +151,7 @@ function MovementFilterBar({
           <SelectItem value={ALL_VALUE}>Alle Bewegungen</SelectItem>
           {KIND_FILTER_OPTIONS.map((kind) => (
             <SelectItem key={kind} value={kind}>
-              {INVENTORY_HISTORY_KIND_LABELS[kind]}
+              {kind === 'transfer' ? 'Umlagerung' : INVENTORY_HISTORY_KIND_LABELS[kind]}
             </SelectItem>
           ))}
         </SelectContent>

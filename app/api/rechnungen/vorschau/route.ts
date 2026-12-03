@@ -56,7 +56,11 @@ async function previewResponse(rawInvoiceId: string): Promise<Response> {
     return Response.json({ error: 'load_failed' }, { status: 500, headers: privateHeaders });
   }
   const units = invoice.lines.map((line) => line.unit);
-  const pdf = await renderInvoicePdf(context.orgId, { calculated, units, snapshot }, null);
+  const pdf = await renderInvoicePdf(
+    context.orgId,
+    { calculated, units, kind: invoice.kind, snapshot },
+    null,
+  );
   return new Response(Buffer.from(pdf), {
     headers: {
       ...privateHeaders,

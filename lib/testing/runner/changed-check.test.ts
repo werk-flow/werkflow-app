@@ -1,20 +1,21 @@
 import { expect, test } from 'bun:test';
-import { changedCheckPlan, unitTestSourcesOf } from './changed-check';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { temporaryDirectory } from '../temporary-directory';
+import { changedCheckPlan, isChangedCheckFile, unitTestSourcesOf } from './changed-check';
 
 test('formats and lints changed sources and runs the unit tests beside changed modules', () => {
-  const existing = new Set(['lib/a/rule.test.ts', 'lib/b/view.test.tsx', 'lib/c/own.test.ts']);
-  const plan = changedCheckPlan(
-    [
-      'lib/a/rule.ts',
-      'lib/b/view.tsx',
-      'lib/c/own.test.ts',
-      'lib/d/untested.ts',
-      'components/x.tsx',
-      'docs/README.md',
-      'package.json',
-    ],
-    (file) => existing.has(file),
-  );
+  const changed = [
+    'lib/a/rule.ts',
+    'lib/b/view.tsx',
+    'lib/c/own.test.ts',
+    'lib/d/untested.ts',
+    'components/x.tsx',
+    'docs/README.md',
+    'package.json',
+  ];
+  const existing = new Set([...changed, 'lib/a/rule.test.ts', 'lib/b/view.test.tsx']);
+  const plan = changedCheckPlan(changed, (file) => existing.has(file));
   expect(plan.unitTests).toEqual(['./lib/a/rule.test.ts', './lib/b/view.test.tsx', './lib/c/own.test.ts']);
   expect(plan.linted).toEqual([
     'lib/a/rule.ts',
@@ -52,6 +53,61 @@ test('a tracked unit test deleted before it is staged is not read', () => {
     read,
   );
   expect([...sources.keys()]).toEqual(['lib/a/kept.test.ts']);
+});
+
+test('a directory replacing a tracked test is omitted from source reads and command arguments', () => {
+  const root = temporaryDirectory('changed-check-files-');
+  const removed = 'lib/removed.test.ts';
+  const kept = 'lib/kept.test.ts';
+  mkdirSync(join(root, removed), { recursive: true });
+  writeFileSync(join(root, kept), 'test source');
+  const isFile = (file: string): boolean => isChangedCheckFile(root, file);
+  const sources = unitTestSourcesOf([removed, kept], isFile, (file) =>
+    readFileSync(join(root, file), 'utf8'),
+  );
+  expect([...sources.keys()]).toEqual([kept]);
+  expect(changedCheckPlan([removed, kept], isFile, sources, root)).toEqual({
+    formatted: [kept],
+    linted: [kept],
+    unitTests: [`./${kept}`],
+  });
+});
+
+test('a changed offer component selects the EmptyState copy test that scans its source', () => {
+  const copyTest = 'lib/ui/empty-state-copy.test.ts';
+  const cacheTest = 'lib/data/read-request-cache.test.ts';
+  const sources = new Map([
+    [copyTest, readFileSync(new URL('../../ui/empty-state-copy.test.ts', import.meta.url), 'utf8')],
+    [cacheTest, readFileSync(new URL('../../data/read-request-cache.test.ts', import.meta.url), 'utf8')],
+  ]);
+  const selected = (file: string): string[] => changedCheckPlan([file], () => false, sources).unitTests;
+  expect(selected('components/angebote/offer-header-dialog.tsx')).toEqual([`./${copyTest}`]);
+  expect(selected('components/angebote/offer-header-facts.tsx')).toEqual([`./${copyTest}`]);
+  expect(selected('components/angebote/offer-skonto-tier-fields.tsx')).toEqual([`./${copyTest}`]);
+  expect(selected('app/(app)/angebote/page.tsx')).toEqual([`./${cacheTest}`, `./${copyTest}`]);
+  expect(selected('lib/data/cached.ts')).toEqual([`./${cacheTest}`]);
+  expect(selected('components/angebote/offer-helpers.ts')).toEqual([]);
+  expect(selected('tests/ui-contracts/offers-boundaries.tsx')).toEqual([]);
+  expect(selected('scripts/check-changed.ts')).toEqual([]);
+
+  const deleted = changedCheckPlan(
+    ['components/anfragen/request-customer-card.tsx', 'lib/a/removed.test.ts'],
+    () => false,
+    sources,
+  );
+  expect(deleted).toEqual({ formatted: [], linted: [], unitTests: [`./${cacheTest}`, `./${copyTest}`] });
+});
+
+test('a glob selects files relative to its literal cwd, and an unknown cwd selects none', () => {
+  const sources = new Map([
+    ['lib/scoped.test.ts', "new Bun.Glob('**/*.tsx').scanSync({cwd: 'components/angebote'})"],
+    ['lib/default.test.ts', "new Bun.Glob('app/**/*.tsx').scanSync()"],
+    ['lib/dynamic.test.ts', "new Bun.Glob('**/*.tsx').scanSync({cwd: fixturesDir()})"],
+  ]);
+  const selected = (path: string): string[] => changedCheckPlan([path], () => true, sources).unitTests;
+  expect(selected('components/angebote/offer-header-dialog.tsx')).toEqual(['./lib/scoped.test.ts']);
+  expect(selected('app/(app)/angebote/page.tsx')).toEqual(['./lib/default.test.ts']);
+  expect(selected('components/anfragen/request-customer-card.tsx')).toEqual([]);
 });
 
 test('a change without sources runs no unit test', () => {

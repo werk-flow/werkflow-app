@@ -8,6 +8,7 @@ import { lineAmountCents } from '@/lib/inventory/line-amount';
 
 import type {
   CalculatedInvoice,
+  InvoiceDeduction,
   InvoiceDraft,
   InvoicePayment,
   InvoiceTax,
@@ -34,7 +35,7 @@ export function balanceOf({
 }
 
 /** basis × rate ÷ 10 000, rounded half away from zero; the basis may be negative. */
-function taxCentsOf(basisCents: number, rateBasisPoints: number): number {
+export function taxCentsOf(basisCents: number, rateBasisPoints: number): number {
   const doubled = Math.abs(basisCents) * rateBasisPoints * 2 + 10000;
   if (!Number.isSafeInteger(doubled)) throw new RangeError('The tax basis is too large.');
   const rounded = Math.floor(doubled / 20000);
@@ -61,45 +62,97 @@ function paymentOf({ payee, payment }: Pick<InvoiceDraft, 'payee' | 'payment'>):
   return payment ?? null;
 }
 
+/** The VAT row of `tax` in `rows`, added when missing; an exemption keeps one reason. */
+function rowOf(rows: Map<string, InvoiceTaxSubtotal>, tax: InvoiceTax): InvoiceTaxSubtotal {
+  const key = taxKey(tax);
+  const row = rows.get(key);
+  if (!row) {
+    const added = { tax, basisCents: 0, taxCents: 0 };
+    rows.set(key, added);
+    return added;
+  }
+  if (row.tax.category === 'E' && tax.category === 'E' && row.tax.exemptionReason !== tax.exemptionReason) {
+    throw new RangeError('All exempt lines of one invoice share one exemption reason.');
+  }
+  return row;
+}
+
+/** `19 %`, `7,5 %`, or `steuerfrei`. */
+function taxLabel(tax: InvoiceTax): string {
+  if (tax.category === 'E') return 'steuerfrei';
+  return `${String(taxRateBasisPoints(tax) / 100).replace('.', ',')} %`;
+}
+
+/**
+ * The deduction lines of one deducted invoice: one per VAT row, its net
+ * subtracted at a price of the net's magnitude (a price is never negative,
+ * BR-27), named after the invoice and, with several rows, the rate.
+ */
+function deductionLines(deduction: InvoiceDeduction, firstId: number): CalculatedInvoice['lines'] {
+  return deduction.amounts.map((amount, index) => ({
+    id: `A${firstId + index}`,
+    name: deduction.amounts.length > 1 ? `${deduction.name}, ${taxLabel(amount.tax)}` : deduction.name,
+    description: '',
+    quantity: amount.basisCents < 0 ? '1' : '-1',
+    unitCode: 'C62',
+    unitPriceCents: Math.abs(amount.basisCents),
+    priceQuantity: 1,
+    tax: amount.tax,
+    netCents: amount.basisCents === 0 ? 0 : -amount.basisCents,
+  }));
+}
+
 /**
  * Every amount of the draft, computed. A draft without lines, with a bad
  * quantity, with a sum beyond the safe integer range, with both a payee and
  * a payment, or with a paid amount that is negative, not whole cents or above
  * the gross throws a RangeError.
+ *
+ * A final invoice's deductions follow its lines as deduction lines. Its VAT
+ * per row is the whole work's, computed on its own lines, less each deducted
+ * invoice's VAT as issued, so the printed whole work, the deductions and the
+ * remainder agree to the cent. That remainder may differ by a few cents from
+ * its basis times the rate, which EN 16931 tolerates up to one unit (BR-CO-17).
  */
 export function calculateInvoice(draft: InvoiceDraft): CalculatedInvoice {
-  const { payee, payment: draftPayment, paidCents = 0, lines: draftLines, ...rest } = draft;
+  const { payee, payment: draftPayment, paidCents = 0, deductions = [], lines: draftLines, ...rest } = draft;
   if (draftLines.length === 0) throw new RangeError('An invoice has at least one line.');
   const payment = paymentOf({ payee, payment: draftPayment });
-  const lines = draftLines.map((line) => ({
+  const ownLines = draftLines.map((line) => ({
     ...line,
     netCents: lineAmountCents(line.quantity, line.unitPriceCents, line.priceQuantity),
   }));
 
-  const subtotals = new Map<string, InvoiceTaxSubtotal>();
-  for (const line of lines) {
-    const key = taxKey(line.tax);
-    const row = subtotals.get(key);
-    if (!row) {
-      subtotals.set(key, { tax: line.tax, basisCents: line.netCents, taxCents: 0 });
-      continue;
-    }
-    if (
-      row.tax.category === 'E' &&
-      line.tax.category === 'E' &&
-      row.tax.exemptionReason !== line.tax.exemptionReason
-    ) {
-      throw new RangeError('All exempt lines of one invoice share one exemption reason.');
-    }
+  const workRows = new Map<string, InvoiceTaxSubtotal>();
+  for (const line of ownLines) {
+    const row = rowOf(workRows, line.tax);
     row.basisCents = safeSum(row.basisCents, line.netCents);
   }
-  const taxSubtotals = [...subtotals.values()].map((row) => ({
+  const work = [...workRows.values()].map((row) => ({
     ...row,
     taxCents: taxCentsOf(row.basisCents, taxRateBasisPoints(row.tax)),
   }));
 
-  const lineNetCents = lines.reduce((sum, line) => safeSum(sum, line.netCents), 0);
-  const taxCents = taxSubtotals.reduce((sum, row) => safeSum(sum, row.taxCents), 0);
+  const rows = new Map(work.map((row) => [taxKey(row.tax), { ...row }]));
+  let nextDeductionId = 1;
+  const deducted: CalculatedInvoice['lines'] = [];
+  for (const deduction of deductions) {
+    deducted.push(...deductionLines(deduction, nextDeductionId));
+    nextDeductionId += deduction.amounts.length;
+    for (const amount of deduction.amounts) {
+      const row = rowOf(rows, amount.tax);
+      row.basisCents = safeSum(row.basisCents, -amount.basisCents);
+      row.taxCents = safeSum(row.taxCents, -amount.taxCents);
+    }
+  }
+  const taxSubtotals = [...rows.values()];
+  const lines = [...ownLines, ...deducted];
+
+  const sumOf = (cents: readonly number[]) => cents.reduce((sum, value) => safeSum(sum, value), 0);
+  const ownNetCents = sumOf(ownLines.map((line) => line.netCents));
+  const ownTaxCents = sumOf(work.map((row) => row.taxCents));
+  const lineNetCents = sumOf(lines.map((line) => line.netCents));
+  const taxCents = sumOf(taxSubtotals.map((row) => row.taxCents));
   const grossCents = safeSum(lineNetCents, taxCents);
   if (!Number.isSafeInteger(paidCents) || paidCents < 0 || paidCents > Math.max(grossCents, 0)) {
     throw new RangeError('The paid amount lies between zero and the gross amount.');
@@ -108,7 +161,14 @@ export function calculateInvoice(draft: InvoiceDraft): CalculatedInvoice {
     ...rest,
     payment,
     lines,
+    deductions,
     dueDate: addLocalDays(draft.issueDate, draft.paymentTerms.dueInDays),
+    undeducted: {
+      taxSubtotals: work,
+      lineNetCents: ownNetCents,
+      taxCents: ownTaxCents,
+      grossCents: safeSum(ownNetCents, ownTaxCents),
+    },
     taxSubtotals,
     totals: { lineNetCents, taxCents, grossCents, paidCents, dueCents: grossCents - paidCents },
   };

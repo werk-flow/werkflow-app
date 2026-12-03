@@ -182,7 +182,7 @@ export async function seedInvoiceChain(
  * Anzahlungsrechnung and Abschlagsrechnung, and a draft Abschlagsrechnung;
  * answers the draft's and the issued Abschlag's ids.
  */
-export async function seedJobInstalments(
+async function seedJobInstalments(
   scope: InvoiceSeedScope & { customerName: string; jobNumber: string },
 ): Promise<{ draftId: string; abschlagId: string }> {
   const admin = createAdminClient();
@@ -284,6 +284,125 @@ export async function seedJobInstalments(
     await fileStandIn(scope, invoiceId, invoiceFixtureField(issued, 'invoiceNumber'));
   }
   return { draftId, abschlagId };
+}
+
+/**
+ * The job of seedJobInstalments with a Schlussrechnung draft and an issued
+ * one, each over the whole work (the Angebot and a Nachtrag at 19 %); the
+ * issued one deducts the job's Anzahlung and Abschlag as the server computes
+ * them. Answers both ids.
+ */
+export async function seedJobFinal(
+  scope: InvoiceSeedScope & { customerName: string; jobNumber: string },
+): Promise<{ draftId: string; finalId: string }> {
+  const admin = createAdminClient();
+  const { orgId, actorId: actor } = scope;
+  const { abschlagId } = await seedJobInstalments(scope);
+  const { data: abschlag } = await admin
+    .from('invoices')
+    .select('client_id, job_id')
+    .eq('id', abschlagId)
+    .eq('organization_id', orgId)
+    .single()
+    .throwOnError();
+  const ids: string[] = [];
+  while (ids.length < 2) {
+    const { data: invoiceId } = await admin
+      .rpc('create_invoice', {
+        p_actor_id: actor,
+        p_organization_id: orgId,
+        p_attempt_key: randomUUID(),
+        p_client_id: abschlag.client_id,
+        p_work_kind: 'job',
+        p_work_id: abschlag.job_id ?? '',
+        p_kind: 'schlussrechnung',
+      })
+      .throwOnError();
+    await admin
+      .rpc('save_invoice_draft', {
+        p_actor_id: actor,
+        p_organization_id: orgId,
+        p_invoice_id: invoiceId,
+        p_expected_version: 1,
+        p_attempt_key: randomUUID(),
+        p_terms: {
+          serviceStart: '2026-11-02',
+          serviceEnd: '2026-12-18',
+          paymentDueDays: 14,
+          discountDays: null,
+          discountBasisPoints: null,
+          orderReference: 'ANG-2027-014',
+          buyerReference: '',
+          openingText: '',
+          closingText: '',
+        },
+        p_lines: [
+          ['Heizungsanlage laut Angebot ANG-2027-014', 4_800_000],
+          ['Nachtrag 1: zusätzlicher Heizkreis Dachgeschoss', 123_457],
+        ].map(([name, netCents]) => ({
+          name,
+          description: '',
+          quantity: '1',
+          unit: 'flat_rate',
+          unitPriceCents: netCents,
+          priceQuantity: 1,
+          taxCategory: 'S',
+          taxRateBasisPoints: 1900,
+          netCents,
+        })),
+        // 19 % of 49.234,57 € = 9.354,57 €.
+        p_totals: { lineNetCents: 4_923_457, taxCents: 935_457, grossCents: 5_858_914 },
+      })
+      .throwOnError();
+    ids.push(invoiceId);
+  }
+  const [draftId, finalId] = ids;
+  if (!draftId || !finalId) throw new Error('the Schlussrechnungen were not created');
+  const { data: instalments } = await admin
+    .from('invoices')
+    .select('id')
+    .eq('organization_id', orgId)
+    .eq('job_id', abschlag.job_id ?? '')
+    .eq('status', 'ausgestellt')
+    .order('issued_at')
+    .throwOnError();
+  const [anzahlung, issuedAbschlag] = instalments;
+  if (!anzahlung || !issuedAbschlag) throw new Error('the job has no instalments');
+  const { data: series } = await admin
+    .rpc('get_invoice_settings', { p_organization_id: orgId })
+    .throwOnError();
+  const { data: issued } = await admin
+    .rpc('issue_final_invoice', {
+      p_actor_id: actor,
+      p_organization_id: orgId,
+      p_invoice_id: finalId,
+      p_expected_version: 2,
+      p_attempt_key: randomUUID(),
+      p_snapshot: SNAPSHOT,
+      p_expected_number: invoiceFixtureField(series, 'nextInvoiceNumber'),
+      p_expected_issue_date: getBusinessTodayIso(),
+      p_deductions: [
+        {
+          invoiceId: anzahlung.id,
+          taxCategory: 'S',
+          taxRateBasisPoints: 1900,
+          netCents: 960_000,
+          taxCents: 182_400,
+        },
+        {
+          invoiceId: issuedAbschlag.id,
+          taxCategory: 'S',
+          taxRateBasisPoints: 1900,
+          netCents: 1_240_000,
+          taxCents: 235_600,
+        },
+      ],
+      // The work less 22.000,00 € net and 4.180,00 € VAT.
+      p_totals: { lineNetCents: 2_723_457, taxCents: 517_457, grossCents: 3_240_914 },
+    })
+    .throwOnError();
+  await fileStandIn(scope, finalId, invoiceFixtureField(issued, 'invoiceNumber'));
+  return { draftId, finalId };
 }
 
 /**

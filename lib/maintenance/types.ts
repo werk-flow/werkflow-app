@@ -116,8 +116,9 @@ export type MaintenanceCoverageItem = {
   coverageNumber: string;
   clientId: string;
   clientName: string;
-  siteId: string;
-  siteName: string;
+  /** Null: the contract covers every Einsatzort of its customer. */
+  siteId: string | null;
+  siteName: string | null;
   reference: string | null;
   description: string | null;
   status: MaintenanceCoverageStatus;
@@ -128,6 +129,8 @@ export type MaintenanceCoverageItem = {
   reviewDueDate: string | null;
   operationalNote: string | null;
   renewalSignal: MaintenanceRenewalSignal;
+  /** The contract's active, unarchived plans. */
+  runningPlanCount: number;
   version: number;
 };
 
@@ -250,7 +253,8 @@ export type MaintenancePlanInput = {
 export type MaintenanceCoverageInput = {
   coverageId: string;
   clientId: string;
-  siteId: string;
+  /** Null: the contract covers every Einsatzort of its customer. */
+  siteId: string | null;
   reference?: string | null;
   description?: string | null;
   status: MaintenanceCoverageStatus;

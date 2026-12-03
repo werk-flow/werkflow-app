@@ -1,0 +1,74 @@
+import { runSessionCommand, withTestSession } from '../local-stack/test-session';
+import { staticGates } from '../selection/test-groups';
+import type { ChangedCheckPlan } from './changed-check';
+import { acquireHeavySlot } from './heavy-slot';
+import { withWorkspaceTestLock } from './workspace-test-lock';
+
+type Step = { name: string; command: readonly string[] };
+
+/** Every Fast gate runs its registry script. Format and lint receive the changed files. */
+export function changedCheckSteps(plan: ChangedCheckPlan, bun = process.execPath): Step[] {
+  const steps: Step[] = [];
+  for (const { id, script } of staticGates()) {
+    const command = [bun, 'run', script];
+    if (id === 'static:format') {
+      if (!plan.formatted.length) continue;
+      command.push(...plan.formatted.map((file) => `./${file}`));
+    }
+    if (id === 'static:lint') {
+      if (!plan.linted.length) continue;
+      command.push('--no-warn-ignored', ...plan.linted.map((file) => `./${file}`));
+    }
+    steps.push({ name: id, command });
+  }
+  steps.push({ name: 'shared stack', command: [bun, 'scripts/local-stack.ts', 'sync', '--no-wait'] });
+  if (plan.unitTests.length)
+    steps.push({ name: 'unit', command: [bun, 'scripts/run-unit-tests.ts', ...plan.unitTests] });
+  return steps;
+}
+
+async function runStep(step: Step, signal: AbortSignal, cwd: string) {
+  const started = Date.now();
+  let output = '';
+  const append = (chunk: Buffer): void => {
+    output += chunk.toString();
+  };
+  const code = await runSessionCommand(step.command, {
+    cwd,
+    signal,
+    processGroup: 'contain-subcommands',
+    onStdout: append,
+    onStderr: append,
+  }).catch((error: unknown) => {
+    output += `\n${error instanceof Error ? error.message : String(error)}`;
+    return 1;
+  });
+  return { name: step.name, code, output, seconds: (Date.now() - started) / 1000 };
+}
+
+/** Wait for every command, including after cancellation or a sibling's spawn error. */
+export function runChangedCheck(steps: readonly Step[], repositoryRoot: string): Promise<number> {
+  const started = Date.now();
+  return withTestSession(async (signal) => {
+    const slot = await acquireHeavySlot('check:changed', signal);
+    try {
+      const outcomes = await withWorkspaceTestLock({ operation: 'check:changed', repositoryRoot }, () =>
+        Promise.all(steps.map((step) => runStep(step, signal, repositoryRoot))),
+      );
+      signal.throwIfAborted();
+      let failed = false;
+      for (const { name, code, output, seconds } of outcomes) {
+        const passed = code === 0;
+        failed ||= !passed;
+        if (!passed) console.error(output.trim());
+        console.info(`[check:changed] ${passed ? 'pass' : 'FAIL'} ${name} (${seconds.toFixed(1)} s)`);
+      }
+      console.info(
+        `[check:changed] ${failed ? 'failed' : 'passed'} in ${((Date.now() - started) / 1000).toFixed(1)} s.`,
+      );
+      return failed ? 1 : 0;
+    } finally {
+      slot?.release();
+    }
+  });
+}

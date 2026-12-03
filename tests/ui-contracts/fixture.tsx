@@ -87,7 +87,10 @@ import {
   CustomerConditionsContractFixture,
   CustomerConditionsSectionContractFixture,
 } from './customer-conditions-boundaries';
+import { CustomerPaymentTermsContractFixture } from './customer-payment-terms-boundaries';
+import { BillingReviewContractFixture } from './billing-review-boundaries';
 import { OffersContractFixture } from './offers-boundaries';
+import { OfferWorkLinkContractFixture } from './offer-work-link-boundaries';
 import {
   InvoiceDeliveriesContractFixture,
   InvoiceDeliveryRetryContractFixture,
@@ -96,6 +99,7 @@ import {
   mountInvoiceDeliveriesHydration,
 } from './invoice-editor-boundaries';
 import { AuthUrlContractFixture } from './auth-url-boundaries';
+import { MaintenanceBillingContractFixture } from './maintenance-billing-boundaries';
 import { ServiceReportDeliveryContractFixture } from './service-report-delivery-boundaries';
 import { OfferDeliveryContractFixture } from './offer-delivery-boundaries';
 import { useEffect, useState } from 'react';
@@ -666,6 +670,14 @@ createRoot(root).render(
     <BannerProvider>
       <CustomerConditionsSectionContractFixture />
     </BannerProvider>
+  ) : window.uiContractFixture === 'customer-payment-terms' ? (
+    <BannerProvider>
+      <CustomerPaymentTermsContractFixture />
+    </BannerProvider>
+  ) : window.uiContractFixture === 'billing-review' ? (
+    <BannerProvider>
+      <BillingReviewContractFixture />
+    </BannerProvider>
   ) : window.uiContractFixture === 'presentation' ? (
     <PresentationFixture />
   ) : window.uiContractFixture === 'customer' ? (
@@ -684,6 +696,8 @@ createRoot(root).render(
     <BillingPartiesContractFixture />
   ) : window.uiContractFixture === 'offers' ? (
     <OffersContractFixture />
+  ) : window.uiContractFixture === 'offer-work-link' ? (
+    <OfferWorkLinkContractFixture />
   ) : window.uiContractFixture === 'invoice-editor' ? (
     <InvoiceEditorContractFixture />
   ) : window.uiContractFixture === 'invoice-settings' ? (
@@ -696,6 +710,11 @@ createRoot(root).render(
     <InvoiceDeliveryRetryContractFixture />
   ) : window.uiContractFixture === 'invoice-deliveries-stale-retry' ? (
     <InvoiceDeliveryRetryContractFixture stale />
+  ) : window.uiContractFixture === 'maintenance-billing' ||
+    window.uiContractFixture === 'maintenance-billing-invoiced' ||
+    window.uiContractFixture === 'maintenance-billing-access' ||
+    window.uiContractFixture === 'maintenance-billing-workspace-error' ? (
+    <MaintenanceBillingContractFixture />
   ) : window.uiContractFixture === 'service-report-delivery' ? (
     <ServiceReportDeliveryContractFixture />
   ) : window.uiContractFixture === 'offer-delivery' ? (

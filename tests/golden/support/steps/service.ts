@@ -110,8 +110,8 @@ const SERVICE_CASE_COPY = {
 } as const;
 
 const MAINTENANCE_COPY = {
-  createCoverage: 'Abdeckung erfassen',
-  saveCoverage: 'Abdeckung speichern',
+  createCoverage: 'Wartungsvertrag erfassen',
+  saveCoverage: 'Vertrag speichern',
   createPlan: 'Wartungsplan anlegen',
   planEquipment: 'Anlagen im Wartungsumfang',
   dueDialog: 'Fälligkeit bearbeiten',
@@ -124,7 +124,7 @@ const MAINTENANCE_COPY = {
 
 const MAINTENANCE_TABS = {
   plans: /Pläne/,
-  coverages: /Abdeckungen/,
+  coverages: /Verträge/,
 } as const;
 
 /** The buttons of a due row (maintenance-lists.tsx). */
@@ -159,6 +159,7 @@ const MAINTENANCE_PLAN_ACTIONS = {
   pause: { open: 'Pausieren', submit: 'Wartungsplan pausieren' },
   terminate: { open: 'Beenden', submit: 'Wartungsplan beenden' },
   archive: { open: 'Archivieren', submit: 'Wartungsplan archivieren' },
+  contract: { open: 'Vertrag zuordnen', submit: 'Vertrag zuordnen' },
 } as const;
 
 type ServiceCaseUrgency = keyof typeof SERVICE_CASE_URGENCY_LABELS;
@@ -1059,7 +1060,7 @@ const SERVICE_DIALOG_FORMS: Record<string, readonly ServiceDialogForm[]> = {
   '/service/wartung': [
     {
       open: MAINTENANCE_COPY.createCoverage,
-      title: 'Operative Abdeckung erfassen',
+      title: 'Wartungsvertrag erfassen',
       input: '#coverage-reference',
       save: MAINTENANCE_COPY.saveCoverage,
       collapsedSections: [],
@@ -1133,7 +1134,7 @@ const SERVICE_DIALOG_TITLES = {
   caseRelation: 'Servicefälle verknüpfen',
   caseEvidence: 'Arbeitsnachweis verknüpfen',
   followUp: SERVICE_CASE_COPY.createFollowUp,
-  coverageCreate: 'Operative Abdeckung erfassen',
+  coverageCreate: 'Wartungsvertrag erfassen',
   planCreate: MAINTENANCE_COPY.createPlan,
 } as const;
 
