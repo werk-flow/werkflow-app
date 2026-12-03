@@ -15,7 +15,7 @@ import type { UnusualReason } from './unusual';
  * original, so a longer press would outrun the page's time limit; the
  * oldest ones go first and the next press takes the rest.
  */
-export const BATCH_RELEASE_MAX = 20;
+const BATCH_RELEASE_MAX = 20;
 
 /** A submitted draft as the release list shows it. */
 export type ReleaseQueueEntry = {

@@ -7,7 +7,7 @@ import type { InvoiceDetail } from './types';
 // a recorded decision; the list stays short so that a normal day asks the
 // Admin for no decision. Unit-tested in unusual.test.ts.
 
-export const UNUSUAL_REASONS = [
+const UNUSUAL_REASONS = [
   'negative_total',
   'credit_line',
   'undeducted_instalments',
@@ -15,15 +15,6 @@ export const UNUSUAL_REASONS = [
   'other_recipient',
 ] as const;
 export type UnusualReason = (typeof UNUSUAL_REASONS)[number];
-
-export const UNUSUAL_REASON_LABELS: Record<UnusualReason, string> = {
-  negative_total: 'Der Gesamtbetrag ist negativ.',
-  credit_line: 'Sie enthält eine Gutschrift (negative Menge).',
-  undeducted_instalments:
-    'Die Schlussrechnung zieht Anzahlungen oder Abschläge des Vorhabens nicht ab, weil sie an einen anderen Empfänger gingen.',
-  correction: 'Sie korrigiert eine stornierte Rechnung.',
-  other_recipient: 'Der Rechnungsempfänger ist nicht der Kunde.',
-};
 
 /** The facts of a draft the rule reads, as the invoice reader answers them. */
 export type UnusualFacts = Pick<

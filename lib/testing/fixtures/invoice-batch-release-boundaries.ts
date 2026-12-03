@@ -18,6 +18,7 @@ import {
 } from './action-boundary-world';
 import { EMPTY_COMPANY_PROFILE_DETAILS } from '@/lib/company-profile/profile';
 import { companyProfileRow } from './company-profile-rows';
+import type { BatchReleaseInput } from '@/lib/invoices/batch-release';
 import { assertRefused } from './operations-boundary-refusals';
 
 const ids = {
@@ -195,7 +196,7 @@ for (const role of ['employee', 'buero'] as const) {
 
 signInAs(world, 'admin');
 // Not the batch the list shows: one left out, one at an older version, another organization's invoice.
-for (const [label, input] of [
+const changedPresses: Array<[string, BatchReleaseInput]> = [
   ['a draft left out', { invoices: [pressed('ready')] }],
   ['an older version', { invoices: [pressed('ready'), pressed('undated', 2)] }],
   [
@@ -207,7 +208,8 @@ for (const [label, input] of [
       ],
     },
   ],
-] as const) {
+];
+for (const [label, input] of changedPresses) {
   world.rpcCalls.length = 0;
   assert.deepEqual(
     await releaseUnremarkableInvoices(input),

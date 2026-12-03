@@ -25,9 +25,19 @@ import {
   type ReleaseQueueEntry,
 } from '@/lib/invoices/batch-release';
 import { INVOICE_KIND_LABELS } from '@/lib/invoices/types';
-import { UNUSUAL_REASON_LABELS } from '@/lib/invoices/unusual';
+import type { UnusualReason } from '@/lib/invoices/unusual';
 import { formatBerlinDateTime } from '@/lib/utils';
 import { INVOICE_FAILURE_MESSAGES } from './invoice-failure-messages';
+
+/** Why an invoice stands out, as the list says it. */
+const UNUSUAL_REASON_LABELS: Record<UnusualReason, string> = {
+  negative_total: 'Der Gesamtbetrag ist negativ.',
+  credit_line: 'Sie enthält eine Gutschrift (negative Menge).',
+  undeducted_instalments:
+    'Die Schlussrechnung zieht Anzahlungen oder Abschläge des Vorhabens nicht ab, weil sie an einen anderen Empfänger gingen.',
+  correction: 'Sie korrigiert eine stornierte Rechnung.',
+  other_recipient: 'Der Rechnungsempfänger ist nicht der Kunde.',
+};
 
 const RELEASE_FAILED = INVOICE_FAILURE_MESSAGES.batch_release_failed ?? '';
 
@@ -86,7 +96,7 @@ export function ReleaseQueue({ entries }: { entries: readonly ReleaseQueueEntry[
           )}
         </div>
         {unremarkable.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Gerade wartet keine unauffällige Rechnung.</p>
+          <EmptyState size="compact" title="Keine unauffällige Rechnung wartet." />
         ) : (
           <QueueRows entries={unremarkable} />
         )}
@@ -101,7 +111,7 @@ export function ReleaseQueue({ entries }: { entries: readonly ReleaseQueueEntry[
           </p>
         </div>
         {unusual.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Keine Rechnung fällt auf.</p>
+          <EmptyState size="compact" title="Keine auffällige Rechnung wartet." />
         ) : (
           <QueueRows entries={unusual} />
         )}
