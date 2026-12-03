@@ -394,17 +394,19 @@ export async function readJobByNumber(
     work_leads: workLeads,
     job_orders: jobOrders,
     job_project: jobProject,
+    job_extras: jobExtras,
     ...jobData
   } = jobRow;
   const orders = {
     job: (jobOrders?.length ?? 0) > 0,
     project: (jobProject?.project_orders.length ?? 0) > 0,
+    extras: (jobExtras?.length ?? 0) > 0,
   };
 
   const details = await readJobDetails({ admin, context, jobData, billingParties, operation });
   if (!details.success) return details;
   // Whether an order exists rides on the job read, so a job without one reads none.
-  const withOrders = orders.job || orders.project ? { ...details, orders } : details;
+  const withOrders = orders.job || orders.project || orders.extras ? { ...details, orders } : details;
   // The lead holdings ride on the job read for the office's page; a field worker never receives them.
   return context.isManagerOrAbove ? { ...withOrders, workLeads } : withOrders;
 }

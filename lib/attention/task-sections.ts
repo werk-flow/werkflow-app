@@ -10,7 +10,8 @@ import type { AttentionTask } from './types';
  * vacation takes a planned person away from, the jobs whose last visit passed
  * unfinished, and the maintenance due or overdue without a visit. Open
  * Anfragen follow. A field worker's access proposal follows the
- * join requests: both wait for one office decision. The handover backlog comes
+ * join requests: both wait for one office decision. The Nachträge to price or
+ * settle follow the Arbeitsnachweise they come from. The handover backlog comes
  * last, because it waits without a deadline.
  */
 const ATTENTION_TASK_SECTION_ORDER = [
@@ -29,6 +30,7 @@ const ATTENTION_TASK_SECTION_ORDER = [
   'followUp',
   'dueDefect',
   'artifact',
+  'extra',
   'handover',
 ] as const;
 
@@ -55,6 +57,7 @@ const SECTION_OF_TASK_KIND = {
   work_defect_due: 'dueDefect',
   work_artifact_review: 'artifact',
   work_artifact_correction: 'artifact',
+  order_extra_open: 'extra',
   work_handover_review: 'handover',
 } as const satisfies Record<AttentionTask['sourceType'], AttentionTaskSectionKey>;
 

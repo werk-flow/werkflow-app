@@ -107,22 +107,47 @@ export function TaskRow({ task }: { task: AttentionTask }) {
       );
     // The job page plans the next visit or completes the work.
     case 'job_past_last_visit':
-      return (
-        <TaskLink
-          href={task.jobHref}
-          ariaLabel={`Auftrag ${task.jobLabel} öffnen, letzter Einsatz am ${formatGermanDate(task.lastVisitDate)}`}
-          sourceId={task.sourceId}
-        >
-          <p className="truncate text-sm font-medium">{task.jobLabel}</p>
-          <p className="text-xs text-muted-foreground tabular-nums">
-            Letzter Einsatz am {formatGermanDate(task.lastVisitDate)} · noch nicht abgeschlossen
-          </p>
-        </TaskLink>
-      );
+      return <JobPastLastVisitTaskRow task={task} />;
     // The Wartung workspace, searched for the item's plan, creates the visit or records an exception.
     case 'maintenance_due':
       return <MaintenanceDueTaskRow task={task} />;
+    // The work's page holds the Nachträge with their steps.
+    case 'order_extra_open':
+      return <OrderExtraTaskRow task={task} />;
   }
+}
+
+function OrderExtraTaskRow({ task }: { task: Extract<AttentionTask, { sourceType: 'order_extra_open' }> }) {
+  const state = task.priceStatus === 'disputed' ? 'strittig' : 'noch nicht bepreist';
+  return (
+    <TaskLink
+      href={task.targetHref}
+      ariaLabel={`Nachtrag ${task.title} bei ${task.targetLabel} öffnen, ${state}`}
+      sourceId={task.sourceId}
+    >
+      <p className="text-sm font-medium wrap-anywhere">{task.title}</p>
+      <p className="text-xs text-muted-foreground wrap-anywhere">{`${task.targetLabel} · ${state}`}</p>
+    </TaskLink>
+  );
+}
+
+function JobPastLastVisitTaskRow({
+  task,
+}: {
+  task: Extract<AttentionTask, { sourceType: 'job_past_last_visit' }>;
+}) {
+  return (
+    <TaskLink
+      href={task.jobHref}
+      ariaLabel={`Auftrag ${task.jobLabel} öffnen, letzter Einsatz am ${formatGermanDate(task.lastVisitDate)}`}
+      sourceId={task.sourceId}
+    >
+      <p className="truncate text-sm font-medium">{task.jobLabel}</p>
+      <p className="text-xs text-muted-foreground tabular-nums">
+        Letzter Einsatz am {formatGermanDate(task.lastVisitDate)} · noch nicht abgeschlossen
+      </p>
+    </TaskLink>
+  );
 }
 
 function MaintenanceDueTaskRow({ task }: { task: AttentionMaintenanceDueTask }) {
