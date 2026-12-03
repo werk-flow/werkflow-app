@@ -10,7 +10,7 @@ import { KiChat } from '@/components/ki/ki-chat';
 import { describeTurnRefusal, type TurnEvent, type TurnOutcome } from '@/components/ki/turn-client';
 import { BannerProvider } from '@/components/ui/banner';
 import type { KiLiveEvent } from '@/lib/ai/live/events';
-import type { AiThreadWindow } from '@/lib/ai/thread-types';
+import type { AiThreadSummary, AiThreadWindow } from '@/lib/ai/thread-types';
 
 export { describeTurnRefusal };
 
@@ -30,7 +30,7 @@ declare global {
     /** Set by the spec: every thread read fails with this code, as a lost connection or a refusal does. */
     uiContractKiReadsFail: 'background_read_failed' | 'not_found' | false;
     /** Set by the spec to a list: each thread read waits there, with its answer, until the spec releases it. */
-    uiContractKiHeldReads: { threadId: unknown; release: () => void }[] | null;
+    uiContractKiHeldReads: { threadId: unknown; release: (answer?: unknown) => void }[] | null;
     /** Set by the spec: what a listed thread's read answers, in place of an empty window. */
     uiContractKiWindows: Record<string, AiThreadWindow>;
     /** Every thread read's input, in the order the page sent them. */
@@ -46,6 +46,8 @@ declare global {
       emit: ((event: KiLiveEvent) => void) | null;
       join: (() => void) | null;
     };
+    /** Set by the spec before the fixture mounts (`page.addInitScript`): the threads the list shows. */
+    uiContractKiListedThreads?: AiThreadSummary[];
     /** Set by the fixture: false takes the chat off the page, as a client-side navigation away does; true brings it back. */
     uiContractKiShowChat: (shown: boolean) => void;
   }
@@ -54,8 +56,9 @@ declare global {
 window.uiContractKiTurn = { calls: [], emit: null, resolve: null, stops: [], stopTaken: true };
 window.uiContractKiHeldStops = null;
 window.uiContractKiReadsFail = false;
-window.uiContractKiHeldReads = null;
-window.uiContractKiWindows = {};
+// A spec may hold the reads and set the windows before the fixture mounts, as the list reads ahead at once.
+window.uiContractKiHeldReads ??= null;
+window.uiContractKiWindows ??= {};
 window.uiContractKiReadInputs = [];
 window.uiContractKiToolDetails = {};
 window.uiContractKiDetailReads = [];
@@ -91,7 +94,7 @@ function answerKiThreadWindow(threadId: unknown) {
   if (window.uiContractKiReadsFail) return { success: false, error: window.uiContractKiReadsFail };
   const id = typeof threadId === 'string' ? threadId : '';
   const known =
-    KI_CONTRACT_THREADS.some((thread) => thread.id === id) || Object.hasOwn(window.uiContractKiWindows, id);
+    listedThreads().some((thread) => thread.id === id) || Object.hasOwn(window.uiContractKiWindows, id);
   return known
     ? { success: true, window: window.uiContractKiWindows[id] ?? { messages: [], hasOlder: false } }
     : { success: false, error: 'not_found' };
@@ -103,7 +106,8 @@ export function readKiThreadWindowContract(input: unknown) {
   const answer = answerKiThreadWindow(threadId);
   const held = window.uiContractKiHeldReads;
   if (!held) return answer;
-  return new Promise((resolve) => held.push({ threadId, release: () => resolve(answer) }));
+  // A release may answer otherwise, as a read that fails after it left does.
+  return new Promise((resolve) => held.push({ threadId, release: (other) => resolve(other ?? answer) }));
 }
 
 export function readKiToolDetailContract(input: unknown) {
@@ -155,6 +159,8 @@ export const KI_CONTRACT_THREADS = [
   { id: '00000000-0000-4000-8000-0000000000c2', title: 'Entlüften', updatedAt: '2026-11-25T09:00:00.000Z' },
 ];
 
+const listedThreads = (): AiThreadSummary[] => window.uiContractKiListedThreads ?? KI_CONTRACT_THREADS;
+
 export function KiChatContractFixture(): React.JSX.Element {
   const [shown, setShown] = useState(true);
   useEffect(() => {
@@ -169,7 +175,7 @@ export function KiChatContractFixture(): React.JSX.Element {
             organizationId="00000000-0000-4000-8000-0000000000a1"
             userId="00000000-0000-4000-8000-0000000000b1"
             initialThreadId={null}
-            initialThreads={{ threads: KI_CONTRACT_THREADS, hasMore: false }}
+            initialThreads={{ threads: listedThreads(), hasMore: false }}
             initialWindow={null}
           />
         )}
