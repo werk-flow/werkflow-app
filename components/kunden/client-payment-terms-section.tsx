@@ -288,7 +288,7 @@ export function ClientPaymentTermsSection({
           </p>
           <p className="mt-1 text-muted-foreground">
             {terms.own
-              ? 'Eigene Bedingungen dieses Kunden für neue Rechnungsentwürfe an ihn.'
+              ? 'Gelten für neue Rechnungsentwürfe an diesen Kunden.'
               : 'Neue Rechnungsentwürfe an diesen Kunden nehmen die Zahlungsbedingungen aus den Einstellungen.'}
           </p>
         </div>
