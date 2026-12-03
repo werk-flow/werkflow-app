@@ -389,7 +389,7 @@ assert.equal((await GET(cookieRequest(`?organizationId=${ORGANIZATION_A}`))).sta
 // A bearer header selects the second current membership without a cookie session.
 world.callerId = null;
 const selectedRequest = bearerRequest();
-selectedRequest.headers.set('X-WerkFlow-Organization', ORGANIZATION_B);
+selectedRequest.headers.set('X-WerkFlow-Organization', ORGANIZATION_B.toUpperCase());
 const selected = fieldSyncTodaySchema.parse(await (await GET(selectedRequest)).json());
 assert.equal(selected.organizationId, ORGANIZATION_B, 'the header must select the second membership');
 assert.deepEqual(

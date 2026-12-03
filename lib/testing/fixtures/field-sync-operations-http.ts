@@ -227,8 +227,9 @@ const selectedOperation = operation({
   },
 });
 const selectedRequest = bearerRequest({ operations: [selectedOperation] });
-selectedRequest.headers.set('X-WerkFlow-Organization', ORGANIZATION_B);
+selectedRequest.headers.set('X-WerkFlow-Organization', ORGANIZATION_B.toUpperCase());
 world.callerId = null;
+transitionAnswer = { data: { ...ended, sessionId: foreignSessionId }, error: null };
 const selectedResponse = await POST(selectedRequest.clone());
 assert.equal(selectedResponse.status, 200);
 assert.deepEqual(
@@ -239,14 +240,14 @@ assert.deepEqual(
         operationId: selectedOperation.operationId,
         outcome: 'accepted',
         code: 'accepted',
-        state: { sessionId: ownSessionId, segmentId: null, version: 3 },
+        state: { sessionId: foreignSessionId, segmentId: null, version: 3 },
       },
     ],
   },
   'the header must select the second membership',
 );
 assert.equal(world.rpcCalls.at(-1)?.args.p_organization_id, ORGANIZATION_B);
-transitionAnswer = { data: { ...ended, replayed: true }, error: null };
+transitionAnswer = { data: { ...ended, sessionId: foreignSessionId, replayed: true }, error: null };
 const replayedResponse = await POST(selectedRequest.clone());
 assert.deepEqual(await replayedResponse.json(), {
   results: [
@@ -254,7 +255,7 @@ assert.deepEqual(await replayedResponse.json(), {
       operationId: selectedOperation.operationId,
       outcome: 'replayed',
       code: 'replayed',
-      state: { sessionId: ownSessionId, segmentId: null, version: 3 },
+      state: { sessionId: foreignSessionId, segmentId: null, version: 3 },
     },
   ],
 });

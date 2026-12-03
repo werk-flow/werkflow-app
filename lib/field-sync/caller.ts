@@ -74,7 +74,7 @@ export async function resolveFieldSyncContext(request: Request): Promise<FieldSy
   const organizationHint = request.headers.get(ORGANIZATION_HEADER);
   if (organizationHint !== null && !uuidSchema.safeParse(organizationHint).success)
     return contextRefusal(400, INVALID);
-  const context = await resolveActiveContextForUser(caller.userId, organizationHint ?? undefined);
+  const context = await resolveActiveContextForUser(caller.userId, organizationHint?.toLowerCase());
   if (!context.success) return contextRefusal(403, FORBIDDEN);
   return { success: true, context: context.context };
 }
