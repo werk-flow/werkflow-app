@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { ActionResult } from '@/lib/action-result';
+import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { AuthUnavailableError, isRejectedIdentity } from '@/lib/auth/identity-errors';
 import { getAuthenticatedUser } from '@/lib/data/cached';
 import { verifySameOriginJsonRequest } from '@/lib/security/same-origin';
@@ -46,9 +46,16 @@ async function identifyFieldSyncCaller(request: Request): Promise<FieldSyncIdent
 /** The header a native client names its organization in (decision 0013, "API" point 4). */
 const ORGANIZATION_HEADER = 'X-WerkFlow-Organization';
 
-export type FieldSyncContext =
-  | { success: true; context: ActionContext }
-  | { success: false; status: 400 | 401 | 403; verdict: FieldSyncVerdict };
+/** A request refused as a whole, with the status and verdict its handler answers. */
+type FieldSyncRefusal = ActionFailure<'refused'> & {
+  extra: { status: 400 | 401 | 403; verdict: FieldSyncVerdict };
+};
+
+export type FieldSyncContext = { success: true; context: ActionContext } | FieldSyncRefusal;
+
+function refused(status: 400 | 401 | 403, verdict: FieldSyncVerdict): FieldSyncRefusal {
+  return { success: false, error: 'refused', extra: { status, verdict } };
+}
 
 /**
  * The verified caller of a field sync request with its active organization
@@ -61,13 +68,13 @@ export async function resolveFieldSyncContext(request: Request): Promise<FieldSy
   const caller = await identifyFieldSyncCaller(request);
   if (!caller.success) {
     return caller.error === 'forbidden_origin'
-      ? { success: false, status: 403, verdict: FORBIDDEN }
-      : { success: false, status: 401, verdict: { outcome: 'retry', code: 'unauthenticated' } };
+      ? refused(403, FORBIDDEN)
+      : refused(401, { outcome: 'retry', code: 'unauthenticated' });
   }
   const organizationHint = request.headers.get(ORGANIZATION_HEADER);
   if (organizationHint !== null && !uuidSchema.safeParse(organizationHint).success)
-    return { success: false, status: 400, verdict: INVALID };
+    return refused(400, INVALID);
   const context = await resolveActiveContextForUser(caller.userId, organizationHint ?? undefined);
-  if (!context.success) return { success: false, status: 403, verdict: FORBIDDEN };
+  if (!context.success) return refused(403, FORBIDDEN);
   return { success: true, context: context.context };
 }

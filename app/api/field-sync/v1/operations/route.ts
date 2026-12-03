@@ -21,7 +21,7 @@ function refuse(status: number, verdict: FieldSyncVerdict): NextResponse {
 export async function POST(request: Request): Promise<NextResponse> {
   try {
     const caller = await resolveFieldSyncContext(request);
-    if (!caller.success) return refuse(caller.status, caller.verdict);
+    if (!caller.success) return refuse(caller.extra.status, caller.extra.verdict);
     const body: unknown = await request.json().catch(() => null);
     const batch = fieldSyncBatchSchema.safeParse(body);
     if (!batch.success) return refuse(400, { outcome: 'rejected', code: 'invalid' });

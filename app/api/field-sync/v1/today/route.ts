@@ -25,7 +25,7 @@ function refuse(status: number, verdict: FieldSyncVerdict): NextResponse {
 export async function GET(request: Request): Promise<NextResponse> {
   try {
     const caller = await resolveFieldSyncContext(request);
-    if (!caller.success) return refuse(caller.status, caller.verdict);
+    if (!caller.success) return refuse(caller.extra.status, caller.extra.verdict);
     const { context } = caller;
     const hint = new URL(request.url).searchParams.get('organizationId');
     if (hint !== null && !uuidSchema.safeParse(hint).success)
