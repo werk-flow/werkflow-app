@@ -14,6 +14,7 @@ export const MAINTENANCE_VISIT_SQL_FILES: readonly string[] = [
   'maintenance_visit_next_actions.sql',
   'maintenance_service_reports.sql',
   'maintenance_open_findings.sql',
+  'maintenance_billing.sql',
 ];
 
 /** The areas whose changes select the group. */
@@ -50,6 +51,8 @@ export const RATE_LIMIT_SQL_FILES: readonly string[] = [
 /** Stock, its movements and counts, article prices, the supplier catalog and job material (`sql:inventory-ledger`). */
 export const INVENTORY_LEDGER_SQL_FILES: readonly string[] = [
   'inventory_ledger.sql',
+  'inventory_transfers.sql',
+  'inventory_transfers_concurrency.sql',
   'inventory_atomic_writes.sql',
   'inventory_import_preview.sql',
   'inventory_stock_counts.sql',

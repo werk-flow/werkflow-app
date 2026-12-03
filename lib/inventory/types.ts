@@ -294,8 +294,8 @@ export const INVENTORY_MOVEMENT_TYPE_LABELS: Record<InventoryMovementType, strin
   job_take: 'Für Auftrag entnommen',
   job_return: 'Zurückgelegt',
   correction: 'Zählung',
-  transfer_in: 'Umlagerung Eingang',
-  transfer_out: 'Umlagerung Ausgang',
+  transfer_in: 'Umgelagert',
+  transfer_out: 'Umgelagert',
 };
 
 /** A use and its correction move no stock; their history rows say so at every width. */

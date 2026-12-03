@@ -3884,6 +3884,7 @@ export type Database = {
           quantity_delta: number;
           reason: string | null;
           stock_count_id: string | null;
+          transfer_id: string | null;
         };
         Insert: {
           actor_id?: string | null;
@@ -3903,6 +3904,7 @@ export type Database = {
           quantity_delta: number;
           reason?: string | null;
           stock_count_id?: string | null;
+          transfer_id?: string | null;
         };
         Update: {
           actor_id?: string | null;
@@ -3922,6 +3924,7 @@ export type Database = {
           quantity_delta?: number;
           reason?: string | null;
           stock_count_id?: string | null;
+          transfer_id?: string | null;
         };
         Relationships: [
           {
@@ -6130,6 +6133,70 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "organizations";
             referencedColumns: ["id"];
+          },
+        ];
+      };
+      maintenance_billing_decisions: {
+        Row: {
+          actor_id: string | null;
+          billing_day: string | null;
+          created_at: string;
+          id: string;
+          idempotency_key: string;
+          invoice_number: string | null;
+          job_id: string;
+          kind: string;
+          organization_id: string;
+          reason: string | null;
+          reverses_id: string | null;
+        };
+        Insert: {
+          actor_id?: string | null;
+          billing_day?: string | null;
+          created_at?: string;
+          id?: string;
+          idempotency_key: string;
+          invoice_number?: string | null;
+          job_id: string;
+          kind: string;
+          organization_id: string;
+          reason?: string | null;
+          reverses_id?: string | null;
+        };
+        Update: {
+          actor_id?: string | null;
+          billing_day?: string | null;
+          created_at?: string;
+          id?: string;
+          idempotency_key?: string;
+          invoice_number?: string | null;
+          job_id?: string;
+          kind?: string;
+          organization_id?: string;
+          reason?: string | null;
+          reverses_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "maintenance_billing_decisions_job_id_organization_id_fkey";
+            columns: ["job_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "jobs";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "maintenance_billing_decisions_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "maintenance_billing_decisions_reverses_id_organization_id_fkey";
+            columns: ["reverses_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "maintenance_billing_decisions";
+            referencedColumns: ["id", "organization_id"];
           },
         ];
       };
@@ -21904,6 +21971,17 @@ export type Database = {
         Args: { p_organization_id: string; p_stock_count_id: string };
         Returns: Json;
       };
+      read_maintenance_billing_page: {
+        Args: {
+          p_include_rows?: boolean;
+          p_organization_id: string;
+          p_page: number;
+          p_page_size: number;
+          p_search: string;
+          p_settled: boolean;
+        };
+        Returns: Json;
+      };
       read_maintenance_workspace_page: {
         Args: {
           p_coverage_page: number;
@@ -22090,6 +22168,20 @@ export type Database = {
           p_quantity: number;
         };
         Returns: number;
+      };
+      record_maintenance_billing_decision: {
+        Args: {
+          p_actor_id: string;
+          p_billing_day?: string;
+          p_idempotency_key: string;
+          p_invoice_number?: string;
+          p_job_id: string;
+          p_kind: string;
+          p_organization_id: string;
+          p_reason?: string;
+          p_reverses_id?: string;
+        };
+        Returns: string;
       };
       record_maintenance_visit_missed: {
         Args: {
@@ -22949,6 +23041,17 @@ export type Database = {
           p_request_id: string;
         };
         Returns: Json;
+      };
+      reverse_maintenance_billing_decision: {
+        Args: {
+          p_actor_id: string;
+          p_decision_id: string;
+          p_idempotency_key: string;
+          p_job_id: string;
+          p_organization_id: string;
+          p_reason: string;
+        };
+        Returns: string;
       };
       review_inventory_stock_count: {
         Args: {
@@ -24161,6 +24264,19 @@ export type Database = {
           p_reason: string;
         };
         Returns: number;
+      };
+      transfer_inventory_stock: {
+        Args: {
+          p_actor_id: string;
+          p_from_location_id: string;
+          p_item_id: string;
+          p_note: string;
+          p_operation_id: string;
+          p_organization_id: string;
+          p_quantity: number;
+          p_to_location_id: string;
+        };
+        Returns: string;
       };
       transition_client_follow_up: {
         Args: {

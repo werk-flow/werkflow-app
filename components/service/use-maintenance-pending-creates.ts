@@ -24,7 +24,7 @@ export function useMaintenancePendingCreates({
   liveInvalidate,
   showBanner,
 }: {
-  workspace: MaintenanceWorkspace;
+  workspace: MaintenanceWorkspace | null;
   liveRefresh: () => Promise<void>;
   liveInvalidate: () => void;
   showBanner: ReturnType<typeof useBanner>['showBanner'];
@@ -47,11 +47,11 @@ export function useMaintenancePendingCreates({
   // arrives before the settle read drops the placeholder by id.
   const pendingPlans = pendingCreates.filter(
     (draft): draft is MaintenancePlanPendingDraft =>
-      draft.kind === 'plan' && !workspace.plans.some((plan) => plan.id === draft.id),
+      draft.kind === 'plan' && !workspace?.plans.some((plan) => plan.id === draft.id),
   );
   const pendingCoverages = pendingCreates.filter(
     (draft): draft is MaintenanceCoveragePendingDraft =>
-      draft.kind === 'coverage' && !workspace.coverages.some((coverage) => coverage.id === draft.id),
+      draft.kind === 'coverage' && !workspace?.coverages.some((coverage) => coverage.id === draft.id),
   );
   return { pendingPlans, pendingCoverages };
 }

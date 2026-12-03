@@ -1,3 +1,13 @@
+import {
+  bookStockTransfer,
+  openStockTransfer,
+  transferField,
+  transferHistoryEntry,
+  TRANSFER_TOTAL_UNCHANGED,
+} from '../../golden/support/steps/inventory-transfer';
+import type { Page, TestInfo } from '@playwright/test';
+import { settled } from '../../golden/support/steps/interaction';
+import { writeCapture, settleAcceptanceEntries } from '../support/acceptance-captures';
 import { expect, test } from '../support/fixtures';
 import {
   formatInventoryQuantity,
@@ -61,6 +71,38 @@ import {
 } from '../../golden/support/steps/shared';
 import { createJob, createProject } from '../../golden/support/steps/work';
 import { bookMaterialDialog, bookMaterialUse } from '../support/a1-steps';
+
+test.afterEach(async ({}, testInfo) => {
+  settleAcceptanceEntries(testInfo);
+});
+
+/** The caller proves the operational state, then records both widths and themes for the lead. */
+async function captureTransferState(
+  page: Page,
+  testInfo: TestInfo,
+  phase: 'before' | 'dialog' | 'history',
+  itemName: string,
+): Promise<void> {
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await settled(page);
+      if (phase === 'history') await transferHistoryEntry(page, itemName).scrollIntoViewIfNeeded();
+      await writeCapture(
+        page,
+        testInfo,
+        'inventory-transfer',
+        { id: phase, role: 'admin', view: phase === 'dialog' ? 'dialog' : 'page' },
+        '/inventar',
+        width,
+        scheme,
+      );
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ colorScheme: 'light' });
+}
 
 test.describe('A1 Inventar @AUDIT-W1-A1', () => {
   test('A1-39/A1-42: Material planen, geplant und ungeplant entnehmen, Projekt summiert', async ({
@@ -302,6 +344,56 @@ test.describe('A1 Inventar @AUDIT-W1-A1', () => {
     await expect(textInDom(adminPage, liveItemName)).toHaveCount(0);
     await createInventoryItem(bueroPage, { name: liveItemName });
     await expect(visibleText(adminPage, liveItemName)).toBeVisible();
+  });
+
+  test('office transfer preserves total stock and shows both places in history', async ({
+    adminPage,
+    bueroPage,
+    world,
+  }, testInfo) => {
+    const targetName = `Fahrzeug Umlagerung ${world.runId}`;
+    const target = await createInventoryLocation(adminPage, { orgId: world.orgId, name: targetName });
+    const before = await getInventoryLedgerState(
+      world.orgId,
+      world.inventory.itemId,
+      world.inventory.locationId,
+    );
+    await bueroPage.goto('/inventar');
+    await adminPage.goto('/inventar');
+    await captureTransferState(adminPage, testInfo, 'before', world.inventory.itemName);
+    const dialog = await openStockTransfer(adminPage, world.inventory.itemName);
+    await expect(transferField(dialog, 'from')).toContainText(world.inventory.locationName);
+    await selectFromSearchable(adminPage, transferField(dialog, 'to'), targetName);
+    await transferField(dialog, 'quantity').fill('0,001');
+    await transferField(dialog, 'note').fill('Fahrzeug nachfüllen');
+    await expect(dialog).toContainText(TRANSFER_TOTAL_UNCHANGED);
+    await captureTransferState(adminPage, testInfo, 'dialog', world.inventory.itemName);
+    await bookStockTransfer(adminPage, dialog);
+    const sourceAfter = await getInventoryLedgerState(
+      world.orgId,
+      world.inventory.itemId,
+      world.inventory.locationId,
+    );
+    const targetAfter = await getInventoryLedgerState(world.orgId, world.inventory.itemId, target.id);
+    expect(sourceAfter.quantityOnHand).toBe(before.quantityOnHand - 0.001);
+    expect(targetAfter.quantityOnHand).toBe(0.001);
+    expect(sourceAfter.quantityOnHand + targetAfter.quantityOnHand).toBe(before.quantityOnHand);
+    await expect(inventoryRow(adminPage, world.inventory.itemName)).toContainText(targetName);
+    await expect(inventoryRow(bueroPage, world.inventory.itemName)).toContainText(targetName);
+    await inventoryTab(adminPage, 'locations').click();
+    await expect(inventoryLocationCard(adminPage, targetName)).toContainText(
+      (0.001).toLocaleString('de-DE', { maximumFractionDigits: 3 }),
+    );
+    await inventoryTab(adminPage, 'movements').click();
+    const rows = inventoryRow(adminPage, world.inventory.itemName).filter({
+      hasText: INVENTORY_MOVEMENT_TYPE_LABELS.transfer_out,
+    });
+    await expect(rows).toHaveCount(2);
+    await captureTransferState(adminPage, testInfo, 'history', world.inventory.itemName);
+    for (const row of await rows.all()) {
+      await expect(row).toContainText(world.inventory.locationName);
+      await expect(row).toContainText(targetName);
+    }
   });
 
   test('A1-41: Zu-/Abgang, Negativsperre und nachvollziehbare Bewegung', async ({ adminPage, world }) => {
