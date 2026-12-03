@@ -17,7 +17,7 @@ Start with `AGENTS.md`; read only entries that apply. A task adds the **Current 
 - [code-quality.md](technical/code-quality.md): writing or reviewing code.
 - [testing.md](technical/testing.md): verifying a change, a failed test, a release; a [staging journey](../.claude/skills/staging-journey/SKILL.md).
 - [ci-local-fallback.md](technical/ci-local-fallback.md): CI on the owner's machines.
-- [boat-verification.md](technical/boat-verification.md): `test:verify` on Boat, its key, snapshot.
+- [boat-verification.md](technical/boat-verification.md): `test:verify` on Boat.
 - [integrated-test-state.md](technical/integrated-test-state.md): seeding test state, fixture dates, browser steps.
 - [coderabbit.md](technical/coderabbit.md): review levels, babysitting and merging, findings.
 - [recovery-and-incidents.md](technical/recovery-and-incidents.md): something lost, leaked or down.
@@ -50,7 +50,7 @@ Read the spec you change and those it touches. Planned scope: `werk-flow/werkflo
 ### Decision records (`docs/decisions/`)
 
 - [0001](decisions/0001-infrastructure-stack.md): the infrastructure stack.
-- [0002](decisions/0002-dispatch-revision-acknowledgement-identity.md): dispatch revision and acknowledgement identity.
+- [0002](decisions/0002-dispatch-revision-acknowledgement-identity.md): dispatch acknowledgement identity.
 - [0003](decisions/0003-dev-prod-environment-split.md): two Supabase projects, committed migrations.
 - [0004](decisions/0004-documentation-structure.md): doc structure and word budgets.
 - [0005](decisions/0005-enforcement-ladder.md): the three tiers.
@@ -61,6 +61,7 @@ Read the spec you change and those it touches. Planned scope: `werk-flow/werkflo
 - [0010](decisions/0010-offline-field-sync-contract.md): offline sync, iOS limits.
 - [0011](decisions/0011-ci-profiles.md): CI profiles.
 - [0012](decisions/0012-pull-requests-ci-and-releases.md): PRs, CI, review, releases.
+- [0013](decisions/0013-native-mobile-app.md): native mobile app.
 
 ## How to work
 

@@ -475,3 +475,20 @@ test('a pass recorded under a wider input set is reused when every current input
     }),
   ).toContain('unchanged inputs');
 });
+
+test('removing a file invalidates whole-repository unit proof and allows a repaired failure to run', () => {
+  const removed = { ...snapshot, files: { ...snapshot.files } };
+  delete removed.files['lib/people/save.ts'];
+  const failed: GroupResult = { ...pass, groupId: 'unit:all', status: 'failed', runKey: null, snapshot };
+  const match = {
+    groupId: 'unit:all',
+    fingerprint: hashValue('deleted-file'),
+    inputs: Object.keys(removed.files),
+    snapshot: removed,
+  };
+  expect(groupAttemptProblem({ ...match, results: [failed] })).toBeUndefined();
+  expect(reusableGroupResult({ ...match, results: [{ ...failed, status: 'passed' }] })).toBeUndefined();
+  expect(
+    groupAttemptProblem({ ...match, inputs: Object.keys(snapshot.files), snapshot, results: [failed] }),
+  ).toContain('unchanged inputs');
+});

@@ -285,6 +285,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('use-work-artifact-customer-actions.ts'))
                 return { path: join(import.meta.dir, 'work-artifact-boundaries.ts') };
             });
+            // „Annahme erfassen“ stages its signed copy through the offers contract's stand-in.
+            builder.onResolve({ filter: /^@\/lib\/documents\/upload-client$/ }, (args) => {
+              if (args.importer.endsWith('offer-acceptance-dialog.tsx'))
+                return { path: join(import.meta.dir, 'offers-service-boundaries.ts') };
+            });
             // The job edit dialog's save, which its focus contract never reaches,
             // and the job header's handle on the lazily loaded dialog.
             builder.onResolve(

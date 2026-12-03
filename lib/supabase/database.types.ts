@@ -7156,6 +7156,59 @@ export type Database = {
           },
         ];
       };
+      offer_acceptance_documents: {
+        Row: {
+          acceptance_id: string;
+          created_at: string;
+          document_id: string;
+          id: string;
+          organization_id: string;
+        };
+        Insert: {
+          acceptance_id: string;
+          created_at?: string;
+          document_id: string;
+          id?: string;
+          organization_id: string;
+        };
+        Update: {
+          acceptance_id?: string;
+          created_at?: string;
+          document_id?: string;
+          id?: string;
+          organization_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "offer_acceptance_documents_acceptance_fk";
+            columns: ["acceptance_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "offer_acceptances";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "offer_acceptance_documents_document_fk";
+            columns: ["document_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "documents";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "offer_acceptance_documents_document_fk";
+            columns: ["document_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "ordinary_documents";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "offer_acceptance_documents_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       offer_acceptance_withdrawals: {
         Row: {
           acceptance_id: string;
@@ -18008,6 +18061,24 @@ export type Database = {
           p_attempt_key: string;
           p_channel: string;
           p_chosen_options: string[];
+          p_expected_version: number;
+          p_note: string;
+          p_offer_id: string;
+          p_organization_id: string;
+          p_revision: number;
+          p_totals: Json;
+        };
+        Returns: Json;
+      };
+      accept_offer_with_document: {
+        Args: {
+          p_accepted_by_name: string;
+          p_accepted_on: string;
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_channel: string;
+          p_chosen_options: string[];
+          p_document: Json;
           p_expected_version: number;
           p_note: string;
           p_offer_id: string;
