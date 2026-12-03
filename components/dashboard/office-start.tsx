@@ -7,6 +7,7 @@ import { useLiveAttentionOverview } from '@/components/aufgaben/use-aufgaben-ove
 import type { CalendarContainerProps } from '@/components/kalender/calendar-container';
 import { EmbeddedCalendarContext } from '@/components/kalender/embedded-calendar-context';
 import { useOrganization } from '@/components/organization/organization-context';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { OfficeStartSkeleton } from '@/components/loading-states/office-start-skeleton';
 import { OnCallNowCard } from '@/components/on-call/on-call-now-card';
 import { SectionError } from '@/components/ui/section-error';
@@ -20,6 +21,20 @@ import { OfficeStartView } from './office-start-sections';
 // sends its client references, and the field worker's phone prefetches its code
 // on every cold start. Their skeletons come from the server as props, so no
 // skeleton module joins this route's code either.
+
+/**
+ * A part whose code loads lazily renders only once the page hydrated; until
+ * its code arrives, the server's skeleton holds its place. Rendered on the
+ * server, its boundary would wait dehydrated for that code, and an update that
+ * reached it first (the first Aufgaben answer) made React render it anew and
+ * show the skeleton over the drawn calendar (werk-flow/werkflow-planning#685).
+ */
+function AfterHydration({ fallback, children }: { fallback: ReactNode; children: ReactNode }) {
+  const hydrated = useHydrated();
+  // The placeholder alone, then the boundary: placed as a boundary's children, React would keep it
+  // hidden beside the fallback's copy while the code loads.
+  return hydrated ? <Suspense fallback={fallback}>{children}</Suspense> : fallback;
+}
 
 /** A start page part whose code cannot load (a chunk a deployment removed, a dropped connection). */
 function StartPartLoadError(): ReactElement {
@@ -59,7 +74,8 @@ const OwnerStartView = dynamic(() => import('./owner-start').then((mod) => mod.O
 
 /**
  * The office's calendar on the start page, from the same read as `/kalender`,
- * inside the start page's body. `fallback` is the calendar's skeleton.
+ * inside the start page's body. `fallback` is the calendar's skeleton, which the
+ * server sends.
  */
 export function OfficeStartCalendar({
   calendar,
@@ -70,9 +86,9 @@ export function OfficeStartCalendar({
 }) {
   return (
     <EmbeddedCalendarContext value>
-      <Suspense fallback={fallback}>
+      <AfterHydration fallback={fallback}>
         <LazyCalendarContainer {...calendar} />
-      </Suspense>
+      </AfterHydration>
     </EmbeddedCalendarContext>
   );
 }
@@ -93,7 +109,7 @@ export function OfficeStart({ calendar, fallback }: { calendar: ReactNode; fallb
     ? groupOfficeStartTasks(attention.data.tasks).reduce((count, section) => count + section.tasks.length, 0)
     : null;
   return (
-    <Suspense fallback={fallback}>
+    <AfterHydration fallback={fallback}>
       <OfficeStartLayout
         calendar={calendar}
         taskCount={taskCount}
@@ -105,6 +121,6 @@ export function OfficeStart({ calendar, fallback }: { calendar: ReactNode; fallb
           </div>
         }
       />
-    </Suspense>
+    </AfterHydration>
   );
 }

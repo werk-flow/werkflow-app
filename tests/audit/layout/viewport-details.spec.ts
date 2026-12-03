@@ -7,6 +7,7 @@ import {
   PHONE_REDIRECTS,
 } from '../../../lib/testing/selection/mobile-route-inventory';
 import { layoutNames, prepareLayoutDetails } from '../support/layout-fixtures';
+import { calendarGrid } from '../support/performance-steps';
 import { detailDestination, openSurface } from '../support/surface-routes';
 import {
   expectMainThreadSettles,
@@ -162,4 +163,68 @@ test.describe('@AUDIT-LAYOUT the clock dock never covers a control', () => {
       await expectNoControlUnderClock(adminPage, period.route);
     });
   }
+});
+
+// werk-flow/werkflow-planning#685: the office start loads its layout's and
+// calendar's code after the page. When the first Aufgaben read answered before
+// that code arrived, its update reached the server-rendered boundary, React
+// rendered it anew and showed the fallback over the drawn calendar, and the
+// skeleton's week grid overflowed the column at 768 px.
+test.describe('@AUDIT-LAYOUT the office start never swaps a drawn calendar for its skeleton', () => {
+  test('admin /dashboard: the tasks answering before the calendar code arrives keep the calendar', async ({
+    adminPage,
+  }) => {
+    // The scripts the document names pass; every later script chunk waits until the tasks answered.
+    const documentScripts = new Set<string>();
+    let heldChunks = 0;
+    let releaseChunks = (): void => {};
+    const chunksReleased = new Promise<void>((resolve) => {
+      releaseChunks = resolve;
+    });
+    await adminPage.route('**/dashboard', async (route) => {
+      if (route.request().resourceType() !== 'document') return route.fallback();
+      const response = await route.fetch();
+      const body = await response.text();
+      for (const [path] of body.matchAll(/\/_next\/static\/chunks\/[^"'\s]+?\.js/g))
+        documentScripts.add(path);
+      return route.fulfill({ response, body });
+    });
+    await adminPage.route('**/_next/static/chunks/*.js', async (route) => {
+      if (!documentScripts.has(new URL(route.request().url()).pathname)) {
+        heldChunks += 1;
+        await chunksReleased;
+      }
+      return route.fallback();
+    });
+    // What the calendar's place showed, in order: its skeleton or the calendar.
+    await adminPage.addInitScript(() => {
+      const shown: string[] = [];
+      Reflect.set(window, '__officeStartCalendar', shown);
+      new MutationObserver(() => {
+        const state = document.querySelector('[data-calendar-scroll-container]')
+          ? 'calendar'
+          : document.querySelector('[aria-label="Kalender wird geladen"]')
+            ? 'skeleton'
+            : null;
+        if (state && shown.at(-1) !== state) shown.push(state);
+      }).observe(document, { subtree: true, childList: true });
+    });
+    const tasksAnswered = adminPage.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === '/api/background-read' &&
+        new URL(response.url()).searchParams.get('kind') === 'attention-overview',
+    );
+    // The held chunks hold the load event too, so the navigation ends with the parsed document.
+    await adminPage.goto('/dashboard', { waitUntil: 'domcontentloaded' });
+    await tasksAnswered;
+    // The page asked for the code it waits for: the answer's update reached its boundary first.
+    await expect.poll(() => heldChunks).toBeGreaterThan(0);
+    releaseChunks();
+    await expect(calendarGrid(adminPage)).toBeVisible();
+    const shown = await adminPage.evaluate(() => {
+      const value: unknown = Reflect.get(window, '__officeStartCalendar');
+      return Array.isArray(value) ? value.map(String) : [];
+    });
+    expect(shown.slice(shown.indexOf('calendar')), 'once drawn, the calendar stays').toEqual(['calendar']);
+  });
 });
