@@ -115,6 +115,7 @@ export async function seedDecidedOffer(
     const { data: offer } = await admin
       .from('offers')
       .select('valid_until, opening_text, closing_text')
+      .eq('organization_id', world.orgId)
       .eq('id', offerId)
       .single()
       .throwOnError();

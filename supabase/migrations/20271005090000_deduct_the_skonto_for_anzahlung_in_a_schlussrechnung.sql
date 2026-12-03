@@ -4,8 +4,10 @@
 --
 -- 1. invoices.prepayment_skonto_removed: the office removed the Skonto from
 --    this Schlussrechnung draft, for example because the Anzahlung was paid
---    late. set_invoice_prepayment_skonto sets it on a draft with its history
---    entry, as a save does.
+--    late. set_invoice_prepayment_skonto sets it on a draft with a history
+--    entry. It leaves the draft's version alone, so an editor with unsaved
+--    lines saves them afterwards; the issue confirms the Skonto the office
+--    saw, and the guard refuses a Skonto the office removed meanwhile.
 -- 2. invoice_allowances: what an issued Schlussrechnung took off, one row per
 --    VAT rate: the percentage, the whole work's net of that rate before the
 --    instalments are deducted, the amount and the reason. The server picks
@@ -32,6 +34,11 @@
 -- calls the old one, which issues without an allowance), guard_final_invoice
 -- and get_invoice_with_billing_positions replaced with their signatures (the
 -- reader answers two keys more).
+-- Not rollback-safe for an issued Schlussrechnung with a Skonto (accepted
+-- residual, as for W1b's Schlussrechnung): the previous release reads no
+-- allowance, so until the release returns its page shows the remainder
+-- without the Skonto, and its Storno and „Beleg erstellen“ fail closed on
+-- invoice_totals_mismatch. Its stored amounts and filed original stay right.
 --
 -- Prevention: Tier 1 (the checks, the guards, no client grant), Tier 2
 -- supabase/tests/invoice_final_skonto.sql.
@@ -343,18 +350,17 @@ grant execute on function public.issue_final_invoice(
   uuid, uuid, uuid, integer, uuid, jsonb, text, date, jsonb, jsonb, jsonb, uuid, text, text, bigint, text
 ) to service_role;
 
--- 1. Removes the Skonto from a Schlussrechnung draft, or takes it back, and writes the save's history entry.
--- A retry of the same press answers the version it left. Refusals: invalid_input (not a Schlussrechnung
--- draft), not_authorized, invoice_not_found, invoice_not_draft, stale_version, invoice_submitted.
+-- 1. Removes the Skonto from a Schlussrechnung draft, or takes it back, and writes a history entry at the
+-- draft's version, which it leaves as it is. A retry of the same press answers again. Refusals: invalid_input
+-- (not a Schlussrechnung draft), not_authorized, invoice_not_found, invoice_not_draft, invoice_submitted.
 create function public.set_invoice_prepayment_skonto(
   p_actor_id uuid,
   p_organization_id uuid,
   p_invoice_id uuid,
-  p_expected_version integer,
   p_attempt_key uuid,
   p_removed boolean
 )
-returns integer
+returns void
 language plpgsql
 security invoker
 set search_path to ''
@@ -363,8 +369,8 @@ declare
   v_earlier public.invoice_events;
   v_invoice public.invoices;
 begin
-  if p_actor_id is null or p_organization_id is null or p_invoice_id is null or p_expected_version is null
-    or p_attempt_key is null or p_removed is null
+  if p_actor_id is null or p_organization_id is null or p_invoice_id is null or p_attempt_key is null
+    or p_removed is null
   then
     raise exception 'invalid_input';
   end if;
@@ -374,31 +380,32 @@ begin
     if v_earlier.event_type <> 'saved' or v_earlier.invoice_id <> p_invoice_id then
       raise exception 'invalid_input';
     end if;
-    return v_earlier.version;
+    return;
   end if;
-  v_invoice := app_private.lock_invoice_draft(p_organization_id, p_invoice_id, p_expected_version);
+  select * into v_invoice from public.invoices invoice
+  where invoice.organization_id = p_organization_id and invoice.id = p_invoice_id
+  for update;
+  if not found then raise exception 'invoice_not_found'; end if;
+  if v_invoice.status <> 'entwurf' then raise exception 'invoice_not_draft'; end if;
   if v_invoice.kind <> 'schlussrechnung' or v_invoice.cancels_invoice_id is not null then
     raise exception 'invalid_input';
   end if;
   update public.invoices invoice set
     prepayment_skonto_removed = p_removed,
-    version = invoice.version + 1,
     updated_by = p_actor_id,
     updated_at = now()
-  where invoice.id = v_invoice.id and invoice.organization_id = p_organization_id
-    and invoice.version = p_expected_version;
+  where invoice.id = v_invoice.id and invoice.organization_id = p_organization_id;
   insert into public.invoice_events (
     organization_id, invoice_id, event_type, status, version, payload, actor_id, attempt_key
   ) values (
-    p_organization_id, v_invoice.id, 'saved', 'entwurf', v_invoice.version + 1,
+    p_organization_id, v_invoice.id, 'saved', 'entwurf', v_invoice.version,
     jsonb_build_object('prepaymentSkontoRemoved', p_removed), p_actor_id, p_attempt_key
   );
-  return v_invoice.version + 1;
 end;
 $$;
-revoke all on function public.set_invoice_prepayment_skonto(uuid, uuid, uuid, integer, uuid, boolean)
+revoke all on function public.set_invoice_prepayment_skonto(uuid, uuid, uuid, uuid, boolean)
   from public, anon, authenticated;
-grant execute on function public.set_invoice_prepayment_skonto(uuid, uuid, uuid, integer, uuid, boolean)
+grant execute on function public.set_invoice_prepayment_skonto(uuid, uuid, uuid, uuid, boolean)
   to service_role;
 
 -- 4. As in 20271003100000_draft_an_invoice_from_a_billing_step.sql, with the Skonto's removal and the

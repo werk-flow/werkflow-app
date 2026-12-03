@@ -143,7 +143,7 @@ world.rpc = ({ name, args }) => {
   }
   if (name === 'set_invoice_prepayment_skonto') {
     return args.p_organization_id === ORGANIZATION_A && args.p_invoice_id === invoiceId
-      ? { data: 3, error: null }
+      ? { data: null, error: null }
       : { data: null, error: { code: 'P0001', message: 'invoice_not_found' } };
   }
   if (name === 'issue_final_invoice') {
@@ -163,7 +163,6 @@ world.rpc = ({ name, args }) => {
 // A field worker reaches nothing.
 const skontoInput = {
   invoiceId,
-  expectedVersion: 2,
   attemptKey: '99200000-0000-4000-8000-000000000002',
   removed: true,
 };
@@ -287,6 +286,21 @@ assert.deepEqual(JSON.parse(JSON.stringify(skontoCall?.args.p_totals)), {
   grossCents: 695,
 });
 
+// An Anzahlung of 107,00 € reaches 5 %, which leaves a credit the lines alone would not: the office reads that
+// the Skonto, not a missing line, is at fault, and no call takes a number.
+draft = finalDraft(10700, 'anzahlungsrechnung');
+world.rpcCalls.length = 0;
+const credit = await issueInvoice({
+  ...issueInput,
+  deductedInvoiceIds: [instalmentId],
+  expectedSkontoBasisPoints: 500,
+});
+assert.ok(
+  'findings' in credit && credit.findings.some((finding) => finding.label.startsWith('Skonto für Anzahlung')),
+  JSON.stringify(credit),
+);
+assert.ok(!world.rpcCalls.some((entry) => entry.name === 'issue_final_invoice'));
+
 // Removed by the office: nothing comes off, and the issue confirms none.
 draft = finalDraft(10000, 'anzahlungsrechnung', true);
 world.rpcCalls.length = 0;
@@ -304,7 +318,7 @@ assert.deepEqual(world.rpcCalls.find((entry) => entry.name === 'issue_final_invo
 
 // Removing the Skonto names only the caller's organization; another organization's draft is refused by it.
 world.rpcCalls.length = 0;
-assert.deepEqual(await setPrepaymentSkonto(skontoInput), { success: true, version: 3 });
+assert.deepEqual(await setPrepaymentSkonto(skontoInput), { success: true });
 assert.deepEqual(
   world.rpcCalls.map((entry) => [entry.name, entry.args.p_organization_id, entry.args.p_actor_id]),
   [['set_invoice_prepayment_skonto', ORGANIZATION_A, CALLER_ID]],

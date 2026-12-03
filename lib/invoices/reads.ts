@@ -8,7 +8,7 @@ import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
-import { deductionEntriesOf, draftAmounts, type DraftAmounts } from './amounts';
+import { deductionEntriesOf, draftAmountsOrNull } from './amounts';
 import { issueSnapshotSchema, type IssueSnapshot } from './issue-model';
 import { draftLineSourceSchema } from './line-sources';
 import { prepaymentSkontoOf, skontoBasisPointsOf } from './prepayment-skonto';
@@ -220,16 +220,6 @@ function workHref(work: WorkRow): string {
   return `/service/faelle/${encodeURIComponent(work.number ?? work.id)}`;
 }
 
-/** The amounts of the lines, or null while one of them is beyond what the line rule takes. */
-function amountsOrNull(compute: () => DraftAmounts): DraftAmounts | null {
-  try {
-    return compute();
-  } catch (error) {
-    if (error instanceof RangeError) return null;
-    throw error;
-  }
-}
-
 /**
  * A Schlussrechnung draft's Skonto für Anzahlung now: the work's tiers from
  * its order (E2a), the tier the deducted Anzahlungsrechnungen reach, and what
@@ -252,13 +242,11 @@ async function draftPrepaymentSkonto(
     conflict: !terms.success && terms.error === 'skonto_terms_conflict',
     removed: draft.removed,
     deductions: draft.deductions,
-    workNetCents: amountsOrNull(() => draftAmounts(draft.lines))?.undeducted.lineNetCents ?? 0,
+    workNetCents: draftAmountsOrNull(draft.lines)?.undeducted.lineNetCents ?? 0,
   });
   const percent = skontoBasisPointsOf(prepaymentSkonto);
   const allowances =
-    percent === null
-      ? []
-      : (amountsOrNull(() => draftAmounts(draft.lines, draft.deductions, percent))?.allowances ?? []);
+    percent === null ? [] : (draftAmountsOrNull(draft.lines, draft.deductions, percent)?.allowances ?? []);
   return { prepaymentSkonto, allowances };
 }
 

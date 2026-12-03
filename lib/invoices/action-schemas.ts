@@ -95,7 +95,6 @@ export type IssueInvoiceInput = z.input<typeof issueInvoiceSchema>;
 
 export const setPrepaymentSkontoSchema = z.object({
   invoiceId: uuidSchema,
-  expectedVersion: z.number().int().min(1),
   /** One key per press: a retried press answers with the first change. */
   attemptKey: uuidSchema,
   /** True removes the Skonto für Anzahlung from this Schlussrechnung, false takes it back. */

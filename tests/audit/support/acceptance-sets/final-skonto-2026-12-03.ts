@@ -133,7 +133,6 @@ async function finalDraft(world: TestWorld, title: string, removed: boolean): Pr
         p_actor_id: world.users.buero.id,
         p_organization_id: world.orgId,
         p_invoice_id: finalId,
-        p_expected_version: 2,
         p_attempt_key: randomUUID(),
         p_removed: true,
       })

@@ -62,7 +62,7 @@ begin
         'public.issue_final_invoice(uuid,uuid,uuid,integer,uuid,jsonb,text,date,jsonb,jsonb,jsonb,uuid,text,text,bigint,text)',
         'EXECUTE')
       or has_function_privilege(v_role,
-        'public.set_invoice_prepayment_skonto(uuid,uuid,uuid,integer,uuid,boolean)', 'EXECUTE')
+        'public.set_invoice_prepayment_skonto(uuid,uuid,uuid,uuid,boolean)', 'EXECUTE')
       or has_table_privilege(v_role, 'public.invoice_allowances', 'SELECT')
       or has_table_privilege(v_role, 'public.invoice_allowances', 'INSERT') then
       raise exception '% reaches the Skonto für Anzahlung', v_role;
@@ -164,12 +164,12 @@ create function pg_temp.issue_final(
     p_totals, p_allowances)
 $$;
 create function pg_temp.set_skonto(
-  p_name text, p_version integer, p_removed boolean,
+  p_name text, p_removed boolean,
   p_actor uuid default '38300000-0000-4000-8000-000000000002',
   p_organization uuid default '38300000-0000-4000-8000-000000000010'
-) returns integer language sql as $$
-  select public.set_invoice_prepayment_skonto(p_actor, p_organization, pg_temp.id(p_name), p_version,
-    gen_random_uuid(), p_removed)
+) returns void language sql as $$
+  select public.set_invoice_prepayment_skonto(p_actor, p_organization, pg_temp.id(p_name), gen_random_uuid(),
+    p_removed)
 $$;
 
 -- A changed allowance is refused at issue, each at the guard.
@@ -206,36 +206,35 @@ select pg_temp.expect_refusal('another organization''s issue', format('select pg
 -- The office removes the Skonto only from its own Schlussrechnung draft.
 select pg_temp.expect_refusal(label, statement, refusal)
 from (values
-  ('a field worker removes it', format('select pg_temp.set_skonto(%L, 2, true, %L)', 'final',
+  ('a field worker removes it', format('select pg_temp.set_skonto(%L, true, %L)', 'final',
     '38300000-0000-4000-8000-000000000003'), 'not_authorized'),
-  ('another organization removes it', format('select pg_temp.set_skonto(%L, 2, true, %L, %L)', 'final',
+  ('another organization removes it', format('select pg_temp.set_skonto(%L, true, %L, %L)', 'final',
     '38300000-0000-4000-8000-000000000004', '38300000-0000-4000-8000-000000000011'), 'invoice_not_found'),
-  ('a plain Rechnung', format('select pg_temp.set_skonto(%L, 2, true)', 'plain'), 'invalid_input'),
-  ('an issued Anzahlung', format('select pg_temp.set_skonto(%L, 3, true)', 'anzahlung'), 'invoice_not_draft'),
-  ('a stale draft', format('select pg_temp.set_skonto(%L, 1, true)', 'final'), 'stale_version')
+  ('a plain Rechnung', format('select pg_temp.set_skonto(%L, true)', 'plain'), 'invalid_input'),
+  ('an issued Anzahlung', format('select pg_temp.set_skonto(%L, true)', 'anzahlung'), 'invoice_not_draft')
 ) as cases(label, statement, refusal);
 
--- Removed, it is refused at issue; taken back, it issues with the totals after it.
+-- Removed, it is refused at issue; taken back, it issues with the totals after it. Either change leaves the
+-- draft's version, so an editor's save of the lines still applies, and writes its history entry.
+select pg_temp.set_skonto('final', true);
 do $$
-declare
-  -- Called first: the conditions below read what it wrote.
-  v_version integer := pg_temp.set_skonto('final', 2, true);
 begin
-  if v_version is distinct from 3
-    or not (select prepayment_skonto_removed from public.invoices where id = pg_temp.id('final'))
-    or not exists (select 1 from public.invoice_events where invoice_id = pg_temp.id('final') and version = 3
-      and event_type = 'saved' and payload = '{"prepaymentSkontoRemoved": true}') then
-    raise exception 'removing the Skonto did not save it with its history entry';
+  if (select (prepayment_skonto_removed, version) from public.invoices where id = pg_temp.id('final'))
+      is distinct from (true, 2)
+    or not exists (select 1 from public.invoice_events where invoice_id = pg_temp.id('final') and version = 2
+      and event_type = 'saved' and payload = '{"prepaymentSkontoRemoved": true}'
+      and actor_id = '38300000-0000-4000-8000-000000000002') then
+    raise exception 'removing the Skonto did not keep the version with its history entry';
   end if;
 end;
 $$;
-select pg_temp.expect_refusal('a removed Skonto issued', format('select pg_temp.issue_final(%L, %L, 3)',
+select pg_temp.expect_refusal('a removed Skonto issued', format('select pg_temp.issue_final(%L, %L, 2)',
   pg_temp.skonto(), pg_temp.left_over()), 'invoice_skonto_moved');
-select pg_temp.set_skonto('final', 3, false);
+select pg_temp.set_skonto('final', false);
 
 do $$
 declare
-  v_answer jsonb := pg_temp.issue_final(pg_temp.skonto(), pg_temp.left_over(), 4);
+  v_answer jsonb := pg_temp.issue_final(pg_temp.skonto(), pg_temp.left_over(), 2);
 begin
   if (select (status, line_net_cents, tax_cents, gross_cents)::text from public.invoices
       where id = pg_temp.id('final')) is distinct from '(ausgestellt,62600,10142,72742)' then
@@ -264,9 +263,12 @@ from (values
     '38300000-0000-4000-8000-000000000010', pg_temp.id('plain')), 'invoice_issued')
 ) as cases(label, statement, refusal);
 reset role;
-select pg_temp.expect_refusal('a frozen allowance changed by the owner', format(
-  'update public.invoice_allowances set amount_cents = 1 where invoice_id = %L', pg_temp.id('final')),
-  'invoice_issued');
+-- Even a role that may write the table: the trigger keeps every row.
+select pg_temp.expect_refusal(label, format(statement, pg_temp.id('final')), 'invoice_issued')
+from (values
+  ('a frozen allowance changed by the owner', 'update public.invoice_allowances set amount_cents = 1 where invoice_id = %L'),
+  ('a frozen allowance deleted by the owner', 'delete from public.invoice_allowances where invoice_id = %L')
+) as cases(label, statement);
 set local role service_role;
 
 do $$
@@ -292,6 +294,18 @@ begin
       is distinct from v_expected
     or exists (select 1 from public.invoice_allowances where invoice_id = v_storno) then
     raise exception 'the Stornorechnung does not read the cancelled Skonto';
+  end if;
+end;
+$$;
+reset role;
+
+-- Deleting the organization removes its frozen allowances with its invoices.
+delete from public.organizations where id = '38300000-0000-4000-8000-000000000010';
+do $$
+begin
+  if exists (select 1 from public.invoice_allowances
+      where organization_id = '38300000-0000-4000-8000-000000000010') then
+    raise exception 'an organization''s deletion left its allowances';
   end if;
 end;
 $$;

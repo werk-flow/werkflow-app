@@ -20,10 +20,21 @@ function finalFindings(invoice: InvoiceDetail): IssueFinding[] {
     ];
   }
   // Its Stornorechnung would ask the customer to pay, so a negative Schlussrechnung could never be cancelled.
-  return draftAmounts(invoice.lines, invoice.deductions, allowancePercentOf(invoice.allowances)).totals
-    .grossCents < 0
-    ? [{ label: 'Positionen, die die abgezogenen Anzahlungen und Abschläge mindestens decken', href: null }]
-    : [];
+  const skonto = allowancePercentOf(invoice.allowances);
+  if (draftAmounts(invoice.lines, invoice.deductions, skonto).totals.grossCents >= 0) return [];
+  // Only the Skonto für Anzahlung takes it below zero: the office removes it, the lines are right.
+  if (skonto !== null && draftAmounts(invoice.lines, invoice.deductions).totals.grossCents >= 0) {
+    return [
+      {
+        label:
+          'Skonto für Anzahlung: Es macht die Schlussrechnung negativ. Entferne es für diese Schlussrechnung',
+        href: null,
+      },
+    ];
+  }
+  return [
+    { label: 'Positionen, die die abgezogenen Anzahlungen und Abschläge mindestens decken', href: null },
+  ];
 }
 
 // What a draft is issued from: its own lines and terms, one read of the

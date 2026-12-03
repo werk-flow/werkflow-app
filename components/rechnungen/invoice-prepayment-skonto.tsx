@@ -20,7 +20,7 @@ const SAVE_FAILED = INVOICE_FAILURE_MESSAGES.save_failed ?? '';
 
 type SkontoInvoice = Pick<
   InvoiceDetail,
-  'id' | 'version' | 'kind' | 'status' | 'cancels' | 'prepaymentSkonto' | 'allowances'
+  'id' | 'kind' | 'status' | 'cancels' | 'prepaymentSkonto' | 'allowances'
 >;
 
 /**
@@ -133,13 +133,7 @@ function AllowanceList({ allowances }: { allowances: readonly InvoiceAllowanceEn
 }
 
 /** „Skonto entfernen“ when the Anzahlung came late, „Skonto wieder abziehen“ to undo it. */
-function SkontoToggle({
-  invoice,
-  removed,
-}: {
-  invoice: Pick<SkontoInvoice, 'id' | 'version'>;
-  removed: boolean;
-}) {
+function SkontoToggle({ invoice, removed }: { invoice: Pick<SkontoInvoice, 'id'>; removed: boolean }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const { run, isPending } = useServerAction(setPrepaymentSkonto);
@@ -147,7 +141,6 @@ function SkontoToggle({
     setError(null);
     const result = await run({
       invoiceId: invoice.id,
-      expectedVersion: invoice.version,
       attemptKey: crypto.randomUUID(),
       removed: !removed,
     }).catch(() => null);

@@ -136,11 +136,10 @@ export async function deleteInvoiceDraft(rawInput: DeleteInvoiceDraftInput): Pro
 
 /**
  * Removes the Skonto für Anzahlung from a Schlussrechnung draft, for example
- * when the Anzahlung came late, or takes it back; answers the new version.
+ * when the Anzahlung came late, or takes it back. The draft's version stays,
+ * so the editor's unsaved lines still save; the issue confirms the Skonto.
  */
-export async function setPrepaymentSkonto(
-  rawInput: SetPrepaymentSkontoInput,
-): Promise<ActionResult<{ version: number }>> {
+export async function setPrepaymentSkonto(rawInput: SetPrepaymentSkontoInput): Promise<ActionResult> {
   const parsed = setPrepaymentSkontoSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const input = parsed.data;
@@ -148,18 +147,16 @@ export async function setPrepaymentSkonto(
     const caller = await resolveManagerContext();
     if (!caller.success) return caller;
     const { orgId, userId } = caller.context;
-    const { data, error } = await createSupabaseAdminClient().rpc('set_invoice_prepayment_skonto', {
+    const { error } = await createSupabaseAdminClient().rpc('set_invoice_prepayment_skonto', {
       p_actor_id: userId,
       p_organization_id: orgId,
       p_invoice_id: input.invoiceId,
-      p_expected_version: input.expectedVersion,
       p_attempt_key: input.attemptKey,
       p_removed: input.removed,
     });
-    if (error || data === null) {
+    if (error)
       return refusal(error, 'save_failed', 'setPrepaymentSkonto: set_invoice_prepayment_skonto failed');
-    }
-    return { success: true, version: data };
+    return { success: true };
   } catch (error) {
     logError('setPrepaymentSkonto: unexpected error', error);
     return { success: false, error: 'unexpected_error' };

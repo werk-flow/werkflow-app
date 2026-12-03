@@ -24357,12 +24357,11 @@ export type Database = {
         Args: {
           p_actor_id: string;
           p_attempt_key: string;
-          p_expected_version: number;
           p_invoice_id: string;
           p_organization_id: string;
           p_removed: boolean;
         };
-        Returns: number;
+        Returns: undefined;
       };
       set_invoice_release_required: {
         Args: {

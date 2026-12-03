@@ -178,10 +178,10 @@ export function draftAmounts(
   };
 }
 
-/** The amounts of the lines, or null for a line the line rule refuses: the office's input to fix. */
-export function draftAmountsOrNull(lines: readonly InvoiceLineValues[]): DraftAmounts | null {
+/** The amounts as `draftAmounts` gives them, or null for a line the line rule refuses: the office's input to fix. */
+export function draftAmountsOrNull(...args: Parameters<typeof draftAmounts>): DraftAmounts | null {
   try {
-    return draftAmounts(lines);
+    return draftAmounts(...args);
   } catch (error) {
     if (error instanceof RangeError) return null;
     throw error;
