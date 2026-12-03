@@ -26,6 +26,7 @@ import {
   toNumber,
 } from './types';
 import { materialConsumptionTargetSchema } from './action-schemas';
+import { toStoredQuantity } from './stock-facts';
 import { getJobContext, getProjectContext } from './job-project-access';
 import {
   readItemReservations,
@@ -137,8 +138,9 @@ function toJobMaterialLines(
         isUnplanned: line.is_unplanned,
         status: toJobMaterialStatus(line.status),
         notes: line.notes,
-        availableQuantity:
+        availableQuantity: toStoredQuantity(
           (stockByItem.get(item.id) ?? 0) - ((reserved.byItem.get(item.id) ?? 0) - heldTotal),
+        ),
         reservations: held.map(({ locationId, quantity }) => ({ locationId, quantity })),
         reservationShortened: shortenedLineIds.has(line.id),
         stockByPlace: stockLevels
@@ -146,8 +148,9 @@ function toJobMaterialLines(
           .map((stock) => ({
             locationId: stock.location_id,
             onHand: toNumber(stock.quantity_on_hand),
-            reservedByOthers:
+            reservedByOthers: toStoredQuantity(
               (reserved.byPlace.get(`${item.id}:${stock.location_id}`) ?? 0) - heldAt(stock.location_id),
+            ),
           })),
       },
     ];

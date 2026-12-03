@@ -509,7 +509,18 @@ begin
   if not exists (
     select 1 from public.inventory_reservations reservation where reservation.job_material_line_id = old.id
   ) then return old; end if;
-  perform app_private.lock_item_reservations(old.organization_id, old.item_id);
+  -- Every article the deleted work still holds, in article order, before the
+  -- first release: two deletions never wait on each other's article locks.
+  perform app_private.lock_item_reservations(old.organization_id, article.item_id)
+  from (
+    select distinct reservation.item_id from public.inventory_reservations reservation
+    join public.job_material_lines line on line.id = reservation.job_material_line_id
+    where reservation.organization_id = old.organization_id
+      and (line.id = old.id
+        or (old.job_id is not null and line.job_id = old.job_id)
+        or (old.project_id is not null and line.project_id = old.project_id))
+    order by reservation.item_id
+  ) article;
   for v_reservation in
     select * from public.inventory_reservations reservation
     where reservation.job_material_line_id = old.id

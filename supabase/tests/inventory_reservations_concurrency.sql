@@ -148,6 +148,39 @@ do $$ declare answer text; begin
     raise exception 'a take on a project line must wait for the project''s cancellation and then book: %', answer;
   end if;
 end $$;
+
+-- Two jobs that hold the same two articles are deleted at once: each deletion
+-- takes the article locks in article order, so the second waits and then deletes.
+select dblink_exec('reserve_setup', $setup$insert into public.inventory_items (id, organization_id, name, item_type, unit)
+values ('c1810000-0000-4000-8000-000000000021', 'c1810000-0000-4000-8000-000000000010', 'Kupferrohr 15 mm', 'material', 'meter');
+insert into public.jobs (id, organization_id, title, created_by)
+values ('c1810000-0000-4000-8000-000000000053', 'c1810000-0000-4000-8000-000000000010', 'Angebot Gäste-WC', 'c1810000-0000-4000-8000-000000000001'),
+  ('c1810000-0000-4000-8000-000000000054', 'c1810000-0000-4000-8000-000000000010', 'Angebot Waschküche', 'c1810000-0000-4000-8000-000000000001');
+insert into public.job_material_lines (id, organization_id, job_id, item_id, planned_quantity)
+values ('c1810000-0000-4000-8000-0000000000e1', 'c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000053', 'c1810000-0000-4000-8000-000000000021', 1),
+  ('c1810000-0000-4000-8000-0000000000e2', 'c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000053', 'c1810000-0000-4000-8000-000000000020', 1),
+  ('c1810000-0000-4000-8000-0000000000f1', 'c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000054', 'c1810000-0000-4000-8000-000000000020', 1),
+  ('c1810000-0000-4000-8000-0000000000f2', 'c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000054', 'c1810000-0000-4000-8000-000000000021', 1);
+do $$ begin
+  perform public.record_inventory_movement('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-000000000021', 'c1810000-0000-4000-8000-000000000030', 'initial_count', 2);
+  perform public.record_inventory_movement('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-000000000020', 'c1810000-0000-4000-8000-000000000030', 'stock_in', 2);
+  perform public.set_job_material_reservation('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-0000000000e1', 'c1810000-0000-4000-8000-000000000021', 'c1810000-0000-4000-8000-000000000030', 1);
+  perform public.set_job_material_reservation('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-0000000000e2', 'c1810000-0000-4000-8000-000000000020', 'c1810000-0000-4000-8000-000000000030', 1);
+  perform public.set_job_material_reservation('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-0000000000f1', 'c1810000-0000-4000-8000-000000000020', 'c1810000-0000-4000-8000-000000000030', 1);
+  perform public.set_job_material_reservation('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-0000000000f2', 'c1810000-0000-4000-8000-000000000021', 'c1810000-0000-4000-8000-000000000030', 1);
+end $$;$setup$);
+select dblink_exec('reserve_first', 'begin');
+select dblink_exec('reserve_first', $first$delete from public.jobs where id = 'c1810000-0000-4000-8000-000000000053'$first$);
+select dblink_send_query('reserve_second', $second$select pg_temp.try_reserve($call$delete from public.jobs where id = 'c1810000-0000-4000-8000-000000000054'$call$)$second$);
+select pg_temp.await_reserve_wait();
+select dblink_exec('reserve_first', 'commit');
+do $$ declare answer text; begin
+  select result into answer from dblink_get_result('reserve_second') as result(result text);
+  perform * from dblink_get_result('reserve_second') as done(result text);
+  if answer is distinct from 'reserved' then
+    raise exception 'two job deletions holding the same articles must both delete: %', answer;
+  end if;
+end $$;
 select dblink_exec('reserve_setup', $cleanup$delete from public.organizations where id = 'c1810000-0000-4000-8000-000000000010'$cleanup$);
 select dblink_exec('reserve_setup', $cleanup$delete from auth.users where id = 'c1810000-0000-4000-8000-000000000001'$cleanup$);
 select dblink_disconnect('reserve_first');
