@@ -124,7 +124,7 @@ insert into ids
 select name, public.create_invoice('38300000-0000-4000-8000-000000000002', '38300000-0000-4000-8000-000000000010',
   gen_random_uuid(), '38300000-0000-4000-8000-000000000020', 'job', pg_temp.id('job'), kind)
 from (values ('anzahlung', 'anzahlungsrechnung'), ('abschlag', 'abschlagsrechnung'),
-  ('final', 'schlussrechnung')) as cases(name, kind);
+  ('final', 'schlussrechnung'), ('drafted', 'anzahlungsrechnung')) as cases(name, kind);
 insert into ids values ('plain', public.create_invoice('38300000-0000-4000-8000-000000000002',
   '38300000-0000-4000-8000-000000000010', gen_random_uuid(), '38300000-0000-4000-8000-000000000020', null, null,
   'rechnung'));
@@ -143,6 +143,9 @@ from (values
     '{"lineNetCents":20000,"taxCents":3800,"grossCents":23800}'::jsonb),
   ('abschlag', jsonb_build_array(pg_temp.line(30000, 1900), pg_temp.line(5000, 700)),
     '{"lineNetCents":35000,"taxCents":6050,"grossCents":41050}'::jsonb),
+  -- An Anzahlung still a draft: with it the share would reach the 50 % tier.
+  ('drafted', jsonb_build_array(pg_temp.line(50000, 1900)),
+    '{"lineNetCents":50000,"taxCents":9500,"grossCents":59500}'::jsonb),
   ('plain', jsonb_build_array(pg_temp.line(10000, 1900)),
     '{"lineNetCents":10000,"taxCents":1900,"grossCents":11900}'::jsonb),
   -- The whole work: 1.000,00 € at 19 % and 200,00 € at 7 %.
@@ -282,9 +285,20 @@ select pg_temp.expect_refusal(label, format('select pg_temp.issue_final(%L, %L, 
   'invoice_skonto_moved')
 from (values
   ('the 50 % tier''s Skonto', jsonb_build_array(pg_temp.allowance(1900, 500, 100000, 5000),
-    pg_temp.allowance(700, 500, 20000, 1000)), '{"lineNetCents":59000,"taxCents":9762,"grossCents":68762}'::jsonb),
+    pg_temp.allowance(700, 500, 20000, 1000)), '{"lineNetCents":59000,"taxCents":9530,"grossCents":68530}'::jsonb),
   ('no Skonto where a tier is reached', '[]'::jsonb, '{"lineNetCents":65000,"taxCents":10550,"grossCents":75550}')
 ) as cases(label, allowances, totals);
+-- A draft Anzahlung named among the deductions earns no tier: the copy never takes it.
+select pg_temp.expect_refusal('the 50 % tier through a draft Anzahlung', format(
+  'select public.issue_final_invoice(%L, %L, %L, 2, gen_random_uuid(), pg_temp.snapshot(), pg_temp.next_number(),
+    (now() at time zone ''Europe/Berlin'')::date, pg_temp.deductions() || %L::jsonb, %L, %L, false, pg_temp.tiers())',
+  '38300000-0000-4000-8000-000000000002', '38300000-0000-4000-8000-000000000010', pg_temp.id('final'),
+  jsonb_build_array(jsonb_build_object('invoiceId', pg_temp.id('drafted'), 'taxCategory', 'S',
+    'taxRateBasisPoints', 1900, 'netCents', 50000, 'taxCents', 9500)),
+  -- 5 % off: 19 % of 950,00 € and 7 % of 190,00 €, less the instalments' VAT; the guard alone would take it.
+  '{"lineNetCents":59000,"taxCents":9530,"grossCents":68530}',
+  jsonb_build_array(pg_temp.allowance(1900, 500, 100000, 5000), pg_temp.allowance(700, 500, 20000, 1000))),
+  'invoice_skonto_moved');
 -- Prepared from tiers the work no longer has, as when an order was converted into it meanwhile: refused.
 select pg_temp.expect_refusal(label, format('select pg_temp.issue_final(%L, %L, 2, %L, %L, false, %L)',
   pg_temp.skonto(), pg_temp.left_over(), '38300000-0000-4000-8000-000000000002',

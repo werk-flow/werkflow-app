@@ -369,9 +369,10 @@ begin
     where line.invoice_id = v_invoice.id and line.organization_id = p_organization_id;
     select coalesce(sum(entry."netCents"), 0) into v_prepaid
     from jsonb_to_recordset(p_deductions) as entry("invoiceId" uuid, "netCents" bigint)
+    -- Only rows the copy takes: an issued instalment, as guard_final_invoice then holds them to the standing ones.
     join public.invoices instalment
       on instalment.id = entry."invoiceId" and instalment.organization_id = p_organization_id
-      and instalment.kind = 'anzahlungsrechnung';
+      and instalment.kind = 'anzahlungsrechnung' and instalment.status <> 'entwurf';
     select (tier.value ->> 'skontoBasisPoints')::integer into v_percent
     from jsonb_array_elements(case
         when v_invoice.prepayment_skonto_removed or v_work_net <= 0 or v_prepaid <= 0 then '[]'::jsonb
