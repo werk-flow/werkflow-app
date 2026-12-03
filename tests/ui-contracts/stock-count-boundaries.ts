@@ -1,8 +1,7 @@
 import type { ActionResult } from '@/lib/action-result';
 
-// The stock count's actions (lib/inventory/stock-count-actions.ts) for the UI
-// fixture, which renders the Lager view with its „Zählen“ button: no contract
-// here opens a count, so every action answers a refusal.
+// Stock-count writes are refused here; the count-entry contract exercises
+// client validation without a backend.
 
 const refused = { success: false, error: 'not_authorized' } as const;
 

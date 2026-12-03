@@ -33,7 +33,6 @@ import {
   INVENTORY_LOCATION_TYPE_LABELS,
 } from '@/lib/inventory/types';
 import { formatDecimalDe } from '@/lib/ui/decimal';
-import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { filterByQuery } from '@/lib/ui/search';
 import { BookedCount, CountReview, describeCountFailure } from './stock-count-results';
 import { countInputId, useStockCountDrafts } from './use-stock-count-drafts';
@@ -100,13 +99,20 @@ function CountEntry({ count, onReviewed }: { count: StockCount; onReviewed: (rev
   // Every typed quantity is saved first, so the review shows what the screen shows.
   const startReview = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const form = event.currentTarget;
     void review.run(async () => {
       setReviewActionError(null);
       const failed = await drafts.settleAll();
       if (Object.keys(failed).length > 0) {
         // A field the search hides comes back before it takes the focus.
         flushSync(() => setSearch(''));
-        focusFirstInvalidField(failed);
+        // Drafts settle in edit order; focus follows the rendered rows.
+        for (const control of form.elements) {
+          if (control instanceof HTMLInputElement && failed[control.id]) {
+            control.focus();
+            break;
+          }
+        }
         setReviewActionError('Prüfe zuerst die markierten Mengen. Sie sind noch nicht gespeichert.');
         return;
       }
