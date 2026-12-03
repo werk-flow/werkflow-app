@@ -14,7 +14,9 @@ begin
   foreach signature in array array[
     'public.record_ai_approval(uuid, uuid, uuid, text, text, text, jsonb, jsonb, text, text, text, text)',
     'public.close_ai_approval(uuid, uuid, uuid, public.ai_approval_status)',
-    'public.create_client_request_from_ai_approval(uuid, uuid, uuid, jsonb)'
+    'public.create_client_request_from_ai_approval(uuid, uuid, uuid, jsonb)',
+    'public.read_ai_card(uuid, uuid, uuid, uuid[])',
+    'public.deny_ai_card(uuid, uuid, uuid[])'
   ] loop
     if has_function_privilege('anon', signature, 'execute')
       or has_function_privilege('authenticated', signature, 'execute') then
@@ -101,7 +103,7 @@ declare
 begin
   -- Each name is its own card, its key the card's turn; the two halves of mixed and refused share one card.
   foreach v_name in array array['approve', 'deny', 'expire', 'collide', 'mixed:1', 'mixed:2', 'refused:1', 'refused:2',
-    'aged:1', 'aged:2']
+    'aged:1', 'aged:2', 'whole:1', 'whole:2']
   loop
     v_index := v_index + 1;
     v_saved := public.record_ai_approval(v_org, v_author, v_run, pg_temp.card_key(v_name),
@@ -121,8 +123,8 @@ begin
       '{"kurzbeschreibung":"Heizung approve","anrufer":"Frau Berger","telefon":"0711 4455667","dringlichkeit":"hoch"}',
       '{"revision":2,"label":"Anfrage anlegen","control":"confirm","outcome":"ok","approval":{"title":"Neue Anfrage","fields":[]}}',
       'ledger:1', 'claude-haiku-5-5', 'v1', 'tool_call_anfrage_anlegen_ok') ->> 'sequence'
-      is distinct from (v_sequence - 9)::text
-    or (select count(*) from public.ai_approvals where organization_id = v_org) <> 10 then
+      is distinct from (v_sequence - 11)::text
+    or (select count(*) from public.ai_approvals where organization_id = v_org) <> 12 then
     raise exception 'A retried confirm call did not find its approval and row';
   end if;
   if (select body -> 'approval' ->> 'state' from public.ai_thread_items
@@ -310,6 +312,24 @@ begin
   exception when raise_exception then
     if sqlerrm <> 'ai_card_approved' then raise; end if;
   end;
+  -- A card's denial is one transaction: refused as a whole when one change of the named ones cannot be denied.
+  begin
+    perform public.deny_ai_card(v_org, v_author, array(select id from public.ai_approvals
+      where organization_id = v_org and item_key in ('whole:tool:1', 'whole:tool:2', 'mixed:tool:2')));
+    raise exception 'A denial with a change that cannot be denied went through';
+  exception when raise_exception then
+    if sqlerrm <> 'ai_card_approved' then raise; end if;
+  end;
+  if exists (select 1 from public.ai_approvals
+      where organization_id = v_org and item_key like 'whole:tool:%' and status <> 'pending') then
+    raise exception 'A refused card denial left part of it denied';
+  end if;
+  perform public.deny_ai_card(v_org, v_author, array(select id from public.ai_approvals
+    where organization_id = v_org and item_key like 'whole:tool:%'));
+  if (select count(*) from public.ai_approvals
+      where organization_id = v_org and item_key like 'whole:tool:%' and status = 'denied') <> 2 then
+    raise exception 'A card denial did not deny every change';
+  end if;
   if public.close_ai_approval(v_org, v_author, (select id from public.ai_approvals
         where organization_id = v_org and item_key = 'refused:tool:1'), 'denied') is distinct from 'denied'
     or pg_temp.capture(v_org, v_author, (select id from public.ai_approvals

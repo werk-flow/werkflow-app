@@ -105,12 +105,18 @@ declare
   v_sequence bigint;
 begin
   if jsonb_typeof(p_body -> 'approval') is distinct from 'object' then raise exception 'ai_approval_invalid'; end if;
-  -- The run's lock orders a proposal with the run's settlement: a settled turn's card is final.
-  select run.thread_id, run.status into v_thread_id, v_run_status from public.ai_runs run
-  where run.id = p_run_id and run.organization_id = p_organization_id and run.user_id = p_user_id
-  for update;
+  select run.thread_id into v_thread_id from public.ai_runs run
+  where run.id = p_run_id and run.organization_id = p_organization_id and run.user_id = p_user_id;
   if v_thread_id is null then raise exception 'ai_run_not_found'; end if;
   perform app_private.assert_ai_thread_author(p_organization_id, p_user_id, v_thread_id);
+  -- The thread first, then the run, the order a member's removal takes them in. The run's lock
+  -- orders a proposal with the run's settlement: a settled turn's card is final.
+  perform 1 from public.ai_threads thread
+  where thread.id = v_thread_id and thread.organization_id = p_organization_id
+  for update;
+  select run.status into v_run_status from public.ai_runs run
+  where run.id = p_run_id and run.organization_id = p_organization_id
+  for update;
   if v_run_status <> 'reserved' and not exists (
     select 1 from public.ai_approvals approval
     where approval.thread_id = v_thread_id and approval.item_key = p_item_key
@@ -224,7 +230,7 @@ begin
       where approval.organization_id = p_organization_id and approval.user_id = p_user_id
         and approval.thread_id = p_thread_id
         and pg_catalog.split_part(approval.item_key, ':tool:', 1) = v_cards[1]
-        and approval.status = 'pending' and approval.expires_at > now()
+        and approval.status = 'pending' and approval.expires_at > pg_catalog.clock_timestamp()
         and not approval.id = any(p_approval_ids)
     )
     or exists (
@@ -269,9 +275,13 @@ begin
   if p_status = 'denied' and app_private.ai_card_has(v_approval, 'executed') then
     raise exception 'ai_card_approved';
   end if;
-  if p_status = 'expired' and v_approval.expires_at > now() then raise exception 'ai_approval_not_expired'; end if;
+  -- The wall clock after the locks: a transaction's now() is when it began, before it waited.
+  if p_status = 'expired' and v_approval.expires_at > pg_catalog.clock_timestamp() then
+    raise exception 'ai_approval_not_expired';
+  end if;
   update public.ai_approvals approval
-  set status = case when approval.expires_at <= now() then 'expired' else p_status end, decided_at = now()
+  set status = case when approval.expires_at <= pg_catalog.clock_timestamp() then 'expired' else p_status end,
+    decided_at = now()
   where approval.id = v_approval.id
   returning * into v_approval;
   perform app_private.show_ai_approval(v_approval, null);
@@ -335,7 +345,7 @@ begin
   if not v_enabled then raise exception 'ai_disabled'; end if;
   if v_approval.status <> 'pending' then raise exception 'ai_approval_closed'; end if;
   if app_private.ai_card_has(v_approval, 'denied') then raise exception 'ai_card_denied'; end if;
-  if v_approval.expires_at <= now() then raise exception 'ai_approval_expired'; end if;
+  if v_approval.expires_at <= pg_catalog.clock_timestamp() then raise exception 'ai_approval_expired'; end if;
   if v_approval.arguments_hash is distinct from app_private.ai_arguments_hash(p_arguments) then
     raise exception 'ai_approval_changed';
   end if;
@@ -344,6 +354,21 @@ end;
 $$;
 revoke all on function app_private.lock_ai_approval(uuid, uuid, uuid, text, jsonb)
   from public, anon, authenticated, service_role;
+
+-- Denies the author's waiting changes of one card in one transaction: either
+-- every one is denied or none is (close_ai_approval for each, in a fixed order).
+create function public.deny_ai_card(p_organization_id uuid, p_user_id uuid, p_approval_ids uuid[])
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  v_approval_id uuid;
+begin
+  for v_approval_id in select distinct id from pg_catalog.unnest(p_approval_ids) id order by id loop
+    perform public.close_ai_approval(p_organization_id, p_user_id, v_approval_id, 'denied');
+  end loop;
+end;
+$$;
+revoke all on function public.deny_ai_card(uuid, uuid, uuid[]) from public, anon, authenticated;
+grant execute on function public.deny_ai_card(uuid, uuid, uuid[]) to service_role;
 
 -- The capture keeps its signature and return shape; its history entry gains the optional via key.
 create or replace function public.create_client_request(
@@ -462,6 +487,8 @@ begin
     return pg_catalog.jsonb_build_object('requestId', v_request.id, 'created', false);
   end if;
   if v_request.id is not null then raise exception 'ai_approval_key_taken'; end if;
+  -- The key lock may have waited: the approval must still be valid on the wall clock now.
+  if v_approval.expires_at <= pg_catalog.clock_timestamp() then raise exception 'ai_approval_expired'; end if;
 
   perform pg_catalog.set_config('werkflow.ai_provenance', pg_catalog.jsonb_build_object(
     'agent', 'werkflow_ki', 'threadId', v_approval.thread_id, 'toolCallId', v_approval.tool_call_id,

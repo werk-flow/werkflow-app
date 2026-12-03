@@ -64,6 +64,20 @@ async function closeApproval(
   return 'failed';
 }
 
+/** Denies the card's waiting changes in one transaction: all of them or none. */
+async function denyCard(admin: Admin, ctx: ActionContext, ids: string[]): Promise<Outcome> {
+  if (ids.length === 0) return 'done';
+  const { error } = await admin.rpc('deny_ai_card', {
+    p_organization_id: ctx.orgId,
+    p_user_id: ctx.userId,
+    p_approval_ids: ids,
+  });
+  if (!error) return 'done';
+  if (error.message === 'ai_card_approved') return 'decided';
+  logError('aiApprovals: denial failed', error);
+  return 'failed';
+}
+
 /**
  * Runs one pending approval's change with the arguments it holds, which its
  * tool parses again. One past its expiry closes as expired, one on a card
@@ -179,11 +193,16 @@ export async function decideAiApprovals(
     return { status: 'refused', error: 'not_authorized', rows: [] };
   // Each change keeps its own outcome: one that ran is shown as run even when a later one fails.
   let refusal: AiApprovalRefusal | null = null;
-  for (const approval of pending) {
-    const outcome =
-      input.decision === 'approve'
-        ? await approve(admin, ctx, approval)
-        : await closeApproval(admin, ctx, approval.id, 'denied');
+  if (input.decision === 'deny') {
+    const outcome = await denyCard(
+      admin,
+      ctx,
+      pending.map((approval) => approval.id),
+    );
+    if (outcome !== 'done') refusal = outcome === 'failed' ? 'load_failed' : outcome;
+  }
+  for (const approval of input.decision === 'approve' ? pending : []) {
+    const outcome = await approve(admin, ctx, approval);
     if (outcome !== 'done') {
       refusal = outcome === 'failed' ? 'load_failed' : outcome;
       break;

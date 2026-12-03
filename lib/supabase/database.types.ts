@@ -19928,6 +19928,14 @@ export type Database = {
         };
         Returns: undefined;
       };
+      deny_ai_card: {
+        Args: {
+          p_approval_ids: string[];
+          p_organization_id: string;
+          p_user_id: string;
+        };
+        Returns: undefined;
+      };
       discard_ai_thread_file: {
         Args: {
           p_file_id: string;
