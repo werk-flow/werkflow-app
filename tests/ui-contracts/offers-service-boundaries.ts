@@ -238,5 +238,11 @@ export function useRouter(): { push: () => void } {
 
 /** No contract inserts or keeps a Leistungspaket: the boundary test drives the real actions. */
 export const readOfferPackage = unexpectedWrite;
-export const savePackage = unexpectedWrite;
-export const setPackageArchived = unexpectedWrite;
+export async function savePackage(input: import('@/lib/price-catalog/action-schemas').SavePackageInput) {
+  const refusal = await holdWrite('save-package', input);
+  return refusal ? { success: false, error: refusal } : { success: true, version: input.expectedVersion + 1 };
+}
+export async function setPackageArchived(input: unknown) {
+  const refusal = await holdWrite('archive-package', input);
+  return refusal ? { success: false, error: refusal } : { success: true };
+}

@@ -1,5 +1,7 @@
 'use client';
 
+import { ANGEBOTE_NAV_ITEMS } from '@/components/angebote/angebote-navigation';
+
 import { useEffect, useState, type ComponentType, type ReactElement } from 'react';
 import { usePathname } from 'next/navigation';
 
@@ -265,7 +267,7 @@ function service(Content?: ComponentType): Shape {
 }
 
 function angebote(Content?: ComponentType): Shape {
-  return inArea('Angebote', 2, Content);
+  return inArea('Angebote', ANGEBOTE_NAV_ITEMS.length, Content);
 }
 
 function inPrefix(pathname: string, prefix: string): boolean {

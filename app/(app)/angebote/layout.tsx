@@ -1,14 +1,9 @@
 import type { ReactNode } from 'react';
+import { ANGEBOTE_NAV_ITEMS } from '@/components/angebote/angebote-navigation';
 
-import { AreaNav, type AreaNavItem } from '@/components/shared/area-nav';
+import { AreaNav } from '@/components/shared/area-nav';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
-
-const ANGEBOTE_NAV_ITEMS: readonly AreaNavItem[] = [
-  { href: '/angebote', label: 'Angebote', exact: true },
-  { href: '/angebote/leistungen', label: 'Leistungen' },
-  { href: '/angebote/leistungspakete', label: 'Leistungspakete' },
-];
 
 // The area owns the page column, the h1 and the route tabs, so subpages and
 // their loading states render content only and the header never re-mounts.

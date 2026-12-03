@@ -85,6 +85,7 @@ declare global {
       | 'supplier-catalog'
       | 'inventory-movements'
       | 'leistungen'
+      | 'leistungen-packages'
       | 'customer-conditions'
       | 'customer-conditions-section'
       | 'customer-payment-terms'

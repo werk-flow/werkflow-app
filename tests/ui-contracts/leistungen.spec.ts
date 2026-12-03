@@ -1,6 +1,7 @@
+import { packageUnconfirmedLayer, packageUnconfirmedRows } from './leistungspakete-markers';
 import { expect, test, type Page } from '@playwright/test';
 import { visibleText } from '../golden/support/steps/shared';
-import { openContractFixture } from './open-fixture';
+import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // The Leistungen list (docs/features/commercial-and-finance.md): a phone card
 // shows the description the desktop row shows, a saved price closes its dialog
@@ -68,4 +69,86 @@ test('„Leistung anlegen“ is hidden while the list failed to load and opens i
   await page.getByRole('button', { name: 'Erneut laden', exact: true }).click();
   await create.click();
   await expect(list.getByLabel('Anlegen-Dialog')).toHaveText('offen');
+});
+
+for (const width of [375, 1280]) {
+  test(`package archive projects immediately and rolls back a refusal at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openContractFixture(page, 'leistungen-packages', { stylesheet: true });
+    await page
+      .getByRole('button', { name: 'Aktionen öffnen', exact: true })
+      .filter({ visible: true })
+      .click();
+    await page.getByRole('menuitem', { name: 'Archivieren', exact: true }).click();
+    await expectHeldWrite(page, 'archive-package');
+    await expect(page.getByRole('button', { name: 'Wartung', exact: true })).toHaveCount(0);
+    await expect(packageUnconfirmedLayer(page)).toHaveAttribute('data-unconfirmed-layer', '');
+    await answerHeldWrite(page, 'save_failed');
+    await expect(
+      page.getByRole('button', { name: 'Wartung', exact: true }).filter({ visible: true }),
+    ).toBeVisible();
+    await expect(page.getByRole('alert')).toContainText('konnte nicht geändert werden');
+  });
+  test(`a refused package edit restores the row and keeps the entered name at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openContractFixture(page, 'leistungen-packages', { stylesheet: true });
+    await page.getByRole('button', { name: 'Wartung', exact: true }).filter({ visible: true }).click();
+    const dialog = page.getByRole('dialog');
+    const name = dialog.getByRole('textbox', { name: 'Name', exact: false });
+    await name.fill('Neue Wartung');
+    await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expectHeldWrite(page, 'save-package');
+    await expect(
+      page
+        .getByRole('button', { name: 'Neue Wartung', exact: true, includeHidden: true })
+        .filter({ visible: true }),
+    ).toBeVisible();
+    await answerHeldWrite(page, 'save_failed');
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await expect(name).toHaveValue('Neue Wartung');
+    await expect(
+      page
+        .getByRole('button', { name: 'Wartung', exact: true, includeHidden: true })
+        .filter({ visible: true }),
+    ).toBeVisible();
+    await expect(packageUnconfirmedRows(page)).toHaveCount(0);
+  });
+
+  test(`package edit projects before the answer and survives stale props at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openContractFixture(page, 'leistungen-packages', { stylesheet: true });
+    await page.getByRole('button', { name: 'Wartung', exact: true }).filter({ visible: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('textbox', { name: 'Name', exact: false }).fill('Neue Wartung');
+    await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expectHeldWrite(page, 'save-package');
+    const row = page
+      .getByRole('button', { name: 'Neue Wartung', exact: true, includeHidden: true })
+      .filter({ visible: true });
+    await expect(row).toBeVisible();
+    await answerHeldWrite(page, null);
+    await expect(dialog).toHaveCount(0);
+    await page.getByRole('button', { name: 'Alten Stand lesen' }).click();
+    await expect(row).toBeVisible();
+    await expect(packageUnconfirmedRows(page).filter({ visible: true })).toHaveCount(1);
+    await page.getByRole('button', { name: 'Gespeicherten Stand lesen' }).click();
+    await expect(row).toBeVisible();
+    await expect(packageUnconfirmedRows(page)).toHaveCount(0);
+  });
+}
+
+test('an edited package leaving the current page clears its unconfirmed layer', async ({ page }) => {
+  await openContractFixture(page, 'leistungen-packages', { stylesheet: true });
+  await page.getByRole('button', { name: 'Wartung', exact: true }).filter({ visible: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Name', exact: false }).fill('Neue Wartung');
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'save-package');
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole('button', { name: 'Archivierten Stand lesen' }).click();
+  await expect(packageUnconfirmedRows(page)).toHaveCount(0);
+  await expect(packageUnconfirmedLayer(page)).not.toHaveAttribute('data-unconfirmed-layer');
 });

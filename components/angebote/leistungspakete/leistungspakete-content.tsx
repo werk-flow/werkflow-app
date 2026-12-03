@@ -10,6 +10,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { RefreshButton } from '@/components/ui/refresh-button';
 import { SearchInput } from '@/components/ui/search-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
@@ -72,22 +73,74 @@ function PackagesToolbar({
   );
 }
 
+/** Catalog labels come from the last read until the new version is read. */
+function projectedPackageLines(entry: PackageListEntry, input: SavePackageInput): PackageListEntry['lines'] {
+  return input.lines.map((line) => {
+    if (line.kind === 'free') return { ...line, entryId: null, number: null, archived: false };
+    const entryId = line.kind === 'article' ? line.articleId : line.leistungId;
+    const known = entry.lines.find((current) => current.kind === line.kind && current.entryId === entryId);
+    return {
+      kind: line.kind,
+      entryId,
+      number: known?.number ?? null,
+      name: known?.name ?? (line.kind === 'article' ? 'Artikel' : 'Leistung'),
+      description: '',
+      unit: known?.unit ?? '',
+      quantity: line.quantity,
+      unitPriceCents: null,
+      taxRateBasisPoints: null,
+      archived: known?.archived ?? false,
+    };
+  });
+}
+
 /**
  * The writes of the list. Each action revalidates the route, so its response
  * carries the new page; a changed row stays marked until those props land.
  */
-function usePackageWrites(entries: readonly PackageListEntry[]) {
+function usePackageWrites(entries: readonly PackageListEntry[], view: LeistungListView) {
   const { showBanner } = useBanner();
   const settle = useSettleOnChange(entries);
+  const list = useOptimisticList({ items: entries, getId: (entry) => entry.id });
+  const [previousEntries, setPreviousEntries] = useState(entries);
+  if (previousEntries !== entries) {
+    setPreviousEntries(entries);
+    // Immutable versions confirm an edit despite newly allocated line objects.
+    // A row absent from the next page also confirms that it left this view.
+    for (const previous of previousEntries) {
+      if (!list.isOptimistic(previous.id)) continue;
+      const confirmed = entries.find((entry) => entry.id === previous.id);
+      const echo = list.items.find(({ item }) => item.id === previous.id)?.item;
+      if (!confirmed || (echo && confirmed.version >= echo.version && confirmed.archived === echo.archived)) {
+        list.rollback(previous.id);
+      }
+    }
+  }
   const { run: runBusy, isBusy } = useBusyIds();
 
   const save = async (input: SavePackageInput): Promise<ActionResult> => {
     const since = settle.markChange();
-    const result = await savePackage(input);
-    if (!result.success) return result;
+    const previous = entries.find((entry) => entry.id === input.packageId);
+    if (previous)
+      list.update(previous.id, {
+        ...previous,
+        name: input.name.trim(),
+        version: input.expectedVersion + 1,
+        lines: projectedPackageLines(previous, input),
+      });
+    const result = await savePackage(input).catch((): { success: false; error: string } => ({
+      success: false,
+      error: 'save_failed',
+    }));
+    if (!result.success) {
+      if (previous) list.rollback(previous.id);
+      return result;
+    }
     if (input.packageId) {
       const packageId = input.packageId;
-      void runBusy(packageId, () => settle(since));
+      void runBusy(packageId, async () => {
+        await settle(since);
+      });
     }
     showBanner({
       variant: 'success',
@@ -101,8 +154,11 @@ function usePackageWrites(entries: readonly PackageListEntry[]) {
   const setArchived = (entry: PackageListEntry, archived: boolean): void => {
     void runBusy(entry.id, async () => {
       const since = settle.markChange();
+      if (archived === (view === 'archiviert')) list.insert(entry.id, { ...entry, archived });
+      else list.remove(entry.id);
       const result = await setPackageArchived({ packageId: entry.id, archived }).catch(() => null);
       if (!result?.success) {
+        list.rollback(entry.id);
         const reason = result
           ? describeFailure(result.error, PACKAGE_FAILURE_MESSAGES, 'Bitte versuche es erneut.')
           : 'Bitte versuche es erneut.';
@@ -120,7 +176,7 @@ function usePackageWrites(entries: readonly PackageListEntry[]) {
     });
   };
 
-  return { save, setArchived, isBusy };
+  return { save, setArchived, isBusy: (id: string) => isBusy(id) || list.isOptimistic(id), list };
 }
 
 /**
@@ -140,13 +196,16 @@ export function PackagesContent({
   const shownSearch = navigation.busy ? search : query.search;
   const shownView = navigation.busy ? view : query.view;
   const [editingId, setEditingId] = useState<string | null>(null);
-  const writes = usePackageWrites(entries);
+  const writes = usePackageWrites(entries, query.view);
+  const visibleEntries = writes.list.items.map(({ item }) => item);
+  const shownTotal = total + visibleEntries.length - entries.length;
   const createDialog = usePageAction();
   const editing = entries.find((entry) => entry.id === editingId);
   const actions: PackageRowActions = {
     onEdit: (entry) => setEditingId(entry.id),
     onSetArchived: writes.setArchived,
     isBusy: writes.isBusy,
+    isOptimistic: writes.list.isOptimistic,
   };
 
   return (
@@ -167,21 +226,21 @@ export function PackagesContent({
           }}
         />
         <p className="text-sm text-muted-foreground">
-          {total} {total === 1 ? 'Leistungspaket' : 'Leistungspakete'}
+          {shownTotal} {shownTotal === 1 ? 'Leistungspaket' : 'Leistungspakete'}
         </p>
       </div>
-      {entries.length === 0 ? (
+      {visibleEntries.length === 0 ? (
         <PackagesEmpty hasAnyPackage={hasAnyPackage} query={query} />
       ) : (
         <>
-          <PackagesCards entries={entries} actions={actions} />
-          <PackagesTable entries={entries} actions={actions} />
+          <PackagesCards entries={visibleEntries} actions={actions} />
+          <PackagesTable entries={visibleEntries} actions={actions} />
         </>
       )}
       <ListPagination
         label="Leistungspakete"
         page={query.page}
-        total={total}
+        total={shownTotal}
         busy={navigation.busy}
         onPageChange={(page) => navigation.navigate({ page })}
       />

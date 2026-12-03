@@ -187,10 +187,33 @@ select pg_temp.expect_refusal('a quantity with four decimals',
 select pg_temp.expect_refusal('a Paket without a line',
   $sql$select pg_temp.save('38870000-0000-4000-8000-000000000002', null, 0, gen_random_uuid(), '[]')$sql$,
   'invalid_input');
-select pg_temp.expect_refusal('a free line at an unknown tax rate',
-  $sql$select pg_temp.save('38870000-0000-4000-8000-000000000002', null, 0, gen_random_uuid(),
-    jsonb_build_array(jsonb_build_object('kind', 'free', 'name', 'X', 'description', '', 'unit', 'piece',
-      'quantity', '1', 'unitPriceCents', 100, 'taxRateBasisPoints', 1600)))$sql$, '23514');
+savepoint vat_refusal;
+do $$
+declare
+  v_key uuid := gen_random_uuid();
+  v_before bigint := (select count(*) from public.offer_packages
+    where organization_id = '38870000-0000-4000-8000-000000000010');
+begin
+  perform pg_temp.expect_refusal('a free line at an unknown tax rate',
+    format($sql$select pg_temp.save('38870000-0000-4000-8000-000000000002', null, 0, %L,
+      jsonb_build_array(jsonb_build_object('kind', 'free', 'name', 'X', 'description', '', 'unit', 'piece',
+        'quantity', '1', 'unitPriceCents', 100, 'taxRateBasisPoints', 1600)))$sql$, v_key), '23514');
+  if (select count(*) from public.offer_packages
+      where organization_id = '38870000-0000-4000-8000-000000000010') is distinct from v_before
+    or exists (select 1 from public.offer_package_versions
+      where organization_id = '38870000-0000-4000-8000-000000000010' and attempt_key = v_key) then
+    raise exception 'a late VAT refusal left a package or version';
+  end if;
+  perform pg_temp.save('38870000-0000-4000-8000-000000000002', null, 0, v_key, pg_temp.lines('1', 100));
+  if (select count(*) from public.offer_packages
+      where organization_id = '38870000-0000-4000-8000-000000000010') is distinct from v_before + 1
+    or (select count(*) from public.offer_package_versions
+      where organization_id = '38870000-0000-4000-8000-000000000010' and attempt_key = v_key) is distinct from 1::bigint then
+    raise exception 'a valid retry after a VAT refusal did not create exactly one package';
+  end if;
+end;
+$$;
+rollback to savepoint vat_refusal;
 
 -- A version and its lines never change and are never deleted; a Paket is archived, never deleted.
 select pg_temp.expect_refusal('a line appended to a saved version',
@@ -307,6 +330,19 @@ begin
     or v_read #>> '{offer,sections,0,positions,0,unitPriceCents}' is distinct from '8900' then
     raise exception 'the Position did not keep its own values';
   end if;
+  perform public.save_offer_content('38870000-0000-4000-8000-000000000002',
+    '38870000-0000-4000-8000-000000000010',
+    (select id from public.offers where organization_id = '38870000-0000-4000-8000-000000000010'),
+    (v_read #>> '{offer,contentVersion}')::integer, gen_random_uuid(),
+    jsonb_set(jsonb_set(jsonb_set(pg_temp.content(v_read #> '{packageSources,0,0}', 'free'),
+      '{0,positions,0,quantity}', '"1"'), '{0,positions,0,amountCents}', '8900'), '{0,netCents}', '8900'),
+    '{"netCents": 8900, "taxCents": 1691, "grossCents": 10591, "packages": true}');
+  v_read := public.get_offer_with_costs('38870000-0000-4000-8000-000000000010',
+    (select id from public.offers where organization_id = '38870000-0000-4000-8000-000000000010'));
+  if v_read #>> '{offer,sections,0,positions,0,quantity}' is distinct from '1.000'
+    or v_read #>> '{packageSources,0,0,versionId}' is distinct from (select first_version::text from ids) then
+    raise exception 'a second offer save lost its changed quantity or original package version';
+  end if;
   -- get_offer, which a document reads, names no Paket.
   if public.get_offer('38870000-0000-4000-8000-000000000010',
       (select id from public.offers where organization_id = '38870000-0000-4000-8000-000000000010'))::text
@@ -332,7 +368,7 @@ do $$
 begin
   if (select line.quantity from public.offer_positions line
       where line.organization_id = '38870000-0000-4000-8000-000000000010'
-        and line.package_version_id = (select first_version from ids)) is distinct from 0.5 then
+        and line.package_version_id = (select first_version from ids)) is distinct from 1 then
     raise exception 'a later Paket save changed the offer''s Position';
   end if;
 end;

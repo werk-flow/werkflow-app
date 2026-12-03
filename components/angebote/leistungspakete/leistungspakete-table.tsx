@@ -18,6 +18,7 @@ export type PackageRowActions = {
   onEdit: (entry: PackageListEntry) => void;
   onSetArchived: (entry: PackageListEntry, archived: boolean) => void;
   isBusy: (id: string) => boolean;
+  isOptimistic: (id: string) => boolean;
 };
 
 /** „0,5 Std Monteurstunde“ */
@@ -98,7 +99,13 @@ export function PackagesTable({
         <ColumnsTableHeader columns={PACKAGE_COLUMNS} />
         <TableBody>
           {entries.map((entry) => (
-            <TableRow key={entry.id} rowId={entry.id} interactive onClick={() => actions.onEdit(entry)}>
+            <TableRow
+              key={entry.id}
+              rowId={entry.id}
+              unconfirmed={actions.isOptimistic(entry.id)}
+              interactive
+              onClick={() => actions.onEdit(entry)}
+            >
               <TableCell className="max-w-0">
                 <PackageName entry={entry} actions={actions} />
               </TableCell>
@@ -128,7 +135,13 @@ export function PackagesCards({
   return (
     <div className="space-y-2 md:hidden">
       {entries.map((entry) => (
-        <ListRow key={entry.id} rowId={entry.id} interactive onClick={() => actions.onEdit(entry)}>
+        <ListRow
+          key={entry.id}
+          rowId={entry.id}
+          unconfirmed={actions.isOptimistic(entry.id)}
+          interactive
+          onClick={() => actions.onEdit(entry)}
+        >
           <div className="min-w-0 flex-1 space-y-1">
             <PackageName entry={entry} actions={actions} />
             <PackageLineSummary entry={entry} />
