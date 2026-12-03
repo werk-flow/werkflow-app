@@ -231,10 +231,11 @@ async function readBackTo(
       logError('getAiThreadWindow: reach-back read failed', gap.error);
       return 'load_failed';
     }
-    // A row may have grown since the measure, such as an answer still being written: the cap holds.
+    // A row may have grown since the measure, such as an answer still being written: the cap holds,
+    // and the next start's reach is shorter.
     const shown = gap.data.flatMap((item) => messageFromItem(item) ?? []);
     const bytes = shown.reduce((sum, entry) => sum + entry.bytes, latest.bytes);
-    return bytes > WINDOW_BYTES ? [] : shown.map((entry) => entry.entry);
+    if (bytes <= WINDOW_BYTES) return shown.map((entry) => entry.entry);
   }
   return [];
 }
