@@ -85,6 +85,18 @@ function PendingLocationCard({ location }: { location: PendingLocationDraft }) {
   );
 }
 
+/** On hand at the place, and what is reserved and still available there. */
+function placeStockText(
+  stock: { quantityOnHand: number; reservedQuantity: number } | undefined,
+  unit: string,
+): string {
+  const onHand = stock?.quantityOnHand ?? 0;
+  const reserved = stock?.reservedQuantity ?? 0;
+  const text = formatInventoryQuantity(onHand, unit, 3);
+  if (reserved <= 0) return text;
+  return `${text} · ${formatInventoryQuantity(reserved, unit, 3)} reserviert · ${formatInventoryQuantity(onHand - reserved, unit, 3)} verfügbar`;
+}
+
 /** One Lager with its item count and a preview of the items stored there. */
 function LocationCard({
   location,
@@ -143,13 +155,7 @@ function LocationCard({
               >
                 <span className="min-w-0 truncate font-medium">{item.name}</span>
                 <span className="shrink-0 tabular-nums text-muted-foreground">
-                  {formatInventoryQuantity(stock?.quantityOnHand ?? 0, item.unit, 3)}
-                  {(stock?.reservedQuantity ?? 0) > 0 &&
-                    ` · ${formatInventoryQuantity(stock?.reservedQuantity ?? 0, item.unit, 3)} reserviert · ${formatInventoryQuantity(
-                      (stock?.quantityOnHand ?? 0) - (stock?.reservedQuantity ?? 0),
-                      item.unit,
-                      3,
-                    )} verfügbar`}
+                  {placeStockText(stock, item.unit)}
                 </span>
                 {item.isActive && item.trackQuantity && location.isActive && (
                   <TransferStockButton
