@@ -29,8 +29,8 @@
 --    offer never shows a draft's tiers it was not sent with.
 -- 7. get_work_skonto_terms: the tiers of the accepted revision of every
 --    order bound to a job or project, for the server's reader
---    (lib/offers/skonto-terms.ts). A later revision draft of the offer
---    changes the offer's tiers only, never an accepted revision's. No tier is
+--    (readWorkSkontoTerms in lib/offers/reads.ts). A later revision draft of
+--    the offer changes the offer's tiers only, never an accepted revision's. No tier is
 --    chosen here and nothing is deducted: E2c's Schlussrechnung picks the
 --    tier the work's Anzahlungsrechnungen reached.
 --

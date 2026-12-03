@@ -23,7 +23,7 @@ const world = installActionWorld({});
 mock.module('next/cache', () => ({ updateTag: () => {}, revalidatePath: () => {}, revalidateTag: () => {} }));
 
 const { updateOffer } = await import('@/lib/offers/actions');
-const { readWorkSkontoTerms } = await import('@/lib/offers/skonto-terms');
+const { readWorkSkontoTerms } = await import('@/lib/offers/reads');
 
 const header = {
   offerId: ownOfferId,
