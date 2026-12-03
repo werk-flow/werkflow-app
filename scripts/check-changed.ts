@@ -3,13 +3,13 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { CHANGED_CHECK_BASE, changedCheckPlan, unitTestSourcesOf } from '../lib/testing/runner/changed-check';
 import { acquireHeavySlot } from '../lib/testing/runner/heavy-slot';
+import { withWorkspaceTestLock } from '../lib/testing/runner/workspace-test-lock';
+import { staticGates } from '../lib/testing/selection/test-groups';
 
 // `bun run check:changed`: the fast check an agent runs before it pushes
-// (docs/technical/testing.md, "Run checks while you work"). It formats and
-// lints the files that differ from the merge base, typechecks and looks for
-// unused code across the repository, checks that an added migration sorts
-// after main's newest, brings the shared local stack to main and fails while
-// it holds anything main lacks, and runs the unit tests beside the changed files.
+// (docs/technical/testing.md, "Run checks while you work"). It runs Fast's
+// static gates with format and lint scoped to the diff, syncs the shared
+// local stack to main, and runs unit tests selected for the changed files.
 // Committed, uncommitted and untracked changes all count.
 // It holds one of the machine's heavy slots until it exits (lib/testing/runner/heavy-slot.ts).
 await acquireHeavySlot('check:changed');
@@ -57,41 +57,40 @@ function step(name: string, command: readonly string[]): Promise<Outcome> {
 }
 
 const bin = (tool: string): string => resolve(repositoryRoot, 'node_modules/.bin', tool);
+
+function staticStep(gate: ReturnType<typeof staticGates>[number]): Promise<Outcome> | null {
+  if (gate.id === 'static:format')
+    return plan.formatted.length
+      ? step(gate.id, [
+          bin('prettier'),
+          '--check',
+          '--log-level',
+          'warn',
+          '--ignore-unknown',
+          ...plan.formatted,
+        ])
+      : null;
+  if (gate.id === 'static:lint')
+    return plan.linted.length
+      ? step(gate.id, [process.execPath, 'run', gate.script, '--no-warn-ignored', ...plan.linted])
+      : null;
+  return step(gate.id, [process.execPath, 'run', gate.script]);
+}
+
 const started = Date.now();
 console.info(
   `[check:changed] ${changed.length} changed files since ${base.slice(0, 12)} (merge base with ${CHANGED_CHECK_BASE}); ${plan.unitTests.length} unit test files.`,
 );
-const outcomes = await Promise.all([
-  plan.formatted.length
-    ? step('format', [
-        bin('prettier'),
-        '--check',
-        '--log-level',
-        'warn',
-        '--ignore-unknown',
-        ...plan.formatted,
-      ])
-    : null,
-  plan.linted.length
-    ? step('lint', [bin('eslint'), '--max-warnings', '0', '--no-warn-ignored', ...plan.linted])
-    : null,
-  // Cold on purpose: TypeScript 7.0.2's incremental build info keeps stale diagnostics after a JSON
-  // module or a lib/target change (microsoft/TypeScript#64025, #64552). A cold run takes about 10 s.
-  step('typecheck', [
-    'node',
-    resolve(repositoryRoot, 'node_modules/typescript7/bin/tsc'),
-    '--noEmit',
-    '--incremental',
-    'false',
+// The dependency audit and unit runner both inherit this workspace lock.
+const outcomes = await withWorkspaceTestLock({ operation: 'check:changed', repositoryRoot }, () =>
+  Promise.all([
+    ...staticGates().map(staticStep),
+    step('shared stack', [process.execPath, 'scripts/local-stack.ts', 'sync', '--no-wait']),
+    plan.unitTests.length
+      ? step('unit', [process.execPath, 'scripts/run-unit-tests.ts', ...plan.unitTests])
+      : null,
   ]),
-  step('unused', [bin('knip'), '--no-progress', '--cache']),
-  step('migration order', [process.execPath, 'scripts/check-migration-order.ts']),
-  // The stack every worktree shares is main at some commit (lib/testing/local-stack/stack-sync.ts).
-  step('shared stack', [process.execPath, 'scripts/local-stack.ts', 'sync', '--no-wait']),
-  plan.unitTests.length
-    ? step('unit', [process.execPath, 'scripts/run-unit-tests.ts', ...plan.unitTests])
-    : null,
-]);
+);
 let failed = false;
 for (const outcome of outcomes) {
   if (!outcome) continue;

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { changedCheckPlan, unitTestSourcesOf } from './changed-check';
 
 test('formats and lints changed sources and runs the unit tests beside changed modules', () => {
@@ -52,6 +53,20 @@ test('a tracked unit test deleted before it is staged is not read', () => {
     read,
   );
   expect([...sources.keys()]).toEqual(['lib/a/kept.test.ts']);
+});
+
+test('a changed offer component selects the EmptyState copy test that scans its source', () => {
+  const copyTest = 'lib/ui/empty-state-copy.test.ts';
+  const sources = new Map([
+    [copyTest, readFileSync(new URL('../../ui/empty-state-copy.test.ts', import.meta.url), 'utf8')],
+  ]);
+  const selected = (file: string): string[] => changedCheckPlan([file], () => false, sources).unitTests;
+  expect(selected('components/angebote/offer-header-dialog.tsx')).toEqual([`./${copyTest}`]);
+  expect(selected('components/angebote/offer-header-facts.tsx')).toEqual([`./${copyTest}`]);
+  expect(selected('components/angebote/offer-skonto-tier-fields.tsx')).toEqual([`./${copyTest}`]);
+  expect(selected('app/(app)/angebote/page.tsx')).toEqual([`./${copyTest}`]);
+  expect(selected('components/angebote/offer-helpers.ts')).toEqual([]);
+  expect(selected('tests/ui-contracts/offers-boundaries.tsx')).toEqual([]);
 });
 
 test('a change without sources runs no unit test', () => {
