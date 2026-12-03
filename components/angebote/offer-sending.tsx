@@ -75,7 +75,7 @@ export function OfferSendActions({ offer, sendable }: { offer: SendableOffer; se
           Vorschau
         </Button>
       )}
-      {open && <OfferPreviewDialog offer={offer} onClose={() => setOpen(false)} />}
+      {open && <OfferPreviewDialog offer={offer} sendable={sendable} onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -185,10 +185,24 @@ function useOfferSend(offer: SendableOffer, preview: PdfPreview, onSent: () => v
  * and the server files exactly the PDF shown here, or refuses when its
  * rendering changed since. WerkFlow sends nothing itself.
  */
-function OfferPreviewDialog({ offer, onClose }: { offer: SendableOffer; onClose: () => void }) {
+function OfferPreviewDialog({
+  offer,
+  sendable,
+  onClose,
+}: {
+  offer: SendableOffer;
+  sendable: boolean;
+  onClose: () => void;
+}) {
+  // The draft's versions the preview renders. A changed draft renders anew; once the page shows
+  // the offer sent, the preview keeps the last draft's PDF while the send settles.
+  const [shown, setShown] = useState({ version: offer.version, contentVersion: offer.contentVersion });
+  if (sendable && (shown.version !== offer.version || shown.contentVersion !== offer.contentVersion)) {
+    setShown({ version: offer.version, contentVersion: offer.contentVersion });
+  }
   const preview = usePdfRead({
     path: `/api/angebote/vorschau?angebot=${offer.id}`,
-    deps: [offer.version, offer.contentVersion],
+    deps: [shown.version, shown.contentVersion],
     failureMessage: 'Die Vorschau konnte nicht erstellt werden.',
   });
   const send = useOfferSend(offer, preview, onClose);

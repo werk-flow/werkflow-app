@@ -932,16 +932,27 @@ test.describe('an offer change confirms only on its page', () => {
 
   for (const [name, change] of Object.entries(OFFER_CHANGES)) {
     test(`${name}: the page that hides its trigger confirms it`, async ({ page }) => {
+      let previews = 0;
+      await page.route('http://localhost/api/angebote/vorschau**', (route) => {
+        previews += 1;
+        return route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4\n' });
+      });
       await open(page, change);
+      // The open dialog hides the page from the accessibility tree: the trigger is found behind it.
+      const trigger = page
+        .getByRole('main', { includeHidden: true })
+        .getByRole('button', { name: change.trigger, exact: true, includeHidden: true });
+      await expect(trigger).toHaveCount(1);
+      const previewsBefore = previews;
       // The revalidated page arrives with the answer, without the trigger: the dialog stays until it settled.
       await page.evaluate(() => window.uiContractOfferMovedOnRender?.(2));
-      await expect(
-        page.getByRole('main').getByRole('button', { name: change.trigger, exact: true }),
-      ).toHaveCount(0);
+      await expect(trigger).toHaveCount(0);
       await expect(change.dialog(page)).toBeVisible();
       await answerHeldWrite(page, null);
       await expect(visibleText(page, change.success)).toBeVisible();
       await expect(change.dialog(page)).toHaveCount(0);
+      // A preview open over the sent offer keeps the draft's PDF instead of asking for another one.
+      expect(previews).toBe(previewsBefore);
     });
 
     test(`${name}: a page that never arrives shows no success`, async ({ page }) => {

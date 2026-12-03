@@ -85,6 +85,7 @@ const OFFER_COPY = {
   accepted: (revision: number, name: string) => `Revision ${revision} angenommen von ${name}`,
   replacedBy: (revision: number) => `Ersetzt durch Revision ${revision}`,
   recipient: (name: string) => `An ${name}`,
+  forCustomer: (name: string) => `für ${name}`,
   bedarf: 'Bedarfsposition',
   insteadOf: (number: string) => `Statt ${number}`,
 } as const;
@@ -266,4 +267,9 @@ export function revisionRecipient(revision: Locator, name: string): Locator {
 /** „Annahme erfassen“ of the offer page; gone once the offer is decided. */
 export function acceptOfferButton(page: Page): Locator {
   return page.getByRole('main').getByRole('button', { name: OFFER_COPY.accept, exact: true });
+}
+
+/** The offer header's customer, which follows the customer's current name. */
+export function offerHeaderCustomer(page: Page, name: string): Locator {
+  return page.getByRole('main').getByText(new RegExp(`· ${escapeRegExp(OFFER_COPY.forCustomer(name))}$`));
 }

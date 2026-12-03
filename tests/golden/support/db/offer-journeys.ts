@@ -162,10 +162,12 @@ export async function seedInstallationOfferDraft(
 
 /** Renames the customer, as another session would; a sent revision and an Annahme keep the old name. */
 export async function renameOfferCustomer(world: TestWorld, clientId: string, name: string): Promise<void> {
-  await createAdminClient()
+  const { data } = await createAdminClient()
     .from('clients')
     .update({ name: `${name} ${world.runId}` })
     .eq('organization_id', world.orgId)
     .eq('id', clientId)
+    .select('id')
     .throwOnError();
+  if (data.length !== 1) throw new Error(`The customer rename changed ${data.length} rows instead of one.`);
 }

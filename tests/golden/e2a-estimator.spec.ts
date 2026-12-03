@@ -16,6 +16,7 @@ import {
   createOfferInDialog,
   offerDecision,
   offerEditor,
+  offerHeaderCustomer,
   offerRevision,
   recordOfferAcceptance,
   recordOfferSent,
@@ -135,6 +136,8 @@ test.describe('E2a Angebote schreiben, überarbeiten und annehmen @E2A-K9B', () 
     await test.step('Die angenommene Revision und ihr Auftragsumfang bleiben, wie sie waren', async () => {
       await renameOfferCustomer(world, clientId, 'Wohnungsbau Birkenhof');
       await adminPage.reload();
+      // The header follows the customer; the Annahme and the sent revision keep what they froze.
+      await expect(offerHeaderCustomer(adminPage, `Wohnungsbau Birkenhof ${world.runId}`)).toBeVisible();
       const decision = offerDecision(adminPage);
       await expect(acceptanceHeadline(decision, 2, 'Max Mustermann')).toBeVisible();
       const box = acceptedScopeLine(decision, '1.2 Neutralisationsbox Birke');
