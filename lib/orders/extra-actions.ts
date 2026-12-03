@@ -12,7 +12,7 @@ import { decideExtraSchema, type DecideExtraInput } from './extra-types';
 
 // The office's steps on a Nachtrag: price, agree, release, dispute, decline
 // (decide_order_extra in
-// supabase/migrations/20271001200000_record_an_extra_as_a_nachtrag.sql). The
+// supabase/migrations/20271003120000_record_an_extra_as_a_nachtrag.sql). The
 // action resolves the caller's organization and manager role on the server
 // and passes only those; the one database call checks the manager again under
 // the Nachtrag's lock and writes its history entry.

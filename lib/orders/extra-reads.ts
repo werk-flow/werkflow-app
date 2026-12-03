@@ -13,7 +13,7 @@ import {
 } from './extra-types';
 
 // The reads of Nachträge (get_work_extras in
-// supabase/migrations/20271001200000_record_an_extra_as_a_nachtrag.sql). Only
+// supabase/migrations/20271003120000_record_an_extra_as_a_nachtrag.sql). Only
 // the server reads them, with the service role, after its caller has
 // established who may read what: readWorkOrders the office, which reads the
 // price; the Nachweis's detail the assigned field worker and the lead, who

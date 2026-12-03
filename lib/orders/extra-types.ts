@@ -6,7 +6,7 @@ import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 
 // A Nachtrag: a Regie- oder Änderungsnachweis on work with an order
-// (supabase/migrations/20271001200000_record_an_extra_as_a_nachtrag.sql). The
+// (supabase/migrations/20271003120000_record_an_extra_as_a_nachtrag.sql). The
 // field reports it with the Nachweis, the project lead confirms or returns it,
 // Admin and Büro price, release, dispute or decline it. WerkFlow records
 // these facts and internal decisions; no label says the customer owes a price.

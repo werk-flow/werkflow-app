@@ -157,3 +157,24 @@ export function draftAmounts(
     },
   };
 }
+
+/** The amounts of the lines, or null for a line the line rule refuses: the office's input to fix. */
+export function draftAmountsOrNull(lines: readonly InvoiceLineValues[]): DraftAmounts | null {
+  try {
+    return draftAmounts(lines);
+  } catch (error) {
+    if (error instanceof RangeError) return null;
+    throw error;
+  }
+}
+
+/** The lines as the database stores them: each with its VAT category and the amount the server computed. */
+export function storedDraftLines<Line extends InvoiceLineValues>(
+  lines: readonly Line[],
+  amounts: DraftAmounts,
+): Array<Line & { taxCategory: 'S' | 'Z'; netCents: number }> {
+  return lines.map((line, index) => {
+    const taxCategory: 'S' | 'Z' = line.taxRateBasisPoints === 0 ? 'Z' : 'S';
+    return { ...line, taxCategory, netCents: amounts.lineNetCents[index] ?? 0 };
+  });
+}

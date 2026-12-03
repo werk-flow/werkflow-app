@@ -1,5 +1,5 @@
 -- A Regie- oder Änderungsnachweis on work with an order becomes a Nachtrag
--- (migration 20271001200000_record_an_extra_as_a_nachtrag.sql). The field
+-- (migration 20271003120000_record_an_extra_as_a_nachtrag.sql). The field
 -- records who authorized it, how, when and the price basis, never an amount;
 -- the submission opens the Nachtrag in the same call; the work's lead
 -- confirms or returns it, a lead of other work cannot; only Admin and Büro
