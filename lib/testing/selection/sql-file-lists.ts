@@ -22,7 +22,8 @@ export const MAINTENANCE_VISIT_SQL_SCOPES: readonly string[] = ['service', 'work
 
 /**
  * An offer's header, content, Positionsarten, Nachlässe, sending, Annahme,
- * conversion into work, and the Abrechnungsgrundlage of work without one (`sql:offers`).
+ * conversion into work, the billing steps of that work and the
+ * Abrechnungsgrundlage of work without one (`sql:offers`).
  */
 export const OFFER_SQL_FILES: readonly string[] = [
   'offers.sql',
@@ -33,6 +34,8 @@ export const OFFER_SQL_FILES: readonly string[] = [
   'offer_acceptance.sql',
   'offer_conversion.sql',
   'offer_conversion_concurrency.sql',
+  'billing_steps.sql',
+  'billing_steps_concurrency.sql',
   'work_charging_bases.sql',
 ];
 

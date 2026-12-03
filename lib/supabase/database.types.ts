@@ -432,6 +432,166 @@ export type Database = {
           },
         ];
       };
+      billing_step_positions: {
+        Row: {
+          amount_cents: number;
+          cost_amount_cents: number | null;
+          cost_price_quantity: number | null;
+          decision: string;
+          exclusion_reason: string | null;
+          id: string;
+          material_line_id: string | null;
+          name: string;
+          order_line_id: string | null;
+          organization_id: string;
+          position: number;
+          price_quantity: number;
+          quantity: number;
+          source_kind: string;
+          step_id: string;
+          tax_rate_basis_points: number;
+          unit: string;
+          unit_label: string;
+          unit_price_cents: number;
+        };
+        Insert: {
+          amount_cents: number;
+          cost_amount_cents?: number | null;
+          cost_price_quantity?: number | null;
+          decision: string;
+          exclusion_reason?: string | null;
+          id?: string;
+          material_line_id?: string | null;
+          name: string;
+          order_line_id?: string | null;
+          organization_id: string;
+          position: number;
+          price_quantity: number;
+          quantity: number;
+          source_kind: string;
+          step_id: string;
+          tax_rate_basis_points: number;
+          unit: string;
+          unit_label: string;
+          unit_price_cents: number;
+        };
+        Update: {
+          amount_cents?: number;
+          cost_amount_cents?: number | null;
+          cost_price_quantity?: number | null;
+          decision?: string;
+          exclusion_reason?: string | null;
+          id?: string;
+          material_line_id?: string | null;
+          name?: string;
+          order_line_id?: string | null;
+          organization_id?: string;
+          position?: number;
+          price_quantity?: number;
+          quantity?: number;
+          source_kind?: string;
+          step_id?: string;
+          tax_rate_basis_points?: number;
+          unit?: string;
+          unit_label?: string;
+          unit_price_cents?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "billing_step_positions_material_line_id_fkey";
+            columns: ["material_line_id"];
+            isOneToOne: false;
+            referencedRelation: "job_material_lines";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "billing_step_positions_order_line_id_fkey";
+            columns: ["order_line_id"];
+            isOneToOne: false;
+            referencedRelation: "order_lines";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "billing_step_positions_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "billing_step_positions_step_fk";
+            columns: ["step_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "billing_steps";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
+      billing_steps: {
+        Row: {
+          attempt_key: string;
+          corrects_step_id: string | null;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          job_id: string | null;
+          number: number;
+          organization_id: string;
+          project_id: string | null;
+        };
+        Insert: {
+          attempt_key: string;
+          corrects_step_id?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          job_id?: string | null;
+          number: number;
+          organization_id: string;
+          project_id?: string | null;
+        };
+        Update: {
+          attempt_key?: string;
+          corrects_step_id?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          job_id?: string | null;
+          number?: number;
+          organization_id?: string;
+          project_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "billing_steps_corrects_fk";
+            columns: ["corrects_step_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "billing_steps";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "billing_steps_job_fk";
+            columns: ["job_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "jobs";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "billing_steps_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "billing_steps_project_fk";
+            columns: ["project_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
       client_communication_preference_events: {
         Row: {
           actor_id: string;
@@ -20631,6 +20791,10 @@ export type Database = {
       };
       generate_project_number: { Args: { p_org_id: string }; Returns: string };
       generate_request_number: { Args: { p_org_id: string }; Returns: string };
+      get_billing_review: {
+        Args: { p_kind: string; p_organization_id: string; p_work_id: string };
+        Returns: Json;
+      };
       get_invite_by_code: {
         Args: { p_invite_code: string };
         Returns: {
@@ -23116,6 +23280,19 @@ export type Database = {
           p_source_fingerprint: string;
           p_source_scope_key: string;
           p_sources: Json;
+        };
+        Returns: Json;
+      };
+      save_billing_step: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_corrects_step_id: string;
+          p_expected_steps: number;
+          p_kind: string;
+          p_organization_id: string;
+          p_positions: Json;
+          p_work_id: string;
         };
         Returns: Json;
       };
