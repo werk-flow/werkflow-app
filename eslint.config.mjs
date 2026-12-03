@@ -10,6 +10,7 @@ import {
   playwrightSpecRules,
 } from './eslint-rules/playwright-spec-rules.mjs';
 import { LAB_DIGEST_SUPPORT_FILES } from './eslint-rules/playwright-wait-rules.mjs';
+import { fieldSyncRules } from './eslint-rules/field-sync-rules.mjs';
 import { packageRules } from './eslint-rules/package-rules.mjs';
 import { qualityRules } from './eslint-rules/quality-rules.mjs';
 import { realtimeRules } from './eslint-rules/realtime-rules.mjs';
@@ -1417,6 +1418,11 @@ const eslintConfig = defineConfig([
     rules: {
       'test-hygiene/no-retries': ['error', { flags: true }],
     },
+  },
+  {
+    files: ['app/api/field-sync/**/*.{ts,tsx,js,mjs}'],
+    plugins: { 'field-sync': fieldSyncRules },
+    rules: { 'field-sync/core-only': 'error' },
   },
   // Product code: auth + prod-ref + Realtime ownership + styling canon. The
   // console ban below covers product logging; no-console keeps console.log

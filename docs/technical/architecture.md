@@ -46,6 +46,14 @@ One client factory per trust boundary under `lib/supabase/`:
 
 Phone work that starts without signal syncs through versioned JSON route handlers under `/api/field-sync/v1/`, never a Server Action. The handlers accept the session cookie or a bearer token, recheck every permission at replay time, and serve the web app and the planned native client unchanged. Only device storage is web-specific. A page keeps an action that meets no network with a few static lines; the outbox, its sender and its views load only while a phone holds unsent work. [Decision 0010](../decisions/0010-offline-field-sync-contract.md) owns the contract and the iOS limits it designs around.
 
+### How to work
+
+Keep field-sync handlers as adapters: parse the request, resolve the caller, call a domain core and map its result. The web Server Action calls the same core. Tier 2: `field-sync/core-only` in `eslint-rules/field-sync-rules.mjs` rejects imports from `lib/supabase/`, `@supabase/*` and modules with a top-level `'use server'` directive anywhere under `app/api/field-sync/`. It checks static imports, re-exports and literal dynamic imports or `require` calls, resolving local aliases and relative paths.
+
+### Never
+
+Do not put database access or domain rules in a field-sync handler.
+
 ## Authentication and organization context
 
 After sign-in a user enters the app, or onboarding without an organization. A cookie stores the active organization. The roles `admin`, `buero` and `employee` differ on purpose: employees get simple, focused flows; Admin and Büro get overview and control.
