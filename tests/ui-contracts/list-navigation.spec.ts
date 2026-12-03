@@ -120,6 +120,26 @@ test('clearing a search before its first dispatch cancels it without making a ro
   expect(await page.evaluate(() => window.listNavigationContract.requests)).toEqual([]);
 });
 
+test('returning to an in-flight search settles when it commits without dispatching it twice', async ({
+  page,
+}) => {
+  const search = page.getByRole('textbox', { name: 'Liste durchsuchen' });
+  await search.fill('Kupfer');
+  await page.clock.runFor(250);
+  await search.fill('Kupferrohr');
+  await search.fill('Kupfer');
+  await page.evaluate(() => {
+    const [firstRequest] = window.listNavigationContract.requests;
+    if (!firstRequest) throw new Error('expected the in-flight search request');
+    window.listNavigationContract.commit(firstRequest);
+  });
+  await expect(page.getByLabel('Listenstatus')).toHaveText('Bereit');
+  await page.clock.runFor(250);
+  expect(await page.evaluate(() => window.listNavigationContract.requests)).toEqual([
+    '/ui-contracts?q=Kupfer&page=1',
+  ]);
+});
+
 test('a keystroke between a URL commit and its passive effects still navigates', async ({ page }) => {
   await page.getByRole('textbox', { name: 'Liste durchsuchen' }).fill('alt');
   await page.clock.runFor(251);

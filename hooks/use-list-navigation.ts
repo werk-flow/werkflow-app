@@ -7,7 +7,7 @@ import { useBanner } from '@/components/ui/banner';
 type PendingNavigation = {
   query: string;
   knownQueries: string[];
-  dispatch: 'none' | 'earlier' | 'current';
+  dispatchedQuery: string | null;
 };
 
 /** URL state owns the server page. Rapid search edits replace only the pending read. */
@@ -20,17 +20,18 @@ export function useListNavigation() {
   const pending = useRef(current);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [requested, setRequested] = useState<PendingNavigation | null>(null);
+  const awaitingCommit =
+    requested !== null && requested.dispatchedQuery !== null && requested.dispatchedQuery !== current;
   // A committed URL settles this request permanently. Later navigation by a
   // different control also cancels it, while intermediate URLs from the same
   // rapid request chain must keep waiting for the latest target.
   // A queued return to the current URL waits for dispatch only when an earlier
   // request can still commit. Without one, the queued search cancels locally.
-  if (
-    requested !== null &&
-    ((requested.dispatch !== 'earlier' && requested.query === current) ||
-      !requested.knownQueries.includes(current))
-  )
-    setRequested(null);
+  if (requested !== null) {
+    if ((requested.query === current && !awaitingCommit) || !requested.knownQueries.includes(current))
+      setRequested(null);
+    else if (requested.dispatchedQuery === current) setRequested({ ...requested, dispatchedQuery: null });
+  }
   // A layout effect settles in the commit itself. A passive effect can run after
   // the next keystroke and cancel that keystroke's queued navigation.
   useLayoutEffect(() => {
@@ -78,19 +79,18 @@ export function useListNavigation() {
     setRequested((previous) => ({
       query,
       knownQueries: [...new Set([...(previous?.knownQueries ?? [current]), query])],
-      dispatch:
-        delay === 0 ? 'current' : previous !== null && previous.dispatch !== 'none' ? 'earlier' : 'none',
+      dispatchedQuery: delay === 0 ? query : (previous?.dispatchedQuery ?? null),
     }));
     const href = `${pathname}?${pending.current}`;
     if (delay)
       timer.current = setTimeout(() => {
-        setRequested((previous) => (previous === null ? null : { ...previous, dispatch: 'current' }));
+        setRequested((previous) => (previous === null ? null : { ...previous, dispatchedQuery: query }));
         router.replace(href, { scroll: false });
       }, delay);
     else router.replace(href, { scroll: false });
   }
   return {
     navigate,
-    busy: requested !== null && (requested.dispatch === 'earlier' || requested.query !== current),
+    busy: requested !== null && (awaitingCommit || requested.query !== current),
   };
 }
