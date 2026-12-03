@@ -54,6 +54,12 @@ const refusal = writeRefusalFor(
   ]),
 );
 
+/** Whether `ids` names exactly the instalments `deductions` deduct. */
+function sameInstalments(ids: readonly string[], deductions: InvoiceDetail['deductions']): boolean {
+  const deducted = new Set(deductions.map((entry) => entry.invoiceId));
+  return ids.length === deducted.size && ids.every((id) => deducted.has(id));
+}
+
 /**
  * What a Schlussrechnung's issue copies besides the number: each deduction as
  * the server computed it, and the totals left after them; null for any other kind.
@@ -116,6 +122,10 @@ export async function issueInvoice(rawInput: IssueInvoiceInput): Promise<IssueIn
     if (invoice.status !== 'entwurf') return { success: false, error: 'invoice_not_draft' };
     if (invoice.version !== input.expectedVersion) return { success: false, error: 'stale_version' };
 
+    // The office confirmed the deductions it saw; an instalment issued or cancelled since then asks for a reload.
+    if (input.deductedInvoiceIds && !sameInstalments(input.deductedInvoiceIds, invoice.deductions)) {
+      return { success: false, error: 'invoice_deductions_moved' };
+    }
     const missing = completenessFindings(invoice);
     if (missing.length > 0) return { success: false, error: 'invoice_check_failed', findings: missing };
     const snapshot = await readIssueSnapshot(admin, context, invoice);

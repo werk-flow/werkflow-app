@@ -268,6 +268,19 @@ from (values
     19000 from public.invoices where id = %L', pg_temp.id('late'), pg_temp.id('anzahlung')), 'invoice_issued')
 ) as cases(label, statement, refusal);
 
+-- A Stornorechnung of the Abschlag drafted by a direct write before the Schlussrechnung stands; it may not
+-- issue once the Schlussrechnung deducts the Abschlag.
+insert into ids values ('early_storno', gen_random_uuid());
+insert into public.invoice_events (organization_id, invoice_id, event_type, status, version, payload, actor_id,
+  attempt_key)
+select organization_id, id, 'cancelled', 'storniert', version, jsonb_build_object('stornoId', pg_temp.id('early_storno')),
+  '38100000-0000-4000-8000-000000000002', gen_random_uuid()
+from public.invoices where id = pg_temp.id('abschlag');
+insert into public.invoices (id, organization_id, client_id, recipient_client_id, job_id, cancels_invoice_id,
+  cancellation_reason)
+values (pg_temp.id('early_storno'), '38100000-0000-4000-8000-000000000010', '38100000-0000-4000-8000-000000000020',
+  '38100000-0000-4000-8000-000000000020', '38100000-0000-4000-8000-000000000050', pg_temp.id('abschlag'), 'Zu hoch');
+
 -- Issued: the number, the copy from each instalment's own row, the totals left.
 do $$
 declare
@@ -320,14 +333,30 @@ from (values
 ) as cases(label, statement);
 set local role service_role;
 
--- The issued Schlussrechnung reads its frozen deductions, oldest instalment first, and nothing deductible.
+-- A deduction stands only beside its issued Schlussrechnung: one left on a draft fails at commit.
+create function pg_temp.leave_deduction_on_draft() returns void language plpgsql as $$
+begin
+  insert into public.invoice_deductions (organization_id, invoice_id, deducted_invoice_id, invoice_number,
+    issue_date, kind, tax_category, tax_rate_basis_points, net_cents, tax_cents)
+  select organization_id, pg_temp.id('second'), id, invoice_number, issue_date, kind, 'S', 1900, 100000, 19000
+  from public.invoices where id = pg_temp.id('anzahlung');
+  set constraints invoice_deduction_issued immediate;
+end;
+$$;
+select pg_temp.expect_refusal('a deduction left on a draft', 'select pg_temp.leave_deduction_on_draft()',
+  'invoice_deductions_moved');
+set constraints invoice_deduction_issued deferred;
+
+-- The issued Schlussrechnung reads its frozen deductions and nothing deductible.
 do $$
 declare
   v_answer jsonb := public.get_invoice_with_line_sources('38100000-0000-4000-8000-000000000010',
     pg_temp.id('final'));
 begin
   if jsonb_array_length(v_answer -> 'deductions') is distinct from 3 or v_answer -> 'deductible' is distinct from '[]'::jsonb
-    or (v_answer -> 'deductions' -> 0 ->> 'invoiceId')::uuid is distinct from pg_temp.id('anzahlung') then
+    -- One transaction issues them all at the same time, so the order falls to the ids.
+    or not exists (select 1 from jsonb_array_elements(v_answer -> 'deductions') entry
+      where (entry ->> 'invoiceId')::uuid = pg_temp.id('anzahlung')) then
     raise exception 'an issued Schlussrechnung reads % and %', v_answer -> 'deductions', v_answer -> 'deductible';
   end if;
   if public.get_invoice_with_line_sources('38100000-0000-4000-8000-000000000011', pg_temp.id('final')) is not null then
@@ -352,6 +381,8 @@ from (values
     (now() at time zone ''Europe/Berlin'')::date)', '38100000-0000-4000-8000-000000000002',
     '38100000-0000-4000-8000-000000000010', pg_temp.id('anzahlung'), '38100000-0000-4000-8000-000000000010'),
     'invoice_deducted'),
+  ('a Stornorechnung drafted before the Schlussrechnung, issued after it', format('update public.invoices
+    set status = ''ausgestellt'' where id = %L', pg_temp.id('early_storno')), 'invoice_deducted'),
   ('a Stornorechnung of a deducted Abschlag inserted', format('insert into public.invoices (organization_id,
     client_id, recipient_client_id, job_id, cancels_invoice_id, cancellation_reason) values (%L, %L, %L, %L, %L,
     ''Zu hoch'')', '38100000-0000-4000-8000-000000000010', '38100000-0000-4000-8000-000000000020',
@@ -401,6 +432,17 @@ begin
 end;
 $$;
 reset role;
+
+-- Deleting the organization removes its frozen deductions with its invoices.
+delete from public.organizations where id = '38100000-0000-4000-8000-000000000010';
+do $$
+begin
+  if exists (select 1 from public.invoice_deductions
+      where organization_id = '38100000-0000-4000-8000-000000000010') then
+    raise exception 'an organization''s deletion left its deductions';
+  end if;
+end;
+$$;
 
 -- A signed-in session reads no deduction, whatever its role.
 create function pg_temp.deductions_readable_by(p_user uuid) returns boolean language plpgsql as $$

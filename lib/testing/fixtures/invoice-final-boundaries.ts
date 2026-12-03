@@ -48,9 +48,11 @@ const finalDraft = (netCents: number) => ({
   buyerReference: '',
   openingText: '',
   closingText: '',
-  lineNetCents: 10800,
-  taxCents: 2052,
-  grossCents: 12852,
+  // A correction's draft keeps the totals left of the Schlussrechnung it corrects until it is saved; the issue
+  // computes them again from the lines.
+  lineNetCents: 800,
+  taxCents: 152,
+  grossCents: 952,
   issueDate: null,
   issueSnapshot: null,
   original: null,

@@ -6,6 +6,7 @@ import {
   INSTALMENT_WORK_KINDS,
   INVOICE_REFERENCE_MAX_LENGTH,
   INVOICE_TAX_RATES,
+  MAX_DEDUCTED_INSTALMENTS,
   invoiceKindSchema,
   invoiceWorkKindSchema,
   billsWorkChain,
@@ -90,6 +91,8 @@ export const issueInvoiceSchema = z.object({
   expectedVersion: z.number().int().min(1),
   /** One key per opening of the issue dialog: a retried press answers with the first issue. */
   attemptKey: uuidSchema,
+  /** A Schlussrechnung's instalments the office saw deducted; the issue refuses another set. */
+  deductedInvoiceIds: z.array(uuidSchema).max(MAX_DEDUCTED_INSTALMENTS).optional(),
 });
 export type IssueInvoiceInput = z.input<typeof issueInvoiceSchema>;
 

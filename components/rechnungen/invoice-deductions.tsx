@@ -69,7 +69,10 @@ export function InvoiceDeductions({ invoice }: { invoice: DeductionsInvoice }) {
           )}
         </>
       )}
-      {amounts && <DeductionTotals amounts={amounts} />}
+      {/* Only over the work's lines and every instalment: a remainder of part of them would mislead. */}
+      {amounts && invoice.lines.length > 0 && invoice.deductibleCount <= MAX_DEDUCTED_INSTALMENTS && (
+        <DeductionTotals amounts={amounts} />
+      )}
     </section>
   );
 }

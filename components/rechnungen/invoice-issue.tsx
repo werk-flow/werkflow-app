@@ -32,7 +32,7 @@ export function IssueInvoiceButton({
   unsaved,
   onFindings,
 }: {
-  invoice: Pick<InvoiceDetail, 'id' | 'version'>;
+  invoice: Pick<InvoiceDetail, 'id' | 'version' | 'kind' | 'deductions'>;
   /** The editor holds changes the draft does not have yet. */
   unsaved: boolean;
   onFindings: (findings: IssueFinding[]) => void;
@@ -63,6 +63,10 @@ export function IssueInvoiceButton({
           invoiceId: invoice.id,
           expectedVersion: invoice.version,
           attemptKey,
+          // A Schlussrechnung deducts what the page showed, or the server asks for a reload.
+          ...(invoice.kind === 'schlussrechnung' && {
+            deductedInvoiceIds: [...new Set(invoice.deductions.map((entry) => entry.invoiceId))],
+          }),
         }).catch(() => null);
         if (!result) return ISSUE_FAILED;
         if (!result.success) {

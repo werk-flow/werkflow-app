@@ -21,7 +21,8 @@
 --       its lines less the deducted net, nothing negative due, and no other
 --       Schlussrechnung of the work standing;
 --    b. no instalment is issued for a work whose Schlussrechnung stands;
---    c. no instalment that a standing Schlussrechnung deducts is cancelled.
+--    c. no instalment that a standing Schlussrechnung deducts is cancelled:
+--       checked when its Stornorechnung is inserted and again when it issues.
 --    Cancelling the Schlussrechnung frees its instalments for a new one.
 -- 4. At most one uncancelled Schlussrechnung per work, also as unique indexes.
 -- 5. create_invoice takes the new kind; issue_final_invoice copies the
@@ -175,13 +176,25 @@ begin
     end if;
     return new;
   end if;
-  if not (old.status = 'entwurf' and new.status <> 'entwurf') or new.cancels_invoice_id is not null
-    or new.kind = 'rechnung'
-  then
+  if not (old.status = 'entwurf' and new.status <> 'entwurf') or new.kind = 'rechnung' then
     return new;
   end if;
   -- The series' row lock, which every issue and cancel takes before it changes an invoice.
   perform 1 from public.invoice_settings settings where settings.organization_id = new.organization_id for update;
+  -- c. again when the Stornorechnung issues, under that lock: a draft written before the Schlussrechnung stood.
+  if new.cancels_invoice_id is not null then
+    if exists (
+      select 1 from public.invoice_deductions deduction
+      join public.invoices final
+        on final.id = deduction.invoice_id and final.organization_id = deduction.organization_id
+        and final.status = 'ausgestellt'
+      where deduction.organization_id = new.organization_id
+        and deduction.deducted_invoice_id = new.cancels_invoice_id
+    ) then
+      raise exception 'invoice_deducted';
+    end if;
+    return new;
+  end if;
   -- b. An instalment, and a. a second Schlussrechnung, while one of the work stands.
   if exists (
     select 1 from public.invoices final

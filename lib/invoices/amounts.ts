@@ -142,7 +142,8 @@ export function draftAmounts(
       tax: invoiceTaxOf(line.taxRateBasisPoints),
     })),
   });
-  if (calculated.lines.some((line) => Math.abs(line.netCents) > MAX_LINE_NET_CENTS)) {
+  // The office's own lines; a deduction line sums an issued instalment's lines.
+  if (calculated.lines.slice(0, lines.length).some((line) => Math.abs(line.netCents) > MAX_LINE_NET_CENTS)) {
     throw new RangeError('A line amount exceeds ten billion euros.');
   }
   return {
