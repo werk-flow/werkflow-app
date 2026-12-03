@@ -168,6 +168,66 @@ $$;
 revoke all on function app_private.ai_card_has(public.ai_approvals, public.ai_approval_status)
   from public, anon, authenticated, service_role;
 
+-- The whole card a decision names, read under its thread's lock, which every
+-- approval's write takes too: the author's changes of one turn in their
+-- thread, oldest first, without their hash. Verdict not_found when an id is
+-- not among them or the ids span cards; card_changed when the card still has
+-- an unexpired waiting change the decision leaves out, or a turn of the
+-- thread still runs and may add one; else ok.
+create function public.read_ai_card(
+  p_organization_id uuid,
+  p_user_id uuid,
+  p_thread_id uuid,
+  p_approval_ids uuid[]
+)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  v_cards text[];
+  v_named integer;
+  v_card jsonb;
+begin
+  perform 1 from public.ai_threads thread
+  where thread.id = p_thread_id and thread.organization_id = p_organization_id and thread.user_id = p_user_id
+  for share;
+  select pg_catalog.array_agg(distinct pg_catalog.split_part(approval.item_key, ':tool:', 1)),
+    pg_catalog.count(*)
+  into v_cards, v_named
+  from public.ai_approvals approval
+  where approval.organization_id = p_organization_id and approval.user_id = p_user_id
+    and approval.thread_id = p_thread_id and approval.id = any(p_approval_ids);
+  if v_named <> pg_catalog.cardinality(array(select distinct pg_catalog.unnest(p_approval_ids)))
+    or coalesce(pg_catalog.array_length(v_cards, 1), 0) <> 1 then
+    return pg_catalog.jsonb_build_object('verdict', 'not_found', 'approvals', '[]'::jsonb);
+  end if;
+  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+      'id', approval.id, 'item_key', approval.item_key, 'tool_name', approval.tool_name,
+      'arguments', approval.arguments, 'status', approval.status, 'expires_at', approval.expires_at
+    ) order by approval.created_at, approval.id), '[]'::jsonb)
+  into v_card
+  from public.ai_approvals approval
+  where approval.organization_id = p_organization_id and approval.user_id = p_user_id
+    and approval.thread_id = p_thread_id
+    and pg_catalog.split_part(approval.item_key, ':tool:', 1) = v_cards[1];
+  if exists (
+      select 1 from public.ai_approvals approval
+      where approval.organization_id = p_organization_id and approval.user_id = p_user_id
+        and approval.thread_id = p_thread_id
+        and pg_catalog.split_part(approval.item_key, ':tool:', 1) = v_cards[1]
+        and approval.status = 'pending' and approval.expires_at > now()
+        and not approval.id = any(p_approval_ids)
+    )
+    or exists (
+      select 1 from public.ai_runs run
+      where run.organization_id = p_organization_id and run.thread_id = p_thread_id and run.status = 'reserved'
+    ) then
+    return pg_catalog.jsonb_build_object('verdict', 'card_changed', 'approvals', v_card);
+  end if;
+  return pg_catalog.jsonb_build_object('verdict', 'ok', 'approvals', v_card);
+end;
+$$;
+revoke all on function public.read_ai_card(uuid, uuid, uuid, uuid[]) from public, anon, authenticated;
+grant execute on function public.read_ai_card(uuid, uuid, uuid, uuid[]) to service_role;
+
 -- Closes the author's pending approval as denied, failed (its change was
 -- refused) or expired (only past its expiry), and shows it on its row. A
 -- closed approval stays as it is. A card with a change already run is not
@@ -239,7 +299,14 @@ create function app_private.lock_ai_approval(
 returns public.ai_approvals language plpgsql security definer set search_path = '' as $$
 declare
   v_approval public.ai_approvals;
+  v_enabled boolean;
 begin
+  -- The switch first, then the thread, the order a turn's start takes them in. The shared row
+  -- lock holds a switch-off back until this write commits.
+  perform 1 from public.ai_organization_settings setting
+  where setting.organization_id = p_organization_id and setting.enabled
+  for share;
+  v_enabled := found;
   perform app_private.lock_ai_card(p_organization_id, p_approval_id);
   select * into v_approval from public.ai_approvals approval
   where approval.id = p_approval_id and approval.organization_id = p_organization_id
@@ -250,11 +317,7 @@ begin
     raise exception 'ai_actor_without_access';
   end if;
   if v_approval.status = 'executed' then return v_approval; end if;
-  -- The shared row lock holds a switch-off back until this write commits.
-  perform 1 from public.ai_organization_settings setting
-  where setting.organization_id = p_organization_id and setting.enabled
-  for share;
-  if not found then raise exception 'ai_disabled'; end if;
+  if not v_enabled then raise exception 'ai_disabled'; end if;
   if v_approval.status <> 'pending' then raise exception 'ai_approval_closed'; end if;
   if app_private.ai_card_has(v_approval, 'denied') then raise exception 'ai_card_denied'; end if;
   if v_approval.expires_at <= now() then raise exception 'ai_approval_expired'; end if;

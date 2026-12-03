@@ -45,9 +45,6 @@ const approvalSchema = z.object({
 });
 type Approval = z.infer<typeof approvalSchema>;
 
-/** The card a change belongs to: the turn that proposed it, which every key of the turn starts with. */
-const cardOf = (approval: Approval): string => approval.item_key.split(':tool:')[0] ?? approval.item_key;
-
 /** Closes the caller's pending approval; a card with a change that ran refuses a denial. */
 async function closeApproval(
   admin: Admin,
@@ -111,58 +108,34 @@ async function readCards(
   return data.flatMap((item) => rowFromItem(item) ?? []);
 }
 
+const cardSchema = z.object({
+  verdict: z.enum(['ok', 'card_changed', 'not_found']),
+  approvals: z.array(approvalSchema),
+});
+
 /**
- * The card the decision names, read whole: the caller's approvals of one
- * turn in the thread. Refused when an id is not among them, when the decision
- * leaves out a change still waiting on the card, or while the thread's turn
- * is still running and may add one.
+ * The card the decision names, read whole in one database call under its
+ * thread's lock, which every approval's write takes too (read_ai_card):
+ * refused when an id is not the caller's card's, or while the card still
+ * has a waiting change the decision leaves out or its thread's turn runs.
  */
 async function readCard(
   admin: Admin,
   ctx: ActionContext,
   input: z.infer<typeof aiApprovalDecisionInput>,
-): Promise<Approval[] | AiApprovalRefusal> {
-  const asked = await admin
-    .from('ai_approvals')
-    .select('id, item_key, tool_name, arguments, status, expires_at')
-    .eq('organization_id', ctx.orgId)
-    .eq('user_id', ctx.userId)
-    .eq('thread_id', input.threadId)
-    .in('id', input.approvalIds);
-  const approvals = z.array(approvalSchema).safeParse(asked.data);
-  if (asked.error || !approvals.success) {
-    logError('aiApprovals: approval read failed', asked.error ?? 'invalid_result');
+): Promise<z.infer<typeof cardSchema> | 'load_failed'> {
+  const { data, error } = await admin.rpc('read_ai_card', {
+    p_organization_id: ctx.orgId,
+    p_user_id: ctx.userId,
+    p_thread_id: input.threadId,
+    p_approval_ids: input.approvalIds,
+  });
+  const card = cardSchema.safeParse(data);
+  if (error || !card.success) {
+    logError('aiApprovals: card read failed', error ?? 'invalid_result');
     return 'load_failed';
   }
-  const cards = new Set(approvals.data.map(cardOf));
-  const [card] = cards;
-  if (approvals.data.length !== new Set(input.approvalIds).size || cards.size !== 1 || !card)
-    return 'not_found';
-  const [whole, running] = await Promise.all([
-    admin
-      .from('ai_approvals')
-      .select('id, item_key, tool_name, arguments, status, expires_at')
-      .eq('organization_id', ctx.orgId)
-      .eq('user_id', ctx.userId)
-      .eq('thread_id', input.threadId)
-      .like('item_key', `${card}:tool:%`)
-      .order('created_at'),
-    admin
-      .from('ai_runs')
-      .select('id')
-      .eq('organization_id', ctx.orgId)
-      .eq('thread_id', input.threadId)
-      .eq('status', 'reserved')
-      .limit(1),
-  ]);
-  const read = z.array(approvalSchema).safeParse(whole.data);
-  if (whole.error || running.error || !read.success) {
-    logError('aiApprovals: card read failed', whole.error ?? running.error ?? 'invalid_result');
-    return 'load_failed';
-  }
-  const named = new Set(input.approvalIds);
-  const left = read.data.some((approval) => approval.status === 'pending' && !named.has(approval.id));
-  return left || running.data.length > 0 ? 'card_changed' : read.data;
+  return card.data;
 }
 
 /**
@@ -181,8 +154,20 @@ export async function decideAiApprovals(
   | { status: 'refused'; error: AiApprovalRefusal; rows: AiThreadRow[] }
 > {
   const admin = createSupabaseAdminClient();
-  const card = await readCard(admin, ctx, input);
-  if (typeof card === 'string') return { status: 'refused', error: card, rows: [] };
+  const read = await readCard(admin, ctx, input);
+  if (read === 'load_failed') return { status: 'refused', error: 'load_failed', rows: [] };
+  if (read.verdict === 'not_found') return { status: 'refused', error: 'not_found', rows: [] };
+  const card = read.approvals;
+  // A card that changed comes back whole, so the person reviews it before choosing again.
+  if (read.verdict === 'card_changed') {
+    const rows = await readCards(
+      admin,
+      ctx,
+      input.threadId,
+      card.map((approval) => approval.item_key),
+    );
+    return { status: 'refused', error: 'card_changed', rows: rows ?? [] };
+  }
   const pending = card.filter((approval) => approval.status === 'pending');
   if (
     input.decision === 'approve' &&

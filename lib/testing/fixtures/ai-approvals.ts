@@ -192,9 +192,24 @@ const cardState = () => {
       approvalIds: ids.map(String),
       decision,
     });
-  assert.deepEqual(await card([first.id], 'approve'), { success: false, error: 'card_changed', rows: [] });
+  const half = await card([first.id], 'approve');
+  assert.equal(refusalOf(half), 'card_changed');
+  assert.equal(half.rows.length, 2, 'a card that changed comes back whole');
   assert.deepEqual(tableRows(world, 'client_requests'), [], 'half a card must capture nothing');
-  Object.assign(first, { status: 'executed', decided_at: new Date().toISOString() });
+  // While a turn of the thread still runs, the card may grow: nothing is decided.
+  const [run] = tableRows(world, 'ai_runs');
+  if (!run) throw new Error('the turn has a run');
+  const settled = run.status;
+  run.status = 'reserved';
+  assert.equal(refusalOf(await card([first.id, second.id], 'approve')), 'card_changed');
+  run.status = settled;
+  // Another tab denied one change: approving the card runs nothing and closes the other as denied too.
+  Object.assign(first, { status: 'denied', decided_at: new Date().toISOString() });
+  assert.equal((await card([first.id, second.id], 'approve')).success, true);
+  assert.deepEqual([second.status, tableRows(world, 'client_requests')], ['denied', []]);
+  // Another tab ran one change: denying the card is refused, and the other change still waits.
+  Object.assign(first, { status: 'executed' });
+  Object.assign(second, { status: 'pending', decided_at: null });
   const denied = await card([first.id, second.id], 'deny');
   assert.deepEqual(
     [denied.success, denied.success ? null : denied.error, second.status],

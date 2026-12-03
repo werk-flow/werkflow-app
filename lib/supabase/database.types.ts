@@ -21745,6 +21745,15 @@ export type Database = {
         };
         Returns: Database["public"]["Enums"]["ai_thread_item_status"];
       };
+      read_ai_card: {
+        Args: {
+          p_approval_ids: string[];
+          p_organization_id: string;
+          p_thread_id: string;
+          p_user_id: string;
+        };
+        Returns: Json;
+      };
       read_inventory_item_prices_on_day: {
         Args: {
           p_item_ids: string[];

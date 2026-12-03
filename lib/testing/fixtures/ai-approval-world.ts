@@ -181,6 +181,29 @@ function closeApproval(world: AiTurnWorld, args: Row): Outcome {
   return ok(approval.status);
 }
 
+/** `read_ai_card`: the caller's whole card the ids name, refused while it changed or its turn runs. */
+function readCard(world: AiTurnWorld, args: Row): Outcome {
+  const ids = new Set(Array.isArray(args.p_approval_ids) ? args.p_approval_ids : []);
+  const own = rows(world, 'ai_approvals').filter(
+    (row) =>
+      row.organization_id === args.p_organization_id &&
+      row.user_id === args.p_user_id &&
+      row.thread_id === args.p_thread_id,
+  );
+  const named = own.filter((row) => ids.has(row.id));
+  const cards = new Set(named.map((row) => String(row.item_key).split(':tool:')[0]));
+  if (named.length !== ids.size || cards.size !== 1) return ok({ verdict: 'not_found', approvals: [] });
+  const [card] = cards;
+  const approvals = own.filter((row) => String(row.item_key).split(':tool:')[0] === card);
+  const left = approvals.some(
+    (row) => row.status === 'pending' && Date.parse(String(row.expires_at)) > Date.now() && !ids.has(row.id),
+  );
+  const running = rows(world, 'ai_runs').some(
+    (row) => row.thread_id === args.p_thread_id && row.status === 'reserved',
+  );
+  return ok({ verdict: left || running ? 'card_changed' : 'ok', approvals });
+}
+
 /** Answers the approval functions, and passes every other call on. */
 export function installApprovalFunctions(world: AiTurnWorld): void {
   const answer: Answer = world.rpc;
@@ -188,6 +211,7 @@ export function installApprovalFunctions(world: AiTurnWorld): void {
     if (call.name === 'record_ai_approval') return recordApproval(world, call.args, answer);
     if (call.name === 'create_client_request_from_ai_approval') return captureApproved(world, call.args);
     if (call.name === 'close_ai_approval') return closeApproval(world, call.args);
+    if (call.name === 'read_ai_card') return readCard(world, call.args);
     return answer(call);
   };
   for (const table of ['client_requests', 'client_request_events']) world.tables[table] = [];

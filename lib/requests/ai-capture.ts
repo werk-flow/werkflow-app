@@ -22,6 +22,7 @@ const REFUSALS: ReadonlySet<string> = new Set([
   'ai_actor_without_access',
   'ai_disabled',
   'ai_approval_closed',
+  'ai_card_denied',
   'ai_approval_expired',
   'ai_approval_changed',
   'ai_approval_key_taken',

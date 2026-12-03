@@ -71,7 +71,15 @@ $$;
 create function pg_temp.card_key(p_name text) returns text language sql immutable as $$
   select split_part(p_name, ':', 1) || ':tool:' || coalesce(nullif(split_part(p_name, ':', 2), ''), '1');
 $$;
-grant execute on function pg_temp.capture(uuid, uuid, uuid, jsonb), pg_temp.card_key(text) to service_role;
+-- The verdict of reading the named changes as one card.
+create function pg_temp.card_verdict(p_user uuid, p_names text[]) returns text language sql as $$
+  select public.read_ai_card('ae600000-0000-4000-8000-000000000010', p_user, 'ae600000-0000-4000-8000-000000000020',
+    array(select approval.id from public.ai_approvals approval
+      where approval.organization_id = 'ae600000-0000-4000-8000-000000000010'
+        and approval.item_key = any(array(select pg_temp.card_key(name) from unnest(p_names) name)))) ->> 'verdict';
+$$;
+grant execute on function pg_temp.capture(uuid, uuid, uuid, jsonb), pg_temp.card_key(text),
+  pg_temp.card_verdict(uuid, text[]) to service_role;
 
 set local role service_role;
 
@@ -92,7 +100,8 @@ declare
   v_saved jsonb;
 begin
   -- Each name is its own card, its key the card's turn; the two halves of mixed and refused share one card.
-  foreach v_name in array array['approve', 'deny', 'expire', 'collide', 'mixed:1', 'mixed:2', 'refused:1', 'refused:2']
+  foreach v_name in array array['approve', 'deny', 'expire', 'collide', 'mixed:1', 'mixed:2', 'refused:1', 'refused:2',
+    'aged:1', 'aged:2']
   loop
     v_index := v_index + 1;
     v_saved := public.record_ai_approval(v_org, v_author, v_run, pg_temp.card_key(v_name),
@@ -112,8 +121,8 @@ begin
       '{"kurzbeschreibung":"Heizung approve","anrufer":"Frau Berger","telefon":"0711 4455667","dringlichkeit":"hoch"}',
       '{"revision":2,"label":"Anfrage anlegen","control":"confirm","outcome":"ok","approval":{"title":"Neue Anfrage","fields":[]}}',
       'ledger:1', 'claude-haiku-5-5', 'v1', 'tool_call_anfrage_anlegen_ok') ->> 'sequence'
-      is distinct from (v_sequence - 7)::text
-    or (select count(*) from public.ai_approvals where organization_id = v_org) <> 8 then
+      is distinct from (v_sequence - 9)::text
+    or (select count(*) from public.ai_approvals where organization_id = v_org) <> 10 then
     raise exception 'A retried confirm call did not find its approval and row';
   end if;
   if (select body -> 'approval' ->> 'state' from public.ai_thread_items
@@ -127,6 +136,33 @@ begin
 end;
 $$;
 
+
+-- A decision reads its whole card under the thread's lock: not while the turn still runs, not with a
+-- waiting change left out, not across cards or for another person.
+do $$
+declare
+  v_org constant uuid := 'ae600000-0000-4000-8000-000000000010';
+  v_author constant uuid := 'ae600000-0000-4000-8000-000000000002';
+  v_admin constant uuid := 'ae600000-0000-4000-8000-000000000001';
+begin
+  if pg_temp.card_verdict(v_author, array['mixed:1', 'mixed:2']) is distinct from 'card_changed' then
+    raise exception 'A card was decided while its turn still ran';
+  end if;
+  perform public.settle_ai_run(v_org, (select id from public.ai_runs
+    where organization_id = v_org and idempotency_key = 'approval-turn'), 'succeeded');
+  if pg_temp.card_verdict(v_author, array['mixed:1']) is distinct from 'card_changed'
+    or jsonb_array_length(public.read_ai_card(v_org, v_author, 'ae600000-0000-4000-8000-000000000020',
+        array(select id from public.ai_approvals where organization_id = v_org and item_key = 'mixed:tool:1'))
+        -> 'approvals') is distinct from 2 then
+    raise exception 'Half a card was taken, or its refusal did not return the whole card';
+  end if;
+  if pg_temp.card_verdict(v_author, array['mixed:1', 'mixed:2']) is distinct from 'ok'
+    or pg_temp.card_verdict(v_author, array['approve', 'deny']) is distinct from 'not_found'
+    or pg_temp.card_verdict(v_admin, array['mixed:1', 'mixed:2']) is distinct from 'not_found' then
+    raise exception 'A whole card was refused, or one across cards or of another person was taken';
+  end if;
+end;
+$$;
 
 do $$
 declare
@@ -282,7 +318,7 @@ $$;
 -- Time passes the third approval's expiry.
 reset role;
 update public.ai_approvals set expires_at = now() - interval '1 minute'
-where organization_id = 'ae600000-0000-4000-8000-000000000010' and item_key = 'expire:tool:1';
+where organization_id = 'ae600000-0000-4000-8000-000000000010' and item_key in ('expire:tool:1', 'aged:tool:2');
 set local role service_role;
 
 do $$
@@ -296,6 +332,10 @@ begin
       is distinct from 'ai_approval_expired'
     or public.close_ai_approval(v_org, v_author, v_expire, 'denied') is distinct from 'expired' then
     raise exception 'An expired approval ran or did not close as expired';
+  end if;
+  -- An expired change no longer waits: the card's other change is decided without it.
+  if pg_temp.card_verdict(v_author, array['aged:1']) is distinct from 'ok' then
+    raise exception 'An expired change kept its card from being decided';
   end if;
 end;
 $$;
