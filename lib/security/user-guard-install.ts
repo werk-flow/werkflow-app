@@ -11,8 +11,10 @@ const MARKER = 'werkflow-user-read-guard';
 
 /**
  * The shell command both tools run. A guard that fails, is missing or runs past its deadline refuses
- * the call with a reason on stderr (killed two seconds after it ignores the stop signal), before either tool's own 30-second hook timeout lets the call
- * through.
+ * the call with a reason on stderr (killed two seconds after it ignores the stop signal), before
+ * either tool's own 30-second hook timeout lets the call through. Exported for its tests.
+ *
+ * @internal
  */
 export function guardCommand(hookPath: string, deadlineSeconds = 15): string {
   const quoted = `'${hookPath.replaceAll("'", `'\\''`)}'`;
