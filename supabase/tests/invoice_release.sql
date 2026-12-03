@@ -395,6 +395,17 @@ begin
 end;
 $$;
 
+-- A waiting invoice keeps a reference whose person still exists, and no draft is inserted submitted.
+select pg_temp.expect_refusal('a direct clear of a waiting invoice''s creator', $sql$
+  update public.invoices set created_by = null
+  where id = pg_temp.id('waiting') and organization_id = '38120000-0000-4000-8000-000000000010'
+$sql$, 'invoice_submitted');
+select pg_temp.expect_refusal('a draft inserted submitted', $sql$
+  insert into public.invoices (organization_id, client_id, recipient_client_id, submitted_at)
+  values ('38120000-0000-4000-8000-000000000010', '38120000-0000-4000-8000-000000000020',
+    '38120000-0000-4000-8000-000000000020', now())
+$sql$, 'invoice_submitted');
+
 -- Turning the setting off returns each waiting invoice to a draft with its history, and Büro issues again.
 do $$
 begin

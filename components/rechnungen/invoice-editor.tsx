@@ -59,9 +59,9 @@ function liveAmounts(form: DraftForm): DraftAmounts | null {
  * reload, and a save from the older version is refused. An issued invoice
  * shows the same fields, none of them editable, and so does a draft that
  * waits for release. `action` says what a draft offers its caller
- * (lib/invoices/release.ts). A change of status or action mounts a new editor:
- * an answer the draft's editor still waits for, such as a catalog line, lands
- * on nothing.
+ * (lib/invoices/release.ts). A change of status, or into or out of a waiting
+ * draft, mounts a new editor: an answer the draft's editor still waits for,
+ * such as a catalog line, lands on nothing.
  */
 export function InvoiceEditor({
   invoice,
@@ -70,8 +70,10 @@ export function InvoiceEditor({
   invoice: InvoiceDetail;
   action?: DraftAction;
 }) {
+  // Between „Ausstellen“ and „Zur Freigabe vorlegen“ the editor stays, with what is typed in it.
+  const waiting = action === 'release' || action === 'waiting';
   return (
-    <InvoiceEditorForm key={`${invoice.id}:${invoice.status}:${action}`} invoice={invoice} action={action} />
+    <InvoiceEditorForm key={`${invoice.id}:${invoice.status}:${waiting}`} invoice={invoice} action={action} />
   );
 }
 

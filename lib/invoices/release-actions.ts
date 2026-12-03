@@ -65,14 +65,16 @@ export async function submitInvoiceForRelease(
     const admin = createSupabaseAdminClient();
     const invoice = await readIssuedInvoice(context.orgId, input.invoiceId);
     if (!invoice) return { success: false, error: 'invoice_not_found' };
-    if (invoice.status !== 'entwurf') return { success: false, error: 'invoice_not_draft' };
-    // The version is the function's to check: a retry after a lost answer finds the draft one version on.
-    const missing = completenessFindings(invoice);
-    if (missing.length > 0) return { success: false, error: 'invoice_check_failed', findings: missing };
-    const snapshot = await readIssueSnapshot(admin, context, invoice);
-    if (!snapshot) return { success: false, error: 'load_failed' };
-    const checked = await checkUnderNextNumber(context.orgId, invoice, snapshot);
-    if (!checked.success) return checked;
+    // Not the draft the press saw: a retry after a lost answer, whose first submit the function answers
+    // without checking again, or a change the function refuses.
+    if (invoice.status === 'entwurf' && invoice.version === input.expectedVersion) {
+      const missing = completenessFindings(invoice);
+      if (missing.length > 0) return { success: false, error: 'invoice_check_failed', findings: missing };
+      const snapshot = await readIssueSnapshot(admin, context, invoice);
+      if (!snapshot) return { success: false, error: 'load_failed' };
+      const checked = await checkUnderNextNumber(context.orgId, invoice, snapshot);
+      if (!checked.success) return checked;
+    }
     const { data, error } = await admin.rpc('submit_invoice', {
       p_actor_id: context.userId,
       p_organization_id: context.orgId,

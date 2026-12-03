@@ -24,7 +24,8 @@
 --       person's reference clears, and a Schlussrechnung's issue sets its
 --       totals beside its deductions (they commit only beside the issue);
 --    e. a submitted draft is not deleted while its organization exists.
---    guard_submitted_invoice_lines keeps its lines.
+--    guard_issued_invoice_lines keeps its lines, and a draft is never
+--    inserted submitted.
 -- 4. submit_invoice, return_invoice and set_invoice_release_required write
 --    their history entries and the change in one call; turning the setting
 --    off returns every waiting invoice to a draft, each with its entry. The
@@ -36,8 +37,9 @@
 --    'zur_freigabe' and marks each submitted draft.
 --
 -- Expand-only: a column, a setting column, a wider history type check, an
--- index, new functions and triggers, list_invoice_page and
--- get_invoice_settings replaced with their signatures (a key more each).
+-- index, new functions and triggers, guard_issued_invoice_lines,
+-- list_invoice_page and get_invoice_settings replaced with their signatures
+-- (the two readers answer a key more each).
 -- Rollback: the previous release shows a submitted draft as an Entwurf; its
 -- save and Büro's issue are refused by the guard.
 --
@@ -75,12 +77,13 @@ $$;
 revoke all on function app_private.invoice_admin(uuid, uuid) from public, anon, authenticated;
 grant execute on function app_private.invoice_admin(uuid, uuid) to service_role;
 
--- 3. The guard. Security invoker: it reads only what service_role reads. Refusals:
--- invoice_release_required, invoice_release_off, invoice_submitted.
+-- 3. The guard. Security definer, as guard_issued_invoice: service_role cannot read auth.users, which a
+-- cleared person reference is checked against; no role executes it. Refusals: invoice_release_required,
+-- invoice_release_off, invoice_submitted.
 create function app_private.guard_invoice_release()
 returns trigger
 language plpgsql
-security invoker
+security definer
 set search_path to ''
 as $$
 declare
@@ -91,8 +94,11 @@ declare
   -- What a Schlussrechnung's issue sets beside its deductions before it issues.
   v_final constant text[] := array['line_net_cents', 'tax_cents', 'gross_cents'];
   v_required boolean;
-  v_column text;
 begin
+  -- A draft enters the queue only as submit_invoice leaves it.
+  if tg_op = 'INSERT' then
+    raise exception 'invoice_submitted';
+  end if;
   if tg_op = 'DELETE' then
     if old.submitted_at is null or not exists (
       select 1 from public.organizations organization where organization.id = old.organization_id
@@ -156,17 +162,23 @@ begin
     return new;
   end if;
 
-  -- d. A submitted draft keeps its fields.
-  if new.submitted_at is distinct from old.submitted_at then
+  -- d. A submitted draft keeps its fields; a reference clears only when its work or person is gone.
+  if new.submitted_at is distinct from old.submitted_at
+    or (new.job_id is distinct from old.job_id and (new.job_id is not null or exists (
+      select 1 from public.jobs job where job.id = old.job_id and job.organization_id = old.organization_id)))
+    or (new.project_id is distinct from old.project_id and (new.project_id is not null or exists (
+      select 1 from public.projects project
+      where project.id = old.project_id and project.organization_id = old.organization_id)))
+    or (new.service_case_id is distinct from old.service_case_id and (new.service_case_id is not null or exists (
+      select 1 from public.service_cases service_case
+      where service_case.id = old.service_case_id and service_case.organization_id = old.organization_id)))
+    or (new.created_by is distinct from old.created_by and (new.created_by is not null
+      or exists (select 1 from auth.users person where person.id = old.created_by)))
+    or (new.updated_by is distinct from old.updated_by and (new.updated_by is not null
+      or exists (select 1 from auth.users person where person.id = old.updated_by)))
+  then
     raise exception 'invoice_submitted';
   end if;
-  foreach v_column in array v_cleared loop
-    if to_jsonb(new) -> v_column is distinct from to_jsonb(old) -> v_column
-      and to_jsonb(new) -> v_column <> 'null'::jsonb
-    then
-      raise exception 'invoice_submitted';
-    end if;
-  end loop;
   if to_jsonb(new) - v_cleared - v_final is distinct from to_jsonb(old) - v_cleared - v_final
     or ((new.line_net_cents, new.tax_cents, new.gross_cents)
         is distinct from (old.line_net_cents, old.tax_cents, old.gross_cents)
@@ -183,29 +195,38 @@ revoke all on function app_private.guard_invoice_release() from public, anon, au
 create trigger guard_invoice_release before update or delete on public.invoices
   for each row when (old.status = 'entwurf')
   execute function app_private.guard_invoice_release();
+create trigger guard_invoice_release_insert before insert on public.invoices
+  for each row when (new.submitted_at is not null)
+  execute function app_private.guard_invoice_release();
 
--- A submitted draft's lines stay as submitted. An update moves no line between invoices: both are checked.
-create function app_private.guard_submitted_invoice_lines()
+-- As in 20270205090000_issue_invoices_with_gapless_numbers.sql, except that a submitted draft's lines stay
+-- as submitted too. An update moves no line between invoices: new.invoice_id is checked too.
+create or replace function app_private.guard_issued_invoice_lines()
 returns trigger
 language plpgsql
 security invoker
 set search_path to ''
 as $$
+declare
+  v_invoice record;
 begin
-  if exists (
-    select 1 from public.invoices invoice
-    where ((tg_op <> 'INSERT' and invoice.id = old.invoice_id and invoice.organization_id = old.organization_id)
-      or (tg_op <> 'DELETE' and invoice.id = new.invoice_id and invoice.organization_id = new.organization_id))
-      and invoice.status = 'entwurf' and invoice.submitted_at is not null
-  ) then
-    raise exception 'invoice_submitted';
-  end if;
+  for v_invoice in
+    select invoice.status, invoice.submitted_at from public.invoices invoice
+    where (tg_op <> 'INSERT' and invoice.id = old.invoice_id and invoice.organization_id = old.organization_id)
+      or (tg_op <> 'DELETE' and invoice.id = new.invoice_id and invoice.organization_id = new.organization_id)
+    for share
+  loop
+    if v_invoice.status <> 'entwurf' then
+      raise exception 'invoice_issued';
+    end if;
+    if v_invoice.submitted_at is not null then
+      raise exception 'invoice_submitted';
+    end if;
+  end loop;
   return case when tg_op = 'DELETE' then old else new end;
 end;
 $$;
-revoke all on function app_private.guard_submitted_invoice_lines() from public, anon, authenticated, service_role;
-create trigger guard_submitted_invoice_lines before insert or update or delete on public.invoice_lines
-  for each row execute function app_private.guard_submitted_invoice_lines();
+revoke all on function app_private.guard_issued_invoice_lines() from public, anon, authenticated, service_role;
 
 -- 4. „Zur Freigabe vorlegen“: submits a complete draft from p_expected_version while the setting is on.
 -- The server ran the issue's checks first. A retry under the same key answers the first submission.
@@ -340,6 +361,7 @@ security invoker
 set search_path to ''
 as $$
 declare
+  v_id uuid;
   v_invoice public.invoices;
   v_returned integer := 0;
 begin
@@ -366,21 +388,22 @@ begin
     updated_at = now()
   where settings.organization_id = p_organization_id and settings.release_required <> p_release_required;
   if p_release_required then return 0; end if;
-  for v_invoice in
-    select * from public.invoices invoice
+  for v_id in
+    select invoice.id from public.invoices invoice
     where invoice.organization_id = p_organization_id and invoice.status = 'entwurf'
       and invoice.submitted_at is not null
     order by invoice.id
   loop
-    -- One submitted after the first lock and released by a call that now waits for the series: never wait
-    -- for it here. The server calls again, and the first lock then waits for that release.
-    if not exists (
-      select 1 from public.invoices locked
-      where locked.id = v_invoice.id and locked.organization_id = p_organization_id
-      for update skip locked
-    ) then
+    -- One submitted after the first lock and held by a call that now waits for the series: never wait for
+    -- it here. The server calls again, and the first lock then waits for that call. The row is read again
+    -- under its lock: a return or release that committed meanwhile leaves nothing to return.
+    select * into v_invoice from public.invoices invoice
+    where invoice.id = v_id and invoice.organization_id = p_organization_id
+    for update skip locked;
+    if not found then
       raise exception 'invoice_release_moved';
     end if;
+    continue when v_invoice.status <> 'entwurf' or v_invoice.submitted_at is null;
     insert into public.invoice_events (
       organization_id, invoice_id, event_type, status, version, payload, actor_id, attempt_key
     ) values (
@@ -442,7 +465,7 @@ as $$
         select latest.* from public.invoice_events latest
         where latest.invoice_id = invoice.id and latest.organization_id = p_organization_id
           and latest.event_type in ('submitted', 'returned')
-        order by latest.created_at desc, latest.version desc
+        order by latest.version desc, latest.created_at desc
         limit 1
       ) event on event.event_type = 'returned'
       left join public.profiles profile on profile.id = event.actor_id

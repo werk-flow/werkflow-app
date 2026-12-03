@@ -211,6 +211,22 @@ assert.deepEqual(submitted?.args, {
   p_attempt_key: attemptKey,
 });
 
+// A retry after a lost answer, the invoice issued meanwhile, reaches the function, which answers the first
+// submit, without a check that could now refuse it.
+world.rpc = (call) => {
+  if (call.name === 'get_invoice_with_line_sources') {
+    return { data: { ...draft, status: 'ausgestellt', version: 4 }, error: null };
+  }
+  return call.name === 'submit_invoice' ? { data: 3, error: null } : answers(call);
+};
+world.rpcCalls.length = 0;
+checkedNumbers.length = 0;
+assert.deepEqual(await submitInvoiceForRelease(submitInput), { success: true, version: 3 });
+assert.deepEqual(
+  [world.rpcCalls.map((call) => call.name), checkedNumbers],
+  [['get_invoice_with_line_sources', 'submit_invoice'], []],
+);
+
 // The database refuses a submit while the setting is off; the office reads that code.
 world.rpc = (call) =>
   call.name === 'submit_invoice'
