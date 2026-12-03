@@ -127,6 +127,9 @@ const draft = {
       netCents: 10800,
     },
   ],
+  kind: 'rechnung',
+  instalments: [],
+  instalmentCount: 0,
   // The line came from a Leistung: get_invoice_with_line_sources names it beside the line.
   lineSources: [
     {

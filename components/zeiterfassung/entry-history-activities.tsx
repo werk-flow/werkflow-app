@@ -6,6 +6,7 @@ import { intervalAnchor, type ActivityInterval } from '@/lib/time-tracking/activ
 import { intervalDurationLabel, intervalSpanLabel } from '@/lib/time-tracking/activity-interval-labels';
 import { TIME_ACTIVITY_LABELS, type TimeEntry } from '@/lib/time-tracking/types';
 import { isEntryInClosedPeriod } from '@/lib/time-tracking/closed-period-dates';
+import { activityCorrectsTimeOnly } from '@/lib/time-corrections/entry-source';
 import { cn, formatBerlin } from '@/lib/utils';
 import { STATUS_LABELS } from './entry-history-labels';
 import { EntryHistoryRowAction, type EntryHistoryRowActionProps } from './entry-history-row-action';
@@ -90,8 +91,14 @@ function ActivityRow({
         ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-1">
-        <EntryHistoryRowAction entry={entry} {...actionProps} />
-        {end ? <EntryHistoryRowAction entry={end} correctLabel="Ende korrigieren" {...actionProps} /> : null}
+        <EntryHistoryRowAction
+          entry={entry}
+          timeOnly={activityCorrectsTimeOnly(interval.kind, entry)}
+          {...actionProps}
+        />
+        {end ? (
+          <EntryHistoryRowAction entry={end} correctLabel="Ende korrigieren" timeOnly {...actionProps} />
+        ) : null}
       </div>
     </ListRow>
   );

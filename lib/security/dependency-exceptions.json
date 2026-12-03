@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "dependencyDigest": "f13d09f5b69ab71052d151bbdddb030d40bcb328ee63c4d0859767cfcb58bfbf",
+  "dependencyDigest": "501c05d9f273e5147fe14143bbee0bb09dba871bb3b0a72272a94614e7e9658d",
   "exceptions": [
     {
       "package": "minimatch",
@@ -8,8 +8,8 @@
       "advisory": "https://github.com/advisories/GHSA-g3hv-75wg-m249",
       "severity": "moderate",
       "paths": ["@typescript-eslint/typescript-estree/minimatch"],
-      "reviewedOn": "2026-10-31",
-      "expiresOn": "2026-11-30",
+      "reviewedOn": "2026-12-02",
+      "expiresOn": "2027-01-01",
       "rationale": "Potential denial of service through glob pattern amplification (globparts). The affected minimatch 9.0.9 is installed only through @typescript-eslint/typescript-estree, part of the lint toolchain (typescript-eslint, @typescript-eslint/parser, eslint-config-next), all dev dependencies, and never runs in the deployed application; the only patterns it receives come from the repository configuration. Only minimatch 11.0.1 and later fix it, a major version typescript-estree does not accept. Accepted by the owner on 2026-10-31 for 30 days; an agent may renew it for 30 days after a re-review while every path stays in the lint toolchain (a path into the deployed application needs the owner). Remove it as soon as typescript-eslint accepts a fixed minimatch.",
       "evidence": [
         "https://github.com/advisories/GHSA-g3hv-75wg-m249",
@@ -26,7 +26,27 @@
         "Re-reviewed on 2026-11-23 for the dev dependency fast-check 4.10.2 with pure-rand 8.4.2 (werk-flow/werkflow-app#592, the owner's property-test decision of 2026-11-22): bun pm why minimatch@9.0.9 still shows only @typescript-eslint/typescript-estree 8.47.0, every path ending in a dev dependency; pure-rand comes only through fast-check.",
         "Re-reviewed on 2026-11-26 for ai 7.0.171 and @ai-sdk/anthropic 4.0.103 with @ai-sdk/gateway, @ai-sdk/provider, @ai-sdk/provider-utils, @vercel/oidc, @standard-schema/spec, @workflow/serde, eventsource-parser and json-schema (werk-flow/werkflow-planning#528): bun pm why minimatch@9.0.9 still shows only @typescript-eslint/typescript-estree 8.47.0, every path ending in a dev dependency; none of the added packages depends on minimatch.",
         "bun audit on 2026-11-26, after @supabase/mcp-server-supabase 0.18.0 joined the dev dependencies: minimatch 9.0.9 still has the one path through @typescript-eslint/typescript-estree, and the new packages add no finding. The two picomatch exceptions matched no finding and were removed.",
-        "Re-reviewed on 2026-11-28 for the dev dependency browse 0.12.0, the pinned Browserbase CLI: bun pm why minimatch@9.0.9 still shows only @typescript-eslint/typescript-estree 8.47.0, every path ending in a dev dependency. browse brings minimatch 10.2.6, which has its own exception."
+        "Re-reviewed on 2026-11-28 for the dev dependency browse 0.12.0, the pinned Browserbase CLI: bun pm why minimatch@9.0.9 still shows only @typescript-eslint/typescript-estree 8.47.0, every path ending in a dev dependency. browse brings minimatch 10.2.6, which has its own exception.",
+        "Re-reviewed on 2026-12-02 when the review window ended and cross-spawn 7.1.2 and ws 8.23.0 joined the overrides: bun pm why minimatch@9.0.9 still shows only @typescript-eslint/typescript-estree 8.47.0, every path ending in a dev dependency; the newest minimatch is 11.0.10, and typescript-estree 8.47.0 still requires ^9.0.4.",
+        "Re-reviewed on 2026-12-03 for the dev dependencies babel-plugin-react-compiler 1.0.0, @babel/core 7.29.6 (declared at its existing override) and @types/babel__core 7.20.5 (werk-flow/werkflow-planning#537): bun pm why minimatch@9.0.9 still shows only @typescript-eslint/typescript-estree 8.47.0, every path ending in a dev dependency; none of the added packages depends on minimatch."
+      ]
+    },
+    {
+      "package": "minimatch",
+      "version": "9.0.9",
+      "advisory": "https://github.com/advisories/GHSA-c859-jr93-m5j4",
+      "severity": "moderate",
+      "paths": ["@typescript-eslint/typescript-estree/minimatch"],
+      "reviewedOn": "2026-12-02",
+      "expiresOn": "2027-01-01",
+      "rationale": "minimatch.escape() can return a pattern that matches more or less than the literal input. The affected minimatch 9.0.9 is installed only through @typescript-eslint/typescript-estree, part of the lint toolchain, all dev dependencies, and never runs in the deployed application; typescript-estree never calls escape(), and its patterns come only from the repository configuration. Only minimatch 11.0.8 and later fix it, a major version typescript-estree does not accept. Decided by the agent on 2026-12-02 under the nightly CI alert (werk-flow/werkflow-app#768), a Tier 3 decision on the verified dev-only path and the absence of escape() calls, as for the GHSA-g3hv-75wg-m249 exception on the same path; an agent may renew it for 30 days after a re-review while every path stays in the lint toolchain. Remove it as soon as typescript-eslint accepts a fixed minimatch.",
+      "evidence": [
+        "https://github.com/advisories/GHSA-c859-jr93-m5j4",
+        "bun audit on 2026-12-02: the advisory covers >=7.4.0 <=11.0.7.",
+        "bun pm why minimatch@9.0.9 on 2026-12-02: only @typescript-eslint/typescript-estree 8.47.0, every path ending in a dev dependency.",
+        "grep on 2026-12-02: no escape( call in node_modules/@typescript-eslint/typescript-estree/dist.",
+        "npm registry on 2026-12-02: minimatch 11.0.10 is the latest; the 9.0 line ends at 9.0.9.",
+        "Re-reviewed on 2026-12-03 for the dev dependencies babel-plugin-react-compiler 1.0.0, @babel/core 7.29.6 (declared at its existing override) and @types/babel__core 7.20.5 (werk-flow/werkflow-planning#537): bun pm why minimatch@9.0.9 still shows only @typescript-eslint/typescript-estree 8.47.0, every path ending in a dev dependency; none of the added packages depends on minimatch."
       ]
     },
     {
@@ -41,7 +61,25 @@
       "evidence": [
         "https://github.com/advisories/GHSA-g3hv-75wg-m249",
         "bun pm why minimatch@10.2.6 on 2026-11-28: @oclif/core 4.14.0 (browse 0.12.0) and readdir-glob 3.0.0 (archiver 8.0.0, browse 0.12.0), every path ending in the dev dependency browse.",
-        "npm registry on 2026-11-28: minimatch 11.0.9 is the latest; @oclif/core 4.14.0 requires ^10.2.5 and readdir-glob 3.0.0 requires ^10.2.2."
+        "npm registry on 2026-11-28: minimatch 11.0.9 is the latest; @oclif/core 4.14.0 requires ^10.2.5 and readdir-glob 3.0.0 requires ^10.2.2.",
+        "Re-reviewed on 2026-12-03 for the dev dependencies babel-plugin-react-compiler 1.0.0, @babel/core 7.29.6 and @types/babel__core 7.20.5 (werk-flow/werkflow-planning#537): bun pm why minimatch@10.2.6 still shows only @oclif/core 4.14.0 and readdir-glob 3.0.0, every path ending in the dev dependency browse 0.12.0; none of the added packages depends on minimatch."
+      ]
+    },
+    {
+      "package": "minimatch",
+      "version": "10.2.6",
+      "advisory": "https://github.com/advisories/GHSA-c859-jr93-m5j4",
+      "severity": "moderate",
+      "paths": ["@oclif/core/minimatch", "readdir-glob/minimatch"],
+      "reviewedOn": "2026-12-02",
+      "expiresOn": "2027-01-01",
+      "rationale": "minimatch.escape() can return a pattern that matches more or less than the literal input. The affected minimatch 10.2.6 is installed only through the dev dependency browse 0.12.0, the Browserbase CLI agents run on their own machines; neither @oclif/core nor readdir-glob calls escape(), no pattern comes from a user or a page, and neither reaches the deployed application. Only minimatch 11.0.8 and later fix it, a major version neither @oclif/core (^10.2.5) nor readdir-glob (^10.2.2) accepts; forcing 11 on them through a nested override would break their declared ranges. Decided by the agent on 2026-12-02 under the nightly CI alert (werk-flow/werkflow-app#768), a Tier 3 decision on the verified dev-only paths and the absence of escape() calls, as for the GHSA-g3hv-75wg-m249 exception on the same paths; an agent may renew it for 30 days after a re-review while every path stays inside browse. Remove it as soon as browse accepts a fixed minimatch.",
+      "evidence": [
+        "https://github.com/advisories/GHSA-c859-jr93-m5j4",
+        "bun pm why minimatch@10.2.6 on 2026-12-02: @oclif/core 4.14.0 and readdir-glob 3.0.0 (archiver 8.0.0), every path ending in the dev dependency browse 0.12.0.",
+        "grep on 2026-12-02: no escape( call in @oclif/core/lib or readdir-glob outside their own nested minimatch.",
+        "npm registry on 2026-12-02: minimatch 11.0.10 is the latest; the 10.2 line ends at 10.2.6.",
+        "Re-reviewed on 2026-12-03 for the dev dependencies babel-plugin-react-compiler 1.0.0, @babel/core 7.29.6 and @types/babel__core 7.20.5 (werk-flow/werkflow-planning#537): bun pm why minimatch@10.2.6 still shows only @oclif/core 4.14.0 and readdir-glob 3.0.0, every path ending in the dev dependency browse 0.12.0; none of the added packages depends on minimatch."
       ]
     }
   ]
