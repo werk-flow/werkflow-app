@@ -200,14 +200,19 @@ test.describe('@AUDIT-LAYOUT the office start never swaps a drawn calendar for i
     await adminPage.addInitScript(() => {
       const shown: string[] = [];
       Reflect.set(window, '__officeStartCalendar', shown);
+      // Seen means drawn: React keeps a suspended calendar mounted but hidden beside its skeleton.
+      const seen = (selector: string): boolean =>
+        Array.from(document.querySelectorAll(selector)).some(
+          (element) => element.getClientRects().length > 0,
+        );
       new MutationObserver(() => {
-        const state = document.querySelector('[data-calendar-scroll-container]')
-          ? 'calendar'
-          : document.querySelector('[aria-label="Kalender wird geladen"]')
-            ? 'skeleton'
+        const state = seen('[aria-label="Kalender wird geladen"]')
+          ? 'skeleton'
+          : seen('[data-calendar-scroll-container]')
+            ? 'calendar'
             : null;
         if (state && shown.at(-1) !== state) shown.push(state);
-      }).observe(document, { subtree: true, childList: true });
+      }).observe(document, { subtree: true, childList: true, attributes: true });
     });
     const tasksAnswered = adminPage.waitForResponse(
       (response) =>

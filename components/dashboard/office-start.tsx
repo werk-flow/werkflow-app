@@ -11,7 +11,6 @@ import { useHydrated } from '@/hooks/use-hydrated';
 import { OfficeStartSkeleton } from '@/components/loading-states/office-start-skeleton';
 import { OnCallNowCard } from '@/components/on-call/on-call-now-card';
 import { SectionError } from '@/components/ui/section-error';
-import { groupOfficeStartTasks } from '@/lib/attention/task-sections';
 import { logError } from '@/lib/logging';
 import type { OfficeStartLayoutProps } from './office-start-layout';
 import { OfficeStartView } from './office-start-sections';
@@ -105,14 +104,10 @@ export function OfficeStartCalendar({
 export function OfficeStart({ calendar, fallback }: { calendar: ReactNode; fallback: ReactNode }) {
   const { activeOrg } = useOrganization();
   const attention = useLiveAttentionOverview();
-  const taskCount = attention.data
-    ? groupOfficeStartTasks(attention.data.tasks).reduce((count, section) => count + section.tasks.length, 0)
-    : null;
   return (
     <AfterHydration fallback={fallback}>
       <OfficeStartLayout
         calendar={calendar}
-        taskCount={taskCount}
         tasks={
           <div className="mx-auto max-w-3xl space-y-6">
             <OnCallNowCard />

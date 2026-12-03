@@ -17,11 +17,9 @@ function isPane(value: string): value is OfficeStartPane {
 export type OfficeStartLayoutProps = {
   calendar: ReactNode;
   tasks: ReactNode;
-  /** The open tasks the start page lists, once read. */
-  taskCount: number | null;
 };
 
-export function OfficeStartLayout({ calendar, tasks, taskCount }: OfficeStartLayoutProps) {
+export function OfficeStartLayout({ calendar, tasks }: OfficeStartLayoutProps) {
   const [pane, setPane] = useState<OfficeStartPane>('calendar');
   return (
     <OfficeStartFrame
@@ -42,7 +40,6 @@ export function OfficeStartLayout({ calendar, tasks, taskCount }: OfficeStartLay
             </TabsTrigger>
             <TabsTrigger className="h-11 sm:h-8" value="tasks">
               Aufgaben
-              {taskCount !== null && <span className="tabular-nums">({taskCount})</span>}
             </TabsTrigger>
           </TabsList>
         </Tabs>

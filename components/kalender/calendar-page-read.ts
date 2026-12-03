@@ -29,7 +29,8 @@ import { addLocalDays } from '@/lib/date-time/berlin';
 export type CalendarPageRead =
   | { kind: 'ready'; props: CalendarContainerProps }
   | { kind: 'preferences_failed' }
-  | { kind: 'members_failed' };
+  | { kind: 'members_failed' }
+  | { kind: 'window_failed' };
 
 /** The window the landing view renders: the week board's horizon, the month, or the day plus the previous day. */
 function landingFetchWindow(
@@ -184,14 +185,22 @@ export async function readCalendarPage({
   const landingView = preferences.view ?? (isAdminOrManager ? 'week' : 'day');
   const window = landingFetchWindow(landingView, businessDate, preferences.horizonWeeks);
   const range = { start: window.start, end: window.end };
-  const reads = await readCalendarWindow({
-    activeOrgId,
-    userId,
-    isAdminOrManager,
-    range,
-    fromIso: window.fromIso,
-    toIso: window.toIso,
-  });
+  // A cached reader throws when it fails (lib/data/cached.ts): the calendar shows the failure with
+  // a retry, and the rest of the page stays, such as the tasks beside it on the office start.
+  let reads: Awaited<ReturnType<typeof readCalendarWindow>>;
+  try {
+    reads = await readCalendarWindow({
+      activeOrgId,
+      userId,
+      isAdminOrManager,
+      range,
+      fromIso: window.fromIso,
+      toIso: window.toIso,
+    });
+  } catch (error) {
+    logError('kalender.page.window_read_failed', error);
+    return { kind: 'window_failed' };
+  }
   const { members, organizationSettings, holidayCalendar } = reads;
   if (!members) return { kind: 'members_failed' };
 

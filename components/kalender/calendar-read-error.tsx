@@ -4,8 +4,8 @@ import { RegionLoadError } from '@/components/shared/region-load-error';
 import type { CalendarPageRead } from './calendar-page-read';
 
 /**
- * The calendar's place when its first render could not read the caller's view
- * or the members, with a retry. `embedded`: inside a page that owns the body,
+ * The calendar's place when its first render could not read the caller's view,
+ * the members or the window, with a retry. `embedded`: inside a page that owns the body,
  * as the office's start page.
  */
 export function CalendarReadError({
@@ -15,10 +15,12 @@ export function CalendarReadError({
   kind: Exclude<CalendarPageRead['kind'], 'ready'>;
   embedded?: boolean;
 }) {
-  if (kind === 'members_failed') {
+  if (kind !== 'preferences_failed') {
     return (
       <RegionLoadError title="Der Kalender konnte nicht geladen werden">
-        Die Mitarbeiterliste ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
+        {kind === 'members_failed'
+          ? 'Die Mitarbeiterliste ist gerade nicht erreichbar. Versuche es in einem Moment erneut.'
+          : 'Die Termine und Arbeitszeiten sind gerade nicht erreichbar. Versuche es in einem Moment erneut.'}
       </RegionLoadError>
     );
   }
