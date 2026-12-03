@@ -28,6 +28,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
     'work',
     [
       'billing-review',
+      'charging-basis',
       'document-',
       'draft-',
       'edit-job',

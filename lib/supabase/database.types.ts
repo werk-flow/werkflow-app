@@ -16787,6 +16787,101 @@ export type Database = {
           },
         ];
       };
+      work_charging_bases: {
+        Row: {
+          attempt_key: string;
+          created_at: string;
+          created_by: string | null;
+          fixed_price_cents: number | null;
+          fixed_price_text: string | null;
+          id: string;
+          job_id: string | null;
+          kind: string;
+          note: string;
+          order_channel: string;
+          ordered_by_name: string;
+          ordered_on: string;
+          organization_id: string;
+          pricing: Json | null;
+          project_id: string | null;
+          reason: string | null;
+          replaces_id: string | null;
+          version: number;
+          work_id: string;
+        };
+        Insert: {
+          attempt_key: string;
+          created_at?: string;
+          created_by?: string | null;
+          fixed_price_cents?: number | null;
+          fixed_price_text?: string | null;
+          id?: string;
+          job_id?: string | null;
+          kind: string;
+          note?: string;
+          order_channel: string;
+          ordered_by_name: string;
+          ordered_on: string;
+          organization_id: string;
+          pricing?: Json | null;
+          project_id?: string | null;
+          reason?: string | null;
+          replaces_id?: string | null;
+          version: number;
+          work_id: string;
+        };
+        Update: {
+          attempt_key?: string;
+          created_at?: string;
+          created_by?: string | null;
+          fixed_price_cents?: number | null;
+          fixed_price_text?: string | null;
+          id?: string;
+          job_id?: string | null;
+          kind?: string;
+          note?: string;
+          order_channel?: string;
+          ordered_by_name?: string;
+          ordered_on?: string;
+          organization_id?: string;
+          pricing?: Json | null;
+          project_id?: string | null;
+          reason?: string | null;
+          replaces_id?: string | null;
+          version?: number;
+          work_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "work_charging_bases_job_fk";
+            columns: ["job_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "jobs";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "work_charging_bases_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "work_charging_bases_project_fk";
+            columns: ["project_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "work_charging_bases_replaces_fk";
+            columns: ["replaces_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "work_charging_bases";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
       work_dependencies: {
         Row: {
           artifact_approval_action_id: string | null;
@@ -21445,6 +21540,19 @@ export type Database = {
         Args: { p_kind: string; p_organization_id: string; p_work_id: string };
         Returns: Json;
       };
+      get_work_charging_bases: {
+        Args: { p_kind: string; p_organization_id: string; p_work_id: string };
+        Returns: Json;
+      };
+      get_work_charging_inputs: {
+        Args: {
+          p_kind: string;
+          p_on_date: string;
+          p_organization_id: string;
+          p_work_id: string;
+        };
+        Returns: Json;
+      };
       get_work_extras: {
         Args: {
           p_kind: string;
@@ -23073,6 +23181,26 @@ export type Database = {
           p_revision_id: string;
           p_signature_action_id: string;
           p_signature_document_id: string;
+        };
+        Returns: Json;
+      };
+      record_work_charging_basis: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_expected_version: number;
+          p_fixed_price_cents?: number;
+          p_fixed_price_text?: string;
+          p_kind: string;
+          p_note: string;
+          p_order_channel: string;
+          p_ordered_by_name: string;
+          p_ordered_on: string;
+          p_organization_id: string;
+          p_pricing?: Json;
+          p_reason?: string;
+          p_work_id: string;
+          p_work_kind: string;
         };
         Returns: Json;
       };

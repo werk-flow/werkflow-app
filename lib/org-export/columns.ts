@@ -309,6 +309,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   work_billing_parties: 'Arbeit_Auftraggeber_und_Rechnungsempfänger',
   work_blocker_events: 'Arbeit_Hindernisse_Ereignisse',
   work_blockers: 'Arbeit_Hindernisse',
+  work_charging_bases: 'Arbeit_Abrechnungsgrundlagen',
   work_dependencies: 'Arbeit_Abhängigkeiten',
   work_dependency_events: 'Arbeit_Abhängigkeiten_Ereignisse',
   work_execution_events: 'Arbeit_Ausführung_Ereignisse',
