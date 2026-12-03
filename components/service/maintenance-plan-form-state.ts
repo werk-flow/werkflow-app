@@ -48,7 +48,8 @@ export const MAINTENANCE_PLAN_ERROR_MESSAGES: Record<string, string> = {
   invalid_input: 'Bitte prüfe die Angaben und wähle mindestens eine Anlage.',
   maintenance_plan_equipment_mismatch:
     'Mindestens eine Anlage gehört nicht zu diesem Einsatzort oder ist nicht mehr verfügbar.',
-  maintenance_plan_coverage_mismatch: 'Die gewählte Abdeckung gehört nicht zu diesem Kunden und Einsatzort.',
+  maintenance_plan_coverage_mismatch:
+    'Der gewählte Wartungsvertrag gilt nicht für diesen Kunden und Einsatzort.',
   maintenance_template_version_unavailable: 'Die gewählte Arbeitsvorlage ist nicht mehr veröffentlicht.',
   maintenance_overlap_reason_required:
     'Für Anlagen mit einem weiteren aktiven Wartungsplan ist eine Begründung erforderlich.',

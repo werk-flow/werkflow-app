@@ -2,7 +2,7 @@
 
 import { EmptyState } from '@/components/ui/empty-state';
 import type { ReactElement } from 'react';
-import { ClipboardList, Pencil } from 'lucide-react';
+import { ClipboardList, FileCheck2, Pencil } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -20,6 +20,7 @@ export type PlanAction = {
 type PlanCardHandlers = {
   isBusy: (id: string) => boolean;
   onEditClick: (plan: MaintenancePlanItem) => void;
+  onContractClick: (plan: MaintenancePlanItem) => void;
   onActionClick: (action: PlanAction) => void;
 };
 
@@ -62,7 +63,7 @@ function MaintenancePendingPlanCard({ draft }: { draft: MaintenancePlanPendingDr
 
 function MaintenancePlanFacts({ plan }: { plan: MaintenancePlanItem }): ReactElement {
   return (
-    <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+    <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm wrap-anywhere">
       <div>
         <dt className="text-xs text-muted-foreground">Arbeitsvorlage</dt>
         <dd>
@@ -82,6 +83,10 @@ function MaintenancePlanFacts({ plan }: { plan: MaintenancePlanItem }): ReactEle
         <dd>{plan.openDueCount}</dd>
       </div>
       <div className="col-span-2">
+        <dt className="text-xs text-muted-foreground">Wartungsvertrag</dt>
+        <dd>{plan.coverageNumber ?? 'Nicht zugeordnet'}</dd>
+      </div>
+      <div className="col-span-2">
         <dt className="text-xs text-muted-foreground">Anlagen</dt>
         <dd>{plan.equipment.map((item) => `${item.equipmentNumber} · ${item.name}`).join(', ')}</dd>
       </div>
@@ -94,15 +99,22 @@ function MaintenancePlanCardActions({
   plan,
   isBusy,
   onEditClick,
+  onContractClick,
   onActionClick,
 }: PlanCardHandlers & { plan: MaintenancePlanItem }): ReactElement {
   return (
     <fieldset disabled={isBusy(plan.id)} className="mt-4 flex flex-wrap gap-2 border-t pt-3">
       {!plan.archivedAt && plan.status !== 'terminated' && (
-        <Button type="button" size="sm" variant="outline" onClick={() => onEditClick(plan)}>
-          <Pencil className="size-3.5" />
-          Überarbeiten
-        </Button>
+        <>
+          <Button type="button" size="sm" variant="outline" onClick={() => onEditClick(plan)}>
+            <Pencil className="size-3.5" />
+            Überarbeiten
+          </Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => onContractClick(plan)}>
+            <FileCheck2 className="size-3.5" />
+            Vertrag zuordnen
+          </Button>
+        </>
       )}
       {plan.status === 'draft' && (
         <Button type="button" size="sm" onClick={() => onActionClick({ plan, toStatus: 'active' })}>
@@ -153,7 +165,7 @@ function MaintenancePlanCard({
   ...handlers
 }: PlanCardHandlers & { plan: MaintenancePlanItem }): ReactElement {
   return (
-    <section data-testid="maintenance-plan-card" className="rounded-lg border p-4 shadow-xs">
+    <section data-testid="maintenance-plan-card" className="min-w-0 rounded-lg border p-4 shadow-xs">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="truncate font-semibold">{plan.planNumber}</h2>
@@ -180,6 +192,7 @@ export function MaintenancePlanCards({
   pendingPlans,
   isBusy,
   onEditClick,
+  onContractClick,
   onActionClick,
 }: {
   plans: MaintenancePlanItem[];
@@ -213,6 +226,7 @@ export function MaintenancePlanCards({
           plan={plan}
           isBusy={isBusy}
           onEditClick={onEditClick}
+          onContractClick={onContractClick}
           onActionClick={onActionClick}
         />
       ))}
