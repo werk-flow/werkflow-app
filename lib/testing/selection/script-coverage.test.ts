@@ -8,9 +8,9 @@ import type { ScriptUnitCoverage } from './unit-script-inputs';
 
 const script = 'scripts/run.ts';
 const shell = 'scripts/run.sh';
-const module = 'lib/run.ts';
+const modulePath = 'lib/run.ts';
 const unit = 'lib/run.test.ts';
-const moduleCoverage: ScriptUnitCoverage = { path: script, coveredBy: [{ module, test: unit }] };
+const moduleCoverage: ScriptUnitCoverage = { path: script, coveredBy: [{ module: modulePath, test: unit }] };
 
 function check(
   input: {
@@ -24,7 +24,7 @@ function check(
   const files = {
     [script]: input.scriptText ?? "import { run } from '../lib/run'; run();",
     [shell]: '#!/bin/sh\nexit 0\n',
-    [module]: 'export function run() { return 1; }',
+    [modulePath]: 'export function run() { return 1; }',
     [unit]: input.testText ?? "import { run } from './run'; expect(run()).toBe(1);",
   };
   for (const [file, text] of Object.entries(files)) {
@@ -54,13 +54,13 @@ test('repository scripts need an actual unit test of a statically imported modul
   expect(check()).toEqual([]);
   expect(check({ testText: "const { run } = await import('./run'); expect(run()).toBe(1);" })).toEqual([]);
   expect(check({ scriptText: "await import('../lib/run');" })).toEqual([
-    `Script ${script} does not statically import ${module}. Name the lib module it delegates to.`,
+    `Script ${script} does not statically import ${modulePath}. Name the lib module it delegates to.`,
   ]);
   expect(check({ scriptText: "import { type Run } from '../lib/run';" })).toEqual([
-    `Script ${script} does not statically import ${module}. Name the lib module it delegates to.`,
+    `Script ${script} does not statically import ${modulePath}. Name the lib module it delegates to.`,
   ]);
   expect(check({ testText: "import type { Run } from './run';" })).toEqual([
-    `Script ${script} names ${unit}, which does not import ${module}. Name a unit test that exercises the module.`,
+    `Script ${script} names ${unit}, which does not import ${modulePath}. Name a unit test that exercises the module.`,
   ]);
 });
 
