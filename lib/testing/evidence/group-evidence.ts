@@ -121,9 +121,11 @@ type ImportResolution = {
   unknownBareResolution: boolean;
   aliases: readonly string[];
   supportedRootAlias: boolean;
-  /** Each workspace package's name with its exports, every subpath mapped to the source file it names. */
-  workspacePackages: ReadonlyMap<string, ReadonlyMap<string, string>>;
+  /** Each workspace package by name: its manifest, and every exported subpath with the source file it names. */
+  workspacePackages: ReadonlyMap<string, WorkspacePackage>;
 };
+
+type WorkspacePackage = { manifest: string; exports: ReadonlyMap<string, string> };
 
 const workspacePackageSchema = z.object({
   name: z.string(),
@@ -135,11 +137,8 @@ const workspacePackageSchema = z.object({
  * `@werkflow/<name>` reaches the source file its export names. An export that is no plain path maps
  * to nothing, and an import of it then qualifies broadly.
  */
-function workspacePackages(
-  repositoryRoot: string,
-  files: readonly string[],
-): Map<string, Map<string, string>> {
-  const packages = new Map<string, Map<string, string>>();
+function workspacePackages(repositoryRoot: string, files: readonly string[]): Map<string, WorkspacePackage> {
+  const packages = new Map<string, WorkspacePackage>();
   for (const file of files) {
     if (!/^packages\/[^/]+\/package\.json$/.test(file)) continue;
     const manifest = workspacePackageSchema.safeParse(
@@ -149,22 +148,40 @@ function workspacePackages(
     const exports = manifest.data.exports ?? {};
     const entries = typeof exports === 'string' ? { '.': exports } : exports;
     const folder = posix.dirname(file);
-    packages.set(
-      manifest.data.name,
-      new Map(Object.entries(entries).map(([subpath, target]) => [subpath, posix.join(folder, target)])),
-    );
+    packages.set(manifest.data.name, {
+      manifest: file,
+      exports: new Map(
+        Object.entries(entries).map(([subpath, target]) => [subpath, posix.join(folder, target)]),
+      ),
+    });
   }
   return packages;
 }
 
-/** The source file a workspace package import names, unknown for an unexported subpath, or undefined. */
-function resolveWorkspaceImport(resolution: ImportResolution, name: string): string | undefined {
-  for (const [packageName, exports] of resolution.workspacePackages) {
-    if (name !== packageName && !name.startsWith(`${packageName}/`)) continue;
-    const target = exports.get(`.${name.slice(packageName.length)}`);
-    return target && resolution.available.has(target) ? target : UNKNOWN_IMPORT_DEPENDENCY;
-  }
+/** The workspace package an import names, with the subpath it asks for, or undefined. */
+function workspaceImport(
+  resolution: ImportResolution,
+  name: string,
+): { package: WorkspacePackage; subpath: string } | undefined {
+  for (const [packageName, found] of resolution.workspacePackages)
+    if (name === packageName || name.startsWith(`${packageName}/`))
+      return { package: found, subpath: `.${name.slice(packageName.length)}` };
   return undefined;
+}
+
+/**
+ * The files a workspace package import depends on: the source file its export names, unknown for
+ * an unexported subpath, and the manifest whose exports map the name, so an export remap reaches
+ * every importer. Empty for any other import.
+ */
+function workspaceImportFiles(resolution: ImportResolution, name: string): string[] {
+  const found = workspaceImport(resolution, name);
+  if (!found) return [];
+  const target = found.package.exports.get(found.subpath);
+  return [
+    target && resolution.available.has(target) ? target : UNKNOWN_IMPORT_DEPENDENCY,
+    found.package.manifest,
+  ];
 }
 
 const tsconfigSchema = z.object({
@@ -247,9 +264,7 @@ function resolveSourceImport(
   name: string,
 ): string | undefined {
   if (!name.startsWith('.') && !name.startsWith('@/')) {
-    if (name.startsWith('node:')) return undefined;
-    const workspaceFile = resolveWorkspaceImport(resolution, name);
-    if (workspaceFile) return workspaceFile;
+    if (name.startsWith('node:') || workspaceImport(resolution, name)) return undefined;
     return resolution.unknownBareResolution || matchesAlias(resolution.aliases, name)
       ? UNKNOWN_IMPORT_DEPENDENCY
       : undefined;
@@ -294,6 +309,8 @@ function sourceFileImports(repositoryRoot: string, file: string, resolution: Imp
       if (argument && (ts.isStringLiteral(argument) || ts.isNoSubstitutionTemplateLiteral(argument))) {
         const dependency = resolveSourceImport(resolution, file, argument.text);
         if (dependency) imports.add(dependency);
+        for (const workspaceFile of workspaceImportFiles(resolution, argument.text))
+          imports.add(workspaceFile);
       } else imports.add(UNKNOWN_IMPORT_DEPENDENCY);
     }
     ts.forEachChild(node, visit);

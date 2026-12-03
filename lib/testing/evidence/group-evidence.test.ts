@@ -333,12 +333,17 @@ test('a workspace package import follows the package export to its source file',
     },
     (root, listed) => {
       const graph = sourceImportGraph(root, listed);
+      // The manifest maps each import to its file, so an export remap reaches every importer too.
       expect(graph.get('lib/people/save.ts')).toEqual([
         'packages/contracts/src/index.ts',
+        'packages/contracts/package.json',
         'packages/contracts/src/today.ts',
       ]);
       // A subpath the package does not export cannot be followed, so it qualifies broadly.
-      expect(graph.get('lib/people/read.ts')).toEqual([UNKNOWN_IMPORT_DEPENDENCY]);
+      expect(graph.get('lib/people/read.ts')).toEqual([
+        UNKNOWN_IMPORT_DEPENDENCY,
+        'packages/contracts/package.json',
+      ]);
     },
   );
 });

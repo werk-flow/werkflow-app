@@ -1697,8 +1697,8 @@ const eslintConfig = defineConfig([
   // Supabase client (eslint-rules/package-rules.mjs), and no inline disable switches that off. The
   // disable ban repeats the product block's rule, which this block replaces for packages.
   {
-    files: ['packages/**/*.{ts,tsx,js,mjs}'],
-    plugins: { package: packageRules },
+    files: ['packages/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'],
+    plugins: { package: packageRules, ...eslintComments.recommended.plugins },
     rules: {
       'package/boundary': 'error',
       '@eslint-community/eslint-comments/no-restricted-disable': [

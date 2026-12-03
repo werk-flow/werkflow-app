@@ -14,6 +14,8 @@ const SOURCE = /^(lib\/.+)\.(?:ts|tsx|mjs)$/;
 const WORKSPACE_PACKAGE_FILE = /^packages\//;
 /** A fixture a unit test runs by its path (`Bun.spawn`), never by an import. */
 const SPAWNED_FIXTURE = /fixtures\/([\w.-]+\.tsx?)['"`]/g;
+/** A fixture path a test builds from a name, such as `fixtures/${name}.ts`. */
+const NAMED_FIXTURE = /fixtures\/\$\{/;
 const FIXTURE_DIRECTORY = 'lib/testing/fixtures/';
 
 export type ChangedCheckPlan = {
@@ -27,9 +29,27 @@ export type ChangedCheckPlan = {
   unitTests: string[];
 };
 
-/** The fixtures under lib/testing/fixtures/ a unit test's source runs by their path. */
-function spawnedFixtures(source: string): string[] {
-  return [...source.matchAll(SPAWNED_FIXTURE)].map(([, name]) => `${FIXTURE_DIRECTORY}${name}`);
+/**
+ * The fixtures under lib/testing/fixtures/ a unit test's source runs by their path. A path built
+ * from a name counts each fixture whose name the source spells as a string, or every fixture when
+ * it spells none.
+ */
+function spawnedFixtures(source: string, fixtures: readonly string[]): string[] {
+  const spelled = [...source.matchAll(SPAWNED_FIXTURE)].map(([, name]) => `${FIXTURE_DIRECTORY}${name}`);
+  if (!NAMED_FIXTURE.test(source)) return spelled;
+  const named = fixtures.filter((fixture) => {
+    const name = fixture.slice(FIXTURE_DIRECTORY.length).replace(/\.tsx?$/, '');
+    return ["'", '"', '`'].some((quote) => source.includes(`${quote}${name}${quote}`));
+  });
+  return [...spelled, ...(named.length > 0 ? named : fixtures)];
+}
+
+/** The fixture files directly under lib/testing/fixtures/. */
+function fixtureFiles(files: Iterable<string>): string[] {
+  return [...files].filter(
+    (file) =>
+      file.startsWith(FIXTURE_DIRECTORY) && /^[\w.-]+\.tsx?$/.test(file.slice(FIXTURE_DIRECTORY.length)),
+  );
 }
 
 /**
@@ -41,7 +61,11 @@ export function unitTestImportGraph(
   listed: readonly string[],
   unitTestSources: ReadonlyMap<string, string>,
 ): Map<string, string[]> {
-  const entries = [...unitTestSources].flatMap(([test, source]) => [test, ...spawnedFixtures(source)]);
+  const fixtures = fixtureFiles(listed);
+  const entries = [...unitTestSources].flatMap(([test, source]) => [
+    test,
+    ...spawnedFixtures(source, fixtures),
+  ]);
   return sourceImportGraph(repositoryRoot, listed, entries);
 }
 
@@ -70,9 +94,11 @@ function unitTestsReaching(
   const packageFiles = changed.filter((file) => WORKSPACE_PACKAGE_FILE.test(file));
   if (packageFiles.length === 0) return [];
   const reached = importersOf(graph, packageFiles);
+  const fixtures = fixtureFiles(graph.keys());
   return [...unitTestSources]
     .filter(
-      ([test, source]) => reached.has(test) || spawnedFixtures(source).some((file) => reached.has(file)),
+      ([test, source]) =>
+        reached.has(test) || spawnedFixtures(source, fixtures).some((file) => reached.has(file)),
     )
     .map(([test]) => test);
 }

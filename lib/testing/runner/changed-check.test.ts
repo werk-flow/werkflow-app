@@ -132,6 +132,7 @@ test('a change in a workspace package runs the unit tests that reach it, through
     'lib/field-sync/today-http.test.ts',
     'lib/field-sync/device/today-store.test.ts',
     'lib/inventory/line-amount.test.ts',
+    'lib/ai/turn-route.test.ts',
   ];
   const sources = new Map(tests.map((file) => [file, readFileSync(resolve(root, file), 'utf8')]));
   const listed = execFileSync('git', ['ls-files', '-co', '--exclude-standard'], {
@@ -151,4 +152,7 @@ test('a change in a workspace package runs the unit tests that reach it, through
     './lib/field-sync/device/today-store.test.ts',
     './lib/field-sync/today-http.test.ts',
   ]);
+  // turn-route.test.ts builds its fixture path from a name it passes as a string literal.
+  expect(plan(['packages/contracts/src/zod.ts'])).toContain('./lib/ai/turn-route.test.ts');
+  expect(plan(['packages/contracts/src/zod.ts'])).not.toContain('./lib/inventory/line-amount.test.ts');
 });
