@@ -297,6 +297,27 @@ select pg_temp.expect_refusal('a correction after a credit took the time back',
   format('select pg_temp.save(%L, 6, null, %L)', jsonb_build_array(pg_temp.timed('-1', '0', p_cost => 4200)),
     pg_temp.id('step1')), 'quantity_exceeds_remaining');
 
+-- Travel billed at two prices: 0,5 h at 55 € and 0,5 h at 40 €, beside the 1,25 h excluded. A
+-- Zeitkorrektur leaves 1,75 h, so 0,5 h is a credit. A credit at a price never billed is refused; at
+-- 40 € it takes that price's hours back, and a correction of the 40 € step can then not take them
+-- back again, although the travel's billed total would stay at 0,5 h.
+create function pg_temp.travel(p_quantity text, p_available text, p_cents integer) returns jsonb language sql as $$
+  select pg_temp.timed(p_quantity, p_available, p_kind => 'travel', p_cents => p_cents,
+    p_rate => '39300000-0000-4000-8000-000000000031');
+$$;
+grant execute on function pg_temp.travel(text, text, integer) to service_role;
+select pg_temp.save(jsonb_build_array(pg_temp.travel('0.5', '2.25', 5500)), 6);
+select pg_temp.save(jsonb_build_array(pg_temp.travel('0.5', '2.25', 4000)), 7,
+  p_key => '39300000-0000-4000-8000-000000000908');
+insert into ids select 'travel40', id from public.billing_steps where attempt_key = '39300000-0000-4000-8000-000000000908';
+select pg_temp.expect_refusal('a credit at a price never billed',
+  format('select pg_temp.save(%L, 8)', jsonb_build_array(pg_temp.travel('-0.5', '1.75', 3000))),
+  'quantity_exceeds_remaining');
+select pg_temp.save(jsonb_build_array(pg_temp.travel('-0.5', '1.75', 4000)), 8);
+select pg_temp.expect_refusal('a correction of hours a credit took back already',
+  format('select pg_temp.save(%L, 9, null, %L)', jsonb_build_array(pg_temp.travel('-0.5', '0', 4000)),
+    pg_temp.id('travel40')), 'quantity_exceeds_remaining');
+
 -- A step's time positions never change, for the server or the database owner.
 select pg_temp.expect_refusal('the server''s change of a time position',
   format('update public.billing_step_positions set quantity = 9 where step_id = %L', pg_temp.id('step1')), '42501');
