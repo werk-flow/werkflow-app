@@ -5020,6 +5020,7 @@ export type Database = {
       };
       invoice_lines: {
         Row: {
+          billing_position_id: string | null;
           description: string;
           id: string;
           invoice_id: string;
@@ -5037,6 +5038,7 @@ export type Database = {
           unit_price_cents: number;
         };
         Insert: {
+          billing_position_id?: string | null;
           description?: string;
           id?: string;
           invoice_id: string;
@@ -5054,6 +5056,7 @@ export type Database = {
           unit_price_cents: number;
         };
         Update: {
+          billing_position_id?: string | null;
           description?: string;
           id?: string;
           invoice_id?: string;
@@ -9217,6 +9220,7 @@ export type Database = {
           created_at: string;
           holiday_region: string | null;
           holiday_region_history: Json;
+          maintenance_lookahead_days: number;
           organization_id: string;
           updated_at: string;
         };
@@ -9230,6 +9234,7 @@ export type Database = {
           created_at?: string;
           holiday_region?: string | null;
           holiday_region_history?: Json;
+          maintenance_lookahead_days?: number;
           organization_id: string;
           updated_at?: string;
         };
@@ -9243,6 +9248,7 @@ export type Database = {
           created_at?: string;
           holiday_region?: string | null;
           holiday_region_history?: Json;
+          maintenance_lookahead_days?: number;
           organization_id?: string;
           updated_at?: string;
         };
@@ -19779,6 +19785,19 @@ export type Database = {
             };
             Returns: string;
           };
+      create_invoice_from_billing_step: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_expected_steps: number;
+          p_kind: string;
+          p_lines: Json;
+          p_organization_id: string;
+          p_step_id: string;
+          p_totals: Json;
+        };
+        Returns: string;
+      };
       create_job_instruction_item: {
         Args: {
           p_actor_id: string;
@@ -21211,6 +21230,14 @@ export type Database = {
         Args: { p_invoice_id: string; p_organization_id: string };
         Returns: Json;
       };
+      get_invoice_created_by_attempt: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_organization_id: string;
+        };
+        Returns: string;
+      };
       get_invoice_next_number: {
         Args: { p_invoice_id: string; p_organization_id: string };
         Returns: Json;
@@ -21225,6 +21252,10 @@ export type Database = {
       };
       get_invoice_settings: {
         Args: { p_organization_id: string };
+        Returns: Json;
+      };
+      get_invoice_with_billing_positions: {
+        Args: { p_invoice_id: string; p_organization_id: string };
         Returns: Json;
       };
       get_invoice_with_line_sources: {
@@ -21303,6 +21334,14 @@ export type Database = {
           p_organization_id: string;
           p_target_id: string;
           p_target_type: string;
+        };
+        Returns: Json;
+      };
+      get_work_invoiced_billing_positions: {
+        Args: {
+          p_organization_id: string;
+          p_work_id: string;
+          p_work_kind: string;
         };
         Returns: Json;
       };
@@ -25850,6 +25889,14 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      update_maintenance_lookahead: {
+        Args: {
+          p_actor_id: string;
+          p_lookahead_days: number;
+          p_organization_id: string;
+        };
+        Returns: undefined;
       };
       update_offer:
         | {

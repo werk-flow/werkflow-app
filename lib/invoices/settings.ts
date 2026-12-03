@@ -4,7 +4,7 @@ import { invoiceKindSchema } from './types';
 
 // The organization's invoice settings: its number series, the series each
 // kind issues from, and the default Zahlungsziel and Skonto of a new draft
-// (supabase/migrations/20271002090001_issue_each_invoice_kind_from_its_number_series.sql).
+// (supabase/migrations/20271003100001_issue_each_invoice_kind_from_its_number_series.sql).
 // The database formats the numbers; the forms only edit the parts.
 
 const invoiceTermsValuesSchema = z

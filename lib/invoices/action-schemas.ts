@@ -2,7 +2,7 @@ import { isInventoryUnitCode } from '@/lib/inventory/units';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import { paymentTermsFields, paymentTermsHold } from './customer-payment-terms';
-import { invoiceLineSourceRefSchema } from './line-sources';
+import { draftLineSourceRefSchema } from './line-sources';
 import {
   INSTALMENT_WORK_KINDS,
   INVOICE_REFERENCE_MAX_LENGTH,
@@ -43,8 +43,8 @@ const lineSchema = z.object({
   unitPriceCents: z.number().int().min(0).max(100_000_000),
   priceQuantity: z.literal([1, 10, 100, 1000]),
   taxRateBasisPoints: z.literal(INVOICE_TAX_RATES),
-  /** The Leistung or article the line came from; the database refuses one of another organization. */
-  source: invoiceLineSourceRefSchema.nullable().default(null),
+  /** The Leistung, article or reviewed position the line came from; the database refuses one of another organization or work. */
+  source: draftLineSourceRefSchema.nullable().default(null),
 });
 
 const termsSchema = z
