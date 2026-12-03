@@ -241,7 +241,7 @@ async function approval(): Promise<void> {
     const needed = labelled.length ? pullRequestNeeds(mergeBase()) : new Set<string>();
     result = labelled.some((names) => [...needed].every((label) => names.includes(label)));
   } else {
-    const { commitLine, landedBinding, QUEUE_QUERY, queueBindings } = await import(
+    const { commitLine, readCommitBinding, readQueueBindings } = await import(
       '../../lib/testing/ci/list-growth-approval'
     );
     const base = mergeBase();
@@ -270,31 +270,12 @@ async function approval(): Promise<void> {
       if (!needed.size) console.info(`${commit.slice(0, 9)} touches a shrink-only list and grows none`);
       return needed.size ? [{ commit, needed }] : [];
     });
-    const [owner = '', name = ''] = repository.split('/');
-    const queue = growing.length
-      ? queueBindings(
-          read('gh', [
-            'api',
-            'graphql',
-            '-f',
-            `query=${QUEUE_QUERY}`,
-            '-f',
-            `owner=${owner}`,
-            '-f',
-            `name=${name}`,
-          ]) ?? fail('The merge queue cannot be read.'),
-        )
-      : new Map<string, Binding>();
+    const api = (...args: string[]): string | undefined => read('gh', ['api', ...args]);
+    const queue = growing.length ? readQueueBindings(repository, api) : new Map<string, Binding>();
     if ('unreadable' in queue) fail(queue.unreadable);
     result = growing.length > 0;
     for (const { commit, needed } of growing) {
-      const binding =
-        queue.get(commit) ??
-        landedBinding(
-          read('gh', ['api', `repos/${repository}/commits/${commit}/pulls`]) ??
-            fail(`The pull requests of ${commit} cannot be read.`),
-          commit,
-        );
+      const binding = readCommitBinding(repository, commit, queue, api);
       if (binding && 'unreadable' in binding) fail(binding.unreadable);
       const approved = binding !== undefined && [...needed].every((label) => binding.labels.includes(label));
       console.info(

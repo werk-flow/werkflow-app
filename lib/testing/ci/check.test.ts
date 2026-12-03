@@ -106,6 +106,21 @@ test('every planned job passed and every skip has its reason: Check passes', () 
   expect(verdict.lines).toContain('browser 2: passed');
 });
 
+test('Check reports the cost explanation from its passed Plan', () => {
+  const notice = 'Planned integration cost 153.38 job-minutes (limit 118.35). Explained by the planner.';
+  const explained = result('plan', {
+    plan: { ...RUN_PLAN, outputs: { ...RUN_PLAN.outputs, ci_cost_notice: notice } },
+  });
+  const verdict = checkRun({
+    run: RUN,
+    plan: explained,
+    results: boundTo(explained, passing),
+    scheduler: undefined,
+  });
+  expect(verdict.passed).toBe(true);
+  expect(verdict.lines.filter((line) => line === notice)).toEqual([notice]);
+});
+
 test('a missing job result fails Check, a missing shard included', () => {
   const missingSql = checkRun({
     run: RUN,

@@ -93,6 +93,7 @@ export function checkRun(input: CheckInput): { passed: boolean; lines: string[] 
   }
   const plan = ownPlan.result;
   const { jobs, skips, outputs } = ownPlan.plan;
+  if (outputs.ci_cost_notice) lines.push(outputs.ci_cost_notice);
   for (const entry of input.results) if ('unreadable' in entry) fail(`result: ${entry.unreadable}`);
   const results = input.results.filter(
     (entry): entry is CiResult =>

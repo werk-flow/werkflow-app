@@ -1,33 +1,10 @@
-import { execFileSync } from 'node:child_process';
-import { appendFileSync, readdirSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { captureInputSnapshot } from '../lib/testing/evidence/group-evidence';
-import { createGroupQualification } from '../lib/testing/evidence/group-qualification';
+import { appendFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { ciBrowserHoldUntil, midnightProofHoldUntil } from '../lib/testing/runner/group-schedule';
-import {
-  actionJobsOf,
-  CI_JOB_BODIES,
-  changesOnlyRows,
-  ciPlan,
-  componentShards,
-  planLog,
-  plannerOutputs,
-  REGISTRY_ROWS,
-  runnerModules,
-  scriptsCiRuns,
-} from '../lib/testing/selection/ci-plan';
-import {
-  lockfileChange,
-  packageJsonChange,
-  type DependencyChange,
-} from '../lib/testing/selection/dependency-change';
-import { E_INVOICE_STEP, eInvoiceReason } from '../lib/testing/selection/e-invoice-selection';
-import { fastTierPlan, tailwindScan } from '../lib/testing/selection/fast-tier';
-import { readGroupDurations } from '../lib/testing/selection/group-durations';
-import { renderedSurfaceFiles, surfaceRoots } from '../lib/testing/selection/surface-closure';
-import { getTestGroups } from '../lib/testing/selection/test-groups';
-import { z } from '../lib/zod';
-import { workflowsFolder } from '../lib/testing/ci-workflow';
+import { componentShards, planLog, plannerOutputs } from '../lib/testing/selection/ci-plan';
+import { E_INVOICE_STEP } from '../lib/testing/selection/e-invoice-selection';
+import { costNotice } from './ci/cost-guard';
+import { prepareSelection } from './ci/selection';
 
 // The `Plan` job of .github/workflows/ci.yml: which browser groups this run
 // executes and how they split into shards (lib/testing/selection/ci-plan.ts).
@@ -47,116 +24,10 @@ const [flag, value] = process.argv.slice(2);
 if ((flag !== '--base' && flag !== '--full') || !value)
   throw new Error('Usage: bun scripts/ci-plan.ts --base <commit> | --full "<reason>"');
 
-const git = (...args: string[]): string =>
-  execFileSync('git', args, { cwd: repository, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
-
-/**
- * The files the change touches since its merge base with the base commit, the changed
- * registries whose change stays inside their rows, and the effect of each changed dependency file;
- * undefined when git cannot say.
- */
-function changedSince(
-  base: string,
-): { files: string[]; rowChanges: string[]; dependencies: Record<string, DependencyChange> } | undefined {
-  try {
-    const mergeBase = git('merge-base', base, 'HEAD').trim();
-    const files = git('diff', '--name-only', '--no-renames', '-z', mergeBase, 'HEAD', '--')
-      .split('\0')
-      .filter(Boolean);
-    return {
-      files,
-      rowChanges: files.filter((file) => rowsOnly(mergeBase, file)),
-      dependencies: dependencyChanges(mergeBase, files),
-    };
-  } catch (error) {
-    console.warn(
-      `[ci-plan] Cannot diff against ${JSON.stringify(base)}: ${JSON.stringify(error instanceof Error ? error.message : String(error))}`,
-    );
-    return undefined;
-  }
-}
-
-/** A dependency file that is new or gone at either end cannot be read, so it runs every group. */
-function dependencyChanges(mergeBase: string, files: readonly string[]): Record<string, DependencyChange> {
-  const classifiers = { 'package.json': packageJsonChange, 'bun.lock': lockfileChange };
-  return Object.fromEntries(
-    Object.entries(classifiers)
-      .filter(([file]) => files.includes(file))
-      .map(([file, classify]) => {
-        try {
-          return [file, classify(git('show', `${mergeBase}:${file}`), git('show', `HEAD:${file}`))];
-        } catch {
-          return [file, { effect: 'every-group', reason: `${file} is new or gone` }];
-        }
-      }),
-  );
-}
-
-/** A registry that is new or gone at either end is no row change. */
-function rowsOnly(mergeBase: string, file: string): boolean {
-  if (!REGISTRY_ROWS[file]) return false;
-  try {
-    return changesOnlyRows(file, git('show', `${mergeBase}:${file}`), git('show', `HEAD:${file}`));
-  } catch {
-    return false;
-  }
-}
-
-const groups = getTestGroups(repository);
-const qualification = createGroupQualification(repository, groups, captureInputSnapshot(repository));
-const rendered = renderedSurfaceFiles(qualification.graph, surfaceRoots(repository));
-const change = flag === '--base' ? changedSince(value) : undefined;
-const durations = readGroupDurations(repository);
-const read = (path: string): string => readFileSync(join(repository, path), 'utf8');
-// The workflow, its actions and the job bodies name the scripts CI runs; a file that cannot be read
-// stops the plan.
-const actions = Object.fromEntries(
-  readdirSync(join(repository, '.github/actions')).map((action) => [
-    action,
-    read(`.github/actions/${action}/action.yml`),
-  ]),
+const selection = await prepareSelection(repository);
+const { groups, plan, fast, invoices, durations, cost } = selection(
+  flag === '--base' ? { kind: 'change', base: value, head: 'HEAD' } : { kind: 'full', reason: value },
 );
-const ciScripts = scriptsCiRuns(
-  [read(`${workflowsFolder()}/ci.yml`), ...Object.values(actions), ...CI_JOB_BODIES.map(read)],
-  z.object({ scripts: z.record(z.string(), z.string()) }).parse(JSON.parse(read('package.json'))).scripts,
-);
-const plan = ciPlan({
-  groups: groups.map((group) => ({
-    id: group.id,
-    kind: group.kind,
-    files: group.files,
-    scopes: group.scopes,
-    executionInputs: qualification.qualify(group).executionInputs ?? [],
-    trigger: group.changeTrigger,
-    renderedFiles: rendered.get(group.id),
-  })),
-  changedFiles: flag === '--base' ? change?.files : [],
-  rowChanges: change?.rowChanges ?? [],
-  dependencies: change?.dependencies ?? {},
-  actionJobs: actionJobsOf(read(`${workflowsFolder()}/ci.yml`), actions),
-  fullRun: flag === '--full' ? value : undefined,
-  runnerModules: runnerModules(qualification.graph, ciScripts),
-  durations,
-});
-const fast = fastTierPlan({
-  groups,
-  graph: qualification.graph,
-  // A dependency change that moves only lint and type packages selects no group of its own.
-  changedFiles:
-    flag === '--base' ? change?.files.filter((file) => !plan.tooling.lintOnly.includes(file)) : [],
-  fullReason: plan.fullReason,
-  everyGroupOf: plan.tooling.fast,
-  rowChanges: change?.rowChanges ?? [],
-  tailwindScans: await tailwindScan(read('app/globals.css'), repository),
-});
-
-const invoices = eInvoiceReason({
-  graph: qualification.graph,
-  changedFiles: flag === '--base' ? change?.files : [],
-  lintOnly: plan.tooling.lintOnly,
-  fullReason: plan.fullReason,
-  toolingReason: plan.tooling.invoices,
-});
 for (const line of planLog(plan, fast.reasons, invoices)) console.info(line);
 const now = new Date();
 const proofMinutes = process.env.MIDNIGHT_PROOF_MINUTES;
@@ -167,12 +38,13 @@ const holdUntil = proofMinutes
 // scripts/ci/job.ts plan announces the wait from its final plan, after reuse.
 const midnightUntil =
   process.env.CI_EVENT !== 'pr' && plan.shards.length && holdUntil ? holdUntil.toISOString() : '';
+const notice = costNotice({ cost, repository, environment: process.env, fullReason: plan.fullReason });
 const output = process.env.GITHUB_OUTPUT;
 if (output)
   appendFileSync(
     output,
-    `${Object.entries(
-      plannerOutputs({
+    `${Object.entries({
+      ...plannerOutputs({
         groups,
         plan,
         fast,
@@ -180,7 +52,8 @@ if (output)
         midnightUntil,
         componentShards: componentShards(fast.components, durations),
       }),
-    )
+      ...(notice ? { ci_cost_notice: notice } : {}),
+    })
       .map(([key, value]) => `${key}=${value}`)
       .join('\n')}\n`,
   );

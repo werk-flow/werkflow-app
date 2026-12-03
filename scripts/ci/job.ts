@@ -102,12 +102,11 @@ import { repository, run, step, verify } from './run';
 //                   host's files. `host`: Fast only, on the orchestrator's host: HOST_GROUPS and the
 //                   unit group's host files, without the build. Unset: the whole job.
 //   MIDNIGHT_PROOF_MINUTES       plan: passed on to scripts/ci-plan.ts; names the wait a proof run.
-// Measurement inputs (lib/testing/ci/measurement.ts). Optional; no gate reads them, and an unreadable one
-// warns and is recorded as unknown, never failing the job. Reuse reads the attempt: an unreadable one
-// reuses nothing, and a later attempt's receipt withdraws an earlier attempt's pass:
+// Measurement inputs (lib/testing/ci/measurement.ts). An unreadable input warns for measurement.
+// Reuse also reads the attempt: an unreadable one reuses nothing:
 //   CI_PRS          The pull requests the run serves: numbers separated by commas (a PR run's one, an
 //                   integration batch's, a push's landed PRs when the runner knows them), or GitHub's
-//                   merge-queue ref. Unset for a full run.
+//                   merge-queue ref. An unexplained expensive plan uses this to verify its PRs.
 //   CI_RUN_ATTEMPT  The run's attempt, 1 for the first (also when unset); a rerun counts up.
 //   CI_FIRST_ATTEMPT_CLASS  On a rerun: the class the job's failed first attempt was given
 //                   (docs/technical/testing.md, "Failures").
