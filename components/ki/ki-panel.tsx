@@ -2,12 +2,12 @@
 
 import { MessageSquare } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { PageBody } from '@/components/shared/page-shell';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { readDraft, writeDraft } from '@/lib/ai/chat-drafts';
+import { readDraft, subscribeDrafts } from '@/lib/ai/chat-drafts';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import { AI_SUBJECT_TASKS, type AiSubject } from '@/lib/ai/subject';
 import type { AiThreadWindow } from '@/lib/ai/thread-types';
@@ -34,15 +34,33 @@ type KiPanelChatProps = {
 
 const NO_THREADS = { threads: [], hasMore: false };
 
-/** First contact says that this is AI (B20), and offers the page's task. */
-function KiPanelStart({ subject, onAsk }: { subject: AiSubject; onAsk: () => void }): React.JSX.Element {
+/**
+ * First contact says that this is AI (B20), and offers the page's task while the
+ * draft is empty: a message the person typed, or one a refusal put back, goes from the composer.
+ */
+function KiPanelStart({
+  subject,
+  draft,
+  onAsk,
+}: {
+  subject: AiSubject;
+  draft: string;
+  onAsk: () => void;
+}): React.JSX.Element {
   'use memo';
+  const typed = useSyncExternalStore(
+    subscribeDrafts,
+    () => readDraft(draft),
+    () => '',
+  );
   return (
     <div className="space-y-4">
       <KiIntro />
-      <Button variant="outline" className="h-auto whitespace-normal text-left" onClick={onAsk}>
-        {AI_SUBJECT_TASKS[subject.kind].task}
-      </Button>
+      {!typed.trim() && (
+        <Button variant="outline" className="h-auto whitespace-normal text-left" onClick={onAsk}>
+          {AI_SUBJECT_TASKS[subject.kind].task}
+        </Button>
+      )}
     </div>
   );
 }
@@ -71,19 +89,16 @@ function KiPanelChat({ organizationId, userId, subject, kept, onKeep }: KiPanelC
     onKeep(threadId && shown ? { threadId, window: shown } : null);
   }, [threadId, shown, onKeep]);
   const live = turn.live?.threadId === threadId ? turn.live : null;
-  const task = AI_SUBJECT_TASKS[subject.kind].task;
-  /** Sends the page's task; a copy a refusal put back into the draft goes with it, the rest of the draft stays. */
-  const askTask = (): void => {
-    const typed = readDraft(draft);
-    if (typed.startsWith(task)) writeDraft(draft, typed.slice(task.length).trimStart());
-    turn.send(task, draft, []);
-  };
   return (
     <>
       <PageBody>
         <div className="space-y-6">
           {threadId === null ? (
-            <KiPanelStart subject={subject} onAsk={askTask} />
+            <KiPanelStart
+              subject={subject}
+              draft={draft}
+              onAsk={() => turn.send(AI_SUBJECT_TASKS[subject.kind].task, draft, [])}
+            />
           ) : (
             <KiThread
               organizationId={organizationId}
@@ -122,9 +137,10 @@ export function KiPanel({
         <SheetHeader className="gap-1 border-b p-4 pr-12">
           <SheetTitle>{AI_PRODUCT_NAME}</SheetTitle>
           <SheetDescription>{AI_SUBJECT_TASKS[chat.subject.kind].about}</SheetDescription>
+          {/* The page stays in the router's cache: it comes back with its panel closed. */}
           {chat.kept && (
             <Button variant="link" className="h-auto self-start p-0" asChild>
-              <Link href={kiThreadHref(chat.kept.threadId)}>
+              <Link href={kiThreadHref(chat.kept.threadId)} onClick={() => onOpenChange(false)}>
                 <MessageSquare />
                 Im Chat weiterschreiben
               </Link>

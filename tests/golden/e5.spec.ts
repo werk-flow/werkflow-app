@@ -136,8 +136,9 @@ test.describe('E5 WerkFlow KI @E5', () => {
 
       await test.step('Derselbe Chat geht auf /ki weiter', async () => {
         await kiPanel(page).getByRole('link', { name: KI_REPLAY.panelContinue, exact: true }).click();
+        await expect(page).toHaveURL(/\/ki\?chat=[0-9a-f-]{36}$/);
+        await expect(kiPanel(page), 'the panel closes when its thread goes on on /ki').toBeHidden();
         await expect(kiMessages(page).filter({ hasText: KI_REPLAY.panelTask })).toHaveCount(1);
-        expect(new URL(page.url()).searchParams.get('chat')).toMatch(/^[0-9a-f-]{36}$/);
         const answer = await askKi(page, KI_REPLAY.question);
         await expect(answer).toHaveText(KI_REPLAY.answer);
         await expect(kiMessages(page).filter({ hasText: KI_REPLAY.panelAnswer })).toHaveCount(1);
