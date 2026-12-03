@@ -77,6 +77,7 @@ import {
   SupplierCatalogContractFixture,
 } from './supplier-catalog-boundaries';
 import { initializeInventoryUnitBoundary, InventoryUnitContractFixture } from './inventory-unit-boundaries';
+import { InventoryStockCountContractFixture } from './inventory-stock-count-fixture';
 import { ArticleTermsContractFixture, initializeArticleTermsBoundary } from './article-terms-boundaries';
 import {
   initializeInventoryMovementsBoundary,
@@ -100,6 +101,7 @@ import {
 } from './invoice-editor-boundaries';
 import { AuthUrlContractFixture } from './auth-url-boundaries';
 import { MaintenanceBillingContractFixture } from './maintenance-billing-boundaries';
+import { MaintenanceSettingsContractFixture } from './maintenance-settings-boundaries';
 import { ServiceReportDeliveryContractFixture } from './service-report-delivery-boundaries';
 import { OfferDeliveryContractFixture } from './offer-delivery-boundaries';
 import { useEffect, useState } from 'react';
@@ -648,6 +650,8 @@ createRoot(root).render(
     <SupportTriageContractFixture />
   ) : window.uiContractFixture === 'support-filing' ? (
     <SupportFilingContractFixture />
+  ) : window.uiContractFixture === 'inventory-stock-count' ? (
+    <InventoryStockCountContractFixture />
   ) : window.uiContractFixture === 'inventory-unit' ? (
     <InventoryUnitContractFixture />
   ) : window.uiContractFixture === 'article-terms' ? (
@@ -715,6 +719,8 @@ createRoot(root).render(
     window.uiContractFixture === 'maintenance-billing-access' ||
     window.uiContractFixture === 'maintenance-billing-workspace-error' ? (
     <MaintenanceBillingContractFixture />
+  ) : window.uiContractFixture === 'maintenance-settings' ? (
+    <MaintenanceSettingsContractFixture />
   ) : window.uiContractFixture === 'service-report-delivery' ? (
     <ServiceReportDeliveryContractFixture />
   ) : window.uiContractFixture === 'offer-delivery' ? (

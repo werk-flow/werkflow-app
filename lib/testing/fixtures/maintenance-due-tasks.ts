@@ -44,16 +44,22 @@ const setsByOrganization = new Map<string, DueMaintenanceRow[]>([
   [ORGANIZATION_B, [due(foreignId, '2026-11-20', { plan_number: 'WPL-FREMD' })]],
 ]);
 
+let lookaheadDays = 14;
+let legacyOverflow = false;
 const world = installActionWorld({});
 world.rpc = ({ name, args }) => {
   assert.equal(name, 'read_office_attention_sets');
   const organizationId = String(args.p_organization_id);
   return {
     data: {
+      maintenance_lookahead_days: organizationId === ORGANIZATION_A ? lookaheadDays : 14,
       requests: [],
       access_proposals: [],
       overdue_jobs: [],
-      due_maintenance: setsByOrganization.get(organizationId) ?? [],
+      due_maintenance: legacyOverflow
+        ? Array.from({ length: LIST_ROW_CAP + 1 }, () => due(overdueId, '2026-11-02'))
+        : [],
+      configured_due_maintenance: setsByOrganization.get(organizationId) ?? [],
       ai_approvals: [],
     },
     error: null,
@@ -122,6 +128,14 @@ assert.deepEqual(
   'the set is read for the caller’s own organization only',
 );
 
+// Increasing the organization window changes the real derivation in the same single RPC.
+lookaheadDays = 30;
+assert.deepEqual(
+  (await tasksOfCaller()).map((task) => task.sourceId),
+  [overdueId, todayId, lastLeadDayId, beyondLeadId],
+);
+lookaheadDays = 14;
+
 // The office of organization B sees its own item only.
 signInAs(world, 'buero', ORGANIZATION_B);
 assert.deepEqual(
@@ -136,6 +150,12 @@ const requestsBefore = world.adminClientRequests;
 assert.deepEqual(await tasksOfCaller(), []);
 assert.deepEqual(world.rpcCalls, [], 'a field worker reads no office set');
 assert.equal(world.adminClientRequests, requestsBefore, 'a field worker reaches no service-role client');
+
+// An unused legacy array may overflow without failing the configured window.
+signInAs(world, 'buero');
+legacyOverflow = true;
+assert.equal((await tasksOfCaller()).length, 3);
+legacyOverflow = false;
 
 // One row more than the cap is an overflow: the derivation fails instead of showing a shortened list.
 setsByOrganization.set(

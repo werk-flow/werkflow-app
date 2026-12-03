@@ -1136,6 +1136,7 @@ const SERVICE_DIALOG_TITLES = {
   followUp: SERVICE_CASE_COPY.createFollowUp,
   coverageCreate: 'Wartungsvertrag erfassen',
   planCreate: MAINTENANCE_COPY.createPlan,
+  equipmentReplace: 'Anlage ersetzen',
 } as const;
 
 /** The equipment confirmations, alert dialogs by their title. */
@@ -1162,6 +1163,11 @@ export function equipmentConfirmation(
 /** The „Anlage erfassen“ action of the equipment list. */
 export function equipmentCreateButton(page: Page): Locator {
   return page.getByRole('button', { name: EQUIPMENT_COPY.create, exact: true });
+}
+
+/** The „Ersetzen“ action of an equipment's detail. */
+export function equipmentReplaceButton(page: Page): Locator {
+  return page.getByRole('button', { name: EQUIPMENT_COPY.replace, exact: true });
 }
 
 /** The „Zustand ändern“ action of the equipment detail header. */

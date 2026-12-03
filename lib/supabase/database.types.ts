@@ -510,9 +510,12 @@ export type Database = {
           position: number;
           price_quantity: number;
           quantity: number;
+          source_key: string;
           source_kind: string;
           step_id: string;
           tax_rate_basis_points: number;
+          time_job_id: string | null;
+          time_user_id: string | null;
           unit: string;
           unit_label: string;
           unit_price_cents: number;
@@ -531,9 +534,12 @@ export type Database = {
           position: number;
           price_quantity: number;
           quantity: number;
+          source_key?: string;
           source_kind: string;
           step_id: string;
           tax_rate_basis_points: number;
+          time_job_id?: string | null;
+          time_user_id?: string | null;
           unit: string;
           unit_label: string;
           unit_price_cents: number;
@@ -552,9 +558,12 @@ export type Database = {
           position?: number;
           price_quantity?: number;
           quantity?: number;
+          source_key?: string;
           source_kind?: string;
           step_id?: string;
           tax_rate_basis_points?: number;
+          time_job_id?: string | null;
+          time_user_id?: string | null;
           unit?: string;
           unit_label?: string;
           unit_price_cents?: number;
@@ -586,6 +595,13 @@ export type Database = {
             columns: ["step_id", "organization_id"];
             isOneToOne: false;
             referencedRelation: "billing_steps";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "billing_step_positions_time_job_fk";
+            columns: ["time_job_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "jobs";
             referencedColumns: ["id", "organization_id"];
           },
         ];
@@ -4154,6 +4170,7 @@ export type Database = {
           quantity_before: number;
           quantity_delta: number;
           reason: string | null;
+          stock_count_id: string | null;
           transfer_id: string | null;
         };
         Insert: {
@@ -4173,6 +4190,7 @@ export type Database = {
           quantity_before: number;
           quantity_delta: number;
           reason?: string | null;
+          stock_count_id?: string | null;
           transfer_id?: string | null;
         };
         Update: {
@@ -4192,6 +4210,7 @@ export type Database = {
           quantity_before?: number;
           quantity_delta?: number;
           reason?: string | null;
+          stock_count_id?: string | null;
           transfer_id?: string | null;
         };
         Relationships: [
@@ -4249,6 +4268,142 @@ export type Database = {
             columns: ["project_id"];
             isOneToOne: false;
             referencedRelation: "projects";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "inventory_movements_stock_count_fkey";
+            columns: ["stock_count_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_stock_counts";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
+      inventory_stock_count_lines: {
+        Row: {
+          counted_quantity: number | null;
+          counted_unit: string | null;
+          created_at: string;
+          id: string;
+          item_id: string;
+          organization_id: string;
+          reviewed_on_hand: number | null;
+          stock_count_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          counted_quantity?: number | null;
+          counted_unit?: string | null;
+          created_at?: string;
+          id?: string;
+          item_id: string;
+          organization_id: string;
+          reviewed_on_hand?: number | null;
+          stock_count_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          counted_quantity?: number | null;
+          counted_unit?: string | null;
+          created_at?: string;
+          id?: string;
+          item_id?: string;
+          organization_id?: string;
+          reviewed_on_hand?: number | null;
+          stock_count_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "inventory_stock_count_lines_count_fkey";
+            columns: ["stock_count_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_stock_counts";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "inventory_stock_count_lines_item_fkey";
+            columns: ["item_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_items";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "inventory_stock_count_lines_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      inventory_stock_counts: {
+        Row: {
+          booked_at: string | null;
+          booked_by: string | null;
+          created_at: string;
+          id: string;
+          location_id: string;
+          organization_id: string;
+          reviewed_revision: number | null;
+          revision: number;
+          started_by: string | null;
+          status: string;
+          updated_at: string;
+        };
+        Insert: {
+          booked_at?: string | null;
+          booked_by?: string | null;
+          created_at?: string;
+          id?: string;
+          location_id: string;
+          organization_id: string;
+          reviewed_revision?: number | null;
+          revision?: number;
+          started_by?: string | null;
+          status?: string;
+          updated_at?: string;
+        };
+        Update: {
+          booked_at?: string | null;
+          booked_by?: string | null;
+          created_at?: string;
+          id?: string;
+          location_id?: string;
+          organization_id?: string;
+          reviewed_revision?: number | null;
+          revision?: number;
+          started_by?: string | null;
+          status?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "inventory_stock_counts_booked_by_fkey";
+            columns: ["booked_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "inventory_stock_counts_location_fkey";
+            columns: ["location_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_locations";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "inventory_stock_counts_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "inventory_stock_counts_started_by_fkey";
+            columns: ["started_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
             referencedColumns: ["id"];
           },
         ];
@@ -8957,6 +9112,7 @@ export type Database = {
           created_at: string;
           holiday_region: string | null;
           holiday_region_history: Json;
+          maintenance_lookahead_days: number;
           organization_id: string;
           updated_at: string;
         };
@@ -8970,6 +9126,7 @@ export type Database = {
           created_at?: string;
           holiday_region?: string | null;
           holiday_region_history?: Json;
+          maintenance_lookahead_days?: number;
           organization_id: string;
           updated_at?: string;
         };
@@ -8983,6 +9140,7 @@ export type Database = {
           created_at?: string;
           holiday_region?: string | null;
           holiday_region_history?: Json;
+          maintenance_lookahead_days?: number;
           organization_id?: string;
           updated_at?: string;
         };
@@ -18487,6 +18645,15 @@ export type Database = {
         };
         Returns: Json;
       };
+      book_inventory_stock_count: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_revision: number;
+          p_stock_count_id: string;
+        };
+        Returns: Json;
+      };
       cancel_ai_turn: {
         Args: {
           p_command_id: string;
@@ -20367,6 +20534,14 @@ export type Database = {
         };
         Returns: undefined;
       };
+      discard_inventory_stock_count: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_stock_count_id: string;
+        };
+        Returns: undefined;
+      };
       discard_unsent_organization_invite: {
         Args: {
           p_invite_id: string;
@@ -20979,6 +21154,10 @@ export type Database = {
       };
       get_organization_deletion_scope: {
         Args: { p_organization_id: string };
+        Returns: Json;
+      };
+      get_site_billing_recipient: {
+        Args: { p_organization_id: string; p_site_id: string };
         Returns: Json;
       };
       get_time_period_source_fingerprint: {
@@ -22211,6 +22390,10 @@ export type Database = {
           unit: string;
         }[];
       };
+      read_inventory_stock_count: {
+        Args: { p_organization_id: string; p_stock_count_id: string };
+        Returns: Json;
+      };
       read_maintenance_billing_page: {
         Args: {
           p_include_rows?: boolean;
@@ -23325,6 +23508,14 @@ export type Database = {
         };
         Returns: string;
       };
+      review_inventory_stock_count: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_stock_count_id: string;
+        };
+        Returns: number;
+      };
       review_time_entries: {
         Args: {
           p_actor_id: string;
@@ -23432,6 +23623,7 @@ export type Database = {
           p_kind: string;
           p_organization_id: string;
           p_positions: Json;
+          p_time_revision?: number;
           p_work_id: string;
         };
         Returns: Json;
@@ -23553,6 +23745,18 @@ export type Database = {
           p_unit: string;
         };
         Returns: string;
+      };
+      save_inventory_stock_count_line: {
+        Args: {
+          p_actor_id: string;
+          p_add?: boolean;
+          p_counted_quantity: number;
+          p_item_id: string;
+          p_organization_id: string;
+          p_stock_count_id: string;
+          p_unit?: string;
+        };
+        Returns: number;
       };
       save_invoice_draft: {
         Args: {
@@ -24481,6 +24685,14 @@ export type Database = {
           user_item_sequence: number;
           verdict: string;
         }[];
+      };
+      start_inventory_stock_count: {
+        Args: {
+          p_actor_id: string;
+          p_location_id: string;
+          p_organization_id: string;
+        };
+        Returns: string;
       };
       start_offer_revision: {
         Args: {
@@ -25520,6 +25732,14 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      update_maintenance_lookahead: {
+        Args: {
+          p_actor_id: string;
+          p_lookahead_days: number;
+          p_organization_id: string;
+        };
+        Returns: undefined;
+      };
       update_offer:
         | {
             Args: {
@@ -26000,7 +26220,8 @@ export type Database = {
         | "maintenance_plan_carried_over"
         | "maintenance_plan_left"
         | "component_carried_over"
-        | "parent_replaced";
+        | "parent_replaced"
+        | "maintenance_plan_ended";
       installed_equipment_identifier_type:
         | "serial_number"
         | "manufacturer_product_number"
@@ -26681,6 +26902,7 @@ export const Constants = {
         "maintenance_plan_left",
         "component_carried_over",
         "parent_replaced",
+        "maintenance_plan_ended",
       ],
       installed_equipment_identifier_type: [
         "serial_number",

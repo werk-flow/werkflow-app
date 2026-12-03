@@ -12,12 +12,8 @@ import { toJson } from '@/lib/supabase/json';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import type { Database } from '@/lib/supabase/database.types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
-import {
-  loadEquipmentEvents,
-  loadPredecessorHistory,
-  loadReplacementPlans,
-  readEquipmentEventLinkRows,
-} from './history-reads';
+import { loadEquipmentEvents, loadPredecessorHistory, readEquipmentEventLinkRows } from './history-reads';
+import { loadReplacementPlans } from './replacement-plan-reads';
 import { readLinkedEquipment } from './assigned-equipment-reads';
 import { loadListItems } from './list-page-server';
 import {
@@ -98,6 +94,7 @@ const EQUIPMENT_ERROR_CODES = [
   'installed_equipment_replacement_too_many_plans',
   'installed_equipment_replacement_duplicate_visit',
   'installed_equipment_replacement_plan_scope_changed',
+  'installed_equipment_correction_plan_archived',
   'maintenance_template_version_unavailable',
 ] as const;
 

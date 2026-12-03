@@ -37,6 +37,7 @@ const EVENT_LABELS: Readonly<Record<EquipmentDetail['events'][number]['eventType
   document_unlinked: 'Dokumentverknüpfung entfernt',
   maintenance_plan_carried_over: 'Wartungsplan beim Austausch übertragen',
   maintenance_plan_left: 'Wartungsplan beim Vorgänger belassen',
+  maintenance_plan_ended: 'Wartungsplan mit dem Gerät beendet',
   component_carried_over: 'Komponente vom Vorgänger übernommen',
   parent_replaced: 'Übergeordnete Anlage gewechselt',
 };
