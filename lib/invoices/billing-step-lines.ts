@@ -15,13 +15,16 @@ export const stepInvoiceKindSchema = z.enum(STEP_INVOICE_KINDS);
 export type StepInvoiceKind = z.infer<typeof stepInvoiceKindSchema>;
 
 /**
- * The role a kind bills a position in, as app_private.invoice_billing_role:
- * a plain Rechnung and an Abschlagsrechnung share one, a Schlussrechnung has
- * its own, so it takes positions an Abschlagsrechnung already billed.
+ * Whether a draft of `kind` may not take a position an invoice of `other`
+ * holds, as app_private.invoice_billing_conflict: no two of a plain Rechnung,
+ * an Abschlags- and a Schlussrechnung bill one position, except a
+ * Schlussrechnung beside an Abschlagsrechnung, which it deducts. The database
+ * also requires that Abschlagsrechnung's customer and Rechnungsempfänger.
  */
-function billingRoleOf(kind: InvoiceKind): 'teil' | 'schluss' | null {
-  if (kind === 'schlussrechnung') return 'schluss';
-  return kind === 'rechnung' || kind === 'abschlagsrechnung' ? 'teil' : null;
+function billingConflict(kind: StepInvoiceKind, other: InvoiceKind): boolean {
+  if (other === 'anzahlungsrechnung') return false;
+  const kinds = new Set([kind, other]);
+  return !(kinds.size === 2 && kinds.has('schlussrechnung') && kinds.has('abschlagsrechnung'));
 }
 
 /** A position an invoice holds, as get_work_invoiced_billing_positions answers it. */
@@ -36,7 +39,7 @@ export type HeldBillingPosition = {
 /**
  * The billable positions a draft of `kind` takes, in step order: the step's
  * own, or for a Schlussrechnung every step's of the work, without those an
- * invoice of the same role holds, a draft included. `nothing_billable` when
+ * invoice holds in conflict, a draft included. `nothing_billable` when
  * the step bills nothing, `all_held` when invoices hold all of it.
  */
 export function positionsToDraft(
@@ -45,9 +48,8 @@ export function positionsToDraft(
   stepId: string,
   kind: StepInvoiceKind,
 ): ReviewedPosition[] | 'nothing_billable' | 'all_held' {
-  const role = billingRoleOf(kind);
   const taken = new Set(
-    held.filter((entry) => billingRoleOf(entry.kind) === role).map((entry) => entry.positionId),
+    held.filter((entry) => billingConflict(kind, entry.kind)).map((entry) => entry.positionId),
   );
   const billable = positions.filter(
     (position) =>

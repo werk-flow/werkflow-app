@@ -8,32 +8,38 @@
 --    values stay its own; once issued, the line and its position are fixed by
 --    guard_issued_invoice_lines. No foreign key: a deleted job cascades its
 --    billing steps away, and an issued line keeps the id it billed.
--- 2. invoice_billing_role: a plain Rechnung and an Abschlagsrechnung share one
---    role, a Schlussrechnung has its own; an Anzahlungsrechnung bills no
+-- 2. invoice_billing_conflict: two invoices never both bill one position,
+--    except a Schlussrechnung beside an Abschlagsrechnung of the same customer
+--    and Rechnungsempfänger, which it deducts. An Anzahlungsrechnung bills no
 --    position.
 -- 3. keep_invoice_line_billing_position, at every line insert: a line names
 --    only a billable position of its organization and its invoice's work, on
---    an invoice of a role, never on a Stornorechnung. A correction's lines,
+--    a plain Rechnung, an Abschlags- or a Schlussrechnung, never on a
+--    Stornorechnung. A correction's lines,
 --    which cancel_invoice copies before the correction's first history entry,
 --    keep their original's positions, so a corrected invoice bills them again.
 -- 4. guard_invoice_billing_positions: a draft turns issued only while no
---    issued invoice of its role, not cancelled, bills one of its positions.
+--    issued, uncancelled invoice bills one of its positions in conflict (2).
 --    A cancelled invoice frees its positions.
 -- 5. create_invoice_from_billing_step: in one call it creates the draft
 --    through create_invoice, for the step's work and the work's customer, with
 --    the lines and totals the server computed. Every line names a billable
 --    position of the step (of any step of the work for a Schlussrechnung)
---    that no other invoice of its role holds, a draft included.
--- 6. save_invoice_draft: as in 20270112100000, and a line may keep its
---    position. A line removed from the draft frees its position.
+--    that no other uncancelled invoice holds in conflict, a draft included.
+-- 6. save_invoice_draft: as in 20270112100000, and a line keeps or drops the
+--    draft's own positions, each once; only the create and a correction add
+--    one. A line removed from the draft frees its position. A line saved
+--    without a source, unchanged at its place, keeps its position, so a save
+--    from the release before this one leaves the draft's positions as they are.
 -- 7. get_invoice_with_billing_positions: get_invoice_with_line_sources with
 --    each position line's source, in one statement.
 -- 8. get_work_invoiced_billing_positions: per reviewed position of a work,
---    the invoices of each role that hold it, drafts included.
+--    the uncancelled invoices that hold it, drafts included, without the
+--    draft a create's attempt key made, so a retried press replays its draft.
 --
 -- Two calls that decide on the same positions take the organization's
 -- advisory lock for them first: the create and every issue of an invoice of
--- a role. The server computes every amount (lib/invoices/billing-step-*.ts);
+-- a kind that bills positions. The server computes every amount (lib/invoices/billing-step-*.ts);
 -- no SQL here prices a line. E2a's tables are read, never written.
 --
 -- Expand-only: a nullable column, a check bound to it, new functions and
@@ -50,21 +56,24 @@ alter table public.invoice_lines add constraint invoice_lines_billing_position_s
 create index invoice_lines_billing_position_idx on public.invoice_lines (billing_position_id, organization_id)
   where billing_position_id is not null;
 
--- 2. The role an invoice bills a position in; null for none.
-create function app_private.invoice_billing_role(p_kind text)
-returns text
+-- 2. Whether an invoice of p_kind may not bill a position an invoice of p_other_kind bills. Only a
+-- Schlussrechnung deducts an earlier charge: an Abschlagsrechnung of its own customer and
+-- Rechnungsempfänger (p_same_buyer), as 20270901100000 deducts it.
+create function app_private.invoice_billing_conflict(p_kind text, p_other_kind text, p_same_buyer boolean)
+returns boolean
 language sql
 immutable
 security invoker
 set search_path to ''
 as $$
-  select case
-    when p_kind in ('rechnung', 'abschlagsrechnung') then 'teil'
-    when p_kind = 'schlussrechnung' then 'schluss'
-  end;
+  select p_kind in ('rechnung', 'abschlagsrechnung', 'schlussrechnung')
+    and p_other_kind in ('rechnung', 'abschlagsrechnung', 'schlussrechnung')
+    and not (coalesce(p_same_buyer, false)
+      and array[p_kind, p_other_kind] <@ array['abschlagsrechnung', 'schlussrechnung']
+      and p_kind <> p_other_kind);
 $$;
-revoke all on function app_private.invoice_billing_role(text) from public, anon, authenticated;
-grant execute on function app_private.invoice_billing_role(text) to service_role;
+revoke all on function app_private.invoice_billing_conflict(text, text, boolean) from public, anon, authenticated;
+grant execute on function app_private.invoice_billing_conflict(text, text, boolean) to service_role;
 
 -- 3. The line's position. Refusal: billing_position_not_found.
 create function app_private.keep_invoice_line_billing_position()
@@ -94,7 +103,8 @@ begin
   if new.billing_position_id is null then
     return new;
   end if;
-  if app_private.invoice_billing_role(v_invoice.kind) is null or v_invoice.cancels_invoice_id is not null
+  if v_invoice.kind not in ('rechnung', 'abschlagsrechnung', 'schlussrechnung')
+    or v_invoice.cancels_invoice_id is not null
     or not exists (
       select 1 from public.billing_step_positions position
       join public.billing_steps step on step.id = position.step_id and step.organization_id = position.organization_id
@@ -112,7 +122,7 @@ revoke all on function app_private.keep_invoice_line_billing_position() from pub
 create trigger keep_invoice_line_billing_position before insert on public.invoice_lines
   for each row execute function app_private.keep_invoice_line_billing_position();
 
--- 4. Each position once per role among the issued invoices. Refusal: billing_position_invoiced.
+-- 4. No two issued invoices bill one position in conflict. Refusal: billing_position_invoiced.
 create function app_private.guard_invoice_billing_positions()
 returns trigger
 language plpgsql
@@ -121,7 +131,7 @@ set search_path to ''
 as $$
 begin
   if not (old.status = 'entwurf' and new.status <> 'entwurf')
-    or app_private.invoice_billing_role(new.kind) is null
+    or new.kind not in ('rechnung', 'abschlagsrechnung', 'schlussrechnung')
     or not exists (
       select 1 from public.invoice_lines line
       where line.invoice_id = new.id and line.organization_id = new.organization_id
@@ -139,7 +149,8 @@ begin
     join public.invoices held on held.id = other.invoice_id and held.organization_id = other.organization_id
     where line.invoice_id = new.id and line.organization_id = new.organization_id
       and held.status = 'ausgestellt'
-      and app_private.invoice_billing_role(held.kind) = app_private.invoice_billing_role(new.kind)
+      and app_private.invoice_billing_conflict(new.kind, held.kind,
+        held.client_id = new.client_id and held.recipient_client_id = new.recipient_client_id)
   ) then
     raise exception 'billing_position_invoiced';
   end if;
@@ -174,9 +185,10 @@ declare
   v_step public.billing_steps;
   v_client_id uuid;
   v_invoice_id uuid;
+  v_invoice public.invoices;
 begin
   if p_actor_id is null or p_organization_id is null or p_attempt_key is null or p_step_id is null
-    or app_private.invoice_billing_role(p_kind) is null
+    or p_kind is null or p_kind not in ('rechnung', 'abschlagsrechnung', 'schlussrechnung')
     or jsonb_typeof(p_lines) is distinct from 'array' or jsonb_typeof(p_totals) is distinct from 'object'
     or not exists (select 1 from jsonb_array_elements(p_lines))
     or exists (select 1 from jsonb_array_elements(p_lines) line
@@ -220,20 +232,24 @@ begin
   ) then
     raise exception 'billing_position_not_found';
   end if;
-  if exists (
-    select 1 from jsonb_array_elements(p_lines) line
-    join public.invoice_lines held
-      on held.organization_id = p_organization_id and held.billing_position_id = (line #>> '{source,id}')::uuid
-    join public.invoices invoice on invoice.id = held.invoice_id and invoice.organization_id = held.organization_id
-    where invoice.status <> 'storniert'
-      and app_private.invoice_billing_role(invoice.kind) = app_private.invoice_billing_role(p_kind)
-  ) then
-    raise exception 'billing_position_invoiced';
-  end if;
 
   v_invoice_id := public.create_invoice(p_actor_id, p_organization_id, p_attempt_key, v_client_id,
     case when v_step.job_id is not null then 'job' else 'project' end, coalesce(v_step.job_id, v_step.project_id),
     p_kind);
+  -- The new draft's customer and Rechnungsempfänger decide whether a Schlussrechnung deducts a holder.
+  select * into v_invoice from public.invoices invoice
+  where invoice.id = v_invoice_id and invoice.organization_id = p_organization_id;
+  if exists (
+    select 1 from jsonb_array_elements(p_lines) line
+    join public.invoice_lines held
+      on held.organization_id = p_organization_id and held.billing_position_id = (line #>> '{source,id}')::uuid
+    join public.invoices holder on holder.id = held.invoice_id and holder.organization_id = held.organization_id
+    where holder.id <> v_invoice.id and holder.status <> 'storniert'
+      and app_private.invoice_billing_conflict(v_invoice.kind, holder.kind,
+        holder.client_id = v_invoice.client_id and holder.recipient_client_id = v_invoice.recipient_client_id)
+  ) then
+    raise exception 'billing_position_invoiced';
+  end if;
   insert into public.invoice_lines (
     organization_id, invoice_id, position, name, description, quantity, unit, unit_price_cents,
     price_quantity, tax_category, tax_rate_basis_points, net_cents, billing_position_id
@@ -261,6 +277,7 @@ grant execute on function public.create_invoice_from_billing_step(uuid, uuid, uu
 
 -- 6. The save, with each line's position. As in
 -- 20270112100000_keep_the_catalog_source_of_invoice_lines.sql, and the source billing_position.
+-- Refusal beside those: billing_position_not_found.
 create or replace function public.save_invoice_draft(
   p_actor_id uuid,
   p_organization_id uuid,
@@ -279,6 +296,7 @@ as $$
 declare
   v_earlier public.invoice_events;
   v_invoice public.invoices;
+  v_line_positions jsonb;
 begin
   if p_actor_id is null or p_organization_id is null or p_invoice_id is null or p_attempt_key is null
     or p_expected_version is null or jsonb_typeof(p_terms) is distinct from 'object'
@@ -315,6 +333,34 @@ begin
     raise exception 'source_not_found';
   end if;
 
+  -- Each line's position, by its place: the one it names, or, without a source, the one of the
+  -- draft's line at its place with the same values. Only the draft's own positions, each once.
+  select coalesce(jsonb_agg(case
+      when line.value #>> '{source,kind}' = 'billing_position' then line.value #> '{source,id}'
+      when coalesce(jsonb_typeof(line.value -> 'source'), 'null') = 'null' then to_jsonb(kept.billing_position_id)
+      else 'null'::jsonb
+    end order by line.ordinality), '[]')
+  into v_line_positions
+  from jsonb_array_elements(p_lines) with ordinality as line(value, ordinality)
+  left join public.invoice_lines kept
+    on kept.invoice_id = v_invoice.id and kept.organization_id = p_organization_id
+    and kept.position = line.ordinality and kept.billing_position_id is not null
+    and (kept.name, kept.description, kept.quantity, kept.unit, kept.unit_price_cents, kept.price_quantity,
+      kept.tax_rate_basis_points) = (line.value ->> 'name', coalesce(line.value ->> 'description', ''),
+      (line.value ->> 'quantity')::numeric, line.value ->> 'unit', (line.value ->> 'unitPriceCents')::bigint,
+      (line.value ->> 'priceQuantity')::integer, (line.value ->> 'taxRateBasisPoints')::integer);
+  if exists (
+      select 1 from jsonb_array_elements_text(v_line_positions) position_id
+      where position_id is not null and not exists (
+        select 1 from public.invoice_lines own
+        where own.invoice_id = v_invoice.id and own.organization_id = p_organization_id
+          and own.billing_position_id::text = position_id))
+    or (select count(position_id) <> count(distinct position_id)
+      from jsonb_array_elements_text(v_line_positions) position_id)
+  then
+    raise exception 'billing_position_not_found';
+  end if;
+
   update public.invoices invoice set
     service_start = (p_terms ->> 'serviceStart')::date,
     service_end = (p_terms ->> 'serviceEnd')::date,
@@ -336,7 +382,6 @@ begin
 
   delete from public.invoice_lines line
   where line.invoice_id = v_invoice.id and line.organization_id = p_organization_id;
-  -- keep_invoice_line_billing_position refuses a position outside the invoice's work.
   insert into public.invoice_lines (
     organization_id, invoice_id, position, name, description, quantity, unit, unit_price_cents,
     price_quantity, tax_category, tax_rate_basis_points, net_cents, leistung_id, item_id, billing_position_id
@@ -348,7 +393,7 @@ begin
     (line.value ->> 'taxRateBasisPoints')::integer, (line.value ->> 'netCents')::bigint,
     case when line.value #>> '{source,kind}' = 'leistung' then (line.value #>> '{source,id}')::uuid end,
     case when line.value #>> '{source,kind}' = 'article' then (line.value #>> '{source,id}')::uuid end,
-    case when line.value #>> '{source,kind}' = 'billing_position' then (line.value #>> '{source,id}')::uuid end
+    (v_line_positions ->> (line.ordinality - 1)::integer)::uuid
   from jsonb_array_elements(p_lines) with ordinality as line(value, ordinality);
 
   insert into public.invoice_events (
@@ -394,11 +439,13 @@ revoke all on function public.get_invoice_with_billing_positions(uuid, uuid) fro
 grant execute on function public.get_invoice_with_billing_positions(uuid, uuid) to service_role;
 
 -- 8. Each position of a work's invoices that are not cancelled, with its invoice's number, kind and
--- status, by position; a Stornorechnung names none.
+-- status, by position; a Stornorechnung names none. The draft that p_attempt_key created is left out,
+-- so a retried create maps the same lines and create_invoice_from_billing_step answers with it.
 create function public.get_work_invoiced_billing_positions(
   p_organization_id uuid,
   p_work_kind text,
-  p_work_id uuid
+  p_work_id uuid,
+  p_attempt_key uuid default null
 ) returns jsonb language sql stable security invoker set search_path = '' as $$
   select coalesce(jsonb_agg(jsonb_build_object(
       'positionId', line.billing_position_id,
@@ -413,7 +460,12 @@ create function public.get_work_invoiced_billing_positions(
     and line.billing_position_id is not null
   where invoice.organization_id = p_organization_id and invoice.status <> 'storniert'
     and ((p_work_kind = 'job' and invoice.job_id = p_work_id)
-      or (p_work_kind = 'project' and invoice.project_id = p_work_id));
+      or (p_work_kind = 'project' and invoice.project_id = p_work_id))
+    and not exists (
+      select 1 from public.invoice_events event
+      where event.organization_id = p_organization_id and event.invoice_id = invoice.id
+        and event.event_type = 'created' and event.attempt_key = p_attempt_key
+    );
 $$;
-revoke all on function public.get_work_invoiced_billing_positions(uuid, text, uuid) from public, anon, authenticated;
-grant execute on function public.get_work_invoiced_billing_positions(uuid, text, uuid) to service_role;
+revoke all on function public.get_work_invoiced_billing_positions(uuid, text, uuid, uuid) from public, anon, authenticated;
+grant execute on function public.get_work_invoiced_billing_positions(uuid, text, uuid, uuid) to service_role;

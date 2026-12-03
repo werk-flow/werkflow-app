@@ -1,6 +1,7 @@
 -- An invoice draft from a frozen billing step: its lines name the step's
--- billable positions; a position is on at most one non-cancelled invoice per
--- role (a plain Rechnung or Abschlagsrechnung, or a Schlussrechnung); a line
+-- billable positions; no two non-cancelled invoices bill one position, except
+-- a Schlussrechnung beside an Abschlagsrechnung of its buyer, which it
+-- deducts; a save keeps or drops only the draft's own positions; a line
 -- removed from a draft and a cancelled invoice free it; a correction keeps its
 -- original's positions; a field worker and another organization draft nothing
 -- (migration 20271003100000_draft_an_invoice_from_a_billing_step.sql).
@@ -33,7 +34,9 @@ insert into public.clients (id, organization_id, name, client_type, address) val
 ('46200000-0000-4000-8000-000000000020', '46200000-0000-4000-8000-000000000010',
  'Hausverwaltung Lindenhof GmbH', 'gewerblich', 'Hofweg 1, 10117 Berlin'),
 ('46200000-0000-4000-8000-000000000021', '46200000-0000-4000-8000-000000000011',
- 'Fremde Hausverwaltung GmbH', 'gewerblich', 'Fremdweg 1, 10117 Berlin');
+ 'Fremde Hausverwaltung GmbH', 'gewerblich', 'Fremdweg 1, 10117 Berlin'),
+('46200000-0000-4000-8000-000000000022', '46200000-0000-4000-8000-000000000010',
+ 'Erika Musterfrau', 'privat', 'Lindenweg 2, 10117 Berlin');
 -- The reviewed job, a second job of the same customer, and another organization's job.
 insert into public.jobs (id, organization_id, title, job_number, client_id, status, created_by) values
 ('46200000-0000-4000-8000-000000000050', '46200000-0000-4000-8000-000000000010', 'Heizung Hofweg 1',
@@ -45,7 +48,8 @@ insert into public.jobs (id, organization_id, title, job_number, client_id, stat
 
 -- The steps as save_billing_step leaves them; their order lines stay unwritten, so the seed bypasses
 -- the foreign keys. Step 1 of job 50: 2,5 m pipe, 150 seals at 12 € per 100 (7 %), and 1 m pipe
--- excluded; step 2 of job 50: the Montage; job 51's step and another organization's.
+-- excluded; step 2 of job 50: the Montage, the Inbetriebnahme and the Spülung; job 51's step and
+-- another organization's.
 set local session_replication_role = replica;
 insert into public.billing_steps (id, organization_id, job_id, number, attempt_key, created_by) values
 ('46200000-0000-4000-8000-000000000070', '46200000-0000-4000-8000-000000000010',
@@ -76,7 +80,13 @@ insert into public.billing_step_positions (id, organization_id, step_id, positio
  1.000, 'billable', null, 30000, 1, 1900, 30000),
 ('46200000-0000-4000-8000-000000000089', '46200000-0000-4000-8000-000000000011',
  '46200000-0000-4000-8000-000000000079', 1, 'auftragsumfang', gen_random_uuid(), 'Fremdes Rohr', 'meter', 'm',
- 1.000, 'billable', null, 1000, 1, 1900, 1000);
+ 1.000, 'billable', null, 1000, 1, 1900, 1000),
+('46200000-0000-4000-8000-000000000085', '46200000-0000-4000-8000-000000000010',
+ '46200000-0000-4000-8000-000000000071', 2, 'auftragsumfang', gen_random_uuid(), 'Inbetriebnahme', 'flat_rate',
+ 'psch', 1.000, 'billable', null, 25000, 1, 1900, 25000),
+('46200000-0000-4000-8000-000000000086', '46200000-0000-4000-8000-000000000010',
+ '46200000-0000-4000-8000-000000000071', 3, 'auftragsumfang', gen_random_uuid(), 'Spülung', 'flat_rate',
+ 'psch', 1.000, 'billable', null, 15000, 1, 1900, 15000);
 set local session_replication_role = origin;
 
 create function pg_temp.expect_refusal(p_label text, p_statement text, p_refusal text) returns void
@@ -109,7 +119,7 @@ begin
     if has_function_privilege(v_role,
         'public.create_invoice_from_billing_step(uuid,uuid,uuid,uuid,text,jsonb,jsonb)', 'EXECUTE')
       or has_function_privilege(v_role, 'public.get_invoice_with_billing_positions(uuid,uuid)', 'EXECUTE')
-      or has_function_privilege(v_role, 'public.get_work_invoiced_billing_positions(uuid,text,uuid)', 'EXECUTE')
+      or has_function_privilege(v_role, 'public.get_work_invoiced_billing_positions(uuid,text,uuid,uuid)', 'EXECUTE')
       or has_function_privilege(v_role, 'app_private.keep_invoice_line_billing_position()', 'EXECUTE')
       or has_function_privilege(v_role, 'app_private.guard_invoice_billing_positions()', 'EXECUTE') then
       raise exception '% reaches an invoice position function', v_role;
@@ -219,7 +229,7 @@ begin
 end;
 $$;
 
--- Never twice per role: a draft holds its positions; a position of another step, job or organization,
+-- Never twice: a draft holds its positions; a position of another step, job or organization,
 -- an excluded one, a field worker, an Anzahlungsrechnung and a malformed line are refused.
 select pg_temp.expect_refusal(label, statement, refusal)
 from (values
@@ -259,7 +269,25 @@ begin
 end;
 $$;
 
--- Every line keeps only a billable position of its invoice's work, on an invoice of a role.
+-- A save keeps or drops only the draft's own positions, each once. A line without a source, saved
+-- unchanged at its place, as the release before this one saves it, keeps its position.
+select pg_temp.expect_refusal(label, format('select pg_temp.save(''r2'', 1, %L)', lines), 'billing_position_not_found')
+from (values
+  ('a position the draft never held', pg_temp.lines('81', '80')),
+  ('the draft''s position twice', pg_temp.lines('81', '81'))
+) as cases(label, lines);
+select pg_temp.save('r2', 1, pg_temp.lines('81') #- '{0,source}');
+do $$
+begin
+  if pg_temp.holders('81') is distinct from array['r2'] then
+    raise exception 'an unchanged line saved without its source must keep its position, holders %',
+      pg_temp.holders('81');
+  end if;
+end;
+$$;
+
+-- Every line keeps only a billable position of its invoice's work, on a plain Rechnung, an Abschlags-
+-- or a Schlussrechnung, also when written directly.
 insert into ids
 select name, public.create_invoice('46200000-0000-4000-8000-000000000002', '46200000-0000-4000-8000-000000000010',
   gen_random_uuid(), '46200000-0000-4000-8000-000000000020', 'job', work_id, kind)
@@ -268,17 +296,26 @@ from (values
   ('anzahlung', '46200000-0000-4000-8000-000000000050'::uuid, 'anzahlungsrechnung'),
   ('d', '46200000-0000-4000-8000-000000000050'::uuid, 'rechnung')
 ) as cases(name, work_id, kind);
-select pg_temp.expect_refusal(label, format('select pg_temp.save(%L, 1, %L)', name, lines), 'billing_position_not_found')
+create function pg_temp.insert_line(p_name text, p_position text) returns void language sql as $$
+  insert into public.invoice_lines (organization_id, invoice_id, position, name, description, quantity, unit,
+    unit_price_cents, price_quantity, tax_category, tax_rate_basis_points, net_cents, billing_position_id)
+  values ('46200000-0000-4000-8000-000000000010', pg_temp.id(p_name), 1, 'Kupferrohr 15 mm', '', 2.5, 'meter',
+    1250, 1, 'S', 1900, 3125, ('46200000-0000-4000-8000-0000000000' || p_position)::uuid);
+$$;
+grant execute on function pg_temp.insert_line(text, text) to service_role;
+select pg_temp.expect_refusal(label, format('select pg_temp.insert_line(%L, %L)', name, position),
+  'billing_position_not_found')
 from (values
-  ('job 50''s pipe on job 51''s draft', 'other_job', pg_temp.lines('80')),
-  ('the pipe on an Anzahlungsrechnung', 'anzahlung', pg_temp.lines('80')),
-  ('the excluded pipe saved', 'd', pg_temp.lines('82')),
-  ('another organization''s position saved', 'd', pg_temp.lines('80') || jsonb_build_array(
-    pg_temp.line('80') || '{"source":{"kind":"billing_position","id":"46200000-0000-4000-8000-000000000089"}}'))
-) as cases(label, name, lines);
+  ('job 50''s pipe on job 51''s draft', 'other_job', '80'),
+  ('the pipe on an Anzahlungsrechnung', 'anzahlung', '80'),
+  ('the excluded pipe', 'd', '82'),
+  ('another organization''s position', 'd', '89')
+) as cases(label, name, position);
 
--- Two drafts naming the pipe: the first issue bills it, the second is refused.
-select pg_temp.save('d', 1, pg_temp.lines('80'));
+-- A draft that names the pipe by a direct write: r1's issue bills it, d's is refused.
+select pg_temp.save('d', 1, pg_temp.lines('80') #- '{0,source}');
+delete from public.invoice_lines where invoice_id = pg_temp.id('d');
+select pg_temp.insert_line('d', '80');
 select pg_temp.issue('r1', 2);
 select pg_temp.expect_refusal('the pipe issued twice as a Rechnung', 'select pg_temp.issue(''d'', 2)',
   'billing_position_invoiced');
@@ -308,22 +345,47 @@ select pg_temp.issue('d', 2);
 select pg_temp.expect_refusal('the correction of a position billed since', 'select pg_temp.issue(''correction'', 1)',
   'billing_position_invoiced');
 
--- An Abschlagsrechnung bills the Montage; the Schlussrechnung takes every billable position of the
--- work again, also those on issued and drafted invoices of the other role, but only once itself.
-insert into ids values ('abschlag', pg_temp.from_step('71', 'abschlagsrechnung', pg_temp.lines('83')));
+-- Abschlagsrechnungen bill the Montage, and the Spülung for another Rechnungsempfänger. A
+-- Schlussrechnung takes the Montage, which it deducts, never the Spülung, whose instalment it does not
+-- deduct, nor the pipe, which a plain Rechnung bills; once it holds a position, no Rechnung takes it.
+insert into ids values ('abschlag', pg_temp.from_step('71', 'abschlagsrechnung', pg_temp.lines('83'))),
+  ('abschlag_other', pg_temp.from_step('71', 'abschlagsrechnung', pg_temp.lines('86')));
+update public.invoices set recipient_client_id = '46200000-0000-4000-8000-000000000022'
+where id = pg_temp.id('abschlag_other');
 select pg_temp.save('abschlag', 1, pg_temp.lines('83'));
+select pg_temp.save('abschlag_other', 1, pg_temp.lines('86'));
+-- One statement per issue, so each reads the number the one before left.
 select pg_temp.issue('abschlag', 2);
-select pg_temp.expect_refusal('the Montage on a Rechnung after its Abschlag', format(
-  'select pg_temp.from_step(''71'', ''rechnung'', %L)', pg_temp.lines('83')), 'billing_position_invoiced');
-insert into ids values ('schluss', pg_temp.from_step('71', 'schlussrechnung', pg_temp.lines('80', '81', '83')));
-select pg_temp.expect_refusal('a second Schlussrechnung of the Montage', format(
-  'select pg_temp.from_step(''71'', ''schlussrechnung'', %L)', pg_temp.lines('83')), 'billing_position_invoiced');
+select pg_temp.issue('abschlag_other', 2);
+select pg_temp.expect_refusal(label, format('select pg_temp.from_step(''71'', %L, %L)', kind, lines),
+  'billing_position_invoiced')
+from (values
+  ('the Montage on a Rechnung after its Abschlag', 'rechnung', pg_temp.lines('83')),
+  ('a Schlussrechnung of another buyer''s Abschlag', 'schlussrechnung', pg_temp.lines('83', '85', '86')),
+  ('a Schlussrechnung of a plain Rechnung''s pipe', 'schlussrechnung', pg_temp.lines('80', '83', '85'))
+) as cases(label, kind, lines);
+insert into ids values ('schluss', pg_temp.from_step('71', 'schlussrechnung', pg_temp.lines('83', '85'),
+  '46200000-0000-4000-8000-000000000102'));
+select pg_temp.expect_refusal(label, format('select pg_temp.from_step(''71'', %L, %L)', kind, lines),
+  'billing_position_invoiced')
+from (values
+  ('a Rechnung of the Schlussrechnung''s Inbetriebnahme', 'rechnung', pg_temp.lines('85')),
+  ('a second Schlussrechnung of the Montage', 'schlussrechnung', pg_temp.lines('83'))
+) as cases(label, kind, lines);
 do $$
 begin
   if pg_temp.holders('83') is distinct from array['abschlag', 'schluss']
-    or pg_temp.holders('80') is distinct from array['correction', 'd', 'schluss']
+    or pg_temp.holders('85') is distinct from array['schluss']
     or (select kind from public.invoices where id = pg_temp.id('schluss')) is distinct from 'schlussrechnung' then
-    raise exception 'the Schlussrechnung must take the work''s positions once, holders %', pg_temp.holders('83');
+    raise exception 'the Schlussrechnung must take the deducted Montage and the Inbetriebnahme, holders %',
+      pg_temp.holders('83');
+  end if;
+  -- A retried press reads the holders without its own draft.
+  if (select count(*) from jsonb_array_elements(public.get_work_invoiced_billing_positions(
+      '46200000-0000-4000-8000-000000000010', 'job', '46200000-0000-4000-8000-000000000050',
+      '46200000-0000-4000-8000-000000000102')) held
+    where held ->> 'invoiceId' = pg_temp.id('schluss')::text) <> 0 then
+    raise exception 'the holders read for a retry must leave out the draft its key created';
   end if;
 end;
 $$;

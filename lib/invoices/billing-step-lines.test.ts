@@ -117,7 +117,7 @@ describe('a reviewed position becomes a draft line with its frozen values', () =
   });
 });
 
-describe('a draft takes each billable position once per role', () => {
+describe('a draft takes each billable position no other invoice bills', () => {
   const positions = [
     position('80'),
     position('81'),
@@ -130,7 +130,7 @@ describe('a draft takes each billable position once per role', () => {
   test.each([
     ['a Rechnung takes its step’s billable positions', [], STEP_1, 'rechnung', ['80', '81']],
     [
-      'an Abschlagsrechnung leaves those another holds in its role',
+      'an Abschlagsrechnung leaves those a Rechnung holds',
       [held('80', 'rechnung')],
       STEP_1,
       'abschlagsrechnung',
@@ -151,13 +151,27 @@ describe('a draft takes each billable position once per role', () => {
       ['80', '81', '83'],
     ],
     [
+      'a Schlussrechnung leaves those a plain Rechnung holds, which it does not deduct',
+      [held('80', 'rechnung')],
+      STEP_1,
+      'schlussrechnung',
+      ['81', '83'],
+    ],
+    [
+      'a Rechnung leaves those a Schlussrechnung holds',
+      [held('80', 'schlussrechnung')],
+      STEP_1,
+      'rechnung',
+      ['81'],
+    ],
+    [
       'a second Schlussrechnung leaves the first one’s',
       [held('83', 'schlussrechnung')],
       STEP_2,
       'schlussrechnung',
       ['80', '81'],
     ],
-    ['an Anzahlung holds nothing in a role', [held('83', 'anzahlungsrechnung')], STEP_2, 'rechnung', ['83']],
+    ['an Anzahlung holds no position', [held('83', 'anzahlungsrechnung')], STEP_2, 'rechnung', ['83']],
     [
       'a step with no billable position',
       [],

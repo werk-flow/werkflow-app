@@ -15,7 +15,8 @@ import { INVOICE_KINDS } from './types';
 // Property tests (docs/technical/testing.md, "Property tests"). The rule comes from
 // docs/features/commercial-and-finance.md, "Invoice from a billing step": a line keeps its position's
 // frozen quantity, price and VAT rate, so the invoice core gives it the amount the step froze by the
-// same line rule; a draft takes each billable position at most once per role.
+// same line rule; a draft takes no billable position another invoice bills, unless a Schlussrechnung
+// deducts that Abschlagsrechnung.
 
 const ID_PREFIX = '46200000-0000-4000-8000-0000000000';
 const STEP = '46200000-0000-4000-8000-000000000070';
@@ -89,10 +90,13 @@ describe('the positions a draft takes', () => {
     }),
     { maxLength: 8 },
   );
-  const role = (kind: string) =>
-    kind === 'schlussrechnung' ? 'schluss' : kind === 'anzahlungsrechnung' ? null : 'teil';
+  // Only a Schlussrechnung beside an Abschlagsrechnung shares a position; an Anzahlung holds none.
+  const shares = (kind: string, other: string) =>
+    other === 'anzahlungsrechnung' ||
+    (kind !== other &&
+      [kind, other].every((each) => each === 'schlussrechnung' || each === 'abschlagsrechnung'));
 
-  test('are billable, of the step unless a Schlussrechnung, and never held in the same role', () => {
+  test('are billable, of the step unless a Schlussrechnung, and never held by an invoice that does not deduct it', () => {
     fc.assert(
       fc.property(
         positionsArbitrary,
@@ -105,9 +109,9 @@ describe('the positions a draft takes', () => {
           for (const position of taken) {
             expect(position.decision).toBe('billable');
             if (kind !== 'schlussrechnung') expect(position.stepId).toBe(STEP);
-            expect(
-              held.some((entry) => entry.positionId === position.id && role(entry.kind) === role(kind)),
-            ).toBe(false);
+            expect(held.some((entry) => entry.positionId === position.id && !shares(kind, entry.kind))).toBe(
+              false,
+            );
           }
         },
       ),

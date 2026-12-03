@@ -24,7 +24,9 @@ const FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   billing_step_not_found: 'Diesen Abrechnungsschritt gibt es nicht mehr. Lade die Seite neu.',
   billing_step_not_billable: 'In diesem Schritt ist nichts als abrechenbar übergeben.',
   billing_position_invoiced:
-    'Diese Positionen stehen schon auf einer anderen Rechnung dieser Art, auch ein Entwurf zählt. Entferne sie dort, wenn sie hierher gehören.',
+    'Diese Positionen stehen schon auf einer anderen Rechnung, auch ein Entwurf zählt. Entferne sie dort, wenn sie hierher gehören.',
+  invoice_too_many_lines:
+    'Eine Rechnung nimmt höchstens 500 Positionen auf. Erstelle die Rechnung aus einzelnen Schritten.',
   billing_position_not_found: 'Die Positionen haben sich inzwischen geändert. Lade die Seite neu.',
   billing_position_unsupported:
     'Eine Position hat eine Einheit, einen Steuersatz oder einen Betrag, den eine Rechnung nicht übernimmt.',

@@ -220,11 +220,20 @@ for (const role of ['admin', 'buero'] as const) {
     ],
   );
 
-  // A Schlussrechnung takes every step's billable positions, those of the other role included.
+  // A Schlussrechnung takes every step's billable positions but those a plain Rechnung bills.
   world.rpcCalls.length = 0;
   assert.deepEqual(await fromStep(secondStep, 'schlussrechnung'), { success: true, invoiceId: draftId });
   const [schluss] = createCalls();
-  assert.deepEqual(schluss?.args.p_totals, { lineNetCents: 84925, taxCents: 15920, grossCents: 100845 });
+  // The issued Rechnung's seals are not deducted, so the Schlussrechnung leaves them; the draft
+  // Abschlag's Montage it deducts.
+  assert.deepEqual(schluss?.args.p_totals, { lineNetCents: 83125, taxCents: 15794, grossCents: 98919 });
+
+  // A retried press reads the holders without the draft its key made, so the database replays it.
+  assert.ok(
+    world.rpcCalls
+      .filter((call) => call.name === 'get_work_invoiced_billing_positions')
+      .every((call) => call.args.p_attempt_key === attemptKey),
+  );
 
   // Step 2's Montage is held by a draft Abschlagsrechnung: no Rechnung takes it.
   world.rpcCalls.length = 0;
