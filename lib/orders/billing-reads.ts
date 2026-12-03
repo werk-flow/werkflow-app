@@ -316,44 +316,44 @@ function timeSources(
     const known = sources.get(keyOf(totals));
     sources.set(keyOf(totals), { ...totals, available: known?.available ?? 0, totals });
   }
-  return [...sources.values()]
-    .filter(({ available, totals }) => {
-      const handedOn = totals && handedOnOf(totals);
-      return available !== 0 || (handedOn && (handedOn.billable !== 0 || handedOn.excluded !== 0));
-    })
-    .sort(
-      (left, right) =>
-        jobs.indexOf(left.jobId) - jobs.indexOf(right.jobId) ||
-        (names.get(left.userId) ?? '').localeCompare(names.get(right.userId) ?? '', 'de') ||
-        left.kind.localeCompare(right.kind),
-    )
-    .map(({ kind, jobId, userId, available, totals }): BillingSource => {
-      const job = row.timeJobs.find((candidate) => candidate.id === jobId);
-      const handedOn = totals ? handedOnOf(totals) : { billable: 0, excluded: 0 };
-      const rate = workTime.rates[kind];
-      const price =
-        remainingThousandths(available, handedOn) < 0 && totals?.lastPrice ? totals.lastPrice : rate?.price;
-      return {
-        kind,
-        id: timeSourceId(jobId, userId),
-        number: null,
-        name:
-          work.targetType === 'project' && job
-            ? `${TIME_NAMES[kind]} – ${job.title ?? job.number ?? 'Auftrag'}`
-            : TIME_NAMES[kind],
-        detail: names.get(userId) ?? null,
-        unit: 'hour',
-        unitLabel: HOUR_LABEL,
-        available,
-        handedOn,
-        price: price ?? null,
-        rateLeistungId: rate?.leistungId ?? null,
-        taxRateBasisPoints: price?.taxRateBasisPoints ?? 1900,
-        cost: rate?.cost ?? null,
-        inOrder: false,
-        notBillable: false,
-      };
-    });
+  return (
+    [...sources.values()]
+      // A source any step handed on stays, also once settled to 0: a retried save still finds it.
+      .filter(({ available, totals }) => available !== 0 || totals !== undefined)
+      .sort(
+        (left, right) =>
+          jobs.indexOf(left.jobId) - jobs.indexOf(right.jobId) ||
+          (names.get(left.userId) ?? '').localeCompare(names.get(right.userId) ?? '', 'de') ||
+          left.kind.localeCompare(right.kind),
+      )
+      .map(({ kind, jobId, userId, available, totals }): BillingSource => {
+        const job = row.timeJobs.find((candidate) => candidate.id === jobId);
+        const handedOn = totals ? handedOnOf(totals) : { billable: 0, excluded: 0 };
+        const rate = workTime.rates[kind];
+        const price =
+          remainingThousandths(available, handedOn) < 0 && totals?.lastPrice ? totals.lastPrice : rate?.price;
+        return {
+          kind,
+          id: timeSourceId(jobId, userId),
+          number: null,
+          name:
+            work.targetType === 'project' && job
+              ? `${TIME_NAMES[kind]} – ${job.title ?? job.number ?? 'Auftrag'}`
+              : TIME_NAMES[kind],
+          detail: names.get(userId) ?? null,
+          unit: 'hour',
+          unitLabel: HOUR_LABEL,
+          available,
+          handedOn,
+          price: price ?? null,
+          rateLeistungId: rate?.leistungId ?? null,
+          taxRateBasisPoints: price?.taxRateBasisPoints ?? 1900,
+          cost: rate?.cost ?? null,
+          inOrder: false,
+          notBillable: false,
+        };
+      })
+  );
 }
 
 /** The approved time of the work's jobs and its rates, priced for today; null when a read fails. */
@@ -487,7 +487,8 @@ export async function readBillingReview(
 /**
  * Every reviewed position of a job or project, in step order, for an invoice
  * draft: each with its step, source, quantity, frozen net price and VAT rate,
- * billable or excluded with its reason. Admin and Büro only; no cost. E2c's
+ * billable or excluded with its reason. Admin and Büro only; no cost and no
+ * person: time and travel name their job as their source. E2c's
  * invoice draft (werk-flow/werkflow-planning#462) is its first caller; until
  * it lands, only the boundary test calls it.
  * @internal
@@ -510,6 +511,10 @@ export async function readReviewedPositions(
     positions: row.steps.flatMap((step) =>
       step.positions.map((position) => ({
         ...reviewedPositionSchema.parse(position),
+        // Time and travel name their job only: the invoice draft learns no person.
+        sourceId: isTimeKind(position.sourceKind)
+          ? (position.sourceId.split(':')[0] ?? '')
+          : position.sourceId,
         stepId: step.id,
         stepNumber: step.number,
       })),

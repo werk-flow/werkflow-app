@@ -127,7 +127,8 @@ export type BillingReview = {
 /**
  * A reviewed position as E2c drafts an invoice from it: its source, quantity,
  * frozen net price and VAT rate, billable or excluded with its reason. The
- * type holds no cost and no person.
+ * type holds no cost and no person: a time or travel position's `sourceId` is
+ * its job's id.
  */
 export type ReviewedPosition = Omit<BillingStepPosition, 'costCents' | 'costBasis' | 'detail'> & {
   stepId: string;

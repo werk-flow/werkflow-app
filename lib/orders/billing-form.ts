@@ -191,6 +191,36 @@ export function heldBalance(
   };
 }
 
+/**
+ * What a new time or travel position of `thousandths` at `price` amounts to:
+ * what the work's steps then hold of its source and decision at that price,
+ * valued once by the line rule, less what they held. Credits and additions in
+ * parts add up to the amount of their total: 0,05 h at 1 € bill 5 ct, and two
+ * credits of 0,025 h take back 2 and 3 ct, not 3 and 3.
+ */
+export function timePositionAmountCents(
+  steps: readonly BillingStep[],
+  position: { sourceKind: string; sourceId: string; decision: string },
+  thousandths: number,
+  price: { unitPriceCents: number; priceQuantity: BillingStepPosition['priceQuantity'] },
+): number {
+  const held = steps
+    .flatMap((step) => step.positions)
+    .filter(
+      (candidate) =>
+        candidate.sourceKind === position.sourceKind &&
+        candidate.sourceId === position.sourceId &&
+        candidate.decision === position.decision &&
+        candidate.unitPriceCents === price.unitPriceCents &&
+        candidate.priceQuantity === price.priceQuantity,
+    );
+  const value = (total: number) =>
+    positionAmountCents(total, { amountCents: price.unitPriceCents, priceQuantity: price.priceQuantity });
+  const heldThousandths = held.reduce((sum, candidate) => sum + thousandthsOf(candidate.quantity), 0);
+  const heldCents = held.reduce((sum, candidate) => sum + candidate.amountCents, 0);
+  return value(heldThousandths + thousandths) - heldCents;
+}
+
 /** What a correction hands back of each position of the corrected step, as negative quantities. */
 export function parseCorrectionForm(
   steps: readonly BillingStep[],

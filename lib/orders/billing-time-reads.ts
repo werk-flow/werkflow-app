@@ -6,7 +6,7 @@ import { readOfferConditionOnDay } from '@/lib/price-catalog/customer-prices';
 import { resolveCatalogPrice, type DayCondition } from '@/lib/price-catalog/customer-conditions';
 import { readLeistungPrices } from '@/lib/price-catalog/leistung-prices';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { readInBatches } from '@/lib/supabase/query-batches';
+import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { getTimeEntriesForJob, getTimeEntriesForProjectJobs } from '@/lib/time-tracking/entry-read-actions';
 import { z } from '@/lib/zod';
 import type { CostBasis } from './billing-quantities';
@@ -43,7 +43,10 @@ async function readTimeRevision(orgId: string): Promise<number | null> {
   return row.data?.revision ?? 0;
 }
 
-/** The approved time of the work's jobs as the job reads correct it; null when a read fails. */
+/**
+ * The approved time of the work's jobs as the job reads correct it; null when
+ * a read fails or misses one of `jobIds`, whose time would otherwise count as 0.
+ */
 async function readApprovedTime(
   work: BillingWork,
   jobIds: readonly string[],
@@ -55,7 +58,8 @@ async function readApprovedTime(
     return read.success ? approvedTimeOfJob(work.targetId, read.entries, now) : null;
   }
   const read = await getTimeEntriesForProjectJobs(work.targetId);
-  return read.success ? read.jobs.flatMap((job) => approvedTimeOfJob(job.jobId, job.entries, now)) : null;
+  if (!read.success || jobIds.some((jobId) => !read.jobs.some((job) => job.jobId === jobId))) return null;
+  return read.jobs.flatMap((job) => approvedTimeOfJob(job.jobId, job.entries, now));
 }
 
 /**
@@ -85,9 +89,10 @@ const LEISTUNG_KIND_OF: Record<TimeSourceKind, 'arbeit' | 'anfahrt'> = { time: '
 
 /**
  * The first active Leistung by number of the kind's Arbeit or Anfahrt, in
- * hours, priced on `day` for the customer of the order's offer by K8's rule:
- * the customer's own price of it, else its list price less the customer's
- * discount. Null without such a Leistung; `load_failed` when a read fails.
+ * hours, with a list price on `day`, priced for the customer of the order's
+ * offer by K8's rule: the customer's own price of it, else its list price less
+ * the customer's discount. Null without such a Leistung; `load_failed` when a
+ * read fails.
  */
 async function readTimeRate(
   orgId: string,
@@ -95,31 +100,36 @@ async function readTimeRate(
   offerId: string,
   day: string,
 ): Promise<TimeRate | null | 'load_failed'> {
-  const label = 'readWorkTime: leistungen read failed';
-  const answer = await loggedRead(
-    label,
-    createSupabaseAdminClient()
-      .from('leistungen')
-      .select('id')
-      .eq('organization_id', orgId)
-      .eq('kind', LEISTUNG_KIND_OF[kind])
-      .eq('unit', 'hour')
-      .is('archived_at', null)
-      .order('leistung_number')
-      .order('id')
-      .limit(1),
+  const query = createSupabaseAdminClient()
+    .from('leistungen')
+    .select('id')
+    .eq('organization_id', orgId)
+    .eq('kind', LEISTUNG_KIND_OF[kind])
+    .eq('unit', 'hour')
+    .is('archived_at', null)
+    .order('leistung_number')
+    .order('id');
+  const answer = await readCompleteRows((from, to) => query.range(from, to), LIST_ROW_CAP);
+  if (answer.error) {
+    logReadFailure('readWorkTime: leistungen read failed', answer.error);
+    return 'load_failed';
+  }
+  if (answer.data.length === 0) return null;
+  const prices = await readLeistungPrices(
+    answer.data.map((row) => row.id),
+    day,
   );
-  const rows = z.array(z.object({ id: z.string() })).safeParse(answer.data);
-  if (answer.error || !rows.success) return 'load_failed';
-  const leistungId = rows.data[0]?.id;
-  if (!leistungId) return null;
-  const prices = await readLeistungPrices([leistungId], day);
   if (!prices.success) return 'load_failed';
-  const listed = prices.prices[0];
+  // A Leistung whose first price starts later prefills nothing, so the next one priced today does.
+  const listed = answer.data
+    .map((row) => prices.prices.find((price) => price.leistungId === row.id))
+    .find((price) => price?.salePrice);
+  if (!listed) return null;
+  const leistungId = listed.leistungId;
   const condition = await readPriceCondition(orgId, offerId, day, leistungId);
   if (condition === 'load_failed') return 'load_failed';
   const price = resolveCatalogPrice({
-    listPrice: listed?.salePrice ?? null,
+    listPrice: listed.salePrice,
     lineKind: LEISTUNG_KIND_OF[kind],
     condition,
   });
@@ -128,9 +138,9 @@ async function readTimeRate(
     price: price && {
       unitPriceCents: price.amountCents,
       priceQuantity: price.priceQuantity,
-      taxRateBasisPoints: listed?.taxRateBasisPoints ?? 1900,
+      taxRateBasisPoints: listed.taxRateBasisPoints,
     },
-    cost: listed?.costRate ?? null,
+    cost: listed.costRate,
   };
 }
 

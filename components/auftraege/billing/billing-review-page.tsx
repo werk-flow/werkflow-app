@@ -50,7 +50,7 @@ export function BillingReviewPage({
       <PageBody maxWidth="wide">
         {/* Recorded time and an approved Zeitkorrektur read the approved time again. */}
         {review.orders.length > 0 && (
-          <LiveRouteRefresh tables={['time_entries', 'time_correction_requests']} />
+          <LiveRouteRefresh tables={['time_entries', 'time_segments', 'time_correction_requests']} />
         )}
         {review.orders.length ? (
           <BillingReviewContent review={review} />

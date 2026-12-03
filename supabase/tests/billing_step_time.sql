@@ -231,8 +231,10 @@ select pg_temp.expect_refusal('more than the raised time',
   format('select pg_temp.save(%L, 2)', jsonb_build_array(pg_temp.timed('1.5', '5'))), 'quantity_exceeds_remaining');
 select pg_temp.expect_refusal('a credit after a raising Zeitkorrektur',
   format('select pg_temp.save(%L, 2)', jsonb_build_array(pg_temp.timed('-0.5', '5'))), 'quantity_exceeds_remaining');
-select pg_temp.save(jsonb_build_array(pg_temp.timed('0.75', '5'), pg_temp.timed('0.25', '5', 'excluded',
-  'Gewährleistung')), 2);
+-- Step 3 bills the hour: 0,75 h at a new 90 € and 0,25 h excluded.
+select pg_temp.save(jsonb_build_array(pg_temp.timed('0.75', '5', p_cents => 9000), pg_temp.timed('0.25', '5',
+  'excluded', 'Gewährleistung')), 2, p_key => '39300000-0000-4000-8000-000000000903');
+insert into ids select 'step3', id from public.billing_steps where attempt_key = '39300000-0000-4000-8000-000000000903';
 
 -- The review shows what every step handed on of each time source, the newest billed price, and
 -- each position's source as job and person.
@@ -242,7 +244,7 @@ declare
   v_expected jsonb := jsonb_build_array(
     jsonb_build_object('kind', 'time', 'jobId', pg_temp.id('job'), 'userId', '39300000-0000-4000-8000-000000000003',
       'billable', '4.750', 'excluded', '0.250',
-      'lastPrice', jsonb_build_object('unitPriceCents', 6800, 'priceQuantity', 1, 'taxRateBasisPoints', 1900)),
+      'lastPrice', jsonb_build_object('unitPriceCents', 9000, 'priceQuantity', 1, 'taxRateBasisPoints', 1900)),
     jsonb_build_object('kind', 'travel', 'jobId', pg_temp.id('job'),
       'userId', '39300000-0000-4000-8000-000000000003', 'billable', '0', 'excluded', '1.250', 'lastPrice', null));
 begin
@@ -262,12 +264,32 @@ begin
 end;
 $$;
 
--- A correction of step 1 hands its time back at the frozen price and cost, needs no time
--- revision, and refuses another cost.
+-- A correction hands time back at the frozen price and cost, needs no time revision, and refuses
+-- another cost. Once step 3's 90 € hour is returned in full, a credit is priced at the 68 € step 1
+-- still holds.
 select pg_temp.expect_refusal('a time correction at another cost',
   format('select pg_temp.save(%L, 3, null, %L)', jsonb_build_array(pg_temp.timed('-1', '0', p_cost => 4000)),
     pg_temp.id('step1')), 'quantity_exceeds_remaining');
-select pg_temp.save(jsonb_build_array(pg_temp.timed('-1', '0', p_cost => 4200)), 3, null, pg_temp.id('step1'));
+select pg_temp.save(jsonb_build_array(pg_temp.timed('-0.75', '0', p_cents => 9000, p_cost => 4200)), 3, null,
+  pg_temp.id('step3'));
+select pg_temp.save(jsonb_build_array(pg_temp.timed('-1', '0', p_cost => 4200)), 4, null, pg_temp.id('step1'));
+do $$
+begin
+  if public.get_billing_review('39300000-0000-4000-8000-000000000010', 'job', pg_temp.id('job'))
+    #> '{time,0,lastPrice,unitPriceCents}' is distinct from '6800'::jsonb
+  then
+    raise exception 'a credit must be priced at what a step still holds, not at a returned 90 €';
+  end if;
+end;
+$$;
+
+-- A Zeitkorrektur takes all of Lena's time back: 3 h billed and 0,25 h excluded remain as a credit
+-- of 3,25 h. A billable credit of all of it would bill below zero and is refused; each decision
+-- takes back its own.
+select pg_temp.expect_refusal('a billable credit beyond what was billed',
+  format('select pg_temp.save(%L, 5)', jsonb_build_array(pg_temp.timed('-3.25', '0'))), 'quantity_exceeds_remaining');
+select pg_temp.save(jsonb_build_array(pg_temp.timed('-3', '0'), pg_temp.timed('-0.25', '0', 'excluded',
+  'Zeitkorrektur')), 5);
 
 -- A step's time positions never change, for the server or the database owner.
 select pg_temp.expect_refusal('the server''s change of a time position',

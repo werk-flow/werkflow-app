@@ -388,8 +388,8 @@ begin
   end if;
   -- Approved time: one approved total per source, never negative. A new step hands on in the sign
   -- of what remains, at most all of it: a Zeitkorrektur that lowered the approved time leaves a
-  -- negative remainder, handed on as a credit. Each decision's total moves only toward 0 … approved,
-  -- so a credit takes back what was billed, and an exclusion what was excluded.
+  -- negative remainder, handed on as a credit. Each decision's total moves only toward 0 … approved
+  -- and never below 0, so a credit takes back what was billed, and an exclusion what was excluded.
   if p_corrects_step_id is null and v_has_time then
     if exists (
       select 1 from public.billing_step_positions position
@@ -440,6 +440,9 @@ begin
           > app_private.billing_overshoot(coalesce(earlier.billable, 0), this_step.available)
         or app_private.billing_overshoot(coalesce(earlier.excluded, 0) + this_step.excluded, this_step.available)
           > app_private.billing_overshoot(coalesce(earlier.excluded, 0), this_step.available)
+        -- A credit takes back no more of a decision than steps handed on as it.
+        or coalesce(earlier.billable, 0) + this_step.billable < 0
+        or coalesce(earlier.excluded, 0) + this_step.excluded < 0
     ) then
       raise exception 'quantity_exceeds_remaining';
     end if;
@@ -470,8 +473,8 @@ grant execute on function public.save_billing_step(uuid, uuid, text, uuid, integ
 -- title}], the jobs whose approved time the review shows (the job, or the
 -- project's jobs), and time: [{kind, jobId, userId, billable, excluded,
 -- lastPrice}], what every step of the organization handed on of each time
--- source of them, with the newest price a step billed it at (null without
--- one). A time position's sourceId is `jobId:userId`.
+-- source of them, with the newest price a step billed it at and still holds
+-- after the corrections of its step (null without one). A time position's sourceId is `jobId:userId`.
 create or replace function public.get_billing_review(p_organization_id uuid, p_kind text, p_work_id uuid)
 returns jsonb language sql stable security invoker set search_path = '' as $$
   with work_orders as (
@@ -511,10 +514,20 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
       (array_agg(jsonb_build_object('unitPriceCents', position.unit_price_cents,
           'priceQuantity', position.price_quantity, 'taxRateBasisPoints', position.tax_rate_basis_points)
         order by step.created_at desc, step.id desc, position.position desc)
-        filter (where position.decision = 'billable' and position.quantity > 0))[1] as last_price
+        filter (where position.decision = 'billable' and position.quantity + returned.quantity > 0))[1] as last_price
     from public.billing_step_positions position
     join public.billing_steps step on step.organization_id = p_organization_id and step.id = position.step_id
     join time_jobs on time_jobs.id = position.time_job_id
+    -- What corrections of a position's step handed back of its source: a position returned in full
+    -- prices no credit.
+    cross join lateral (
+      select coalesce(sum(back.quantity), 0) as quantity
+      from public.billing_step_positions back
+      join public.billing_steps correction on correction.organization_id = p_organization_id
+        and correction.id = back.step_id and correction.corrects_step_id = position.step_id
+      where back.organization_id = p_organization_id and back.source_key = position.source_key
+        and back.decision = position.decision
+    ) returned
     where position.organization_id = p_organization_id and position.source_kind in ('time', 'travel')
     group by position.source_kind, position.time_job_id, position.time_user_id
   ),

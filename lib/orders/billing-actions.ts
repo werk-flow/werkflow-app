@@ -10,7 +10,7 @@ import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
-import { heldBalance } from './billing-form';
+import { heldBalance, timePositionAmountCents } from './billing-form';
 import { parseQuantityInput, positionAmountCents, quantityText } from './billing-quantities';
 import { readBillingReview } from './billing-reads';
 import {
@@ -117,7 +117,9 @@ function newStepPositions(review: BillingReview, input: Input) {
       ...stepPosition(
         { sourceKind, sourceId, quantity, decision, reason: decision === 'excluded' ? reason : null },
         price,
-        saleAmountCents(thousandths, price),
+        isTimeKind(source.kind)
+          ? timePositionAmountCents(review.steps, position, thousandths, price)
+          : saleAmountCents(thousandths, price),
         source.unitLabel,
       ),
       ...(isTimeKind(source.kind)

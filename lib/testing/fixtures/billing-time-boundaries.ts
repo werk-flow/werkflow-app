@@ -27,6 +27,10 @@ const monteurstunde = '95600000-0000-4000-8000-000000000401';
 const offerId = '95600000-0000-4000-8000-000000000102';
 const stepId = '95600000-0000-4000-8000-000000000501';
 const lenaTime = `${ownJob}:${lena}`;
+const project = '95600000-0000-4000-8000-000000000211';
+const projectJob = '95600000-0000-4000-8000-000000000212';
+/** An earlier Leistung by number whose first price starts later: it prefills nothing. */
+const unpriced = '95600000-0000-4000-8000-000000000400';
 
 const world = installActionWorld({
   jobs: [
@@ -47,9 +51,17 @@ const world = installActionWorld({
       job_project: null,
     },
   ],
-  projects: [],
+  projects: [{ id: project, organization_id: ORGANIZATION_A, project_number: 'PRJ-1', name: 'Neubau' }],
   time_timeline_revisions: [{ organization_id: ORGANIZATION_A, revision: 7 }],
   leistungen: [
+    {
+      id: unpriced,
+      organization_id: ORGANIZATION_A,
+      leistung_number: 'L-0',
+      kind: 'arbeit',
+      unit: 'hour',
+      archived_at: null,
+    },
     {
       id: monteurstunde,
       organization_id: ORGANIZATION_A,
@@ -92,7 +104,8 @@ mock.module('@/lib/time-tracking/entry-read-actions', () => ({
       participants: [],
     };
   },
-  getTimeEntriesForProjectJobs: async () => ({ success: false, error: 'fetch_failed' }),
+  // A project read that misses its job: the job's time must never count as 0.
+  getTimeEntriesForProjectJobs: async () => ({ success: true, jobs: [] }),
 }));
 
 const { saveBillingStep } = await import('@/lib/orders/billing-actions');
@@ -102,6 +115,8 @@ const { readBillingReview, readReviewedPositions } = await import('@/lib/orders/
 let ownRate: number | null = 6000;
 /** What earlier steps handed on of Lena's time. */
 let handedOn = { billable: '0', excluded: '0' };
+/** Lena's travel a step handed on and a later one credited in full: settled at 0. */
+let settledTravel = false;
 const review = () => ({
   orders: [{ id: '95600000-0000-4000-8000-000000000101', offerId, offerNumber: 'ANG-2026-021', lines: [] }],
   material: [],
@@ -114,6 +129,9 @@ const review = () => ({
       ...handedOn,
       lastPrice: { unitPriceCents: 7200, priceQuantity: 1, taxRateBasisPoints: 1900 },
     },
+    ...(settledTravel
+      ? [{ kind: 'travel', jobId: ownJob, userId: lena, billable: '0.000', excluded: '0', lastPrice: null }]
+      : []),
   ],
   steps:
     handedOn.billable === '0'
@@ -149,6 +167,11 @@ const review = () => ({
 });
 world.rpc = ({ name, args }) => {
   if (name === 'get_billing_review') {
+    if (args.p_organization_id === ORGANIZATION_A && args.p_work_id === project)
+      return {
+        data: { ...review(), timeJobs: [{ id: projectJob, number: 'AUF-2', title: 'Rohbau' }], time: [] },
+        error: null,
+      };
     if (args.p_organization_id !== ORGANIZATION_A || args.p_work_id !== ownJob)
       return { data: { orders: [], material: [], timeJobs: [], time: [], steps: [] }, error: null };
     return { data: review(), error: null };
@@ -156,6 +179,15 @@ world.rpc = ({ name, args }) => {
   if (name === 'leistung_prices_on_day')
     return {
       data: [
+        {
+          leistung_id: unpriced,
+          unit: 'hour',
+          tax_rate_basis_points: 1900,
+          price_version_id: null,
+          valid_from: null,
+          sale_price_cents: null,
+          cost_rate_cents: null,
+        },
         {
           leistung_id: monteurstunde,
           unit: 'hour',
@@ -323,7 +355,8 @@ for (const role of ['admin', 'buero'] as const) {
   );
   assert.equal(lowered.review.steps[0]?.positions[0]?.detail, 'Lena Monteurin');
 
-  // The reader for invoice drafts passes the time position on without its person or cost.
+  // The reader for invoice drafts passes the time position on without its person or cost: its
+  // source is its job.
   const positions = await readReviewedPositions(own);
   assert.ok(positions.success);
   assert.deepEqual(
@@ -332,6 +365,28 @@ for (const role of ['admin', 'buero'] as const) {
       position.sourceId,
       ['detail', 'costCents', 'costAmountCents', 'costBasis'].some((key) => key in position),
     ]),
-    [['time', lenaTime, false]],
+    [['time', ownJob, false]],
   );
 }
+
+signInAs(world, 'admin');
+handedOn = { billable: '0', excluded: '0' };
+// A project read that misses one of the project's jobs is a failed read, never 0 h of that job.
+assert.deepEqual(await readBillingReview({ targetType: 'project', targetId: project }), {
+  success: false,
+  error: 'load_failed',
+});
+
+// Travel a step handed on and a later one credited in full stays a source at 0, so a retried save of
+// that credit finds it and replays.
+settledTravel = true;
+const settled = await readBillingReview(own);
+assert.ok(settled.success);
+assert.deepEqual(
+  settled.review.time.map(({ kind, available, handedOn: handed }) => ({ kind, available, handed })),
+  [
+    { kind: 'time', available: 2000, handed: { billable: 0, excluded: 0 } },
+    { kind: 'travel', available: 0, handed: { billable: 0, excluded: 0 } },
+  ],
+);
+settledTravel = false;

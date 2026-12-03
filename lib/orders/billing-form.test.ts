@@ -6,8 +6,9 @@ import {
   parseStepForm,
   rowAmountCents,
   sourceKey,
+  timePositionAmountCents,
 } from './billing-form';
-import type { BillingSource } from './billing-types';
+import type { BillingSource, BillingStep } from './billing-types';
 
 // The next step's form after a step: material in the Auftragsumfang is
 // prefilled as excluded only while something of it remains, and a source with
@@ -168,4 +169,53 @@ test('approved time a Zeitkorrektur raised after a step leaves the difference op
       [sourceKey(raised)]: { ...initialRowForm(raised), choice: 'billable', price: '' },
     }),
   ).toMatchObject({ ok: false });
+});
+
+test('credits of time in parts take back no more than the time billed at that price', () => {
+  const billed: BillingStep = {
+    id: '95400000-0000-4000-8000-000000000011',
+    number: 1,
+    correctsStepId: null,
+    createdAt: '2026-12-02T08:00:00+00:00',
+    createdBy: null,
+    positions: [
+      {
+        id: '95400000-0000-4000-8000-000000000012',
+        sourceKind: 'time',
+        sourceId: lena.id,
+        name: 'Arbeitszeit',
+        detail: null,
+        quantity: '0.050',
+        unit: 'hour',
+        unitLabel: 'Std',
+        decision: 'billable',
+        exclusionReason: null,
+        unitPriceCents: 100,
+        priceQuantity: 1,
+        taxRateBasisPoints: 1900,
+        amountCents: 5,
+        costCents: null,
+        costBasis: null,
+      },
+    ],
+  };
+  const credit = { sourceKind: 'time', sourceId: lena.id, decision: 'billable' };
+  const price = { unitPriceCents: 100, priceQuantity: 1 } as const;
+  const first = timePositionAmountCents([billed], credit, -25, price);
+  const afterFirst: BillingStep = {
+    ...billed,
+    id: '95400000-0000-4000-8000-000000000013',
+    number: 2,
+    positions: billed.positions.map((position) => ({
+      ...position,
+      id: '95400000-0000-4000-8000-000000000014',
+      quantity: '-0.025',
+      amountCents: first,
+    })),
+  };
+  const second = timePositionAmountCents([billed, afterFirst], credit, -25, price);
+  expect([first, second]).toEqual([-2, -3]);
+  // At another price, or of another decision, nothing is held: the line rule alone.
+  expect(timePositionAmountCents([billed], credit, -25, { unitPriceCents: 200, priceQuantity: 1 })).toBe(-5);
+  expect(timePositionAmountCents([billed], { ...credit, decision: 'excluded' }, -25, price)).toBe(-3);
 });
