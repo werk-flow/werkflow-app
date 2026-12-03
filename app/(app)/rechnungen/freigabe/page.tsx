@@ -18,7 +18,7 @@ import { isManagerRole } from '@/lib/roles';
 export const maxDuration = 300;
 
 /** The waiting drafts; 'overflow' when more wait than the list reads, null when the read failed. */
-async function readQueue(organizationId: string): Promise<ReleaseQueueEntry[] | 'overflow' | null> {
+async function readWaitingInvoices(organizationId: string): Promise<ReleaseQueueEntry[] | 'overflow' | null> {
   try {
     return await readReleaseQueue(organizationId);
   } catch (error) {
@@ -29,7 +29,7 @@ async function readQueue(organizationId: string): Promise<ReleaseQueueEntry[] | 
 }
 
 async function ReleaseQueueData({ organizationId }: { organizationId: string }) {
-  const entries = await readQueue(organizationId);
+  const entries = await readWaitingInvoices(organizationId);
   if (entries === 'overflow') {
     return (
       <RegionLoadError title="Zu viele Rechnungen warten">
