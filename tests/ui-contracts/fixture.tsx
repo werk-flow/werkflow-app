@@ -87,6 +87,7 @@ import {
   CustomerConditionsContractFixture,
   CustomerConditionsSectionContractFixture,
 } from './customer-conditions-boundaries';
+import { CustomerPaymentTermsContractFixture } from './customer-payment-terms-boundaries';
 import { BillingReviewContractFixture } from './billing-review-boundaries';
 import { OffersContractFixture } from './offers-boundaries';
 import { OfferWorkLinkContractFixture } from './offer-work-link-boundaries';
@@ -669,6 +670,10 @@ createRoot(root).render(
   ) : window.uiContractFixture === 'customer-conditions-section' ? (
     <BannerProvider>
       <CustomerConditionsSectionContractFixture />
+    </BannerProvider>
+  ) : window.uiContractFixture === 'customer-payment-terms' ? (
+    <BannerProvider>
+      <CustomerPaymentTermsContractFixture />
     </BannerProvider>
   ) : window.uiContractFixture === 'billing-review' ? (
     <BannerProvider>

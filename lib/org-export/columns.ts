@@ -15,13 +15,15 @@ type TableName = keyof PublicTables & string;
 type ExcludedTable =
   // WerkFlow KI: threads are private to their author, and no admin reads
   // another person's (werk-flow/werkflow-planning#527). Runs, their cost
-  // ledger and the switch are WerkFlow's own usage state, not records.
+  // ledger and the switch are WerkFlow's own usage state, not records. An
+  // approval belongs to its author's thread; the change it ran is the record.
   | 'ai_threads'
   | 'ai_thread_items'
   | 'ai_runs'
   | 'ai_run_attempts'
   | 'ai_organization_settings'
   | 'ai_thread_files'
+  | 'ai_approvals'
   // Account-wide sign-in codes of a person, no business record.
   | 'email_change_challenges'
   // Rate-limit state of a person before any membership exists.
@@ -105,6 +107,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   client_follow_ups: 'Kunden_Wiedervorlagen',
   client_request_events: 'Anfragen_Ereignisse',
   client_requests: 'Anfragen',
+  client_payment_terms: 'Kunden_Zahlungsbedingungen',
   client_price_condition_leistungen: 'Kunden_Konditionen_Leistungspreise',
   client_price_conditions: 'Kunden_Konditionen',
   client_site_roles: 'Kunden_Objektrollen',

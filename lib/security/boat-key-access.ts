@@ -1,6 +1,8 @@
 import { type Dirent, readdirSync } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
+import { globReaches, globRoot, within } from './path-reach';
+import { listerNamesFolder, listsRecursively } from './recursive-listers';
 import { type ShellWord, SCRIPT_FLAG, SHELLS, program, readShell } from './shell-words';
 
 // Only the process that uses a workstation secret reads it
@@ -10,6 +12,9 @@ import { type ShellWord, SCRIPT_FLAG, SHELLS, program, readShell } from './shell
 // `.env.live-backup`. The PreToolUse hook
 // .claude/hooks/refuse-boat-key-reads.ts refuses an agent's call that would
 // read, print, copy or search one of these files, for Claude Code and Codex alike.
+// Willert's raw documents under `~/willert/` are guarded the same way: only the
+// owner reads them, through the structure probe, and their file names are
+// private too, so a recursive listing of a folder that holds them refuses.
 //
 // Threat model: the guard stops accidental and habitual reads, and a read that
 // a report's text prompts a report thread to make. Agents run as the owner's
@@ -30,6 +35,8 @@ type GuardedSecret = {
    */
   mention: RegExp;
   instead: string;
+  /** Whether its file names are private too, so a recursive listing of a folder that holds it reads it. */
+  namesPrivate?: boolean;
 };
 
 /** The file that holds a checkout's PROD keys. It has this name in any checkout, so no home path fixes it. */
@@ -89,13 +96,28 @@ const GUARDED_SECRETS: readonly GuardedSecret[] = [
       "Agents' Stripe sandbox key is STRIPE_SANDBOX_KEY in the agent key file; only the process that uses it reads it, " +
       'through lib/security/staging-agent-keys.ts (docs/technical/machine-setup.md, "Agent keys").',
   },
+  {
+    // The beta partner's documents, and the structure probe's output before the owner approved it.
+    files: ['willert'],
+    holds: "Willert's raw customer documents",
+    // The folder in the home folder however a command spells home, in a POSIX or a Windows path.
+    // werkflow-business's `docs/willert/` and werkflow-planning's `willert/structure/` stay readable.
+    mention: /(?:~|\$HOME\b|\$\{HOME\}|[\\/](?:home|Users)[\\/][^\\/\s'"]+)[\\/]willert(?![\w.-])/i,
+    instead:
+      "Only the owner reads Willert's documents under ~/willert/: they run the structure probe in their own " +
+      'terminal by the run sheet on werk-flow/werkflow-planning#19 and copy the approved structure into ' +
+      "werkflow-planning's willert/structure/, which agents may read. No agent runs the probe.",
+    namesPrivate: true,
+  },
   LIVE_BACKUP_SECRET,
 ];
 
 /** Each guarded file, resolved in the home folder, with its secret. */
-function secretFiles(home: string): SecretFile[] {
+function secretFiles(home: string, context: Pick<Context, 'realPathOf'>): SecretFile[] {
+  // A home folder that is itself a link guards its files at both spellings.
+  const homes = [...new Set([home, context.realPathOf?.(home) ?? home])];
   return GUARDED_SECRETS.flatMap((secret) =>
-    secret.files.map((file) => ({ path: resolve(home, file), secret })),
+    homes.flatMap((root) => secret.files.map((file) => ({ path: resolve(root, file), secret }))),
   );
 }
 
@@ -247,7 +269,19 @@ type Context = {
    * undefined when the guard cannot tell. The disk for the hook, a list in tests.
    */
   liveBackupsUnder: (folder: string, depth: number) => readonly string[] | undefined;
+  /** The path with its links resolved, undefined when missing; the disk for the hook, none in tests. */
+  realPathOf?: (path: string) => string | undefined;
 };
+
+/** The guarded file or folder a path names, lies in, or reaches through a symbolic link. */
+function secretReached(
+  files: readonly SecretFile[],
+  path: string,
+  context: Context,
+): GuardedSecret | undefined {
+  const real = context.realPathOf?.(path);
+  return secretAt(files, path) ?? (real === undefined ? undefined : secretAt(files, real));
+}
 
 /** Real folders that hold no checkout's backup, which the walk skips; a link under these names is walked. */
 const UNWALKED = new Set(['node_modules', '.git', '.next']);
@@ -290,39 +324,6 @@ export function liveBackupsOnDisk(folder: string, depth: number): string[] | und
 function expandedPath(text: string, home: string): string | undefined {
   const path = text.replace(/^(?:~|\$HOME\b|\$\{HOME\})(?=\/|$)/, home);
   return /[$`]/.test(path) ? undefined : path;
-}
-
-/** Whether `path` is `folder` or lies inside it. */
-function within(path: string, folder: string): boolean {
-  const rest = relative(folder, path);
-  return rest === '' || (!rest.startsWith('..') && !isAbsolute(rest));
-}
-
-/** The folder a glob's literal prefix names: `~/.config/*` reads under `~/.config`. */
-function globRoot(path: string): string {
-  const literal = path.slice(0, path.search(/[*?[]/));
-  return literal.endsWith(sep) ? literal.slice(0, -1) || sep : resolve(literal, '..');
-}
-
-/**
- * Whether a glob may name `target` or a file inside it: its literal folder lies in the target, or
- * the glob or one of its leading folders matches the target, as `~/.werkflow-*` followed by a file
- * name matches the guarded folder `~/.werkflow-stripe-sandbox`. Like the shell, a wildcard at the
- * start of a name skips a dot file: `cat *` reads no `.env.live-backup`.
- */
-function globReaches(pattern: string, target: string): boolean {
-  if (within(globRoot(pattern), target)) return true;
-  const parts = pattern.split(sep);
-  const names = target.split(sep);
-  return (
-    parts.length >= names.length &&
-    names.every((name, index) => {
-      const part = parts[index] ?? '';
-      return (
-        part === name || (!(name.startsWith('.') && !part.startsWith('.')) && new Bun.Glob(part).match(name))
-      );
-    })
-  );
 }
 
 /**
@@ -441,7 +442,14 @@ function pathsOf(text: string, folders: readonly string[], home: string): string
     : /^-[a-zA-Z]./.test(word)
       ? [word.slice(2)]
       : [];
-  return [word, ...attached].flatMap((candidate) => {
+  // A file named inside a value: curl's `-F name=@file;type=x`, `-d @file` and
+  // `--data-urlencode name@file`, dd's `if=file`.
+  const inValue = [
+    /^[^=]*=[@<]?([^;]+)/.exec(word)?.[1],
+    /^[@<]([^;]+)/.exec(word)?.[1],
+    /^[\w.-]+@([^;]+)/.exec(word)?.[1],
+  ].filter((value): value is string => value !== undefined);
+  return [word, ...attached, ...inValue].flatMap((candidate) => {
     const path = expandedPath(candidate, home);
     if (path === undefined || path === '') return [];
     return isAbsolute(path) ? [resolve(path)] : folders.map((folder) => resolve(folder, path));
@@ -464,6 +472,44 @@ function readsRecursively(name: string, args: readonly ShellWord[], viaXargs: bo
   const flag = COPIERS.get(name);
   if (COPIERS.has(name)) return flag === undefined || texts.some((text) => flag.test(text));
   return name === 'find' && (viaXargs || texts.some((text) => FIND_RUNS.has(text)));
+}
+
+/** A glob, and the same glob from where its literal folder's links point: `link/w*` matches below the target. */
+function linkedGlobs(glob: string, context: Context): string[] {
+  const root = globRoot(glob);
+  const real = context.realPathOf?.(root);
+  return real === undefined || real === root ? [glob] : [glob, real + glob.slice(root.length)];
+}
+
+/** The folders a walk starts from, each with the folder its links resolve to: a link to home walks home. */
+function withLinkTargets(folders: readonly string[], context: Context): string[] {
+  return [...new Set(folders.flatMap((folder) => [folder, context.realPathOf?.(folder) ?? folder]))];
+}
+
+/** The refusals for a recursive listing of each folder that holds a secret whose file names are private. */
+function listingRefusals(
+  name: string,
+  roots: readonly string[],
+  secrets: readonly SecretFile[],
+  home: string,
+): Refusal[] {
+  const named = secrets.filter((file) => file.secret.namesPrivate);
+  return roots.flatMap((folder) => {
+    const listed = secretsUnder(named, folder);
+    return listed.length
+      ? [
+          {
+            why: `${name} would list every file name under ${shortPath(folder, home)}, whose names are private: ${held(listed)}.`,
+            secrets: listed,
+          },
+        ]
+      : [];
+  });
+}
+
+/** A folder as a refusal names it, with the home folder as `~`. */
+function shortPath(folder: string, home: string): string {
+  return folder === home ? '~' : folder.replace(home + sep, '~/');
 }
 
 /**
@@ -501,7 +547,7 @@ function lineRefusal(
   depth: number,
 ): Refusal | undefined {
   const { home } = context;
-  const secrets = secretFiles(home);
+  const secrets = secretFiles(home, context);
   // Refusals for trees too large to tell whether they hold `.env.live-backup`.
   const untold: Refusal[] = [];
   const liveBackups = (folder: string, depth: number) => liveBackupFiles(context, folder, depth, untold);
@@ -528,14 +574,15 @@ function lineRefusal(
     for (const word of words) {
       if (patterns.includes(word)) continue;
       for (const path of pathsOf(word.text, folders, home)) {
-        const named = secretAt(secrets, path);
+        // A glob reads below its literal folder, which may be a link into a guarded folder.
+        const named = secretReached(secrets, word.globs ? globRoot(path) : path, context);
         if (named)
           refusals.push({ why: `the command names a file that holds ${named.holds}.`, secrets: [named] });
         const matched = word.globs
           ? [
               ...new Set(
                 [...secrets, ...liveBackups(globRoot(path), globDepth(path))]
-                  .filter((file) => globReaches(path, file.path))
+                  .filter((file) => linkedGlobs(path, context).some((glob) => globReaches(glob, file.path)))
                   .map((file) => file.secret),
               ),
             ]
@@ -553,21 +600,26 @@ function lineRefusal(
         script !== undefined && depth < 4 ? lineRefusal(script, folders, context, depth + 1) : undefined;
       if (inner) refusals.push(inner);
     }
-    if (!readsRecursively(run.name, run.args, run.viaXargs || viaXargs)) continue;
     // Any word may be a folder operand, and a reader given none reads where it runs.
     const operands = run.args.flatMap((arg) =>
       pathsOf(arg.text, folders, home).map((path) => (arg.globs ? globRoot(path) : path)),
     );
-    const roots = [...folders, ...operands];
+    // A lister given its own folders walks only those, also when a pipe or -exec makes it a reader.
+    const listing = listsRecursively(run.name, run.args);
+    const ownFolders =
+      run.name === 'find' ? !readsWorkingFolder(run.name, run.args) : listerNamesFolder(run.name, run.args);
+    const walked = withLinkTargets(listing && ownFolders ? operands : [...folders, ...operands], context);
+    if (listing) refusals.push(...listingRefusals(run.name, walked, secrets, home));
+    if (!readsRecursively(run.name, run.args, run.viaXargs || viaXargs)) continue;
     const liveRoots = liveBackupRoots(run, operands, folders);
-    for (const folder of roots) {
+    for (const folder of walked) {
       const inside = secretsUnder(
         [...secrets, ...(liveRoots.includes(folder) ? liveBackups(folder, Infinity) : [])],
         folder,
       );
       if (inside.length)
         refusals.push({
-          why: `${run.name} would read every file under ${folder === home ? '~' : folder.replace(home + sep, '~/')}, ${held(inside)} included.`,
+          why: `${run.name} would read every file under ${shortPath(folder, home)}, ${held(inside)} included.`,
           secrets: inside,
         });
     }
@@ -658,10 +710,11 @@ export function boatKeyToolRefusal(
     const value: unknown = Reflect.get(input, name);
     return typeof value === 'string' ? resolve(cwd, value.replace(/^~(?=\/|$)/, home)) : undefined;
   };
-  const secrets = secretFiles(home);
-  if (call.tool_name === 'Read') {
-    const path = field('file_path');
-    const read = path === undefined ? undefined : secretAt(secrets, path);
+  const secrets = secretFiles(home, context);
+  // Codex's view_image reads an image's bytes from `path` without the shell.
+  if (call.tool_name === 'Read' || call.tool_name === 'view_image') {
+    const path = field('file_path') ?? field('path');
+    const read = path === undefined ? undefined : secretReached(secrets, path, context);
     if (read) return refusalText({ why: `the file holds ${read.holds}.`, secrets: [read] });
   }
   if (call.tool_name === 'Grep') {
@@ -676,12 +729,53 @@ export function boatKeyToolRefusal(
         : [];
     const [cannotTell] = untold;
     if (cannotTell) return refusalText(cannotTell);
+    // ripgrep follows a root that is a link: search below the link and below its target.
     const searched =
-      basename(path) === LIVE_BACKUP ? [LIVE_BACKUP_SECRET] : secretsUnder([...secrets, ...live], path);
+      basename(path) === LIVE_BACKUP
+        ? [LIVE_BACKUP_SECRET]
+        : [
+            ...new Set(
+              withLinkTargets([path], context).flatMap((root) => secretsUnder([...secrets, ...live], root)),
+            ),
+          ];
     if (searched.length)
       return refusalText({
         why: `the search would read files that hold ${held(searched)}.`,
         secrets: searched,
+      });
+  }
+  if (call.tool_name === 'Glob') {
+    // The Glob tool prints file names, which are private for some secrets: a pattern whose literal
+    // folder lies in such a folder, or that may reach below it from its literal folder, lists them.
+    const path = field('path') ?? cwd;
+    const raw: unknown = Reflect.get(input, 'pattern');
+    const pattern = typeof raw === 'string' ? resolve(path, raw.replace(/^~(?=\/|$)/, home)) : undefined;
+    const literal = pattern === undefined ? path : /[*?[]/.test(pattern) ? globRoot(pattern) : pattern;
+    // A link into a guarded folder lists its names too.
+    const base = context.realPathOf?.(literal) ?? literal;
+    const globs = pattern === undefined ? [] : linkedGlobs(pattern, context);
+    const reachesBelow = (target: string) =>
+      pattern === undefined ||
+      globs.some(
+        (glob) =>
+          glob.includes('**') ||
+          (globReaches(glob, target) && glob.split(sep).length > target.split(sep).length),
+      );
+    const listed = [
+      ...new Set(
+        secrets
+          .filter(
+            (file) =>
+              file.secret.namesPrivate &&
+              (within(base, file.path) || (within(file.path, base) && reachesBelow(file.path))),
+          )
+          .map((file) => file.secret),
+      ),
+    ];
+    if (listed.length)
+      return refusalText({
+        why: `the pattern would list the file names of ${held(listed)}.`,
+        secrets: listed,
       });
   }
   return undefined;

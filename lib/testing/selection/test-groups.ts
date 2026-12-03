@@ -442,7 +442,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ],
   ['leistung-prices', ['leistung_prices.sql', 'client_price_conditions.sql'], ['commercial', 'customers']],
   ['offers', sql.OFFER_SQL_FILES, ['commercial', 'customers']],
-  ['invoice-drafts', ['invoice_drafts.sql', 'invoice_line_sources.sql'], ['commercial', 'customers']],
+  ['invoice-drafts', sql.INVOICE_DRAFT_SQL_FILES, ['commercial', 'customers']],
   ['invoice-issue', ['invoice_issue.sql', 'invoice_issue_concurrency.sql'], ['commercial', 'documents']],
   ['document-deliveries', ['document_deliveries.sql'], ['commercial', 'documents']],
   ['invoice-cancel', sql.INVOICE_CANCEL_SQL_FILES, ['commercial', 'documents']],
@@ -617,8 +617,8 @@ export function getTestGroups(repositoryRoot: string): TestGroup[] {
 }
 
 /** Static gates run in every plan; each runs its package script. */
-function staticGates(): TestGroup[] {
-  const gate = (id: string, files: readonly string[], script: string): TestGroup => ({
+export function staticGates(): (TestGroup & { script: string })[] {
+  const gate = (id: string, files: readonly string[], script: string): TestGroup & { script: string } => ({
     id: `static:${id}`,
     kind: 'static',
     files,
@@ -643,7 +643,7 @@ function staticGates(): TestGroup[] {
     gate('docs', ['scripts/check-docs.ts'], 'docs:check'),
     gate('coverage', ['scripts/check-test-coverage.ts'], 'test:coverage'),
     gate('unused', ['knip.ts'], 'unused:check'),
-    gate('format', ['.prettierrc.json'], 'format:check'),
+    gate('format', ['.prettierrc.json', 'scripts/check-format.ts'], 'format:check'),
     gate('migration-order', ['scripts/check-migration-order.ts'], 'migrations:order'),
   ];
 }
