@@ -8,7 +8,7 @@ import {
   INVOICE_TAX_RATES,
   invoiceKindSchema,
   invoiceWorkKindSchema,
-  isInstalment,
+  billsWorkChain,
 } from './types';
 
 // The inputs of the invoice actions. The editor checks the same limits before
@@ -23,10 +23,10 @@ export const createInvoiceSchema = z
     work: z.object({ kind: invoiceWorkKindSchema, id: uuidSchema }).nullable(),
     kind: invoiceKindSchema.default('rechnung'),
   })
-  // An instalment bills a part of one Auftrag or Projekt; the database refuses it otherwise too.
+  // An instalment and a Schlussrechnung bill one Auftrag or Projekt; the database refuses it otherwise too.
   .refine(
     ({ kind, work }) =>
-      !isInstalment(kind) ||
+      !billsWorkChain(kind) ||
       (work !== null && INSTALMENT_WORK_KINDS.some((workKind) => workKind === work.kind)),
   );
 export type CreateInvoiceInput = z.input<typeof createInvoiceSchema>;

@@ -47,6 +47,8 @@ const DRAFT: InvoiceDetail = {
   kind: 'rechnung',
   instalments: [],
   instalmentCount: 0,
+  deductions: [],
+  deductibleCount: 0,
   version: 1,
   issueDate: null,
   original: null,

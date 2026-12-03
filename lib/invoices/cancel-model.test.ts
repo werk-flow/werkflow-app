@@ -70,6 +70,7 @@ function issued(lines: InvoiceLineValues[], buyerReference = '', orderReference 
     closingText: '',
     cancels: null,
     cancellationReason: null,
+    deductions: [],
   };
   const draft = invoiceDraftOf(
     { ...facts, lines: lines.map((entry) => ({ ...entry, netCents: 0, source: null })) },
@@ -202,7 +203,7 @@ describe("a Stornorechnung's head", () => {
     if (!calculated) throw new Error('no Leistungsdatum');
     return renderInvoicePdf(
       '98300000-0000-4000-8000-0000000000aa',
-      { calculated, units, snapshot: SNAPSHOT },
+      { calculated, units, kind: 'rechnung', snapshot: SNAPSHOT },
       null,
     ).then(
       () => true,

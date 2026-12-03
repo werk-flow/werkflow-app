@@ -1,6 +1,14 @@
-import { calculateInvoice } from '@/lib/invoicing/calculate';
-import type { CalculatedInvoice, InvoiceParty } from '@/lib/invoicing/model';
-import type { InvoiceLineValues, InvoiceTotals } from './types';
+import { calculateInvoice, taxCentsOf } from '@/lib/invoicing/calculate';
+import type { CalculatedInvoice, InvoiceDeduction, InvoiceParty, InvoiceTax } from '@/lib/invoicing/model';
+import { formatGermanDate } from '@/lib/utils';
+import {
+  INVOICE_KIND_LABELS,
+  type InstalmentKind,
+  type InvoiceDeductionEntry,
+  type InvoiceLineValues,
+  type InvoiceTaxRate,
+  type InvoiceTotals,
+} from './types';
 
 // The amounts of a draft come from the one invoice core (lib/invoicing/):
 // each line by the shared line rule, VAT per rate on the sum of that rate's
@@ -16,7 +24,7 @@ const NO_PARTY: InvoiceParty = {
   email: null,
 };
 
-export type DraftAmounts = Pick<CalculatedInvoice, 'taxSubtotals'> & {
+export type DraftAmounts = Pick<CalculatedInvoice, 'taxSubtotals' | 'undeducted'> & {
   lineNetCents: number[];
   totals: InvoiceTotals;
 };
@@ -30,13 +38,81 @@ const NO_DATE = '2000-01-01';
  */
 export const MAX_LINE_NET_CENTS = 1_000_000_000_000;
 
+/** A line's VAT as the core models it: a rate, or 0 % as a zero rate. */
+export function invoiceTaxOf(taxRateBasisPoints: number): InvoiceTax {
+  return taxRateBasisPoints === 0
+    ? { category: 'Z' }
+    : { category: 'S', rateBasisPoints: taxRateBasisPoints };
+}
+
 /**
- * Every amount of a draft's lines. A draft without lines totals zero. Throws
- * a RangeError on a line the line rule refuses or above the largest line amount.
+ * A Schlussrechnung's deductions as the core takes them, one per instalment in
+ * their order, each named after the instalment; `sign` -1 negates them, as a
+ * Stornorechnung does.
  */
-export function draftAmounts(lines: readonly InvoiceLineValues[]): DraftAmounts {
+export function coreDeductionsOf(
+  entries: readonly InvoiceDeductionEntry[],
+  sign: 1 | -1 = 1,
+): InvoiceDeduction[] {
+  const byInvoice = new Map<string, InvoiceDeduction>();
+  for (const entry of entries) {
+    const deduction = byInvoice.get(entry.invoiceId) ?? {
+      invoice: { number: entry.invoiceNumber, issueDate: entry.issueDate },
+      name: `Abzug ${INVOICE_KIND_LABELS[entry.kind]} ${entry.invoiceNumber} vom ${formatGermanDate(entry.issueDate)}`,
+      amounts: [],
+    };
+    deduction.amounts.push({
+      tax: invoiceTaxOf(entry.taxRateBasisPoints),
+      basisCents: entry.netCents === 0 ? 0 : sign * entry.netCents,
+      taxCents: entry.taxCents === 0 ? 0 : sign * entry.taxCents,
+    });
+    byInvoice.set(entry.invoiceId, deduction);
+  }
+  return [...byInvoice.values()];
+}
+
+/** An issued instalment as a Schlussrechnung draft reads it: per rate the net of its lines, and its VAT. */
+export type DeductibleInstalment = {
+  invoiceId: string;
+  invoiceNumber: string;
+  issueDate: string;
+  kind: InstalmentKind;
+  taxCents: number;
+  rates: Array<{ taxRateBasisPoints: InvoiceTaxRate; netCents: number }>;
+};
+
+/**
+ * What a draft would deduct of each instalment: its VAT split by rate with
+ * the core's rule, as the instalment computed it at issue. Throws when the
+ * split does not add up to the instalment's stored VAT.
+ */
+export function deductionEntriesOf(instalments: readonly DeductibleInstalment[]): InvoiceDeductionEntry[] {
+  return instalments.flatMap(({ rates, taxCents, ...instalment }) => {
+    const entries = rates.map((rate) => ({
+      ...instalment,
+      ...rate,
+      taxCents: taxCentsOf(rate.netCents, rate.taxRateBasisPoints),
+    }));
+    if (entries.reduce((sum, entry) => sum + entry.taxCents, 0) !== taxCents) {
+      throw new RangeError('An instalment’s VAT per rate does not add up to its stored VAT.');
+    }
+    return entries;
+  });
+}
+
+/**
+ * Every amount of a draft's lines, and of a Schlussrechnung after its
+ * deductions: `undeducted` is then the whole work, `totals` what is left to
+ * pay. A draft without lines totals zero. Throws a RangeError on a line the
+ * line rule refuses or above the largest line amount.
+ */
+export function draftAmounts(
+  lines: readonly InvoiceLineValues[],
+  deductions: readonly InvoiceDeductionEntry[] = [],
+): DraftAmounts {
   if (lines.length === 0) {
-    return { lineNetCents: [], taxSubtotals: [], totals: { lineNetCents: 0, taxCents: 0, grossCents: 0 } };
+    const totals = { lineNetCents: 0, taxCents: 0, grossCents: 0 };
+    return { lineNetCents: [], taxSubtotals: [], totals, undeducted: { ...totals, taxSubtotals: [] } };
   }
   const calculated = calculateInvoice({
     typeCode: '380',
@@ -53,6 +129,7 @@ export function draftAmounts(lines: readonly InvoiceLineValues[]): DraftAmounts 
     paymentTerms: { dueInDays: 0, discount: null },
     payee: null,
     notes: [],
+    deductions: coreDeductionsOf(deductions),
     lines: lines.map((line, index) => ({
       id: String(index + 1),
       name: line.name,
@@ -62,18 +139,16 @@ export function draftAmounts(lines: readonly InvoiceLineValues[]): DraftAmounts 
       unitCode: line.unit,
       unitPriceCents: line.unitPriceCents,
       priceQuantity: line.priceQuantity,
-      tax:
-        line.taxRateBasisPoints === 0
-          ? { category: 'Z' }
-          : { category: 'S', rateBasisPoints: line.taxRateBasisPoints },
+      tax: invoiceTaxOf(line.taxRateBasisPoints),
     })),
   });
   if (calculated.lines.some((line) => Math.abs(line.netCents) > MAX_LINE_NET_CENTS)) {
     throw new RangeError('A line amount exceeds ten billion euros.');
   }
   return {
-    lineNetCents: calculated.lines.map((line) => line.netCents),
+    lineNetCents: calculated.lines.slice(0, lines.length).map((line) => line.netCents),
     taxSubtotals: calculated.taxSubtotals,
+    undeducted: calculated.undeducted,
     totals: {
       lineNetCents: calculated.totals.lineNetCents,
       taxCents: calculated.totals.taxCents,

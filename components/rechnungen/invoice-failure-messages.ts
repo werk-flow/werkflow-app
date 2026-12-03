@@ -12,7 +12,14 @@ export const INVOICE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   delete_failed: 'Der Entwurf konnte nicht gelöscht werden. Bitte versuche es erneut.',
   invoice_incomplete: 'Der Rechnung fehlen noch Positionen oder das Leistungsdatum.',
   invoice_work_required:
-    'Diese Anzahlungs- oder Abschlagsrechnung hat keinen Auftrag und kein Projekt. Einen Entwurf kannst du löschen, eine ausgestellte Rechnung nur stornieren.',
+    'Diese Rechnung hat keinen Auftrag und kein Projekt mehr. Einen Entwurf kannst du löschen, eine ausgestellte Rechnung nur stornieren.',
+  invoice_final_issued:
+    'Für diesen Auftrag oder dieses Projekt steht schon eine Schlussrechnung. Storniere sie zuerst, wenn noch etwas abzurechnen ist.',
+  invoice_deductions_moved:
+    'Inzwischen wurde eine Anzahlung oder ein Abschlag dieses Auftrags ausgestellt oder storniert. Lade die Seite neu und prüfe die Abzüge.',
+  invoice_final_negative: 'Die abgezogenen Anzahlungen und Abschläge übersteigen die Gesamtleistung.',
+  invoice_deducted:
+    'Eine Schlussrechnung zieht diese Rechnung ab. Storniere zuerst die Schlussrechnung, dann diese Rechnung.',
   invoice_not_issued: 'Die Rechnung ist noch ein Entwurf.',
   issue_failed: 'Die Rechnung konnte nicht ausgestellt werden. Bitte versuche es erneut.',
   invoice_cancelled: 'Die Rechnung ist bereits storniert.',

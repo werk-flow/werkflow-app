@@ -1,0 +1,430 @@
+-- Schlussrechnungen: a Schlussrechnung deducts exactly every issued, uncancelled Anzahlungs- and
+-- Abschlagsrechnung of its Auftrag or Projekt with its net and VAT per rate, copied when it takes its number
+-- and never changed; at most one stands per work; no instalment is issued while it stands, and no instalment
+-- it deducts is cancelled until it is; a field worker and another organization read and do nothing
+-- (migration 20270901100000_deduct_every_instalment_in_a_schlussrechnung.sql). Each guard is tried through
+-- the function and by a direct write.
+begin;
+
+insert into auth.users (
+  id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at
+) values
+('38100000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'final-admin@example.test', '', now(), '{}',
+ '{"first_name":"Erika","last_name":"Musterfrau"}', now(), now()),
+('38100000-0000-4000-8000-000000000002', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'final-buero@example.test', '', now(), '{}',
+ '{"first_name":"Max","last_name":"Mustermann"}', now(), now()),
+('38100000-0000-4000-8000-000000000003', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'final-employee@example.test', '', now(), '{}',
+ '{"first_name":"Lena","last_name":"Monteurin"}', now(), now()),
+('38100000-0000-4000-8000-000000000004', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'final-outsider@example.test', '', now(), '{}',
+ '{"first_name":"Otto","last_name":"Fremd"}', now(), now());
+
+insert into public.organizations (id, name, admin_id, unique_code) values
+('38100000-0000-4000-8000-000000000010', 'Haustechnik Sonnenberg Schluss', '38100000-0000-4000-8000-000000000001', 'FINSQLA'),
+('38100000-0000-4000-8000-000000000011', 'Fremde Haustechnik Schluss', '38100000-0000-4000-8000-000000000004', 'FINSQLB');
+insert into public.organization_members (organization_id, user_id, role) values
+('38100000-0000-4000-8000-000000000010', '38100000-0000-4000-8000-000000000002', 'buero'),
+('38100000-0000-4000-8000-000000000010', '38100000-0000-4000-8000-000000000003', 'employee');
+insert into public.clients (id, organization_id, name, client_type, address) values
+('38100000-0000-4000-8000-000000000020', '38100000-0000-4000-8000-000000000010',
+ 'Hausverwaltung Lindenhof GmbH', 'gewerblich', 'Hofweg 1, 10117 Berlin'),
+('38100000-0000-4000-8000-000000000021', '38100000-0000-4000-8000-000000000010',
+ 'Bauträger Sonnenhang GmbH', 'gewerblich', 'Sonnenhang 2, 10117 Berlin');
+-- The site's job, a second job, and a project.
+insert into public.jobs (id, organization_id, title, job_number, client_id, status, created_by) values
+('38100000-0000-4000-8000-000000000050', '38100000-0000-4000-8000-000000000010', 'Heizung Neubau',
+ 'K-50', '38100000-0000-4000-8000-000000000020', 'nicht_bearbeitet', '38100000-0000-4000-8000-000000000002'),
+('38100000-0000-4000-8000-000000000051', '38100000-0000-4000-8000-000000000010', 'Wartung Altbau',
+ 'K-51', '38100000-0000-4000-8000-000000000020', 'nicht_bearbeitet', '38100000-0000-4000-8000-000000000002');
+insert into public.projects (id, organization_id, name, project_number, client_id, created_by) values
+('38100000-0000-4000-8000-000000000060', '38100000-0000-4000-8000-000000000010', 'Wohnanlage Lindenhof',
+ 'KP-60', '38100000-0000-4000-8000-000000000020', '38100000-0000-4000-8000-000000000002');
+
+create function pg_temp.expect_refusal(p_label text, p_statement text, p_refusal text) returns void
+language plpgsql as $$
+begin
+  begin
+    execute p_statement;
+  exception when others then
+    if sqlerrm is distinct from p_refusal and sqlstate is distinct from p_refusal then
+      raise exception '% refused with % (%) instead of %', p_label, sqlerrm, sqlstate, p_refusal;
+    end if;
+    return;
+  end;
+  raise exception '% was not refused', p_label;
+end;
+$$;
+grant execute on function pg_temp.expect_refusal(text, text, text) to service_role, authenticated;
+
+-- Grants: the new function and table stay server-only.
+do $$
+declare
+  v_role text;
+begin
+  foreach v_role in array array['anon', 'authenticated'] loop
+    if has_function_privilege(v_role,
+        'public.issue_final_invoice(uuid,uuid,uuid,integer,uuid,jsonb,text,date,jsonb,jsonb,uuid,text,text,bigint,text)',
+        'EXECUTE')
+      or has_function_privilege(v_role, 'app_private.invoice_settling_job(uuid,uuid)', 'EXECUTE')
+      or has_table_privilege(v_role, 'public.invoice_deductions', 'SELECT')
+      or has_table_privilege(v_role, 'public.invoice_deductions', 'INSERT') then
+      raise exception '% reaches a Schlussrechnung function or its deductions', v_role;
+    end if;
+  end loop;
+  if has_table_privilege('service_role', 'public.invoice_deductions', 'UPDATE')
+    or has_table_privilege('service_role', 'public.invoice_deductions', 'DELETE') then
+    raise exception 'the server may change a frozen deduction';
+  end if;
+end;
+$$;
+
+create temp table ids (name text primary key, id uuid) on commit drop;
+grant select, insert on ids to service_role, authenticated;
+create function pg_temp.id(p_name text) returns uuid language sql as $$ select id from ids where name = p_name $$;
+grant execute on function pg_temp.id(text) to service_role, authenticated;
+
+set local role service_role;
+
+insert into ids
+select name, public.create_invoice('38100000-0000-4000-8000-000000000002', '38100000-0000-4000-8000-000000000010',
+  gen_random_uuid(), '38100000-0000-4000-8000-000000000020', work_kind, work_id, kind)
+from (values
+  ('anzahlung', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'anzahlungsrechnung'),
+  ('abschlag', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'abschlagsrechnung'),
+  ('cancelled', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'abschlagsrechnung'),
+  ('late', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'abschlagsrechnung'),
+  ('project', 'project', '38100000-0000-4000-8000-000000000060'::uuid, 'abschlagsrechnung'),
+  ('earlier', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'abschlagsrechnung'),
+  ('final', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'schlussrechnung'),
+  ('small', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'schlussrechnung'),
+  ('second', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'schlussrechnung'),
+  ('visit', 'job', '38100000-0000-4000-8000-000000000051'::uuid, 'rechnung')
+) as cases(name, work_kind, work_id, kind);
+
+-- A Schlussrechnung names an Auftrag or Projekt, as an instalment does.
+select pg_temp.expect_refusal('a Schlussrechnung without work', format('select public.create_invoice(%L, %L,
+  gen_random_uuid(), %L, null, null, ''schlussrechnung'')', '38100000-0000-4000-8000-000000000002',
+  '38100000-0000-4000-8000-000000000010', '38100000-0000-4000-8000-000000000020'), 'invoice_work_required');
+
+-- An Abschlag billed to the job's earlier customer, before the job moved to the present one.
+update public.invoices set client_id = '38100000-0000-4000-8000-000000000021',
+  recipient_client_id = '38100000-0000-4000-8000-000000000021'
+where id = pg_temp.id('earlier');
+
+-- Lines at the server's amounts: 19 % only, or 19 % and 7 %.
+create function pg_temp.fill(p_name text, p_lines jsonb, p_totals jsonb) returns integer language sql as $$
+  select public.save_invoice_draft('38100000-0000-4000-8000-000000000002', '38100000-0000-4000-8000-000000000010',
+    pg_temp.id(p_name), 1, gen_random_uuid(),
+    '{"serviceStart":"2037-11-02","serviceEnd":"2037-11-30","paymentDueDays":14,"discountDays":null,
+      "discountBasisPoints":null,"orderReference":"","buyerReference":"","openingText":"","closingText":""}',
+    p_lines, p_totals)
+$$;
+create function pg_temp.line(p_net bigint, p_rate integer) returns jsonb language sql as $$
+  select jsonb_build_object('name', 'Leistung', 'description', '', 'quantity', '1', 'unit', 'flat_rate',
+    'unitPriceCents', p_net, 'priceQuantity', 1, 'taxCategory', 'S', 'taxRateBasisPoints', p_rate, 'netCents', p_net)
+$$;
+select pg_temp.fill(name, lines, totals) from (values
+  ('anzahlung', jsonb_build_array(pg_temp.line(100000, 1900)),
+    '{"lineNetCents":100000,"taxCents":19000,"grossCents":119000}'::jsonb),
+  ('abschlag', jsonb_build_array(pg_temp.line(200000, 1900), pg_temp.line(10000, 700)),
+    '{"lineNetCents":210000,"taxCents":38700,"grossCents":248700}'::jsonb),
+  ('cancelled', jsonb_build_array(pg_temp.line(50000, 1900)),
+    '{"lineNetCents":50000,"taxCents":9500,"grossCents":59500}'::jsonb),
+  ('late', jsonb_build_array(pg_temp.line(30000, 1900)),
+    '{"lineNetCents":30000,"taxCents":5700,"grossCents":35700}'::jsonb),
+  ('earlier', jsonb_build_array(pg_temp.line(100000, 1900)),
+    '{"lineNetCents":100000,"taxCents":19000,"grossCents":119000}'::jsonb),
+  ('project', jsonb_build_array(pg_temp.line(100000, 1900)),
+    '{"lineNetCents":100000,"taxCents":19000,"grossCents":119000}'::jsonb),
+  ('visit', jsonb_build_array(pg_temp.line(100000, 1900)),
+    '{"lineNetCents":100000,"taxCents":19000,"grossCents":119000}'::jsonb),
+  -- The whole work: 5.000,00 € at 19 % and 200,00 € at 7 %.
+  ('final', jsonb_build_array(pg_temp.line(500000, 1900), pg_temp.line(20000, 700)),
+    '{"lineNetCents":520000,"taxCents":96400,"grossCents":616400}'::jsonb),
+  ('second', jsonb_build_array(pg_temp.line(500000, 1900), pg_temp.line(20000, 700)),
+    '{"lineNetCents":520000,"taxCents":96400,"grossCents":616400}'::jsonb),
+  -- Less than the instalments.
+  ('small', jsonb_build_array(pg_temp.line(10000, 1900)),
+    '{"lineNetCents":10000,"taxCents":1900,"grossCents":11900}'::jsonb)
+) as cases(name, lines, totals);
+
+create function pg_temp.snapshot() returns jsonb language sql as $$
+  select '{"organizationName":"Haustechnik Sonnenberg","profile":{"companyName":"Haustechnik Sonnenberg GmbH"},
+    "files":{"logo":null,"stationery_first":null,"stationery_following":null},
+    "buyer":{"name":"Hausverwaltung Lindenhof GmbH","address":{"lines":["Hofweg 1"],"postalCode":"10117",
+    "city":"Berlin","countryCode":"DE"}}}'::jsonb
+$$;
+create function pg_temp.issue(p_name text) returns jsonb language sql as $$
+  select public.issue_invoice('38100000-0000-4000-8000-000000000002', '38100000-0000-4000-8000-000000000010',
+    pg_temp.id(p_name), 2, gen_random_uuid(), pg_temp.snapshot(),
+    public.get_invoice_settings('38100000-0000-4000-8000-000000000010') ->> 'nextInvoiceNumber',
+    (now() at time zone 'Europe/Berlin')::date)
+$$;
+create function pg_temp.issue_final(
+  p_name text, p_deductions jsonb, p_totals jsonb,
+  p_actor uuid default '38100000-0000-4000-8000-000000000002',
+  p_organization uuid default '38100000-0000-4000-8000-000000000010'
+) returns jsonb language sql as $$
+  select public.issue_final_invoice(p_actor, p_organization, pg_temp.id(p_name), 2, gen_random_uuid(),
+    pg_temp.snapshot(), public.get_invoice_settings('38100000-0000-4000-8000-000000000010') ->> 'nextInvoiceNumber',
+    (now() at time zone 'Europe/Berlin')::date, p_deductions, p_totals)
+$$;
+create function pg_temp.deduction(p_name text, p_rate integer, p_net bigint, p_tax bigint) returns jsonb
+language sql as $$
+  select jsonb_build_object('invoiceId', pg_temp.id(p_name), 'taxCategory', 'S', 'taxRateBasisPoints', p_rate,
+    'netCents', p_net, 'taxCents', p_tax)
+$$;
+-- What the server computes for the job's issued, uncancelled instalments, and the totals left.
+create function pg_temp.copy() returns jsonb language sql as $$
+  select jsonb_build_array(pg_temp.deduction('anzahlung', 1900, 100000, 19000),
+    pg_temp.deduction('abschlag', 1900, 200000, 38000), pg_temp.deduction('abschlag', 700, 10000, 700))
+$$;
+create function pg_temp.left_over() returns jsonb language sql as $$
+  select '{"lineNetCents":210000,"taxCents":38700,"grossCents":248700}'::jsonb
+$$;
+
+-- One statement per issue, so each reads the number the one before left.
+do $$
+declare
+  v_name text;
+begin
+  foreach v_name in array array['anzahlung', 'abschlag', 'cancelled', 'project', 'earlier', 'visit'] loop
+    perform pg_temp.issue(v_name);
+  end loop;
+  perform public.cancel_invoice('38100000-0000-4000-8000-000000000002', '38100000-0000-4000-8000-000000000010',
+    pg_temp.id('cancelled'), gen_random_uuid(), 'Doppelt gestellt', false,
+    public.get_invoice_settings('38100000-0000-4000-8000-000000000010') ->> 'nextInvoiceNumber',
+    (now() at time zone 'Europe/Berlin')::date);
+end;
+$$;
+
+-- The draft reads what it would deduct now: the job's issued, uncancelled instalments with their net per
+-- rate and their VAT; no draft, no cancelled one, no project's, none of an earlier customer, no Rechnung.
+do $$
+declare
+  v_answer jsonb := public.get_invoice_with_line_sources('38100000-0000-4000-8000-000000000010',
+    pg_temp.id('final'));
+begin
+  if v_answer ->> 'kind' is distinct from 'schlussrechnung'
+    or (v_answer ->> 'deductibleCount')::integer is distinct from 2
+    or v_answer -> 'deductions' is distinct from '[]'::jsonb
+    or v_answer -> 'instalments' is distinct from '[]'::jsonb
+    or (select jsonb_agg(jsonb_build_array(entry ->> 'invoiceId', entry ->> 'kind', entry ->> 'taxCents',
+          entry -> 'rates') order by entry ->> 'kind')
+        from jsonb_array_elements(v_answer -> 'deductible') entry)
+      is distinct from jsonb_build_array(
+        jsonb_build_array(pg_temp.id('abschlag'), 'abschlagsrechnung', '38700',
+          '[{"netCents":200000,"taxRateBasisPoints":1900},{"netCents":10000,"taxRateBasisPoints":700}]'::jsonb),
+        jsonb_build_array(pg_temp.id('anzahlung'), 'anzahlungsrechnung', '19000',
+          '[{"netCents":100000,"taxRateBasisPoints":1900}]'::jsonb)) then
+    raise exception 'a Schlussrechnung draft reads % deductible: %', v_answer ->> 'deductibleCount',
+      v_answer -> 'deductible';
+  end if;
+end;
+$$;
+
+-- a. The copy is exactly the work's instalments as issued, through the function and by a direct issue.
+select pg_temp.expect_refusal(label, statement, refusal)
+from (values
+  ('a Schlussrechnung issued without its deductions', format('select pg_temp.issue(%L)', 'final'),
+    'invoice_deductions_moved'),
+  ('a copy without the Abschlag', format('select pg_temp.issue_final(%L, jsonb_build_array(%L::jsonb), %L)',
+    'final', pg_temp.deduction('anzahlung', 1900, 100000, 19000),
+    '{"lineNetCents":410000,"taxCents":77400,"grossCents":487400}'), 'invoice_deductions_moved'),
+  ('a copy with another net', format('select pg_temp.issue_final(%L, %L::jsonb || jsonb_build_array(%L::jsonb), %L)',
+    'final', jsonb_build_array(pg_temp.deduction('anzahlung', 1900, 100000, 19000),
+      pg_temp.deduction('abschlag', 700, 10000, 700)), pg_temp.deduction('abschlag', 1900, 199999, 38000),
+    '{"lineNetCents":210001,"taxCents":38700,"grossCents":248701}'), 'invoice_deductions_moved'),
+  ('a copy whose VAT is not the instalment''s', format('select pg_temp.issue_final(%L, %L::jsonb || jsonb_build_array(%L::jsonb), %L)',
+    'final', jsonb_build_array(pg_temp.deduction('anzahlung', 1900, 100000, 19000),
+      pg_temp.deduction('abschlag', 700, 10000, 700)), pg_temp.deduction('abschlag', 1900, 200000, 37999),
+    '{"lineNetCents":210000,"taxCents":38701,"grossCents":248701}'), 'invoice_deductions_moved'),
+  ('a copy with the cancelled Abschlag', format('select pg_temp.issue_final(%L, pg_temp.copy() || jsonb_build_array(%L::jsonb), %L)',
+    'final', pg_temp.deduction('cancelled', 1900, 50000, 9500),
+    '{"lineNetCents":160000,"taxCents":29200,"grossCents":189200}'), 'invoice_deductions_moved'),
+  ('a copy with the project''s Abschlag', format('select pg_temp.issue_final(%L, pg_temp.copy() || jsonb_build_array(%L::jsonb), %L)',
+    'final', pg_temp.deduction('project', 1900, 100000, 19000),
+    '{"lineNetCents":110000,"taxCents":19700,"grossCents":129700}'), 'invoice_deductions_moved'),
+  ('a copy with the earlier customer''s Abschlag', format('select pg_temp.issue_final(%L, pg_temp.copy() || jsonb_build_array(%L::jsonb), %L)',
+    'final', pg_temp.deduction('earlier', 1900, 100000, 19000),
+    '{"lineNetCents":110000,"taxCents":19700,"grossCents":129700}'), 'invoice_deductions_moved'),
+  ('totals that are not the lines less the deductions', format('select pg_temp.issue_final(%L, pg_temp.copy(), %L)',
+    'final', '{"lineNetCents":520000,"taxCents":96400,"grossCents":616400}'), 'invoice_deductions_moved'),
+  ('more deducted than billed', format('select pg_temp.issue_final(%L, pg_temp.copy(), %L)', 'small',
+    '{"lineNetCents":-300000,"taxCents":-55800,"grossCents":-355800}'), 'invoice_final_negative'),
+  ('an Abschlag through the Schlussrechnung''s issue', format('select pg_temp.issue_final(%L, ''[]'', %L)',
+    'late', '{"lineNetCents":30000,"taxCents":5700,"grossCents":35700}'), 'invalid_input'),
+  ('a field worker''s Schlussrechnung', format('select pg_temp.issue_final(%L, pg_temp.copy(), pg_temp.left_over(), %L)',
+    'final', '38100000-0000-4000-8000-000000000003'), 'not_authorized'),
+  ('another organization''s Schlussrechnung', format('select pg_temp.issue_final(%L, pg_temp.copy(), pg_temp.left_over(), %L, %L)',
+    'final', '38100000-0000-4000-8000-000000000004', '38100000-0000-4000-8000-000000000011'), 'invoice_not_found'),
+  ('a deduction inserted onto a plain draft', format('insert into public.invoice_deductions (organization_id,
+    invoice_id, deducted_invoice_id, invoice_number, issue_date, kind, tax_category, tax_rate_basis_points,
+    net_cents, tax_cents) select organization_id, %L, id, invoice_number, issue_date, kind, ''S'', 1900, 100000,
+    19000 from public.invoices where id = %L', pg_temp.id('late'), pg_temp.id('anzahlung')), 'invoice_issued')
+) as cases(label, statement, refusal);
+
+-- Issued: the number, the copy from each instalment's own row, the totals left.
+do $$
+declare
+  v_answer jsonb := pg_temp.issue_final('final', pg_temp.copy(), pg_temp.left_over());
+begin
+  if (select (status, line_net_cents, tax_cents, gross_cents)::text from public.invoices
+      where id = pg_temp.id('final')) is distinct from '(ausgestellt,210000,38700,248700)'
+    or v_answer ->> 'grossCents' is distinct from '248700' then
+    raise exception 'the Schlussrechnung was issued as % (answer %)',
+      (select to_jsonb(invoice) from public.invoices invoice where invoice.id = pg_temp.id('final')), v_answer;
+  end if;
+  if (select jsonb_agg(jsonb_build_array(deduction.deducted_invoice_id, deduction.invoice_number,
+        deduction.issue_date, deduction.kind, deduction.tax_rate_basis_points, deduction.net_cents,
+        deduction.tax_cents) order by deduction.kind, deduction.tax_rate_basis_points)
+      from public.invoice_deductions deduction where deduction.invoice_id = pg_temp.id('final'))
+    is distinct from (select jsonb_agg(jsonb_build_array(instalment.id, instalment.invoice_number,
+        instalment.issue_date, instalment.kind, rate, net, tax) order by instalment.kind, rate)
+      from public.invoices instalment
+      join (values ('abschlag', 700, 10000, 700), ('abschlag', 1900, 200000, 38000),
+        ('anzahlung', 1900, 100000, 19000)) as expected(name, rate, net, tax)
+        on instalment.id = pg_temp.id(expected.name)) then
+    raise exception 'the frozen deductions read %',
+      (select jsonb_agg(to_jsonb(deduction)) from public.invoice_deductions deduction
+       where deduction.invoice_id = pg_temp.id('final'));
+  end if;
+end;
+$$;
+
+-- The copy never changes and stays with its Schlussrechnung.
+select pg_temp.expect_refusal(label, statement, refusal)
+from (values
+  ('a frozen deduction changed', format('update public.invoice_deductions set net_cents = 1 where invoice_id = %L',
+    pg_temp.id('final')), '42501'),
+  ('a frozen deduction deleted', format('delete from public.invoice_deductions where invoice_id = %L',
+    pg_temp.id('final')), '42501'),
+  ('a deduction added to an issued Schlussrechnung', format('insert into public.invoice_deductions
+    (organization_id, invoice_id, deducted_invoice_id, invoice_number, issue_date, kind, tax_category,
+    tax_rate_basis_points, net_cents, tax_cents) select organization_id, %L, id, invoice_number, issue_date, kind,
+    ''S'', 1900, 50000, 9500 from public.invoices where id = %L', pg_temp.id('final'), pg_temp.id('cancelled')),
+    'invoice_issued')
+) as cases(label, statement, refusal);
+reset role;
+-- Even a role that may write the table: the trigger keeps every row.
+select pg_temp.expect_refusal(label, statement, 'invoice_issued')
+from (values
+  ('a frozen deduction changed by the owner', format('update public.invoice_deductions set net_cents = 1
+    where invoice_id = %L', pg_temp.id('final'))),
+  ('a frozen deduction deleted by the owner', format('delete from public.invoice_deductions where invoice_id = %L',
+    pg_temp.id('final')))
+) as cases(label, statement);
+set local role service_role;
+
+-- The issued Schlussrechnung reads its frozen deductions, oldest instalment first, and nothing deductible.
+do $$
+declare
+  v_answer jsonb := public.get_invoice_with_line_sources('38100000-0000-4000-8000-000000000010',
+    pg_temp.id('final'));
+begin
+  if jsonb_array_length(v_answer -> 'deductions') is distinct from 3 or v_answer -> 'deductible' is distinct from '[]'::jsonb
+    or (v_answer -> 'deductions' -> 0 ->> 'invoiceId')::uuid is distinct from pg_temp.id('anzahlung') then
+    raise exception 'an issued Schlussrechnung reads % and %', v_answer -> 'deductions', v_answer -> 'deductible';
+  end if;
+  if public.get_invoice_with_line_sources('38100000-0000-4000-8000-000000000011', pg_temp.id('final')) is not null then
+    raise exception 'another organization read a Schlussrechnung';
+  end if;
+end;
+$$;
+
+-- b. No instalment, and a. no second Schlussrechnung, while it stands: through the function and directly.
+-- c. No Stornorechnung of an instalment it deducts: through cancel_invoice and directly.
+select pg_temp.expect_refusal(label, statement, refusal)
+from (values
+  ('an Abschlag issued after the Schlussrechnung', format('select pg_temp.issue(%L)', 'late'),
+    'invoice_final_issued'),
+  ('an Abschlag turned Ausgestellt directly', format('update public.invoices set status = ''ausgestellt'',
+    invoice_number = ''RE-X'', issue_date = (now() at time zone ''Europe/Berlin'')::date where id = %L',
+    pg_temp.id('late')), 'invoice_final_issued'),
+  ('a second Schlussrechnung', format('select pg_temp.issue_final(%L, pg_temp.copy(), pg_temp.left_over())',
+    'second'), 'invoice_final_issued'),
+  ('a deducted Anzahlung cancelled', format('select public.cancel_invoice(%L, %L, %L, gen_random_uuid(),
+    ''Zu hoch'', false, public.get_invoice_settings(%L) ->> ''nextInvoiceNumber'',
+    (now() at time zone ''Europe/Berlin'')::date)', '38100000-0000-4000-8000-000000000002',
+    '38100000-0000-4000-8000-000000000010', pg_temp.id('anzahlung'), '38100000-0000-4000-8000-000000000010'),
+    'invoice_deducted'),
+  ('a Stornorechnung of a deducted Abschlag inserted', format('insert into public.invoices (organization_id,
+    client_id, recipient_client_id, job_id, cancels_invoice_id, cancellation_reason) values (%L, %L, %L, %L, %L,
+    ''Zu hoch'')', '38100000-0000-4000-8000-000000000010', '38100000-0000-4000-8000-000000000020',
+    '38100000-0000-4000-8000-000000000020', '38100000-0000-4000-8000-000000000050', pg_temp.id('abschlag')),
+    'invoice_deducted')
+) as cases(label, statement, refusal);
+
+-- E11's settled visit job: an issued, uncancelled Rechnung or Schlussrechnung on it.
+do $$
+begin
+  if (select invoice_id from app_private.invoice_settling_job('38100000-0000-4000-8000-000000000010',
+      '38100000-0000-4000-8000-000000000050')) is distinct from pg_temp.id('final')
+    or (select invoice_id from app_private.invoice_settling_job('38100000-0000-4000-8000-000000000010',
+      '38100000-0000-4000-8000-000000000051')) is distinct from pg_temp.id('visit')
+    or exists (select 1 from app_private.invoice_settling_job('38100000-0000-4000-8000-000000000011',
+      '38100000-0000-4000-8000-000000000050')) then
+    raise exception 'the settling invoice of a job is read wrong';
+  end if;
+end;
+$$;
+
+-- Cancelling the Schlussrechnung frees its instalments: its Stornorechnung reads the deductions it reverses,
+-- the Anzahlung can be cancelled and the late Abschlag issued, and the job is no longer settled.
+do $$
+declare
+  v_storno uuid := (public.cancel_invoice('38100000-0000-4000-8000-000000000002',
+    '38100000-0000-4000-8000-000000000010', pg_temp.id('final'), gen_random_uuid(), 'Falscher Betrag', false,
+    public.get_invoice_settings('38100000-0000-4000-8000-000000000010') ->> 'nextInvoiceNumber',
+    (now() at time zone 'Europe/Berlin')::date) ->> 'stornoId')::uuid;
+  v_answer jsonb := public.get_invoice_with_line_sources('38100000-0000-4000-8000-000000000010', v_storno);
+begin
+  if (select (kind, status, gross_cents)::text from public.invoices where id = v_storno)
+      is distinct from '(schlussrechnung,ausgestellt,-248700)'
+    or jsonb_array_length(v_answer -> 'deductions') is distinct from 3 then
+    raise exception 'the Schlussrechnung''s Stornorechnung reads %', v_answer -> 'deductions';
+  end if;
+  perform public.cancel_invoice('38100000-0000-4000-8000-000000000002', '38100000-0000-4000-8000-000000000010',
+    pg_temp.id('anzahlung'), gen_random_uuid(), 'Zu hoch', false,
+    public.get_invoice_settings('38100000-0000-4000-8000-000000000010') ->> 'nextInvoiceNumber',
+    (now() at time zone 'Europe/Berlin')::date);
+  perform pg_temp.issue('late');
+  if (select status from public.invoices where id = pg_temp.id('late')) is distinct from 'ausgestellt'
+    or exists (select 1 from app_private.invoice_settling_job('38100000-0000-4000-8000-000000000010',
+      '38100000-0000-4000-8000-000000000050')) then
+    raise exception 'a cancelled Schlussrechnung still holds its work';
+  end if;
+end;
+$$;
+reset role;
+
+-- A signed-in session reads no deduction, whatever its role.
+create function pg_temp.deductions_readable_by(p_user uuid) returns boolean language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', p_user, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  begin
+    perform count(*) from public.invoice_deductions;
+  exception when insufficient_privilege then
+    execute 'reset role';
+    return false;
+  end;
+  execute 'reset role';
+  return true;
+end;
+$$;
+do $$
+begin
+  if pg_temp.deductions_readable_by('38100000-0000-4000-8000-000000000001')
+    or pg_temp.deductions_readable_by('38100000-0000-4000-8000-000000000003')
+    or pg_temp.deductions_readable_by('38100000-0000-4000-8000-000000000004') then
+    raise exception 'a signed-in session reads the deductions';
+  end if;
+end;
+$$;
+
+rollback;

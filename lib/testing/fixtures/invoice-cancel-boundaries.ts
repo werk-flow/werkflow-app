@@ -130,6 +130,9 @@ const original = {
   kind: 'rechnung',
   instalments: [],
   instalmentCount: 0,
+  deductions: [],
+  deductibleCount: 0,
+  deductible: [],
   lines: [
     {
       name: 'Monteurstunde',

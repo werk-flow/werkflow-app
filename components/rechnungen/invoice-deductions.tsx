@@ -1,0 +1,145 @@
+import Link from 'next/link';
+
+import { SectionTitle } from '@/components/shared/section-title';
+import { formatEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
+import { draftAmounts, type DraftAmounts } from '@/lib/invoices/amounts';
+import {
+  INVOICE_KIND_LABELS,
+  MAX_DEDUCTED_INSTALMENTS,
+  type InvoiceDeductionEntry,
+  type InvoiceDetail,
+} from '@/lib/invoices/types';
+import { formatGermanDate } from '@/lib/utils';
+
+type DeductionsInvoice = Pick<
+  InvoiceDetail,
+  'kind' | 'status' | 'cancels' | 'work' | 'lines' | 'deductions' | 'deductibleCount'
+>;
+
+/** The amounts after the deductions; null while a line cannot be read. */
+function amountsOf(invoice: DeductionsInvoice): DraftAmounts | null {
+  try {
+    return draftAmounts(invoice.lines, invoice.deductions);
+  } catch (error) {
+    if (error instanceof RangeError) return null;
+    throw error;
+  }
+}
+
+/**
+ * A Schlussrechnung's deductions: each Anzahlungs- and Abschlagsrechnung of
+ * its Auftrag or Projekt with its net and VAT per rate as issued, then the
+ * whole work, the deducted sum and what is left to pay. A draft shows what
+ * the work's issued, uncancelled instalments give now; the issue freezes them.
+ */
+export function InvoiceDeductions({ invoice }: { invoice: DeductionsInvoice }) {
+  if (invoice.kind !== 'schlussrechnung' || invoice.cancels) return null;
+  const draft = invoice.status === 'entwurf';
+  const amounts = amountsOf(invoice);
+  return (
+    <section
+      aria-labelledby="invoice-deductions-title"
+      className="space-y-3 rounded-lg border bg-card p-4 shadow-xs sm:p-5"
+    >
+      <SectionTitle id="invoice-deductions-title">Abzüge</SectionTitle>
+      {draft && !invoice.work ? (
+        <p className="text-sm text-muted-foreground">
+          Der Auftrag oder das Projekt dieser Schlussrechnung wurde gelöscht. Ohne ihn lassen sich keine
+          Anzahlungen und Abschläge abziehen.
+        </p>
+      ) : invoice.deductions.length === 0 ? (
+        <p className="text-sm text-muted-foreground wrap-anywhere">
+          {draft
+            ? `Für ${invoice.work?.label ?? 'diese Arbeit'} ist keine Anzahlung und kein Abschlag ausgestellt, der abzuziehen wäre.`
+            : 'Diese Schlussrechnung zieht keine Anzahlung und keinen Abschlag ab.'}
+        </p>
+      ) : (
+        <>
+          <p className="text-sm text-muted-foreground">
+            {draft
+              ? 'Beim Ausstellen werden alle ausgestellten, nicht stornierten Anzahlungen und Abschläge mit ihrer Umsatzsteuer abgezogen, bezahlt oder nicht. Stand jetzt:'
+              : 'Abgezogen mit ihrer Umsatzsteuer, wie ausgestellt:'}
+          </p>
+          <DeductionList deductions={invoice.deductions} />
+          {draft && invoice.deductibleCount > MAX_DEDUCTED_INSTALMENTS && (
+            <p className="text-sm text-destructive">
+              Der Auftrag hat {invoice.deductibleCount} Anzahlungen und Abschläge. Eine Schlussrechnung zieht
+              höchstens {MAX_DEDUCTED_INSTALMENTS} ab.
+            </p>
+          )}
+        </>
+      )}
+      {amounts && <DeductionTotals amounts={amounts} />}
+    </section>
+  );
+}
+
+/** One row per instalment, oldest first, with its net and VAT per rate. */
+function DeductionList({ deductions }: { deductions: readonly InvoiceDeductionEntry[] }) {
+  const byInvoice = Map.groupBy(deductions, (entry) => entry.invoiceId);
+  return (
+    <ol className="divide-y text-sm">
+      {[...byInvoice.entries()].map(([invoiceId, rows]) => {
+        const [first] = rows;
+        if (!first) return null;
+        return (
+          <li
+            key={invoiceId}
+            className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2 first:pt-0 last:pb-0"
+          >
+            <Link
+              href={`/rechnungen/${invoiceId}`}
+              className="font-medium text-primary-text tabular-nums hover:underline"
+            >
+              {INVOICE_KIND_LABELS[first.kind]} {first.invoiceNumber}
+            </Link>
+            <span className="text-muted-foreground tabular-nums">
+              vom {formatGermanDate(first.issueDate)}
+            </span>
+            <span className="space-y-0.5 tabular-nums sm:ml-auto sm:text-right">
+              {rows.map((row) => (
+                <span key={row.taxRateBasisPoints} className="block">
+                  <span className="text-muted-foreground">netto </span>
+                  {formatEuroCents(row.netCents)}
+                  <span className="text-muted-foreground">
+                    {' '}
+                    · USt. {formatTaxRate(row.taxRateBasisPoints)}{' '}
+                  </span>
+                  {formatEuroCents(row.taxCents)}
+                </span>
+              ))}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** The whole work, the deducted sum and what is left, gross; the VAT left per rate. */
+function DeductionTotals({ amounts }: { amounts: DraftAmounts }) {
+  const { undeducted, totals } = amounts;
+  return (
+    <dl
+      aria-label="Restbetrag"
+      className="ml-auto w-full max-w-sm space-y-1 border-t pt-2 text-sm tabular-nums"
+    >
+      <div className="flex justify-between gap-4">
+        <dt>Gesamtleistung brutto</dt>
+        <dd>{formatEuroCents(undeducted.grossCents)}</dd>
+      </div>
+      <div className="flex justify-between gap-4 text-muted-foreground">
+        <dt>abzüglich Anzahlungen und Abschläge</dt>
+        <dd>{formatEuroCents(totals.grossCents - undeducted.grossCents)}</dd>
+      </div>
+      <div className="flex justify-between gap-4 text-muted-foreground">
+        <dt>darin Umsatzsteuer</dt>
+        <dd>{formatEuroCents(totals.taxCents)}</dd>
+      </div>
+      <div className="flex justify-between gap-4 font-semibold">
+        <dt>Zu zahlen</dt>
+        <dd>{formatEuroCents(totals.grossCents)}</dd>
+      </div>
+    </dl>
+  );
+}
