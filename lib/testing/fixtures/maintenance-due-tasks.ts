@@ -44,12 +44,14 @@ const setsByOrganization = new Map<string, DueMaintenanceRow[]>([
   [ORGANIZATION_B, [due(foreignId, '2026-11-20', { plan_number: 'WPL-FREMD' })]],
 ]);
 
+let lookaheadDays = 14;
 const world = installActionWorld({});
 world.rpc = ({ name, args }) => {
   assert.equal(name, 'read_manager_attention_sets');
   const organizationId = String(args.p_organization_id);
   return {
     data: {
+      maintenance_lookahead_days: organizationId === ORGANIZATION_A ? lookaheadDays : 14,
       requests: [],
       access_proposals: [],
       overdue_jobs: [],
@@ -120,6 +122,14 @@ assert.deepEqual(
   [ORGANIZATION_A],
   'the set is read for the caller’s own organization only',
 );
+
+// Increasing the organization window changes the real derivation in the same single RPC.
+lookaheadDays = 30;
+assert.deepEqual(
+  (await tasksOfCaller()).map((task) => task.sourceId),
+  [overdueId, todayId, lastLeadDayId, beyondLeadId],
+);
+lookaheadDays = 14;
 
 // The office of organization B sees its own item only.
 signInAs(world, 'buero', ORGANIZATION_B);

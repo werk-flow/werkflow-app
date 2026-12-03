@@ -59,13 +59,21 @@ export type ManagerAttentionSetsRead = Promise<
       accessProposals: OpenProposalRow[];
       overdueJobs: OverdueJobRow[];
       dueMaintenance: DueMaintenanceRow[];
+      maintenanceLookaheadDays: number;
     }
   | { failed: true }
 >;
 
 export async function readManagerAttentionSets(context: ActionContext): ManagerAttentionSetsRead {
   if (context.role !== 'admin' && context.role !== 'buero') {
-    return { failed: false, requests: [], accessProposals: [], overdueJobs: [], dueMaintenance: [] };
+    return {
+      failed: false,
+      requests: [],
+      accessProposals: [],
+      overdueJobs: [],
+      dueMaintenance: [],
+      maintenanceLookaheadDays: 14,
+    };
   }
   const { data, error } = await createSupabaseAdminClient().rpc('read_manager_attention_sets', {
     p_organization_id: context.orgId,
@@ -82,5 +90,6 @@ export async function readManagerAttentionSets(context: ActionContext): ManagerA
     accessProposals: parsed.data.access_proposals,
     overdueJobs: parsed.data.overdue_jobs,
     dueMaintenance: parsed.data.due_maintenance,
+    maintenanceLookaheadDays: parsed.data.maintenance_lookahead_days,
   };
 }

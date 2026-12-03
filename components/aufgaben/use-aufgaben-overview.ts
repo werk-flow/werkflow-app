@@ -55,6 +55,7 @@ const AUFGABEN_OVERVIEW_TABLES = [
   // a renamed Anlage or Einsatzort renames its task.
   'maintenance_plans',
   'maintenance_due_work',
+  'organization_settings',
   'installed_equipment',
   'client_sites',
   'attention_read_states',
