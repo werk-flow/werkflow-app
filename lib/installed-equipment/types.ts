@@ -260,8 +260,20 @@ export type EquipmentArchiveInput = {
   idempotencyKey: string;
 };
 
+/**
+ * What a replacement does with one running plan of the predecessor: it ends
+ * with the old device, moves to the successor, or keeps running on the
+ * predecessor with a reason.
+ */
+export type EquipmentReplacementPlanAction = 'end' | 'carry' | 'leave';
+
 export type EquipmentCarryOverInput = {
-  plans: { planId: string; expectedVersion: number; carry: boolean; reason?: string | null }[];
+  plans: {
+    planId: string;
+    expectedVersion: number;
+    action: EquipmentReplacementPlanAction;
+    reason?: string | null;
+  }[];
   components: { equipmentId: string; carry: boolean }[];
 };
 
@@ -283,6 +295,10 @@ export type EquipmentReplacementPlan = {
   status: 'draft' | 'active' | 'suspended';
   templateName: string;
   nextDueDate: string | null;
+  /** The plan's current revision names other Anlagen too: ending it ends their maintenance as well. */
+  coversOtherEquipment: boolean;
+  /** The number of the plan's Wartungsvertrag; null without one. */
+  coverageNumber: string | null;
 };
 
 export type EquipmentCorrectionInput = {

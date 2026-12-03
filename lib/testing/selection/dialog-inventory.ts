@@ -503,7 +503,10 @@ export const DIALOG_INVENTORY = {
     ],
   },
   'components/service/equipment-form-dialog.tsx#EquipmentFormDialog|{title}': {
-    audits: [{ route: '/service/anlagen', role: 'admin', opener: 'service.equipment-form' }],
+    audits: [
+      { route: '/service/anlagen', role: 'admin', opener: 'service.equipment-form' },
+      { route: '/service/anlagen/[equipmentNumber]', role: 'admin', opener: 'service.equipment-replace' },
+    ],
   },
   'components/service/equipment-reason-confirm-dialogs.tsx#EquipmentCorrectionDialog|Abschlussaktion korrigieren?':
     {

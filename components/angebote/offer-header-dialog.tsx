@@ -4,6 +4,7 @@ import { Pencil } from 'lucide-react';
 import { useState } from 'react';
 
 import { SiteContactFields } from '@/components/auftraege/shared/site-contact-fields';
+import { SiteRecipientChoice } from '@/components/auftraege/shared/site-recipient-choice';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -28,6 +29,11 @@ import { describeFailure } from '@/lib/action-messages';
 import type { ManagerAssigneeOption } from '@/lib/members/profile-name';
 import { updateOffer } from '@/lib/offers/actions';
 import { ownWrites } from '@/lib/realtime/own-writes';
+import {
+  headerRecipientToSave,
+  shownHeaderRecipient,
+  type HeaderRecipientChoice,
+} from '@/lib/offers/header-recipient';
 import { parseSkontoTierForms, skontoTierForms, type SkontoTierForm } from '@/lib/offers/skonto-tiers';
 import type { OfferDetail } from '@/lib/offers/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
@@ -42,6 +48,7 @@ import { OfferSkontoTierFields } from './offer-skonto-tier-fields';
 
 const VALID_UNTIL_FIELD = 'offer-valid-until';
 const OWNER_FIELD = 'offer-owner';
+const RECIPIENT_FIELD = 'offer-recipient';
 
 const HEADER_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   ...OFFER_FAILURE_MESSAGES,
@@ -59,8 +66,8 @@ type HeaderForm = {
   title: string;
   siteId: string;
   contactId: string;
-  /** `null` follows the default: the Einsatzort's Rechnungsempfänger, else the customer. */
-  recipient: { id: string; name: string } | null;
+  /** Untouched, the recipient the offer records; else the office's choice, null for the customer. */
+  recipient: HeaderRecipientChoice;
   /** `YYYY-MM-DD`, or empty while the date is cleared. */
   validUntil: string;
   openingText: string;
@@ -75,7 +82,7 @@ function formOf(offer: OfferDetail): HeaderForm {
     title: offer.title,
     siteId: offer.site?.id ?? '',
     contactId: offer.contact?.id ?? '',
-    recipient: offer.recipient.isDefault ? null : { id: offer.recipient.id, name: offer.recipient.name },
+    recipient: { chosen: false },
     validUntil: offer.validUntil,
     openingText: offer.openingText,
     closingText: offer.closingText,
@@ -93,16 +100,16 @@ function headerErrors(form: HeaderForm): Record<string, string | undefined> {
   };
 }
 
-/** The save's input: an empty choice is none, a cleared recipient follows the default, the tiers go by share. */
-function headerInput(offerId: string, expectedVersion: number, attemptKey: string, form: HeaderForm) {
+/** The save's input: an empty choice is none, the recipient as headerRecipientToSave sends it, the tiers go by share. */
+function headerInput(offer: OfferDetail, expectedVersion: number, attemptKey: string, form: HeaderForm) {
   return {
-    offerId,
+    offerId: offer.id,
     expectedVersion,
     attemptKey,
     title: form.title,
     siteId: form.siteId || null,
     contactId: form.contactId || null,
-    recipientClientId: form.recipient?.id ?? null,
+    recipientClientId: headerRecipientToSave(offer, form.recipient),
     validUntil: form.validUntil,
     openingText: form.openingText,
     closingText: form.closingText,
@@ -173,7 +180,7 @@ function OfferHeaderDialog({
       const since = settle.markChange();
       // Recorded, so this tab skips the Realtime echo of its own save (lib/realtime/own-writes.ts).
       const result = await ownWrites
-        .track(updateOffer(headerInput(offer.id, expectedVersion, attemptKey, form)))
+        .track(updateOffer(headerInput(offer, expectedVersion, attemptKey, form)))
         .catch(() => null);
       if (!result?.success) {
         setError(result ? describeFailure(result.error, HEADER_FAILURE_MESSAGES, SAVE_FAILED) : SAVE_FAILED);
@@ -241,6 +248,7 @@ function OfferHeaderFields({
   shown: Record<string, string | undefined>;
   pending: boolean;
 }) {
+  const recipient = shownHeaderRecipient(offer, form.siteId, form.recipient);
   return (
     <>
       <div className="space-y-4">
@@ -262,8 +270,14 @@ function OfferHeaderFields({
           />
         </div>
         <RecipientField
-          recipient={form.recipient}
-          onChange={(recipient) => setForm({ ...form, recipient })}
+          recipient={recipient}
+          onChange={(next) => setForm({ ...form, recipient: { chosen: true, recipient: next } })}
+          disabled={pending}
+        />
+        <SiteRecipientChoice
+          siteId={form.siteId || null}
+          chosenId={recipient?.id ?? offer.client.id}
+          onChoose={(next) => setForm({ ...form, recipient: { chosen: true, recipient: next } })}
           disabled={pending}
         />
         <div className="grid gap-4 sm:grid-cols-2">
@@ -342,16 +356,16 @@ function ownerOptions(owners: readonly ManagerAssigneeOption[], current: OfferDe
 }
 
 /**
- * Any active customer of the organization; „Wie am Einsatzort“ follows the
- * Einsatzort's Rechnungsempfänger, else the customer, as the offer's create does.
+ * Any active customer of the organization; „Der Kunde selbst“ follows the
+ * default, the customer, as the offer's create does.
  */
 function RecipientField({
   recipient,
   onChange,
   disabled,
 }: {
-  recipient: HeaderForm['recipient'];
-  onChange: (recipient: HeaderForm['recipient']) => void;
+  recipient: { id: string; name: string } | null;
+  onChange: (recipient: { id: string; name: string } | null) => void;
   disabled: boolean;
 }) {
   const search = useJobEntityOptions(
@@ -362,9 +376,8 @@ function RecipientField({
   return (
     <Field
       label="Rechnungsempfänger"
-      htmlFor="offer-recipient"
-      // The save derives the default for the chosen Einsatzort on that day, so no name stands here.
-      description={recipient ? undefined : 'Der Rechnungsempfänger des Einsatzorts, sonst der Kunde.'}
+      htmlFor={RECIPIENT_FIELD}
+      description={recipient ? undefined : 'Ohne Auswahl bekommt der Kunde die Rechnung.'}
     >
       <SearchableSelect
         value={recipient?.id ?? ''}
@@ -377,11 +390,11 @@ function RecipientField({
         loading={search.loading}
         loadFailure={search.loadFailure}
         onLoadMore={search.onLoadMore}
-        placeholder="Wie am Einsatzort"
+        placeholder="Der Kunde selbst"
         searchPlaceholder="Kunde suchen…"
         emptyMessage="Kein Kunde gefunden"
         allowNone
-        noneLabel="Wie am Einsatzort"
+        noneLabel="Der Kunde selbst"
         disabled={disabled}
       />
     </Field>

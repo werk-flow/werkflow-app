@@ -90,6 +90,37 @@ test('a retried header save the page already shows confirms at once', async ({ p
   await expect(textInDom(page, 'noch nicht aktualisiert')).toHaveCount(0);
 });
 
+// A draft whose recorded default recipient is its Einsatzort's Hausverwaltung
+// shows it, and a save that leaves it untouched sends no recipient, so the
+// server keeps that default instead of the form turning it into a choice
+// (werk-flow/werkflow-planning#675). „Der Kunde selbst“ names the customer.
+test('an untouched recorded default recipient saves as none, and „Der Kunde selbst“ names the customer', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractOfferLegacyRecipient = true;
+  });
+  await openContractFixture(page, 'offers');
+  await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Angebotskopf bearbeiten' });
+  const recipient = dialog.getByRole('combobox', { name: 'Rechnungsempfänger', exact: true });
+  await expect(recipient).toContainText('Hausverwaltung Lindenhof GmbH');
+
+  await dialog.getByRole('textbox', { name: 'Titel' }).fill('Austausch Gas-Brennwerttherme');
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'update-offer');
+  const [untouched] = await page.evaluate(() => window.uiContractWrites.calls.map((call) => call.input));
+  expect(untouched).toMatchObject({ recipientClientId: null });
+  await answerHeldWrite(page, 'offer_changed');
+
+  await recipient.click();
+  await page.getByRole('option', { name: 'Der Kunde selbst', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.uiContractWrites.calls.length)).toBe(2);
+  const [, customer] = await page.evaluate(() => window.uiContractWrites.calls.map((call) => call.input));
+  expect(customer).toMatchObject({ recipientClientId: '94000000-0000-4000-8000-000000000001' });
+});
+
 // „Titel und Positionen“: the submit stays enabled; a press with an unnamed
 // Titel marks it, focuses it and sends nothing; the amounts follow the typed
 // position; a save shows pending in its first frame and names the content

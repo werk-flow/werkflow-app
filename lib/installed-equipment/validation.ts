@@ -114,8 +114,9 @@ export const equipmentArchiveSchema = z.object({
 });
 
 /**
- * The manager's choice per running plan and per component: carried to the
- * successor, or left on the predecessor. A plan left behind names its reason.
+ * The manager's choice per running plan and per component: a plan ends with
+ * the old device, moves to the successor, or stays on the predecessor with
+ * its reason; a component moves or stays.
  */
 const replacementCarryOverSchema = z.object({
   plans: z
@@ -124,10 +125,10 @@ const replacementCarryOverSchema = z.object({
         .object({
           planId: uuidSchema,
           expectedVersion: z.number().int().positive(),
-          carry: z.boolean(),
+          action: z.enum(['end', 'carry', 'leave']),
           reason: trimmedNullableText(1000),
         })
-        .refine((choice) => choice.carry || (choice.reason?.length ?? 0) >= 3, {
+        .refine((choice) => choice.action !== 'leave' || (choice.reason?.length ?? 0) >= 3, {
           message: 'Bitte begründe, warum der Wartungsplan beim Vorgänger bleibt.',
           path: ['reason'],
         }),
