@@ -98,6 +98,7 @@ import {
   mountInvoiceDeliveriesHydration,
 } from './invoice-editor-boundaries';
 import { AuthUrlContractFixture } from './auth-url-boundaries';
+import { MaintenanceBillingContractFixture } from './maintenance-billing-boundaries';
 import { ServiceReportDeliveryContractFixture } from './service-report-delivery-boundaries';
 import { OfferDeliveryContractFixture } from './offer-delivery-boundaries';
 import { useEffect, useState } from 'react';
@@ -704,6 +705,11 @@ createRoot(root).render(
     <InvoiceDeliveryRetryContractFixture />
   ) : window.uiContractFixture === 'invoice-deliveries-stale-retry' ? (
     <InvoiceDeliveryRetryContractFixture stale />
+  ) : window.uiContractFixture === 'maintenance-billing' ||
+    window.uiContractFixture === 'maintenance-billing-invoiced' ||
+    window.uiContractFixture === 'maintenance-billing-access' ||
+    window.uiContractFixture === 'maintenance-billing-workspace-error' ? (
+    <MaintenanceBillingContractFixture />
   ) : window.uiContractFixture === 'service-report-delivery' ? (
     <ServiceReportDeliveryContractFixture />
   ) : window.uiContractFixture === 'offer-delivery' ? (

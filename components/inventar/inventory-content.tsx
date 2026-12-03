@@ -19,7 +19,12 @@ import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { isServerRow, withPendingDraft } from '@/lib/inventory/pending-drafts';
-import type { InventoryMovementPage, InventoryOverview, InventoryOverviewItem } from '@/lib/inventory/types';
+import type {
+  InventoryLocation,
+  InventoryMovementPage,
+  InventoryOverview,
+  InventoryOverviewItem,
+} from '@/lib/inventory/types';
 import { InventoryDialogs } from './inventory-dialogs';
 import { InventoryFilterBar } from './inventory-filter-bar';
 import type { PendingItemDraft } from './inventory-form-state';
@@ -212,6 +217,7 @@ function InventoryTabs({
 
       <TabsContent value="all" className="mt-4" aria-busy={navigation.busy} inert={navigation.busy}>
         <InventoryTable
+          locations={overview.locations}
           items={filteredItems}
           pendingDraft={editing.item.pendingDraft}
           isBusy={editing.isItemBusy}
@@ -226,11 +232,13 @@ function InventoryTabs({
           items={overview.items}
           itemCounts={overview.page.locationCounts}
           pendingDraft={editing.location.pendingDraft}
+          transferLocations={overview.locations}
         />
       </TabsContent>
 
       <TabsContent value="planned" className="mt-4" aria-busy={navigation.busy} inert={navigation.busy}>
         <InventoryTable
+          locations={overview.locations}
           items={plannedItems}
           isBusy={editing.isItemBusy}
           onEdit={editing.item.openEdit}
@@ -257,6 +265,7 @@ function InventoryTabs({
 const PENDING_ITEM_LABEL = 'Artikel wird angelegt';
 
 type InventoryRowActions = {
+  locations: InventoryLocation[];
   /** The row whose dialog edit is still settling shows an inline indicator. */
   isBusy: (itemId: string) => boolean;
   onEdit: (item: InventoryOverviewItem) => void;
@@ -273,6 +282,7 @@ function InventoryTable({
   isBusy,
   onEdit,
   onAdjust,
+  locations,
 }: InventoryRowActions & {
   items: InventoryOverviewItem[];
   pendingDraft?: PendingItemDraft | null;
@@ -281,13 +291,25 @@ function InventoryTable({
 
   return (
     <>
-      <InventoryItemCards rows={rows} isBusy={isBusy} onEdit={onEdit} onAdjust={onAdjust} />
-      <InventoryItemsDesktopTable rows={rows} isBusy={isBusy} onEdit={onEdit} onAdjust={onAdjust} />
+      <InventoryItemCards
+        rows={rows}
+        locations={locations}
+        isBusy={isBusy}
+        onEdit={onEdit}
+        onAdjust={onAdjust}
+      />
+      <InventoryItemsDesktopTable
+        rows={rows}
+        locations={locations}
+        isBusy={isBusy}
+        onEdit={onEdit}
+        onAdjust={onAdjust}
+      />
     </>
   );
 }
 
-function InventoryItemCards({ rows, isBusy, onEdit, onAdjust }: InventoryTableRows) {
+function InventoryItemCards({ rows, isBusy, onEdit, onAdjust, locations }: InventoryTableRows) {
   return (
     <div className="space-y-2 md:hidden">
       {rows.length === 0 ? (
@@ -299,7 +321,7 @@ function InventoryItemCards({ rows, isBusy, onEdit, onAdjust }: InventoryTableRo
         rows.map((item) =>
           isServerRow(item) ? (
             <ListRow key={item.id} className="items-start">
-              <InventoryItemCardBody item={item} busy={isBusy(item.id)} />
+              <InventoryItemCardBody locations={locations} item={item} busy={isBusy(item.id)} />
               <ItemActionsMenu item={item} onEdit={onEdit} onAdjust={onAdjust} />
             </ListRow>
           ) : (
@@ -319,7 +341,7 @@ function InventoryItemCards({ rows, isBusy, onEdit, onAdjust }: InventoryTableRo
   );
 }
 
-function InventoryItemsDesktopTable({ rows, isBusy, onEdit, onAdjust }: InventoryTableRows) {
+function InventoryItemsDesktopTable({ rows, isBusy, onEdit, onAdjust, locations }: InventoryTableRows) {
   return (
     <div className="hidden overflow-hidden rounded-lg border bg-card md:block">
       <Table>
@@ -348,6 +370,7 @@ function InventoryItemsDesktopTable({ rows, isBusy, onEdit, onAdjust }: Inventor
                 <TableRow key={item.id}>
                   <InventoryItemCells
                     item={item}
+                    locations={locations}
                     busy={isBusy(item.id)}
                     onEdit={onEdit}
                     onAdjust={onAdjust}
