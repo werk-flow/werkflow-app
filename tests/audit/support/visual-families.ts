@@ -384,6 +384,13 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     heading: 'Dashboard',
   },
   {
+    id: 'handwerker-inventar',
+    role: 'employee',
+    covers: ['/inventar'],
+    route: fixed('/inventar'),
+    heading: 'Inventar',
+  },
+  {
     id: 'handwerker-auftrag',
     role: 'employee',
     covers: ['/auftraege/[jobNumber]', '/auftraege/projekt/[projectNumber]/[jobNumber]'],

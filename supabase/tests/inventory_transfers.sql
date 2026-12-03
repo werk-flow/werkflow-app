@@ -5,12 +5,15 @@ insert into auth.users (id, instance_id, aud, role, email, encrypted_password, e
 values ('4c150000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000',
   'authenticated', 'authenticated', 'stock-transfer@example.test', '', now(), '{}', '{}', now(), now()),
   ('4c150000-0000-4000-8000-000000000002', '00000000-0000-0000-0000-000000000000',
-  'authenticated', 'authenticated', 'transfer-employee@example.test', '', now(), '{}', '{}', now(), now());
+  'authenticated', 'authenticated', 'transfer-employee@example.test', '', now(), '{}', '{}', now(), now()),
+  ('4c150000-0000-4000-8000-000000000003', '00000000-0000-0000-0000-000000000000',
+  'authenticated', 'authenticated', 'transfer-office@example.test', '', now(), '{}', '{}', now(), now());
 insert into public.organizations (id, name, admin_id, unique_code)
 values ('4c150000-0000-4000-8000-000000000010', 'Haustechnik Sonnenberg Transfer',
   '4c150000-0000-4000-8000-000000000001', 'TRANSFER15');
 insert into public.organization_members (organization_id, user_id, role)
-values ('4c150000-0000-4000-8000-000000000010', '4c150000-0000-4000-8000-000000000002', 'employee');
+values ('4c150000-0000-4000-8000-000000000010', '4c150000-0000-4000-8000-000000000002', 'employee'),
+  ('4c150000-0000-4000-8000-000000000010', '4c150000-0000-4000-8000-000000000003', 'buero');
 insert into public.inventory_items (id, organization_id, name, item_type, unit)
 values ('4c150000-0000-4000-8000-000000000020', '4c150000-0000-4000-8000-000000000010',
   'Kupferrohr 15 mm', 'material', 'meter');
@@ -26,6 +29,9 @@ insert into public.inventory_items (id, organization_id, name, item_type, unit)
 values ('4c150000-0000-4000-8000-000000000099', '4c150000-0000-4000-8000-000000000011', 'Fremder Artikel', 'material', 'meter');
 insert into public.inventory_locations (id, organization_id, name, location_type)
 values ('4c150000-0000-4000-8000-000000000099', '4c150000-0000-4000-8000-000000000011', 'Fremdes Lager', 'storage');
+select public.record_inventory_movement('4c150000-0000-4000-8000-000000000011',
+  '4c150000-0000-4000-8000-000000000001', '4c150000-0000-4000-8000-000000000099',
+  '4c150000-0000-4000-8000-000000000099', 'initial_count', 9);
 
 -- A late failure after the outgoing movement must roll back both sides, including a new stock row.
 create function pg_temp.refuse_second_transfer_side() returns trigger language plpgsql as $$
@@ -127,21 +133,138 @@ begin
   begin perform public.transfer_inventory_stock(org, actor, item, source, target, 1, null, gen_random_uuid());
   exception when others then refused := sqlerrm = 'item_not_found'; end;
   if not refused then raise exception 'an inactive article must refuse a transfer'; end if;
-  -- The function must enforce the office role even when its caller bypasses RLS.
+  -- The same booking belongs to employees, without granting browser execute.
   update public.inventory_locations set is_active = true where organization_id = org and id = target;
   update public.inventory_items set is_active = true where organization_id = org and id = item;
+  first_id := public.transfer_inventory_stock(org, '4c150000-0000-4000-8000-000000000002',
+    item, source, target, 1, 'Fahrzeug auffüllen', gen_random_uuid());
+  perform public.transfer_inventory_stock(org, '4c150000-0000-4000-8000-000000000002',
+    item, target, source, 1, 'Zurück ins Lager', gen_random_uuid());
+  if (select count(*) from public.inventory_movements where organization_id = org and transfer_id = first_id
+      and actor_id = '4c150000-0000-4000-8000-000000000002') is distinct from 2
+    or (select sum(quantity_on_hand) from public.inventory_stock_levels where organization_id = org and item_id = item) is distinct from 10 then
+    raise exception 'an employee must refill and return stock with their actor on both transfer sides';
+  end if;
+  for bad in select * from (values
+    (item, '4c150000-0000-4000-8000-000000000099'::uuid, target, 'location_not_found'),
+    (item, source, '4c150000-0000-4000-8000-000000000099'::uuid, 'location_not_found'),
+    ('4c150000-0000-4000-8000-000000000099'::uuid, source, target, 'item_not_found'),
+    (item, source, target, 'stock_would_go_negative')
+  ) cases(item_id, from_id, to_id, code) loop
+    refused := false;
+    begin perform public.transfer_inventory_stock(org, '4c150000-0000-4000-8000-000000000002',
+      bad.item_id, bad.from_id, bad.to_id, 20, null, gen_random_uuid());
+    exception when others then refused := sqlerrm = bad.code; end;
+    if not refused then raise exception 'an employee transfer must refuse foreign objects and negative stock: %', bad.code; end if;
+  end loop;
   refused := false;
-  begin perform public.transfer_inventory_stock(org, '4c150000-0000-4000-8000-000000000002', item, source, target, 1, null, gen_random_uuid());
+  begin perform public.transfer_inventory_stock('4c150000-0000-4000-8000-000000000011',
+    '4c150000-0000-4000-8000-000000000002', item, source, target, 1, null, gen_random_uuid());
   exception when others then refused := sqlerrm = 'not_authorized'; end;
-  if not refused then raise exception 'an employee must not book an office stock transfer'; end if;
+  if not refused then raise exception 'a transfer must refuse an actor outside the organization'; end if;
 end $$;
 
 do $$ begin
   if has_function_privilege('authenticated', 'public.transfer_inventory_stock(uuid,uuid,uuid,uuid,uuid,numeric,text,uuid)', 'execute')
     or has_function_privilege('anon', 'public.transfer_inventory_stock(uuid,uuid,uuid,uuid,uuid,numeric,text,uuid)', 'execute')
     or not has_function_privilege('service_role', 'public.transfer_inventory_stock(uuid,uuid,uuid,uuid,uuid,numeric,text,uuid)', 'execute') then
-    raise exception 'only the server service role may execute an office transfer';
+    raise exception 'only the server service role may execute a transfer';
   end if;
 end $$;
+
+insert into public.inventory_suppliers (organization_id, name)
+values ('4c150000-0000-4000-8000-000000000010', 'Großhandel Nordrohr Transfer');
+
+update public.inventory_items set purchase_price_cents = 1234, sale_price_cents = 2345,
+  supplier_id = (select id from public.inventory_suppliers where organization_id = '4c150000-0000-4000-8000-000000000010'),
+  supplier_article_number = 'NR-15'
+where organization_id = '4c150000-0000-4000-8000-000000000010' and id = '4c150000-0000-4000-8000-000000000020';
+
+-- Observe metadata invalidations without relying on wall-clock time in a transaction.
+create temporary table signal_writes (organization_id uuid);
+create function pg_temp.note_inventory_signal() returns trigger language plpgsql as $$
+begin insert into pg_temp.signal_writes values (new.organization_id); return null; end $$;
+create trigger inventory_signal_probe after insert or update on public.inventory_page_signals
+  for each row execute function pg_temp.note_inventory_signal();
+do $$
+declare org constant uuid := '4c150000-0000-4000-8000-000000000010';
+  item constant uuid := '4c150000-0000-4000-8000-000000000020';
+  place constant uuid := '4c150000-0000-4000-8000-000000000030';
+begin
+  update public.inventory_items set name = 'Kupferrohr umbenannt' where organization_id = org and id = item;
+  if (select count(*) from pg_temp.signal_writes where organization_id = org) is distinct from 1 then
+    raise exception 'an article rename must signal the employee stock view'; end if;
+  update public.inventory_items set purchase_price_cents = 1235 where organization_id = org and id = item;
+  if (select count(*) from pg_temp.signal_writes where organization_id = org) is distinct from 1 then
+    raise exception 'a price-only change must not signal employee article metadata'; end if;
+  update public.inventory_items set is_active = false where organization_id = org and id = item;
+  update public.inventory_items set is_active = true, track_quantity = false where organization_id = org and id = item;
+  update public.inventory_items set track_quantity = true where organization_id = org and id = item;
+  update public.inventory_locations set name = 'Hauptlager umbenannt' where organization_id = org and id = place;
+  update public.inventory_locations set is_active = false where organization_id = org and id = place;
+  update public.inventory_locations set is_active = true where organization_id = org and id = place;
+  if (select count(*) from pg_temp.signal_writes where organization_id = org) is distinct from 7 then
+    raise exception 'article eligibility and location changes must signal the employee stock view'; end if;
+  if not exists (select 1 from public.inventory_stock_levels where organization_id = '4c150000-0000-4000-8000-000000000011')
+    or not exists (select 1 from public.inventory_page_signals where organization_id = '4c150000-0000-4000-8000-000000000011') then
+    raise exception 'foreign stock and signal fixtures must exist before testing tenant isolation'; end if;
+end $$;
+
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub":"4c150000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+do $$
+declare query text; denied boolean; readable_rows bigint;
+begin
+  perform stock.* from public.inventory_stock_levels stock
+    where organization_id = '4c150000-0000-4000-8000-000000000010';
+  if not found then raise exception 'an employee wildcard stock read must still work with safe column grants'; end if;
+  if has_table_privilege('authenticated', 'public.inventory_stock_levels', 'select')
+    or has_table_privilege('authenticated', 'public.inventory_page_signals', 'select') then
+    raise exception 'member stock and signal reads must use explicit safe column grants'; end if;
+  foreach query in array array[
+    'select purchase_price_cents from public.inventory_items',
+    'select sale_price_cents from public.inventory_items',
+    'select supplier_id from public.inventory_items',
+    'select supplier_article_number from public.inventory_items',
+    'select id from public.inventory_locations',
+    'select name from public.inventory_suppliers'
+  ] loop
+    execute 'select count(*) from (' || query || ') protected_rows' into readable_rows;
+    if readable_rows is distinct from 0 then
+      raise exception 'employee Data API reads of article, place and supplier metadata must return zero rows: %', query;
+    end if;
+  end loop;
+  foreach query in array array[
+    'select amount_cents from public.inventory_item_prices',
+    'select cost_amount_cents from public.job_material_use_events',
+    'select cost_price_quantity from public.job_material_use_events',
+    'select supplier_id from public.inventory_item_suppliers'
+  ] loop
+    denied := false;
+    begin execute query; exception when insufficient_privilege then denied := true; end;
+    if not denied then raise exception 'employee Data API reads of dated prices, costs and supplier references must be denied: %', query; end if;
+  end loop;
+  if (select count(*) from public.inventory_stock_levels where organization_id = '4c150000-0000-4000-8000-000000000010') is distinct from 2
+    or exists (select 1 from public.inventory_stock_levels where organization_id = '4c150000-0000-4000-8000-000000000011')
+    or (select count(*) from public.inventory_page_signals where organization_id = '4c150000-0000-4000-8000-000000000010') is distinct from 1
+    or exists (select 1 from public.inventory_page_signals where organization_id = '4c150000-0000-4000-8000-000000000011') then
+    raise exception 'employees must read stock quantities and metadata signals only in their own organization';
+  end if;
+end $$;
+reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub":"4c150000-0000-4000-8000-000000000003","role":"authenticated"}', true);
+do $$ begin
+  perform stock.* from public.inventory_stock_levels stock
+    where organization_id = '4c150000-0000-4000-8000-000000000010';
+  if not found then raise exception 'an office wildcard stock read must still work with safe column grants'; end if;
+  perform signal.* from public.inventory_page_signals signal
+    where organization_id = '4c150000-0000-4000-8000-000000000010';
+  if not found then raise exception 'office sessions must still select the metadata signal for Realtime'; end if;
+end $$;
+reset role;
 
 rollback;

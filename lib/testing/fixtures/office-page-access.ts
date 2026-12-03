@@ -1,9 +1,7 @@
-// The real office pages over the in-memory database: a field worker who
-// opens Anfragen, a request, a customer, the document library or the
-// inventory is sent to the dashboard, and an unassigned job to the job list;
-// a member of another organization who opens a request or a customer by its
-// id sees none of it. A Büro member of the owning organization opens the same
-// ids, so each refusal answers the role or the organization, not a missing row.
+// Real pages over the in-memory database. Employees cannot open office pages
+// or an unassigned job, and inventory sends them only stock facts. A foreign
+// organization sees no request or customer. Büro opens the same records,
+// proving that each refusal answers the role or organization, not a missing row.
 import assert from 'node:assert/strict';
 import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
 import { field, installPageWorld, refusal, render, type Render } from './page-render';
@@ -109,9 +107,8 @@ const pages = {
   '/anfragen/[requestId]': () => AnfrageDetailPage({ params: Promise.resolve({ requestId }) }),
   '/kunden/[clientId]': () => KundenDetailPage({ params: Promise.resolve({ clientId }), searchParams }),
   '/dokumente': () => DokumentePage({ searchParams }),
-  '/inventar': () => InventoryPage({ searchParams }),
 } satisfies Record<string, Render>;
-const officeNavigation = ['/anfragen', '/kunden', '/dokumente', '/inventar'];
+const officeNavigation = ['/anfragen', '/kunden', '/dokumente'];
 
 // A field worker reaches no office page and finds none of them in the navigation.
 signInAs(world, 'employee');
@@ -120,6 +117,78 @@ for (const [route, page] of Object.entries(pages))
 const employeeNavigation = navItemsFor('employee').map((item) => item.href);
 for (const href of officeNavigation)
   assert.ok(!employeeNavigation.includes(href), `the employee navigation shows ${href}`);
+
+// Employee URL parameters cannot open an office view or cause an office RPC read.
+assert.ok(employeeNavigation.includes('/inventar'));
+const stockItem = {
+  id: clientId,
+  organization_id: ORGANIZATION_A,
+  name: 'Kupferrohr 15 mm',
+  unit: 'meter',
+  is_active: true,
+  track_quantity: true,
+  purchase_price_cents: 12345,
+  supplier_id: requestId,
+  notes: 'Office only',
+};
+const stockPlace = { id: requestId, organization_id: ORGANIZATION_A, name: 'Fahrzeug 1', is_active: true };
+world.tables.inventory_items = [
+  stockItem,
+  { ...stockItem, id: colleagueId, organization_id: ORGANIZATION_B },
+  { ...stockItem, id: unassignedJobId, is_active: false },
+];
+world.tables.inventory_locations = [
+  stockPlace,
+  { ...stockPlace, id: colleagueId, organization_id: ORGANIZATION_B },
+  { ...stockPlace, id: unassignedJobId, is_active: false },
+];
+world.tables.inventory_stock_levels = [
+  {
+    id: clientId,
+    organization_id: ORGANIZATION_A,
+    item_id: clientId,
+    location_id: requestId,
+    quantity_on_hand: 7,
+  },
+  {
+    id: colleagueId,
+    organization_id: ORGANIZATION_B,
+    item_id: colleagueId,
+    location_id: colleagueId,
+    quantity_on_hand: 99,
+  },
+  {
+    id: unassignedJobId,
+    organization_id: ORGANIZATION_A,
+    item_id: clientId,
+    location_id: unassignedJobId,
+    quantity_on_hand: 88,
+  },
+];
+for (const tab of ['all', 'planned', 'locations', 'movements']) {
+  const inventory = await render(() => InventoryPage({ searchParams: Promise.resolve({ tab }) }));
+  assert.deepEqual(field(inventory, 'props', 'stock'), {
+    locations: [{ id: requestId, name: 'Fahrzeug 1', isActive: true }],
+    rows: [
+      {
+        id: clientId,
+        locationId: requestId,
+        quantity: 7,
+        item: { id: clientId, name: 'Kupferrohr 15 mm', unit: 'meter' },
+      },
+    ],
+  });
+  assert.equal(field(inventory, 'props', 'overview'), undefined);
+}
+assert.equal(world.rpcCalls.length, 0, 'an employee page must read neither office overview nor history');
+world.failingTables.add('inventory_stock_levels');
+const failedStock = await render(() => InventoryPage({ searchParams }));
+assert.equal(
+  field(failedStock, 'props', 'stock'),
+  undefined,
+  'a failed stock read must not render empty stock',
+);
+world.failingTables.clear();
 
 // A field worker does not open a job of the own organization that is not assigned to them: the job
 // reader refuses it itself, not only the page's later assignment check.

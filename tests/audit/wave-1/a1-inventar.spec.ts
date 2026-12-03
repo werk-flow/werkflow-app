@@ -103,6 +103,32 @@ async function captureTransferState(
   await page.emulateMedia({ colorScheme: 'light' });
 }
 
+/** Employee screens use the same capture registry without adding a permanent acceptance set. */
+async function captureEmployeeStock(
+  page: Page,
+  testInfo: TestInfo,
+  phase: 'lager' | 'dialog',
+): Promise<void> {
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await settled(page);
+      await writeCapture(
+        page,
+        testInfo,
+        'employee-inventory',
+        { id: phase, role: 'employee', view: phase === 'dialog' ? 'dialog' : 'page' },
+        '/inventar',
+        width,
+        scheme,
+      );
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ colorScheme: 'light' });
+}
+
 test.describe('A1 Inventar @AUDIT-W1-A1', () => {
   test('A1-39/A1-42: Material planen, geplant und ungeplant entnehmen, Projekt summiert', async ({
     adminPage,
@@ -394,6 +420,87 @@ test.describe('A1 Inventar @AUDIT-W1-A1', () => {
       await expect(row).toContainText(world.inventory.locationName);
       await expect(row).toContainText(targetName);
     }
+  });
+
+  test('employee refills a vehicle and brings stock back without office inventory data', async ({
+    adminPage,
+    employeePage,
+    bueroPage,
+    world,
+    rolePage,
+  }, testInfo) => {
+    const receiver = await rolePage('employee');
+    await receiver.goto('/inventar');
+    await expect(inventoryLocationCard(receiver, world.inventory.locationName)).toBeVisible();
+    const targetName = `Fahrzeug Rückgabe ${world.runId}`;
+    const target = await createInventoryLocation(adminPage, { orgId: world.orgId, name: targetName });
+    await expect(inventoryLocationCard(receiver, targetName)).toBeVisible();
+    const before = await getInventoryLedgerState(
+      world.orgId,
+      world.inventory.itemId,
+      world.inventory.locationId,
+    );
+    await employeePage.goto('/inventar?tab=movements');
+    await expect(employeePage.getByRole('tab')).toHaveCount(0);
+    for (const name of [
+      'Artikel anlegen',
+      'Lager anlegen',
+      'CSV importieren',
+      'Großhandel importieren',
+      'Zählen',
+    ]) {
+      await expect(employeePage.getByRole('button', { name, exact: true })).toHaveCount(0);
+    }
+    await bueroPage.goto('/inventar?tab=locations');
+    const source = inventoryLocationCard(employeePage, world.inventory.locationName);
+    await expect(source).toContainText(world.inventory.itemName);
+    await captureEmployeeStock(employeePage, testInfo, 'lager');
+    const dialog = await openStockTransfer(employeePage, world.inventory.itemName);
+    await selectFromSearchable(employeePage, transferField(dialog, 'from'), world.inventory.locationName);
+    await expect(transferField(dialog, 'from')).toContainText(world.inventory.locationName);
+    await selectFromSearchable(employeePage, transferField(dialog, 'to'), targetName);
+    await transferField(dialog, 'quantity').fill('0,001');
+    await transferField(dialog, 'note').fill('Fahrzeug auffüllen');
+    await captureEmployeeStock(employeePage, testInfo, 'dialog');
+    await bookStockTransfer(employeePage, dialog);
+    const targetStock = await getInventoryLedgerState(world.orgId, world.inventory.itemId, target.id);
+    expect(targetStock.quantityOnHand).toBe(0.001);
+    await expect(inventoryLocationCard(employeePage, targetName)).toContainText(world.inventory.itemName);
+    await expect(inventoryLocationCard(bueroPage, targetName)).toContainText(world.inventory.itemName);
+    await expect(inventoryLocationCard(bueroPage, targetName)).toContainText(
+      formatInventoryQuantity(0.001, 'piece', 3),
+    );
+    await expect(inventoryLocationCard(receiver, targetName)).toContainText(
+      formatInventoryQuantity(0.001, 'piece', 3),
+    );
+    const returnDialog = await openStockTransfer(employeePage, world.inventory.itemName);
+    await selectFromSearchable(employeePage, transferField(returnDialog, 'from'), targetName);
+    await selectFromSearchable(employeePage, transferField(returnDialog, 'to'), world.inventory.locationName);
+    await transferField(returnDialog, 'quantity').fill('0,001');
+    await bookStockTransfer(employeePage, returnDialog);
+    expect(
+      (await getInventoryLedgerState(world.orgId, world.inventory.itemId, world.inventory.locationId))
+        .quantityOnHand,
+    ).toBe(before.quantityOnHand);
+    expect(
+      (await getInventoryLedgerState(world.orgId, world.inventory.itemId, target.id)).quantityOnHand,
+    ).toBe(0);
+    await expect(inventoryLocationCard(receiver, targetName)).toContainText(
+      formatInventoryQuantity(0, 'piece', 3),
+    );
+    // A safe metadata signal refreshes another employee without granting article reads.
+    const renamedItem = `Rohr für Fahrzeug ${world.runId}`;
+    await adminPage.goto('/inventar');
+    await openItemRowAction(adminPage, inventoryRow(adminPage, world.inventory.itemName), 'edit');
+    const edit = inventoryDialog(adminPage, 'editItem');
+    await inventoryField(edit, 'itemName').fill(renamedItem);
+    await edit.getByRole('button', { name: SHARED_COPY.action.save }).click();
+    await expect(edit).toHaveCount(0);
+    await expect(inventoryLocationCard(receiver, targetName)).toContainText(renamedItem);
+    await openItemRowAction(adminPage, inventoryRow(adminPage, renamedItem), 'edit');
+    await inventoryField(edit, 'itemName').fill(world.inventory.itemName);
+    await edit.getByRole('button', { name: SHARED_COPY.action.save }).click();
+    await expect(edit).toHaveCount(0);
   });
 
   test('A1-41: Zu-/Abgang, Negativsperre und nachvollziehbare Bewegung', async ({ adminPage, world }) => {

@@ -16,13 +16,6 @@ const input = {
 };
 const foreignId = '4c150000-0000-4000-8000-000000000099';
 signInAs(world, 'employee');
-await assertRefused(
-  world,
-  [['transfer', () => transferInventoryStock(input)]],
-  { success: false, error: 'not_authorized' },
-  'none',
-);
-signInAs(world, 'buero');
 refuseForeignIds(world, new Map([[foreignId, 'item_not_found']]));
 await assertRefused(
   world,
@@ -43,7 +36,7 @@ await assertRefused(
 assert.equal(world.rpcCalls[0]?.args.p_organization_id, ORGANIZATION_A);
 assert.equal(world.rpcCalls[0]?.args.p_actor_id, CALLER_ID);
 refuseForeignIds(world, new Map(), input.operationId);
-for (const role of ['admin', 'buero'] as const) {
+for (const role of ['admin', 'buero', 'employee'] as const) {
   signInAs(world, role);
   world.rpcCalls.length = 0;
   assert.deepEqual(await transferInventoryStock(input), { success: true, transferId: input.operationId });
