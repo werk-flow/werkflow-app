@@ -114,6 +114,7 @@ create function pg_temp.record_time() returns void language sql as $$
 $$;
 grant execute on all functions in schema pg_temp to service_role, authenticated;
 grant select, insert on ids to service_role;
+grant select on ids to authenticated;
 select pg_temp.record_time();
 
 set local role service_role;
