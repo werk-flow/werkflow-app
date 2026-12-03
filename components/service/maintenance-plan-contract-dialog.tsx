@@ -96,16 +96,18 @@ export function MaintenancePlanContractDialog({
 }): ReactElement {
   const [contractId, setContractId] = useState(plan.maintenanceCoverageId ?? '');
   const [error, setError] = useState<string | null>(null);
-  const idempotencyKey = useRef(crypto.randomUUID());
+  // One key per choice: a retry of the same choice replays a lost answer, another choice is a new request.
+  const attempt = useRef({ contractId: plan.maintenanceCoverageId ?? '', key: crypto.randomUUID() });
   const { showBanner } = useBanner();
   const { run, isPending } = useServerAction(async () => {
     setError(null);
+    if (attempt.current.contractId !== contractId) attempt.current = { contractId, key: crypto.randomUUID() };
     // A lost answer fails like an unexpected refusal; the choice and the retry key stay.
     const result = await setMaintenancePlanCoverage({
       planId: plan.id,
       expectedVersion: plan.version,
       maintenanceCoverageId: contractId || null,
-      idempotencyKey: idempotencyKey.current,
+      idempotencyKey: attempt.current.key,
     }).catch(() => ({ success: false as const, error: 'unexpected_error' }));
     if (!result.success) {
       setError(

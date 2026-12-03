@@ -255,9 +255,10 @@ begin
   select array_agg((option->>'id')::uuid order by option->>'coverageNumber') into v_ids
   from jsonb_array_elements(public.search_coverage_options('47300000-0000-4000-8000-000000000010', '',
     '47300000-0000-4000-8000-000000000020', '47300000-0000-4000-8000-000000000031', 0)->'options') option;
-  if not ('47300000-0000-4000-8000-000000000040'::uuid = any(v_ids))
-     or not ('47300000-0000-4000-8000-000000000042'::uuid = any(v_ids))
-     or '47300000-0000-4000-8000-000000000041'::uuid = any(v_ids) then
+  -- coalesce: an empty search makes v_ids null, and a null membership must fail too.
+  if not coalesce('47300000-0000-4000-8000-000000000040'::uuid = any(v_ids), false)
+     or not coalesce('47300000-0000-4000-8000-000000000042'::uuid = any(v_ids), false)
+     or coalesce('47300000-0000-4000-8000-000000000041'::uuid = any(v_ids), false) then
     raise exception 'the search at S2 does not offer exactly the customer-wide contracts: %', v_ids;
   end if;
   select array_agg((option->>'id')::uuid) into v_ids
@@ -270,8 +271,8 @@ begin
   select array_agg((option->>'id')::uuid) into v_ids
   from jsonb_array_elements(public.search_coverage_options('47300000-0000-4000-8000-000000000010', '',
     null, '47300000-0000-4000-8000-000000000031', 0)->'options') option;
-  if '47300000-0000-4000-8000-000000000044'::uuid = any(v_ids)
-     or not ('47300000-0000-4000-8000-000000000040'::uuid = any(v_ids)) then
+  if coalesce('47300000-0000-4000-8000-000000000044'::uuid = any(v_ids), false)
+     or not coalesce('47300000-0000-4000-8000-000000000040'::uuid = any(v_ids), false) then
     raise exception 'a site-only search offered another customer''s customer-wide contract: %', v_ids;
   end if;
 end $$;
