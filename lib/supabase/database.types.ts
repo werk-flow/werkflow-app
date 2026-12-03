@@ -21137,6 +21137,10 @@ export type Database = {
         Args: { p_organization_id: string };
         Returns: Json;
       };
+      get_site_billing_recipient: {
+        Args: { p_organization_id: string; p_site_id: string };
+        Returns: Json;
+      };
       get_time_period_source_fingerprint: {
         Args: {
           p_actor_id: string;
