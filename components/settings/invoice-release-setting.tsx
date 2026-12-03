@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { useBanner } from '@/components/ui/banner';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -8,6 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { ErrorText } from '@/components/ui/error-text';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { useServerAction } from '@/hooks/use-server-action';
+import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@/lib/action-messages';
 import { setInvoiceReleaseRequired } from '@/lib/invoices/release-actions';
 
@@ -45,15 +46,21 @@ export function InvoiceReleaseSetting({
 }) {
   const { showBanner } = useBanner();
   const [failure, setFailure] = useState<string | null>(null);
-  const { run, isPending } = useServerAction(setInvoiceReleaseRequired);
+  const settle = useSettleOnChange(required);
+  // The render the save carries in its answer can land before the wait starts: wait from before the call.
+  const since = useRef(0);
+  const { run, isPending, isSettling } = useServerAction(setInvoiceReleaseRequired, {
+    settle: (result) => (result.success ? settle(since.current) : Promise.resolve()),
+  });
   const change = async (next: boolean) => {
     setFailure(null);
+    since.current = settle.markChange();
     const result = await run({ organizationId, releaseRequired: next }).catch(() => null);
     if (!result?.success) {
       setFailure(describeFailure(result?.error ?? 'save_failed', MESSAGES, MESSAGES.save_failed ?? ''));
       return;
     }
-    // The action re-renders the page, so the checkbox follows without a refresh.
+    // The action re-renders the page; the control stays pending until the new value arrives.
     showBanner({ variant: 'success', message: changedMessage(next, result.returned) });
   };
   return (
@@ -61,7 +68,7 @@ export function InvoiceReleaseSetting({
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           Freigabe
-          <InlinePending active={isPending} label="Die Einstellung wird gespeichert" />
+          <InlinePending active={isPending || isSettling} label="Die Einstellung wird gespeichert" />
         </CardTitle>
         {!canEdit && <CardDescription>Nur Admins ändern diese Einstellung.</CardDescription>}
       </CardHeader>
