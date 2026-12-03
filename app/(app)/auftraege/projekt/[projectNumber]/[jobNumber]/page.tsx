@@ -180,7 +180,10 @@ function nestedJobDetailRegions(
     requestEntries: requestEntriesResult?.success ? requestEntriesResult.entries : undefined,
     ordersSection: (
       <>
-        <WorkOrdersSection orders={ordersResult?.success ? ordersResult.orders : 'failed'} />
+        <WorkOrdersSection
+          orders={ordersResult?.success ? ordersResult.orders : 'failed'}
+          extras={ordersResult?.success ? ordersResult.extras : 'failed'}
+        />
         <WorkChargingBasisSection
           target={{ targetType: 'job', targetId: job.id }}
           bases={chargingResult?.success ? { versions: chargingResult.versions } : 'failed'}

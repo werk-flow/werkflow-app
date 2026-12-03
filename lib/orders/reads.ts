@@ -11,6 +11,8 @@ import { isWorkLeadOf } from '@/lib/responsibilities/work-lead';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
+import { readOfficeWorkExtras } from './extra-reads';
+import type { WorkExtras } from './extra-types';
 import { fieldScopeFrom } from './field-scope';
 import type { FieldScopeOrder, JobOrderPresence, OfferWork, WorkOrder } from './types';
 
@@ -53,25 +55,40 @@ const offerWorkSchema = z
   })
   .nullable();
 
-/** The orders of a job or project with their prices, for Admin and Büro. */
-export async function readWorkOrders(rawTarget: WorkTarget): Promise<ActionResult<{ orders: WorkOrder[] }>> {
+type WorkOrdersRead = ActionResult<{ orders: WorkOrder[]; extras: WorkExtras | null }>;
+
+/**
+ * The orders of a job or project with their prices, and its Nachträge with
+ * theirs, for Admin and Büro. Work without an order holds no Nachtrag, so it
+ * reads none and its `extras` are null. `withOrders` false reads the
+ * Nachträge only: a job of an ordered project holds no order of its own.
+ */
+export async function readWorkOrders(rawTarget: WorkTarget, withOrders = true): Promise<WorkOrdersRead> {
   const target = workLeadTargetSchema.safeParse(rawTarget);
   if (!target.success) return { success: false, error: 'invalid_input' };
   const caller = await resolveActionContext();
   if (!caller.success) return caller;
   if (!caller.context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
-  const { data, error } = await createSupabaseAdminClient().rpc('get_work_orders', {
-    p_organization_id: caller.context.orgId,
-    p_kind: target.data.targetType,
-    p_work_id: target.data.targetId,
-  });
+  const { data, error } = withOrders
+    ? await createSupabaseAdminClient().rpc('get_work_orders', {
+        p_organization_id: caller.context.orgId,
+        p_kind: target.data.targetType,
+        p_work_id: target.data.targetId,
+      })
+    : { data: [], error: null };
   const orders = ordersSchema.safeParse(data);
   if (error || !orders.success) {
     logReadFailure('readWorkOrders: get_work_orders failed', error);
     return { success: false, error: 'load_failed' };
   }
+  const items =
+    withOrders && orders.data.length === 0
+      ? null
+      : await readOfficeWorkExtras(caller.context.orgId, target.data);
+  if (items === 'load_failed') return { success: false, error: 'load_failed' };
   return {
     success: true,
+    extras: items && { work: target.data, items },
     orders: orders.data.map(({ netCents, taxCents, grossCents, convertedBy, ...order }) => ({
       ...order,
       work: target.data,
@@ -165,14 +182,18 @@ export async function readOfferWork(organizationId: string, offerId: string): Pr
   return { ...rest, id: workId };
 }
 
-/** A job's orders with prices; a job the job read found without an order reads none. */
+/**
+ * A job's orders and Nachträge with prices; a job of an ordered project, or
+ * one holding Nachträge, reads its Nachträge only, a job the job read found
+ * without either reads none.
+ */
 export async function readJobOrders(
   jobId: string,
   presence: JobOrderPresence | undefined,
-): Promise<ActionResult<{ orders: WorkOrder[] }>> {
-  return presence?.job
-    ? readWorkOrders({ targetType: 'job', targetId: jobId })
-    : { success: true, orders: [] };
+): Promise<WorkOrdersRead> {
+  return presence?.job || presence?.project || presence?.extras
+    ? readWorkOrders({ targetType: 'job', targetId: jobId }, presence.job)
+    : { success: true, orders: [], extras: null };
 }
 
 /** A job's scope for the field; a job whose work the job read found without an order reads none. */

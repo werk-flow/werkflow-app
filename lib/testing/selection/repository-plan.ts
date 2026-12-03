@@ -28,6 +28,7 @@ type RepositoryDiff = {
   files: readonly string[];
   rowChanges?: readonly string[];
   dependencies?: Readonly<Record<string, DependencyChange>>;
+  installedPatches?: readonly string[];
 };
 
 type RepositoryPlan = {
@@ -196,6 +197,7 @@ function repositoryDiffPlanner(
       changedFiles,
       rowChanges,
       dependencies: change?.dependencies ?? {},
+      installedPatches: change?.installedPatches ?? [],
       fullRun,
     });
     const fast = fastTier({

@@ -196,7 +196,10 @@ function projectScopeSection({
   if (ordersResult && officeTarget)
     return (
       <>
-        <WorkOrdersSection orders={ordersResult.success ? ordersResult.orders : 'failed'} />
+        <WorkOrdersSection
+          orders={ordersResult.success ? ordersResult.orders : 'failed'}
+          extras={ordersResult.success ? ordersResult.extras : 'failed'}
+        />
         <WorkChargingBasisSection
           target={officeTarget}
           bases={chargingResult?.success ? { versions: chargingResult.versions } : 'failed'}

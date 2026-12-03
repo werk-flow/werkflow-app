@@ -11,7 +11,7 @@ export type Binding = { pr: number; labels: readonly string[] };
 type Unreadable = { unreadable: string };
 
 /** Each queue entry's head commit and PR; one query per run, so the answer must be whole. */
-export const QUEUE_QUERY = `query($owner: String!, $name: String!) {
+const QUEUE_QUERY = `query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
     mergeQueue(branch: "main") {
       entries(first: 100) {
@@ -68,7 +68,7 @@ function parsedJson(text: string): unknown {
 }
 
 /** The PR of each running queue entry by its head commit, or why the answer is not whole. */
-export function queueBindings(answer: string): Map<string, Binding> | Unreadable {
+function queueBindings(answer: string): Map<string, Binding> | Unreadable {
   const parsed = queueSchema.safeParse(parsedJson(answer));
   if (!parsed.success) return { unreadable: 'The merge queue answer has an unexpected shape.' };
   const bindings = new Map<string, Binding>();
@@ -91,7 +91,7 @@ export function queueBindings(answer: string): Map<string, Binding> | Unreadable
 }
 
 /** The PR GitHub merged as exactly `commit`, a queue entry that landed during the run; undefined for none. */
-export function landedBinding(answer: string, commit: string): Binding | undefined | Unreadable {
+function landedBinding(answer: string, commit: string): Binding | undefined | Unreadable {
   const parsed = landedSchema.safeParse(parsedJson(answer));
   if (!parsed.success) return { unreadable: `The pull requests of ${commit} have an unexpected shape.` };
   const landed = parsed.data.find((pull) => pull.merged_at !== null && pull.merge_commit_sha === commit);
@@ -103,23 +103,80 @@ export function landedBinding(answer: string, commit: string): Binding | undefin
   );
 }
 
-/**
- * The run's commits above `base`, newest first, from `git rev-list --parents --topo-order`, only when
- * each has exactly one parent: the commit below it, or `base` for the oldest. Then their changes are
- * the gate's whole range, and a merge cannot bring in a commit no queue entry names.
- */
-export function commitLine(revList: string, base: string): string[] | Unreadable {
+type QueueCommit = { head: string; base: string };
+
+/** Read the linear squash range above the caller's base, newest first. */
+export function readQueueRange(
+  base: string,
+  read: (...args: string[]) => string | undefined,
+): QueueCommit[] | Unreadable {
+  const revList = read('rev-list', '--parents', '--topo-order', `${base}..HEAD`);
+  if (revList === undefined) return { unreadable: 'The queue commits cannot be read.' };
   const rows = revList
     .split('\n')
     .filter(Boolean)
     .map((row) => row.split(' '));
-  const commits = rows.map(([commit = '']) => commit);
-  for (const [index, [commit = '', ...parents]] of rows.entries()) {
-    const below = commits[index + 1] ?? base;
+  const commits: QueueCommit[] = [];
+  for (const [index, [head = '', ...parents]] of rows.entries()) {
+    const below = rows[index + 1]?.[0] ?? base;
     if (parents.length !== 1 || parents[0] !== below)
       return {
-        unreadable: `${commit} has the parents ${parents.join(', ') || 'none'}; the queue's line needs ${below} alone.`,
+        unreadable: `${head} has the parents ${parents.join(', ') || 'none'}; the queue's line needs ${below} alone.`,
       };
+    commits.push({ head, base: below });
   }
   return commits;
+}
+
+/** GitHub's read-only API, including its pagination options. */
+export type GitHubRead = (...args: string[]) => string | undefined;
+
+/** A single read of GitHub's queue for both approval gates. */
+export function readQueueBindings(repository: string, read: GitHubRead): Map<string, Binding> | Unreadable {
+  const [owner = '', name = ''] = repository.split('/');
+  const answer = read('graphql', '-f', `query=${QUEUE_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`);
+  return answer === undefined ? { unreadable: 'The merge queue cannot be read.' } : queueBindings(answer);
+}
+
+/** A run may outlast its queue row. Only the exact landed commit supplies its replacement. */
+export function readCommitBinding(
+  repository: string,
+  commit: string,
+  queue: ReadonlyMap<string, Binding>,
+  read: GitHubRead,
+): Binding | Unreadable | undefined {
+  const held = queue.get(commit);
+  if (held) return held;
+  const answer = read(`repos/${repository}/commits/${commit}/pulls`);
+  if (answer === undefined) return { unreadable: `The pull requests of ${commit} cannot be read.` };
+  return landedBinding(answer, commit);
+}
+
+const labelEventSchema = z.object({ event: z.enum(['labeled', 'unlabeled']) }).and(
+  z.object({
+    id: z.number().int().positive(),
+    created_at: z.iso.datetime({ offset: true }),
+    label: z.object({ name: z.string() }),
+    actor: z.object({ login: z.string() }).nullable(),
+  }),
+);
+const issueEventsSchema = z.array(z.array(z.object({ event: z.string() }).loose()));
+
+// GitHub identifies the actor by account. Decision 0012 names the limitation of a shared account.
+const OWNER_LOGIN = 'tamaycbn';
+
+/** Verify the current application of a label. A removal and re-add starts a new approval. */
+export function ownerAppliedLabel(repository: string, pr: number, label: string, read: GitHubRead): boolean {
+  const answer = read('--paginate', '--slurp', `repos/${repository}/issues/${pr}/events?per_page=100`);
+  if (answer === undefined) throw new Error(`The label history of #${pr} cannot be read.`);
+  const pages = issueEventsSchema.parse(parsedJson(answer));
+  const latest = pages
+    .flat()
+    .filter(({ event }) => event === 'labeled' || event === 'unlabeled')
+    .map((entry) => labelEventSchema.parse(entry))
+    .filter((entry) => entry.label.name === label)
+    .sort(
+      (left, right) => Date.parse(right.created_at) - Date.parse(left.created_at) || right.id - left.id,
+    )[0];
+  return latest?.event === 'labeled' && latest.actor?.login.toLowerCase() === OWNER_LOGIN;
 }
