@@ -11,7 +11,7 @@ import { surfaceFixture } from '../surface-fixtures';
  * in the Zeiterfassung settings. The Admin sees the rule with its form, Büro
  * reads it; first without a switch (a new organization counts no standby
  * without a call-out), then after the Admin's switch from today. The images
- * before the change come from the first two captures of this set on `main`.
+ * before the change are the page's visual references on `main`.
  */
 
 const both = { widths: [1280, 375], schemes: ['light', 'dark'] } as const;
@@ -45,8 +45,15 @@ const captures: SetCapture[] = [
   { id: 'buero-ohne-umstellung', role: 'buero', ...settings },
   { id: 'admin-umgestellt', role: 'admin', ...settings, destination: switched },
   { id: 'buero-umgestellt', role: 'buero', ...settings, destination: switched },
-  { id: stateCaptureId('admin-einstellungen', 'loading'), role: 'admin', ...settings, state: 'loading' },
-  { id: stateCaptureId('admin-einstellungen', 'error'), role: 'admin', ...settings, state: 'error' },
+  // The section skeleton; the phone's held navigation shows none through the state harness.
+  {
+    id: stateCaptureId('admin-einstellungen', 'loading'),
+    role: 'admin',
+    ...settings,
+    widths: [1280],
+    state: 'loading',
+  },
+  // No error capture: the card's failure (RegionLoadError) renders on the server, and the harness fails only browser reads.
 ];
 
 acceptanceSet({ id: 'standby-rule-2026-12-03', captures, standalone: [] });
