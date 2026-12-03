@@ -23,6 +23,7 @@ function coverageErrorMessage(code: string): string {
 function useCoverageFields() {
   const [clientId, setClientId] = useState('');
   const [siteId, setSiteId] = useState('');
+  const [status, setStatus] = useState<'active' | 'terminated'>('active');
   const [reference, setReference] = useState('');
   const [description, setDescription] = useState('');
   const [validFrom, setValidFrom] = useState('');
@@ -32,6 +33,8 @@ function useCoverageFields() {
   const [reviewDueDate, setReviewDueDate] = useState('');
   const [operationalNote, setOperationalNote] = useState('');
   return {
+    status,
+    setStatus,
     clientId,
     setClientId,
     siteId,
@@ -64,7 +67,7 @@ function coverageInput(fields: CoverageFields, identity: { coverageId: string; i
     siteId: fields.siteId || null,
     reference: fields.reference || null,
     description: fields.description || null,
-    status: 'active' as const,
+    status: fields.status,
     validFrom: fields.validFrom || null,
     validUntil: fields.validUntil || null,
     noticeDate: fields.noticeDate || null,

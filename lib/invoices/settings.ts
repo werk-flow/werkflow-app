@@ -52,5 +52,7 @@ export const invoiceSettingsSchema = z.object({
   paymentDueDays: z.number().int(),
   discountDays: z.number().int().nullable(),
   discountBasisPoints: z.number().int().nullable(),
+  /** „Rechnungen brauchen Freigabe“: only an Admin issues and cancels (lib/invoices/release.ts). */
+  releaseRequired: z.boolean(),
 });
 export type InvoiceSettings = z.output<typeof invoiceSettingsSchema>;

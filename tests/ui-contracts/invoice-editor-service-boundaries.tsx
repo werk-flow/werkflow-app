@@ -1,7 +1,7 @@
 // Isolated stand-ins for what the invoice editor, the invoice settings form
 // and „Versand“ reach on the server: the catalog read, the settings save and
 // a retried send wait for the spec's answer (held-write-boundary.ts); issuing,
-// sending, the router, realtime and links stay inert.
+// release, sending, the router, realtime and links stay inert.
 import type { InvoiceLineSourceRef } from '@/lib/invoices/line-sources';
 import type { SaveInvoiceSettingsInput } from '@/lib/invoices/settings';
 import { holdWrite, unexpectedWrite } from './held-write-boundary';
@@ -46,6 +46,8 @@ export async function retryInvoiceDelivery(input: { deliveryId: string; expected
 
 export const issueInvoice = unexpectedWrite;
 export const fileInvoiceOriginal = unexpectedWrite;
+export const submitInvoiceForRelease = unexpectedWrite;
+export const returnInvoiceToDraft = unexpectedWrite;
 export const sendInvoiceEmail = unexpectedWrite;
 export const markInvoiceSentManually = unexpectedWrite;
 

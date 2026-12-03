@@ -39,7 +39,6 @@ export const OFFER_SQL_FILES: readonly string[] = [
   'billing_steps_concurrency.sql',
 ];
 
-/** An invoice's Storno and correction, its kind, and a Schlussrechnung's deductions (`sql:invoice-cancel`). */
 /** An invoice draft, its catalog lines, and the customer's terms it starts with (`sql:invoice-drafts`). */
 export const INVOICE_DRAFT_SQL_FILES: readonly string[] = [
   'invoice_drafts.sql',
@@ -47,10 +46,16 @@ export const INVOICE_DRAFT_SQL_FILES: readonly string[] = [
   'client_payment_terms.sql',
 ];
 
+/**
+ * An invoice's Storno and correction, its kind, a Schlussrechnung's deductions, and who issues and cancels
+ * while invoices need release (`sql:invoice-cancel`).
+ */
 export const INVOICE_CANCEL_SQL_FILES: readonly string[] = [
   'invoice_cancel.sql',
   'invoice_kinds.sql',
   'invoice_final.sql',
+  'invoice_release.sql',
+  'invoice_release_concurrency.sql',
 ];
 
 /** Rate limits and WerkFlow KI's threads, turn charges, tool rows and files (`sql:rate-limits`). */

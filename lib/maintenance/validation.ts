@@ -24,7 +24,7 @@ export const maintenanceCoverageSchema = z
     siteId: uuidSchema.nullable(),
     reference: nullableTrimmedText(1, 160),
     description: nullableTrimmedText(1, 5000),
-    status: z.enum(MAINTENANCE_COVERAGE_STATUSES),
+    status: z.enum(MAINTENANCE_COVERAGE_STATUSES).exclude(['suspended']),
     validFrom: nullableDate,
     validUntil: nullableDate,
     noticeDate: nullableDate,
