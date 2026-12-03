@@ -26,14 +26,12 @@ export function WorkOrdersSection({ orders }: { orders: WorkOrder[] | 'failed' }
   if (!first) return null;
   return (
     <section aria-labelledby="work-orders-title" className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <SectionTitle id="work-orders-title">Auftragsumfang</SectionTitle>
-        <div className="flex flex-wrap items-start justify-end gap-x-4 gap-y-2">
-          <TextLink href={billingReviewHref(first.work)} className="py-1.5">
-            Abrechnung prüfen
-          </TextLink>
-          <InvoiceFromWorkButton work={first.work} />
-        </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <SectionTitle id="work-orders-title" className="mr-auto">
+          Auftragsumfang
+        </SectionTitle>
+        <TextLink href={billingReviewHref(first.work)}>Abrechnung prüfen</TextLink>
+        <InvoiceFromWorkButton work={first.work} />
       </div>
       {orders.map((order) => (
         <div key={order.id} className="space-y-3 rounded-lg border bg-card p-4 text-sm shadow-xs">

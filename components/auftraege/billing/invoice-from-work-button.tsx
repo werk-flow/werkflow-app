@@ -68,8 +68,9 @@ export function InvoiceFromWorkButton({ work }: { work: BillingWork }) {
       return untilPageLeaves();
     });
 
+  // In the section header's wrapping row: the failure takes a row of its own below it.
   return (
-    <div className="flex flex-col items-end gap-1">
+    <>
       <Button
         type="button"
         variant="outline"
@@ -82,7 +83,7 @@ export function InvoiceFromWorkButton({ work }: { work: BillingWork }) {
         <ReceiptText className="size-4" />
         Alles Offene abrechnen
       </Button>
-      <ErrorText className="max-w-xs text-right">{error}</ErrorText>
-    </div>
+      <ErrorText className="basis-full">{error}</ErrorText>
+    </>
   );
 }
