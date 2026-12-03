@@ -361,14 +361,33 @@ export type JobByNumber = {
   orders?: JobOrderPresence;
 };
 
+type JobReadContext = Pick<ActionContext, 'userId' | 'orgId' | 'isManagerOrAbove'>;
+
 /**
  * The job detail page's reader (`/auftraege/[jobNumber]`), and WerkFlow KI's
  * `auftrag_lesen`: the job of the caller's organization with this number, as
  * `readJobDetails` gives it to the caller's role.
  */
-export async function readJobByNumber(
-  context: Pick<ActionContext, 'userId' | 'orgId' | 'isManagerOrAbove'>,
+export function readJobByNumber(
+  context: JobReadContext,
   jobNumber: string,
+  operation: string,
+): Promise<ActionResult<JobByNumber>> {
+  return readJob(context, { column: 'job_number', value: jobNumber }, operation);
+}
+
+/** The same reader by the job's id: how WerkFlow KI loads the job a page names (B8). */
+export function readJobById(
+  context: JobReadContext,
+  jobId: string,
+  operation: string,
+): Promise<ActionResult<JobByNumber>> {
+  return readJob(context, { column: 'id', value: jobId }, operation);
+}
+
+async function readJob(
+  context: JobReadContext,
+  key: { column: 'job_number' | 'id'; value: string },
   operation: string,
 ): Promise<ActionResult<JobByNumber>> {
   const admin = createSupabaseAdminClient();
@@ -376,7 +395,7 @@ export async function readJobByNumber(
     .from('jobs')
     .select(`*, ${JOB_BILLING_PARTIES_EMBED}, ${JOB_WORK_LEADS_EMBED}, ${JOB_ORDERS_EMBED}`)
     .eq('organization_id', context.orgId)
-    .eq('job_number', jobNumber)
+    .eq(key.column, key.value)
     // Newest first, so the current version leads whatever cuts the list.
     .order('version', { referencedTable: 'work_billing_parties', ascending: false })
     .order('started_at', { referencedTable: 'work_leads', ascending: false })

@@ -4,12 +4,13 @@ import { type ToolValue, recordText } from '@/lib/ai/context';
 import { defineTool } from '@/lib/ai/tools/define-tool';
 import { formatSiteAddress } from '@/lib/clients/types';
 import { formatQuantity } from '@/lib/document-rendering/format';
-import { readJobByNumber } from '@/lib/jobs/job-detail-reads';
+import { readJobById, readJobByNumber } from '@/lib/jobs/job-detail-reads';
 import { jobDetailHref } from '@/lib/jobs/routes';
 import { JOB_PRIORITY_LABELS, JOB_STATUS_LABELS, type JobWithDetails } from '@/lib/jobs/types';
 import { readJobScope } from '@/lib/orders/reads';
 import type { FieldScopeOrder } from '@/lib/orders/types';
 import { formatEmployeeRecordName } from '@/lib/personnel/types';
+import { isUuid } from '@/lib/validation/uuid';
 import { WORK_EXECUTION_LABELS } from '@/lib/work-lifecycle/types';
 import { z } from '@/lib/zod';
 
@@ -185,7 +186,12 @@ export const auftragLesen = defineTool({
   dataClasses: ['work', 'customer', 'staff-name'],
   writesMemory: false,
   async execute(input, ctx) {
-    const read = await readJobByNumber(ctx, input.nummer, 'auftragLesen');
+    // A page names its job by id (subjectNote, B8); a number that only looks like one still reads by number.
+    const byId = isUuid(input.nummer) ? await readJobById(ctx, input.nummer, 'auftragLesen') : null;
+    const read =
+      byId && (byId.success || byId.error !== 'job_not_found')
+        ? byId
+        : await readJobByNumber(ctx, input.nummer, 'auftragLesen');
     if (!read.success) {
       if (read.error === 'job_not_found') return { status: 'ok', value: { auftrag: null } };
       return { status: read.error === 'not_authorized' ? 'refused' : 'failed' };

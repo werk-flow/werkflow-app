@@ -24,7 +24,7 @@ import {
 } from './use-ki-chat';
 
 /** First contact says that this is AI (B20). */
-function KiIntro(): React.JSX.Element {
+export function KiIntro(): React.JSX.Element {
   'use memo';
   return (
     <div className="space-y-2">
@@ -97,7 +97,7 @@ function KiThreads({
   );
 }
 
-function KiThread({
+export function KiThread({
   organizationId,
   threadId,
   view,
@@ -111,7 +111,8 @@ function KiThread({
   threadId: string;
   view: ThreadView | undefined;
   live: LiveTurn | null;
-  onBack: () => void;
+  /** „Alle Chats“ on a phone; a panel has none. */
+  onBack?: () => void;
   onRetry: (threadId: string) => void;
   onLoadOlder: (threadId: string, beforeSequence?: number) => Promise<unknown>;
   onAnswer: (text: string) => void;
@@ -134,10 +135,12 @@ function KiThread({
     view?.window?.hasOlder === true && !view.failed && !older.isPending && asked !== oldest;
   return (
     <>
-      <Button variant="link" className="md:hidden" onClick={onBack}>
-        <ArrowLeft />
-        Alle Chats
-      </Button>
+      {onBack && (
+        <Button variant="link" className="md:hidden" onClick={onBack}>
+          <ArrowLeft />
+          Alle Chats
+        </Button>
+      )}
       {view?.failed && (
         <SectionError title="Der Chat konnte nicht geladen werden" onRetry={() => onRetry(threadId)}>
           Prüf deine Verbindung und lade ihn noch einmal.

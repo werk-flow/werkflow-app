@@ -511,3 +511,39 @@ export async function kiThreadWithLieferschein(
     .throwOnError();
   return { route: `/ki?chat=${threadId}` };
 }
+
+/** The KI organization's job of the panel journey, assigned to its employee; a repeat finds it. */
+export async function kiJobFor(ki: KiOrganization): Promise<{ id: string; number: string }> {
+  const admin = createAdminClient();
+  const number = 'KI-1';
+  const { data: existing } = await admin
+    .from('jobs')
+    .select('id')
+    .eq('organization_id', ki.organizationId)
+    .eq('job_number', number)
+    .maybeSingle()
+    .throwOnError();
+  if (existing) return { id: existing.id, number };
+  const { data: job } = await admin
+    .from('jobs')
+    .insert({
+      organization_id: ki.organizationId,
+      created_by: ki.users.admin.id,
+      job_number: number,
+      title: 'Gastherme warten',
+      description: 'Jährliche Wartung, Abgasmessung und Sichtprüfung.',
+    })
+    .select('id')
+    .single()
+    .throwOnError();
+  await admin
+    .from('job_assignments')
+    .insert({
+      job_id: job.id,
+      organization_id: ki.organizationId,
+      assigned_by: ki.users.admin.id,
+      user_id: ki.users.employee.id,
+    })
+    .throwOnError();
+  return { id: job.id, number };
+}

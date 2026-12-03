@@ -2,6 +2,7 @@ import { type JSONValue, type ModelMessage, type ToolResultPart, asSchema } from
 
 import { inputTokenCeiling } from '@/lib/ai/limits';
 import { AI_SYSTEM_PROMPT } from '@/lib/ai/prompt/system-prompt';
+import type { AiSubject } from '@/lib/ai/subject';
 import type { AiTool } from '@/lib/ai/tools/define-tool';
 
 // The one context builder of WerkFlow KI (B8 and B18 of
@@ -142,6 +143,15 @@ export function serializedInput(
 }
 
 /**
+ * What the model reads of the page object a message names (B8): a sentence
+ * WerkFlow wrote around the object's id, never a text of the page. Only this
+ * turn's message carries it; the saved message holds the person's words alone.
+ */
+export function subjectNote(subject: AiSubject): string {
+  return `(WerkFlow: Die Person hat den Auftrag mit der ID ${subject.id} geöffnet. Lies ihn mit auftrag_lesen und dieser ID als nummer.)`;
+}
+
+/**
  * The context of one turn with the caller's role's `tools`. The thread is
  * oldest first and ends with the new message; its oldest messages drop first
  * until the input fits `inputTokenCap`, and the new message always stays.
@@ -150,6 +160,8 @@ export async function buildAiContext(input: {
   tools: readonly AiTool[];
   thread: readonly AiThreadMessage[];
   inputTokenCap: number;
+  /** The page object the new message names; the note goes after its text. */
+  subject?: AiSubject | undefined;
 }): Promise<AiContext> {
   const { tools } = input;
   const context = {
@@ -158,9 +170,12 @@ export async function buildAiContext(input: {
     toolDefinitions: await serializedToolDefinitions(tools),
   };
   // A saved message with nothing visible left would reach the provider as an empty block.
-  const thread = input.thread.flatMap((message): ModelMessage[] => {
+  const last = input.thread.length - 1;
+  const thread = input.thread.flatMap((message, index): ModelMessage[] => {
     const content = visibleText(message.text);
-    return content.trim() ? [{ role: message.role, content }] : [];
+    if (!content.trim()) return [];
+    const note = index === last && input.subject ? `\n\n${subjectNote(input.subject)}` : '';
+    return [{ role: message.role, content: content + note }];
   });
   // The organization memory and then the person memory (werk-flow/werkflow-planning#539 and #538)
   // come before the thread, each as a labelled tool result.

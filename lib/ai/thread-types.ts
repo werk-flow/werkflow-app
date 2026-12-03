@@ -1,8 +1,15 @@
+import type { AiSubject } from '@/lib/ai/subject';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 
 // The shapes the chat page reads (lib/ai/thread-reads.ts) and renders
 // (components/ki/), and the inputs of its background reads.
+
+/** A panel's page object as a message names it (lib/ai/subject.ts, B8): its kind and id, no other key. */
+export const aiSubjectSchema = z.strictObject({
+  kind: z.literal('auftrag'),
+  id: uuidSchema,
+}) satisfies z.ZodType<AiSubject>;
 
 export type AiThreadSummary = { id: string; title: string | null; updatedAt: string };
 

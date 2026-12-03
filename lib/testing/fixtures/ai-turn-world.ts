@@ -496,6 +496,7 @@ export async function postTurn(
     threadId?: string;
     headers?: Record<string, string>;
     fileIds?: string[];
+    subject?: Record<string, unknown>;
   } = {},
 ): Promise<Response> {
   const { POST } = await import('@/app/api/ki/threads/[threadId]/turns/route');
@@ -509,6 +510,7 @@ export async function postTurn(
         commandId: options.commandId ?? crypto.randomUUID(),
         text,
         ...(options.fileIds ? { fileIds: options.fileIds } : {}),
+        ...(options.subject ? { subject: options.subject } : {}),
       }),
     },
   );

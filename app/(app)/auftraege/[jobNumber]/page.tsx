@@ -23,6 +23,7 @@ import { getWorkRequestEntries } from '@/lib/requests/work-attach-server';
 import { jobDetailHref } from '@/lib/jobs/routes';
 import { workLeadPanelFrom } from '@/lib/projects/work-lead-reads';
 import { readJobOrders } from '@/lib/orders/reads';
+import { kiPanelProps } from '@/components/ki/ki-panel-entry';
 import JobDetailLoading from './loading';
 
 interface JobDetailPageProps {
@@ -231,6 +232,7 @@ async function JobDetailData({ jobNumber }: { jobNumber: string }) {
       lifecycleSnapshot={lifecycleResult?.success ? lifecycleResult.snapshot : null}
       handoverWorkspace={handoverWorkspace}
       ordersSection={<WorkOrdersSection orders={ordersResult?.success ? ordersResult.orders : 'failed'} />}
+      {...kiPanelProps(activeOrgId, user.id, { kind: 'auftrag', id: job.id })}
       {...(workLeadResult ? { workLeadPanel: workLeadResult.success ? workLeadResult.panel : 'failed' } : {})}
     />
   );

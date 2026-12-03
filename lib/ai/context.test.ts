@@ -8,6 +8,7 @@ import {
   carriesUntrustedText,
   serializedInput,
   recordText,
+  subjectNote,
   untrustedToolOutput,
 } from '@/lib/ai/context';
 import { AI_SYSTEM_PROMPT } from '@/lib/ai/prompt/system-prompt';
@@ -151,4 +152,24 @@ test('a tool result labels each record text with its source, keeps its own value
   });
   expect(carriesUntrustedText(result)).toBe(true);
   expect(carriesUntrustedText({ kunden: [], gesamt: 0 })).toBe(false);
+});
+
+test("a page's subject reaches the model as WerkFlow's note with its id after the new message alone (B8)", async () => {
+  const subject = { kind: 'auftrag', id: '35000000-0000-4000-8000-000000000001' } as const;
+  const context = await buildAiContext({
+    tools: [],
+    thread: [
+      { role: 'user', text: 'Was steht heute an?' },
+      { role: 'assistant', text: 'Zwei Aufträge.' },
+      { role: 'user', text: 'Fasse diesen Auftrag zusammen.' },
+    ],
+    inputTokenCap: CAP,
+    subject,
+  });
+  expect(context.messages).toEqual([
+    { role: 'user', content: 'Was steht heute an?' },
+    { role: 'assistant', content: 'Zwei Aufträge.' },
+    { role: 'user', content: `Fasse diesen Auftrag zusammen.\n\n${subjectNote(subject)}` },
+  ]);
+  expect(subjectNote(subject)).toContain(subject.id);
 });

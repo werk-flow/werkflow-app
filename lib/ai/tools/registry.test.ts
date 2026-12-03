@@ -149,3 +149,7 @@ test('every tool refuses a foreign organization, a lower role and a suspended me
 test('poisoned record text reaches the model labelled, and the turn then has no write or memory tool', async () => {
   await runFixture('ai-tool-injection');
 });
+
+test("a panel's message names its job by id alone, and the model loads the job through its read tool (B8)", async () => {
+  await runFixture('ai-turn-subject');
+});

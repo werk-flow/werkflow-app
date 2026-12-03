@@ -30,7 +30,12 @@ type DialogSkipReason =
   /** It renders only on a page outside the app shell and the route inventory. */
   | 'outside-inventoried-pages'
   /** It is a placeholder whose open state is always false. */
-  | 'never-opens';
+  | 'never-opens'
+  /**
+   * It renders only in an organization WerkFlow released WerkFlow KI to; the
+   * audit world's organization is not one, and the KI journey opens it instead.
+   */
+  | 'released-organization-only';
 
 export type DialogInventoryEntry =
   | { audits: readonly DialogAudit[] }
@@ -123,6 +128,10 @@ export const DIALOG_INVENTORY = {
   },
   'components/job-picker-modal.tsx#JobPickerModal|{title}': {
     audits: [{ route: '/dashboard', role: 'employee', opener: 'field.job-picker' }],
+  },
+  'components/ki/ki-panel.tsx#KiPanel|{AI_PRODUCT_NAME}': {
+    skip: 'released-organization-only',
+    note: 'The job pages render „Mit KI zusammenfassen“ only in a released organization; the E5 journey (tests/golden/e5.spec.ts) opens the panel there at 375 px and on a computer.',
   },
   'components/manual-entry-dialog.tsx#ManualEntryDialog|{title}': {
     audits: [
