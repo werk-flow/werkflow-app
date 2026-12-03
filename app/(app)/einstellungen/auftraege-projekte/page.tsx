@@ -45,5 +45,5 @@ async function MaintenanceSettings({ organizationId, userId }: { organizationId:
         Deine Organisationseinstellungen sind gerade nicht erreichbar. Versuche es erneut.
       </RegionLoadError>
     );
-  return <MaintenanceLookaheadCard key={organizationId} days={days} />;
+  return <MaintenanceLookaheadCard key={organizationId} organizationId={organizationId} days={days} />;
 }

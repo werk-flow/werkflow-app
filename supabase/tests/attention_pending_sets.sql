@@ -497,8 +497,7 @@ $$;
 
 reset role;
 
--- Organization window and its atomic settings history. Existing default assertions above
--- also prove the behavior of organizations that have no settings row.
+-- Organization windows, bounds, tenant isolation and the previous build's fixed window.
 set local role service_role;
 do $$
 declare
@@ -507,17 +506,22 @@ declare
   actor constant uuid := '51800000-0000-4000-8000-000000000001';
   other_actor constant uuid := '51800000-0000-4000-8000-000000000003';
   invalid_days integer;
+  result jsonb;
 begin
   if (public.read_manager_attention_sets(org_a,100)->>'maintenance_lookahead_days')::integer is distinct from 14 then
     raise exception 'missing organization settings must keep the 14-day default';
   end if;
+  perform public.update_maintenance_lookahead(org_a, actor, 1);
+  result := public.read_manager_attention_sets(org_a,100);
+  if (result->>'maintenance_lookahead_days')::integer is distinct from 1 or not exists (
+    select 1 from jsonb_array_elements(result->'due_maintenance') item
+    where item->>'id' = '51800000-0000-4000-8000-000000000073'
+  ) then raise exception 'rollback must keep candidates through the old 14-day window after saving one day'; end if;
   perform public.update_maintenance_lookahead(org_a, actor, 30);
-  -- Same value is idempotent and keeps unrelated settings unchanged.
   perform public.update_maintenance_lookahead(org_a, actor, 30);
   if not exists (select 1 from public.organization_settings where organization_id = org_a
-    and maintenance_lookahead_days = 30 and jsonb_array_length(maintenance_lookahead_history) = 1
-    and maintenance_lookahead_history->0->>'changedBy' = actor::text) then
-    raise exception 'saving a window must append its actor and history exactly once';
+    and maintenance_lookahead_days = 30) then
+    raise exception 'saving a window must persist the organization value';
   end if;
   if (public.read_manager_attention_sets(org_b,100)->>'maintenance_lookahead_days')::integer is distinct from 14 then
     raise exception 'another organization must never inherit the saved window';
@@ -541,13 +545,6 @@ begin
   exception when raise_exception then
     if sqlerrm <> 'not_authorized' then raise; end if;
   end;
-  perform public.update_maintenance_lookahead(org_a,actor,45);
-  if not exists (select 1 from public.organization_settings where organization_id = org_a
-    and jsonb_array_length(maintenance_lookahead_history) = 2
-    and maintenance_lookahead_history->0->>'days' = '30') then
-    raise exception 'a later save must preserve earlier window history';
-  end if;
-  perform public.update_maintenance_lookahead(org_a,actor,30);
   if has_function_privilege('authenticated', 'public.update_maintenance_lookahead(uuid,uuid,integer)', 'execute')
     or has_function_privilege('anon', 'public.update_maintenance_lookahead(uuid,uuid,integer)', 'execute') then
     raise exception 'a browser role can call the window writer';
@@ -555,7 +552,7 @@ begin
 end;
 $$;
 reset role;
--- Reuse the due fixtures to prove the 30-day window, plus one day of midnight slack.
+-- Reuse due fixtures for the 30-day window, plus one day of midnight slack.
 set local session_replication_role = replica;
 update public.maintenance_due_work set due_date = (now() at time zone 'Europe/Berlin')::date + 25,
   nominal_due_date = (now() at time zone 'Europe/Berlin')::date + 25,
@@ -585,8 +582,6 @@ begin
 end;
 $$;
 reset role;
-
--- A manager who is not Admin cannot write, even through the trusted RPC.
 insert into public.organization_members(organization_id,user_id,role) values
 ('51800000-0000-4000-8000-000000000010','51800000-0000-4000-8000-000000000003','buero');
 set local role service_role;
@@ -600,10 +595,8 @@ begin
     if sqlerrm <> 'not_authorized' then raise; end if;
   end;
   if not exists (select 1 from public.organization_settings
-    where organization_id = '51800000-0000-4000-8000-000000000010'
-      and maintenance_lookahead_days = 30
-      and jsonb_array_length(maintenance_lookahead_history) = 3) then
-    raise exception 'a refused write must leave the window and its history unchanged';
+    where organization_id = '51800000-0000-4000-8000-000000000010' and maintenance_lookahead_days = 30) then
+    raise exception 'a refused write must leave the window unchanged';
   end if;
 end;
 $$;

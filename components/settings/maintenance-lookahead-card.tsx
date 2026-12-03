@@ -18,16 +18,19 @@ import { parseWholeNumberInput } from '@/lib/ui/decimal';
 const FIELD_ID = 'maintenance-lookahead-days';
 const SAVE_ERROR = 'Der Wartungsvorlauf konnte nicht gespeichert werden. Versuche es erneut.';
 
-export function MaintenanceLookaheadCard({ days }: { days: number }) {
+export function MaintenanceLookaheadCard({ organizationId, days }: { organizationId: string; days: number }) {
   useRealtimeRouterRefresh({ tables: ['organization_settings'] });
   const [savedDays, setSavedDays] = useState(days);
   const [value, setValue] = useState(String(days));
+  const [dirty, setDirty] = useState(false);
   const [fieldError, setFieldError] = useState<string>();
   const [saveError, setSaveError] = useState<string>();
   if (savedDays !== days) {
     setSavedDays(days);
-    setValue(String(days));
-    setFieldError(undefined);
+    if (!dirty) {
+      setValue(String(days));
+      setFieldError(undefined);
+    }
   }
   const { showBanner } = useBanner();
   const { run, isPending } = useServerAction(updateMaintenanceLookahead);
@@ -44,12 +47,13 @@ export function MaintenanceLookaheadCard({ days }: { days: number }) {
     setFieldError(undefined);
     setSaveError(undefined);
     try {
-      const result = await run({ days: parsedDays });
+      const result = await run({ organizationId, days: parsedDays });
       if (!result.success) {
         setSaveError(describeFailure(result.error, {}, SAVE_ERROR));
         return;
       }
       setValue(String(result.days));
+      setDirty(false);
       showBanner({ message: 'Der Wartungsvorlauf wurde gespeichert.', variant: 'success' });
     } catch {
       setSaveError(SAVE_ERROR);
@@ -58,16 +62,7 @@ export function MaintenanceLookaheadCard({ days }: { days: number }) {
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          Fällige Wartungen
-          <InlinePending active={isPending} label="Wartungsvorlauf wird gespeichert" />
-        </CardTitle>
-        <CardDescription>
-          Lege fest, wie früh offene Wartungen in Aufgaben erscheinen. Die Auswahl gilt für deine ganze
-          Organisation.
-        </CardDescription>
-      </CardHeader>
+      <MaintenanceLookaheadHeader pending={isPending} />
       <form onSubmit={submit}>
         <CardContent className="space-y-3 pb-6">
           <Field
@@ -80,7 +75,10 @@ export function MaintenanceLookaheadCard({ days }: { days: number }) {
               id={FIELD_ID}
               inputMode="numeric"
               value={value}
-              onChange={(event) => setValue(event.target.value)}
+              onChange={(event) => {
+                setValue(event.target.value);
+                setDirty(event.target.value !== String(savedDays));
+              }}
               disabled={isPending}
             />
           </Field>
@@ -93,5 +91,20 @@ export function MaintenanceLookaheadCard({ days }: { days: number }) {
         </CardFooter>
       </form>
     </Card>
+  );
+}
+
+function MaintenanceLookaheadHeader({ pending }: { pending: boolean }) {
+  return (
+    <CardHeader>
+      <CardTitle className="flex items-center gap-2">
+        Fällige Wartungen
+        <InlinePending active={pending} label="Wartungsvorlauf wird gespeichert" />
+      </CardTitle>
+      <CardDescription>
+        Lege fest, wie früh offene Wartungen in Aufgaben erscheinen. Die Auswahl gilt für deine ganze
+        Organisation.
+      </CardDescription>
+    </CardHeader>
   );
 }

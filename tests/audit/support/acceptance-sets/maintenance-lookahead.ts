@@ -23,6 +23,7 @@ acceptanceSet({
     })),
     {
       id: 'admin-settings-loading',
+      state: 'loading',
       role: 'admin',
       route: '/einstellungen/auftraege-projekte',
       view: { kind: 'page' },

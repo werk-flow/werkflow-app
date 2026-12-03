@@ -14,17 +14,33 @@ for (const role of ['buero', 'employee'] as const) {
   signInAs(world, role);
   await assertRefused(
     world,
-    [['updateMaintenanceLookahead', () => updateMaintenanceLookahead({ days: 30 })]],
+    [
+      [
+        'updateMaintenanceLookahead',
+        () => updateMaintenanceLookahead({ organizationId: ORGANIZATION_A, days: 30 }),
+      ],
+    ],
     { success: false, error: 'not_authorized' },
     'none',
   );
 }
 signInAs(world, 'admin');
-world.activeOrganizationCookie = ORGANIZATION_B;
 world.rpc = () => ({ data: null, error: null });
-// A forged organization id is ignored: the action always uses the resolved active membership.
-const forged = { days: 30, organizationId: ORGANIZATION_B };
-assert.deepEqual(await updateMaintenanceLookahead(forged), { success: true, days: 30 });
+assert.deepEqual(await updateMaintenanceLookahead({ organizationId: ORGANIZATION_B, days: 30 }), {
+  success: false,
+  error: 'not_a_member',
+});
+assert.equal(world.rpcCalls.length, 0);
+// An A form still saves A after another tab selected B, even when the caller belongs to both.
+world.memberships = [
+  { orgId: ORGANIZATION_A, role: 'admin' },
+  { orgId: ORGANIZATION_B, role: 'admin' },
+];
+world.activeOrganizationCookie = ORGANIZATION_B;
+assert.deepEqual(await updateMaintenanceLookahead({ organizationId: ORGANIZATION_A, days: 30 }), {
+  success: true,
+  days: 30,
+});
 assert.deepEqual(world.rpcCalls.at(-1), {
   name: 'update_maintenance_lookahead',
   args: {
@@ -34,6 +50,9 @@ assert.deepEqual(world.rpcCalls.at(-1), {
   },
 });
 for (const days of [0, 91, 1.5, NaN]) {
-  assert.deepEqual(await updateMaintenanceLookahead({ days }), { success: false, error: 'invalid_input' });
+  assert.deepEqual(await updateMaintenanceLookahead({ organizationId: ORGANIZATION_A, days }), {
+    success: false,
+    error: 'invalid_input',
+  });
 }
 assert.equal(world.rpcCalls.length, 1);

@@ -8835,7 +8835,6 @@ export type Database = {
           holiday_region: string | null;
           holiday_region_history: Json;
           maintenance_lookahead_days: number;
-          maintenance_lookahead_history: Json;
           organization_id: string;
           updated_at: string;
         };
@@ -8850,7 +8849,6 @@ export type Database = {
           holiday_region?: string | null;
           holiday_region_history?: Json;
           maintenance_lookahead_days?: number;
-          maintenance_lookahead_history?: Json;
           organization_id: string;
           updated_at?: string;
         };
@@ -8865,7 +8863,6 @@ export type Database = {
           holiday_region?: string | null;
           holiday_region_history?: Json;
           maintenance_lookahead_days?: number;
-          maintenance_lookahead_history?: Json;
           organization_id?: string;
           updated_at?: string;
         };

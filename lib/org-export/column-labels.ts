@@ -432,7 +432,6 @@ export const COLUMN_LABELS: Record<LabeledColumn, string> = {
   maintenance_coverage_id: 'Wartungsvertrag-ID',
   maintenance_due_work_id: 'Fällige Wartung (ID)',
   maintenance_lookahead_days: 'Wartungsvorlauf (Tage)',
-  maintenance_lookahead_history: 'Verlauf des Wartungsvorlaufs',
   maintenance_plan_id: 'Wartungsplan-ID',
   maintenance_plan_revision_id: 'Wartungsplanfassung-ID',
   maintenance_visit_finding_id: 'Befund-ID',

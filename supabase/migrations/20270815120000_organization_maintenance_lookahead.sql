@@ -1,13 +1,12 @@
 -- Keep the existing settings row as the published root. A missing row uses 14 days.
 alter table public.organization_settings
-  add column maintenance_lookahead_days integer not null default 14,
-  add column maintenance_lookahead_history jsonb not null default '[]'::jsonb;
+  add column maintenance_lookahead_days integer not null default 14;
 -- @destructive: after release 7a6be1e7d6f0d90c39e5a47f0ff57d0b39b8a31a: the constraint binds only a new column; that build never writes it, and its inserts take the valid default
 alter table public.organization_settings
   add constraint organization_settings_maintenance_lookahead_bounds
     check (maintenance_lookahead_days between 1 and 90) not valid;
 
--- Serialize the setting and its history, including the first settings-row insert.
+-- Serialize saves, including the first settings-row insert.
 create or replace function public.update_maintenance_lookahead(
   p_organization_id uuid, p_actor_id uuid, p_lookahead_days integer
 ) returns void
@@ -26,13 +25,10 @@ begin
   if p_lookahead_days is null or p_lookahead_days not between 1 and 90 then
     raise exception 'invalid_input';
   end if;
-  insert into public.organization_settings (organization_id, maintenance_lookahead_days, maintenance_lookahead_history)
-  values (p_organization_id, p_lookahead_days, jsonb_build_array(jsonb_build_object(
-    'days', p_lookahead_days, 'effectiveFrom', now(), 'changedBy', p_actor_id
-  )))
+  insert into public.organization_settings (organization_id, maintenance_lookahead_days)
+  values (p_organization_id, p_lookahead_days)
   on conflict (organization_id) do update set
     maintenance_lookahead_days = excluded.maintenance_lookahead_days,
-    maintenance_lookahead_history = public.organization_settings.maintenance_lookahead_history || excluded.maintenance_lookahead_history,
     updated_at = now()
   where public.organization_settings.maintenance_lookahead_days is distinct from excluded.maintenance_lookahead_days;
 end;
@@ -40,6 +36,8 @@ $$;
 revoke all on function public.update_maintenance_lookahead(uuid, uuid, integer) from public, anon, authenticated;
 grant execute on function public.update_maintenance_lookahead(uuid, uuid, integer) to service_role;
 
+-- Keep at least the old 14-day candidates for Instant Rollback. New builds
+-- still apply the exact configured window, including a shorter one.
 -- Preserve the signature and the existing sets. Add the window beside its candidates.
 create or replace function public.read_manager_attention_sets(p_organization_id uuid, p_limit integer)
 returns jsonb
@@ -146,10 +144,10 @@ as $$
           on plan.id = due.maintenance_plan_id and plan.organization_id = p_organization_id
         where due.organization_id = p_organization_id
           and due.status = 'open'
-          and due.due_date <= (now() at time zone 'Europe/Berlin')::date + coalesce((
+          and due.due_date <= (now() at time zone 'Europe/Berlin')::date + greatest(14, coalesce((
             select settings.maintenance_lookahead_days from public.organization_settings settings
             where settings.organization_id = p_organization_id
-          ), 14) + 1
+          ), 14)) + 1
         order by due.due_date, due.id
         limit p_limit + 1
       ) due_item

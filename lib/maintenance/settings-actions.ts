@@ -3,24 +3,25 @@
 import { revalidatePath } from 'next/cache';
 import type { ActionResult } from '@/lib/action-result';
 import { logError } from '@/lib/logging';
-import { resolveActionContext } from '@/lib/org/action-context';
+import { resolveActionContextFor } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { maintenanceLookaheadInputSchema } from './settings';
 
 export async function updateMaintenanceLookahead(input: {
+  organizationId: string;
   days: number;
 }): Promise<
   ActionResult<
     { days: number },
-    'not_authenticated' | 'no_active_org' | 'not_authorized' | 'invalid_input' | 'update_failed'
+    'not_authenticated' | 'not_a_member' | 'not_authorized' | 'invalid_input' | 'update_failed'
   >
 > {
   const parsed = maintenanceLookaheadInputSchema.safeParse(input);
-  const auth = await resolveActionContext();
+  if (!parsed.success) return { success: false, error: 'invalid_input' };
+  const auth = await resolveActionContextFor(parsed.data.organizationId);
   if (!auth.success) return auth;
   if (auth.context.role !== 'admin') return { success: false, error: 'not_authorized' };
-  if (!parsed.success) return { success: false, error: 'invalid_input' };
   const { error } = await createSupabaseAdminClient().rpc(
     'update_maintenance_lookahead',
     rpcArgs('update_maintenance_lookahead', {
