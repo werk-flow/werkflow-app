@@ -152,8 +152,8 @@ create constraint trigger invoice_deduction_issued after insert on public.invoic
   deferrable initially deferred
   for each row execute function app_private.check_invoice_deduction_issued();
 
--- 3. The guards. Refusals: invoice_deducted, invoice_final_issued, invoice_deductions_moved,
--- invoice_final_negative.
+-- 3. The guards. Refusals: invoice_deducted, invoice_final_issued, invoice_deductions_exceeded,
+-- invoice_deductions_moved, invoice_final_negative.
 create function app_private.guard_final_invoice()
 returns trigger
 language plpgsql
@@ -202,6 +202,15 @@ begin
   end if;
   if new.kind <> 'schlussrechnung' then
     return new;
+  end if;
+  -- At most 100 instalments, as the server deducts and the reader answers them.
+  if (select count(*) from public.invoices instalment
+      where instalment.organization_id = new.organization_id and instalment.client_id = new.client_id
+        and instalment.kind in ('anzahlungsrechnung', 'abschlagsrechnung')
+        and instalment.status = 'ausgestellt' and instalment.cancels_invoice_id is null
+        and (instalment.job_id = new.job_id or instalment.project_id = new.project_id)) > 100
+  then
+    raise exception 'invoice_deductions_exceeded';
   end if;
   -- a. The copy: per instalment and rate its net as its lines sum it, and per instalment its VAT.
   with standing as (

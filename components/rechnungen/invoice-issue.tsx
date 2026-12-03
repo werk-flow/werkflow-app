@@ -41,12 +41,21 @@ export function IssueInvoiceButton({
   const { showBanner } = useBanner();
   const [attemptKey] = useState(() => crypto.randomUUID());
   const { run } = useServerAction(issueInvoice);
-  // The instalments a Schlussrechnung deducted when the office opened the confirmation, not after a refresh.
-  const seenDeductions = useRef<string[]>([]);
+  // The draft's version and a Schlussrechnung's instalments as the office saw them when it opened the
+  // confirmation, not after a refresh.
+  const seen = useRef<{ version: number; deductions: string[] }>({
+    version: invoice.version,
+    deductions: [],
+  });
   return (
     <ConfirmActionDialog
       onOpenChange={(open) => {
-        if (open) seenDeductions.current = [...new Set(invoice.deductions.map((entry) => entry.invoiceId))];
+        if (open) {
+          seen.current = {
+            version: invoice.version,
+            deductions: [...new Set(invoice.deductions.map((entry) => entry.invoiceId))],
+          };
+        }
       }}
       trigger={
         <Button type="button" variant="outline">
@@ -66,10 +75,10 @@ export function IssueInvoiceButton({
         onFindings([]);
         const result = await run({
           invoiceId: invoice.id,
-          expectedVersion: invoice.version,
+          expectedVersion: seen.current.version,
           attemptKey,
           // A Schlussrechnung deducts what the page showed, or the server asks for a reload.
-          ...(invoice.kind === 'schlussrechnung' && { deductedInvoiceIds: seenDeductions.current }),
+          ...(invoice.kind === 'schlussrechnung' && { deductedInvoiceIds: seen.current.deductions }),
         }).catch(() => null);
         if (!result) return ISSUE_FAILED;
         if (!result.success) {

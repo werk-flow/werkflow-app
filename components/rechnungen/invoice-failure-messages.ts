@@ -18,6 +18,7 @@ export const INVOICE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   invoice_deductions_moved:
     'Inzwischen wurde eine Anzahlung oder ein Abschlag dieses Auftrags ausgestellt oder storniert. Lade die Seite neu und prüfe die Abzüge.',
   invoice_final_negative: 'Die abgezogenen Anzahlungen und Abschläge übersteigen die Gesamtleistung.',
+  invoice_deductions_exceeded: 'Eine Schlussrechnung zieht höchstens 100 Anzahlungen und Abschläge ab.',
   invoice_deducted:
     'Eine Schlussrechnung zieht diese Rechnung ab. Storniere zuerst die Schlussrechnung, dann diese Rechnung.',
   invoice_not_issued: 'Die Rechnung ist noch ein Entwurf.',

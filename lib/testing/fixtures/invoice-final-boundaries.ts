@@ -156,12 +156,13 @@ await assertRefused(
 
 // The office confirms the instalments it saw deducted: none named, one twice or another set asks for a reload
 // before anything is checked or stored.
-for (const deductedInvoiceIds of [undefined, [instalmentId, instalmentId], [foreignInvoiceId]]) {
+for (const input of [
+  issueInput,
+  { ...issueInput, deductedInvoiceIds: [instalmentId, instalmentId] },
+  { ...issueInput, deductedInvoiceIds: [foreignInvoiceId] },
+]) {
   world.rpcCalls.length = 0;
-  assert.deepEqual(await issueInvoice({ ...issueInput, deductedInvoiceIds }), {
-    success: false,
-    error: 'invoice_deductions_moved',
-  });
+  assert.deepEqual(await issueInvoice(input), { success: false, error: 'invoice_deductions_moved' });
   assert.deepEqual(
     world.rpcCalls.map((entry) => entry.name),
     ['get_invoice_with_line_sources'],

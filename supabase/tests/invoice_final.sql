@@ -39,7 +39,9 @@ insert into public.jobs (id, organization_id, title, job_number, client_id, stat
 ('38100000-0000-4000-8000-000000000050', '38100000-0000-4000-8000-000000000010', 'Heizung Neubau',
  'K-50', '38100000-0000-4000-8000-000000000020', 'nicht_bearbeitet', '38100000-0000-4000-8000-000000000002'),
 ('38100000-0000-4000-8000-000000000051', '38100000-0000-4000-8000-000000000010', 'Wartung Altbau',
- 'K-51', '38100000-0000-4000-8000-000000000020', 'nicht_bearbeitet', '38100000-0000-4000-8000-000000000002');
+ 'K-51', '38100000-0000-4000-8000-000000000020', 'nicht_bearbeitet', '38100000-0000-4000-8000-000000000002'),
+('38100000-0000-4000-8000-000000000052', '38100000-0000-4000-8000-000000000010', 'Wohnpark Großbaustelle',
+ 'K-52', '38100000-0000-4000-8000-000000000020', 'nicht_bearbeitet', '38100000-0000-4000-8000-000000000002');
 insert into public.projects (id, organization_id, name, project_number, client_id, created_by) values
 ('38100000-0000-4000-8000-000000000060', '38100000-0000-4000-8000-000000000010', 'Wohnanlage Lindenhof',
  'KP-60', '38100000-0000-4000-8000-000000000020', '38100000-0000-4000-8000-000000000002');
@@ -430,6 +432,54 @@ begin
     or exists (select 1 from app_private.invoice_settling_job('38100000-0000-4000-8000-000000000010',
       '38100000-0000-4000-8000-000000000050')) then
     raise exception 'a cancelled Schlussrechnung still holds its work';
+  end if;
+end;
+$$;
+reset role;
+
+-- At most 100 instalments per Schlussrechnung: with 101 standing it takes no number; one cancelled, it issues.
+set local role service_role;
+do $$
+declare
+  v_index integer;
+  v_number text;
+  v_name text;
+begin
+  insert into ids values ('many', public.create_invoice('38100000-0000-4000-8000-000000000002',
+    '38100000-0000-4000-8000-000000000010', gen_random_uuid(), '38100000-0000-4000-8000-000000000020', 'job',
+    '38100000-0000-4000-8000-000000000052', 'schlussrechnung'));
+  perform pg_temp.fill('many', jsonb_build_array(pg_temp.line(200000, 1900)),
+    '{"lineNetCents":200000,"taxCents":38000,"grossCents":238000}');
+  for v_index in 1..101 loop
+    v_name := 'many_' || v_index;
+    insert into ids values (v_name, public.create_invoice('38100000-0000-4000-8000-000000000002',
+      '38100000-0000-4000-8000-000000000010', gen_random_uuid(), '38100000-0000-4000-8000-000000000020', 'job',
+      '38100000-0000-4000-8000-000000000052', 'abschlagsrechnung'));
+    perform pg_temp.fill(v_name, jsonb_build_array(pg_temp.line(1000, 1900)),
+      '{"lineNetCents":1000,"taxCents":190,"grossCents":1190}');
+    perform pg_temp.issue(v_name);
+  end loop;
+  v_number := public.get_invoice_settings('38100000-0000-4000-8000-000000000010') ->> 'nextInvoiceNumber';
+  begin
+    perform pg_temp.issue_final('many', (select jsonb_agg(pg_temp.deduction('many_' || index, 1900, 1000, 190))
+      from generate_series(1, 101) index), '{"lineNetCents":99000,"taxCents":18810,"grossCents":117810}');
+    raise exception 'a Schlussrechnung deducting 101 instalments was issued';
+  exception when others then
+    if sqlerrm is distinct from 'invoice_deductions_exceeded' then raise; end if;
+  end;
+  if public.get_invoice_settings('38100000-0000-4000-8000-000000000010') ->> 'nextInvoiceNumber'
+    is distinct from v_number then
+    raise exception 'a refused Schlussrechnung took a number';
+  end if;
+  perform public.cancel_invoice('38100000-0000-4000-8000-000000000002', '38100000-0000-4000-8000-000000000010',
+    pg_temp.id('many_101'), gen_random_uuid(), 'Doppelt gestellt', false, v_number,
+    (now() at time zone 'Europe/Berlin')::date);
+  perform pg_temp.issue_final('many', (select jsonb_agg(pg_temp.deduction('many_' || index, 1900, 1000, 190))
+    from generate_series(1, 100) index), '{"lineNetCents":100000,"taxCents":19000,"grossCents":119000}');
+  if (select count(*) from public.invoice_deductions where invoice_id = pg_temp.id('many')) is distinct from 100::bigint
+  then
+    raise exception 'a Schlussrechnung of 100 instalments froze % deductions',
+      (select count(*) from public.invoice_deductions where invoice_id = pg_temp.id('many'));
   end if;
 end;
 $$;

@@ -51,6 +51,7 @@ const refusal = writeRefusalFor(
     'invoice_final_issued',
     'invoice_deductions_moved',
     'invoice_final_negative',
+    'invoice_deductions_exceeded',
   ]),
 );
 
