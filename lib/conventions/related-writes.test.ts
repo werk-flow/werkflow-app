@@ -46,6 +46,8 @@ const ALLOWED_SEPARATE_WRITES: Readonly<Record<string, string>> = {
   'lib/invoices/issue-actions.ts::issueInvoice': INVOICE_ORIGINAL_ORDER,
   'lib/invoices/issue-actions.ts::fileInvoiceOriginal': INVOICE_ORIGINAL_ORDER,
   'lib/invoices/cancel-actions.ts::cancelInvoice': INVOICE_ORIGINAL_ORDER,
+  'lib/invoices/batch-release-actions.ts::releaseUnremarkableInvoices':
+    'Independent by design: each invoice of the batch issues through issueInvoice in its own transaction, with its own number and original; one the rules or the database refuse stays submitted and must not keep the others from issuing (werk-flow/werkflow-planning#681).',
   'lib/time-tracking/clock-state-actions.ts::clockOutBeforeSignOut':
     'Independent by design: each organization’s open session is clocked out on its own, best effort before sign-out; one refusal must not keep the others running.',
   'lib/org/delete-action.ts::deleteOrganization':

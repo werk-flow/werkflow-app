@@ -53,6 +53,10 @@
     "lib/invoicing/rules/compile.ts": "Build script that compiles the CEN rule stylesheet.",
     "lib/invoicing/rules/manifest.ts": "Hashes of the compiled CEN rules.",
     "lib/invoicing/sample-invoice.ts": "The fixed Musterrechnung; its amounts come from calculate.ts.",
-    "lib/invoicing/xml-text.ts": "Tells whether a text can stand in the invoice XML; it computes no amount."
+    "lib/invoicing/xml-text.ts": "Tells whether a text can stand in the invoice XML; it computes no amount.",
+    "lib/invoices/batch-release-actions.ts": "Server Action: authorize, compare the pressed batch with the list and issue each through issue-actions.ts; it computes no amount.",
+    "lib/invoices/batch-release.ts": "The batch's input, the list entry's type and which drafts one press takes; no amount.",
+    "lib/invoices/release-queue.ts": "Server reader of the waiting drafts; each total comes from unusual.ts and amounts.ts.",
+    "lib/invoices/unusual.ts": "Which submitted draft stands out and why; the total it compares with zero comes from amounts.ts (rule table in unusual.test.ts)."
   }
 }
