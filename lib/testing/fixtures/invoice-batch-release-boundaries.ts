@@ -1,6 +1,6 @@
 // The real batch release over the action world: a field worker and Büro
-// reach nothing; a press naming a draft that changed since the Admin saw it
-// (an older version, one that stands out, a Schlussrechnung whose deductions
+// reach nothing; a press naming a draft nobody submitted, or one that changed
+// since the Admin saw it (an older version, one that stands out, a Schlussrechnung whose deductions
 // moved, one issued under another key, another organization's invoice)
 // issues nothing; a draft that stands out by its turn, or cannot be read
 // again, stays submitted while the next one issues; a pressed batch issues each draft through the
@@ -29,6 +29,8 @@ const ids = {
   credit: '98300000-0000-4000-8000-000000000003',
   late: '98300000-0000-4000-8000-000000000004',
   final: '98300000-0000-4000-8000-000000000005',
+  // A draft at its current version that nobody submitted.
+  plain: '98300000-0000-4000-8000-000000000007',
   foreign: '98300000-0000-4000-8000-000000000009',
 };
 const keys = {
@@ -36,6 +38,7 @@ const keys = {
   undated: '99300000-0000-4000-8000-000000000002',
   credit: '99300000-0000-4000-8000-000000000003',
   late: '99300000-0000-4000-8000-000000000004',
+  plain: '99300000-0000-4000-8000-000000000007',
   final: '99300000-0000-4000-8000-000000000005',
   foreign: '99300000-0000-4000-8000-000000000009',
 };
@@ -132,6 +135,7 @@ const invoices: Record<string, Record<string, unknown>> = {
   // Unremarkable, but without its Leistungsdatum the issue's check refuses it.
   undated: waitingDraft(ids.undated, { serviceStart: null, serviceEnd: null }),
   late: waitingDraft(ids.late),
+  plain: waitingDraft(ids.plain),
   // A Schlussrechnung that deducts one Abschlagsrechnung now: 10 h of work less 100,00 € net.
   final: waitingDraft(ids.final, {
     kind: 'schlussrechnung',
@@ -179,6 +183,22 @@ let readyThen: 'another recipient' | 'a failed read' = 'another recipient';
 /** Organization A's waiting drafts in submission order, and the invoices the caller issued under which key. */
 function answerWaiting(waiting: Array<keyof typeof ids>, issuedUnder: Array<[string, string]> = []) {
   world.rpc = ({ name, args }) => {
+    if (name === 'get_invoice_release') {
+      const submitted =
+        args.p_organization_id === ORGANIZATION_A &&
+        typeof args.p_invoice_id === 'string' &&
+        args.p_invoice_id !== ids.plain &&
+        Object.values(ids).includes(args.p_invoice_id);
+      return {
+        data: {
+          required: args.p_organization_id === ORGANIZATION_A,
+          waitingCount: waiting.length,
+          submission: submitted ? { at: '2037-11-19T07:00:00+00:00', byName: 'Max Mustermann' } : null,
+          returned: null,
+        },
+        error: null,
+      };
+    }
     if (args.p_organization_id !== ORGANIZATION_A) {
       const listed = name === 'list_submitted_invoices' || name === 'list_invoice_issue_attempts';
       return { data: listed ? [] : null, error: null };
@@ -254,6 +274,7 @@ for (const role of ['employee', 'buero'] as const) {
 signInAs(world, 'admin');
 await assertChanged('an older version', { invoices: [pressed('ready'), pressed('undated', 2)] });
 await assertChanged('a draft that stands out', { invoices: [pressed('ready'), pressed('credit')] });
+await assertChanged('a draft nobody submitted', { invoices: [pressed('ready'), pressed('plain')] });
 // The Schlussrechnung deducts an Abschlagsrechnung issued after the Admin saw it deduct none.
 await assertChanged('a Schlussrechnung whose deductions moved', {
   invoices: [pressed('ready'), pressed('final')],

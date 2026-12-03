@@ -7,6 +7,7 @@ import { batchReleaseSchema, type BatchReleaseInput, type BatchReleaseOutcome } 
 import { issueInvoice } from './issue-actions';
 import { readIssuedInvoice } from './reads';
 import { readIssueAttempts } from './release-queue';
+import { readInvoiceRelease } from './release-reads';
 import { unusualReasonsOf } from './unusual';
 
 type PressedInvoice = BatchReleaseInput['invoices'][number];
@@ -15,9 +16,9 @@ type PressedInvoice = BatchReleaseInput['invoices'][number];
  * „Alle unauffälligen freigeben“: issues the batch the Admin saw, each draft
  * through „Freigeben“ (issueInvoice) with its own attempt key, in the order
  * the list showed them (oldest submission first). Nothing issues when a
- * pressed draft changed since: issued under another key, returned, at
- * another version, standing out, or a Schlussrechnung deducting other
- * instalments. A draft that stands out by its turn, or that the rules or the
+ * pressed draft is not waiting for release or changed since: issued under
+ * another key, returned, at another version, standing out, or a
+ * Schlussrechnung deducting other instalments. A draft that stands out by its turn, or that the rules or the
  * database refuse, stays submitted and the answer names why; the others
  * still issue.
  */
@@ -34,7 +35,16 @@ export async function releaseUnremarkableInvoices(
     const pressed = parsed.data.invoices;
     const replayed = await replayedInvoices(context, pressed);
     const fresh = pressed.filter((entry) => !replayed.has(entry.invoiceId));
-    const seen = await Promise.all(fresh.map((entry) => readIssuedInvoice(context.orgId, entry.invoiceId)));
+    const seen = await Promise.all(
+      fresh.map(async (entry) => {
+        const [invoice, release] = await Promise.all([
+          readIssuedInvoice(context.orgId, entry.invoiceId),
+          readInvoiceRelease(context.orgId, entry.invoiceId),
+        ]);
+        // Only a draft Büro submitted while release is on belongs to a batch; an Admin issues any other directly.
+        return release.required && release.submission ? invoice : null;
+      }),
+    );
     if (fresh.some((entry, index) => !unchangedSince(entry, seen[index] ?? null))) {
       return { success: false, error: 'release_set_changed' };
     }

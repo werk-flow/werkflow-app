@@ -34,7 +34,7 @@ const UNUSUAL_REASON_LABELS: Record<UnusualReason, string> = {
   negative_total: 'Der Gesamtbetrag ist negativ.',
   credit_line: 'Sie enthält eine Gutschrift (negative Menge).',
   undeducted_instalments:
-    'Die Schlussrechnung zieht Anzahlungen oder Abschläge des Vorhabens nicht ab, weil sie an einen anderen Empfänger gingen.',
+    'Die Schlussrechnung zieht Anzahlungen oder Abschläge des Vorhabens nicht ab, die an einen anderen Kunden oder Rechnungsempfänger gingen.',
   correction: 'Sie korrigiert eine stornierte Rechnung.',
   other_recipient: 'Der Rechnungsempfänger ist nicht der Kunde.',
 };
@@ -271,7 +271,7 @@ function PressNoticeList({ notices }: { notices: PressNotices }) {
   return (
     <>
       {notices.failed.length > 0 && (
-        <SectionError title="Diese Rechnungen wurden nicht freigegeben und warten weiter:">
+        <SectionError title="Diese Rechnungen hat die Freigabe nicht ausgestellt:">
           <ul className="list-disc space-y-1 pl-5">
             {notices.failed.map((failure) => (
               <li key={failure.id}>
