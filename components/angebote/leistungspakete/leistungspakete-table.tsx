@@ -43,40 +43,28 @@ function PackageLineSummary({ entry }: { entry: PackageListEntry }) {
   );
 }
 
-function packageRowMenu(entry: PackageListEntry, actions: PackageRowActions): RowActionMenuItem[] {
-  const edit = {
-    label: 'Bearbeiten',
-    icon: <Pencil className="size-4" />,
-    onSelect: () => actions.onEdit(entry),
-  };
-  if (entry.archived) {
-    return [
-      edit,
-      {
-        label: 'Wiederherstellen',
-        icon: <ArchiveRestore className="size-4" />,
-        onSelect: () => actions.onSetArchived(entry, false),
-      },
-    ];
-  }
-  return [
-    edit,
-    {
-      label: 'Archivieren',
-      icon: <Archive className="size-4" />,
-      onSelect: () => actions.onSetArchived(entry, true),
-      separatorBefore: true,
-    },
-  ];
-}
-
-/** The row's menu with its pending marker. */
+/** The row's menu with its pending marker: edit, and archive or restore. */
 function PackageRowMenu({ entry, actions }: { entry: PackageListEntry; actions: PackageRowActions }) {
   const busy = actions.isBusy(entry.id);
+  const items: RowActionMenuItem[] = [
+    { label: 'Bearbeiten', icon: <Pencil className="size-4" />, onSelect: () => actions.onEdit(entry) },
+    entry.archived
+      ? {
+          label: 'Wiederherstellen',
+          icon: <ArchiveRestore className="size-4" />,
+          onSelect: () => actions.onSetArchived(entry, false),
+        }
+      : {
+          label: 'Archivieren',
+          icon: <Archive className="size-4" />,
+          onSelect: () => actions.onSetArchived(entry, true),
+          separatorBefore: true,
+        },
+  ];
   return (
     <div className="flex items-center justify-end gap-1">
       <InlinePending active={busy} />
-      <RowActionsMenu actions={packageRowMenu(entry, actions)} disabled={busy} />
+      <RowActionsMenu actions={items} disabled={busy} />
     </div>
   );
 }

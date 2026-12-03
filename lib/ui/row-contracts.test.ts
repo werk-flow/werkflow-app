@@ -21,6 +21,7 @@ const PAIRS = [
   [
     'components/angebote/leistungspakete/leistungspakete-table.tsx',
     'components/angebote/leistungspakete/leistungspakete-skeleton.tsx',
+    'components/shared/searchable-list-skeleton.tsx',
   ],
   [
     'components/angebote/offers-list.tsx',
