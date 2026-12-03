@@ -146,9 +146,11 @@ function reviewTarget(
       : leadScope.projectIds.has(artifact.project_id ?? ''));
   // An assigned lead and the lead of a project-level Nachweis open their work's page.
   if (!leadsWork || canAccessTarget || !artifact.job_id) return { leads: leadsWork, targetHref };
-  // A lead not assigned to a project's job opens it from the project's page; a standalone job's
-  // field page refuses them, so that review has no task (werk-flow/werkflow-planning#390 follow-up).
-  const leadProjectNumber = job?.project?.project_number;
+  // A lead not assigned to a project's job opens it from the project's lead view, which needs them to lead
+  // the project too. Otherwise no page opens to them, as on a standalone job, so that review has no task
+  // (werk-flow/werkflow-planning#390 follow-up).
+  const leadProjectNumber =
+    job?.project_id && leadScope?.projectIds.has(job.project_id) ? job.project?.project_number : null;
   return leadProjectNumber
     ? { leads: true, targetHref: `/auftraege/projekt/${encodeURIComponent(leadProjectNumber)}` }
     : { leads: false, targetHref };

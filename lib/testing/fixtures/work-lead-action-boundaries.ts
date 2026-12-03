@@ -173,3 +173,42 @@ world.rpcCalls.length = 0;
 assert.deepEqual(await getWorkArtifacts(jobTarget), { success: false, error: 'load_failed' });
 assert.deepEqual(await approve(changeRecord, changeRevision), { success: false, error: 'load_failed' });
 assert.deepEqual(writes(), []);
+
+// A saved draft sent to review keeps the submit's rule: a recorded answer of the customer without who,
+// how and when is refused before the database writes; with them, the review request is written.
+world.rpc = ({ name }) =>
+  name === 'record_work_artifact_action'
+    ? { data: { version: 2, status: 'submitted' }, error: null }
+    : { data: null, error: { code: 'P0001', message: `unexpected_function_${name}` } };
+const requestReview = () =>
+  recordWorkArtifactAction({
+    artifactId: changeRecord,
+    revisionId: changeRevision,
+    actionId: newId,
+    expectedVersion: 1,
+    actionType: 'review_requested',
+  });
+const answer = {
+  organization_id: ORGANIZATION_A,
+  revision_id: changeRevision,
+  authorization_state: 'authorized',
+};
+world.tables.work_artifact_change_details = [
+  { ...answer, authorized_by: 'Erika Musterfrau', authorization_channel: null, authorized_on: null },
+];
+world.rpcCalls.length = 0;
+assert.deepEqual(await requestReview(), { success: false, error: 'authorization_facts_required' });
+assert.deepEqual(writes(), [], 'an incomplete answer reached the database');
+world.tables.work_artifact_change_details = [
+  {
+    ...answer,
+    authorized_by: 'Erika Musterfrau',
+    authorization_channel: 'verbal',
+    authorized_on: '2026-10-20',
+  },
+];
+assert.equal((await requestReview()).success, true);
+assert.deepEqual(
+  writes().map((call) => call.name),
+  ['record_work_artifact_action'],
+);

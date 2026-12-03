@@ -383,6 +383,9 @@ if (ISOLATED) {
           tasks: [{ sourceId: '8a4b5c6d-7e8f-4a91-a2b3-c4d5e6f70819', targetHref: '/auftraege/projekt/P-7' }],
           leadReads: 1,
         });
+        // A lead of the job alone, not of its project, has no page to review it from.
+        leadScope = { projectIds: [], jobIds: [job] };
+        expect(await reviewTasks()).toEqual({ tasks: [], leadReads: 1 });
         // A standalone job's page refuses a lead not assigned to it, so its review has no task.
         seededRows = {
           ...seededRows,

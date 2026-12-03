@@ -41,6 +41,14 @@ export function useWorkArtifactReviewActions(editor: WorkArtifactEditor) {
         actionType,
         ...(reason !== undefined ? { reason } : {}),
       });
+      if (!result.success && result.error === 'authorization_facts_required') {
+        // Back to the form, where the save marks who, how and when.
+        editor.setEditing(true);
+        setError(
+          'Ergänze bei der Kundenantwort, wer, wie und wann zu- oder abgesagt hat, und reiche dann ein.',
+        );
+        return;
+      }
       if (
         await handleMutationFailure(
           result,

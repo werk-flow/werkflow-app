@@ -353,6 +353,28 @@ async function authorizeReviewer(
   return { success: true, snapshot: { responsibility: 'work_lead', target: toJson(lead.target) } };
 }
 
+/**
+ * A saved draft sent to review keeps the submit's rule: a recorded answer of
+ * the customer names who gave it, how and when (Q13). The database keeps no
+ * such rule, so a previous build's submit still saves.
+ */
+async function refuseIncompleteAnswer(orgId: string, revisionId: string): Promise<ActionFailure | null> {
+  const { data, error } = await loggedRead(
+    'recordWorkArtifactAction: work_artifact_change_details read failed',
+    createSupabaseAdminClient()
+      .from('work_artifact_change_details')
+      .select('authorization_state, authorized_by, authorization_channel, authorized_on')
+      .eq('organization_id', orgId)
+      .eq('revision_id', revisionId)
+      .maybeSingle(),
+  );
+  if (error) return { success: false, error: 'load_failed' };
+  const answered = data?.authorization_state === 'authorized' || data?.authorization_state === 'rejected';
+  return answered && !(data.authorized_by?.trim() && data.authorization_channel && data.authorized_on)
+    ? { success: false, error: 'authorization_facts_required' }
+    : null;
+}
+
 export async function recordWorkArtifactAction(
   input: WorkArtifactActionInput,
 ): Promise<WorkArtifactMutationResult> {
@@ -362,6 +384,10 @@ export async function recordWorkArtifactAction(
   const auth = await authenticateAndAuthorize();
   if (!auth.success) return auth;
   const admin = createSupabaseAdminClient();
+  if (parsed.data.actionType === 'review_requested') {
+    const answer = await refuseIncompleteAnswer(auth.context.orgId, parsed.data.revisionId);
+    if (answer) return answer;
+  }
   let responsibilitySnapshot: Json | null = null;
   if (['internal_approved', 'internal_rejected', 'correction_requested'].includes(parsed.data.actionType)) {
     const reviewer = await authorizeReviewer(auth.context, parsed.data);
