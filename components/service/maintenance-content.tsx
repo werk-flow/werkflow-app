@@ -270,7 +270,7 @@ function MaintenanceTabs({
           </TabsContent>
         </StaleRegion>
       ) : (
-        <MaintenanceWorkspaceFailure onRetry={onRetry} />
+        <MaintenanceWorkspaceFailure />
       )}
     </MaintenanceTabsShell>
   );
@@ -390,7 +390,8 @@ function MaintenanceWorkspaceView({
         : { ok: false as const, error: result.error };
     },
   });
-  const workspace = live.data ?? initial;
+  // The server seed owns the toolbar too; only a route retry recovers an initial failure.
+  const workspace = initial === null ? null : (live.data ?? initial);
   const { showBanner } = useBanner();
   // Row- and card-scoped settle window after a dialog action: the touched
   // plan or due row shows the indicator until the live read lands.

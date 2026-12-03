@@ -350,10 +350,25 @@ world.rpc = (request) =>
   request.name === 'read_maintenance_workspace_page'
     ? { data: null, error: { message: 'workspace unavailable' } }
     : workingRpc(request);
+const { MaintenanceCreateButtons } = await import('@/components/service/maintenance-content');
 for (const q of ['workspace-read-fails', 'workspace-search-fails']) {
-  assert.equal(
-    await renderedProp(() => MaintenancePage({ searchParams: Promise.resolve({ q }) }), 'initial'),
-    null,
+  const tree = await renderTree(() => MaintenancePage({ searchParams: Promise.resolve({ q }) }));
+  assert.ok(
+    tree.some((element) => field(element, 'props', 'initial') === null),
     'failed workspace must keep the authorized billing tab shell mounted',
   );
+  assert.ok(
+    !tree.some((element) => element.type === MaintenanceCreateButtons),
+    'failed workspace must not offer creates before its server read recovers',
+  );
 }
+world.rpc = workingRpc;
+const recovered = await renderTree(() =>
+  MaintenancePage({
+    searchParams: Promise.resolve({ q: 'workspace-read-fails' }),
+  }),
+);
+assert.ok(
+  recovered.some((element) => element.type === MaintenanceCreateButtons),
+  'route retry must restore the server toolbar with plan and coverage creates',
+);

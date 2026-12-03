@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { SectionError } from '@/components/ui/section-error';
+import { RegionLoadError } from '@/components/shared/region-load-error';
 import type { MaintenanceWorkspace } from '@/lib/maintenance/types';
 import { MAINTENANCE_PAGE_PARAMS } from '@/lib/maintenance/workspace-page';
 import { MaintenanceBilling, type BillingView } from './maintenance-billing';
@@ -58,12 +58,12 @@ export function MaintenanceTabsShell({
   );
 }
 
-export function MaintenanceWorkspaceFailure({ onRetry }: { onRetry: () => Promise<void> }) {
+export function MaintenanceWorkspaceFailure() {
   return (
     <>
       {(['due', 'plans', 'coverages'] as const).map((value) => (
         <TabsContent key={value} value={value}>
-          <SectionError onRetry={onRetry}>Die Wartungsübersicht konnte nicht geladen werden.</SectionError>
+          <RegionLoadError>Die Wartungsübersicht konnte nicht geladen werden.</RegionLoadError>
         </TabsContent>
       ))}
     </>

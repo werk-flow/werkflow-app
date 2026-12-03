@@ -98,30 +98,52 @@ test('losing the office role unmounts the billing reader and its open decision d
   await expect(main.getByText('Du hast keinen Zugriff auf die Wartung.', { exact: true })).toBeVisible();
 });
 
-for (const refusal of ['organization_changed', 'http_403']) {
-  test(`a definitive ${refusal} write refusal closes the dialog and discards retained rows`, async ({
-    page,
-  }) => {
-    await openBillingFixture(page, 'maintenance-billing-access');
-    const main = page.getByRole('main', { includeHidden: true });
-    await page.getByRole('button', { name: 'Zurücknehmen', exact: true }).click();
-    const dialog = page.getByRole('dialog');
-    await dialog.getByLabel('Begründung').fill('Falscher Besuch');
-    await dialog.getByRole('button', { name: 'Zurücknehmen', exact: true }).click();
-    await expectHeldWrite(page, 'billing-decision');
-    await page.evaluate(() => window.maintenanceBillingAccess.failRead('organization_changed'));
-    await answerHeldWrite(page, refusal);
-    await expect(dialog).toHaveCount(0);
-    await expect(main.getByText('Rechnung RE-2037-42', { exact: true })).toHaveCount(0);
-    await expect(
-      page.getByRole('alert').filter({ hasText: 'Die Entscheidung wurde abgelehnt.' }),
-    ).toBeVisible();
-    await page.evaluate(() => window.maintenanceBillingAccess.failRead(null));
-    await page.getByRole('button', { name: 'Erneut laden', exact: true }).click();
-    await expect(main.getByText('Rechnung RE-2037-42', { exact: true })).toBeVisible();
-    await expect(dialog).toHaveCount(0);
-  });
-}
+test('a definitive organization_changed write refusal closes the dialog and discards retained rows', async ({
+  page,
+}) => {
+  await openBillingFixture(page, 'maintenance-billing-access');
+  const main = page.getByRole('main', { includeHidden: true });
+  await page.getByRole('button', { name: 'Zurücknehmen', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Begründung').fill('Falscher Besuch');
+  await dialog.getByRole('button', { name: 'Zurücknehmen', exact: true }).click();
+  await expectHeldWrite(page, 'billing-decision');
+  await page.evaluate(() => window.maintenanceBillingAccess.failRead('organization_changed'));
+  await answerHeldWrite(page, 'organization_changed');
+  await expect(dialog).toHaveCount(0);
+  await expect(main.getByText('Rechnung RE-2037-42', { exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Die Entscheidung wurde abgelehnt.' }),
+  ).toBeVisible();
+  await page.evaluate(() => window.maintenanceBillingAccess.failRead(null));
+  await page.getByRole('button', { name: 'Erneut laden', exact: true }).click();
+  await expect(main.getByText('Rechnung RE-2037-42', { exact: true })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+});
+
+test('an untyped action rejection keeps the failed save visible until the next denied refresh clears the rows', async ({
+  page,
+}) => {
+  await openBillingFixture(page, 'maintenance-billing-access');
+  const main = page.getByRole('main', { includeHidden: true });
+  const invoice = main.getByText('Rechnung RE-2037-42', { exact: true });
+  await page.getByRole('button', { name: 'Zurücknehmen', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Begründung').fill('Falscher Besuch');
+  await dialog.getByRole('button', { name: 'Zurücknehmen', exact: true }).click();
+  await expectHeldWrite(page, 'billing-decision');
+  await answerHeldWrite(page, 'untyped_refusal');
+  await expect(
+    dialog.getByText('Die Antwort ist ausgeblieben. Versuche es erneut.', { exact: true }),
+  ).toBeVisible();
+  await expect(invoice).toBeVisible();
+  await expect(dialog.getByLabel('Begründung')).toHaveValue('Falscher Besuch');
+  await page.evaluate(() => window.maintenanceBillingAccess.failRead('organization_changed'));
+  await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await page.getByRole('button', { name: 'Abrechnung aktualisieren', exact: true }).click();
+  await expect(invoice).toHaveCount(0);
+  await expect(main.getByText('Du hast keinen Zugriff auf die Abrechnung.', { exact: true })).toBeVisible();
+});
 
 test('a failed initial workspace keeps tab navigation and the healthy billing reader available', async ({
   page,
@@ -131,6 +153,8 @@ test('a failed initial workspace keeps tab navigation and the healthy billing re
   await expect(
     main.getByText('Die Wartungsübersicht konnte nicht geladen werden.', { exact: true }),
   ).toBeVisible();
+  await main.getByRole('button', { name: 'Erneut laden', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.uiContractServices.navigation)).toEqual(['refresh']);
   await page.getByRole('tab', { name: 'Abrechnung', exact: false }).click();
   await expect(main.getByText('Rechnung RE-2037-42', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Zurücknehmen', exact: true })).toBeVisible();

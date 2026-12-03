@@ -163,7 +163,7 @@ function BillingFields({
       {target.kind === 'in_sykasoft_abgerechnet' ? (
         <>
           <Field
-            label="Rechnungsnummer in Sykasoft"
+            label="Rechnungsnummer in Sykasoft (optional)"
             htmlFor="billing-number"
             error={attempted ? errors['billing-number'] : undefined}
           >

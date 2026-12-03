@@ -103,7 +103,7 @@ function readMaintenanceBillingContract(includeRows: boolean) {
 }
 export async function recordMaintenanceBillingDecision(input: unknown) {
   const refusal = await holdWrite('billing-decision', input);
-  if (refusal === 'http_403') throw Object.assign(new Error('Forbidden'), { status: 403 });
+  if (refusal === 'untyped_refusal') throw new Error('Forbidden');
   if (refusal) return { success: false as const, error: refusal };
   accepted = true;
   return { success: true as const, decisionId: '47400000-0000-4000-8000-000000000080' };
@@ -125,7 +125,7 @@ function BillingReaderFixture() {
   if (failedWorkspace)
     return (
       <MaintenanceTabsShell tab={tab} onTabChange={setTab} totals={null} billing={view}>
-        <MaintenanceWorkspaceFailure onRetry={async () => undefined} />
+        <MaintenanceWorkspaceFailure />
       </MaintenanceTabsShell>
     );
   return (
