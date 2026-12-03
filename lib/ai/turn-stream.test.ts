@@ -67,6 +67,7 @@ test('an author who lost the thread gets no more text or rows, only the end', as
     control: 'read',
     outcome: 'failed',
     hasDetail: false,
+    approval: null,
   });
   stream.end({
     status: 'cancelled',

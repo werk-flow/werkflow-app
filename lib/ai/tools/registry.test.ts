@@ -119,11 +119,27 @@ test('an employee gets the job and harness tools; customers, articles and Liefer
     'kunden_finden',
     'artikel_finden',
     'lieferschein_lesen',
+    'anfrage_anlegen',
     'frage_stellen',
     'plan_zeigen',
   ]);
   expect(names('admin')).toEqual(names('buero'));
-  expect(AI_TOOLS.every((tool) => tool.control === 'read' && !tool.writesMemory)).toBe(true);
+  expect(AI_TOOLS.some((tool) => tool.writesMemory)).toBe(false);
+});
+
+test('a change asks first: exactly the confirm tools run an approved change, under the approval and into its history (B7)', () => {
+  for (const tool of AI_TOOLS) {
+    const confirms = tool.control === 'confirm';
+    expect([tool.name, tool.approved !== undefined, tool.idempotency, tool.audit]).toEqual([
+      tool.name,
+      confirms,
+      confirms ? 'approval_key' : 'not_needed',
+      confirms ? 'domain_history' : 'ledger',
+    ]);
+  }
+  expect(AI_TOOLS.filter((tool) => tool.control !== 'read').map((tool) => tool.name)).toEqual([
+    'anfrage_anlegen',
+  ]);
 });
 
 // The tools' boundary cases and the injection replays need module mocks for identity, the database
@@ -148,4 +164,8 @@ test('every tool refuses a foreign organization, a lower role and a suspended me
 
 test('poisoned record text reaches the model labelled, and the turn then has no write or memory tool', async () => {
   await runFixture('ai-tool-injection');
+});
+
+test('a WerkFlow KI change runs once, only as its approving author, and never denied, expired, changed or replayed', async () => {
+  await runFixture('ai-approvals');
 });

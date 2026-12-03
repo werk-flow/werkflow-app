@@ -45,10 +45,10 @@ function withMessages(window: AiThreadWindow, messages: AiThreadEntry[]): AiThre
 }
 
 /**
- * Where a catch-up read starts: the first answer still being written, the
- * first sequence missing between messages the page holds (a turn of another
- * device it never saw, even when its own later turn settled after it), or
- * after the last message. Everything before it is final.
+ * Where a catch-up read starts: the first answer still being written or card
+ * still waiting, the first sequence missing between messages the page holds
+ * (a turn of another device it never saw, even when its own later turn
+ * settled after it), or after the last message. Everything before it is final.
  */
 export function kiLiveCursor(window: AiThreadWindow | null): number {
   const messages = window?.messages ?? [];
@@ -62,7 +62,11 @@ export function kiLiveCursor(window: AiThreadWindow | null): number {
     }
   }
   const writing = messages.find((message) => message.status === 'streaming')?.sequence;
-  return Math.min(writing ?? firstMissing, firstMissing);
+  // A card that waits changes in place once decided, in another tab too: it is not final either.
+  const waiting = messages.find(
+    (message) => message.role === 'tool' && message.approval?.state === 'pending',
+  )?.sequence;
+  return Math.min(writing ?? firstMissing, waiting ?? firstMissing, firstMissing);
 }
 
 /** A read of the messages from the cursor on, joined with what the page holds: nothing held is dropped. */
