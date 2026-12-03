@@ -15,6 +15,11 @@ const DOCUMENT_TYPES = [
   'kundenliste',
 ] as const;
 
+/**
+ * A document's type guess. Exported for the synthetic fixtures in lib/testing.
+ *
+ * @internal
+ */
 export type DocumentType = (typeof DOCUMENT_TYPES)[number] | 'unbekannt';
 
 // A title word scores 3, a supporting word 1; each counts once per document.
