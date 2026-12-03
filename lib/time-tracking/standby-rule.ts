@@ -34,7 +34,11 @@ export function toStandbyRuleVersions(rows: readonly StandbyRuleRow[]): StandbyR
     .sort(byStartThenRecorded);
 }
 
-/** The version in force on a Berlin date, or none before the first one. */
+/**
+ * The version in force on a Berlin date, or none before the first one. The
+ * sort is stable: of two versions with the same start and recording, the later
+ * one in the readers' order (by id, as the database orders them) wins.
+ */
 function standbyRuleOn(
   versions: readonly StandbyRuleVersion[],
   localDate: string,

@@ -83,7 +83,9 @@ export async function readStandbyRuleSettings(
         recordedAt: row.recorded_at,
       })),
       ruleCount: rows.length,
-      countsToday: standbyCountsOn(toStandbyRuleVersions(rows), today),
+      // Read in the other readers' order (start, recording, id ascending), so an exact tie
+      // resolves to the same switch as in the day views, the Zeitkonto and the database.
+      countsToday: standbyCountsOn(toStandbyRuleVersions(rows.toReversed()), today),
       today,
     },
   };
