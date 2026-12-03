@@ -113,7 +113,7 @@ const writes = [
         successorId: newEquipmentId,
         effectiveAt,
         carryOver: {
-          plans: [{ planId: foreignPlanId, expectedVersion: 1, carry: true }],
+          plans: [{ planId: foreignPlanId, expectedVersion: 1, action: 'end' }],
           components: [{ equipmentId: foreignComponentId, carry: true }],
         },
       }),
