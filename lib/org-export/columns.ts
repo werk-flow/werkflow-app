@@ -15,13 +15,15 @@ type TableName = keyof PublicTables & string;
 type ExcludedTable =
   // WerkFlow KI: threads are private to their author, and no admin reads
   // another person's (werk-flow/werkflow-planning#527). Runs, their cost
-  // ledger and the switch are WerkFlow's own usage state, not records.
+  // ledger and the switch are WerkFlow's own usage state, not records. An
+  // approval belongs to its author's thread; the change it ran is the record.
   | 'ai_threads'
   | 'ai_thread_items'
   | 'ai_runs'
   | 'ai_run_attempts'
   | 'ai_organization_settings'
   | 'ai_thread_files'
+  | 'ai_approvals'
   // Account-wide sign-in codes of a person, no business record.
   | 'email_change_challenges'
   // Rate-limit state of a person before any membership exists.
@@ -105,6 +107,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   client_follow_ups: 'Kunden_Wiedervorlagen',
   client_request_events: 'Anfragen_Ereignisse',
   client_requests: 'Anfragen',
+  client_payment_terms: 'Kunden_Zahlungsbedingungen',
   client_price_condition_leistungen: 'Kunden_Konditionen_Leistungspreise',
   client_price_conditions: 'Kunden_Konditionen',
   client_site_roles: 'Kunden_Objektrollen',
@@ -139,6 +142,8 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   inventory_items: 'Lager_Artikel',
   inventory_locations: 'Lager_Lagerorte',
   inventory_movements: 'Lager_Bewegungen',
+  inventory_stock_count_lines: 'Lager_Zählpositionen',
+  inventory_stock_counts: 'Lager_Zählungen',
   inventory_stock_levels: 'Lager_Bestände',
   inventory_supplier_catalog_articles: 'Lager_Großhandelskatalog',
   inventory_supplier_catalog_imports: 'Lager_Großhandelsimporte',
@@ -178,6 +183,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   maintenance_service_reports: 'Wartungen_Serviceberichte',
   maintenance_visit_finding_resolutions: 'Wartungen_Befunde_geschlossen',
   maintenance_visit_findings: 'Wartungen_Befunde',
+  offer_acceptance_documents: 'Angebote_Annahmen_Belege',
   offer_acceptance_withdrawals: 'Angebote_Annahmen_zurückgenommen',
   offer_acceptances: 'Angebote_Annahmen',
   offer_events: 'Angebote_Verlauf',

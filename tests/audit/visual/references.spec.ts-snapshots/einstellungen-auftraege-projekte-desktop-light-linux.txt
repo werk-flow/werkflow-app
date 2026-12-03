@@ -67,4 +67,9 @@ Mitarbeiter
 Datum
 Aktionen, Aufklappen und andere strukturelle Bedienelemente bleiben weiterhin immer sichtbar.
 Ansicht speichern
+Fällige Wartungen
+Lege fest, wie früh offene Wartungen in Aufgaben erscheinen. Die Auswahl gilt für deine ganze Organisation.
+Fällige Wartungen anzeigen
+Tage im Voraus, von 1 bis 90. Überfällige Wartungen bleiben sichtbar.
+Wartungsvorlauf speichern
 Nicht eingestempelt

@@ -58,6 +58,7 @@
     "auth:check": "bun scripts/check-supabase-project.ts auth",
     "advisors:check": "bun scripts/check-supabase-project.ts advisors",
     "agent-access:check": "bun scripts/agent-access-check.ts",
+    "guards:install-user": "bun scripts/install-user-guards.ts",
     "agent-keys:install": "bun scripts/agent-access-check.ts install",
     "browserbase": "bun scripts/browserbase.ts",
     "staging:invoice": "bun scripts/staging/invoice.ts",
@@ -68,7 +69,7 @@
     "unused:check": "knip --no-progress && bun run unused:production",
     "unused:production": "knip --production --no-progress",
     "format": "prettier --write --log-level warn \"**/*.{ts,tsx,mjs,js,cjs,json,jsonc,css}\"",
-    "format:check": "prettier --check --log-level warn \"**/*.{ts,tsx,mjs,js,cjs,json,jsonc,css}\"",
+    "format:check": "bun scripts/check-format.ts",
     "realtime:check": "bun scripts/check-realtime-parity.ts",
     "security:dependencies": "bun scripts/check-dependency-security.ts",
     "rules:en16931": "bun lib/invoicing/rules/compile.ts"

@@ -413,36 +413,12 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ],
   ['service', sql.SERVICE_SQL_FILES, ['service', 'customers', 'work']],
   ['service-atomic-writes', ['service_atomic_writes.sql'], ['service', 'planning']],
-  ['equipment-replacement', ['equipment_replacement_carry_over.sql'], ['service']],
+  ['equipment-replacement', sql.EQUIPMENT_REPLACEMENT_SQL_FILES, ['service']],
   ['maintenance-visit-next-actions', sql.MAINTENANCE_VISIT_SQL_FILES, sql.MAINTENANCE_VISIT_SQL_SCOPES],
-  [
-    'inventory-ledger',
-    [
-      'inventory_ledger.sql',
-      'inventory_transfers.sql',
-      'inventory_transfers_concurrency.sql',
-      'inventory_atomic_writes.sql',
-      'inventory_import_preview.sql',
-      'inventory_article_prices.sql',
-      'inventory_article_prices_concurrency.sql',
-      'inventory_supplier_catalog.sql',
-      'inventory_supplier_catalog_search.sql',
-      'inventory_supplier_catalog_prices.sql',
-      'inventory_item_units.sql',
-      'inventory_item_units_concurrency.sql',
-      'job_material_use.sql',
-      'job_material_use_concurrency.sql',
-      'job_material_retries.sql',
-      'job_material_retries_concurrency.sql',
-      'job_material_planning.sql',
-      'job_material_planning_concurrency.sql',
-      'inventory_supplier_catalog_concurrency.sql',
-    ],
-    ['inventory'],
-  ],
+  ['inventory-ledger', sql.INVENTORY_LEDGER_SQL_FILES, ['inventory']],
   ['leistung-prices', ['leistung_prices.sql', 'client_price_conditions.sql'], ['commercial', 'customers']],
   ['offers', sql.OFFER_SQL_FILES, ['commercial', 'customers']],
-  ['invoice-drafts', ['invoice_drafts.sql', 'invoice_line_sources.sql'], ['commercial', 'customers']],
+  ['invoice-drafts', sql.INVOICE_DRAFT_SQL_FILES, ['commercial', 'customers']],
   ['invoice-issue', ['invoice_issue.sql', 'invoice_issue_concurrency.sql'], ['commercial', 'documents']],
   ['document-deliveries', ['document_deliveries.sql'], ['commercial', 'documents']],
   ['invoice-cancel', sql.INVOICE_CANCEL_SQL_FILES, ['commercial', 'documents']],
@@ -617,8 +593,8 @@ export function getTestGroups(repositoryRoot: string): TestGroup[] {
 }
 
 /** Static gates run in every plan; each runs its package script. */
-function staticGates(): TestGroup[] {
-  const gate = (id: string, files: readonly string[], script: string): TestGroup => ({
+export function staticGates(): (TestGroup & { script: string })[] {
+  const gate = (id: string, files: readonly string[], script: string): TestGroup & { script: string } => ({
     id: `static:${id}`,
     kind: 'static',
     files,
@@ -643,7 +619,7 @@ function staticGates(): TestGroup[] {
     gate('docs', ['scripts/check-docs.ts'], 'docs:check'),
     gate('coverage', ['scripts/check-test-coverage.ts'], 'test:coverage'),
     gate('unused', ['knip.ts'], 'unused:check'),
-    gate('format', ['.prettierrc.json'], 'format:check'),
+    gate('format', ['.prettierrc.json', 'scripts/check-format.ts'], 'format:check'),
     gate('migration-order', ['scripts/check-migration-order.ts'], 'migrations:order'),
   ];
 }

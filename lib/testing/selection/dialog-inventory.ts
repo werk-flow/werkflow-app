@@ -98,8 +98,15 @@ export const DIALOG_INVENTORY = {
       { route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-correct' },
     ],
   },
-  'components/rechnungen/invoice-issue.tsx#IssueInvoiceButton|Rechnung ausstellen?': {
-    audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-issue' }],
+  "components/rechnungen/invoice-issue.tsx#IssueInvoiceButton|{releasing ? 'Rechnung freigeben und ausstellen?' : 'Rechnung ausstellen?'}":
+    {
+      audits: [
+        { route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-issue' },
+        { route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-release' },
+      ],
+    },
+  'components/rechnungen/invoice-release.tsx#ReturnInvoiceDialog|Rechnung zurückgeben?': {
+    audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-return' }],
   },
   "components/angebote/leistungen/leistung-dialog.tsx#LeistungDialog|{entry ? 'Leistung bearbeiten' : 'Leistung anlegen'}":
     {
@@ -267,6 +274,11 @@ export const DIALOG_INVENTORY = {
   'components/inventar/inventory-location-dialog.tsx#LocationDialog|Lager anlegen': {
     audits: [{ route: '/inventar', role: 'admin', opener: 'inventory.location' }],
   },
+  'components/inventar/stock-count-view.tsx#DiscardCount|Zählung verwerfen?': {
+    audits: [
+      { route: '/inventar/zaehlung/[countId]', role: 'admin', opener: 'inventory.stock-count-discard' },
+    ],
+  },
   'components/inventar/inventory-stock-adjustment-dialog.tsx#StockAdjustmentDialog|Bestand ändern': {
     audits: [{ route: '/inventar', role: 'admin', opener: 'inventory.stock-adjustment' }],
   },
@@ -345,6 +357,9 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'customers.conditions' }],
     },
+  'components/kunden/client-payment-terms-section.tsx#PaymentTermsDialog|Zahlungsbedingungen': {
+    audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'customers.payment-terms' }],
+  },
   'components/kunden/client-site-roles-dialog.tsx#ClientSiteRolesDialog|Rollen am Einsatzort': {
     audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'customers.site-roles' }],
   },
@@ -488,7 +503,10 @@ export const DIALOG_INVENTORY = {
     ],
   },
   'components/service/equipment-form-dialog.tsx#EquipmentFormDialog|{title}': {
-    audits: [{ route: '/service/anlagen', role: 'admin', opener: 'service.equipment-form' }],
+    audits: [
+      { route: '/service/anlagen', role: 'admin', opener: 'service.equipment-form' },
+      { route: '/service/anlagen/[equipmentNumber]', role: 'admin', opener: 'service.equipment-replace' },
+    ],
   },
   'components/service/equipment-reason-confirm-dialogs.tsx#EquipmentCorrectionDialog|Abschlussaktion korrigieren?':
     {

@@ -116,7 +116,8 @@ export function KiToolRow({
   onToggle,
 }: {
   row: AiToolRow;
-  running: boolean | 'stopped';
+  /** `waiting`: a confirm call whose card waits for the person. */
+  running: boolean | 'stopped' | 'waiting';
   organizationId: string;
   threadId: string;
   /** Kept by the timeline, so a row scrolled out of view and back stays open. */
@@ -130,9 +131,11 @@ export function KiToolRow({
       ? 'läuft …'
       : running === 'stopped'
         ? 'Abgebrochen'
-        : row.outcome && row.outcome !== 'ok'
-          ? OUTCOME_TEXT[row.outcome]
-          : null;
+        : running === 'waiting'
+          ? 'wartet auf deine Bestätigung'
+          : row.outcome && row.outcome !== 'ok'
+            ? OUTCOME_TEXT[row.outcome]
+            : null;
   const header = (
     <>
       <Icon className="text-muted-foreground" aria-hidden="true" />

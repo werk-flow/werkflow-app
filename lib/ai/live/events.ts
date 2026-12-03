@@ -14,7 +14,7 @@ import { z } from '@/lib/zod';
  * code (the server-side reload switch). Raise it with every change of the
  * shapes below.
  */
-export const KI_LIVE_PROTOCOL = 3;
+export const KI_LIVE_PROTOCOL = 4;
 
 /** The broadcast event name every message of the channel uses. */
 export const KI_LIVE_EVENT = 'ki';

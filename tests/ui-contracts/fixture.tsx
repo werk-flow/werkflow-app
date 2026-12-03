@@ -77,6 +77,7 @@ import {
   SupplierCatalogContractFixture,
 } from './supplier-catalog-boundaries';
 import { initializeInventoryUnitBoundary, InventoryUnitContractFixture } from './inventory-unit-boundaries';
+import { InventoryStockCountContractFixture } from './inventory-stock-count-fixture';
 import { ArticleTermsContractFixture, initializeArticleTermsBoundary } from './article-terms-boundaries';
 import {
   initializeInventoryMovementsBoundary,
@@ -87,6 +88,7 @@ import {
   CustomerConditionsContractFixture,
   CustomerConditionsSectionContractFixture,
 } from './customer-conditions-boundaries';
+import { CustomerPaymentTermsContractFixture } from './customer-payment-terms-boundaries';
 import { BillingReviewContractFixture } from './billing-review-boundaries';
 import { OffersContractFixture } from './offers-boundaries';
 import { OfferWorkLinkContractFixture } from './offer-work-link-boundaries';
@@ -99,6 +101,7 @@ import {
 } from './invoice-editor-boundaries';
 import { AuthUrlContractFixture } from './auth-url-boundaries';
 import { MaintenanceBillingContractFixture } from './maintenance-billing-boundaries';
+import { MaintenanceSettingsContractFixture } from './maintenance-settings-boundaries';
 import { ServiceReportDeliveryContractFixture } from './service-report-delivery-boundaries';
 import { OfferDeliveryContractFixture } from './offer-delivery-boundaries';
 import { useEffect, useState } from 'react';
@@ -647,6 +650,8 @@ createRoot(root).render(
     <SupportTriageContractFixture />
   ) : window.uiContractFixture === 'support-filing' ? (
     <SupportFilingContractFixture />
+  ) : window.uiContractFixture === 'inventory-stock-count' ? (
+    <InventoryStockCountContractFixture />
   ) : window.uiContractFixture === 'inventory-unit' ? (
     <InventoryUnitContractFixture />
   ) : window.uiContractFixture === 'article-terms' ? (
@@ -668,6 +673,10 @@ createRoot(root).render(
   ) : window.uiContractFixture === 'customer-conditions-section' ? (
     <BannerProvider>
       <CustomerConditionsSectionContractFixture />
+    </BannerProvider>
+  ) : window.uiContractFixture === 'customer-payment-terms' ? (
+    <BannerProvider>
+      <CustomerPaymentTermsContractFixture />
     </BannerProvider>
   ) : window.uiContractFixture === 'billing-review' ? (
     <BannerProvider>
@@ -710,6 +719,8 @@ createRoot(root).render(
     window.uiContractFixture === 'maintenance-billing-access' ||
     window.uiContractFixture === 'maintenance-billing-workspace-error' ? (
     <MaintenanceBillingContractFixture />
+  ) : window.uiContractFixture === 'maintenance-settings' ? (
+    <MaintenanceSettingsContractFixture />
   ) : window.uiContractFixture === 'service-report-delivery' ? (
     <ServiceReportDeliveryContractFixture />
   ) : window.uiContractFixture === 'offer-delivery' ? (

@@ -2,8 +2,9 @@ import { afterAll, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 
 // A failed read on the equipment detail must not look like missing data: the
 // lookup failure is not "not found", and a failed label, actor, link,
-// predecessor-history or plan read fails the detail instead of dropping links,
-// history or a plan the replacement must ask about.
+// predecessor-history, plan or plan-scope read fails the detail instead of
+// dropping links, history, a plan the replacement must ask about or the facts
+// that decide its default.
 const equipmentRow = {
   id: 'equipment-1',
   organization_id: 'org',
@@ -19,6 +20,14 @@ const equipmentRow = {
   voided_at: null,
   version: 1,
 };
+/** A plan with its contract and the count of its Anlagen, as the embed returns them. */
+function planScopeRow(id: string, coverageNumber: string | null) {
+  return {
+    id,
+    coverage: coverageNumber ? { coverage_number: coverageNumber } : null,
+    revision: { equipment: [{ count: 1 }] },
+  };
+}
 const tableRows: Record<string, unknown[]> = {
   installed_equipment: [
     equipmentRow,
@@ -32,6 +41,7 @@ const tableRows: Record<string, unknown[]> = {
   client_sites: [{ id: 'site-1', name: 'Heizraum', street: null, postal_code: null, city: null }],
   profiles: [{ id: 'user-1', first_name: 'Erika', last_name: 'Muster', email: null }],
   jobs: [{ id: 'job-1', job_number: 'AUF-1', title: 'Wartung' }],
+  maintenance_plans: [planScopeRow('plan-1', 'WV-2026-001')],
 };
 const rpcRows: Record<string, unknown[]> = {
   list_installed_equipment_predecessor_events: [
@@ -129,6 +139,8 @@ test('the detail carries the Vorgänger history and the running plans a replacem
       status: 'active',
       templateName: 'Heizungswartung',
       nextDueDate: null,
+      coversOtherEquipment: false,
+      coverageNumber: 'WV-2026-001',
     },
   ]);
   expect(result.equipment.replacementPlansOverflow).toBe(false);
@@ -178,6 +190,7 @@ test('a failed related read fails the detail and is logged', async () => {
     'jobs',
     'list_installed_equipment_predecessor_events',
     'list_installed_equipment_replacement_plans',
+    'maintenance_plans',
   ]) {
     failing = table;
     loggedFailures.mockClear();

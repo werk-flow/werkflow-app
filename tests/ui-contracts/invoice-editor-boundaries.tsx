@@ -91,6 +91,7 @@ const SETTINGS: InvoiceSettings = {
   paymentDueDays: 14,
   discountDays: null,
   discountBasisPoints: null,
+  releaseRequired: false,
 };
 
 export function InvoiceEditorContractFixture(): React.JSX.Element {

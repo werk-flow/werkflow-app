@@ -66,6 +66,7 @@ const streamedText = (events: Awaited<ReturnType<typeof readTurn>>) =>
 const ROLE_TOOLS = {
   employee: ['auftraege_finden', 'auftrag_lesen', 'frage_stellen', 'plan_zeigen'],
   admin: [
+    'anfrage_anlegen',
     'artikel_finden',
     'auftraege_finden',
     'auftrag_lesen',

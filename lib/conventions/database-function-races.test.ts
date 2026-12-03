@@ -36,8 +36,14 @@ const VERSION_BUMP_EXEMPTIONS: Readonly<Record<string, string>> = {
     'a relative balance change (`current_balance_minutes + minutes`) that decides nothing on the account; the update’s own row lock orders it after any writer that holds the account',
   'public.create_time_account_policy_version::time_account_policies':
     'the only writer of time_account_policies; every call serializes on the organization’s time_policy advisory lock before it reads, and p_operation_id answers a retry',
+  'public.set_invoice_release_required::invoices':
+    'an Admin’s switch, idempotent by its target value: it returns each waiting invoice it reads `for update`, and a repeat finds none waiting',
   'app_private.sync_legacy_job_planning_occurrence::planning_occurrences':
     'a trigger that mirrors the job row its statement changed onto the projected occurrence; it reads no occurrence first, and the cancel’s own `status <> cancelled` filter is rechecked under the update’s row lock',
+  'public.save_inventory_stock_count_line::inventory_stock_counts':
+    'the revision counts entries and decides nothing here; app_private.lock_open_inventory_stock_count locks the count `for update` first, and the booking is the step that names the expected revision',
+  'public.review_inventory_stock_count::inventory_stock_counts':
+    'a review starts a new revision whatever came before; app_private.lock_open_inventory_stock_count locks the count `for update` first, and the booking is the step that names the expected revision',
 };
 
 const KEY_PARAMETER =
