@@ -5,6 +5,7 @@ import {
   CARD_INVOICE,
   DIRECT_DEBIT_INVOICE,
   EXEMPT_INVOICE,
+  FINAL_INVOICE,
   MIXED_RATE_INVOICE,
   PARTIAL_INVOICE,
   PREPAYMENT_INVOICE,
@@ -25,6 +26,22 @@ describe('toEn16931', () => {
     );
     // Nothing is owed on a Storno, so it carries no payment terms.
     expect(xml).not.toContain('SpecifiedTradePaymentTerms');
+  });
+
+  test('a Schlussrechnung names each deducted instalment (BG-3) and subtracts it in a line per rate', () => {
+    const xml = toEn16931(calculateInvoice(FINAL_INVOICE));
+    expect(xml).toContain('<ram:TypeCode>380</ram:TypeCode>');
+    const references = [...xml.matchAll(/<ram:InvoiceReferencedDocument>\s*<ram:IssuerAssignedID>([^<]+)</g)];
+    expect(references.map(([, number]) => number)).toEqual(['RE-2026-0004', 'RE-2026-0005']);
+    // A deduction is quantity -1 at a positive price (BR-27), so its line amount is negative.
+    expect(xml).toMatch(
+      /<ram:Name>Abzug Abschlagsrechnung RE-2026-0005 vom 14\.11\.2026, 7 %<\/ram:Name>[\s\S]*?<ram:ChargeAmount>39\.90<[\s\S]*?<ram:BilledQuantity unitCode="C62">-1<[\s\S]*?<ram:LineTotalAmount>-39\.90</,
+    );
+    // The VAT left at 19 % is the work's 10.145,92 less 1.824,00 and 2.905,10.
+    expect(xml).toMatch(
+      /<ram:CalculatedAmount>5416\.82<\/ram:CalculatedAmount>[\s\S]*?<ram:BasisAmount>28509\.57</,
+    );
+    expect(xml).toContain('<ram:DuePayableAmount>33926.39</ram:DuePayableAmount>');
   });
 
   test('each document type is written as its UNTDID 1001 code (BT-3)', () => {

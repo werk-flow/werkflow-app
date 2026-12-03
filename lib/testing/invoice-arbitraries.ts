@@ -2,6 +2,7 @@ import fc from 'fast-check';
 import type { PriceQuantity } from '@/lib/inventory/line-amount';
 import { EMPTY_COMPANY_PROFILE_DETAILS } from '@/lib/company-profile/profile';
 import { addLocalDays } from '@/lib/date-time/berlin';
+import { calculateInvoice } from '@/lib/invoicing/calculate';
 import type { InvoiceDraft, InvoiceTax } from '@/lib/invoicing/model';
 import { STANDARD_RATE_INVOICE } from '@/lib/invoicing/fixtures/reference-invoices';
 import type { IssueSnapshot } from '@/lib/invoices/issue-model';
@@ -98,6 +99,21 @@ export const invoiceDraftArbitrary: fc.Arbitrary<InvoiceDraft> = fc
     lines: lines.map((line, index) => ({ ...line, id: String(index + 1) })),
   }));
 
+/**
+ * A final invoice: a drawn work deducting zero to six drawn instalments, each with its VAT rows as the
+ * invoice core computed them at its issue, so an instalment may have rates the work lacks.
+ */
+export const finalInvoiceDraftArbitrary: fc.Arbitrary<InvoiceDraft> = fc
+  .tuple(invoiceDraftArbitrary, fc.array(invoiceDraftArbitrary, { maxLength: 6 }))
+  .map(([work, instalments]) => ({
+    ...work,
+    deductions: instalments.map((instalment, index) => ({
+      invoice: { number: `RE-2026-${String(index + 10).padStart(4, '0')}`, issueDate: '2026-10-01' },
+      name: `Abzug Abschlagsrechnung ${index + 1}`,
+      amounts: calculateInvoice(instalment).taxSubtotals,
+    })),
+  }));
+
 /** A draft line as the editor and the save send it, with quantities drawn from `thousandths`. */
 export function draftLineValuesArbitrary(thousandths: fc.Arbitrary<bigint>): fc.Arbitrary<InvoiceLineValues> {
   return fc
@@ -173,3 +189,12 @@ export const ISSUE_SNAPSHOT: IssueSnapshot = {
     address: { lines: ['Hofweg 1'], postalCode: '10117', city: 'Berlin', countryCode: 'DE' },
   },
 };
+
+/** The cents of every `<ram:{name}>` amount of an e-invoice in document order; a currency attribute is allowed. */
+export function xmlAmountsOf(xml: string, name: string): number[] {
+  return [
+    ...xml.matchAll(new RegExp(`<ram:${name}(?: [^>]*)?>(-?)(\\d+)\\.(\\d{2})</ram:${name}>`, 'g')),
+  ].map(
+    ([, sign, whole = '0', fraction = '0']) => (sign ? -1 : 1) * (Number(whole) * 100 + Number(fraction)),
+  );
+}

@@ -30,7 +30,14 @@ const storedArbitrary = fc
     fc.constantFrom(...INVOICE_KINDS),
     fc.array(lineArbitrary, { minLength: 1, maxLength: 40 }),
   )
-  .map(([terms, kind, lines]) => ({ ...terms, kind, lines, cancels: null, cancellationReason: null }));
+  .map(([terms, kind, lines]) => ({
+    ...terms,
+    kind,
+    lines,
+    cancels: null,
+    cancellationReason: null,
+    deductions: [],
+  }));
 
 const ISSUE = { number: 'RE-2037-001', issueDate: '2037-11-20' };
 

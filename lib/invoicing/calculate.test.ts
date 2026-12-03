@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { calculateInvoice } from './calculate';
 import {
   EXEMPT_INVOICE,
+  FINAL_INVOICE,
   MIXED_RATE_INVOICE,
   REFERENCE_INVOICES,
   STANDARD_RATE_INVOICE,
@@ -15,6 +16,13 @@ import type { CalculatedInvoice, InvoiceDraft } from './model';
 // (EN 16931 BR-CO), never per line.
 const [firstStandardLine] = STANDARD_RATE_INVOICE.lines;
 if (!firstStandardLine) throw new Error('fixture without lines');
+
+/** A deduction of `basisCents` net and `taxCents` VAT at 19 %, as an instalment was issued. */
+const deducted = (number: string, basisCents: number, taxCents: number) => ({
+  invoice: { number, issueDate: '2026-10-01' },
+  name: `Abzug Abschlagsrechnung ${number}`,
+  amounts: [{ tax: { category: 'S' as const, rateBasisPoints: 1900 }, basisCents, taxCents }],
+});
 
 const CASES: ReadonlyArray<{
   case: string;
@@ -67,6 +75,42 @@ const CASES: ReadonlyArray<{
     lineNetCents: [-2],
     taxSubtotals: [{ rate: 1900, basisCents: -2, taxCents: 0 }],
     totals: { lineNetCents: -2, taxCents: 0, grossCents: -2, paidCents: 0, dueCents: -2 },
+  },
+  {
+    case: 'a Schlussrechnung deducts each instalment per rate with its VAT as issued, the 7 % fully',
+    draft: FINAL_INVOICE,
+    // The work's four lines, then the Anzahlung at 19 % and the Abschlag at 19 % and 7 %.
+    lineNetCents: [4800000, 123457, 416500, 3990, -960000, -1529000, -3990],
+    taxSubtotals: [
+      // 19 % of 53.399,57 = 10.145,92; less 1.824,00 and 2.905,10
+      { rate: 1900, basisCents: 2850957, taxCents: 541682 },
+      // 7 % of 39,90 = 2,79; less the Abschlag's 2,79
+      { rate: 700, basisCents: 0, taxCents: 0 },
+    ],
+    totals: { lineNetCents: 2850957, taxCents: 541682, grossCents: 3392639, paidCents: 0, dueCents: 3392639 },
+  },
+  {
+    case: 'a remainder keeps the cent the instalments rounded away: 1 ct VAT on 1 ct net',
+    // 19 % of 10,03 = 1,9057 → 1,91; each 5,01 Abschlag 0,9519 → 0,95; left 0,01, whose own 19 % rounds to 0
+    draft: {
+      ...STANDARD_RATE_INVOICE,
+      lines: [{ ...firstStandardLine, quantity: '1', unitPriceCents: 1003 }],
+      deductions: [deducted('RE-1', 501, 95), deducted('RE-2', 501, 95)],
+    },
+    lineNetCents: [1003, -501, -501],
+    taxSubtotals: [{ rate: 1900, basisCents: 1, taxCents: 1 }],
+    totals: { lineNetCents: 1, taxCents: 1, grossCents: 2, paidCents: 0, dueCents: 2 },
+  },
+  {
+    case: 'a Schlussrechnung whose instalments exceed the work owes a negative remainder',
+    draft: {
+      ...STANDARD_RATE_INVOICE,
+      lines: [{ ...firstStandardLine, quantity: '1', unitPriceCents: 10000 }],
+      deductions: [deducted('RE-1', 15000, 2850)],
+    },
+    lineNetCents: [10000, -15000],
+    taxSubtotals: [{ rate: 1900, basisCents: -5000, taxCents: -950 }],
+    totals: { lineNetCents: -5000, taxCents: -950, grossCents: -5950, paidCents: 0, dueCents: -5950 },
   },
 ];
 

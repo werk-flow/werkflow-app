@@ -48,7 +48,7 @@ const TARGET_TYPE_LABELS: Record<AttachDocumentDialogProps['targetType'], string
   employee: 'Mitarbeiter',
   equipment: 'Anlage',
   service_case: 'Servicefall',
-  maintenance_coverage: 'die operative Abdeckung',
+  maintenance_coverage: 'Wartungsvertrag',
 };
 
 type AttachTargetType = AttachDocumentDialogProps['targetType'];

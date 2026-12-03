@@ -9,6 +9,7 @@ import { afterAll, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 const PLAN = '00000000-0000-4000-8000-000000000001';
 const DUE = '00000000-0000-4000-8000-000000000002';
 const REVISION = '00000000-0000-4000-8000-000000000003';
+const NO_IDS: string[] = [];
 const tableRows: Record<string, unknown[]> = {
   maintenance_plans: [
     {
@@ -41,7 +42,7 @@ const tableRows: Record<string, unknown[]> = {
 const selection = {
   due: { total: 120, hasAny: true, overdue: 7, ids: [DUE] },
   plans: { total: 75, hasAny: true, ids: [PLAN] },
-  coverages: { total: 0, hasAny: false, ids: [] },
+  coverages: { total: 0, hasAny: false, ids: NO_IDS },
 };
 let failingSiteLookup = false;
 const rpcCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
@@ -170,6 +171,34 @@ test.skipIf(!ISOLATED)('a failed site lookup fails the workspace and is logged',
   expect(loggedFailures).toHaveBeenCalled();
 });
 
+test.skipIf(!ISOLATED)(
+  'a contract without an Einsatzort lists for every Einsatzort with its running plans',
+  async () => {
+    const getMaintenanceWorkspace = await loadMaintenanceWorkspace();
+    const contract = {
+      id: '00000000-0000-4000-8000-000000000004',
+      coverage_number: 'WDV-2027-1',
+      client_id: 'client-1',
+      site_id: null,
+      status: 'active',
+      review_due_date: null,
+      running_plans: [{ count: 2 }],
+    };
+    tableRows.maintenance_coverages = [contract];
+    selection.coverages = { total: 1, hasAny: true, ids: [contract.id] };
+    try {
+      const result = await getMaintenanceWorkspace(QUERY);
+      if (!result.success) throw new Error(result.error);
+      expect(
+        result.workspace.coverages.map((item) => [item.coverageNumber, item.siteName, item.runningPlanCount]),
+      ).toEqual([['WDV-2027-1', null, 2]]);
+    } finally {
+      tableRows.maintenance_coverages = [];
+      selection.coverages = { total: 0, hasAny: false, ids: NO_IDS };
+    }
+  },
+);
+
 test.skipIf(ISOLATED)('maintenance workspace reads pass in an isolated process', async () => {
   const child = Bun.spawn([process.execPath, 'test', import.meta.path], {
     env: { ...process.env, MAINTENANCE_WORKSPACE_READS_ISOLATED: '1' },
@@ -186,5 +215,5 @@ test.skipIf(ISOLATED)('maintenance workspace reads pass in an isolated process',
     `${stdout}
 ${stderr}`,
   ).toBe(0);
-  expect(stderr).toContain('3 pass');
+  expect(stderr).toContain('4 pass');
 });

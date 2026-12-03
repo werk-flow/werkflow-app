@@ -30,6 +30,7 @@ import {
   maintenanceCompletionSchema,
   maintenanceCoverageSchema,
   maintenanceExceptionSchema,
+  maintenancePlanCoverageSchema,
   maintenancePlanSchema,
   maintenanceScheduleSchema,
   maintenanceServiceCaseLinkSchema,
@@ -56,6 +57,7 @@ function maintenanceFailureCode(error: { message?: string } | null, fallback: st
     'maintenance_plan_not_found',
     'maintenance_plan_site_mismatch',
     'maintenance_plan_coverage_mismatch',
+    'maintenance_plan_coverage_change_not_allowed',
     'maintenance_plan_equipment_mismatch',
     'maintenance_template_version_unavailable',
     'maintenance_overlap_reason_required',
@@ -263,6 +265,38 @@ export async function setMaintenancePlanArchived(rawInput: {
       success: false,
       error: maintenanceFailureCode(error, 'maintenance_archive_failed'),
     };
+  refreshMaintenancePaths();
+  return { success: true };
+}
+
+/** „Vertrag zuordnen“: sets the plan's Wartungsvertrag, or clears it with null. Admin and Büro only. */
+export async function setMaintenancePlanCoverage(rawInput: {
+  planId: string;
+  expectedVersion: number;
+  maintenanceCoverageId: string | null;
+  idempotencyKey: string;
+}): Promise<MaintenanceActionResult> {
+  const parsed = maintenancePlanCoverageSchema.safeParse(rawInput);
+  if (!parsed.success) return { success: false, error: 'invalid_input' };
+  const context = await requireServiceManager();
+  if ('success' in context) return context;
+  const { error } = await context.admin.rpc(
+    'set_maintenance_plan_coverage',
+    rpcArgs('set_maintenance_plan_coverage', {
+      p_organization_id: context.organizationId,
+      p_maintenance_plan_id: parsed.data.planId,
+      p_expected_version: parsed.data.expectedVersion,
+      p_maintenance_coverage_id: parsed.data.maintenanceCoverageId,
+      p_actor_id: context.actorId,
+      p_idempotency_key: parsed.data.idempotencyKey,
+    }),
+  );
+  if (error) {
+    const code = maintenanceFailureCode(error, 'maintenance_plan_coverage_failed');
+    if (code === 'maintenance_plan_coverage_failed')
+      logError('setMaintenancePlanCoverage: rpc failed', error);
+    return { success: false, error: code };
+  }
   refreshMaintenancePaths();
   return { success: true };
 }

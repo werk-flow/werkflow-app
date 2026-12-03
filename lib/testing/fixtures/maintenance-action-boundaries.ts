@@ -1,4 +1,4 @@
-// Actual maintenance workspace, coverage, due-work and evidence actions over
+// Actual maintenance workspace, coverage, plan-contract, due-work and evidence actions over
 // the in-memory database (plan and visit-scheduling writes are
 // maintenance-write-boundaries.ts): a field worker is refused before any
 // database access and reads a job's maintenance context only on an own
@@ -16,6 +16,8 @@ const ownServiceCaseId = '8e000000-0000-4000-8000-000000000006';
 const revisionId = '8e000000-0000-4000-8000-000000000007';
 const coverageId = '8e000000-0000-4000-8000-000000000008';
 const idempotencyKey = '8e000000-0000-4000-8000-000000000009';
+const ownPlanId = '8e000000-0000-4000-8000-00000000000a';
+const foreignCoverageId = '8e000000-0000-4000-8000-00000000000b';
 
 const world = installActionWorld({
   maintenance_due_work: [
@@ -48,6 +50,7 @@ const {
   completeMaintenanceDueWork,
   linkMaintenanceServiceCase,
   recordMaintenanceVisitMissed,
+  setMaintenancePlanCoverage,
   getMaintenanceEvidenceOptions,
   getAssignedMaintenanceContextForJob,
 } = await import('@/lib/maintenance/actions');
@@ -133,6 +136,26 @@ const officeCalls = [
         idempotencyKey,
       }),
   ],
+  [
+    'setMaintenancePlanCoverage',
+    () =>
+      setMaintenancePlanCoverage({
+        planId: foreignPlanId,
+        expectedVersion: 1,
+        maintenanceCoverageId: null,
+        idempotencyKey,
+      }),
+  ],
+  [
+    'setMaintenancePlanCoverage with a foreign contract',
+    () =>
+      setMaintenancePlanCoverage({
+        planId: ownPlanId,
+        expectedVersion: 1,
+        maintenanceCoverageId: foreignCoverageId,
+        idempotencyKey,
+      }),
+  ],
 ] as const;
 const fieldContext = [
   'getAssignedMaintenanceContextForJob',
@@ -160,6 +183,7 @@ refuseForeignIds(
     [foreignPlanId, 'maintenance_plan_not_found'],
     [foreignDueWorkId, 'maintenance_due_not_found'],
     [foreignSiteId, 'maintenance_coverage_site_mismatch'],
+    [foreignCoverageId, 'maintenance_plan_coverage_mismatch'],
   ]),
 );
 const refusals = [
@@ -169,6 +193,8 @@ const refusals = [
   [officeCalls[6], 'maintenance_due_not_found'],
   [officeCalls[7], 'maintenance_plan_not_found'],
   [officeCalls[9], 'maintenance_due_not_found'],
+  [officeCalls[10], 'maintenance_plan_not_found'],
+  [officeCalls[11], 'maintenance_plan_coverage_mismatch'],
 ] as const;
 for (const [call, error] of refusals) {
   await assertRefused(world, [call], { success: false, error }, 'one-call');

@@ -271,6 +271,14 @@ export function MaintenanceDueList({
 
 export type MaintenanceCoverage = MaintenanceWorkspace['coverages'][number];
 
+const ALL_SITES = 'Alle Einsatzorte';
+
+/** How many running plans a contract holds, in words. */
+function runningPlansLabel(count: number): string {
+  if (count === 0) return 'Kein laufender Plan';
+  return count === 1 ? '1 laufender Plan' : `${count} laufende Pläne`;
+}
+
 function MaintenancePendingCoverageRow({ draft }: { draft: MaintenanceCoveragePendingDraft }): ReactElement {
   return (
     <div
@@ -283,13 +291,13 @@ function MaintenancePendingCoverageRow({ draft }: { draft: MaintenanceCoveragePe
       <span className="flex min-w-0 items-center gap-2 break-words">
         <InlinePending active />
         <span className="min-w-0">
-          <span className="block font-medium">Abdeckung wird gespeichert</span>
+          <span className="block font-medium">Wartungsvertrag wird gespeichert</span>
           <span className="text-xs text-muted-foreground">{draft.reference ?? 'Keine Referenz'}</span>
         </span>
       </span>
       <span className="min-w-0 break-words text-sm">
         <span className="block">{draft.clientName}</span>
-        <span className="text-xs text-muted-foreground">{draft.siteName}</span>
+        <span className="text-xs text-muted-foreground">{draft.siteName ?? ALL_SITES}</span>
       </span>
     </div>
   );
@@ -314,7 +322,8 @@ function MaintenanceCoverageRow({
       </span>
       <span className="min-w-0 break-words text-sm">
         <span className="block">{coverage.clientName}</span>
-        <span className="text-xs text-muted-foreground">{coverage.siteName}</span>
+        <span className="block text-xs text-muted-foreground">{coverage.siteName ?? ALL_SITES}</span>
+        <span className="text-xs text-muted-foreground">{runningPlansLabel(coverage.runningPlanCount)}</span>
       </span>
       <span className="min-w-0 break-words text-sm">
         <span className="block">{MAINTENANCE_RENEWAL_SIGNAL_LABELS[coverage.renewalSignal]}</span>
@@ -340,7 +349,7 @@ export function MaintenanceCoverageList({
   onDocumentsClick,
 }: {
   coverages: MaintenanceCoverage[];
-  /** False while the organization has no coverage at all, whatever the search. */
+  /** False while the organization has no contract at all, whatever the search. */
   hasAnyCoverage: boolean;
   pendingCoverages: MaintenanceCoveragePendingDraft[];
   onFollowUpClick: (coverage: MaintenanceCoverage) => void;
@@ -350,16 +359,16 @@ export function MaintenanceCoverageList({
     return (
       <EmptyState
         icon={FileCheck2}
-        title="Keine Abdeckungen gefunden"
-        description="Zur Suche gibt es auf dieser Seite keine Abdeckung. Ändere die Suche."
+        title="Keine Wartungsverträge gefunden"
+        description="Zur Suche gibt es auf dieser Seite keinen Wartungsvertrag. Ändere die Suche."
       />
     );
   }
   return coverages.length === 0 && pendingCoverages.length === 0 ? (
     <EmptyState
       icon={FileCheck2}
-      title="Keine operativen Abdeckungen"
-      description="Erfasse bestätigte Vertrags- und Fristdaten, wenn ein Plan darauf Bezug nehmen soll."
+      title="Noch keine Wartungsverträge"
+      description="Erfasse einen Wartungsvertrag für eine Anlage, ein Haus oder alle Häuser eines Kunden und ordne ihm Wartungspläne zu."
     />
   ) : (
     <div className="@container/maintenance overflow-hidden rounded-lg border shadow-xs">
@@ -370,7 +379,7 @@ export function MaintenanceCoverageList({
           COVERAGE_GRID_COLUMNS,
         )}
       >
-        <span>Abdeckung</span>
+        <span>Wartungsvertrag</span>
         <span>Kunde & Einsatzort</span>
         <span>Wiedervorlage</span>
         <span className="text-right">Aktion</span>
