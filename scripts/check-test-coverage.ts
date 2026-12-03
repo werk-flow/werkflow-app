@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -11,6 +12,10 @@ import {
   validateTestGroupInventory,
 } from '../lib/testing/selection/test-groups';
 
+import { prepareRepositoryPlan } from '../lib/testing/selection/repository-plan';
+import { scriptCoverageProblems } from '../lib/testing/selection/script-coverage';
+import { selectionCoverageProblems } from '../lib/testing/selection/selection-coverage';
+
 const root = resolve(import.meta.dir, '..');
 try {
   const groups = getTestGroups(root);
@@ -21,7 +26,15 @@ try {
     ...listTestFiles(root, 'lib', /\.test\.(?:ts|tsx|mjs)$/),
     ...listTestFiles(root, 'supabase/tests', /\.sql$/),
   ];
+  const paths = [
+    ...new Set(
+      execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean),
+    ),
+  ].filter((file) => existsSync(resolve(root, file)));
+  const plan = await prepareRepositoryPlan(root, groups, paths);
   const problems = [
+    ...scriptCoverageProblems({ repositoryRoot: root, tracked: new Set(paths), groups }),
+    ...selectionCoverageProblems({ paths, groups, plan }),
     ...validateTestGroupInventory(groups, discovered),
     ...groups.flatMap((group) =>
       group.files

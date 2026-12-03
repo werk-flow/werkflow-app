@@ -707,6 +707,7 @@ test('the planner log prints every reason and file name as one JSON string, so a
     {
       fullReason: `Tooling input changed: ${forged}`,
       browser: [{ id: `golden:${forged}`, reason: `own test (${forged})` }],
+      pathSelections: new Set(),
       shards: [{ shard: 1, groups: `golden:${forged}` }],
       tooling: { everyGroup: undefined, browser: undefined, fast: {}, invoices: undefined, lintOnly: [] },
     },
