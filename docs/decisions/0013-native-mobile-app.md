@@ -184,3 +184,51 @@ Crash reports carry device data and can carry personal data, so the processor is
 - Field research shows most field workers carry iPhones: bring the App Store forward.
 - A store changes its account deletion rule to cover sign-in-only apps.
 - Expo or Bun drops support for the workspace layout.
+
+## Amendment 2026-12-03: iOS and Android are equal from the first commit
+
+The owner decided on 2026-12-03 (werk-flow/werkflow-planning#688) that the app is developed, designed, tested, checked, reviewed and built for iOS and Android from its first commit, and feels native on each. Only the App Store publication comes later; Google Play publishes first. Where the accepted text above says "later" or "from the App Store release" for anything but publication, this section wins.
+
+### CI on every mobile PR
+
+A mobile PR is one whose diff touches `apps/mobile/` or `packages/`. Each runs, and `Check` waits for all of them:
+
+1. **Type check and unit tests for both platforms.** The type check runs once with the iOS and once with the Android module suffixes, so a `.ios.tsx` or `.android.tsx` file is checked on its platform.
+2. **Android.** A local build of the app (`eas build --local`), the emulator and the Maestro flows, on a Linux runner with KVM.
+3. **iOS.** A simulator build of the app and the Maestro flows on an iOS simulator, on a macOS runner. A simulator build needs no signing and no Apple account, so iOS CI works before the paid membership exists.
+
+Where they run, read 2026-12-03:
+
+| Option | Price for this public repository | Limits |
+| --- | --- | --- |
+| GitHub standard runners | Free: "Standard GitHub-hosted runners in public repositories" do not count against any allowance (docs.github.com, GitHub Actions billing) | Linux: 4 vCPU, 16 GB, KVM for the Android emulator. macOS: `macos-26` on M1, 3 cores, 7 GB. At most 5 macOS jobs at once on the Free, Pro and Team plans (docs.github.com, Actions limits) |
+| GitHub larger runners | Billed even for public repositories | Only if a standard macOS runner proves too slow |
+| EAS Workflows | Linux with nested virtualization US$0.020 a minute, macOS medium US$0.075; build jobs extra; its Maestro job is alpha | (expo.dev/pricing, docs.expo.dev pre-packaged jobs) |
+| Expo hosted simulators | US$0.10 a minute | For agents, not CI (expo.dev/pricing) |
+| Boat | Per second of sandbox time | Linux only, no macOS (docs.boat.dev) |
+
+The choice is GitHub's standard runners for both platforms: they cost nothing here, they run in the existing `ci.yml` world, and CI never depends on the owner's Mac. Boat stays for agents' Android emulators. The first CI child measures the iOS simulator build on the 7 GB macOS runner; a larger runner or EAS Workflows comes only with that measurement and an owner decision on the cost. A PR from a fork gets no secrets, and neither job needs one.
+
+### Fingerprint check
+
+The check computes the iOS and the Android fingerprint of the PR and of its base, each on the OS that builds it: Android on Linux, iOS on macOS. A change on either platform sets „Native Change“, and the job summary names the platform and the changed sources.
+
+### Surfaces from the start
+
+The Surfaces table's iOS rows are enforced from the first mobile screen, like Android's. The Tier 2 parity check counts `iOS: required` as it counts `Android: required`: a screen that names the flow id and a Maestro flow that names it and runs on the iOS simulator in CI.
+
+### Testing on iOS by hand
+
+- **The iOS simulator** on the owner's Mac through T3 Code's Device panel, for agents and the owner. A convenience only: no check depends on it.
+- **The owner's own iPhone.** A free Apple account signs a development build for up to 3 registered devices, and its provisioning profile expires after 7 days, so the build is reinstalled weekly (developer.apple.com/support/compare-memberships, read 2026-12-03). Push notifications and TestFlight need the paid membership.
+- **TestFlight for a beta customer's iPhone users** needs the Apple Developer Program, US$99 a year. Its timing and holder are the owner's decision (#688, Owner queue).
+
+### iOS work in the first children
+
+- **Session.** The session lives in the iOS Keychain through `expo-secure-store`, with an accessibility class that keeps it on this device and out of backups.
+- **Links.** Universal Links stay out of the first release, like App Links: invitations and password resets stay on the web.
+- **Background upload.** A photo upload continues in an iOS background `URLSession` through `expo-file-system`'s background session, and its answer reaches JavaScript at the next foreground.
+- **Dictation.** The app checks the German on-device model on iOS too (`supportsOnDeviceRecognition`, and on iOS 26 the SpeechAnalyzer model) and never falls back to network recognition.
+- **Look and gestures.** Each platform gets its own patterns from the shared registry: on iOS the native stack with swipe back from anywhere on the screen, iOS sheets and large titles; on Android the back button and Material patterns. A screen never copies the other platform's look.
+
+The revisit trigger "Field research shows most field workers carry iPhones: bring the App Store forward" now concerns publication only.
