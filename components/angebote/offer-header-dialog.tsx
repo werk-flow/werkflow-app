@@ -29,6 +29,7 @@ import { describeFailure } from '@/lib/action-messages';
 import type { ManagerAssigneeOption } from '@/lib/members/profile-name';
 import { updateOffer } from '@/lib/offers/actions';
 import { ownWrites } from '@/lib/realtime/own-writes';
+import { headerFormRecipient, headerRecipientToSave } from '@/lib/offers/header-recipient';
 import type { OfferDetail } from '@/lib/offers/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
@@ -72,21 +73,12 @@ function formOf(offer: OfferDetail): HeaderForm {
     title: offer.title,
     siteId: offer.site?.id ?? '',
     contactId: offer.contact?.id ?? '',
-    recipient: followsDefault(offer) ? null : { id: offer.recipient.id, name: offer.recipient.name },
+    recipient: headerFormRecipient(offer),
     validUntil: offer.validUntil,
     openingText: offer.openingText,
     closingText: offer.closingText,
     ownerUserId: offer.owner?.userId ?? '',
   };
-}
-
-/**
- * The recipient follows the default, the customer. A default recorded before
- * the customer became the default may name the Einsatzort's
- * Rechnungsempfänger: the form names it, so a save keeps it.
- */
-function followsDefault(offer: OfferDetail): boolean {
-  return offer.recipient.isDefault && offer.recipient.id === offer.client.id;
 }
 
 function headerErrors(form: HeaderForm): Record<string, string | undefined> {
@@ -97,16 +89,16 @@ function headerErrors(form: HeaderForm): Record<string, string | undefined> {
   };
 }
 
-/** The save's input: an empty choice is none, and a cleared recipient follows the default. */
-function headerInput(offerId: string, expectedVersion: number, attemptKey: string, form: HeaderForm) {
+/** The save's input: an empty choice is none, and a cleared recipient is the customer. */
+function headerInput(offer: OfferDetail, expectedVersion: number, attemptKey: string, form: HeaderForm) {
   return {
-    offerId,
+    offerId: offer.id,
     expectedVersion,
     attemptKey,
     title: form.title,
     siteId: form.siteId || null,
     contactId: form.contactId || null,
-    recipientClientId: form.recipient?.id ?? null,
+    recipientClientId: headerRecipientToSave(offer, form.recipient),
     validUntil: form.validUntil,
     openingText: form.openingText,
     closingText: form.closingText,
@@ -176,7 +168,7 @@ function OfferHeaderDialog({
       const since = settle.markChange();
       // Recorded, so this tab skips the Realtime echo of its own save (lib/realtime/own-writes.ts).
       const result = await ownWrites
-        .track(updateOffer(headerInput(offer.id, expectedVersion, attemptKey, form)))
+        .track(updateOffer(headerInput(offer, expectedVersion, attemptKey, form)))
         .catch(() => null);
       if (!result?.success) {
         setError(result ? describeFailure(result.error, HEADER_FAILURE_MESSAGES, SAVE_FAILED) : SAVE_FAILED);

@@ -491,6 +491,42 @@ end;
 $$;
 rollback to savepoint offer_header;
 
+-- An offer whose recorded default recipient is its Objekt's Hausverwaltung,
+-- as the rule before 20271001180000 wrote it, keeps it through a save that
+-- sends no recipient with the same Einsatzort, as the previous build's form
+-- does; a changed Einsatzort derives the default again: the customer.
+savepoint offer_legacy_recipient;
+update public.offers set recipient_client_id = '38040000-0000-4000-8000-000000000021'
+where organization_id = '38040000-0000-4000-8000-000000000010' and id = (select first_offer from ids);
+set local role service_role;
+do $$
+declare
+  v_offer public.offers;
+begin
+  perform public.update_offer('38040000-0000-4000-8000-000000000002', '38040000-0000-4000-8000-000000000010',
+    (select first_offer from ids), 1, gen_random_uuid(), 'Heizungstausch Altbau',
+    '38040000-0000-4000-8000-000000000030', '38040000-0000-4000-8000-000000000040', null, '2037-06-30', '', '',
+    '38040000-0000-4000-8000-000000000002');
+  select * into v_offer from public.offers where id = (select first_offer from ids);
+  if v_offer.title is distinct from 'Heizungstausch Altbau' or v_offer.version is distinct from 2
+    or v_offer.recipient_client_id is distinct from '38040000-0000-4000-8000-000000000021'::uuid
+    or v_offer.recipient_is_default is distinct from true then
+    raise exception 'a save without a recipient replaced the recorded default recipient of an offer: %', to_jsonb(v_offer);
+  end if;
+  perform public.update_offer('38040000-0000-4000-8000-000000000002', '38040000-0000-4000-8000-000000000010',
+    (select first_offer from ids), 2, gen_random_uuid(), 'Heizungstausch Altbau',
+    '38040000-0000-4000-8000-000000000031', '38040000-0000-4000-8000-000000000040', null, '2037-06-30', '', '',
+    '38040000-0000-4000-8000-000000000002');
+  select * into v_offer from public.offers where id = (select first_offer from ids);
+  if v_offer.recipient_client_id is distinct from '38040000-0000-4000-8000-000000000020'::uuid
+    or v_offer.recipient_is_default is distinct from true then
+    raise exception 'a changed Einsatzort kept the old Objekt''s Hausverwaltung as the default: %', to_jsonb(v_offer);
+  end if;
+end;
+$$;
+reset role;
+rollback to savepoint offer_legacy_recipient;
+
 -- Titel and Positionen (migration 20270201090000_write_titel_and_positionen_into_an_offer.sql).
 savepoint offer_content;
 

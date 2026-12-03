@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { expect, type Locator } from '@playwright/test';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { testData } from '../../../golden/support/steps/shared';
 import { seedCustomer } from '../../../golden/support/db/customers';
@@ -89,6 +90,16 @@ async function jobPage(world: TestWorld): Promise<SurfaceDestination> {
   return { route: `/auftraege/${jobNumberOf(world)}`, heading: `${TITLE} ${world.runId}` };
 }
 
+/** The one-click choice reads after the dialog opens; the capture waits until it shows. */
+async function payerChoiceShown(scope: Locator, world: TestWorld): Promise<void> {
+  await expect(
+    scope.getByRole('button', {
+      name: `${PAYER} ${world.runId} (Rechnungsempfänger am Einsatzort)`,
+      exact: true,
+    }),
+  ).toBeVisible();
+}
+
 const both = { widths: [1280, 375], schemes: ['light', 'dark'] } as const;
 
 /**
@@ -106,6 +117,7 @@ function officeCaptures(role: 'admin' | 'buero'): SetCapture[] {
       route: '/angebote/[offerId]',
       destination: offerPage,
       view: { kind: 'dialog', opener: 'commercial.offer-header' },
+      act: payerChoiceShown,
       ...both,
     },
     {
@@ -114,6 +126,7 @@ function officeCaptures(role: 'admin' | 'buero'): SetCapture[] {
       route: '/auftraege/[jobNumber]',
       destination: jobPage,
       view: { kind: 'dialog', opener: 'requests.billing-parties' },
+      act: payerChoiceShown,
       ...both,
     },
   ];

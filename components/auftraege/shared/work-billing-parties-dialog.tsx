@@ -303,7 +303,7 @@ function WorkBillingPartiesForm(props: FormProps) {
             htmlFor={RECIPIENT_FIELD_ID}
             required
             error={form.recipientError}
-            description="Sonst bekommt der Auftraggeber die Rechnung."
+            description="Zum Beispiel die Hausverwaltung, wenn sie die Rechnung bekommt."
           >
             <ClientSelectWithCreate
               id={RECIPIENT_FIELD_ID}
