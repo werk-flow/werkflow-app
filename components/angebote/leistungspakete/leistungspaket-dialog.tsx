@@ -51,31 +51,23 @@ function knownEntries(entry: PackageListEntry | null): JobEntityOption[] {
 }
 
 /**
- * „Leistungspaket anlegen“, or „Leistungspaket bearbeiten“ of an active one:
- * its name and its lines in order. A save is the Paket's next version; offers
- * that used an earlier one keep their Positionen as they are.
+ * The dialog's text and its save: a press with a field at fault marks the
+ * fields and focuses the first; a refused save keeps the text and names why.
  */
-export function PackageDialog({
-  entry,
-  onClose,
-  onSave,
-}: {
-  /** The Paket to edit; none creates a new one. */
-  entry: PackageListEntry | null;
-  onClose: () => void;
-  onSave: (input: SavePackageInput) => Promise<ActionResult>;
-}) {
+function usePackageSubmit(
+  entry: PackageListEntry | null,
+  onSave: (input: SavePackageInput) => Promise<ActionResult>,
+  onClose: () => void,
+) {
   const [form, setForm] = useState<PackageForm>(() => packageFormOf(entry));
   // One key per opening: a press repeated after a lost answer stores one version.
   const [attemptKey] = useState(() => crypto.randomUUID());
+  // The stored lines' articles and Leistungen show their names before the picker reads them.
+  const [known] = useState(() => knownEntries(entry));
   const [attempted, setAttempted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { run, isPending: pending } = usePendingTask();
   const parsed = parsePackageForm(form);
-  // The stored lines' articles and Leistungen show their names before the picker reads them.
-  const [known] = useState(() => knownEntries(entry));
-  const errors = attempted && !parsed.ok ? parsed.errors : {};
-
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     setAttempted(true);
@@ -98,6 +90,33 @@ export function PackageDialog({
       onClose();
     });
   };
+  return {
+    form,
+    setForm,
+    known,
+    errors: attempted && !parsed.ok ? parsed.errors : {},
+    error,
+    pending,
+    submit,
+  };
+}
+
+/**
+ * „Leistungspaket anlegen“, or „Leistungspaket bearbeiten“ of an active one:
+ * its name and its lines in order. A save is the Paket's next version; offers
+ * that used an earlier one keep their Positionen as they are.
+ */
+export function PackageDialog({
+  entry,
+  onClose,
+  onSave,
+}: {
+  /** The Paket to edit; none creates a new one. */
+  entry: PackageListEntry | null;
+  onClose: () => void;
+  onSave: (input: SavePackageInput) => Promise<ActionResult>;
+}) {
+  const { form, setForm, known, errors, error, pending, submit } = usePackageSubmit(entry, onSave, onClose);
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()} pending={pending}>
