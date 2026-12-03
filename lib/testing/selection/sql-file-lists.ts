@@ -35,6 +35,7 @@ export const OFFER_SQL_FILES: readonly string[] = [
   'offer_conversion_concurrency.sql',
   'billing_steps.sql',
   'billing_steps_concurrency.sql',
+  'billing_step_time.sql',
 ];
 
 /** An invoice's Storno and correction, its kind, and a Schlussrechnung's deductions (`sql:invoice-cancel`). */

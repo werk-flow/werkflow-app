@@ -12,20 +12,31 @@ import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
 import { formatProfileName } from '@/lib/members/profile-name';
 import type { ActionContext } from '@/lib/org/action-context';
 import { resolveManagerContext } from '@/lib/org/manager-context';
-import { readOfferConditionOnDay } from '@/lib/price-catalog/customer-prices';
 import { resolveCatalogPrice, type DayCondition } from '@/lib/price-catalog/customer-conditions';
 import { workLeadTargetSchema } from '@/lib/projects/work-lead-types';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
-import { newestCostBasis, positionCostsCents, thousandthsOf, usedThousandths } from './billing-quantities';
+import {
+  newestCostBasis,
+  positionCostsCents,
+  remainingThousandths,
+  thousandthsOf,
+  usedThousandths,
+} from './billing-quantities';
+import { timeSourceId } from './billing-time';
+import { readPersonNames, readPriceCondition, readWorkTime, type WorkTime } from './billing-time-reads';
 import {
   BILLING_DECISIONS,
   BILLING_SOURCE_KINDS,
+  TIME_SOURCE_KINDS,
+  billingSourceIdSchema,
+  isTimeKind,
   type BillingReview,
   type BillingSource,
   type BillingWork,
   type ReviewedPosition,
+  type TimeSourceKind,
 } from './billing-types';
 import { personSchema } from './reads';
 
@@ -33,14 +44,15 @@ import { personSchema } from './reads';
 // supabase/migrations/20271001090000_review_billable_work_per_billing_step.sql).
 // Only Admin and Büro read them. The office's review carries the kept costs,
 // valued here from each position's frozen cost basis by E1's line rule; the
-// reader for invoice drafts carries none.
+// reader for invoice drafts carries none. Approved time and travel come
+// through lib/orders/billing-time-reads.ts.
 
 const handedOnSchema = { billable: z.string(), excluded: z.string() };
 
 const positionSchema = z.object({
   id: uuidSchema,
   sourceKind: z.enum(BILLING_SOURCE_KINDS),
-  sourceId: uuidSchema,
+  sourceId: billingSourceIdSchema,
   name: z.string(),
   quantity: z.string(),
   unit: z.string(),
@@ -82,6 +94,24 @@ const reviewRowSchema = z.object({
   ),
   material: z.array(
     z.object({ lineId: uuidSchema, fromOrder: z.boolean(), articleBillable: z.boolean(), ...handedOnSchema }),
+  ),
+  timeJobs: z.array(
+    z.object({ id: uuidSchema, number: z.string().nullable(), title: z.string().nullable() }),
+  ),
+  time: z.array(
+    z.object({
+      kind: z.enum(TIME_SOURCE_KINDS),
+      jobId: uuidSchema,
+      userId: uuidSchema,
+      ...handedOnSchema,
+      lastPrice: z
+        .object({
+          unitPriceCents: z.number().int(),
+          priceQuantity: z.literal(PRICE_QUANTITIES),
+          taxRateBasisPoints: z.number().int(),
+        })
+        .nullable(),
+    }),
   ),
   steps: z.array(
     z.object({
@@ -205,6 +235,7 @@ function materialSource(
     id: line.lineId,
     number: null,
     name: line.itemName,
+    detail: null,
     unit,
     unitLabel: INVENTORY_UNITS.find((candidate) => candidate.code === unit)?.shortLabel ?? unit,
     available: usedThousandths(line.events),
@@ -214,26 +245,12 @@ function materialSource(
       priceQuantity: price.priceQuantity,
       taxRateBasisPoints,
     },
+    rateLeistungId: null,
     taxRateBasisPoints,
     cost: newestCostBasis(line.events),
     inOrder: totals?.fromOrder ?? false,
     notBillable: totals ? !totals.articleBillable : false,
   };
-}
-
-/** The customer's condition of `day` by the order's offer; null for none, `load_failed` on a failed read. */
-async function readMaterialCondition(
-  orgId: string,
-  offerId: string,
-  day: string,
-): Promise<DayCondition | null | 'load_failed'> {
-  try {
-    const answer = await readOfferConditionOnDay(orgId, offerId, day, null);
-    return answer === 'offer_not_found' ? null : answer.condition;
-  } catch (error) {
-    logReadFailure('readBillingReview: price condition read failed', error);
-    return 'load_failed';
-  }
 }
 
 /** The material of the work with uses or with what steps handed on, priced for today. */
@@ -256,7 +273,7 @@ async function readMaterialSources(
   const firstOrder = row.orders[0];
   const [prices, condition] = await Promise.all([
     readArticlePrices([...new Set(lines.map((line) => line.itemId))], today),
-    firstOrder ? readMaterialCondition(context.orgId, firstOrder.offerId, today) : null,
+    firstOrder ? readPriceCondition(context.orgId, firstOrder.offerId, today, null) : null,
   ]);
   if (!prices.success || condition === 'load_failed') return null;
   const pricesByArticle = new Map(prices.prices.map((price) => [price.articleId, price]));
@@ -265,16 +282,152 @@ async function readMaterialSources(
   );
 }
 
+const TIME_NAMES: Record<TimeSourceKind, string> = { time: 'Arbeitszeit', travel: 'Fahrtzeit' };
+const HOUR_LABEL = INVENTORY_UNITS.find((unit) => unit.code === 'hour')?.shortLabel ?? 'Std';
+
+/**
+ * Each person's approved time and travel on the work's jobs as sources, with
+ * what steps handed on of it, also once a Zeitkorrektur took all of it back.
+ * In a project, a source names its job. Time a Zeitkorrektur lowered below
+ * what steps handed on prefills the price a step billed it at, so its credit
+ * takes back what was billed.
+ */
+function timeSources(
+  work: BillingWork,
+  row: ReviewRow,
+  workTime: WorkTime,
+  names: ReadonlyMap<string, string>,
+): BillingSource[] {
+  const jobs = row.timeJobs.map((job) => job.id);
+  const sources = new Map<
+    string,
+    {
+      kind: TimeSourceKind;
+      jobId: string;
+      userId: string;
+      available: number;
+      totals?: ReviewRow['time'][number];
+    }
+  >();
+  const keyOf = (unit: { kind: string; jobId: string; userId: string }) =>
+    `${unit.kind}:${timeSourceId(unit.jobId, unit.userId)}`;
+  for (const unit of workTime.approved) sources.set(keyOf(unit), { ...unit, available: unit.thousandths });
+  for (const totals of row.time) {
+    const known = sources.get(keyOf(totals));
+    sources.set(keyOf(totals), { ...totals, available: known?.available ?? 0, totals });
+  }
+  return [...sources.values()]
+    .filter(({ available, totals }) => {
+      const handedOn = totals && handedOnOf(totals);
+      return available !== 0 || (handedOn && (handedOn.billable !== 0 || handedOn.excluded !== 0));
+    })
+    .sort(
+      (left, right) =>
+        jobs.indexOf(left.jobId) - jobs.indexOf(right.jobId) ||
+        (names.get(left.userId) ?? '').localeCompare(names.get(right.userId) ?? '', 'de') ||
+        left.kind.localeCompare(right.kind),
+    )
+    .map(({ kind, jobId, userId, available, totals }): BillingSource => {
+      const job = row.timeJobs.find((candidate) => candidate.id === jobId);
+      const handedOn = totals ? handedOnOf(totals) : { billable: 0, excluded: 0 };
+      const rate = workTime.rates[kind];
+      const price =
+        remainingThousandths(available, handedOn) < 0 && totals?.lastPrice ? totals.lastPrice : rate?.price;
+      return {
+        kind,
+        id: timeSourceId(jobId, userId),
+        number: null,
+        name:
+          work.targetType === 'project' && job
+            ? `${TIME_NAMES[kind]} – ${job.title ?? job.number ?? 'Auftrag'}`
+            : TIME_NAMES[kind],
+        detail: names.get(userId) ?? null,
+        unit: 'hour',
+        unitLabel: HOUR_LABEL,
+        available,
+        handedOn,
+        price: price ?? null,
+        rateLeistungId: rate?.leistungId ?? null,
+        taxRateBasisPoints: price?.taxRateBasisPoints ?? 1900,
+        cost: rate?.cost ?? null,
+        inOrder: false,
+        notBillable: false,
+      };
+    });
+}
+
+/** The approved time of the work's jobs and its rates, priced for today; null when a read fails. */
+async function readTimeSources(
+  orgId: string,
+  work: BillingWork,
+  row: ReviewRow,
+): Promise<{ workTime: WorkTime; names: Map<string, string> } | null> {
+  const firstOrder = row.orders[0];
+  if (!firstOrder) return null;
+  const workTime = await readWorkTime(
+    orgId,
+    work,
+    row.timeJobs.map((job) => job.id),
+    firstOrder.offerId,
+    getBusinessTodayIso(),
+  );
+  if (!workTime) return null;
+  const positions = row.steps.flatMap((step) => step.positions);
+  const names = await readPersonNames([
+    ...workTime.approved.map((unit) => unit.userId),
+    ...row.time.map((totals) => totals.userId),
+    ...positions.flatMap((position) =>
+      isTimeKind(position.sourceKind) ? [personOf(position.sourceId)] : [],
+    ),
+  ]);
+  return names && { workTime, names };
+}
+
+/** The person of a time source's `jobId:userId`. */
+function personOf(sourceId: string): string {
+  return sourceId.split(':')[1] ?? '';
+}
+
+/** An order with its priced lines as sources, each at its own fixed price. */
+function orderSources(order: ReviewRow['orders'][number]): BillingReview['orders'][number] {
+  return {
+    id: order.id,
+    offerNumber: order.offerNumber,
+    sources: order.lines.map((line) => ({
+      kind: 'auftragsumfang',
+      id: line.id,
+      number: line.number,
+      name: line.name,
+      detail: null,
+      unit: line.unit,
+      unitLabel: line.unitLabel ?? line.unit,
+      available: thousandthsOf(line.quantity),
+      handedOn: handedOnOf(line),
+      price: {
+        unitPriceCents: line.unitPriceCents,
+        priceQuantity: line.priceQuantity,
+        taxRateBasisPoints: line.taxRateBasisPoints,
+      },
+      rateLeistungId: null,
+      taxRateBasisPoints: line.taxRateBasisPoints,
+      cost: null,
+      inOrder: true,
+      notBillable: false,
+    })),
+  };
+}
+
 /**
  * The billing review of a job or project for Admin and Büro: its orders' lines
  * and its used material with what earlier steps handed on, and its steps with
- * their positions and kept costs. Without `material`, the used material and
- * today's article prices stay unread: a correction or a step of order lines
- * needs neither.
+ * their positions and kept costs, and each person's approved time and travel.
+ * Without `material`, the used material and today's article prices stay
+ * unread; without `time`, the approved time, its revision and the rates: a
+ * correction or a step of order lines needs neither.
  */
 export async function readBillingReview(
   rawWork: BillingWork,
-  { material: withMaterial = true }: { material?: boolean } = {},
+  { material: withMaterial = true, time: withTime = true }: { material?: boolean; time?: boolean } = {},
 ): Promise<ActionResult<{ review: BillingReview }>> {
   const work = workLeadTargetSchema.safeParse(rawWork);
   if (!work.success) return { success: false, error: 'invalid_input' };
@@ -286,9 +439,11 @@ export async function readBillingReview(
   ]);
   if (header === 'load_failed' || !row) return { success: false, error: 'load_failed' };
   if (!header) return { success: false, error: 'work_not_found' };
-  const material =
-    row.orders.length && withMaterial ? await readMaterialSources(caller.context, work.data, row) : [];
-  if (!material) return { success: false, error: 'load_failed' };
+  const [material, time] = await Promise.all([
+    row.orders.length && withMaterial ? readMaterialSources(caller.context, work.data, row) : [],
+    row.orders.length && withTime ? readTimeSources(caller.context.orgId, work.data, row) : null,
+  ]);
+  if (!material || (row.orders.length && withTime && !time)) return { success: false, error: 'load_failed' };
   const steps = row.steps.map(({ positions, ...step }) => ({
     ...step,
     positions: positions.map(({ costAmountCents, costPriceQuantity, ...position }) => ({
@@ -304,33 +459,19 @@ export async function readBillingReview(
     success: true,
     review: {
       work: { ...work.data, ...header },
-      orders: row.orders.map((order) => ({
-        id: order.id,
-        offerNumber: order.offerNumber,
-        sources: order.lines.map((line) => ({
-          kind: 'auftragsumfang',
-          id: line.id,
-          number: line.number,
-          name: line.name,
-          unit: line.unit,
-          unitLabel: line.unitLabel ?? line.unit,
-          available: thousandthsOf(line.quantity),
-          handedOn: handedOnOf(line),
-          price: {
-            unitPriceCents: line.unitPriceCents,
-            priceQuantity: line.priceQuantity,
-            taxRateBasisPoints: line.taxRateBasisPoints,
-          },
-          taxRateBasisPoints: line.taxRateBasisPoints,
-          cost: null,
-          inOrder: true,
-          notBillable: false,
-        })),
-      })),
+      orders: row.orders.map(orderSources),
       material,
+      time: time ? timeSources(work.data, row, time.workTime, time.names) : [],
+      timeRevision: time?.workTime.revision ?? null,
       steps: steps.map(({ createdBy, positions, ...step }) => ({
         ...step,
-        positions: positions.map((position) => ({ ...position, costCents: costs.get(position.id) ?? null })),
+        positions: positions.map((position) => ({
+          ...position,
+          costCents: costs.get(position.id) ?? null,
+          detail: isTimeKind(position.sourceKind)
+            ? (time?.names.get(personOf(position.sourceId)) ?? null)
+            : null,
+        })),
         createdBy: createdBy
           ? formatProfileName({
               first_name: createdBy.firstName,

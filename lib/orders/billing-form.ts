@@ -9,17 +9,18 @@ import {
   remainingThousandths,
   thousandthsOf,
 } from './billing-quantities';
-import type {
-  BillingDecision,
-  BillingSource,
-  BillingStep,
-  BillingStepPosition,
-  SaveBillingStepInput,
+import {
+  isTimeKind,
+  type BillingDecision,
+  type BillingSource,
+  type BillingStep,
+  type BillingStepPosition,
+  type SaveBillingStepInput,
 } from './billing-types';
 
 // The form of one billing step: per source what the office hands on now, how
-// much of what remains, and for material at which price. A correction step
-// hands back parts of the positions of the step it names.
+// much of what remains, and for material, time and travel at which price. A
+// correction step hands back parts of the positions of the step it names.
 
 type StepPositionInput = SaveBillingStepInput['positions'][number];
 
@@ -30,6 +31,7 @@ export type RowForm = { choice: RowChoice; quantity: string; price: string; reas
 
 const IN_ORDER_REASON = 'Im Auftragsumfang enthalten';
 const NOT_BILLABLE_REASON = 'Artikel nicht abrechenbar';
+const TIME_CORRECTION_REASON = 'Zeitkorrektur';
 
 /** A source's key in the form: kind and id. */
 export function sourceKey(source: { kind: string; id: string }): string {
@@ -50,9 +52,15 @@ export function quantityLabel(thousandths: number, unitLabel: string): string {
   return `${formatQuantity(quantityText(thousandths))} ${unitLabel}`;
 }
 
-/** What a new step may hand on of the source (`openThousandths`). */
+/**
+ * What a new step may hand on of the source: for time and travel all that
+ * remains, negative after a Zeitkorrektur lowered the approved time, as a
+ * credit; for the others `openThousandths`.
+ */
 export function openOf(source: BillingSource): number {
-  return openThousandths(source.available, source.handedOn);
+  return isTimeKind(source.kind)
+    ? remainingThousandths(source.available, source.handedOn)
+    : openThousandths(source.available, source.handedOn);
 }
 
 /** Whether earlier steps handed on more of the source than its lowered use left. */
@@ -61,11 +69,28 @@ export function overReviewed(source: BillingSource): boolean {
 }
 
 /**
+ * A credit of time a Zeitkorrektur lowered: billed time is taken back first,
+ * at most what steps billed; the rest is excluded time, taken back as such.
+ */
+function creditForm(
+  source: BillingSource,
+  remaining: number,
+): Pick<RowForm, 'choice' | 'quantity' | 'reason'> {
+  const billed = source.handedOn.billable;
+  return billed > 0
+    ? { choice: 'billable', quantity: quantityInputOf(Math.max(remaining, -billed)), reason: '' }
+    : { choice: 'excluded', quantity: quantityInputOf(remaining), reason: TIME_CORRECTION_REASON };
+}
+
+/**
  * What remains prefilled; material in the order's price or of an unbillable
- * article prefilled as excluded. A source with nothing open takes no part.
+ * article prefilled as excluded, time a Zeitkorrektur lowered as its credit. A
+ * source with nothing open takes no part.
  */
 export function initialRowForm(source: BillingSource): RowForm {
   const remaining = openOf(source);
+  const price = source.price ? centsToEuroInput(source.price.unitPriceCents) : '';
+  if (remaining < 0 && isTimeKind(source.kind)) return { ...creditForm(source, remaining), price };
   const reason =
     remaining === 0
       ? ''
@@ -77,7 +102,7 @@ export function initialRowForm(source: BillingSource): RowForm {
   return {
     choice: reason ? 'excluded' : 'skip',
     quantity: quantityInputOf(remaining),
-    price: source.price ? centsToEuroInput(source.price.unitPriceCents) : '',
+    price,
     reason,
   };
 }
@@ -85,7 +110,7 @@ export function initialRowForm(source: BillingSource): RowForm {
 type Parsed<Value> = { ok: true; value: Value } | { ok: false; errors: Record<string, string> };
 
 function rowPriceCents(source: BillingSource, form: RowForm): number | null | undefined {
-  return source.kind === 'material' ? parseEuroCents(form.price) : source.price?.unitPriceCents;
+  return source.kind === 'auftragsumfang' ? source.price?.unitPriceCents : parseEuroCents(form.price);
 }
 
 /** The net amount a billable row adds to the step; null while the save would refuse its quantity or price. */

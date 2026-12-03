@@ -1,0 +1,182 @@
+import 'server-only';
+
+import { loggedRead, logReadFailure } from '@/lib/data/read-request-cache';
+import { formatProfileName } from '@/lib/members/profile-name';
+import { readOfferConditionOnDay } from '@/lib/price-catalog/customer-prices';
+import { resolveCatalogPrice, type DayCondition } from '@/lib/price-catalog/customer-conditions';
+import { readLeistungPrices } from '@/lib/price-catalog/leistung-prices';
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { readInBatches } from '@/lib/supabase/query-batches';
+import { getTimeEntriesForJob, getTimeEntriesForProjectJobs } from '@/lib/time-tracking/entry-read-actions';
+import { z } from '@/lib/zod';
+import type { CostBasis } from './billing-quantities';
+import { approvedTimeOfJob, type ApprovedTime } from './billing-time';
+import type { BillingPrice, BillingWork, TimeSourceKind } from './billing-types';
+
+// The reads behind the time and travel sources of a billing review, for Admin
+// and Büro only: the organization's time revision, then the approved time of
+// the work's jobs through the time-tracking epic's job reads, the hourly
+// rates the price rules prefill, and the names of the people. Nothing here
+// writes recorded time.
+
+/**
+ * The organization's time revision, which every write of recorded time or a
+ * correction advances; 0 before the first. Read before the approved time, so
+ * save_billing_step refuses a step when any time changed since.
+ */
+async function readTimeRevision(orgId: string): Promise<number | null> {
+  const label = 'readWorkTime: time_timeline_revisions read failed';
+  const answer = await loggedRead(
+    label,
+    createSupabaseAdminClient()
+      .from('time_timeline_revisions')
+      .select('revision')
+      .eq('organization_id', orgId)
+      .maybeSingle(),
+  );
+  const row = z.object({ revision: z.number().int().nonnegative() }).nullable().safeParse(answer.data);
+  if (answer.error) return null;
+  if (!row.success) {
+    logReadFailure(label, { code: 'malformed_result' });
+    return null;
+  }
+  return row.data?.revision ?? 0;
+}
+
+/** The approved time of the work's jobs as the job reads correct it; null when a read fails. */
+async function readApprovedTime(
+  work: BillingWork,
+  jobIds: readonly string[],
+): Promise<ApprovedTime[] | null> {
+  if (jobIds.length === 0) return [];
+  const now = new Date();
+  if (work.targetType === 'job') {
+    const read = await getTimeEntriesForJob(work.targetId);
+    return read.success ? approvedTimeOfJob(work.targetId, read.entries, now) : null;
+  }
+  const read = await getTimeEntriesForProjectJobs(work.targetId);
+  return read.success ? read.jobs.flatMap((job) => approvedTimeOfJob(job.jobId, job.entries, now)) : null;
+}
+
+/**
+ * The customer's condition of `day` by the order's offer, with its own price
+ * of `leistungId` (null for material); null for none, `load_failed` on a
+ * failed read.
+ */
+export async function readPriceCondition(
+  orgId: string,
+  offerId: string,
+  day: string,
+  leistungId: string | null,
+): Promise<DayCondition | null | 'load_failed'> {
+  try {
+    const answer = await readOfferConditionOnDay(orgId, offerId, day, leistungId);
+    return answer === 'offer_not_found' ? null : answer.condition;
+  } catch (error) {
+    logReadFailure('readBillingReview: price condition read failed', error);
+    return 'load_failed';
+  }
+}
+
+/** The hourly rate a time or travel source prefills: its Leistung, customer price and cost rate. */
+type TimeRate = { leistungId: string; price: BillingPrice | null; cost: CostBasis | null };
+
+const LEISTUNG_KIND_OF: Record<TimeSourceKind, 'arbeit' | 'anfahrt'> = { time: 'arbeit', travel: 'anfahrt' };
+
+/**
+ * The first active Leistung by number of the kind's Arbeit or Anfahrt, in
+ * hours, priced on `day` for the customer of the order's offer by K8's rule:
+ * the customer's own price of it, else its list price less the customer's
+ * discount. Null without such a Leistung; `load_failed` when a read fails.
+ */
+async function readTimeRate(
+  orgId: string,
+  kind: TimeSourceKind,
+  offerId: string,
+  day: string,
+): Promise<TimeRate | null | 'load_failed'> {
+  const label = 'readWorkTime: leistungen read failed';
+  const answer = await loggedRead(
+    label,
+    createSupabaseAdminClient()
+      .from('leistungen')
+      .select('id')
+      .eq('organization_id', orgId)
+      .eq('kind', LEISTUNG_KIND_OF[kind])
+      .eq('unit', 'hour')
+      .is('archived_at', null)
+      .order('leistung_number')
+      .order('id')
+      .limit(1),
+  );
+  const rows = z.array(z.object({ id: z.string() })).safeParse(answer.data);
+  if (answer.error || !rows.success) return 'load_failed';
+  const leistungId = rows.data[0]?.id;
+  if (!leistungId) return null;
+  const prices = await readLeistungPrices([leistungId], day);
+  if (!prices.success) return 'load_failed';
+  const listed = prices.prices[0];
+  const condition = await readPriceCondition(orgId, offerId, day, leistungId);
+  if (condition === 'load_failed') return 'load_failed';
+  const price = resolveCatalogPrice({
+    listPrice: listed?.salePrice ?? null,
+    lineKind: LEISTUNG_KIND_OF[kind],
+    condition,
+  });
+  return {
+    leistungId,
+    price: price && {
+      unitPriceCents: price.amountCents,
+      priceQuantity: price.priceQuantity,
+      taxRateBasisPoints: listed?.taxRateBasisPoints ?? 1900,
+    },
+    cost: listed?.costRate ?? null,
+  };
+}
+
+/** The display names of the people by user id; null when the read fails. */
+export async function readPersonNames(userIds: readonly string[]): Promise<Map<string, string> | null> {
+  if (userIds.length === 0) return new Map();
+  const { data, error } = await readInBatches([...new Set(userIds)], (batch) =>
+    createSupabaseAdminClient()
+      .from('profiles')
+      .select('id, first_name, last_name, email')
+      .in('id', [...batch]),
+  );
+  if (error) {
+    logReadFailure('readWorkTime: profiles read failed', error);
+    return null;
+  }
+  return new Map(data.map((profile) => [profile.id, formatProfileName(profile)]));
+}
+
+/** What the time sources of a work's review stand on. */
+export type WorkTime = {
+  /** The time revision read before the approved time. */
+  revision: number;
+  approved: ApprovedTime[];
+  rates: Record<TimeSourceKind, TimeRate | null>;
+};
+
+/**
+ * The approved time of the work's jobs at the revision read before it, and
+ * the rates of `day` for the customer of the order's offer; null when a read
+ * fails. The caller has checked Admin or Büro.
+ */
+export async function readWorkTime(
+  orgId: string,
+  work: BillingWork,
+  jobIds: readonly string[],
+  offerId: string,
+  day: string,
+): Promise<WorkTime | null> {
+  const revision = await readTimeRevision(orgId);
+  if (revision === null) return null;
+  const [approved, time, travel] = await Promise.all([
+    readApprovedTime(work, jobIds),
+    readTimeRate(orgId, 'time', offerId, day),
+    readTimeRate(orgId, 'travel', offerId, day),
+  ]);
+  if (!approved || time === 'load_failed' || travel === 'load_failed') return null;
+  return { revision, approved, rates: { time, travel } };
+}

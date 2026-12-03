@@ -11,10 +11,11 @@ import { writeRefusalFor } from '@/lib/supabase/write-refusal';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import { heldBalance } from './billing-form';
-import { parseQuantityInput, positionAmountCents } from './billing-quantities';
+import { parseQuantityInput, positionAmountCents, quantityText } from './billing-quantities';
 import { readBillingReview } from './billing-reads';
 import {
   billingReviewHref,
+  isTimeKind,
   saveBillingStepSchema,
   type BillingPrice,
   type BillingReview,
@@ -27,13 +28,18 @@ import {
 // supabase/migrations/20271001090000_review_billable_work_per_billing_step.sql).
 // The action resolves the caller's organization and manager role, reads the
 // work's sources again, and computes each position's amount by E1's line
-// rule: an order line at its own price, material at the price the office
-// confirmed, a correction at the frozen price of the position it hands back,
-// naming that position's frozen cost basis. Only a new material position needs
-// today's article prices. The one database call checks the actor, the sources
-// and what remains under the organization's lock, and under the same lock
-// keeps a new material position's cost basis from its line's newest use. No
-// cost amount is stored: the reads value it (`positionCostsCents`).
+// rule: an order line at its own price, material, time and travel at the
+// price the office confirmed, a correction at the frozen price of the position
+// it hands back, naming that position's frozen cost basis. Only a new material
+// position needs today's article prices, and only a new time or travel
+// position the approved time: it carries the approved hours of its source and
+// the organization's time revision as this action read them, never the
+// client's. The one database call checks the actor, the sources and what
+// remains under the organization's lock, refuses hours that changed since the
+// read, and under the same lock keeps a new position's cost basis: a material
+// line's newest use's, a time rate's Leistung's. No cost amount is stored: the
+// reads value it (`positionCostsCents`).
+// Migrations 20271001090000 and 20271001160000.
 
 const savedSchema = z.object({ stepId: uuidSchema, number: z.number().int().positive() });
 
@@ -43,6 +49,7 @@ const refusal = writeRefusalFor(
     'work_not_found',
     'work_without_order',
     'billing_changed',
+    'time_changed',
     'step_not_found',
     'step_is_correction',
     'source_not_found',
@@ -80,10 +87,14 @@ function saleAmountCents(thousandths: number, price: BillingPrice): number {
   });
 }
 
-/** A new step's positions from the work's sources: an order line at its own price, material at the confirmed one. */
+/**
+ * A new step's positions from the work's sources: an order line at its own
+ * price, material, time and travel at the confirmed one. Time and travel also
+ * carry their name, their approved hours and the Leistung of their rate.
+ */
 function newStepPositions(review: BillingReview, input: Input) {
   const sources = new Map<string, BillingSource>(
-    [...review.orders.flatMap((order) => order.sources), ...review.material].map((source) => [
+    [...review.orders.flatMap((order) => order.sources), ...review.material, ...review.time].map((source) => [
       `${source.kind}:${source.id}`,
       source,
     ]),
@@ -102,14 +113,21 @@ function newStepPositions(review: BillingReview, input: Input) {
             taxRateBasisPoints: source.taxRateBasisPoints,
           };
     const { sourceKind, sourceId, quantity, decision, reason } = position;
-    positions.push(
-      stepPosition(
+    positions.push({
+      ...stepPosition(
         { sourceKind, sourceId, quantity, decision, reason: decision === 'excluded' ? reason : null },
         price,
         saleAmountCents(thousandths, price),
         source.unitLabel,
       ),
-    );
+      ...(isTimeKind(source.kind)
+        ? {
+            name: source.name,
+            available: quantityText(source.available),
+            rateLeistungId: source.rateLeistungId,
+          }
+        : {}),
+    });
   }
   return positions;
 }
@@ -117,7 +135,7 @@ function newStepPositions(review: BillingReview, input: Input) {
 /**
  * A correction's positions: each hands back part of a position of the step it
  * names, at that position's frozen price, VAT rate and cost basis, also when
- * its material has moved to other work since. Its amount is what the position
+ * its material or time has moved to other work since. Its amount is what the position
  * then holds, valued once by the line rule, less what it held: a return of
  * everything in parts leaves the amount at 0.
  */
@@ -152,6 +170,8 @@ function correctionPositions(
       ),
       costAmountCents: original.costBasis?.amountCents ?? null,
       costPriceQuantity: original.costBasis?.priceQuantity ?? null,
+      // Time hands back under the name it was handed on with.
+      ...(isTimeKind(original.sourceKind) ? { name: original.name } : {}),
     });
   }
   return positions;
@@ -192,8 +212,10 @@ export async function saveBillingStep(
     const caller = await resolveActionContext();
     if (!caller.success) return caller;
     if (!caller.context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
+    const withTime = input.positions.some((position) => isTimeKind(position.sourceKind));
     const read = await readBillingReview(input.work, {
       material: input.positions.some((position) => position.sourceKind === 'material'),
+      time: withTime,
     });
     if (!read.success) return read;
     const positions = positionsOf(read.review, input);
@@ -209,6 +231,7 @@ export async function saveBillingStep(
         p_attempt_key: input.attemptKey,
         p_corrects_step_id: input.correction?.stepId ?? null,
         p_positions: positions,
+        ...(withTime ? { p_time_revision: read.review.timeRevision } : {}),
       }),
     );
     const saved = savedSchema.safeParse(data);
