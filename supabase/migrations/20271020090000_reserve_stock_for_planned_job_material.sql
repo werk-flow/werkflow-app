@@ -410,6 +410,17 @@ begin
   if not found or not app_private.p1_24_has_effective_access(p_organization_id, p_actor_id) then
     raise exception 'not_authorized';
   end if;
+  -- The work before the line, as a deletion of the work and a take lock them:
+  -- a job's deletion that already holds this line's article then never waits
+  -- for this line while this waits for the article.
+  select * into v_line from public.job_material_lines line
+  where line.id = p_line_id and line.organization_id = p_organization_id;
+  if not found then raise exception 'line_not_found'; end if;
+  -- A job's line also carries its project, whose deletion takes the line along.
+  perform 1 from public.jobs job
+  where job.id = v_line.job_id and job.organization_id = p_organization_id for key share;
+  perform 1 from public.projects project
+  where project.id = v_line.project_id and project.organization_id = p_organization_id for key share;
   select * into v_line from public.job_material_lines line
   where line.id = p_line_id and line.organization_id = p_organization_id and line.status <> 'cancelled'
   for update;

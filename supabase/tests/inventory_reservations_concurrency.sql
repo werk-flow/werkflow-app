@@ -181,6 +181,58 @@ do $$ declare answer text; begin
     raise exception 'two job deletions holding the same articles must both delete: %', answer;
   end if;
 end $$;
+
+-- Removing a line of a job while the job is deleted: the removal holds the job
+-- before its line, so the deletion waits for the removal, never the removal for
+-- an article the deletion took first. A third session holds the article meanwhile.
+select dblink_connect('reserve_hold', 'dbname=postgres user=postgres');
+select dblink_exec('reserve_setup', $setup$insert into public.jobs (id, organization_id, title, created_by)
+values ('c1810000-0000-4000-8000-000000000055', 'c1810000-0000-4000-8000-000000000010', 'Bad Dachgeschoss', 'c1810000-0000-4000-8000-000000000001');
+insert into public.job_material_lines (id, organization_id, job_id, item_id, planned_quantity)
+values ('c1810000-0000-4000-8000-0000000000a5', 'c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000055', 'c1810000-0000-4000-8000-000000000020', 1),
+  ('c1810000-0000-4000-8000-0000000000a6', 'c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000055', 'c1810000-0000-4000-8000-000000000020', 1);
+do $$ begin
+  perform public.set_job_material_reservation('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-0000000000a5', 'c1810000-0000-4000-8000-000000000020', 'c1810000-0000-4000-8000-000000000030', 1);
+  perform public.set_job_material_reservation('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-0000000000a6', 'c1810000-0000-4000-8000-000000000020', 'c1810000-0000-4000-8000-000000000030', 1);
+end $$;$setup$);
+create temporary table hold_pid on commit drop as
+select pid from dblink('reserve_hold', 'select pg_backend_pid()') as hold(pid integer);
+-- Waits until `waiter` is blocked by `holder` alone; fails when anyone else blocks it or it finished.
+create function pg_temp.await_blocked(waiter_connection text, waiter integer, holder integer) returns void
+language plpgsql as $$
+declare
+  blockers integer[];
+begin
+  loop
+    blockers := pg_blocking_pids(waiter);
+    exit when blockers = array[holder];
+    if cardinality(blockers) > 0 then
+      raise exception '% waits for another session than its holder %: %', waiter_connection, holder,
+        (select string_agg(activity.pid || ' ' || activity.state || ' ' || left(activity.query, 160), ' | ')
+         from pg_stat_activity activity where activity.pid = any(blockers));
+    end if;
+    if dblink_is_busy(waiter_connection) = 0 then
+      raise exception '% must wait for its holder before it can finish', waiter_connection;
+    end if;
+  end loop;
+end $$;
+select dblink_exec('reserve_hold', 'begin');
+select * from dblink('reserve_hold', $hold$select public.set_job_material_reservation('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-0000000000c1', 'c1810000-0000-4000-8000-000000000020', 'c1810000-0000-4000-8000-000000000030', 2)$hold$) as held(quantity numeric);
+select dblink_send_query('reserve_first', $first$select public.remove_job_material_line('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-0000000000a6')$first$);
+select pg_temp.await_blocked('reserve_first', (select first_pid from reserve_pids), (select pid from hold_pid));
+select dblink_send_query('reserve_second', $second$select pg_temp.try_reserve($call$delete from public.jobs where id = 'c1810000-0000-4000-8000-000000000055'$call$)$second$);
+select pg_temp.await_blocked('reserve_second', (select second_pid from reserve_pids), (select first_pid from reserve_pids));
+select dblink_exec('reserve_hold', 'commit');
+do $$ declare removed text; deleted text; begin
+  select result into removed from dblink_get_result('reserve_first') as result(result text);
+  perform * from dblink_get_result('reserve_first') as done(result text);
+  select result into deleted from dblink_get_result('reserve_second') as result(result text);
+  perform * from dblink_get_result('reserve_second') as done(result text);
+  if removed is distinct from 'deleted' or deleted is distinct from 'reserved' then
+    raise exception 'a line''s removal and its job''s deletion must both finish: % %', removed, deleted;
+  end if;
+end $$;
+select dblink_disconnect('reserve_hold');
 select dblink_exec('reserve_setup', $cleanup$delete from public.organizations where id = 'c1810000-0000-4000-8000-000000000010'$cleanup$);
 select dblink_exec('reserve_setup', $cleanup$delete from auth.users where id = 'c1810000-0000-4000-8000-000000000001'$cleanup$);
 select dblink_disconnect('reserve_first');

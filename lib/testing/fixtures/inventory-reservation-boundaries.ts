@@ -48,7 +48,7 @@ const world = installActionWorld({
       organization_id: ORGANIZATION_A,
       item_id: itemId,
       location_id: lagerId,
-      quantity_on_hand: 10,
+      quantity_on_hand: 0.3,
     },
   ],
   inventory_reservations: [
@@ -58,7 +58,16 @@ const world = installActionWorld({
       job_material_line_id: lineId,
       item_id: itemId,
       location_id: lagerId,
-      quantity: 4,
+      quantity: 0.1,
+    },
+    // Another job's line holds as much at the same Lager.
+    {
+      id: '4c180000-0000-4000-8000-000000000071',
+      organization_id: ORGANIZATION_A,
+      job_material_line_id: '4c180000-0000-4000-8000-0000000000b1',
+      item_id: itemId,
+      location_id: lagerId,
+      quantity: 0.1,
     },
   ],
   inventory_reservation_events: [
@@ -96,7 +105,8 @@ assert.deepEqual(
     stockByPlace,
     availableQuantity,
   })),
-  [{ reservations: [], reservationShortened: false, stockByPlace: [], availableQuantity: 10 }],
+  // 0,3 on hand, 0,1 held by another line: exactly 0,2, never 0,19999999999999998.
+  [{ reservations: [], reservationShortened: false, stockByPlace: [], availableQuantity: 0.2 }],
 );
 assert.equal(
   world.rpcCalls.some((call) => call.name === 'list_shortened_material_lines'),
@@ -107,10 +117,10 @@ assert.equal(
 signInAs(world, 'buero');
 const officeLines = await getJobMaterialLines(jobId);
 assert.ok(officeLines.success);
-assert.deepEqual(officeLines.lines[0]?.reservations, [{ locationId: lagerId, quantity: 4 }]);
+assert.deepEqual(officeLines.lines[0]?.reservations, [{ locationId: lagerId, quantity: 0.1 }]);
 assert.equal(officeLines.lines[0]?.reservationShortened, true);
 assert.deepEqual(officeLines.lines[0]?.stockByPlace, [
-  { locationId: lagerId, onHand: 10, reservedByOthers: 0 },
+  { locationId: lagerId, onHand: 0.3, reservedByOthers: 0.1 },
 ]);
 
 refuseForeignIds(world, new Map([[foreignId, 'line_not_found']]));
