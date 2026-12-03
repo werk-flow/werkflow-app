@@ -1,6 +1,6 @@
 // A minimal PDF writer for the structure probe's self-test: text in
 // Helvetica, WinAnsi encoded, at given positions, or one JPEG filling the
-// page as a scan. It renders only the synthetic documents in fixtures.ts.
+// page as a scan. It renders only the synthetic documents in lib/testing/fixtures/document-structure.ts.
 
 type PdfText = { x: number; y: number; size: number; text: string };
 

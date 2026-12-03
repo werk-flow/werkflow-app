@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { join } from 'node:path';
 import { temporaryDirectory } from '../testing/temporary-directory';
 import { fixtureDocument } from '../testing/fixtures/document-structure-layout';
-import { FIXTURE_DOCUMENTS, MADE_UP_VALUES } from './fixtures';
+import { FIXTURE_DOCUMENTS, MADE_UP_VALUES } from '@/lib/testing/fixtures/document-structure';
 import { filesUnder, runProbe, type ProbeResult } from './probe';
 import { isAllowedWord } from './redact';
 

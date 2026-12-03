@@ -1,6 +1,6 @@
-import { layoutOf, redactedText, type Cell, type Layout, type Row, type RowWord } from './layout';
+import { layoutOf, redactedText, type LayoutCell, type Layout, type Row, type RowWord } from './layout';
 import { FIELD_LABELS, isHeaderRow, labelKey, NAME_LABELS, TOTAL_WORDS } from './labels';
-import { boxOf, type Box, type ExtractedDocument } from './types';
+import { boxOf, type PageBox, type ExtractedDocument } from './types';
 
 // The structure of one document, built only from redacted tokens: a type
 // guess, layout blocks, field labels with value shapes, and tables with
@@ -35,10 +35,10 @@ const TYPE_KEYWORDS: Record<(typeof DOCUMENT_TYPES)[number], string> = {
 type ShapeCount = { shape: string; count: number };
 type FieldStat = { label: string; count: number; shapes: ShapeCount[] };
 type TableColumn = { label: string; x0: number; x1: number; shapes: ShapeCount[] };
-type TableStat = { page: number; box: Box; rows: number; columns: TableColumn[] };
+type TableStat = { page: number; box: PageBox; rows: number; columns: TableColumn[] };
 type TypeGuess = { type: DocumentType; score: number; scores: Record<string, number> };
 
-const keptKeys = (cell: Cell) =>
+const keptKeys = (cell: LayoutCell) =>
   cell.words.filter((word) => word.redacted.kept).map((word) => labelKey(word.redacted.text));
 const shapeOf = (text: string) => (text.length > 60 ? `${text.slice(0, 60)}…` : text);
 
@@ -163,7 +163,7 @@ function tableStats(layout: Layout): { tables: TableStat[]; tableRows: Set<Row> 
         end: next === undefined ? Infinity : next.box[0],
       };
     });
-    const columnOf = (cell: Cell) =>
+    const columnOf = (cell: LayoutCell) =>
       bounds.findIndex((bound) => cell.box[0] >= bound.start && cell.box[2] <= bound.end);
     const nameBounds = bounds.filter((_, index) =>
       (header.cells[index]?.words ?? []).some(
@@ -215,7 +215,7 @@ export type DocumentStructure = {
     meanConfidence: number | null;
     medianConfidence: number | null;
   } | null;
-  blocks: { page: number; box: Box; text: string }[];
+  blocks: { page: number; box: PageBox; text: string }[];
   fields: FieldStat[];
   tables: TableStat[];
   redactedText: string;
@@ -244,7 +244,7 @@ function ocrSummary(document: ExtractedDocument): DocumentStructure['ocr'] {
   };
 }
 
-const roundBox = (box: Box): Box => [
+const roundBox = (box: PageBox): PageBox => [
   Math.round(box[0]),
   Math.round(box[1]),
   Math.round(box[2]),

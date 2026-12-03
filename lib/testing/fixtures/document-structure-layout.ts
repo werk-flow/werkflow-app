@@ -1,4 +1,4 @@
-import { fixturePdfPage, type FixtureDocument } from '@/lib/document-structure/fixtures';
+import { fixturePdfPage, type FixtureDocument } from './document-structure';
 import type { Block, ExtractedDocument } from '@/lib/document-structure/types';
 
 // A synthetic document's word layout as an extractor would yield it, so the

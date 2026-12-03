@@ -1,5 +1,5 @@
 import { decodeXmlEntities, parseXmlAttributes } from '../export-profile/xml-text';
-import type { Block, Box, Line, OcrPage, Page, Word } from './types';
+import type { Block, PageBox, Line, OcrPage, Page, ExtractedWord } from './types';
 
 // Parsers for the two extractors' outputs: `pdftotext -bbox-layout` XHTML
 // and Tesseract's TSV and OSD text. They hold no rule about what is shown.
@@ -9,7 +9,7 @@ function attributeNumber(attributes: Map<string, string>, name: string): number 
   return Number.isFinite(value) ? value : 0;
 }
 
-function boxFrom(attributes: Map<string, string>): Box {
+function boxFrom(attributes: Map<string, string>): PageBox {
   return [
     attributeNumber(attributes, 'xMin'),
     attributeNumber(attributes, 'yMin'),
@@ -27,7 +27,7 @@ export function parseBboxLayout(xhtml: string): Page[] {
     for (const blockMatch of (pageMatch[2] ?? '').matchAll(/<block\b[^>]*>([\s\S]*?)<\/block>/g)) {
       const lines: Line[] = [];
       for (const lineMatch of (blockMatch[1] ?? '').matchAll(/<line\b[^>]*>([\s\S]*?)<\/line>/g)) {
-        const words: Word[] = [];
+        const words: ExtractedWord[] = [];
         for (const wordMatch of (lineMatch[1] ?? '').matchAll(/<word\b([^>]*)>([^<]*)<\/word>/g)) {
           const text = decodeXmlEntities(wordMatch[2] ?? '').trim();
           if (text !== '')
@@ -77,7 +77,7 @@ export function parseTesseractTsv(tsv: string, pageNumber: number, ocr: OcrPage)
       lines.set(lineKey, currentLine);
       currentBlock.lines.push(currentLine);
     }
-    const box: Box = [left, top, left + (width ?? 0), top + (height ?? 0)];
+    const box: PageBox = [left, top, left + (width ?? 0), top + (height ?? 0)];
     currentLine.words.push({
       text,
       box,

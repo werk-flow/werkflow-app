@@ -21,7 +21,7 @@ export function structureJson(id: string, structure: DocumentStructure): string 
   return `${head},\n  "blocks": [\n${blockLines}\n  ]\n}\n`;
 }
 
-const percent = (share: number) => `${Math.round(share * 100)} %`;
+const structurePercent = (share: number) => `${Math.round(share * 100)} %`;
 
 function documentRow(outcome: DocumentOutcome): string {
   if (outcome.status === 'failed')
@@ -34,7 +34,7 @@ function documentRow(outcome: DocumentOutcome): string {
   const rotation = ocr === null ? '' : `, rotated ${ocr.pages.map((page) => `${page.rotation}°`).join(' ')}`;
   return (
     `| ${outcome.id} | ${structure.kind} | ${structure.typeGuess.type} (${structure.typeGuess.score}) | ` +
-    `${structure.pages} | ${structure.words} | ${percent(structure.keptShare)} | ${confidence} | ok${rotation} |`
+    `${structure.pages} | ${structure.words} | ${structurePercent(structure.keptShare)} | ${confidence} | ok${rotation} |`
   );
 }
 

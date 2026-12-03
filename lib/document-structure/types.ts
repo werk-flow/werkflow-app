@@ -3,11 +3,11 @@
 // in memory; nothing writes it before redaction.
 
 /** [x0, y0, x1, y1], origin top left. */
-export type Box = readonly [number, number, number, number];
+export type PageBox = readonly [number, number, number, number];
 
-export type Word = { text: string; box: Box; confidence: number | null };
+export type ExtractedWord = { text: string; box: PageBox; confidence: number | null };
 
-export type Line = { words: Word[] };
+export type Line = { words: ExtractedWord[] };
 
 export type Block = { lines: Line[] };
 
@@ -17,7 +17,7 @@ export type Page = { number: number; width: number; height: number; blocks: Bloc
 
 export type ExtractedDocument = { kind: 'pdf' | 'image'; pages: Page[] };
 
-export function boxOf(boxes: readonly Box[]): Box {
+export function boxOf(boxes: readonly PageBox[]): PageBox {
   return [
     Math.min(...boxes.map((box) => box[0])),
     Math.min(...boxes.map((box) => box[1])),

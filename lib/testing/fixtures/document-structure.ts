@@ -1,5 +1,5 @@
-import type { DocumentType } from './analyze';
-import type { PdfPage } from './pdf-writer';
+import type { DocumentType } from '@/lib/document-structure/analyze';
+import type { PdfPage } from '@/lib/document-structure/pdf-writer';
 
 // Synthetic SHK documents for the structure probe's tests and self-test: a
 // made-up company („Haustechnik Sonnenberg GmbH“) and made-up people,
@@ -16,9 +16,9 @@ export type FixtureDocument = {
   table: { columns: readonly string[]; rows: number } | null;
 };
 
-const row = (y: number, ...cells: (readonly [number, string])[]): FixtureRow => ({ y, cells });
+const fixtureRow = (y: number, ...cells: (readonly [number, string])[]): FixtureRow => ({ y, cells });
 const title = (y: number, text: string): FixtureRow => ({ y, size: 16, cells: [[50, text]] });
-const line = (y: number, text: string): FixtureRow => row(y, [50, text]);
+const fixtureLine = (y: number, text: string): FixtureRow => fixtureRow(y, [50, text]);
 
 const SENDER = 'Haustechnik Sonnenberg GmbH · Lindenweg 12 · 12345 Musterstadt';
 const CONTACT = 'Tel. 0123 456789 · info@sonnenberg-haustechnik.de · IBAN DE89 3704 0044 0532 0130 00';
@@ -31,7 +31,7 @@ export const FIXTURE_DOCUMENTS: readonly FixtureDocument[] = [
     table: { columns: ['Nr.', 'Name', 'Vorname', 'Straße', 'PLZ', 'Ort', 'Telefon', 'E-Mail'], rows: 4 },
     rows: [
       title(60, 'Kundenliste'),
-      line(90, 'Stand: 01.12.2026'),
+      fixtureLine(90, 'Stand: 01.12.2026'),
       ...[
         ['Nr.', 'Name', 'Vorname', 'Straße', 'PLZ', 'Ort', 'Telefon', 'E-Mail'],
         [
@@ -66,7 +66,7 @@ export const FIXTURE_DOCUMENTS: readonly FixtureDocument[] = [
           'kbl@example.org',
         ],
       ].map((cells, index) => ({
-        ...row(
+        ...fixtureRow(
           130 + index * 20,
           ...cells.map(
             (text, column) => [[30, 70, 145, 185, 265, 295, 360, 430][column] ?? 0, text] as const,
@@ -82,33 +82,33 @@ export const FIXTURE_DOCUMENTS: readonly FixtureDocument[] = [
     labels: ['Angebotsnummer', 'Kundennummer', 'Datum', 'Bauvorhaben', 'Zahlungsbedingungen'],
     table: { columns: ['Pos.', 'Menge', 'Einheit', 'Bezeichnung', 'Einzelpreis', 'Gesamtpreis'], rows: 3 },
     rows: [
-      line(40, SENDER),
-      line(80, 'Herrn'),
-      line(94, 'Max Mustermann'),
-      line(108, 'Birkenallee 3'),
-      line(122, '54321 Beispielhausen'),
+      fixtureLine(40, SENDER),
+      fixtureLine(80, 'Herrn'),
+      fixtureLine(94, 'Max Mustermann'),
+      fixtureLine(108, 'Birkenallee 3'),
+      fixtureLine(122, '54321 Beispielhausen'),
       title(170, 'Angebot'),
-      row(200, [50, 'Angebotsnummer: AN-2026-0815'], [330, 'Datum: 03.12.2026']),
-      row(214, [50, 'Kundennummer: 10023'], [330, 'Bauvorhaben: Birkenallee 3']),
-      line(244, 'Sehr geehrter Herr Mustermann, wir bieten Ihnen an:'),
+      fixtureRow(200, [50, 'Angebotsnummer: AN-2026-0815'], [330, 'Datum: 03.12.2026']),
+      fixtureRow(214, [50, 'Kundennummer: 10023'], [330, 'Bauvorhaben: Birkenallee 3']),
+      fixtureLine(244, 'Sehr geehrter Herr Mustermann, wir bieten Ihnen an:'),
       ...[
         ['Pos.', 'Menge', 'Einheit', 'Bezeichnung', 'Einzelpreis', 'Gesamtpreis'],
         ['1', '1', 'Stk', 'Gas-Brennwerttherme 24 kW', '4.250,00 €', '4.250,00 €'],
         ['2', '12', 'lfm', 'Kupferrohr 15 mm', '8,90 €', '106,80 €'],
         ['3', '6', 'Std', 'Montage', '68,00 €', '408,00 €'],
       ].map((cells, index) =>
-        row(
+        fixtureRow(
           274 + index * 18,
           ...cells.map((text, column) => [[50, 85, 130, 175, 400, 480][column] ?? 0, text] as const),
         ),
       ),
-      row(352, [175, 'Netto'], [480, '4.764,80 €']),
-      row(366, [175, 'zzgl. 19% MwSt.'], [480, '905,31 €']),
-      row(380, [175, 'Brutto'], [480, '5.670,11 €']),
-      line(410, 'Zahlungsbedingungen: 14 Tage netto, 2% Skonto bei Zahlung innerhalb von 7 Tagen.'),
-      line(440, 'Mit freundlichen Grüßen'),
-      line(454, 'gez. Erika Musterfrau'),
-      line(800, CONTACT),
+      fixtureRow(352, [175, 'Netto'], [480, '4.764,80 €']),
+      fixtureRow(366, [175, 'zzgl. 19% MwSt.'], [480, '905,31 €']),
+      fixtureRow(380, [175, 'Brutto'], [480, '5.670,11 €']),
+      fixtureLine(410, 'Zahlungsbedingungen: 14 Tage netto, 2% Skonto bei Zahlung innerhalb von 7 Tagen.'),
+      fixtureLine(440, 'Mit freundlichen Grüßen'),
+      fixtureLine(454, 'gez. Erika Musterfrau'),
+      fixtureLine(800, CONTACT),
     ],
   },
   {
@@ -117,28 +117,28 @@ export const FIXTURE_DOCUMENTS: readonly FixtureDocument[] = [
     labels: ['Name', 'Firma', 'Rechnungsnummer', 'Rechnungsdatum', 'Datum', 'Zahlungsziel'],
     table: { columns: ['Pos.', 'Menge', 'Einheit', 'Bezeichnung', 'Einzelpreis', 'Gesamtpreis'], rows: 1 },
     rows: [
-      line(40, SENDER),
-      row(66, [50, 'Name:'], [200, 'Kunde Rohr']),
-      row(80, [50, 'Firma:'], [200, 'Material Wasser Rohr']),
-      line(94, 'Am Lindenweg 12, 12345 Bogen'),
+      fixtureLine(40, SENDER),
+      fixtureRow(66, [50, 'Name:'], [200, 'Kunde Rohr']),
+      fixtureRow(80, [50, 'Firma:'], [200, 'Material Wasser Rohr']),
+      fixtureLine(94, 'Am Lindenweg 12, 12345 Bogen'),
       title(140, 'Rechnung'),
-      row(170, [50, 'Rechnungsnummer: RE-2026-0311'], [330, 'Rechnungsdatum: 04.12.2026']),
-      line(190, 'Holz: Wartung der Heizungsanlage'),
+      fixtureRow(170, [50, 'Rechnungsnummer: RE-2026-0311'], [330, 'Rechnungsdatum: 04.12.2026']),
+      fixtureLine(190, 'Holz: Wartung der Heizungsanlage'),
       ...[
         ['Pos.', 'Menge', 'Einheit', 'Bezeichnung', 'Einzelpreis', 'Gesamtpreis'],
         ['1', '1', 'Psch.', 'Wartung Gas-Brennwerttherme', '189,00 €', '189,00 €'],
       ].map((cells, index) =>
-        row(
+        fixtureRow(
           220 + index * 18,
           ...cells.map((text, column) => [[50, 85, 130, 175, 400, 480][column] ?? 0, text] as const),
         ),
       ),
-      row(256, [50, 'Datum'], [175, '12.12.2026']),
-      row(270, [175, 'Netto'], [480, '189,00 €']),
-      row(284, [175, 'zzgl. 19% MwSt.'], [480, '35,91 €']),
-      row(298, [175, 'Gesamtbetrag'], [480, '224,91 €']),
-      line(314, 'Zahlungsziel: 14 Tage'),
-      line(344, 'gez. Brückner-Lehnhoff'),
+      fixtureRow(256, [50, 'Datum'], [175, '12.12.2026']),
+      fixtureRow(270, [175, 'Netto'], [480, '189,00 €']),
+      fixtureRow(284, [175, 'zzgl. 19% MwSt.'], [480, '35,91 €']),
+      fixtureRow(298, [175, 'Gesamtbetrag'], [480, '224,91 €']),
+      fixtureLine(314, 'Zahlungsziel: 14 Tage'),
+      fixtureLine(344, 'gez. Brückner-Lehnhoff'),
     ],
   },
   {
@@ -147,23 +147,23 @@ export const FIXTURE_DOCUMENTS: readonly FixtureDocument[] = [
     labels: ['Kunde', 'Baustelle', 'Datum', 'Material'],
     table: { columns: ['Datum', 'Monteur', 'von', 'bis', 'Pause', 'Std.', 'Leistung'], rows: 2 },
     rows: [
-      line(40, SENDER),
+      fixtureLine(40, SENDER),
       title(80, 'Regiebericht Nr. RB-2026-117'),
-      line(110, 'Kunde: Familie Koch, Am Ring 12-14, 01234 Essen'),
-      line(124, 'Baustelle: Mehrfamilienhaus Lindenweg 12'),
-      line(138, 'Datum: 02.12.2026'),
+      fixtureLine(110, 'Kunde: Familie Koch, Am Ring 12-14, 01234 Essen'),
+      fixtureLine(124, 'Baustelle: Mehrfamilienhaus Lindenweg 12'),
+      fixtureLine(138, 'Datum: 02.12.2026'),
       ...[
         ['Datum', 'Monteur', 'von', 'bis', 'Pause', 'Std.', 'Leistung'],
         ['01.12.2026', 'Max Mustermann', '07:30', '16:00', '0:30', '8,0', 'Heizkörper montiert'],
         ['02.12.2026', 'Erika Musterfrau', '07:30', '12:00', '0:00', '4,5', 'Rohrleitung erneuert'],
       ].map((cells, index) =>
-        row(
+        fixtureRow(
           170 + index * 18,
           ...cells.map((text, column) => [[50, 115, 230, 270, 310, 350, 390][column] ?? 0, text] as const),
         ),
       ),
-      line(240, 'Material: Kupferrohr 15 mm, 4 Stk Pressfitting'),
-      line(280, 'Unterschrift Kunde: Thomas Koch'),
+      fixtureLine(240, 'Material: Kupferrohr 15 mm, 4 Stk Pressfitting'),
+      fixtureLine(280, 'Unterschrift Kunde: Thomas Koch'),
     ],
   },
   {
@@ -173,16 +173,16 @@ export const FIXTURE_DOCUMENTS: readonly FixtureDocument[] = [
     table: null,
     rows: [
       title(60, 'Wartungsvertrag Nr. WV-2026-042'),
-      line(100, `zwischen ${SENDER.replaceAll(' ·', ',')}`),
-      line(114, 'und Frau Erika Musterfrau, Birkenallee 3, 54321 Beispielhausen'),
-      line(150, 'Anlage: Gas-Brennwertkessel, Baujahr 2019'),
-      line(164, 'Vertragsbeginn: 01.01.2027'),
-      line(178, 'Laufzeit: 12 Monate'),
-      line(192, 'Intervall: jährlich'),
-      line(206, 'Kündigungsfrist: 3 Monate zum Jahresende'),
-      line(220, 'Wartungspauschale: 189,00 € zzgl. MwSt.'),
-      line(260, 'Musterstadt, 03.12.2026'),
-      row(300, [50, 'Unterschrift Auftraggeber'], [330, 'Unterschrift Auftragnehmer']),
+      fixtureLine(100, `zwischen ${SENDER.replaceAll(' ·', ',')}`),
+      fixtureLine(114, 'und Frau Erika Musterfrau, Birkenallee 3, 54321 Beispielhausen'),
+      fixtureLine(150, 'Anlage: Gas-Brennwertkessel, Baujahr 2019'),
+      fixtureLine(164, 'Vertragsbeginn: 01.01.2027'),
+      fixtureLine(178, 'Laufzeit: 12 Monate'),
+      fixtureLine(192, 'Intervall: jährlich'),
+      fixtureLine(206, 'Kündigungsfrist: 3 Monate zum Jahresende'),
+      fixtureLine(220, 'Wartungspauschale: 189,00 € zzgl. MwSt.'),
+      fixtureLine(260, 'Musterstadt, 03.12.2026'),
+      fixtureRow(300, [50, 'Unterschrift Auftraggeber'], [330, 'Unterschrift Auftragnehmer']),
     ],
   },
   {
@@ -192,20 +192,20 @@ export const FIXTURE_DOCUMENTS: readonly FixtureDocument[] = [
     table: { columns: ['OZ', 'Menge', 'Einheit', 'Kurztext', 'Einheitspreis', 'Gesamtpreis'], rows: 2 },
     rows: [
       title(60, 'Leistungsverzeichnis'),
-      line(90, 'Vergabenummer: VG-2026-0042'),
-      line(104, 'Bauvorhaben: Sanierung Schule Lindenweg 12, 12345 Musterstadt'),
+      fixtureLine(90, 'Vergabenummer: VG-2026-0042'),
+      fixtureLine(104, 'Bauvorhaben: Sanierung Schule Lindenweg 12, 12345 Musterstadt'),
       ...[
         ['OZ', 'Menge', 'Einheit', 'Kurztext', 'Einheitspreis', 'Gesamtpreis'],
         ['01.0010', '3', 'Stk', 'Heizkörper liefern und montieren', '..........', '..........'],
         ['01.0020', '45', 'lfm', 'Kupferrohr 18 mm verlegen', '..........', '..........'],
       ].map((cells, index) =>
-        row(
+        fixtureRow(
           140 + index * 18,
           ...cells.map((text, column) => [[50, 100, 145, 190, 420, 500][column] ?? 0, text] as const),
         ),
       ),
-      line(220, 'Ansprechpartner: Herr Max Mustermann, Tel. 0123 456789'),
-      line(234, 'Angebotsabgabe bis 15.01.2027, 10:00 Uhr'),
+      fixtureLine(220, 'Ansprechpartner: Herr Max Mustermann, Tel. 0123 456789'),
+      fixtureLine(234, 'Angebotsabgabe bis 15.01.2027, 10:00 Uhr'),
     ],
   },
 ];

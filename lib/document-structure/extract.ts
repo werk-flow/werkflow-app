@@ -14,7 +14,7 @@ export type Extraction =
 
 type PageResult = { ok: true; page: Page } | { ok: false; step: ExtractionStep; exitCode: number | null };
 
-const failed = (step: ExtractionStep, result: Extract<BinaryResult, { ok: false }>) =>
+const extractionFailure = (step: ExtractionStep, result: Extract<BinaryResult, { ok: false }>) =>
   ({ ok: false, step, exitCode: result.exitCode }) as const;
 
 // The file's own bytes decide its format, never its name. Every binary gets
@@ -47,13 +47,13 @@ export function extractPdf(file: string): Extraction {
   if (bytes === null) return { ok: false, step: 'read', exitCode: null };
   if (!hasSignature(bytes, 'pdf')) return wrongFormat;
   const layout = runBinary('pdftotext', ['-bbox-layout', '-', '-'], bytes);
-  if (!layout.ok) return failed('pdftotext', layout);
+  if (!layout.ok) return extractionFailure('pdftotext', layout);
   const pages = parseBboxLayout(layout.stdout.toString('utf8'));
   for (const [index, page] of pages.entries()) {
     if (page.blocks.length > 0) continue;
     const number = String(page.number);
     const raster = runBinary('pdftoppm', ['-r', '300', '-png', '-f', number, '-l', number, '-'], bytes);
-    if (!raster.ok) return failed('pdftoppm', raster);
+    if (!raster.ok) return extractionFailure('pdftoppm', raster);
     const read = ocrPage({ bytes: raster.stdout, format: 'png' }, page.number);
     if (!read.ok) return read;
     pages[index] = read.page;
@@ -74,7 +74,7 @@ export function extractImage(file: string): Extraction {
 function ocrPage(source: { bytes: Buffer; format: 'png' | 'jpeg' }, pageNumber: number): PageResult {
   const magick = imageMagick();
   const upright = runBinary(magick, [`${source.format}:-`, '-auto-orient', 'png:-'], source.bytes);
-  if (!upright.ok) return failed('imagemagick', upright);
+  if (!upright.ok) return extractionFailure('imagemagick', upright);
   // A page with too little text has no orientation; it stays as it is.
   const osd = runBinary('tesseract', ['stdin', 'stdout', '--psm', '0'], upright.stdout);
   const orientation: OcrPage = (osd.ok ? parseOsd(osd.stdout.toString('utf8')) : null) ?? {
@@ -84,10 +84,10 @@ function ocrPage(source: { bytes: Buffer; format: 'png' | 'jpeg' }, pageNumber: 
   let image = upright.stdout;
   if (orientation.rotation !== 0) {
     const rotated = runBinary(magick, ['png:-', '-rotate', String(orientation.rotation), 'png:-'], image);
-    if (!rotated.ok) return failed('imagemagick', rotated);
+    if (!rotated.ok) return extractionFailure('imagemagick', rotated);
     image = rotated.stdout;
   }
   const words = runBinary('tesseract', ['stdin', 'stdout', '-l', 'deu', '--psm', '3', 'tsv'], image);
-  if (!words.ok) return failed('tesseract', words);
+  if (!words.ok) return extractionFailure('tesseract', words);
   return { ok: true, page: parseTesseractTsv(words.stdout.toString('utf8'), pageNumber, orientation) };
 }

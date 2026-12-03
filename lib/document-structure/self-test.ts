@@ -2,7 +2,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { hasBinary, imageMagick, runBinary } from './binaries';
-import { FIXTURE_DOCUMENTS, MADE_UP_VALUES, fixturePdfPage, type FixtureDocument } from './fixtures';
+import {
+  FIXTURE_DOCUMENTS,
+  MADE_UP_VALUES,
+  fixturePdfPage,
+  type FixtureDocument,
+} from '@/lib/testing/fixtures/document-structure';
 import { writePdf } from './pdf-writer';
 import { filesUnder, runProbe } from './probe';
 import { isAllowedWord } from './redact';

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { fixtureDocument } from '../testing/fixtures/document-structure-layout';
 import { analyzeDocument } from './analyze';
-import type { FixtureDocument } from './fixtures';
+import type { FixtureDocument } from '@/lib/testing/fixtures/document-structure';
 
 // Table and field edge cases that once leaked a name or miscounted rows.
 

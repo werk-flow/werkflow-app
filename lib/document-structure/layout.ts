@@ -1,31 +1,31 @@
 import { redactRows, type RedactedToken } from './redact';
-import { boxOf, type Box, type ExtractedDocument, type Word } from './types';
+import { boxOf, type PageBox, type ExtractedDocument, type ExtractedWord } from './types';
 
 // Visual rows and cells of a page. pdftotext puts each table cell in its own
 // block, so rows are rebuilt from line boxes: lines whose vertical centres
 // agree and whose horizontal extents do not overlap form one row. Every word
 // is redacted in its row's context.
 
-export type RowWord = { word: Word; redacted: RedactedToken };
+export type RowWord = { word: ExtractedWord; redacted: RedactedToken };
 
-export type Cell = { box: Box; words: RowWord[] };
+export type LayoutCell = { box: PageBox; words: RowWord[] };
 
 /** `wordHeight` is the page's median word height: points on a PDF text page, pixels on a scan or photo. */
-export type Row = { page: number; wordHeight: number; box: Box; cells: Cell[] };
+export type Row = { page: number; wordHeight: number; box: PageBox; cells: LayoutCell[] };
 
-const height = (box: Box) => box[3] - box[1];
-const centre = (box: Box) => (box[1] + box[3]) / 2;
+const height = (box: PageBox) => box[3] - box[1];
+const centre = (box: PageBox) => (box[1] + box[3]) / 2;
 
 function median(values: readonly number[]): number {
   const sorted = [...values].sort((first, second) => first - second);
   return sorted[Math.floor(sorted.length / 2)] ?? 0;
 }
 
-function groupRows(lines: readonly Word[][]): Word[][] {
+function groupRows(lines: readonly ExtractedWord[][]): ExtractedWord[][] {
   const sorted = lines
     .map((words) => ({ words, box: boxOf(words.map((word) => word.box)) }))
     .sort((first, second) => centre(first.box) - centre(second.box) || first.box[0] - second.box[0]);
-  const rows: { boxes: Box[]; words: Word[] }[] = [];
+  const rows: { boxes: PageBox[]; words: ExtractedWord[] }[] = [];
   for (const line of sorted) {
     const row = rows.at(-1);
     const aligned =
@@ -42,8 +42,8 @@ function groupRows(lines: readonly Word[][]): Word[][] {
 }
 
 /** Words of one row split where the gap is wider than most of a word's height. */
-function cellsOf(words: readonly Word[], gap: number): Word[][] {
-  const cells: { box: Box; words: Word[] }[] = [];
+function cellsOf(words: readonly ExtractedWord[], gap: number): ExtractedWord[][] {
+  const cells: { box: PageBox; words: ExtractedWord[] }[] = [];
   for (const word of words) {
     const cell = cells.at(-1);
     if (cell !== undefined && word.box[0] - cell.box[2] <= gap) {
@@ -54,7 +54,7 @@ function cellsOf(words: readonly Word[], gap: number): Word[][] {
   return cells.map((cell) => cell.words);
 }
 
-export type Layout = { rows: Row[]; redactedWords: Map<Word, RedactedToken> };
+export type Layout = { rows: Row[]; redactedWords: Map<ExtractedWord, RedactedToken> };
 
 /** Rows of every page in reading order, each word with its redacted token. */
 export function layoutOf(document: ExtractedDocument): Layout {
@@ -71,11 +71,11 @@ export function layoutOf(document: ExtractedDocument): Layout {
   const redactedRows = redactRows(
     pageRows.map((row) => row.cells.map((cell) => cell.map((word) => word.text))),
   );
-  const redactedWords = new Map<Word, RedactedToken>();
+  const redactedWords = new Map<ExtractedWord, RedactedToken>();
   const rows = pageRows.map(({ page, wordHeight, cells }, rowIndex): Row => {
     const tokens = redactedRows[rowIndex] ?? [];
     let position = 0;
-    const rowCells = cells.map((words): Cell => {
+    const rowCells = cells.map((words): LayoutCell => {
       const rowWords = words.map((word) => {
         const redacted = tokens[position] ?? { text: '', kept: false, counted: false };
         position += 1;
