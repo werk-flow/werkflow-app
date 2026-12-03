@@ -1,7 +1,11 @@
 -- E2c owns invoice eligibility for visit settlement. Corrections count; Stornorechnungen do not.
 create function app_private.maintenance_invoice_settles_visit(p_invoice public.invoices)
-returns boolean language sql immutable security invoker set search_path = '' as $$
-  select (p_invoice).status = 'ausgestellt' and (p_invoice).cancels_invoice_id is null;
+-- Defer composite-field lookup until use: kind is added by a later-version main migration.
+returns boolean language plpgsql immutable security invoker set search_path = '' as $$
+begin
+  return p_invoice.status = 'ausgestellt' and p_invoice.cancels_invoice_id is null
+    and p_invoice.kind = 'rechnung';
+end;
 $$;
 revoke all on function app_private.maintenance_invoice_settles_visit(public.invoices) from public, anon, authenticated;
 grant execute on function app_private.maintenance_invoice_settles_visit(public.invoices) to service_role;

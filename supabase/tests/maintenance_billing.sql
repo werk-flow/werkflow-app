@@ -133,8 +133,17 @@ do $$ declare record_id uuid; begin
 end $$;
 update public.organization_members set role='employee' where organization_id='47400000-0000-4000-8000-000000000010' and user_id='47400000-0000-4000-8000-000000000002';
 
--- The invoice projection reads E2c's authoritative status, never a draft or Storno.
+-- The invoice projection reads E2c's authoritative kind and status.
 set local session_replication_role = replica;
+insert into public.invoices(id,organization_id,status,kind,invoice_number,job_id,client_id,recipient_client_id,created_by,updated_by,issue_date,issued_at,issue_snapshot)
+select seed.id,'47400000-0000-4000-8000-000000000010','ausgestellt',seed.kind,seed.number,'47400000-0000-4000-8000-000000000040','47400000-0000-4000-8000-000000000020','47400000-0000-4000-8000-000000000020','47400000-0000-4000-8000-000000000001','47400000-0000-4000-8000-000000000001','2026-02-28',now(),'{}'
+from (values ('47400000-0000-4000-8000-000000000096'::uuid,'anzahlungsrechnung','RE-SYN-96'),
+  ('47400000-0000-4000-8000-000000000097'::uuid,'abschlagsrechnung','RE-SYN-97')) seed(id,kind,number);
+do $$ declare decision uuid; begin
+  if (public.read_maintenance_billing_page('47400000-0000-4000-8000-000000000010','',false,1,50)->>'total')::int is distinct from 1 then raise exception 'issued deposit and progress invoices must leave the visit open'; end if;
+  decision := public.record_maintenance_billing_decision('47400000-0000-4000-8000-000000000010','47400000-0000-4000-8000-000000000001','47400000-0000-4000-8000-000000000040',gen_random_uuid(),'nicht_abzurechnen',null,null,'Im Vertrag enthalten');
+  perform public.reverse_maintenance_billing_decision('47400000-0000-4000-8000-000000000010','47400000-0000-4000-8000-000000000001','47400000-0000-4000-8000-000000000040',gen_random_uuid(),decision,'Doch abzurechnen');
+end $$;
 insert into public.invoices(id,organization_id,status,invoice_number,job_id,client_id,recipient_client_id,created_by,updated_by,issue_date,issued_at,issue_snapshot)
 values ('47400000-0000-4000-8000-000000000090','47400000-0000-4000-8000-000000000010','ausgestellt','RE-SYN-90','47400000-0000-4000-8000-000000000040','47400000-0000-4000-8000-000000000020','47400000-0000-4000-8000-000000000020','47400000-0000-4000-8000-000000000001','47400000-0000-4000-8000-000000000001','2026-02-28',now(),'{}');
 do $$ begin
