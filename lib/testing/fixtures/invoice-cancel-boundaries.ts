@@ -159,7 +159,7 @@ const original = {
   ],
 };
 
-/** The Stornorechnung as cancel_invoice stores it and get_invoice_with_line_sources reads it back. */
+/** The Stornorechnung as cancel_invoice stores it and get_invoice_with_billing_positions reads it back. */
 const storno = {
   ...original,
   id: stornoId,
@@ -195,6 +195,7 @@ const settings = {
   paymentDueDays: 14,
   discountDays: null,
   discountBasisPoints: null,
+  releaseRequired: false,
 };
 
 // A field worker reaches nothing.
@@ -209,7 +210,7 @@ await assertRefused(
 // Another organization's invoice reads as none, and a Stornorechnung is not cancelled: the one read, no write.
 signInAs(world, 'buero');
 world.rpc = ({ name, args }) => {
-  if (name !== 'get_invoice_with_line_sources' || args.p_organization_id !== ORGANIZATION_A)
+  if (name !== 'get_invoice_with_billing_positions' || args.p_organization_id !== ORGANIZATION_A)
     return { data: null, error: null };
   return { data: args.p_invoice_id === stornoId ? storno : null, error: null };
 };
@@ -228,7 +229,7 @@ await assertRefused(
 
 // A credit is not cancelled: its Stornorechnung would ask the customer to pay. The one read, no write.
 world.rpc = ({ name }) =>
-  name === 'get_invoice_with_line_sources'
+  name === 'get_invoice_with_billing_positions'
     ? { data: { ...original, lineNetCents: -7300, taxCents: -1807, grossCents: -9107 }, error: null }
     : { data: null, error: null };
 await assertRefused(
@@ -240,7 +241,7 @@ await assertRefused(
 
 // A Stornorechnung the rules refuse is not issued: here the seller in the snapshot lacks every tax id.
 world.rpc = ({ name }) => {
-  if (name === 'get_invoice_with_line_sources')
+  if (name === 'get_invoice_with_billing_positions')
     return { data: { ...original, issueSnapshot: snapshot('') }, error: null };
   return { data: name === 'get_invoice_settings' ? settings : null, error: null };
 };
@@ -256,7 +257,7 @@ assert.ok(
 );
 assert.deepEqual(
   world.rpcCalls.map((call) => call.name),
-  ['get_invoice_with_line_sources', 'get_invoice_settings'],
+  ['get_invoice_with_billing_positions', 'get_invoice_settings'],
   'a refused Stornorechnung reached the cancel',
 );
 
@@ -269,7 +270,7 @@ let registeredOriginal: unknown = null;
 // How often cancel_invoice answers that another issue took the checked number first.
 let numberMoves = 0;
 world.rpc = ({ name, args }) => {
-  if (name === 'get_invoice_with_line_sources') {
+  if (name === 'get_invoice_with_billing_positions') {
     if (args.p_invoice_id === stornoId) return { data: storno, error: null };
     return { data: cancelled ? { ...original, status: 'storniert', version: 4 } : original, error: null };
   }
@@ -304,7 +305,7 @@ assert.deepEqual(await cancelInvoice(input), {
 assert.deepEqual(
   world.rpcCalls.map((call) => [call.name, call.args.p_organization_id, call.args.p_actor_id ?? null]),
   [
-    ['get_invoice_with_line_sources', ORGANIZATION_A, null],
+    ['get_invoice_with_billing_positions', ORGANIZATION_A, null],
     ['get_invoice_settings', ORGANIZATION_A, null],
     ['queue_storage_purge', ORGANIZATION_A, null],
     ['cancel_invoice', ORGANIZATION_A, CALLER_ID],
@@ -358,7 +359,7 @@ assert.deepEqual(await cancelInvoice(input), {
 });
 assert.deepEqual(
   world.rpcCalls.map((call) => call.name),
-  ['get_invoice_with_line_sources', 'cancel_invoice'],
+  ['get_invoice_with_billing_positions', 'cancel_invoice'],
 );
 assert.equal(world.rpcCalls[1]?.args.p_original_document_id, undefined);
 assert.equal(stored.length, 0);

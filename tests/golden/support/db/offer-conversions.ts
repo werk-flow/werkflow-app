@@ -36,14 +36,6 @@ export async function seedConvertedOffer(world: TestWorld, title: string): Promi
   return offerId;
 }
 
-/** The number of the job the offer became. */
-export async function convertedJobNumber(world: TestWorld, offerId: string): Promise<string> {
-  const { data } = await createAdminClient()
-    .rpc('get_offer_order', { p_organization_id: world.orgId, p_offer_id: offerId })
-    .throwOnError();
-  return z.object({ number: z.string() }).parse(data).number;
-}
-
 // An installation offer of Haustechnik Sonnenberg's own, priced so that each
 // amount appears nowhere else: Titel 1 „Heizraum Ahornweg“ with 1.1 a boiler
 // (an article, 7.314,57 €, cost 4.123,89 €), 1.2 18,5 m of pipe (an article,

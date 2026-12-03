@@ -162,6 +162,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/inventory\/wholesaler-import-actions$/ }, () => ({
               path: join(import.meta.dir, 'wholesaler-import-boundaries.tsx'),
             }));
+            // The Lager view's „Zählen“ opens no count in any contract.
+            builder.onResolve({ filter: /^@\/lib\/inventory\/stock-count-actions$/ }, () => ({
+              path: join(import.meta.dir, 'stock-count-boundaries.ts'),
+            }));
             builder.onResolve({ filter: /^@\/lib\/inventory\/supplier-catalog-actions$/ }, () => ({
               path: join(import.meta.dir, 'supplier-catalog-boundaries.tsx'),
             }));
@@ -312,15 +316,15 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 return { path: join(import.meta.dir, 'work-handover-service-boundaries.ts') };
             });
             // The invoice editor, settings form and „Versand“: held catalog read and settings save, inert
-            // issue, delivery, router and realtime.
+            // issue, release, delivery, router and realtime.
             builder.onResolve(
               {
                 filter:
-                  /^(?:@\/lib\/invoices\/(?:line-source-actions|issue-actions|settings-actions|delivery-actions)|@\/hooks\/use-realtime-router-refresh|next\/navigation|next\/link)$/,
+                  /^(?:@\/lib\/invoices\/(?:line-source-actions|issue-actions|release-actions|settings-actions|delivery-actions)|@\/hooks\/use-realtime-router-refresh|next\/navigation|next\/link)$/,
               },
               (args) => {
                 if (
-                  /(?:invoice-(?:editor|catalog-line|issue|delivery|delivery-dialogs)|invoice-settings-form)\.tsx$/.test(
+                  /(?:invoice-(?:editor|catalog-line|issue|release|delivery|delivery-dialogs)|invoice-settings-form)\.tsx$/.test(
                     args.importer,
                   )
                 )
@@ -340,6 +344,17 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   return { path: join(import.meta.dir, 'maintenance-billing-boundaries.tsx') };
               },
             );
+            builder.onResolve(
+              { filter: /^(?:@\/lib\/maintenance\/settings-actions|@\/hooks\/use-realtime-router-refresh)$/ },
+              (args) => {
+                if (args.importer.endsWith('maintenance-lookahead-card.tsx'))
+                  return { path: join(import.meta.dir, 'maintenance-settings-boundaries.tsx') };
+              },
+            );
+            builder.onResolve({ filter: /^@\/lib\/jobs\/auftraege-column-preferences-actions$/ }, (args) => {
+              if (args.importer.endsWith('auftraege-column-settings-form.tsx'))
+                return { path: join(import.meta.dir, 'maintenance-settings-boundaries.tsx') };
+            });
             // A Servicebericht's „Versand“ sends and records through held stand-ins.
             builder.onResolve({ filter: /^@\/lib\/service-reports\/delivery-actions$/ }, (args) => {
               if (args.importer.endsWith('service-report-delivery-dialog.tsx'))
@@ -360,12 +375,20 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('components/ki/ki-attachments.tsx'))
                 return { path: join(import.meta.dir, 'ki-files-boundaries.ts') };
             });
+            // A WerkFlow KI change card decides through a held stand-in.
+            builder.onResolve({ filter: /^@\/lib\/ai\/approval-actions$/ }, (args) => {
+              if (args.importer.endsWith('components/ki/ki-approval-card.tsx'))
+                return { path: join(import.meta.dir, 'ki-approval-boundaries.ts') };
+            });
             // The WerkFlow KI card switches through a held stand-in whose response renders the route.
             builder.onResolve({ filter: /^@\/lib\/ai\/settings-actions$/ }, () => ({
               path: join(import.meta.dir, 'ai-settings-service-boundaries.ts'),
             }));
             builder.onResolve({ filter: /^@\/lib\/invoices\/actions$/ }, () => ({
               path: join(import.meta.dir, 'invoice-service-boundaries.ts'),
+            }));
+            builder.onResolve({ filter: /^@\/lib\/invoices\/billing-step-actions$/ }, () => ({
+              path: join(import.meta.dir, 'invoice-from-step-service-boundaries.ts'),
             }));
             builder.onResolve({ filter: /^@\/lib\/qualifications\/actions$/ }, () => ({
               path: join(import.meta.dir, 'qualification-service-boundaries.ts'),

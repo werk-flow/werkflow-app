@@ -5,6 +5,7 @@
 // operational_list_pages.sql and global_search_matches.sql prove the SQL).
 import { z } from '@/lib/zod';
 import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, tableRows } from './action-boundary-world';
+import { installApprovalFunctions } from './ai-approval-world';
 import { type AiTurnWorld, installAiTurnWorld, postTurn, readTurn, resetAiTables } from './ai-turn-world';
 
 type Row = Record<string, unknown>;
@@ -404,6 +405,7 @@ export async function installAiToolWorld(): Promise<AiTurnWorld> {
   const world = await installAiTurnWorld();
   const answerAi = world.rpc;
   world.rpc = (call) => readerAnswer(world, call.name, call.args) ?? answerAi(call);
+  installApprovalFunctions(world);
   seedToolTables(world);
   return world;
 }

@@ -70,7 +70,7 @@
     "unused:check": "knip --no-progress && bun run unused:production",
     "unused:production": "knip --production --no-progress",
     "format": "prettier --write --log-level warn \"**/*.{ts,tsx,mjs,js,cjs,json,jsonc,css}\"",
-    "format:check": "prettier --check --log-level warn \"**/*.{ts,tsx,mjs,js,cjs,json,jsonc,css}\"",
+    "format:check": "bun scripts/check-format.ts",
     "realtime:check": "bun scripts/check-realtime-parity.ts",
     "security:dependencies": "bun scripts/check-dependency-security.ts",
     "rules:en16931": "bun lib/invoicing/rules/compile.ts"

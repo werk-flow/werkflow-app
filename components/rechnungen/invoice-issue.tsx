@@ -31,11 +31,14 @@ export function IssueInvoiceButton({
   invoice,
   unsaved,
   onFindings,
+  releasing = false,
 }: {
   invoice: Pick<InvoiceDetail, 'id' | 'version' | 'kind' | 'deductions'>;
   /** The editor holds changes the draft does not have yet. */
   unsaved: boolean;
   onFindings: (findings: IssueFinding[]) => void;
+  /** The Admin issues a draft Büro submitted: „Freigeben“. */
+  releasing?: boolean;
 }) {
   const router = useRouter();
   const { showBanner } = useBanner();
@@ -60,16 +63,16 @@ export function IssueInvoiceButton({
       trigger={
         <Button type="button" variant="outline">
           <Stamp className="size-4" />
-          Ausstellen
+          {releasing ? 'Freigeben' : 'Ausstellen'}
         </Button>
       }
-      title="Rechnung ausstellen?"
+      title={releasing ? 'Rechnung freigeben und ausstellen?' : 'Rechnung ausstellen?'}
       description={
         unsaved
           ? 'Du hast Änderungen, die noch nicht gespeichert sind. Speichere sie zuerst, damit die Rechnung sie enthält.'
           : 'Die Rechnung erhält die nächste Rechnungsnummer und das heutige Rechnungsdatum. Danach lässt sie sich weder ändern noch löschen; ihr Original wird zehn Jahre aufbewahrt.'
       }
-      confirmLabel="Jetzt ausstellen"
+      confirmLabel={releasing ? 'Freigeben' : 'Jetzt ausstellen'}
       onConfirm={async () => {
         if (unsaved) return 'Speichere zuerst deine Änderungen.';
         onFindings([]);

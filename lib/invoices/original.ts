@@ -18,6 +18,7 @@ import { checkEn16931 } from '@/lib/invoicing/check-en16931';
 import type { CalculatedInvoice } from '@/lib/invoicing/model';
 import { toEn16931 } from '@/lib/invoicing/to-en16931';
 import { logError } from '@/lib/logging';
+import type { OrgRole } from '@/lib/roles';
 import { discardStorageObjects, putStorageObject } from '@/lib/storage/r2';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { isConfirmedWriteRefusal } from '@/lib/supabase/write-refusal';
@@ -30,6 +31,7 @@ import {
   type IssueFinding,
   type IssueSnapshot,
 } from './issue-model';
+import { issuesInvoices } from './release';
 import { readInvoiceSettings } from './settings-reads';
 import { INVOICE_KIND_LABELS, type InvoiceDetail, type InvoiceKind, type InvoiceStatus } from './types';
 
@@ -183,14 +185,19 @@ function isMovedNumber(result: ActionResult): boolean {
  * ever rendered under a number nobody checked.
  */
 export async function issueUnderCheckedNumber<Result extends ActionResult>(
-  organizationId: string,
+  caller: { orgId: string; role: OrgRole },
   invoice: Parameters<typeof checkedIssueOriginal>[1],
   snapshot: IssueSnapshot,
   issue: (next: NextIssue, original: StoredOriginal | null) => Promise<Result>,
-): Promise<Result | InvoiceCheckFailure | ActionFailure<'invoice_incomplete'>> {
+): Promise<Result | InvoiceCheckFailure | ActionFailure<'invoice_incomplete' | 'invoice_release_required'>> {
+  const organizationId = caller.orgId;
   for (let attempt = 1; ; attempt += 1) {
     const issueDate = getBusinessTodayIso();
-    const { nextInvoiceNumber } = await readInvoiceSettings(organizationId);
+    const { nextInvoiceNumber, releaseRequired } = await readInvoiceSettings(organizationId);
+    // Büro stores no original while only the Admin issues; the database refuses it under the series' lock too.
+    if (!issuesInvoices(caller.role === 'admin' ? 'admin' : 'buero', releaseRequired)) {
+      return { success: false, error: 'invoice_release_required' };
+    }
     if (nextInvoiceNumber === null) {
       // A used-up series has no number to check under, so nothing is checked or stored. The function still
       // answers a retry whose first press took the last number with that issue, before it reads the
@@ -211,6 +218,27 @@ export async function issueUnderCheckedNumber<Result extends ActionResult>(
     const result = await issue(next, stored);
     if (attempt >= ISSUE_ATTEMPTS || !isMovedNumber(result)) return result;
   }
+}
+
+/**
+ * The issue's check without the issue: the EN 16931 rules and the PDF/A-3
+ * under the number and Berlin day the series would give the invoice now,
+ * so only a draft that would issue is submitted for release. Nothing is stored.
+ */
+export async function checkUnderNextNumber(
+  organizationId: string,
+  invoice: Parameters<typeof checkedIssueOriginal>[1],
+  snapshot: IssueSnapshot,
+): Promise<
+  { success: true } | InvoiceCheckFailure | ActionFailure<'invoice_incomplete' | 'invoice_numbers_exhausted'>
+> {
+  const { nextInvoiceNumber } = await readInvoiceSettings(organizationId);
+  if (nextInvoiceNumber === null) return { success: false, error: 'invoice_numbers_exhausted' };
+  const next = { number: nextInvoiceNumber, issueDate: getBusinessTodayIso() };
+  const original = await checkedIssueOriginal(organizationId, invoice, snapshot, next);
+  if (!original) return { success: false, error: 'invoice_incomplete' };
+  if (Array.isArray(original)) return { success: false, error: 'invoice_check_failed', findings: original };
+  return { success: true };
 }
 
 /** The original's bytes: the checked EN 16931 XML inside the PDF/A-3. Throws when the rules refuse it. */

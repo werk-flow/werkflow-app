@@ -51,6 +51,8 @@ type RenderedSnapshot = {
   positionTypes: true;
   /** The PDF printed Nachlässe and Zuschläge; send_offer refuses an older rendering of an offer holding one. */
   adjustments: true;
+  /** The PDF printed the „Skonto für Anzahlung“; the revision's insert refuses an older rendering of tiers. */
+  skontoTiers: true;
 };
 
 type RenderedOffer = { bytes: Uint8Array; revision: number; snapshot: RenderedSnapshot };
@@ -91,6 +93,7 @@ export async function renderOfferPdf(
       closingText: offer.closingText,
       positionTypes: true,
       adjustments: true,
+      skontoTiers: true,
     },
   };
 }

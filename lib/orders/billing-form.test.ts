@@ -1,6 +1,14 @@
 import { expect, test } from 'bun:test';
-import { initialRowForm, overReviewed, parseStepForm, rowAmountCents, sourceKey } from './billing-form';
-import type { BillingSource } from './billing-types';
+import {
+  initialRowForm,
+  openOf,
+  overReviewed,
+  parseStepForm,
+  rowAmountCents,
+  sourceKey,
+  timePositionAmountCents,
+} from './billing-form';
+import type { BillingSource, BillingStep } from './billing-types';
 
 // The next step's form after a step: material in the Auftragsumfang is
 // prefilled as excluded only while something of it remains, and a source with
@@ -10,11 +18,14 @@ const pipe: BillingSource = {
   id: '95400000-0000-4000-8000-000000000001',
   number: null,
   name: 'Kupferrohr 15 mm',
+  detail: null,
   unit: 'meter',
   unitLabel: 'm',
   available: 12_500,
   handedOn: { billable: 0, excluded: 12_500 },
   price: { unitPriceCents: 1500, priceQuantity: 1, taxRateBasisPoints: 1900 },
+  rateLeistungId: null,
+  heldAtPrices: [],
   taxRateBasisPoints: 1900,
   cost: null,
   inOrder: true,
@@ -92,4 +103,227 @@ test('material used less than reviewed takes no part in a new step and asks for 
     ok: true,
     value: [{ quantity: '-1', decision: 'billable' }],
   });
+});
+
+// Lena's approved time: a Zeitkorrektur after a step leaves the difference
+// as remaining in the next step, in either sign; a negative one is a credit.
+const lena: BillingSource = {
+  ...pipe,
+  kind: 'time',
+  id: '95400000-0000-4000-8000-000000000003:95400000-0000-4000-8000-000000000004',
+  name: 'Arbeitszeit',
+  detail: 'Lena Monteurin',
+  unit: 'hour',
+  unitLabel: 'Std',
+  available: 4_000,
+  handedOn: { billable: 4_500, excluded: 0 },
+  price: { unitPriceCents: 6800, priceQuantity: 1, taxRateBasisPoints: 1900 },
+  heldAtPrices: [{ unitPriceCents: 6800, priceQuantity: 1, taxRateBasisPoints: 1900, thousandths: 4_500 }],
+  inOrder: false,
+};
+
+test('approved time a Zeitkorrektur lowered after a step is prefilled as its credit at the billed price', () => {
+  expect(openOf(lena)).toBe(-500);
+  expect(overReviewed(lena)).toBe(false);
+  const form = initialRowForm(lena);
+  expect(form).toEqual({ choice: 'billable', quantity: '-0,5', price: '68,00', reason: '' });
+  expect(rowAmountCents(lena, form)).toBe(-3400);
+  expect(parseStepForm([lena], { [sourceKey(lena)]: form })).toEqual({
+    ok: true,
+    value: [
+      {
+        sourceKind: 'time',
+        sourceId: lena.id,
+        quantity: '-0.5',
+        decision: 'billable',
+        reason: null,
+        unitPriceCents: 6800,
+        priceQuantity: 1,
+      },
+    ],
+  });
+  // No more than the Zeitkorrektur took back, and never more time while a credit is open.
+  for (const quantity of ['-0,75', '0,5']) {
+    expect(parseStepForm([lena], { [sourceKey(lena)]: { ...form, quantity } })).toMatchObject({ ok: false });
+  }
+});
+
+test('a credit takes back billed time first and excluded time with its own reason', () => {
+  const partly = {
+    ...lena,
+    available: 1_000,
+    handedOn: { billable: 1_000, excluded: 2_000 },
+    heldAtPrices: [
+      { unitPriceCents: 6800, priceQuantity: 1 as const, taxRateBasisPoints: 1900, thousandths: 1_000 },
+    ],
+  };
+  expect(initialRowForm(partly)).toMatchObject({ choice: 'billable', quantity: '-1' });
+  const excludedOnly = {
+    ...lena,
+    available: 1_000,
+    handedOn: { billable: 0, excluded: 2_000 },
+    heldAtPrices: [],
+  };
+  expect(initialRowForm(excludedOnly)).toMatchObject({
+    choice: 'excluded',
+    quantity: '-1',
+    reason: 'Zeitkorrektur',
+  });
+});
+
+test('approved time a Zeitkorrektur raised after a step leaves the difference open at the rate', () => {
+  const raised = { ...lena, available: 5_000, handedOn: { billable: 4_000, excluded: 0 } };
+  expect(openOf(raised)).toBe(1_000);
+  expect(initialRowForm(raised)).toEqual({ choice: 'skip', quantity: '1', price: '68,00', reason: '' });
+  expect(rowAmountCents(raised, { ...initialRowForm(raised), choice: 'billable', quantity: '0,25' })).toBe(
+    1700,
+  );
+  expect(
+    parseStepForm([raised], {
+      [sourceKey(raised)]: { ...initialRowForm(raised), choice: 'billable', price: '' },
+    }),
+  ).toMatchObject({ ok: false });
+});
+
+test('credits of time in parts take back no more than the time billed at that price', () => {
+  const billed: BillingStep = {
+    id: '95400000-0000-4000-8000-000000000011',
+    number: 1,
+    correctsStepId: null,
+    createdAt: '2026-12-02T08:00:00+00:00',
+    createdBy: null,
+    positions: [
+      {
+        id: '95400000-0000-4000-8000-000000000012',
+        sourceKind: 'time',
+        sourceId: lena.id,
+        name: 'Arbeitszeit',
+        detail: null,
+        quantity: '0.050',
+        unit: 'hour',
+        unitLabel: 'Std',
+        decision: 'billable',
+        exclusionReason: null,
+        unitPriceCents: 100,
+        priceQuantity: 1,
+        taxRateBasisPoints: 1900,
+        amountCents: 5,
+        costCents: null,
+        costBasis: null,
+      },
+    ],
+  };
+  const credit = { sourceKind: 'time', sourceId: lena.id, decision: 'billable' };
+  const price = { unitPriceCents: 100, priceQuantity: 1 } as const;
+  const first = timePositionAmountCents([billed], credit, -25, price);
+  const afterFirst: BillingStep = {
+    ...billed,
+    id: '95400000-0000-4000-8000-000000000013',
+    number: 2,
+    positions: billed.positions.map((position) => ({
+      ...position,
+      id: '95400000-0000-4000-8000-000000000014',
+      quantity: '-0.025',
+      amountCents: first,
+    })),
+  };
+  const second = timePositionAmountCents([billed, afterFirst], credit, -25, price);
+  expect([first, second]).toEqual([-2, -3]);
+  // At another price, or of another decision, nothing is held: the line rule alone.
+  expect(timePositionAmountCents([billed], credit, -25, { unitPriceCents: 200, priceQuantity: 1 })).toBe(-5);
+  expect(timePositionAmountCents([billed], { ...credit, decision: 'excluded' }, -25, price)).toBe(-3);
+});
+
+test('a credit of time billed at two prices takes back at most what the steps hold at the prefilled one', () => {
+  // 2 h at 60 € and then 1 h at 90 €; a Zeitkorrektur takes all 3 h back.
+  const twoPrices = {
+    ...lena,
+    available: 0,
+    handedOn: { billable: 3_000, excluded: 0 },
+    price: { unitPriceCents: 9000, priceQuantity: 1 as const, taxRateBasisPoints: 1900 },
+    heldAtPrices: [
+      { unitPriceCents: 6000, priceQuantity: 1 as const, taxRateBasisPoints: 1900, thousandths: 2_000 },
+      { unitPriceCents: 9000, priceQuantity: 1 as const, taxRateBasisPoints: 1900, thousandths: 1_000 },
+    ],
+  };
+  const form = initialRowForm(twoPrices);
+  for (const kind of ['time', 'travel'] as const) {
+    const source = { ...twoPrices, kind };
+    const parse = (quantity: string, price = '90,00') =>
+      parseStepForm([source], {
+        [sourceKey(source)]: { ...form, quantity, price },
+      });
+    expect(parse('-3')).toMatchObject({
+      ok: false,
+      errors: {
+        [`billing-${sourceKey(source)}-quantity`]: 'Zu diesem Preis kannst du höchstens 1 Std zurücknehmen.',
+      },
+    });
+    expect(rowAmountCents(source, { ...form, quantity: '-3' })).toBeNull();
+    expect(parse('-1')).toMatchObject({ ok: true, value: [{ quantity: '-1', unitPriceCents: 9000 }] });
+    expect(parse('-2', '60,00')).toMatchObject({
+      ok: true,
+      value: [{ quantity: '-2', unitPriceCents: 6000 }],
+    });
+    expect(parse('-1', '80,00')).toMatchObject({ ok: false });
+  }
+  expect(initialRowForm(twoPrices)).toEqual({
+    choice: 'billable',
+    quantity: '-1',
+    price: '90,00',
+    reason: '',
+  });
+});
+
+test('a correction between two credits keeps one balance per price, so no credit charges', () => {
+  // 0,025 h twice at 1 €: 3 ct and 2 ct, 5 ct for 0,05 h.
+  const position = (id: string, quantity: string, amountCents: number) => ({
+    id,
+    sourceKind: 'time' as const,
+    sourceId: lena.id,
+    name: 'Arbeitszeit',
+    detail: null,
+    quantity,
+    unit: 'hour',
+    unitLabel: 'Std',
+    decision: 'billable' as const,
+    exclusionReason: null,
+    unitPriceCents: 100,
+    priceQuantity: 1 as const,
+    taxRateBasisPoints: 1900,
+    amountCents,
+    costCents: null,
+    costBasis: null,
+  });
+  const step = (
+    number: number,
+    positions: BillingStep['positions'],
+    correctsStepId: string | null = null,
+  ) => ({
+    id: `95400000-0000-4000-8000-00000000002${String(number)}`,
+    number,
+    correctsStepId,
+    createdAt: '2026-12-02T08:00:00+00:00',
+    createdBy: null,
+    positions,
+  });
+  const key = { sourceKind: 'time', sourceId: lena.id, decision: 'billable' };
+  const price = { unitPriceCents: 100, priceQuantity: 1 } as const;
+  const first = step(1, [position('95400000-0000-4000-8000-000000000031', '0.025', 3)]);
+  const second = step(2, [
+    position(
+      '95400000-0000-4000-8000-000000000032',
+      '0.025',
+      timePositionAmountCents([first], key, 25, price),
+    ),
+  ]);
+  expect(second.positions[0]?.amountCents).toBe(2);
+  // A correction of step 1 hands back 0,001 h at the same balance: 0,049 h are worth 5 ct, so 0 ct.
+  const back = timePositionAmountCents([first, second], key, -1, price);
+  expect(back).toBe(0);
+  const corrected = step(3, [position('95400000-0000-4000-8000-000000000033', '-0.001', back)], first.id);
+  // The next credit of 0,001 h never charges: 0,048 h are worth 5 ct too.
+  expect(timePositionAmountCents([first, second, corrected], key, -1, price)).toBeLessThanOrEqual(0);
+  // Taking all of it back returns exactly the 5 ct billed.
+  expect(timePositionAmountCents([first, second, corrected], key, -49, price)).toBe(-5);
 });

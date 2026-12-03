@@ -9,7 +9,7 @@ import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import { deductionEntriesOf } from './amounts';
 import { issueSnapshotSchema, type IssueSnapshot } from './issue-model';
-import { invoiceLineSourceSchema } from './line-sources';
+import { draftLineSourceSchema } from './line-sources';
 import type { InvoiceListQuery, InvoicePage } from './list-page';
 import {
   INSTALMENT_KINDS,
@@ -32,12 +32,14 @@ import {
 const invoicePageSchema = z.object({
   total: z.number().int().nonnegative(),
   hasAny: z.boolean(),
+  waitingCount: z.number().int().nonnegative(),
   rows: z
     .array(
       z.object({
         id: uuidSchema,
         invoiceNumber: z.string().nullable(),
         status: z.string(),
+        submitted: z.boolean(),
         kind: z.string(),
         clientName: z.string(),
         recipientName: z.string().nullable(),
@@ -65,6 +67,7 @@ export async function readInvoicePage(organizationId: string, query: InvoiceList
   return {
     total: parsed.data.total,
     hasAnyInvoice: parsed.data.hasAny,
+    waitingCount: parsed.data.waitingCount,
     entries: parsed.data.rows.map((row) => ({
       ...row,
       status: constrainedValue(INVOICE_STATUSES, row.status, 'invoices.status'),
@@ -123,8 +126,8 @@ const invoiceSchema = z.object({
     .object({ kind: invoiceWorkKindSchema, id: uuidSchema, number: z.string().nullable(), title: z.string() })
     .nullable(),
   lines: z.array(lineSchema).max(500),
-  // In line order: the Leistung or article each line came from, or null.
-  lineSources: z.array(invoiceLineSourceSchema.nullable()).max(500),
+  // In line order: the Leistung, article or reviewed position each line came from, or null.
+  lineSources: z.array(draftLineSourceSchema.nullable()).max(500),
   kind: z.string(),
   instalmentCount: z.number().int().nonnegative(),
   // The oldest issued instalments of the work; instalmentCount says how many there are.
@@ -206,14 +209,14 @@ type IssueFacts = { invoiceNumber: string; issueDate: string; snapshot: IssueSna
 /**
  * One invoice of the organization with its lines, each line's catalog source
  * and, once issued, its issue facts; `null` when there is none. Only the server
- * reads the snapshot. get_invoice_with_line_sources returns get_invoice's
+ * reads the snapshot. get_invoice_with_billing_positions returns get_invoice's
  * answer, issue fields included, with the line sources added.
  */
 export async function readIssuedInvoice(
   organizationId: string,
   invoiceId: string,
 ): Promise<(InvoiceDetail & { issue: IssueFacts | null }) | null> {
-  const selected = await createSupabaseAdminClient().rpc('get_invoice_with_line_sources', {
+  const selected = await createSupabaseAdminClient().rpc('get_invoice_with_billing_positions', {
     p_organization_id: organizationId,
     p_invoice_id: invoiceId,
   });

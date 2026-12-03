@@ -57,6 +57,7 @@ const offer: PrintedOffer = {
   validUntil: '2037-12-20',
   openingText: '',
   closingText: '',
+  skontoTiers: [],
   client: { id: 'client', name: 'WEG Lindenstraße 5' },
   site: null,
   recipient: { id: 'client', name: 'WEG Lindenstraße 5', address: 'Hofweg 1, 10117 Berlin' },
@@ -239,4 +240,24 @@ test('a Position from a Leistung or an article prints as one typed by hand, and 
   // Built from the editor's costed content, the model still names no cost, margin or source.
   expect(keysOf(document).filter((key) => /cost|margin|source/i.test(key))).toEqual([]);
   expect(JSON.stringify(document)).not.toContain(String(cost.amountCents));
+});
+
+// The tiers print as one plain term, never as a legal clause, before the office's closing text.
+test('the offer prints its Skonto für Anzahlung as one plain term before its closing text', () => {
+  const tiers = [
+    { prepaymentShareBasisPoints: 2000, skontoBasisPoints: 200 },
+    { prepaymentShareBasisPoints: 5000, skontoBasisPoints: 500 },
+  ];
+  const withTiers = offerDocument(
+    { ...offer, skontoTiers: tiers, closingText: 'Wir freuen uns auf deinen Auftrag.' },
+    letterhead,
+    {
+      issuedOn: '2037-11-20',
+      revision: 1,
+    },
+  );
+  expect(withTiers.closingText).toBe(
+    'Skonto für Anzahlung: 2 % Skonto bei 20 % Anzahlung, 5 % Skonto bei 50 % Anzahlung.\n\nWir freuen uns auf deinen Auftrag.',
+  );
+  expect(offerDocument(offer, letterhead, { issuedOn: '2037-11-20', revision: 1 }).closingText).toBe('');
 });

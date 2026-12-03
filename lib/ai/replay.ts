@@ -45,16 +45,35 @@ function toolCall(toolName: string, input: object, callId = `call-${toolName}`):
   return { type: 'tool-call', toolCallId: callId, toolName, input: JSON.stringify(input) };
 }
 
-const toolRequestSchema = z.object({ name: z.string(), input: z.record(z.string(), z.unknown()) });
+const toolRequestSchema = z.object({
+  name: z.string(),
+  input: z.record(z.string(), z.unknown()),
+  /** How often `[replay:stapel]` calls the tool in one step, at most 20. */
+  mal: z.number().int().min(0).max(20).default(1),
+});
 
-/** The tool call a `[replay:werkzeug]` message names as JSON, or null. */
-function requestedToolCall(userText: string, callId?: string): StreamPart | null {
+/** The tool request a `[replay:werkzeug]` or `[replay:stapel]` message names as JSON, or null. */
+function requestOf(userText: string): z.infer<typeof toolRequestSchema> | null {
   try {
-    const request = toolRequestSchema.safeParse(JSON.parse(userText));
-    return request.success ? toolCall(request.data.name, request.data.input, callId) : null;
+    return toolRequestSchema.safeParse(JSON.parse(userText)).data ?? null;
   } catch {
     return null;
   }
+}
+
+/** The tool call a `[replay:werkzeug]` message names, or null. */
+function requestedToolCall(userText: string, callId?: string): StreamPart | null {
+  const request = requestOf(userText);
+  return request ? toolCall(request.name, request.input, callId) : null;
+}
+
+/** The calls a `[replay:stapel]` message names: its tool `mal` times in one step, each with its own id. */
+function requestedToolCalls(userText: string): StreamPart[] {
+  const request = requestOf(userText);
+  if (!request) return [];
+  return Array.from({ length: request.mal }, (_, index) =>
+    toolCall(request.name, request.input, `call-stapel-${index}`),
+  );
 }
 
 function providerError(statusCode: number, responseBody: string): APICallError {
@@ -185,6 +204,11 @@ const TRANSCRIPTS: Readonly<Record<string, readonly ReplayAttempt[]>> = {
         ? [call, finish('tool-calls', 1100, 30)]
         : [...textParts('Diese Aufzeichnung braucht ein Werkzeug.'), finish('stop', 900, 10)];
     },
+    () => [...textParts('Erledigt.'), finish('stop', 1300, 20)],
+  ],
+  // Calls the tool the message names several times in one step, then answers.
+  stapel: [
+    (userText) => [...requestedToolCalls(userText), finish('tool-calls', 1100, 30)],
     () => [...textParts('Erledigt.'), finish('stop', 1300, 20)],
   ],
   // Asks which customer the person means: the harness ends the turn at the question, so the second

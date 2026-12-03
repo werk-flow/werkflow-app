@@ -95,7 +95,7 @@ const finalDraft = (netCents: number) => ({
 
 let draft = finalDraft(10000);
 world.rpc = ({ name, args }) => {
-  if (name === 'get_invoice_with_line_sources') {
+  if (name === 'get_invoice_with_billing_positions') {
     return {
       data: args.p_organization_id === ORGANIZATION_A && args.p_invoice_id === invoiceId ? draft : null,
       error: null,
@@ -115,6 +115,7 @@ world.rpc = ({ name, args }) => {
         paymentDueDays: 14,
         discountDays: null,
         discountBasisPoints: null,
+        releaseRequired: false,
       },
       error: null,
     };
@@ -167,7 +168,7 @@ for (const input of [
   assert.deepEqual(await issueInvoice(input), { success: false, error: 'invoice_deductions_moved' });
   assert.deepEqual(
     world.rpcCalls.map((entry) => entry.name),
-    ['get_invoice_with_line_sources'],
+    ['get_invoice_with_billing_positions'],
   );
 }
 
@@ -209,5 +210,5 @@ assert.ok(
 );
 assert.deepEqual(
   world.rpcCalls.map((entry) => entry.name),
-  ['get_invoice_with_line_sources'],
+  ['get_invoice_with_billing_positions'],
 );

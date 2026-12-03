@@ -135,7 +135,7 @@ const draft = {
   nonDeductibleCount: 0,
   deductibleCount: 0,
   deductible: [],
-  // The line came from a Leistung: get_invoice_with_line_sources names it beside the line.
+  // The line came from a Leistung: get_invoice_with_billing_positions names it beside the line.
   lineSources: [
     {
       kind: 'leistung',
@@ -163,6 +163,7 @@ const settingsOf = (organizationId: unknown) =>
         paymentDueDays: 14,
         discountDays: null,
         discountBasisPoints: null,
+        releaseRequired: false,
       }
     : null;
 
@@ -230,7 +231,7 @@ await assertRefused(
 // Another organization's invoice reads as none: the one read, no write.
 world.rpc = ({ name, args }) => {
   if (name === 'get_invoice_settings') return { data: settingsOf(args.p_organization_id), error: null };
-  return name === 'get_invoice_with_line_sources' &&
+  return name === 'get_invoice_with_billing_positions' &&
     args.p_invoice_id === invoiceId &&
     args.p_organization_id === ORGANIZATION_A
     ? { data: draft, error: null }
@@ -263,7 +264,7 @@ assert.ok(
 );
 assert.deepEqual(
   world.rpcCalls.map((call) => call.name),
-  ['get_invoice_with_line_sources', 'get_invoice_settings'],
+  ['get_invoice_with_billing_positions', 'get_invoice_settings'],
   'a refused draft reached the issue',
 );
 // The rules read the draft under the number it would take, never under a placeholder.
@@ -271,7 +272,7 @@ assert.deepEqual(checkedNumbers, ['RE-2037-001 20371120']);
 
 // A draft without a readable recipient address is refused before the rules.
 world.rpc = ({ name }) =>
-  name === 'get_invoice_with_line_sources'
+  name === 'get_invoice_with_billing_positions'
     ? { data: { ...draft, recipient: { ...draft.recipient, address: 'irgendwo' } }, error: null }
     : { data: null, error: null };
 const noAddress = await issueInvoice(issueInput);
@@ -290,7 +291,7 @@ world.tables.company_document_profiles = [
 // A used-up series advertises no number: nothing is checked or stored, and issue_invoice, called without a number,
 // refuses it as used up.
 world.rpc = ({ name, args }) => {
-  if (name === 'get_invoice_with_line_sources') return { data: draft, error: null };
+  if (name === 'get_invoice_with_billing_positions') return { data: draft, error: null };
   if (name === 'get_invoice_settings') {
     return { data: { ...settingsOf(args.p_organization_id), nextInvoiceNumber: null }, error: null };
   }
@@ -305,7 +306,7 @@ assert.deepEqual(await issueInvoice(issueInput), { success: false, error: 'invoi
 assert.deepEqual(
   world.rpcCalls.map((call) => [call.name, call.args.p_expected_number ?? null]),
   [
-    ['get_invoice_with_line_sources', null],
+    ['get_invoice_with_billing_positions', null],
     ['get_invoice_settings', null],
     ['issue_invoice', ''],
   ],
@@ -317,7 +318,7 @@ let issued: Record<string, unknown> | null = null;
 let numberMoves = 0;
 const documentId = '96100000-0000-4000-8000-000000000001';
 world.rpc = ({ name, args }) => {
-  if (name === 'get_invoice_with_line_sources') return { data: issued ?? draft, error: null };
+  if (name === 'get_invoice_with_billing_positions') return { data: issued ?? draft, error: null };
   if (name === 'get_invoice_settings') return { data: settingsOf(args.p_organization_id), error: null };
   if (name === 'issue_invoice') {
     if (issued)
@@ -386,7 +387,7 @@ assert.deepEqual(await issueInvoice(issueInput), {
 assert.deepEqual(
   world.rpcCalls.map((call) => [call.name, call.args.p_organization_id, call.args.p_actor_id ?? null]),
   [
-    ['get_invoice_with_line_sources', ORGANIZATION_A, null],
+    ['get_invoice_with_billing_positions', ORGANIZATION_A, null],
     ['get_invoice_settings', ORGANIZATION_A, null],
     ['queue_storage_purge', ORGANIZATION_A, null],
     ['issue_invoice', ORGANIZATION_A, CALLER_ID],
@@ -451,7 +452,7 @@ assert.equal(stored.length, 0);
 // up; issue_invoice answers it with the first press's issue, not a refusal (Sol S3).
 const answerIssued = world.rpc;
 world.rpc = (call) => {
-  if (call.name === 'get_invoice_with_line_sources') return { data: draft, error: null };
+  if (call.name === 'get_invoice_with_billing_positions') return { data: draft, error: null };
   if (call.name === 'get_invoice_settings') {
     return { data: { ...settingsOf(call.args.p_organization_id), nextInvoiceNumber: null }, error: null };
   }
@@ -470,7 +471,7 @@ assert.deepEqual(
     call.args.p_attempt_key ?? null,
   ]),
   [
-    ['get_invoice_with_line_sources', null, null],
+    ['get_invoice_with_billing_positions', null, null],
     ['get_invoice_settings', null, null],
     ['issue_invoice', '', attemptKey],
   ],
@@ -519,7 +520,7 @@ world.rpcCalls.length = 0;
 assert.deepEqual(await fileInvoiceOriginal({ invoiceId }), { success: true });
 assert.deepEqual(
   world.rpcCalls.map((call) => call.name),
-  ['get_invoice_with_line_sources'],
+  ['get_invoice_with_billing_positions'],
 );
 
 // The preview of a draft: a PDF marked „Entwurf“ without e-invoice data, from the caller's organization.

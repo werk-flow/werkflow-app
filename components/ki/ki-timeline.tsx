@@ -4,9 +4,11 @@ import { useState } from 'react';
 
 import { AiMarkdown } from '@/components/shared/ai-markdown';
 import { ErrorText } from '@/components/ui/error-text';
-import type { AiChatMessage, AiThreadRow } from '@/lib/ai/thread-types';
-import { questionAnswer, rowRunning, timelineOrder } from '@/lib/ui/ki-rows';
+import { useWallClockTick } from '@/hooks/use-wall-clock-tick';
+import type { AiChatMessage, AiThreadRow, AiToolRow } from '@/lib/ai/thread-types';
+import { approvalShownState, questionAnswer, rowRunning, timelineOrder } from '@/lib/ui/ki-rows';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
+import { KiApprovalCard } from './ki-approval-card';
 import { KiFileCard } from './ki-file-card';
 import { KiQuestion, KiTodoList, KiToolRow } from './ki-rows';
 import { useVirtualTimeline } from './use-virtual-timeline';
@@ -59,6 +61,41 @@ function KiMessage({ organizationId, message }: { organizationId: string; messag
   );
 }
 
+/**
+ * A confirm call: while it waits, its card stands in for the composer and
+ * the row says so; once decided or expired, the row shows the card with what
+ * became of the change.
+ */
+function KiApprovalRow({
+  row,
+  approval,
+  thread,
+}: {
+  row: AiToolRow;
+  approval: NonNullable<AiToolRow['approval']>;
+  thread: { organizationId: string; threadId: string };
+}): React.JSX.Element {
+  'use memo';
+  const waiting = approval.state === 'pending';
+  const now = useWallClockTick(60_000, waiting, Date.parse(approval.expiresAt));
+  if (approvalShownState(approval, now) !== 'pending')
+    return (
+      <li>
+        <KiApprovalCard rows={[row]} />
+      </li>
+    );
+  return (
+    <KiToolRow
+      row={row}
+      running="waiting"
+      organizationId={thread.organizationId}
+      threadId={thread.threadId}
+      open={false}
+      onToggle={() => undefined}
+    />
+  );
+}
+
 /** A row of the agent's work, with what it derives from the rest of the thread. */
 function KiRow({
   row,
@@ -86,6 +123,7 @@ function KiRow({
       />
     );
   }
+  if (row.approval) return <KiApprovalRow row={row} approval={row.approval} thread={thread} />;
   return (
     <KiToolRow
       row={row}

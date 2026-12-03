@@ -191,7 +191,7 @@ export function withAdjustmentDirection(
 }
 
 /** „3“, „2,5“ or „2,25“ percent → hundredths of a percent, from 0,01 to 100; null for anything else. */
-function parsePercentHundredths(text: string): number | null {
+export function parsePercentHundredths(text: string): number | null {
   const match = /^(\d{1,3})(?:[.,](\d{1,2}))?$/.exec(text.trim().replace(/\s*%$/, ''));
   if (!match) return null;
   const hundredths = Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
@@ -414,7 +414,11 @@ function parsePosition(
       const sentence = lineErrors[fieldId(field)];
       if (sentence) errors[fieldId(field)] = sentence;
     }
-    const source = position.source ? { kind: position.source.kind, id: position.source.id } : null;
+    // An offer's Position comes from the catalog only; a billing position names an invoice line's.
+    const source =
+      position.source && position.source.kind !== 'billing_position'
+        ? { kind: position.source.kind, id: position.source.id }
+        : null;
     return values && unitKnown && cost !== undefined && positionType
       ? {
           kind: 'free',
