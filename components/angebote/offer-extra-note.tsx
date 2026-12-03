@@ -1,0 +1,19 @@
+import { OfferWorkLink } from '@/components/angebote/offer-work-link';
+import type { OfferExtra } from '@/lib/orders/types';
+
+/**
+ * On a Nachtragsangebot's page: the Nachtrag it prices, the work and the
+ * order it changes, and what its Annahme records.
+ */
+export function OfferExtraNote({ extra }: { extra: OfferExtra }) {
+  return (
+    <div className="space-y-1 rounded-lg border bg-card p-4 text-sm shadow-xs wrap-anywhere">
+      <p className="font-medium">{`Nachtragsangebot zum Nachtrag „${extra.title}“`}</p>
+      <p className="text-muted-foreground">
+        {'Auf '}
+        <OfferWorkLink work={extra.work} />
+        {`, Auftrag aus Angebot ${extra.orderOfferNumber}. Die Annahme setzt den Nachtrag auf „Mit dem Kunden vereinbart“ und fügt seinen Umfang dem Auftrag als Änderung hinzu.`}
+      </p>
+    </div>
+  );
+}

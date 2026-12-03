@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 
-import { acceptedScopeTotals, offerOptions, type RevisionContent } from './accepted-scope';
+import {
+  acceptedScopeTotals,
+  offerOptions,
+  scopeTotals,
+  type AcceptedScopeSection,
+  type RevisionContent,
+} from './accepted-scope';
 
 // The Auftragsumfang's totals: the revision's normal Positionen, each chosen
 // Bedarfsposition in, each chosen Alternativposition in place of the
@@ -181,4 +187,87 @@ test('the Auftragsumfang keeps each Nachlass and Zuschlag with its frozen parts'
     grossCents: 40_533,
   });
   expect(offerOptions(discounted).map((option) => option.number)).toEqual(['1.3']);
+});
+
+// An order with its changes adds up as one Auftragsumfang: each line by the
+// line rule, VAT per rate on the sum of that rate's lines over all of them.
+describe('scopeTotals of an order and its changes', () => {
+  type ScopeLine = AcceptedScopeSection['positions'][number];
+  const line = (number: string, values: Partial<Extract<ScopeLine, { kind: 'free' }>>): ScopeLine => ({
+    number,
+    kind: 'free',
+    name: `Position ${number}`,
+    description: '',
+    quantity: '1',
+    unit: 'piece',
+    unitLabel: 'Stk.',
+    unitPriceCents: 10000,
+    priceQuantity: 1,
+    taxRateBasisPoints: 1900,
+    amountCents: 10000,
+    ...values,
+  });
+  const scope = (...positions: ScopeLine[]): AcceptedScopeSection[] => [
+    { number: '1', title: 'Titel', netCents: 0, positions },
+  ];
+
+  test.each([
+    {
+      name: 'a change at 7 % with a credit, three decimals and a price per 100 beside the order at 19 %',
+      scopes: [
+        scope(line('1.1', { unitPriceCents: 489000, amountCents: 489000 })),
+        scope(
+          line('1.1', { quantity: '-1', unitPriceCents: 5000, amountCents: -5000 }),
+          line('1.2', { quantity: '1.125', unitPriceCents: 999, amountCents: 1124 }),
+          line('1.3', {
+            quantity: '250.5',
+            unit: 'meter',
+            unitLabel: 'm',
+            unitPriceCents: 1250,
+            priceQuantity: 100,
+            taxRateBasisPoints: 700,
+            amountCents: 3131,
+          }),
+        ),
+      ],
+      // 19 %: 485.124 € base, 921,7356 € VAT; 7 %: 31,31 € base, 2,1917 € VAT.
+      expected: { netCents: 488255, taxCents: 92393, grossCents: 580648 },
+    },
+    {
+      name: 'VAT on the combined sum of a rate, not the sum of each scope’s VAT',
+      scopes: [
+        scope(line('1.1', { unitPriceCents: 1050, amountCents: 1050, taxRateBasisPoints: 700 })),
+        scope(line('1.1', { unitPriceCents: 1050, amountCents: 1050, taxRateBasisPoints: 700 })),
+      ],
+      // Each alone: 0,735 € rounds to 0,74 €; together 1,47 €, not 1,48 €.
+      expected: { netCents: 2100, taxCents: 147, grossCents: 2247 },
+    },
+    {
+      name: 'a change’s Nachlass keeps its frozen part',
+      scopes: [
+        scope(line('1.1', {})),
+        scope(line('1.1', { unitPriceCents: 20000, amountCents: 20000 }), {
+          number: '1.2',
+          kind: 'adjustment',
+          name: 'Nachlass',
+          description: '',
+          amountCents: -1000,
+          adjustment: { direction: 'rabatt' },
+          taxSplit: [{ taxRateBasisPoints: 1900, amountCents: -1000 }],
+        }),
+      ],
+      expected: { netCents: 29000, taxCents: 5510, grossCents: 34510 },
+    },
+  ])('$name', ({ scopes, expected }) => {
+    expect(scopeTotals(scopes)).toEqual(expected);
+  });
+
+  test('one scope alone keeps the totals its Annahme computed', () => {
+    const content: RevisionContent = [
+      { number: '1', title: 'Titel', netCents: 0, positions: [priced('1.1', { taxRateBasisPoints: 700 })] },
+    ];
+    expect(scopeTotals([scope(line('1.1', { taxRateBasisPoints: 700 }))])).toEqual(
+      acceptedScopeTotals(content, []),
+    );
+  });
 });

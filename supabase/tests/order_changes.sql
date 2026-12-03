@@ -282,7 +282,8 @@ begin
     or (select to_jsonb(acceptance) from public.offer_acceptances acceptance
       join public.orders work_order on work_order.acceptance_id = acceptance.id
       where work_order.id = pg_temp.id('order')) is distinct from (select acceptance from baseline)
-    or (select count(*) from public.orders where job_id = '39500000-0000-4000-8000-000000000050') <> 1
+    or (select count(*) from public.orders where job_id = '39500000-0000-4000-8000-000000000050'
+      and organization_id = '39500000-0000-4000-8000-000000000010') <> 1
   then raise exception 'the order''s baseline is unchanged after a change'; end if;
 
   v_change := public.get_work_orders('39500000-0000-4000-8000-000000000010', 'job',
@@ -296,7 +297,7 @@ begin
     or (select count(*) from jsonb_array_elements(v_change -> 'scope' -> 0 -> 'positions')) <> 3
   then raise exception 'the office reads the change under its order with its totals at 19 and 7 %%: %', v_change; end if;
 
-  if pg_temp.change_material() <> 0 or jsonb_array_length(pg_temp.field_scope()) <> 1 then
+  if pg_temp.change_material() is distinct from 0 or jsonb_array_length(pg_temp.field_scope()) is distinct from 1 then
     raise exception 'a change not yet released plans no material and is not the field''s scope';
   end if;
 end;
@@ -322,24 +323,24 @@ declare
   v_scope jsonb;
 begin
   perform pg_temp.decide(pg_temp.id('extra'), 'released');
-  if pg_temp.change_material() <> 2
+  if pg_temp.change_material() is distinct from 2
     or (select planned_quantity from public.job_material_lines
       where item_id = '39500000-0000-4000-8000-000000000041' and source_kind = 'order_change_line'
         and organization_id = '39500000-0000-4000-8000-000000000010') is distinct from 2.5
   then raise exception 'a release plans each article line of the change as material'; end if;
   v_scope := pg_temp.field_scope();
-  if jsonb_array_length(v_scope) <> 2 or v_scope -> 0 ? 'change' or (v_scope -> 1 ->> 'change')::boolean is not true
+  if jsonb_array_length(v_scope) is distinct from 2 or v_scope -> 0 ? 'change' or (v_scope -> 1 ->> 'change')::boolean is not true
     or v_scope -> 1 ->> 'offerNumber' is distinct from
       (select offer_number from public.offers where id = pg_temp.id('change offer'))
-    or jsonb_array_length(v_scope -> 1 -> 'sections' -> 0 -> 'lines') <> 3
+    or jsonb_array_length(v_scope -> 1 -> 'sections' -> 0 -> 'lines') is distinct from 3
   then raise exception 'the field reads the released change after the order: %', v_scope; end if;
   if v_scope::text ~* 'cents|price|amount|net|tax|gross' then
     raise exception 'the field''s scope holds no price: %', v_scope;
   end if;
   perform pg_temp.decide(pg_temp.id('extra'), 'declined', 'Nicht ausgeführt');
-  if jsonb_array_length(pg_temp.field_scope()) <> 1 then raise exception 'a declined change leaves the field''s scope'; end if;
+  if jsonb_array_length(pg_temp.field_scope()) is distinct from 1 then raise exception 'a declined change leaves the field''s scope'; end if;
   perform pg_temp.decide(pg_temp.id('extra'), 'released');
-  if pg_temp.change_material() <> 2 then raise exception 'a second release plans no material twice'; end if;
+  if pg_temp.change_material() is distinct from 2 then raise exception 'a second release plans no material twice'; end if;
 end;
 $$;
 
