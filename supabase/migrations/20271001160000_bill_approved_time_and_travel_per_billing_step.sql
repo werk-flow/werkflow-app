@@ -513,7 +513,7 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
       coalesce(sum(position.quantity) filter (where position.decision = 'excluded'), 0) as excluded,
       (array_agg(jsonb_build_object('unitPriceCents', position.unit_price_cents,
           'priceQuantity', position.price_quantity, 'taxRateBasisPoints', position.tax_rate_basis_points)
-        order by step.created_at desc, step.id desc, position.position desc)
+        order by step.created_at desc, step.number desc, step.id desc, position.position desc)
         filter (where position.decision = 'billable' and position.quantity + returned.quantity > 0))[1] as last_price
     from public.billing_step_positions position
     join public.billing_steps step on step.organization_id = p_organization_id and step.id = position.step_id
