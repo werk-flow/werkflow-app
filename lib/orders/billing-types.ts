@@ -8,7 +8,7 @@ import type { HandedOn } from './billing-quantities';
 
 // „Abrechnung prüfen“: per billing step the office hands on what of a job or
 // project with an order is billable now, or excludes it with a reason
-// (supabase/migrations/20270801120000_review_billable_work_per_billing_step.sql).
+// (supabase/migrations/20271001090000_review_billable_work_per_billing_step.sql).
 // A step never changes; a correction is a new step naming the one it corrects.
 
 export const BILLING_SOURCE_KINDS = ['auftragsumfang', 'material'] as const;

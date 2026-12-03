@@ -30,7 +30,7 @@ import {
 import { personSchema } from './reads';
 
 // The reads of the billing review (get_billing_review in
-// supabase/migrations/20270801120000_review_billable_work_per_billing_step.sql).
+// supabase/migrations/20271001090000_review_billable_work_per_billing_step.sql).
 // Only Admin and Büro read them. The office's review carries the kept costs;
 // the reader for invoice drafts carries none.
 

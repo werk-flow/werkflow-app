@@ -1,6 +1,6 @@
 -- The office reviews per billing step what of a work is billable, and the
 -- next step sees what remains
--- (migration 20270801120000_review_billable_work_per_billing_step.sql).
+-- (migration 20271001090000_review_billable_work_per_billing_step.sql).
 begin;
 
 insert into auth.users (

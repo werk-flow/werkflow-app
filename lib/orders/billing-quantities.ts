@@ -3,7 +3,7 @@ import { lineAmountCents, type PriceQuantity } from '@/lib/inventory/line-amount
 
 // The quantities of a billing review in integer thousandths, as numeric(12,3)
 // stores them: what a source holds, what earlier steps handed on, and what
-// remains (supabase/migrations/20270801120000_review_billable_work_per_billing_step.sql
+// remains (supabase/migrations/20271001090000_review_billable_work_per_billing_step.sql
 // enforces the same bound). A quantity may be negative: a credit line of the
 // Auftragsumfang, or a correction that hands back.
 

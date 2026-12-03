@@ -25,7 +25,7 @@ import {
 } from './billing-types';
 
 // „Abrechnungsschritt speichern“ (save_billing_step in
-// supabase/migrations/20270801120000_review_billable_work_per_billing_step.sql).
+// supabase/migrations/20271001090000_review_billable_work_per_billing_step.sql).
 // The action resolves the caller's organization and manager role, reads the
 // work's sources again, and computes each position's amount and kept cost by
 // E1's line rule: an order line at its own price, material at the price the
