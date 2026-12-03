@@ -50,7 +50,7 @@ Call `logError('<function>: <what failed>', error)` from `lib/logging.ts`, which
 
 ### Profile a customer export
 
-A customer's export stays on the owner's machine, in no repository. The owner runs `bun scripts/migration/profile-export.ts <export-folder>` offline; it writes a structure-only profile and refuses when its self-check finds personal data. The owner reads it before sharing. Only the profile reaches an agent; fixtures derive from it. Wrong turn: opening an export row to "check one field".
+A customer's export stays on the owner's machine, in no repository. The owner runs `bun scripts/migration/profile-export.ts <export-folder>` offline; it writes a structure-only profile and refuses when its self-check finds personal data. Only the owner-read profile reaches agents. Raw documents stay in `~/willert/`, which the [read guard](machine-setup.md#agent-keys) closes to agents. Wrong turn: opening an export row to "check one field".
 
 ## Trust boundaries
 

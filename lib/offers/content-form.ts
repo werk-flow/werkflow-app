@@ -191,7 +191,7 @@ export function withAdjustmentDirection(
 }
 
 /** „3“, „2,5“ or „2,25“ percent → hundredths of a percent, from 0,01 to 100; null for anything else. */
-function parsePercentHundredths(text: string): number | null {
+export function parsePercentHundredths(text: string): number | null {
   const match = /^(\d{1,3})(?:[.,](\d{1,2}))?$/.exec(text.trim().replace(/\s*%$/, ''));
   if (!match) return null;
   const hundredths = Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));

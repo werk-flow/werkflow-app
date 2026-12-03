@@ -7584,6 +7584,7 @@ export type Database = {
           revision: number;
           sent_by: string | null;
           sent_on: string;
+          skonto_tiers: Json;
           snapshot: Json;
           tax_cents: number;
           title: string;
@@ -7607,6 +7608,7 @@ export type Database = {
           revision: number;
           sent_by?: string | null;
           sent_on: string;
+          skonto_tiers?: Json;
           snapshot: Json;
           tax_cents: number;
           title: string;
@@ -7630,6 +7632,7 @@ export type Database = {
           revision?: number;
           sent_by?: string | null;
           sent_on?: string;
+          skonto_tiers?: Json;
           snapshot?: Json;
           tax_cents?: number;
           title?: string;
@@ -7743,6 +7746,7 @@ export type Database = {
           recipient_is_default: boolean;
           request_id: string | null;
           site_id: string | null;
+          skonto_tiers: Json;
           status: string;
           tax_cents: number;
           title: string;
@@ -7771,6 +7775,7 @@ export type Database = {
           recipient_is_default?: boolean;
           request_id?: string | null;
           site_id?: string | null;
+          skonto_tiers?: Json;
           status?: string;
           tax_cents?: number;
           title: string;
@@ -7799,6 +7804,7 @@ export type Database = {
           recipient_is_default?: boolean;
           request_id?: string | null;
           site_id?: string | null;
+          skonto_tiers?: Json;
           status?: string;
           tax_cents?: number;
           title?: string;
@@ -18974,6 +18980,7 @@ export type Database = {
           recipient_is_default: boolean;
           request_id: string | null;
           site_id: string | null;
+          skonto_tiers: Json;
           status: string;
           tax_cents: number;
           title: string;
@@ -20959,6 +20966,10 @@ export type Database = {
         Returns: Json;
       };
       get_work_scope: {
+        Args: { p_kind: string; p_organization_id: string; p_work_id: string };
+        Returns: Json;
+      };
+      get_work_skonto_terms: {
         Args: { p_kind: string; p_organization_id: string; p_work_id: string };
         Returns: Json;
       };
@@ -25384,24 +25395,44 @@ export type Database = {
           isSetofReturn: false;
         };
       };
-      update_offer: {
-        Args: {
-          p_actor_id: string;
-          p_attempt_key: string;
-          p_closing_text: string;
-          p_contact_id: string;
-          p_expected_version: number;
-          p_offer_id: string;
-          p_opening_text: string;
-          p_organization_id: string;
-          p_owner_user_id: string;
-          p_recipient_client_id: string;
-          p_site_id: string;
-          p_title: string;
-          p_valid_until: string;
-        };
-        Returns: Json;
-      };
+      update_offer:
+        | {
+            Args: {
+              p_actor_id: string;
+              p_attempt_key: string;
+              p_closing_text: string;
+              p_contact_id: string;
+              p_expected_version: number;
+              p_offer_id: string;
+              p_opening_text: string;
+              p_organization_id: string;
+              p_owner_user_id: string;
+              p_recipient_client_id: string;
+              p_site_id: string;
+              p_title: string;
+              p_valid_until: string;
+            };
+            Returns: Json;
+          }
+        | {
+            Args: {
+              p_actor_id: string;
+              p_attempt_key: string;
+              p_closing_text: string;
+              p_contact_id: string;
+              p_expected_version: number;
+              p_offer_id: string;
+              p_opening_text: string;
+              p_organization_id: string;
+              p_owner_user_id: string;
+              p_recipient_client_id: string;
+              p_site_id: string;
+              p_skonto_tiers: Json;
+              p_title: string;
+              p_valid_until: string;
+            };
+            Returns: Json;
+          };
       update_planning_occurrence: {
         Args: {
           p_actor_id: string;

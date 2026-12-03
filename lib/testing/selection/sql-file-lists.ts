@@ -21,8 +21,8 @@ export const MAINTENANCE_VISIT_SQL_FILES: readonly string[] = [
 export const MAINTENANCE_VISIT_SQL_SCOPES: readonly string[] = ['service', 'work', 'attention', 'documents'];
 
 /**
- * An offer's header, content, Positionsarten, Nachlässe, sending, Annahme,
- * conversion into work and the billing steps of that work (`sql:offers`).
+ * An offer's header, content, Positionsarten, Nachlässe, Skonto für Anzahlung,
+ * sending, Annahme, conversion into work and the billing steps of that work (`sql:offers`).
  */
 export const OFFER_SQL_FILES: readonly string[] = [
   'offers.sql',
@@ -30,6 +30,7 @@ export const OFFER_SQL_FILES: readonly string[] = [
   'offer_sending.sql',
   'offer_position_types.sql',
   'offer_adjustments.sql',
+  'offer_skonto_tiers.sql',
   'offer_acceptance.sql',
   'offer_acceptance_document.sql',
   'offer_conversion.sql',

@@ -251,7 +251,7 @@ describe('independent group registry', () => {
     ).toEqual([]);
     const format = expectDefined(groups.find((entry) => entry.id === 'static:format'));
     expect(format.script).toBe('format:check');
-    expect(packageScripts['format:check']).toContain('prettier --check');
+    expect(packageScripts['format:check']).toBe('bun scripts/check-format.ts');
     // The unused gate runs the production pass, where a unit test is no consumer of an export.
     const unused = expectDefined(groups.find((entry) => entry.id === 'static:unused'));
     expect(unused.script).toBe('unused:check');
