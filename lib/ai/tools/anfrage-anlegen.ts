@@ -2,7 +2,7 @@ import 'server-only';
 
 import { type AiApprovalProposal, defineTool } from '@/lib/ai/tools/define-tool';
 import type { ActionContext } from '@/lib/org/action-context';
-import { captureApprovedRequest } from '@/lib/requests/ai-capture';
+import { noteApprovedRequest } from '@/lib/requests/ai-capture';
 import { REQUEST_CATEGORY_LABELS, REQUEST_URGENCY_LABELS } from '@/lib/requests/types';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { Constants } from '@/lib/supabase/database.types';
@@ -10,8 +10,9 @@ import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 
 // WerkFlow KI's first change (werk-flow/werkflow-planning#536): an Anfrage,
-// captured through the capture dialog's own write function once the person
-// approved the card (lib/requests/ai-capture.ts). Leaves out the assignee and the time of receipt: the
+// captured once the person approved the card: decide_ai_card writes it from
+// the approved arguments through create_client_request, the capture dialog's
+// write function, and lib/requests/ai-capture.ts does the dialog's follow-up. Leaves out the assignee and the time of receipt: the
 // office assigns, and the request arrives when it is captured.
 
 const input = z.strictObject({
@@ -74,8 +75,5 @@ export const anfrageAnlegen = defineTool({
     };
     return { status: 'confirm', card };
   },
-  async approved(ctx, approval) {
-    const captured = await captureApprovedRequest(ctx, approval);
-    return captured.success ? { status: 'executed' } : { status: 'refused', code: captured.error };
-  },
+  approved: noteApprovedRequest,
 });

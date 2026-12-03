@@ -2,30 +2,35 @@ import 'server-only';
 
 import { sendKiLiveRows } from '@/lib/ai/live/broadcast';
 import { rowFromItem } from '@/lib/ai/thread-rows';
-import type { AiThreadRow, aiApprovalDecisionInput } from '@/lib/ai/thread-types';
+import {
+  AI_APPROVALS_PER_CARD,
+  type AiThreadRow,
+  type aiApprovalDecisionSchema,
+} from '@/lib/ai/thread-types';
 import { AI_TOOLS } from '@/lib/ai/tools/registry';
 import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import type { Json } from '@/lib/supabase/database.types';
 import { z } from '@/lib/zod';
 
 // The person's decision on WerkFlow KI's changes (B7 of werk-flow/werkflow-planning#20,
 // #536). A confirm call left a pending approval with its card in the thread
 // (lib/ai/tools/tool-calls.ts). A decision takes the whole card of one
-// settled turn. Approving runs each change once, as the approving caller,
-// through its tool's database function under the approval's id; the database
-// takes the approval only from its author, while WerkFlow KI is on, before it
-// expires, for arguments of its hash, and lets a card end only one way.
-// Denying closes it. Either way the card changes on every tab of the thread.
+// settled turn in one database transaction (decide_ai_card): approving runs
+// each change once, as the approving caller, through its tool's database
+// function under the approval's id, with the arguments its tool parses here
+// again; the database takes an approval only from its author, while WerkFlow
+// KI is on, before it expires, for arguments of its hash, and lets a card end
+// only one way. Either way the card changes on every tab of the thread.
 
 type Admin = ReturnType<typeof createSupabaseAdminClient>;
-type Closing = 'denied' | 'failed' | 'expired';
-type Outcome = 'done' | 'disabled' | 'decided' | 'failed';
+type Input = z.infer<typeof aiApprovalDecisionSchema>;
 
 /**
- * Why a decision did not take every change of the card: the card is not the
- * caller's, not their role's, changed or still being written, WerkFlow KI is
- * off, another tab decided it the other way, or a write failed.
+ * Why a decision did not take the card: it is not the caller's, not their
+ * role's, changed or still being written, WerkFlow KI is off, another tab
+ * decided it the other way, or a write failed.
  */
 type AiApprovalRefusal =
   | 'not_found'
@@ -35,74 +40,29 @@ type AiApprovalRefusal =
   | 'decided'
   | 'load_failed';
 
-const approvalSchema = z.object({
-  id: z.string(),
-  item_key: z.string(),
-  tool_name: z.string(),
-  arguments: z.json(),
-  status: z.enum(['pending', 'executed', 'denied', 'failed', 'expired']),
-  expires_at: z.string(),
+const cardSchema = z.object({
+  verdict: z.enum(['ok', 'card_changed', 'not_found']),
+  approvals: z.array(
+    z.object({
+      id: z.string(),
+      item_key: z.string(),
+      tool_name: z.string(),
+      arguments: z.json(),
+      status: z.enum(['pending', 'executed', 'denied', 'failed', 'expired']),
+    }),
+  ),
+  written: z.array(z.string()).default([]),
 });
-type Approval = z.infer<typeof approvalSchema>;
+type Card = z.infer<typeof cardSchema>;
 
-/** Closes the caller's pending approval; a card with a change that ran refuses a denial. */
-async function closeApproval(
-  admin: Admin,
-  ctx: ActionContext,
-  id: string,
-  status: Closing,
-): Promise<Outcome> {
-  const { error } = await admin.rpc('close_ai_approval', {
-    p_organization_id: ctx.orgId,
-    p_user_id: ctx.userId,
-    p_approval_id: id,
-    p_status: status,
-  });
-  if (!error) return 'done';
-  if (error.message === 'ai_card_approved') return 'decided';
-  logError('aiApprovals: close failed', error);
-  return 'failed';
-}
+/** The refusals of decide_ai_card a person can act on. */
+const DECISION_REFUSALS: Readonly<Record<string, AiApprovalRefusal>> = {
+  ai_disabled: 'disabled',
+  ai_card_approved: 'decided',
+  ai_actor_without_access: 'not_found',
+};
 
-/** Denies the card's waiting changes in one transaction: all of them or none. */
-async function denyCard(admin: Admin, ctx: ActionContext, ids: string[]): Promise<Outcome> {
-  if (ids.length === 0) return 'done';
-  const { error } = await admin.rpc('deny_ai_card', {
-    p_organization_id: ctx.orgId,
-    p_user_id: ctx.userId,
-    p_approval_ids: ids,
-  });
-  if (!error) return 'done';
-  if (error.message === 'ai_card_approved') return 'decided';
-  logError('aiApprovals: denial failed', error);
-  return 'failed';
-}
-
-/**
- * Runs one pending approval's change with the arguments it holds, which its
- * tool parses again. One past its expiry closes as expired, one on a card
- * another tab denied as denied, a change its domain refused as failed; one
- * another tab decided meanwhile stays as it is. A switched-off organization
- * and a failure that may pass leave it waiting.
- */
-async function approve(admin: Admin, ctx: ActionContext, approval: Approval): Promise<Outcome> {
-  const tool = AI_TOOLS.find((entry) => entry.name === approval.tool_name);
-  if (!tool?.approved) return closeApproval(admin, ctx, approval.id, 'failed');
-  if (Date.parse(approval.expires_at) <= Date.now()) return closeApproval(admin, ctx, approval.id, 'expired');
-  const result = await tool.approved(approval.arguments, ctx, approval.id);
-  if (result.status === 'executed' || result.code === 'ai_approval_closed') return 'done';
-  if (result.code === 'ai_disabled') return 'disabled';
-  if (result.code === 'create_failed') return 'failed';
-  const closing: Closing =
-    result.code === 'ai_approval_expired'
-      ? 'expired'
-      : result.code === 'ai_card_denied'
-        ? 'denied'
-        : 'failed';
-  return closeApproval(admin, ctx, approval.id, closing);
-}
-
-/** The cards' rows as they read now, which every tab of the thread then shows. */
+/** The card's rows as they read now, which every tab of the thread then shows. */
 async function readCards(
   admin: Admin,
   ctx: ActionContext,
@@ -114,7 +74,8 @@ async function readCards(
     .select('idempotency_key, sequence, kind, status, body')
     .eq('organization_id', ctx.orgId)
     .eq('thread_id', threadId)
-    .in('idempotency_key', keys);
+    .in('idempotency_key', keys)
+    .limit(AI_APPROVALS_PER_CARD);
   if (error) {
     logError('aiApprovals: card read failed', error);
     return null;
@@ -122,22 +83,12 @@ async function readCards(
   return data.flatMap((item) => rowFromItem(item) ?? []);
 }
 
-const cardSchema = z.object({
-  verdict: z.enum(['ok', 'card_changed', 'not_found']),
-  approvals: z.array(approvalSchema),
-});
-
 /**
- * The card the decision names, read whole in one database call under its
- * thread's lock, which every approval's write takes too (read_ai_card):
- * refused when an id is not the caller's card's, or while the card still
- * has a waiting change the decision leaves out or its thread's turn runs.
+ * The whole card the decision names, under its thread's lock (read_ai_card):
+ * refused when an id is not the caller's card's, or while the card still has
+ * a waiting change the decision leaves out or its thread's turn runs.
  */
-async function readCard(
-  admin: Admin,
-  ctx: ActionContext,
-  input: z.infer<typeof aiApprovalDecisionInput>,
-): Promise<z.infer<typeof cardSchema> | 'load_failed'> {
+async function readCard(admin: Admin, ctx: ActionContext, input: Input): Promise<Card | null> {
   const { data, error } = await admin.rpc('read_ai_card', {
     p_organization_id: ctx.orgId,
     p_user_id: ctx.userId,
@@ -147,75 +98,86 @@ async function readCard(
   const card = cardSchema.safeParse(data);
   if (error || !card.success) {
     logError('aiApprovals: card read failed', error ?? 'invalid_result');
-    return 'load_failed';
+    return null;
   }
   return card.data;
 }
 
 /**
+ * The arguments each named change runs with, as its tool parses them again;
+ * null when they no longer parse, which the database refuses as changed.
+ */
+function revalidated(card: Card, input: Input): Record<string, Json> {
+  return Object.fromEntries(
+    input.approvalIds.map((id) => {
+      const approval = card.approvals.find((entry) => entry.id === id);
+      const tool = AI_TOOLS.find((entry) => entry.name === approval?.tool_name);
+      const parsed =
+        input.decision === 'approve' ? tool?.inputSchema.safeParse(approval?.arguments) : undefined;
+      const json = z.json().safeParse(parsed?.success ? parsed.data : null);
+      return [id, json.success && json.data !== undefined ? json.data : null];
+    }),
+  );
+}
+
+/** Applies the decision to the whole card in one transaction (decide_ai_card). */
+async function applyDecision(
+  admin: Admin,
+  ctx: ActionContext,
+  input: Input,
+  card: Card,
+): Promise<Card | AiApprovalRefusal> {
+  const { data, error } = await admin.rpc('decide_ai_card', {
+    p_organization_id: ctx.orgId,
+    p_user_id: ctx.userId,
+    p_thread_id: input.threadId,
+    p_decision: input.decision,
+    p_arguments: revalidated(card, input),
+  });
+  const decided = cardSchema.safeParse(data);
+  if (!error && decided.success) return decided.data;
+  const refusal = error ? DECISION_REFUSALS[error.message] : undefined;
+  if (refusal) return refusal;
+  logError('aiApprovals: decision failed', error ?? 'invalid_result');
+  return 'load_failed';
+}
+
+/**
  * The caller's decision on one whole card in their own thread. Every change
  * must be the caller's and its tool one their role may use, or nothing runs.
- * Decided changes stay as they are, so a second approve runs nothing, and the
- * database serializes the decisions on one card so it ends one way. Every tab
- * hears the card as it reads afterwards, and the caller gets it too when a
- * later change of the card failed.
+ * Decided changes stay as they are, so a second approve runs nothing. Every
+ * tab hears the card as it reads afterwards, and a refusal carries it too.
  */
 export async function decideAiApprovals(
   ctx: ActionContext,
-  input: z.infer<typeof aiApprovalDecisionInput>,
+  input: Input,
 ): Promise<
   | { status: 'decided'; rows: AiThreadRow[] }
   | { status: 'refused'; error: AiApprovalRefusal; rows: AiThreadRow[] }
 > {
   const admin = createSupabaseAdminClient();
-  const read = await readCard(admin, ctx, input);
-  if (read === 'load_failed') return { status: 'refused', error: 'load_failed', rows: [] };
-  if (read.verdict === 'not_found') return { status: 'refused', error: 'not_found', rows: [] };
-  const card = read.approvals;
-  // A card that changed comes back whole, so the person reviews it before choosing again.
-  if (read.verdict === 'card_changed') {
-    const rows = await readCards(
-      admin,
-      ctx,
-      input.threadId,
-      card.map((approval) => approval.item_key),
-    );
-    return { status: 'refused', error: 'card_changed', rows: rows ?? [] };
-  }
-  const pending = card.filter((approval) => approval.status === 'pending');
-  if (
-    input.decision === 'approve' &&
-    pending.some(
-      (approval) =>
-        !AI_TOOLS.some((tool) => tool.name === approval.tool_name && tool.roles.includes(ctx.role)),
-    )
-  )
+  const card = await readCard(admin, ctx, input);
+  if (!card) return { status: 'refused', error: 'load_failed', rows: [] };
+  if (card.verdict === 'not_found') return { status: 'refused', error: 'not_found', rows: [] };
+  const allowed = card.approvals.every(
+    (approval) =>
+      approval.status !== 'pending' ||
+      AI_TOOLS.some((tool) => tool.name === approval.tool_name && tool.roles.includes(ctx.role)),
+  );
+  if (input.decision === 'approve' && !allowed)
     return { status: 'refused', error: 'not_authorized', rows: [] };
-  // Each change keeps its own outcome: one that ran is shown as run even when a later one fails.
-  let refusal: AiApprovalRefusal | null = null;
-  if (input.decision === 'deny') {
-    const outcome = await denyCard(
-      admin,
-      ctx,
-      pending.map((approval) => approval.id),
-    );
-    if (outcome !== 'done') refusal = outcome === 'failed' ? 'load_failed' : outcome;
-  }
-  for (const approval of input.decision === 'approve' ? pending : []) {
-    const outcome = await approve(admin, ctx, approval);
-    if (outcome !== 'done') {
-      refusal = outcome === 'failed' ? 'load_failed' : outcome;
-      break;
-    }
-  }
+  const decided = card.verdict === 'ok' ? await applyDecision(admin, ctx, input, card) : 'card_changed';
+  for (const name of typeof decided === 'string' ? [] : decided.written)
+    AI_TOOLS.find((tool) => tool.name === name)?.approved?.(ctx);
+  const refusal = typeof decided === 'string' ? decided : decided.verdict === 'ok' ? null : decided.verdict;
   const rows = await readCards(
     admin,
     ctx,
     input.threadId,
-    card.map((approval) => approval.item_key),
+    card.approvals.map((approval) => approval.item_key),
   );
   // A missed send costs only freshness: another tab shows the card's state when it reads the thread.
-  if (rows) await sendKiLiveRows(input.threadId, card[0]?.id ?? input.threadId, rows);
+  if (rows) await sendKiLiveRows(input.threadId, card.approvals[0]?.id ?? input.threadId, rows);
   if (refusal || !rows) return { status: 'refused', error: refusal ?? 'load_failed', rows: rows ?? [] };
   return { status: 'decided', rows };
 }

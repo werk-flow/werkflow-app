@@ -92,8 +92,6 @@ const ONE_EMPLOYEE =
 const ONE_ARTIFACT = 'the revisions and lines of one Arbeitsnachweis';
 const ONE_USER_DAY = "one person's time rows of one day or one open session";
 const REVIEWED_UNPAGED_READS: Readonly<Record<string, string>> = {
-  'lib/ai/approvals.ts::readCards::ai_thread_items':
-    'the rows of the approvals of one WerkFlow KI card, at most 10',
   'app/(app)/anfragen/[requestId]/page.tsx::AnfrageDetailPage::client_request_events':
     'the history of one customer request',
   'lib/attention/actions.ts::deriveOwnNotifications::vacation_requests': `${ONE_EMPLOYEE}, inside the 60-day notification window`,

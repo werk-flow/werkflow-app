@@ -107,7 +107,7 @@ export const aiThreadWindowInput = z
 export const AI_APPROVALS_PER_CARD = 10;
 
 /** The person's decision on the pending changes of one card. */
-export const aiApprovalDecisionInput = z.object({
+export const aiApprovalDecisionSchema = z.object({
   organizationId: uuidSchema,
   threadId: uuidSchema,
   approvalIds: z.array(uuidSchema).min(1).max(AI_APPROVALS_PER_CARD),

@@ -18245,15 +18245,6 @@ export type Database = {
         };
         Returns: number;
       };
-      close_ai_approval: {
-        Args: {
-          p_approval_id: string;
-          p_organization_id: string;
-          p_status: Database["public"]["Enums"]["ai_approval_status"];
-          p_user_id: string;
-        };
-        Returns: Database["public"]["Enums"]["ai_approval_status"];
-      };
       close_client_request: {
         Args: {
           p_actor_id: string;
@@ -19005,15 +18996,6 @@ export type Database = {
           isSetofReturn: false;
         };
       };
-      create_client_request_from_ai_approval: {
-        Args: {
-          p_actor_id: string;
-          p_approval_id: string;
-          p_arguments: Json;
-          p_organization_id: string;
-        };
-        Returns: Json;
-      };
       create_employee_record: {
         Args: {
           p_actor_id: string;
@@ -19744,6 +19726,16 @@ export type Database = {
         };
         Returns: string;
       };
+      decide_ai_card: {
+        Args: {
+          p_arguments: Json;
+          p_decision: string;
+          p_organization_id: string;
+          p_thread_id: string;
+          p_user_id: string;
+        };
+        Returns: Json;
+      };
       decide_entry_change_request: {
         Args: {
           p_actor_id: string;
@@ -19925,14 +19917,6 @@ export type Database = {
           p_actor_id: string;
           p_organization_id: string;
           p_schedule_id: string;
-        };
-        Returns: undefined;
-      };
-      deny_ai_card: {
-        Args: {
-          p_approval_ids: string[];
-          p_organization_id: string;
-          p_user_id: string;
         };
         Returns: undefined;
       };

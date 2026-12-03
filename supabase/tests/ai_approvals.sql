@@ -13,10 +13,8 @@ declare
 begin
   foreach signature in array array[
     'public.record_ai_approval(uuid, uuid, uuid, text, text, text, jsonb, jsonb, text, text, text, text)',
-    'public.close_ai_approval(uuid, uuid, uuid, public.ai_approval_status)',
-    'public.create_client_request_from_ai_approval(uuid, uuid, uuid, jsonb)',
     'public.read_ai_card(uuid, uuid, uuid, uuid[])',
-    'public.deny_ai_card(uuid, uuid, uuid[])'
+    'public.decide_ai_card(uuid, uuid, uuid, text, jsonb)'
   ] loop
     if has_function_privilege('anon', signature, 'execute')
       or has_function_privilege('authenticated', signature, 'execute') then
@@ -27,7 +25,11 @@ begin
     end if;
   end loop;
   if has_function_privilege('service_role', 'app_private.lock_ai_approval(uuid, uuid, uuid, text, jsonb)', 'execute')
-    or has_function_privilege('service_role', 'app_private.ai_provenance()', 'execute') then
+    or has_function_privilege('service_role', 'app_private.ai_provenance()', 'execute')
+    or has_function_privilege('service_role',
+      'app_private.close_ai_approval(uuid, uuid, uuid, public.ai_approval_status)', 'execute')
+    or has_function_privilege('service_role',
+      'app_private.create_client_request_from_ai_approval(uuid, uuid, uuid, jsonb)', 'execute') then
     raise exception 'service_role may take an approval or set provenance outside its change';
   end if;
   if has_table_privilege('authenticated', 'public.ai_approvals', 'SELECT')
@@ -63,7 +65,7 @@ insert into public.organization_members (organization_id, user_id, role) values
 create function pg_temp.capture(p_org uuid, p_actor uuid, p_approval uuid, p_arguments jsonb)
 returns text language plpgsql as $$
 begin
-  perform public.create_client_request_from_ai_approval(p_org, p_actor, p_approval, p_arguments);
+  perform app_private.create_client_request_from_ai_approval(p_org, p_actor, p_approval, p_arguments);
   return null;
 exception when raise_exception then
   return sqlerrm;
@@ -103,7 +105,7 @@ declare
 begin
   -- Each name is its own card, its key the card's turn; the two halves of mixed and refused share one card.
   foreach v_name in array array['approve', 'deny', 'expire', 'collide', 'mixed:1', 'mixed:2', 'refused:1', 'refused:2',
-    'aged:1', 'aged:2', 'whole:1', 'whole:2']
+    'aged:1', 'aged:2', 'whole:1', 'whole:2', 'part:1', 'part:2']
   loop
     v_index := v_index + 1;
     v_saved := public.record_ai_approval(v_org, v_author, v_run, pg_temp.card_key(v_name),
@@ -123,8 +125,8 @@ begin
       '{"kurzbeschreibung":"Heizung approve","anrufer":"Frau Berger","telefon":"0711 4455667","dringlichkeit":"hoch"}',
       '{"revision":2,"label":"Anfrage anlegen","control":"confirm","outcome":"ok","approval":{"title":"Neue Anfrage","fields":[]}}',
       'ledger:1', 'claude-haiku-5-5', 'v1', 'tool_call_anfrage_anlegen_ok') ->> 'sequence'
-      is distinct from (v_sequence - 11)::text
-    or (select count(*) from public.ai_approvals where organization_id = v_org) <> 12 then
+      is distinct from (v_sequence - 13)::text
+    or (select count(*) from public.ai_approvals where organization_id = v_org) <> 14 then
     raise exception 'A retried confirm call did not find its approval and row';
   end if;
   if (select body -> 'approval' ->> 'state' from public.ai_thread_items
@@ -138,6 +140,9 @@ begin
 end;
 $$;
 
+
+-- The checks below run as the owner: they call the app_private writes decide_ai_card runs.
+reset role;
 
 -- A decision reads its whole card under the thread's lock: not while the turn still runs, not with a
 -- waiting change left out, not across cards or for another person.
@@ -197,6 +202,8 @@ declare
   v_employee uuid := (select id from public.employee_records
     where organization_id = v_org and user_id = v_author);
   v_refusal text;
+  v_first text;
+  v_second text;
   v_event public.client_request_events;
 begin
   -- Another person of the organization, even its admin, cannot run the author's approval.
@@ -237,10 +244,10 @@ begin
   end if;
 
   -- The author's approval runs once; its history row says via WerkFlow KI with the thread and tool call.
-  if (public.create_client_request_from_ai_approval(v_org, v_author, v_approve, v_arguments) ->> 'created')
-      is distinct from 'true'
-    or (public.create_client_request_from_ai_approval(v_org, v_author, v_approve, v_arguments) ->> 'created')
-      is distinct from 'false' then
+  -- Each write is its own statement: Postgres may evaluate the operands of one `or` in any order.
+  v_first := app_private.create_client_request_from_ai_approval(v_org, v_author, v_approve, v_arguments) ->> 'created';
+  v_second := app_private.create_client_request_from_ai_approval(v_org, v_author, v_approve, v_arguments) ->> 'created';
+  if v_first is distinct from 'true' or v_second is distinct from 'false' then
     raise exception 'The author''s approval did not run once, or a repeat said it wrote the request';
   end if;
   if (select count(*) from public.client_requests where organization_id = v_org) <> 1
@@ -270,18 +277,18 @@ begin
         where organization_id = v_org and idempotency_key = 'approve:tool:1') is distinct from 3 then
     raise exception 'The approval or its row does not show the change it made';
   end if;
-  if public.close_ai_approval(v_org, v_author, v_approve, 'denied') is distinct from 'executed' then
+  if app_private.close_ai_approval(v_org, v_author, v_approve, 'denied') is distinct from 'executed' then
     raise exception 'A deny reopened an executed approval';
   end if;
 
   -- A denied approval cannot run.
-  if public.close_ai_approval(v_org, v_author, v_deny, 'denied') is distinct from 'denied'
-    or pg_temp.capture(v_org, v_author, v_deny, '{"kurzbeschreibung":"Heizung deny"}')
-      is distinct from 'ai_approval_closed' then
+  v_first := app_private.close_ai_approval(v_org, v_author, v_deny, 'denied');
+  v_second := pg_temp.capture(v_org, v_author, v_deny, '{"kurzbeschreibung":"Heizung deny"}');
+  if v_first is distinct from 'denied' or v_second is distinct from 'ai_approval_closed' then
     raise exception 'A denied approval ran';
   end if;
   begin
-    perform public.close_ai_approval(v_org, v_admin, v_expire, 'denied');
+    perform app_private.close_ai_approval(v_org, v_admin, v_expire, 'denied');
     raise exception 'Another person closed the author''s approval';
   exception when raise_exception then
     if sqlerrm <> 'ai_approval_not_found' then raise; end if;
@@ -306,41 +313,66 @@ begin
     raise exception 'The first change of a card did not run';
   end if;
   begin
-    perform public.close_ai_approval(v_org, v_author, (select id from public.ai_approvals
+    perform app_private.close_ai_approval(v_org, v_author, (select id from public.ai_approvals
       where organization_id = v_org and item_key = 'mixed:tool:2'), 'denied');
     raise exception 'A card with a change that ran was denied';
   exception when raise_exception then
     if sqlerrm <> 'ai_card_approved' then raise; end if;
   end;
-  -- A card's denial is one transaction: refused as a whole when one change of the named ones cannot be denied.
+  -- A card's decision is one transaction: a denial of a card with a change that ran changes nothing.
   begin
-    perform public.deny_ai_card(v_org, v_author, array(select id from public.ai_approvals
-      where organization_id = v_org and item_key in ('whole:tool:1', 'whole:tool:2', 'mixed:tool:2')));
-    raise exception 'A denial with a change that cannot be denied went through';
+    perform public.decide_ai_card(v_org, v_author, 'ae600000-0000-4000-8000-000000000020', 'deny',
+      (select jsonb_object_agg(id, null) from public.ai_approvals
+        where organization_id = v_org and item_key like 'mixed:tool:%'));
+    raise exception 'A card with a change that ran was denied as a whole';
   exception when raise_exception then
     if sqlerrm <> 'ai_card_approved' then raise; end if;
   end;
-  if exists (select 1 from public.ai_approvals
-      where organization_id = v_org and item_key like 'whole:tool:%' and status <> 'pending') then
+  if (select status from public.ai_approvals where organization_id = v_org and item_key = 'mixed:tool:2')
+      is distinct from 'pending' then
     raise exception 'A refused card denial left part of it denied';
   end if;
-  perform public.deny_ai_card(v_org, v_author, array(select id from public.ai_approvals
-    where organization_id = v_org and item_key like 'whole:tool:%'));
-  if (select count(*) from public.ai_approvals
-      where organization_id = v_org and item_key like 'whole:tool:%' and status = 'denied') <> 2 then
+  v_first := public.decide_ai_card(v_org, v_author, 'ae600000-0000-4000-8000-000000000020', 'deny',
+    (select jsonb_object_agg(id, null) from public.ai_approvals
+      where organization_id = v_org and item_key like 'whole:tool:%')) ->> 'verdict';
+  if v_first is distinct from 'ok'
+    or (select count(*) from public.ai_approvals
+        where organization_id = v_org and item_key like 'whole:tool:%' and status = 'denied') <> 2 then
     raise exception 'A card denial did not deny every change';
   end if;
-  if public.close_ai_approval(v_org, v_author, (select id from public.ai_approvals
-        where organization_id = v_org and item_key = 'refused:tool:1'), 'denied') is distinct from 'denied'
-    or pg_temp.capture(v_org, v_author, (select id from public.ai_approvals
-        where organization_id = v_org and item_key = 'refused:tool:2'), '{"kurzbeschreibung":"Heizung refused:2"}')
-      is distinct from 'ai_card_denied' then
+  -- An approved card runs each change on its own: one with arguments that no longer parse ends as failed,
+  -- the other runs; with the switch off nothing changes.
+  perform public.set_ai_organization_enabled(v_org, 'ae600000-0000-4000-8000-000000000001', false);
+  begin
+    perform public.decide_ai_card(v_org, v_author, 'ae600000-0000-4000-8000-000000000020', 'approve',
+      (select jsonb_object_agg(id, arguments) from public.ai_approvals
+        where organization_id = v_org and item_key like 'part:tool:%'));
+    raise exception 'A card ran while WerkFlow KI was switched off';
+  exception when raise_exception then
+    if sqlerrm <> 'ai_disabled' then raise; end if;
+  end;
+  perform public.set_ai_organization_enabled(v_org, 'ae600000-0000-4000-8000-000000000001', true);
+  v_first := jsonb_array_length(public.decide_ai_card(v_org, v_author, 'ae600000-0000-4000-8000-000000000020',
+    'approve', (select jsonb_object_agg(id, case when item_key = 'part:tool:1' then null else arguments end)
+      from public.ai_approvals where organization_id = v_org and item_key like 'part:tool:%')) -> 'written');
+  if v_first is distinct from '1'
+    or (select status from public.ai_approvals where organization_id = v_org and item_key = 'part:tool:1')
+      is distinct from 'failed'
+    or (select status from public.ai_approvals where organization_id = v_org and item_key = 'part:tool:2')
+      is distinct from 'executed' then
+    raise exception 'One refused change of a card kept the others from running, or did not end as failed';
+  end if;
+  v_first := app_private.close_ai_approval(v_org, v_author, (select id from public.ai_approvals
+    where organization_id = v_org and item_key = 'refused:tool:1'), 'denied');
+  v_second := pg_temp.capture(v_org, v_author, (select id from public.ai_approvals
+    where organization_id = v_org and item_key = 'refused:tool:2'), '{"kurzbeschreibung":"Heizung refused:2"}');
+  if v_first is distinct from 'denied' or v_second is distinct from 'ai_card_denied' then
     raise exception 'A change of a denied card ran';
   end if;
 
   -- An expired approval cannot run, and closes as expired.
   begin
-    perform public.close_ai_approval(v_org, v_author, v_expire, 'expired');
+    perform app_private.close_ai_approval(v_org, v_author, v_expire, 'expired');
     raise exception 'An open approval closed as expired';
   exception when raise_exception then
     if sqlerrm <> 'ai_approval_not_expired' then raise; end if;
@@ -349,10 +381,8 @@ end;
 $$;
 
 -- Time passes the third approval's expiry.
-reset role;
 update public.ai_approvals set expires_at = now() - interval '1 minute'
 where organization_id = 'ae600000-0000-4000-8000-000000000010' and item_key in ('expire:tool:1', 'aged:tool:2');
-set local role service_role;
 
 do $$
 declare
@@ -360,10 +390,12 @@ declare
   v_author constant uuid := 'ae600000-0000-4000-8000-000000000002';
   v_expire uuid := (select id from public.ai_approvals
     where organization_id = v_org and item_key = 'expire:tool:1');
+  v_first text;
+  v_second text;
 begin
-  if pg_temp.capture(v_org, v_author, v_expire, '{"kurzbeschreibung":"Heizung expire"}')
-      is distinct from 'ai_approval_expired'
-    or public.close_ai_approval(v_org, v_author, v_expire, 'denied') is distinct from 'expired' then
+  v_first := pg_temp.capture(v_org, v_author, v_expire, '{"kurzbeschreibung":"Heizung expire"}');
+  v_second := app_private.close_ai_approval(v_org, v_author, v_expire, 'denied');
+  if v_first is distinct from 'ai_approval_expired' or v_second is distinct from 'expired' then
     raise exception 'An expired approval ran or did not close as expired';
   end if;
   -- An expired change no longer waits: the card's other change is decided without it.

@@ -3,7 +3,7 @@
 import type { ActionFailure } from '@/lib/action-result';
 import { decideAiApprovals } from '@/lib/ai/approvals';
 import { isAiReleasedFor } from '@/lib/ai/release-gate';
-import { type AiThreadRow, aiApprovalDecisionInput } from '@/lib/ai/thread-types';
+import { type AiThreadRow, aiApprovalDecisionSchema } from '@/lib/ai/thread-types';
 import { resolveActionContextFor } from '@/lib/org/action-context';
 
 type DecisionFailure =
@@ -34,7 +34,7 @@ export async function decideKiChanges(input: {
   approvalIds: string[];
   decision: 'approve' | 'deny';
 }): Promise<DecideKiChangesResult> {
-  const parsed = aiApprovalDecisionInput.safeParse(input);
+  const parsed = aiApprovalDecisionSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: 'invalid_input', rows: [] };
   const auth = await resolveActionContextFor(parsed.data.organizationId);
   if (!auth.success) return { success: false, error: auth.error, rows: [] };

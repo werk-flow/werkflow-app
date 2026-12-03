@@ -40,8 +40,7 @@ const decide = (approvalId: string, decision: 'approve' | 'deny', organizationId
 /** A decision's refusal code, or null when it went through. */
 const refusalOf = (result: Awaited<ReturnType<typeof decide>>) => (result.success ? null : result.error);
 
-const captures = () =>
-  world.rpcCalls.filter((call) => call.name === 'create_client_request_from_ai_approval').length;
+const decisions = () => world.rpcCalls.filter((call) => call.name === 'decide_ai_card').length;
 const cardState = () => {
   const item = tableRows(world, 'ai_thread_items').find((row) => row.kind === 'tool_call');
   return JSON.stringify(item?.body).match(/"state":"(\w+)"/)?.[1];
@@ -69,7 +68,7 @@ const cardState = () => {
   });
   world.memberships = [{ orgId: ORGANIZATION_A, role: 'buero', accessState: 'suspended' }];
   assert.deepEqual(await decide(approvalId, 'approve'), { success: false, error: 'not_a_member', rows: [] });
-  assert.equal(captures(), 0, 'no refused decision may reach the Anfrage capture');
+  assert.equal(decisions(), 0, 'no refused decision may reach the card');
   assert.equal(cardState(), 'pending', 'a refused decision leaves the card waiting');
 }
 
@@ -129,7 +128,6 @@ const cardState = () => {
     "the author's other tabs hear the decided card",
   );
   assert.deepEqual(await decide(approvalId, 'approve'), approved.success ? approved : null);
-  assert.equal(captures(), 1, 'a second approve must not run the change again');
   assert.equal(tableRows(world, 'client_requests').length, 1);
 }
 

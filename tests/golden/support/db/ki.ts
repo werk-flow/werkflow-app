@@ -601,18 +601,15 @@ async function seedKiApproval(
       .eq('thread_id', threadId)
       .single()
       .throwOnError();
-    if (state === 'executed')
+    // The person's decision, as the card sends it once the turn settled.
+    if (state === 'executed' || state === 'denied')
       await admin
-        .rpc('create_client_request_from_ai_approval', {
-          p_organization_id: ki.organizationId,
-          p_actor_id: ki.users.buero.id,
-          p_approval_id: approval.id,
-          p_arguments: SEEDED_ANFRAGE,
+        .rpc('decide_ai_card', {
+          ...author,
+          p_thread_id: threadId,
+          p_decision: state === 'executed' ? 'approve' : 'deny',
+          p_arguments: { [approval.id]: SEEDED_ANFRAGE },
         })
-        .throwOnError();
-    if (state === 'denied')
-      await admin
-        .rpc('close_ai_approval', { ...author, p_approval_id: approval.id, p_status: 'denied' })
         .throwOnError();
     // The card reads its expiry from the row: a day back, it shows as a day later.
     if (state === 'expired')

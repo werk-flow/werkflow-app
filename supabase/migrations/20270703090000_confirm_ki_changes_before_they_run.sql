@@ -205,7 +205,7 @@ declare
 begin
   perform 1 from public.ai_threads thread
   where thread.id = p_thread_id and thread.organization_id = p_organization_id and thread.user_id = p_user_id
-  for share;
+  for update;
   select pg_catalog.array_agg(distinct pg_catalog.split_part(approval.item_key, ':tool:', 1)),
     pg_catalog.count(*)
   into v_cards, v_named
@@ -249,7 +249,7 @@ grant execute on function public.read_ai_card(uuid, uuid, uuid, uuid[]) to servi
 -- refused) or expired (only past its expiry), and shows it on its row. A
 -- closed approval stays as it is. A card with a change already run is not
 -- denied (ai_card_approved). Returns its status.
-create function public.close_ai_approval(
+create function app_private.close_ai_approval(
   p_organization_id uuid,
   p_user_id uuid,
   p_approval_id uuid,
@@ -288,9 +288,8 @@ begin
   return v_approval.status;
 end;
 $$;
-revoke all on function public.close_ai_approval(uuid, uuid, uuid, public.ai_approval_status)
-  from public, anon, authenticated;
-grant execute on function public.close_ai_approval(uuid, uuid, uuid, public.ai_approval_status) to service_role;
+revoke all on function app_private.close_ai_approval(uuid, uuid, uuid, public.ai_approval_status)
+  from public, anon, authenticated, service_role;
 
 
 -- The provenance of a change WerkFlow KI makes for an approving person: set
@@ -354,21 +353,6 @@ end;
 $$;
 revoke all on function app_private.lock_ai_approval(uuid, uuid, uuid, text, jsonb)
   from public, anon, authenticated, service_role;
-
--- Denies the author's waiting changes of one card in one transaction: either
--- every one is denied or none is (close_ai_approval for each, in a fixed order).
-create function public.deny_ai_card(p_organization_id uuid, p_user_id uuid, p_approval_ids uuid[])
-returns void language plpgsql security definer set search_path = '' as $$
-declare
-  v_approval_id uuid;
-begin
-  for v_approval_id in select distinct id from pg_catalog.unnest(p_approval_ids) id order by id loop
-    perform public.close_ai_approval(p_organization_id, p_user_id, v_approval_id, 'denied');
-  end loop;
-end;
-$$;
-revoke all on function public.deny_ai_card(uuid, uuid, uuid[]) from public, anon, authenticated;
-grant execute on function public.deny_ai_card(uuid, uuid, uuid[]) to service_role;
 
 -- The capture keeps its signature and return shape; its history entry gains the optional via key.
 create or replace function public.create_client_request(
@@ -463,7 +447,7 @@ $$;
 -- the first request and writes nothing; `created` says which call wrote it. Refusals: those of
 -- app_private.lock_ai_approval and create_client_request, and
 -- ai_approval_key_taken when another capture already holds the key.
-create function public.create_client_request_from_ai_approval(
+create function app_private.create_client_request_from_ai_approval(
   p_organization_id uuid,
   p_actor_id uuid,
   p_approval_id uuid,
@@ -514,6 +498,75 @@ begin
   return pg_catalog.jsonb_build_object('requestId', v_request.id, 'created', true);
 end;
 $$;
-revoke all on function public.create_client_request_from_ai_approval(uuid, uuid, uuid, jsonb)
-  from public, anon, authenticated;
-grant execute on function public.create_client_request_from_ai_approval(uuid, uuid, uuid, jsonb) to service_role;
+revoke all on function app_private.create_client_request_from_ai_approval(uuid, uuid, uuid, jsonb)
+  from public, anon, authenticated, service_role;
+
+-- The person's decision on one WerkFlow KI card, in one transaction. It reads
+-- the whole card under its thread's lock (public.read_ai_card) and, while the
+-- card is unchanged, denies every waiting change or runs each through its
+-- tool's write with the arguments the tool parsed again (p_arguments, by
+-- approval id; null when they no longer parse). Each change runs in its own
+-- savepoint: one its domain refuses, one past its expiry and one on a card
+-- denied meanwhile close as failed, expired or denied, and the others still
+-- run. A switched-off organization, a lost access, a denial after a change
+-- ran (ai_card_approved) and every other failure change nothing. Returns the
+-- verdict, the card, and the tool of each change it wrote.
+create function public.decide_ai_card(
+  p_organization_id uuid,
+  p_user_id uuid,
+  p_thread_id uuid,
+  p_decision text,
+  p_arguments jsonb
+)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  v_card jsonb;
+  v_approval jsonb;
+  v_id uuid;
+  v_closing public.ai_approval_status;
+  v_written jsonb := '[]'::jsonb;
+begin
+  if p_decision is null or p_decision not in ('approve', 'deny')
+    or jsonb_typeof(p_arguments) is distinct from 'object' then
+    raise exception 'ai_approval_invalid';
+  end if;
+  v_card := public.read_ai_card(p_organization_id, p_user_id, p_thread_id,
+    array(select key::uuid from pg_catalog.jsonb_object_keys(p_arguments) key));
+  if v_card ->> 'verdict' is distinct from 'ok' then return v_card; end if;
+  for v_approval in
+    select approval.value from pg_catalog.jsonb_array_elements(v_card -> 'approvals') approval
+    where approval.value ->> 'status' = 'pending'
+  loop
+    v_id := (v_approval ->> 'id')::uuid;
+    if p_decision = 'deny' then
+      perform app_private.close_ai_approval(p_organization_id, p_user_id, v_id, 'denied');
+      continue;
+    end if;
+    v_closing := null;
+    begin
+      if v_approval ->> 'tool_name' = 'anfrage_anlegen' then
+        if (app_private.create_client_request_from_ai_approval(p_organization_id, p_user_id, v_id,
+            p_arguments -> v_id::text) ->> 'created')::boolean then
+          v_written := v_written || pg_catalog.jsonb_build_array(v_approval ->> 'tool_name');
+        end if;
+      else
+        v_closing := 'failed';
+      end if;
+    exception when raise_exception then
+      if sqlerrm in ('ai_disabled', 'ai_actor_without_access') then raise; end if;
+      v_closing := case sqlerrm
+        when 'ai_approval_closed' then null
+        when 'ai_approval_expired' then 'expired'
+        when 'ai_card_denied' then 'denied'
+        else 'failed'
+      end;
+    end;
+    if v_closing is not null then
+      perform app_private.close_ai_approval(p_organization_id, p_user_id, v_id, v_closing);
+    end if;
+  end loop;
+  return v_card || pg_catalog.jsonb_build_object('written', v_written);
+end;
+$$;
+revoke all on function public.decide_ai_card(uuid, uuid, uuid, text, jsonb) from public, anon, authenticated;
+grant execute on function public.decide_ai_card(uuid, uuid, uuid, text, jsonb) to service_role;

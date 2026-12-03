@@ -206,19 +206,52 @@ function readCard(world: AiTurnWorld, args: Row): Outcome {
   return ok({ verdict: left || running ? 'card_changed' : 'ok', approvals });
 }
 
-/** `deny_ai_card`: every named change denied, or none when one refuses. */
-function denyCard(world: AiTurnWorld, args: Row): Outcome {
-  const ids = Array.isArray(args.p_approval_ids) ? args.p_approval_ids : [];
-  const approvals = rows(world, 'ai_approvals').filter((row) => ids.includes(row.id));
-  const executedSibling = approvals.find(
-    (row) => row.status === 'pending' && cardHas(world, row, 'executed'),
-  );
-  if (executedSibling) return raise('ai_card_approved');
-  for (const id of ids) {
-    const closed = closeApproval(world, { ...args, p_approval_id: id, p_status: 'denied' });
-    if (closed.error) return closed;
+/** How decide_ai_card closes a change whose own write refused: null leaves it as it is. */
+const CLOSING: Readonly<Record<string, string | null>> = {
+  ai_approval_closed: null,
+  ai_approval_expired: 'expired',
+  ai_card_denied: 'denied',
+};
+
+/**
+ * `decide_ai_card`: the whole card read as read_ai_card does, then denied, or
+ * each change run on its own with the arguments the tool parsed again. A
+ * switched-off organization and a denial after a change ran refuse before
+ * anything changes, as the transaction rolls back.
+ */
+function decideCard(world: AiTurnWorld, args: Row): Outcome {
+  const values = record(args.p_arguments);
+  const read = readCard(world, { ...args, p_approval_ids: Object.keys(values) });
+  const card = record(read.data);
+  if (card.verdict !== 'ok' || !Array.isArray(card.approvals)) return read;
+  const pending = card.approvals.map(record).filter((row) => row.status === 'pending');
+  const live = (row: Row) => rows(world, 'ai_approvals').find((entry) => entry.id === row.id) ?? row;
+  if (args.p_decision === 'deny') {
+    if (pending.some((row) => cardHas(world, live(row), 'executed'))) return raise('ai_card_approved');
+    for (const row of pending) closeApproval(world, { ...args, p_approval_id: row.id, p_status: 'denied' });
+    return ok({ ...card, written: [] });
   }
-  return ok(null);
+  const switchedOn = rows(world, 'ai_organization_settings').some(
+    (row) => row.organization_id === args.p_organization_id && row.enabled === true,
+  );
+  if (!switchedOn) return raise('ai_disabled');
+  const written: unknown[] = [];
+  for (const row of pending) {
+    const id = String(row.id);
+    const ran = captureApproved(world, {
+      p_organization_id: args.p_organization_id,
+      p_actor_id: args.p_user_id,
+      p_approval_id: id,
+      p_arguments: values[id],
+    });
+    const message = ran.error?.message;
+    if (message === 'ai_actor_without_access') return ran;
+    if (!message && record(ran.data).created === true) written.push(row.tool_name);
+    const closing =
+      message === undefined ? null : Object.hasOwn(CLOSING, message) ? CLOSING[message] : 'failed';
+    if (closing) closeApproval(world, { ...args, p_approval_id: id, p_status: closing });
+  }
+  return ok({ ...card, written });
 }
 
 /** Answers the approval functions, and passes every other call on. */
@@ -226,10 +259,8 @@ export function installApprovalFunctions(world: AiTurnWorld): void {
   const answer: Answer = world.rpc;
   world.rpc = (call) => {
     if (call.name === 'record_ai_approval') return recordApproval(world, call.args, answer);
-    if (call.name === 'create_client_request_from_ai_approval') return captureApproved(world, call.args);
-    if (call.name === 'close_ai_approval') return closeApproval(world, call.args);
     if (call.name === 'read_ai_card') return readCard(world, call.args);
-    if (call.name === 'deny_ai_card') return denyCard(world, call.args);
+    if (call.name === 'decide_ai_card') return decideCard(world, call.args);
     return answer(call);
   };
   for (const table of ['client_requests', 'client_request_events']) world.tables[table] = [];
