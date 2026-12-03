@@ -31,10 +31,7 @@ type DialogSkipReason =
   | 'outside-inventoried-pages'
   /** It is a placeholder whose open state is always false. */
   | 'never-opens'
-  /**
-   * It renders only in an organization WerkFlow released WerkFlow KI to; the
-   * audit world's organization is not one, and the KI journey opens it instead.
-   */
+  /** It renders only in an organization released for WerkFlow KI, which the audit world's is not. */
   | 'released-organization-only';
 
 export type DialogInventoryEntry =
