@@ -216,9 +216,14 @@ const SECTION_SKELETONS = {
     </>
   ),
   rechnungen: (
-    <SettingsCardSkeleton fieldCount={6} footer>
-      <TextLinesSkeleton lines={2} />
-    </SettingsCardSkeleton>
+    <>
+      {/* The number series, one row each (components/settings/invoice-number-series.tsx). */}
+      <SettingsCardSkeleton columns={1}>
+        <Skeleton className="h-24 w-full rounded-lg" />
+      </SettingsCardSkeleton>
+      <SettingsCardSkeleton fieldCount={4} footer />
+      <SettingsCardSkeleton fieldCount={3} footer />
+    </>
   ),
   mitarbeiter: (
     <>

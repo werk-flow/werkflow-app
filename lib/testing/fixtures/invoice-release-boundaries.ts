@@ -158,7 +158,7 @@ await assertRefused(
 
 // Another organization's invoice reads as none: the one read, no write.
 world.rpc = ({ name, args }) => {
-  if (name === 'get_invoice_settings' && args.p_organization_id === ORGANIZATION_A) {
+  if (name === 'get_invoice_next_number' && args.p_organization_id === ORGANIZATION_A) {
     return { data: settings, error: null };
   }
   return name === 'get_invoice_with_line_sources' &&
@@ -185,7 +185,7 @@ const refused = await submitInvoiceForRelease(submitInput);
 assert.ok(!refused.success && 'findings' in refused && refused.findings.length > 0, JSON.stringify(refused));
 assert.deepEqual(
   world.rpcCalls.map((call) => call.name),
-  ['get_invoice_with_line_sources', 'get_invoice_settings'],
+  ['get_invoice_with_line_sources', 'get_invoice_next_number'],
   'a refused draft reached the submit',
 );
 // The rules read the draft under the number it would take now.
@@ -273,7 +273,7 @@ for (const [label, invoice, call] of [
   ],
 ] as const) {
   world.rpc = ({ name }) => {
-    if (name === 'get_invoice_settings') return { data: settings, error: null };
+    if (name === 'get_invoice_next_number') return { data: settings, error: null };
     return name === 'get_invoice_with_line_sources'
       ? { data: invoice, error: null }
       : { data: null, error: null };
@@ -284,7 +284,7 @@ for (const [label, invoice, call] of [
   assert.deepEqual(await call(), { success: false, error: 'invoice_release_required' }, label);
   assert.deepEqual(
     world.rpcCalls.map((call) => call.name),
-    ['get_invoice_with_line_sources', 'get_invoice_settings'],
+    ['get_invoice_with_line_sources', 'get_invoice_next_number'],
     `${label} as Büro reached more than its reads`,
   );
   assert.deepEqual([checkedNumbers, stored], [[], []], `${label} as Büro checked or stored an original`);

@@ -28,6 +28,7 @@ export const COLUMN_LABELS: Record<LabeledColumn, string> = {
   acted_by: 'Ausgeführt von (ID)',
   action: 'Aktion',
   action_type: 'Aktionsart',
+  active: 'Aktiv',
   activity_kind: 'Tätigkeitsart',
   actor_id: 'Ausgeführt von (ID)',
   actual_completion_date: 'Tatsächliches Fertigstellungsdatum',
