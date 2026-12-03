@@ -2,8 +2,9 @@ import { afterAll, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 
 // A failed read on the equipment detail must not look like missing data: the
 // lookup failure is not "not found", and a failed label, actor, link,
-// predecessor-history or plan read fails the detail instead of dropping links,
-// history or a plan the replacement must ask about.
+// predecessor-history, plan or plan-scope read fails the detail instead of
+// dropping links, history, a plan the replacement must ask about or the facts
+// that decide its default.
 const equipmentRow = {
   id: 'equipment-1',
   organization_id: 'org',
@@ -19,6 +20,33 @@ const equipmentRow = {
   voided_at: null,
   version: 1,
 };
+/** A plan with its contract and the count of its Anlagen, as the embed returns them. */
+function planScopeRow(id: string, coverageId: string | null) {
+  return {
+    id,
+    maintenance_coverage_id: coverageId,
+    coverage: coverageId ? contractRow : null,
+    revision: {
+      template_version_id: 'template-version-1',
+      interval_months: 6,
+      due_window_before_days: 7,
+      due_window_after_days: 21,
+      planned_duration_minutes: 90,
+      next_due_basis: 'actual_completion_date',
+      operational_instructions: 'Zugang im Hof',
+      equipment: [{ count: 1 }],
+    },
+  };
+}
+const contractRow = {
+  id: 'coverage-1',
+  coverage_number: 'WV-2026-001',
+  client_id: 'client-1',
+  site_id: null,
+  description: 'Kesselwartung',
+  operational_note: 'Schlüssel im Büro',
+  running_plans: [{ count: 1 }],
+};
 const tableRows: Record<string, unknown[]> = {
   installed_equipment: [
     equipmentRow,
@@ -32,6 +60,7 @@ const tableRows: Record<string, unknown[]> = {
   client_sites: [{ id: 'site-1', name: 'Heizraum', street: null, postal_code: null, city: null }],
   profiles: [{ id: 'user-1', first_name: 'Erika', last_name: 'Muster', email: null }],
   jobs: [{ id: 'job-1', job_number: 'AUF-1', title: 'Wartung' }],
+  maintenance_plans: [planScopeRow('plan-1', 'coverage-1')],
 };
 const rpcRows: Record<string, unknown[]> = {
   list_installed_equipment_predecessor_events: [
@@ -129,6 +158,24 @@ test('the detail carries the Vorgänger history and the running plans a replacem
       status: 'active',
       templateName: 'Heizungswartung',
       nextDueDate: null,
+      coversOtherEquipment: false,
+      terms: {
+        templateVersionId: 'template-version-1',
+        intervalMonths: 6,
+        dueWindowBeforeDays: 7,
+        dueWindowAfterDays: 21,
+        plannedDurationMinutes: 90,
+        nextDueBasis: 'actual_completion_date',
+        operationalInstructions: 'Zugang im Hof',
+      },
+      contract: {
+        id: 'coverage-1',
+        coverageNumber: 'WV-2026-001',
+        clientId: 'client-1',
+        siteId: null,
+        description: 'Kesselwartung',
+        operationalNote: 'Schlüssel im Büro',
+      },
     },
   ]);
   expect(result.equipment.replacementPlansOverflow).toBe(false);
@@ -144,6 +191,10 @@ test('an Anlage with more running plans than one replacement carries reports the
     template_name: 'Heizungswartung',
     next_due_date: null,
   }));
+  const scopes = tableRows.maintenance_plans;
+  tableRows.maintenance_plans = Array.from({ length: 50 }, (_, index) =>
+    planScopeRow(`plan-${index}`, 'coverage-1'),
+  );
   try {
     const result = await getInstalledEquipmentDetailByNumber('ANL-2026-001');
     if (!result.success) throw new Error(result.error);
@@ -151,6 +202,7 @@ test('an Anlage with more running plans than one replacement carries reports the
     expect(result.equipment.replacementPlansOverflow).toBe(true);
   } finally {
     rpcRows.list_installed_equipment_replacement_plans = running;
+    tableRows.maintenance_plans = scopes ?? [];
   }
 });
 
@@ -178,6 +230,7 @@ test('a failed related read fails the detail and is logged', async () => {
     'jobs',
     'list_installed_equipment_predecessor_events',
     'list_installed_equipment_replacement_plans',
+    'maintenance_plans',
   ]) {
     failing = table;
     loggedFailures.mockClear();
@@ -186,5 +239,33 @@ test('a failed related read fails the detail and is logged', async () => {
       error: 'installed_equipment_load_failed',
     });
     expect(loggedFailures).toHaveBeenCalled();
+  }
+});
+
+for (const table of ['maintenance_plans']) {
+  test(`missing ${table} rows fail the detail instead of hiding a renewal`, async () => {
+    const saved = tableRows[table];
+    tableRows[table] = [];
+    try {
+      expect(await getInstalledEquipmentDetailByNumber('ANL-2026-001')).toEqual({
+        success: false,
+        error: 'installed_equipment_load_failed',
+      });
+    } finally {
+      tableRows[table] = saved ?? [];
+    }
+  });
+}
+
+test('a missing contract embed fails instead of treating a bound plan as unassigned', async () => {
+  const saved = tableRows.maintenance_plans;
+  tableRows.maintenance_plans = [{ ...planScopeRow('plan-1', 'coverage-1'), coverage: null }];
+  try {
+    expect(await getInstalledEquipmentDetailByNumber('ANL-2026-001')).toEqual({
+      success: false,
+      error: 'installed_equipment_load_failed',
+    });
+  } finally {
+    tableRows.maintenance_plans = saved ?? [];
   }
 });

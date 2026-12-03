@@ -76,3 +76,33 @@ test('a step another person saved keeps the draft; the own accepted step starts 
     'Nicht in diesem Schritt',
   );
 });
+
+test('approved time a Zeitkorrektur lowered saves its credit at the billed price; a time change asks for a new press', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'billing-review');
+  await page.getByRole('button', { name: 'Zeitkorrektur laden', exact: true }).click();
+  const lena = row(page, 'Arbeitszeit · Lena Monteurin');
+  await expect(lena.getByText('Gutschrift 0,5 Std', { exact: true })).toBeVisible();
+  await expect(lena.getByRole('combobox', { name: 'Entscheidung' })).toHaveText('Abrechenbar');
+  await expect(lena.getByRole('textbox', { name: 'Menge (Std)' })).toHaveValue('-0,5');
+  await expect(lena.getByRole('textbox', { name: 'Preis netto je Std' })).toHaveValue('72,00');
+  await save(page).click();
+  await expectHeldWrite(page, 'saveBillingStep');
+  expect((await writes(page))[0]?.input).toMatchObject({
+    positions: [
+      {
+        sourceKind: 'time',
+        sourceId: '95500000-0000-4000-8000-000000000201:95500000-0000-4000-8000-000000000701',
+        quantity: '-0.5',
+        decision: 'billable',
+        unitPriceCents: 7200,
+      },
+    ],
+  });
+  await answerHeldWrite(page, 'time_changed');
+  await expect(
+    visibleText(page, 'Gerade wurde Zeit erfasst oder korrigiert. Speichere den Schritt noch einmal.'),
+  ).toBeVisible();
+  await expect(save(page)).toBeEnabled();
+});

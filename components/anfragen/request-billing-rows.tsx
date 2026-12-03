@@ -93,6 +93,7 @@ export function RequestBillingRows({
         kind="request"
         workId={requestId}
         current={current}
+        siteId={parties.site?.id ?? null}
         onSaved={view.refresh}
         onReread={view.refresh}
         stale={view.isStale}

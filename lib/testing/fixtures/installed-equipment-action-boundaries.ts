@@ -56,6 +56,7 @@ const world = installActionWorld({
 const {
   getInstalledEquipmentDetailByNumber,
   getEquipmentPredecessorHistory,
+  getReplacementRenewalDate,
   getInstalledEquipmentForClient,
   getAssignedEquipmentForJob,
   createInstalledEquipment,
@@ -113,7 +114,7 @@ const writes = [
         successorId: newEquipmentId,
         effectiveAt,
         carryOver: {
-          plans: [{ planId: foreignPlanId, expectedVersion: 1, carry: true }],
+          plans: [{ planId: foreignPlanId, expectedVersion: 1, action: 'end' }],
           components: [{ equipmentId: foreignComponentId, carry: true }],
         },
       }),
@@ -149,7 +150,17 @@ const writes = [
       }),
   ],
 ] as const;
+const renewalRead = [
+  'getReplacementRenewalDate',
+  () =>
+    getReplacementRenewalDate({
+      predecessorId: foreignEquipmentId,
+      planId: foreignPlanId,
+      replacementKey: idempotencyKey,
+    }),
+] as const;
 const registerReads = [
+  renewalRead,
   ['getInstalledEquipmentDetailByNumber', () => getInstalledEquipmentDetailByNumber('ANL-0001')],
   [
     'getEquipmentPredecessorHistory',
@@ -191,7 +202,7 @@ await assertRefused(
 signInAs(world, 'buero');
 await assertRefused(
   world,
-  [registerReads[0], registerReads[1]],
+  [...registerReads.slice(0, 3)],
   { success: false, error: 'installed_equipment_not_found' },
   'reads',
 );

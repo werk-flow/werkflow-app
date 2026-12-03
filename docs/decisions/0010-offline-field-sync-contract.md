@@ -405,3 +405,11 @@ Decided for werk-flow/werkflow-planning#407. It adds a way on from a kept clock 
 - **Never sent.** No version takes a set-aside record in or sends it, also a later one that can read it: it would reach the server after the taps that followed it. Its time counts once: the server's record stands, and the person files the audited correction when time is missing.
 - **Kept and shown.** A set-aside record stays on the phone and shows in the clock with its tap time until its person deletes it. „Für den Support kopieren“ copies its key and stored record, which hold ids and times and no names.
 - **Deletion.** The clock's „Löschen“ and a session end's discard delete exactly the set-aside records they showed. A session end names them, so no session ends over them unasked. The wipe never names them, as it never names the kept store.
+
+## Amendment 2026-12-03: selecting an organization with a request header
+
+Field-sync v1 accepts `X-WerkFlow-Organization` with either authentication method. A present header takes precedence over the organization cookie, so the device's selection does not depend on browser state. Without the header, cookie selection stays unchanged.
+
+The header is a UUID hint, never permission. The server selects it only among the caller's current memberships, otherwise falls back to the first current membership. With no current membership, the request answers `403` with `rejected / forbidden`. An empty, malformed or repeated header answers `400` with `rejected / invalid`.
+
+The envelope's and `today` query's `organizationId` still only check the selected organization. A mismatch answers `rejected / organization_mismatch`; neither can switch it. No kind, outcome code or read shape changes.

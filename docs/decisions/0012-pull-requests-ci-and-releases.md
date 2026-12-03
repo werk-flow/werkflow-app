@@ -83,3 +83,15 @@ An owner of the GitHub organization `werk-flow` sets these:
 - Greptile's trial ends on 2026-12-11: the broker's Greptile budget falls to the Starter plan.
 - The repository turns private: Actions minutes and the review plans cost money.
 - A second person merges: reconsider required reviews on the ruleset.
+
+## Amendment 2026-12-03: CodeRabbit on level 1 PRs, a one-week trial
+
+The owner started a trial, from 2026-12-03 to 2026-12-10. Rule 14's level 1 also gets one CodeRabbit review after `sol-loop`, which the broker assigns only while no level 2 PR waits. Greptile stays level 2 only. The broker ends the trial early at the first rate-limit refusal, and the PR then merges on Sol's review alone. Reason: CodeRabbit Essentials never refused a review at more than 120 a week, and demand, not the plan, limited it (werk-flow/werkflow-planning#29). The result decides whether to keep it, keep it for selected level 1 PRs, or revert. [coderabbit.md](../technical/coderabbit.md#choose-the-review-level) owns the procedure.
+
+## Amendment 2026-12-03: Approval for unexplained integration cost
+
+The owner decided that only unexplained integration cost needs approval. Plan measures selected browser and component groups before reuse, including on a PR's fast-tier run. Above the measured limit, a full-selection reason from the planner explains the cost. Otherwise each PR in the run must reference an open `ci-alert` or state its reason with a `CI cost: <reason>` line and carry `approved: ci cost` applied by the owner's GitHub account. Check reports the explanation. Plan fails without one and names the largest selected groups and their reasons. Actor verification identifies the GitHub account, with the shared-account limitation in rule 20. The [testing doc](../technical/testing.md#ci) names the Tier 2 mechanism and the measured limit.
+
+## Amendment 2026-12-03: Per-PR cost and current approval evidence
+
+Measure each queued PR against its own squash parent. A runtime dependency, a config that integration uses, an installed patch, or an unreadable Git diff explains the full selection under the cost rule. Conservative selection fallbacks still select every group. Approval events on the same PR head run in sequence. A growth event also reruns Plan if a cost label changed since Plan started. Check reports a cost denial from the failed Plan receipt of its own run and attempt.

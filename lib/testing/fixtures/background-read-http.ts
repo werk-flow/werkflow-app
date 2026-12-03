@@ -133,6 +133,7 @@ mock.module('@/lib/requests/work-attach-server', () => ({
 }));
 mock.module('@/lib/billing-parties/server', () => ({
   getWorkBillingParties: seam('work-billing-parties'),
+  getSiteBillingRecipient: seam('site-billing-recipient'),
   JOB_BILLING_PARTIES_EMBED: '',
   SITE_CONTACTS_EMBED: '',
   jobBillingPartiesFrom: () => null,
@@ -249,6 +250,9 @@ mock.module('@/lib/search/global-search-server', () => ({
 }));
 mock.module('@/lib/service-cases/list-page-server', () => ({
   getServiceCasePage: seam('service-case-page'),
+}));
+mock.module('@/lib/installed-equipment/replacement-renewal-plan-read', () => ({
+  getReplacementRenewalPlan: seam('replacement-renewal-plan'),
 }));
 mock.module('@/lib/installed-equipment/actions', () => ({
   getInstalledEquipmentDetailByNumber: seam('equipment-detail'),
@@ -427,6 +431,7 @@ assert.equal(reads.length, 0);
 
 // Every registered kind reaches exactly its reader, at background priority.
 const inputs: Record<string, unknown> = {
+  'replacement-renewal-plan': { predecessorId: jobId, planId: jobId, replacementKey: jobId },
   'planning-options': {
     organizationId,
     kind: 'employees',
@@ -509,6 +514,7 @@ const inputs: Record<string, unknown> = {
   'work-template-preview': { versionId: jobId, targetType: 'job', jobId },
   'approved-artifact-actions': { targetType: 'job', targetId: jobId },
   'client-relations': { clientId: jobId },
+  'site-billing-recipient': { siteId: jobId },
   'attachable-documents': { targetType: 'job', targetId: jobId, searchQuery: 'Plan', category: 'all' },
   'inventory-picker-page': { search: '', exactItemId: jobId },
   'job-inventory-picker-options': { jobId, search: 'Rohr', exactItemId: jobId },
@@ -589,6 +595,7 @@ const readerArguments: Record<string, unknown> = {
   'published-work-templates': 'project',
   'assignment-team-options': undefined,
   'client-relations': jobId,
+  'site-billing-recipient': jobId,
   'inventory-picker-page': ['', jobId],
   'job-inventory-picker-options': [jobId, 'Rohr', jobId],
   'supplier-catalog-search': 'Kupferrohr',

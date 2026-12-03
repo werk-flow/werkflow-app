@@ -161,7 +161,7 @@ world.rpc = ({ name, args }) => {
   if (name === 'get_invoice_settings' && args.p_organization_id === ORGANIZATION_A) {
     return { data: settings, error: null };
   }
-  return name === 'get_invoice_with_line_sources' &&
+  return name === 'get_invoice_with_billing_positions' &&
     args.p_invoice_id === invoiceId &&
     args.p_organization_id === ORGANIZATION_A
     ? { data: draft, error: null }
@@ -185,7 +185,7 @@ const refused = await submitInvoiceForRelease(submitInput);
 assert.ok(!refused.success && 'findings' in refused && refused.findings.length > 0, JSON.stringify(refused));
 assert.deepEqual(
   world.rpcCalls.map((call) => call.name),
-  ['get_invoice_with_line_sources', 'get_invoice_settings'],
+  ['get_invoice_with_billing_positions', 'get_invoice_settings'],
   'a refused draft reached the submit',
 );
 // The rules read the draft under the number it would take now.
@@ -214,7 +214,7 @@ assert.deepEqual(submitted?.args, {
 // A retry after a lost answer, the invoice issued meanwhile, reaches the function, which answers the first
 // submit, without a check that could now refuse it.
 world.rpc = (call) => {
-  if (call.name === 'get_invoice_with_line_sources') {
+  if (call.name === 'get_invoice_with_billing_positions') {
     return { data: { ...draft, status: 'ausgestellt', version: 4 }, error: null };
   }
   return call.name === 'submit_invoice' ? { data: 3, error: null } : answers(call);
@@ -224,7 +224,7 @@ checkedNumbers.length = 0;
 assert.deepEqual(await submitInvoiceForRelease(submitInput), { success: true, version: 3 });
 assert.deepEqual(
   [world.rpcCalls.map((call) => call.name), checkedNumbers],
-  [['get_invoice_with_line_sources', 'submit_invoice'], []],
+  [['get_invoice_with_billing_positions', 'submit_invoice'], []],
 );
 
 // The database refuses a submit while the setting is off; the office reads that code.
@@ -274,7 +274,7 @@ for (const [label, invoice, call] of [
 ] as const) {
   world.rpc = ({ name }) => {
     if (name === 'get_invoice_settings') return { data: settings, error: null };
-    return name === 'get_invoice_with_line_sources'
+    return name === 'get_invoice_with_billing_positions'
       ? { data: invoice, error: null }
       : { data: null, error: null };
   };
@@ -284,7 +284,7 @@ for (const [label, invoice, call] of [
   assert.deepEqual(await call(), { success: false, error: 'invoice_release_required' }, label);
   assert.deepEqual(
     world.rpcCalls.map((call) => call.name),
-    ['get_invoice_with_line_sources', 'get_invoice_settings'],
+    ['get_invoice_with_billing_positions', 'get_invoice_settings'],
     `${label} as Büro reached more than its reads`,
   );
   assert.deepEqual([checkedNumbers, stored], [[], []], `${label} as Büro checked or stored an original`);

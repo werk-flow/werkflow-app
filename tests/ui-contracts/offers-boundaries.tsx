@@ -23,6 +23,9 @@ import type { OfferCostedSection, OfferWithCosts } from '@/lib/offers/types';
 // erfassen“ records its Annahme with a Bedarfsposition to choose. With
 // `uiContractOfferAccepted` set, the offer is accepted and „In Arbeit
 // übernehmen“ converts it; the spec renders the page with its work.
+// With `uiContractOfferLegacyRecipient` set, the draft's recorded default
+// recipient is its Einsatzort's Hausverwaltung, as the rule before the
+// customer became the default wrote it.
 // `uiContractOfferMovedOnRender` renders the page after a send, a started
 // revision or an Annahme: no action of the earlier state is offered any more.
 declare global {
@@ -30,6 +33,7 @@ declare global {
     uiContractOfferMovedOnRender: ((version: number) => void) | null;
     uiContractOfferSent?: boolean;
     uiContractOfferAccepted?: boolean;
+    uiContractOfferLegacyRecipient?: boolean;
     uiContractOfferConvertedRender: ((version: number) => void) | null;
     uiContractOfferServerRender: ((version: number) => void) | null;
     uiContractOfferContentRender: ((contentVersion: number, sections: OfferCostedSection[]) => void) | null;
@@ -59,6 +63,18 @@ const OFFER: OfferWithCosts = {
   owner: { userId: '93000000-0000-4000-8000-000000000001', name: 'Erika Musterfrau' },
   work: null,
   sections: [],
+};
+
+/** The draft with its Einsatzort's Hausverwaltung as recorded default recipient. */
+const LEGACY_RECIPIENT_OFFER: OfferWithCosts = {
+  ...OFFER,
+  site: { id: '94000000-0000-4000-8000-000000000020', name: 'Haus Lindenstraße', address: 'Lindenstraße 5' },
+  recipient: {
+    id: '94000000-0000-4000-8000-000000000021',
+    name: 'Hausverwaltung Lindenhof GmbH',
+    address: null,
+    isDefault: true,
+  },
 };
 
 // Revision 1 as sent: a boiler and a Neutralisationsbox if needed.
@@ -105,6 +121,9 @@ export function OffersContractFixture(): React.JSX.Element {
   const [content, setContent] = useState({ contentVersion: 1, sections: OFFER.sections });
   const [sent] = useState(() => window.uiContractOfferSent === true);
   const [accepted] = useState(() => window.uiContractOfferAccepted === true);
+  const [headerOffer] = useState(() =>
+    window.uiContractOfferLegacyRecipient === true ? LEGACY_RECIPIENT_OFFER : OFFER,
+  );
   const [converted, setConverted] = useState(false);
   const [movedOn, setMovedOn] = useState(false);
   useEffect(() => {
@@ -138,7 +157,7 @@ export function OffersContractFixture(): React.JSX.Element {
           </>
         ) : (
           <EditOfferHeaderButton
-            offer={{ ...OFFER, version }}
+            offer={{ ...headerOffer, version }}
             owners={[{ userId: '93000000-0000-4000-8000-000000000001', name: 'Erika Musterfrau' }]}
           />
         )}

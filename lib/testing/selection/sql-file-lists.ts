@@ -22,7 +22,7 @@ export const MAINTENANCE_VISIT_SQL_SCOPES: readonly string[] = ['service', 'work
 
 /**
  * An offer's header, content, Positionsarten, Nachlässe, Skonto für Anzahlung,
- * sending, Annahme, conversion into work and the billing steps of that work (`sql:offers`).
+ * sending, Annahme, conversion into work, the billing steps and the Nachträge of that work (`sql:offers`).
  */
 export const OFFER_SQL_FILES: readonly string[] = [
   'offers.sql',
@@ -37,6 +37,8 @@ export const OFFER_SQL_FILES: readonly string[] = [
   'offer_conversion_concurrency.sql',
   'billing_steps.sql',
   'billing_steps_concurrency.sql',
+  'billing_step_time.sql',
+  'order_extras.sql',
 ];
 
 /** An invoice draft, its catalog lines, and the customer's terms it starts with (`sql:invoice-drafts`). */
@@ -44,6 +46,8 @@ export const INVOICE_DRAFT_SQL_FILES: readonly string[] = [
   'invoice_drafts.sql',
   'invoice_line_sources.sql',
   'client_payment_terms.sql',
+  'invoice_billing_positions.sql',
+  'invoice_billing_positions_concurrency.sql',
 ];
 
 /**
@@ -91,4 +95,10 @@ export const INVENTORY_LEDGER_SQL_FILES: readonly string[] = [
   'job_material_planning.sql',
   'job_material_planning_concurrency.sql',
   'inventory_supplier_catalog_concurrency.sql',
+];
+
+/** A replacement's plan choices, carry, leave and end, each with its correction (`sql:equipment-replacement`). */
+export const EQUIPMENT_REPLACEMENT_SQL_FILES: readonly string[] = [
+  'equipment_replacement_carry_over.sql',
+  'equipment_replacement_ends_plans.sql',
 ];

@@ -1,0 +1,7 @@
+{
+  "area": "Due maintenance attention",
+  "rule": "The organization’s inclusive lookahead uses Berlin calendar days and keeps overdue work visible",
+  "roots": ["lib/maintenance/overdue.ts"],
+  "covered": ["lib/maintenance/overdue.ts"],
+  "exempt": {}
+}

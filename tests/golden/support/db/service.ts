@@ -88,8 +88,8 @@ export async function seedEquipmentJobLink(
 }
 
 /**
- * The replace dialog's default choice: every running plan and every component
- * still in service below the predecessor goes to the successor.
+ * Every running plan and every component still in service below the
+ * predecessor goes to the successor („Auf das neue Gerät übernehmen“).
  */
 async function carryEverything(orgId: string, predecessorId: string): Promise<EquipmentCarryOverInput> {
   const admin = createAdminClient();
@@ -115,7 +115,7 @@ async function carryEverything(orgId: string, predecessorId: string): Promise<Eq
     plans: plans.map((plan) => ({
       planId: plan.plan_id,
       expectedVersion: plan.plan_version,
-      carry: true,
+      action: 'carry' as const,
       reason: null,
     })),
     components: components.map((component) => ({ equipmentId: component.id, carry: true })),

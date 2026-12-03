@@ -1,5 +1,6 @@
 'use server';
 
+import { readReplacementRenewalDate } from './replacement-renewal-reads';
 import { revalidatePath } from 'next/cache';
 
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
@@ -12,12 +13,8 @@ import { toJson } from '@/lib/supabase/json';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import type { Database } from '@/lib/supabase/database.types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
-import {
-  loadEquipmentEvents,
-  loadPredecessorHistory,
-  loadReplacementPlans,
-  readEquipmentEventLinkRows,
-} from './history-reads';
+import { loadEquipmentEvents, loadPredecessorHistory, readEquipmentEventLinkRows } from './history-reads';
+import { loadReplacementPlans } from './replacement-plan-reads';
 import { readLinkedEquipment } from './assigned-equipment-reads';
 import { loadListItems } from './list-page-server';
 import {
@@ -30,6 +27,7 @@ import {
   equipmentSourceSchema,
   equipmentWorkLinkSchema,
   predecessorHistoryPageSchema,
+  replacementRenewalSchema,
 } from './validation';
 import type {
   EquipmentArchiveInput,
@@ -98,6 +96,7 @@ const EQUIPMENT_ERROR_CODES = [
   'installed_equipment_replacement_too_many_plans',
   'installed_equipment_replacement_duplicate_visit',
   'installed_equipment_replacement_plan_scope_changed',
+  'installed_equipment_correction_plan_archived',
   'maintenance_template_version_unavailable',
 ] as const;
 
@@ -635,4 +634,17 @@ export async function linkInstalledEquipmentSource(
   if (error || !data) return { success: false, error: mapEquipmentError(error) };
   revalidateEquipment();
   return { success: true, equipment: data };
+}
+
+/** The ended plan's next obligation at the successful replacement, not at form opening. */
+export async function getReplacementRenewalDate(input: {
+  predecessorId: string;
+  planId: string;
+  replacementKey: string;
+}): Promise<ActionResult<{ nextDueDate: string | null }>> {
+  const parsed = replacementRenewalSchema.safeParse(input);
+  if (!parsed.success) return { success: false, error: 'installed_equipment_input_invalid' };
+  const context = await requireEquipmentManager();
+  if ('success' in context) return context;
+  return readReplacementRenewalDate(context, parsed.data);
 }

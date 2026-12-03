@@ -9,17 +9,18 @@ import {
   remainingThousandths,
   thousandthsOf,
 } from './billing-quantities';
-import type {
-  BillingDecision,
-  BillingSource,
-  BillingStep,
-  BillingStepPosition,
-  SaveBillingStepInput,
+import {
+  isTimeKind,
+  type BillingDecision,
+  type BillingSource,
+  type BillingStep,
+  type BillingStepPosition,
+  type SaveBillingStepInput,
 } from './billing-types';
 
 // The form of one billing step: per source what the office hands on now, how
-// much of what remains, and for material at which price. A correction step
-// hands back parts of the positions of the step it names.
+// much of what remains, and for material, time and travel at which price. A
+// correction step hands back parts of the positions of the step it names.
 
 type StepPositionInput = SaveBillingStepInput['positions'][number];
 
@@ -30,6 +31,7 @@ export type RowForm = { choice: RowChoice; quantity: string; price: string; reas
 
 const IN_ORDER_REASON = 'Im Auftragsumfang enthalten';
 const NOT_BILLABLE_REASON = 'Artikel nicht abrechenbar';
+const TIME_CORRECTION_REASON = 'Zeitkorrektur';
 
 /** A source's key in the form: kind and id. */
 export function sourceKey(source: { kind: string; id: string }): string {
@@ -50,9 +52,15 @@ export function quantityLabel(thousandths: number, unitLabel: string): string {
   return `${formatQuantity(quantityText(thousandths))} ${unitLabel}`;
 }
 
-/** What a new step may hand on of the source (`openThousandths`). */
+/**
+ * What a new step may hand on of the source: for time and travel all that
+ * remains, negative after a Zeitkorrektur lowered the approved time, as a
+ * credit; for the others `openThousandths`.
+ */
 export function openOf(source: BillingSource): number {
-  return openThousandths(source.available, source.handedOn);
+  return isTimeKind(source.kind)
+    ? remainingThousandths(source.available, source.handedOn)
+    : openThousandths(source.available, source.handedOn);
 }
 
 /** Whether earlier steps handed on more of the source than its lowered use left. */
@@ -60,12 +68,50 @@ export function overReviewed(source: BillingSource): boolean {
   return remainingThousandths(source.available, source.handedOn) !== 0 && openOf(source) === 0;
 }
 
+/** Billable hours still held at the selected frozen price, in thousandths. */
+function heldAtPrice(source: BillingSource, unitPriceCents: number): number {
+  return source.heldAtPrices
+    .filter(
+      (price) =>
+        price.unitPriceCents === unitPriceCents &&
+        price.priceQuantity === (source.price?.priceQuantity ?? 1) &&
+        price.taxRateBasisPoints === source.taxRateBasisPoints,
+    )
+    .reduce((sum, price) => sum + price.thousandths, 0);
+}
+
+function creditExceedsPrice(source: BillingSource, quantity: number, price: number): boolean {
+  return isTimeKind(source.kind) && quantity < 0 && -quantity > heldAtPrice(source, price);
+}
+
+/**
+ * A credit of time a Zeitkorrektur lowered: billed time is taken back first,
+ * at most what the steps hold billed at the prefilled price, so the rest stays
+ * open at its own; without billed time, excluded time as such.
+ */
+function creditForm(
+  source: BillingSource,
+  remaining: number,
+): Pick<RowForm, 'choice' | 'quantity' | 'reason'> {
+  const held = heldAtPrice(source, source.price?.unitPriceCents ?? 0);
+  return held > 0
+    ? { choice: 'billable', quantity: quantityInputOf(Math.max(remaining, -held)), reason: '' }
+    : {
+        choice: 'excluded',
+        quantity: quantityInputOf(Math.max(remaining, -source.handedOn.excluded)),
+        reason: TIME_CORRECTION_REASON,
+      };
+}
+
 /**
  * What remains prefilled; material in the order's price or of an unbillable
- * article prefilled as excluded. A source with nothing open takes no part.
+ * article prefilled as excluded, time a Zeitkorrektur lowered as its credit. A
+ * source with nothing open takes no part.
  */
 export function initialRowForm(source: BillingSource): RowForm {
   const remaining = openOf(source);
+  const price = source.price ? centsToEuroInput(source.price.unitPriceCents) : '';
+  if (remaining < 0 && isTimeKind(source.kind)) return { ...creditForm(source, remaining), price };
   const reason =
     remaining === 0
       ? ''
@@ -77,7 +123,7 @@ export function initialRowForm(source: BillingSource): RowForm {
   return {
     choice: reason ? 'excluded' : 'skip',
     quantity: quantityInputOf(remaining),
-    price: source.price ? centsToEuroInput(source.price.unitPriceCents) : '',
+    price,
     reason,
   };
 }
@@ -85,11 +131,19 @@ export function initialRowForm(source: BillingSource): RowForm {
 type Parsed<Value> = { ok: true; value: Value } | { ok: false; errors: Record<string, string> };
 
 function rowPriceCents(source: BillingSource, form: RowForm): number | null | undefined {
-  return source.kind === 'material' ? parseEuroCents(form.price) : source.price?.unitPriceCents;
+  return source.kind === 'auftragsumfang' ? source.price?.unitPriceCents : parseEuroCents(form.price);
 }
 
-/** The net amount a billable row adds to the step; null while the save would refuse its quantity or price. */
-export function rowAmountCents(source: BillingSource, form: RowForm): number | null {
+/**
+ * The net amount a billable row adds to the step, time's against what `steps`
+ * hold at its price as the save values it; null while the save would refuse
+ * its quantity or price.
+ */
+export function rowAmountCents(
+  source: BillingSource,
+  form: RowForm,
+  steps: readonly BillingStep[] = [],
+): number | null {
   const quantity = parseQuantityInput(form.quantity);
   const price = rowPriceCents(source, form);
   if (
@@ -97,13 +151,19 @@ export function rowAmountCents(source: BillingSource, form: RowForm): number | n
     quantity === null ||
     !fitsRemaining(quantity, openOf(source)) ||
     price === null ||
-    price === undefined
+    price === undefined ||
+    creditExceedsPrice(source, quantity, price)
   )
     return null;
-  return positionAmountCents(quantity, {
-    amountCents: price,
-    priceQuantity: source.price?.priceQuantity ?? 1,
-  });
+  const priceQuantity = source.price?.priceQuantity ?? 1;
+  if (isTimeKind(source.kind))
+    return timePositionAmountCents(
+      steps,
+      { sourceKind: source.kind, sourceId: source.id, decision: 'billable' },
+      quantity,
+      { unitPriceCents: price, priceQuantity },
+    );
+  return positionAmountCents(quantity, { amountCents: price, priceQuantity });
 }
 
 /** The step's positions, or each field's sentence. */
@@ -126,6 +186,15 @@ export function parseStepForm(
         `Gib eine Menge bis ${quantityLabel(remaining, source.unitLabel)} an.`;
     }
     if (price === null || price === undefined) errors[rowFieldId(key, 'price')] = 'Gib einen Preis an.';
+    if (
+      form.choice === 'billable' &&
+      quantity !== null &&
+      price !== null &&
+      price !== undefined &&
+      creditExceedsPrice(source, quantity, price)
+    )
+      errors[rowFieldId(key, 'quantity')] =
+        `Zu diesem Preis kannst du höchstens ${quantityLabel(heldAtPrice(source, price), source.unitLabel)} zurücknehmen.`;
     if (form.choice === 'excluded' && !form.reason.trim())
       errors[rowFieldId(key, 'reason')] = 'Gib einen Grund an.';
     if (quantity === null || price === null || price === undefined) continue;
@@ -164,6 +233,37 @@ export function heldBalance(
     ),
     amountCents: corrections.reduce((sum, part) => sum + part.amountCents, position.amountCents),
   };
+}
+
+/**
+ * What a time or travel position of `thousandths` at `price` amounts to, new,
+ * a credit or a correction alike:
+ * what the work's steps then hold of its source and decision at that price,
+ * valued once by the line rule, less what they held. Credits and additions in
+ * parts add up to the amount of their total: 0,05 h at 1 € bill 5 ct, and two
+ * credits of 0,025 h take back 2 and 3 ct, not 3 and 3.
+ */
+export function timePositionAmountCents(
+  steps: readonly BillingStep[],
+  position: { sourceKind: string; sourceId: string; decision: string },
+  thousandths: number,
+  price: { unitPriceCents: number; priceQuantity: BillingStepPosition['priceQuantity'] },
+): number {
+  const held = steps
+    .flatMap((step) => step.positions)
+    .filter(
+      (candidate) =>
+        candidate.sourceKind === position.sourceKind &&
+        candidate.sourceId === position.sourceId &&
+        candidate.decision === position.decision &&
+        candidate.unitPriceCents === price.unitPriceCents &&
+        candidate.priceQuantity === price.priceQuantity,
+    );
+  const value = (total: number) =>
+    positionAmountCents(total, { amountCents: price.unitPriceCents, priceQuantity: price.priceQuantity });
+  const heldThousandths = held.reduce((sum, candidate) => sum + thousandthsOf(candidate.quantity), 0);
+  const heldCents = held.reduce((sum, candidate) => sum + candidate.amountCents, 0);
+  return value(heldThousandths + thousandths) - heldCents;
 }
 
 /** What a correction hands back of each position of the corrected step, as negative quantities. */

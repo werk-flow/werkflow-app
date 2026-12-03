@@ -230,7 +230,12 @@ async function JobDetailData({ jobNumber }: { jobNumber: string }) {
       billingParties={result.billingParties}
       lifecycleSnapshot={lifecycleResult?.success ? lifecycleResult.snapshot : null}
       handoverWorkspace={handoverWorkspace}
-      ordersSection={<WorkOrdersSection orders={ordersResult?.success ? ordersResult.orders : 'failed'} />}
+      ordersSection={
+        <WorkOrdersSection
+          orders={ordersResult?.success ? ordersResult.orders : 'failed'}
+          extras={ordersResult?.success ? ordersResult.extras : 'failed'}
+        />
+      }
       {...(workLeadResult ? { workLeadPanel: workLeadResult.success ? workLeadResult.panel : 'failed' } : {})}
     />
   );

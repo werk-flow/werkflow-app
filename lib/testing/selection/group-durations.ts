@@ -5,8 +5,8 @@ import type { CiResult } from '../ci/results';
 
 /**
  * The recorded seconds each browser group and component area takes, which the CI plan packs shards
- * by (ci-plan.ts). They decide only where a group runs, never whether it runs, so a stale value
- * costs wall clock and no coverage. `bun scripts/refresh-group-durations.ts` rewrites the file from a
+ * by (ci-plan.ts). They pack shards and estimate the planned integration cost. They never remove
+ * a group from the selection. `bun scripts/refresh-group-durations.ts` rewrites the file from a
  * CI runner's ledger or from verification reports.
  */
 export const GROUP_DURATIONS_FILE = 'lib/testing/selection/group-durations.json';
@@ -19,6 +19,12 @@ const groupDurationsSchema = z.object({
   groups: z.record(z.string(), z.number().nonnegative()),
 });
 export type GroupDurations = z.infer<typeof groupDurationsSchema>;
+
+/** A recorded duration, or the same fallback for packing and cost. */
+export const groupSecondsOf =
+  (durations: GroupDurations): ((id: string) => number) =>
+  (id) =>
+    durations.groups[id] ?? durations.defaultSeconds;
 
 /** The committed durations; a missing or malformed file fails the plan. */
 export function readGroupDurations(repositoryRoot: string): GroupDurations {

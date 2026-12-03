@@ -1,4 +1,5 @@
 import { describeFailure } from '@/lib/action-messages';
+import type { MaintenancePlanItem, MaintenanceCoverageItem } from '@/lib/maintenance/types';
 import type { ActionResult } from '@/lib/action-result';
 import type { Database, Json } from '@/lib/supabase/database.types';
 
@@ -260,8 +261,20 @@ export type EquipmentArchiveInput = {
   idempotencyKey: string;
 };
 
+/**
+ * What a replacement does with one running plan of the predecessor: it ends
+ * with the old device, moves to the successor, or keeps running on the
+ * predecessor with a reason.
+ */
+export type EquipmentReplacementPlanAction = 'end' | 'carry' | 'leave';
+
 export type EquipmentCarryOverInput = {
-  plans: { planId: string; expectedVersion: number; carry: boolean; reason?: string | null }[];
+  plans: {
+    planId: string;
+    expectedVersion: number;
+    action: EquipmentReplacementPlanAction;
+    reason?: string | null;
+  }[];
   components: { equipmentId: string; carry: boolean }[];
 };
 
@@ -283,7 +296,28 @@ export type EquipmentReplacementPlan = {
   status: 'draft' | 'active' | 'suspended';
   templateName: string;
   nextDueDate: string | null;
+  /** The plan's current revision names other Anlagen too: ending it ends their maintenance as well. */
+  coversOtherEquipment: boolean;
+  /** The current revision's terms, which pre-fill the successor's new plan once this one ends. */
+  terms: Pick<
+    MaintenancePlanItem,
+    | 'templateVersionId'
+    | 'intervalMonths'
+    | 'dueWindowBeforeDays'
+    | 'dueWindowAfterDays'
+    | 'plannedDurationMinutes'
+    | 'nextDueBasis'
+    | 'operationalInstructions'
+  >;
+  /** The plan's Wartungsvertrag, which pre-fills the new contract once the plan ends. */
+  contract: EquipmentReplacementContract | null;
 };
+
+/** The Wartungsvertrag of a running plan, as the replace dialog offers to renew it. */
+export type EquipmentReplacementContract = Pick<
+  MaintenanceCoverageItem,
+  'id' | 'coverageNumber' | 'clientId' | 'siteId' | 'description' | 'operationalNote'
+>;
 
 export type EquipmentCorrectionInput = {
   equipmentId: string;
