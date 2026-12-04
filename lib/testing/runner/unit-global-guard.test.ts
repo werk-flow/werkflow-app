@@ -7,9 +7,17 @@ import { temporaryDirectory } from '../temporary-directory';
 // The subprocess loads `scripts/unit-test-preload.ts` through `bunfig.toml`.
 const repositoryRoot = resolve(import.meta.dir, '../../..');
 
+// Under an AI agent (CLAUDECODE, REPL_ID or AGENT set), Bun leaves out the `(pass)` lines these
+// tests read, so the probe runs without those variables.
+const agentVariables = new Set(['CLAUDECODE', 'REPL_ID', 'AGENT']);
+const probeEnvironment = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !agentVariables.has(name)),
+);
+
 async function runGlobalProbes(...probes: string[]): Promise<{ code: number; output: string }> {
   const child = Bun.spawn([process.execPath, 'scripts/run-unit-tests.ts', ...probes], {
     cwd: repositoryRoot,
+    env: probeEnvironment,
     stdout: 'pipe',
     stderr: 'pipe',
   });
