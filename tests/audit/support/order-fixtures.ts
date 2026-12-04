@@ -4,7 +4,6 @@ import { rpcArgs } from '../../../lib/supabase/rpc-args';
 import { worldName } from '../../../lib/testing/seed-world-plan';
 import { createAdminClient } from '../../golden/support/db/shared';
 import type { TestWorld } from '../../golden/support/world';
-import { surfaceFixture } from './surface-fixtures';
 
 /**
  * One order of the audit world for its Lager, recorded once per world through
@@ -12,48 +11,56 @@ import { surfaceFixture } from './surface-fixtures';
  * the world's article in its own unit.
  */
 export async function ensureAuditOrder(world: TestWorld): Promise<string> {
-  return surfaceFixture(world, 'inventory.order', async () => {
-    const admin = createAdminClient();
-    const { data: supplier, error: supplierError } = await admin
-      .from('inventory_suppliers')
-      .insert({ organization_id: world.orgId, name: worldName('Großhandel Nordrohr', world.runId) })
-      .select('id')
-      .single();
-    if (supplierError) throw new Error(`Failed to seed the order's supplier: ${supplierError.message}`);
-    const { data: item, error: itemError } = await admin
-      .from('inventory_items')
-      .select('unit')
-      .eq('organization_id', world.orgId)
-      .eq('id', world.inventory.itemId)
-      .single();
-    if (itemError) throw new Error(`Failed to read the order's article: ${itemError.message}`);
-    const { data: orderId, error } = await admin.rpc(
-      'create_purchase_order',
-      rpcArgs('create_purchase_order', {
-        p_organization_id: world.orgId,
-        p_actor_id: world.users.admin.id,
-        p_operation_id: randomUUID(),
-        p_supplier_id: supplier.id,
-        p_job_id: null,
-        p_project_id: null,
-        p_location_id: world.inventory.locationId,
-        p_state: 'bestellt',
-        p_supplier_order_number: `NR-${world.runId}`,
-        p_kommission: 'Lager auffüllen',
-        p_lines: [
-          {
-            itemId: world.inventory.itemId,
-            supplierArticleNumber: 'NR-CU15',
-            quantity: 25,
-            unit: item.unit,
-            unitText: getInventoryUnitLabel(item.unit),
-            priceCents: 1290,
-            priceQuantity: 10,
-          },
-        ],
-      }),
-    );
-    if (error || !orderId) throw new Error(`Failed to record the audit order: ${error?.message ?? 'no id'}`);
-    return orderId;
-  });
+  const admin = createAdminClient();
+  const orderNumber = `NR-${world.runId}`;
+  // Found again by its number, so every audit of one world opens the same order.
+  const { data: existing, error: readError } = await admin
+    .from('inventory_purchase_orders')
+    .select('id')
+    .eq('organization_id', world.orgId)
+    .eq('supplier_order_number', orderNumber)
+    .maybeSingle();
+  if (readError) throw new Error(`Failed to read the audit order: ${readError.message}`);
+  if (existing) return existing.id;
+  const { data: supplier, error: supplierError } = await admin
+    .from('inventory_suppliers')
+    .insert({ organization_id: world.orgId, name: worldName('Großhandel Nordrohr', world.runId) })
+    .select('id')
+    .single();
+  if (supplierError) throw new Error(`Failed to seed the order's supplier: ${supplierError.message}`);
+  const { data: item, error: itemError } = await admin
+    .from('inventory_items')
+    .select('unit')
+    .eq('organization_id', world.orgId)
+    .eq('id', world.inventory.itemId)
+    .single();
+  if (itemError) throw new Error(`Failed to read the order's article: ${itemError.message}`);
+  const { data: orderId, error } = await admin.rpc(
+    'create_purchase_order',
+    rpcArgs('create_purchase_order', {
+      p_organization_id: world.orgId,
+      p_actor_id: world.users.admin.id,
+      p_operation_id: randomUUID(),
+      p_supplier_id: supplier.id,
+      p_job_id: null,
+      p_project_id: null,
+      p_location_id: world.inventory.locationId,
+      p_state: 'bestellt',
+      p_supplier_order_number: orderNumber,
+      p_kommission: 'Lager auffüllen',
+      p_lines: [
+        {
+          itemId: world.inventory.itemId,
+          supplierArticleNumber: 'NR-CU15',
+          quantity: 25,
+          unit: item.unit,
+          unitText: getInventoryUnitLabel(item.unit),
+          priceCents: 1290,
+          priceQuantity: 10,
+        },
+      ],
+    }),
+  );
+  if (error || !orderId) throw new Error(`Failed to record the audit order: ${error?.message ?? 'no id'}`);
+  return orderId;
 }
