@@ -2,7 +2,7 @@
 // cap instead of returning a partial list (lib/review-mining/github.ts).
 import { describe, expect, test } from 'bun:test';
 
-import { readClosedPulls } from './github';
+import { ghReader } from './github';
 
 const SINCE = new Date('2026-11-04T00:00:00Z');
 const UNTIL = new Date('2026-12-04T00:00:00Z');
@@ -23,7 +23,21 @@ function closed(
   };
 }
 
-describe('readClosedPulls', () => {
+/** A reader whose `gh api` answers the closed list's pages; it records the pages asked for. */
+function readerOver(pageAt: (page: number) => unknown[]): {
+  reader: ReturnType<typeof ghReader>;
+  asked: number[];
+} {
+  const asked: number[] = [];
+  const reader = ghReader('owner/name', (args) => {
+    const page = Number(/[?&]page=(\d+)/.exec(args[0] ?? '')?.[1]);
+    asked.push(page);
+    return Promise.resolve(pageAt(page));
+  });
+  return { reader, asked };
+}
+
+describe('closedPulls', () => {
   test('keeps PRs closed inside the window and stops after the page that ends before it', async () => {
     const pages: unknown[][] = [
       [
@@ -36,26 +50,19 @@ describe('readClosedPulls', () => {
       ],
       [closed(1, '2026-11-10T00:00:00Z', '2026-11-10T00:00:00Z')],
     ];
-    const asked: number[] = [];
-    const pulls = await readClosedPulls(
-      (page) => {
-        asked.push(page);
-        return Promise.resolve(pages[page - 1] ?? []);
-      },
-      SINCE,
-      UNTIL,
-    );
+    const { reader, asked } = readerOver((page) => pages[page - 1] ?? []);
+    const pulls = await reader.closedPulls(SINCE, UNTIL);
     expect(pulls.map(({ number, state }) => `${number} ${state}`)).toEqual(['4 merged', '3 closed']);
     expect(asked).toEqual([1, 2]);
   });
 
   test('stops on an empty page', async () => {
-    expect(await readClosedPulls(() => Promise.resolve([]), SINCE, UNTIL)).toEqual([]);
+    expect(await readerOver(() => []).reader.closedPulls(SINCE, UNTIL)).toEqual([]);
   });
 
   test('fails at the page cap instead of returning what it read', async () => {
     const page = [closed(9, '2026-11-20T00:00:00Z', '2026-12-01T00:00:00Z')];
-    await expect(readClosedPulls(() => Promise.resolve(page), SINCE, UNTIL)).rejects.toThrow(
+    await expect(readerOver(() => page).reader.closedPulls(SINCE, UNTIL)).rejects.toThrow(
       'shorten the window',
     );
   });

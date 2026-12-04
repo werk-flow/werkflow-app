@@ -102,11 +102,13 @@ async function gh(args: readonly string[]): Promise<unknown> {
   return parsed;
 }
 
+type GhRunner = (args: readonly string[]) => Promise<unknown>;
+
 /** Every page of a REST list, flattened. */
-async function allPages<Item>(path: string, item: z.ZodType<Item>): Promise<Item[]> {
+async function allPages<Item>(run: GhRunner, path: string, item: z.ZodType<Item>): Promise<Item[]> {
   return z
     .array(z.array(item))
-    .parse(await gh(['--paginate', '--slurp', path]))
+    .parse(await run(['--paginate', '--slurp', path]))
     .flat();
 }
 
@@ -115,7 +117,7 @@ async function allPages<Item>(path: string, item: z.ZodType<Item>): Promise<Item
  * the window was updated inside it or later, so the first page that ends before the window is the
  * last one read. Fails past the page cap instead of returning a partial list.
  */
-export async function readClosedPulls(
+async function readClosedPulls(
   fetchPage: (page: number) => Promise<unknown>,
   since: Date,
   until: Date,
@@ -142,19 +144,19 @@ export async function readClosedPulls(
   );
 }
 
-/** A reader of one repository, `owner/name`. */
-export function ghReader(repository: string): ReviewSourceReader {
+/** A reader of one repository, `owner/name`, through `gh api`; a test passes its own runner. */
+export function ghReader(repository: string, run: GhRunner = gh): ReviewSourceReader {
   const [owner = '', name = ''] = repository.split('/');
   const base = `repos/${repository}`;
   return {
     closedPulls: (since, until) =>
       readClosedPulls(
-        (page) => gh([`${base}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`]),
+        (page) => run([`${base}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`]),
         since,
         until,
       ),
     async reviewComments(pr) {
-      const comments = await allPages(`${base}/pulls/${pr}/comments?per_page=100`, reviewCommentSchema);
+      const comments = await allPages(run, `${base}/pulls/${pr}/comments?per_page=100`, reviewCommentSchema);
       return comments.map((comment) => ({
         id: comment.id,
         inReplyToId: comment.in_reply_to_id ?? null,
@@ -167,7 +169,7 @@ export function ghReader(repository: string): ReviewSourceReader {
       }));
     },
     async reviews(pr) {
-      const reviews = await allPages(`${base}/pulls/${pr}/reviews?per_page=100`, reviewSchema);
+      const reviews = await allPages(run, `${base}/pulls/${pr}/reviews?per_page=100`, reviewSchema);
       return reviews.map((review) => ({
         id: review.id,
         author: authorOf(review.user),
@@ -176,7 +178,7 @@ export function ghReader(repository: string): ReviewSourceReader {
       }));
     },
     async issueComments(pr) {
-      const comments = await allPages(`${base}/issues/${pr}/comments?per_page=100`, issueCommentSchema);
+      const comments = await allPages(run, `${base}/issues/${pr}/comments?per_page=100`, issueCommentSchema);
       return comments.map((comment) => ({
         author: authorOf(comment.user),
         body: comment.body ?? '',
@@ -187,7 +189,7 @@ export function ghReader(repository: string): ReviewSourceReader {
       const pages = z
         .array(threadPageSchema)
         .parse(
-          await gh([
+          await run([
             'graphql',
             '--paginate',
             '--slurp',
@@ -210,7 +212,7 @@ export function ghReader(repository: string): ReviewSourceReader {
       return roots;
     },
     async restBudget() {
-      const { core } = rateSchema.parse(await gh(['rate_limit'])).resources;
+      const { core } = rateSchema.parse(await run(['rate_limit'])).resources;
       return { remaining: core.remaining, resetsAt: new Date(core.reset * 1000).toISOString() };
     },
   };
