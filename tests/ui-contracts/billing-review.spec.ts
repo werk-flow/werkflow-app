@@ -36,6 +36,37 @@ test('a used fitting a refresh adds saves as the exclusion its row shows', async
   });
 });
 
+test('a released Nachtrag’s line saves at its own price, which the office cannot change', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'billing-review');
+  await page.getByRole('button', { name: 'Nachtrag freigeben', exact: true }).click();
+  const section = page.getByRole('region', { name: 'Nachtrag aus ANG-2026-022', exact: true });
+  await expect(section.getByText('Nachtrag aus ANG-2026-022: Zusätzlicher Heizkörper Bad')).toBeVisible();
+  const radiator = row(page, '1.1 Heizkörper 600 x 1000');
+  await expect(radiator.getByText('Offen 2 Stk.', { exact: true })).toBeVisible();
+  // A credit line of the change is open as a credit, never a Zeitkorrektur's.
+  const credit = row(page, '1.2 Gutschrift Altgerät');
+  await expect(credit.getByText('Gutschrift 1 Stk.', { exact: true })).toBeVisible();
+  await expect(credit.getByText(/Zeitkorrektur/)).toHaveCount(0);
+  await decide(page, '1.1 Heizkörper 600 x 1000', 'Abrechenbar');
+  await expect(radiator.getByRole('textbox', { name: /^Preis/ })).toHaveCount(0);
+  await expect(visibleText(page, 'Netto abrechenbar in diesem Schritt: 900,00 €')).toBeVisible();
+  await save(page).click();
+  await expectHeldWrite(page, 'saveBillingStep');
+  expect((await writes(page))[0]?.input).toMatchObject({
+    positions: [
+      {
+        sourceKind: 'nachtrag',
+        sourceId: '95500000-0000-4000-8000-000000000911',
+        quantity: '2',
+        decision: 'billable',
+        unitPriceCents: 45000,
+      },
+    ],
+  });
+});
+
 test('a running save holds the corrections, and a failed one keeps the entries', async ({ page }) => {
   await openContractFixture(page, 'billing-review');
   await decide(page, '2.1 Montagepauschale', 'Abrechenbar');
