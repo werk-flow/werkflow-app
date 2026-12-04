@@ -144,6 +144,8 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   inventory_items: 'Lager_Artikel',
   inventory_locations: 'Lager_Lagerorte',
   inventory_movements: 'Lager_Bewegungen',
+  inventory_reservation_events: 'Lager_Reservierungsverlauf',
+  inventory_reservations: 'Lager_Reservierungen',
   inventory_stock_count_lines: 'Lager_Zählpositionen',
   inventory_stock_counts: 'Lager_Zählungen',
   inventory_stock_levels: 'Lager_Bestände',

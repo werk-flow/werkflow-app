@@ -4305,6 +4305,142 @@ export type Database = {
           },
         ];
       };
+      inventory_reservation_events: {
+        Row: {
+          actor_id: string | null;
+          created_at: string;
+          id: string;
+          item_id: string;
+          job_material_line_id: string;
+          kind: string;
+          location_id: string;
+          movement_id: string | null;
+          organization_id: string;
+          quantity_after: number;
+          quantity_delta: number;
+          sequence: number;
+        };
+        Insert: {
+          actor_id?: string | null;
+          created_at?: string;
+          id?: string;
+          item_id: string;
+          job_material_line_id: string;
+          kind: string;
+          location_id: string;
+          movement_id?: string | null;
+          organization_id: string;
+          quantity_after: number;
+          quantity_delta: number;
+          sequence?: never;
+        };
+        Update: {
+          actor_id?: string | null;
+          created_at?: string;
+          id?: string;
+          item_id?: string;
+          job_material_line_id?: string;
+          kind?: string;
+          location_id?: string;
+          movement_id?: string | null;
+          organization_id?: string;
+          quantity_after?: number;
+          quantity_delta?: number;
+          sequence?: never;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "inventory_reservation_events_item_id_fkey";
+            columns: ["item_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_items";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "inventory_reservation_events_location_id_fkey";
+            columns: ["location_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_locations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "inventory_reservation_events_movement_id_fkey";
+            columns: ["movement_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_movements";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "inventory_reservation_events_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      inventory_reservations: {
+        Row: {
+          id: string;
+          item_id: string;
+          job_material_line_id: string;
+          location_id: string;
+          organization_id: string;
+          quantity: number;
+          reserved_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          item_id: string;
+          job_material_line_id: string;
+          location_id: string;
+          organization_id: string;
+          quantity: number;
+          reserved_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          item_id?: string;
+          job_material_line_id?: string;
+          location_id?: string;
+          organization_id?: string;
+          quantity?: number;
+          reserved_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "inventory_reservations_item_id_fkey";
+            columns: ["item_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_items";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "inventory_reservations_job_material_line_id_fkey";
+            columns: ["job_material_line_id"];
+            isOneToOne: false;
+            referencedRelation: "job_material_lines";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "inventory_reservations_location_id_fkey";
+            columns: ["location_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_locations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "inventory_reservations_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       inventory_stock_count_lines: {
         Row: {
           counted_quantity: number | null;
@@ -22560,6 +22696,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      list_shortened_material_lines: {
+        Args: { p_line_ids: string[]; p_organization_id: string };
+        Returns: string[];
+      };
       list_time_correction_history_page: {
         Args: {
           p_caller_user_id: string;
@@ -23627,6 +23767,14 @@ export type Database = {
           p_reference_id: string;
         };
         Returns: undefined;
+      };
+      remove_job_material_line: {
+        Args: {
+          p_actor_id: string;
+          p_line_id: string;
+          p_organization_id: string;
+        };
+        Returns: string;
       };
       remove_member_with_time_capture: {
         Args: {
@@ -24912,6 +25060,17 @@ export type Database = {
           p_actor_id: string;
           p_organization_id: string;
           p_release_required: boolean;
+        };
+        Returns: number;
+      };
+      set_job_material_reservation: {
+        Args: {
+          p_actor_id: string;
+          p_item_id: string;
+          p_line_id: string;
+          p_location_id: string;
+          p_organization_id: string;
+          p_quantity: number;
         };
         Returns: number;
       };
