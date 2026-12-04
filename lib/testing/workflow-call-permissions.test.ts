@@ -13,34 +13,76 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const isLevel = (value: unknown): value is Level => value === 'none' || value === 'read' || value === 'write';
 
-/** The scopes a `permissions` value grants; `read-all` and `write-all` grant every scope named elsewhere. */
-function grants(permissions: unknown, scopes: readonly string[]): Map<string, Level> {
+/**
+ * GitHub's GITHUB_TOKEN scopes (workflow syntax, "permissions"). `id-token` has no read level, so `read-all`
+ * leaves it out.
+ */
+const SCOPES = [
+  'actions',
+  'attestations',
+  'checks',
+  'contents',
+  'deployments',
+  'discussions',
+  'id-token',
+  'issues',
+  'models',
+  'packages',
+  'pages',
+  'pull-requests',
+  'repository-projects',
+  'security-events',
+  'statuses',
+] as const;
+
+/** The scopes a `permissions` value grants, with `read-all` and `write-all` expanded over every scope. */
+function grants(permissions: unknown): Map<string, Level> {
   const granted = new Map<string, Level>();
-  if (permissions === 'read-all' || permissions === 'write-all')
-    for (const scope of scopes) granted.set(scope, permissions === 'read-all' ? 'read' : 'write');
-  else if (isRecord(permissions))
+  if (permissions === 'write-all') {
+    for (const scope of SCOPES) granted.set(scope, 'write');
+  } else if (permissions === 'read-all') {
+    for (const scope of SCOPES) if (scope !== 'id-token') granted.set(scope, 'read');
+  } else if (isRecord(permissions)) {
     for (const [scope, level] of Object.entries(permissions)) if (isLevel(level)) granted.set(scope, level);
+  }
   return granted;
+}
+
+/** The highest level per scope across several grants. */
+function highest(all: readonly Map<string, Level>[]): Map<string, Level> {
+  const result = new Map<string, Level>();
+  for (const granted of all)
+    for (const [scope, level] of granted) {
+      const known = result.get(scope);
+      if (!known || RANK[level] > RANK[known]) result.set(scope, level);
+    }
+  return result;
+}
+
+/**
+ * Every scope and the highest level any job of a workflow asks for. A job's own `permissions`, even `{}`,
+ * replaces the workflow's; a job without one gets the workflow's.
+ */
+function asked(workflowPermissions: unknown, jobs: readonly Record<string, unknown>[]): Map<string, Level> {
+  return highest(jobs.map((job) => grants('permissions' in job ? job.permissions : workflowPermissions)));
+}
+
+/** The scopes a caller grants too low for what the called workflow asks for, as `scope: level`. */
+function missing(granted: Map<string, Level>, needed: Map<string, Level>): string[] {
+  return [...needed]
+    .filter(([scope, level]) => RANK[granted.get(scope) ?? 'none'] < RANK[level])
+    .map(([scope, level]) => `${scope}: ${level}`);
 }
 
 const workflowFiles = readdirSync(resolve(import.meta.dir, '../..', workflowsFolder())).filter((name) =>
   /\.ya?ml$/.test(name),
 );
 
-/** Every scope and the highest level any job of `file`, or the file itself, asks for. */
-function asked(file: string): Map<string, Level> {
+/** What the workflow `file` asks for across its jobs. */
+function askedBy(file: string): Map<string, Level> {
   const workflow = readWorkflow(file);
   const jobs = workflow.at('jobs');
-  const all = new Map<string, Level>();
-  const add = (permissions: unknown) => {
-    for (const [scope, level] of grants(permissions, [])) {
-      const known = all.get(scope);
-      if (!known || RANK[level] > RANK[known]) all.set(scope, level);
-    }
-  };
-  add(workflow.at('permissions'));
-  if (isRecord(jobs)) for (const job of Object.values(jobs)) if (isRecord(job)) add(job.permissions);
-  return all;
+  return asked(workflow.at('permissions'), isRecord(jobs) ? Object.values(jobs).filter(isRecord) : []);
 }
 
 const calls = workflowFiles.flatMap((file) => {
@@ -58,14 +100,33 @@ test('the workflows call reusable workflows the rule can check', () => {
 });
 
 test.each(calls.map((call) => [`${call.file} job ${call.name} -> ${call.called}`, call] as const))(
-  '%s grants every permission the called workflow asks for',
+  '%s declares its permissions and grants every scope the called workflow asks for',
   (_, { file, job, called }) => {
-    const needed = asked(called);
-    const own = job.permissions ?? readWorkflow(file).at('permissions');
-    const granted = grants(own, [...needed.keys()]);
-    const missing = [...needed]
-      .filter(([scope, level]) => RANK[granted.get(scope) ?? 'none'] < RANK[level])
-      .map(([scope, level]) => `${scope}: ${level}`);
-    expect(missing, `${file} must grant these to ${called}, or GitHub refuses to start the run`).toEqual([]);
+    // An omitted grant falls back to the repository default or, nested, to what the caller received; declaring
+    // it on the calling job keeps every edge checkable here.
+    expect('permissions' in job, `${file} must declare permissions on the job that calls ${called}`).toBe(
+      true,
+    );
+    expect(
+      missing(grants(job.permissions), askedBy(called)),
+      `${file} must grant these to ${called}, or GitHub refuses to start the run`,
+    ).toEqual([]);
   },
 );
+
+test('wildcards expand over every scope on both sides', () => {
+  const plan = { permissions: 'read-all' };
+  expect(missing(grants({ contents: 'read' }), asked(undefined, [plan]))).toContain('issues: read');
+  expect(missing(grants('read-all'), asked(undefined, [plan]))).toEqual([]);
+  expect(missing(grants('read-all'), asked(undefined, [{ permissions: 'write-all' }]))).toContain(
+    'contents: write',
+  );
+  expect(missing(grants('write-all'), asked(undefined, [{ permissions: 'write-all' }]))).toEqual([]);
+});
+
+test("a job's own permissions replace the workflow's, even when empty", () => {
+  const workflowLevel = { issues: 'write' };
+  const jobs = [{ permissions: { issues: 'read' } }, { permissions: {} }];
+  expect(asked(workflowLevel, jobs).get('issues')).toBe('read');
+  expect(asked(workflowLevel, [{}]).get('issues')).toBe('write');
+});
