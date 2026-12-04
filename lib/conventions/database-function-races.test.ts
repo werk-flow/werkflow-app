@@ -34,7 +34,7 @@ import unclaimedRetryKeys from './unclaimed-retry-keys.json';
 //    `return`. A guard refuses on its own: `perform` of a guard named to raise
 //    (`lock_…actor…`, `assert_…`, `require_…`), or `if not <predicate>(…)
 //    then raise`. Guard and claim run on every path: outside an `if` or a
-//    loop. The claim refuses the key's reuse with a changed request, another
+//    loop, and the claim as its own statement (`perform …` or `v := …`). The claim refuses the key's reuse with a changed request, another
 //    operation or another actor; claimed before the check, it would answer a
 //    caller the check refuses, and a repeat answered before the claim
 //    compares nothing.
@@ -158,6 +158,9 @@ const GUARD = String.raw`(?:lock_[a-z_0-9]*actor[a-z_0-9]*|assert_[a-z_0-9]+|req
 const PREDICATE = String.raw`(?:[a-z_0-9]*_)?(?:is|has|can)_[a-z_0-9]+`;
 const CALLEE = String.raw`(?:app_private|public)\.`;
 
+// What may precede the claim in its statement: it runs whenever the statement does.
+const STANDALONE_CLAIM = /^\s*(?:begin\s+)?(?:perform\s+|[a-z_][a-z_0-9]*\s*:=\s*)$/;
+
 /** The `if` and loop blocks still open at the end of `code`: a statement inside one may not run. */
 function openBlocks(code: string): number {
   const count = (pattern: RegExp): number => code.match(pattern)?.length ?? 0;
@@ -205,7 +208,10 @@ function unclaimedAttempts(functions: readonly DatabaseFunction[]): Map<string, 
       problems.set(fn.signature, `${fn.file}: claims its attempt before it checks ${actor}`);
     } else if (/\breturn\b/.test(code.slice(0, claim.index))) {
       problems.set(fn.signature, `${fn.file}: returns before it claims its attempt`);
-    } else if (openBlocks(code.slice(0, claim.index)) !== 0) {
+    } else if (
+      openBlocks(code.slice(0, claim.index)) !== 0 ||
+      !STANDALONE_CLAIM.test(code.slice(code.lastIndexOf(';', claim.index) + 1, claim.index))
+    ) {
       problems.set(fn.signature, `${fn.file}: claims its attempt on one branch only`);
     }
   }
@@ -403,6 +409,14 @@ describe('the probes catch the flagged code', () => {
     expect(problem({ afterCheck: `  if p_material_discount_tenths = 0 then\n${claim()}\n  end if;` })).toBe(
       'planted.sql: claims its attempt on one branch only',
     );
+    // A claim inside an expression may be skipped as well.
+    expect(
+      problem({
+        afterCheck: claim()
+          .replace('perform ', 'v_earlier := case when p_material_discount_tenths = 0 then ')
+          .replace(/;$/, ' else null end;'),
+      }),
+    ).toBe('planted.sql: claims its attempt on one branch only');
     // A repeat answered before the claim compares nothing.
     expect(problem({ afterReplay: claim() })).toBe('planted.sql: returns before it claims its attempt');
     expect(problem({ afterCheck: claim('save_offer_content') })).toBe(
