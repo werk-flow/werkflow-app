@@ -106,6 +106,27 @@ function belongsInList(input: TextBlockSave, query: TextBlockListQuery): boolean
   return !search || `${input.name} ${input.body}`.toLowerCase().includes(search);
 }
 
+type TextBlockOverlay = Pick<ReturnType<typeof useOptimisticList<TextBlockListEntry>>, 'update' | 'insert'>;
+
+/** The row a save shows before its answer: the changed one, or a pending new one; null for none. */
+function projectSave(
+  input: TextBlockSave,
+  entries: readonly TextBlockListEntry[],
+  query: TextBlockListQuery,
+  list: TextBlockOverlay,
+): string | null {
+  const draft = { kind: input.kind, name: input.name.trim(), body: input.body.trim() };
+  const previous = entries.find((entry) => entry.id === input.textBlockId);
+  if (previous) {
+    list.update(previous.id, { ...previous, ...draft, version: input.expectedVersion + 1 });
+    return previous.id;
+  }
+  if (!belongsInList(input, query)) return null;
+  const tempId = `neu-${input.attemptKey}`;
+  list.insert(tempId, { id: tempId, ...draft, version: 1, archived: false });
+  return tempId;
+}
+
 /**
  * The writes of the list: a new or changed row shows at once and stays marked
  * until the route's new page lands; a refused write takes it back. Each save
@@ -125,23 +146,9 @@ function useTextBlockWrites(
   });
   const { run: runBusy, isBusy } = useBusyIds();
 
-  /** The row the save shows before its answer: the changed one, or a pending new one; null for none. */
-  const project = (input: TextBlockSave): string | null => {
-    const draft = { kind: input.kind, name: input.name.trim(), body: input.body.trim() };
-    const previous = entries.find((entry) => entry.id === input.textBlockId);
-    if (previous) {
-      list.update(previous.id, { ...previous, ...draft, version: input.expectedVersion + 1 });
-      return previous.id;
-    }
-    if (!belongsInList(input, query)) return null;
-    const tempId = `neu-${input.attemptKey}`;
-    list.insert(tempId, { id: tempId, ...draft, version: 1, archived: false });
-    return tempId;
-  };
-
   const save = async (input: TextBlockSave): Promise<ActionResult> => {
     const since = settle.markChange();
-    const shown = project(input);
+    const shown = projectSave(input, entries, query, list);
     const result = await saveTextBlock({ ...input, organizationId }).catch(
       (): ActionFailure<'save_failed'> => ({ success: false, error: 'save_failed' }),
     );

@@ -210,12 +210,12 @@ end;
 $$;
 do $$
 begin
-  if pg_temp.rows_read_by('38880000-0000-4000-8000-000000000001') <> 1
-    or pg_temp.rows_read_by('38880000-0000-4000-8000-000000000002') <> 1 then
+  if pg_temp.rows_read_by('38880000-0000-4000-8000-000000000001') is distinct from 1
+    or pg_temp.rows_read_by('38880000-0000-4000-8000-000000000002') is distinct from 1 then
     raise exception 'Admin or Büro does not read its organization''s Textbaustein';
   end if;
-  if pg_temp.rows_read_by('38880000-0000-4000-8000-000000000003') <> 0
-    or pg_temp.rows_read_by('38880000-0000-4000-8000-000000000004') <> 0 then
+  if pg_temp.rows_read_by('38880000-0000-4000-8000-000000000003') is distinct from 0
+    or pg_temp.rows_read_by('38880000-0000-4000-8000-000000000004') is distinct from 0 then
     raise exception 'a field worker or another organization read a Textbaustein';
   end if;
 end;

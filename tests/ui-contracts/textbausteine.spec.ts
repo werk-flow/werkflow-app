@@ -9,7 +9,7 @@ import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fi
 
 async function createTextBlock(page: Page): Promise<void> {
   await openContractFixture(page, 'textbausteine', { stylesheet: true });
-  await page.getByRole('button', { name: 'Textbaustein anlegen', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Textbaustein anlegen', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('textbox', { name: 'Name', exact: false }).fill('Einleitung Wartung');
   await dialog.getByRole('textbox', { name: 'Text', exact: false }).fill('Vielen Dank für Ihre Anfrage.');
