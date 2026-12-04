@@ -189,8 +189,6 @@ export function TextBlocksContent({
   const writes = useTextBlockWrites(entries, query.view);
   const visibleEntries = writes.list.items.map(({ item }) => item);
   const shownTotal = total + visibleEntries.length - entries.length;
-  const createDialog = usePageAction();
-  const editing = entries.find((entry) => entry.id === editingId);
   const actions: TextBlockRowActions = {
     onEdit: (entry) => setEditingId(entry.id),
     onSetArchived: writes.setArchived,
@@ -242,21 +240,45 @@ export function TextBlocksContent({
         busy={navigation.busy}
         onPageChange={(page) => navigation.navigate({ page })}
       />
+      <TextBlockDialogs
+        entries={entries}
+        editingId={editingId}
+        newKind={query.kind ?? 'einleitung'}
+        onCloseEdit={() => setEditingId(null)}
+        onSave={writes.save}
+      />
+    </>
+  );
+}
+
+/** The create dialog the header button opens, and the edit dialog of one row. */
+function TextBlockDialogs({
+  entries,
+  editingId,
+  newKind,
+  onCloseEdit,
+  onSave,
+}: {
+  entries: readonly TextBlockListEntry[];
+  editingId: string | null;
+  newKind: TextBlockKind;
+  onCloseEdit: () => void;
+  onSave: (input: SaveTextBlockInput) => Promise<ActionResult>;
+}) {
+  const createDialog = usePageAction();
+  const editing = entries.find((entry) => entry.id === editingId);
+  return (
+    <>
       {createDialog.open && (
         <TextBlockDialog
           entry={null}
-          kind={query.kind ?? 'einleitung'}
+          kind={newKind}
           onClose={() => createDialog.setOpen(false)}
-          onSave={writes.save}
+          onSave={onSave}
         />
       )}
       {editing && (
-        <TextBlockDialog
-          entry={editing}
-          kind={editing.kind}
-          onClose={() => setEditingId(null)}
-          onSave={writes.save}
-        />
+        <TextBlockDialog entry={editing} kind={editing.kind} onClose={onCloseEdit} onSave={onSave} />
       )}
     </>
   );

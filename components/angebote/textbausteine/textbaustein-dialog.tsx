@@ -115,58 +115,7 @@ export function TextBlockDialog({
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-              <Field label="Für" htmlFor="text-block-kind" required>
-                <Select
-                  value={form.kind}
-                  onValueChange={(value) => {
-                    const next = TEXT_BLOCK_KINDS.find((candidate) => candidate === value);
-                    if (next) setForm({ ...form, kind: next });
-                  }}
-                  disabled={pending}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {TEXT_BLOCK_KINDS.map((candidate) => (
-                      <SelectItem key={candidate} value={candidate}>
-                        {TEXT_BLOCK_KIND_LABELS[candidate]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-              <Field
-                label="Name"
-                htmlFor={TEXT_BLOCK_NAME_FIELD}
-                required
-                error={errors[TEXT_BLOCK_NAME_FIELD]}
-              >
-                <Input
-                  value={form.name}
-                  onChange={(event) => setForm({ ...form, name: event.target.value })}
-                  maxLength={200}
-                  autoComplete="off"
-                  placeholder="zum Beispiel Einleitung Wartung"
-                  disabled={pending}
-                />
-              </Field>
-            </div>
-            <Field
-              label="Text"
-              htmlFor={TEXT_BLOCK_BODY_FIELD}
-              required
-              error={errors[TEXT_BLOCK_BODY_FIELD]}
-            >
-              <Textarea
-                value={form.body}
-                onChange={(event) => setForm({ ...form, body: event.target.value })}
-                maxLength={MAX_TEXT_BLOCK_CHARACTERS}
-                rows={8}
-                disabled={pending}
-              />
-            </Field>
+            <TextBlockFields form={form} setForm={setForm} errors={errors} pending={pending} />
             <ErrorText>{error}</ErrorText>
           </DialogBody>
           <DialogFooter>
@@ -180,5 +129,65 @@ export function TextBlockDialog({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** What the Textbaustein is for, its name and its text. */
+function TextBlockFields({
+  form,
+  setForm,
+  errors,
+  pending,
+}: {
+  form: TextBlockForm;
+  setForm: (form: TextBlockForm) => void;
+  errors: Record<string, string | undefined>;
+  pending: boolean;
+}) {
+  return (
+    <>
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <Field label="Für" htmlFor="text-block-kind" required>
+          <Select
+            value={form.kind}
+            onValueChange={(value) => {
+              const next = TEXT_BLOCK_KINDS.find((candidate) => candidate === value);
+              if (next) setForm({ ...form, kind: next });
+            }}
+            disabled={pending}
+          >
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {TEXT_BLOCK_KINDS.map((candidate) => (
+                <SelectItem key={candidate} value={candidate}>
+                  {TEXT_BLOCK_KIND_LABELS[candidate]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field label="Name" htmlFor={TEXT_BLOCK_NAME_FIELD} required error={errors[TEXT_BLOCK_NAME_FIELD]}>
+          <Input
+            value={form.name}
+            onChange={(event) => setForm({ ...form, name: event.target.value })}
+            maxLength={200}
+            autoComplete="off"
+            placeholder="zum Beispiel Einleitung Wartung"
+            disabled={pending}
+          />
+        </Field>
+      </div>
+      <Field label="Text" htmlFor={TEXT_BLOCK_BODY_FIELD} required error={errors[TEXT_BLOCK_BODY_FIELD]}>
+        <Textarea
+          value={form.body}
+          onChange={(event) => setForm({ ...form, body: event.target.value })}
+          maxLength={MAX_TEXT_BLOCK_CHARACTERS}
+          rows={8}
+          disabled={pending}
+        />
+      </Field>
+    </>
   );
 }
