@@ -191,15 +191,40 @@ test('an unknown wholesaler sends no credentials', async () => {
   expect(standIn.requests).toHaveLength(0);
 });
 
-test('a gated response preserves every byte across a UTF-8 chunk boundary', async () => {
-  const pending = read('chunked');
-  await standIn.bodyStarted;
-  expect(standIn.requests).toHaveLength(2);
-  standIn.finishBody();
-  expect(await pending).toMatchObject({
+test('a two-chunk response preserves a UTF-8 character split between reader chunks', async () => {
+  const transport = Object.assign(
+    async (url: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
+      const response = await standIn.transport(url, init);
+      if (init?.method === 'POST') return response;
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const split = bytes.indexOf(0xc3) + 1;
+      expect(split).toBeGreaterThan(0);
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(bytes.slice(0, split));
+            controller.enqueue(bytes.slice(split));
+            controller.close();
+          },
+        }),
+        { status: response.status, headers: response.headers },
+      );
+    },
+    { preconnect: standIn.transport.preconnect },
+  );
+  expect(
+    await fetchOmdArticle({
+      wholesalerKey: 'nordrohr',
+      knownWholesalers: [standIn.wholesaler],
+      login: standIn.login,
+      articleNumber: 'net',
+      transport,
+    }),
+  ).toMatchObject({
     success: true,
     line: { name_addition: 'für Testanlagen', price_cents: 12345 },
   });
+  expect(standIn.requests).toHaveLength(2);
 });
 
 test("the supplied transport cannot be replaced by another test's global fetch stub", async () => {
