@@ -240,7 +240,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('text-link.tsx') ||
                 args.importer.endsWith('client-duplicate-matches.tsx') ||
                 args.importer.endsWith('standalone-screen.tsx') ||
-                args.importer.endsWith('ki-thread-list.tsx')
+                args.importer.endsWith('ki-thread-list.tsx') ||
+                args.importer.endsWith('ki-panel.tsx')
               )
                 return { path: join(import.meta.dir, 'day-view-link-boundary.tsx') };
             });

@@ -1,6 +1,7 @@
 'use client';
 
 import { MoreVertical, Pencil, Trash2 } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -27,6 +28,7 @@ type JobDetailHeaderProps = {
   showEditDialog: boolean;
   handleEditDialogOpenChange: (open: boolean) => void;
   setShowDeleteDialog: (open: boolean) => void;
+  kiPanel?: ReactNode;
 };
 
 export function JobDetailHeader({
@@ -38,6 +40,7 @@ export function JobDetailHeader({
   showEditDialog,
   handleEditDialogOpenChange,
   setShowDeleteDialog,
+  kiPanel,
 }: JobDetailHeaderProps) {
   const breadcrumbs = projectInfo?.projectNumber
     ? [
@@ -80,6 +83,7 @@ export function JobDetailHeader({
       actions={
         isAdminOrManager ? (
           <div className="flex items-center gap-2">
+            {kiPanel}
             {liveJob.client && (
               <CreateInvoiceButton
                 preset={{

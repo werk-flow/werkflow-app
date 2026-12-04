@@ -13,6 +13,7 @@ import type { OrgMemberInfo } from '@/lib/members/actions';
 import { JobDetailContent } from '@/components/auftraege/job-detail/job-detail-content';
 import { WorkOrdersSection } from '@/components/auftraege/job-detail/work-orders-section';
 import { FieldWorkPackPage } from '@/components/auftraege/work-pack/field-work-pack-page';
+import { kiPanelProps } from '@/components/ki/ki-panel-entry';
 import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { RouteRedirect } from '@/components/shared/route-redirect';
@@ -291,6 +292,7 @@ async function NestedJobDetailData({
       isAdminOrManager={isAdminOrManager}
       currentUserId={user.id}
       billingParties={jobResult.billingParties}
+      {...kiPanelProps(activeOrgId, user.id, { kind: 'auftrag', id: job.id })}
       {...regions}
     />
   );

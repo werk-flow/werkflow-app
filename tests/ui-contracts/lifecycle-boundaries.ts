@@ -53,6 +53,7 @@ declare global {
       | 'offline-retry'
       | 'worker-start'
       | 'ki-chat'
+      | 'ki-panel'
       | 'offline-clock'
       | 'unsent-time-landing'
       | 'work-handover'
