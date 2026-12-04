@@ -129,6 +129,7 @@ describe('a recorded basis needs its facts, and a change its reason', () => {
     orderChannel: 'telefon',
     note: '',
     basis: { kind: 'nach_aufwand' },
+    skontoTiers: [],
   } as const;
   test.each([
     ['a first version without reason', base, true],

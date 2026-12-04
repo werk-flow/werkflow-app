@@ -4,7 +4,7 @@ import { hasVisibleText } from '@/lib/ai/context';
 import { aiMessageFileIds } from '@/lib/ai/files/types';
 import { AI_TURN_LIMITS } from '@/lib/ai/limits';
 import { createKiLiveBroadcast } from '@/lib/ai/live/broadcast';
-import type { AiThreadRow } from '@/lib/ai/thread-types';
+import { type AiThreadRow, aiSubjectSchema } from '@/lib/ai/thread-types';
 import { type AiTurnRefusal, startAiTurn } from '@/lib/ai/turn';
 import { createTurnEventStream } from '@/lib/ai/turn-stream';
 import { logError } from '@/lib/logging';
@@ -25,6 +25,8 @@ const turnSchema = z.object({
   // A message of invisible characters alone is empty to the model, so it is refused before it is saved.
   text: z.string().trim().min(1).max(AI_TURN_LIMITS.chat.maxMessageCharacters).refine(hasVisibleText),
   fileIds: aiMessageFileIds.optional(),
+  // The page's object by kind and id alone (B8); a key beyond those refuses the message.
+  subject: aiSubjectSchema.optional(),
 });
 
 const REFUSAL_STATUS: Readonly<Record<AiTurnRefusal, number>> = {
@@ -75,6 +77,7 @@ export async function POST(
       receivedAt,
       text: parsed.data.text,
       ...(parsed.data.fileIds ? { fileIds: parsed.data.fileIds } : {}),
+      ...(parsed.data.subject ? { subject: parsed.data.subject } : {}),
     });
     if (start.status === 'refused') return refuse(start.refusal, REFUSAL_STATUS[start.refusal]);
     if (start.status === 'already_done')

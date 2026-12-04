@@ -4,6 +4,7 @@ import type { ActionResult } from '@/lib/action-result';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { formatProfileName } from '@/lib/members/profile-name';
 import { resolveActionContext } from '@/lib/org/action-context';
+import { skontoTiersSchema } from '@/lib/offers/skonto-tiers';
 import { workLeadTargetSchema, type WorkLeadTarget } from '@/lib/projects/work-lead-types';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { uuidSchema } from '@/lib/validation/uuid';
@@ -11,7 +12,7 @@ import { z } from '@/lib/zod';
 import { chargingPricingSchema, ORDER_CHANNELS, type ChargingBasisVersion } from './charging-basis';
 
 // The one reader of a work's Abrechnungsgrundlage (get_work_charging_bases in
-// supabase/migrations/20271003125000_record_the_charging_basis_of_work_without_an_offer.sql),
+// supabase/migrations/20271020140000_record_skonto_tiers_with_the_charging_basis.sql),
 // for Admin and Büro. Only the server reads the table, with the service role,
 // after the manager check: a field worker reads no rate and no price.
 
@@ -24,6 +25,7 @@ const versionsSchema = z.array(
     fixedPriceCents: z.number().int().nullable(),
     fixedPriceText: z.string().nullable(),
     pricing: chargingPricingSchema.nullable(),
+    skontoTiers: skontoTiersSchema,
     orderedByName: z.string(),
     orderedOn: z.iso.date(),
     orderChannel: z.enum(ORDER_CHANNELS),
@@ -91,6 +93,7 @@ export async function readWorkChargingBases(
       version: row.version,
       reason: row.reason,
       basis,
+      skontoTiers: row.skontoTiers,
       orderedByName: row.orderedByName,
       orderedOn: row.orderedOn,
       orderChannel: row.orderChannel,

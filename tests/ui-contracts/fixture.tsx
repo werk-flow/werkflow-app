@@ -92,6 +92,7 @@ import {
 } from './customer-conditions-boundaries';
 import { CustomerPaymentTermsContractFixture } from './customer-payment-terms-boundaries';
 import { BillingReviewContractFixture } from './billing-review-boundaries';
+import { WorkInvoiceFromRemainingContractFixture } from './work-invoice-from-remaining-boundaries';
 import { OffersContractFixture } from './offers-boundaries';
 import { OfferWorkLinkContractFixture } from './offer-work-link-boundaries';
 import {
@@ -154,7 +155,7 @@ import { initializePersonnelBoundary } from './personnel-boundaries';
 import { TaskSectionsAnchorContractFixture, TaskSectionsContractFixture } from './task-section-boundaries';
 import { OfficeStartContractFixture } from './office-start-boundaries';
 import { OwnerStartContractFixture } from './owner-start-boundaries';
-import { KiChatContractFixture } from './ki-chat-boundaries';
+import { KiChatContractFixture, KiPanelContractFixture } from './ki-chat-boundaries';
 
 initializeServiceBoundaries();
 initializeLifecycleBoundary();
@@ -688,6 +689,8 @@ createRoot(root).render(
     <BannerProvider>
       <BillingReviewContractFixture />
     </BannerProvider>
+  ) : window.uiContractFixture === 'work-invoice-from-remaining' ? (
+    <WorkInvoiceFromRemainingContractFixture />
   ) : window.uiContractFixture === 'charging-basis' ? (
     <BannerProvider>
       <ChargingBasisContractFixture />
@@ -857,6 +860,8 @@ createRoot(root).render(
     </main>
   ) : window.uiContractFixture === 'ki-chat' ? (
     <KiChatContractFixture />
+  ) : window.uiContractFixture === 'ki-panel' ? (
+    <KiPanelContractFixture />
   ) : window.uiContractFixture === 'owner-start' ? (
     <main>
       <h1>Komponentenverträge</h1>
