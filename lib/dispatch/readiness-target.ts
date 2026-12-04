@@ -28,6 +28,8 @@ import {
 } from './readiness-visit';
 import { dispatchReadFailed, loadEmployeeNameFacts, type EmployeeNameFacts } from './server';
 import type { ReadinessResult, TravelNote } from './types';
+import type { ActionContext } from '@/lib/org/action-context';
+import { readJobMaterialLines } from '@/lib/inventory/job-material-read';
 
 async function loadSiteFacts(
   admin: AdminClient,
@@ -49,8 +51,8 @@ async function loadSiteFacts(
   return { known: true, name: site.name, accessNotes: site.access_notes };
 }
 
-async function loadMaterialFacts(jobId: string): Promise<MaterialReadinessFacts> {
-  const result = await getJobMaterialLines(jobId);
+async function loadMaterialFacts(jobId: string, context?: ActionContext): Promise<MaterialReadinessFacts> {
+  const result = context ? await readJobMaterialLines(context, jobId) : await getJobMaterialLines(jobId);
   if (!result.success) return { state: 'unknown' };
   if (result.lines.length === 0) return { state: 'no_demand' };
   return {
@@ -269,6 +271,7 @@ async function loadJobFacts(
   admin: AdminClient,
   orgId: string,
   jobId: string,
+  context?: ActionContext,
 ): Promise<{ site: SiteReadinessFacts; material: MaterialReadinessFacts } | null> {
   const { data: job, error: jobError } = await admin
     .from('jobs')
@@ -280,12 +283,13 @@ async function loadJobFacts(
   if (jobError || !job) return null;
   const [site, material] = await Promise.all([
     loadSiteFacts(admin, orgId, job.site_id),
-    loadMaterialFacts(jobId),
+    loadMaterialFacts(jobId, context),
   ]);
   return { site, material };
 }
 
 export async function composeReadinessForTarget(input: {
+  context?: ActionContext;
   admin: AdminClient;
   orgId: string;
   occurrenceId: string | null;
@@ -307,7 +311,7 @@ export async function composeReadinessForTarget(input: {
       withTravel: input.occurrenceId !== null,
       assessPeople: input.assessPeople,
     }),
-    loadJobFacts(input.admin, input.orgId, target.jobId),
+    loadJobFacts(input.admin, input.orgId, target.jobId, input.context),
   ]);
   if (!jobFacts) return { success: false, error: 'dispatch_job_not_found' };
   if (!visitFacts) return { success: false, error: 'load_failed' };

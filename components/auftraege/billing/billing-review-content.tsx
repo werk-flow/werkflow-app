@@ -31,12 +31,15 @@ import {
   type RowChoice,
   type RowForm,
 } from '@/lib/orders/billing-form';
-import type {
-  BillingPrice,
-  BillingReview,
-  BillingSource,
-  BillingStep,
-  SaveBillingStepInput,
+import {
+  hasFixedPrice,
+  isTimeKind,
+  reviewSources,
+  type BillingPrice,
+  type BillingReview,
+  type BillingSource,
+  type BillingStep,
+  type SaveBillingStepInput,
 } from '@/lib/orders/billing-types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { StepHistory } from './billing-step-history';
@@ -166,7 +169,7 @@ function SourceControls({ source, form, errors, disabled, onChange }: RowProps) 
           />
         </Field>
       )}
-      {form.choice !== 'skip' && source.kind !== 'auftragsumfang' && (
+      {form.choice !== 'skip' && !hasFixedPrice(source.kind) && (
         <Field
           label={`Preis netto je ${source.price && source.price.priceQuantity !== 1 ? `${source.price.priceQuantity} ` : ''}${source.unitLabel}`}
           htmlFor={rowFieldId(key, 'price')}
@@ -221,6 +224,7 @@ function SourceBadge({ source }: { source: BillingSource }) {
 
 const AVAILABLE_LABELS: Record<BillingSource['kind'], string> = {
   auftragsumfang: 'Bestellt',
+  nachtrag: 'Bestellt',
   material: 'Verbraucht',
   time: 'Freigegeben',
   travel: 'Freigegeben',
@@ -249,7 +253,7 @@ function SourceRow({ source, form, errors, disabled, onChange }: RowProps) {
         <SourceBadge source={source} />
       </div>
       <p className="text-muted-foreground">{facts.join(' · ')}</p>
-      {openOf(source) < 0 && (
+      {openOf(source) < 0 && isTimeKind(source.kind) && (
         <p>
           Eine Zeitkorrektur hat die freigegebene Zeit gesenkt. Die Differenz geht als Gutschrift in diesen
           Schritt.
@@ -268,8 +272,58 @@ function SourceRow({ source, form, errors, disabled, onChange }: RowProps) {
   );
 }
 
+/** The review's sources in sections: each order, each released change, material, time and travel. */
+function SourceSections({
+  review,
+  row,
+}: {
+  review: BillingReview;
+  row: (source: BillingSource) => React.ReactNode;
+}) {
+  return (
+    <>
+      {review.orders.map((order) => (
+        <section key={order.id} aria-label={`Auftragsumfang aus ${order.offerNumber}`} className="space-y-3">
+          <SectionTitle>{`Auftragsumfang aus ${order.offerNumber}`}</SectionTitle>
+          {order.sources.length ? (
+            order.sources.map(row)
+          ) : (
+            <EmptyState size="compact" title="Keine Position mit Menge im Angebot." />
+          )}
+        </section>
+      ))}
+      {review.changes.map((change) => (
+        <section key={change.id} aria-label={`Nachtrag aus ${change.offerNumber}`} className="space-y-3">
+          <SectionTitle>{`Nachtrag aus ${change.offerNumber}: ${change.title}`}</SectionTitle>
+          {change.sources.length ? (
+            change.sources.map(row)
+          ) : (
+            <EmptyState size="compact" title="Keine Position mit Menge im Nachtrag." />
+          )}
+        </section>
+      ))}
+      <section aria-labelledby="billing-material-title" className="space-y-3">
+        <SectionTitle id="billing-material-title">Verbrauchtes Material</SectionTitle>
+        {review.material.length ? (
+          review.material.map(row)
+        ) : (
+          <EmptyState size="compact" title="Noch kein Material verbraucht." />
+        )}
+      </section>
+      <section aria-labelledby="billing-time-title" className="space-y-3">
+        <SectionTitle id="billing-time-title">Arbeitszeit und Fahrtzeit</SectionTitle>
+        {review.time.length ? (
+          review.time.map(row)
+        ) : (
+          <EmptyState size="compact" title="Noch keine freigegebene Zeit." />
+        )}
+      </section>
+    </>
+  );
+}
+
 function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepSave }) {
-  const sources = [...review.orders.flatMap((order) => order.sources), ...review.material, ...review.time];
+  const sources = reviewSources(review);
   const [edited, setEdited] = useState<Record<string, RowForm>>({});
   // What each row shows, adds to the total and saves: its edit, or its default, also for a source a
   // refresh added.
@@ -311,32 +365,7 @@ function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepS
   );
   return (
     <form onSubmit={submit} noValidate className="space-y-6">
-      {review.orders.map((order) => (
-        <section key={order.id} aria-label={`Auftragsumfang aus ${order.offerNumber}`} className="space-y-3">
-          <SectionTitle>{`Auftragsumfang aus ${order.offerNumber}`}</SectionTitle>
-          {order.sources.length ? (
-            order.sources.map(row)
-          ) : (
-            <EmptyState size="compact" title="Keine Position mit Menge im Angebot." />
-          )}
-        </section>
-      ))}
-      <section aria-labelledby="billing-material-title" className="space-y-3">
-        <SectionTitle id="billing-material-title">Verbrauchtes Material</SectionTitle>
-        {review.material.length ? (
-          review.material.map(row)
-        ) : (
-          <EmptyState size="compact" title="Noch kein Material verbraucht." />
-        )}
-      </section>
-      <section aria-labelledby="billing-time-title" className="space-y-3">
-        <SectionTitle id="billing-time-title">Arbeitszeit und Fahrtzeit</SectionTitle>
-        {review.time.length ? (
-          review.time.map(row)
-        ) : (
-          <EmptyState size="compact" title="Noch keine freigegebene Zeit." />
-        )}
-      </section>
+      <SourceSections review={review} row={row} />
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4 shadow-xs">
         <p className="text-sm">
           Netto abrechenbar in diesem Schritt:{' '}

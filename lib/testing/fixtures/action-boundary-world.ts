@@ -82,6 +82,7 @@ function createAdminStandIn(world: ActionWorld, database: () => { from: (table: 
       })();
       // A paged read (readCompleteRows) asks a set-returning function for one range of its rows.
       return Object.assign(outcome, {
+        order: () => outcome,
         range: async (from: number, to: number): Promise<RpcOutcome> => {
           const result = await outcome;
           return Array.isArray(result.data) ? { ...result, data: result.data.slice(from, to + 1) } : result;
