@@ -252,10 +252,10 @@ begin
       'Kupferrohr 15 mm meter m 1.000 1250 t t', 'Kupferrohr 15 mm meter m 1.500 1250 t t'] then
     raise exception 'a change position keeps its line''s text, unit and price and no cost: %', v_kept;
   end if;
-  if (select array_agg(position ->> 'sourceKind' || ' ' || (position ->> 'sourceId' = line.id::text))
-      from jsonb_array_elements(pg_temp.review() -> 'steps' -> 1 -> 'positions') position
-      join public.order_change_lines line on line.id::text = position ->> 'sourceId')
-    is distinct from array['nachtrag true', 'nachtrag true', 'nachtrag true']
+  if (select array_agg(entry.value ->> 'sourceKind' || ' ' || line.number order by entry.ordinality)
+      from jsonb_array_elements(pg_temp.review() -> 'steps' -> 1 -> 'positions') with ordinality entry(value, ordinality)
+      left join public.order_change_lines line on line.id::text = entry.value ->> 'sourceId')
+    is distinct from array['nachtrag 1.1', 'nachtrag 1.2', 'nachtrag 1.2']
   then raise exception 'the review names each change position''s line'; end if;
 end;
 $$;
