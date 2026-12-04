@@ -28,13 +28,13 @@ export function MaintenanceLookaheadCard({ organizationId, days }: { organizatio
   const [saveError, setSaveError] = useState<string>();
   const { showBanner } = useBanner();
   const { run, isPending } = useServerAction(updateMaintenanceLookahead);
-  // Another session's value replaces the field only while it holds no own edit and no save runs:
-  // the save's answer settles the field against what it sent.
+  // Another session's value: an unedited field shows it, an edited one keeps the edit. While the own
+  // save runs, its answer settles the field against what it sent.
   if (receivedDays !== days) {
     setReceivedDays(days);
-    if (!form.edited && !isPending) {
-      form.saved(form.draft, { value: String(days) });
-      setFieldError(undefined);
+    if (!isPending) {
+      if (!form.edited) setFieldError(undefined);
+      form.adopt({ value: String(days) });
     }
   }
 

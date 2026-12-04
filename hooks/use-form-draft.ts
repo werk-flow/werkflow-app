@@ -8,8 +8,8 @@ type DraftState<Fields extends FormFields> = { draft: Fields; saved: Fields };
 
 /**
  * The values of a form whose fields stay editable while its save runs
- * (docs/technical/realtime-and-caching.md#add-a-mutation). The save's answer
- * never overwrites a field the user changed after pressing save:
+ * (werkflow-design skill, "Add a form or a dialog"). The save's answer never
+ * overwrites what the user changed after pressing save:
  *
  * ```ts
  * const sent = form.draft;
@@ -17,22 +17,26 @@ type DraftState<Fields extends FormFields> = { draft: Fields; saved: Fields };
  * if (result.success) form.saved(sent, emptyForm());
  * ```
  *
- * `saved(sent, next)` gives every field still at its sent value the value
- * `next` names (the cleared field of a create form, or the value the server
- * stored) and makes `next` the saved state, so a field edited meanwhile keeps
- * the newer value and stays `edited`. `ui/save-answer-keeps-newer-edits`
- * refuses a form state that an answer replaces by hand.
+ * `saved(sent, next)` makes `next` the saved state, and the draft too while it
+ * still holds what was sent (the cleared form of a create form, or the value
+ * the server stored). A draft changed meanwhile keeps all its values and stays
+ * `edited`. `adopt(next)` takes a newer read, such as another session's save:
+ * an unedited draft shows it, an edited one keeps its values on top of it.
+ * `ui/save-answer-keeps-newer-edits` refuses a form state that an answer
+ * replaces by hand.
  */
 export function useFormDraft<Fields extends FormFields>(
   initial: () => Fields,
 ): {
   draft: Fields;
-  /** Whether a field differs from the last saved or initial value. */
+  /** Whether a field differs from the last saved, adopted or initial value. */
   edited: boolean;
   /** A user's change of one or more fields. */
   edit: (change: Partial<Fields>) => void;
-  /** The save of `sent` was accepted; fields unchanged since take `next`. */
+  /** The save of `sent` was accepted as `next`. */
   saved: (sent: Fields, next: Fields) => void;
+  /** A newer read of the saved values. */
+  adopt: (next: Fields) => void;
 } {
   const [state, setState] = useState<DraftState<Fields>>(() => {
     const draft = initial();
@@ -44,5 +48,7 @@ export function useFormDraft<Fields extends FormFields>(
     edit: (change) => setState((current) => ({ ...current, draft: { ...current.draft, ...change } })),
     saved: (sent, next) =>
       setState((current) => ({ draft: keepNewerEdits(current.draft, sent, next), saved: next })),
+    adopt: (next) =>
+      setState((current) => ({ draft: keepNewerEdits(current.draft, current.saved, next), saved: next })),
   };
 }

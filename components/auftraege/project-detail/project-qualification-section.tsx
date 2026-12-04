@@ -46,7 +46,7 @@ type RequirementSaveOptions = {
 };
 
 // Every save replaces the whole requirement list, so saves stay mutually
-// exclusive (`anyBusy` disables the buttons); `busyId` only chooses where
+// exclusive (`anyBusy` disables the controls); `busyId` only chooses where
 // the spinner shows. Never rejects: every failure lands in `saveError`.
 function requirementSaver({
   projectId,
@@ -97,8 +97,8 @@ export function ProjectQualificationSection({ projectId }: { projectId: string }
     deps: [projectId],
     failureMessage: 'Die Qualifikationen konnten nicht geladen werden.',
   });
-  // The next save sends the shown list as its expectation, so the buttons wait for the reload too;
-  // the next selection stays editable meanwhile.
+  // The next save sends the shown list as its expectation, so the controls wait for the reload too:
+  // the picker's options come from that list, and a pick made meanwhile could name a just-added one.
   const anyBusy = saving || planned.loading;
   const capabilities = planned.data?.data.capabilities ?? NO_CAPABILITIES;
   const requirements = planned.data?.data.requirements ?? NO_REQUIREMENTS;
@@ -209,11 +209,13 @@ function ProjectQualificationAddRow({
           onChange={(value) => edit({ selectedId: value })}
           searchPlaceholder="Qualifikation suchen…"
           emptyMessage="Keine weitere Qualifikation"
+          disabled={anyBusy}
         />
       </Field>
       <label className="flex h-9 items-center gap-2">
         <Checkbox
           checked={requireConfirmation}
+          disabled={anyBusy}
           onCheckedChange={(checked) => edit({ requireConfirmation: checked === true })}
         />
         Bestätigung nötig

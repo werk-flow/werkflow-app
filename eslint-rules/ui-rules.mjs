@@ -848,7 +848,7 @@ const pendingResetOnFailureRule = {
 // handlers, and a setter handed to a child form section (`setForm={setForm}`).
 const EDIT_PROP = /^(?:onChange|onValueChange|onCheckedChange|onInput|set[A-Z]\w*)$/;
 
-/** The setter variable and state name of every `const [state, setState] = useState(…)` in the file. */
+/** Each `const [state, setState] = useState(…)` of the file: setter variable to state variable and name. */
 function stateSettersOf(program, sourceCode) {
   const setters = new Map();
   walk(program, sourceCode.visitorKeys, (node) => {
@@ -856,43 +856,80 @@ function stateSettersOf(program, sourceCode) {
     const callee = node.init?.type === 'CallExpression' ? node.init.callee : null;
     const name = callee?.type === 'MemberExpression' ? callee.property.name : callee?.name;
     const [state, setter] = node.id.elements;
-    if (name === 'useState' && state?.type === 'Identifier' && setter?.type === 'Identifier')
-      setters.set(variableOf(setter, sourceCode), state.name);
+    if (name !== 'useState' || state?.type !== 'Identifier' || setter?.type !== 'Identifier') return;
+    setters.set(variableOf(setter, sourceCode), {
+      variable: variableOf(state, sourceCode),
+      name: state.name,
+    });
   });
   return setters;
 }
 
-/** The identifiers a prop whose name matches `pattern` reads, property names excluded. */
-function identifiersInProps(program, visitorKeys, pattern) {
+/** The identifiers `node` reads, property names excluded. */
+function identifiersIn(node, visitorKeys) {
   const identifiers = [];
-  walk(program, visitorKeys, (node) => {
-    if (node.type !== 'JSXAttribute' || node.name.type !== 'JSXIdentifier') return;
-    if (!pattern.test(node.name.name) || node.value?.type !== 'JSXExpressionContainer') return;
-    walk(node.value, visitorKeys, (inner) => {
-      const parent = inner.parent;
-      const propertyName =
-        parent?.type === 'MemberExpression' && parent.property === inner && !parent.computed;
-      if (inner.type === 'Identifier' && !propertyName) identifiers.push(inner);
-    });
+  walk(node, visitorKeys, (inner) => {
+    const parent = inner.parent;
+    const propertyName = parent?.type === 'MemberExpression' && parent.property === inner && !parent.computed;
+    if (inner.type === 'Identifier' && !propertyName) identifiers.push(inner);
   });
   return identifiers;
 }
 
+/** The values of the props whose name matches `pattern`. */
+function propValues(program, visitorKeys, pattern) {
+  const values = [];
+  walk(program, visitorKeys, (node) => {
+    if (node.type !== 'JSXAttribute' || node.name.type !== 'JSXIdentifier') return;
+    if (pattern.test(node.name.name) && node.value?.type === 'JSXExpressionContainer')
+      values.push(node.value);
+  });
+  return values;
+}
+
+// The function a local name holds (`const changeName = (event) => …`), whose body a prop then runs.
+function localFunctionOf(variable) {
+  const definition = variable?.defs[0]?.node;
+  if (definition?.type === 'FunctionDeclaration') return definition;
+  const init = definition?.type === 'VariableDeclarator' ? definition.init : null;
+  return init?.type === 'ArrowFunctionExpression' || init?.type === 'FunctionExpression' ? init : null;
+}
+
 /**
- * Setters of the states a user types into: a change handler or a handed-down
- * setter prop reads the setter's own binding, and a control shows the state's
- * name as its value (a child form section receives it as a prop of that name).
+ * Setters of the states a user types into. A change handler, the local
+ * function it names, or a handed-down setter prop reads the setter's binding;
+ * and a control shows the state as its value: by binding, or by name through
+ * the parameter of a child form section that receives it.
  */
 function fieldSettersOf(program, sourceCode) {
   const { visitorKeys } = sourceCode;
-  const setters = stateSettersOf(program, sourceCode);
-  const changed = new Set(
-    identifiersInProps(program, visitorKeys, EDIT_PROP).map((node) => variableOf(node, sourceCode)),
-  );
-  const shown = new Set(
-    identifiersInProps(program, visitorKeys, /^(?:value|checked|values)$/).map(({ name }) => name),
-  );
-  return new Map([...setters].filter(([setter, state]) => changed.has(setter) && shown.has(state)));
+  const changed = new Set();
+  for (const value of propValues(program, visitorKeys, EDIT_PROP)) {
+    for (const identifier of identifiersIn(value, visitorKeys)) {
+      const variable = variableOf(identifier, sourceCode);
+      changed.add(variable);
+      const handler = localFunctionOf(variable);
+      if (handler)
+        identifiersIn(handler.body, visitorKeys).forEach((inner) =>
+          changed.add(variableOf(inner, sourceCode)),
+        );
+    }
+  }
+  const shownVariables = new Set();
+  const shownParameters = new Set();
+  for (const value of propValues(program, visitorKeys, /^(?:value|checked|values)$/)) {
+    for (const identifier of identifiersIn(value, visitorKeys)) {
+      const variable = variableOf(identifier, sourceCode);
+      if (variable?.defs[0]?.type === 'Parameter') shownParameters.add(identifier.name);
+      else shownVariables.add(variable);
+    }
+  }
+  const fields = new Map();
+  for (const [setter, state] of stateSettersOf(program, sourceCode)) {
+    const shown = shownVariables.has(state.variable) || shownParameters.has(state.name);
+    if (changed.has(setter) && shown) fields.set(setter, state.name);
+  }
+  return fields;
 }
 
 function walk(node, visitorKeys, visit) {
@@ -934,13 +971,13 @@ function readsCurrentValue(argument, visitorKeys) {
  * typed while the save ran: the fields stay editable, and the success or
  * failure handler lands later (the article price form, the offer editor and
  * the KI composer: werk-flow/werkflow-planning#811). The shared form path
- * `useFormDraft` (`hooks/use-form-draft.ts`) applies an answer only to fields
- * unchanged since the send. Reported: after an await, or in a `.then`,
+ * `useFormDraft` (`hooks/use-form-draft.ts`) applies an answer only to a
+ * draft unchanged since the send. Reported: after an await, or in a `.then`,
  * `.catch` or `.finally` callback, the setter of a field given a value or an
- * updater that ignores the current value. A field is a state the file shows
- * as a control's `value` or `checked` and sets from a change handler. Out of
- * sight: a form kept in a `.ts` hook, and a field reset inside an updater
- * that also reads the current value.
+ * updater that ignores the current value. A field is a state a control shows
+ * as its `value` or `checked` and a change handler sets. Out of sight: a form
+ * kept in a `.ts` hook, and a field reset inside an updater that also reads
+ * the current value.
  */
 const saveAnswerKeepsNewerEditsRule = {
   meta: {
@@ -948,7 +985,7 @@ const saveAnswerKeepsNewerEditsRule = {
     schema: [],
     messages: {
       overwrite:
-        '`{{setter}}` sets the edited field `{{state}}` after the save answers, so it overwrites what the user typed meanwhile. Keep the form in `useFormDraft` (hooks/use-form-draft.ts) and call `saved(sent, next)`, which changes only fields unchanged since the send.',
+        '`{{setter}}` sets the edited field `{{state}}` after the save answers, so it overwrites what the user typed meanwhile. Keep the form in `useFormDraft` (hooks/use-form-draft.ts) and call `saved(sent, next)`, which leaves a draft changed since the send as it is.',
     },
   },
   create(context) {

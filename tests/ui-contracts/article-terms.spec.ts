@@ -103,8 +103,9 @@ test('the prices tab shows today’s prices with day and source, and a new price
 });
 
 // werk-flow/werkflow-planning#811: the fields stay editable while a price
-// saves, and the answer clears only the fields unchanged since the send.
-test('an edit made while a price saves stays in the form; the untouched fields clear', async ({ page }) => {
+// saves, and an edit made meanwhile keeps the whole form: the amount still
+// belongs to the price quantity it was typed beside.
+test('an edit made while a price saves keeps the form as the user sees it', async ({ page }) => {
   const dialog = await openArticle(page, 'Artikel mit Preisen');
   await dialog.getByRole('tab', { name: 'Preise', exact: true }).click();
   await page.evaluate(() => {
@@ -120,7 +121,7 @@ test('an edit made while a price saves stays in the form; the untouched fields c
   // The write's success handler has run once the button is no longer busy.
   await expect(dialog.getByRole('button', { name: 'Preis speichern', exact: true })).toBeEnabled();
   await expect(dialog.locator('#article-price-amount')).toHaveValue('420,00');
-  await expect(dialog.locator('#article-price-quantity')).toHaveText('1 m');
+  await expect(dialog.locator('#article-price-quantity')).toHaveText('100 m');
   expect(await writes(page)).toHaveLength(1);
 });
 

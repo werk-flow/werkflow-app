@@ -1,30 +1,22 @@
 /** A form's values, one entry per field. A field changes by replacement, never in place. */
 export type FormFields = Readonly<Record<string, unknown>>;
 
+/** Whether any field of `draft` differs from its value in `other`. */
+export function hasEdits<Fields extends FormFields>(draft: Fields, other: Fields): boolean {
+  for (const key in draft) if (!Object.is(draft[key], other[key])) return true;
+  return false;
+}
+
 /**
- * The draft after a step that started from `sent` landed: every field that
- * still holds its `sent` value takes its `next` value, and a field edited
- * since keeps the newer edit. The same draft object comes back when nothing
- * changes, so a caller's state update can bail out.
+ * The draft after a step that started from `sent` landed: `next` while the
+ * draft still holds what was sent, else the draft as it is. A draft's fields
+ * describe one record, so an answer never mixes them: a kept amount beside a
+ * price quantity reset to its default would state another price.
  */
 export function keepNewerEdits<Fields extends FormFields>(
   current: Fields,
   sent: Fields,
   next: Fields,
 ): Fields {
-  const result = { ...current };
-  let changed = false;
-  for (const key in next) {
-    if (Object.is(current[key], sent[key]) && !Object.is(current[key], next[key])) {
-      result[key] = next[key];
-      changed = true;
-    }
-  }
-  return changed ? result : current;
-}
-
-/** Whether any field of `draft` differs from its saved value. */
-export function hasEdits<Fields extends FormFields>(draft: Fields, saved: Fields): boolean {
-  for (const key in draft) if (!Object.is(draft[key], saved[key])) return true;
-  return false;
+  return hasEdits(current, sent) ? current : next;
 }
