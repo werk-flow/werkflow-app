@@ -228,3 +228,19 @@ test('Set-Location binds -Path, a comma list walks each folder, and wsl.exe runs
   // Through wsl.exe, Linux `ls -r` sorts in reverse and does not recurse.
   expect(powerShell('wsl.exe -e ls -r /home/agent')).toBeUndefined();
 });
+
+// Review round 4 of werk-flow/werkflow-app#897: PowerShell line endings and an attached relative path.
+test('a PowerShell continuation, a CRLF ending and an attached relative path reach the guard', () => {
+  const homeShare = '\\\\wsl.localhost\\Ubuntu\\home\\agent';
+  const powerShell = (command: string) =>
+    boatKeyCommandRefusal(command, { ...context, cwd: homeShare }, 'powershell');
+  for (const command of [
+    'Get-ChildItem `\n  -Recurse',
+    'Get-ChildItem `\r\n  -Recurse',
+    'Get-ChildItem -Recurse\r\n',
+    'Get-ChildItem -LiteralPath:willert',
+    'Get-Content -Path:willert/muster-export/Kunden.pdf',
+  ])
+    expect(powerShell(command), JSON.stringify(command)).toContain('Willert');
+  expect(powerShell('Get-ChildItem -LiteralPath:code -Recurse')).toBeUndefined();
+});

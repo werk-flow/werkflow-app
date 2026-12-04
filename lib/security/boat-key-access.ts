@@ -406,6 +406,9 @@ function pathsOf(text: string, folders: readonly string[], home: string): string
     : /^-[a-zA-Z]./.test(word)
       ? [word.slice(2)]
       : [];
+  // PowerShell attaches a parameter's value after a colon: `-LiteralPath:folder`.
+  const colonValue = /^-[a-zA-Z][\w-]*:(.+)$/.exec(word)?.[1];
+  if (colonValue !== undefined) attached.push(colonValue);
   // A file named inside a value: curl's `-F name=@file;type=x`, `-d @file` and
   // `--data-urlencode name@file`, dd's `if=file`.
   const inValue = [
@@ -680,7 +683,11 @@ export function boatKeyCommandRefusal(
   context: Context,
   syntax: 'bash' | 'powershell' = 'bash',
 ): string | undefined {
-  const read = syntax === 'powershell' ? command.replaceAll('\\', '/') : command;
+  // PowerShell continues a line after a backtick at its end, and Windows ends a line with CRLF.
+  const read =
+    syntax === 'powershell'
+      ? command.replace(/\r\n?/g, '\n').replace(/`\n/g, ' ').replaceAll('\\', '/')
+      : command;
   // A search pattern that names a secret file reads nothing; it leaves the text only when it occurs
   // once, so the same spelling elsewhere in the line still counts.
   const patterns = (readShell(read)?.commands ?? []).flatMap(searchPatterns).map((word) => word.raw);
