@@ -11,6 +11,8 @@ open_link() { xcrun simctl openurl "$device" "$1"; }
 
 xcrun simctl install "$device" "$(ls -d build/Build/Products/Debug-iphonesimulator/*.app)"
 xcrun simctl ui "$device" appearance light
+xcrun simctl spawn "$device" defaults write "$SCHEME" EXDevMenuShowsAtLaunch -bool NO
+xcrun simctl spawn "$device" defaults write "$SCHEME" EXDevMenuIsOnboardingFinished -bool YES
 # Expo opens the development build on the booted simulator itself, past iOS's "Open in" prompt.
 start_metro --ios
 wait_for_bundle

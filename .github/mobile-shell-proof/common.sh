@@ -1,6 +1,7 @@
 # Shared by android.sh and ios.sh: Metro for the development build, and a wait for its bundle.
 SCHEME=app.werkflow.mobile.dev
-LAUNCH_URL="$SCHEME://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081&disableOnboarding=1"
+# The dev menu stays closed, so each capture shows the screen alone.
+LAUNCH_URL="$SCHEME://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081&__expo_disable_onboarding=1&__expo_disable_auto_launch=1&__expo_disable_fab=1"
 mkdir -p proof
 
 start_metro() {
