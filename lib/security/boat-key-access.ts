@@ -3,7 +3,7 @@ import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { innerCommand, plainName } from './launched-command';
 import { globReaches, globRoot, linuxPath, within } from './path-reach';
-import { listerNamesFolder, listsRecursively } from './recursive-listers';
+import { listerNamesFolder, listsRecursively, powerShellListing } from './recursive-listers';
 import { type ShellWord, SCRIPT_FLAG, SHELLS, program, readShell } from './shell-words';
 
 // Only the process that uses a workstation secret reads it
@@ -231,6 +231,14 @@ const COPIERS: ReadonlyMap<string, RegExp | undefined> = new Map([
 const FIND_RUNS = new Set(['-exec', '-execdir', '-ok', '-okdir']);
 /** Commands that change the folder a line runs in: the shell's, and PowerShell's with their aliases. */
 const LOCATION_COMMANDS = new Set(['cd', 'pushd', 'chdir', 'set-location', 'sl', 'push-location']);
+/** The folder a location command goes to: PowerShell's `-Path:<folder>`, else its first operand, else home. */
+function locationOperand(args: readonly ShellWord[]): string {
+  const attached = args
+    .map((arg) => /^-[a-z]+:(.+)$/i.exec(arg.text)?.[1])
+    .find((value) => value !== undefined);
+  return attached ?? args.find((arg) => !arg.text.startsWith('-'))?.text ?? '~';
+}
+
 /** The most folders one line may run in that the guard follows. */
 const MAX_FOLDERS = 256;
 
@@ -442,6 +450,37 @@ function withLinkTargets(folders: readonly string[], context: Context): string[]
   return [...new Set(folders.flatMap((folder) => [folder, context.realPathOf?.(folder) ?? folder]))];
 }
 
+/**
+ * Whether a program lists every file name below a folder, and the folders it walks with their
+ * link targets: a lister given its own folders walks only those, also when a pipe or -exec makes
+ * it a reader; any other program walks where it runs and its operands. On a PowerShell line,
+ * Get-ChildItem binds its own words.
+ */
+function walkedFolders(
+  run: { name: string; args: readonly ShellWord[] },
+  operands: readonly string[],
+  folders: readonly string[],
+  context: Context,
+  powerShell: boolean,
+): { listing: boolean; walked: string[] } {
+  const shell = powerShell ? powerShellListing(run.name, run.args) : undefined;
+  const listed = shell
+    ? shell.folders.flatMap((text) =>
+        pathsOf(text, folders, context.home).map((path) => (/[*?[]/.test(text) ? globRoot(path) : path)),
+      )
+    : operands;
+  const listing = shell ? shell.recursive : listsRecursively(run.name, run.args);
+  const ownFolders = shell
+    ? shell.folders.length > 0
+    : run.name === 'find'
+      ? !readsWorkingFolder(run.name, run.args)
+      : listerNamesFolder(run.name, run.args);
+  return {
+    listing,
+    walked: withLinkTargets(listing && ownFolders ? listed : [...folders, ...listed], context),
+  };
+}
+
 /** The refusals for a recursive listing of each folder that holds a secret whose file names are private. */
 function listingRefusals(
   name: string,
@@ -482,7 +521,7 @@ function lineFolders(
     const run = program(words);
     const targets =
       run && LOCATION_COMMANDS.has(plainName(run.name))
-        ? [run.args.find((arg) => !arg.text.startsWith('-'))?.text ?? '~']
+        ? [locationOperand(run.args)]
         : (innerCommand(words)?.chdir ?? []);
     for (const target of targets) {
       const path = expandedPath(target, home);
@@ -501,10 +540,10 @@ function lineRefusal(
   start: readonly string[],
   context: Context,
   depth: number,
-  quotedGlobs = false,
+  powerShell = false,
 ): Refusal | undefined {
   // PowerShell expands a wildcard in a quoted path too; a shell only an unquoted one.
-  const globs = (word: ShellWord) => word.globs || (quotedGlobs && /[*?[]/.test(word.text));
+  const globs = (word: ShellWord) => word.globs || (powerShell && /[*?[]/.test(word.text));
   const { home } = context;
   const secrets = secretFiles(home, context);
   // Refusals for trees too large to tell whether they hold `.env.live-backup`.
@@ -562,11 +601,7 @@ function lineRefusal(
     const operands = run.args.flatMap((arg) =>
       pathsOf(arg.text, folders, home).map((path) => (globs(arg) ? globRoot(path) : path)),
     );
-    // A lister given its own folders walks only those, also when a pipe or -exec makes it a reader.
-    const listing = listsRecursively(run.name, run.args);
-    const ownFolders =
-      run.name === 'find' ? !readsWorkingFolder(run.name, run.args) : listerNamesFolder(run.name, run.args);
-    const walked = withLinkTargets(listing && ownFolders ? operands : [...folders, ...operands], context);
+    const { listing, walked } = walkedFolders(run, operands, folders, context, powerShell);
     if (listing) refusals.push(...listingRefusals(run.name, walked, secrets, home));
     if (!readsRecursively(run.name, run.args, run.viaXargs || viaXargs)) continue;
     const liveRoots = liveBackupRoots(run, operands, folders);

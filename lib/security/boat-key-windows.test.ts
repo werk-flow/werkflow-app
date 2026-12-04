@@ -187,3 +187,27 @@ test('a relative path in a WSL share folder and a wsl line without a program wor
   // Linux flags keep their case: `du -D` takes no value, so `code` is its folder.
   expect(refused('du -D code', '/home/agent')).toBeUndefined();
 });
+
+// Review round 2 of werk-flow/werkflow-app#897: Get-ChildItem binds its parameters as PowerShell
+// does, only on a PowerShell line.
+test('Get-ChildItem attached values, common parameters and filters bind as PowerShell binds them', () => {
+  const homeShare = '\\\\wsl.localhost\\Ubuntu\\home\\agent';
+  const powerShell = (command: string) =>
+    boatKeyCommandRefusal(command, { ...context, cwd: homeShare }, 'powershell');
+  for (const command of [
+    'gci -Depth:2',
+    'Get-ChildItem -Recurse -ErrorAction SilentlyContinue',
+    'ls -r -ea SilentlyContinue',
+    'Set-Location -Path:\\\\wsl$\\Ubuntu\\home\\agent\\code; Get-ChildItem -Recurse ..',
+    'Get-ChildItem -LiteralPath:\\\\wsl$\\Ubuntu\\home\\agent -Recurse',
+  ])
+    expect(powerShell(command), command).toContain('Willert');
+  for (const command of [
+    'Get-ChildItem -Recurse -Filter *.pdf code',
+    'gci -Path code -Recurse -Include *.md',
+    'Get-ChildItem -Recurse:$false',
+  ])
+    expect(powerShell(command), command).toBeUndefined();
+  // A shell's `dir -r` lists in reverse order, without recursion.
+  expect(refused('dir -r', '/home/agent')).toBeUndefined();
+});

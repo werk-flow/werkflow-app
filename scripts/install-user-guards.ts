@@ -1,5 +1,5 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, userInfo } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 import {
@@ -70,7 +70,7 @@ const windows: { settings: string; guard: WslGuard } | undefined = (() => {
   }
   return {
     settings: join(folder, '.claude', 'settings.json'),
-    guard: { distro, home: homedir(), timeout, bun: process.execPath, hook },
+    guard: { distro, user: userInfo().username, home: homedir(), timeout, bun: process.execPath, hook },
   };
 })();
 if (windows) {

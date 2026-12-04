@@ -147,6 +147,7 @@ test('a second install keeps another hook that shares an entry with the guard', 
 // The Windows side: the desktop app's sessions run the guard inside WSL through wsl.exe.
 const wslGuard = {
   distro: 'Ubuntu',
+  user: 'agent',
   home: '/home/agent',
   timeout: '/usr/bin/timeout',
   bun: '/home/agent/.bun/bin/bun',
@@ -170,7 +171,7 @@ test('Windows: the guard runs in WSL before Bash, PowerShell, Read, Grep and Glo
   for (const tool of ['Bash', 'PowerShell', 'Read', 'Grep', 'Glob'])
     expect(new RegExp(`^(?:${ours.matcher})$`).test(tool)).toBe(true);
   expect(ours.hooks[0]?.command).toBe(
-    'wsl.exe -d Ubuntu -e //usr/bin/timeout -k 2 15 //home/agent/.bun/bin/bun ' +
+    'wsl.exe -d Ubuntu -u agent -e //usr/bin/timeout -k 2 15 //home/agent/.bun/bin/bun ' +
       '//home/agent/code/werkflow-app/.claude/hooks/refuse-boat-key-reads.ts --json',
   );
   expect(ours.hooks[0]?.onFailure).toBe('block');
@@ -188,11 +189,12 @@ test('Windows: a path or name that Git Bash or PowerShell would read as syntax s
     { ...wslGuard, hook: "/home/agent/it's/refuse-boat-key-reads.ts" },
     { ...wslGuard, timeout: '/usr/bin/$timeout' },
     { ...wslGuard, distro: 'Ubuntu; calc' },
+    { ...wslGuard, user: 'agent $(id)' },
   ])
     expect(() => windowsGuardCommand(guard)).toThrow('cannot pass on');
 });
 
-// The part after `wsl.exe -d <distro> -e` is what WSL runs; Linux reads each `//` path as `/`.
+// The part after `wsl.exe -d <distro> -u <user> -e` is what WSL runs; Linux reads each `//` path as `/`.
 test('Windows: the command WSL runs answers a refusal as a deny decision and refuses when the guard is missing', () => {
   const real = {
     ...wslGuard,
@@ -201,8 +203,8 @@ test('Windows: the command WSL runs answers a refusal as a deny decision and ref
     hook: resolve(import.meta.dir, '../../.claude/hooks/refuse-boat-key-reads.ts'),
   };
   const inWsl = (guard: typeof real, payload: string) => {
-    const [, , , , ...words] = windowsGuardCommand(guard).split(' ');
-    const [program, ...args] = words;
+    const words = windowsGuardCommand(guard).split(' ');
+    const [program, ...args] = words.slice(words.indexOf('-e') + 1);
     if (!program) throw new Error('the command runs nothing in WSL');
     return spawnSync(program, args, { input: payload, encoding: 'utf8' });
   };

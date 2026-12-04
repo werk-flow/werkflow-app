@@ -29,7 +29,14 @@ export function guardCommand(hookPath: string, deadlineSeconds = 15): string {
 const USER_DENY_RULES = ['Read(~/willert/**)', 'Edit(~/willert/**)'] as const;
 
 /** The guard as a Windows session reaches it in WSL: the distribution, the home folder in it, and Linux paths. */
-export type WslGuard = { distro: string; home: string; timeout: string; bun: string; hook: string };
+export type WslGuard = {
+  distro: string;
+  user: string;
+  home: string;
+  timeout: string;
+  bun: string;
+  hook: string;
+};
 
 /** A word both Git Bash and PowerShell pass on unchanged: no space, quote, `$`, `;` or other syntax. */
 const PLAIN_PATH = /^\/[\w./-]+$/;
@@ -43,13 +50,15 @@ const PLAIN_NAME = /^[\w.-]+$/;
  */
 export function windowsGuardCommand(guard: WslGuard, deadlineSeconds = 15): string {
   const paths = [guard.timeout, guard.bun, guard.hook];
-  const plain = PLAIN_NAME.test(guard.distro) && paths.every((path) => PLAIN_PATH.test(path));
+  const names = [guard.distro, guard.user];
+  const plain = names.every((name) => PLAIN_NAME.test(name)) && paths.every((path) => PLAIN_PATH.test(path));
   if (!plain)
     throw new Error(
-      `A path or the distribution name holds a character the Windows hook cannot pass on: ${[guard.distro, ...paths].join(', ')}.`,
+      `A path or name holds a character the Windows hook cannot pass on: ${[...names, ...paths].join(', ')}.`,
     );
   const [timeout, bun, hook] = paths.map((path) => `/${path}`);
-  return `wsl.exe -d ${guard.distro} -e ${timeout} -k 2 ${deadlineSeconds} ${bun} ${hook} --json`;
+  // `-u` runs the guard as the user who installed it, so it guards that user's home.
+  return `wsl.exe -d ${guard.distro} -u ${guard.user} -e ${timeout} -k 2 ${deadlineSeconds} ${bun} ${hook} --json`;
 }
 
 /** The rules Claude's file tools on Windows follow without the hook: the folder through either WSL share. */
@@ -73,7 +82,7 @@ const settingsFile = z.looseObject({
 
 /** Whether a hook command is the Windows guard command this installer writes, for any checkout. */
 function windowsGuardEntry(command: string | undefined): boolean {
-  return /^wsl\.exe -d \S+ -e \S+ -k 2 \d+ \S+ \S+\/\.claude\/hooks\/refuse-boat-key-reads\.ts --json$/.test(
+  return /^wsl\.exe -d \S+ (?:-u \S+ )?-e \S+ -k 2 \d+ \S+ \S+\/\.claude\/hooks\/refuse-boat-key-reads\.ts --json$/.test(
     command ?? '',
   );
 }
