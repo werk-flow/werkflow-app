@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
 import {
   appendBreakPolicyHistory,
-  type BreakPolicy,
   type BreakPolicyHistoryEntry,
+  type BreakRule,
   type BreakPolicyValues,
   computeDayBreakdown,
   getAutomaticBreakRanges,
@@ -22,7 +22,12 @@ const MINUTE_MS = 60_000;
 /** The split of a day without standby, with the stamped break, and no target unless one is given. */
 function breakdownOf(presence: number, stamped: number, policy: BreakPolicyValues, target?: number) {
   return computeDayBreakdown(
-    { presenceMinutes: presence, standbyMinutes: 0, trackedBreakMinutes: stamped },
+    {
+      presenceMinutes: presence,
+      standbyMinutes: 0,
+      uncountedStandbyMinutes: 0,
+      trackedBreakMinutes: stamped,
+    },
     policy,
     target,
   );
@@ -182,21 +187,28 @@ describe('A day’s breakdown', () => {
     );
   });
 
-  test('keeps standby out of the break steps and counts it as working time', () => {
+  test('keeps standby out of the break steps and counts only the standby that is working time', () => {
     fc.assert(
       fc.property(
         policyAndPresenceArbitrary,
         minutesArbitrary,
+        fc.boolean(),
         fc.option(minutesArbitrary, { nil: undefined }),
-        ([policy, presence], standby, target) => {
+        ([policy, presence], standby, standbyCounts, target) => {
+          const uncounted = standbyCounts ? 0 : standby;
           const withStandby = computeDayBreakdown(
-            { presenceMinutes: presence + standby, standbyMinutes: standby, trackedBreakMinutes: 0 },
+            {
+              presenceMinutes: presence + standby,
+              standbyMinutes: standby,
+              uncountedStandbyMinutes: uncounted,
+              trackedBreakMinutes: 0,
+            },
             policy,
             target,
           );
           expect(withStandby.breakMinutes).toBe(breakdownOf(presence, 0, policy).breakMinutes);
           expect(withStandby.workMinutes + withStandby.overtimeMinutes).toBe(
-            presence + standby - withStandby.breakMinutes,
+            presence + standby - uncounted - withStandby.breakMinutes,
           );
         },
       ),
@@ -217,7 +229,7 @@ const historyEntryArbitrary: fc.Arbitrary<BreakPolicyHistoryEntry> = fc
   }));
 
 /** A rule with its versions in time order, as the settings read them. */
-const breakPolicyArbitrary: fc.Arbitrary<BreakPolicy> = fc
+const breakPolicyArbitrary: fc.Arbitrary<BreakRule> = fc
   .array(historyEntryArbitrary, { minLength: 0, maxLength: 5 })
   .map((entries) => {
     const history = [...entries].sort((left, right) => left.effectiveFrom.localeCompare(right.effectiveFrom));
@@ -272,7 +284,7 @@ describe('A change of the break rule', () => {
             last && last.effectiveFrom > change.effectiveFrom ? last.effectiveFrom : change.effectiveFrom;
           fc.pre(at < savedAt);
           const next = { ...change, effectiveFrom: savedAt };
-          const changed: BreakPolicy = {
+          const changed: BreakRule = {
             ...withoutDate(next),
             breakPolicyHistory: appendBreakPolicyHistory(policy, next),
           };

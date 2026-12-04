@@ -115,6 +115,7 @@ function onDayOf(state: LiveClockState, at: Date): LiveClockState {
     breakMinutes: 0,
     travelMinutes: 0,
     standbyMinutes: 0,
+    uncountedStandbyMinutes: 0,
     calloutMinutes: 0,
     internalMinutes: 0,
     timelineSegments: [],

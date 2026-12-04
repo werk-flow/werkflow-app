@@ -68,12 +68,16 @@ function secondsBetween(intervals: readonly TimeActivityInterval[], from: number
   );
 }
 
+/**
+ * The credit of an interval: standby by the organization's standby rule, which counts none
+ * without a switch (on site always counts), every other activity by its policy rule.
+ */
 function percentageFor(policy: TimeAccountPolicy, interval: TimeActivityInterval): number | undefined {
+  if (interval.activityKind === 'standby') return interval.standbyContext === 'on_site' ? 100 : 0;
   const matches = (rule: TimeCreditRule): boolean =>
     rule.activityKind === interval.activityKind &&
     (rule.activityKind !== 'travel' ||
-      (rule.travelRoute === interval.travelRoute && rule.travelRole === interval.travelRole)) &&
-    (rule.activityKind !== 'standby' || rule.standbyContext === interval.standbyContext);
+      (rule.travelRoute === interval.travelRoute && rule.travelRole === interval.travelRole));
   return policy.creditRules.find(matches)?.percentage;
 }
 
@@ -90,6 +94,7 @@ function input(
     dailyTargets: [],
     accountEvents: [],
     publicHolidayDates: new Set(),
+    standbyRules: [],
     ...overrides,
   };
 }

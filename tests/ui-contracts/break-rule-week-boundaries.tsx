@@ -23,6 +23,7 @@ const RULE_CHANGED_ON_TUESDAY: BreakPolicy = {
   autoBreakThresholdMinutes: 360,
   autoBreakDurationMinutes: 30,
   secondStep: null,
+  standbyRules: [],
   breakPolicyHistory: [
     {
       breakMode: 'manual',
@@ -120,6 +121,7 @@ const MANUAL_WITHOUT_VERSIONS: BreakPolicy = {
   autoBreakDurationMinutes: 30,
   secondStep: null,
   breakPolicyHistory: [],
+  standbyRules: [],
 };
 
 /**
@@ -131,6 +133,7 @@ const SAVED_ON_TUESDAY: BreakPolicy = {
   autoBreakThresholdMinutes: 360,
   autoBreakDurationMinutes: 30,
   secondStep: null,
+  standbyRules: [],
   breakPolicyHistory: [
     {
       breakMode: 'manual',

@@ -43,6 +43,8 @@ type ExcludedTable =
   | 'problem_report_signals'
   // A person's live signal that their target inputs changed: ids and a timestamp, no record.
   | 'employment_target_signals'
+  // Inventory view invalidation: organization id and timestamp, no business record.
+  | 'inventory_page_signals'
   // The read index of each approved correction: the span of each person's
   // facts, derived from the snapshots `time_correction_applications` exports.
   | 'time_correction_application_spans'
@@ -258,6 +260,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   sickness_report_events: 'Krankmeldungen_Ereignisse',
   sickness_reports: 'Krankmeldungen',
   site_access_proposals: 'Kunden_Zugangsvorschläge',
+  standby_working_time_rules: 'Zeiterfassung_Bereitschaftsregel',
   team_events: 'Teams_Ereignisse',
   team_memberships: 'Teams_Mitglieder',
   teams: 'Teams',
@@ -308,6 +311,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   work_billing_parties: 'Arbeit_Auftraggeber_und_Rechnungsempfänger',
   work_blocker_events: 'Arbeit_Hindernisse_Ereignisse',
   work_blockers: 'Arbeit_Hindernisse',
+  work_charging_bases: 'Arbeit_Abrechnungsgrundlagen',
   work_dependencies: 'Arbeit_Abhängigkeiten',
   work_dependency_events: 'Arbeit_Abhängigkeiten_Ereignisse',
   work_execution_events: 'Arbeit_Ausführung_Ereignisse',

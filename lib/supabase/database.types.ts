@@ -4279,6 +4279,32 @@ export type Database = {
           },
         ];
       };
+      inventory_page_signals: {
+        Row: {
+          id: string;
+          organization_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "inventory_page_signals_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: true;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       inventory_stock_count_lines: {
         Row: {
           counted_quantity: number | null;
@@ -12833,6 +12859,47 @@ export type Database = {
           },
         ];
       };
+      standby_working_time_rules: {
+        Row: {
+          carried_over: boolean;
+          counts_as_working_time: boolean;
+          effective_from: string;
+          id: string;
+          organization_id: string;
+          previous_counts_as_working_time: boolean | null;
+          recorded_at: string;
+          recorded_by: string | null;
+        };
+        Insert: {
+          carried_over?: boolean;
+          counts_as_working_time: boolean;
+          effective_from: string;
+          id?: string;
+          organization_id: string;
+          previous_counts_as_working_time?: boolean | null;
+          recorded_at?: string;
+          recorded_by?: string | null;
+        };
+        Update: {
+          carried_over?: boolean;
+          counts_as_working_time?: boolean;
+          effective_from?: string;
+          id?: string;
+          organization_id?: string;
+          previous_counts_as_working_time?: boolean | null;
+          recorded_at?: string;
+          recorded_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "standby_working_time_rules_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       storage_purge_queue: {
         Row: {
           attempts: number;
@@ -16743,6 +16810,101 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "employee_records";
             referencedColumns: ["id"];
+          },
+        ];
+      };
+      work_charging_bases: {
+        Row: {
+          attempt_key: string;
+          created_at: string;
+          created_by: string | null;
+          fixed_price_cents: number | null;
+          fixed_price_text: string | null;
+          id: string;
+          job_id: string | null;
+          kind: string;
+          note: string;
+          order_channel: string;
+          ordered_by_name: string;
+          ordered_on: string;
+          organization_id: string;
+          pricing: Json | null;
+          project_id: string | null;
+          reason: string | null;
+          replaces_id: string | null;
+          version: number;
+          work_id: string;
+        };
+        Insert: {
+          attempt_key: string;
+          created_at?: string;
+          created_by?: string | null;
+          fixed_price_cents?: number | null;
+          fixed_price_text?: string | null;
+          id?: string;
+          job_id?: string | null;
+          kind: string;
+          note?: string;
+          order_channel: string;
+          ordered_by_name: string;
+          ordered_on: string;
+          organization_id: string;
+          pricing?: Json | null;
+          project_id?: string | null;
+          reason?: string | null;
+          replaces_id?: string | null;
+          version: number;
+          work_id: string;
+        };
+        Update: {
+          attempt_key?: string;
+          created_at?: string;
+          created_by?: string | null;
+          fixed_price_cents?: number | null;
+          fixed_price_text?: string | null;
+          id?: string;
+          job_id?: string | null;
+          kind?: string;
+          note?: string;
+          order_channel?: string;
+          ordered_by_name?: string;
+          ordered_on?: string;
+          organization_id?: string;
+          pricing?: Json | null;
+          project_id?: string | null;
+          reason?: string | null;
+          replaces_id?: string | null;
+          version?: number;
+          work_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "work_charging_bases_job_fk";
+            columns: ["job_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "jobs";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "work_charging_bases_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "work_charging_bases_project_fk";
+            columns: ["project_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "work_charging_bases_replaces_fk";
+            columns: ["replaces_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "work_charging_bases";
+            referencedColumns: ["id", "organization_id"];
           },
         ];
       };
@@ -21404,6 +21566,19 @@ export type Database = {
         Args: { p_kind: string; p_organization_id: string; p_work_id: string };
         Returns: Json;
       };
+      get_work_charging_bases: {
+        Args: { p_kind: string; p_organization_id: string; p_work_id: string };
+        Returns: Json;
+      };
+      get_work_charging_inputs: {
+        Args: {
+          p_kind: string;
+          p_on_date: string;
+          p_organization_id: string;
+          p_work_id: string;
+        };
+        Returns: Json;
+      };
       get_work_extras: {
         Args: {
           p_kind: string;
@@ -21937,6 +22112,14 @@ export type Database = {
       };
       list_document_page: {
         Args: { p_filters: Json; p_organization_id: string };
+        Returns: Json;
+      };
+      list_employee_inventory_stock: {
+        Args: {
+          p_organization_id: string;
+          p_pages?: Json;
+          p_place_page?: number;
+        };
         Returns: Json;
       };
       list_equipment_page: {
@@ -23035,6 +23218,26 @@ export type Database = {
         };
         Returns: Json;
       };
+      record_work_charging_basis: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_expected_version: number;
+          p_fixed_price_cents?: number;
+          p_fixed_price_text?: string;
+          p_kind: string;
+          p_note: string;
+          p_order_channel: string;
+          p_ordered_by_name: string;
+          p_ordered_on: string;
+          p_organization_id: string;
+          p_pricing?: Json;
+          p_reason?: string;
+          p_work_id: string;
+          p_work_kind: string;
+        };
+        Returns: Json;
+      };
       redeem_organization_invite_for_user: {
         Args: { p_invite_code: string; p_user_id: string };
         Returns: {
@@ -24041,6 +24244,16 @@ export type Database = {
           p_title: string;
         };
         Returns: string;
+      };
+      save_standby_working_time_rule: {
+        Args: {
+          p_actor_id: string;
+          p_counts_as_working_time: boolean;
+          p_effective_from: string;
+          p_expected_rule_count: number;
+          p_organization_id: string;
+        };
+        Returns: undefined;
       };
       save_work_handover_draft: {
         Args: {

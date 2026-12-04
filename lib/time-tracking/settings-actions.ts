@@ -22,7 +22,7 @@ import {
   parseBreakPolicyHistory,
   sameBreakPolicy,
   type BreakPolicyValues,
-  type OrganizationTimeTrackingSettings,
+  type BreakRule,
 } from '@/lib/time-tracking/settings';
 import {
   breakPolicyValuesOf,
@@ -140,10 +140,7 @@ type StoredSettingsRow = Pick<
 >;
 
 /** The organization's stored settings, or the defaults when it has no settings row yet. */
-function storedTimeTrackingSettings(
-  organizationId: string,
-  row: StoredSettingsRow | null,
-): OrganizationTimeTrackingSettings {
+function storedTimeTrackingSettings(organizationId: string, row: StoredSettingsRow | null): BreakRule {
   return row
     ? normalizeTimeTrackingSettings({
         organizationId,
