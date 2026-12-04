@@ -4,7 +4,7 @@ import type { ActionResult } from '@/lib/action-result';
 import type { PriceQuantity } from '@/lib/inventory/line-amount';
 import { type InventoryUnitCode, isInventoryUnitCode } from '@/lib/inventory/units';
 import { logError } from '@/lib/logging';
-import { resolveActionContext } from '@/lib/org/action-context';
+import { type ActionContext, resolveActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { readInBatches } from '@/lib/supabase/query-batches';
 import { uuidSchema } from '@/lib/validation/uuid';
@@ -78,13 +78,27 @@ export async function readLeistungPrices(
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const caller = await resolveActionContext();
   if (!caller.success) return caller;
-  if (!caller.context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
+  return readLeistungPricesAs(caller.context, parsed.data.leistungIds, parsed.data.onDate);
+}
+
+/**
+ * `readLeistungPrices` for a caller the server established without the
+ * session's active organization, such as a WerkFlow KI turn's.
+ */
+export async function readLeistungPricesAs(
+  caller: ActionContext,
+  leistungIds: readonly string[],
+  onDate: string,
+): Promise<ActionResult<{ prices: LeistungPrice[] }>> {
+  const parsed = readLeistungPricesSchema.safeParse({ leistungIds, onDate });
+  if (!parsed.success) return { success: false, error: 'invalid_input' };
+  if (!caller.isManagerOrAbove) return { success: false, error: 'not_authorized' };
   if (parsed.data.leistungIds.length === 0) return { success: true, prices: [] };
 
   const admin = createSupabaseAdminClient();
   const { data, error } = await readInBatches(parsed.data.leistungIds, (batch) =>
     admin.rpc('leistung_prices_on_day', {
-      p_organization_id: caller.context.orgId,
+      p_organization_id: caller.orgId,
       p_leistung_ids: [...batch],
       p_on_date: parsed.data.onDate,
     }),

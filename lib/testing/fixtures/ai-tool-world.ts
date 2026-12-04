@@ -6,6 +6,7 @@
 import { z } from '@/lib/zod';
 import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, tableRows } from './action-boundary-world';
 import { installApprovalFunctions } from './ai-approval-world';
+import { offerAnswer, seedOfferTables } from './ai-offer-world';
 import { type AiTurnWorld, installAiTurnWorld, postTurn, readTurn, resetAiTables } from './ai-turn-world';
 
 type Row = Record<string, unknown>;
@@ -404,9 +405,11 @@ function readerAnswer(world: AiTurnWorld, name: string, args: Row): { data: unkn
 export async function installAiToolWorld(): Promise<AiTurnWorld> {
   const world = await installAiTurnWorld();
   const answerAi = world.rpc;
-  world.rpc = (call) => readerAnswer(world, call.name, call.args) ?? answerAi(call);
+  world.rpc = (call) =>
+    readerAnswer(world, call.name, call.args) ?? offerAnswer(world, call.name, call.args) ?? answerAi(call);
   installApprovalFunctions(world);
   seedToolTables(world);
+  seedOfferTables(world);
   return world;
 }
 
@@ -429,18 +432,22 @@ export function toolResults(request: Request | undefined): Array<{ tool: string;
 
 /**
  * Posts one turn in which the model calls `name` with `input`, as the signed-in
- * caller. Returns the route's status and the one tool result the model read.
+ * caller, from the panel of `subject` when given. Returns the route's status and the one tool result the model read.
  */
 export async function callTool(
   world: AiTurnWorld,
   name: string,
   input: Row,
+  subject?: Row,
 ): Promise<{ status: number; output: unknown }> {
   // A fresh turn ledger and thread for the caller the case signed in.
   const { callerId, memberships, activeOrganizationCookie } = world;
   resetAiTables(world);
   Object.assign(world, { callerId, memberships, activeOrganizationCookie });
-  const response = await postTurn(`[replay:werkzeug] ${JSON.stringify({ name, input })}`);
+  const response = await postTurn(
+    `[replay:werkzeug] ${JSON.stringify({ name, input })}`,
+    subject ? { subject } : {},
+  );
   if (response.status !== 200) return { status: response.status, output: null };
   await readTurn(world, response);
   const [result, ...rest] = toolResults(world.streamRequests[1]);
