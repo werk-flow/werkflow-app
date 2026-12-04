@@ -261,6 +261,14 @@ test('a change inside the rows of a group registry runs every component area and
   expect(plan(['lib/testing/selection/dialog-inventory.ts']).sql).toEqual([]);
 });
 
+// A row moved from one SQL group's list to another changes no assertion file, only which group runs it.
+test('a change inside the SQL file lists runs every SQL group and no component area', () => {
+  const lists = 'lib/testing/selection/sql-file-lists.ts';
+  const result = plan([lists], { rowChanges: [lists] });
+  expect(result.sql).toEqual(EVERYTHING.sql);
+  expect(result.components).toEqual([]);
+});
+
 test('the one unresolved import of each untracked importer is its gitignored private code', () => {
   const root = resolve(import.meta.dir, '../../..');
   const tracked = new Set(execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' }).split('\n'));

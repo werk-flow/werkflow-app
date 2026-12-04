@@ -5,10 +5,10 @@
 // renders once on the server renderer; the test then calls the refresh and
 // the switch from its context. The file spawns itself: module mocks stay in
 // the child.
-import 'fake-indexeddb/auto';
-
 import assert from 'node:assert/strict';
 import { expect, mock, test } from 'bun:test';
+import { preserveTestProperties } from '@/lib/testing/test-properties';
+import { IDBFactory } from 'fake-indexeddb';
 
 const FIXTURE_FLAG = 'ORGANIZATION_MEMBERSHIP_FALLBACK_FIXTURE';
 
@@ -187,7 +187,13 @@ async function runFixture(): Promise<void> {
 }
 
 if (process.env[FIXTURE_FLAG] === '1') {
-  await runFixture();
+  const restoreBrowser = preserveTestProperties(globalThis, 'indexedDB', 'localStorage', 'window');
+  globalThis.indexedDB = new IDBFactory();
+  try {
+    await runFixture();
+  } finally {
+    restoreBrowser();
+  }
 } else {
   test('a lost membership leaves no day of the former organization, and a stale fallback never overrides a newer choice', async () => {
     const child = Bun.spawn([process.execPath, import.meta.path], {

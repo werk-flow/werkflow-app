@@ -5,6 +5,7 @@ import type { RealtimeChannel, RealtimePostgresChangesPayload } from '@supabase/
 import { logError } from '@/lib/logging';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { useOrganization } from '@/components/organization/organization-context';
+import { startRealtimeSubscription } from '@/lib/realtime/channel-subscription';
 import {
   REALTIME_FOCUS_CATCH_UP_MIN_ABSENCE_MS,
   normalizeRealtimeDeletion,
@@ -32,34 +33,10 @@ type RealtimeContextValue = {
 
 const RealtimeContext = createContext<RealtimeContextValue | null>(null);
 
-type OrganizationChannelOptions = {
-  supabase: ReturnType<typeof createSupabaseBrowserClient>;
-  organizationId: string;
-  registry: ListenerRegistry;
-  isCancelled: () => boolean;
+type ChannelBinder = (options: {
+  channel: RealtimeChannel;
   dispatch: (event: RealtimeChangeEvent) => void;
-};
-
-function handleSystemPayload(payload: unknown, registry: ListenerRegistry, isCancelled: () => boolean) {
-  if (
-    isCancelled() ||
-    !payload ||
-    typeof payload !== 'object' ||
-    !('extension' in payload) ||
-    payload.extension !== 'postgres_changes' ||
-    !('status' in payload)
-  )
-    return;
-  if (payload.status === 'ok') {
-    document.documentElement.dataset.realtimePostgresState = 'ready';
-    // Channel join can precede database-listener readiness. Read after
-    // this signal on initial connection and reconnect to cover that gap.
-    registry.dispatchAll({ joined: true });
-  } else if (payload.status === 'error') {
-    document.documentElement.dataset.realtimePostgresState = 'error';
-    logError('realtime.database_subscription_unavailable');
-  }
-}
+}) => void;
 
 /**
  * One binding per table, generated from the single source of truth:
@@ -68,22 +45,16 @@ function handleSystemPayload(payload: unknown, registry: ListenerRegistry, isCan
  * join. Raw DELETE/TRUNCATE are disabled in the database publication;
  * tenant-authorized INSERT invalidations below replace DELETE delivery.
  */
-function subscribeOrganizationChannel({
-  supabase,
+function bindOrganizationChannel({
+  channel,
   organizationId,
-  registry,
-  isCancelled,
   dispatch,
-}: OrganizationChannelOptions): RealtimeChannel {
-  let channel = supabase.channel(`org-${organizationId}`);
-  channel = channel.on('system', {}, (payload: unknown) => {
-    handleSystemPayload(payload, registry, isCancelled);
-  });
+}: Parameters<ChannelBinder>[0] & { organizationId: string }): void {
   for (const table of REALTIME_TABLES) {
     const filter = UNFILTERED_REALTIME_TABLES.includes(table)
       ? undefined
       : `organization_id=eq.${organizationId}`;
-    channel = channel.on(
+    channel.on(
       'postgres_changes',
       {
         event: '*',
@@ -97,7 +68,7 @@ function subscribeOrganizationChannel({
       },
     );
   }
-  channel = channel.on(
+  channel.on(
     'postgres_changes',
     {
       event: 'INSERT',
@@ -110,20 +81,6 @@ function subscribeOrganizationChannel({
       if (event) dispatch(event);
     },
   );
-  channel.subscribe((status: string, err?: Error) => {
-    if (isCancelled()) return;
-    // Diagnostic marker for measured scenarios and support: the join state
-    // of this organization's channel, written after the client committed.
-    document.documentElement.dataset.realtimeState = status.toLowerCase();
-    if (err) logError('realtime.subscription_error', err);
-    if (status === 'TIMED_OUT' || status === 'CHANNEL_ERROR' || status === 'CLOSED') {
-      registry.leave();
-      delete document.documentElement.dataset.realtimePostgresState;
-      // The client reconnects by itself; the log keeps the interruption.
-      logError('realtime.channel_interrupted', status);
-    }
-  });
-  return channel;
 }
 
 /**
@@ -160,37 +117,27 @@ function watchLongAbsence(registry: ListenerRegistry): () => void {
   };
 }
 
-type ChannelOpener = (options: {
-  supabase: ReturnType<typeof createSupabaseBrowserClient>;
-  registry: ListenerRegistry;
-  isCancelled: () => boolean;
-  dispatch: (event: RealtimeChangeEvent) => void;
-}) => RealtimeChannel;
-
 /**
  * The one channel of a provider: opened with the session's token, renewed on
- * a token change, caught up after a long absence, removed on unmount. `key`
+ * a token change, caught up after a long absence, removed on unmount. `topicPrefix`
  * names the scope; null opens nothing.
  */
-function useProviderChannel(key: string | null, open: ChannelOpener, registry: ListenerRegistry): void {
-  const openRef = useRef(open);
+function useProviderChannel(
+  topicPrefix: string | null,
+  bind: ChannelBinder,
+  registry: ListenerRegistry,
+): void {
+  const bindRef = useRef(bind);
   useEffect(() => {
-    openRef.current = open;
+    bindRef.current = bind;
   });
   useEffect(() => {
-    if (key === null) return;
+    if (topicPrefix === null) return;
     const supabase = createSupabaseBrowserClient();
     let cancelled = false;
-    let channel: RealtimeChannel | null = null;
+    let stopSubscription: (() => void) | undefined;
 
-    // Preserve every event identity. The two read/refresh hooks coalesce
-    // their complete table set once, with the shared 150 ms guard.
-    // A second provider timer delays delivery and can swallow a DELETE.
-    function dispatch(event: RealtimeChangeEvent) {
-      if (!cancelled) registry.dispatch(event);
-    }
-
-    async function setup() {
+    const setup = async () => {
       const {
         data: { session },
       } = await supabase.auth.getSession();
@@ -200,8 +147,23 @@ function useProviderChannel(key: string | null, open: ChannelOpener, registry: L
         void supabase.realtime.setAuth(session.access_token);
       }
 
-      channel = openRef.current({ supabase, registry, isCancelled: () => cancelled, dispatch });
-    }
+      const bindChannel = bindRef.current;
+      stopSubscription = startRealtimeSubscription({
+        topicPrefix,
+        open: (topic, isCancelled) => {
+          const channel = supabase.channel(topic);
+          bindChannel({
+            channel,
+            dispatch: (event) => {
+              if (!isCancelled()) registry.dispatch(event);
+            },
+          });
+          return channel;
+        },
+        registry,
+        dataset: document.documentElement.dataset,
+      });
+    };
 
     // A failed session read leaves the page without live updates; the log keeps it.
     setup().catch((error: unknown) => logError('realtime.setup_failed', error));
@@ -218,27 +180,19 @@ function useProviderChannel(key: string | null, open: ChannelOpener, registry: L
 
     return () => {
       cancelled = true;
-      registry.leave();
-      delete document.documentElement.dataset.realtimeState;
-      delete document.documentElement.dataset.realtimePostgresState;
+      stopSubscription?.();
       authListener.unsubscribe();
       stopWatchingAbsence();
-      if (channel) {
-        // The browser client owns the shared socket. removeChannel disconnects it when the
-        // last channel leaves, racing a replacement provider's subscribe while it is closing.
-        void channel.unsubscribe();
-        channel = null;
-      }
     };
-  }, [key, registry]);
+  }, [topicPrefix, registry]);
 }
 
 export function RealtimeProvider({ children }: { children: ReactNode }) {
   const { activeOrgId } = useOrganization();
   const [registry] = useState(createListenerRegistry);
   useProviderChannel(
-    activeOrgId,
-    (options) => subscribeOrganizationChannel({ ...options, organizationId: activeOrgId ?? '' }),
+    activeOrgId === null ? null : `org-${activeOrgId}`,
+    (options) => bindOrganizationChannel({ ...options, organizationId: activeOrgId ?? '' }),
     registry,
   );
   const ctxValue = useMemo<RealtimeContextValue>(() => ({ subscribe: registry.subscribe }), [registry]);
@@ -251,47 +205,26 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
  * the select-own policy delivers to nobody else. Every other table stays off
  * this channel.
  */
-function subscribeSupportChannel({
-  supabase,
+function bindSupportChannel({
+  channel,
   userId,
-  registry,
-  isCancelled,
   dispatch,
-}: Parameters<ChannelOpener>[0] & { userId: string }): RealtimeChannel {
+}: Parameters<ChannelBinder>[0] & { userId: string }): void {
   const table = 'problem_report_signals' satisfies RealtimeTable;
-  return supabase
-    .channel(`support-${userId}`)
-    .on('system', {}, (payload: unknown) => {
-      handleSystemPayload(payload, registry, isCancelled);
-    })
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table, filter: `user_id=eq.${userId}` },
-      (payload: RealtimePostgresChangesPayload<Record<string, unknown>>) => {
-        if (payload.eventType === 'DELETE') return;
-        dispatch({ table, eventType: payload.eventType, new: payload.new, old: payload.old });
-      },
-    )
-    .subscribe((status: string, err?: Error) => {
-      if (isCancelled()) return;
-      document.documentElement.dataset.realtimeState = status.toLowerCase();
-      if (err) logError('realtime.subscription_error', err);
-      if (status === 'TIMED_OUT' || status === 'CHANNEL_ERROR' || status === 'CLOSED') {
-        registry.leave();
-        delete document.documentElement.dataset.realtimePostgresState;
-        logError('realtime.channel_interrupted', status);
-      }
-    });
+  channel.on(
+    'postgres_changes',
+    { event: '*', schema: 'public', table, filter: `user_id=eq.${userId}` },
+    (payload: RealtimePostgresChangesPayload<Record<string, unknown>>) => {
+      if (payload.eventType === 'DELETE') return;
+      dispatch({ table, eventType: payload.eventType, new: payload.new, old: payload.old });
+    },
+  );
 }
 
 /** The provider of WerkFlow support's area, for the verified support user. */
 export function SupportRealtimeProvider({ userId, children }: { userId: string; children: ReactNode }) {
   const [registry] = useState(createListenerRegistry);
-  useProviderChannel(
-    `support-${userId}`,
-    (options) => subscribeSupportChannel({ ...options, userId }),
-    registry,
-  );
+  useProviderChannel(`support-${userId}`, (options) => bindSupportChannel({ ...options, userId }), registry);
   const ctxValue = useMemo<RealtimeContextValue>(() => ({ subscribe: registry.subscribe }), [registry]);
   return <RealtimeContext.Provider value={ctxValue}>{children}</RealtimeContext.Provider>;
 }

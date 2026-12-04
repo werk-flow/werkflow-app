@@ -3,12 +3,15 @@
 // the barrier after the lapse must not hide it, since another tab may have kept a clock action
 // meanwhile. The check and the heartbeat's timers are replaced; the file spawns itself, so the
 // module mock stays in the child.
-import { expect, mock, setSystemTime, test } from 'bun:test';
+import { afterAll, expect, mock, setSystemTime, test } from 'bun:test';
+import { preserveTestProperties } from '@/lib/testing/test-properties';
 
 const FIXTURE_FLAG = 'SESSION_END_BARRIER_LAPSE_FIXTURE';
 
 async function runFixture(): Promise<void> {
   const values = new Map<string, string>();
+  afterAll(() => setSystemTime());
+  afterAll(preserveTestProperties(globalThis, 'localStorage', 'window'));
   globalThis.localStorage = {
     get length() {
       return values.size;
@@ -55,7 +58,6 @@ async function runFixture(): Promise<void> {
       ended = true;
     },
   );
-  setSystemTime();
 
   if (checks.length !== 2 || !ended)
     throw new Error(`expected a second check before the end, got ${checks.length} check(s), ended ${ended}`);

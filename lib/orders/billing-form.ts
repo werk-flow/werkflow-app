@@ -10,6 +10,7 @@ import {
   thousandthsOf,
 } from './billing-quantities';
 import {
+  hasFixedPrice,
   isTimeKind,
   type BillingDecision,
   type BillingSource,
@@ -131,7 +132,7 @@ export function initialRowForm(source: BillingSource): RowForm {
 type Parsed<Value> = { ok: true; value: Value } | { ok: false; errors: Record<string, string> };
 
 function rowPriceCents(source: BillingSource, form: RowForm): number | null | undefined {
-  return source.kind === 'auftragsumfang' ? source.price?.unitPriceCents : parseEuroCents(form.price);
+  return hasFixedPrice(source.kind) ? source.price?.unitPriceCents : parseEuroCents(form.price);
 }
 
 /**
