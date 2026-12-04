@@ -1,5 +1,5 @@
 import type { ActionFailure } from '@/lib/action-result';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 
 type PlanningEntryKind = Database['public']['Enums']['planning_entry_kind'];
 type PlanningInternalType = Database['public']['Enums']['planning_internal_type'];

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { createClient } from '@supabase/supabase-js';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { ID_BATCH_SIZE, ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
 
 const { loadAssignmentEvaluation, loadCertificationExpiryNotifications } = await import('./server');

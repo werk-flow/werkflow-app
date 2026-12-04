@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { uuidSchema } from '../../../lib/validation/uuid';
-import type { Database } from '../../../lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import type { TimeCorrectionSnapshot } from '../../../lib/time-corrections/types';
 import { resolveBerlinWallTime } from '../../../lib/date-time/berlin';
 import { requireEnv } from '../../golden/support/env';

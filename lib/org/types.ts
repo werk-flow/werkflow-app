@@ -1,4 +1,4 @@
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 
 /** One organization membership of the signed-in user, as the app shell and the server readers share it. */
 export type UserOrg = {

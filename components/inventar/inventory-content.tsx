@@ -70,6 +70,7 @@ export function InventoryContent({ overview, history }: InventoryContentProps) {
 
   useRealtimeRouterRefresh({
     tables: [
+      'inventory_page_signals',
       'inventory_categories',
       'inventory_locations',
       'inventory_suppliers',

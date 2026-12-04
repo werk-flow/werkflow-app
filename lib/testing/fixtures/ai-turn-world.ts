@@ -149,6 +149,30 @@ export function resetAiTables(world: AiTurnWorld, settings: Row = {}): void {
   signInAs(world, 'employee');
 }
 
+/** The chat window's reach-back measure: the thread's entries in the span, at most one past the cap. */
+function measureSpan(world: AiTurnWorld, args: Row): Outcome {
+  const span = tableRows(world, 'ai_thread_items')
+    .filter(
+      (row) =>
+        row.organization_id === args.p_organization_id &&
+        row.thread_id === args.p_thread_id &&
+        Number(row.sequence) >= Number(args.p_from) &&
+        Number(row.sequence) < Number(args.p_before),
+    )
+    .slice(0, Number(args.p_max_rows) + 1);
+  // As the window counts them: a message's text, nothing for a file, a row's whole body.
+  const counted = (row: Row) =>
+    row.kind === 'user_message' || row.kind === 'assistant_message'
+      ? typeof row.body === 'object' && row.body !== null && 'text' in row.body
+        ? String(row.body.text)
+        : ''
+      : row.kind === 'file'
+        ? ''
+        : JSON.stringify(row.body);
+  const bytes = span.reduce((sum, row) => sum + Buffer.byteLength(counted(row), 'utf8'), 0);
+  return ok({ rows: span.length, bytes });
+}
+
 function answer(world: AiTurnWorld, name: string, args: Row): Outcome | Promise<Outcome> {
   const rows = (table: string): Row[] => tableRows(world, table);
   const organizationId = args.p_organization_id;
@@ -163,6 +187,8 @@ function answer(world: AiTurnWorld, name: string, args: Row): Outcome | Promise<
     // A message with files attaches them too (lib/testing/fixtures/ai-file-boundaries.ts models that).
     case 'start_ai_turn_with_files':
       return startTurn(world, args);
+    case 'measure_ai_thread_span':
+      return measureSpan(world, args);
     case 'read_ai_answer_status': {
       const item = rows('ai_thread_items').find(
         (row) => row.id === args.p_item_id && row.organization_id === organizationId,

@@ -1,5 +1,5 @@
 import type { ActionResult } from '@/lib/action-result';
-import type { Database, Json } from '@/lib/supabase/database.types';
+import type { Database, Json } from '@werkflow/database-types';
 
 export const SERVICE_CASE_STATUSES = [
   'new',

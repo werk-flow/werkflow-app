@@ -4,7 +4,7 @@ import type { ActionFailure } from '@/lib/action-result';
 import { loggedRead } from '@/lib/data/read-request-cache';
 import { getBusinessTodayIso } from '@/lib/date-time/berlin';
 import type { AdminClient } from '@/lib/supabase/admin';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 
 import type { PersonnelAccessTransitionKind, PersonnelEmploymentTransitionKind } from './lifecycle';
 import { allowedAccessSteps, allowedEmploymentSteps, OPEN_REQUIREMENT_STATES } from './lifecycle-steps';

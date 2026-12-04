@@ -1,4 +1,4 @@
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { COLUMN_LABELS } from './column-labels';
 
 // The German names of the organization export (werk-flow/werkflow-planning#287):
@@ -207,6 +207,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   order_change_lines: 'Nachtragsumfänge_Zeilen',
   order_extra_events: 'Nachträge_Verlauf',
   order_extra_offers: 'Nachtragsangebote',
+  order_extra_rate_agreements: 'Nachträge_nach_Aufwand',
   order_extras: 'Nachträge',
   order_lines: 'Auftragsumfänge_Zeilen',
   orders: 'Auftragsumfänge',

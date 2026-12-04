@@ -2,7 +2,7 @@ import 'server-only';
 
 import { addLocalDays, getBusinessTodayIso } from '@/lib/date-time/berlin';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 import { jsonRecordOrEmpty } from '@/lib/supabase/json';
 import { readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { uuidSchema } from '@/lib/validation/uuid';

@@ -20,6 +20,11 @@ export const aiSubjectSchema = z.discriminatedUnion('kind', [
 
 export type AiThreadSummary = { id: string; title: string | null; updatedAt: string };
 
+/** The chat page's address of a thread, or of a new chat. */
+export function kiThreadHref(threadId: string | null): string {
+  return threadId ? `/ki?chat=${threadId}` : '/ki';
+}
+
 type AiChatItem = {
   /** The item's idempotency key: the live turn uses it too, so a message keeps its place when it is saved. */
   key: string;

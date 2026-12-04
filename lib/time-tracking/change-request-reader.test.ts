@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { ID_BATCH_SIZE } from '@/lib/supabase/query-batches';
 import { readPendingChangeRequestData } from './change-request-reader';
 

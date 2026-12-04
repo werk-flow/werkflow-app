@@ -40,7 +40,7 @@ const GENERATION_INPUTS = [
   '.prettierrc.json',
   'scripts/generate-supabase-types.ts',
 ];
-const TYPES_FILE = 'lib/supabase/database.types.ts';
+const TYPES_FILE = 'packages/database-types/database.types.ts';
 /**
  * A hosted project's types name its PostgREST version for supabase-js; the local stack's do not.
  * A local generation keeps the committed header, so the source of the types never changes them.

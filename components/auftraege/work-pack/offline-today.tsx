@@ -23,7 +23,7 @@ import { useClientRead } from '@/hooks/use-client-read';
 import { offlineViewAt } from '@/lib/field-sync/device/today-address';
 import { readTodayOnDevice, type StoredToday } from '@/lib/field-sync/device/today-store';
 import { TODAY_HOLDER_KEY, TODAY_WIPE_KEY, sharedWipeGeneration } from '@/lib/field-sync/device/today-wipe';
-import type { FieldSyncTodayAssignment } from '@/lib/field-sync/today-snapshot';
+import type { FieldSyncTodayAssignment } from '@werkflow/contracts/today';
 import { jobDetailHref } from '@/lib/jobs/routes';
 import { logError } from '@/lib/logging';
 import { formatDuration } from '@/lib/time-tracking/helpers';

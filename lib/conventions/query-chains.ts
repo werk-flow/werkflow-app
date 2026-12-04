@@ -133,7 +133,7 @@ function unionMembers(type: ts.TypeNode | undefined): readonly ts.TypeNode[] {
 }
 
 function generatedTypes(): ts.SourceFile {
-  const file = 'lib/supabase/database.types.ts';
+  const file = 'packages/database-types/database.types.ts';
   return ts.createSourceFile(
     file,
     readFileSync(resolve(repositoryRoot, file), 'utf8'),

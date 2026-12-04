@@ -2,7 +2,7 @@ import 'server-only';
 import { logError } from '@/lib/logging';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 import { sessionNeedsRecovery } from './canonical-clock-state';
 import { hashTimeTransitionRequest } from './transition-hash';
 

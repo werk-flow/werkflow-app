@@ -14,6 +14,8 @@ import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import { OFFER_STATUS_LABELS } from '@/lib/offers/types';
 import {
+  agreedTimeAndMaterial,
+  ratesFrozen,
   EXTRA_AUTHORIZATION_CHANNEL_LABELS,
   EXTRA_DECISION_BADGE,
   EXTRA_DECISION_LABELS,
@@ -76,7 +78,7 @@ export function WorkExtrasSection({ extras: read }: { extras: WorkExtras | 'fail
             </div>
             <ExtraFacts extra={extra} />
             <div className="flex flex-wrap gap-2">
-              {(['price', 'released', 'disputed', 'declined'] as const)
+              {(['price', 'time_and_material', 'released', 'disputed', 'declined'] as const)
                 .filter((step) => stepOffered(extra, step))
                 .map((step) => (
                   <Button
@@ -117,6 +119,7 @@ function ExtrasLiveRefresh({ work }: { work: WorkLeadTarget }) {
 
 const STEP_LABELS: Readonly<Record<OrderExtraDialogStep, string>> = {
   price: 'Preis erfassen',
+  time_and_material: 'Nach Aufwand vereinbaren',
   released: 'Freigeben',
   disputed: 'Als strittig markieren',
   declined: 'Ablehnen',
@@ -129,21 +132,30 @@ function stepOffered(extra: OfficeOrderExtra, step: OrderExtraDialogStep): boole
   if (step === 'released') return extra.decision !== 'released';
   if (step === 'declined') return extra.decision !== 'declined';
   if (step === 'disputed') return extra.priceStatus !== 'disputed';
+  if (step === 'time_and_material') {
+    return extra.decision !== 'declined' && !agreedTimeAndMaterial(extra) && !offeredNow(extra);
+  }
   return true;
 }
 
-/**
- * Whether the Nachtrag takes a Nachtragsangebot: it is neither withdrawn nor
- * declined, and the revision it reports now has none open or accepted. One of
- * an earlier revision can no longer be accepted and blocks nothing.
- */
-function offerable(extra: OfficeOrderExtra): boolean {
-  if (extra.leadState === 'withdrawn' || extra.decision === 'declined') return false;
-  return !extra.offers.some(
+/** Whether the revision the Nachtrag reports has a Nachtragsangebot open or accepted. */
+function offeredNow(extra: OfficeOrderExtra): boolean {
+  return extra.offers.some(
     (offer) =>
       offer.current &&
       (offer.status === 'entwurf' || offer.status === 'gesendet' || offer.status === 'angenommen'),
   );
+}
+
+/**
+ * Whether the Nachtrag takes a Nachtragsangebot: it is neither withdrawn nor
+ * declined, and the revision it reports now has none open or accepted and froze
+ * no rates „nach Aufwand“. One of an earlier revision can no longer be
+ * accepted and blocks nothing.
+ */
+function offerable(extra: OfficeOrderExtra): boolean {
+  if (extra.leadState === 'withdrawn' || extra.decision === 'declined') return false;
+  return !offeredNow(extra) && !ratesFrozen(extra);
 }
 
 /** The Nachtrag's Nachtragsangebote, each linked to its page with its state. */
@@ -180,6 +192,7 @@ function ExtraFacts({ extra }: { extra: OfficeOrderExtra }) {
     ['Kunde', answered ? answer : extra.authorizationState === 'requested' ? 'Angefragt' : 'Nicht angefragt'],
     ['Abrechnung', extra.priceBasis ? EXTRA_PRICE_BASIS_LABELS[extra.priceBasis] : 'Noch offen'],
     ['Betrag netto', extra.amountCents === null ? null : formatEuroCents(extra.amountCents)],
+    ['Vereinbart', agreedTimeAndMaterial(extra) ? 'Nach Aufwand, Sätze im Auftragsumfang' : null],
     ['Terminauswirkung', extra.scheduleImpact],
     ['Nachweis', `Version ${extra.revisionNumber}`],
   ];
