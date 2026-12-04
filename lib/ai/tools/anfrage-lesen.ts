@@ -19,7 +19,8 @@ const DETAILS_CHARACTERS = 4_000;
 /**
  * The Anfrage of the organization under `number`: exactly as typed, else in
  * upper case, as WerkFlow numbers them. No pattern match: a `*` or `%` in a
- * number would match other Anfragen.
+ * number would match other Anfragen. A hand-made number in mixed case is found
+ * as typed.
  */
 async function requestIdOf(
   admin: AdminClient,

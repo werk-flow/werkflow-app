@@ -30,3 +30,7 @@ test('an unchanged save of a draft with a free Position at 0 € does not confir
     offerAiDraftNote({ sections: [{ positions: [leistung, priced] }], contentVersion: 7 }, 5),
   ).toBeNull();
 });
+
+test('content read before a newer draft committed is office content: no label, even with a free Position at 0 €', () => {
+  expect(offerAiDraftNote({ sections: [{ positions: [unpriced] }], contentVersion: 4 }, 5)).toBeNull();
+});

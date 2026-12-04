@@ -20,7 +20,9 @@ export function offerAiDraftNote(
   content: { contentVersion: number; sections: readonly { positions: readonly LabelPosition[] }[] },
   draftVersion: number | null,
 ): OfferAiDraftNote | null {
-  if (draftVersion === null) return null;
+  // A draft newer than the content shown committed after the content was read: the content is older office
+  // content, and the draft's own refresh shows it with its label.
+  if (draftVersion === null || draftVersion > content.contentVersion) return null;
   const unpriced = content.sections.flatMap((section, sectionIndex) => {
     // Numbered as the editor and the PDF print them: a text line counts no number.
     const numbers = positionNumbers(String(sectionIndex + 1), section.positions);
