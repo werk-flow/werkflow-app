@@ -390,8 +390,18 @@ for (const membership of [
 {
   resetAiTables(world);
   signInAs(world, 'buero');
-  const { output } = await callTool(world, 'merken', { aktion: 'hinzufuegen', neu: 'Skonto ‮% 3' });
-  assert.equal(JSON.stringify(output).includes('unsichtbare Zeichen'), true, 'the model must learn why');
+  // The message strips hidden characters, so the call carries the control as a JSON escape the replay decodes.
+  const request = JSON.stringify({
+    name: 'merken',
+    input: { aktion: 'hinzufuegen', neu: 'Skonto STEUER% 3' },
+  });
+  await readTurn(world, await postTurn(`[replay:werkzeug] ${request.replace('STEUER', '\\u202e')}`));
+  const [result] = toolResults(world.streamRequests[1]);
+  assert.equal(
+    JSON.stringify(result?.output ?? null).includes('unsichtbare Zeichen'),
+    true,
+    'the model must learn why',
+  );
   assert.deepEqual(memoryCards(), [], 'a line with an invisible character must get no card');
   assert.deepEqual(toolCallOutcomes(world), ['tool_call_merken_refused']);
 }

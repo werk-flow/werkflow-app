@@ -155,6 +155,7 @@ export type Database = {
           organization_id: string;
           source: string;
           version: number;
+          via: Json | null;
         };
         Insert: {
           content: string;
@@ -163,6 +164,7 @@ export type Database = {
           organization_id: string;
           source: string;
           version: number;
+          via?: Json | null;
         };
         Update: {
           content?: string;
@@ -171,6 +173,7 @@ export type Database = {
           organization_id?: string;
           source?: string;
           version?: number;
+          via?: Json | null;
         };
         Relationships: [
           {
