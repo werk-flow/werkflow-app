@@ -114,16 +114,19 @@ function registerUnitGlobalGuard(): void {
   ];
   let previousFile: string | undefined;
   const failures: string[] = [];
-  function checkPreviousFile(): void {
-    if (previousFile === undefined) return;
+  function checkPreviousFile(): boolean {
+    if (previousFile === undefined) return true;
     const leaked: string[] = [];
+    let restoredAll = true;
     for (const { target, key, name, descriptor } of originals) {
       if (sameDescriptor(descriptor, Object.getOwnPropertyDescriptor(target, key))) continue;
       const restored = restoreTestProperty(target, key, descriptor);
+      restoredAll &&= restored;
       leaked.push(restored ? name : `${name} (could not restore)`);
     }
     if (leaked.length)
       failures.push(`[unit-globals] ${previousFile} left changed properties: ${leaked.join(', ')}`);
+    return restoredAll;
   }
 
   Bun.plugin({
@@ -133,7 +136,10 @@ function registerUnitGlobalGuard(): void {
       // threw. Restore the preceding file's globals before the new file or its imports can see them.
       build.onLoad({ filter: /\.test\.(?:ts|tsx|mjs)$/ }, ({ path }) => {
         if (path === Bun.main) {
-          checkPreviousFile();
+          if (!checkPreviousFile()) {
+            writeSync(process.stderr.fd, `${failures.join('\n')}\n`);
+            process.exit(1);
+          }
           previousFile = path;
         }
         const loader = path.endsWith('.tsx') ? 'tsx' : path.endsWith('.mjs') ? 'js' : 'ts';
