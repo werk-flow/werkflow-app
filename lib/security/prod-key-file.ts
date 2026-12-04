@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { lstatSync, unlinkSync } from 'node:fs';
+import { lstatSync, readdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { Outcome } from './staging-agent-keys';
@@ -8,8 +8,8 @@ import type { Outcome } from './staging-agent-keys';
 // manager and enters a checkout only for the owner's production session
 // (docs/technical/environments.md, "Work on production"). This module finds the
 // file, or a link by its name, in every worktree of the repository, and removes
-// the links. It looks with lstat alone and unlinks only links, so it never opens
-// the file or follows a link to its target. Only Node built-ins: setup-worktree
+// the links. It lists each worktree's folder, looks at an entry with lstat alone
+// and unlinks only links, so it never opens the file or follows a link to its target. Only Node built-ins: setup-worktree
 // imports it before the install.
 
 /** The file that holds PROD keys for the owner's production session (`bun run env:prod`). */
@@ -43,14 +43,14 @@ function repositoryWorktrees(checkout: string): string[] {
     .map((field) => field.slice('worktree '.length));
 }
 
-/** A worktree whose folder is gone or is no folder holds nothing; any other lstat error leaves the scan unable to tell. */
+/** A worktree whose folder is gone or is no folder holds nothing; any other error leaves the scan unable to tell. */
 const ABSENT = new Set(['ENOENT', 'ENOTDIR']);
 
 /**
- * Every entry named PROD_KEY_FILE in the worktrees of `checkout`'s repository. A link counts
- * whether or not its target exists: a dangling one comes alive when the file returns. When git
- * cannot list the worktrees the scan fails; a worktree lstat cannot reach is `untold`, and the
- * others are still scanned.
+ * Every entry in the worktrees of `checkout`'s repository that `namesProdKeyFile` matches, in any
+ * case. A link counts whether or not its target exists: a dangling one comes alive when the file
+ * returns. When git cannot list the worktrees the scan fails; a worktree or entry the scan cannot
+ * read is `untold`, and the others are still scanned.
  */
 export function prodKeyEntries(checkout: string): ProdKeyEntries {
   let worktrees: string[];
@@ -63,15 +63,23 @@ export function prodKeyEntries(checkout: string): ProdKeyEntries {
   const links: string[] = [];
   const files: string[] = [];
   const untold: string[] = [];
+  const absent = (error: unknown) =>
+    error instanceof Error && 'code' in error && ABSENT.has(String(error.code));
   for (const worktree of worktrees) {
-    const path = join(worktree, PROD_KEY_FILE);
+    let names: string[];
     try {
-      const entry = lstatSync(path, { throwIfNoEntry: false });
-      if (entry) (entry.isSymbolicLink() ? links : files).push(path);
+      names = readdirSync(worktree).filter(namesProdKeyFile);
     } catch (error) {
-      if (error instanceof Error && 'code' in error && ABSENT.has(String(error.code))) continue;
-      untold.push(path);
+      if (!absent(error)) untold.push(join(worktree, PROD_KEY_FILE));
+      continue;
     }
+    for (const path of names.map((name) => join(worktree, name)))
+      try {
+        const entry = lstatSync(path, { throwIfNoEntry: false });
+        if (entry) (entry.isSymbolicLink() ? links : files).push(path);
+      } catch (error) {
+        if (!absent(error)) untold.push(path);
+      }
   }
   return { links, files, untold };
 }

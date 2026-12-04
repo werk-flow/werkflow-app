@@ -64,6 +64,15 @@ test('the machine check passes only while no worktree holds the PROD key file or
     expect(reason).toContain('bun run prod-key:unlink');
     expect(reason).toContain(`PROD keys at ${join(main, PROD_KEY_FILE)};`);
 
+    // A link under another case of the name counts too: a case-insensitive volume resolves it to the file.
+    const upper = join(two, PROD_KEY_FILE.toUpperCase());
+    symlinkSync(join(root, 'nowhere'), upper);
+    const withUpper = prodKeyEntries(two);
+    expect('links' in withUpper ? withUpper.links.toSorted() : []).toEqual(
+      [join(one, PROD_KEY_FILE), upper].toSorted(),
+    );
+    expect(unlinkProdKeyLinks([upper]).removed).toEqual([upper]);
+
     // The links go; the file stays for the owner, and the check still fails on it.
     expect(unlinkProdKeyLinks('links' in entries ? entries.links : [])).toEqual({
       removed: [join(one, PROD_KEY_FILE)],
