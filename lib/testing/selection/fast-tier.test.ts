@@ -241,7 +241,7 @@ test("a SQL group runs for its own assertions, and every SQL group for the schem
   for (const file of [
     'supabase/migrations/20261120000000_planning.sql',
     'supabase/tests/helpers.sql',
-    'lib/supabase/database.types.ts',
+    'packages/database-types/database.types.ts',
     'lib/personnel/holidays.ts',
     'lib/testing/selection/sql-assertion-files.ts',
   ])
@@ -259,6 +259,14 @@ test('a change inside the rows of a group registry runs every component area and
     expect(result.sql).toEqual(EVERYTHING.sql);
   }
   expect(plan(['lib/testing/selection/dialog-inventory.ts']).sql).toEqual([]);
+});
+
+// A row moved from one SQL group's list to another changes no assertion file, only which group runs it.
+test('a change inside the SQL file lists runs every SQL group and no component area', () => {
+  const lists = 'lib/testing/selection/sql-file-lists.ts';
+  const result = plan([lists], { rowChanges: [lists] });
+  expect(result.sql).toEqual(EVERYTHING.sql);
+  expect(result.components).toEqual([]);
 });
 
 test('the one unresolved import of each untracked importer is its gitignored private code', () => {

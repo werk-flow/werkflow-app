@@ -5,7 +5,7 @@ import 'server-only';
 
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import type { ActionContext } from '@/lib/org/action-context';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 import { getBusinessTodayIso } from '@/lib/date-time/berlin';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { logError } from '@/lib/logging';

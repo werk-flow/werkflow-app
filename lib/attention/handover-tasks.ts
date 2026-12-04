@@ -1,5 +1,5 @@
 import { formatBerlinLocalDate } from '@/lib/date-time/berlin';
-import type { Database, Tables } from '@/lib/supabase/database.types';
+import type { Database, Tables } from '@werkflow/database-types';
 import { resolveChildState } from '@/lib/work-handover/project-state';
 import type { WorkExecutionState } from '@/lib/work-lifecycle/types';
 import type { AttentionTask } from './types';

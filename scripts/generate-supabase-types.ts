@@ -20,7 +20,7 @@ import { getSpawnFailureDetail } from '../lib/testing/runner/spawn-result';
 
 const DEV_PROJECT_ID = 'mbkkzuqjbdvzelqvuzcn';
 const REPOSITORY_ROOT = resolve(import.meta.dir, '..');
-const OUTPUT_PATH = resolve(REPOSITORY_ROOT, 'lib', 'supabase', 'database.types.ts');
+const OUTPUT_PATH = resolve(REPOSITORY_ROOT, 'packages', 'database-types', 'database.types.ts');
 const CHECK_ONLY = process.argv.slice(2).includes('--check');
 /**
  * The types of this tree's committed migrations instead of DEV's: a pull request's migration

@@ -125,7 +125,7 @@ test('the scan flags an unbatched id list in a route, a component or a hook, and
   expect(unbatchedListCalls('app/(app)/probe/page.tsx', batched)).toEqual([]);
   // Every product root is scanned, not lib/ alone.
   const scanned = new Set(listProductSources().map((file) => file.split('/')[0]));
-  expect([...scanned].sort()).toEqual(['app', 'components', 'hooks', 'lib']);
+  expect([...scanned].sort()).toEqual(['app', 'components', 'hooks', 'lib', 'packages']);
 });
 
 test('every id list sent to PostgREST is fixed, batched, or a reviewed bounded site', () => {

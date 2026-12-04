@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { escapeHtml } from '@/lib/format/html';
-import type { Json } from '@/lib/supabase/database.types';
+import type { Json } from '@werkflow/database-types';
 import type { WorkHandoverTargetSnapshot } from './types';
 
 const WORK_HANDOVER_RENDERER_VERSION = 'p1-17-html-v1';

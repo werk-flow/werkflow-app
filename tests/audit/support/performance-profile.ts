@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { z } from 'zod';
 
-import type { Database } from '../../../lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import type { TableInsert } from '../../../lib/supabase/table-insert';
 import { resolveBerlinWallTime } from '../../../lib/planning/date-time';
 import { shiftIsoDateByDays } from '../../../lib/personnel/types';

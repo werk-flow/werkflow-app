@@ -1,6 +1,6 @@
 import { resolveBerlinWallTime } from '../../../lib/date-time/berlin';
 import { shiftIsoDateByDays } from '../../../lib/personnel/types';
-import type { TablesInsert } from '../../../lib/supabase/database.types';
+import type { TablesInsert } from '@werkflow/database-types';
 import type { TestRole, TestWorld } from '../../golden/support/world';
 import { seedCustomer } from '../../golden/support/db/customers';
 import {

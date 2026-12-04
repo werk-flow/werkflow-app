@@ -5,7 +5,7 @@ import type { ActionContext } from '@/lib/org/action-context';
 import { noteApprovedRequest } from '@/lib/requests/ai-capture';
 import { REQUEST_CATEGORY_LABELS, REQUEST_URGENCY_LABELS } from '@/lib/requests/types';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { Constants } from '@/lib/supabase/database.types';
+import { Constants } from '@werkflow/database-types';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 

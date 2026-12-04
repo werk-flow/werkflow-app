@@ -1,4 +1,4 @@
-import type { FieldSyncTodayAssignment } from '@/lib/field-sync/today-snapshot';
+import type { FieldSyncTodayAssignment } from '@werkflow/contracts/today';
 
 // Which part of the stored day an address shows without signal (decision
 // record 0010, "Device data"): a job page's address shows that job's pack,

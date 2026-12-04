@@ -1,6 +1,8 @@
-import 'fake-indexeddb/auto';
-
 import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from 'bun:test';
+import { preserveTestProperties } from '@/lib/testing/test-properties';
+import { IDBObjectStore } from 'fake-indexeddb';
+import { installMemoryLocalStorage } from '@/lib/testing/fixtures/memory-local-storage';
+import { installFakeIndexedDB } from '@/lib/testing/fixtures/fake-indexed-db';
 
 import {
   MORNING,
@@ -9,7 +11,6 @@ import {
   holder,
   letQueuedWorkRun,
   snapshot,
-  installMemoryLocalStorage,
 } from '@/lib/testing/fixtures/today-device';
 import { dropTodayClaim, keepTodayFresh, onTodaySaved } from './today-refresh';
 import { claimToday, refreshTodayOnDevice } from './today-sync';
@@ -22,6 +23,7 @@ import {
   todayWipeGeneration,
 } from './today-wipe';
 
+installFakeIndexedDB();
 installMemoryLocalStorage();
 
 /** How long a wipe waits for a delete that reports nothing (today-wipe.ts). */
@@ -494,7 +496,7 @@ describe('the device claim and its owner', () => {
 describe('keeping the day fresh while the app is open', () => {
   const otherOrganization = { ...holder, organizationId: '9a000000-0000-4000-8000-0000000000b1' };
   const requested: string[] = [];
-  const realFetch = globalThis.fetch;
+  const restoreBrowser = preserveTestProperties(globalThis, 'window', 'fetch');
 
   function installBrowser(answerFor: (organizationId: string) => Promise<Response>): void {
     const listeners = { addEventListener: () => undefined };
@@ -509,7 +511,7 @@ describe('keeping the day fresh while the app is open', () => {
   }
 
   afterEach(() => {
-    globalThis.fetch = realFetch;
+    restoreBrowser();
     requested.length = 0;
   });
 

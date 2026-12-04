@@ -1,5 +1,6 @@
 'use client';
 
+import { FIELD_SYNC_OPERATIONS_PATH, WORK_ARTIFACT_DRAFT_KIND } from '@werkflow/contracts/operations';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { uploadDocumentDirect, type UploadFailureReason } from '@/lib/documents/upload-client';
 import { logError } from '@/lib/logging';
@@ -25,10 +26,6 @@ import { createListeners } from '@/lib/listeners';
 // Then one `work_artifact.draft` operation attaches the draft and its photos:
 // a resend repeats the operation id, so the server writes one revision. The
 // server's outcome decides what stays on the phone, never the device.
-
-const OPERATIONS_PATH = '/api/field-sync/v1/operations';
-/** The operation kind `lib/field-sync/work-artifact-draft.ts` accepts. */
-const DRAFT_KIND = 'work_artifact.draft';
 
 /** What a send left of one draft. */
 export type DraftSendOutcome =
@@ -146,7 +143,7 @@ const answerSchema = z.union([z.object({ results: z.array(verdictSchema).length(
 /** The server's verdict on the one operation sent, or null when no readable answer came. */
 async function attach(draft: StoredDraft): Promise<{ outcome: string; code: string; status: number } | null> {
   try {
-    const response = await fetch(OPERATIONS_PATH, {
+    const response = await fetch(FIELD_SYNC_OPERATIONS_PATH, {
       method: 'POST',
       cache: 'no-store',
       credentials: 'same-origin',
@@ -158,7 +155,7 @@ async function attach(draft: StoredDraft): Promise<{ outcome: string; code: stri
         operations: [
           {
             operationId: draft.operationId,
-            kind: DRAFT_KIND,
+            kind: WORK_ARTIFACT_DRAFT_KIND,
             capturedAt: draft.updatedAt,
             sentAt: new Date().toISOString(),
             organizationId: draft.organizationId,

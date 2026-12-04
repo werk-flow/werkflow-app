@@ -1,0 +1,20 @@
+{
+  "name": "@werkflow/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": [
+    "./src/zod-members.ts"
+  ],
+  "exports": {
+    "./operations": "./src/operations.ts",
+    "./outcomes": "./src/outcomes.ts",
+    "./today": "./src/today.ts",
+    "./uuid": "./src/uuid.ts",
+    "./zod": "./src/zod.ts",
+    "./zod-members": "./src/zod-members.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

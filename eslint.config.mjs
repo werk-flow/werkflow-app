@@ -11,6 +11,7 @@ import {
 } from './eslint-rules/playwright-spec-rules.mjs';
 import { LAB_DIGEST_SUPPORT_FILES } from './eslint-rules/playwright-wait-rules.mjs';
 import { fieldSyncRules } from './eslint-rules/field-sync-rules.mjs';
+import { packageRules } from './eslint-rules/package-rules.mjs';
 import { qualityRules } from './eslint-rules/quality-rules.mjs';
 import { realtimeRules } from './eslint-rules/realtime-rules.mjs';
 import { testHygieneRules } from './eslint-rules/test-hygiene-rules.mjs';
@@ -45,9 +46,10 @@ const authSelectors = [
 // hand-made production organization ids, so a validator that used it returned
 // invalid_input for those tenants without logging. A hand-written uuid regex
 // drifts the same way (a strict one refused production timeline cursors). The
-// app-wide validator is uuidSchema or isUuid in lib/validation/uuid.ts, whose
-// named exception follows the product block; the Deno edge functions, which
-// cannot import it, keep only the zod bans.
+// app-wide validator is uuidSchema or isUuid from lib/validation/uuid.ts, which
+// the contracts package's uuid.ts holds with its named exception after the
+// product block; the Deno edge functions, which cannot import it, keep only the
+// zod bans.
 const uuidSelectors = [
   {
     selector:
@@ -799,6 +801,7 @@ const productFiles = [
   'components/**/*.{ts,tsx}',
   'hooks/**/*.{ts,tsx}',
   'lib/**/*.{ts,tsx}',
+  'packages/**/*.{ts,tsx}',
 ];
 
 const sonnerImportPath = {
@@ -1098,9 +1101,10 @@ const eslintConfig = defineConfig([
       'no-useless-escape': 'error',
     },
   },
-  // The Deno edge functions have their own module graph and cannot import
-  // lib/validation/uuid.ts; mail-delivery checks a mail provider's message id,
-  // not a database id. They keep every other always-on selector.
+  // The Deno edge functions have their own module graph and cannot import the
+  // uuid validator of the contracts package; mail-delivery checks a mail
+  // provider's message id, not a database id. They keep every other always-on
+  // selector.
   {
     files: ['supabase/functions/**/*.ts'],
     rules: {
@@ -1181,7 +1185,7 @@ const eslintConfig = defineConfig([
   // directive that disables a size rule.
   {
     files: productFiles,
-    ignores: ['lib/supabase/database.types.ts'],
+    ignores: ['packages/database-types/database.types.ts'],
     rules: {
       'max-lines': ['error', { max: MODULE_LINE_LIMIT, skipBlankLines: false, skipComments: false }],
     },
@@ -1433,7 +1437,7 @@ const eslintConfig = defineConfig([
   },
   // The one home of the permissive uuid validator spells its pattern and uses zod's primitives.
   {
-    files: ['lib/validation/uuid.ts'],
+    files: ['packages/contracts/src/uuid.ts'],
     rules: {
       'no-restricted-syntax': productRestrictions({ allow: uuidSelectors }),
     },
@@ -1693,6 +1697,21 @@ const eslintConfig = defineConfig([
     files: ['lib/ai/tools/define-tool.ts'],
     rules: {
       'no-restricted-imports': importRestrictions({ libLayer: true, aiSdk: false, aiToolHelpers: false }),
+    },
+  },
+  // A workspace package reaches no app, no path out of its folder, no Next.js server module and no
+  // Supabase client (eslint-rules/package-rules.mjs), and no inline disable switches that off. The
+  // disable ban repeats the product block's rule, which this block replaces for packages.
+  {
+    files: ['packages/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'],
+    plugins: { package: packageRules, ...eslintComments.recommended.plugins },
+    rules: {
+      'package/boundary': 'error',
+      '@eslint-community/eslint-comments/no-restricted-disable': [
+        'error',
+        'realtime/no-interval',
+        'package/boundary',
+      ],
     },
   },
   // The registry wraps the Radix primitives; it keeps every other import ban.

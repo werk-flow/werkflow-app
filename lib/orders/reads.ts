@@ -9,7 +9,7 @@ import { resolveActionContext } from '@/lib/org/action-context';
 import { workLeadTargetSchema, type WorkLeadTarget } from '@/lib/projects/work-lead-types';
 import { isWorkLeadOf } from '@/lib/responsibilities/work-lead';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { Constants } from '@/lib/supabase/database.types';
+import { Constants } from '@werkflow/database-types';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import { chargingPricingSchema } from './charging-basis';

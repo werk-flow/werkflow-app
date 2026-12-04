@@ -2,7 +2,7 @@ import 'server-only';
 
 import { DOCUMENT_CATEGORY_LABELS, toDocumentCategory } from '@/lib/documents/types';
 import type { AdminClient } from '@/lib/supabase/admin';
-import type { Json } from '@/lib/supabase/database.types';
+import type { Json } from '@werkflow/database-types';
 import { toJson } from '@/lib/supabase/json';
 import { readInBatches } from '@/lib/supabase/query-batches';
 import { WORK_ARTIFACT_KIND_LABELS } from '@/lib/work-artifacts/types';

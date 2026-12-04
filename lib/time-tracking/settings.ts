@@ -1,6 +1,6 @@
 import { z } from '@/lib/zod';
 
-import type { Database, Json } from '@/lib/supabase/database.types';
+import type { Database, Json } from '@werkflow/database-types';
 import type { StandbyRuleVersion } from './standby-rule';
 
 export type OrgBreakMode = Database['public']['Enums']['time_tracking_break_mode'];

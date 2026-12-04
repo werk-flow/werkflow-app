@@ -129,9 +129,11 @@ const SQL_HARNESS = [
 /** Fast-tier entry points beyond the groups' own test files. */
 export const FAST_TIER_GRAPH_ROOTS: readonly string[] = [...CONTRACT_HARNESS, ...SQL_HARNESS];
 
-const GENERATED_TYPES = 'lib/supabase/database.types.ts';
+const GENERATED_TYPES = 'packages/database-types/database.types.ts';
 /** The registries whose rows define the SQL groups and the component areas (ci-plan.ts, `REGISTRY_ROWS`). */
 const GROUP_REGISTRIES = ['lib/testing/selection/test-groups.ts', 'lib/testing/selection/component-areas.ts'];
+/** The registry whose rows are the SQL groups' file lists; its rows change only which SQL assertions run. */
+const SQL_FILE_LISTS = 'lib/testing/selection/sql-file-lists.ts';
 
 /**
  * Which component, unit, SQL and static groups a CI run needs for its diff, as `test:verify`
@@ -226,7 +228,8 @@ function planFastTier(
     const code = changed.filter((file) => !isDocsFile(file));
     const registry = input.rowChanges.find((file) => GROUP_REGISTRIES.includes(file));
     selectComponents(componentAreas, componentHarness, code, registry, take);
-    selectSql(ofKind('sql'), sqlHarness, code, registry, take);
+    const sqlRegistries = [registry, ...input.rowChanges.filter((file) => file === SQL_FILE_LISTS)];
+    selectSql(ofKind('sql'), sqlHarness, code, sqlRegistries, take);
   }
   const selected = (kind: string): string[] =>
     input.groups.filter((group) => group.kind === kind && group.id in reasons).map((group) => group.id);
@@ -274,7 +277,7 @@ function selectSql(
   groups: readonly FastTierGroup[],
   harness: ReturnType<typeof closure>,
   changed: readonly string[],
-  registry: string | undefined,
+  registries: readonly (string | undefined)[],
   take: Take,
 ): void {
   if (harness.unresolved && changed.length)
@@ -285,7 +288,7 @@ function selectSql(
     else if (
       file.startsWith('supabase/') ||
       file === GENERATED_TYPES ||
-      file === registry ||
+      registries.includes(file) ||
       harness.files.has(file)
     )
       take(groups, `Schema, generated types or the SQL job's scripts changed (${file})`);

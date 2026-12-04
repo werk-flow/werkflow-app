@@ -1,40 +1,10 @@
-import 'fake-indexeddb/auto';
-
-import type { FieldSyncToday } from '@/lib/field-sync/today-snapshot';
+import type { FieldSyncToday } from '@werkflow/contracts/today';
 import type { TodayHolder } from '@/lib/field-sync/device/today-sync';
 
-// What the today snapshot's unit tests share (lib/field-sync/device/today-*.test.ts): the origin's
-// localStorage, the person and the day, and a server that answers each refresh. The phone keeps
+// What the today snapshot's unit tests share (lib/field-sync/device/today-*.test.ts): the person,
+// the day, and a server that answers each refresh. The phone keeps
 // one snapshot of the current Berlin day for the signed-in person and organization (decision
 // record 0010, "Device data"), in real IndexedDB semantics (fake-indexeddb).
-
-/** localStorage, shared by every tab of an origin: the stand-in for another tab's wipe signal. */
-class MemoryStorage implements Storage {
-  private readonly values = new Map<string, string>();
-  get length(): number {
-    return this.values.size;
-  }
-  clear(): void {
-    this.values.clear();
-  }
-  getItem(key: string): string | null {
-    return this.values.get(key) ?? null;
-  }
-  key(index: number): string | null {
-    return [...this.values.keys()][index] ?? null;
-  }
-  removeItem(key: string): void {
-    this.values.delete(key);
-  }
-  setItem(key: string, value: string): void {
-    this.values.set(key, value);
-  }
-}
-
-/** Gives the test file an empty localStorage of its own, as every tab of one origin shares it. */
-export function installMemoryLocalStorage(): void {
-  globalThis.localStorage = new MemoryStorage();
-}
 
 /** Lets every queued task and IndexedDB event run; no clock is involved. */
 export async function letQueuedWorkRun(): Promise<void> {

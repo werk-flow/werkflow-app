@@ -1,5 +1,5 @@
 import type { ActionResult } from '@/lib/action-result';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 
 export const MAINTENANCE_COVERAGE_STATUSES = [
   'active',
