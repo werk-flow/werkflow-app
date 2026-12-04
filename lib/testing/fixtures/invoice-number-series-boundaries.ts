@@ -152,7 +152,14 @@ await assertRefused(
   'none',
 );
 
-// The Admin's writes carry the own organization and actor.
+// The Admin's writes carry the own organization and actor, and the kinds' save each kind's own series,
+// so a kind left out or two kinds exchanged fail here.
+const distinctKinds = {
+  rechnung: '97300000-0000-4000-8000-000000000011',
+  anzahlungsrechnung: '97300000-0000-4000-8000-000000000012',
+  abschlagsrechnung: '97300000-0000-4000-8000-000000000013',
+  schlussrechnung: '97300000-0000-4000-8000-000000000014',
+};
 refuseForeignIds(world, new Map(), { id: ownSeriesId, version: 2 });
 world.rpcCalls.length = 0;
 assert.deepEqual(await saveInvoiceNumberSeries({ organizationId: ORGANIZATION_A, series: null, values }), {
@@ -160,21 +167,19 @@ assert.deepEqual(await saveInvoiceNumberSeries({ organizationId: ORGANIZATION_A,
   id: ownSeriesId,
   version: 2,
 });
-assert.deepEqual(
-  await setInvoiceKindSeries({ organizationId: ORGANIZATION_A, kinds: kindsOf(ownSeriesId) }),
-  {
-    success: true,
-  },
-);
+assert.deepEqual(await setInvoiceKindSeries({ organizationId: ORGANIZATION_A, kinds: distinctKinds }), {
+  success: true,
+});
 assert.deepEqual(
   world.rpcCalls.map((call) => [
     call.name,
     call.args.p_organization_id,
     call.args.p_actor_id,
     call.args.p_series_id ?? null,
+    call.args.p_kinds ?? null,
   ]),
   [
-    ['save_invoice_number_series', ORGANIZATION_A, CALLER_ID, null],
-    ['set_invoice_kind_series', ORGANIZATION_A, CALLER_ID, null],
+    ['save_invoice_number_series', ORGANIZATION_A, CALLER_ID, null, null],
+    ['set_invoice_kind_series', ORGANIZATION_A, CALLER_ID, null, distinctKinds],
   ],
 );

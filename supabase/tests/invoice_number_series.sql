@@ -1,6 +1,6 @@
 -- Several number series per organization, each invoice kind issued from the
 -- series the Admin chose for it
--- (migration 20271003100001_issue_each_invoice_kind_from_its_number_series.sql):
+-- (migration 20271020180001_issue_each_invoice_kind_from_its_number_series.sql):
 -- R4's series becomes „Standard“ unchanged; each series numbers on its own and
 -- without a gap; a Stornorechnung takes its original's series; no prefix could
 -- print another series' number; a series with an issued invoice keeps its
@@ -215,6 +215,10 @@ from (values
 select pg_temp.expect_refusal('a direct write naming an inactive series', format(
   'update public.invoice_kind_series set series_id = %L where organization_id = %L and kind = ''rechnung''',
   pg_temp.id('altsystem'), '38110000-0000-4000-8000-000000000010'), 'invoice_series_inactive');
+-- The previous release's settings form reads the series a plain Rechnung takes, „Standard“, now.
+create temp table legacy_form on commit drop as
+select (public.get_invoice_settings('38110000-0000-4000-8000-000000000010') ->> 'version')::integer as version;
+grant select on legacy_form to service_role;
 -- Plain Rechnungen take „Kundendienst“, the instalment kinds stay with „Standard“.
 select public.set_invoice_kind_series('38110000-0000-4000-8000-000000000001', '38110000-0000-4000-8000-000000000010',
   pg_temp.kinds('kundendienst', 'standard'));
@@ -225,6 +229,38 @@ select pg_temp.expect_refusal('an inactive series that a kind names', format(
   'select public.save_invoice_number_series(%L, %L, %L, 2, %L)', '38110000-0000-4000-8000-000000000001',
   '38110000-0000-4000-8000-000000000010', pg_temp.id('standard'),
   pg_temp.series('Standard', 'RE-', 3, 1) || '{"active":false}'), 'invoice_series_in_use');
+
+-- That form, read before plain Rechnungen moved, saves nothing: neither its terms nor its numbers reach
+-- „Kundendienst“. Read again, it saves the series a plain Rechnung takes now.
+create function pg_temp.legacy_settings(p_due_days integer, p_prefix text, p_digits integer, p_next integer)
+returns jsonb language sql as $$
+  select jsonb_build_object('paymentDueDays', p_due_days, 'discountDays', null, 'discountBasisPoints', null,
+    'numberPrefix', p_prefix, 'numberWithYear', false, 'numberMinDigits', p_digits, 'nextNumber', p_next,
+    'numberYear', 2000)
+$$;
+grant execute on function pg_temp.legacy_settings(integer, text, integer, integer) to service_role;
+select pg_temp.expect_refusal('a settings form read before plain Rechnungen moved', format(
+  'select public.save_invoice_settings(%L, %L, %s, %L)', '38110000-0000-4000-8000-000000000001',
+  '38110000-0000-4000-8000-000000000010', (select version from legacy_form),
+  pg_temp.legacy_settings(30, 'LG-', 2, 77)), 'stale_version');
+do $$
+begin
+  if (select (number_prefix, number_min_digits, next_number)::text from public.invoice_number_series
+      where id = pg_temp.id('kundendienst')) is distinct from ('KD-', 4, 501)::text
+    or (public.get_invoice_settings('38110000-0000-4000-8000-000000000010') ->> 'paymentDueDays')::integer
+      is distinct from 14 then
+    raise exception 'a stale settings form changed %', public.get_invoice_settings('38110000-0000-4000-8000-000000000010');
+  end if;
+  perform public.save_invoice_settings('38110000-0000-4000-8000-000000000001',
+    '38110000-0000-4000-8000-000000000010',
+    (public.get_invoice_settings('38110000-0000-4000-8000-000000000010') ->> 'version')::integer,
+    pg_temp.legacy_settings(21, 'KD-', 4, 501));
+  if (public.get_invoice_settings('38110000-0000-4000-8000-000000000010') ->> 'paymentDueDays')::integer
+    is distinct from 21 then
+    raise exception 'a settings form read after the move did not save';
+  end if;
+end;
+$$;
 
 -- Three plain Rechnungen and an Abschlagsrechnung of the job, complete.
 insert into ids

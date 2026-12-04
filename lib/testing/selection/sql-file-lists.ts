@@ -49,11 +49,15 @@ export const INVOICE_DRAFT_SQL_FILES: readonly string[] = [
   'invoice_billing_positions_concurrency.sql',
 ];
 
-/** An invoice's issue, its original, and its number series under concurrency (`sql:invoice-issue`). */
+/**
+ * An invoice's issue, its original, and its number series, under concurrency and as the previous release
+ * calls them (`sql:invoice-issue`).
+ */
 export const INVOICE_ISSUE_SQL_FILES: readonly string[] = [
   'invoice_issue.sql',
   'invoice_issue_concurrency.sql',
   'invoice_number_series.sql',
+  'invoice_number_series_rollback.sql',
 ];
 
 /**

@@ -21,6 +21,8 @@ declare global {
     uiContractInvoiceIssuedElsewhere: (() => void) | null;
     /** Renders the settings page again as read after New Year's midnight: the series restarts at 1. */
     uiContractInvoiceSettingsNewYear: (() => void) | null;
+    /** Renders the settings page again as after the Admin added an active series, „Kundendienst <n>“. */
+    uiContractInvoiceSeriesAdded: (() => void) | null;
     /** Renders „Versand“ again as read after the retry: one more attempt, refused by the provider. */
     uiContractDeliveryRefresh: (() => void) | null;
     /** What React reported while it hydrated the server-rendered „Versand“, such as a mismatch. */
@@ -135,6 +137,23 @@ export function InvoiceSettingsContractFixture(): React.JSX.Element {
         ...NUMBERING,
         numberYear: 2038,
         series: [{ ...STANDARD, nextNumber: 1, nextInvoiceNumber: 'RE-2038-001' }],
+      });
+    window.uiContractInvoiceSeriesAdded = () =>
+      setNumbering((current) => {
+        const count = current.series.length;
+        return {
+          ...current,
+          series: [
+            ...current.series,
+            {
+              ...STANDARD,
+              id: `00000000-0000-4000-8000-0000000000b${count}`,
+              name: `Kundendienst ${count}`,
+              numberPrefix: `KD${count}-`,
+              nextInvoiceNumber: `KD${count}-2037-057`,
+            },
+          ],
+        };
       });
   }, []);
   return (

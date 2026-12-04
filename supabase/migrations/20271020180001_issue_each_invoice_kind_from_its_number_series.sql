@@ -51,8 +51,14 @@
 -- runner applies the file as one implicit transaction, which refuses a top-level LOCK; taken in a
 -- block, the lock holds until the migration commits. invoices first, in the mode its ALTER below needs,
 -- since an issue in flight holds its draft's row before it reaches invoice_settings.
+-- organizations before both, in the mode its CREATE TRIGGER below needs: no organization is created
+-- between the copy, whose snapshot would miss it, and the trigger that starts a new one's series. An
+-- organization committed before the lock is copied; one that waits for it runs the trigger. Creating
+-- or deleting an organization takes its own row before invoices, and an issue reads organizations only
+-- under row locks, which this mode lets through, so the order meets theirs.
 do $$
 begin
+  lock table public.organizations in share row exclusive mode;
   lock table public.invoices in access exclusive mode;
   lock table public.invoice_settings in share row exclusive mode;
 end;
@@ -302,12 +308,27 @@ security invoker
 set search_path to ''
 as $$
 begin
-  -- The share lock keeps the series from turning inactive before this row commits.
-  if not exists (
-    select 1 from public.invoice_number_series series
-    where series.id = new.series_id and series.organization_id = new.organization_id and series.active
-    for share
+  -- The previous release's settings form edits the series a plain Rechnung takes under the settings'
+  -- version: a move of that kind makes such a form stale, so it never writes into the other series.
+  -- The organization's row first, in the order every issue locks it before a series. An upsert fires
+  -- the insert trigger before it meets the kind's row, so an insert compares with that row too.
+  if new.kind = 'rechnung' and new.series_id is distinct from (
+    case when tg_op = 'UPDATE' then old.series_id else (
+      select map.series_id from public.invoice_kind_series map
+      where map.organization_id = new.organization_id and map.kind = 'rechnung') end
   ) then
+    perform 1 from public.invoice_settings settings
+    where settings.organization_id = new.organization_id
+    for update;
+    update public.invoice_settings settings set version = settings.version + 1
+    where settings.organization_id = new.organization_id;
+  end if;
+  -- The write, not only a lock, gives the series row a new version: a deactivation whose snapshot
+  -- predates this row's commit fails to serialize instead of committing beside it, under any isolation
+  -- level, and one that comes after reads the kind and is refused.
+  update public.invoice_number_series series set updated_at = series.updated_at
+  where series.id = new.series_id and series.organization_id = new.organization_id and series.active;
+  if not found then
     raise exception 'invoice_series_inactive';
   end if;
   return new;
@@ -875,7 +896,7 @@ as $$
 declare
   v_series public.invoice_number_series;
   v_name text := btrim(p_series ->> 'name');
-  v_year constant integer := extract(year from (now() at time zone 'Europe/Berlin'))::integer;
+  v_year integer;
 begin
   if p_actor_id is null or p_organization_id is null or jsonb_typeof(p_series) is distinct from 'object'
     or (p_series_id is null) <> (p_expected_version is null)
@@ -890,7 +911,10 @@ begin
     if not found then raise exception 'invoice_series_not_found'; end if;
     if v_series.version <> p_expected_version then raise exception 'stale_version'; end if;
   end if;
-  -- A year-based series read in another year (a form opened before New Year's midnight) is read again.
+  -- The Berlin year once the locks are held, not when the transaction began: a save that waited across
+  -- New Year's midnight is checked against the new year. A year-based series read in another year (a
+  -- form opened before that midnight) is read again.
+  v_year := extract(year from (clock_timestamp() at time zone 'Europe/Berlin'))::integer;
   if v_series.first_issued_at is null and (p_series ->> 'numberWithYear')::boolean
     and (p_series ->> 'numberYear')::integer is distinct from v_year
   then
@@ -980,7 +1004,9 @@ revoke all on function public.delete_invoice_number_series(uuid, uuid, uuid, int
 grant execute on function public.delete_invoice_number_series(uuid, uuid, uuid, integer) to service_role;
 
 -- Sets the series of every kind from p_kinds ({ "<kind>": "<series id>" } for all four kinds); one series
--- may serve several. The whole choice is saved at once, so the last save stands. Admin only. Refusals:
+-- may serve several. The whole choice is saved at once, so the last save stands. A move of plain
+-- Rechnungen steps the settings' version (the guard of the kinds), which the organization's row,
+-- inserted under the lock here, carries. Admin only. Refusals:
 -- invalid_input, not_authorized, invoice_series_inactive (not an active series of the organization).
 create function public.set_invoice_kind_series(p_actor_id uuid, p_organization_id uuid, p_kinds jsonb)
 returns void
@@ -1074,7 +1100,7 @@ declare
   v_settings public.invoice_settings;
   v_series public.invoice_number_series;
   v_version integer;
-  v_year integer := extract(year from (now() at time zone 'Europe/Berlin'))::integer;
+  v_year integer;
 begin
   if p_actor_id is null or p_organization_id is null or p_expected_version is null
     or jsonb_typeof(p_settings) is distinct from 'object'
@@ -1119,7 +1145,9 @@ begin
       on series.id = map.series_id and series.organization_id = map.organization_id
     where map.organization_id = p_organization_id and map.kind = 'rechnung'
     for update of series;
-    -- A year-based series read in another year (a form opened before New Year's midnight) is read again.
+    -- The Berlin year once the locks are held, as save_invoice_number_series reads it. A year-based series
+    -- read in another year (a form opened before New Year's midnight) is read again.
+    v_year := extract(year from (clock_timestamp() at time zone 'Europe/Berlin'))::integer;
     if (p_settings ->> 'numberWithYear')::boolean and v_series.first_issued_at is null
       and (p_settings ->> 'numberYear')::integer is distinct from v_year
     then

@@ -404,7 +404,7 @@ export function InvoiceNumberSeriesSettings({
         </CardContent>
       </Card>
       <KindSeriesCard
-        key={`${organizationId}:${JSON.stringify(numbering.kinds)}:${numbering.series.length}`}
+        key={`${organizationId}:${JSON.stringify(numbering.kinds)}`}
         organizationId={organizationId}
         numbering={numbering}
         canEdit={canEdit}

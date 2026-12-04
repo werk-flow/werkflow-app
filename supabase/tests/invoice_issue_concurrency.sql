@@ -2,7 +2,7 @@
 -- invoice under it, and an issue whose transaction rolls back uses no number
 -- (migration 20270205090000_issue_invoices_with_gapless_numbers.sql), in
 -- each series of the organization
--- (migration 20271003100001_issue_each_invoice_kind_from_its_number_series.sql). The
+-- (migration 20271020180001_issue_each_invoice_kind_from_its_number_series.sql). The
 -- first session issues a draft and keeps its transaction open; the second
 -- session's issue, checked under the same number, waits for the series' row
 -- lock and, once the first commits, is refused invoice_number_moved without
@@ -436,6 +436,43 @@ begin
   end if;
 end $$;
 select dblink_exec('issue_race_second', 'rollback');
+
+-- A kind's move onto a series races the series' deactivation: under Repeatable Read, a deactivation whose
+-- snapshot predates the move's commit fails to serialize instead of leaving the kind on an inactive series.
+-- Once the kind has left again, a fresh deactivation succeeds.
+select dblink_exec('issue_race_second', 'begin isolation level repeatable read');
+select * from dblink('issue_race_second', $read$select count(*) from public.invoice_kind_series
+  where organization_id = '38070000-0000-4000-8000-000000000010'$read$) as snapshot(kinds bigint);
+select dblink_exec('issue_race_setup', $move$update public.invoice_kind_series set series_id = (
+    select id from public.invoice_number_series
+    where organization_id = '38070000-0000-4000-8000-000000000010' and name = 'Wartung')
+  where organization_id = '38070000-0000-4000-8000-000000000010' and kind = 'schlussrechnung'$move$);
+do $$
+declare
+  v_message text;
+begin
+  perform dblink_exec('issue_race_second', $off$update public.invoice_number_series set active = false
+    where organization_id = '38070000-0000-4000-8000-000000000010' and name = 'Wartung'$off$, false);
+  v_message := dblink_error_message('issue_race_second');
+  if position('could not serialize' in coalesce(v_message, '')) = 0 then
+    raise exception 'a deactivation whose snapshot predates a kind''s move onto its series answered %', v_message;
+  end if;
+end $$;
+select dblink_exec('issue_race_second', 'rollback');
+select dblink_exec('issue_race_setup', $move$update public.invoice_kind_series set series_id = (
+    select id from public.invoice_number_series
+    where organization_id = '38070000-0000-4000-8000-000000000010' and name = 'Standard')
+  where organization_id = '38070000-0000-4000-8000-000000000010' and kind = 'schlussrechnung'$move$);
+select dblink_exec('issue_race_second', $off$update public.invoice_number_series set active = false
+  where organization_id = '38070000-0000-4000-8000-000000000010' and name = 'Wartung'$off$);
+do $$
+begin
+  if (select active from dblink('issue_race_setup', $read$select active from public.invoice_number_series
+      where organization_id = '38070000-0000-4000-8000-000000000010' and name = 'Wartung'$read$)
+      as series(active boolean)) is distinct from false then
+    raise exception 'a deactivation of a series no kind names did not hold';
+  end if;
+end $$;
 
 select dblink_exec('issue_race_setup', statement) from issue_race_cleanup;
 

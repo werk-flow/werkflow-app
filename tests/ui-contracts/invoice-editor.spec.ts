@@ -50,6 +50,22 @@ test('a settings read in a new Berlin year replaces the text read in the old one
   expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(0);
 });
 
+// „Nummernkreis je Rechnungsart“ under Einstellungen → Rechnungen ("Invoice settings"): a kind's series
+// chosen but not yet saved stays while the page renders a newer read with another series added.
+test('a kind series chosen but not saved stays when another series is added', async ({ page }) => {
+  await openContractFixture(page, 'invoice-settings');
+  await page.evaluate(() => window.uiContractInvoiceSeriesAdded?.());
+  const rechnung = page.getByRole('combobox', { name: 'Rechnung', exact: true });
+  await rechnung.click();
+  await page.getByRole('option', { name: 'Kundendienst 1' }).click();
+  await expect(rechnung).toHaveText('Kundendienst 1');
+
+  await page.evaluate(() => window.uiContractInvoiceSeriesAdded?.());
+  await expect(visibleText(page, 'KD2-2037-057')).toBeVisible();
+  await expect(rechnung).toHaveText('Kundendienst 1');
+  expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(0);
+});
+
 // „Versand“ on the invoice page ("Sending invoices"): a cancelled invoice keeps the history of how
 // it went out, read-only, since the database refuses every further send of it.
 test('a cancelled invoice lists its earlier sends and offers no send, retry or manual record', async ({

@@ -4,7 +4,7 @@ import { invoiceKindSchema } from './types';
 
 // The organization's invoice settings: its number series, the series each
 // kind issues from, and the default Zahlungsziel and Skonto of a new draft
-// (supabase/migrations/20271003100001_issue_each_invoice_kind_from_its_number_series.sql).
+// (supabase/migrations/20271020180001_issue_each_invoice_kind_from_its_number_series.sql).
 // The database formats the numbers; the forms only edit the parts.
 
 const invoiceTermsValuesSchema = z
@@ -47,7 +47,11 @@ const numberSeriesValuesSchema = z.object({
   /** With the year, a number reads <prefix><year>-<n> and n restarts each year. */
   numberWithYear: z.boolean(),
   numberMinDigits: z.number().int().min(1).max(10),
-  /** The database's bound: 999,999,999 is a used-up series, which issues nothing until a lower start. */
+  /**
+   * The database's bound: a series at 999,999,999 is used up and issues nothing. An unused series takes
+   * a lower start here. Once a series has issued, a save keeps its number: a series with the year issues
+   * again from 1 in the next Berlin year, one without the year never again.
+   */
   nextNumber: z.number().int().min(1).max(999_999_999),
   /** The Berlin year the series was read in; the save refuses a year-based series read in another. */
   numberYear: z.number().int(),
