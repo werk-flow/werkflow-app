@@ -207,11 +207,13 @@ begin
   end if;
   -- Every position of a new step on the charging basis names the version the office reviewed, whose
   -- rates prefilled its prices: a version recorded since refuses the step.
-  if p_corrects_step_id is null and not v_has_order and exists (
+  -- A step reviewed on the charging basis is refused as well once an order of the work superseded it.
+  if p_corrects_step_id is null and exists (
     select 1 from jsonb_array_elements(p_positions) item(value)
-    where item.value ->> 'basisVersion' is distinct from (
-      select max(basis.version)::text from public.work_charging_bases basis
-      where basis.organization_id = p_organization_id and basis.work_id = p_work_id)
+    where case when v_has_order then item.value ? 'basisVersion'
+      else item.value ->> 'basisVersion' is distinct from (
+        select max(basis.version)::text from public.work_charging_bases basis
+        where basis.organization_id = p_organization_id and basis.work_id = p_work_id) end
   ) then
     raise exception 'basis_changed';
   end if;

@@ -338,9 +338,12 @@ end;
 $$;
 -- An order of the work itself supersedes the Festpreis it kept from before: no new part of it.
 select pg_temp.basis('superseded', pg_temp.id('ordered'), 1, 'festpreis', 48000);
-select pg_temp.expect_refusal('a part of a Festpreis an order superseded',
+select pg_temp.expect_refusal('a part of a Festpreis an order superseded, reviewed on that basis',
   format('select pg_temp.save(%L, %L, 0)', pg_temp.id('ordered'),
-    jsonb_build_array(pg_temp.part('superseded', 100))), 'source_not_found');
+    jsonb_build_array(pg_temp.part('superseded', 100))), 'basis_changed');
+select pg_temp.expect_refusal('a part of a Festpreis an order superseded, naming no reviewed version',
+  format('select pg_temp.save(%L, %L, 0)', pg_temp.id('ordered'),
+    jsonb_build_array(pg_temp.part('superseded', 100) - 'basisVersion')), 'source_not_found');
 
 -- So does an order of a job's project, as K13 reads it: job 53 billed a part of its 300 € Festpreis,
 -- then joined the project. It takes no new step, while a correction of that part still goes back.

@@ -77,14 +77,13 @@ function useStepSave(review: BillingReview, onSaved: () => void) {
   const { run, isPending } = usePendingTask();
   const settle = useSettleOnChange(review.steps.length);
   const [error, setError] = useState<string | null>(null);
-  const save = (step: Pick<SaveBillingStepInput, 'positions' | 'correction'>) =>
+  const save = (step: Pick<SaveBillingStepInput, 'positions' | 'correction' | 'expectedBasisVersion'>) =>
     run(async () => {
       setError(null);
       const since = settle.markChange();
       const values = {
         work: { targetType: review.work.targetType, targetId: review.work.targetId },
         expectedSteps: review.steps.length,
-        expectedBasisVersion: review.chargingBasis?.version ?? null,
         ...step,
       };
       const result = await saveBillingStep({
@@ -315,6 +314,9 @@ function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepS
   const sources = [...review.orders.flatMap((order) => order.sources), ...review.material, ...review.time];
   const { festpreis } = review;
   const [edited, setEdited] = useState<Record<string, RowForm>>({});
+  // The Abrechnungsgrundlage version whose rates the form opened with: its edits keep those prices
+  // across a refresh, so a version recorded meanwhile refuses the save rather than taking them.
+  const [reviewedBasisVersion] = useState(review.chargingBasis?.version ?? null);
   const forms = stepForms(sources, festpreis, edited);
   const festpreisForm = festpreis && forms[festpreisKey(festpreis)];
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -330,7 +332,7 @@ function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepS
       setError('Es ist nichts mehr offen.');
       return;
     }
-    void save({ positions: parsed.value, correction: null });
+    void save({ positions: parsed.value, correction: null, expectedBasisVersion: reviewedBasisVersion });
   };
   const row = (source: BillingSource) => (
     <SourceRow
