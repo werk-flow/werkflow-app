@@ -2,7 +2,7 @@ import 'server-only';
 
 import type { ActionResult } from '@/lib/action-result';
 import type { ServiceManagerContext } from '@/lib/service-cases/manager-context';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 import { jsonRecordOrEmpty } from '@/lib/supabase/json';
 import { readInBatches } from '@/lib/supabase/query-batches';
 

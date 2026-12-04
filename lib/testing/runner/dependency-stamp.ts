@@ -12,8 +12,11 @@ import { join } from 'node:path';
 /** The digest of the install's inputs that `node_modules` was installed from; inside node_modules, so it goes with it. */
 const STAMP = join('node_modules', '.werkflow-installed-bun-lock');
 
-/** What `bun install` installs from: the lockfile, and the pin of the reader it fetches (lib/inventory/wholesaler-reader-install.ts). */
-const INSTALL_INPUTS = ['bun.lock', join('lib', 'inventory', 'wholesaler-reader-pin.json')];
+/**
+ * What `bun install` installs from: the lockfile, its settings in bunfig.toml (the linker decides
+ * the layout), and the pin of the reader it fetches (lib/inventory/wholesaler-reader-install.ts).
+ */
+const INSTALL_INPUTS = ['bun.lock', 'bunfig.toml', join('lib', 'inventory', 'wholesaler-reader-pin.json')];
 
 function lockDigest(repositoryRoot: string): string {
   const hash = createHash('sha256');

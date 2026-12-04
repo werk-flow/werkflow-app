@@ -2,6 +2,10 @@
   "name": "werkflow-app",
   "version": "0.1.0",
   "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "imports": {
     "#failure-metric": {
       "browser": "./lib/failure-metric/browser.ts",
@@ -97,6 +101,8 @@
     "@supabase/ssr": "^0.7.0",
     "@supabase/supabase-js": "^2.82.0",
     "@vercel/functions": "3.10.6",
+    "@werkflow/contracts": "workspace:*",
+    "@werkflow/database-types": "workspace:*",
     "ai": "7.0.171",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

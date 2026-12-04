@@ -1,7 +1,7 @@
 import { createBrowserClient } from '@supabase/ssr';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getSupabasePublishableKey, getSupabaseUrl } from '@/lib/env/public';
-import type { Database } from './database.types';
+import type { Database } from '@werkflow/database-types';
 
 let browserClient: SupabaseClient<Database> | null = null;
 

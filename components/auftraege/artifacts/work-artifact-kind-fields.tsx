@@ -8,7 +8,7 @@ import { DateTimeField } from '@/components/ui/date-time-field';
 import { Field, useFieldContext } from '@/components/ui/field';
 import { QuantityStepper } from '@/components/ui/quantity-stepper';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Constants } from '@/lib/supabase/database.types';
+import { Constants } from '@werkflow/database-types';
 import {
   DEFECT_SEVERITY_LABELS,
   DEFECT_STATE_LABELS,

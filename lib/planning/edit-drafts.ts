@@ -6,7 +6,7 @@ import {
   formatBerlinLocalDateTime,
   resolveBerlinWallTime,
 } from '@/lib/date-time/berlin';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 import { materializeSeries } from './recurrence';
 import type { ParsedPlanningCalendarInput } from './schemas';

@@ -14,7 +14,7 @@ import {
 } from '@/lib/planning/conflict-acknowledgement';
 import { assessJobPlan } from '@/lib/planning/job-team-assessment';
 import type { AdminClient } from '@/lib/supabase/admin';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';

@@ -56,6 +56,8 @@ const nextConfig = (phase: string): NextConfig => ({
       './lib/invoicing/rules/en16931-cii.sef.json.gz',
     ],
   },
+  // The workspace packages ship TypeScript source, never a build (docs/technical/code-quality.md, "Packages").
+  transpilePackages: ['@werkflow/contracts', '@werkflow/database-types'],
   cacheComponents: true,
   // The React Compiler memoizes the WerkFlow KI chat's components, which declare 'use memo'.
   reactCompiler: REACT_COMPILER_OPTIONS,

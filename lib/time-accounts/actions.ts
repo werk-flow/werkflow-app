@@ -9,7 +9,7 @@ import { logError } from '@/lib/logging';
 import { addLocalDays, getBusinessTodayIso } from '@/lib/date-time/berlin';
 import { putStorageObject, discardStorageObjects, createSignedDownloadUrl } from '@/lib/storage/r2';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { Constants } from '@/lib/supabase/database.types';
+import { Constants } from '@werkflow/database-types';
 import { toJson } from '@/lib/supabase/json';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { readTimeAccountManagement, requireAuth } from './access';

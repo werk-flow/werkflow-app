@@ -60,7 +60,7 @@ export const PAYROLL_EXPORT_STATE_LABELS: Readonly<Record<PayrollExportState, st
   failed: 'Fehlgeschlagen',
   superseded: 'Ersetzt',
 };
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 
 export type TimePeriodState = Database['public']['Enums']['time_period_state'];
 export type TimeFindingKind = Database['public']['Enums']['time_period_finding_kind'];

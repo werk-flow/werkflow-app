@@ -6,7 +6,7 @@ import 'server-only';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { getSupabaseUrl } from '@/lib/env/public';
 import { getSupabaseSecretKey } from '@/lib/env/server';
-import type { Database } from './database.types';
+import type { Database } from '@werkflow/database-types';
 import { fetchWithTimeout } from './fetch-with-timeout';
 
 /** The service-role client type, for helpers that take the client as a parameter. */
