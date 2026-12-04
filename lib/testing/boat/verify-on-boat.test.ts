@@ -25,6 +25,7 @@ import {
   changedSinceHead,
   gitEnvironment,
   copyResults,
+  keepRefusal,
   evidenceFiles,
   localReason,
   placeFiles,
@@ -529,6 +530,15 @@ test('a Ctrl-C during the cleanup after a failed setup never falls back', async 
       async () => undefined,
     ),
   ).toBeUndefined();
+});
+
+test('a machine whose command ended is kept, after a failed setup too, unless it ran out of memory', () => {
+  // A branch whose build fails the setup reruns soon; a deleted machine would cost each rerun a start.
+  expect(keepRefusal({ exitCode: 90, oomKilled: false })).toBeUndefined();
+  expect(keepRefusal({ exitCode: 1, oomKilled: false })).toBeUndefined();
+  expect(keepRefusal({ exitCode: 137, oomKilled: true })).toBe('it ran out of memory');
+  // A failed upload or a lost command leaves no exit code: the machine's state is unknown.
+  expect(keepRefusal(undefined)).toBe('no exit code');
 });
 
 test('an import never writes through a destination hard link and writes nothing when one file conflicts', () => {
