@@ -19,6 +19,7 @@ const recorded: ChargingBasisVersion = {
   version: 1,
   reason: null,
   basis: { kind: 'festpreis', fixedPriceCents: 48_000, fixedPriceText: 'Spülkasten tauschen' },
+  skontoTiers: [{ prepaymentShareBasisPoints: 2000, skontoBasisPoints: 200 }],
   orderedByName: 'Erika Musterfrau',
   orderedOn: '2026-12-03',
   orderChannel: 'telefon',
