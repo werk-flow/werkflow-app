@@ -1,7 +1,15 @@
 import { expect, type Page } from '@playwright/test';
 import type { InventoriedRoute } from '../../../lib/testing/selection/mobile-route-inventory';
 import type { StandaloneRoute } from '../../../lib/testing/selection/standalone-route-inventory';
-import { CALENDAR_PAGE_TITLE } from '../../golden/support/plantafel';
+import { formatRefusalDate } from '../../../lib/calendar/messages';
+import { getBusinessTodayIso } from '../../../lib/date-time/berlin';
+import {
+  CALENDAR_PAGE_TITLE,
+  calendarStepButton,
+  mondayOf,
+  plantafel,
+  shiftIsoDate,
+} from '../../golden/support/plantafel';
 import { DOCUMENT_LIBRARY_TITLE } from '../../golden/support/steps/documents';
 import { SERVICE_AREA_HEADER } from '../../golden/support/steps/service';
 import {
@@ -13,6 +21,7 @@ import {
 import { ownedBerlinWeekAtOffset } from '../../golden/support/date-ownership';
 import { createAdminClient } from '../../golden/support/db/shared';
 import type { TestWorld } from '../../golden/support/world';
+import { prepareMaintenanceContract } from './maintenance-contract-fixture';
 import { detailDestination } from './surface-routes';
 import { prepareVisualCalendarWeek, VISUAL_NAMES, type VisualDetails } from './visual-fixtures';
 
@@ -29,6 +38,21 @@ async function visualCalendarRoute(world: TestWorld): Promise<string> {
   const monday = ownedBerlinWeekAtOffset('visual-references', 165);
   await prepareVisualCalendarWeek(world, monday);
   return `/kalender?date=${monday}`;
+}
+/**
+ * Steps a calendar that opens on today's week, as the office start's does, one week on: a week
+ * without today's mark, every day of it inside the member records, which start on the run day,
+ * and no visual fixture planned in it. The server opened its own today's week.
+ */
+export async function stepCalendarToNextWeek(page: Page): Promise<void> {
+  const monday = shiftIsoDate(mondayOf(getBusinessTodayIso()), 7);
+  await calendarStepButton(page, 'next').click();
+  // The desktop board names each column by its date; the phone list labels each day.
+  await expect(
+    plantafel(page)
+      .locator(`[data-board-column="${monday}"], [aria-label="Mo ${formatRefusalDate(monday)}"]`)
+      .first(),
+  ).toBeVisible();
 }
 /** The billing review of the visual job, which holds no order: its empty state. */
 async function visualBillingRoute(world: TestWorld): Promise<string> {
@@ -62,6 +86,12 @@ export type AppFamily = {
    * references also replace the week's range, week number and day numbers.
    */
   calendarWeek?: true;
+  /**
+   * A calendar that opens on today's week, as on the office start: the capture steps it to the
+   * next week (`stepCalendarToNextWeek`) and replaces that week's labels as `calendarWeek` does.
+   * It plans nothing, so the family keeps its place in the run order.
+   */
+  embeddedCalendar?: true;
 };
 
 export type StandaloneFamily = {
@@ -116,7 +146,8 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     role: 'admin',
     covers: ['/dashboard'],
     route: fixed('/dashboard'),
-    heading: 'Dashboard',
+    heading: 'Kalender',
+    embeddedCalendar: true,
   },
   { id: 'aufgaben', role: 'admin', covers: ['/aufgaben'], route: fixed('/aufgaben'), heading: 'Aufgaben' },
   { id: 'auftraege', role: 'admin', covers: ['/auftraege'], route: fixed('/auftraege'), heading: 'Aufträge' },
@@ -318,6 +349,14 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     role: 'admin',
     covers: ['/service/wartung'],
     route: fixed('/service/wartung'),
+    heading: SERVICE_AREA_HEADER.title,
+  },
+  {
+    id: 'service-vertrag',
+    role: 'admin',
+    covers: ['/service/wartung/vertraege/[coverageNumber]'],
+    route: async (_details, _page, world) =>
+      `/service/wartung/vertraege/${(await prepareMaintenanceContract(world)).coverageNumber}`,
     heading: SERVICE_AREA_HEADER.title,
   },
   {

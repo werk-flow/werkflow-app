@@ -3,6 +3,7 @@ import type { DialogAuditTarget } from '../../../lib/testing/selection/dialog-in
 import type { SurfaceTest } from '../../../lib/testing/selection/surface-groups';
 import { dismissDialog, settled } from '../../golden/support/steps/interaction';
 import { inPageTab } from '../../golden/support/steps/shared';
+import { NARROW_ONLY_HIDDEN_FROM, narrowOnlyTab } from './narrow-only-tab';
 import { expectNoAxeViolations } from './axe';
 import type { DialogOpener } from './dialog-opener';
 import { DIALOG_OPENERS } from './dialog-openers';
@@ -90,6 +91,10 @@ async function auditPageTab(context: SurfaceContext, value: string): Promise<voi
   const label = `${role} ${route} tab ${value}`;
   await page.setViewportSize(DESKTOP);
   const trigger = inPageTab(page.getByRole('main'), value);
+  // A narrow-only pane switch (the office's start page) opens at the phone's width
+  // and is hidden from 1280 px on, where its panes stand side by side.
+  const narrowOnly = (await narrowOnlyTab(page.getByRole('main'), value).count()) > 0;
+  if (narrowOnly) await page.setViewportSize(PHONE);
   await trigger.click();
   await expect(trigger).toHaveAttribute('data-state', 'active');
   await settled(page);
@@ -99,9 +104,12 @@ async function auditPageTab(context: SurfaceContext, value: string): Promise<voi
     await softly(at, () =>
       viewport.width === PHONE.width ? expectPhoneMeasures(page, at) : expectNoSidewaysOverflow(page, at),
     );
-    await softly(`${at}: the active tab stays in its strip's view`, () =>
-      expect(trigger).toBeInViewport({ ratio: 0.95 }),
-    );
+    if (narrowOnly && viewport.width >= NARROW_ONLY_HIDDEN_FROM)
+      await softly(`${at}: the pane switch gives way to both panes`, () => expect(trigger).toBeHidden());
+    else
+      await softly(`${at}: the active tab stays in its strip's view`, () =>
+        expect(trigger).toBeInViewport({ ratio: 0.95 }),
+      );
     if (viewport.width === PHONE.width || viewport.width === DESKTOP.width)
       await axeBothThemes(page, at, { fieldWorker: role === 'employee' });
     if (viewport.width === PHONE.width && role === 'employee')

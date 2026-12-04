@@ -5,8 +5,8 @@ import type { FieldScopeOrder } from '@/lib/orders/types';
 
 /**
  * „Auftragsumfang“ for the field worker and the project lead: what the
- * customer ordered, as text, quantity and unit, never a price. Work without
- * an order shows nothing.
+ * customer ordered, then each released Nachtrag, as text, quantity and unit,
+ * never a price. Work without an order shows nothing.
  */
 export function FieldScopeSection({ scope }: { scope: FieldScopeOrder[] | 'failed' }) {
   if (scope === 'failed') {
@@ -25,8 +25,12 @@ export function FieldScopeSection({ scope }: { scope: FieldScopeOrder[] | 'faile
           key={`${order.workKind}-${order.offerNumber}`}
           className="space-y-3 rounded-lg border bg-card p-4 text-sm shadow-xs"
         >
-          {order.workKind === 'project' && (
-            <p className="text-muted-foreground">Umfang des ganzen Projekts</p>
+          {order.change ? (
+            <p className="font-medium">{`Nachtrag ${order.offerNumber} · freigegeben`}</p>
+          ) : (
+            order.workKind === 'project' && (
+              <p className="text-muted-foreground">Umfang des ganzen Projekts</p>
+            )
           )}
           {order.sections.map((section) => (
             <div key={section.number} className="space-y-1">

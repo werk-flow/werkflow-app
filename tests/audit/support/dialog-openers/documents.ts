@@ -18,6 +18,7 @@ import {
   documentsRegion,
   documentsRegionAttachButton,
   documentViewerLayer,
+  expectDocumentImageShown,
 } from '../../../golden/support/steps/documents';
 import { pressKey } from '../../../golden/support/steps/interaction';
 import type { TestWorld } from '../../../golden/support/world';
@@ -164,6 +165,8 @@ export const DOCUMENTS_OPENERS = {
   'documents.viewer': {
     trigger: (context) => libraryFileAction(context, 'open'),
     layer: (page) => documentViewerLayer(page, AUDIT_DOCUMENT_NAME),
+    // The image loads after the viewer's skeleton is gone, with no busy signal.
+    prepareLayer: (layer) => expectDocumentImageShown(layer, AUDIT_DOCUMENT_NAME),
     returnFocus: libraryFileActionsButton,
   },
 } satisfies Partial<Record<DialogOpenerId, DialogOpener>>;

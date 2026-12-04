@@ -90,6 +90,7 @@ const MANAGER_GROUPS: Readonly<Record<InventoriedRoute, Exclude<SurfaceGroup, Fi
   '/service/bereitschaft': 'service',
   '/service/anlagen/[equipmentNumber]': 'service',
   '/service/faelle/[caseNumber]': 'service',
+  '/service/wartung/vertraege/[coverageNumber]': 'service',
   '/einstellungen/profil': 'settings',
   '/einstellungen/zeiterfassung': 'settings',
   '/einstellungen/kunden': 'settings',
