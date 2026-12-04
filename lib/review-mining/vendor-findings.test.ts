@@ -132,31 +132,12 @@ describe('bodyVendorFindings', () => {
     const review = { id: 40, author: RABBIT, body, url: 'https://example.test/r/40' };
     const rows = bodyVendorFindings(CONTEXT, [review, { ...review, id: 41 }]);
     expect(
-      rows.map(({ findingId, file, line, severity, claim, disposition }) => ({
-        findingId,
-        file,
-        line,
-        severity,
-        claim,
-        disposition,
-      })),
+      rows.map(
+        (row) => `${row.findingId} ${row.file}:${row.line} ${row.severity} ${row.disposition} ${row.claim}`,
+      ),
     ).toEqual([
-      {
-        findingId: 'coderabbit-review-40-1',
-        file: 'components/b.tsx',
-        line: 64,
-        severity: 'minor',
-        claim: 'The field is not marked required.',
-        disposition: 'unknown',
-      },
-      {
-        findingId: 'coderabbit-review-40-2',
-        file: 'lib/c.ts',
-        line: 10,
-        severity: 'trivial',
-        claim: 'Name the constant.',
-        disposition: 'unknown',
-      },
+      'coderabbit-review-40-1 components/b.tsx:64 minor unknown The field is not marked required.',
+      'coderabbit-review-40-2 lib/c.ts:10 trivial unknown Name the constant.',
     ]);
   });
 

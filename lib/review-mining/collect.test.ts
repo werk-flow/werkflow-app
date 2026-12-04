@@ -4,6 +4,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { collectFindings, windowEnding } from './collect';
 import type { ClosedPull, ReviewSourceReader } from './github';
+import type { ReviewComment } from './vendor-findings';
 
 const RABBIT = 'coderabbitai[bot]';
 
@@ -17,6 +18,20 @@ function pull(number: number, body: string): ClosedPull {
   };
 }
 
+function comment(id: number, inReplyToId: number | null, author: string, body: string): ReviewComment {
+  const url = `https://example.test/c/${id}`;
+  return {
+    id,
+    inReplyToId,
+    author,
+    body,
+    path: 'lib/a.ts',
+    line: 3,
+    url,
+    createdAt: `2026-11-19T00:00:${id}Z`,
+  };
+}
+
 function fakeReader(pulls: ClosedPull[], remaining = 5000): ReviewSourceReader & { threadReads: number[] } {
   const threadReads: number[] = [];
   return {
@@ -26,26 +41,8 @@ function fakeReader(pulls: ClosedPull[], remaining = 5000): ReviewSourceReader &
       Promise.resolve(
         pr === 1
           ? [
-              {
-                id: 10,
-                inReplyToId: null,
-                author: RABBIT,
-                body: '**Major** · **Correctness**\n\n**The reader drops a page.**',
-                path: 'lib/a.ts',
-                line: 3,
-                url: 'https://example.test/c/10',
-                createdAt: '2026-11-19T00:00:00Z',
-              },
-              {
-                id: 11,
-                inReplyToId: 10,
-                author: 'someone',
-                body: 'Declined: the list has one page.',
-                path: 'lib/a.ts',
-                line: 3,
-                url: 'https://example.test/c/11',
-                createdAt: '2026-11-19T01:00:00Z',
-              },
+              comment(10, null, RABBIT, '**Major** · **Correctness**\n\n**The reader drops a page.**'),
+              comment(11, 10, 'someone', 'Declined: the list has one page.'),
             ]
           : [],
       ),
