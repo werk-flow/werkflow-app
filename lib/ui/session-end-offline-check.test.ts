@@ -4,12 +4,14 @@
 // chunk cannot load, and the flow fails closed. The session stays and the person reads the
 // check-failed sentence with its reload; nothing unsent is deleted or left unnamed. Closing the gap
 // is werk-flow/werkflow-planning#407. The file spawns itself, so the module mock stays in the child.
-import { expect, mock, test } from 'bun:test';
+import { afterAll, expect, mock, test } from 'bun:test';
+import { preserveTestProperties } from '@/lib/testing/test-properties';
 
 const FIXTURE_FLAG = 'SESSION_END_OFFLINE_CHECK_FIXTURE';
 
 async function runFixture(): Promise<void> {
   const values = new Map<string, string>();
+  afterAll(preserveTestProperties(globalThis, 'localStorage', 'window'));
   globalThis.localStorage = {
     get length() {
       return values.size;

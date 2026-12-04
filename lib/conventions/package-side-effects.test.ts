@@ -1,3 +1,4 @@
+// check:changed scans packages/*/package.json packages/*/src/**
 import { expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

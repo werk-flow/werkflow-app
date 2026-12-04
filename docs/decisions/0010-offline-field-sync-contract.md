@@ -421,6 +421,14 @@ Decided for werk-flow/werkflow-planning#693, so the native app ([decision 0013](
 - **Where the contract lives.** `@werkflow/contracts` (`packages/contracts/`) owns the operation envelope, the operations address, the v1 kinds, the outcome classes and codes, and the today snapshot's JSON shape (`packages/contracts/src/today.ts`, formerly `lib/field-sync/today-snapshot.ts`). The route handlers and the web device code import them from there.
 - **Still in the web app.** The payload schemas of `time.transition` and `work_artifact.draft` stay beside their replay modules under `lib/field-sync/` until the time and Arbeitsnachweis types they build on are in packages.
 
+## Amendment 2026-12-04: reading a job's field work pack
+
+`GET /api/field-sync/v1/jobs/{jobId}` reads the assigned caller's field work pack through the web page's domain readers. Its shape lives in `@werkflow/contracts/work-pack`. It carries no prices, costs, coworker internal drafts, document bytes, storage paths, or URLs. Document names open online through a separate read.
+
+Every list has an explicit bound and an overflow flag. A source that cannot be read completely fails the request, never becoming an empty list. `confirmedAt` is the server's read time. `validUntil` is the next Berlin midnight, except while the caller has an open time session on that job: then it is the later of midnight and the session start plus 24 hours. This is the one exception to the day rule, as accepted in decision 0013.
+
+The response is private with `no-store`. Its content version is its ETag; unchanged content answers `304`, after authorization. Read time does not change that version. A read has no operation id or replay outcome.
+
 ## Amendment 2026-12-04: an operation waits for its recorded person
 
 The v1 envelope accepts an optional UUID `actorUserId`, the person who recorded the operation. For every named kind, the server compares it with the authenticated cookie or bearer caller before running the kind. A mismatch writes nothing and answers `retry` with `unauthenticated`, as the report draft's author check does. The device keeps the work for its person. An omitted hint preserves earlier clients' behavior.

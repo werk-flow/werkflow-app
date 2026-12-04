@@ -1,4 +1,4 @@
-import { afterEach, expect, spyOn, test } from 'bun:test';
+import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 
 import { describeTurnRefusal, sendTurn, type TurnEvent } from '@/components/ki/turn-client';
 
@@ -6,11 +6,11 @@ import { describeTurnRefusal, sendTurn, type TurnEvent } from '@/components/ki/t
 // "Model path"). A stream that closes without it broke off: the chat must say so,
 // never treat the turn as answered (werk-flow/werkflow-planning#530).
 
-const fetchSpy = spyOn(globalThis, 'fetch');
-
-afterEach(() => {
-  fetchSpy.mockReset();
+let fetchSpy: ReturnType<typeof spyOn<typeof globalThis, 'fetch'>>;
+beforeEach(() => {
+  fetchSpy = spyOn(globalThis, 'fetch');
 });
+afterEach(() => fetchSpy.mockRestore());
 
 function streamOf(events: readonly TurnEvent[]): Response {
   const body = events.map((event) => `${JSON.stringify(event)}\n`).join('');

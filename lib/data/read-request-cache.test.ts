@@ -1,9 +1,57 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import ts from 'typescript';
 
 // Security Tier 2: widening an authorization snapshot's lifetime needs review.
 const root = resolve(import.meta.dir, '../..');
+
+function bindingNames(name: ts.BindingName): string[] {
+  if (ts.isIdentifier(name)) return [name.text];
+  return name.elements.flatMap((element) => (ts.isBindingElement(element) ? bindingNames(element.name) : []));
+}
+
+function expectReviewedGetScope(source: string): void {
+  const file = ts.createSourceFile('route.ts', source, ts.ScriptTarget.Latest, true);
+  const getters = file.statements
+    .filter(ts.isFunctionDeclaration)
+    .filter(
+      (node) =>
+        node.name?.text === 'GET' &&
+        node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) &&
+        node.modifiers.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword),
+    );
+  expect(getters).toHaveLength(1);
+  const getter = getters[0];
+  if (!getter) throw new Error('A read scope needs an exported async GET.');
+  expect([1, 2]).toContain(getter.parameters.length);
+  expect(getter.asteriskToken).toBeUndefined();
+  expect(getter.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword)).toBe(false);
+  const [request, context] = getter.parameters;
+  if (!request) throw new Error('GET needs request: Request as its first parameter.');
+  expect(request.name.getText(file)).toBe('request');
+  expect(request.type?.getText(file)).toBe('Request');
+  for (const parameter of [request, ...(context ? [context] : [])]) {
+    expect(parameter.dotDotDotToken).toBeUndefined();
+    expect(parameter.questionToken).toBeUndefined();
+    expect(parameter.initializer).toBeUndefined();
+    expect(parameter.type).toBeDefined();
+  }
+  const exportedNames = file.statements.flatMap((node) => {
+    if (ts.isExportDeclaration(node) && node.exportClause && ts.isNamedExports(node.exportClause))
+      return node.exportClause.elements.map((element) => element.name.text);
+    if (
+      !ts.canHaveModifiers(node) ||
+      !ts.getModifiers(node)?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
+    )
+      return [];
+    if (ts.isFunctionDeclaration(node)) return node.name ? [node.name.text] : [];
+    if (ts.isVariableStatement(node))
+      return node.declarationList.declarations.flatMap((declaration) => bindingNames(declaration.name));
+    return [];
+  });
+  expect(exportedNames.filter((name) => ['POST', 'PUT', 'PATCH', 'DELETE'].includes(name))).toEqual([]);
+}
 
 test('read-request scopes stay confined to the reviewed GET handlers and identity readers', () => {
   const scopeOwners: string[] = [];
@@ -15,8 +63,7 @@ test('read-request scopes stay confined to the reviewed GET handlers and identit
     const source = readFileSync(resolve(root, path), 'utf8');
     if (/withReadRequest\s*\(/.test(source)) {
       scopeOwners.push(path);
-      expect(source).toMatch(/export async function GET\(request: Request\)/);
-      expect(source).not.toMatch(/export async function (POST|PUT|PATCH|DELETE)/);
+      expectReviewedGetScope(source);
     }
     if (/memoizeRequestRead\s*\(/.test(source)) {
       readerOwners.push(path);
@@ -43,6 +90,7 @@ test('read-request scopes stay confined to the reviewed GET handlers and identit
     'app/api/calendar-board/route.ts',
     'app/api/calendar-window/route.ts',
     'app/api/customer-page/route.ts',
+    'app/api/field-sync/v1/jobs/[jobId]/route.ts',
     'app/api/musterrechnung/route.ts',
     'app/api/rechnungen/vorschau/route.ts',
     'app/api/time-tracking-state/route.ts',
@@ -54,4 +102,26 @@ test('read-request scopes stay confined to the reviewed GET handlers and identit
     // Request data, not an authorization snapshot: both callers authorize before they read.
     'lib/vacation/server.ts',
   ]);
+});
+
+test('read scopes accept only a required request: Request and optional route-context parameter', () => {
+  const get =
+    'export async function GET(request: Request) { return withReadRequest(request, async () => null); }';
+  const dynamicGet =
+    'export async function GET(request: Request, route: { params: Promise<{ jobId: string }> }) { return withReadRequest(request, async () => null); }';
+  expect(() => expectReviewedGetScope(get)).not.toThrow();
+  expect(() => expectReviewedGetScope(dynamicGet)).not.toThrow();
+  expect(() =>
+    expectReviewedGetScope(
+      get +
+        'export async function POST(request: Request) { return withReadRequest(request, async () => null); }',
+    ),
+  ).toThrow();
+  expect(() => expectReviewedGetScope(get + 'const write = () => null; export { write as POST };')).toThrow();
+  expect(() => expectReviewedGetScope(get + 'export const PATCH = () => null;')).toThrow();
+  for (const binding of ['{ write: POST }', '{ nested: { write: PUT } }', '[PATCH]', '{ ...DELETE }'])
+    expect(() => expectReviewedGetScope(get + `export const ${binding} = handlers;`)).toThrow();
+  expect(() => expectReviewedGetScope(get.replace('request: Request', 'caller: Request'))).toThrow();
+  expect(() => expectReviewedGetScope(get.replace('request: Request', 'request: OtherRequest'))).toThrow();
+  expect(() => expectReviewedGetScope(dynamicGet.replace('route: {', 'extra: string, route: {'))).toThrow();
 });

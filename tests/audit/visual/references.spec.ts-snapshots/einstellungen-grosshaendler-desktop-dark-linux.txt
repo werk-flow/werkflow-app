@@ -1,0 +1,77 @@
+Haustechnik Krämer GmbH
+Organisation erstellen
+Suchen
+Dashboard
+Aufgaben
+3
+3 offene Aufgaben und Benachrichtigungen
+Kalender
+Zeiterfassung
+Qualifikationen
+Anfragen
+Aufträge
+Dokumente
+Inventar
+Angebote
+Rechnungen
+Service
+Arbeitsvorlagen
+Mitarbeiter
+Kunden
+Wochenzahlen
+Problem melden
+F2
+Einstellungen
+Persönlich
+Profil
+Name und Profilbild
+Konto & Sicherheit
+E-Mail und Passwort
+Aufträge & Projekte
+Persönliche Tabellenansicht
+Abonnement & Abrechnung
+Plan und Abrechnung
+Organisation
+Dashboard
+Startansicht und Widgets
+Organisation
+Allgemeine Organisationsdaten
+Dokumente & Briefpapier
+Angebote als PDF
+Rechnungen
+Nummernkreis und Zahlungsziel
+Großhändler
+Zugänge für Shop und Preise
+Kalender
+Kalenderansichten und Regeln
+Zeiterfassung
+Arbeitszeiten und Freigaben
+Mitarbeiter
+Freigaben und Vertretungen
+Kunden
+Großhändler
+Hier speicherst du die Zugangsdaten deiner Großhändler, die WerkFlow für ihren Shop und ihre Preise nutzen wird. Passwörter werden verschlüsselt gespeichert und nie wieder angezeigt.
+Gilt für Haustechnik Krämer GmbH
+Großhandel Nordrohr
+Nicht eingerichtet
+Zugangsdaten können in dieser Umgebung nicht gespeichert werden.
+Lieferant
+Neu anlegen: Großhandel Nordrohr
+Bestellungen und Preise dieses Großhändlers landen bei diesem Lieferanten.
+Benutzername
+*
+Pflichtfeld
+Kundennummer
+Optional, wenn der Benutzername sie nicht schon enthält.
+Passwort
+Das Passwort deines Zugangs im Shop des Großhändlers.
+Client-Secret
+Optional. Nur nötig, wenn dein Großhändler dir eins für die Preisabfrage gegeben hat.
+Zugang speichern
+Großhandel Westrohr
+Nicht eingerichtet
+Zugangsdaten können in dieser Umgebung nicht gespeichert werden.
+Lieferant
+Neu anlegen: Großhandel Westrohr
+Bestellungen und Preise dieses Großhändlers landen bei diesem Lieferanten.
+Nicht eingestempelt

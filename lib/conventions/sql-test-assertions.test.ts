@@ -1,4 +1,5 @@
 // Rule test: an SQL test's assertion fails on NULL and counts only its own organizations' rows.
+// check:changed scans supabase/tests/*.sql
 import { expect, test } from 'bun:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';

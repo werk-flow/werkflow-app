@@ -1,5 +1,3 @@
-import 'fake-indexeddb/auto';
-
 import { beforeEach, describe, expect, test } from 'bun:test';
 
 import { createActivitySelection } from '@/lib/time-tracking/segments';
@@ -30,6 +28,7 @@ import {
   server,
   storage,
   withoutSentAt,
+  installTimeOutboxStorage,
 } from '@/lib/testing/fixtures/time-outbox';
 import { sendTimeOutbox } from './time-outbox-send';
 import { readTimeOutbox, readWholeTimeOutbox } from './time-outbox-store';
@@ -41,6 +40,7 @@ import { TODAY_DATABASE } from './today-wipe';
 // another person and never dropped without the server's answer or the
 // person's own decision.
 
+installTimeOutboxStorage();
 beforeEach(resetDevice);
 
 describe('sending the chain', () => {

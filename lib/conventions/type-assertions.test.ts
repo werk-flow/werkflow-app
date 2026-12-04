@@ -1,11 +1,12 @@
+// check:changed scans **/*.{ts,tsx} eslint-rules/type-assertion-ratchet.json
 import { describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { repositoryRoot } from './product-sources';
 import {
   countTypeAssertions,
-  listLintedTypeScriptFiles,
   readTypeAssertionRatchet,
   TYPE_ASSERTION_RATCHET_FILE,
   typeAssertionRatchetProblems,
@@ -15,6 +16,18 @@ import {
 // is off only for the files in eslint-rules/type-assertion-ratchet.json, so
 // this test holds each listed count to the code. A second cast in a listed
 // file fails, and an entry whose cast is gone must go with it.
+
+/** Every TypeScript file ESLint lints: tracked or new, not ignored by git, still on disk. */
+function listLintedTypeScriptFiles(): string[] {
+  const listed = execFileSync(
+    'git',
+    ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', '*.ts', '*.tsx'],
+    { cwd: repositoryRoot, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
+  );
+  return [...new Set(listed.split('\0'))]
+    .filter((file) => file && file !== 'next-env.d.ts' && existsSync(resolve(repositoryRoot, file)))
+    .sort();
+}
 
 describe('type-assertion ratchet', () => {
   test('every listed file carries exactly its recorded number of type assertions', () => {
