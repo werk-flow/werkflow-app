@@ -1089,6 +1089,12 @@ const eslintConfig = defineConfig([
     'tests/canary/.report/**',
     'tests/canary/.results/**',
     '.agent-logs/**',
+    // What Expo generates in the phone app: route types (`bun run mobile:typecheck`) and the
+    // native projects of `expo prebuild`, all git-ignored.
+    'apps/mobile/.expo/**',
+    'apps/mobile/expo-env.d.ts',
+    'apps/mobile/android/**',
+    'apps/mobile/ios/**',
   ]),
   // Everything (scripts and tests included): auth scope discipline.
   {
