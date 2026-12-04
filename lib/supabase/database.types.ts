@@ -13174,6 +13174,50 @@ export type Database = {
           },
         ];
       };
+      standby_allowance_rules: {
+        Row: {
+          amount_cents: number | null;
+          effective_from: string;
+          id: string;
+          organization_id: string;
+          previous_amount_cents: number | null;
+          previous_unit: string | null;
+          recorded_at: string;
+          recorded_by: string | null;
+          unit: string | null;
+        };
+        Insert: {
+          amount_cents?: number | null;
+          effective_from: string;
+          id?: string;
+          organization_id: string;
+          previous_amount_cents?: number | null;
+          previous_unit?: string | null;
+          recorded_at?: string;
+          recorded_by?: string | null;
+          unit?: string | null;
+        };
+        Update: {
+          amount_cents?: number | null;
+          effective_from?: string;
+          id?: string;
+          organization_id?: string;
+          previous_amount_cents?: number | null;
+          previous_unit?: string | null;
+          recorded_at?: string;
+          recorded_by?: string | null;
+          unit?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "standby_allowance_rules_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       standby_working_time_rules: {
         Row: {
           carried_over: boolean;
@@ -23172,6 +23216,20 @@ export type Database = {
         Args: { p_limit: number; p_organization_id: string };
         Returns: Json;
       };
+      read_on_call_coverage: {
+        Args: {
+          p_as_of: string;
+          p_from: string;
+          p_organization_id: string;
+          p_until: string;
+        };
+        Returns: {
+          ends_at: string;
+          member_ids: string[];
+          shift_id: string;
+          starts_at: string;
+        }[];
+      };
       read_on_call_shifts: {
         Args: {
           p_for_office: boolean;
@@ -24597,6 +24655,17 @@ export type Database = {
           p_title: string;
         };
         Returns: string;
+      };
+      save_standby_allowance_rule: {
+        Args: {
+          p_actor_id: string;
+          p_amount_cents: number;
+          p_effective_from: string;
+          p_expected_rule_count: number;
+          p_organization_id: string;
+          p_unit: string;
+        };
+        Returns: undefined;
       };
       save_standby_working_time_rule: {
         Args: {
@@ -27175,7 +27244,8 @@ export type Database = {
         | "expiry"
         | "payout"
         | "opening_balance"
-        | "closing_balance";
+        | "closing_balance"
+        | "standby_allowance";
       personnel_access_state:
         | "not_configured"
         | "scheduled"
@@ -27895,6 +27965,7 @@ export const Constants = {
         "payout",
         "opening_balance",
         "closing_balance",
+        "standby_allowance",
       ],
       personnel_access_state: [
         "not_configured",
