@@ -2,8 +2,9 @@
 -- the orders' own lines (werk-flow/werkflow-planning#753, E2a H1d).
 --
 -- 1. billing_step_positions: a position's source may be a line of a change
---    (order_change_lines, 20271020130000), source kind `nachtrag`. source_key
---    names it by the line's id, as it names an order line.
+--    (order_change_lines, 20271020130000), source kind `nachtrag`, of the
+--    position's own organization (a composite key). source_key names it by
+--    the line's id, as it names an order line.
 -- 2. billing_order_changes: the changes of a work's orders that are billable
 --    now: the Nachtrag stands released and agreed for the revision its
 --    Nachtragsangebot priced (order_change_state) and is not withdrawn. A
@@ -29,7 +30,8 @@
 -- no SQL here prices a line. Only the server reads either table, with the
 -- service role.
 --
--- Expand-only: a new nullable column, a source_key that keeps its value for
+-- Expand-only: a new nullable column with its key, a unique index on a
+-- primary key and its organization, a source_key that keeps its value for
 -- every existing row, a wider source check, two new private functions; both
 -- public functions keep their signatures, and get_billing_review's answer
 -- only gains a key.
@@ -38,8 +40,13 @@
 -- grant), Tier 2 supabase/tests/billing_order_changes.sql.
 
 -- 1. A change line on a position.
-alter table public.billing_step_positions
-  add column change_line_id uuid references public.order_change_lines (id);
+-- @destructive: after release 7a6be1e7d: id is the primary key, so every existing row already holds a unique pair
+create unique index order_change_lines_id_organization_unique on public.order_change_lines (id, organization_id);
+alter table public.billing_step_positions add column change_line_id uuid;
+-- A position's change line is one of its own organization.
+-- @destructive: after release 7a6be1e7d: the key binds only the new column, which every existing row leaves null
+alter table public.billing_step_positions add constraint billing_step_positions_change_line_fk
+  foreign key (change_line_id, organization_id) references public.order_change_lines (id, organization_id);
 alter table public.billing_step_positions
   alter column source_key set expression as (
     coalesce(order_line_id::text, material_line_id::text, change_line_id::text,

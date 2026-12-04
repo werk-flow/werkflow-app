@@ -573,11 +573,11 @@ export type Database = {
         };
         Relationships: [
           {
-            foreignKeyName: "billing_step_positions_change_line_id_fkey";
-            columns: ["change_line_id"];
+            foreignKeyName: "billing_step_positions_change_line_fk";
+            columns: ["change_line_id", "organization_id"];
             isOneToOne: false;
             referencedRelation: "order_change_lines";
-            referencedColumns: ["id"];
+            referencedColumns: ["id", "organization_id"];
           },
           {
             foreignKeyName: "billing_step_positions_material_line_id_fkey";

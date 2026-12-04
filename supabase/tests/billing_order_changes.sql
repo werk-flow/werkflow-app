@@ -351,10 +351,20 @@ begin
 end;
 $$;
 
--- No signed-in role runs the new functions.
+-- No signed-in role runs the new functions, and a position's change line is one of its own organization.
 reset role;
 do $$
 begin
+  if not exists (
+    select 1 from pg_constraint constraint_row
+    where constraint_row.conrelid = 'public.billing_step_positions'::regclass and constraint_row.contype = 'f'
+      and constraint_row.confrelid = 'public.order_change_lines'::regclass
+      and (select array_agg(attribute.attname::text order by key.ordinality)
+        from unnest(constraint_row.conkey) with ordinality key(attnum, ordinality)
+        join pg_attribute attribute
+          on attribute.attrelid = constraint_row.conrelid and attribute.attnum = key.attnum)
+        is not distinct from array['change_line_id', 'organization_id'])
+  then raise exception 'a position''s change line is bound to its organization by a composite key'; end if;
   if has_function_privilege('authenticated', 'app_private.billing_order_changes(uuid, text, uuid)', 'execute')
     or has_function_privilege('anon', 'app_private.billing_order_changes(uuid, text, uuid)', 'execute')
     or has_function_privilege('authenticated', 'app_private.billing_line_totals(uuid, uuid[], uuid[], uuid[])', 'execute')
