@@ -31,6 +31,8 @@ import { isInventoryUnitCode } from '@/lib/inventory/units';
 import { parseBoundedDecimalInput } from '@/lib/ui/decimal';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
+const UNIT_UNKNOWN =
+  'Dieser Artikel hat eine Einheit außerhalb der Liste („Einheit prüfen“). Wähle im Inventar beim Artikel eine Einheit aus der Liste, dann bestelle ihn.';
 const MESSAGES = {
   supplier_not_found: 'Diesen Großhändler gibt es nicht mehr. Wähle einen anderen.',
   job_not_found: 'Diesen Auftrag gibt es nicht mehr. Wähle einen anderen.',
@@ -45,8 +47,6 @@ const MESSAGES = {
   purchase_order_idempotency_conflict:
     'Diese Bestellung wurde schon mit anderen Angaben gespeichert. Schließe das Formular und prüfe die Bestellungen.',
 };
-const UNIT_UNKNOWN =
-  'Dieser Artikel hat eine Einheit außerhalb der Liste („Einheit prüfen“). Wähle im Inventar beim Artikel eine Einheit aus der Liste, dann bestelle ihn.';
 const FAILED = 'Die Bestellung konnte nicht gespeichert werden. Versuche es mit denselben Angaben erneut.';
 
 const TARGET_KINDS: Record<PurchaseOrderTarget['kind'], string> = {
