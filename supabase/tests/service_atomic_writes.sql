@@ -476,17 +476,20 @@ declare
   v_plan public.maintenance_plans;
   v_due public.maintenance_due_work;
   v_settled jsonb;
+  v_fresh public.maintenance_due_work;
   v_open jsonb;
   v_payload jsonb;
   v_revision uuid;
   v_failures text[] := '{}';
 begin
   for v_case in
-    select basis, status, first_due, is_return
+    select basis, status, first_due, is_return, moved
     from unnest(array['planned_due_date', 'actual_completion_date']) basis
     cross join unnest(array['completed', 'skipped', 'cancelled', 'superseded']) status
     cross join unnest(array[date '2024-01-31', date '2024-02-29', pg_temp.berlin_today() - 30]) first_due
     cross join unnest(array[false, true]) is_return
+    cross join unnest(array[false, true]) moved
+    where not is_return or not moved
   loop
     v_revision := gen_random_uuid();
     v_payload := pg_temp.plan_payload(gen_random_uuid(), v_revision,
@@ -512,13 +515,23 @@ begin
       where organization_id = v_org and maintenance_plan_id = v_plan.id and return_for_due_work_id = v_due.id;
       v_payload := v_payload || jsonb_build_object('firstDueDate', v_due.original_due_date);
     end if;
+    if v_case.moved then
+      -- Fixture a moved date while preserving the original obligation.
+      perform set_config('app.maintenance_write', 'true', true);
+      update public.maintenance_due_work
+      set due_date = original_due_date + 15,
+          window_start_date = original_due_date + 15,
+          window_end_date = original_due_date + 15
+      where organization_id = v_org and id = v_due.id
+      returning * into strict v_due;
+    end if;
     if v_case.status = 'completed' then
       perform public.link_maintenance_due_visit(
         v_org, array[v_due.id], '26104000-0000-0000-0000-000000000031', null,
         array[v_due.version], 'Wartungsbesuch', v_actor, gen_random_uuid()
       );
       v_due := public.complete_maintenance_due_work(
-        v_org, v_due.id, v_due.version + 1, 'complete', v_due.original_due_date,
+        v_org, v_due.id, v_due.version + 1, 'complete', v_due.due_date,
         array['48100000-0000-4000-8000-000000000002']::uuid[], 'Wartung erledigt', v_actor, gen_random_uuid()
       );
     else
@@ -542,7 +555,7 @@ begin
         and maintenance_plan_revision_id = v_revision and original_due_date = v_due.original_due_date
         and return_for_due_work_id is null) is distinct from v_case.is_return
     then
-      v_failures := array_append(v_failures, format('%s %s %s return=%s', v_case.basis, v_case.status, v_case.first_due, v_case.is_return));
+      v_failures := array_append(v_failures, format('%s %s %s return=%s moved=%s', v_case.basis, v_case.status, v_case.first_due, v_case.is_return, v_case.moved));
     end if;
     if (select to_jsonb(due_work) from public.maintenance_due_work due_work
         where due_work.organization_id = v_org and due_work.id = v_due.id) is distinct from v_settled then
@@ -561,14 +574,21 @@ begin
       v_payload || jsonb_build_object('firstDueDate', pg_temp.berlin_today() + 7),
       'Nächste Fälligkeit geändert', v_actor, gen_random_uuid(), (pg_temp.berlin_today() + interval '6 months')::date
     );
+    -- STRICT requires exactly one fresh item in the revision save itself.
+    select * into strict v_fresh from public.maintenance_due_work
+    where organization_id = v_org and maintenance_plan_id = v_plan.id
+      and maintenance_plan_revision_id = v_revision
+      and original_due_date = pg_temp.berlin_today() + 7 and status = 'open';
     perform public.generate_maintenance_due_work(
       v_org, v_plan.id, v_plan.version, (pg_temp.berlin_today() + interval '6 months')::date, v_actor, gen_random_uuid()
     );
     if (select count(*) from public.maintenance_due_work
         where organization_id = v_org and maintenance_plan_id = v_plan.id
           and maintenance_plan_revision_id = v_revision
-          and original_due_date = pg_temp.berlin_today() + 7 and status = 'open') is distinct from 1 then
-      raise exception 'generation must create an unsettled date once after a plan revision';
+          and original_due_date = pg_temp.berlin_today() + 7 and status = 'open') is distinct from 1
+      or (select to_jsonb(due_work) from public.maintenance_due_work due_work
+          where due_work.organization_id = v_org and due_work.id = v_fresh.id) is distinct from to_jsonb(v_fresh) then
+      raise exception 'a second generation must preserve exactly the open item created by the revision';
     end if;
   end loop;
   if cardinality(v_failures) > 0 then
