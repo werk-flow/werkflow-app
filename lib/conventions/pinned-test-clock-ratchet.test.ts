@@ -1,5 +1,5 @@
 // Rule test: existing unpinned test clocks cannot grow, and cleaned files lower their allowance.
-// check:changed scans eslint-rules/unpinned-clock-ratchet.json
+// check:changed scans eslint-rules/unpinned-clock-ratchet.json lib/testing/fixtures/**/*.ts tests/**/*.spec.ts
 import { expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

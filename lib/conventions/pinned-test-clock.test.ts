@@ -231,4 +231,66 @@ describe('test-hygiene/no-unpinned-clock scope', () => {
       ),
     ).toEqual([3]);
   });
+
+  test('nested describe registration finishes before an outer or sibling reset', async () => {
+    expect(
+      await clockLines(
+        [
+          imports,
+          'describe("outer", () => {',
+          'describe("inner", () => {',
+          'setSystemTime(0);',
+          'test("reads", () => Date.now());',
+          '});',
+          'setSystemTime();',
+          '});',
+        ].join('\n'),
+      ),
+    ).toEqual([5]);
+    expect(
+      await clockLines(
+        [
+          imports,
+          'describe("first", () => {',
+          'setSystemTime(0);',
+          'test("reads", () => Date.now());',
+          '});',
+          'describe("second", () => { setSystemTime(); });',
+        ].join('\n'),
+      ),
+    ).toEqual([4]);
+  });
+
+  test('process pins reject invalid Dates and raw strings, while page pins accept valid date strings', async () => {
+    expect(
+      await clockLines(
+        [imports, 'setSystemTime(0);', 'setSystemTime(new Date("invalid"));', 'Date.now();'].join('\n'),
+      ),
+    ).toEqual([4]);
+    expect(
+      await clockLines(
+        `${imports}\nsetSystemTime("2026-11-16T10:00:00Z");\nDate.now();`,
+        'lib/probe/clock.test.mjs',
+      ),
+    ).toEqual([3]);
+    expect(await clockLines(`${imports}\nsetSystemTime(new Date(1e99));\nDate.now();`)).toEqual([3]);
+    expect(
+      await clockLines(
+        'test("date", async ({ page }) => { await page.clock.setFixedTime("2026-11-16T10:00:00Z"); await page.evaluate(() => Date.now()); });',
+        spec,
+      ),
+    ).toEqual([]);
+  });
+
+  test('the duration rule exempts pinned Date reads with every standard global qualifier', async () => {
+    for (const clock of ['Date', 'globalThis.Date', 'window.Date', 'self.Date', 'global.Date']) {
+      const [result] = await eslint.lintText(
+        `${imports}\nsetSystemTime(0);\nexpect(${clock}.now() - 0).toBeLessThan(250);`,
+        { filePath: unit },
+      );
+      expect(
+        result?.messages.filter((message) => message.ruleId === 'test-hygiene/no-fixed-time-limit'),
+      ).toEqual([]);
+    }
+  });
 });

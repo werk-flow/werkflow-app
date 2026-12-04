@@ -387,18 +387,35 @@ function definitionOf(node, sourceCode) {
   return null;
 }
 
-/** A value constructed from constants, never a clock or another call. */
-function fixedClockValue(node, sourceCode, seen = new Set()) {
-  if (!node || seen.has(node)) return false;
+/** Resolve only literal values, constant bindings and explicit Date constructors. */
+function constantClockValue(node, sourceCode, seen = new Set()) {
+  if (!node || seen.has(node)) return null;
   seen.add(node);
-  if (node.type === 'Literal') return typeof node.value === 'number' || typeof node.value === 'string';
-  if (node.type === 'NewExpression' && clockPath(node.callee) === 'Date')
-    return node.arguments.length > 0 && node.arguments.every((arg) => fixedClockValue(arg, sourceCode, seen));
+  if (node.type === 'Literal')
+    return typeof node.value === 'number' || typeof node.value === 'string' ? node.value : null;
+  if (node.type === 'NewExpression' && clockPath(node.callee) === 'Date' && node.arguments.length) {
+    const values = node.arguments.map((arg) => constantClockValue(arg, sourceCode, seen));
+    return values.includes(null) ? null : new Date(...values);
+  }
+  if (node.type === 'UnaryExpression' && ['+', '-'].includes(node.operator)) {
+    const value = constantClockValue(node.argument, sourceCode, seen);
+    return typeof value === 'number' ? (node.operator === '-' ? -value : value) : null;
+  }
   if (node.type === 'Identifier') {
     const definition = definitionOf(node, sourceCode);
-    return definition?.parent?.kind === 'const' && fixedClockValue(definition.node.init, sourceCode, seen);
+    return definition?.parent?.kind === 'const'
+      ? constantClockValue(definition.node.init, sourceCode, seen)
+      : null;
   }
-  return false;
+  return null;
+}
+
+/** Bun accepts finite numbers or valid Dates; Playwright also accepts date strings. */
+function fixedClockValue(node, sourceCode, processClock = false) {
+  const value = constantClockValue(node, sourceCode);
+  if (typeof value === 'number') return Number.isFinite(value);
+  if (value instanceof Date) return Number.isFinite(value.getTime());
+  return !processClock && typeof value === 'string' && Number.isFinite(Date.parse(value));
 }
 
 function importedClockName(node, sourceCode) {
@@ -453,7 +470,7 @@ function clockChange(statement, domain, sourceCode) {
   const processPin = importedClockName(call.callee, sourceCode) === 'setSystemTime';
   const pagePin =
     path?.at(-2) === 'clock' && ['install', 'setFixedTime', 'setSystemTime', 'pauseAt'].includes(path.at(-1));
-  if (processPin && domain === PROCESS_CLOCK) return fixedClockValue(call.arguments[0], sourceCode);
+  if (processPin && domain === PROCESS_CLOCK) return fixedClockValue(call.arguments[0], sourceCode, true);
   if (!pagePin || !domain || domain === PROCESS_CLOCK || call.callee.type !== 'MemberExpression') return null;
   const clock = call.callee.object;
   if (clock.type !== 'MemberExpression') return null;
@@ -496,7 +513,19 @@ function hasPinnedClock(node, sourceCode) {
       if (change !== null) pinned = change;
     }
   };
-  for (const scope of registration) apply(scope.body);
+  // Describe callbacks register synchronously at their call site, including sibling suites.
+  const register = (statements) => {
+    for (const statement of statements) {
+      apply([statement]);
+      const call = statement.type === 'ExpressionStatement' ? statement.expression : null;
+      if (call?.type !== 'CallExpression') continue;
+      const path = calleePath(call.callee);
+      if (!isRegistration(path) || !path.includes('describe')) continue;
+      const body = call.arguments.find((arg) => FUNCTION_TYPES.has(arg.type))?.body;
+      if (body?.type === 'BlockStatement') register(body.body);
+    }
+  };
+  if (registration[0]) register(registration[0].body);
   for (const hook of ['beforeAll', 'beforeEach']) {
     for (const scope of registration) {
       for (const statement of scope.body) {
@@ -720,7 +749,7 @@ const noFixedTimeLimitRule = {
         const browser = Boolean(browserCallbackCall(node));
         return clock === 'page'
           ? browser
-          : !browser && isClockRead(node) && calleePath(node.callee)?.[0] === 'Date';
+          : !browser && isClockRead(node) && clockPath(node.callee)?.split('.')[0] === 'Date';
       });
     return {
       CallExpression(node) {
