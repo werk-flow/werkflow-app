@@ -9,14 +9,15 @@ export function hasEdits<Fields extends FormFields>(draft: Fields, other: Fields
 
 /**
  * The draft after a step that started from `sent` landed: `next` while the
- * draft still holds what was sent, else the draft as it is. A draft's fields
- * describe one record, so an answer never mixes them: a kept amount beside a
- * price quantity reset to its default would state another price.
+ * draft is still the one that was sent, else the draft as it is. Every edit
+ * makes a new draft, so an edit typed back to the sent value still counts. A
+ * draft's fields describe one record, so an answer never mixes them: a kept
+ * amount beside a price quantity reset to its default would state another price.
  */
 export function keepNewerEdits<Fields extends FormFields>(
   current: Fields,
   sent: Fields,
   next: Fields,
 ): Fields {
-  return hasEdits(current, sent) ? current : next;
+  return current === sent ? next : current;
 }

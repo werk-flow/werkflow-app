@@ -8,8 +8,13 @@ const empty: PriceForm = { kind: 'purchase', amount: '', priceQuantity: 1 };
 const sent: PriceForm = { kind: 'sale', amount: '418,50', priceQuantity: 100 };
 
 describe('keepNewerEdits', () => {
-  test('an answer replaces a draft that still holds what was sent', () => {
-    expect(keepNewerEdits({ ...sent }, sent, empty)).toEqual(empty);
+  test('an answer replaces the draft that was sent', () => {
+    expect(keepNewerEdits(sent, sent, empty)).toBe(empty);
+  });
+
+  test('an edit typed back to the sent value still keeps the draft', () => {
+    const current = { ...sent };
+    expect(keepNewerEdits(current, sent, empty)).toBe(current);
   });
 
   test('a draft edited after the send keeps every value, so the amount stays beside its price quantity', () => {

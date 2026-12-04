@@ -18,10 +18,11 @@ type DraftState<Fields extends FormFields> = { draft: Fields; saved: Fields };
  * ```
  *
  * `saved(sent, next)` makes `next` the saved state, and the draft too while it
- * still holds what was sent (the cleared form of a create form, or the value
- * the server stored). A draft changed meanwhile keeps all its values and stays
- * `edited`. `adopt(next)` takes a newer read, such as another session's save:
- * an unedited draft shows it, an edited one keeps its values on top of it.
+ * is still the one sent (the cleared form of a create form, or the value the
+ * server stored). A draft edited meanwhile keeps all its values. `adopt(next)`
+ * takes a newer read, such as another session's save, even while a save runs:
+ * a draft untouched since the last save or read shows it, an edited one keeps
+ * its values on top of it.
  * `ui/save-answer-keeps-newer-edits` refuses a form state that an answer
  * replaces by hand.
  */
