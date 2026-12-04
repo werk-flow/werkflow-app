@@ -5,10 +5,12 @@ import { totalmem } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
   HEAVY_SLOT_VARIABLE,
+  HEAVY_START_SPACING,
   hasFlock,
   heavySlotCount,
   heavySlotSkip,
   offeredHeavySlots,
+  startedTogether,
   tryHeavySlot,
   type HeavySlot,
 } from './heavy-slot';
@@ -118,6 +120,62 @@ test('above the normal load line the only heavy command takes slot 0 alone, howe
 test('a machine without the load watch keeps the count from total memory as its only limit', () => {
   const unwatched: RoomReading = { unwatched: 'no load watch at /nowhere', fix: 'Install the load watch.' };
   expect(offeredHeavySlots(unwatched, [], 3)).toMatchObject({ slots: [0, 1, 2], unwatched: true });
+  expect(offeredHeavySlots(unwatched, [GIB], 3, 1_000).slots).toEqual([0, 1, 2]);
+});
+
+// werk-flow/werkflow-app#896, 2026-12-04 on the VM: the 15-minute load touched its normal line with
+// 22.8 GB available and one heavy command running. Four waiting check:changed runs read that one room
+// and took slots 1 to 4 within 4 s; the load reached 300 and the runs took two hours.
+test('the overload of 2026-12-04 replayed: one further heavy command starts on a reading, the others wait', () => {
+  const vm: RoomReading = {
+    room: {
+      available: 22.8 * GIB,
+      floor: 6.3 * GIB,
+      blocked: null,
+      alerted: false,
+      load: 23.9,
+      cores: 16,
+      normalLoad: 24,
+    },
+  };
+  // The running command is old enough: the reading shows it, so the room admits a further one.
+  expect(offeredHeavySlots(vm, [3 * GIB], 6, 10 * 60_000).slots).toEqual([0, 1, 2, 3, 4, 5]);
+  // Each waiter that measures after a further one took its slot waits until that one shows.
+  const spaced = offeredHeavySlots(vm, [3 * GIB, 0], 6, 4_000);
+  expect(spaced).toMatchObject({ slots: [], admitted: false, measured: false, unwatched: false });
+  expect(spaced.reason).toBe(
+    "A heavy command started 4 s ago, and the machine's load and memory do not show it yet; a further one waits until it is 2 minutes old.",
+  );
+  expect(offeredHeavySlots(vm, [3 * GIB, 0], 6, HEAVY_START_SPACING).slots).toHaveLength(6);
+  // The only heavy command never waits for a start that no longer runs.
+  expect(offeredHeavySlots(vm, [], 6, 4_000).slots).toHaveLength(6);
+  // Waiters that measured before any of them took a slot see each other once they hold one: the
+  // first keeps its slot, the later ones give theirs back. The running command started 10 min before.
+  const at = Date.UTC(2026, 11, 4, 20, 10, 31);
+  const starts = new Map([
+    [0, at - 10 * 60_000],
+    [1, at],
+    [2, at + 1_000],
+    [3, at + 2_000],
+    [4, at + 4_000],
+  ]);
+  expect([1, 2, 3, 4].map((slot) => startedTogether(starts, slot))).toEqual([false, true, true, true]);
+  // Two that took their slots at the same moment both give them back and measure again.
+  const tie = new Map([
+    [1, at],
+    [2, at],
+  ]);
+  expect([1, 2].map((slot) => startedTogether(tie, slot))).toEqual([true, true]);
+  expect(
+    startedTogether(
+      new Map([
+        [0, at - HEAVY_START_SPACING],
+        [1, at],
+      ]),
+      1,
+    ),
+  ).toBe(false);
+  expect(startedTogether(starts, 5)).toBe(false);
 });
 
 /** A fresh process's exit code and stderr. */
