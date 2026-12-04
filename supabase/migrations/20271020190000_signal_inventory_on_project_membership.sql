@@ -10,8 +10,17 @@ declare
 begin
   if tg_op <> 'INSERT' then project_ids := array_append(project_ids, old.project_id); end if;
   if tg_op <> 'DELETE' then project_ids := array_append(project_ids, new.project_id); end if;
-  foreach project_id in array project_ids loop
-    if project_id is null then continue; end if;
+  -- The job writer already owns its job. Do not lock another job or its
+  -- parent row here. Order the membership-only advisory locks for both sides
+  -- of a move, and hold them through the deferred check and commit.
+  for project_id in select distinct affected.id from unnest(project_ids) affected(id)
+    where affected.id is not null order by affected.id
+  loop
+    -- A project cascade has already removed its parent. It has no demand to
+    -- invalidate and must not wait on a membership writer's advisory lock.
+    if not exists (select 1 from public.projects project where project.id = project_id) then continue; end if;
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+      'inventory_project_membership:' || project_id::text, 0));
     setting := 'app.inventory_cancelled_' || replace(project_id::text, '-', '_');
     if nullif(current_setting(setting, true), '') is null then
       perform set_config(setting,

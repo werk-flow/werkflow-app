@@ -75,6 +75,9 @@ begin
         ('c2400000-0000-4000-8000-000000000010', 'Weiterer Auftrag', 'c2400000-0000-4000-8000-000000000001', 'c2400000-0000-4000-8000-000000000041')$case$, 1),
     ('moving the only active job cancels its source and reopens its target once',
       $case$update public.jobs set project_id = 'c2400000-0000-4000-8000-000000000040' where id = 'c2400000-0000-4000-8000-000000000053'$case$, 1),
+    ('a move that only reopens the destination signals once',
+      $case$insert into public.jobs (id, organization_id, title, created_by) values ('c2400000-0000-4000-8000-000000000055', 'c2400000-0000-4000-8000-000000000010', 'Einzelauftrag', 'c2400000-0000-4000-8000-000000000001');
+        update public.jobs set project_id = 'c2400000-0000-4000-8000-000000000040' where id = 'c2400000-0000-4000-8000-000000000055'$case$, 1),
     ('detaching the only active job cancels its source once',
       $case$update public.jobs set project_id = null where id = 'c2400000-0000-4000-8000-000000000053'$case$, 1),
     ('deleting the only active job cancels its project once',
@@ -107,7 +110,6 @@ begin
 exception when others then
   get stacked diagnostics message = message_text;
   begin
-    if dblink_is_busy('project_signal_test') = 1 then perform dblink_cancel_query('project_signal_test'); end if;
     perform dblink_disconnect('project_signal_test');
     perform pg_temp.cleanup_project_signals();
     perform dblink_disconnect('project_signal_setup');
@@ -116,6 +118,79 @@ exception when others then
   end;
   raise exception '%: %', scenario.invariant, message;
 end $tests$;
+
+-- Concurrent deletion of the last two active siblings must serialize the
+-- baseline reads, even when the first deferred check found no change.
+select dblink_connect('project_signal_other', 'dbname=postgres user=postgres');
+do $race$
+declare
+  first_pid integer;
+  second_pid integer;
+  deleted bigint;
+  connection text;
+  message text;
+  cancelled boolean;
+  signalled boolean;
+begin
+  perform dblink_exec('project_signal_setup', $setup$
+    insert into public.jobs (id, organization_id, title, created_by, project_id)
+    values ('c2400000-0000-4000-8000-000000000056', 'c2400000-0000-4000-8000-000000000010',
+      'Zweiter offener Teil', 'c2400000-0000-4000-8000-000000000001', 'c2400000-0000-4000-8000-000000000042');
+    update public.inventory_page_signals set updated_at = '2000-01-01'
+      where organization_id = 'c2400000-0000-4000-8000-000000000010';
+  $setup$);
+  select pid into first_pid from dblink('project_signal_test', 'select pg_backend_pid()') as session(pid integer);
+  select pid into second_pid from dblink('project_signal_other', 'select pg_backend_pid()') as session(pid integer);
+  perform dblink_exec('project_signal_test', $first$
+    begin;
+    delete from public.jobs where id = 'c2400000-0000-4000-8000-000000000053';
+    set constraints all immediate;
+  $first$);
+  perform dblink_exec('project_signal_other', 'begin');
+  perform dblink_send_query('project_signal_other', $second$
+    with removed as (delete from public.jobs where id = 'c2400000-0000-4000-8000-000000000056' returning id)
+    select count(*) from removed
+  $second$);
+  while not first_pid = any(pg_blocking_pids(second_pid)) loop
+    if dblink_is_busy('project_signal_other') = 0 then
+      raise exception 'concurrent sibling deletion must wait before reading its cancellation baseline';
+    end if;
+  end loop;
+  perform dblink_exec('project_signal_test', 'commit');
+  select count into deleted from dblink_get_result('project_signal_other') as removed(count bigint);
+  perform * from dblink_get_result('project_signal_other') as done(count bigint);
+  if deleted is distinct from 1 then raise exception 'the waiting sibling deletion must finish'; end if;
+  select changed into signalled from dblink('project_signal_setup', $read$
+    select updated_at <> '2000-01-01'::timestamptz from public.inventory_page_signals
+    where organization_id = 'c2400000-0000-4000-8000-000000000010'
+  $read$) as facts(changed boolean);
+  if signalled is distinct from false then
+    raise exception 'deleting one of two active siblings must not signal unchanged cancellation';
+  end if;
+  perform dblink_exec('project_signal_other', 'commit');
+  select state, changed into cancelled, signalled from dblink('project_signal_setup', $read$
+    select app_private.resolve_project_execution_state('c2400000-0000-4000-8000-000000000042') = 'cancelled',
+      updated_at <> '2000-01-01'::timestamptz
+    from public.inventory_page_signals where organization_id = 'c2400000-0000-4000-8000-000000000010'
+  $read$) as facts(state boolean, changed boolean);
+  if cancelled is distinct from true or signalled is distinct from true then
+    raise exception 'concurrent sibling deletions must signal the final derived cancellation';
+  end if;
+exception when others then
+  get stacked diagnostics message = message_text;
+  begin
+    foreach connection in array array['project_signal_other', 'project_signal_test'] loop
+      if dblink_is_busy(connection) = 1 then perform dblink_cancel_query(connection); end if;
+      perform dblink_disconnect(connection);
+    end loop;
+    perform pg_temp.cleanup_project_signals();
+    perform dblink_disconnect('project_signal_setup');
+  exception when others then
+    raise exception '%', message using detail = 'Fixture cleanup also failed: ' || sqlerrm;
+  end;
+  raise;
+end $race$;
+select dblink_disconnect('project_signal_other');
 
 select dblink_disconnect('project_signal_test');
 select pg_temp.cleanup_project_signals();
