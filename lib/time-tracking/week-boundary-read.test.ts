@@ -34,6 +34,7 @@ const MANUAL_RULE: BreakPolicy = {
   autoBreakDurationMinutes: 30,
   secondStep: null,
   breakPolicyHistory: [],
+  standbyRules: [],
 };
 
 function legacyEntry(id: string, entryType: 'clock_in' | 'clock_out', timestamp: string) {

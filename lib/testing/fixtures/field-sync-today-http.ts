@@ -386,6 +386,64 @@ await expectRefusal(await GET(cookieRequest('?organizationId=not-an-id')), 400, 
 });
 assert.equal((await GET(cookieRequest(`?organizationId=${ORGANIZATION_A}`))).status, 200);
 
+// A bearer header selects the second current membership without a cookie session.
+world.callerId = null;
+const selectedRequest = bearerRequest();
+selectedRequest.headers.set('X-WerkFlow-Organization', ORGANIZATION_B.toUpperCase());
+const selected = fieldSyncTodaySchema.parse(await (await GET(selectedRequest)).json());
+assert.equal(selected.organizationId, ORGANIZATION_B, 'the header must select the second membership');
+assert.deepEqual(
+  selected.assignments.map((assignment) => assignment.jobId),
+  [foreignJob],
+);
+selectedRequest.headers.set('X-WerkFlow-Organization', ORGANIZATION_A);
+world.activeOrganizationCookie = ORGANIZATION_B;
+assert.equal(
+  fieldSyncTodaySchema.parse(await (await GET(selectedRequest)).json()).organizationId,
+  ORGANIZATION_A,
+);
+signInAs(world, 'employee');
+world.memberships = [
+  { orgId: ORGANIZATION_A, role: 'employee' },
+  { orgId: ORGANIZATION_B, role: 'employee' },
+];
+world.activeOrganizationCookie = ORGANIZATION_B;
+assert.equal(
+  fieldSyncTodaySchema.parse(
+    await (
+      await GET(
+        cookieRequest('', {
+          'X-WerkFlow-Organization': ORGANIZATION_A,
+        }),
+      )
+    ).json(),
+  ).organizationId,
+  ORGANIZATION_A,
+  'the header takes precedence over the cookie',
+);
+const mismatchedQuery = cookieRequest(`?organizationId=${ORGANIZATION_A}`, {
+  'X-WerkFlow-Organization': ORGANIZATION_B,
+});
+await expectRefusal(await GET(mismatchedQuery), 403, { outcome: 'rejected', code: 'organization_mismatch' });
+for (const malformedHeader of ['', 'not-an-id', `${ORGANIZATION_A}, ${ORGANIZATION_B}`]) {
+  const malformedRequest = bearerRequest();
+  malformedRequest.headers.set('X-WerkFlow-Organization', malformedHeader);
+  await expectRefusal(await GET(malformedRequest), 400, { outcome: 'rejected', code: 'invalid' });
+}
+world.memberships = [{ orgId: ORGANIZATION_A, role: 'employee' }];
+selectedRequest.headers.set('X-WerkFlow-Organization', ORGANIZATION_B);
+assert.equal(
+  fieldSyncTodaySchema.parse(await (await GET(selectedRequest)).json()).organizationId,
+  ORGANIZATION_A,
+  'a foreign header falls back to a current membership',
+);
+world.memberships = [];
+await expectRefusal(await GET(selectedRequest), 403, { outcome: 'rejected', code: 'forbidden' });
+world.memberships = [
+  { orgId: ORGANIZATION_A, role: 'employee' },
+  { orgId: ORGANIZATION_B, role: 'employee' },
+];
+
 // After a switch, the day is the other organization's, and only that.
 world.activeOrganizationCookie = ORGANIZATION_B;
 const switched = fieldSyncTodaySchema.parse(await (await GET(cookieRequest())).json());

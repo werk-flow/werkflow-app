@@ -10,6 +10,7 @@ import { RequestCaptureContractFixture } from './request-capture-boundaries';
 import { RequestAttachContractFixture } from './request-attach-boundaries';
 import { GlobalSearchContractFixture } from './global-search-boundaries';
 import { BillingPartiesContractFixture } from './billing-parties-boundaries';
+import { ChargingBasisContractFixture } from './charging-basis-boundaries';
 import { VacationApprovals } from '@/components/zeiterfassung/vacation-approvals';
 import {
   AbsencePickerContractFixture,
@@ -101,6 +102,7 @@ import {
 } from './invoice-editor-boundaries';
 import { AuthUrlContractFixture } from './auth-url-boundaries';
 import { MaintenanceBillingContractFixture } from './maintenance-billing-boundaries';
+import { MaintenanceSettingsContractFixture } from './maintenance-settings-boundaries';
 import { ServiceReportDeliveryContractFixture } from './service-report-delivery-boundaries';
 import { OfferDeliveryContractFixture } from './offer-delivery-boundaries';
 import { useEffect, useState } from 'react';
@@ -681,6 +683,10 @@ createRoot(root).render(
     <BannerProvider>
       <BillingReviewContractFixture />
     </BannerProvider>
+  ) : window.uiContractFixture === 'charging-basis' ? (
+    <BannerProvider>
+      <ChargingBasisContractFixture />
+    </BannerProvider>
   ) : window.uiContractFixture === 'presentation' ? (
     <PresentationFixture />
   ) : window.uiContractFixture === 'customer' ? (
@@ -718,6 +724,8 @@ createRoot(root).render(
     window.uiContractFixture === 'maintenance-billing-access' ||
     window.uiContractFixture === 'maintenance-billing-workspace-error' ? (
     <MaintenanceBillingContractFixture />
+  ) : window.uiContractFixture === 'maintenance-settings' ? (
+    <MaintenanceSettingsContractFixture />
   ) : window.uiContractFixture === 'service-report-delivery' ? (
     <ServiceReportDeliveryContractFixture />
   ) : window.uiContractFixture === 'offer-delivery' ? (

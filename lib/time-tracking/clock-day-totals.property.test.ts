@@ -59,6 +59,7 @@ const MANUAL_RULE: BreakPolicy = {
   autoBreakDurationMinutes: 30,
   secondStep: null,
   breakPolicyHistory: [],
+  standbyRules: [],
 };
 
 /** The segments' transitions inside a window, as the clock state and the week read them. */
@@ -76,7 +77,7 @@ function clockDay(segments: readonly TimeSegmentFact[], date: string): ClockDayT
   const dayEnd = new Date(berlinMidnightMs(addLocalDays(date, 1)) - 1);
   const entries = entriesIn(segments, dayStart, dayEnd);
   setSystemTime(dayEnd);
-  return clockDayTotals(entries, dayEnd);
+  return clockDayTotals(entries, dayEnd, true);
 }
 
 /**

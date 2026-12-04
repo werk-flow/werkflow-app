@@ -2059,8 +2059,8 @@
         },
         "route:/auftraege/[jobNumber]": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 1220, "tolerance": { "relative": 1, "absolute": 512 } },
-          "decodedBytes": { "reference": 15161, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 6529, "tolerance": { "relative": 1, "absolute": 512 } },
+          "decodedBytes": { "reference": 15727, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {
@@ -2292,6 +2292,24 @@
           },
           "runKeys": ["2026-11-21T055139544Z-a5f23c"],
           "reason": "Owner-approved one-time exception 2026-11-20 (werk-flow/werkflow-planning#29), #560: the office UI the layout preloaded (date picker, select, popover, tabs, documents layout) now loads with the job page that uses it, on its first open; start-up 66 KB gzip lighter for every role"
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "route:/auftraege/[jobNumber]",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 1220, "tolerance": { "relative": 1, "absolute": 512 } },
+            "decodedBytes": { "reference": 15161, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 6529, "tolerance": { "relative": 1, "absolute": 512 } },
+            "decodedBytes": { "reference": 15727, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-03T092104169Z-02b0ce"],
+          "reason": "werk-flow/werkflow-planning#389: the office job page renders the new Abrechnungsgrundlage section, a client component whose reference and props (target, versions, order state) cross the server boundary; its versions are read only for a job that has one, so the request counts stay at the reference"
         }
       ]
     },
@@ -3519,7 +3537,7 @@
         "backend": "local"
       },
       "counts": {
-        "requests": { "reference": 4, "tolerance": 0 },
+        "requests": { "reference": 3, "tolerance": 0 },
         "routeRenders": { "reference": 1, "tolerance": 0 },
         "echoRenders": { "reference": 0, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
@@ -3535,8 +3553,8 @@
           "rows": null
         },
         "script": {
-          "requests": { "reference": 3, "tolerance": 0 },
-          "encodedBytes": { "reference": 20862, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "requests": { "reference": 2, "tolerance": 0 },
+          "encodedBytes": { "reference": 17948, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "decodedBytes": null,
           "rows": null
         }
@@ -3703,6 +3721,32 @@
           "to": { "reference": 465, "tolerance": 9 },
           "runKeys": ["2026-11-26T134230590Z-38499e"],
           "reason": null
+        },
+        {
+          "kind": "ratchet",
+          "target": "requests",
+          "from": { "reference": 4, "tolerance": 0 },
+          "to": { "reference": 3, "tolerance": 0 },
+          "runKeys": ["2026-12-03T134852630Z-41ccc2"],
+          "reason": "The employee-settings journey loads one route and two scripts instead of three (4 to 3 total requests). Its fresh route render and the same 11 backend calls return every expected row, with no prefetch or background reads; route and component renders stay at 1 and 465. Only a script request fell, which supports a bundle-layout change. The lab group retains no trace to identify the reused bundle. The lead accepted this freshness evidence."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "script",
+          "from": {
+            "requests": { "reference": 3, "tolerance": 0 },
+            "encodedBytes": { "reference": 20862, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 17948, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "runKeys": ["2026-12-03T134852630Z-41ccc2"],
+          "reason": "The employee-settings journey loads one route and two scripts instead of three (4 to 3 total requests). Its fresh route render and the same 11 backend calls return every expected row, with no prefetch or background reads; route and component renders stay at 1 and 465. Only a script request fell, which supports a bundle-layout change. The lab group retains no trace to identify the reused bundle. The lead accepted this freshness evidence."
         }
       ]
     }

@@ -74,6 +74,8 @@ import type { TestWorld } from '../../../golden/support/world';
 import type { DialogOpener } from '../dialog-opener';
 import { auditCheckpoint } from '../checkpoints';
 import { prepareLayoutDetails } from '../layout-fixtures';
+import { seedOrderExtra } from '../../../golden/support/db/order-extras';
+import { confirmed } from '../../../golden/support/steps/shared';
 import { surfaceFixture, type SurfaceContext } from '../surface-fixtures';
 import { worldName } from '../../../../lib/testing/seed-world-plan';
 
@@ -188,7 +190,23 @@ function listRowMenuButton({ page }: SurfaceContext, record: LayoutRecord): Loca
   return workListRowActionsButton(page, record === 'job' ? details.jobNumber : details.projectNumber);
 }
 
+/** A step's button on the Nachtrag of a job the audit seeds once per world. */
+async function orderExtraStepButton({ page, world }: SurfaceContext, name: string): Promise<Locator> {
+  const jobNumber = await surfaceFixture(world, 'work.order-extra', () =>
+    seedOrderExtra(world, 'Nachtrag Lärchenweg'),
+  );
+  await page.goto(`/auftraege/${encodeURIComponent(jobNumber)}`);
+  return confirmed(page.getByRole('article', { name: 'Zusätzlicher Heizkörper Bad' })).getByRole('button', {
+    name,
+    exact: true,
+  });
+}
+
 export const WORK_OPENERS = {
+  'work.order-extra-price': {
+    trigger: (context) => orderExtraStepButton(context, 'Preis erfassen'),
+    layer: (page) => page.getByRole('dialog', { name: 'Preis erfassen', exact: true }),
+  },
   'work.artifact': {
     trigger: async ({ page }) => workArtifactCreateButton(page),
     layer: workArtifactCreateDialog,
@@ -304,6 +322,12 @@ export const WORK_OPENERS = {
       return workDependencyApprovalAction(row);
     },
     layer: (page) => workLifecycleDialogNamed(page, 'linkApproval'),
+  },
+  // The layout job has no order, so it offers to record its first Abrechnungsgrundlage.
+  'work.charging-basis': {
+    trigger: async ({ page }) =>
+      page.getByRole('main').getByRole('button', { name: 'Abrechnungsgrundlage erfassen', exact: true }),
+    layer: (page) => page.getByRole('dialog', { name: 'Abrechnungsgrundlage erfassen', exact: true }),
   },
   'work.lifecycle-blocker': {
     trigger: async ({ page }) => lifecycleCardAction(page, 'addBlocker'),

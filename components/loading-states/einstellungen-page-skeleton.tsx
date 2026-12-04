@@ -239,9 +239,12 @@ const SECTION_SKELETONS = {
     </>
   ),
   'auftraege-projekte': (
-    <SettingsCardSkeleton footer>
-      <CheckboxListSkeleton rows={8} />
-    </SettingsCardSkeleton>
+    <>
+      <SettingsCardSkeleton footer>
+        <CheckboxListSkeleton rows={8} />
+      </SettingsCardSkeleton>
+      <SettingsCardSkeleton fieldCount={1} columns={1} footer />
+    </>
   ),
   kunden: PLACEHOLDER_SECTION,
   datenexport: (
@@ -270,6 +273,9 @@ const SECTION_SKELETONS = {
             <Skeleton className="h-9 w-full" />
           </div>
         ))}
+      </SettingsCardSkeleton>
+      <SettingsCardSkeleton fieldCount={2} footer>
+        <TextLinesSkeleton lines={2} />
       </SettingsCardSkeleton>
       <SettingsCardSkeleton fieldCount={1} footer />
       <SettingsCardSkeleton>

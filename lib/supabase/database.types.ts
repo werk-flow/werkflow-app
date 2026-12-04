@@ -510,9 +510,12 @@ export type Database = {
           position: number;
           price_quantity: number;
           quantity: number;
+          source_key: string;
           source_kind: string;
           step_id: string;
           tax_rate_basis_points: number;
+          time_job_id: string | null;
+          time_user_id: string | null;
           unit: string;
           unit_label: string;
           unit_price_cents: number;
@@ -531,9 +534,12 @@ export type Database = {
           position: number;
           price_quantity: number;
           quantity: number;
+          source_key?: string;
           source_kind: string;
           step_id: string;
           tax_rate_basis_points: number;
+          time_job_id?: string | null;
+          time_user_id?: string | null;
           unit: string;
           unit_label: string;
           unit_price_cents: number;
@@ -552,9 +558,12 @@ export type Database = {
           position?: number;
           price_quantity?: number;
           quantity?: number;
+          source_key?: string;
           source_kind?: string;
           step_id?: string;
           tax_rate_basis_points?: number;
+          time_job_id?: string | null;
+          time_user_id?: string | null;
           unit?: string;
           unit_label?: string;
           unit_price_cents?: number;
@@ -586,6 +595,13 @@ export type Database = {
             columns: ["step_id", "organization_id"];
             isOneToOne: false;
             referencedRelation: "billing_steps";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "billing_step_positions_time_job_fk";
+            columns: ["time_job_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "jobs";
             referencedColumns: ["id", "organization_id"];
           },
         ];
@@ -5104,6 +5120,7 @@ export type Database = {
       };
       invoice_lines: {
         Row: {
+          billing_position_id: string | null;
           description: string;
           id: string;
           invoice_id: string;
@@ -5121,6 +5138,7 @@ export type Database = {
           unit_price_cents: number;
         };
         Insert: {
+          billing_position_id?: string | null;
           description?: string;
           id?: string;
           invoice_id: string;
@@ -5138,6 +5156,7 @@ export type Database = {
           unit_price_cents: number;
         };
         Update: {
+          billing_position_id?: string | null;
           description?: string;
           id?: string;
           invoice_id?: string;
@@ -8352,6 +8371,163 @@ export type Database = {
           },
         ];
       };
+      order_extra_events: {
+        Row: {
+          actor_id: string | null;
+          amount_cents: number | null;
+          attempt_key: string | null;
+          created_at: string;
+          decision: Database["public"]["Enums"]["order_extra_decision"];
+          event_type: Database["public"]["Enums"]["order_extra_event_type"];
+          id: string;
+          lead_state: Database["public"]["Enums"]["order_extra_lead_state"];
+          order_extra_id: string;
+          organization_id: string;
+          price_status: Database["public"]["Enums"]["order_extra_price_status"];
+          reason: string | null;
+          resulting_version: number;
+          revision_id: string;
+        };
+        Insert: {
+          actor_id?: string | null;
+          amount_cents?: number | null;
+          attempt_key?: string | null;
+          created_at?: string;
+          decision: Database["public"]["Enums"]["order_extra_decision"];
+          event_type: Database["public"]["Enums"]["order_extra_event_type"];
+          id?: string;
+          lead_state: Database["public"]["Enums"]["order_extra_lead_state"];
+          order_extra_id: string;
+          organization_id: string;
+          price_status: Database["public"]["Enums"]["order_extra_price_status"];
+          reason?: string | null;
+          resulting_version: number;
+          revision_id: string;
+        };
+        Update: {
+          actor_id?: string | null;
+          amount_cents?: number | null;
+          attempt_key?: string | null;
+          created_at?: string;
+          decision?: Database["public"]["Enums"]["order_extra_decision"];
+          event_type?: Database["public"]["Enums"]["order_extra_event_type"];
+          id?: string;
+          lead_state?: Database["public"]["Enums"]["order_extra_lead_state"];
+          order_extra_id?: string;
+          organization_id?: string;
+          price_status?: Database["public"]["Enums"]["order_extra_price_status"];
+          reason?: string | null;
+          resulting_version?: number;
+          revision_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "order_extra_events_extra_fk";
+            columns: ["order_extra_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "order_extras";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "order_extra_events_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_extra_events_revision_fk";
+            columns: ["revision_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "work_artifact_revisions";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
+      order_extras: {
+        Row: {
+          amount_cents: number | null;
+          created_at: string;
+          decision: Database["public"]["Enums"]["order_extra_decision"];
+          evidence_revision_id: string;
+          id: string;
+          job_id: string | null;
+          lead_state: Database["public"]["Enums"]["order_extra_lead_state"];
+          organization_id: string;
+          price_status: Database["public"]["Enums"]["order_extra_price_status"];
+          project_id: string | null;
+          updated_at: string;
+          version: number;
+          work_artifact_id: string;
+        };
+        Insert: {
+          amount_cents?: number | null;
+          created_at?: string;
+          decision?: Database["public"]["Enums"]["order_extra_decision"];
+          evidence_revision_id: string;
+          id?: string;
+          job_id?: string | null;
+          lead_state?: Database["public"]["Enums"]["order_extra_lead_state"];
+          organization_id: string;
+          price_status?: Database["public"]["Enums"]["order_extra_price_status"];
+          project_id?: string | null;
+          updated_at?: string;
+          version?: number;
+          work_artifact_id: string;
+        };
+        Update: {
+          amount_cents?: number | null;
+          created_at?: string;
+          decision?: Database["public"]["Enums"]["order_extra_decision"];
+          evidence_revision_id?: string;
+          id?: string;
+          job_id?: string | null;
+          lead_state?: Database["public"]["Enums"]["order_extra_lead_state"];
+          organization_id?: string;
+          price_status?: Database["public"]["Enums"]["order_extra_price_status"];
+          project_id?: string | null;
+          updated_at?: string;
+          version?: number;
+          work_artifact_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "order_extras_artifact_fk";
+            columns: ["work_artifact_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "work_artifacts";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "order_extras_job_fk";
+            columns: ["job_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "jobs";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "order_extras_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_extras_project_fk";
+            columns: ["project_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "order_extras_revision_fk";
+            columns: ["evidence_revision_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "work_artifact_revisions";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
       order_lines: {
         Row: {
           amount_cents: number | null;
@@ -9229,6 +9405,7 @@ export type Database = {
           created_at: string;
           holiday_region: string | null;
           holiday_region_history: Json;
+          maintenance_lookahead_days: number;
           organization_id: string;
           updated_at: string;
         };
@@ -9242,6 +9419,7 @@ export type Database = {
           created_at?: string;
           holiday_region?: string | null;
           holiday_region_history?: Json;
+          maintenance_lookahead_days?: number;
           organization_id: string;
           updated_at?: string;
         };
@@ -9255,6 +9433,7 @@ export type Database = {
           created_at?: string;
           holiday_region?: string | null;
           holiday_region_history?: Json;
+          maintenance_lookahead_days?: number;
           organization_id?: string;
           updated_at?: string;
         };
@@ -12787,6 +12966,47 @@ export type Database = {
           },
         ];
       };
+      standby_working_time_rules: {
+        Row: {
+          carried_over: boolean;
+          counts_as_working_time: boolean;
+          effective_from: string;
+          id: string;
+          organization_id: string;
+          previous_counts_as_working_time: boolean | null;
+          recorded_at: string;
+          recorded_by: string | null;
+        };
+        Insert: {
+          carried_over?: boolean;
+          counts_as_working_time: boolean;
+          effective_from: string;
+          id?: string;
+          organization_id: string;
+          previous_counts_as_working_time?: boolean | null;
+          recorded_at?: string;
+          recorded_by?: string | null;
+        };
+        Update: {
+          carried_over?: boolean;
+          counts_as_working_time?: boolean;
+          effective_from?: string;
+          id?: string;
+          organization_id?: string;
+          previous_counts_as_working_time?: boolean | null;
+          recorded_at?: string;
+          recorded_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "standby_working_time_rules_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       storage_purge_queue: {
         Row: {
           attempts: number;
@@ -15772,12 +15992,20 @@ export type Database = {
         Row: {
           actual_labor_minutes: number | null;
           actual_material_summary: string | null;
+          authorization_channel:
+            | Database["public"]["Enums"]["work_artifact_change_authorization_channel"]
+            | null;
           authorization_state: Database["public"]["Enums"]["work_artifact_change_authorization_state"];
+          authorized_by: string | null;
+          authorized_on: string | null;
           change_description: string;
           change_reason: string;
           expected_labor_minutes: number | null;
           expected_material_summary: string | null;
           organization_id: string;
+          price_basis:
+            | Database["public"]["Enums"]["work_artifact_change_price_basis"]
+            | null;
           requested_by_context: string;
           revision_id: string;
           schedule_impact: string | null;
@@ -15785,12 +16013,20 @@ export type Database = {
         Insert: {
           actual_labor_minutes?: number | null;
           actual_material_summary?: string | null;
+          authorization_channel?:
+            | Database["public"]["Enums"]["work_artifact_change_authorization_channel"]
+            | null;
           authorization_state?: Database["public"]["Enums"]["work_artifact_change_authorization_state"];
+          authorized_by?: string | null;
+          authorized_on?: string | null;
           change_description: string;
           change_reason: string;
           expected_labor_minutes?: number | null;
           expected_material_summary?: string | null;
           organization_id: string;
+          price_basis?:
+            | Database["public"]["Enums"]["work_artifact_change_price_basis"]
+            | null;
           requested_by_context: string;
           revision_id: string;
           schedule_impact?: string | null;
@@ -15798,12 +16034,20 @@ export type Database = {
         Update: {
           actual_labor_minutes?: number | null;
           actual_material_summary?: string | null;
+          authorization_channel?:
+            | Database["public"]["Enums"]["work_artifact_change_authorization_channel"]
+            | null;
           authorization_state?: Database["public"]["Enums"]["work_artifact_change_authorization_state"];
+          authorized_by?: string | null;
+          authorized_on?: string | null;
           change_description?: string;
           change_reason?: string;
           expected_labor_minutes?: number | null;
           expected_material_summary?: string | null;
           organization_id?: string;
+          price_basis?:
+            | Database["public"]["Enums"]["work_artifact_change_price_basis"]
+            | null;
           requested_by_context?: string;
           revision_id?: string;
           schedule_impact?: string | null;
@@ -16673,6 +16917,101 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "employee_records";
             referencedColumns: ["id"];
+          },
+        ];
+      };
+      work_charging_bases: {
+        Row: {
+          attempt_key: string;
+          created_at: string;
+          created_by: string | null;
+          fixed_price_cents: number | null;
+          fixed_price_text: string | null;
+          id: string;
+          job_id: string | null;
+          kind: string;
+          note: string;
+          order_channel: string;
+          ordered_by_name: string;
+          ordered_on: string;
+          organization_id: string;
+          pricing: Json | null;
+          project_id: string | null;
+          reason: string | null;
+          replaces_id: string | null;
+          version: number;
+          work_id: string;
+        };
+        Insert: {
+          attempt_key: string;
+          created_at?: string;
+          created_by?: string | null;
+          fixed_price_cents?: number | null;
+          fixed_price_text?: string | null;
+          id?: string;
+          job_id?: string | null;
+          kind: string;
+          note?: string;
+          order_channel: string;
+          ordered_by_name: string;
+          ordered_on: string;
+          organization_id: string;
+          pricing?: Json | null;
+          project_id?: string | null;
+          reason?: string | null;
+          replaces_id?: string | null;
+          version: number;
+          work_id: string;
+        };
+        Update: {
+          attempt_key?: string;
+          created_at?: string;
+          created_by?: string | null;
+          fixed_price_cents?: number | null;
+          fixed_price_text?: string | null;
+          id?: string;
+          job_id?: string | null;
+          kind?: string;
+          note?: string;
+          order_channel?: string;
+          ordered_by_name?: string;
+          ordered_on?: string;
+          organization_id?: string;
+          pricing?: Json | null;
+          project_id?: string | null;
+          reason?: string | null;
+          replaces_id?: string | null;
+          version?: number;
+          work_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "work_charging_bases_job_fk";
+            columns: ["job_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "jobs";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "work_charging_bases_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "work_charging_bases_project_fk";
+            columns: ["project_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "work_charging_bases_replaces_fk";
+            columns: ["replaces_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "work_charging_bases";
+            referencedColumns: ["id", "organization_id"];
           },
         ];
       };
@@ -19791,6 +20130,19 @@ export type Database = {
             };
             Returns: string;
           };
+      create_invoice_from_billing_step: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_expected_steps: number;
+          p_kind: string;
+          p_lines: Json;
+          p_organization_id: string;
+          p_step_id: string;
+          p_totals: Json;
+        };
+        Returns: string;
+      };
       create_job_instruction_item: {
         Args: {
           p_actor_id: string;
@@ -20484,6 +20836,19 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      decide_order_extra: {
+        Args: {
+          p_actor_id: string;
+          p_amount_cents: number;
+          p_attempt_key: string;
+          p_expected_version: number;
+          p_extra_id: string;
+          p_organization_id: string;
+          p_reason: string;
+          p_step: string;
+        };
+        Returns: Json;
       };
       decide_time_account_adjustment: {
         Args: {
@@ -21190,6 +21555,10 @@ export type Database = {
       };
       generate_project_number: { Args: { p_org_id: string }; Returns: string };
       generate_request_number: { Args: { p_org_id: string }; Returns: string };
+      get_artifact_extra_state: {
+        Args: { p_artifact_id: string; p_organization_id: string };
+        Returns: Json;
+      };
       get_billing_review: {
         Args: { p_kind: string; p_organization_id: string; p_work_id: string };
         Returns: Json;
@@ -21214,12 +21583,24 @@ export type Database = {
         Args: { p_invoice_id: string; p_organization_id: string };
         Returns: Json;
       };
+      get_invoice_created_by_attempt: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_organization_id: string;
+        };
+        Returns: string;
+      };
       get_invoice_release: {
         Args: { p_invoice_id?: string; p_organization_id: string };
         Returns: Json;
       };
       get_invoice_settings: {
         Args: { p_organization_id: string };
+        Returns: Json;
+      };
+      get_invoice_with_billing_positions: {
+        Args: { p_invoice_id: string; p_organization_id: string };
         Returns: Json;
       };
       get_invoice_with_line_sources: {
@@ -21292,12 +21673,42 @@ export type Database = {
         Args: { p_kind: string; p_organization_id: string; p_work_id: string };
         Returns: Json;
       };
+      get_work_charging_bases: {
+        Args: { p_kind: string; p_organization_id: string; p_work_id: string };
+        Returns: Json;
+      };
+      get_work_charging_inputs: {
+        Args: {
+          p_kind: string;
+          p_on_date: string;
+          p_organization_id: string;
+          p_work_id: string;
+        };
+        Returns: Json;
+      };
+      get_work_extras: {
+        Args: {
+          p_kind: string;
+          p_limit: number;
+          p_organization_id: string;
+          p_work_id: string;
+        };
+        Returns: Json;
+      };
       get_work_handover_gate_snapshot: {
         Args: {
           p_actor_id: string;
           p_organization_id: string;
           p_target_id: string;
           p_target_type: string;
+        };
+        Returns: Json;
+      };
+      get_work_invoiced_billing_positions: {
+        Args: {
+          p_organization_id: string;
+          p_work_id: string;
+          p_work_kind: string;
         };
         Returns: Json;
       };
@@ -22910,6 +23321,26 @@ export type Database = {
         };
         Returns: Json;
       };
+      record_work_charging_basis: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_expected_version: number;
+          p_fixed_price_cents?: number;
+          p_fixed_price_text?: string;
+          p_kind: string;
+          p_note: string;
+          p_order_channel: string;
+          p_ordered_by_name: string;
+          p_ordered_on: string;
+          p_organization_id: string;
+          p_pricing?: Json;
+          p_reason?: string;
+          p_work_id: string;
+          p_work_kind: string;
+        };
+        Returns: Json;
+      };
       redeem_organization_invite_for_user: {
         Args: { p_invite_code: string; p_user_id: string };
         Returns: {
@@ -23735,6 +24166,7 @@ export type Database = {
           p_kind: string;
           p_organization_id: string;
           p_positions: Json;
+          p_time_revision?: number;
           p_work_id: string;
         };
         Returns: Json;
@@ -23923,6 +24355,16 @@ export type Database = {
           p_title: string;
         };
         Returns: string;
+      };
+      save_standby_working_time_rule: {
+        Args: {
+          p_actor_id: string;
+          p_counts_as_working_time: boolean;
+          p_effective_from: string;
+          p_expected_rule_count: number;
+          p_organization_id: string;
+        };
+        Returns: undefined;
       };
       save_work_handover_draft: {
         Args: {
@@ -25854,6 +26296,14 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      update_maintenance_lookahead: {
+        Args: {
+          p_actor_id: string;
+          p_lookahead_days: number;
+          p_organization_id: string;
+        };
+        Returns: undefined;
+      };
       update_offer:
         | {
             Args: {
@@ -26430,6 +26880,23 @@ export type Database = {
         | "coverage_changed";
       maintenance_plan_status: "draft" | "active" | "suspended" | "terminated";
       maintenance_scope_outcome: "complete" | "partial" | "unresolved";
+      order_extra_decision: "open" | "released" | "declined";
+      order_extra_event_type:
+        | "reported"
+        | "confirmed"
+        | "returned"
+        | "withdrawn"
+        | "priced"
+        | "agreed"
+        | "released"
+        | "disputed"
+        | "declined";
+      order_extra_lead_state:
+        | "reported"
+        | "confirmed"
+        | "returned"
+        | "withdrawn";
+      order_extra_price_status: "unpriced" | "priced" | "agreed" | "disputed";
       org_role: "admin" | "buero" | "employee";
       organization_responsibility:
         | "time_approval"
@@ -26729,11 +27196,15 @@ export type Database = {
         | "signature_captured"
         | "exported"
         | "voided";
+      work_artifact_change_authorization_channel:
+        | "verbal"
+        | "written_on_record";
       work_artifact_change_authorization_state:
         | "not_requested"
         | "requested"
         | "authorized"
         | "rejected";
+      work_artifact_change_price_basis: "time_and_material" | "agreed_price";
       work_artifact_defect_severity: "low" | "medium" | "high" | "critical";
       work_artifact_defect_state: "open" | "in_progress" | "resolved";
       work_artifact_document_relation:
@@ -27124,6 +27595,25 @@ export const Constants = {
       ],
       maintenance_plan_status: ["draft", "active", "suspended", "terminated"],
       maintenance_scope_outcome: ["complete", "partial", "unresolved"],
+      order_extra_decision: ["open", "released", "declined"],
+      order_extra_event_type: [
+        "reported",
+        "confirmed",
+        "returned",
+        "withdrawn",
+        "priced",
+        "agreed",
+        "released",
+        "disputed",
+        "declined",
+      ],
+      order_extra_lead_state: [
+        "reported",
+        "confirmed",
+        "returned",
+        "withdrawn",
+      ],
+      order_extra_price_status: ["unpriced", "priced", "agreed", "disputed"],
       org_role: ["admin", "buero", "employee"],
       organization_responsibility: [
         "time_approval",
@@ -27451,12 +27941,17 @@ export const Constants = {
         "exported",
         "voided",
       ],
+      work_artifact_change_authorization_channel: [
+        "verbal",
+        "written_on_record",
+      ],
       work_artifact_change_authorization_state: [
         "not_requested",
         "requested",
         "authorized",
         "rejected",
       ],
+      work_artifact_change_price_basis: ["time_and_material", "agreed_price"],
       work_artifact_defect_severity: ["low", "medium", "high", "critical"],
       work_artifact_defect_state: ["open", "in_progress", "resolved"],
       work_artifact_document_relation: [

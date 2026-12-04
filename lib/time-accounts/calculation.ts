@@ -1,4 +1,10 @@
 import { addLocalDays, formatBerlinLocalDate, resolveBerlinWallTime } from '@/lib/date-time/berlin';
+import {
+  standbyCountsOn,
+  standbyIsWorkingTime,
+  zeitkontoFollowsStandbyRule,
+  type StandbyRuleVersion,
+} from '@/lib/time-tracking/standby-rule';
 import type {
   DailyTargetInput,
   EmployeePeriodCalculation,
@@ -62,10 +68,22 @@ function ruleMatches(rule: TimeCreditRule, context: TimeActivityContext): boolea
   return true;
 }
 
+/**
+ * The credit of one activity on one day. Where the standby rule decides the
+ * Zeitkonto (`zeitkontoFollowsStandbyRule`), standby follows it, the one rule
+ * the day views count by: all of it where it is working time, none elsewhere.
+ * Every other activity, and standby of an older organization before its first
+ * switch, follows its credit rule.
+ */
 function resolveCreditPercentage(
   policy: TimeAccountPolicy,
   context: TimeActivityContext,
+  standbyRules: readonly StandbyRuleVersion[],
+  localDate: string,
 ): TimeCreditPercentage {
+  if (context.activityKind === 'standby' && zeitkontoFollowsStandbyRule(standbyRules, localDate)) {
+    return standbyIsWorkingTime(context.standbyContext, standbyCountsOn(standbyRules, localDate)) ? 100 : 0;
+  }
   const matches = policy.creditRules.filter((rule) => ruleMatches(rule, context));
   const [match] = matches;
   if (!match || matches.length !== 1) throw new Error('credit_rule_not_resolved');
@@ -149,6 +167,7 @@ function supplementSecondsForDay(args: {
 function buildActivityBuckets(
   policy: TimeAccountPolicy,
   intervals: readonly TimeActivityInterval[],
+  standbyRules: readonly StandbyRuleVersion[],
   policyByDate?: ReadonlyMap<string, TimeAccountPolicy>,
 ): RoundedTimeBucket[] {
   const grouped = new Map<
@@ -195,6 +214,8 @@ function buildActivityBuckets(
       const percentage = resolveCreditPercentage(
         policyByDate?.get(bucket.localDate) ?? policy,
         bucket.context,
+        standbyRules,
+        bucket.localDate,
       );
       const creditedSeconds = (bucket.sourceSeconds * percentage) / 100;
       const sourceRounded = roundSecondsToMinutes(bucket.sourceSeconds);
@@ -286,6 +307,7 @@ export function calculateEmployeePeriod(input: EmployeePeriodCalculationInput): 
   const activityBuckets = buildActivityBuckets(
     input.policy,
     input.activityIntervals,
+    input.standbyRules,
     input.policyByDate,
   ).filter((bucket) => inPeriod(bucket.localDate));
   const supplementBuckets = buildSupplementBuckets(

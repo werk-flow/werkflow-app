@@ -5,6 +5,8 @@ import { join, resolve } from 'node:path';
 import { temporaryDirectory } from './temporary-directory';
 import { FULL_RUN_SLOTS } from './ci/full-run';
 import { CLOCK_WORK } from './ci/schedule';
+import { ciBrowserHoldUntil } from './runner/group-schedule';
+import { resolveBerlinWallTime } from '../date-time/berlin';
 import { readWorkflow, workflowsFolder } from './ci-workflow';
 
 const repositoryRoot = resolve(import.meta.dir, '../..');
@@ -13,8 +15,6 @@ const candidateScript = join(repositoryRoot, '.github/scripts/release-candidate.
 // The owner's target (2026-11-07): PROD is live by 05:00 Berlin on every weekday.
 const LIVE_BY = '05:00';
 const RELEASE_DECIDES = '03:30';
-// The longest start delay measured on an evening line (#184): 440 minutes.
-const GITHUB_DELAY_MEASURED_MINUTES = 440;
 // A full run, nightly or the release's own: 23 to 29 minutes since 2026-10-31, plus headroom.
 const FULL_RUN_MINUTES = 45;
 // The slowest full run on record, before the CI overhaul (2026-10-30).
@@ -25,7 +25,6 @@ const SHIP_MINUTES = 10;
 const TIMER_PASS_MINUTES = 10;
 
 const releaseWorkflow = readFileSync(join(repositoryRoot, workflowsFolder(), 'release.yml'), 'utf8');
-const nightlyWorkflow = readFileSync(join(repositoryRoot, workflowsFolder(), 'nightly.yml'), 'utf8');
 const mainFullRunWorkflow = readFileSync(
   join(repositoryRoot, workflowsFolder(), 'main-full-run.yml'),
   'utf8',
@@ -68,15 +67,67 @@ test('no cron and no hold job: the release waits for a dispatch, and the timer f
   );
 });
 
-test("the nightly's full run usually ends before the release decides, so the release reuses it", () => {
-  const cron = /- cron: '(\d+) (\d+) \* \* \*'\n {6}timezone: Europe\/Berlin/.exec(nightlyWorkflow);
-  expect(cron).not.toBeNull();
-  const firesAt = Number(cron?.[2]) * 60 + Number(cron?.[1]);
-  // The worst delay measured on an evening line with the slowest full run on record.
-  expect(firesAt + GITHUB_DELAY_MEASURED_MINUTES + SLOWEST_FULL_RUN_MINUTES - 24 * 60).toBeLessThanOrEqual(
-    minutesOf(RELEASE_DECIDES),
-  );
+test("the nightly's critical path fits before the next release throughout its dispatch and catch-up windows", () => {
+  const nightly = readWorkflow('nightly.yml');
+  const ci = readWorkflow('ci.yml');
+  const timeoutMs = (workflow: ReturnType<typeof readWorkflow>, job: string) => {
+    const minutes = workflow.at('jobs', job, 'timeout-minutes');
+    if (typeof minutes !== 'number') throw new Error(`${job} has no numeric timeout`);
+    return minutes * 60_000;
+  };
+  // The ci-alert slot in werk-flow/werkflow-planning is 17:00 Berlin in both seasons.
+  const at = '17:00';
+  const window = Number(nightly.text('env', 'CI_ALERT_DISPATCH_WINDOW_MINUTES'));
+  expect(window).toBeGreaterThan(0);
+  // ci-alert allows six hours of catch-up after the ordinary window.
+  const catchUpMinutes = 6 * 60;
+  const decideAndPlan = timeoutMs(nightly, 'decide') + timeoutMs(ci, 'plan');
+  const fast = timeoutMs(ci, 'fast');
+  const browser = timeoutMs(ci, 'browser');
+  const check = timeoutMs(ci, 'check');
+  for (const [day, nextDay] of [
+    ['2026-12-03', '2026-12-04'],
+    ['2026-07-01', '2026-07-02'],
+  ]) {
+    const start = resolveBerlinWallTime(`${day}T${at}`)?.instant;
+    const release = resolveBerlinWallTime(`${nextDay}T${RELEASE_DECIDES}`)?.instant;
+    if (!start || !release) throw new Error('The nightly and release need Berlin start times.');
+    for (let minute = 0; minute <= window + catchUpMinutes; minute++) {
+      const planEnds = new Date(start.getTime() + minute * 60_000 + decideAndPlan);
+      const holdEnds = ciBrowserHoldUntil(planEnds)?.getTime() ?? planEnds.getTime();
+      const browserEnds = Math.max(planEnds.getTime() + fast, holdEnds) + browser;
+      expect(browserEnds + check).toBeLessThan(release.getTime());
+    }
+  }
 });
+
+test.each([
+  ['nightly.yml', 'Nightly', ' && !inputs.alert_proof'],
+  ['date-lookahead.yml', 'Date look-ahead', ' && !inputs.date && !inputs.alert_proof'],
+])(
+  '%s names only a scheduled dispatch on main with a slot and token as the timer run',
+  (file, manual, guards) => {
+    const workflow = readWorkflow(file);
+    expect(Object.keys(workflow.at('on') ?? {})).toEqual(['workflow_dispatch']);
+    expect(workflow.at('on', 'workflow_dispatch', 'inputs', 'scheduled')).toMatchObject({
+      type: 'boolean',
+      default: false,
+    });
+    for (const input of ['slot', 'token']) {
+      expect(workflow.at('on', 'workflow_dispatch', 'inputs', input)).toMatchObject({
+        type: 'string',
+        default: '',
+      });
+    }
+    expect(workflow.text('run-name')).toBe(
+      "${{ github.ref == 'refs/heads/main' && inputs.scheduled && inputs.slot && inputs.token" +
+        guards +
+        " && format('Scheduled {0} · {1}', inputs.slot, inputs.token) || '" +
+        manual +
+        "' }}",
+    );
+  },
+);
 
 test('main gets a full run for landed changes every 6 hours from 06:00 to 20:00 Berlin, and no job waits for it', () => {
   // GitHub starts scheduled runs hours late (#184), so ops/ci-alert.py in werk-flow/werkflow-planning

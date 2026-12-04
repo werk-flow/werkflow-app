@@ -163,6 +163,10 @@ export function contentFromDetail(detail: WorkArtifactDetail): WorkArtifactConte
     expectedMaterialSummary: change?.expected_material_summary ?? '',
     actualMaterialSummary: change?.actual_material_summary ?? '',
     authorizationState: change?.authorization_state ?? 'not_requested',
+    authorizedBy: change?.authorized_by ?? '',
+    authorizationChannel: change?.authorization_channel ?? undefined,
+    authorizedOn: change?.authorized_on ?? '',
+    priceBasis: change?.price_basis ?? undefined,
     scheduleImpact: change?.schedule_impact ?? '',
   });
 }

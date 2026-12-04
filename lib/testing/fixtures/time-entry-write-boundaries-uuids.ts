@@ -219,7 +219,12 @@ mock.module('@/lib/data/cached', () => ({
   getOwnEmployeeRecordId: async () => null,
   getCachedOrganizationSettings: async () => {
     if (settingsReadFails) throw new Error('organization_settings_read_failed');
-    return { breakMode: 'manual', autoBreakThresholdMinutes: 360, autoBreakDurationMinutes: 30 };
+    return {
+      breakMode: 'manual',
+      autoBreakThresholdMinutes: 360,
+      autoBreakDurationMinutes: 30,
+      standbyRules: [],
+    };
   },
   getCachedOrganizationCalendar: async () => null,
 }));

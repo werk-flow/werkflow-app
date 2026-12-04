@@ -206,6 +206,111 @@ for (const request of [
 assert.equal(world.rpcCalls.length, 0, 'a refused replay reached the database function');
 signInAs(world, 'employee');
 
+// The header selects the second membership, with its current role and object permissions.
+world.memberships = [
+  { orgId: ORGANIZATION_A, role: 'admin' },
+  { orgId: ORGANIZATION_B, role: 'employee' },
+];
+world.tables.employee_records?.push({
+  id: '8d000000-0000-4000-8000-000000000003',
+  organization_id: ORGANIZATION_B,
+  user_id: CALLER_ID,
+});
+const selectedOperation = operation({
+  organizationId: ORGANIZATION_B,
+  payload: {
+    action: 'end',
+    expectedSessionId: foreignSessionId,
+    expectedVersion: 2,
+    selection: null,
+    acknowledgeLong: false,
+  },
+});
+const selectedRequest = bearerRequest({ operations: [selectedOperation] });
+selectedRequest.headers.set('X-WerkFlow-Organization', ORGANIZATION_B.toUpperCase());
+world.callerId = null;
+transitionAnswer = { data: { ...ended, sessionId: foreignSessionId }, error: null };
+const selectedResponse = await POST(selectedRequest.clone());
+assert.equal(selectedResponse.status, 200);
+assert.deepEqual(
+  await selectedResponse.json(),
+  {
+    results: [
+      {
+        operationId: selectedOperation.operationId,
+        outcome: 'accepted',
+        code: 'accepted',
+        state: { sessionId: foreignSessionId, segmentId: null, version: 3 },
+      },
+    ],
+  },
+  'the header must select the second membership',
+);
+assert.equal(world.rpcCalls.at(-1)?.args.p_organization_id, ORGANIZATION_B);
+transitionAnswer = { data: { ...ended, sessionId: foreignSessionId, replayed: true }, error: null };
+const replayedResponse = await POST(selectedRequest.clone());
+assert.deepEqual(await replayedResponse.json(), {
+  results: [
+    {
+      operationId: selectedOperation.operationId,
+      outcome: 'replayed',
+      code: 'replayed',
+      state: { sessionId: foreignSessionId, segmentId: null, version: 3 },
+    },
+  ],
+});
+transitionAnswer = { data: null, error: { message: 'time_transition_idempotency_conflict' } };
+const changedContent = bearerRequest({
+  operations: [{ ...selectedOperation, capturedAt: '2026-11-09T07:01:00.000Z' }],
+});
+changedContent.headers.set('X-WerkFlow-Organization', ORGANIZATION_B);
+assert.deepEqual(await (await POST(changedContent)).json(), {
+  results: [
+    {
+      operationId: selectedOperation.operationId,
+      outcome: 'rejected',
+      code: 'idempotency_conflict',
+    },
+  ],
+});
+transitionAnswer = { data: ended, error: null };
+world.rpcCalls.length = 0;
+// The selected employee membership cannot reach their session in another organization,
+// even though their other membership is admin.
+const otherObject = bearerRequest({ operations: [operation({ organizationId: ORGANIZATION_B })] });
+otherObject.headers.set('X-WerkFlow-Organization', ORGANIZATION_B);
+const otherObjectResult = await POST(otherObject);
+const otherObjectBody = z
+  .object({ results: z.array(z.object({ outcome: z.string(), code: z.string() })) })
+  .parse(await otherObjectResult.json());
+assert.deepEqual(otherObjectBody.results, [{ outcome: 'rejected', code: 'forbidden' }]);
+// An envelope still cannot select a different organization from the header.
+selectedRequest.headers.set('X-WerkFlow-Organization', ORGANIZATION_A);
+const mismatchResponse = await POST(selectedRequest.clone());
+assert.deepEqual(await mismatchResponse.json(), {
+  results: [{ operationId: selectedOperation.operationId, ...mismatch }],
+});
+// A foreign header cannot select a membership that no longer exists.
+world.memberships = [{ orgId: ORGANIZATION_A, role: 'employee' }];
+const foreignHeaderRequest = bearerRequest({ operations: [selectedOperation] });
+foreignHeaderRequest.headers.set('X-WerkFlow-Organization', ORGANIZATION_B);
+assert.deepEqual(await (await POST(foreignHeaderRequest)).json(), {
+  results: [{ operationId: selectedOperation.operationId, ...mismatch }],
+});
+world.memberships = [];
+const revokedHeaderRequest = bearerRequest({ operations: [selectedOperation] });
+revokedHeaderRequest.headers.set('X-WerkFlow-Organization', ORGANIZATION_B);
+assert.deepEqual(await (await POST(revokedHeaderRequest)).json(), { outcome: 'rejected', code: 'forbidden' });
+for (const malformedHeader of ['', 'not-an-id', `${ORGANIZATION_A}, ${ORGANIZATION_B}`]) {
+  const malformedRequest = bearerRequest({ operations: [operation()] });
+  malformedRequest.headers.set('X-WerkFlow-Organization', malformedHeader);
+  const malformedResponse = await POST(malformedRequest);
+  assert.equal(malformedResponse.status, 400);
+  assert.deepEqual(await malformedResponse.json(), { outcome: 'rejected', code: 'invalid' });
+}
+assert.equal(world.rpcCalls.length, 0, 'a refused header request reached the database function');
+signInAs(world, 'employee');
+
 // A read that cannot complete is a retry, never a refusal, and the rest of
 // the batch waits for it.
 world.failingTables.add('employee_records');

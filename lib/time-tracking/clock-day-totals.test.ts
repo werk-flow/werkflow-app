@@ -51,6 +51,7 @@ describe('today’s clock totals', () => {
         segment('overnight', 'work', '2026-09-06T21:30:00.000Z', '2026-09-06T22:30:00.000Z'),
       ]),
       NOW,
+      true,
     );
     expect(totals.presenceMinutes).toBe(30);
     expect(totals.timelineSegments).toEqual([{ type: 'work', minutes: 30 }]);
@@ -64,6 +65,7 @@ describe('today’s clock totals', () => {
         segment('running', 'travel', '2026-09-07T06:20:00.000Z', null),
       ]),
       NOW,
+      true,
     );
     expect(totals.presenceMinutes).toBe(20);
     expect(totals.travelMinutes).toBe(0);
@@ -83,6 +85,7 @@ describe('today’s clock totals', () => {
         manualEntry('manual-out', 'clock_out', '2026-09-07T05:30:00.000Z'),
       ],
       NOW,
+      true,
     );
     expect(totals).toMatchObject({ presenceMinutes: 135, breakMinutes: 15, travelMinutes: 30 });
     expect(totals.timelineSegments).toEqual([
