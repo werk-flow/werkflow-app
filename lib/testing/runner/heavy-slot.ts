@@ -81,17 +81,20 @@ export function offeredHeavySlots(
 }
 
 /**
- * Whether another running heavy command took its slot at most HEAVY_START_SPACING
- * before `slot`, or at the same moment. Commands that measured the same room
- * before either took a slot see each other only now, and the later ones give
- * their slot back. A slot missing from `starts` (the process table could not be
- * read) counts as started together: a check that cannot complete admits nothing.
+ * Whether another running heavy command took its slot less than
+ * HEAVY_START_SPACING before or after `slot`. Commands that measured the same
+ * room before either took a slot see each other only now, and give their slot
+ * back. Both directions count: a slot file is emptied before its owner's pid is
+ * written, so a waiter can miss one taken just before its own, and the owner of
+ * that one then sees the newer start when it checks after its write. A slot
+ * missing from `starts` (the process table could not be read) counts as started
+ * together: a check that cannot complete admits nothing.
  */
 export function startedTogether(starts: ReadonlyMap<number, number>, slot: number): boolean {
   const own = starts.get(slot);
   if (own === undefined) return true;
   for (const [other, started] of starts)
-    if (other !== slot && started <= own && own - started < HEAVY_START_SPACING) return true;
+    if (other !== slot && Math.abs(own - started) < HEAVY_START_SPACING) return true;
   return false;
 }
 

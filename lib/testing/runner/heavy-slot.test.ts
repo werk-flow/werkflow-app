@@ -149,8 +149,8 @@ test('the overload of 2026-12-04 replayed: one further heavy command starts on a
   expect(offeredHeavySlots(vm, [3 * GIB, 0], 6, HEAVY_START_SPACING).slots).toHaveLength(6);
   // The only heavy command never waits for a start that no longer runs.
   expect(offeredHeavySlots(vm, [], 6, 4_000).slots).toHaveLength(6);
-  // Waiters that measured before any of them took a slot see each other once they hold one: the
-  // first keeps its slot, the later ones give theirs back. The running command started 10 min before.
+  // Waiters that measured before any of them took a slot see each other once they hold one, and
+  // each gives its slot back to measure again. The running command started 10 min before.
   const at = Date.UTC(2026, 11, 4, 20, 10, 31);
   const starts = new Map([
     [0, at - 10 * 60_000],
@@ -159,7 +159,17 @@ test('the overload of 2026-12-04 replayed: one further heavy command starts on a
     [3, at + 2_000],
     [4, at + 4_000],
   ]);
-  expect([1, 2, 3, 4].map((slot) => startedTogether(starts, slot))).toEqual([false, true, true, true]);
+  expect([1, 2, 3, 4].map((slot) => startedTogether(starts, slot))).toEqual([true, true, true, true]);
+  // A checks while B's slot file is emptied but not yet written, so A sees only the old command and
+  // keeps slot 1. B checks after A's write and sees A's start before its own: B gives its slot back.
+  const missed = new Map([
+    [0, at - 10 * 60_000],
+    [1, at],
+  ]);
+  expect(startedTogether(missed, 1)).toBe(false);
+  expect(startedTogether(new Map([...missed, [2, at + 1_000]]), 2)).toBe(true);
+  // The other order: B missed A's half-written file and keeps slot 2; A then sees B's newer start.
+  expect(startedTogether(new Map([...missed, [2, at + 1_000]]), 1)).toBe(true);
   // Two that took their slots at the same moment both give them back and measure again.
   const tie = new Map([
     [1, at],
@@ -171,6 +181,15 @@ test('the overload of 2026-12-04 replayed: one further heavy command starts on a
       new Map([
         [0, at - HEAVY_START_SPACING],
         [1, at],
+      ]),
+      1,
+    ),
+  ).toBe(false);
+  expect(
+    startedTogether(
+      new Map([
+        [1, at],
+        [2, at + HEAVY_START_SPACING],
       ]),
       1,
     ),
