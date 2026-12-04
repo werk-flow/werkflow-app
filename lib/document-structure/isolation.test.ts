@@ -3,6 +3,8 @@
 // call or another process could carry their text away.
 import { describe, expect, test } from 'bun:test';
 import ts from 'typescript';
+import { dirname, relative, resolve } from 'node:path';
+import { repositoryRoot } from '../conventions/product-sources';
 import { repositorySources, resolveModuleFile } from '../conventions/module-imports';
 import { runBinary } from './binaries';
 
@@ -32,7 +34,14 @@ function probeGraph(): Map<string, { source: string; external: string[] }> {
     if (source === null) throw new Error(`missing module ${file}`);
     const external: string[] = [];
     for (const specifier of runtimeSpecifiers(source)) {
-      const resolved = resolveModuleFile(file, specifier, repositorySources);
+      let resolved = resolveModuleFile(file, specifier, repositorySources);
+      if (resolved === null && specifier.startsWith('@werkflow/')) {
+        const exported = relative(
+          repositoryRoot,
+          Bun.resolveSync(specifier, resolve(repositoryRoot, dirname(file))),
+        );
+        if (exported.startsWith('packages/')) resolved = exported;
+      }
       if (resolved === null) external.push(specifier);
       else queue.push(resolved);
     }
@@ -46,6 +55,7 @@ describe('structure probe isolation', () => {
 
   test('the probe imports only file, path, OS and argument builtins, and child_process in its spawn wrapper', () => {
     expect(graph.has('scripts/migration/structure-probe-self-test.ts')).toBe(true);
+    expect(graph.has('packages/domain/src/berlin.ts')).toBe(true);
     const offending = [...graph].flatMap(([file, { external }]) =>
       external
         .filter((specifier) => !ALLOWED_BUILTINS.has(specifier))
