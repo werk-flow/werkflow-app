@@ -13,6 +13,7 @@ import {
 import { ownedBerlinWeekAtOffset } from '../../golden/support/date-ownership';
 import { createAdminClient } from '../../golden/support/db/shared';
 import type { TestWorld } from '../../golden/support/world';
+import { prepareMaintenanceContract } from './maintenance-contract-fixture';
 import { detailDestination } from './surface-routes';
 import { prepareVisualCalendarWeek, VISUAL_NAMES, type VisualDetails } from './visual-fixtures';
 
@@ -318,6 +319,14 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     role: 'admin',
     covers: ['/service/wartung'],
     route: fixed('/service/wartung'),
+    heading: SERVICE_AREA_HEADER.title,
+  },
+  {
+    id: 'service-vertrag',
+    role: 'admin',
+    covers: ['/service/wartung/vertraege/[coverageNumber]'],
+    route: async (_details, _page, world) =>
+      `/service/wartung/vertraege/${(await prepareMaintenanceContract(world)).coverageNumber}`,
     heading: SERVICE_AREA_HEADER.title,
   },
   {

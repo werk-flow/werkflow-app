@@ -18,7 +18,10 @@ import { stateCaptureId, type CaptureState } from './acceptance-state-plan';
  * live in acceptance-sets/, one file each, and form the group `sets`.
  */
 type CaptureView =
-  | { kind: 'page' }
+  | {
+      kind: 'page';
+      /** The fixture supplies a server-read failure; browser reads stay healthy. */ serverError?: true;
+    }
   | { kind: 'tab'; value: string }
   | {
       kind: 'dialog';

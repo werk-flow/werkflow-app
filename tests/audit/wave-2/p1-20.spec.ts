@@ -1,3 +1,14 @@
+import { prepareMaintenanceContract } from '../support/maintenance-contract-fixture';
+import {
+  readContractPlanRevision,
+  setContractPlanRevision,
+} from '../../golden/support/db/maintenance-contract';
+import { freezeLiveUpdates } from '../../golden/support/live';
+import {
+  openFailedContractPlans,
+  checkContractRetryKeyboard,
+  recoverContractPlans,
+} from '../../golden/support/steps/maintenance-contract';
 import { resolve } from 'node:path';
 import type { Locator, Page, Route } from '@playwright/test';
 
@@ -562,3 +573,23 @@ test.describe('P1-20 exhaustive maintenance audit @AUDIT-W2-P1-20 @AUDIT-W2', ()
     expect(state.plan.archived_at).not.toBeNull();
   });
 });
+
+// Contract lookup keeps its facts usable through a failed plan read (werk-flow/werkflow-planning#651).
+for (const role of ['admin', 'buero'] as const) {
+  test(`contract plans retry by keyboard as ${role} @AUDIT-W2-P1-20`, async ({ rolePage, world }) => {
+    const contract = await prepareMaintenanceContract(world);
+    const plan = await readContractPlanRevision(world.orgId, contract.id);
+    const page = await rolePage(role);
+    const release = await freezeLiveUpdates(page);
+    try {
+      await setContractPlanRevision(world.orgId, plan.id, null);
+      await openFailedContractPlans(page, contract.coverageNumber);
+      await checkContractRetryKeyboard(page);
+      await setContractPlanRevision(world.orgId, plan.id, plan.revisionId);
+      await recoverContractPlans(page);
+    } finally {
+      await setContractPlanRevision(world.orgId, plan.id, plan.revisionId);
+      await release();
+    }
+  });
+}

@@ -58,6 +58,7 @@ export const DYNAMIC_PHONE_ROUTES = [
   '/auftraege/abrechnung/[targetType]/[targetId]',
   '/service/anlagen/[equipmentNumber]',
   '/service/faelle/[caseNumber]',
+  '/service/wartung/vertraege/[coverageNumber]',
   '/zeiterfassung/perioden/[periodId]',
   '/inventar/zaehlung/[countId]',
 ] as const;
