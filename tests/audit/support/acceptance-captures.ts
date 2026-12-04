@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, type Locator, type Page, type TestInfo } from '@playwright/test';
 import type { DialogOpenerId } from '../../../lib/testing/selection/dialog-inventory';
+import { LIVE_READ_PENDING_ATTRIBUTE, ROUTE_REFRESH_ATTRIBUTE } from '../../../lib/ui/route-refresh-signal';
 import { z } from '../../../lib/zod';
 import { browserTestIdentity } from '../../../lib/testing/evidence/test-evidence';
 import { withFileLock, writeJsonAtomically } from '../../../lib/testing/runner/file-lock';
@@ -23,6 +24,7 @@ import { withState, type OpenedView } from './acceptance-states';
 import type { DialogOpener } from './dialog-opener';
 import { openLayerAt } from './open-layer';
 import { DESKTOP, VIEWPORT_HEIGHT } from './open-layer-plan';
+import { shellSettlePlan, type ShellSettle } from './acceptance-settle-plan';
 import { settleLiveShell } from './performance-steps';
 import { layoutNames, prepareLayoutDetails } from './layout-fixtures';
 import { openSurface, surfaceDestination, type SurfaceDestination } from './surface-routes';
@@ -111,6 +113,24 @@ export function settleAcceptanceEntries(testInfo: TestInfo): void {
 /** The report button of the phone header and of the sidebar; at every width one of them shows. */
 const PROBLEM_REPORT_BUTTONS = 'button[aria-label="Problem melden"], button[aria-keyshortcuts="F2"]';
 
+/** Carries out one step of the shell settle plan (acceptance-settle-plan.ts); `null` waits for nothing. */
+async function settleShell(page: Page, settle: ShellSettle | null): Promise<void> {
+  if (settle === 'network-idle') await settleLiveShell(page);
+  else if (settle === 'live-markers')
+    await expect
+      .poll(
+        () =>
+          page
+            .locator('html')
+            .evaluate(
+              (html, markers) => markers.some((marker) => html.hasAttribute(marker)),
+              [LIVE_READ_PENDING_ATTRIBUTE, ROUTE_REFRESH_ATTRIBUTE],
+            ),
+        { message: 'no live read or route refresh is queued or running' },
+      )
+      .toBe(false);
+}
+
 /** The screen is ready to be judged: requested page, title, settled, fonts, clock and report buttons, no failed region. */
 async function expectReady(page: Page, scope: Locator, view: CaptureSpec['view']['kind']): Promise<void> {
   await expect(page, 'a capture of a sign-in or onboarding screen is missing evidence').not.toHaveURL(
@@ -122,10 +142,12 @@ async function expectReady(page: Page, scope: Locator, view: CaptureSpec['view']
     .toBeGreaterThan(0);
   await expect(scope).toBeVisible();
   // The shell's live reads land after the page body, some without a skeleton (the nav's badge counts).
-  await settleLiveShell(page);
+  // An open dialog waits on their markers only, never on the page's network idle (shellSettlePlan).
+  await settleShell(page, shellSettlePlan(view).whenReady);
   // A dialog may belong to a save the page holds open (the planning warning of a
-  // move), so a dialog capture settles its layer, as the layout audit does; the
-  // page behind it settled before its trigger was pressed.
+  // move), so a dialog capture settles its layer, as the layout audit does: its
+  // own ready state, such as the preview's PDF skeleton replaced by its frame.
+  // The page behind it settled before its trigger was pressed.
   await settled(view === 'dialog' ? scope : page);
   await expect(page.locator('[data-slot="section-error"]:visible')).toHaveCount(0);
   for (const launcher of [clockInLauncher(page), runningClockLauncher(page)])
@@ -276,7 +298,11 @@ export async function captureAcceptance(
       let scope: Locator = page.locator('[data-page-body]').first();
       if (view.kind === 'dialog') {
         // Each width opens the dialog anew, the way a user at that width opens it.
-        ({ layer: scope } = await openLayerAt(context, view.opener, width, { fresh: true }));
+        // The shell settles before the trigger is pressed, while the page holds no frame of the dialog.
+        ({ layer: scope } = await openLayerAt(context, view.opener, width, {
+          fresh: true,
+          beforeOpen: () => settleShell(page, shellSettlePlan(view.kind).beforeOpen),
+        }));
       } else {
         await page.setViewportSize({ width, height: VIEWPORT_HEIGHT[width] ?? 800 });
         if (view.kind === 'tab' && index === 0) {
