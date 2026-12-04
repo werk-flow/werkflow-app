@@ -26,6 +26,10 @@ import {
   cancelSubscriptionButton,
   cancelSubscriptionConfirmation,
 } from '../../../golden/support/steps/werkflow-billing';
+import {
+  SEEDED_WHOLESALER,
+  seedWholesalerConnection,
+} from '../../../golden/support/db/wholesaler-connections';
 import type { DialogOpener } from '../dialog-opener';
 import { openSurface } from '../surface-routes';
 
@@ -86,6 +90,15 @@ export const SETTINGS_OPENERS = {
       return cancelSubscriptionButton(page);
     },
     layer: cancelSubscriptionConfirmation,
+  },
+  'settings.wholesaler-remove': {
+    trigger: async ({ page, world, route }) => {
+      await seedWholesalerConnection(world);
+      await openSurface(page, { route });
+      return page.getByRole('button', { name: 'Zugang entfernen', exact: true });
+    },
+    layer: (page) =>
+      page.getByRole('alertdialog', { name: `Zugang zu ${SEEDED_WHOLESALER.name} entfernen?`, exact: true }),
   },
   'settings.delegation': {
     trigger: async ({ page }) => addDelegationButton(responsibilityCard(page, RESPONSIBILITY)),
