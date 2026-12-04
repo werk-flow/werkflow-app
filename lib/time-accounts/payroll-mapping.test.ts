@@ -45,6 +45,15 @@ describe('payrollCodesByKey: the form shows the codes in force', () => {
     expect(codes['credited_activity.standby']).toBe('1300');
     expect(codes.target).toBe('');
   });
+
+  test('a version from before the Bereitschaftspauschale shows its proposed Lohnart', () => {
+    const codes = payrollCodesByKey([{ value_kind: 'overtime', activity_kind: null, output_code: '1200' }]);
+    expect(codes.standby_allowance).toBe('BEREITSCHAFTSPAUSCHALE');
+    const stored = payrollCodesByKey([
+      { value_kind: 'standby_allowance', activity_kind: null, output_code: '4711' },
+    ]);
+    expect(stored.standby_allowance).toBe('4711');
+  });
 });
 
 describe('toPayrollCodeMappings: a confirmed mapping is complete', () => {

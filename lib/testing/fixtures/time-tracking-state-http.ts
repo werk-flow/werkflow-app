@@ -115,6 +115,8 @@ const state: LiveClockState = {
   recoveryReason: null,
   legacyOpen: false,
   standbyMinutes: 10,
+  uncountedStandbyMinutes: 0,
+  standbyCountsAsWorkingTime: true,
   travelMinutes: 15,
   calloutMinutes: 5,
   internalMinutes: 25,

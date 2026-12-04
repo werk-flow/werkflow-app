@@ -252,6 +252,7 @@ function mockCachedReads(world: ActionWorld): void {
       world.prestartOrganizationIds.map((orgId) => asMembership({ orgId, role: 'employee' })),
     getCachedMemberCount: unusedRead('getCachedMemberCount'),
     getCachedOrganizationSettings: unusedRead('getCachedOrganizationSettings'),
+    getCachedOrganizationBreakRule: unusedRead('getCachedOrganizationBreakRule'),
     getCachedOrganizationCalendar: unusedRead('getCachedOrganizationCalendar'),
     getCachedOrganizationUserPreferences: unusedRead('getCachedOrganizationUserPreferences'),
     // A page reads the caller's column choice; the defaults stand in.

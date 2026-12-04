@@ -133,6 +133,8 @@ function clockedOut(workMinutes: number): MemberStatus {
     todayMinutes: workMinutes,
     standbyMinutes: 0,
     isOnStandby: false,
+    uncountedStandbyMinutes: 0,
+    isOnUncountedStandby: false,
     trackedBreakMinutes: 0,
     breakPolicy: {
       breakMode: 'manual',

@@ -6,6 +6,7 @@ import { OfferContentEditor } from '@/components/angebote/editor/offer-content-e
 import { AcceptOfferButton } from '@/components/angebote/offer-acceptance-dialog';
 import { ConvertOfferButton } from '@/components/angebote/offer-conversion-dialog';
 import { OfferDecision } from '@/components/angebote/offer-decision';
+import { OfferExtraNote } from '@/components/angebote/offer-extra-note';
 import { OfferReasonButton } from '@/components/angebote/offer-decision-reason';
 import { EditOfferHeaderButton } from '@/components/angebote/offer-header-dialog';
 import { OfferHeaderFacts } from '@/components/angebote/offer-header-facts';
@@ -24,8 +25,8 @@ import type { RevisionContent } from '@/lib/offers/accepted-scope';
 import { readRevisionContent } from '@/lib/offers/decision-reads';
 import { readOfferWithRevisions } from '@/lib/offers/reads';
 import type { OfferRevision, OfferWithCosts } from '@/lib/offers/types';
-import { readOfferWork } from '@/lib/orders/reads';
-import type { OfferWork } from '@/lib/orders/types';
+import { readOfferExtra, readOfferWork } from '@/lib/orders/reads';
+import type { OfferExtra, OfferWork } from '@/lib/orders/types';
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { isManagerRole } from '@/lib/roles';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -67,7 +68,7 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
   // A sent offer, or the draft of its next revision, awaits the customer's decision on the newest
   // sent revision, whose frozen content the Annahme offers options from.
   const [newest] = revisions;
-  const [awaited, work] = await Promise.all([
+  const [awaited, work, extra] = await Promise.all([
     newest && (offer.status === 'gesendet' || offer.status === 'entwurf')
       ? readRevisionContent(membership.orgId, offer.id, newest.revision).catch((error: unknown) => {
           logError('angebot.revision_read_failed', error);
@@ -81,6 +82,11 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
           return 'failed' as const;
         })
       : null,
+    // A Nachtragsangebot names its Nachtrag and changes its order instead of becoming work.
+    readOfferExtra(membership.orgId, offer.id).catch((error: unknown) => {
+      logError('angebot.extra_read_failed', error);
+      return 'failed' as const;
+    }),
   ]);
 
   return (
@@ -92,24 +98,15 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
           revisions={revisions}
           content={awaited === 'failed' ? null : awaited}
           work={work}
+          extra={extra}
         />
-        {awaited === 'failed' && (
-          <RegionLoadError title="Annahme erfassen ist gerade nicht möglich">
-            Die gesendete Revision konnte nicht geladen werden. Versuche es in einem Moment erneut.
-          </RegionLoadError>
-        )}
-        {work === 'failed' && (
-          <RegionLoadError title="In Arbeit übernehmen ist gerade nicht möglich">
-            Ob aus dem Angebot schon Arbeit entstanden ist, konnte nicht geladen werden. Versuche es in einem
-            Moment erneut.
-          </RegionLoadError>
-        )}
-        {owners && !owners.success && (
-          // The offer stays on screen; only its editing waits for the office's members.
-          <RegionLoadError title="Bearbeiten ist gerade nicht möglich">
-            Die Personen des Büros konnten nicht geladen werden. Versuche es in einem Moment erneut.
-          </RegionLoadError>
-        )}
+        <OfferReadFailures
+          revision={awaited === 'failed'}
+          work={work === 'failed'}
+          owners={owners !== null && !owners.success}
+          extra={extra === 'failed'}
+        />
+        {extra && extra !== 'failed' && <OfferExtraNote extra={extra} />}
         <OfferHeaderFacts offer={offer} />
         <OfferDecision decisions={decisions} work={work === 'failed' ? null : work} />
         <OfferRevisions offerId={offer.id} revisions={revisions} editing={offer.status === 'entwurf'} />
@@ -120,6 +117,37 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
   );
 }
 
+/** The regions of the page whose read failed, each with what waits for it. */
+function OfferReadFailures(failed: { revision: boolean; work: boolean; owners: boolean; extra: boolean }) {
+  return (
+    <>
+      {failed.revision && (
+        <RegionLoadError title="Annahme erfassen ist gerade nicht möglich">
+          Die gesendete Revision konnte nicht geladen werden. Versuche es in einem Moment erneut.
+        </RegionLoadError>
+      )}
+      {failed.work && (
+        <RegionLoadError title="In Arbeit übernehmen ist gerade nicht möglich">
+          Ob aus dem Angebot schon Arbeit entstanden ist, konnte nicht geladen werden. Versuche es in einem
+          Moment erneut.
+        </RegionLoadError>
+      )}
+      {failed.owners && (
+        // The offer stays on screen; only its editing waits for the office's members.
+        <RegionLoadError title="Bearbeiten ist gerade nicht möglich">
+          Die Personen des Büros konnten nicht geladen werden. Versuche es in einem Moment erneut.
+        </RegionLoadError>
+      )}
+      {failed.extra && (
+        <RegionLoadError title="Der Nachtrag ist gerade nicht erreichbar">
+          Ob das Angebot ein Nachtragsangebot ist, konnte nicht geladen werden. Versuche es in einem Moment
+          erneut.
+        </RegionLoadError>
+      )}
+    </>
+  );
+}
+
 /** The way back, the title, the number with the revision the page shows and the actions of the offer's state. */
 function OfferPageHeader({
   offer,
@@ -127,6 +155,7 @@ function OfferPageHeader({
   revisions,
   content,
   work,
+  extra,
 }: {
   offer: OfferWithCosts;
   owners: Awaited<ReturnType<typeof getManagerAssigneeOptions>> | null;
@@ -135,6 +164,8 @@ function OfferPageHeader({
   content: RevisionContent | null;
   /** The work an accepted offer became; `failed` while that cannot be read, so neither step is offered. */
   work: OfferWork | 'failed' | null;
+  /** The Nachtrag a Nachtragsangebot prices; `failed` while that cannot be read, so neither step is offered. */
+  extra: OfferExtra | 'failed' | null;
 }) {
   // The newest sent revision; a draft is the one after it.
   const sentRevision = revisions[0]?.revision ?? 0;
@@ -176,11 +207,12 @@ function OfferPageHeader({
                 <OfferReasonButton offer={offer} step="zurueckgezogen" />
               </>
             )}
-            {/* Once work exists from the Annahme it stands; until then it can become work or be withdrawn. */}
-            {offer.status === 'angenommen' && work !== 'failed' && (
+            {/* Once work exists from the Annahme it stands; until then it can become work or be withdrawn.
+                A Nachtragsangebot's Annahme changed its order already. */}
+            {offer.status === 'angenommen' && work !== 'failed' && extra === null && (
               <ConvertOfferButton offer={offer} converted={work !== null} />
             )}
-            {offer.status === 'angenommen' && work === null && (
+            {offer.status === 'angenommen' && work === null && extra === null && (
               <OfferReasonButton offer={offer} step="annahme" />
             )}
           </div>

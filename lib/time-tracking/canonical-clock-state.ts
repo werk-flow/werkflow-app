@@ -14,7 +14,9 @@ import {
   UNUSUALLY_LONG_SESSION_MS,
   type TimeSegmentFact,
 } from './segments';
+import { formatBerlinLocalDate } from '@/lib/date-time/berlin';
 import { computeDayBreakdown, currentBreakPolicy, type BreakPolicy } from './settings';
+import { standbyCountsOn } from './standby-rule';
 import type { ClockJobInfo, LiveClockState, TimeActivitySelection, TimeEntry } from './types';
 import { dayBreakPolicy } from './weekly';
 
@@ -248,6 +250,8 @@ export type ClockTotalsState = Pick<
   | 'timelineSegments'
   | 'travelMinutes'
   | 'standbyMinutes'
+  | 'uncountedStandbyMinutes'
+  | 'standbyCountsAsWorkingTime'
   | 'calloutMinutes'
   | 'internalMinutes'
 >;
@@ -265,13 +269,15 @@ export function clockTotalsState(
   running: boolean,
   now: Date,
 ): ClockTotalsState {
-  const totals = clockDayTotals(dayEntries, now);
+  const standbyCountsAsWorkingTime = standbyCountsOn(settings.standbyRules, formatBerlinLocalDate(now));
+  const totals = clockDayTotals(dayEntries, now, standbyCountsAsWorkingTime);
   const dayRule = dayBreakPolicy(settings, dayEntries, running);
   // The state carries no target: its work minutes owe no overtime.
   const breakdown = computeDayBreakdown(
     {
       presenceMinutes: totals.presenceMinutes,
       standbyMinutes: totals.standbyMinutes,
+      uncountedStandbyMinutes: totals.uncountedStandbyMinutes,
       trackedBreakMinutes: totals.breakMinutes,
     },
     dayRule,
@@ -287,6 +293,8 @@ export function clockTotalsState(
     timelineSegments: totals.timelineSegments,
     travelMinutes: totals.travelMinutes,
     standbyMinutes: totals.standbyMinutes,
+    uncountedStandbyMinutes: totals.uncountedStandbyMinutes,
+    standbyCountsAsWorkingTime,
     calloutMinutes: totals.calloutMinutes,
     internalMinutes: totals.internalMinutes,
   };

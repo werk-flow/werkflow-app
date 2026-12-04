@@ -184,6 +184,8 @@ export type TimeEntry = {
   /** Present for P1-21 compatibility projections from canonical segments. */
   activityKind?: TimeSegmentKind | undefined;
   activitySelection?: TimeActivitySelection | undefined;
+  /** The place of a standby segment's entries (`standby-rule.ts`); absent on every other activity. */
+  standbyContext?: TimeStandbyContext | undefined;
   canonicalSegmentId?: string | undefined;
   /** Stable optimistic-lock source for a correction request. */
   sourceKind?: 'legacy_entry' | 'canonical_segment' | 'correction_application' | undefined;
@@ -299,7 +301,7 @@ export type WeeklyTimeDataPoint = {
   overtimeMinutes: number;
   /** Activity categories overlap totals; they are explanatory, not additive. */
   travelMinutes?: number;
-  /** Included in totalMinutes but excluded from productive work minutes. */
+  /** Included in totalMinutes; part of the work minutes only where the standby rule counts it. */
   standbyMinutes?: number;
   /** Included in productive work minutes. */
   calloutMinutes?: number;
@@ -364,6 +366,10 @@ export type LiveClockState = {
   recoveryReason: string | null;
   legacyOpen: boolean;
   standbyMinutes: number;
+  /** Today's closed standby that is no working time (`standby-rule.ts`); part of `standbyMinutes`. */
+  uncountedStandbyMinutes: number;
+  /** Whether today's standby rule counts standby without a call-out, for the running activity. */
+  standbyCountsAsWorkingTime: boolean;
   travelMinutes: number;
   calloutMinutes: number;
   internalMinutes: number;

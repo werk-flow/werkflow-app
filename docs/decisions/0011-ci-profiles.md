@@ -69,3 +69,7 @@ Switch to `fleet`:
 ## Amendment 2026-11-28: the release is dispatched, not scheduled
 
 `release.yml` has no cron. `ops/ci-alert.py` in `werk-flow/werkflow-planning` dispatches it with `scheduled=true` at 03:30 Berlin, Monday to Friday. This supersedes "release.yml's cron the release" in the amendment of 2026-11-23; [decision 0012](0012-pull-requests-ci-and-releases.md#releases) owns the release rule.
+
+## Amendment 2026-12-03: the timer starts the nightly and date look-ahead
+
+This supersedes the nightly cron in the amendment of 2026-11-23. GitHub started some runs after the missed-run alert had already opened. The CI alert timer now dispatches the nightly and date look-ahead, as it does the weekday release. GitHub Actions executes the runs. See [Monitoring](../technical/recovery-and-incidents.md#monitoring).

@@ -33,9 +33,15 @@ test('a run starts at most the planned browser shards at once, and the date look
   expect(lookahead.at('concurrency')).toEqual({ group: 'date-lookahead', 'cancel-in-progress': false });
 });
 
+test('scheduled=true on a branch leaves the nightly on the manual path', () => {
+  const nightly = readWorkflow('nightly.yml');
+  expect(nightly.text('jobs', 'decide', 'if')).toBe(
+    "github.ref == 'refs/heads/main' && inputs.scheduled && !inputs.alert_proof",
+  );
+});
+
 test('a scheduled nightly skips only on a successful decision that found a green full run', () => {
   const nightly = readWorkflow('nightly.yml');
-  expect(nightly.at('jobs', 'decide', 'if')).toBe("github.event_name == 'schedule'");
   expect(nightly.at('jobs', 'decide', 'outputs')).toEqual({
     head_has_full_run: '${{ steps.decide.outputs.head_has_full_run }}',
   });

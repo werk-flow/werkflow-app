@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
+import { addLocalDays } from '@/lib/date-time/berlin';
 import type { Tables } from '@werkflow/database-types';
 import { berlinMidnightMs } from '@/lib/testing/berlin-arbitraries';
 import { berlinMonth, yearMonthArbitrary } from '@/lib/testing/time-account-arbitraries';
@@ -256,6 +257,8 @@ function sourcesOf(drawn: Drawn): Sources {
         })),
       },
     })),
+    standbyAllowanceRules: [],
+    onCallCoverage: [],
   };
 }
 
@@ -434,6 +437,88 @@ describe('The rows of a payroll export', () => {
         expect(() => buildPayrollExportRows(without, periodOf(drawn))).toThrow(
           'payroll_employee_mapping_missing',
         );
+      }),
+    );
+  });
+});
+
+// docs/features/time-tracking.md, „Bereitschaftspauschale“ and „Payroll export“: the Pauschale of a
+// closed period reaches the export per person, under its Lohnart and the setting version it was
+// built from, and a re-export after a later change of the setting pays the period's amount.
+describe('The Bereitschaftspauschale of a payroll export', () => {
+  const allowanceRule = (id: string, effectiveFrom: string, amountCents: number | null) => ({
+    id,
+    organization_id: ORG,
+    effective_from: effectiveFrom,
+    amount_cents: amountCents,
+    unit: amountCents === null ? null : 'week',
+    previous_amount_cents: null,
+    previous_unit: null,
+    recorded_by: 'user-1',
+    recorded_at: `${effectiveFrom}T08:00:00Z`,
+  });
+  /** Monday to Monday around the period's first Thursday, for the first employee. */
+  const firstWeekOnCall = (drawn: Drawn) => {
+    let thursday = drawn.period.start;
+    while (new Date(`${thursday}T00:00:00Z`).getUTCDay() !== 4) thursday = addLocalDays(thursday, 1);
+    return {
+      shiftId: 'shift-1',
+      startsAt: `${addLocalDays(thursday, -3)}T08:00:00.000Z`,
+      endsAt: `${addLocalDays(thursday, 4)}T08:00:00.000Z`,
+      memberIds: [EMPLOYEES[0] ?? ''],
+    };
+  };
+  const withAllowance = (drawn: Drawn, rules: ReturnType<typeof allowanceRule>[]): Sources => ({
+    ...sourcesOf(drawn),
+    standbyAllowanceRules: rules,
+    onCallCoverage: [firstWeekOnCall(drawn)],
+  });
+
+  test('pays the period’s amount, also when rebuilt after a later change of the setting', () => {
+    fc.assert(
+      fc.property(exportArbitrary, (drawn) => {
+        const period = periodOf(drawn);
+        const inForce = allowanceRule('rule-100', addLocalDays(drawn.period.start, -40), 10_000);
+        const first = buildPayrollExportRows(withAllowance(drawn, [inForce]), period);
+        const codeRow = PAYROLL_CODE_ROWS.findIndex((codeRow) => codeRow.valueKind === 'standby_allowance');
+        expect(first.allowanceRows).toEqual([
+          {
+            rowId: `rule-100:${EMPLOYEES[0]}`,
+            employeeRecordId: EMPLOYEES[0] ?? '',
+            externalEmployeeReference: 'PN-1',
+            localDate: drawn.period.end,
+            valueKind: 'standby_allowance',
+            outputCode: drawn.codes[codeRow] ?? '',
+            unit: 'week',
+            count: 1,
+            amountPerUnitCents: 10_000,
+            amountCents: 10_000,
+            settingVersionId: 'rule-100',
+          },
+        ]);
+        // 150 € from the day after the period, as an Admin may save it once the month is closed.
+        const later = allowanceRule('rule-150', addLocalDays(drawn.period.end, 1), 15_000);
+        expect(buildPayrollExportRows(withAllowance(drawn, [inForce, later]), period)).toEqual(first);
+      }),
+    );
+  });
+
+  test('carries nothing without a Pauschale, and refuses one without its Lohnart', () => {
+    fc.assert(
+      fc.property(exportArbitrary, (drawn) => {
+        const period = periodOf(drawn);
+        expect(buildPayrollExportRows(withAllowance(drawn, []), period).allowanceRows).toEqual([]);
+        const switchedOff = [
+          allowanceRule('rule-100', addLocalDays(drawn.period.start, -40), 10_000),
+          allowanceRule('off', addLocalDays(drawn.period.start, -1), null),
+        ];
+        expect(buildPayrollExportRows(withAllowance(drawn, switchedOff), period).allowanceRows).toEqual([]);
+        const sources = withAllowance(drawn, [allowanceRule('rule-100', drawn.period.start, 10_000)]);
+        const withoutCode = {
+          ...sources,
+          codeMappings: sources.codeMappings.filter((mapping) => mapping.value_kind !== 'standby_allowance'),
+        };
+        expect(() => buildPayrollExportRows(withoutCode, period)).toThrow('standby_allowance_code_missing');
       }),
     );
   });

@@ -559,7 +559,13 @@ function rpc(name: string, args: unknown) {
     reads.push({ table: `rpc ${name}`, rows: requests.length + accessProposals.length });
     // The overdue job and due maintenance sets stay empty here; supabase/tests/attention_pending_sets.sql proves them.
     return Promise.resolve({
-      data: { requests, access_proposals: accessProposals, overdue_jobs: [], due_maintenance: [] },
+      data: {
+        requests,
+        access_proposals: accessProposals,
+        overdue_jobs: [],
+        due_maintenance: [],
+        order_extras: [],
+      },
       error: null,
     });
   }

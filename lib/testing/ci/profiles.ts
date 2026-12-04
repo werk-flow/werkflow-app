@@ -69,7 +69,7 @@ type Placement = {
  * - `planned`: a clock no code fires yet; only a placeholder profile may plan one.
  * profiles.test.ts holds `timing` to that clock's own time, and the release's to the dispatcher
  * `scheduleDue` leaves active.
- * - `dispatch`: no clock. Each workflow of the item has only `workflow_dispatch`, and `dispatchedBy`
+ * - `dispatch`: each workflow of the item has only `workflow_dispatch`, and `dispatchedBy`
  *   says who starts it.
  */
 type Clock = 'workflow' | 'conductor' | 'planned';
@@ -117,8 +117,7 @@ const release: Timing = {
   zone: BERLIN_TIME_ZONE,
   weekdays: CLOCK_WORK.release.weekdays,
 };
-/** nightly.yml's cron, every day 17:00 Berlin: its full run and the quarantine list. */
-const nightlyCron: Timing = { kind: 'clock', at: '17:00', zone: BERLIN_TIME_ZONE, weekdays: EVERY_DAY };
+const nightlyDispatch = 'Daily at 17:00 Berlin, ci-alert.timer with `-f scheduled=true`.';
 const healthWeekly: Timing = { kind: 'clock', at: '05:00', zone: 'UTC', weekdays: [0] };
 
 /**
@@ -167,7 +166,6 @@ const FLEET: CiProfile = {
       startedBy: 'fleet',
       on: [
         'release.yml#workflow_dispatch',
-        'nightly.yml#schedule',
         'nightly.yml#workflow_dispatch',
         'main-full-run.yml#workflow_dispatch',
         'ci.yml#workflow_dispatch',
@@ -175,8 +173,8 @@ const FLEET: CiProfile = {
     },
   },
   schedules: {
-    nightly: { executor: 'fleet', atOnce: 'all', clock: 'workflow', timing: nightlyCron },
-    'nightly-quarantine': { executor: 'fleet', atOnce: 1, clock: 'workflow', timing: nightlyCron },
+    nightly: { executor: 'fleet', atOnce: 'all', clock: 'dispatch', dispatchedBy: nightlyDispatch },
+    'nightly-quarantine': { executor: 'fleet', atOnce: 1, clock: 'dispatch', dispatchedBy: nightlyDispatch },
     'main-full-run': {
       executor: 'fleet',
       atOnce: 'all',
@@ -188,8 +186,8 @@ const FLEET: CiProfile = {
     'date-lookahead': {
       executor: 'fleet',
       atOnce: 4,
-      clock: 'workflow',
-      timing: { kind: 'clock', at: '05:15', zone: 'UTC', weekdays: EVERY_DAY },
+      clock: 'dispatch',
+      dispatchedBy: 'Daily at 05:15 UTC, ci-alert.timer with `-f scheduled=true`.',
     },
     // The queue-wait check covers only Actions-run jobs: those of ci.yml in this repository.
     'health-ci-queue': {

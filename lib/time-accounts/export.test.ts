@@ -57,6 +57,21 @@ const input: PayrollExportInput = {
       sourceFingerprint: 'a'.repeat(64),
     },
   ],
+  allowanceRows: [
+    {
+      rowId: 'rule-1:employee-1',
+      employeeRecordId: 'employee-1',
+      externalEmployeeReference: 'MA-001',
+      localDate: '2026-10-31',
+      valueKind: 'standby_allowance',
+      outputCode: '4000',
+      unit: 'week',
+      count: 2,
+      amountPerUnitCents: 10_000,
+      amountCents: 20_000,
+      settingVersionId: 'rule-1',
+    },
+  ],
 };
 
 // A fixed input that reaches every encoder branch: a separator and quotes, a
@@ -69,8 +84,8 @@ const guardInput: PayrollExportInput = {
     { ...valueRow, rowId: 'value-3', outputCode: '=1+1', externalEmployeeReference: 'Müller\r\nGrüße' },
   ],
 };
-const PACKAGE_LENGTH = 1938;
-const PACKAGE_SHA256 = 'b3f7fa322031e95bad47bcd037e24494b17feee6403fe0855886c7a25018c4fa';
+const PACKAGE_LENGTH = 2342;
+const PACKAGE_SHA256 = 'bec01eae851b0039387c35d9e148830eafa2a30a64e476a087b5c1d9781baa0b';
 
 describe('P1-23 payroll export package', () => {
   test('is byte-stable and self-identifying', () => {
@@ -96,6 +111,7 @@ describe('P1-23 payroll export package', () => {
       'korrekturen.csv',
       'lohnwerte.csv',
       'manifest.json',
+      'pauschalen.csv',
       'zuordnungen.csv',
     ]);
     expect(first.files['lohnwerte.csv']?.slice(0, 3)).toEqual(new Uint8Array([0xef, 0xbb, 0xbf]));
@@ -118,6 +134,14 @@ describe('P1-23 payroll export package', () => {
     const csv = new TextDecoder().decode(result.files['lohnwerte.csv']);
     expect(csv).toContain('"Code;""Sonder"""');
     expect(new TextDecoder().decode(result.files['kontrollsummen.csv'])).toContain('1;1;1;3600;60;0');
+  });
+
+  test('carries the Bereitschaftspauschale in integer cents with its setting version and control sums', () => {
+    const result = buildPayrollExportPackage(input);
+    expect(new TextDecoder().decode(result.files['pauschalen.csv'])).toContain(
+      'rule-1:employee-1;employee-1;MA-001;2026-10-31;standby_allowance;4000;week;2;10000;20000;rule-1',
+    );
+    expect(new TextDecoder().decode(result.files['kontrollsummen.csv'])).toContain('1;1;1;3600;60;0;1;20000');
   });
 
   test('neutralizes spreadsheet formula prefixes', () => {
