@@ -16,9 +16,19 @@ import type { TimeEntry } from './types';
 // Zeitkonto as its page reads it, through the same readers. Admin and Büro
 // read only their own time here too.
 
-/** A Berlin date's noon in UTC lies on that Berlin date in every season. */
-function onBerlinDate(date: string): Date {
-  return new Date(`${date}T12:00:00.000Z`);
+/** The instants from the start of `from` to the end of `to` in Berlin; null when a date has no Berlin day. */
+function berlinWindow(range: OwnTimeRange): { fromTimestamp: number; toTimestamp: number } | null {
+  // A Berlin date's noon in UTC lies on that Berlin date in every season.
+  const onBerlinDate = (date: string): Date => new Date(`${date}T12:00:00.000Z`);
+  try {
+    return {
+      fromTimestamp: getLocalDayStart(onBerlinDate(range.from)).getTime(),
+      toTimestamp: getLocalDayEnd(onBerlinDate(range.to)).getTime(),
+    };
+  } catch {
+    // The time zone data resolves no midnight for such a date: the range is invalid, never a retry.
+    return null;
+  }
 }
 
 function toOwnEntry(
@@ -56,18 +66,17 @@ function toOwnTimeAccount(overview: TimeAccountOverview): OwnTime['timeAccount']
 /**
  * The caller's own entries from the start of `from` to the end of `to` in
  * Berlin, each marked when a closed period holds its day, and their own
- * Zeitkonto. A source that cannot be read fails the whole read.
+ * Zeitkonto. A range without Berlin days is `invalid_range`; a source that
+ * cannot be read fails the whole read.
  */
 export async function readOwnTime(
   context: ActionContext,
   range: OwnTimeRange,
-): Promise<ActionResult<{ time: OwnTime }, 'read_failed'>> {
+): Promise<ActionResult<{ time: OwnTime }, 'invalid_range' | 'read_failed'>> {
+  const window = berlinWindow(range);
+  if (!window) return { success: false, error: 'invalid_range' };
   const [entries, closedPeriods, timeAccount] = await Promise.all([
-    readTimeEntriesWindow(context, {
-      fromTimestamp: getLocalDayStart(onBerlinDate(range.from)).getTime(),
-      toTimestamp: getLocalDayEnd(onBerlinDate(range.to)).getTime(),
-      userId: context.userId,
-    }),
+    readTimeEntriesWindow(context, { ...window, userId: context.userId }),
     readClosedTimePeriods(context),
     readOwnTimeAccountOverview(context),
   ]);

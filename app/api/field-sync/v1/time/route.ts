@@ -24,10 +24,15 @@ export async function GET(request: Request): Promise<NextResponse> {
       const caller = await resolveFieldSyncContext(request);
       if (!caller.success) return refuse(caller.extra.status, caller.extra.verdict);
       const query = new URL(request.url).searchParams;
-      const range = ownTimeRangeSchema.safeParse({ from: query.get('from'), to: query.get('to') });
+      // Each date exactly once: a repeated value is ambiguous, never its first occurrence.
+      const single = (name: string) => (query.getAll(name).length === 1 ? query.get(name) : null);
+      const range = ownTimeRangeSchema.safeParse({ from: single('from'), to: single('to') });
       if (!range.success) return refuse(400, { outcome: 'rejected', code: 'invalid' });
       const read = await readOwnTime(caller.context, range.data);
-      if (!read.success) return refuse(503, { outcome: 'retry', code: 'unavailable' });
+      if (!read.success)
+        return read.error === 'invalid_range'
+          ? refuse(400, { outcome: 'rejected', code: 'invalid' })
+          : refuse(503, { outcome: 'retry', code: 'unavailable' });
       const time = ownTimeSchema.parse(read.time);
       const headers = { ...PRIVATE_HEADERS, ETag: `W/"${time.version}"` };
       if (matchesIfNoneMatch(request.headers.get('if-none-match'), headers.ETag))

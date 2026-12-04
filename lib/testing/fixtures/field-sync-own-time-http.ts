@@ -352,6 +352,9 @@ for (const query of [
   `from=${FROM}`,
   `from=2026-02-30&to=${TO}`,
   `from=${FROM}T00:00:00Z&to=${TO}`,
+  `from=${FROM}&from=2026-11-01&to=${TO}`,
+  `from=9999-12-30&to=9999-12-31`,
+  `from=0001-01-01&to=0001-01-02`,
 ]) {
   const refused = await read(query);
   assert.equal(refused.status, 400, `${query} is invalid`);
