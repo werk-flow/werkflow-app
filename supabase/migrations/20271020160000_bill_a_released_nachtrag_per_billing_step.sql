@@ -67,7 +67,7 @@ alter table public.billing_step_positions add constraint billing_step_positions_
     and order_line_id is null and material_line_id is null and change_line_id is null and unit = 'hour')
 ) not valid;
 
-create index billing_step_positions_change_line_idx on public.billing_step_positions (change_line_id)
+create index billing_step_positions_change_line_idx on public.billing_step_positions (change_line_id, organization_id)
   where change_line_id is not null;
 
 -- 2. The changes of the job or project p_work_id (p_kind 'job' or 'project') that are billable now:
