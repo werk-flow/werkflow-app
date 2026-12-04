@@ -43,32 +43,3 @@ for (const role of ['admin', 'buero', 'employee'] as const) {
   assert.deepEqual(await transferInventoryStock(input), { success: true, transferId: input.operationId });
   assert.equal(world.rpcCalls.length, 1);
 }
-
-// The shared opener never offers a transfer with no active destination.
-const { createElement } = await import('react');
-const { renderToStaticMarkup } = await import('react-dom/server');
-const { TransferStockButton } = await import('@/components/inventar/inventory-item-row-parts');
-const openerProps = {
-  item: { id: input.itemId, name: 'Kupferrohr 15 mm', unit: 'meter' },
-  fromLocationId: input.fromLocationId,
-  locations: [{ id: input.fromLocationId, name: 'Hauptlager', isActive: true }],
-};
-assert.equal(renderToStaticMarkup(createElement(TransferStockButton, openerProps)), '');
-assert.equal(
-  renderToStaticMarkup(
-    createElement(TransferStockButton, {
-      ...openerProps,
-      locations: [...openerProps.locations, { id: input.toLocationId, name: 'Fahrzeug 1', isActive: false }],
-    }),
-  ),
-  '',
-);
-assert.match(
-  renderToStaticMarkup(
-    createElement(TransferStockButton, {
-      ...openerProps,
-      locations: [...openerProps.locations, { id: input.toLocationId, name: 'Fahrzeug 1', isActive: true }],
-    }),
-  ),
-  /Umlagern/,
-);

@@ -21,7 +21,7 @@ export function EmployeeInventoryContent({ stock }: { stock: EmployeeInventorySt
     <PageShell>
       <PageHeader title="Inventar" subtitle="Bestände im Lager und in den Fahrzeugen" />
       <PageBody className="space-y-4">
-        {stock.locations.length === 0 ? (
+        {stock.placeTotal === 0 ? (
           <EmptyState
             title="Noch keine Lager"
             description="Im Büro kann ein Lager oder Fahrzeug angelegt werden."

@@ -44,10 +44,13 @@ export async function readEmployeeInventoryStock(
   orgId: string,
   params: Record<string, string | string[] | undefined>,
 ): Promise<ActionResult<{ stock: EmployeeInventoryStock }>> {
-  const pages = pagesSchema.catch({}).parse(
+  const pages = pagesSchema.parse(
     Object.fromEntries(
       Object.entries(params)
-        .filter(([key]) => key.startsWith('stock_page_'))
+        .filter(
+          ([key]) =>
+            key.startsWith('stock_page_') && uuidSchema.safeParse(key.slice('stock_page_'.length)).success,
+        )
         .map(([key, value]) => [key.slice('stock_page_'.length), value]),
     ),
   );

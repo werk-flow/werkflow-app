@@ -174,6 +174,8 @@ await render(() =>
   InventoryPage({
     searchParams: Promise.resolve({
       [`stock_page_${requestId}`]: '2',
+      [`stock_page_${clientId}`]: '-1',
+      stock_page_typo: '4',
       stock_places_page: '3',
       tab: 'movements',
     }),
@@ -181,7 +183,7 @@ await render(() =>
 );
 assert.deepEqual(world.rpcCalls.at(-1)?.args, {
   p_organization_id: ORGANIZATION_A,
-  p_pages: { [requestId]: 2 },
+  p_pages: { [requestId]: 2, [clientId]: 1 },
   p_place_page: 3,
 });
 // Transfer destinations stay complete even when the stock page contains only twelve places.

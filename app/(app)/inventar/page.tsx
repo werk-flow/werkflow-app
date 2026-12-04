@@ -36,7 +36,7 @@ export default async function InventoryPage({
         <PageBody>
           <RegionLoadError>
             {result.error === 'row_overflow'
-              ? 'Die Bestandsliste ist zu groß. Bitte das Büro, die Lageraufteilung zu prüfen, und lade sie erneut.'
+              ? 'Es gibt zu viele aktive Lager. Bitte das Büro, die Lager zu prüfen, und lade die Seite danach neu.'
               : 'Die Bestände konnten nicht geladen werden. Versuche es erneut.'}
           </RegionLoadError>
         </PageBody>

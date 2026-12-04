@@ -489,18 +489,16 @@ test.describe('A1 Inventar @AUDIT-W1-A1', () => {
       formatInventoryQuantity(0, 'piece', 3),
     );
     // A safe metadata signal refreshes another employee without granting article reads.
+    const signalItem = `Signalartikel Fahrzeug ${world.runId}`;
+    await createInventoryItem(adminPage, { name: signalItem, locationName: targetName, initialQuantity: 1 });
+    await expect(inventoryLocationCard(receiver, targetName)).toContainText(signalItem);
     const renamedItem = `Rohr für Fahrzeug ${world.runId}`;
-    await adminPage.goto('/inventar');
-    await openItemRowAction(adminPage, inventoryRow(adminPage, world.inventory.itemName), 'edit');
+    await openItemRowAction(adminPage, inventoryRow(adminPage, signalItem), 'edit');
     const edit = inventoryDialog(adminPage, 'editItem');
     await inventoryField(edit, 'itemName').fill(renamedItem);
     await edit.getByRole('button', { name: SHARED_COPY.action.save }).click();
     await expect(edit).toHaveCount(0);
     await expect(inventoryLocationCard(receiver, targetName)).toContainText(renamedItem);
-    await openItemRowAction(adminPage, inventoryRow(adminPage, renamedItem), 'edit');
-    await inventoryField(edit, 'itemName').fill(world.inventory.itemName);
-    await edit.getByRole('button', { name: SHARED_COPY.action.save }).click();
-    await expect(edit).toHaveCount(0);
   });
 
   test('A1-41: Zu-/Abgang, Negativsperre und nachvollziehbare Bewegung', async ({ adminPage, world }) => {

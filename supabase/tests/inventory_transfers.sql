@@ -61,6 +61,7 @@ declare
   operation constant uuid := '4c150000-0000-4000-8000-0000000000a1';
   first_id uuid;
   repeat_id uuid;
+  return_id uuid;
   history jsonb;
   refused boolean;
   bad record;
@@ -138,12 +139,20 @@ begin
   update public.inventory_items set is_active = true where organization_id = org and id = item;
   first_id := public.transfer_inventory_stock(org, '4c150000-0000-4000-8000-000000000002',
     item, source, target, 1, 'Fahrzeug auffüllen', gen_random_uuid());
-  perform public.transfer_inventory_stock(org, '4c150000-0000-4000-8000-000000000002',
-    item, target, source, 1, 'Zurück ins Lager', gen_random_uuid());
   if (select count(*) from public.inventory_movements where organization_id = org and transfer_id = first_id
       and actor_id = '4c150000-0000-4000-8000-000000000002') is distinct from 2
-    or (select sum(quantity_on_hand) from public.inventory_stock_levels where organization_id = org and item_id = item) is distinct from 10 then
-    raise exception 'an employee must refill and return stock with their actor on both transfer sides';
+    or (select quantity_on_hand from public.inventory_stock_levels where organization_id = org and item_id = item and location_id = source) is distinct from 5.875
+    or (select quantity_on_hand from public.inventory_stock_levels where organization_id = org and item_id = item and location_id = target) is distinct from 4.125 then
+    raise exception 'an employee refill must persist both balances and paired ledger rows with their actor';
+  end if;
+  return_id := public.transfer_inventory_stock(org, '4c150000-0000-4000-8000-000000000002',
+    item, target, source, 1, 'Zurück ins Lager', gen_random_uuid());
+  if (select count(*) from public.inventory_movements where organization_id = org and transfer_id = return_id
+      and actor_id = '4c150000-0000-4000-8000-000000000002') is distinct from 2
+    or (select sum(quantity_on_hand) from public.inventory_stock_levels where organization_id = org and item_id = item) is distinct from 10
+    or (select quantity_on_hand from public.inventory_stock_levels where organization_id = org and item_id = item and location_id = source) is distinct from 6.875
+    or (select quantity_on_hand from public.inventory_stock_levels where organization_id = org and item_id = item and location_id = target) is distinct from 3.125 then
+    raise exception 'an employee return must restore both balances and persist paired ledger rows with their actor';
   end if;
   for bad in select * from (values
     (item, '4c150000-0000-4000-8000-000000000099'::uuid, target, 'location_not_found'),
