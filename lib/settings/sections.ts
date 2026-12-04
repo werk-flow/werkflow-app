@@ -154,7 +154,7 @@ const SETTINGS_SECTIONS: SettingsSection[] = [
     label: 'Großhändler',
     shortDescription: 'Zugänge für Shop und Preise',
     description:
-      'Die Zugangsdaten, mit denen WerkFlow den Shop und die Preise deiner Großhändler aufruft. Passwörter werden verschlüsselt gespeichert und nie wieder angezeigt.',
+      'Hier speicherst du die Zugangsdaten deiner Großhändler, die WerkFlow für ihren Shop und ihre Preise nutzen wird. Passwörter werden verschlüsselt gespeichert und nie wieder angezeigt.',
     icon: Truck,
     group: 'organization',
     scope: 'organization',

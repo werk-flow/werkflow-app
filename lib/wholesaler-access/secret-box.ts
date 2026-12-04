@@ -12,11 +12,11 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 //
 // `WHOLESALER_ACCESS_KEY` (Vercel, Sensitive, one value per project) holds one
 // or more comma-separated `<version>:<key>` entries, each key 32 bytes in
-// base64: generate one with `printf '1:%s' "$(openssl rand -base64 32)"`. The
-// first entry seals; every entry opens the rows sealed under its version. To
-// rotate, put a new version first (`2:<new>,1:<old>`) and redeploy; a login
-// sealed under a version that is later dropped must be entered again. Without
-// a usable value, saving and using a login refuse by name; nothing else breaks.
+// base64 (generation and rotation: docs/technical/environments.md,
+// "Credentials"). The first entry seals; every entry opens the rows sealed
+// under its version, so a login sealed under a dropped version must be entered
+// again. Without a usable value, saving and using a login refuse by name;
+// nothing else breaks.
 
 const ENVIRONMENT_VARIABLE = 'WHOLESALER_ACCESS_KEY';
 const NONCE_BYTES = 12;

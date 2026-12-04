@@ -60,13 +60,14 @@ const newLogin = {
   clientSecret: { kind: 'set', value: CLIENT_SECRET },
 } as const;
 
-/** The save function's effect on the world, as the migration's function writes it. */
+let saves = 0;
+/** The save function's effect on the world, as the migration's function writes it; each save moves the revision. */
 function storeSavedRow(args: Record<string, unknown>): void {
   const rows = tableRows(world, 'inventory_supplier_connections');
   const existing = rows.find(
     (row) => row.organization_id === args.p_organization_id && row.wholesaler_key === args.p_wholesaler_key,
   );
-  const now = '2026-12-04T09:00:00Z';
+  const now = new Date(Date.UTC(2026, 11, 4, 9, 0, saves++)).toISOString();
   const row = existing ?? { id: crypto.randomUUID(), password_set_at: now, password_set_by: CALLER_ID };
   Object.assign(row, {
     organization_id: args.p_organization_id,
@@ -116,6 +117,7 @@ for (const role of ['buero', 'employee'] as const) {
             organizationId: ORGANIZATION_A,
             wholesalerKey: 'nordrohr',
             connectionId: OTHER_CONNECTION,
+            revision: '2026-12-04T09:00:00.000Z',
           }),
       ],
     ],
@@ -140,6 +142,7 @@ await assertRefused(
           organizationId: ORGANIZATION_B,
           wholesalerKey: 'nordrohr',
           connectionId: OTHER_CONNECTION,
+          revision: '2026-12-04T09:00:00.000Z',
         }),
     ],
   ],
@@ -314,21 +317,50 @@ assert.deepEqual(await openWholesalerLogin({ ...context, orgId: ORGANIZATION_B }
   error: 'secret_unreadable',
 });
 
+const rowA = () => tableRows(world, 'inventory_supplier_connections')[0] ?? {};
+const earlierRevision = String(rowA().updated_at);
 // A confirmation that named another login removes nothing.
 assert.deepEqual(
   await removeWholesalerConnection({
     organizationId: ORGANIZATION_A,
     wholesalerKey: 'nordrohr',
     connectionId: OTHER_CONNECTION,
+    revision: earlierRevision,
   }),
   { success: false, error: 'connection_changed' },
 );
+// Another Admin saves a replacement password after the confirmation opened: the
+// confirmation's earlier revision removes nothing, and the replacement stays.
+assert.deepEqual(
+  await saveWholesalerConnection({
+    ...newLogin,
+    expectedConnectionId: storedId,
+    expectedRevision: earlierRevision,
+    password: 'Nordrohr-Ersatzpasswort-8',
+    clientSecret: { kind: 'keep' },
+  }),
+  { success: true },
+);
+const replacement = String(rowA().password_ciphertext);
+assert.notEqual(String(rowA().updated_at), earlierRevision);
+assert.deepEqual(
+  await removeWholesalerConnection({
+    organizationId: ORGANIZATION_A,
+    wholesalerKey: 'nordrohr',
+    connectionId: storedId,
+    revision: earlierRevision,
+  }),
+  { success: false, error: 'connection_changed' },
+);
+assert.equal(rowA().organization_id, ORGANIZATION_A);
+assert.equal(rowA().password_ciphertext, replacement);
 // An Admin removes A's login; B's row of the same wholesaler stays.
 assert.deepEqual(
   await removeWholesalerConnection({
     organizationId: ORGANIZATION_A,
     wholesalerKey: 'nordrohr',
     connectionId: storedId,
+    revision: String(rowA().updated_at),
   }),
   {
     success: true,
@@ -344,6 +376,7 @@ assert.deepEqual(
     organizationId: ORGANIZATION_A,
     wholesalerKey: 'nordrohr',
     connectionId: storedId,
+    revision: earlierRevision,
   }),
   { success: false, error: 'connection_changed' },
 );

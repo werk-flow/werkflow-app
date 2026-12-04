@@ -164,6 +164,7 @@ export async function removeWholesalerConnection(input: {
   organizationId: string;
   wholesalerKey: string;
   connectionId: string;
+  revision: string;
 }): Promise<
   ActionResult<
     object,
@@ -186,12 +187,14 @@ export async function removeWholesalerConnection(input: {
     .eq('organization_id', auth.context.orgId)
     .eq('wholesaler_key', parsed.data.wholesalerKey)
     .eq('id', parsed.data.connectionId)
+    .eq('updated_at', parsed.data.revision)
     .select('id');
   if (error) {
     logError('removeWholesalerConnection: connection delete failed', error);
     return { success: false, error: 'remove_failed' };
   }
-  // Another Admin removed or replaced it first; the page reloads to the stored state.
+  // Another Admin removed, replaced or saved it since the confirmation opened; the page reloads.
+  // One statement deletes on the exact id and revision, so no newer save is ever removed.
   if (data.length === 0) return { success: false, error: 'connection_changed' };
   revalidatePath(SETTINGS_PATH);
   return { success: true };

@@ -1,5 +1,5 @@
 -- The stored wholesaler logins (werk-flow/werkflow-planning#756, migration
--- 20271020110000_store_wholesaler_logins_encrypted.sql): RLS is on, no role
+-- 20271020150001_store_wholesaler_logins_encrypted.sql): RLS is on, no role
 -- but service_role reads or writes the table or runs its save function, a
 -- foreign organization's row stays invisible even to a granted reader, and
 -- the save refuses a lower role, a foreign supplier, a supplier change and a

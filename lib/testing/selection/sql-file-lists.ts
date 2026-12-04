@@ -103,6 +103,7 @@ export const INVENTORY_LEDGER_SQL_FILES: readonly string[] = [
   'job_material_planning_concurrency.sql',
   'inventory_supplier_catalog_concurrency.sql',
   'inventory_supplier_connections.sql',
+  'inventory_supplier_connections_concurrency.sql',
 ];
 
 /** A replacement's plan choices, carry, leave and end, each with its correction (`sql:equipment-replacement`). */

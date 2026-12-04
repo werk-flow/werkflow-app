@@ -82,15 +82,27 @@ as $$
 declare
   v_existing public.inventory_supplier_connections%rowtype;
 begin
+  -- Serializes saves per organization. No key update, so a suspension's
+  -- foreign-key check on the organization (key share) never waits for it while
+  -- this save waits for the suspension's advisory lock below.
   perform 1 from public.organizations organization
-  where organization.id = p_organization_id for update;
+  where organization.id = p_organization_id for no key update;
   if not found then raise exception 'org_not_found'; end if;
-  if not exists (
-    select 1 from public.organization_members member
-    where member.organization_id = p_organization_id and member.user_id = p_actor_id
-      and member.role = 'admin'
-      and app_private.p1_24_has_effective_access(member.organization_id, member.user_id)
-  ) then raise exception 'not_authorized'; end if;
+  -- A suspension writes only the access lifecycle, under this advisory lock
+  -- (set_personnel_access_transition). Taken shared before the access check,
+  -- it lets no suspension commit between the check and the login write; the
+  -- share lock holds the Admin's membership until commit.
+  perform pg_advisory_xact_lock_shared(hashtextextended(
+    p_organization_id::text || ':p1-24-access:' || record.id::text, 0
+  ))
+  from public.employee_records record
+  where record.organization_id = p_organization_id and record.user_id = p_actor_id;
+  perform 1 from public.organization_members member
+  where member.organization_id = p_organization_id and member.user_id = p_actor_id
+    and member.role = 'admin'
+    and app_private.p1_24_has_effective_access(member.organization_id, member.user_id)
+  for share;
+  if not found then raise exception 'not_authorized'; end if;
   if p_client_secret is null or p_client_secret not in ('keep', 'set', 'remove')
     or (p_client_secret = 'set') <> (p_client_secret_ciphertext is not null)
     or (p_client_secret_ciphertext is null) <> (p_client_secret_key_version is null)

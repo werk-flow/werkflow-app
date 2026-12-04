@@ -68,6 +68,7 @@ export function WholesalerConnectionCard({
               organizationId={organizationId}
               wholesaler={wholesaler}
               connectionId={connection.id}
+              revision={connection.revision}
             />
           )}
         </CardFooter>
@@ -177,10 +178,13 @@ function RemoveConnectionButton({
   organizationId,
   wholesaler,
   connectionId,
+  revision,
 }: {
   organizationId: string;
   wholesaler: WholesalerConnectionView;
   connectionId: string;
+  /** The revision the page showed: a newer save of the login is never removed. */
+  revision: string;
 }) {
   const { showBanner } = useBanner();
   const remove = useServerAction(removeWholesalerConnection);
@@ -196,7 +200,12 @@ function RemoveConnectionButton({
       confirmLabel="Zugang entfernen"
       variant="destructive"
       onConfirm={async () => {
-        const result = await remove.run({ organizationId, wholesalerKey: wholesaler.key, connectionId });
+        const result = await remove.run({
+          organizationId,
+          wholesalerKey: wholesaler.key,
+          connectionId,
+          revision,
+        });
         if (!result.success)
           return describeFailure(result.error, WHOLESALER_CONNECTION_MESSAGES, REMOVE_ERROR);
         showBanner({ message: `Der Zugang zu ${wholesaler.name} wurde entfernt.`, variant: 'success' });

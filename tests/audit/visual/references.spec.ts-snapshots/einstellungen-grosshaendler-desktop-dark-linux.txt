@@ -50,7 +50,7 @@ Mitarbeiter
 Freigaben und Vertretungen
 Kunden
 Großhändler
-Die Zugangsdaten, mit denen WerkFlow den Shop und die Preise deiner Großhändler aufruft. Passwörter werden verschlüsselt gespeichert und nie wieder angezeigt.
+Hier speicherst du die Zugangsdaten deiner Großhändler, die WerkFlow für ihren Shop und ihre Preise nutzen wird. Passwörter werden verschlüsselt gespeichert und nie wieder angezeigt.
 Gilt für Haustechnik Krämer GmbH
 Großhandel Nordrohr
 Nicht eingerichtet

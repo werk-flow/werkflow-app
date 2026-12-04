@@ -42,8 +42,9 @@ export type SaveWholesalerConnectionInput = z.input<typeof saveWholesalerConnect
 export const removeWholesalerConnectionInputSchema = z.object({
   organizationId: uuidSchema,
   wholesalerKey: wholesalerKeySchema,
-  /** The stored login the confirmation named: another one is never removed. */
+  /** The stored login and its revision the confirmation named: no other one, or a newer save of it, is removed. */
   connectionId: uuidSchema,
+  revision: z.string().max(64),
 });
 
 /** When and by whom a write-only secret was stored; never the value. */
