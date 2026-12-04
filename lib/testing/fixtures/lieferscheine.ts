@@ -96,6 +96,8 @@ export function attachFile(
     pages?: number | null;
     userId?: string;
     organizationId?: string;
+    /** The name the person's device gave the file; a poisoned one stays out of every model request. */
+    name?: string;
   },
 ): string {
   const organizationId = file.organizationId ?? ORGANIZATION_A;
@@ -109,7 +111,7 @@ export function attachFile(
     { p_thread_id: THREAD_ID, p_organization_id: organizationId },
     'file',
     'complete',
-    { fileId, name: 'lieferschein', origin: 'upload' },
+    { fileId, name: file.name ?? 'lieferschein', origin: 'upload' },
     `upload:${fileId}`,
   );
   const storagePath = `${organizationId}/ki/${userId}/${fileId}/original`;
@@ -124,7 +126,7 @@ export function attachFile(
       user_id: userId,
       item_id: item.id,
       storage_path: storagePath,
-      file_name: 'lieferschein',
+      file_name: file.name ?? 'lieferschein',
       mime_type: file.mimeType,
       size_bytes: typeof file.body === 'string' ? Buffer.byteLength(file.body) : file.body.byteLength,
       page_count: file.pages ?? null,
