@@ -24,7 +24,7 @@ import {
 } from '../lib/security/staging-agent-keys';
 import { BROWSERBASE_API } from '../lib/security/browserbase';
 import {
-  PROD_KEY_FILE,
+  namesProdKeyFile,
   prodKeyEntries,
   prodKeyOutcome,
   unlinkProdKeyLinks,
@@ -245,9 +245,9 @@ async function check(): Promise<boolean> {
     tokenVerdicts.set(token, verdict);
     return verdict;
   };
-  // The PROD key file is never read: its own check below fails on it.
+  // The PROD key file is never read, in any case a case-insensitive volume resolves: its own check below fails on it.
   const envFiles = readdirSync(checkout)
-    .filter((name) => name.startsWith('.env') && name !== PROD_KEY_FILE)
+    .filter((name) => name.startsWith('.env') && !namesProdKeyFile(name))
     .sort();
   for (const name of envFiles) {
     const tokens = envFileValues(join(checkout, name), 'SUPABASE_ACCESS_TOKEN');

@@ -15,8 +15,16 @@ import type { Outcome } from './staging-agent-keys';
 /** The file that holds PROD keys for the owner's production session (`bun run env:prod`). */
 export const PROD_KEY_FILE = '.env.live-backup';
 
-/** The links and the other entries by the PROD key file's name; `failed` when the scan cannot tell. */
-export type ProdKeyEntries = { links: string[]; files: string[] } | { failed: string };
+/** Whether a folder entry may be the PROD key file: a case-insensitive volume, as macOS uses, resolves any case of it. */
+export function namesProdKeyFile(name: string): boolean {
+  return name.toLowerCase() === PROD_KEY_FILE;
+}
+
+/**
+ * The links and the other entries by the PROD key file's name, and the paths lstat could not check;
+ * `failed` when git cannot list the worktrees.
+ */
+export type ProdKeyEntries = { links: string[]; files: string[]; untold: string[] } | { failed: string };
 
 /**
  * Each worktree git lists for the repository of `checkout`, the main checkout first. A path that is
@@ -40,8 +48,9 @@ const ABSENT = new Set(['ENOENT', 'ENOTDIR']);
 
 /**
  * Every entry named PROD_KEY_FILE in the worktrees of `checkout`'s repository. A link counts
- * whether or not its target exists: a dangling one comes alive when the file returns. A
- * worktree git cannot list, or one lstat cannot reach, fails the scan rather than pass it.
+ * whether or not its target exists: a dangling one comes alive when the file returns. When git
+ * cannot list the worktrees the scan fails; a worktree lstat cannot reach is `untold`, and the
+ * others are still scanned.
  */
 export function prodKeyEntries(checkout: string): ProdKeyEntries {
   let worktrees: string[];
@@ -53,6 +62,7 @@ export function prodKeyEntries(checkout: string): ProdKeyEntries {
   if (worktrees.length === 0) return { failed: `git listed no worktree for ${checkout}` };
   const links: string[] = [];
   const files: string[] = [];
+  const untold: string[] = [];
   for (const worktree of worktrees) {
     const path = join(worktree, PROD_KEY_FILE);
     try {
@@ -60,19 +70,20 @@ export function prodKeyEntries(checkout: string): ProdKeyEntries {
       if (entry) (entry.isSymbolicLink() ? links : files).push(path);
     } catch (error) {
       if (error instanceof Error && 'code' in error && ABSENT.has(String(error.code))) continue;
-      return { failed: `lstat could not tell whether ${path} exists` };
+      untold.push(path);
     }
   }
-  return { links, files };
+  return { links, files, untold };
 }
 
 /** The machine check's verdict: no file and no link by the PROD key file's name, and what to do otherwise. */
 export function prodKeyOutcome(entries: ProdKeyEntries): Outcome {
   if ('failed' in entries)
     return { verdict: 'failed', reason: `${entries.failed}, so it cannot rule out PROD keys` };
-  const { links, files } = entries;
-  if (links.length === 0 && files.length === 0) return { verdict: 'ok' };
+  const { links, files, untold } = entries;
+  if (links.length === 0 && files.length === 0 && untold.length === 0) return { verdict: 'ok' };
   const reasons = [];
+  if (untold.length) reasons.push(`lstat could not tell whether ${untold.join(', ')} exist(s)`);
   if (links.length)
     reasons.push(
       `${links.length} link(s) by its name; \`bun run prod-key:unlink\` removes them without reading them`,

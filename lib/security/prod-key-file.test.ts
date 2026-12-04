@@ -17,7 +17,13 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { PROD_KEY_FILE, prodKeyEntries, prodKeyOutcome, unlinkProdKeyLinks } from './prod-key-file';
+import {
+  PROD_KEY_FILE,
+  namesProdKeyFile,
+  prodKeyEntries,
+  prodKeyOutcome,
+  unlinkProdKeyLinks,
+} from './prod-key-file';
 
 /** A repository with the worktrees `one`, `two` and `gone`, whose folder was deleted without `git worktree remove`. */
 function repository(root: string): { main: string; one: string; two: string } {
@@ -40,14 +46,18 @@ test('the machine check passes only while no worktree holds the PROD key file or
   try {
     const { main, one, two } = repository(root);
     // No file and no link anywhere, and a worktree whose folder is gone holds none.
-    expect(prodKeyEntries(two)).toEqual({ links: [], files: [] });
+    expect(prodKeyEntries(two)).toEqual({ links: [], files: [], untold: [] });
     expect(prodKeyOutcome(prodKeyEntries(two))).toEqual({ verdict: 'ok' });
 
     // The owner's file in the main checkout, and a dangling link in a worktree, as older setups made.
     writeFileSync(join(main, PROD_KEY_FILE), 'MADE_UP=1\n', { mode: 0o600 });
     symlinkSync(join(root, 'nowhere', PROD_KEY_FILE), join(one, PROD_KEY_FILE));
     const entries = prodKeyEntries(two);
-    expect(entries).toEqual({ links: [join(one, PROD_KEY_FILE)], files: [join(main, PROD_KEY_FILE)] });
+    expect(entries).toEqual({
+      links: [join(one, PROD_KEY_FILE)],
+      files: [join(main, PROD_KEY_FILE)],
+      untold: [],
+    });
     const outcome = prodKeyOutcome(entries);
     const reason = outcome.verdict === 'failed' ? outcome.reason : '';
     expect(reason).toContain('1 link(s)');
@@ -59,7 +69,7 @@ test('the machine check passes only while no worktree holds the PROD key file or
       removed: [join(one, PROD_KEY_FILE)],
       failed: [],
     });
-    expect(prodKeyEntries(two)).toEqual({ links: [], files: [join(main, PROD_KEY_FILE)] });
+    expect(prodKeyEntries(two)).toEqual({ links: [], files: [join(main, PROD_KEY_FILE)], untold: [] });
     rmSync(join(main, PROD_KEY_FILE));
     expect(prodKeyOutcome(prodKeyEntries(two))).toEqual({ verdict: 'ok' });
   } finally {
@@ -118,24 +128,32 @@ test('a scan that cannot tell fails the check instead of passing it', () => {
       verdict: 'failed',
       reason: `${untold}, so it cannot rule out PROD keys`,
     });
-    // A worktree lstat cannot reach.
-    const { two, one } = repository(root);
+    // A worktree lstat cannot reach fails the check, and the links found in the others still go.
+    const { main, two, one } = repository(root);
+    symlinkSync(join(root, 'nowhere'), join(two, PROD_KEY_FILE));
     chmodSync(one, 0o000);
     try {
-      expect(prodKeyEntries(two)).toEqual({
-        failed: `lstat could not tell whether ${join(one, PROD_KEY_FILE)} exists`,
+      const entries = prodKeyEntries(main);
+      expect(entries).toEqual({
+        links: [join(two, PROD_KEY_FILE)],
+        files: [],
+        untold: [join(one, PROD_KEY_FILE)],
+      });
+      expect(unlinkProdKeyLinks('links' in entries ? entries.links : []).removed).toEqual([
+        join(two, PROD_KEY_FILE),
+      ]);
+      expect(prodKeyOutcome(prodKeyEntries(main))).toEqual({
+        verdict: 'failed',
+        reason: `lstat could not tell whether ${join(one, PROD_KEY_FILE)} exist(s)`,
       });
     } finally {
       chmodSync(one, 0o700);
     }
-    // A worktree whose path is no UTF-8 would decode to another path; its folder is gone, git still lists it.
-    execFileSync(
-      'sh',
-      ['-c', `git worktree add -q --detach "$(printf '../bad\\377')" && rm -rf "$(printf '../bad\\377')"`],
-      {
-        cwd: join(root, 'main'),
-        stdio: 'ignore',
-      },
+    // A registered worktree whose path is no UTF-8 would decode to another path. Its registration is
+    // rewritten in place, so no file system has to hold a name that is no UTF-8.
+    writeFileSync(
+      join(main, '.git/worktrees/gone/gitdir'),
+      Buffer.concat([Buffer.from(join(root, 'bad')), Buffer.from([0xff]), Buffer.from('/.git\n')]),
     );
     expect(prodKeyEntries(two)).toEqual({
       failed: `git could not list the worktrees of ${two} as UTF-8 paths`,
@@ -150,5 +168,12 @@ test('setup-worktree links no PROD key file into a new worktree', () => {
   // Neither the file's name nor its constant: setup links only the local and DEV backups.
   expect(setup).not.toContain(PROD_KEY_FILE);
   expect(setup).not.toContain('PROD_KEY_FILE');
-  expect(setup).toContain('unlinkProdKeyLinks(prodKeys.links)');
+  expect(setup).toContain('unlinkProdKeyLinks(');
+});
+
+test('the access check skips the PROD key file in every case a case-insensitive volume resolves', () => {
+  for (const name of [PROD_KEY_FILE, PROD_KEY_FILE.toUpperCase(), `.Env${PROD_KEY_FILE.slice(4)}`])
+    expect(namesProdKeyFile(name), name).toBe(true);
+  for (const name of ['.env.local', '.env.dev-backup', `${PROD_KEY_FILE}.old`])
+    expect(namesProdKeyFile(name), name).toBe(false);
 });

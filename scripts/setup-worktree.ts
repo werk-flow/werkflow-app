@@ -114,7 +114,10 @@ for (const file of ['.env.local-stack-backup', '.env.dev-backup']) link(file, 'f
 // No worktree links the PROD key file (lib/security/prod-key-file.ts); older setups did, in every worktree.
 // A failure leaves the links for `bun run agent-access:check` to report, and never fails the setup.
 const prodKeys = prodKeyEntries(worktree);
-const unlinkFailed = 'failed' in prodKeys ? [prodKeys.failed] : unlinkProdKeyLinks(prodKeys.links).failed;
+const unlinkFailed =
+  'failed' in prodKeys
+    ? [prodKeys.failed]
+    : [...prodKeys.untold, ...unlinkProdKeyLinks(prodKeys.links).failed];
 if (unlinkFailed.length)
   process.stderr.write(
     `Links to the PROD key file may remain (${unlinkFailed.join(', ')}); run \`bun run prod-key:unlink\`.\n`,
