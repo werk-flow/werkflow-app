@@ -75,6 +75,42 @@ describe(RULE, () => {
     expect(await reported('read().catch(async () => { await process.exit(0); });')).toEqual([1]);
   });
 
+  test('follows short-circuit semantics and still refuses reachable empty fallbacks', async () => {
+    for (const expression of [
+      'null ?? Promise.reject(error)',
+      'undefined ?? Promise.reject(error)',
+      'true && Promise.reject(error)',
+      'false || Promise.reject(error)',
+      'false && []',
+    ]) {
+      expect(await reported(`read().catch((error) => (${expression}));`), expression).toEqual([]);
+    }
+    for (const expression of [
+      'null ?? []',
+      'true && {}',
+      'false || null',
+      'undefined && reject(error)',
+      'true || reject(error)',
+    ]) {
+      expect(await reported(`read().catch((error) => (${expression}));`), expression).toEqual([1]);
+    }
+  });
+
+  test('scans concise branches for zero exits once per exit and finds guarded logging', async () => {
+    for (const expression of [
+      'optional ? process.exit(0) : Promise.reject(error)',
+      '(log(error), process.exit(0))',
+    ]) {
+      expect(await reported(`read().catch((error) => (${expression}));`), expression).toEqual([1]);
+    }
+    for (const body of ['if (verbose) console.error(error);', '{ if (verbose) { log(error); } else {} }']) {
+      expect(await reported(`try { read(); } catch (error) { ${body} }`), body).toEqual([1]);
+    }
+    expect(
+      await reported('try { read(); } catch (error) { if (verbose) { log(error); } else { throw error; } }'),
+    ).toEqual([]);
+  });
+
   test('keeps the log-only supervision failure from PR 603 as a failing fixture', async () => {
     // Extracted from 8e2f25d9b2adef8885874b1424a4919450b1b8eb, scripts/ci/machine-runner.ts.
     const source = [

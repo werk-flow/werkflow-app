@@ -23,12 +23,36 @@ function successfulExit(node) {
   );
 }
 
+function staticTruth(node) {
+  node = unwrap(node);
+  if (node?.type === 'Literal') return node.value === null ? 'nullish' : node.value ? 'truthy' : 'falsy';
+  if (node?.type === 'Identifier' && node.name === 'undefined') return 'nullish';
+  if (node?.type === 'UnaryExpression' && node.operator === 'void') return 'nullish';
+  if (node?.type === 'ArrayExpression' || node?.type === 'ObjectExpression') return 'truthy';
+  return 'unknown';
+}
+
+function logicalSuccess(node) {
+  const truth = staticTruth(node.left);
+  if (node.operator === '??') {
+    if (truth === 'nullish') return successValue(node.right);
+    if (truth !== 'unknown') return successValue(node.left);
+  } else if (node.operator === '&&') {
+    if (truth === 'truthy') return successValue(node.right);
+    if (truth !== 'unknown') return successValue(node.left);
+  } else {
+    if (truth === 'truthy') return successValue(node.left);
+    if (truth !== 'unknown') return successValue(node.right);
+  }
+  return successValue(node.left) || successValue(node.right);
+}
+
 function successValue(node) {
   node = unwrap(node);
   if (!node) return true;
   if (node.type === 'ConditionalExpression')
     return successValue(node.consequent) || successValue(node.alternate);
-  if (node.type === 'LogicalExpression') return successValue(node.left) || successValue(node.right);
+  if (node.type === 'LogicalExpression') return logicalSuccess(node);
   if (node.type === 'SequenceExpression') return successValue(node.expressions.at(-1));
   if (node.type === 'Literal') return node.value === true || node.value === null;
   if (node.type === 'Identifier') return node.name === 'undefined';
@@ -57,6 +81,9 @@ function loggingCall(expression) {
 }
 
 function onlyLogs(statement) {
+  if (statement.type === 'BlockStatement') return statement.body.every(onlyLogs);
+  if (statement.type === 'IfStatement')
+    return onlyLogs(statement.consequent) && (!statement.alternate || onlyLogs(statement.alternate));
   return (
     statement.type === 'EmptyStatement' ||
     (statement.type === 'ExpressionStatement' && loggingCall(statement.expression))
@@ -111,10 +138,7 @@ const noFailOpenCatch = {
       },
       'Program:exit'() {
         for (const { handler, body } of handlers) {
-          if (body.type !== 'BlockStatement') {
-            if (successValue(body) || successfulExit(body)) report(handler);
-            continue;
-          }
+          if (body.type !== 'BlockStatement' && successValue(body)) report(handler);
           // Walk AST children through the parser's visitor keys, never nested functions.
           function visit(node) {
             if (node !== body && (node.type === 'CatchClause' || /Function/.test(node.type))) return;
@@ -127,7 +151,7 @@ const noFailOpenCatch = {
             }
           }
           visit(body);
-          if (body.body.every(onlyLogs)) report(handler);
+          if (body.type === 'BlockStatement' && body.body.every(onlyLogs)) report(handler);
         }
       },
     };
