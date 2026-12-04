@@ -1,5 +1,5 @@
 {
-  "personMemoryAtCap": 2376,
+  "personMemoryAtCap": 2115,
   "systemPrompt": 1908,
   "toolDefinitions": {
     "admin": 5519,

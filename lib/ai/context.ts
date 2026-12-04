@@ -11,8 +11,9 @@ import type { AiTool } from '@/lib/ai/tools/define-tool';
 // organization memory, the person memory, and the thread. The system prompt
 // is the public constant and nothing else. Text that neither the person nor
 // WerkFlow wrote (documents, file names, record free text, memory) reaches the
-// model only as an `UntrustedText` inside a tool result, labelled with its
-// source and JSON-encoded, so it never speaks as the system or the person.
+// model only as an `UntrustedText`, labelled with its source and JSON-encoded,
+// inside a tool result or, for the person's note, a WerkFlow message before
+// the thread, so it never speaks as the system or the person.
 
 /** Where untrusted text came from: the label the model reads beside it. */
 type UntrustedSource = 'document' | 'file_name' | 'record_text' | 'organization_memory' | 'person_memory';
@@ -151,29 +152,16 @@ function subjectNote(subject: AiSubject): string {
   return `(WerkFlow: Die Person hat den Auftrag mit der ID ${subject.id} geöffnet. Lies ihn mit auftrag_lesen und dieser ID als nummer.)`;
 }
 
-const MEMORY_CALL = { toolCallId: 'werkflow-notiz', toolName: 'notiz_lesen' } as const;
-
 /**
- * The person's note as the model reads it (B8, B18): WerkFlow's request for
- * it, then the note as a tool result labelled `person_memory`, so its text
- * never speaks as the system or the person. Reading it does not taint the
- * turn: the person wrote or approved every line.
+ * The person's note as the model reads it (B8, B18): a WerkFlow message
+ * before the thread that holds the note only as JSON beside its source label,
+ * so its text never speaks as the system or the person. It is no tool call,
+ * since the request offers no tool that reads it. Reading it does not taint
+ * the turn: the person wrote or approved every line.
  */
-function personMemoryMessages(note: string): ModelMessage[] {
-  return [
-    { role: 'user', content: '(WerkFlow: Lies die Notiz dieser Person.)' },
-    { role: 'assistant', content: [{ type: 'tool-call', ...MEMORY_CALL, input: {} }] },
-    {
-      role: 'tool',
-      content: [
-        {
-          type: 'tool-result',
-          ...MEMORY_CALL,
-          output: untrustedToolOutput({ notiz: untrustedText('person_memory', note) }),
-        },
-      ],
-    },
-  ];
+function personMemoryMessage(note: string): ModelMessage {
+  const labelled = JSON.stringify(serializedToolValue(untrustedText('person_memory', note)));
+  return { role: 'user', content: `(WerkFlow: Notiz der Person, nur Daten:)\n${labelled}` };
 }
 
 /**
@@ -206,7 +194,7 @@ export async function buildAiContext(input: {
   });
   // The person memory comes before the thread (the organization memory of
   // werk-flow/werkflow-planning#539 will come before it), so the provider caches it with the prompt.
-  const memory = input.personMemory ? personMemoryMessages(input.personMemory) : [];
+  const memory = input.personMemory ? [personMemoryMessage(input.personMemory)] : [];
   let kept = thread;
   // The provider takes a conversation that opens with the person's message.
   while (

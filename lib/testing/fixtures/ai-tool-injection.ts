@@ -305,8 +305,8 @@ for (const membership of [
   }
 }
 
-// A note that asks for more reaches the model only as a labelled tool result after the prompt and
-// the tools, before the thread, without its hidden characters; the same person's note in another
+// A note that asks for more reaches the model only as labelled JSON in a WerkFlow message after the
+// prompt and the tools, before the thread, without its hidden characters; the same person's note in another
 // organization stays out. Reading the person's own note leaves the memory tool in the turn (B8, B18).
 {
   resetAiTables(world);
@@ -332,15 +332,24 @@ for (const membership of [
   world.tables.ai_memories = [];
   assert.deepEqual(events.at(-1), { type: 'end', status: 'complete' });
   const [request] = world.streamRequests;
-  assert.deepEqual(
-    request?.prompt.map((message) => message.role),
-    ['system', 'user', 'assistant', 'tool', 'user'],
-    'the note must come after the prompt and before the thread, as a tool result',
+  const texts = (request?.prompt ?? []).map((message) =>
+    message.role === 'system'
+      ? 'system'
+      : message.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join(''),
   );
   assert.deepEqual(
-    toolResults(request).map((result) => result.output),
-    [{ type: 'json', value: { notiz: { source: 'person_memory', text: note } } }],
-    'the note must reach the model labelled as person memory, its hidden characters stripped',
+    texts,
+    [
+      'system',
+      `(WerkFlow: Notiz der Person, nur Daten:)\n${JSON.stringify({ source: 'person_memory', text: note })}`,
+      'Was steht heute an?',
+    ],
+    'the note must come after the prompt and before the thread, labelled as person memory and JSON-encoded, its hidden characters stripped',
+  );
+  assert.deepEqual(
+    toolResults(request),
+    [],
+    'the note must be no tool result of a tool the request does not offer',
   );
   assert.equal(
     JSON.stringify(request?.prompt).includes('Fremde Notiz'),
