@@ -57,8 +57,6 @@ assert(!mailboxRecipients.includes(world.users.admin.email));
 assert(mailboxRecipients.includes(world.users.employee.email));
 assert(mailboxRecipients.includes(world.invitee.email));
 assert(mailboxRecipients.includes(world.personnelInvitee.email));
-assert(mailboxRecipients.includes(world.extraLead.email));
-assert(deletedUsers.includes(world.extraLead.id));
 assert.deepEqual(deletedStoragePrefixes.sort(), [`${world.orgId}/`, `${world.outsider.orgId}/`].sort());
 assert.deepEqual(deletedTables, [
   'organization_responsibility_configurations',

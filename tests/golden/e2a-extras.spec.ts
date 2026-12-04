@@ -21,7 +21,6 @@ import {
   workArtifactField,
 } from './support/spec-helpers/work-artifact-dialog';
 import { openRolePage } from './support/streamed-content';
-import { seedExtraLead } from './support/seed';
 import { recordOfferAcceptance } from './support/steps/angebote';
 import { workScope } from './support/steps/offer-conversion';
 import {
@@ -62,7 +61,7 @@ test.describe('E2a Nachträge @E2A-K15', () => {
     const job = await readOfferWork(world, await seedConvertedOffer(world, 'Bad Ebereschenweg'));
     if (!job) throw new Error('The converted offer has no job.');
     const jobRoute = `/auftraege/${encodeURIComponent(job.number)}`;
-    const lead = await seedJobLead(world, job.workId, await seedExtraLead(world));
+    const lead = await seedJobLead(world, job.workId);
     await submitChangeNachweis(world, job.workId, OFFERED);
     await submitChangeNachweis(world, job.workId, DISPUTED);
     const { context: leadContext, page: leadPage } = await openRolePage({

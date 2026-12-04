@@ -7,6 +7,7 @@ import { readOfferWork, seedConvertedOffer } from './offer-conversions';
 import { seedLeistung } from './price-catalog';
 import { createAdminClient, persisted, type Persisted } from './shared';
 import { seedJobAssignment } from './work';
+import { createTestUser, goldenTestEmail } from '../seed';
 import type { TestUser, TestWorld } from '../world';
 
 // A made-up Nachtrag: an accepted offer converted into a job, and on it a
@@ -397,10 +398,23 @@ export async function readJobExtras(world: TestWorld, jobId: string): Promise<Pe
 }
 
 /**
- * Names the supplied member the Projektleitung of the job, assigned
+ * Creates this journey's own member and names them the Projektleitung of the job, assigned
  * to it as well, so the job's page opens to them; answers that person.
  */
-export async function seedJobLead(world: TestWorld, jobId: string, lead: TestUser): Promise<TestUser> {
+export async function seedJobLead(world: TestWorld, jobId: string): Promise<TestUser> {
+  const admin = createAdminClient();
+  const lead: TestUser = {
+    id: randomUUID(),
+    email: goldenTestEmail('extra-lead', world.runId),
+    password: `GgExtra!${world.runId}#2026`,
+    firstName: 'Lena',
+    lastName: 'Leitung',
+  };
+  await createTestUser(admin, lead);
+  await admin
+    .from('organization_members')
+    .insert({ organization_id: world.orgId, user_id: lead.id, role: 'employee' })
+    .throwOnError();
   await seedJobAssignment({ orgId: world.orgId, actorId: world.users.admin.id, jobId, userId: lead.id });
   await createAdminClient()
     .rpc(

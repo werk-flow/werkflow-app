@@ -188,17 +188,6 @@ async function seedInventory(
   }
 }
 
-/** Create the reserved extras lead only for that journey; other worlds keep their measured membership. */
-export async function seedExtraLead(world: TestWorld): Promise<TestUser> {
-  const admin = createAdminClient();
-  await createTestUser(admin, world.extraLead);
-  await admin
-    .from('organization_members')
-    .insert({ organization_id: world.orgId, user_id: world.extraLead.id, role: 'employee' })
-    .throwOnError();
-  return world.extraLead;
-}
-
 export async function createTestWorld(
   recordOwnership: (world: TestWorld) => void | Promise<void>,
 ): Promise<TestWorld> {
@@ -253,7 +242,6 @@ export function worldUserIds(world: TestWorld): string[] {
     ...Object.values(world.users).map((user) => user.id),
     world.invitee.id,
     world.removableEmployee.id,
-    world.extraLead.id,
     world.personnelInvitee.id,
     world.outsider.admin.id,
   ];
@@ -270,7 +258,6 @@ export async function destroyTestWorld(world: TestWorld): Promise<void> {
       ...Object.values(world.users).map((user) => user.email),
       world.invitee.email,
       world.removableEmployee.email,
-      world.extraLead.email,
       world.personnelInvitee.email,
       world.outsider.admin.email,
       ...additionalEmails,
