@@ -19,7 +19,6 @@ const KNOWN_TEST_SEAMS: readonly string[] = [
   'lib/installed-equipment/validation.ts#equipmentFormSchema',
   'lib/invoices/billing-position-reads.ts#readInvoicedBillingPositions',
   'lib/jobs/option-server.ts#loadJobEntityOptions',
-  'lib/offers/reads.ts#readWorkSkontoTerms',
   'lib/orders/billing-reads.ts#readReviewedPositions',
   'lib/personnel/targets.ts#resolveHolidayRegionOnDate',
   'lib/qualifications/resolution.ts#resolveApprenticeWarning',

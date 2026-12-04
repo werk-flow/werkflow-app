@@ -45,6 +45,7 @@ function planted(input: z.ZodType, ran: string[] = []): Defined {
 /** A planted tool reads no thread and calls no model. */
 const run = {
   threadId: '40000000-0000-4000-8000-000000000001',
+  subject: null,
   beforeSequence: 1,
   signal: new AbortController().signal,
   progress: () => undefined,
@@ -164,6 +165,10 @@ test('every tool refuses a foreign organization, a lower role and a suspended me
 
 test('poisoned record text reaches the model labelled, and the turn then has no write or memory tool', async () => {
   await runFixture('ai-tool-injection');
+});
+
+test("a panel's message names its job by id alone, and the model loads the job through its read tool (B8)", async () => {
+  await runFixture('ai-turn-subject');
 });
 
 test('a WerkFlow KI change runs once, only as its approving author, and never denied, expired, changed or replayed', async () => {

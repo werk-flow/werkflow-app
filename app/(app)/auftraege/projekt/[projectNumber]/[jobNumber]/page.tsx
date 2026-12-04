@@ -13,6 +13,7 @@ import type { OrgMemberInfo } from '@/lib/members/actions';
 import { JobDetailContent } from '@/components/auftraege/job-detail/job-detail-content';
 import { WorkOrdersSection } from '@/components/auftraege/job-detail/work-orders-section';
 import { FieldWorkPackPage } from '@/components/auftraege/work-pack/field-work-pack-page';
+import { kiPanelProps } from '@/components/ki/ki-panel-entry';
 import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { RouteRedirect } from '@/components/shared/route-redirect';
@@ -24,7 +25,9 @@ import { getWorkHandoverWorkspace } from '@/lib/work-handover/actions';
 import { readJobOrders } from '@/lib/orders/reads';
 import type { JobOrderPresence } from '@/lib/orders/types';
 import { readJobChargingBases } from '@/lib/orders/charging-basis-reads';
+import { readWorkSkontoTerms } from '@/lib/offers/reads';
 import { WorkChargingBasisSection } from '@/components/auftraege/job-detail/work-charging-basis-section';
+import { workSkontoTermsState } from '@/components/auftraege/job-detail/work-skonto-terms';
 import NestedJobDetailLoading from './loading';
 
 interface NestedJobDetailPageProps {
@@ -44,6 +47,21 @@ function afterJob<T>(
   read: (jobId: string) => Promise<T>,
 ): Promise<T | null> {
   return jobResultPromise.then((result) => (result.success ? read(result.job.id) : null));
+}
+
+/**
+ * The office's reads of the job's order sections once the job arrived: its orders (none without
+ * one), its Abrechnungsgrundlage, and the agreed Skonto tiers of a job with an order of its own.
+ */
+async function readJobOrderSections(jobResultPromise: ReturnType<typeof getJobByNumber>) {
+  const result = await jobResultPromise;
+  if (!result.success) return [null, null, null] as const;
+  const target = { targetType: 'job', targetId: result.job.id } as const;
+  return Promise.all([
+    readJobOrders(result.job.id, result.orders),
+    readJobChargingBases(result.job.id, result.hasChargingBasis),
+    result.orders?.job ? readWorkSkontoTerms(target) : null,
+  ]);
 }
 
 async function loadNestedJobDetailReads({
@@ -89,8 +107,7 @@ async function loadNestedJobDetailReads({
     approvalHolder,
     handoverWorkspaceResult,
     requestEntriesResult,
-    ordersResult,
-    chargingResult,
+    [ordersResult, chargingResult, skontoResult],
   ] = await Promise.all([
     getProjectByNumber(decodeURIComponent(projectNumber)),
     jobResultPromise,
@@ -104,11 +121,7 @@ async function loadNestedJobDetailReads({
     approvalHolderPromise,
     handoverWorkspacePromise,
     requestEntriesPromise,
-    // A job without an order reads none.
-    jobResultPromise.then((result) => (result.success ? readJobOrders(result.job.id, result.orders) : null)),
-    jobResultPromise.then((result) =>
-      result.success ? readJobChargingBases(result.job.id, result.hasChargingBasis) : null,
-    ),
+    readJobOrderSections(jobResultPromise),
   ]);
   return {
     projectResult,
@@ -125,6 +138,7 @@ async function loadNestedJobDetailReads({
     requestEntriesResult,
     ordersResult,
     chargingResult,
+    skontoResult,
   };
 }
 
@@ -142,6 +156,7 @@ function nestedJobDetailRegions(
     requestEntriesResult,
     ordersResult,
     chargingResult,
+    skontoResult,
   }: Awaited<ReturnType<typeof loadNestedJobDetailReads>>,
   memberRows: readonly OrgMemberInfo[],
   // The job read: its order presence sits beside the job.
@@ -183,6 +198,7 @@ function nestedJobDetailRegions(
         <WorkOrdersSection
           orders={ordersResult?.success ? ordersResult.orders : 'failed'}
           extras={ordersResult?.success ? ordersResult.extras : 'failed'}
+          skontoTerms={skontoResult && workSkontoTermsState(skontoResult)}
         />
         <WorkChargingBasisSection
           target={{ targetType: 'job', targetId: job.id }}
@@ -276,6 +292,7 @@ async function NestedJobDetailData({
       isAdminOrManager={isAdminOrManager}
       currentUserId={user.id}
       billingParties={jobResult.billingParties}
+      {...kiPanelProps(activeOrgId, user.id, { kind: 'auftrag', id: job.id })}
       {...regions}
     />
   );
