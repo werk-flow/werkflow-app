@@ -102,6 +102,68 @@ from (values
 ) as link(n, equipment, coverage);
 set local session_replication_role = origin;
 
+-- An Anlage edit signals only its linked jobs through their existing RLS.
+-- Capture actual job writes: now() is identical throughout this transaction.
+create temporary table equipment_job_signals (job_id uuid);
+grant select on equipment_job_signals to authenticated;
+create function pg_temp.capture_equipment_job_signal() returns trigger language plpgsql as $$
+begin
+  insert into equipment_job_signals values (new.id);
+  return new;
+end;
+$$;
+create trigger capture_equipment_job_signal after update on public.jobs
+for each row execute function pg_temp.capture_equipment_job_signal();
+
+set local app.installed_equipment_write = 'true';
+do $$
+declare
+  field_name text;
+begin
+  foreach field_name in array array['name', 'manufacturer', 'model', 'location_detail', 'source_number', 'subtype', 'state'] loop
+    truncate equipment_job_signals;
+    execute format('update public.installed_equipment set %I = %L where id = %L',
+      field_name,
+      case field_name when 'state' then 'inactive' when 'subtype' then 'gas_boiler' else 'Neue Angabe' end,
+      'ef000000-0000-4000-8000-000000000040');
+    if (select array_agg(job_id) from equipment_job_signals) is distinct from
+      array['ef000000-0000-4000-8000-000000000030'::uuid] then
+      raise exception 'An equipment field edit must signal its linked job only, never a foreign or unrelated job: %', field_name;
+    end if;
+  end loop;
+  truncate equipment_job_signals;
+  update public.installed_equipment set name = name, technical_notes = 'Dauerhafter technischer Hinweis'
+  where id = 'ef000000-0000-4000-8000-000000000040';
+  if exists (select 1 from equipment_job_signals) then
+    raise exception 'Private equipment edits and unchanged field facts must not signal field work packs';
+  end if;
+  update public.installed_equipment set name = 'Neue Bezeichnung'
+  where id = 'ef000000-0000-4000-8000-000000000040';
+end;
+$$;
+reset app.installed_equipment_write;
+
+create function pg_temp.expect_equipment_signal(p_user uuid, p_count integer) returns void language plpgsql as $$
+declare actual integer;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', p_user, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  select count(*) into actual from public.jobs job
+  join equipment_job_signals signal on signal.job_id = job.id
+  where job.organization_id = 'ef000000-0000-4000-8000-000000000010';
+  if actual is distinct from p_count then
+    raise exception 'Equipment job signals must follow current assignment and organization access';
+  end if;
+  if exists (select 1 from public.installed_equipment where id = 'ef000000-0000-4000-8000-000000000040') then
+    raise exception 'An equipment signal must not expose the equipment row to an employee';
+  end if;
+  execute 'reset role';
+end;
+$$;
+select pg_temp.expect_equipment_signal('ef000000-0000-4000-8000-000000000003', 1);
+select pg_temp.expect_equipment_signal('ef000000-0000-4000-8000-000000000004', 0);
+select pg_temp.expect_equipment_signal('ef000000-0000-4000-8000-000000000006', 0);
+
 create function pg_temp.visible_equipment_documents() returns text language sql as $$
   select coalesce(string_agg(display_name, ',' order by display_name), '')
   from public.documents
@@ -144,6 +206,7 @@ set local role service_role;
 delete from public.job_assignments
 where job_id = 'ef000000-0000-4000-8000-000000000030' and user_id = 'ef000000-0000-4000-8000-000000000003';
 reset role;
+select pg_temp.expect_equipment_signal('ef000000-0000-4000-8000-000000000003', 0);
 select pg_temp.expect_documents('ef000000-0000-4000-8000-000000000003', '',
   'The employee reads no manual after the assignment ended');
 
