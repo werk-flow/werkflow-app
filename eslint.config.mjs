@@ -1523,8 +1523,8 @@ const eslintConfig = defineConfig([
   },
   // Client state in components and hooks, registry included: a pending flag
   // is reset on the failure path too, a page-wide key listener skips a key
-  // that a dialog, menu or drag already consumed, and no effect only copies
-  // props or state into state.
+  // that a dialog, menu or drag already consumed, no effect only copies props
+  // or state into state, and a save's answer keeps the edits made meanwhile.
   {
     files: ['app/**/*.{ts,tsx}', 'components/**/*.{ts,tsx}', 'hooks/**/*.{ts,tsx}'],
     plugins: { ui: uiRules },
@@ -1532,6 +1532,7 @@ const eslintConfig = defineConfig([
       'ui/pending-reset-on-failure': 'error',
       'ui/global-key-handler-respects-consumed': 'error',
       'ui/no-derived-state-effect': ['error', { exceptions: derivedStateEffectExceptions }],
+      'ui/save-answer-keeps-newer-edits': 'error',
     },
   },
   // The page title's one home and the calendar header (it stays inside its

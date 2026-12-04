@@ -102,13 +102,17 @@ test('the prices tab shows today’s prices with day and source, and a new price
   ]);
 });
 
-test('an edit made while a price saves stays in the form', async ({ page }) => {
+// werk-flow/werkflow-planning#811: the fields stay editable while a price
+// saves, and the answer clears only the fields unchanged since the send.
+test('an edit made while a price saves stays in the form; the untouched fields clear', async ({ page }) => {
   const dialog = await openArticle(page, 'Artikel mit Preisen');
   await dialog.getByRole('tab', { name: 'Preise', exact: true }).click();
   await page.evaluate(() => {
     window.uiContractArticleTermsHoldPrice = true;
   });
   await dialog.locator('#article-price-amount').fill('418,50');
+  await dialog.locator('#article-price-quantity').click();
+  await page.getByRole('option', { name: '100 m', exact: true }).click();
   await dialog.getByRole('button', { name: 'Preis speichern', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.uiContractArticleTermsReleasePrice !== null)).toBe(true);
   await dialog.locator('#article-price-amount').fill('420,00');
@@ -116,6 +120,7 @@ test('an edit made while a price saves stays in the form', async ({ page }) => {
   // The write's success handler has run once the button is no longer busy.
   await expect(dialog.getByRole('button', { name: 'Preis speichern', exact: true })).toBeEnabled();
   await expect(dialog.locator('#article-price-amount')).toHaveValue('420,00');
+  await expect(dialog.locator('#article-price-quantity')).toHaveText('1 m');
   expect(await writes(page)).toHaveLength(1);
 });
 
