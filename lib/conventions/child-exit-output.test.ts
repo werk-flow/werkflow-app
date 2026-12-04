@@ -1,9 +1,11 @@
 // Rule test: an assertion on a child exit code in a unit test carries the child's output. Per-test timeouts are lint (test-hygiene/no-per-test-timeout).
+// check:changed scans lib/**/*.test.{ts,tsx,mjs}
 import { describe, expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ts from 'typescript';
+import { isChangedCheckFile } from '../testing/runner/changed-check';
 import { repositoryRoot } from './product-sources';
 
 function listUnitTestFiles(): string[] {
@@ -14,7 +16,7 @@ function listUnitTestFiles(): string[] {
   );
   return listed
     .split('\0')
-    .filter((file) => /\.test\.(?:ts|tsx|mjs)$/.test(file))
+    .filter((file) => /\.test\.(?:ts|tsx|mjs)$/.test(file) && isChangedCheckFile(repositoryRoot, file))
     .sort();
 }
 

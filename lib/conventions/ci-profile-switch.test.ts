@@ -4,6 +4,7 @@
 // profile from an environment variable, a flag or a path, reaches into the profiles by name, or
 // calls `profileOnMainIn`, the seam that reads another clone's switch; test files may, since they
 // build such clones. The rule reads each file whole, so a call or path split across lines counts.
+// check:changed scans {app,components,lib,scripts,tests,eslint-rules,ci,.github,.claude/hooks}/**/*.{ts,tsx,mjs,js,sh,yml,yaml}
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';

@@ -7,6 +7,7 @@ import {
   WORKING,
   resetDevice,
   storage,
+  installTimeOutboxStorage,
 } from '@/lib/testing/fixtures/time-outbox';
 import { takeInKeptClockActions } from './kept-clock-actions';
 import { readTimeOutbox, type TimeOutbox } from './time-outbox-store';
@@ -59,6 +60,7 @@ const MEANING: TimeOutbox = {
   ],
 };
 
+installTimeOutboxStorage();
 beforeEach(resetDevice);
 
 function expectMeaning(read: TimeOutbox): void {
