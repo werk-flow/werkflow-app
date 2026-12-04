@@ -36,7 +36,9 @@ test('a used fitting a refresh adds saves as the exclusion its row shows', async
   });
 });
 
-test('a released Nachtrag’s line saves at its own price, which the office cannot change', async ({ page }) => {
+test('a released Nachtrag’s line saves at its own price, which the office cannot change', async ({
+  page,
+}) => {
   await openContractFixture(page, 'billing-review');
   await page.getByRole('button', { name: 'Nachtrag freigeben', exact: true }).click();
   const section = page.getByRole('region', { name: 'Nachtrag aus ANG-2026-022', exact: true });

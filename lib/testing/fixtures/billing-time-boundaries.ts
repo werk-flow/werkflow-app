@@ -175,7 +175,10 @@ world.rpc = ({ name, args }) => {
         error: null,
       };
     if (args.p_organization_id !== ORGANIZATION_A || args.p_work_id !== ownJob)
-      return { data: { orders: [], changes: [], material: [], timeJobs: [], time: [], steps: [] }, error: null };
+      return {
+        data: { orders: [], changes: [], material: [], timeJobs: [], time: [], steps: [] },
+        error: null,
+      };
     return { data: review(), error: null };
   }
   if (name === 'leistung_prices_on_day')

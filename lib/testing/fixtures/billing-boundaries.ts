@@ -205,7 +205,10 @@ world.rpc = ({ name, args }) => {
   if (name === 'get_offer_price_condition') return { data: { condition: null }, error: null };
   if (name === 'get_billing_review') {
     if (args.p_organization_id !== ORGANIZATION_A || args.p_work_id !== ownJob)
-      return { data: { orders: [], changes: [], material: [], timeJobs: [], time: [], steps: [] }, error: null };
+      return {
+        data: { orders: [], changes: [], material: [], timeJobs: [], time: [], steps: [] },
+        error: null,
+      };
     return { data: structuredClone(reviewAnswer), error: null };
   }
   if (name === 'save_billing_step') return { data: { stepId, number: 2, replay: false }, error: null };
@@ -419,7 +422,13 @@ for (const role of ['admin', 'buero'] as const) {
   // The released change's line is a source of its own kind at its own price, with what remains.
   assert.deepEqual(
     review.review.changes.map((change) =>
-      change.sources.map(({ kind, id, price, available, handedOn }) => ({ kind, id, price, available, handedOn })),
+      change.sources.map(({ kind, id, price, available, handedOn }) => ({
+        kind,
+        id,
+        price,
+        available,
+        handedOn,
+      })),
     ),
     [
       [

@@ -139,7 +139,9 @@ export type BillingReview = {
 };
 
 /** Every source of a review in the page's order: order lines, change lines, material, time. */
-export function reviewSources(review: Pick<BillingReview, 'orders' | 'changes' | 'material' | 'time'>) {
+export function reviewSources(
+  review: Pick<BillingReview, 'orders' | 'changes' | 'material' | 'time'>,
+): BillingSource[] {
   return [
     ...review.orders.flatMap((order) => order.sources),
     ...review.changes.flatMap((change) => change.sources),
