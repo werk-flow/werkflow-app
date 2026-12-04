@@ -23440,6 +23440,14 @@ export type Database = {
           unit: string;
         }[];
       };
+      read_inventory_open_material_demand: {
+        Args: { p_item_ids?: string[]; p_organization_id: string };
+        Returns: {
+          item_id: string;
+          quantity: number;
+          unreserved_quantity: number;
+        }[];
+      };
       read_inventory_stock_count: {
         Args: { p_organization_id: string; p_stock_count_id: string };
         Returns: Json;
