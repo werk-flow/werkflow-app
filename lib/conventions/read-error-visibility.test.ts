@@ -493,3 +493,43 @@ test('destructured reads and a second region cannot conceal a hidden retry', () 
     clientReadVisibilityFindings('components/probe.tsx', source.replace('rows && failed', 'failed')),
   ).toEqual([]);
 });
+
+test('removing the last error element cannot hide an explicit failed-read branch', () => {
+  const source = `function Qualifications() {
+    const planned = useClientRead({ read: load });
+    if (planned.failure) { return null; }
+    return <Rows data={planned.data} />;
+  }`;
+  expect(clientReadVisibilityFindings('components/probe.tsx', source)).toEqual([
+    'components/probe.tsx::Qualifications::planned.data: failure branch renders nothing',
+  ]);
+  expect(
+    clientReadVisibilityFindings(
+      'components/probe.tsx',
+      source.replace('return null;', 'return <SectionError failure={planned.failure} />;'),
+    ),
+  ).toEqual([]);
+  expect(
+    clientReadVisibilityFindings(
+      'components/probe.tsx',
+      source.replace('if (planned.failure)', 'if (!planned.failure)'),
+    ),
+  ).toEqual([]);
+});
+
+test('retrying a read keeps an open editor mounted beside its error', () => {
+  const source = `function Editor() {
+    const read = useClientRead({ read: load });
+    const [open] = useState(false);
+    return <>
+      {read.failure && <SectionError failure={read.failure} />}
+      {open && !read.loading && <EditDialog />}
+    </>;
+  }`;
+  expect(clientReadVisibilityFindings('components/probe.tsx', source)).toEqual([
+    'components/probe.tsx::Editor::read.data: failed refresh unmounts EditDialog',
+  ]);
+  expect(
+    clientReadVisibilityFindings('components/probe.tsx', source.replace('open && !read.loading', 'open')),
+  ).toEqual([]);
+});

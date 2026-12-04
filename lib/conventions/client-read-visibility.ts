@@ -196,6 +196,41 @@ function readGuards(scope: ts.Node): ReadGuard[] {
   return guards;
 }
 
+const FAILURE_STATES: readonly FailureState[] = [
+  { hasData: false, retrying: false, failed: true },
+  { hasData: false, retrying: true, failed: true },
+  { hasData: true, retrying: false, failed: true },
+  { hasData: true, retrying: true, failed: true },
+];
+
+function referencesOwnFailure(node: ts.Node, guard: ReadGuard, aliases: Map<string, ts.Expression>): boolean {
+  return (
+    descendants(node, (child) => {
+      if (!ts.isExpression(child)) return false;
+      const alias = ts.isIdentifier(child) ? aliases.get(child.text) : undefined;
+      return child.getText() === guard.failure || alias?.getText() === guard.failure;
+    }).length > 0
+  );
+}
+
+/** An explicit failed-read branch that drops the entire region. */
+function hidesFailure(scope: ts.Node, guard: ReadGuard, aliases: Map<string, ts.Expression>): boolean {
+  return (
+    descendants(scope, (node) => {
+      if (!ts.isIfStatement(node) || !referencesOwnFailure(node.expression, guard, aliases)) return false;
+      if (truth(node.expression, guard, aliases, { hasData: false, retrying: false, failed: true }) !== true)
+        return false;
+      const branch = node.thenStatement;
+      const returned = ts.isBlock(branch) && branch.statements.length === 1 ? branch.statements[0] : branch;
+      return (
+        returned !== undefined &&
+        ts.isReturnStatement(returned) &&
+        returned.expression?.kind === ts.SyntaxKind.NullKeyword
+      );
+    }).length > 0
+  );
+}
+
 /** Scan both current files and reduced regression fixtures. */
 export function clientReadVisibilityFindings(
   file: string,
@@ -218,21 +253,11 @@ export function clientReadVisibilityFindings(
       const name = 'name' in scope && scope.name ? scope.name.getText() : '<anonymous>';
       for (const guard of readGuards(body)) {
         // A failure surface must be reachable both with and without retained data.
-        const ownErrors = errors.filter(
-          (error) =>
-            descendants(error, (node) => {
-              if (!ts.isExpression(node)) return false;
-              const alias = ts.isIdentifier(node) ? aliases.get(node.text) : undefined;
-              return node.getText() === guard.failure || alias?.getText() === guard.failure;
-            }).length > 0,
-        );
+        const ownErrors = errors.filter((error) => referencesOwnFailure(error, guard, aliases));
+        if (guard.failure && hidesFailure(body, guard, aliases))
+          findings.add(`${file}::${name}::${guard.data}: failure branch renders nothing`);
         if (guard.failure && ownErrors.length > 0) {
-          for (const state of [
-            { hasData: false, retrying: false, failed: true },
-            { hasData: false, retrying: true, failed: true },
-            { hasData: true, retrying: false, failed: true },
-            { hasData: true, retrying: true, failed: true },
-          ]) {
+          for (const state of FAILURE_STATES) {
             if (!ownErrors.some((error) => reachable(error, body, guard, aliases, state)))
               findings.add(
                 `${file}::${name}::${guard.data}: failure/retry hidden ${state.hasData ? 'with' : 'without'} last data${state.retrying ? ' during retry' : ''}`,
@@ -244,8 +269,7 @@ export function clientReadVisibilityFindings(
           // flag remains unknown in both, so a kept opening snapshot passes.
           if (
             reachable(dialog, body, guard, aliases, { hasData: true, retrying: false, failed: false }) &&
-            (!reachable(dialog, body, guard, aliases, { hasData: false, retrying: false, failed: true }) ||
-              !reachable(dialog, body, guard, aliases, { hasData: true, retrying: false, failed: true }))
+            FAILURE_STATES.some((state) => !reachable(dialog, body, guard, aliases, state))
           )
             findings.add(`${file}::${name}::${guard.data}: failed refresh unmounts ${jsxName(dialog)}`);
         }
