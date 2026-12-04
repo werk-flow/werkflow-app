@@ -255,8 +255,11 @@ select public.withdraw_offer_acceptance('82100000-0000-4000-8000-000000000002',
 select pg_temp.accept(pg_temp.id('corrected'), jsonb_build_object('tier', pg_temp.fifty()));
 do $$
 declare
-  v_tiers jsonb := (select jsonb_agg(skonto_tier order by created_at) from public.offer_acceptances
-    where offer_id = pg_temp.id('corrected'));
+  -- One transaction gives both Annahmen the same created_at, so the withdrawal tells them apart.
+  v_tiers jsonb := (select jsonb_agg(acceptance.skonto_tier order by withdrawal.id is null)
+    from public.offer_acceptances acceptance
+    left join public.offer_acceptance_withdrawals withdrawal on withdrawal.acceptance_id = acceptance.id
+    where acceptance.offer_id = pg_temp.id('corrected'));
 begin
   if v_tiers is distinct from jsonb_build_array(pg_temp.twenty(), pg_temp.fifty())
     or public.get_offer_decisions('82100000-0000-4000-8000-000000000010', pg_temp.id('corrected'))
@@ -287,16 +290,16 @@ select pg_temp.expect_refusal('an owner''s insert of a tier of another shape',
   '23514');
 set local role service_role;
 
--- The work's terms are the order's ticked tier alone; the previous build's Annahme, which ticked
--- none, leaves the revision's tiers.
+-- The work's terms are the order's ticked tier alone, named as ticked; the previous build's
+-- Annahme, which ticked none, leaves the revision's tiers and names none.
 insert into ids values ('tiered job', pg_temp.convert(pg_temp.id('tiered')));
 insert into ids values ('older job', pg_temp.convert(pg_temp.id('older')));
 do $$
 begin
-  if pg_temp.work_orders(pg_temp.id('tiered job'))
-      is distinct from jsonb_build_array(jsonb_build_object('tiers', jsonb_build_array(pg_temp.fifty())))
+  if pg_temp.work_orders(pg_temp.id('tiered job')) is distinct from jsonb_build_array(jsonb_build_object(
+      'tiers', jsonb_build_array(pg_temp.fifty()), 'chosenTier', pg_temp.fifty()))
     or pg_temp.work_orders(pg_temp.id('older job'))
-      is distinct from jsonb_build_array(jsonb_build_object('tiers', pg_temp.tiers()))
+      is distinct from jsonb_build_array(jsonb_build_object('tiers', pg_temp.tiers(), 'chosenTier', null))
     or pg_temp.work_orders(pg_temp.id('tiered job'), '82100000-0000-4000-8000-000000000011') is not null then
     raise exception 'the work''s orders read %, % and another organization %',
       pg_temp.work_orders(pg_temp.id('tiered job')), pg_temp.work_orders(pg_temp.id('older job')),

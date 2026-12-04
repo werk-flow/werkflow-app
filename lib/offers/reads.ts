@@ -14,7 +14,7 @@ import { z } from '@/lib/zod';
 import { signPriceSource } from '@/lib/price-catalog/price-source-proof';
 import { positionCostSchema, storedSectionSchema } from './action-schemas';
 import { decisionsOf } from './decision-reads';
-import { skontoTiersSchema, type SkontoTier } from './skonto-tiers';
+import { skontoTierSchema, skontoTiersSchema, type SkontoTier } from './skonto-tiers';
 import type { OfferListQuery, OfferPage } from './list-page';
 import {
   OFFER_CHANNELS,
@@ -322,11 +322,18 @@ export async function readOfferWithRevisions(
 type WorkSkontoTerms = {
   tiers: SkontoTier[];
   source: 'angebot' | 'abrechnungsgrundlage' | null;
+  /**
+   * The tier the customer ticked at the Annahme, when every order of the
+   * work ticked it. Null for work without an order, an Annahme of a revision
+   * without tiers or of the previous build, or orders that did not all tick
+   * one: then `tiers` holds what the Schlussrechnung may pick from.
+   */
+  chosenTier: SkontoTier | null;
 };
 
 const workSkontoTermsSchema = z
   .object({
-    orders: z.array(z.object({ tiers: skontoTiersSchema })),
+    orders: z.array(z.object({ tiers: skontoTiersSchema, chosenTier: skontoTierSchema.nullable() })),
     /** Null without a version, or when an order superseded the charging basis. */
     chargingBasis: z.object({ tiers: skontoTiersSchema }).nullable(),
   })
@@ -360,12 +367,17 @@ export async function readWorkSkontoTerms(rawWork: WorkLeadTarget): Promise<Acti
   if (!first) {
     const { chargingBasis } = answer.data;
     return chargingBasis
-      ? { success: true, tiers: chargingBasis.tiers, source: 'abrechnungsgrundlage' }
-      : { success: true, tiers: [], source: null };
+      ? { success: true, tiers: chargingBasis.tiers, source: 'abrechnungsgrundlage', chosenTier: null }
+      : { success: true, tiers: [], source: null, chosenTier: null };
   }
   const agreed = JSON.stringify(first.tiers);
   if (others.some((order) => JSON.stringify(order.tiers) !== agreed)) {
     return { success: false, error: 'skonto_terms_conflict' };
   }
-  return { success: true, tiers: first.tiers, source: 'angebot' };
+  // Orders that agree on their tiers but not all on a ticked one tick none together.
+  const ticked = JSON.stringify(first.chosenTier);
+  const chosenTier = others.every((order) => JSON.stringify(order.chosenTier) === ticked)
+    ? first.chosenTier
+    : null;
+  return { success: true, tiers: first.tiers, source: 'angebot', chosenTier };
 }
