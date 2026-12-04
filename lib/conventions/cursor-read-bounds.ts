@@ -4,9 +4,13 @@ import { chainCalls, continuationCalls, stringValue, unwrap } from './query-chai
 import type { ReadBoundFinding } from './script-read-bounds';
 
 function hasThreadEquality(call: ts.CallExpression): boolean {
-  let current: ts.Expression = call;
+  let current = unwrap(chainCalls(call).top);
   while (ts.isCallExpression(current) && ts.isPropertyAccessExpression(current.expression)) {
-    if (current.expression.name.text === 'eq' && stringValue(current.arguments[0]) === 'thread_id')
+    const method = current.expression.name.text;
+    if (
+      stringValue(current.arguments[0]) === 'thread_id' &&
+      (method === 'eq' || (method === 'filter' && stringValue(current.arguments[1]) === 'eq'))
+    )
       return true;
     current = unwrap(current.expression.expression);
   }
@@ -39,8 +43,7 @@ export function cursorReadBounds(file: string, text: string): ReadBoundFinding[]
       const threadSequence =
         stringValue(node.arguments[0]) === 'ai_thread_items' &&
         column === 'sequence' &&
-        (calls.some((item) => item.method === 'eq' && stringValue(item.call.arguments[0]) === 'thread_id') ||
-          pages.every((page) => hasThreadEquality(page.call)));
+        (hasThreadEquality(node) || pages.every((page) => hasThreadEquality(page.call)));
       if (threadSequence) continue;
       findings.push({
         line: source.getLineAndCharacterOfPosition(call.getStart(source)).line + 1,

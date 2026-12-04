@@ -34,8 +34,8 @@ function commandWords(node: ts.CallExpression, githubApi: boolean): string[] | u
   return /^gh\s+api\s/.test(command) ? command.replace(/['"]/g, '').split(/\s+/) : undefined;
 }
 
-function unpagedGithubList(words: string[]): boolean {
-  if (words[0] !== 'gh' || words[1] !== 'api') return false;
+function githubReadProblem(words: string[]): 'pagination' | 'input' | undefined {
+  if (words[0] !== 'gh' || words[1] !== 'api') return undefined;
   const takesValue = new Set([
     '-X',
     '--method',
@@ -56,6 +56,7 @@ function unpagedGithubList(words: string[]): boolean {
   let endpoint: string | undefined;
   let method: string | undefined;
   let fields = false;
+  let bodyInput = false;
   let paginate = false;
   for (let index = 2; index < words.length; index += 1) {
     const word = words[index];
@@ -72,18 +73,19 @@ function unpagedGithubList(words: string[]): boolean {
       const value = inline ?? words[++index];
       if (option === '-X' || option === '--method') method = value?.toUpperCase();
       if (['-f', '-F', '--field', '--raw-field'].includes(option)) fields = true;
+      if (option === '--input' && value !== undefined && value !== '') bodyInput = true;
       continue;
     }
     if (!word.startsWith('-') && endpoint === undefined) endpoint = word;
   }
   if (
-    paginate ||
     (method !== undefined && ['POST', 'PATCH', 'PUT', 'DELETE', 'HEAD', 'OPTIONS'].includes(method)) ||
-    (method === undefined && fields)
+    (method === undefined && (fields || bodyInput))
   )
-    return false;
-  if (!endpoint || endpoint === 'graphql') return false;
-  return true;
+    return undefined;
+  if (!endpoint || endpoint === 'graphql') return undefined;
+  if (bodyInput) return 'input';
+  return paginate ? undefined : 'pagination';
 }
 
 /** Script body consumers and GitHub list invocations that can allocate or truncate without a bound. */
@@ -99,17 +101,26 @@ export function scriptReadBounds(file: string, text: string): ReadBoundFinding[]
     const clause = statement.importClause;
     if (clause?.name) zodNames.add(clause.name.text);
     const bindings = clause?.namedBindings;
-    if (bindings && ts.isNamespaceImport(bindings)) zodNames.add(bindings.name.text);
+    if (bindings && ts.isNamespaceImport(bindings)) {
+      zodNames.add(bindings.name.text);
+      zodNames.add(`${bindings.name.text}.z`);
+      zodNames.add(`${bindings.name.text}.default`);
+    }
     if (bindings && ts.isNamedImports(bindings))
       for (const binding of bindings.elements)
-        if ((binding.propertyName ?? binding.name).text === 'z') zodNames.add(binding.name.text);
+        if (['z', 'default'].includes((binding.propertyName ?? binding.name).text))
+          zodNames.add(binding.name.text);
   }
   ts.forEachChild(source, function visit(node) {
     ts.forEachChild(node, visit);
     if (!ts.isCallExpression(node)) return;
     const words = commandWords(node, githubApi);
     let fix: string | undefined;
-    if (words && unpagedGithubList(words))
+    const githubProblem = words && githubReadProblem(words);
+    if (githubProblem === 'input')
+      fix =
+        'gh api cannot paginate --input. For a REST GET, send query parameters with --field, --method GET and --paginate. See docs/technical/realtime-and-caching.md#add-a-list.';
+    if (githubProblem === 'pagination')
       fix =
         'Use gh api --paginate for REST reads so a list cannot truncate. See docs/technical/realtime-and-caching.md#add-a-list.';
     if (ts.isPropertyAccessExpression(node.expression) && BODY_METHODS.has(node.expression.name.text)) {
