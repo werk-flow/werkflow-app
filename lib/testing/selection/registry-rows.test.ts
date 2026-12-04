@@ -37,6 +37,26 @@ export const INVOICE_SQL_FILES: readonly string[] = ['invoices.sql'];
   ).toBe(false);
 });
 
+test('a named row holds data: a computed value or a declaration that is no plain const is logic', () => {
+  const file = 'lib/testing/selection/surface-groups.ts';
+  const before = `const PART_GROUPS: Readonly<Record<string, readonly string[]>> = { '/kalender': ['planning'] };
+`;
+  expect(
+    changesOnlyRows(file, before, before.replace("['planning']", "['planning', 'planning-board']")),
+  ).toBe(true);
+  expect(
+    changesOnlyRows(
+      file,
+      before,
+      before.replace("{ '/kalender'", "groupsOf({ '/kalender'").replace('};', '});'),
+    ),
+  ).toBe(false);
+  const sql = 'lib/testing/selection/sql-file-lists.ts';
+  const lists = `export const A: readonly string[] = ['a.sql'];\n`;
+  expect(changesOnlyRows(sql, lists, `${lists}export let B: readonly string[] = ['b.sql'];\n`)).toBe(false);
+  expect(changesOnlyRows(sql, lists, `${lists}await using B = null;\n`)).toBe(false);
+});
+
 test('every registry row declaration names a top-level declaration, and a module of rows holds only data', () => {
   for (const [file, names] of Object.entries(REGISTRY_ROWS)) {
     const tree = parse(file);
@@ -45,8 +65,10 @@ test('every registry row declaration names a top-level declaration, and a module
         (statement) => !isRowDeclaration(statement) && !isShape(statement),
       );
       expect([file, logic.map((statement) => statement.getText(tree).slice(0, 80))]).toEqual([file, []]);
-    } else
-      for (const name of names) expect(tree.text).toMatch(new RegExp(`^(export )?const ${name}\\b`, 'm'));
+    } else {
+      const declared = tree.statements.filter((statement) => isRowDeclaration(statement, names));
+      expect([file, declared.length]).toEqual([file, names.length]);
+    }
   }
 });
 
@@ -55,7 +77,10 @@ test('every registry row declaration names a top-level declaration, and a module
 test('every data-only module of the runner folders is a registry of rows', () => {
   const dataOnly = (file: string): boolean => {
     const statements = parse(file).statements;
-    return statements.some(isRowDeclaration) && statements.every((s) => isRowDeclaration(s) || isShape(s));
+    return (
+      statements.some((s) => isRowDeclaration(s)) &&
+      statements.every((s) => isRowDeclaration(s) || isShape(s))
+    );
   };
   const unlisted = ['lib/testing/runner', 'lib/testing/selection', 'lib/testing/local-stack']
     .flatMap((folder) =>

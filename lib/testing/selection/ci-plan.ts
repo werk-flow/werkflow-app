@@ -188,8 +188,8 @@ export function scriptsCiRuns(
  * (werk-flow/werkflow-planning#294), and again when rows moved to modules of their own that were
  * not listed here (werk-flow/werkflow-app#863).
  *
- * `EVERY_DECLARATION` marks a module that holds nothing but rows: each top-level `const` of literal
- * data is one (`isRowDeclaration`), so a new list there is a row too; its imports, types and any
+ * A row is a top-level `const` of data (`isRowDeclaration`); one whose value runs code is logic.
+ * `EVERY_DECLARATION` marks a module that holds nothing but rows: each such `const` is one, so a new list there is a row too; its imports, types and any
  * other statement stay logic.
  * A unit test fails for a data-only module of the runner folders missing here (registry-rows.test.ts).
  */
@@ -206,20 +206,30 @@ export const REGISTRY_ROWS: Readonly<Record<string, readonly string[] | typeof E
   'lib/testing/selection/unit-script-inputs.ts': EVERY_DECLARATION,
 };
 
-/** Whether an expression is literal data: strings, numbers, booleans, arrays and objects of them. */
-function isLiteralData(node: ts.Expression): boolean {
+/**
+ * Whether an expression is data: strings, numbers, booleans, arrays and objects of them, and
+ * references to other data (`sql.OFFER_SQL_FILES`, `...SERVICE_DIALOG_INVENTORY`). A call, a
+ * function or any other expression runs code while the planner loads the module.
+ */
+function isData(node: ts.Expression): boolean {
   if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isParenthesizedExpression(node))
-    return isLiteralData(node.expression);
-  if (ts.isArrayLiteralExpression(node)) return node.elements.every(isLiteralData);
-  if (ts.isObjectLiteralExpression(node))
-    return node.properties.every(
-      (property) =>
-        ts.isPropertyAssignment(property) &&
-        !ts.isComputedPropertyName(property.name) &&
-        isLiteralData(property.initializer),
+    return isData(node.expression);
+  if (ts.isArrayLiteralExpression(node))
+    return node.elements.every((element) =>
+      isData(ts.isSpreadElement(element) ? element.expression : element),
     );
+  if (ts.isObjectLiteralExpression(node))
+    return node.properties.every((property) =>
+      ts.isSpreadAssignment(property)
+        ? isData(property.expression)
+        : ts.isPropertyAssignment(property) &&
+          !ts.isComputedPropertyName(property.name) &&
+          isData(property.initializer),
+    );
+  if (ts.isPropertyAccessExpression(node)) return isData(node.expression);
   if (ts.isPrefixUnaryExpression(node)) return ts.isNumericLiteral(node.operand);
   return (
+    ts.isIdentifier(node) ||
     ts.isStringLiteral(node) ||
     ts.isNoSubstitutionTemplateLiteral(node) ||
     ts.isNumericLiteral(node) ||
@@ -229,17 +239,21 @@ function isLiteralData(node: ts.Expression): boolean {
   );
 }
 
-/** A top-level `const` of literal data alone: a row of an `EVERY_DECLARATION` module. */
-export function isRowDeclaration(statement: ts.Statement): boolean {
+/** A top-level `const` of data alone, named by `rows` or any one with `EVERY_DECLARATION`. */
+export function isRowDeclaration(
+  statement: ts.Statement,
+  rows: readonly string[] | typeof EVERY_DECLARATION = EVERY_DECLARATION,
+): statement is ts.VariableStatement {
   if (!ts.isVariableStatement(statement)) return false;
   const [declaration, ...more] = statement.declarationList.declarations;
   return (
     declaration !== undefined &&
     !more.length &&
     ts.isIdentifier(declaration.name) &&
-    (statement.declarationList.flags & ts.NodeFlags.Const) !== 0 &&
+    (rows === EVERY_DECLARATION || rows.includes(declaration.name.text)) &&
+    (statement.declarationList.flags & ts.NodeFlags.BlockScoped) === ts.NodeFlags.Const &&
     declaration.initializer !== undefined &&
-    isLiteralData(declaration.initializer)
+    isData(declaration.initializer)
   );
 }
 
@@ -250,14 +264,10 @@ export function changesOnlyRows(file: string, before: string, after: string): bo
   const logic = (source: string): string[] => {
     const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
     return tree.statements.flatMap((statement) => {
-      const [declaration, ...more] = ts.isVariableStatement(statement)
-        ? statement.declarationList.declarations
-        : [];
-      if (rows === EVERY_DECLARATION) return isRowDeclaration(statement) ? [] : [statement.getText(tree)];
-      if (!declaration || more.length || !ts.isIdentifier(declaration.name)) return [statement.getText(tree)];
-      return rows.includes(declaration.name.text)
-        ? [`rows ${declaration.name.text}: ${declaration.type?.getText(tree) ?? ''}`]
-        : [statement.getText(tree)];
+      if (!isRowDeclaration(statement, rows)) return [statement.getText(tree)];
+      if (rows === EVERY_DECLARATION) return [];
+      const [declaration] = statement.declarationList.declarations;
+      return [`rows ${declaration?.name.getText(tree)}: ${declaration?.type?.getText(tree) ?? ''}`];
     });
   };
   return JSON.stringify(logic(before)) === JSON.stringify(logic(after));
