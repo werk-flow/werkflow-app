@@ -47,7 +47,8 @@ const COMMON_NAMES = new Set(
   ).split(' '),
 );
 
-export type PersonalDataFinding = { kind: PersonalDataKind; index: number };
+/** `index` and `length` locate the match in the NFC form of the text. */
+export type PersonalDataFinding = { kind: PersonalDataKind; index: number; length: number };
 
 /** True when every letter is X or x and every digit is 9: a masked shape carries no value. */
 function isMaskedShape(text: string): boolean {
@@ -61,11 +62,12 @@ export function findPersonalDataLike(text: string): PersonalDataFinding[] {
   const findings: PersonalDataFinding[] = [];
   for (const [kind, pattern] of PATTERNS) {
     for (const match of normalized.matchAll(pattern)) {
-      if (!isMaskedShape(match[0])) findings.push({ kind, index: match.index });
+      if (!isMaskedShape(match[0])) findings.push({ kind, index: match.index, length: match[0].length });
     }
   }
   for (const word of normalized.matchAll(/[\p{L}\p{M}]+/gu)) {
-    if (COMMON_NAMES.has(asListedName(word[0]))) findings.push({ kind: 'person_name', index: word.index });
+    if (COMMON_NAMES.has(asListedName(word[0])))
+      findings.push({ kind: 'person_name', index: word.index, length: word[0].length });
   }
   return findings.sort((first, second) => first.index - second.index);
 }

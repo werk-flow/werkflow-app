@@ -1,4 +1,5 @@
 import type { DocumentStructure } from './analyze';
+import type { WithheldFinding } from './withheld';
 
 // The files the owner reviews and copies: structure.json and redacted.txt per
 // document, summary.md across all. They hold only redacted tokens, counts,
@@ -7,7 +8,7 @@ import type { DocumentStructure } from './analyze';
 export type DocumentOutcome =
   | { id: string; status: 'ok'; structure: DocumentStructure }
   | { id: string; status: 'failed'; step: string; exitCode: number | null }
-  | { id: string; status: 'withheld'; kinds: string[] };
+  | { id: string; status: 'withheld'; findings: WithheldFinding[] };
 
 export function structureJson(id: string, structure: DocumentStructure): string {
   const { kind, pages, words, keptShare, typeGuess, ocr, fields, tables } = structure;
@@ -21,13 +22,18 @@ export function structureJson(id: string, structure: DocumentStructure): string 
   return `${head},\n  "blocks": [\n${blockLines}\n  ]\n}\n`;
 }
 
+/** The kinds of a withheld document's findings, sorted, each once. */
+export function withheldKinds(findings: readonly WithheldFinding[]): string {
+  return [...new Set(findings.map((finding) => finding.kind))].sort().join(', ');
+}
+
 const structurePercent = (share: number) => `${Math.round(share * 100)} %`;
 
 function documentRow(outcome: DocumentOutcome): string {
   if (outcome.status === 'failed')
     return `| ${outcome.id} | – | – | – | – | – | – | ${outcome.step} failed (exit ${outcome.exitCode ?? '?'}) |`;
   if (outcome.status === 'withheld')
-    return `| ${outcome.id} | – | – | – | – | – | – | withheld: self-check found ${outcome.kinds.join(', ')} |`;
+    return `| ${outcome.id} | – | – | – | – | – | – | withheld: self-check found ${withheldKinds(outcome.findings)} |`;
   const { structure } = outcome;
   const ocr = structure.ocr;
   const confidence = ocr === null ? '–' : `${ocr.meanConfidence ?? '?'} / ${ocr.medianConfidence ?? '?'}`;

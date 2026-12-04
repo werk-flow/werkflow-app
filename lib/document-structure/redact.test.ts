@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { redactRows, type TokenRow } from './redact';
+import { findPersonalDataLike } from '../export-profile/personal-data';
+import { characterShape, redactRows, type TokenRow } from './redact';
 
 const redact = (...rows: (string | string[])[]): string[] =>
   redactRows(
@@ -29,6 +30,27 @@ describe('structure probe redaction: shapes are blanked before any word', () => 
     ['12345 Musterstadt und 01234 Essen', '[PLZ] [ORT] und [PLZ] [ORT]'],
   ])('%s', (row, expected) => {
     expect(redact(row)).toEqual([expected]);
+  });
+
+  // The probe withholds a document whose output the self-check calls a phone
+  // number, so every number it calls one must already be [TELEFON] here.
+  test('every number the self-check calls a phone number is [TELEFON], a foreign or 00 prefix included', () => {
+    const numbers = [
+      ...['+31', '+43', '+352', '0031', '0043', '00352'].flatMap((prefix) =>
+        [' ', '-', '/', ' / ', ''].map((separator) => `${prefix}${separator}664${separator}1234567`),
+      ),
+      '+41 44 123 45 67',
+      '0041-44-123 45 67',
+      '+49 170 1234567',
+      '(0123) 456-780',
+      '0123 / 45 67 89',
+    ];
+    const missed = numbers.filter(
+      (number) =>
+        !findPersonalDataLike(number).some((finding) => finding.kind === 'phone') ||
+        redact(number)[0] !== '[TELEFON]',
+    );
+    expect(missed).toEqual([]);
   });
 
   test('five digits before a capitalized word are PLZ and Ort, even an allow-listed one; before a label a number', () => {
@@ -63,6 +85,13 @@ describe('structure probe redaction: tokens', () => {
   test('an allow-listed unit with a digit or superscript stays; an unlisted identifier stays a code', () => {
     expect(redact('CO2 O2 m² m³ m2 kW')).toEqual(['CO2 O2 m² m³ m2 kW']);
     expect(redact('CO3 X²')).toEqual(['[CODE:AA9] [CODE:A9]']);
+  });
+
+  test('a shape depends only on which characters are letters, digits or punctuation', () => {
+    const value = 'Erika Musterfrau, +43 (664) 123-45/67 ÄÖÜß é ٣ ² Ⓜ\tz.Hd.';
+    const swapped = value.replace(/\p{L}/gu, 'q').replace(/\p{N}/gu, '5');
+    expect(characterShape(value)).toBe('AAAAA AAAAAAAAAA, +99 (999) 999-99/99 AAAA A 9 9 ? A.AA.');
+    expect(characterShape(swapped)).toBe(characterShape(value));
   });
 
   test('a code shape is capped at 24 characters', () => {

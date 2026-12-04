@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util';
 import { getBusinessTodayIso } from '../../lib/date-time/berlin';
 import { decideOutputFolder, type OutputDecision } from '../../lib/export-profile/output-safety';
 import { indexPathFor, runProbe } from '../../lib/document-structure/probe';
+import { withheldKinds } from '../../lib/document-structure/render';
 import { runSelfTest } from './structure-probe-self-test';
 
 // Reads the layout of a folder of customer documents (PDFs, phone photos)
@@ -76,8 +77,14 @@ function probe(input: string, output: string): number {
   for (const outcome of result.outcomes) {
     if (outcome.status === 'failed')
       console.log(`  ${outcome.id}: ${outcome.step} failed (exit ${outcome.exitCode ?? '?'})`);
-    if (outcome.status === 'withheld')
-      console.log(`  ${outcome.id}: withheld, the self-check found ${outcome.kinds.join(', ')}`);
+    if (outcome.status === 'withheld') {
+      console.log(`  ${outcome.id}: withheld, the self-check found ${withheldKinds(outcome.findings)}`);
+      // A shape holds only A for a letter, 9 for a digit and punctuation: safe to relay.
+      for (const finding of outcome.findings)
+        console.log(
+          `    ${finding.file} ${finding.lines.length === 1 ? 'line' : 'lines'} ${finding.lines.join(', ')}: ${finding.kind} shaped "${finding.shape}"`,
+        );
+    }
   }
   const unsupported = [...result.unsupported.values()].reduce((sum, value) => sum + value, 0);
   console.log(

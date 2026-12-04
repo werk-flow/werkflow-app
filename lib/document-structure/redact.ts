@@ -37,7 +37,11 @@ const SHAPES: readonly (readonly [string, RegExp])[] = [
     /(?:https?:\/\/|www\.)\S+|(?<![\p{L}\p{N}@.-])[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.(?:de|com|net|org|eu|info|biz|at|ch|io|app|online|shop)(?![\p{L}\p{N}])(?:\/\S*)?/gu,
   ],
   ['[IBAN]', /(?<![\p{L}\p{N}])[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,3})?(?![\p{L}\p{N}])/gu],
-  ['[TELEFON]', /(?:\+\s?49|\(0\d{2,5}\)|(?<![\p{L}\p{N}])0\d{1,5})[\s/()–-]*\d[\d\s/()–-]{4,}\d(?!\p{N})/gu],
+  // Any country code: the self-check flags +dd and 00dd as well as +49 and 0.
+  [
+    '[TELEFON]',
+    /(?:\+\s?\d{1,3}|\(0\d{2,5}\)|(?<![\p{L}\p{N}])0\d{1,5})[\s/()–-]*\d[\d\s/()–-]{4,}\d(?!\p{N})/gu,
+  ],
   [
     '[ADRESSE]',
     new RegExp(
@@ -84,19 +88,30 @@ function split(token: string): Parts {
   return { leading, core, trailing };
 }
 
-/** An order or customer code as its shape: letters A, digits 9, punctuation kept. */
-function codeShape(core: string): string {
-  const shape = [...core.replace(/\s/gu, '')]
+/**
+ * A value as its shape: every letter A, every digit 9, whitespace a space,
+ * plain punctuation kept, any other character ?. It tells only which
+ * characters are letters, digits or punctuation.
+ */
+export function characterShape(value: string): string {
+  return [...value]
     .map((character) =>
       /\p{L}/u.test(character)
         ? 'A'
         : /\p{N}/u.test(character)
           ? '9'
-          : SAFE_PUNCTUATION.test(character)
-            ? character
-            : '?',
+          : /\s/u.test(character)
+            ? ' '
+            : SAFE_PUNCTUATION.test(character)
+              ? character
+              : '?',
     )
     .join('');
+}
+
+/** An order or customer code as its shape. */
+function codeShape(core: string): string {
+  const shape = characterShape(core.replace(/\s/gu, ''));
   return `[CODE:${shape.length > 24 ? `${shape.slice(0, 24)}…` : shape}]`;
 }
 
