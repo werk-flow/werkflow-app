@@ -112,6 +112,7 @@ async function requestOmd(
   url: URL,
   init: RequestInit,
   deadlineMs: number,
+  transport: typeof fetch,
 ): Promise<
   ActionResult<
     {
@@ -122,7 +123,7 @@ async function requestOmd(
 > {
   const signal = AbortSignal.timeout(deadlineMs);
   try {
-    const response = await fetch(url, { ...init, signal, redirect: 'manual', cache: 'no-store' });
+    const response = await transport(url, { ...init, signal, redirect: 'manual', cache: 'no-store' });
     if (response.status !== 200) {
       await response.body?.cancel();
       return {
@@ -153,8 +154,9 @@ async function obtainOmdToken(
   url: URL,
   form: URLSearchParams,
   deadlineMs: number,
+  transport: typeof fetch,
 ): Promise<ActionResult<{ token: string }, OmdFailureCode> & { httpStatus?: number }> {
-  const tokenReply = await requestOmd(url, { method: 'POST', body: form }, deadlineMs);
+  const tokenReply = await requestOmd(url, { method: 'POST', body: form }, deadlineMs, transport);
   if (!tokenReply.success) return tokenReply;
   const token = readJson(tokenReply.text);
   if (
@@ -173,12 +175,14 @@ async function obtainOmdToken(
  * One login and one article read, no retry, token cache or persistent state.
  * C21c must authorize organization, supplier and manager role before reading the
  * login and passing its server-owned known-wholesaler list to this helper.
+ * The caller supplies its transport explicitly; no mutable global is read here.
  */
 export async function fetchOmdArticle(input: {
   wholesalerKey: string;
   knownWholesalers: readonly OmdWholesaler[];
   login: OmdLogin;
   articleNumber: string;
+  transport: typeof fetch;
   deadlineMs?: number;
 }): Promise<ReturnType<typeof stageOmdProduct>> {
   const wholesaler = input.knownWholesalers.find((entry) => entry.key === input.wholesalerKey);
@@ -211,7 +215,7 @@ export async function fetchOmdArticle(input: {
     deadlineMs > 8000
   )
     return fail({ success: false, error: 'invalid_input' });
-  const tokenReply = await obtainOmdToken(tokenUrl, form, deadlineMs);
+  const tokenReply = await obtainOmdToken(tokenUrl, form, deadlineMs, input.transport);
   if (!tokenReply.success) return fail(tokenReply);
   productUrl.pathname = `${productUrl.pathname.replace(/\/$/, '')}/bySupplierPID`;
   productUrl.searchParams.set('supplierPid', input.articleNumber);
@@ -223,6 +227,7 @@ export async function fetchOmdArticle(input: {
     productUrl,
     { headers: { Authorization: `Bearer ${tokenReply.token}`, Accept: 'application/json' } },
     deadlineMs,
+    input.transport,
   );
   if (!reply.success) return fail(reply);
   const parsed = parseOmdProduct(readJson(reply.text));

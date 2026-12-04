@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { fetch as nativeFetch } from 'bun';
 import type { OmdLogin, OmdWholesaler } from '@/lib/inventory/omd/client';
 
 type RecordedRequest = {
@@ -9,10 +10,13 @@ type RecordedRequest = {
   stall: 'token' | 'product' | 'body' | null;
 };
 
+type BodyGate = { started: PromiseWithResolvers<void>; finish: PromiseWithResolvers<void> };
+
 async function answerOmdRequest(
   request: IncomingMessage,
   response: ServerResponse,
   requests: RecordedRequest[],
+  bodyGate: BodyGate,
 ): Promise<void> {
   const url = new URL(request.url ?? '/', 'http://127.0.0.1');
   const chunks: Buffer[] = [];
@@ -81,10 +85,14 @@ async function answerOmdRequest(
     recorded.stall = 'body';
     return;
   }
-  sendProduct(response, scenario);
+  await sendProduct(response, scenario, bodyGate);
 }
 
-function sendProduct(response: ServerResponse, scenario: string | null): void {
+async function sendProduct(
+  response: ServerResponse,
+  scenario: string | null,
+  bodyGate: BodyGate,
+): Promise<void> {
   if (scenario === 'empty') {
     response.end();
     return;
@@ -99,7 +107,7 @@ function sendProduct(response: ServerResponse, scenario: string | null): void {
     basis: 100,
     quantityUnit: scenario === 'unit' ? 'DZN' : 'MTR',
   };
-  response.end(
+  const bytes = Buffer.from(
     JSON.stringify({
       supplierPid:
         scenario === 'mismatch' ? 'OTHER-ARTICLE' : scenario === 'padded-reply' ? `${scenario} ` : scenario,
@@ -122,17 +130,34 @@ function sendProduct(response: ServerResponse, scenario: string | null): void {
       futureField: { ignored: true },
     }),
   );
+  if (scenario !== 'chunked') {
+    response.end(bytes);
+    return;
+  }
+  // Split inside a UTF-8 character, and let the test release the remaining bytes.
+  const split = bytes.indexOf(Buffer.from('ü')) + 1;
+  response.write(bytes.subarray(0, split));
+  bodyGate.started.resolve();
+  await bodyGate.finish.promise;
+  response.end(bytes.subarray(split));
 }
 
 /** Local, synthetic OMD. node:http can emit the standard's nonstandard 950-series statuses. */
 export async function startOmdStandIn(): Promise<{
   wholesaler: OmdWholesaler;
   login: OmdLogin;
+  transport: typeof fetch;
+  bodyStarted: Promise<void>;
+  finishBody: () => void;
   requests: RecordedRequest[];
   close: () => Promise<void>;
 }> {
   const requests: RecordedRequest[] = [];
-  const server = createServer((request, response) => answerOmdRequest(request, response, requests));
+  const bodyGate: BodyGate = {
+    started: Promise.withResolvers<void>(),
+    finish: Promise.withResolvers<void>(),
+  };
+  const server = createServer((request, response) => answerOmdRequest(request, response, requests, bodyGate));
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
@@ -159,8 +184,12 @@ export async function startOmdStandIn(): Promise<{
       customerNumber: '40711',
     },
     requests,
+    transport: nativeFetch,
+    bodyStarted: bodyGate.started.promise,
+    finishBody: bodyGate.finish.resolve,
     close: () =>
       new Promise<void>((resolve, reject) => {
+        bodyGate.finish.resolve();
         server.close((error) => (error ? reject(error) : resolve()));
         server.closeAllConnections();
       }),

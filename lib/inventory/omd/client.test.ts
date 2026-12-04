@@ -16,6 +16,7 @@ afterEach(async () => {
 function read(articleNumber: string, login = standIn.login) {
   return fetchOmdArticle({
     wholesalerKey: 'nordrohr',
+    transport: standIn.transport,
     knownWholesalers: [standIn.wholesaler],
     login,
     articleNumber,
@@ -103,6 +104,7 @@ test.each(['token', 'product', 'body'])(
   async (phase) => {
     const result = await fetchOmdArticle({
       wholesalerKey: 'nordrohr',
+      transport: standIn.transport,
       knownWholesalers: [standIn.wholesaler],
       login: { ...standIn.login, userName: phase === 'token' ? 'slow' : 'sonnenberg' },
       articleNumber: phase === 'product' ? 'slow' : phase === 'body' ? 'slow-body' : 'net',
@@ -139,6 +141,7 @@ test.each(['customer_number', 'both'] as const)(
     if (!omd) return;
     const result = await fetchOmdArticle({
       wholesalerKey: 'nordrohr',
+      transport: standIn.transport,
       knownWholesalers: [{ ...standIn.wholesaler, omd: { ...omd, loginVariant } }],
       login: { ...standIn.login, userName: loginVariant === 'customer_number' ? '' : standIn.login.userName },
       articleNumber: 'net',
@@ -162,6 +165,7 @@ test.each([
   expect(
     await fetchOmdArticle({
       wholesalerKey: 'nordrohr',
+      transport: standIn.transport,
       knownWholesalers: [{ ...standIn.wholesaler, omd: { ...omd, tokenUrl } }],
       login: standIn.login,
       articleNumber: 'net',
@@ -178,10 +182,32 @@ test('an unknown wholesaler sends no credentials', async () => {
   expect(
     await fetchOmdArticle({
       wholesalerKey: 'foreign',
+      transport: standIn.transport,
       knownWholesalers: [standIn.wholesaler],
       login: standIn.login,
       articleNumber: 'net',
     }),
   ).toEqual({ success: false, error: 'connection_unavailable' });
   expect(standIn.requests).toHaveLength(0);
+});
+
+test('a gated response preserves every byte across a UTF-8 chunk boundary', async () => {
+  const pending = read('chunked');
+  await standIn.bodyStarted;
+  expect(standIn.requests).toHaveLength(2);
+  standIn.finishBody();
+  expect(await pending).toMatchObject({
+    success: true,
+    line: { name_addition: 'für Testanlagen', price_cents: 12345 },
+  });
+});
+
+test("the supplied transport cannot be replaced by another test's global fetch stub", async () => {
+  const replaced = spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 200 }));
+  try {
+    expect(await read('net')).toMatchObject({ success: true, line: { price_cents: 12345 } });
+    expect(replaced).not.toHaveBeenCalled();
+  } finally {
+    replaced.mockRestore();
+  }
 });
