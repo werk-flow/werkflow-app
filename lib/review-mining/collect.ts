@@ -73,7 +73,7 @@ function emptyCounts(): Record<Disposition, number> {
   return { fixed: 0, accepted: 0, declined: 0, open: 0, unknown: 0 };
 }
 
-export function summarize(
+function summarizeCollection(
   window: MiningWindow,
   pulls: readonly ClosedPull[],
   rows: readonly FindingRow[],
@@ -113,5 +113,5 @@ export async function collectFindings(
     );
   const perPull = await inPool(pulls, (pull) => pullFindings(reader, pull));
   const rows = perPull.flat();
-  return { rows, summary: summarize(window, pulls, rows) };
+  return { rows, summary: summarizeCollection(window, pulls, rows) };
 }

@@ -2,10 +2,10 @@
 // and headline (lib/review-mining/finding.ts). Every text here is made up.
 import { describe, expect, test } from 'bun:test';
 
-import { commitNamedIn, dispositionOf, vendorClaim, vendorSeverity } from './finding';
+import { commitNamedIn, type Disposition, dispositionOf, vendorClaim, vendorSeverity } from './finding';
 
 describe('dispositionOf', () => {
-  test.each([
+  test.each<[string, Disposition]>([
     ['Fixed in 1a2b3c4d5. The form now sends its revision.', 'fixed'],
     ['> [!NOTE]\n> 🤖 **An agent responding on behalf of someone**\n\nFixed in 1a2b3c4d5.', 'fixed'],
     ['fixed: one write per action', 'fixed'],
@@ -58,6 +58,12 @@ describe('vendor finding text', () => {
 
   test('takes the bold headline, not the severity line or a label', () => {
     expect(vendorClaim(finding)).toBe('A stale form can overwrite a newer save.');
+  });
+
+  test('skips a security category above its reachability block', () => {
+    const security =
+      '**Major** · **Security**\n\n**Credential Exposure**\n\n**Reachability:** Internal\n**CWE:** x\n\n**A child process can send the token elsewhere.**';
+    expect(vendorClaim(security)).toBe('A child process can send the token elsewhere.');
   });
 
   test('falls back to the first ordinary line', () => {

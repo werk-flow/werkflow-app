@@ -8,7 +8,13 @@ import type { ClosedPull, ReviewSourceReader } from './github';
 const RABBIT = 'coderabbitai[bot]';
 
 function pull(number: number, body: string): ClosedPull {
-  return { number, state: 'merged', closedAt: '2026-11-20T00:00:00.000Z', body, url: `https://example.test/pull/${number}` };
+  return {
+    number,
+    state: 'merged',
+    closedAt: '2026-11-20T00:00:00.000Z',
+    body,
+    url: `https://example.test/pull/${number}`,
+  };
 }
 
 function fakeReader(pulls: ClosedPull[], remaining = 5000): ReviewSourceReader & { threadReads: number[] } {
@@ -49,7 +55,11 @@ function fakeReader(pulls: ClosedPull[], remaining = 5000): ReviewSourceReader &
         pr === 2
           ? [
               { author: 'someone', body: 'S2 [nit] fixed: renamed.', createdAt: '2026-11-19T00:00:00Z' },
-              { author: 'github-actions[bot]', body: 'S3 [nit] fixed: a bot line.', createdAt: '2026-11-19T00:00:00Z' },
+              {
+                author: 'github-actions[bot]',
+                body: 'S3 [nit] fixed: a bot line.',
+                createdAt: '2026-11-19T00:00:00Z',
+              },
             ]
           : [],
       ),
@@ -86,11 +96,9 @@ describe('collectFindings', () => {
   test('reads every source, counts by disposition and lists ledgers no rule read', async () => {
     const reader = fakeReader(pulls);
     const { rows, summary } = await collectFindings(reader, WINDOW);
-    expect(rows.map(({ pr, source, findingId, disposition }) => `${pr} ${source} ${findingId} ${disposition}`)).toEqual([
-      '1 coderabbit coderabbit-10 declined',
-      '2 sol S1 fixed',
-      '2 sol S2 fixed',
-    ]);
+    expect(
+      rows.map(({ pr, source, findingId, disposition }) => `${pr} ${source} ${findingId} ${disposition}`),
+    ).toEqual(['1 coderabbit coderabbit-10 declined', '2 sol S1 fixed', '2 sol S2 fixed']);
     expect(summary).toMatchObject({
       pulls: 4,
       findings: 3,
@@ -103,6 +111,8 @@ describe('collectFindings', () => {
 
   test('refuses to start when the run would leave too little REST budget', async () => {
     const reader = fakeReader(pulls, 400);
-    await expect(collectFindings(reader, WINDOW)).rejects.toThrow('start again after 2026-11-20T01:00:00.000Z');
+    await expect(collectFindings(reader, WINDOW)).rejects.toThrow(
+      'start again after 2026-11-20T01:00:00.000Z',
+    );
   });
 });

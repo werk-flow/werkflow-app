@@ -33,7 +33,8 @@ const DECLINED =
   /^(declin|dismiss|disagree|disput|reject|refus|not (a bug|an issue|fixed|changed|applicable|needed|done)|no change|won'?t|false|kept as is|left as is|leave as is|out of scope|intentional|by design|deliberate|wontfix|n\/a)/;
 const FIXED =
   /^(fixed|repaired|fix landed|addressed|done|applied|changed|updated|added|removed|implemented|restored|moved|renamed|replaced|rewritten|tightened|narrowed|split)/;
-const ACCEPTED = /^(accepted|agreed|agree\b|resolved|partly|partially|valid|good catch|confirmed|follow-up|followup)/;
+const ACCEPTED =
+  /^(accepted|agreed|agree\b|resolved|partly|partially|valid|good catch|confirmed|follow-up|followup)/;
 
 /** Drops the agent banner, quote markers, emphasis and a leading id or severity from an answer. */
 function answerHead(text: string): string {
@@ -74,7 +75,7 @@ export function commitNamedIn(text: string): string | null {
 }
 
 /** Plain text of a review comment: no HTML comments, tags or collapsed sections. */
-export function plainText(markdown: string): string {
+function plainText(markdown: string): string {
   return markdown
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<details>[\s\S]*?<\/details>/g, '')
@@ -106,8 +107,14 @@ export function vendorClaim(markdown: string): string {
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean);
-  const ordinary = lines.filter((line) => !/[·|]/.test(line) && !SEVERITY_LINE.test(line) && !LABEL.test(line));
-  const headline = ordinary.find((line) => /^\*\*[^*].*\*\*[.:]?$/.test(line));
+  const ordinary = lines.filter(
+    (line) => !/[·|]/.test(line) && !SEVERITY_LINE.test(line) && !LABEL.test(line),
+  );
+  // A security finding opens with its category in bold, then "**Reachability:** …"; the headline follows.
+  const headline = ordinary.find(
+    (line, index) =>
+      /^\*\*[^*].*\*\*[.:]?$/.test(line) && !ordinary[index + 1]?.startsWith('**Reachability:**'),
+  );
   const chosen = headline ?? ordinary[0] ?? '';
   return chosen.replace(/\*\*/g, '').slice(0, CLAIM_LIMIT);
 }

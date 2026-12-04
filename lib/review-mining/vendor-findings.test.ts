@@ -7,7 +7,9 @@ import { bodyVendorFindings, inlineVendorFindings, type ReviewComment, vendorOf 
 const CONTEXT = { pr: 7, prState: 'merged' } as const;
 const RABBIT = 'coderabbitai[bot]';
 
-function comment(fields: Partial<ReviewComment> & Pick<ReviewComment, 'id' | 'author' | 'body'>): ReviewComment {
+function comment(
+  fields: Partial<ReviewComment> & Pick<ReviewComment, 'id' | 'author' | 'body'>,
+): ReviewComment {
   return {
     inReplyToId: null,
     path: 'lib/a.ts',
@@ -18,7 +20,8 @@ function comment(fields: Partial<ReviewComment> & Pick<ReviewComment, 'id' | 'au
   };
 }
 
-const finding = (headline: string): string => `**Minor** · **Correctness**\n\n**${headline}**\n\nWhy it matters.`;
+const finding = (headline: string): string =>
+  `**Minor** · **Correctness**\n\n**${headline}**\n\nWhy it matters.`;
 
 describe('vendorOf', () => {
   test('names the two review vendors and nobody else', () => {
@@ -61,7 +64,13 @@ describe('inlineVendorFindings', () => {
   test('reads the vendor mark when no person answered', () => {
     const [row] = inlineVendorFindings(
       CONTEXT,
-      [comment({ id: 5, author: RABBIT, body: `${finding('X.')}\n\n✅ Addressed in commits 9f8e7d6c5 to 1a2b3c4d5` })],
+      [
+        comment({
+          id: 5,
+          author: RABBIT,
+          body: `${finding('X.')}\n\n✅ Addressed in commits 9f8e7d6c5 to 1a2b3c4d5`,
+        }),
+      ],
       new Map([[5, true]]),
     );
     expect(row).toMatchObject({ disposition: 'fixed', fixCommit: '9f8e7d6c5' });
@@ -72,14 +81,24 @@ describe('inlineVendorFindings', () => {
       comment({ id: 6, author: RABBIT, body: finding('A.') }),
       comment({ id: 7, author: RABBIT, body: finding('B.') }),
     ];
-    const rows = inlineVendorFindings(CONTEXT, comments, new Map([[6, false], [7, true]]));
+    const rows = inlineVendorFindings(
+      CONTEXT,
+      comments,
+      new Map([
+        [6, false],
+        [7, true],
+      ]),
+    );
     expect(rows.map((row) => row.disposition)).toEqual(['open', 'unknown']);
   });
 
   test('skips threads a person or another bot started', () => {
     const rows = inlineVendorFindings(
       CONTEXT,
-      [comment({ id: 8, author: 'someone', body: 'A note.' }), comment({ id: 9, author: 'github-actions[bot]', body: 'x' })],
+      [
+        comment({ id: 8, author: 'someone', body: 'A note.' }),
+        comment({ id: 9, author: 'github-actions[bot]', body: 'x' }),
+      ],
       new Map(),
     );
     expect(rows).toEqual([]);
@@ -112,7 +131,16 @@ describe('bodyVendorFindings', () => {
   test('reads each body finding with its file and first line, once across reviews', () => {
     const review = { id: 40, author: RABBIT, body, url: 'https://example.test/r/40' };
     const rows = bodyVendorFindings(CONTEXT, [review, { ...review, id: 41 }]);
-    expect(rows.map(({ findingId, file, line, severity, claim, disposition }) => ({ findingId, file, line, severity, claim, disposition }))).toEqual([
+    expect(
+      rows.map(({ findingId, file, line, severity, claim, disposition }) => ({
+        findingId,
+        file,
+        line,
+        severity,
+        claim,
+        disposition,
+      })),
+    ).toEqual([
       {
         findingId: 'coderabbit-review-40-1',
         file: 'components/b.tsx',
@@ -132,7 +160,7 @@ describe('bodyVendorFindings', () => {
     ]);
   });
 
-  test('ignores a person\'s review body', () => {
+  test("ignores a person's review body", () => {
     expect(bodyVendorFindings(CONTEXT, [{ id: 1, author: 'someone', body, url: 'u' }])).toEqual([]);
   });
 });

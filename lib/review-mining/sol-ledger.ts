@@ -67,7 +67,8 @@ function tableEntries(lines: readonly string[]): LedgerEntry[] {
 }
 
 // "- S1 [nit], declined: …", "S2 and S4 resolved at Tier 2.", "  - S10: …", after emphasis is dropped.
-const LIST_LINE = /^(\s*)(?:[-*]|\d+\.)?\s*(S\d+(?:(?:\s*,\s*|\s+and\s+)S\d+)*)\s*(?:\[(\w+)\]|\((\w+)\))?\s*[,:.]?\s*(.*)$/;
+const LIST_LINE =
+  /^(\s*)(?:[-*]|\d+\.)?\s*(S\d+(?:(?:\s*,\s*|\s+and\s+)S\d+)*)\s*(?:\[(\w+)\]|\((\w+)\))?\s*[,:.]?\s*(.*)$/;
 // A group's heading, whose label is the outcome of the ids on its line and the lines nested under it:
 // "- **Declined:** S12, second half." or "- **Disputed, for the lead:**".
 const GROUP_HEADING = /^(\s*)(?:[-*]\s*)?\*\*([^*]+?)\*\*:?\s*(.*)$/;
@@ -149,6 +150,8 @@ export function solFindings(context: PullContext, url: string, texts: readonly s
 export function namesSolFindings(body: string): boolean {
   return (
     /Reviewed with sol-loop:\s*[1-9]/i.test(body) &&
-    /\bS\d+\b|\b(blockers?|nits?)\b|\b(one|two|three|four|five|six|seven|eight|nine|\d+) (findings?|shoulds?)\b/i.test(body)
+    /\bS\d+\b|\b(blockers?|nits?)\b|\b(one|two|three|four|five|six|seven|eight|nine|\d+) (findings?|shoulds?)\b/i.test(
+      body,
+    )
   );
 }

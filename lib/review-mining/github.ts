@@ -1,7 +1,7 @@
 // The collector's reads of GitHub, through `gh api`. Reads only: the collector never writes to
 // GitHub. Every list is read to its last page; the pull-request list stops at the first page past
 // the window and fails rather than stop early at its page cap.
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 
 import type { ReviewBody, ReviewComment } from './vendor-findings';
 
@@ -13,9 +13,9 @@ export type ClosedPull = {
   url: string;
 };
 
-export type IssueComment = { author: string; body: string; createdAt: string };
+type IssueComment = { author: string; body: string; createdAt: string };
 
-export type RateBudget = { remaining: number; resetsAt: string };
+type RateBudget = { remaining: number; resetsAt: string };
 
 /** What the collector reads; the tests give it a fake. */
 export type ReviewSourceReader = {
@@ -50,7 +50,12 @@ const reviewCommentSchema = z.object({
   html_url: z.string(),
   created_at: z.string(),
 });
-const reviewSchema = z.object({ id: z.number(), user: login, body: z.string().nullable(), html_url: z.string() });
+const reviewSchema = z.object({
+  id: z.number(),
+  user: login,
+  body: z.string().nullable(),
+  html_url: z.string(),
+});
 const issueCommentSchema = z.object({ user: login, body: z.string().nullable(), created_at: z.string() });
 const threadPageSchema = z.object({
   data: z.object({
@@ -68,7 +73,9 @@ const threadPageSchema = z.object({
     }),
   }),
 });
-const rateSchema = z.object({ resources: z.object({ core: z.object({ remaining: z.number(), reset: z.number() }) }) });
+const rateSchema = z.object({
+  resources: z.object({ core: z.object({ remaining: z.number(), reset: z.number() }) }),
+});
 
 const THREADS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
@@ -80,7 +87,7 @@ const THREADS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $en
 /** The pull-request list's page cap: 50 pages of 100 closed PRs updated inside the window. */
 const PULL_PAGE_CAP = 50;
 
-export class GitHubReadError extends Error {}
+class GitHubReadError extends Error {}
 
 async function gh(args: readonly string[]): Promise<unknown> {
   const child = Bun.spawn(['gh', 'api', ...args], { stdout: 'pipe', stderr: 'pipe' });
@@ -97,7 +104,10 @@ async function gh(args: readonly string[]): Promise<unknown> {
 
 /** Every page of a REST list, flattened. */
 async function allPages<Item>(path: string, item: z.ZodType<Item>): Promise<Item[]> {
-  return z.array(z.array(item)).parse(await gh(['--paginate', '--slurp', path])).flat();
+  return z
+    .array(z.array(item))
+    .parse(await gh(['--paginate', '--slurp', path]))
+    .flat();
 }
 
 /**
@@ -139,8 +149,7 @@ export function ghReader(repository: string): ReviewSourceReader {
   return {
     closedPulls: (since, until) =>
       readClosedPulls(
-        (page) =>
-          gh([`${base}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`]),
+        (page) => gh([`${base}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`]),
         since,
         until,
       ),
@@ -175,21 +184,23 @@ export function ghReader(repository: string): ReviewSourceReader {
       }));
     },
     async resolvedRoots(pr) {
-      const pages = z.array(threadPageSchema).parse(
-        await gh([
-          'graphql',
-          '--paginate',
-          '--slurp',
-          '-f',
-          `query=${THREADS_QUERY}`,
-          '-F',
-          `owner=${owner}`,
-          '-F',
-          `name=${name}`,
-          '-F',
-          `number=${pr}`,
-        ]),
-      );
+      const pages = z
+        .array(threadPageSchema)
+        .parse(
+          await gh([
+            'graphql',
+            '--paginate',
+            '--slurp',
+            '-f',
+            `query=${THREADS_QUERY}`,
+            '-F',
+            `owner=${owner}`,
+            '-F',
+            `name=${name}`,
+            '-F',
+            `number=${pr}`,
+          ]),
+        );
       const roots = new Map<number, boolean>();
       for (const page of pages)
         for (const thread of page.data.repository.pullRequest.reviewThreads.nodes) {

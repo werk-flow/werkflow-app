@@ -25,7 +25,13 @@ describe('solFindings', () => {
       '| S2 | 2 | nit | Unused field | Declined: the issue names it |',
     ].join('\n');
     expect(read(body)).toEqual([
-      { findingId: 'S1', severity: 'blocker', claim: 'A stale form wins', disposition: 'fixed', fixCommit: '1a2b3c4d5' },
+      {
+        findingId: 'S1',
+        severity: 'blocker',
+        claim: 'A stale form wins',
+        disposition: 'fixed',
+        fixCommit: '1a2b3c4d5',
+      },
       { findingId: 'S2', severity: 'nit', claim: 'Unused field', disposition: 'declined', fixCommit: null },
     ]);
   });
@@ -48,12 +54,22 @@ describe('solFindings', () => {
         disposition: 'fixed',
         fixCommit: null,
       },
-      { findingId: 'S3', severity: 'blocker', claim: 'fixed: two actions, one write each', disposition: 'fixed', fixCommit: null },
+      {
+        findingId: 'S3',
+        severity: 'blocker',
+        claim: 'fixed: two actions, one write each',
+        disposition: 'fixed',
+        fixCommit: null,
+      },
     ]);
   });
 
   test('skips a table whose rows carry no Sol id', () => {
-    const body = ['| Thread | Finding | Disposition |', '| --- | --- | --- |', '| `a.ts:5` | X | Fixed |'].join('\n');
+    const body = [
+      '| Thread | Finding | Disposition |',
+      '| --- | --- | --- |',
+      '| `a.ts:5` | X | Fixed |',
+    ].join('\n');
     expect(read(body)).toEqual([]);
   });
 
@@ -64,7 +80,9 @@ describe('solFindings', () => {
       '- S2 and S4 resolved at Tier 2.',
       '**S5:** a broken link after a rename.',
     ].join('\n');
-    expect(read(body).map(({ findingId, severity, disposition }) => ({ findingId, severity, disposition }))).toEqual([
+    expect(
+      read(body).map(({ findingId, severity, disposition }) => ({ findingId, severity, disposition })),
+    ).toEqual([
       { findingId: 'S1', severity: 'nit', disposition: 'declined' },
       { findingId: 'S2', severity: null, disposition: 'accepted' },
       { findingId: 'S3', severity: 'blocker', disposition: 'fixed' },
@@ -94,9 +112,19 @@ describe('solFindings', () => {
   });
 
   test('a table row wins over a list line, and a comment fills an id the body lacks', () => {
-    const body = ['| Id | Severity | Outcome |', '| --- | --- | --- |', '| S1 | should | Fixed in 1a2b3c4d5 |'].join('\n');
+    const body = [
+      '| Id | Severity | Outcome |',
+      '| --- | --- | --- |',
+      '| S1 | should | Fixed in 1a2b3c4d5 |',
+    ].join('\n');
     const comment = 'S1 [should] declined: wrong.\nS2 [nit] fixed: renamed the helper.';
-    expect(read(body, comment).map(({ findingId, severity, disposition }) => ({ findingId, severity, disposition }))).toEqual([
+    expect(
+      read(body, comment).map(({ findingId, severity, disposition }) => ({
+        findingId,
+        severity,
+        disposition,
+      })),
+    ).toEqual([
       { findingId: 'S1', severity: 'should', disposition: 'fixed' },
       { findingId: 'S2', severity: 'nit', disposition: 'fixed' },
     ]);
@@ -106,8 +134,12 @@ describe('solFindings', () => {
 describe('namesSolFindings', () => {
   test('needs the sol-loop line and a finding', () => {
     expect(namesSolFindings('Reviewed with sol-loop: 2 rounds with a model.\n\n- S1 fixed.')).toBe(true);
-    expect(namesSolFindings('Reviewed with sol-loop: 2 rounds with a model. Round 1 found two nits, both fixed.')).toBe(true);
-    expect(namesSolFindings('Reviewed with sol-loop: 1 round with a model. Sol verdict: approved (no findings).')).toBe(false);
+    expect(
+      namesSolFindings('Reviewed with sol-loop: 2 rounds with a model. Round 1 found two nits, both fixed.'),
+    ).toBe(true);
+    expect(
+      namesSolFindings('Reviewed with sol-loop: 1 round with a model. Sol verdict: approved (no findings).'),
+    ).toBe(false);
     expect(namesSolFindings('Reviewed with sol-loop: 0 rounds. S1 is a name.')).toBe(false);
     expect(namesSolFindings('Review level: 0, because docs. Two nits.')).toBe(false);
   });

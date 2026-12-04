@@ -7,7 +7,12 @@ import { readClosedPulls } from './github';
 const SINCE = new Date('2026-11-04T00:00:00Z');
 const UNTIL = new Date('2026-12-04T00:00:00Z');
 
-function closed(number: number, closedAt: string | null, updatedAt: string, mergedAt: string | null = null): unknown {
+function closed(
+  number: number,
+  closedAt: string | null,
+  updatedAt: string,
+  mergedAt: string | null = null,
+): unknown {
   return {
     number,
     merged_at: mergedAt,
@@ -25,7 +30,10 @@ describe('readClosedPulls', () => {
         closed(5, '2026-12-04T00:00:00Z', '2026-12-04T01:00:00Z'),
         closed(4, '2026-12-01T00:00:00Z', '2026-12-03T00:00:00Z', '2026-12-01T00:00:00Z'),
       ],
-      [closed(3, '2026-11-04T00:00:00Z', '2026-11-05T00:00:00Z'), closed(2, '2026-10-01T00:00:00Z', '2026-11-03T00:00:00Z')],
+      [
+        closed(3, '2026-11-04T00:00:00Z', '2026-11-05T00:00:00Z'),
+        closed(2, '2026-10-01T00:00:00Z', '2026-11-03T00:00:00Z'),
+      ],
       [closed(1, '2026-11-10T00:00:00Z', '2026-11-10T00:00:00Z')],
     ];
     const asked: number[] = [];
@@ -47,6 +55,8 @@ describe('readClosedPulls', () => {
 
   test('fails at the page cap instead of returning what it read', async () => {
     const page = [closed(9, '2026-11-20T00:00:00Z', '2026-12-01T00:00:00Z')];
-    await expect(readClosedPulls(() => Promise.resolve(page), SINCE, UNTIL)).rejects.toThrow('shorten the window');
+    await expect(readClosedPulls(() => Promise.resolve(page), SINCE, UNTIL)).rejects.toThrow(
+      'shorten the window',
+    );
   });
 });

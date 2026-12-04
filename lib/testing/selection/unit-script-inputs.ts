@@ -7,6 +7,13 @@ export type ScriptUnitCoverage =
 /** Module tests name the delegation they exercise. Direct tests name the script they exercise. */
 export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   {
+    path: 'scripts/review-mining/collect.ts',
+    coveredBy: [
+      { module: 'lib/review-mining/collect.ts', test: 'lib/review-mining/collect.test.ts' },
+      { module: 'lib/review-mining/github.ts', test: 'lib/review-mining/github.test.ts' },
+    ],
+  },
+  {
     path: 'scripts/replay-integration-cost.ts',
     coveredBy: [
       { module: 'lib/testing/selection/integration-cost.ts', test: 'lib/testing/ci/cost-guard.test.ts' },
