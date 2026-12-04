@@ -3519,7 +3519,7 @@
         "backend": "local"
       },
       "counts": {
-        "requests": { "reference": 3, "tolerance": 0 },
+        "requests": { "reference": 4, "tolerance": 0 },
         "routeRenders": { "reference": 1, "tolerance": 0 },
         "echoRenders": { "reference": 0, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
@@ -3535,8 +3535,8 @@
           "rows": null
         },
         "script": {
-          "requests": { "reference": 2, "tolerance": 0 },
-          "encodedBytes": { "reference": 17948, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "requests": { "reference": 3, "tolerance": 0 },
+          "encodedBytes": { "reference": 20802, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "decodedBytes": null,
           "rows": null
         }
@@ -3729,6 +3729,32 @@
           },
           "runKeys": ["2026-12-03T134852630Z-41ccc2"],
           "reason": "The employee-settings journey loads one route and two scripts instead of three (4 to 3 total requests). Its fresh route render and the same 11 backend calls return every expected row, with no prefetch or background reads; route and component renders stay at 1 and 465. Only a script request fell, which supports a bundle-layout change. The lab group retains no trace to identify the reused bundle. The lead accepted this freshness evidence."
+        },
+        {
+          "kind": "raise",
+          "target": "requests",
+          "from": { "reference": 3, "tolerance": 0 },
+          "to": { "reference": 4, "tolerance": 0 },
+          "runKeys": ["2026-12-03T175832003Z-b0fc65"],
+          "reason": "Turbopack chunk regrouping: the settings page's own 250-byte delegation-dialog loader is displaced into its own chunk by KI-14's lazy panel chunk on the job page; no read or behavior changed; owner accepted 2026-12-03 (werk-flow/werkflow-planning#20, decision 45)"
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "script",
+          "from": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 17948, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 3, "tolerance": 0 },
+            "encodedBytes": { "reference": 20802, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "runKeys": ["2026-12-03T175832003Z-b0fc65"],
+          "reason": "Turbopack chunk regrouping: the settings page's own 250-byte delegation-dialog loader is displaced into its own chunk by KI-14's lazy panel chunk on the job page; no read or behavior changed; owner accepted 2026-12-03 (werk-flow/werkflow-planning#20, decision 45)"
         }
       ]
     }
