@@ -4,7 +4,7 @@ import type { AdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { toNumber } from './types';
 
-// The reads of stock reservations (migration 20271020090000). Both tables are
+// The reads of stock reservations (migration 20271020100001). Both tables are
 // server-only; the callers authorize Admin or Büro for anything beyond
 // `Verfügbar`, which the server derives without naming a reservation.
 

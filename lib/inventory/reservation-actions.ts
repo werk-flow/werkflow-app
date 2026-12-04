@@ -12,7 +12,7 @@ import { z } from '@/lib/zod';
 import { invalidateInventory } from './write-support';
 
 // Admin and Büro set what a planned material line holds at one Lager
-// (migration 20271020090000). The database function rechecks the role and
+// (migration 20271020100001). The database function rechecks the role and
 // finds the line and the Lager only inside the caller's organization.
 
 const reservationSchema = z.object({

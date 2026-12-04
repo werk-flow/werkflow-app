@@ -116,7 +116,7 @@ async function recordMovement(
     if (error.message === 'material_line_item_changed') return { success: false, error: 'line_changed' };
     // The office removed the line after the dialog opened.
     if (error.message === 'material_line_cancelled') return { success: false, error: 'line_not_found' };
-    // A removal would leave less stock than planned lines hold there (migration 20271020090000).
+    // A removal would leave less stock than planned lines hold there (migration 20271020100001).
     if (error.message === 'stock_reserved') return { success: false, error: 'stock_reserved' };
     logError('Error recording inventory movement.', { code: error.code ?? 'unknown' });
     if (error.message?.includes('inventory stock cannot go below zero')) {
