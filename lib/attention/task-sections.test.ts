@@ -90,6 +90,14 @@ const TASK_OF_EVERY_KIND: AttentionTask[] = [
     stateVersion: 'blocker:1',
   },
   {
+    sourceType: 'order_extra_open',
+    sourceId: 'extra-1',
+    title: 'Zusätzlicher Heizkörper Bad',
+    priceStatus: 'unpriced',
+    targetLabel: 'Heizkörper',
+    targetHref: href,
+  },
+  {
     sourceType: 'work_artifact_correction',
     sourceId: 'artifact-2',
     artifactTitle: 'Aufmaß',
@@ -189,7 +197,7 @@ const TASK_OF_EVERY_KIND: AttentionTask[] = [
 ];
 
 describe('groupAttentionTasks', () => {
-  test('overdue callbacks lead; time approvals, vacation requests, visits to replan, jobs past their last visit, due maintenance and open Anfragen follow; handovers last', () => {
+  test('overdue callbacks lead; time approvals, vacation requests, visits to replan, jobs past their last visit, due maintenance and open Anfragen follow; Nachträge after the Arbeitsnachweise; handovers last', () => {
     expect(groupAttentionTasks(TASK_OF_EVERY_KIND).map((section) => section.key)).toEqual([
       'callback',
       'time',
@@ -206,6 +214,7 @@ describe('groupAttentionTasks', () => {
       'followUp',
       'dueDefect',
       'artifact',
+      'extra',
       'handover',
     ]);
   });

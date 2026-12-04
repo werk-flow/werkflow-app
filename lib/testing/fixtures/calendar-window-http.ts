@@ -222,6 +222,7 @@ try {
         pendingCorrectionKind: 'edit',
         isProvisionalCorrection: true,
         activitySelection: { kind: 'work', allocationKind: 'unallocated', jobId: null },
+        standbyContext: 'remote',
       } satisfies Required<TimeEntry>,
     ],
     jobs: [

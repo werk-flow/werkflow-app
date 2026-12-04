@@ -102,12 +102,11 @@ import { repository, run, step, verify } from './run';
 //                   host's files. `host`: Fast only, on the orchestrator's host: HOST_GROUPS and the
 //                   unit group's host files, without the build. Unset: the whole job.
 //   MIDNIGHT_PROOF_MINUTES       plan: passed on to scripts/ci-plan.ts; names the wait a proof run.
-// Measurement inputs (lib/testing/ci/measurement.ts). Optional; no gate reads them, and an unreadable one
-// warns and is recorded as unknown, never failing the job. Reuse reads the attempt: an unreadable one
-// reuses nothing, and a later attempt's receipt withdraws an earlier attempt's pass:
+// Measurement inputs (lib/testing/ci/measurement.ts). An unreadable input warns for measurement.
+// Reuse also reads the attempt: an unreadable one reuses nothing:
 //   CI_PRS          The pull requests the run serves: numbers separated by commas (a PR run's one, an
 //                   integration batch's, a push's landed PRs when the runner knows them), or GitHub's
-//                   merge-queue ref. Unset for a full run.
+//                   merge-queue ref. An unexplained expensive plan uses this to verify its PRs.
 //   CI_RUN_ATTEMPT  The run's attempt, 1 for the first (also when unset); a rerun counts up.
 //   CI_FIRST_ATTEMPT_CLASS  On a rerun: the class the job's failed first attempt was given
 //                   (docs/technical/testing.md, "Failures").
@@ -339,6 +338,13 @@ function commitOf(revision: string | undefined): string | undefined {
 async function plan(): Promise<boolean> {
   // The ledger only saves work: when it fails, Plan plans the full work of its event and reuses nothing.
   const { ledger, planned: selection } = await planLedger(plannerOutputs);
+  if (selection.ci_cost_denial) {
+    const reason: unknown = JSON.parse(selection.ci_cost_denial);
+    if (typeof reason !== 'string' || !reason) throw new Error('Plan returned an unreadable CI cost denial.');
+    result.costDenial = reason;
+    console.error(reason);
+    return false;
+  }
   if ('unreadable' in ledger)
     console.info(`::warning title=Ledger::${ledger.unreadable}, so no result is reused.`);
   // A push reuses a passed run only for the same landing: the same tree, base commit and required work.
@@ -620,7 +626,13 @@ function check(): boolean {
   const results = readdirSync(ci.directory)
     .filter((file) => file.endsWith('.json') && !own.has(file))
     .map((file) => readResult(join(ci.directory, file)));
-  const verdict = checkRun({ run: ownRun, plan, results, scheduler: parseScheduler(environment.CI_NEEDS) });
+  const verdict = checkRun({
+    run: ownRun,
+    plan,
+    results,
+    scheduler: parseScheduler(environment.CI_NEEDS),
+    attempt: measured.attempt,
+  });
   for (const line of verdict.lines) console.info(line);
   if (!('unreadable' in plan)) {
     result.planReason = plan.planReason;

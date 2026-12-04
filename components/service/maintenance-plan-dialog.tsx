@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { ErrorText } from '@/components/ui/error-text';
 import type { MaintenancePlanItem, MaintenanceTemplateOption } from '@/lib/maintenance/types';
+import type { MaintenancePlanFormState } from './maintenance-plan-form-state';
 import {
   MaintenancePlanEquipmentFieldset,
   MaintenancePlanNotesFields,
@@ -27,19 +28,15 @@ export type {
   MaintenancePlanPendingDraft,
 } from './use-maintenance-plan-form';
 
-export function MaintenancePlanDialog({
-  open,
-  onOpenChange,
-  templates,
-  initial,
-  onSubmitted,
-  onSaved,
-}: {
+type MaintenancePlanDialogProps = {
   open: boolean;
+  notice?: string | null;
   onOpenChange: (open: boolean) => void;
   /** Null: the catalog read failed, and the template field shows the failure. */
   templates: MaintenanceTemplateOption[] | null;
   initial?: MaintenancePlanItem;
+  /** The values a new plan starts with, such as those of the plan a replacement ended. */
+  prefill?: MaintenancePlanFormState;
   /**
    * Create from the workspace (feedback canon): the dialog closes at once and
    * the caller renders the pending card until `result` settles.
@@ -47,13 +44,29 @@ export function MaintenancePlanDialog({
   onSubmitted?: (submission: MaintenancePlanCreateSubmission) => void;
   /** Revision settled by the caller (a live-view refresh) instead of a route refresh. */
   onSaved?: () => void;
-}): ReactElement {
+  /** The next step once the server saved a new plan, in place of closing the dialog. */
+  onCreated?: () => void;
+};
+
+export function MaintenancePlanDialog({
+  open,
+  notice,
+  onOpenChange,
+  templates,
+  initial,
+  prefill,
+  onSubmitted,
+  onSaved,
+  onCreated,
+}: MaintenancePlanDialogProps): ReactElement {
   const controller = useMaintenancePlanForm({
     onOpenChange,
     templates,
     initial,
+    prefill,
     onSubmitted,
     onSaved,
+    onCreated,
   });
   const { form, setForm, fieldErrors, isPending, submit } = controller;
   const isRevision = Boolean(initial);
@@ -78,6 +91,11 @@ export function MaintenancePlanDialog({
           className="flex min-h-0 flex-1 flex-col gap-4"
         >
           <DialogBody>
+            {notice && (
+              <p role="note" className="text-sm text-muted-foreground">
+                {notice}
+              </p>
+            )}
             <div className="grid gap-4 py-2 sm:grid-cols-2">
               <MaintenancePlanScopeFields controller={controller} templates={templates} initial={initial} />
               <MaintenancePlanScheduleFields form={form} setForm={setForm} fieldErrors={fieldErrors} />

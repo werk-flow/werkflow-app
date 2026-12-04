@@ -1,0 +1,195 @@
+'use client';
+
+import { useState } from 'react';
+
+import { RegionLoadError } from '@/components/shared/region-load-error';
+import { SectionTitle } from '@/components/shared/section-title';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { FormDisclosure } from '@/components/ui/form-disclosure';
+import { useHydrated } from '@/hooks/use-hydrated';
+import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
+import { formatEuroCents } from '@/lib/document-rendering/format';
+import {
+  EXTRA_AUTHORIZATION_CHANNEL_LABELS,
+  EXTRA_DECISION_LABELS,
+  EXTRA_EVENT_LABELS,
+  EXTRA_LEAD_STATE_LABELS,
+  EXTRA_PRICE_BASIS_LABELS,
+  EXTRA_PRICE_STATUS_LABELS,
+  type OfficeOrderExtra,
+  type WorkExtras,
+} from '@/lib/orders/extra-types';
+import type { WorkLeadTarget } from '@/lib/projects/work-lead-types';
+import { formatBerlin, formatGermanDate } from '@/lib/utils';
+import { OrderExtraDialog, type OrderExtraDialogStep } from './order-extra-dialog';
+
+const PRICE_BADGE = {
+  unpriced: 'warning',
+  priced: 'secondary',
+  agreed: 'success',
+  disputed: 'destructive',
+} as const;
+const DECISION_BADGE = { open: 'outline', released: 'success', declined: 'secondary' } as const;
+
+/**
+ * „Nachträge“ of a job or project for Admin and Büro: each Regie- oder
+ * Änderungsnachweis the field reported on the ordered work, what the customer
+ * said on site, the lead's review, the price and the office's decision, with
+ * the steps to take and the history. Shown beside the Auftragsumfang.
+ */
+export function WorkExtrasSection({ extras: read }: { extras: WorkExtras | 'failed' }) {
+  const hydrated = useHydrated();
+  const [open, setOpen] = useState<{ extra: OfficeOrderExtra; step: OrderExtraDialogStep } | null>(null);
+  if (read === 'failed') {
+    return (
+      <RegionLoadError title="Die Nachträge konnten nicht geladen werden">
+        Versuche es in einem Moment erneut.
+      </RegionLoadError>
+    );
+  }
+  const extras = read.items;
+  return (
+    <section aria-labelledby="work-extras-title" className="space-y-3">
+      {hydrated && <ExtrasLiveRefresh work={read.work} />}
+      <SectionTitle id="work-extras-title">Nachträge</SectionTitle>
+      {extras.length === 0 ? (
+        <EmptyState
+          size="compact"
+          title="Noch keine Nachträge"
+          description="Ein eingereichter Regie- oder Änderungsnachweis erscheint hier."
+        />
+      ) : (
+        extras.map((extra) => (
+          <article
+            key={extra.id}
+            aria-label={extra.title}
+            className="space-y-3 rounded-lg border bg-card p-4 text-sm shadow-xs"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="min-w-0 font-medium wrap-anywhere">{extra.title}</p>
+              <Badge variant={PRICE_BADGE[extra.priceStatus]}>
+                {EXTRA_PRICE_STATUS_LABELS[extra.priceStatus]}
+              </Badge>
+              <Badge variant={DECISION_BADGE[extra.decision]}>{EXTRA_DECISION_LABELS[extra.decision]}</Badge>
+              <Badge variant="outline">{EXTRA_LEAD_STATE_LABELS[extra.leadState]}</Badge>
+            </div>
+            <ExtraFacts extra={extra} />
+            <div className="flex flex-wrap gap-2">
+              {(['price', 'released', 'disputed', 'declined'] as const)
+                .filter((step) => stepOffered(extra, step))
+                .map((step) => (
+                  <Button
+                    key={step}
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={!hydrated}
+                    onClick={() => setOpen({ extra, step })}
+                  >
+                    {STEP_LABELS[step]}
+                  </Button>
+                ))}
+            </div>
+            <ExtraHistory extra={extra} />
+          </article>
+        ))
+      )}
+      {open && (
+        <OrderExtraDialog extra={open.extra} extras={extras} step={open.step} onClose={() => setOpen(null)} />
+      )}
+    </section>
+  );
+}
+
+/** A Nachweis's submission, its lead's review and another session's step each touch the Nachweis. */
+function ExtrasLiveRefresh({ work }: { work: WorkLeadTarget }) {
+  const column = work.targetType === 'job' ? 'job_id' : 'project_id';
+  useRealtimeRouterRefresh({
+    tables: ['work_artifacts'],
+    // Only this work's Nachweise; a removal names no work and refreshes.
+    eventFilter: (event) => !event.new || event.new[column] === work.targetId,
+  });
+  return null;
+}
+
+const STEP_LABELS: Readonly<Record<OrderExtraDialogStep, string>> = {
+  price: 'Preis erfassen',
+  released: 'Freigeben',
+  disputed: 'Als strittig markieren',
+  declined: 'Ablehnen',
+};
+
+/** The steps that change something: the server refuses one that does not (`order_extra_unchanged`). */
+function stepOffered(extra: OfficeOrderExtra, step: OrderExtraDialogStep): boolean {
+  // A Nachtrag whose Nachweis was withdrawn or voided waits for a new submission.
+  if (extra.leadState === 'withdrawn') return false;
+  if (step === 'released') return extra.decision !== 'released';
+  if (step === 'declined') return extra.decision !== 'declined';
+  if (step === 'disputed') return extra.priceStatus !== 'disputed';
+  return true;
+}
+
+function ExtraFacts({ extra }: { extra: OfficeOrderExtra }) {
+  const answered = extra.authorizationState === 'authorized' || extra.authorizationState === 'rejected';
+  const answer = [
+    extra.authorizationState === 'authorized' ? 'Zugesagt' : 'Abgelehnt',
+    extra.authorizedBy && `von ${extra.authorizedBy}`,
+    extra.authorizationChannel &&
+      EXTRA_AUTHORIZATION_CHANNEL_LABELS[extra.authorizationChannel].toLowerCase(),
+    extra.authorizedOn && `am ${formatGermanDate(extra.authorizedOn)}`,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const facts: [string, string | null][] = [
+    ['Gewünscht von', extra.requestedBy],
+    ['Was', extra.changeDescription],
+    ['Kunde', answered ? answer : extra.authorizationState === 'requested' ? 'Angefragt' : 'Nicht angefragt'],
+    ['Abrechnung', extra.priceBasis ? EXTRA_PRICE_BASIS_LABELS[extra.priceBasis] : 'Noch offen'],
+    ['Betrag netto', extra.amountCents === null ? null : formatEuroCents(extra.amountCents)],
+    ['Terminauswirkung', extra.scheduleImpact],
+    ['Nachweis', `Version ${extra.revisionNumber}`],
+  ];
+  return (
+    <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)]">
+      {facts
+        .filter((fact): fact is [string, string] => Boolean(fact[1]))
+        .map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="whitespace-pre-line wrap-anywhere">{value}</dd>
+          </div>
+        ))}
+    </dl>
+  );
+}
+
+function ExtraHistory({ extra }: { extra: OfficeOrderExtra }) {
+  return (
+    <FormDisclosure label={`Verlauf (${extra.events.length})`}>
+      <ul className="divide-y rounded-md border">
+        {extra.events.toReversed().map((event) => (
+          <li key={event.id} className="space-y-0.5 p-3">
+            <p className="font-medium">
+              {EXTRA_EVENT_LABELS[event.type]}
+              {(event.type === 'priced' || event.type === 'agreed') && event.amountCents !== null
+                ? ` · ${formatEuroCents(event.amountCents)}`
+                : ''}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {[
+                formatBerlin(event.createdAt, 'dateTime'),
+                event.actorName,
+                `Nachweis Version ${event.revisionNumber}`,
+                event.reason,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </FormDisclosure>
+  );
+}

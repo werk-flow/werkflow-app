@@ -7,6 +7,12 @@ export type ScriptUnitCoverage =
 /** Module tests name the delegation they exercise. Direct tests name the script they exercise. */
 export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   {
+    path: 'scripts/replay-integration-cost.ts',
+    coveredBy: [
+      { module: 'lib/testing/selection/integration-cost.ts', test: 'lib/testing/ci/cost-guard.test.ts' },
+    ],
+  },
+  {
     path: 'scripts/agent-access-check.ts',
     coveredBy: [
       { module: 'lib/security/staging-agent-keys.ts', test: 'lib/security/staging-agent-keys.test.ts' },
@@ -220,6 +226,15 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
       { module: 'lib/export-profile/output-safety.ts', test: 'lib/export-profile/output-safety.test.ts' },
     ],
   },
+  {
+    path: 'scripts/migration/structure-probe-self-test.ts',
+    coveredBy: [{ module: 'lib/document-structure/probe.ts', test: 'lib/document-structure/probe.test.ts' }],
+  },
+  {
+    path: 'scripts/migration/structure-probe.ts',
+    coveredBy: [{ module: 'lib/document-structure/probe.ts', test: 'lib/document-structure/probe.test.ts' }],
+  },
+
   {
     path: 'scripts/prod-watch.ts',
     coveredBy: [

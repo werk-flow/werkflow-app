@@ -9,6 +9,7 @@ import { expect, mock, setSystemTime, test } from 'bun:test';
 import { getLocalDayStart } from '@/lib/date-time/berlin';
 import { isJsonRecord } from '@/lib/supabase/json';
 import { createInMemoryAdmin, type InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
+import { STANDBY_COUNTS } from '@/lib/testing/live-day-arbitraries';
 import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
 import { buildBreakPolicyHistoryEntry, type BreakPolicy } from './settings';
 
@@ -106,6 +107,8 @@ async function runFixture(): Promise<void> {
     autoBreakDurationMinutes: 30,
     secondStep: null,
     breakPolicyHistory: [],
+    // Standby without a call-out counts here: the corrected standby below is working time.
+    standbyRules: STANDBY_COUNTS,
   };
   let applications: TimeCorrectionApplicationProjection[] = [];
   // Each person's effective employee record in the organization.

@@ -6,7 +6,7 @@
 // failure. supabase/tests/work_leads.sql proves the rule and the database's
 // own refusals.
 import assert from 'node:assert/strict';
-import { CALLER_ID, ORGANIZATION_A, installActionWorld, signInAs } from './action-boundary-world';
+import { CALLER_ID, ORGANIZATION_A, installActionWorld, signInAs, tableRows } from './action-boundary-world';
 import { databaseSnapshot } from './workforce-boundary-support';
 
 const projectA = '8c000000-0000-4000-8000-000000000001';
@@ -65,8 +65,19 @@ const world = installActionWorld({
   profiles: [],
 });
 
+// Where the Regienachweis's Nachtrag stands as the database answers it, with a stray price and
+// version the field read must not pass on.
+const extraAnswer = {
+  leadState: 'reported',
+  decision: 'released',
+  returnReason: null,
+  priceStatus: 'agreed',
+  amountCents: 45000,
+  version: 3,
+};
 world.rpc = ({ name }) => {
   if (name === 'read_work_lead_scope') return { data: structuredClone(leadScope), error: null };
+  if (name === 'get_artifact_extra_state') return { data: structuredClone(extraAnswer), error: null };
   if (name === 'record_work_artifact_action')
     return { data: { version: 2, status: 'approved' }, error: null };
   return { data: null, error: { code: 'P0001', message: `unexpected_function_${name}` } };
@@ -86,7 +97,10 @@ const approve = (artifactId: string, revisionId: string) =>
     expectedVersion: 1,
     actionType: 'internal_approved',
   });
-const writes = () => world.rpcCalls.filter((call) => call.name !== 'read_work_lead_scope');
+const writes = () =>
+  world.rpcCalls.filter(
+    (call) => call.name !== 'read_work_lead_scope' && call.name !== 'get_artifact_extra_state',
+  );
 
 // An employee who is not the lead, and the lead of project B, review and read
 // nothing in project A; nothing is written.
@@ -120,9 +134,16 @@ assert.deepEqual(recorded[0]?.args.p_responsibility_snapshot, {
 
 // The lead reads the job's Arbeitsnachweise, may review the Regienachweis and
 // writes no new one.
+world.rpcCalls.length = 0;
 const detail = await getWorkArtifactDetail(changeRecord);
 assert.ok(detail.success, JSON.stringify(detail));
 assert.deepEqual([detail.artifact.canLeadReview, detail.artifact.leadReadOnly], [true, true]);
+// A lead's read of the Nachtrag has no price: it reads where the Nachtrag stands, and a stray price stays out.
+assert.deepEqual(world.rpcCalls.find((call) => call.name === 'get_artifact_extra_state')?.args, {
+  p_organization_id: ORGANIZATION_A,
+  p_artifact_id: changeRecord,
+});
+assert.deepEqual(detail.artifact.extra, { leadState: 'reported', decision: 'released', returnReason: null });
 assert.equal((await getWorkArtifacts(jobTarget)).success, true);
 world.rpcCalls.length = 0;
 assert.deepEqual(
@@ -152,3 +173,52 @@ world.rpcCalls.length = 0;
 assert.deepEqual(await getWorkArtifacts(jobTarget), { success: false, error: 'load_failed' });
 assert.deepEqual(await approve(changeRecord, changeRevision), { success: false, error: 'load_failed' });
 assert.deepEqual(writes(), []);
+
+// A saved draft sent to review keeps the submit's rule: a recorded answer of the customer without who,
+// how and when is refused before the database writes; with them, the review request is written. Only a
+// writer of the work learns that: the unassigned lead is refused before the answer is read.
+world.rpc = ({ name }) =>
+  name === 'read_work_lead_scope'
+    ? { data: structuredClone(leadScope), error: null }
+    : name === 'record_work_artifact_action'
+      ? { data: { version: 2, status: 'submitted' }, error: null }
+      : { data: null, error: { code: 'P0001', message: `unexpected_function_${name}` } };
+const requestReview = () =>
+  recordWorkArtifactAction({
+    artifactId: changeRecord,
+    revisionId: changeRevision,
+    actionId: newId,
+    expectedVersion: 1,
+    actionType: 'review_requested',
+  });
+world.tables.work_artifacts = tableRows(world, 'work_artifacts').map((row) =>
+  row.id === changeRecord ? { ...row, current_revision_id: changeRevision, status: 'draft' } : row,
+);
+const answer = {
+  organization_id: ORGANIZATION_A,
+  revision_id: changeRevision,
+  authorization_state: 'authorized',
+};
+world.tables.work_artifact_change_details = [
+  { ...answer, authorized_by: 'Erika Musterfrau', authorization_channel: null, authorized_on: null },
+];
+world.rpcCalls.length = 0;
+assert.deepEqual(await requestReview(), notAuthorized);
+world.tables.job_assignments = [
+  { id: crypto.randomUUID(), organization_id: ORGANIZATION_A, job_id: jobA1, user_id: CALLER_ID },
+];
+assert.deepEqual(await requestReview(), { success: false, error: 'authorization_facts_required' });
+assert.deepEqual(writes(), [], 'an incomplete answer reached the database');
+world.tables.work_artifact_change_details = [
+  {
+    ...answer,
+    authorized_by: 'Erika Musterfrau',
+    authorization_channel: 'verbal',
+    authorized_on: '2026-10-20',
+  },
+];
+assert.equal((await requestReview()).success, true);
+assert.deepEqual(
+  writes().map((call) => call.name),
+  ['record_work_artifact_action'],
+);

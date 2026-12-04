@@ -22,6 +22,7 @@ const settingsOf = (rule: BreakPolicyValues): OrganizationTimeTrackingSettings =
   ...rule,
   organizationId: '00000000-0000-4000-8000-0000000000bb',
   breakPolicyHistory: [],
+  standbyRules: [],
 });
 
 type Span = { from: number; to: number };

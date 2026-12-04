@@ -1,5 +1,8 @@
 import 'server-only';
 
+import { getReplacementRenewalPlan } from '@/lib/installed-equipment/replacement-renewal-plan-read';
+import { replacementRenewalSchema } from '@/lib/installed-equipment/validation';
+
 import { z } from '@/lib/zod';
 
 import { getAiFileUrl } from '@/lib/ai/files/thread-files';
@@ -306,6 +309,7 @@ export const BACKGROUND_READS = {
   ),
   'job-picker-jobs': defineRead(jobPickerRequestSchema, (input) => getJobsForPicker(input)),
   'maintenance-billing': defineRead(billingQuerySchema, getMaintenanceBillingPage),
+  'replacement-renewal-plan': defineRead(replacementRenewalSchema, getReplacementRenewalPlan),
   'maintenance-workspace': defineRead(
     maintenanceWorkspaceQuerySchema.extend({ organizationId: uuidSchema }),
     (input) => getMaintenanceWorkspace(input),

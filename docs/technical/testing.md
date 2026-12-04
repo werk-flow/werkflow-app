@@ -17,7 +17,7 @@ Write each test at its boundary while building the behavior.
 7. Probe a lint rule with `createProbeLinter()` from `eslint-rules/probe-linter.mjs`, never `new ESLint()`.
 8. Script secrets: `curl_headers` or `PGPASSWORD`, never arguments (`lib/conventions/script-secrets-off-argv.test.ts`).
 
-A useful test survives an equivalent implementation. Check a regression test against the broken case. Keep catalog-clause coverage when moving an assertion. A runner test that enforces an author rule opens with `// Rule test:`.
+Keep assertions valid across equivalent implementations. Prove a regression test fails on the broken case. Preserve catalog coverage. An author-rule test opens with `// Rule test:`.
 
 ### Property tests
 
@@ -100,9 +100,9 @@ After a failed release run, pass every failed group with `--group` before the ne
 `.github/workflows/ci.yml` runs on new PR heads, queue entries and pushes; `Check` is its required check ([decision 0012](../decisions/0012-pull-requests-ci-and-releases.md#ci)). Jobs: `lib/testing/ci/dag.ts`, `scripts/ci/job.ts`.
 
 - **Tiers.** A PR's run is the fast tier: Fast, SQL and E-invoices, skipped on empty selections. Integration adds Component contracts and browser shards.
-- **Selection.** `lib/testing/selection/ci-plan.ts` picks browser groups by change-mode rules against the run's base. Every group runs on an unreadable diff, a full run or an every-group input (`toolingClass`); tooling changes run a sample.
+- **Selection and cost.** Tier 2: Plan checks each PR against the [measured integration limit](../../lib/testing/selection/ci-cost-limit.json). Above it, require a verified integration input, an unreadable Git diff, an open `ci-alert` reference, or a `CI cost: <reason>` line with the owner's `approved: ci cost` label. `lib/testing/ci/cost-guard.ts` enforces the rule before reuse. Add the reason before the label. CI cost label changes rerun Plan.
 - **Reuse and Check.** A push of an integration-tested landing skips jobs; a CI runner's pass stands for its job on an identical tree and base (`lib/testing/ci/reuse.ts`). `Check` fails closed (`lib/testing/ci/check.ts`).
-- **Full run and release gate.** A full run (`ci.yml` with `full`) runs nightly, in the release, and on `main` when `bun scripts/ci/full-run.ts due` says so. `release.yml` ships a commit only after its newest `Full run / Check` passed, or runs one.
+- **Full run and release gate.** A full run (`ci.yml` with `full`) runs [nightly](recovery-and-incidents.md#monitoring), at release, and by day when `bun scripts/ci/full-run.ts due` finds work. `release.yml` ships a commit only after its newest `Full run / Check` passed, or runs one.
 - **Date look-ahead.** The [monitoring cadence](recovery-and-incidents.md#monitoring) keeps each date's first and last window check with fewer repeats.
 - **Caps.** Target 9,000 job-minutes daily; `lib/testing/ci-caps.test.ts` checks PR cancelling, `max-parallel`, nightly skips, timeouts.
 - **Stand-in.** `scripts/ci/run-commit.ts` runs a commit (mirror: `CI_EXECUTOR=mirror`), `scripts/ci/queue.ts` the queue.
@@ -188,7 +188,7 @@ Classes:
 
 Only `environment` allows one retry on unchanged inputs: a browser group's after a passing diagnostic and the cleanup, any other group's at once. The diagnostic replays the failed test on its retained world (`--reuse-run`), or on a fresh one (`--fresh-for`) when the test wrote to it or ran on Boat. A second failure on those inputs needs a change.
 
-A preflight failure that creates no run, or a heavy group held back [without Boat](boat-verification.md#fallback), is blocked verification, not a product failure. If the host kills a run, confirm the lock owner is gone, then run `bun run test:runs recover-interrupted <run-key> "<observed interruption>"`.
+A failed preflight or a group held back [without Boat](boat-verification.md#fallback) blocks verification. After a host kill, confirm the lock owner is gone. Then run `bun run test:runs recover-interrupted <run-key> "<observed interruption>"`.
 
 ## Recurring traps
 

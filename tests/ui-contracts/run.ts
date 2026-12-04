@@ -134,6 +134,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               )
                 return { path: join(import.meta.dir, 'calendar-service-boundaries.tsx') };
             });
+            // The Abrechnungsgrundlage dialog saves through its contract's stand-in.
+            builder.onResolve({ filter: /^@\/lib\/orders\/charging-basis-actions$/ }, (args) => {
+              if (args.importer.endsWith('work-charging-basis-dialog.tsx'))
+                return { path: join(import.meta.dir, 'charging-basis-service-boundaries.ts') };
+            });
             // The conditions section saves through its contract's stand-in.
             builder.onResolve({ filter: /^@\/lib\/price-catalog\/actions$/ }, (args) => {
               if (args.importer.endsWith('client-conditions-section.tsx'))
@@ -471,6 +476,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             });
             builder.onResolve({ filter: /^@\/lib\/time-accounts\/actions$/ }, () => ({
               path: join(import.meta.dir, 'time-account-boundaries.ts'),
+            }));
+            // The standby rule's save waits in the write gate until the spec answers it.
+            builder.onResolve({ filter: /^@\/lib\/time-tracking\/standby-rule-actions$/ }, () => ({
+              path: join(import.meta.dir, 'standby-rule-service-boundaries.ts'),
             }));
             builder.onResolve({ filter: /^@\/lib\/calendar\/client$/ }, () => ({
               path: join(import.meta.dir, 'calendar-service-boundaries.tsx'),

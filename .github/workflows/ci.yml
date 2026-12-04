@@ -22,7 +22,7 @@ name: CI
 on:
   # No label event starts a run: a relabel on the same commit cancelled the run in progress and
   # left the required `Check` failed or "Expected". The Fast job reads the PR's labels at run
-  # time, and list-growth.yml reruns it when the owner's `approved: list growth` label changes.
+  # time. list-growth.yml reruns Fast for growth approvals and Plan for CI cost approvals.
   # Marking a draft ready starts no run: the draft's run already is the PR's whole run.
   # Only a new head starts a run: GitHub counts only the newest run of this workflow on a commit, so
   # a title or body edit's run displaced the head's green Check and left it "Expected" (2026-11-23,
@@ -72,7 +72,7 @@ env:
   CI_PRODUCER: github-actions
   CI_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
   MIDNIGHT_PROOF_MINUTES: ${{ inputs.midnight_proof_minutes }}
-  # Measurement only (lib/testing/ci/measurement.ts): the PR a run serves, or the queue ref that names it.
+  # The PR this run serves, or the queue ref that names the last PR in an integration plan.
   CI_PRS: ${{ github.event.pull_request.number || github.event.merge_group.head_ref || '' }}
   CI_RUN_ATTEMPT: ${{ github.run_attempt }}
 
@@ -81,10 +81,12 @@ jobs:
     name: Plan
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    # Lists the merge queue's runs of this workflow.
+    # Reads passed queue runs and CI cost explanations.
     permissions:
       contents: read
       actions: read
+      issues: read
+      pull-requests: read
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
       browser: ${{ steps.plan.outputs.browser }}

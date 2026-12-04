@@ -106,6 +106,33 @@ test('every planned job passed and every skip has its reason: Check passes', () 
   expect(verdict.lines).toContain('browser 2: passed');
 });
 
+test('Check reports the cost explanation from its passed Plan', () => {
+  const notice = 'Planned integration cost 153.38 job-minutes (limit 118.35). Explained by the planner.';
+  const explained = result('plan', {
+    plan: { ...RUN_PLAN, outputs: { ...RUN_PLAN.outputs, ci_cost_notice: JSON.stringify([notice]) } },
+  });
+  const verdict = checkRun({
+    run: RUN,
+    plan: explained,
+    results: boundTo(explained, passing),
+    scheduler: undefined,
+  });
+  expect(verdict.passed).toBe(true);
+  expect(verdict.lines.filter((line) => line === notice)).toEqual([notice]);
+});
+
+test('Check shows the denial only from the failed Plan of this run and attempt', () => {
+  const denial =
+    'Planned integration cost 153.38 job-minutes (limit 118.35).\nLargest selected groups: audit:visual';
+  const scheduler = parseScheduler('{"plan":{"result":"failure"}}');
+  const run = { ...RUN, runUrl: 'https://ci.example/this-run' };
+  const denied = result('plan', { status: 'failed', attempt: 2, costDenial: denial, runUrl: run.runUrl });
+  const check = (plan: CiResult) => checkRun({ run, plan, results: [], scheduler, attempt: 2 });
+  expect(check(denied)).toEqual({ passed: false, lines: ['FAILED plan: the job ended failure', denial] });
+  for (const stale of [{ attempt: 1 }, { runUrl: 'https://ci.example/other' }, { tree: 'b'.repeat(40) }])
+    expect(check({ ...denied, ...stale }).lines).toEqual(['FAILED plan: the job ended failure']);
+});
+
 test('a missing job result fails Check, a missing shard included', () => {
   const missingSql = checkRun({
     run: RUN,
