@@ -122,6 +122,15 @@ test('an unsafe token is refused before a product request', async () => {
   expect(standIn.requests).toHaveLength(1);
 });
 
+test.each(['token', 'product'])('an oversized chunked %s body is refused before staging', async (phase) => {
+  const result = await read(phase === 'product' ? 'oversized' : 'net', {
+    ...standIn.login,
+    userName: phase === 'token' ? 'oversized' : standIn.login.userName,
+  });
+  expect(result).toEqual({ success: false, error: 'response_too_large' });
+  expect(standIn.requests).toHaveLength(phase === 'token' ? 1 : 2);
+});
+
 test.each(['customer_number', 'both'] as const)(
   'login variant %s carries the customer number without changing its password',
   async (loginVariant) => {

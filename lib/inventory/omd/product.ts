@@ -19,6 +19,7 @@ export type OmdFailureCode =
   | 'redirect_refused'
   | 'provider_error'
   | 'empty_response'
+  | 'response_too_large'
   | 'invalid_token'
   | 'invalid_product'
   | 'article_mismatch'

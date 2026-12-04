@@ -83,6 +83,30 @@ function tokenForm(login: OmdLogin, omd: NonNullable<OmdWholesaler['omd']>): URL
   return form;
 }
 
+/** Bound decoded bytes, including chunked and compressed responses, before parsing JSON. */
+async function readOmdBody(response: Response): Promise<ActionResult<{ text: string }, OmdFailureCode>> {
+  if (!response.body) return { success: true, text: '' };
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = '';
+  try {
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      bytes += part.value.byteLength;
+      if (bytes > 1024 * 1024) {
+        await reader.cancel();
+        return { success: false, error: 'response_too_large' };
+      }
+      text += decoder.decode(part.value, { stream: true });
+    }
+    return { success: true, text: text + decoder.decode() };
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 /** Includes the body read in the deadline. Fetch never follows a redirect with credentials. */
 async function requestOmd(
   url: URL,
@@ -109,10 +133,9 @@ async function requestOmd(
         httpStatus: response.status,
       };
     }
-    const text = await response.text();
-    return text.trim()
-      ? { success: true, text }
-      : { success: false, error: 'empty_response', httpStatus: 200 };
+    const body = await readOmdBody(response);
+    if (!body.success) return { ...body, httpStatus: 200 };
+    return body.text.trim() ? body : { success: false, error: 'empty_response', httpStatus: 200 };
   } catch {
     return { success: false, error: signal.aborted ? 'timeout' : 'network_error' };
   }

@@ -35,6 +35,13 @@ async function answerOmdRequest(
     response.writeHead(302, { Location: '/leaked' }).end();
     return;
   }
+  if (scenario === 'oversized') {
+    // Multiple writes send a chunked body, with no Content-Length to trust.
+    response.writeHead(200, { 'Content-Type': 'application/json' });
+    for (let part = 0; part < 17; part++) response.write(' '.repeat(65536));
+    response.end();
+    return;
+  }
   if (/^status-\d+$/.test(scenario ?? '')) {
     response.writeHead(Number(scenario?.slice(7)), { 'Content-Type': 'application/json' });
     response.end(JSON.stringify({ supplierPid: 'NACHFOLGER', secret: 'provider-body-must-stay-private' }));
