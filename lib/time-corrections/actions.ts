@@ -22,7 +22,7 @@ import {
   readCorrectionTimelineRevision,
 } from './timeline-server';
 import { readInBatches } from '@/lib/supabase/query-batches';
-import { Constants, type Json, type Tables } from '@/lib/supabase/database.types';
+import { Constants, type Json, type Tables } from '@werkflow/database-types';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import {
   createPendingProjectionPort,

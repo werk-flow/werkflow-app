@@ -1,5 +1,5 @@
 import type { ActionFailure } from '@/lib/action-result';
-import type { Json } from '@/lib/supabase/database.types';
+import type { Json } from '@werkflow/database-types';
 
 // The values the work-template tables' check constraints allow.
 export const WORK_TEMPLATE_TARGET_TYPES = ['job', 'project'] as const;

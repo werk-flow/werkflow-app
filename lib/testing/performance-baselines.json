@@ -12,7 +12,7 @@
       "profile": "typical",
       "backend": "local",
       "context": {
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "measurementDigest": "05598191ea2c43349993f569fb4fb510637be9089456766d4ce6d7e28bfc4fe7",
         "protocol": "fixed-workload-jobs-warmed-settled-closed-server-fresh-context-customers-jobs-detail-equipment-tasks-browser-raf-v5",
         "role": "admin",
@@ -55,7 +55,14 @@
       "review": {
         "reason": "Recalibrated on the Linux PC on mains power: WSL memory went from 12 to 16 GiB on 2026-10-26 and #151 moved the workload digest, so the old references no longer matched. Three fresh rounds on one build at 7637afc1, each within budget (werk-flow/werkflow-planning#220).",
         "reviewedAt": "2026-11-06T06:50:44.499Z"
-      }
+      },
+      "workloadCarryOvers": [
+        {
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
+        }
+      ]
     },
     {
       "scenarioId": "jobs.list.open",
@@ -63,7 +70,7 @@
       "profile": "typical",
       "backend": "local",
       "context": {
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "measurementDigest": "83f533102717ce2600c974d8f635ab3339405821d53d8ac5b524ff018fc440f9",
         "protocol": "fixed-workload-jobs-warmed-settled-closed-server-fresh-context-customers-jobs-detail-equipment-tasks-browser-raf-v5",
         "role": "admin",
@@ -106,7 +113,14 @@
       "review": {
         "reason": "Recalibrated on the Linux PC on mains power: WSL memory went from 12 to 16 GiB on 2026-10-26 and #151 moved the workload digest, so the old references no longer matched. Three fresh rounds on one build at 7637afc1, each within budget (werk-flow/werkflow-planning#220).",
         "reviewedAt": "2026-11-06T06:50:44.499Z"
-      }
+      },
+      "workloadCarryOvers": [
+        {
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
+        }
+      ]
     },
     {
       "scenarioId": "jobs.detail.open",
@@ -114,7 +128,7 @@
       "profile": "typical",
       "backend": "local",
       "context": {
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "measurementDigest": "a873965288a3635aae8a112de429232397dca0da35fc77b8333ed60700a0ff2e",
         "protocol": "fixed-workload-jobs-warmed-settled-closed-server-fresh-context-customers-jobs-detail-equipment-tasks-browser-raf-v5",
         "role": "admin",
@@ -157,7 +171,14 @@
       "review": {
         "reason": "Recalibrated on the Linux PC on mains power: WSL memory went from 12 to 16 GiB on 2026-10-26 and #151 moved the workload digest, so the old references no longer matched. Three fresh rounds on one build at 7637afc1, each within budget (werk-flow/werkflow-planning#220).",
         "reviewedAt": "2026-11-06T06:50:44.499Z"
-      }
+      },
+      "workloadCarryOvers": [
+        {
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
+        }
+      ]
     },
     {
       "scenarioId": "equipment.list.open",
@@ -165,7 +186,7 @@
       "profile": "typical",
       "backend": "local",
       "context": {
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "measurementDigest": "52ac1b2e1fe805aebeb0b88131be2917803d8cb5bb0deaa94944bb25b422696e",
         "protocol": "fixed-workload-jobs-warmed-settled-closed-server-fresh-context-customers-jobs-detail-equipment-tasks-browser-raf-v5",
         "role": "admin",
@@ -208,7 +229,14 @@
       "review": {
         "reason": "Recalibrated on the Linux PC on mains power: WSL memory went from 12 to 16 GiB on 2026-10-26 and #151 moved the workload digest, so the old references no longer matched. Three fresh rounds on one build at 7637afc1, each within budget (werk-flow/werkflow-planning#220).",
         "reviewedAt": "2026-11-06T06:50:44.499Z"
-      }
+      },
+      "workloadCarryOvers": [
+        {
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
+        }
+      ]
     },
     {
       "scenarioId": "tasks.list.open",
@@ -216,7 +244,7 @@
       "profile": "typical",
       "backend": "local",
       "context": {
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "measurementDigest": "6341573f15e500159d70f8f01f85e68746af6664a09c272e6bcef15c83ec11b4",
         "protocol": "fixed-workload-jobs-warmed-settled-closed-server-fresh-context-customers-jobs-detail-equipment-tasks-browser-raf-v5",
         "role": "admin",
@@ -259,7 +287,14 @@
       "review": {
         "reason": "Recalibrated on the Linux PC on mains power: WSL memory went from 12 to 16 GiB on 2026-10-26 and #151 moved the workload digest, so the old references no longer matched. Three fresh rounds on one build at 7637afc1, each within budget (werk-flow/werkflow-planning#220).",
         "reviewedAt": "2026-11-06T06:50:44.499Z"
-      }
+      },
+      "workloadCarryOvers": [
+        {
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
+        }
+      ]
     },
     {
       "scenarioId": "calendar.board.cold-open",
@@ -267,7 +302,7 @@
       "profile": "typical",
       "backend": "local",
       "context": {
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "measurementDigest": "4bb343c5da235475950de6c831677754c8a1455fee30696c6427a1be32e14325",
         "protocol": "fixed-date-jobs-warmed-settled-closed-server-fresh-context-board-reassign-day-resize-board-six-weeks-month-move-next-board-browser-raf-v6",
         "role": "admin",
@@ -310,7 +345,14 @@
       "review": {
         "reason": "Recalibrated on the Linux PC on mains power: WSL memory went from 12 to 16 GiB on 2026-10-26 and #151 moved the workload digest, so the old references no longer matched. Three fresh rounds on one build at 7637afc1, each within budget (werk-flow/werkflow-planning#220).",
         "reviewedAt": "2026-11-06T06:50:39.230Z"
-      }
+      },
+      "workloadCarryOvers": [
+        {
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
+        }
+      ]
     },
     {
       "scenarioId": "calendar.board.reassign.visible",
@@ -318,7 +360,7 @@
       "profile": "typical",
       "backend": "local",
       "context": {
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "measurementDigest": "b4331101020f8e2bf3e916f75e607c5a5dca3765338fc561290018b8c38b5046",
         "protocol": "fixed-date-jobs-warmed-settled-closed-server-fresh-context-board-reassign-day-resize-board-six-weeks-month-move-next-board-browser-raf-v6",
         "role": "admin",
@@ -361,7 +403,14 @@
       "review": {
         "reason": "Recalibrated on the Linux PC on mains power: WSL memory went from 12 to 16 GiB on 2026-10-26 and #151 moved the workload digest, so the old references no longer matched. Three fresh rounds on one build at 7637afc1, each within budget (werk-flow/werkflow-planning#220).",
         "reviewedAt": "2026-11-06T06:50:39.230Z"
-      }
+      },
+      "workloadCarryOvers": [
+        {
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
+        }
+      ]
     },
     {
       "scenarioId": "calendar.board.reassign.settled",
@@ -369,7 +418,7 @@
       "profile": "typical",
       "backend": "local",
       "context": {
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "measurementDigest": "6bd087a37b39bbdefdf075c13b2acdd4d8f2bfeaff16b15f17bbf11fdfee138b",
         "protocol": "fixed-date-jobs-warmed-settled-closed-server-fresh-context-board-reassign-day-resize-board-six-weeks-month-move-next-board-browser-raf-v6",
         "role": "admin",
@@ -412,7 +461,14 @@
       "review": {
         "reason": "Recalibrated on the Linux PC on mains power: WSL memory went from 12 to 16 GiB on 2026-10-26 and #151 moved the workload digest, so the old references no longer matched. Three fresh rounds on one build at 7637afc1, each within budget (werk-flow/werkflow-planning#220).",
         "reviewedAt": "2026-11-06T06:50:39.230Z"
-      }
+      },
+      "workloadCarryOvers": [
+        {
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
+        }
+      ]
     },
     {
       "scenarioId": "calendar.board-to-day.covered",
@@ -420,7 +476,7 @@
       "profile": "typical",
       "backend": "local",
       "context": {
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "measurementDigest": "adff044f6e470e78b946c09d7f96fb683d620a4f0e4b45a6830338fa42a59f7a",
         "protocol": "fixed-date-jobs-warmed-settled-closed-server-fresh-context-board-reassign-day-resize-board-six-weeks-month-move-next-board-browser-raf-v6",
         "role": "admin",
@@ -463,7 +519,14 @@
       "review": {
         "reason": "Recalibrated on the Linux PC on mains power: WSL memory went from 12 to 16 GiB on 2026-10-26 and #151 moved the workload digest, so the old references no longer matched. Three fresh rounds on one build at 7637afc1, each within budget (werk-flow/werkflow-planning#220).",
         "reviewedAt": "2026-11-06T06:50:39.230Z"
-      }
+      },
+      "workloadCarryOvers": [
+        {
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
+        }
+      ]
     },
     {
       "scenarioId": "calendar.day.resize.settled",
@@ -471,7 +534,7 @@
       "profile": "typical",
       "backend": "local",
       "context": {
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "measurementDigest": "7878116154778397f646126b0a84cd1c97fc683f0dca00acc52f7169a45fff6c",
         "protocol": "fixed-date-jobs-warmed-settled-closed-server-fresh-context-board-reassign-day-resize-board-six-weeks-month-move-next-board-browser-raf-v6",
         "role": "admin",
@@ -514,7 +577,14 @@
       "review": {
         "reason": "Recalibrated on the Linux PC on mains power: WSL memory went from 12 to 16 GiB on 2026-10-26 and #151 moved the workload digest, so the old references no longer matched. Three fresh rounds on one build at 7637afc1, each within budget (werk-flow/werkflow-planning#220).",
         "reviewedAt": "2026-11-06T06:50:39.230Z"
-      }
+      },
+      "workloadCarryOvers": [
+        {
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
+        }
+      ]
     },
     {
       "scenarioId": "calendar.day-to-board.covered",
@@ -522,7 +592,7 @@
       "profile": "typical",
       "backend": "local",
       "context": {
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "measurementDigest": "5cbf169cc1d63a5d7a1ae2c8432853a810a57dafd99482dd28bfecc6ade85e96",
         "protocol": "fixed-date-jobs-warmed-settled-closed-server-fresh-context-board-reassign-day-resize-board-six-weeks-month-move-next-board-browser-raf-v6",
         "role": "admin",
@@ -565,7 +635,14 @@
       "review": {
         "reason": "Recalibrated on the Linux PC on mains power: WSL memory went from 12 to 16 GiB on 2026-10-26 and #151 moved the workload digest, so the old references no longer matched. Three fresh rounds on one build at 7637afc1, each within budget (werk-flow/werkflow-planning#220).",
         "reviewedAt": "2026-11-06T06:50:39.230Z"
-      }
+      },
+      "workloadCarryOvers": [
+        {
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
+        }
+      ]
     },
     {
       "scenarioId": "calendar.board.six-weeks",
@@ -573,7 +650,7 @@
       "profile": "typical",
       "backend": "local",
       "context": {
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "measurementDigest": "0b8ac2741de02953f5534a6e82c395c82f668d5308545ce9670b4f872c56059c",
         "protocol": "fixed-date-jobs-warmed-settled-closed-server-fresh-context-board-reassign-day-resize-board-six-weeks-month-move-next-board-browser-raf-v6",
         "role": "admin",
@@ -616,7 +693,14 @@
       "review": {
         "reason": "Recalibrated on the Linux PC on mains power: WSL memory went from 12 to 16 GiB on 2026-10-26 and #151 moved the workload digest, so the old references no longer matched. Three fresh rounds on one build at 7637afc1, each within budget (werk-flow/werkflow-planning#220).",
         "reviewedAt": "2026-11-06T06:50:39.230Z"
-      }
+      },
+      "workloadCarryOvers": [
+        {
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
+        }
+      ]
     },
     {
       "scenarioId": "calendar.board-to-month.uncovered",
@@ -624,7 +708,7 @@
       "profile": "typical",
       "backend": "local",
       "context": {
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "measurementDigest": "7bc6306e46c28f5b7b78bc716410f1a4ac33b43aae398cbca0e31553cb4e7533",
         "protocol": "fixed-date-jobs-warmed-settled-closed-server-fresh-context-board-reassign-day-resize-board-six-weeks-month-move-next-board-browser-raf-v6",
         "role": "admin",
@@ -667,7 +751,14 @@
       "review": {
         "reason": "Recalibrated on the Linux PC on mains power: WSL memory went from 12 to 16 GiB on 2026-10-26 and #151 moved the workload digest, so the old references no longer matched. Three fresh rounds on one build at 7637afc1, each within budget (werk-flow/werkflow-planning#220).",
         "reviewedAt": "2026-11-06T06:50:39.230Z"
-      }
+      },
+      "workloadCarryOvers": [
+        {
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
+        }
+      ]
     },
     {
       "scenarioId": "calendar.month.move.visible",
@@ -675,7 +766,7 @@
       "profile": "typical",
       "backend": "local",
       "context": {
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "measurementDigest": "70441f0c809d269ce7ba72fc8450f9bf527d9b1eed60b188a747682a8f5f6196",
         "protocol": "fixed-date-jobs-warmed-settled-closed-server-fresh-context-board-reassign-day-resize-board-six-weeks-month-move-next-board-browser-raf-v6",
         "role": "admin",
@@ -718,7 +809,14 @@
       "review": {
         "reason": "Recalibrated on the Linux PC on mains power: WSL memory went from 12 to 16 GiB on 2026-10-26 and #151 moved the workload digest, so the old references no longer matched. Three fresh rounds on one build at 7637afc1, each within budget (werk-flow/werkflow-planning#220).",
         "reviewedAt": "2026-11-06T06:50:39.230Z"
-      }
+      },
+      "workloadCarryOvers": [
+        {
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
+        }
+      ]
     },
     {
       "scenarioId": "calendar.month.move.settled",
@@ -726,7 +824,7 @@
       "profile": "typical",
       "backend": "local",
       "context": {
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "measurementDigest": "02e66b907a66456c5b4ab79e904fc0c6b700ba9dc104da3907728d3c8ee2c9fe",
         "protocol": "fixed-date-jobs-warmed-settled-closed-server-fresh-context-board-reassign-day-resize-board-six-weeks-month-move-next-board-browser-raf-v6",
         "role": "admin",
@@ -769,7 +867,14 @@
       "review": {
         "reason": "Recalibrated on the Linux PC on mains power: WSL memory went from 12 to 16 GiB on 2026-10-26 and #151 moved the workload digest, so the old references no longer matched. Three fresh rounds on one build at 7637afc1, each within budget (werk-flow/werkflow-planning#220).",
         "reviewedAt": "2026-11-06T06:50:39.230Z"
-      }
+      },
+      "workloadCarryOvers": [
+        {
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
+        }
+      ]
     },
     {
       "scenarioId": "calendar.month-next.uncovered",
@@ -777,7 +882,7 @@
       "profile": "typical",
       "backend": "local",
       "context": {
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "measurementDigest": "c2d4093fed2fe039882e0021288f1e0ce2e74c6878261222a3c1fdecbbf8a790",
         "protocol": "fixed-date-jobs-warmed-settled-closed-server-fresh-context-board-reassign-day-resize-board-six-weeks-month-move-next-board-browser-raf-v6",
         "role": "admin",
@@ -820,7 +925,14 @@
       "review": {
         "reason": "Recalibrated on the Linux PC on mains power: WSL memory went from 12 to 16 GiB on 2026-10-26 and #151 moved the workload digest, so the old references no longer matched. Three fresh rounds on one build at 7637afc1, each within budget (werk-flow/werkflow-planning#220).",
         "reviewedAt": "2026-11-06T06:50:39.230Z"
-      }
+      },
+      "workloadCarryOvers": [
+        {
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
+        }
+      ]
     },
     {
       "scenarioId": "calendar.month-to-board.covered",
@@ -828,7 +940,7 @@
       "profile": "typical",
       "backend": "local",
       "context": {
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "measurementDigest": "73f947a69043c49743e01c857f41a32f687d38712edc5a4e4777f9a90076df9e",
         "protocol": "fixed-date-jobs-warmed-settled-closed-server-fresh-context-board-reassign-day-resize-board-six-weeks-month-move-next-board-browser-raf-v6",
         "role": "admin",
@@ -871,7 +983,14 @@
       "review": {
         "reason": "Recalibrated on the Linux PC on mains power: WSL memory went from 12 to 16 GiB on 2026-10-26 and #151 moved the workload digest, so the old references no longer matched. Three fresh rounds on one build at 7637afc1, each within budget (werk-flow/werkflow-planning#220).",
         "reviewedAt": "2026-11-06T06:50:39.230Z"
-      }
+      },
+      "workloadCarryOvers": [
+        {
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
+        }
+      ]
     },
     {
       "scenarioId": "planning.occurrence.cross-session",
@@ -879,7 +998,7 @@
       "profile": "golden-world",
       "backend": "local",
       "context": {
-        "workloadDigest": "4b991a43538a80dbbf8d8a0abdbefa86aaa04a351eeb801058ae44b742fdb0a9",
+        "workloadDigest": "e925104e4377c50201cb998fae921113477c2457fa5e7075655d5124fd76cc7b",
         "measurementDigest": "f6f54d8502d30f30515d83e4c27e6901ed5f5b56e761e18616966d01d357b987",
         "protocol": "independent-fixed-month-three-distinct-overlap-confirmations-browser-raf-v3",
         "role": "buero",
@@ -928,6 +1047,11 @@
           "fromDigest": "be5c7af57f12159503e84f7449705b758fbde4c54f357b3228bf593470b7e722",
           "toDigest": "4b991a43538a80dbbf8d8a0abdbefa86aaa04a351eeb801058ae44b742fdb0a9",
           "reason": "tests/golden/support/seed.ts only exports createTestUser and createOrganizationWithSettings for the KI journey's own organization (werk-flow/werkflow-planning#530); their bodies and every row the world seeds stay the same"
+        },
+        {
+          "fromDigest": "4b991a43538a80dbbf8d8a0abdbefa86aaa04a351eeb801058ae44b742fdb0a9",
+          "toDigest": "e925104e4377c50201cb998fae921113477c2457fa5e7075655d5124fd76cc7b",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
         }
       ]
     },
@@ -937,7 +1061,7 @@
       "profile": "golden-world",
       "backend": "local",
       "context": {
-        "workloadDigest": "4b991a43538a80dbbf8d8a0abdbefa86aaa04a351eeb801058ae44b742fdb0a9",
+        "workloadDigest": "e925104e4377c50201cb998fae921113477c2457fa5e7075655d5124fd76cc7b",
         "measurementDigest": "a3560b533ebac440e63ba505830dfa3cf8db99f004190b1611dff489d6166a8a",
         "protocol": "independent-fixed-month-jobs-warmed-settled-closed-server-fresh-employee-after-three-saves-browser-raf-v5",
         "role": "employee",
@@ -986,6 +1110,11 @@
           "fromDigest": "be5c7af57f12159503e84f7449705b758fbde4c54f357b3228bf593470b7e722",
           "toDigest": "4b991a43538a80dbbf8d8a0abdbefa86aaa04a351eeb801058ae44b742fdb0a9",
           "reason": "tests/golden/support/seed.ts only exports createTestUser and createOrganizationWithSettings for the KI journey's own organization (werk-flow/werkflow-planning#530); their bodies and every row the world seeds stay the same"
+        },
+        {
+          "fromDigest": "4b991a43538a80dbbf8d8a0abdbefa86aaa04a351eeb801058ae44b742fdb0a9",
+          "toDigest": "e925104e4377c50201cb998fae921113477c2457fa5e7075655d5124fd76cc7b",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
         }
       ]
     },
@@ -995,7 +1124,7 @@
       "profile": "golden-world",
       "backend": "local",
       "context": {
-        "workloadDigest": "4b991a43538a80dbbf8d8a0abdbefa86aaa04a351eeb801058ae44b742fdb0a9",
+        "workloadDigest": "e925104e4377c50201cb998fae921113477c2457fa5e7075655d5124fd76cc7b",
         "measurementDigest": "2a9e334a010f41c94c953eabed3009c0ca41d03d8b29d11b71fd19c4c7e75c29",
         "protocol": "independent-fixed-month-fresh-admin-after-legacy-save-browser-raf-v3",
         "role": "admin",
@@ -1044,6 +1173,11 @@
           "fromDigest": "be5c7af57f12159503e84f7449705b758fbde4c54f357b3228bf593470b7e722",
           "toDigest": "4b991a43538a80dbbf8d8a0abdbefa86aaa04a351eeb801058ae44b742fdb0a9",
           "reason": "tests/golden/support/seed.ts only exports createTestUser and createOrganizationWithSettings for the KI journey's own organization (werk-flow/werkflow-planning#530); their bodies and every row the world seeds stay the same"
+        },
+        {
+          "fromDigest": "4b991a43538a80dbbf8d8a0abdbefa86aaa04a351eeb801058ae44b742fdb0a9",
+          "toDigest": "e925104e4377c50201cb998fae921113477c2457fa5e7075655d5124fd76cc7b",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
         }
       ]
     },
@@ -1053,7 +1187,7 @@
       "profile": "typical",
       "backend": "local",
       "context": {
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "measurementDigest": "f612d5a05290575deb006ebb70a4bf397436385a70fe8d4a8b2c89a40ccaf303",
         "protocol": "typical-profile-jobs-warmed-settled-closed-server-fresh-employee-dashboard-clock-in-out-browser-raf-v1",
         "role": "employee",
@@ -1096,7 +1230,14 @@
       "review": {
         "reason": "Recalibrated on the Linux PC on mains power: WSL memory went from 12 to 16 GiB on 2026-10-26 and #151 moved the workload digest, so the old references no longer matched. Three fresh rounds on one build at 7637afc1, each within budget (werk-flow/werkflow-planning#220).",
         "reviewedAt": "2026-11-06T06:50:56.851Z"
-      }
+      },
+      "workloadCarryOvers": [
+        {
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
+        }
+      ]
     },
     {
       "scenarioId": "time.clock-out.visible",
@@ -1104,7 +1245,7 @@
       "profile": "typical",
       "backend": "local",
       "context": {
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "measurementDigest": "b60aad81d7b68c3d9a99b8ef0910928c7ded576a147649a6fde411a243815f97",
         "protocol": "typical-profile-jobs-warmed-settled-closed-server-fresh-employee-dashboard-clock-in-out-browser-raf-v1",
         "role": "employee",
@@ -1147,7 +1288,14 @@
       "review": {
         "reason": "Recalibrated on the Linux PC on mains power: WSL memory went from 12 to 16 GiB on 2026-10-26 and #151 moved the workload digest, so the old references no longer matched. Three fresh rounds on one build at 7637afc1, each within budget (werk-flow/werkflow-planning#220).",
         "reviewedAt": "2026-11-06T06:50:56.851Z"
-      }
+      },
+      "workloadCarryOvers": [
+        {
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
+        }
+      ]
     },
     {
       "scenarioId": "time.clock-in.settled",
@@ -1155,7 +1303,7 @@
       "profile": "typical",
       "backend": "local",
       "context": {
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "measurementDigest": "24bdf2f40428d55dfd61e19d8416ae61aa7bd6b6243eddea18a87d0fe5c3b0f9",
         "protocol": "typical-profile-jobs-warmed-settled-closed-server-fresh-employee-dashboard-clock-in-out-browser-raf-v1",
         "role": "employee",
@@ -1198,7 +1346,14 @@
       "review": {
         "reason": "Recalibrated on the Linux PC on mains power: WSL memory went from 12 to 16 GiB on 2026-10-26 and #151 moved the workload digest, so the old references no longer matched. Three fresh rounds on one build at 7637afc1, each within budget (werk-flow/werkflow-planning#220).",
         "reviewedAt": "2026-11-06T06:50:56.851Z"
-      }
+      },
+      "workloadCarryOvers": [
+        {
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
+        }
+      ]
     },
     {
       "scenarioId": "time.clock-out.settled",
@@ -1206,7 +1361,7 @@
       "profile": "typical",
       "backend": "local",
       "context": {
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "measurementDigest": "cf4402065a992c8bf33400ea3c1f3ad43b10a024a2ed1880994fd472b9f3be19",
         "protocol": "typical-profile-jobs-warmed-settled-closed-server-fresh-employee-dashboard-clock-in-out-browser-raf-v1",
         "role": "employee",
@@ -1249,7 +1404,14 @@
       "review": {
         "reason": "Recalibrated on the Linux PC on mains power: WSL memory went from 12 to 16 GiB on 2026-10-26 and #151 moved the workload digest, so the old references no longer matched. Three fresh rounds on one build at 7637afc1, each within budget (werk-flow/werkflow-planning#220).",
         "reviewedAt": "2026-11-06T06:50:56.851Z"
-      }
+      },
+      "workloadCarryOvers": [
+        {
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
+        }
+      ]
     },
     {
       "scenarioId": "time.approval.cross-session",
@@ -1257,7 +1419,7 @@
       "profile": "typical",
       "backend": "local",
       "context": {
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "measurementDigest": "6a8f7c231dfc3a12154a8dd3109738094609704b795c90bd7bac82a75b252447",
         "protocol": "typical-profile-buero-approves-three-own-submissions-employee-history-browser-raf-v1",
         "role": "buero",
@@ -1300,7 +1462,14 @@
       "review": {
         "reason": "Recalibrated on the Linux PC on mains power: WSL memory went from 12 to 16 GiB on 2026-10-26 and #151 moved the workload digest, so the old references no longer matched. Three fresh rounds on one build at 7637afc1, each within budget (werk-flow/werkflow-planning#220).",
         "reviewedAt": "2026-11-06T06:50:56.851Z"
-      }
+      },
+      "workloadCarryOvers": [
+        {
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
+        }
+      ]
     },
     {
       "scenarioId": "jobs.list.assignment.cross-session",
@@ -1308,7 +1477,7 @@
       "profile": "typical",
       "backend": "local",
       "context": {
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "measurementDigest": "b03c80816efba57da1ddff3f9359a7fc262d8d3d2a130d7c013907683c8ee18f",
         "protocol": "typical-profile-buero-assigns-three-own-jobs-admin-searched-job-list-browser-raf-v1",
         "role": "admin",
@@ -1351,7 +1520,14 @@
       "review": {
         "reason": "Recalibrated on the Linux PC on mains power: WSL memory went from 12 to 16 GiB on 2026-10-26 and #151 moved the workload digest, so the old references no longer matched. Three fresh rounds on one build at 7637afc1, each within budget (werk-flow/werkflow-planning#220).",
         "reviewedAt": "2026-11-06T06:50:44.499Z"
-      }
+      },
+      "workloadCarryOvers": [
+        {
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
+        }
+      ]
     }
   ]
 }

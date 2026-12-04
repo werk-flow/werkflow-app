@@ -113,7 +113,7 @@ export function isTestInput(file: string): boolean {
 function isProductFile(file: string): boolean {
   if (isTestInput(file) || file.startsWith('lib/docs/') || file.startsWith('supabase/tests/')) return false;
   return (
-    /^(app|components|hooks|lib|public|styles|types|supabase)\//.test(file) ||
+    /^(app|components|hooks|lib|packages|public|styles|types|supabase)\//.test(file) ||
     /^(proxy|middleware|instrumentation|instrumentation-client|next\.config)\.[cm]?[jt]s$/.test(file)
   );
 }

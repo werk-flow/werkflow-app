@@ -14,7 +14,7 @@ import type { ActionFailure } from '@/lib/action-result';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { formatBerlinLocalDateTime, getBusinessTodayIso } from '@/lib/date-time/berlin';
 import type { AdminClient } from '@/lib/supabase/admin';
-import type { Json } from '@/lib/supabase/database.types';
+import type { Json } from '@werkflow/database-types';
 import { LIST_ROW_CAP, mapInWindows, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import {
   rejectUnacknowledgedConflicts,

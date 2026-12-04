@@ -14,7 +14,7 @@ import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { isJsonRecord } from '@/lib/supabase/json';
-import { Constants } from '@/lib/supabase/database.types';
+import { Constants } from '@werkflow/database-types';
 import { LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';

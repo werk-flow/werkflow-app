@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { formatBerlinLocalDate, getLocalDayEnd } from '@/lib/date-time/berlin';
-import { FIELD_SYNC_TODAY_PATH } from '@/lib/field-sync/today-snapshot';
+import { FIELD_SYNC_TODAY_PATH } from '@werkflow/contracts/today';
 import { TODAY_DATABASE, TODAY_HOLDER_KEY, TODAY_WIPE_KEY } from '@/lib/field-sync/device/today-wipe';
 import { openContractFixture } from './open-fixture';
 import { TODAY_CONTRACT_ORGANIZATIONS, TODAY_CONTRACT_USER } from './today-refresh-world';

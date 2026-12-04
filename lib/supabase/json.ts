@@ -1,4 +1,4 @@
-import type { Json } from './database.types';
+import type { Json } from '@werkflow/database-types';
 
 /** A JSON object: not null, not an array. */
 export function isJsonRecord(value: unknown): value is Record<string, unknown> {

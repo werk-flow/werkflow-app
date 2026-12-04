@@ -1,4 +1,4 @@
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import type { StripeSubscriptionSnapshot } from '@/lib/werkflow-billing/stripe-subscriptions';
 
 // What the Admin's billing page shows of WerkFlow's own subscription and

@@ -15,7 +15,7 @@ export type BuildReceipt = z.infer<typeof receiptSchema>;
 export type BuildInputs = Pick<BuildReceipt, 'sourceDigest' | 'environmentDigest'>;
 
 // These are the build's source roots, not generated output or agent archives.
-const sourceDirectories = ['app', 'components', 'hooks', 'lib', 'public', 'styles', 'types'];
+const sourceDirectories = ['app', 'components', 'hooks', 'lib', 'packages', 'public', 'styles', 'types'];
 const sourceFiles = [
   'next.config.ts',
   'next.config.js',
@@ -26,6 +26,8 @@ const sourceFiles = [
   'instrumentation-client.ts',
   'package.json',
   'bun.lock',
+  // Its install section decides the layout the build resolves its modules from.
+  'bunfig.toml',
   'package-lock.json',
   'tsconfig.json',
   'postcss.config.mjs',
@@ -43,6 +45,8 @@ function sourcePaths(root: string): string[] {
     const absolute = join(root, relative);
     if (!existsSync(absolute)) return;
     for (const entry of readdirSync(absolute, { withFileTypes: true })) {
+      // A workspace package's dependencies are links into the lockfile's install, which bun.lock names.
+      if (entry.name === 'node_modules') continue;
       const child = `${relative}/${entry.name}`;
       if (entry.isSymbolicLink()) throw new Error(`Build identity requires a real source path: ${child}`);
       if (entry.isDirectory()) visit(child);

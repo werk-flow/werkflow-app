@@ -3,7 +3,7 @@ import type { ActionFailure } from '@/lib/action-result';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { readInBatches } from '@/lib/supabase/query-batches';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 
 // The entries reviewEntries (review-actions.ts) decides on, read only inside
 // the caller's verified organization. The action then verifies the

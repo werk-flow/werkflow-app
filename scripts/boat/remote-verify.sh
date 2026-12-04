@@ -156,7 +156,7 @@ sampler=$!
 if [ "$script" = types:generate ]; then
   # The file returns with the evidence, from the folder types-on-boat.ts reads.
   bun run types:generate -- --local && mkdir -p .agent-logs/types/generated &&
-    cp lib/supabase/database.types.ts .agent-logs/types/generated/
+    cp packages/database-types/database.types.ts .agent-logs/types/generated/
 else
   bun run "$script" "$@"
 fi

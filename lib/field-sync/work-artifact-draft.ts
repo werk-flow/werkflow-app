@@ -7,15 +7,13 @@ import {
   type WorkArtifactDraftAttachError,
 } from '@/lib/work-artifacts/draft-attach';
 import { workArtifactDraftSchema } from '@/lib/work-artifacts/validation';
-import { FORBIDDEN, INVALID, UNAVAILABLE, type FieldSyncVerdict } from './outcomes';
+import { FORBIDDEN, INVALID, UNAVAILABLE, type FieldSyncVerdict } from '@werkflow/contracts/outcomes';
 
 // The `work_artifact.draft` operation of field sync v1: a new Arbeitsnachweis
 // draft on a job with its photos, written on a phone, attached once
 // (decision record 0010, the report draft amendment). The envelope's
 // `capturedAt` is when the person last changed the draft. The photos are
 // document ids of uploads that went to storage before; no bytes pass here.
-
-export const WORK_ARTIFACT_DRAFT_KIND = 'work_artifact.draft';
 
 /** Every way an attach writes nothing, with its outcome. TypeScript fails on an unmapped code. */
 const REFUSAL_VERDICTS: Record<WorkArtifactDraftAttachError, FieldSyncVerdict> = {

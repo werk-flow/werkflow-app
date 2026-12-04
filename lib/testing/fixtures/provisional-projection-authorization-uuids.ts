@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
 import { createClient } from '@supabase/supabase-js';
 import type { ResponsibilityRuntimeState } from '@/lib/responsibilities/server';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 
 let role: 'admin' | 'buero' | 'employee' = 'admin';
 let authenticated = true;
