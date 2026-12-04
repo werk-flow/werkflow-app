@@ -56,7 +56,7 @@ function TextBlocksToolbar({
             if (parsed.success) onChange({ view: parsed.data });
           }}
         >
-          <SelectTrigger className="h-8 w-full sm:w-44" aria-label="Textbausteine anzeigen">
+          <SelectTrigger className="h-8 w-full sm:w-56" aria-label="Textbausteine anzeigen">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -70,7 +70,7 @@ function TextBlocksToolbar({
             onChange({ kind: TEXT_BLOCK_KINDS.find((kind) => kind === value) ?? null })
           }
         >
-          <SelectTrigger className="h-8 w-full sm:w-40" aria-label="Textbausteine nach Verwendung">
+          <SelectTrigger className="h-8 w-full sm:w-56" aria-label="Textbausteine nach Verwendung">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
