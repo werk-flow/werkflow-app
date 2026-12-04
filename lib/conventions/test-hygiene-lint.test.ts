@@ -1,4 +1,5 @@
 // Rule test: the test-hygiene lint rules refuse wall-clock waits, polling loops, per-test timeouts, retries, unpinned clocks, fixed time limits and unquarantined skips, in every file family they own.
+// check:changed scans package.json bunfig.toml .github/**/* supabase/tests/**/*
 import { describe, expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';

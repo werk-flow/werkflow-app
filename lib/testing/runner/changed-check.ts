@@ -1,5 +1,6 @@
 import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { conventionTestsFor } from './convention-test-inputs';
 import { errorCode } from './error-code';
 import { unitScanMatches } from './unit-scan-paths';
 
@@ -32,10 +33,10 @@ export function isChangedCheckFile(repositoryRoot: string, file: string): boolea
 }
 
 /**
- * The source of each unit test git lists that is still on disk: `git ls-files` keeps listing a
- * tracked test deleted or moved before it is staged.
+ * Read listed tests and scanner helpers that are still on disk. A tracked file can be deleted or
+ * moved before it is staged.
  */
-export function unitTestSourcesOf(
+export function testSelectionSourcesOf(
   listed: readonly string[],
   exists: (file: string) => boolean,
   read: (file: string) => string,
@@ -58,7 +59,7 @@ function namesPath(source: string, file: string): boolean {
 export function changedCheckPlan(
   changed: readonly string[],
   exists: (file: string) => boolean,
-  unitTestSources: ReadonlyMap<string, string> = new Map(),
+  selectionSources: ReadonlyMap<string, string> = new Map(),
   repositoryRoot = process.cwd(),
 ): ChangedCheckPlan {
   const unitTests = new Set<string>();
@@ -77,12 +78,14 @@ export function changedCheckPlan(
   // Convention tests can read files or scan whole folders at runtime.
   const outsideLib = changed.filter((file) => !file.startsWith('lib/'));
   if (changed.length)
-    for (const [test, source] of unitTestSources)
+    for (const [test, source] of selectionSources)
       if (
-        outsideLib.some((file) => namesPath(source, file)) ||
-        unitScanMatches({ test, source, files: changed, repositoryRoot })
+        UNIT_TEST.test(test) &&
+        (outsideLib.some((file) => namesPath(source, file)) ||
+          unitScanMatches({ test, source, files: changed, repositoryRoot }))
       )
         unitTests.add(test);
+  for (const test of conventionTestsFor(changed, selectionSources)) unitTests.add(test);
   const present = changed.filter(exists);
   return {
     formatted: present.filter((file) => FORMATTED.test(file)),

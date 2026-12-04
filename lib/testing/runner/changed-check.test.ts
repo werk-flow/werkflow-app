@@ -1,8 +1,9 @@
+// Rule test: convention scans declare inputs when the selector cannot infer them.
 import { expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { temporaryDirectory } from '../temporary-directory';
-import { changedCheckPlan, isChangedCheckFile, unitTestSourcesOf } from './changed-check';
+import { changedCheckPlan, isChangedCheckFile, testSelectionSourcesOf } from './changed-check';
 
 test('formats and lints changed sources and runs the unit tests beside changed modules', () => {
   const changed = [
@@ -47,7 +48,7 @@ test('a tracked unit test deleted before it is staged is not read', () => {
     if (file === 'lib/a/gone.test.ts') throw new Error(`ENOENT: ${file}`);
     return 'source';
   };
-  const sources = unitTestSourcesOf(
+  const sources = testSelectionSourcesOf(
     ['lib/a/gone.test.ts', 'lib/a/kept.test.ts'],
     (file) => file !== 'lib/a/gone.test.ts',
     read,
@@ -62,7 +63,7 @@ test('a directory replacing a tracked test is omitted from source reads and comm
   mkdirSync(join(root, removed), { recursive: true });
   writeFileSync(join(root, kept), 'test source');
   const isFile = (file: string): boolean => isChangedCheckFile(root, file);
-  const sources = unitTestSourcesOf([removed, kept], isFile, (file) =>
+  const sources = testSelectionSourcesOf([removed, kept], isFile, (file) =>
     readFileSync(join(root, file), 'utf8'),
   );
   expect([...sources.keys()]).toEqual([kept]);
@@ -116,4 +117,66 @@ test('a change without sources runs no unit test', () => {
     linted: [],
     unitTests: [],
   });
+});
+
+const repositoryRoot = resolve(import.meta.dir, '../../..');
+const conventionSources = testSelectionSourcesOf(
+  [...new Bun.Glob('lib/conventions/**/*.{ts,tsx,mjs}').scanSync({ cwd: repositoryRoot })],
+  (file) => isChangedCheckFile(repositoryRoot, file),
+  (file) => readFileSync(resolve(repositoryRoot, file), 'utf8'),
+);
+
+test('a change to Leistungspakete selects the scanners that check its action failures and markers', () => {
+  const plan = changedCheckPlan(
+    ['components/angebote/leistungspakete/leistungspakete-content.tsx'],
+    () => true,
+    conventionSources,
+  );
+  expect(plan.unitTests).toEqual(
+    expect.arrayContaining([
+      './lib/conventions/action-failure-shape.test.ts',
+      './lib/conventions/unconfirmed-marker.test.ts',
+    ]),
+  );
+  expect(plan.unitTests).not.toContain('./lib/conventions/route-loading.test.ts');
+});
+
+test('a changed order reader selects the duplicate-helper scanner', () => {
+  const plan = changedCheckPlan(['lib/orders/reads.ts'], () => true, conventionSources);
+  expect(plan.unitTests).toContain('./lib/conventions/duplicate-helpers.test.ts');
+  expect(plan.unitTests).not.toContain('./lib/conventions/unconfirmed-marker.test.ts');
+});
+
+test('a convention test inherits the inputs of its scanner helper', () => {
+  const plan = changedCheckPlan(
+    ['components/angebote/offer-header-dialog.tsx'],
+    () => true,
+    conventionSources,
+  );
+  expect(plan.unitTests).toContain('./lib/conventions/server-action-feedback.test.ts');
+  expect(plan.unitTests).toContain('./lib/conventions/server-action-first-frame.test.ts');
+});
+
+test('a directory walker needs an input glob, and its test runs only on matching inputs', () => {
+  const scanner = 'lib/conventions/custom-scanner.test.ts';
+  const source = "readdirSync('supabase/tests')";
+  const sources = new Map([[scanner, source]]);
+  const select = (file: string): string[] => changedCheckPlan([file], () => false, sources).unitTests;
+  expect(() => select('supabase/tests/orders.sql')).toThrow('Declare its inputs');
+  sources.set(
+    scanner,
+    `// check:changed scans supabase/tests/*.sql
+${source}`,
+  );
+  expect(select('supabase/tests/orders.sql')).toEqual([`./${scanner}`]);
+  expect(select('app/page.tsx')).toEqual([]);
+});
+
+test('the product walker does not select its scanners for generated and harness files', () => {
+  const plan = changedCheckPlan(
+    ['lib/supabase/database.types.ts', 'lib/testing/runner/changed-check.ts', 'lib/orders/reads.test.ts'],
+    () => false,
+    conventionSources,
+  );
+  expect(plan.unitTests).not.toContain('./lib/conventions/duplicate-helpers.test.ts');
 });

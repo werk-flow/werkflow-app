@@ -5,7 +5,7 @@ import {
   CHANGED_CHECK_BASE,
   changedCheckPlan,
   isChangedCheckFile,
-  unitTestSourcesOf,
+  testSelectionSourcesOf,
 } from '../lib/testing/runner/changed-check';
 import { changedCheckSteps, runChangedCheck } from '../lib/testing/runner/changed-check-run';
 
@@ -33,12 +33,24 @@ const changed = [
     ...git('ls-files', '--others', '--exclude-standard', '-z'),
   ]),
 ];
-const unitTestSources = unitTestSourcesOf(
-  git('ls-files', '-z', 'lib/*.test.ts', 'lib/*.test.tsx', 'lib/*.test.mjs'),
+const selectionSources = testSelectionSourcesOf(
+  git(
+    'ls-files',
+    '--cached',
+    '--others',
+    '--exclude-standard',
+    '-z',
+    'lib/*.test.ts',
+    'lib/*.test.tsx',
+    'lib/*.test.mjs',
+    'lib/conventions/*.ts',
+    'lib/conventions/*.tsx',
+    'lib/conventions/*.mjs',
+  ),
   present,
   (file) => readFileSync(resolve(repositoryRoot, file), 'utf8'),
 );
-const plan = changedCheckPlan(changed, present, unitTestSources, repositoryRoot);
+const plan = changedCheckPlan(changed, present, selectionSources, repositoryRoot);
 
 console.info(
   `[check:changed] ${changed.length} changed files since ${base.slice(0, 12)} (merge base with ${CHANGED_CHECK_BASE}); ${plan.unitTests.length} unit test files.`,

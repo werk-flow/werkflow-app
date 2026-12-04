@@ -1,4 +1,5 @@
 // Rule test: an assertion on a child exit code in a unit test carries the child's output. Per-test timeouts are lint (test-hygiene/no-per-test-timeout).
+// check:changed scans lib/**/*.test.{ts,tsx,mjs}
 import { describe, expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
