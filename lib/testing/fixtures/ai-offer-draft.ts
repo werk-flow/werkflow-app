@@ -268,3 +268,23 @@ function directRun(gate: { admit?: boolean; roomBytes?: number } = {}) {
   assert.equal(shows(output, 'Kupferrohr 15 mm'), true);
   assert.equal(shows(output, 'ausgelistet'), false, 'an archived article must stay out of the price search');
 }
+
+// A search past ten matches says so for each list, so the model narrows it instead of taking ten as all.
+{
+  seedOfferTables(world);
+  const [article] = tableRows(world, 'inventory_items').filter(
+    (row) => row.organization_id === ORGANIZATION_A,
+  );
+  const [leistung] = tableRows(world, 'leistungen').filter((row) => row.organization_id === ORGANIZATION_A);
+  for (let index = 1; index <= 11; index += 1) {
+    const id = `36000000-0000-4000-8000-0000000001${String(index).padStart(2, '0')}`;
+    tableRows(world, 'inventory_items').push({ ...article, id, name: `Heizkörper Typ ${index}` });
+    tableRows(world, 'leistungen').push({ ...leistung, id: id.replace('36000000', '38100000') });
+  }
+  signInAs(world, 'buero');
+  const { output } = await callTool(world, 'preise_lesen', { suche: 'Heizkörper' });
+  assert.equal(shows(output, '"leistungenGesamt":12'), true, 'the Leistungen beyond ten must be counted');
+  assert.equal(shows(output, '"weitereArtikel":true'), true, 'articles beyond ten must be reported');
+  const few = await callTool(world, 'preise_lesen', { suche: 'Kupferrohr' });
+  assert.equal(shows(few.output, '"weitereArtikel":false'), true, 'a search within ten reports no more');
+}

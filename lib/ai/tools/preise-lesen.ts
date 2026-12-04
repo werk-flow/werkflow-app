@@ -83,6 +83,9 @@ export const preiseLesen = defineTool({
           einheit: recordText(item.unit ?? null),
           preis: priceText(salePrices.get(item.value)),
         })),
+        // Each list stops at ten; these say there are more, so the model narrows its search.
+        leistungenGesamt: leistungen.total,
+        weitereArtikel: articles.hasMore || articles.options.length > RESULT_LIMIT,
       },
     };
   },
