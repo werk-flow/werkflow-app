@@ -138,6 +138,7 @@ function endsNameRun({ core, trailing }: Parts): boolean {
 }
 
 type ShapeHit = { first: number; last: number; text: string };
+type Span = { placeholder: string; first: number; last: number; start: number; end: number };
 
 /** The contact, bank and address spans of one row, each a token range with its placeholder. */
 function shapeHits(tokens: readonly string[]): ShapeHit[] {
@@ -148,27 +149,38 @@ function shapeHits(tokens: readonly string[]): ShapeHit[] {
     line = line === '' ? token : `${line} ${token}`;
   }
   const tokenAt = (offset: number) => starts.findLastIndex((start) => start <= offset);
-  const claimed = new Set<number>();
-  const hits: ShapeHit[] = [];
+  let spans: Span[] = [];
   for (const [placeholder, pattern] of SHAPES) {
     for (const match of line.normalize('NFC').matchAll(pattern)) {
       if (pattern !== PHONE_SHAPE && placeholder === '[TELEFON]' && (match[0].match(/\d/g) ?? []).length < 6)
         continue;
-      const first = tokenAt(match.index);
-      const last = tokenAt(match.index + match[0].length - 1);
-      const range = Array.from({ length: last - first + 1 }, (_, offset) => first + offset);
-      if (range.some((index) => claimed.has(index))) continue;
-      range.forEach((index) => claimed.add(index));
-      const before = line.slice(starts[first] ?? 0, match.index);
-      const after = line.slice(
-        match.index + match[0].length,
-        (starts[last] ?? 0) + (tokens[last] ?? '').length,
-      );
-      const keep = (edge: string) => (SAFE_PUNCTUATION.test(edge) ? edge : '');
-      hits.push({ first, last, text: `${keep(before)}${placeholder}${keep(after)}` });
+      const start = match.index;
+      const end = start + match[0].length;
+      const span = { placeholder, first: tokenAt(start), last: tokenAt(end - 1), start, end };
+      const overlapping = spans.filter((other) => other.first <= span.last && span.first <= other.last);
+      // Phone matches that share a token are one span: „+49 1234567/+43 …“, „0123 4567 – 89“.
+      const merges =
+        placeholder === '[TELEFON]' && overlapping.every((other) => other.placeholder === placeholder);
+      if (overlapping.length > 0 && !merges) continue;
+      const merged = [span, ...overlapping];
+      spans = [
+        ...spans.filter((other) => !overlapping.includes(other)),
+        {
+          placeholder,
+          first: Math.min(...merged.map((part) => part.first)),
+          last: Math.max(...merged.map((part) => part.last)),
+          start: Math.min(...merged.map((part) => part.start)),
+          end: Math.max(...merged.map((part) => part.end)),
+        },
+      ];
     }
   }
-  return hits;
+  const keep = (edge: string) => (SAFE_PUNCTUATION.test(edge) ? edge : '');
+  return spans.map(({ placeholder, first, last, start, end }) => {
+    const before = line.slice(starts[first] ?? 0, start);
+    const after = line.slice(end, (starts[last] ?? 0) + (tokens[last] ?? '').length);
+    return { first, last, text: `${keep(before)}${placeholder}${keep(after)}` };
+  });
 }
 
 /** A five-digit number and the capitalized word after it in the same cell. */

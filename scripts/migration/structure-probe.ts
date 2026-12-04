@@ -82,7 +82,7 @@ function probe(input: string, output: string): number {
       // A shape holds only A for a letter, 9 for a digit and punctuation: safe to relay.
       for (const finding of outcome.findings)
         console.log(
-          `    ${finding.file} ${finding.lines.length === 1 ? 'line' : 'lines'} ${finding.lines.join(', ')}: ${finding.kind} shaped "${finding.shape}"`,
+          `    ${finding.file} ${finding.lines.length === 1 ? 'line' : 'lines'} ${finding.lines.join(', ')}: ${finding.kind} shaped "${finding.shape}", ${finding.count}×`,
         );
     }
   }

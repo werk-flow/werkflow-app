@@ -10,17 +10,16 @@ export type DocumentOutcome =
   | { id: string; status: 'failed'; step: string; exitCode: number | null }
   | { id: string; status: 'withheld'; findings: WithheldFinding[] };
 
-const OUTPUT_LIMIT = 999_999;
-
 /**
  * Every number as structure.json writes it: rounded to three decimals and
- * held within ±999,999. The self-check reads „0.0645161290“ or
- * „1.012345678e+21“ as a phone number; one needs a 0 or + before eight
- * digits in a row, which a number written this way never has.
+ * held within the safe integers, so it never takes an exponent. The
+ * self-check reads „0.0645161290“ or „1.012345678e+21“ as a phone number;
+ * one needs a 0 or + before eight digits in a row, and an integer part never
+ * starts with 0.
  */
 const boundedNumber = (_key: string, value: unknown): unknown =>
   typeof value === 'number'
-    ? Math.round(Math.min(Math.max(value, -OUTPUT_LIMIT), OUTPUT_LIMIT) * 1000) / 1000
+    ? Math.round(Math.min(Math.max(value, Number.MIN_SAFE_INTEGER), Number.MAX_SAFE_INTEGER) * 1000) / 1000
     : value;
 
 export function structureJson(id: string, structure: DocumentStructure): string {

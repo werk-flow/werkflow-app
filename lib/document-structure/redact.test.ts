@@ -48,6 +48,9 @@ describe('structure probe redaction: shapes are blanked before any word', () => 
       'ö0123456789',
       '+49 1 / 2-3',
       '+43 664 1234567²',
+      // Two matches in shared tokens, and one the wider form extends: one span each time.
+      '+49 1234567/+43 664 1234567',
+      '0123 4567 – 89',
     ];
     const missed = numbers.filter(
       (number) =>

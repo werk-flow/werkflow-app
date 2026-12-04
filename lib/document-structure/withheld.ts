@@ -6,8 +6,14 @@ import { characterShape } from './redact';
 // may relay names the file, the kind and the match as a masked shape, never
 // the matched text.
 
-/** A self-check finding as the owner may relay it: its file, kind, match shape and lines. */
-export type WithheldFinding = { file: string; kind: PersonalDataKind; shape: string; lines: number[] };
+/** A self-check finding as the owner may relay it: its file, kind, match shape, lines and occurrences. */
+export type WithheldFinding = {
+  file: string;
+  kind: PersonalDataKind;
+  shape: string;
+  lines: number[];
+  count: number;
+};
 
 // Placeholders are the probe's own text: a [CODE:…] shape such as AA99AAAA9999
 // must not read as an IBAN to the self-check.
@@ -17,7 +23,8 @@ const SHAPE_LENGTH = 40;
 
 /**
  * What the self-check finds in a document's output files, each distinct
- * file, kind and match shape once with every line it is on. The shape tells
+ * file, kind and match shape once with every line it is on and how often
+ * it occurs. The shape tells
  * only which characters are letters, digits or punctuation, so the owner can
  * relay it.
  */
@@ -31,8 +38,15 @@ export function withheldFindings(files: readonly { file: string; text: string }[
       const shape = characterShape(line.slice(column, column + length));
       const capped = shape.length > SHAPE_LENGTH ? `${shape.slice(0, SHAPE_LENGTH)}…` : shape;
       const key = JSON.stringify([finding.file, finding.kind, capped]);
-      const entry = findings.get(key) ?? { file: finding.file, kind: finding.kind, shape: capped, lines: [] };
+      const entry = findings.get(key) ?? {
+        file: finding.file,
+        kind: finding.kind,
+        shape: capped,
+        lines: [],
+        count: 0,
+      };
       if (!entry.lines.includes(finding.line)) entry.lines.push(finding.line);
+      entry.count += 1;
       findings.set(key, entry);
     }
   }
