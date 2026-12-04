@@ -59,13 +59,9 @@ const recorded = {
   updatedAt: '2026-07-15T08:00:00.123456+00:00',
 };
 
-// A field worker, assigned to the job and leading the project, records and reads nothing, the
-// work's Skonto terms included; nothing reaches the database, so the lead rule is never asked.
+// A field worker, assigned to the job or leading the project, records and reads nothing, the
+// work's Skonto terms included: the role is refused before any database call, a lead scope read too.
 signInAs(world, 'employee');
-world.rpc = ({ name }) =>
-  name === 'read_work_lead_scope'
-    ? { data: { projectIds: [ledProject], jobIds: [ownJob] }, error: null }
-    : { data: null, error: { code: 'P0001', message: `unexpected_function_${name}` } };
 const ledProjectTarget = { targetType: 'project' as const, targetId: ledProject };
 await assertRefused(
   world,

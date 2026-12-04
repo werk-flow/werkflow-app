@@ -7,11 +7,12 @@
 --    app_private.skonto_tiers_are_valid of 20271001140000, the offer's rule.
 --    A version never changes (the ledger guard of 20271003125000), so neither
 --    do its tiers.
--- 2. record_work_charging_basis as in 20271003125000, with p_skonto_tiers last
---    and defaulting to null, so the previous build's call by name still
---    resolves. That build never sends tiers: null records none, and is
---    refused (invalid_input) where the newest version holds tiers, so a build
---    that cannot show them never records a version that drops them.
+-- 2. record_work_charging_basis as in 20271003125000, with its order check
+--    matched by the work's kind and p_skonto_tiers last, defaulting to null,
+--    so the previous build's call by name still resolves. That build never
+--    sends tiers: null records none, and is refused (invalid_input) where the
+--    newest version holds tiers, so a build that cannot show them never
+--    records a version that drops them.
 -- 3. get_work_charging_bases as in 20271003125000, with each version's tiers.
 -- 4. get_work_skonto_terms as in 20271001140000, with the tiers of the
 --    newest version of the work's Abrechnungsgrundlage, unless an order binds
@@ -121,7 +122,8 @@ begin
   if exists (
     select 1 from public.orders work_order
     where work_order.organization_id = p_organization_id
-      and (work_order.job_id = p_work_id or work_order.project_id = p_work_id
+      and ((p_work_kind = 'job' and work_order.job_id = p_work_id)
+        or (p_work_kind = 'project' and work_order.project_id = p_work_id)
         or work_order.project_id = (select job.project_id from public.jobs job
           where p_work_kind = 'job' and job.organization_id = p_organization_id and job.id = p_work_id))
   ) then
@@ -273,7 +275,8 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
         and not exists (
           select 1 from public.orders work_order
           where work_order.organization_id = p_organization_id
-            and (work_order.job_id = p_work_id or work_order.project_id = p_work_id
+            and ((p_kind = 'job' and work_order.job_id = p_work_id)
+              or (p_kind = 'project' and work_order.project_id = p_work_id)
               or work_order.project_id = (select job.project_id from public.jobs job
                 where p_kind = 'job' and job.organization_id = p_organization_id and job.id = p_work_id))
         )

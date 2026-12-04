@@ -262,6 +262,30 @@ begin
 end;
 $$;
 
+-- An order is matched by the work's kind: a project that happens to carry a standalone job's id, with
+-- an order, neither supersedes that job's Abrechnungsgrundlage nor stops its next version.
+reset role;
+insert into public.projects (id, organization_id, name, project_number, created_by) values
+('72800000-0000-4000-8000-000000000050', '72800000-0000-4000-8000-000000000010', 'Gleiche Kennung',
+ 'P-50', '72800000-0000-4000-8000-000000000001');
+set local session_replication_role = replica;
+insert into public.orders (organization_id, offer_id, acceptance_id, project_id) values
+('72800000-0000-4000-8000-000000000010', gen_random_uuid(), gen_random_uuid(),
+ '72800000-0000-4000-8000-000000000050');
+set local session_replication_role = origin;
+set local role service_role;
+do $$
+begin
+  if pg_temp.terms('job', '72800000-0000-4000-8000-000000000050') -> 'chargingBasis' is distinct from
+    jsonb_build_object('tiers', '[]'::jsonb) then
+    raise exception 'a project''s order with the job''s id superseded the job: %',
+      pg_temp.terms('job', '72800000-0000-4000-8000-000000000050');
+  end if;
+end;
+$$;
+select pg_temp.record('72800000-0000-4000-8000-000000000002', 'job', '72800000-0000-4000-8000-000000000050', 4,
+  pg_temp.tiers_a(), 'Skonto wieder vereinbart');
+
 -- Another organization reads no version and no terms of this one's work, and its admin records none.
 do $$
 begin
