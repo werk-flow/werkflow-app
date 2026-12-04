@@ -30,8 +30,10 @@ import unclaimedRetryKeys from './unclaimed-retry-keys.json';
 // 4. A public function that takes a retry key (`p_…attempt_key`,
 //    `p_idempotency_key`, `p_operation_id`) claims it with
 //    `app_private.claim_write_attempt(organization, actor, key, '<its name>',
-//    request)` after an earlier statement hands that actor to a function, and
-//    before any `return`. The claim refuses the key's reuse with a changed
+//    request)` after an earlier statement guards that actor, and before any
+//    `return`. A guard refuses on its own: `perform` of a function that is no
+//    predicate (`is_…`, `has_…`, `can_…`), or `if not <predicate>(…) then
+//    raise`. The claim refuses the key's reuse with a changed
 //    request, another operation or another actor; claimed before the check,
 //    it would answer a caller the check refuses, and a repeat answered before
 //    the claim compares nothing.
@@ -149,15 +151,23 @@ const RETRY_KEY = /^p_(?:[a-z_0-9]*attempt_key|idempotency_key|operation_id)$/;
 const CLAIM =
   /\bapp_private\.claim_write_attempt\s*\(\s*([a-z_0-9]+)\s*,\s*([a-z_0-9]+)\s*,\s*([a-z_0-9]+)\s*,\s*'([^']*)'/g;
 
-/** Whether a statement before `index` hands `actor` to a function: a guard, never a bare member read. */
+// A predicate answers whether; `perform` discards its answer, so it refuses nothing.
+const PREDICATE = String.raw`(?:[a-z_0-9]*_)?(?:is|has|can)_[a-z_0-9]+`;
+const CALLEE = String.raw`(?:app_private|public)\.`;
+
+/** Whether a statement before `index` guards `actor`: a raising call, or a predicate whose false raises. */
 function actorCheckedBefore(body: string, index: number, actor: string): boolean {
-  const check = new RegExp(
-    String.raw`\b(?:app_private|public)\.(?!claim_write_attempt\b)[a-z_0-9]+\s*\([^;]*\b${actor}\b`,
+  const call = String.raw`\s*\([^;]*\b${actor}\b`;
+  const raising = new RegExp(
+    String.raw`\bperform\s+${CALLEE}(?!claim_write_attempt\b)(?!${PREDICATE}\s*\()[a-z_0-9]+${call}`,
+  );
+  const refusedPredicate = new RegExp(
+    String.raw`\bif\s+not\s+${CALLEE}${PREDICATE}${call}[^;]*\bthen\s+raise\b`,
   );
   return outsideQuotes(body)
     .slice(0, index)
     .split(';')
-    .some((statement) => check.test(statement));
+    .some((statement) => raising.test(statement) || refusedPredicate.test(statement));
 }
 
 /** Public functions whose retry key no claim guards, keyed by signature, with what is missing. */
@@ -357,13 +367,23 @@ describe('the probes catch the flagged code', () => {
     expect(problem({ beforeCheck: claim() })).toBe(
       'planted.sql: claims its attempt before it checks p_actor_id',
     );
-    // A member read that decides nothing is no actor check.
+    // A member read or a predicate whose answer decides nothing is no actor check.
+    for (const check of [
+      '  perform 1 from public.organization_members member where member.user_id = p_actor_id;',
+      '  perform app_private.p1_24_has_effective_access(p_organization_id, p_actor_id);',
+      '  if app_private.is_org_admin(p_organization_id, p_actor_id) then null; end if;',
+    ]) {
+      expect(problem({ check, afterCheck: claim() }), check).toBe(
+        'planted.sql: claims its attempt before it checks p_actor_id',
+      );
+    }
     expect(
       problem({
-        check: '  perform 1 from public.organization_members member where member.user_id = p_actor_id;',
-        afterCheck: claim(),
+        check:
+          "  if not app_private.is_org_admin(p_organization_id, p_actor_id) then raise exception 'not_authorized'",
+        afterCheck: `; end if;\n${claim()}`,
       }),
-    ).toBe('planted.sql: claims its attempt before it checks p_actor_id');
+    ).toBeUndefined();
     // A repeat answered before the claim compares nothing.
     expect(problem({ afterReplay: claim() })).toBe('planted.sql: returns before it claims its attempt');
     expect(problem({ afterCheck: claim('save_offer_content') })).toBe(

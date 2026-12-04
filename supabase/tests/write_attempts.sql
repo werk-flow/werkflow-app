@@ -114,10 +114,19 @@ select pg_temp.expect_refusal('a claim without an operation', $sql$
   select pg_temp.claim('80300000-0000-4000-8000-000000000010', '80300000-0000-4000-8000-000000000002',
     gen_random_uuid(), '', '{}')
 $sql$, 'invalid_input');
--- An operation is its function's name as the catalog spells it: a spelling in capitals is refused.
-select pg_temp.expect_refusal('an operation in capitals', $sql$
+-- An operation is a function name, whatever its case: capitals name the same operation.
+do $$
+begin
+  if pg_temp.claim('80300000-0000-4000-8000-000000000010', '80300000-0000-4000-8000-000000000002',
+      '80300000-0000-4000-8000-000000000101', 'SAVE_CONDITION', '{"clientId": "c1", "discount": 100}')
+    is distinct from false then
+    raise exception 'an operation in capitals is another operation';
+  end if;
+end;
+$$;
+select pg_temp.expect_refusal('an operation that is no function name', $sql$
   select pg_temp.claim('80300000-0000-4000-8000-000000000010', '80300000-0000-4000-8000-000000000002',
-    gen_random_uuid(), 'SAVE_CONDITION', '{}')
+    gen_random_uuid(), 'save condition', '{}')
 $sql$, 'invalid_input');
 
 -- Another organization's member claims the same key as its own attempt.

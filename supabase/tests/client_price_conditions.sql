@@ -163,8 +163,8 @@ select pg_temp.expect_refusal('a repeat with another discount', $sql$
     '[{"leistungId": "38440000-0000-4000-8000-000000000080", "salePriceCents": 6800}]')
 $sql$, 'attempt_changed');
 
--- A version saved before claims existed has no claim to compare: its repeat is refused, never
--- answered as if this request had stored it.
+-- A version saved before claims existed has no claim: its stored values decide. A changed repeat is
+-- refused; the unchanged one answers that version.
 reset role;
 insert into public.clients (id, organization_id, name, client_type, address) values
 ('38440000-0000-4000-8000-000000000024', '38440000-0000-4000-8000-000000000010',
@@ -181,6 +181,16 @@ select pg_temp.expect_refusal('a repeat of a version saved before claims', $sql$
   select pg_temp.record('38440000-0000-4000-8000-000000000002', '38440000-0000-4000-8000-000000000024', 0,
     '38440000-0000-4000-8000-000000000109', '2037-01-02', 120, '[]')
 $sql$, 'attempt_changed');
+do $$
+begin
+  if (pg_temp.record('38440000-0000-4000-8000-000000000002', '38440000-0000-4000-8000-000000000024', 0,
+      '38440000-0000-4000-8000-000000000109', '2037-01-02', 100, '[]') ->> 'version')::integer is distinct from 1
+    or (select count(*) from public.client_price_conditions
+      where client_id = '38440000-0000-4000-8000-000000000024') <> 1 then
+    raise exception 'an unchanged repeat of a version saved before claims did not answer it';
+  end if;
+end;
+$$;
 
 -- Another session's version meanwhile refuses an older form; the next one counts on.
 select pg_temp.expect_refusal('a stale form', $sql$

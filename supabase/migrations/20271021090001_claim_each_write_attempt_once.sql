@@ -24,7 +24,7 @@ revoke all on table app_private.write_attempts from public, anon, authenticated,
 
 -- Claims `p_attempt_key` for one call of `p_operation` by `p_actor_id` with
 -- `p_request`, the call's parameters apart from actor, organization and key;
--- `p_operation` is the calling function's name. A first call inserts the
+-- `p_operation` is the calling function's name, in any case. A first call inserts the
 -- claim and returns true; a concurrent call under the same key waits for it
 -- to commit or roll back. A refused write rolls its claim back with it, so
 -- only a written attempt holds its key. A repeat with the same operation,
@@ -48,7 +48,7 @@ declare
   v_claim app_private.write_attempts;
 begin
   if p_organization_id is null or p_actor_id is null or p_attempt_key is null
-    or coalesce(p_operation, '') !~ '^[a-z_][a-z0-9_]*$' or p_request is null
+    or lower(coalesce(p_operation, '')) !~ '^[a-z_][a-z0-9_]*$' or p_request is null
   then
     raise exception 'invalid_input';
   end if;
@@ -60,12 +60,12 @@ begin
   -- jsonb keeps one spelling of a request: key order and whitespace do not change the hash.
   v_hash := encode(extensions.digest(p_request::text, 'sha256'), 'hex');
   insert into app_private.write_attempts (organization_id, attempt_key, operation, actor_id, request_hash)
-  values (p_organization_id, p_attempt_key, p_operation, p_actor_id, v_hash)
+  values (p_organization_id, p_attempt_key, lower(p_operation), p_actor_id, v_hash)
   on conflict (organization_id, attempt_key) do nothing;
   if found then return true; end if;
   select * into v_claim from app_private.write_attempts claim
   where claim.organization_id = p_organization_id and claim.attempt_key = p_attempt_key;
-  if v_claim.operation is distinct from p_operation or v_claim.actor_id is distinct from p_actor_id
+  if v_claim.operation is distinct from lower(p_operation) or v_claim.actor_id is distinct from p_actor_id
     or v_claim.request_hash is distinct from v_hash
   then
     raise exception 'attempt_changed';
@@ -131,11 +131,32 @@ begin
   if not found then raise exception 'client_not_found'; end if;
 
   -- A matched claim: the first call under this key committed this request's version. A version
-  -- written before claims existed has no claim to compare, so its repeat is refused, never answered.
+  -- written before claims existed has no claim, so its stored values are compared instead.
   select * into v_earlier from public.client_price_conditions condition
   where condition.organization_id = p_organization_id and condition.attempt_key = p_attempt_key;
   if found then
-    if v_first_attempt then raise exception 'attempt_changed'; end if;
+    if v_first_attempt and (v_earlier.client_id is distinct from p_client_id
+      or v_earlier.created_by is distinct from p_actor_id
+      or v_earlier.version is distinct from p_expected_version + 1
+      or v_earlier.valid_from is distinct from p_valid_from
+      or v_earlier.material_discount_tenths is distinct from p_material_discount_tenths
+      or v_earlier.arbeit_discount_tenths is distinct from p_arbeit_discount_tenths
+      or v_earlier.anfahrt_discount_tenths is distinct from p_anfahrt_discount_tenths
+      or exists (
+        (select (entry ->> 'leistungId')::uuid, (entry ->> 'salePriceCents')::integer
+          from jsonb_array_elements(p_leistung_prices) entry
+        except
+        select own.leistung_id, own.sale_price_cents from public.client_price_condition_leistungen own
+          where own.organization_id = p_organization_id and own.condition_id = v_earlier.id)
+        union all
+        (select own.leistung_id, own.sale_price_cents from public.client_price_condition_leistungen own
+          where own.organization_id = p_organization_id and own.condition_id = v_earlier.id
+        except
+        select (entry ->> 'leistungId')::uuid, (entry ->> 'salePriceCents')::integer
+          from jsonb_array_elements(p_leistung_prices) entry)))
+    then
+      raise exception 'attempt_changed';
+    end if;
     return jsonb_build_object('conditionId', v_earlier.id, 'version', v_earlier.version,
       'clientId', p_client_id, 'updatedAt', v_client.updated_at);
   end if;
