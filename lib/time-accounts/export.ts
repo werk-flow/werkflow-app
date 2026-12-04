@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { canonicalize } from '@/lib/format/canonical-json';
 import { buildCsv, buildStoredZip } from '@/lib/format/csv-zip';
 import type {
+  PayrollExportAllowanceRow,
   PayrollExportAllocationRow,
   PayrollExportCorrectionRow,
   PayrollExportInput,
@@ -78,22 +79,68 @@ function correctionRow(row: PayrollExportCorrectionRow): readonly (string | numb
   ];
 }
 
+function allowanceRow(row: PayrollExportAllowanceRow): readonly (string | number)[] {
+  return [
+    row.rowId,
+    row.employeeRecordId,
+    row.externalEmployeeReference,
+    row.localDate,
+    row.valueKind,
+    row.outputCode,
+    row.unit,
+    row.count,
+    row.amountPerUnitCents,
+    row.amountCents,
+    row.settingVersionId,
+  ];
+}
+
 function stableSort<T extends { rowId: string }>(rows: readonly T[]): T[] {
   return [...rows].sort((left, right) => (left.rowId < right.rowId ? -1 : left.rowId > right.rowId ? 1 : 0));
+}
+
+// The control sums of the package: row counts, the time totals of the value rows, and the
+// Pauschale's total in cents.
+function controlSums(rows: {
+  values: readonly PayrollExportValueRow[];
+  allocations: readonly PayrollExportAllocationRow[];
+  corrections: readonly PayrollExportCorrectionRow[];
+  allowances: readonly PayrollExportAllowanceRow[];
+}): Uint8Array {
+  const { values, allocations, corrections, allowances } = rows;
+  const sum = (pick: (row: PayrollExportValueRow) => number) =>
+    values.reduce((total, row) => total + pick(row), 0);
+  return buildCsv(
+    [
+      'value_rows',
+      'allocation_rows',
+      'correction_rows',
+      'source_seconds',
+      'minutes',
+      'rounding_delta_seconds',
+      'allowance_rows',
+      'allowance_amount_cents',
+    ],
+    [
+      [
+        values.length,
+        allocations.length,
+        corrections.length,
+        sum((row) => row.sourceSeconds),
+        sum((row) => row.minutes),
+        sum((row) => row.roundingDeltaSeconds),
+        allowances.length,
+        allowances.reduce((total, row) => total + row.amountCents, 0),
+      ],
+    ],
+  );
 }
 
 export function buildPayrollExportPackage(input: PayrollExportInput): PayrollExportPackage {
   const values = stableSort(input.valueRows);
   const allocations = stableSort(input.allocationRows);
   const corrections = stableSort(input.correctionRows);
-  const totals = values.reduce(
-    (result, row) => ({
-      sourceSeconds: result.sourceSeconds + row.sourceSeconds,
-      minutes: result.minutes + row.minutes,
-      roundingDeltaSeconds: result.roundingDeltaSeconds + row.roundingDeltaSeconds,
-    }),
-    { sourceSeconds: 0, minutes: 0, roundingDeltaSeconds: 0 },
-  );
+  const allowances = stableSort(input.allowanceRows);
 
   const files: Record<string, Uint8Array> = {
     'lohnwerte.csv': buildCsv(
@@ -132,26 +179,24 @@ export function buildPayrollExportPackage(input: PayrollExportInput): PayrollExp
       ['row_id', 'employee_record_id', 'request_id', 'revision', 'application_id', 'source_fingerprint'],
       corrections.map(correctionRow),
     ),
-    'kontrollsummen.csv': buildCsv(
+    // Money in integer cents, one row per person and setting version.
+    'pauschalen.csv': buildCsv(
       [
-        'value_rows',
-        'allocation_rows',
-        'correction_rows',
-        'source_seconds',
-        'minutes',
-        'rounding_delta_seconds',
+        'row_id',
+        'employee_record_id',
+        'external_employee_reference',
+        'local_date',
+        'value_kind',
+        'output_code',
+        'unit',
+        'count',
+        'amount_per_unit_cents',
+        'amount_cents',
+        'setting_version_id',
       ],
-      [
-        [
-          values.length,
-          allocations.length,
-          corrections.length,
-          totals.sourceSeconds,
-          totals.minutes,
-          totals.roundingDeltaSeconds,
-        ],
-      ],
+      allowances.map(allowanceRow),
     ),
+    'kontrollsummen.csv': controlSums({ values, allocations, corrections, allowances }),
     'manifest.json': encoder.encode(`${JSON.stringify(canonicalize(input.manifest), null, 2)}\n`),
   };
   const bytes = buildStoredZip(files);

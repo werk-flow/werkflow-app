@@ -31,7 +31,9 @@ type DialogSkipReason =
   /** It renders only on a page outside the app shell and the route inventory. */
   | 'outside-inventoried-pages'
   /** It is a placeholder whose open state is always false. */
-  | 'never-opens';
+  | 'never-opens'
+  /** It renders only in an organization released for WerkFlow KI, which the audit world's is not. */
+  | 'released-organization-only';
 
 export type DialogInventoryEntry =
   | { audits: readonly DialogAudit[] }
@@ -139,6 +141,10 @@ export const DIALOG_INVENTORY = {
   },
   'components/job-picker-modal.tsx#JobPickerModal|{title}': {
     audits: [{ route: '/dashboard', role: 'employee', opener: 'field.job-picker' }],
+  },
+  'components/ki/ki-panel.tsx#KiPanel|{AI_PRODUCT_NAME}': {
+    skip: 'released-organization-only',
+    note: 'The job pages render „Mit KI zusammenfassen“ only in a released organization; the E5 journey (tests/golden/e5.spec.ts) opens the panel there on a computer and at 375 px, where it checks the full-screen sheet, sideways overflow, Escape with focus back on the button and the keyboard reopen.',
   },
   'components/manual-entry-dialog.tsx#ManualEntryDialog|{title}': {
     audits: [
@@ -678,10 +684,19 @@ export const DIALOG_INVENTORY = {
   'components/kalender/board/shortcuts-help.tsx#ShortcutsHelp|Tastenkürzel': {
     audits: [{ route: '/kalender', role: 'admin', opener: 'calendar.shortcuts' }],
   },
+  'components/inventar/job-material-reservation-dialog.tsx#JobMaterialReservationDialog|Material reservieren':
+    {
+      audits: [
+        {
+          route: '/auftraege/projekt/[projectNumber]',
+          role: 'admin',
+          opener: 'inventory.job-material-reservation',
+        },
+      ],
+    },
 } as const satisfies Readonly<Record<string, DialogInventoryEntry>>;
 
 type DialogKey = keyof typeof DIALOG_INVENTORY;
-
 type AuditedEntry = Extract<(typeof DIALOG_INVENTORY)[DialogKey], { audits: unknown }>;
 
 /** Every opener id the inventory names; the opener map must implement each one. */

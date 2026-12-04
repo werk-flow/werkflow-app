@@ -4,6 +4,7 @@ import type { ReactElement } from 'react';
 import { DetailPageHeader } from '@/components/shared/detail-page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RegionLoadError } from '@/components/shared/region-load-error';
+import { kiPanelProps } from '@/components/ki/ki-panel-entry';
 import { Badge } from '@/components/ui/badge';
 import { UrlFlashBanner } from '@/components/ui/banner';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
@@ -60,11 +61,12 @@ export async function FieldWorkPackPage({
     readJobScope(job.id, jobResult.orders),
   ]);
   const { fieldJob, lifecycleResult, dispatchResult, dispatchCards, readOnly } = data;
+  const kiPanel = kiPanelProps(job.organizationId, currentUserId, { kind: 'auftrag', id: job.id });
 
   return (
     <PageShell className="bg-muted/20">
       <UrlFlashBanner paramKey="field_transition" messageTemplate="Arbeitsstand wurde aktualisiert." />
-      <FieldWorkPackPageHeader fieldJob={fieldJob} lifecycleResult={lifecycleResult} />
+      <FieldWorkPackPageHeader fieldJob={fieldJob} lifecycleResult={lifecycleResult} {...kiPanel} />
 
       <PageBody maxWidth="wide">
         {/* The test id scopes the pack's body content; the specs never reach the header through it. */}
@@ -112,9 +114,11 @@ export async function FieldWorkPackPage({
 function FieldWorkPackPageHeader({
   fieldJob,
   lifecycleResult,
+  kiPanel,
 }: {
   fieldJob: FieldWorkPackJob;
   lifecycleResult: FieldWorkPackData['lifecycleResult'];
+  kiPanel?: ReactElement;
 }): ReactElement {
   return (
     <DetailPageHeader
@@ -125,6 +129,7 @@ function FieldWorkPackPageHeader({
       ]}
       title={fieldJob.title}
       subtitle={`Auftrag ${fieldJob.jobNumber ?? 'Ohne Nummer'}`}
+      actions={kiPanel}
       badges={
         <Badge
           variant="secondary"

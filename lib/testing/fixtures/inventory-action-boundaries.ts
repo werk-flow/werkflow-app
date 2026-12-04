@@ -296,7 +296,15 @@ await assertRefused(
   'reads',
 );
 
-// A line with recorded use stays on its job: removing it is refused before any write.
+// A line with recorded use stays on its job: remove_job_material_line refuses
+// it in its one call, under the caller's organization and actor.
+refuseForeignIds(
+  world,
+  new Map([
+    [ownUsedLineId, 'material_use_recorded'],
+    [ownCorrectedLineId, 'material_use_recorded'],
+  ]),
+);
 await assertRefused(
   world,
   [
@@ -304,7 +312,7 @@ await assertRefused(
     ['deleteJobMaterialLine', () => deleteJobMaterialLine(ownCorrectedLineId)],
   ],
   { success: false, error: 'material_use_recorded' },
-  'reads',
+  'one-call',
 );
 
 // The stock write functions refuse another organization's item because the

@@ -141,30 +141,53 @@ export function acceptedScopeTotals(content: RevisionContent, chosen: readonly s
   const kept = pricedLines(content).filter((line) =>
     line.positionType ? chosen.includes(line.number) : !replaced.includes(line.number),
   );
+  return frozenTotals(
+    kept,
+    content.flatMap((section) =>
+      section.positions.flatMap((line) => (line.kind === 'adjustment' ? [line] : [])),
+    ),
+  );
+}
+
+/**
+ * The totals of Auftragsumfänge taken together, an order's and its changes',
+ * by the same rule: every kept Position and each Nachlass's and Zuschlag's
+ * frozen parts, VAT per rate on the sum of that rate's lines over all of them.
+ * Null when the sum is beyond what the offer's amount rule computes.
+ */
+export function scopeTotals(scopes: ReadonlyArray<readonly AcceptedScopeSection[]>): ScopeTotals | null {
+  const lines = scopes.flatMap((scope) => scope.flatMap((section) => section.positions));
+  return frozenTotals(
+    lines.flatMap((line) => (line.kind === 'free' ? [line] : [])),
+    lines.flatMap((line) => (line.kind === 'adjustment' ? [line] : [])),
+  );
+}
+
+/** The totals of frozen Positionen and of the frozen parts of Nachlässe and Zuschläge, or null beyond the amount rule. */
+function frozenTotals(
+  priced: ReadonlyArray<z.infer<typeof frozenPricedSchema>>,
+  adjustments: ReadonlyArray<z.infer<typeof frozenAdjustmentSchema>>,
+): ScopeTotals | null {
   // Each Nachlass and Zuschlag stays as the revision froze it: each part a fixed amount at its rate.
-  const frozenParts = content.flatMap((section) =>
-    section.positions.flatMap((line) =>
-      line.kind === 'adjustment'
-        ? line.taxSplit.map(
-            (part): Pick<OfferAdjustmentPosition, 'kind' | 'name' | 'adjustment'> => ({
-              kind: 'adjustment',
-              name: line.name,
-              adjustment: {
-                direction: part.amountCents < 0 ? 'rabatt' : 'zuschlag',
-                scope: 'betrag',
-                amountCents: Math.abs(part.amountCents),
-                taxRateBasisPoints: part.taxRateBasisPoints,
-              },
-            }),
-          )
-        : [],
+  const frozenParts = adjustments.flatMap((line) =>
+    line.taxSplit.map(
+      (part): Pick<OfferAdjustmentPosition, 'kind' | 'name' | 'adjustment'> => ({
+        kind: 'adjustment',
+        name: line.name,
+        adjustment: {
+          direction: part.amountCents < 0 ? 'rabatt' : 'zuschlag',
+          scope: 'betrag',
+          amountCents: Math.abs(part.amountCents),
+          taxRateBasisPoints: part.taxRateBasisPoints,
+        },
+      }),
     ),
   );
   try {
     const amounts = offerAmounts([
       {
         positions: [
-          ...kept.map((line) => ({ ...line, positionType: { kind: 'normal' as const } })),
+          ...priced.map((line) => ({ ...line, positionType: { kind: 'normal' as const } })),
           ...frozenParts,
         ],
       },

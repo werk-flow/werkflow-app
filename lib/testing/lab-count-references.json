@@ -80,8 +80,8 @@
         },
         "stylesheet": {
           "requests": { "reference": 2, "tolerance": 0 },
-          "encodedBytes": { "reference": 21991, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 119049, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 22141, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 120255, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         }
       },
@@ -484,6 +484,24 @@
           },
           "runKeys": ["2026-12-03T161514078Z-78bc99"],
           "reason": "Employees get the Inventar sidebar entry (werk-flow/werkflow-planning#647): one link and the Boxes icon in every page's document"
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "stylesheet",
+          "from": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 21991, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 119049, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 22141, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 120255, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-04T031836345Z-aa1dee"],
+          "reason": "The new maintenance contract page and its matching skeleton add lg:col-span-3 for full-width description and internal note in the three-column desktop grid. Compiled Tailwind CSS compared at main c44fc1fb and merged head 809746369 is 116776 versus 116818 bytes, +42 bytes, with that single new selector. Main has grown another 1164 bytes since the stylesheet reference accepted in #659. Inspected emitted CSS: 116646 application bytes plus 3609 font bytes equals this run's 120255 decoded bytes, +1206 from 119049; both stylesheet requests remain. No equivalent existing utility preserves the layout. Keep the legitimate feature CSS; tolerance is unchanged."
         }
       ]
     },
@@ -1683,8 +1701,8 @@
         },
         "stylesheet": {
           "requests": { "reference": 2, "tolerance": 0 },
-          "encodedBytes": { "reference": 21991, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 119049, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 22141, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 120255, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         }
       },
@@ -2024,6 +2042,24 @@
           "to": { "reference": 92, "tolerance": 1 },
           "runKeys": ["2026-11-27T081200854Z-05f1fa"],
           "reason": "The clock state reads the day's approved time corrections (read_time_correction_applications), so today's totals count the same records as the week (werk-flow/werkflow-planning#594): one database request per clock-state read."
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "stylesheet",
+          "from": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 21991, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 119049, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 22141, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 120255, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-04T031836345Z-6b6e33"],
+          "reason": "The new maintenance contract page and its matching skeleton add lg:col-span-3 for full-width description and internal note in the three-column desktop grid. Compiled Tailwind CSS compared at main c44fc1fb and merged head 809746369 is 116776 versus 116818 bytes, +42 bytes, with that single new selector. Main has grown another 1164 bytes since the stylesheet reference accepted in #659. Inspected emitted CSS: 116646 application bytes plus 3609 font bytes equals this run's 120255 decoded bytes, +1206 from 119049; both stylesheet requests remain. No equivalent existing utility preserves the layout. Keep the legitimate feature CSS; tolerance is unchanged."
         }
       ]
     },
@@ -3555,7 +3591,7 @@
         "backend": "local"
       },
       "counts": {
-        "requests": { "reference": 3, "tolerance": 0 },
+        "requests": { "reference": 4, "tolerance": 0 },
         "routeRenders": { "reference": 1, "tolerance": 0 },
         "echoRenders": { "reference": 0, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
@@ -3571,8 +3607,8 @@
           "rows": null
         },
         "script": {
-          "requests": { "reference": 2, "tolerance": 0 },
-          "encodedBytes": { "reference": 17948, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "requests": { "reference": 3, "tolerance": 0 },
+          "encodedBytes": { "reference": 20802, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "decodedBytes": null,
           "rows": null
         }
@@ -3765,6 +3801,32 @@
           },
           "runKeys": ["2026-12-03T134852630Z-41ccc2"],
           "reason": "The employee-settings journey loads one route and two scripts instead of three (4 to 3 total requests). Its fresh route render and the same 11 backend calls return every expected row, with no prefetch or background reads; route and component renders stay at 1 and 465. Only a script request fell, which supports a bundle-layout change. The lab group retains no trace to identify the reused bundle. The lead accepted this freshness evidence."
+        },
+        {
+          "kind": "raise",
+          "target": "requests",
+          "from": { "reference": 3, "tolerance": 0 },
+          "to": { "reference": 4, "tolerance": 0 },
+          "runKeys": ["2026-12-03T175832003Z-b0fc65"],
+          "reason": "Turbopack chunk regrouping: the settings page's own 250-byte delegation-dialog loader is displaced into its own chunk by KI-14's lazy panel chunk on the job page; no read or behavior changed; owner accepted 2026-12-03 (werk-flow/werkflow-planning#20, decision 45)"
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "script",
+          "from": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 17948, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 3, "tolerance": 0 },
+            "encodedBytes": { "reference": 20802, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "runKeys": ["2026-12-03T175832003Z-b0fc65"],
+          "reason": "Turbopack chunk regrouping: the settings page's own 250-byte delegation-dialog loader is displaced into its own chunk by KI-14's lazy panel chunk on the job page; no read or behavior changed; owner accepted 2026-12-03 (werk-flow/werkflow-planning#20, decision 45)"
         }
       ]
     }

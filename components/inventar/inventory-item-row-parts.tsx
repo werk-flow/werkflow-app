@@ -68,15 +68,17 @@ export function InventoryItemCardBody({
         {item.categoryName && <span>{item.categoryName}</span>}
       </div>
       <p className="text-xs tabular-nums">
-        <span className={cn('font-medium', item.availableQuantity < 0 && 'text-destructive')}>
-          {item.availableQuantity < 0
-            ? formatAvailableQuantity(item.availableQuantity, item.unit)
-            : `${formatAvailableQuantity(item.availableQuantity, item.unit)} verfügbar`}
+        <span className={cn('font-medium', item.shortfallQuantity > 0 && 'text-destructive')}>
+          {item.shortfallQuantity > 0
+            ? formatAvailableQuantity(item, item.unit)
+            : `${formatAvailableQuantity(item, item.unit)} verfügbar`}
         </span>
         <span className="text-muted-foreground">
           {' '}
-          · Bestand {formatInventoryQuantity(item.totalOnHand, item.unit)} · Geplant{' '}
-          {formatInventoryQuantity(item.plannedQuantity, item.unit)}
+          · Bestand {formatInventoryQuantity(item.totalOnHand, item.unit, 3)}
+          {item.reservedQuantity > 0 &&
+            ` · Reserviert ${formatInventoryQuantity(item.reservedQuantity, item.unit, 3)}`}{' '}
+          · Offen geplant {formatInventoryQuantity(item.plannedQuantity, item.unit, 3)}
         </span>
       </p>
       <StockPlaces item={item} locations={locations} />
@@ -141,18 +143,21 @@ export function InventoryItemCells({
         <StockPlaces item={item} locations={locations} />
       </TableCell>
       <TableCell className="text-right tabular-nums">
-        {formatInventoryQuantity(item.totalOnHand, item.unit)}
+        {formatInventoryQuantity(item.totalOnHand, item.unit, 3)}
       </TableCell>
       <TableCell className="text-right tabular-nums text-muted-foreground">
-        {formatInventoryQuantity(item.plannedQuantity, item.unit)}
+        {formatInventoryQuantity(item.reservedQuantity, item.unit, 3)}
+      </TableCell>
+      <TableCell className="text-right tabular-nums text-muted-foreground">
+        {formatInventoryQuantity(item.plannedQuantity, item.unit, 3)}
       </TableCell>
       <TableCell
         className={cn(
           'text-right tabular-nums font-medium',
-          item.availableQuantity < 0 && 'text-destructive',
+          item.shortfallQuantity > 0 && 'text-destructive',
         )}
       >
-        {formatAvailableQuantity(item.availableQuantity, item.unit)}
+        {formatAvailableQuantity(item, item.unit)}
       </TableCell>
       <TableCell>
         <Badge variant="outline" className={stockStatusClasses(item.stockStatus)}>
@@ -189,6 +194,11 @@ export function pendingItemRowCells(item: PendingItemDraft): Partial<Record<stri
       <span className="text-muted-foreground">-</span>
     ),
     onHand: <span className="ml-auto tabular-nums">{formatInventoryQuantity(item.quantity, item.unit)}</span>,
+    reserved: (
+      <span className="ml-auto tabular-nums text-muted-foreground">
+        {formatInventoryQuantity(0, item.unit)}
+      </span>
+    ),
     planned: (
       <span className="ml-auto tabular-nums text-muted-foreground">
         {formatInventoryQuantity(0, item.unit)}
@@ -266,6 +276,14 @@ function StockPlaces({ item, locations }: { item: InventoryOverviewItem; locatio
         <div key={stock.locationId} className="flex flex-wrap items-center gap-2 text-xs">
           <span>
             {stock.locationName} {formatInventoryQuantity(stock.quantityOnHand, item.unit, 3)}
+            {stock.reservedQuantity > 0 && (
+              <span className="text-muted-foreground">
+                {' '}
+                · {formatInventoryQuantity(stock.reservedQuantity, item.unit, 3)} reserviert ·{' '}
+                {formatInventoryQuantity(stock.quantityOnHand - stock.reservedQuantity, item.unit, 3)}{' '}
+                verfügbar
+              </span>
+            )}
           </span>
           {item.isActive &&
             item.trackQuantity &&

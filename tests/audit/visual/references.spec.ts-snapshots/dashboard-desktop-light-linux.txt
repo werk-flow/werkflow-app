@@ -21,7 +21,105 @@ Kunden
 Wochenzahlen
 Problem melden
 F2
-Dashboard
+Kalender
+1. - 1. Januar 2026 · KW 1
+Diese Woche
+Einsätze
+Parkplatz
+Kalendereintrag
+Tag
+Plantafel
+Monat
+Arbeitszeiten
+Termine
+Mitarbeiter (
+4
+)
+1 Woche
+Filter
+Komfortabel
+Mitarbeiter
+Mo
+1
+Di
+2
+Mi
+3
+Do
+4
+Fr
+5
+Sa
+6
+So
+7
+Ohne Zuweisung
+Ohne Team
+4
+Jonas Becker
+Handwerker/in
+0 h
+/ 8 h
+0 h
+/ 8 h
+0 h
+/ 8 h
+0 h
+/ 8 h
+0 h
+/ 8 h
+0 h
+/ 8 h
+0 h
+/ 8 h
+Kevin Schmid
+Handwerker/in
+0 h
+/ 8 h
+0 h
+/ 8 h
+0 h
+/ 8 h
+0 h
+/ 8 h
+0 h
+/ 8 h
+0 h
+/ 8 h
+0 h
+/ 8 h
+Martin Krämer
+Admin
+0 h
+/ 8 h
+0 h
+/ 8 h
+0 h
+/ 8 h
+0 h
+/ 8 h
+0 h
+/ 8 h
+0 h
+/ 8 h
+0 h
+/ 8 h
+Sabine Vogel
+Büro
+0 h
+/ 8 h
+0 h
+/ 8 h
+0 h
+/ 8 h
+0 h
+/ 8 h
+0 h
+/ 8 h
+0 h
+/ 8 h
+0 h
+/ 8 h
 Bereitschaft jetzt
 Wer außerhalb der Arbeitszeit erreichbar ist.
 Gerade hat niemand Bereitschaft.

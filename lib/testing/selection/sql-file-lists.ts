@@ -40,8 +40,10 @@ export const OFFER_SQL_FILES: readonly string[] = [
   'billing_steps_concurrency.sql',
   'work_charging_bases.sql',
   'work_charging_bases_concurrency.sql',
+  'work_charging_basis_skonto_tiers.sql',
   'billing_step_time.sql',
   'order_extras.sql',
+  'order_changes.sql',
 ];
 
 /** An invoice draft, its catalog lines, and the customer's terms it starts with (`sql:invoice-drafts`). */
@@ -80,6 +82,8 @@ export const INVENTORY_LEDGER_SQL_FILES: readonly string[] = [
   'inventory_ledger.sql',
   'inventory_transfers.sql',
   'inventory_transfers_concurrency.sql',
+  'inventory_reservations.sql',
+  'inventory_reservations_concurrency.sql',
   'inventory_atomic_writes.sql',
   'inventory_import_preview.sql',
   'inventory_stock_counts.sql',
