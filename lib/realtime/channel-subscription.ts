@@ -12,7 +12,8 @@ type Channel = {
 };
 
 type SubscriptionOptions = {
-  open: (isCancelled: () => boolean) => Channel;
+  topicPrefix: string;
+  open: (topic: string, isCancelled: () => boolean) => Channel;
   disconnectIfIdle: () => void;
   registry: ListenerRegistry;
   dataset: DOMStringMap;
@@ -82,6 +83,7 @@ function watchDatabaseSubscription(
 
 /** Owns one provider's channel until the provider unmounts or changes scope. */
 export function startRealtimeSubscription({
+  topicPrefix,
   open,
   disconnectIfIdle,
   registry,
@@ -103,7 +105,9 @@ export function startRealtimeSubscription({
 
   function connect() {
     let active = true;
-    const channel = open(() => !active);
+    // Supabase routes system messages by topic. A late confirmation from
+    // the retired channel must never be delivered to its replacement.
+    const channel = open(`${topicPrefix}-${crypto.randomUUID()}`, () => !active);
     const stopWatching = watchDatabaseSubscription(
       channel,
       { registry, dataset },

@@ -34,11 +34,25 @@ function mountSubscription() {
   const catchUp = jest.fn();
   const first = new FakeChannel();
   const second = new FakeChannel();
-  const open = jest.fn(() => second).mockReturnValueOnce(first);
+  let routeConfirmation: ((topic: string) => void) | undefined;
+  const open = jest.fn((topic: string) => {
+    const channel = routeConfirmation ? second : first;
+    routeConfirmation = (messageTopic) => {
+      if (messageTopic === topic) channel.postgres('ok');
+    };
+    return channel;
+  });
   registry.subscribe('jobs', catchUp);
-  const stop = startRealtimeSubscription({ open, disconnectIfIdle: () => {}, registry, dataset });
+  const stop = startRealtimeSubscription({
+    topicPrefix: 'org-example',
+    open,
+    disconnectIfIdle: () => {},
+    registry,
+    dataset,
+  });
   first.status('SUBSCRIBED');
-  return { first, second, stop, open, catchUp, dataset };
+  const receiveConfirmation = (topic: string) => routeConfirmation?.(topic);
+  return { first, second, stop, open, catchUp, dataset, receiveConfirmation };
 }
 
 beforeEach(() => {
@@ -51,8 +65,10 @@ afterEach(() => {
 
 // Tier 2 for the provider's recovery when a joined channel never confirms.
 test('a join without database confirmation catches up and replaces the channel at the deadline', async () => {
-  const { first, second, stop, open, catchUp, dataset } = mountSubscription();
+  const { first, second, stop, open, catchUp, dataset, receiveConfirmation } = mountSubscription();
   try {
+    const [firstTopic] = open.mock.calls[0] ?? [];
+    if (!firstTopic) throw new Error('The initial subscription did not open a topic');
     jest.advanceTimersByTime(CONFIRMATION_DEADLINE_MS - 1);
     expect(catchUp).not.toHaveBeenCalled();
     expect(open).toHaveBeenCalledTimes(1);
@@ -67,6 +83,9 @@ test('a join without database confirmation catches up and replaces the channel a
     first.postgres('ok');
     expect(catchUp).toHaveBeenCalledTimes(1);
     second.status('SUBSCRIBED');
+    receiveConfirmation(firstTopic);
+    expect(dataset.realtimePostgresState).toBe('error');
+    expect(jest.getTimerCount()).toBe(1);
     second.postgres('ok');
     expect(catchUp).toHaveBeenCalledTimes(2);
     expect(dataset.realtimePostgresState).toBe('ready');
