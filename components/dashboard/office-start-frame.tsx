@@ -39,14 +39,17 @@ export function OfficeStartFrame({
         </div>
       )}
       <PageBody className="flex overflow-hidden p-0 pb-0 sm:p-0 sm:pb-0">
-        <div className={cn('flex min-w-0 flex-1 flex-col', pane === 'tasks' && 'max-xl:hidden')}>
+        {/* The panes and their divider reuse classes the shared stylesheet already has:
+            every class here ships in each page's start-up CSS (lab `stylesheet#decodedBytes`). */}
+        <div className={cn('min-w-0 flex-1 flex-col', pane === 'tasks' ? 'hidden xl:flex' : 'flex')}>
           {calendar}
         </div>
+        <div aria-hidden="true" className="hidden border-l xl:block" />
         <aside
           aria-label="Was ansteht"
           className={cn(
-            'min-h-0 min-w-0 overflow-x-hidden overflow-y-auto p-4 sm:p-6 xl:w-96 xl:flex-none xl:border-l',
-            pane === 'calendar' ? 'max-xl:hidden' : 'max-xl:flex-1',
+            'min-h-0 w-full shrink-0 overflow-x-hidden overflow-y-auto p-4 sm:p-6 xl:w-96',
+            pane === 'calendar' && 'hidden xl:block',
           )}
         >
           {tasks}

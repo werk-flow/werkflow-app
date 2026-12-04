@@ -22,7 +22,7 @@ Wochenzahlen
 Problem melden
 F2
 Kalender
-1. Januar - 1. Januar 2026 · KW 1
+1. - 1. Januar 2026 · KW 1
 Diese Woche
 Einsätze
 Parkplatz
@@ -40,24 +40,30 @@ Filter
 Komfortabel
 Mitarbeiter
 Mo
-30
-Di
 1
-Mi
+Di
 2
-Do
+Mi
 3
-Fr
+Do
 4
-Sa
+Fr
 5
-So
+Sa
 6
+So
+7
 Ohne Zuweisung
 Ohne Team
 4
 Jonas Becker
 Handwerker/in
+0 h
+/ 8 h
+0 h
+/ 8 h
+0 h
+/ 8 h
 0 h
 / 8 h
 0 h
@@ -76,6 +82,12 @@ Handwerker/in
 / 8 h
 0 h
 / 8 h
+0 h
+/ 8 h
+0 h
+/ 8 h
+0 h
+/ 8 h
 Martin Krämer
 Admin
 0 h
@@ -86,8 +98,20 @@ Admin
 / 8 h
 0 h
 / 8 h
+0 h
+/ 8 h
+0 h
+/ 8 h
+0 h
+/ 8 h
 Sabine Vogel
 Büro
+0 h
+/ 8 h
+0 h
+/ 8 h
+0 h
+/ 8 h
 0 h
 / 8 h
 0 h
