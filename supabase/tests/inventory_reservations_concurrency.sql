@@ -32,22 +32,26 @@ values ('c1810000-0000-4000-8000-0000000000a1', 'c1810000-0000-4000-8000-0000000
   ('c1810000-0000-4000-8000-0000000000b1', 'c1810000-0000-4000-8000-000000000010',
   'c1810000-0000-4000-8000-000000000051', 'c1810000-0000-4000-8000-000000000020', 6);
 do $$ begin perform public.record_inventory_movement('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-000000000020', 'c1810000-0000-4000-8000-000000000030', 'initial_count', 6); end $$;$setup$);
--- Fails with the original message after the committed fixtures are gone:
--- running sessions are cancelled, open ones rolled back, the rows deleted
--- through the setup connection.
+-- Fails with the original message after the committed fixtures are gone. Each
+-- test session is cancelled and disconnected, which ends its server session and
+-- rolls back its open transaction, so nothing blocks the deletion through the
+-- setup connection. A cleanup error never replaces the original message.
 create function pg_temp.fail(message text) returns void language plpgsql as $fail$
 declare
   connection text;
 begin
-  foreach connection in array array['reserve_first', 'reserve_second', 'reserve_hold'] loop
-    begin
-      if dblink_is_busy(connection) = 1 then perform dblink_cancel_query(connection); end if;
-      perform dblink_exec(connection, 'rollback');
-    exception when others then null; -- best effort: a missing connection holds nothing
-    end;
-  end loop;
-  perform dblink_exec('reserve_setup', $cleanup$delete from public.organizations where id = 'c1810000-0000-4000-8000-000000000010'$cleanup$);
-  perform dblink_exec('reserve_setup', $cleanup$delete from auth.users where id = 'c1810000-0000-4000-8000-000000000001'$cleanup$);
+  begin
+    foreach connection in array array['reserve_first', 'reserve_second', 'reserve_hold'] loop
+      if connection = any(dblink_get_connections()) then
+        if dblink_is_busy(connection) = 1 then perform dblink_cancel_query(connection); end if;
+        perform dblink_disconnect(connection);
+      end if;
+    end loop;
+    perform dblink_exec('reserve_setup', $cleanup$delete from public.organizations where id = 'c1810000-0000-4000-8000-000000000010'$cleanup$);
+    perform dblink_exec('reserve_setup', $cleanup$delete from auth.users where id = 'c1810000-0000-4000-8000-000000000001'$cleanup$);
+  exception when others then
+    raise exception '%', message using detail = 'The fixture cleanup failed too: ' || sqlerrm;
+  end;
   raise exception '%', message;
 end $fail$;
 select dblink_exec('reserve_second', $helper$
