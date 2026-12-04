@@ -228,7 +228,7 @@ describe('A period calculation', () => {
           // not once per source or once over the whole requested range.
           const intervals = [0, 1].flatMap((side) =>
             seconds.map((duration, index) => {
-              const start = berlinMidnightMs(split) + (side === 0 ? -1 : 1) * (index + 1) * 120_000;
+              const start = berlinMidnightMs(split) + (side === 0 ? -1 : 1) * (index + 1) * 180_000;
               return {
                 sourceId: `${side}-${index}`,
                 activityKind: 'work' as const,
@@ -263,9 +263,43 @@ describe('A period calculation', () => {
             expect(parts.reduce((sum, part) => sum + part[key], 0)).toBe(whole[key]);
           expect(parts.flatMap((part) => part.activityBuckets)).toEqual([...whole.activityBuckets]);
           const sourceSeconds = seconds.reduce((sum, value) => sum + value, 29);
-          expect(whole.sourceMinutes).toBe(2 * Math.floor(sourceSeconds / 60 + 0.5));
+          const percentage = policy.creditRules.find((rule) => rule.activityKind === 'work')?.percentage;
+          if (percentage === undefined) throw new Error('work has a credit rule');
+          const expectedSource = Math.floor(sourceSeconds / 60 + 0.5);
+          const expectedCredit = Math.floor((sourceSeconds * percentage) / 6_000 + 0.5);
+          expect(whole.sourceMinutes).toBe(2 * expectedSource);
+          expect(whole.creditedMinutes).toBe(2 * expectedCredit);
+          for (const [index, date] of [addLocalDays(split, -1), split].entries()) {
+            expect(parts[index]?.activityBuckets).toMatchObject([
+              {
+                localDate: date,
+                sourceMinutes: expectedSource,
+                creditedMinutes: expectedCredit,
+              },
+            ]);
+          }
         },
       ),
+      {
+        examples: [
+          [
+            { year: 2026, month: 3 },
+            {
+              id: 'half-work',
+              version: 1,
+              effectiveFrom: '2000-01-01',
+              creditRules: [{ activityKind: 'work', percentage: 50 }],
+              supplementRules: [],
+              nightWindow: null,
+              vacationTreatment: 'paid',
+              sicknessTreatment: 'paid',
+              warningRules: [],
+            },
+            0,
+            [1, 30],
+          ],
+        ],
+      },
     );
   });
 

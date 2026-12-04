@@ -1,9 +1,11 @@
 import { beforeEach, expect, mock, test } from 'bun:test';
 import fc from 'fast-check';
 import { createClient } from '@supabase/supabase-js';
+import type { InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
+import { termFilter } from '@/lib/testing/postgrest-filter-fake';
+import type { Database } from '@werkflow/database-types';
 import type { ApprovedAbsenceSpan } from '@/lib/personnel/targets';
 import type { AdminClient } from '@/lib/supabase/admin';
-import type { Database } from '@werkflow/database-types';
 import type { TimeAccountPolicy } from './types';
 
 // The period review's Berufsschule minutes (werk-flow/werkflow-planning#165)
@@ -12,6 +14,7 @@ import type { TimeAccountPolicy } from './types';
 // still credits its normal target as school.
 
 const APPRENTICE = 'apprentice-1';
+const OTHER_APPRENTICE = 'apprentice-2';
 const SCHOOL_FRIDAY = '2026-11-06';
 const fullDay = (type: ApprovedAbsenceSpan['type']): ApprovedAbsenceSpan => ({
   type,
@@ -34,7 +37,11 @@ mock.module('@/lib/data/cached', () => ({
   }),
 }));
 mock.module('@/lib/personnel/school-day-server', () => ({
-  loadSchoolDaySpansByRecord: async () => new Map([[APPRENTICE, schoolSpans]]),
+  loadSchoolDaySpansByRecord: async () =>
+    new Map([
+      [APPRENTICE, schoolSpans],
+      [OTHER_APPRENTICE, [fullDay('school')]],
+    ]),
 }));
 mock.module('@/lib/vacation/server', () => ({
   loadApprovedVacationSpansByRecord: async () => new Map([[APPRENTICE, vacationSpans]]),
@@ -87,11 +94,17 @@ const SCHEDULE = {
   updated_at: '2026-01-01T00:00:00Z',
 };
 
-/** A real admin client over a PostgREST stand-in that answers each table's rows. */
+/** A real client whose fake transport applies the shared PostgREST filter semantics. */
 function admin(): AdminClient {
-  const rowsByTable: Record<string, unknown[]> = {
-    employee_records: [{ id: APPRENTICE, entry_date: null, exit_date: null }],
+  const rowsByTable: InMemoryTables = {
+    employee_records: [APPRENTICE, OTHER_APPRENTICE].map((id) => ({
+      id,
+      organization_id: 'org',
+      entry_date: null,
+      exit_date: null,
+    })),
     work_schedules: [
+      { ...SCHEDULE, id: 'schedule-other', employee_record_id: OTHER_APPRENTICE },
       {
         ...SCHEDULE,
         monday_minutes: weekMinutes[0],
@@ -111,7 +124,11 @@ function admin(): AdminClient {
           const url = new URL(
             typeof input === 'string' ? input : input instanceof URL ? input.href : input.url,
           );
-          return Response.json(rowsByTable[url.pathname.split('/').at(-1) ?? ''] ?? []);
+          const rows = rowsByTable[url.pathname.split('/').at(-1) ?? ''] ?? [];
+          const filters = [...url.searchParams]
+            .filter(([key]) => !['select', 'order', 'offset', 'limit'].includes(key))
+            .map(([key, filter]) => termFilter(`${key}.${filter}`));
+          return Response.json(rows.filter((row) => filters.every((filter) => filter(row))));
         },
         { preconnect: fetch.preconnect },
       ),

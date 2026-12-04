@@ -303,8 +303,8 @@ function policyTablesOf(world: PeriodWorld): InMemoryTables {
 let seeded: InMemoryTables = {};
 
 /** Puts the world's rows behind the service-role client the period modules create or receive. */
-export function seedPeriodWorld(world: PeriodWorld): void {
-  seeded = { ...peopleTablesOf(world), ...policyTablesOf(world) };
+export function seedPeriodWorld(world: PeriodWorld, tables: InMemoryTables = {}): void {
+  seeded = { ...peopleTablesOf(world), ...policyTablesOf(world), ...tables };
 }
 
 const OWN_PROCESS_FLAG = 'PERIOD_WORLD_OWN_PROCESS';
