@@ -3,6 +3,13 @@ import { assertWorldSeedComplete, planTestWorld, seedOwnedWorld, worldName } fro
 import { expectDefined } from './spec-support/expect-defined';
 
 describe('owned seed initialization', () => {
+  test('reserves a dedicated extra lead independently of the destructive personnel member', () => {
+    const world = planTestWorld();
+    expect(world).toHaveProperty('extraLead', expect.objectContaining({ firstName: 'Lena' }));
+    expect(world.extraLead.id).not.toBe(world.removableEmployee.id);
+    expect(world.extraLead.email).not.toBe(world.removableEmployee.email);
+  });
+
   test('reserves collision-resistant identities with bounded test email lengths', () => {
     const worlds = [planTestWorld(), planTestWorld()];
     expect(expectDefined(worlds[0]).runId).toMatch(/^[a-f0-9]{32}$/);
@@ -14,6 +21,7 @@ describe('owned seed initialization', () => {
         ...Object.values(world.users),
         world.invitee,
         world.removableEmployee,
+        world.extraLead,
         world.personnelInvitee,
         world.outsider.admin,
       ]) {
@@ -32,6 +40,7 @@ describe('owned seed initialization', () => {
         ...Object.values(world.users),
         world.invitee,
         world.removableEmployee,
+        world.extraLead,
         world.personnelInvitee,
         world.outsider.admin,
       ];

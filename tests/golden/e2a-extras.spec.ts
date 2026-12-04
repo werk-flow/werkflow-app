@@ -21,6 +21,7 @@ import {
   workArtifactField,
 } from './support/spec-helpers/work-artifact-dialog';
 import { openRolePage } from './support/streamed-content';
+import { seedExtraLead } from './support/seed';
 import { recordOfferAcceptance } from './support/steps/angebote';
 import { workScope } from './support/steps/offer-conversion';
 import {
@@ -30,7 +31,7 @@ import {
   officeChangeHeading,
   takeExtraStep,
 } from './support/steps/order-extras';
-import { expectGone, textInDom } from './support/steps/shared';
+import { confirmed, expectGone, textInDom } from './support/steps/shared';
 
 // E2a — Nachträge (@E2A-K15, werk-flow/werkflow-planning#755): on a job with an
 // order, the employee records a Regie- oder Änderungsnachweis with the
@@ -61,7 +62,7 @@ test.describe('E2a Nachträge @E2A-K15', () => {
     const job = await readOfferWork(world, await seedConvertedOffer(world, 'Bad Ebereschenweg'));
     if (!job) throw new Error('The converted offer has no job.');
     const jobRoute = `/auftraege/${encodeURIComponent(job.number)}`;
-    const lead = await seedJobLead(world, job.workId);
+    const lead = await seedJobLead(world, job.workId, await seedExtraLead(world));
     await submitChangeNachweis(world, job.workId, OFFERED);
     await submitChangeNachweis(world, job.workId, DISPUTED);
     const { context: leadContext, page: leadPage } = await openRolePage({
@@ -107,7 +108,7 @@ test.describe('E2a Nachträge @E2A-K15', () => {
         await bueroPage.goto(jobRoute);
         await takeExtraStep(bueroPage, byEffort, 'time_and_material');
         await takeExtraStep(bueroPage, byEffort, 'released');
-        const scope = workScope(bueroPage);
+        const scope = confirmed(workScope(bueroPage));
         await expect(scope).toContainText(officeChangeHeading(byEffort));
         for (const rate of EXTRA_RATES) await expect(scope).toContainText(rate.name);
         for (const rate of EXTRA_RATES) await expect(scope).toContainText(rate.shown);
@@ -137,7 +138,7 @@ test.describe('E2a Nachträge @E2A-K15', () => {
         });
         await bueroPage.goto(jobRoute);
         await takeExtraStep(bueroPage, OFFERED, 'released');
-        await expect(workScope(bueroPage)).toContainText(EXTRA_OFFER_SHOWN.positionPrice);
+        await expect(confirmed(workScope(bueroPage))).toContainText(EXTRA_OFFER_SHOWN.positionPrice);
         expect(await readJobExtras(world, job.workId)).toContainEqual(
           expect.objectContaining({
             title: OFFERED,
@@ -161,11 +162,11 @@ test.describe('E2a Nachträge @E2A-K15', () => {
       ] as const) {
         await test.step(`${who} sieht beide freigegebenen Nachträge als Text, keinen Preis und keinen Betrag`, async () => {
           await page.goto(jobRoute);
-          const scope = workScope(page);
+          const scope = confirmed(workScope(page));
           await expect(scope).toContainText(FIELD_TIME_AND_MATERIAL_CHANGE);
           await expect(scope).toContainText(DONE);
           await expect(scope).toContainText(EXTRA_OFFER_SHOWN.position);
-          for (const price of PRICES) await expect(textInDom(page, price)).toHaveCount(0);
+          for (const price of PRICES) await expectGone(textInDom(page, price));
           // The office's Nachträge, with their prices, are no section of theirs.
           await expectGone(extraCard(page, byEffort));
         });

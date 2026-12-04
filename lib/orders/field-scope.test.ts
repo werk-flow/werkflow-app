@@ -127,6 +127,8 @@ describe('the field scope of an order', () => {
     ['Entsorgungskosten trägt der Kunde', false],
     ['Heizkostenverteiler montieren', true],
     ['Rohr auf 1,50 m kürzen', true],
+    ['Rohr auf 1,50\u00a0m kürzen', true],
+    ['Vordruck auf 1,50\u202fbar einstellen', true],
     ['Anfahrt 45,00 inkl. Montage', false],
     ['Anfahrt 45,00 pauschal', false],
     ['Anfahrt 45,00 psch', false],

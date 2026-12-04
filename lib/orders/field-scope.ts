@@ -58,7 +58,7 @@ function hasPriceText(text: string): boolean {
   return [...text.matchAll(/\d+,\d{2}(?!\d)/g)].some((amount) => {
     const following = text.slice(amount.index + amount[0].length);
     // The unit stands on the amount's own line: a word on the next line is no unit.
-    const unit = /^[ \t]*([\p{L}\p{N}_°]+)/u.exec(following)?.[1];
+    const unit = /^[ \t\u00a0\u202f]*([\p{L}\p{N}_°]+)/u.exec(following)?.[1];
     return unit === undefined || !MEASUREMENT_UNITS.has(unit.toLowerCase());
   });
 }

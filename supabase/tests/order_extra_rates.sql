@@ -269,6 +269,13 @@ begin
       '39550000-0000-4000-8000-000000000002', v_extra.id, 1, v_key, null) ->> 'replay')::boolean is not true then
     raise exception 'a repeated press without inputs answers its agreement';
   end if;
+  if (select version from public.order_extras where id = v_extra.id) is distinct from v_extra.version then
+    raise exception 'both agreement replays must keep the extra''s version unchanged';
+  end if;
+  if (select array_agg(attempt_key) from public.order_extra_events
+      where order_extra_id = v_extra.id and event_type = 'agreed') is distinct from array[v_key] then
+    raise exception 'both agreement replays must keep only the original agreement event';
+  end if;
   perform pg_temp.expect_refusal('an agreed Nachtrag agreed again',
     format('select pg_temp.agree(%L)', v_extra.id), 'order_extra_unchanged');
   insert into frozen values (v_row.pricing);
@@ -287,9 +294,15 @@ insert into public.client_price_conditions (id, organization_id, client_id, vers
  '39550000-0000-4000-8000-000000000020', 2, (now() at time zone 'Europe/Berlin')::date, 200, 0, 0, gen_random_uuid());
 set local role service_role;
 do $$
+declare
+  v_inputs jsonb := public.get_order_extra_rate_inputs('39550000-0000-4000-8000-000000000010', pg_temp.id('extra'));
 begin
-  if pg_temp.today_pricing(pg_temp.id('extra')) = (select pricing from frozen) then
-    raise exception 'the new prices change today''s inputs';
+  if (select (leistung ->> 'listPriceCents')::bigint from jsonb_array_elements(v_inputs -> 'leistungen') leistung
+      where leistung ->> 'id' = '39550000-0000-4000-8000-000000000080') is distinct from 8100::bigint then
+    raise exception 'the raw Arbeit input must use the new 8100-cent list price: %', v_inputs;
+  end if;
+  if v_inputs #>> '{condition,id}' is distinct from '39550000-0000-4000-8000-000000000071' then
+    raise exception 'the raw inputs must use the new customer condition ending in 0071: %', v_inputs;
   end if;
   perform pg_temp.decide(pg_temp.id('extra'), 'disputed', 'Kundin bestreitet die Stunden');
   perform pg_temp.agree(pg_temp.id('extra'));
@@ -345,6 +358,41 @@ begin
     gen_random_uuid());
   perform pg_temp.expect_refusal('an agreement beside an open Nachtragsangebot',
     format('select pg_temp.agree(%L)', pg_temp.id('offered extra')), 'extra_offer_open');
+end;
+$$;
+
+-- An amount replaces the revision's „nach Aufwand“ mode in both projections, never its history.
+do $$
+declare
+  v_extra uuid := pg_temp.submit('Betragskorrektur Heizkreis');
+  v_pricing jsonb := pg_temp.today_pricing(v_extra);
+  v_order jsonb;
+begin
+  perform pg_temp.agree(v_extra);
+  perform pg_temp.decide(v_extra, 'disputed', 'Kundin vereinbart einen festen Betrag');
+  perform public.decide_order_extra('39550000-0000-4000-8000-000000000010',
+    '39550000-0000-4000-8000-000000000002', v_extra,
+    (select version from public.order_extras where id = v_extra), gen_random_uuid(), 'agreed', null, 42000);
+  perform pg_temp.decide(v_extra, 'released');
+  v_order := public.get_work_orders('39550000-0000-4000-8000-000000000010', 'job',
+    '39550000-0000-4000-8000-000000000050') -> 0;
+  if jsonb_array_length(v_order -> 'rateChanges') is distinct from 1 then
+    raise exception 'an amount agreement must remove historical rates from the office projection: %', v_order;
+  end if;
+  if jsonb_array_length(public.get_work_scope('39550000-0000-4000-8000-000000000010', 'job',
+      '39550000-0000-4000-8000-000000000050')) is distinct from 2 then
+    raise exception 'an amount-only change must leave the field scope without a time-and-material change';
+  end if;
+  if (select amount_cents from public.order_extras where id = v_extra) is distinct from 42000::bigint
+    or (select price_status from public.order_extras where id = v_extra) is distinct from 'agreed'
+    or (select decision from public.order_extras where id = v_extra) is distinct from 'released' then
+    raise exception 'the office card must keep the released amount agreement';
+  end if;
+  if pg_temp.agreements(v_extra) is distinct from 1::bigint
+    or (select pricing from public.order_extra_rate_agreements where order_extra_id = v_extra)
+      is distinct from v_pricing then
+    raise exception 'an amount agreement must retain its frozen rate history';
+  end if;
 end;
 $$;
 

@@ -170,7 +170,7 @@ export function ChargingRates({ pricing }: { pricing: ChargingPricing }) {
     <div className="space-y-1">
       {pricing.rates.length === 0 ? (
         <p className="text-muted-foreground">
-          Für den Auftragstag war keine Leistung der Art Arbeit oder Anfahrt mit Preis im Katalog.
+          Du hast keine Sätze für Arbeit oder Anfahrt aus dem Katalog vereinbart.
         </p>
       ) : (
         <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">

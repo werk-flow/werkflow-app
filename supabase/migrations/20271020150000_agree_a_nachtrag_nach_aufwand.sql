@@ -37,7 +37,7 @@
 -- Rates are office facts. The new table is server-only, and the field's
 -- projection holds no key of it.
 --
--- Expand-only: a new table, seven new functions, two of them for two new triggers, two checks
+-- Expand-only: a new table, eight new functions, two of them for two new triggers, two checks
 -- replaced by wider ones, five replaced functions with their signatures,
 -- whose answers only gain keys. A previous build reads a Nachtrag agreed
 -- „nach Aufwand“ as agreed without an amount, and a released one in the
@@ -635,6 +635,20 @@ begin
 end;
 $$;
 
+-- A revision can be corrected to an amount after a dispute. Its latest event,
+-- not the existence of its frozen rates, decides whether those rates still
+-- describe the change. Earlier revisions keep their own decision.
+create function app_private.order_change_has_amount(p_organization_id uuid, p_extra_id uuid, p_revision_id uuid)
+returns boolean language sql stable security invoker set search_path = '' as $$
+  select event.amount_cents is not null from public.order_extra_events event
+  where event.organization_id = p_organization_id and event.order_extra_id = p_extra_id
+    and event.revision_id = p_revision_id
+  order by event.created_at desc, event.id desc
+  limit 1;
+$$;
+revoke all on function app_private.order_change_has_amount(uuid, uuid, uuid) from public, anon, authenticated;
+grant execute on function app_private.order_change_has_amount(uuid, uuid, uuid) to service_role;
+
 -- The orders of the job or project p_work_id as in 20271020130000, each
 -- also with its changes „nach Aufwand“, oldest first: the frozen rates, who
 -- agreed them when, the title of the Nachweis revision they cover, and the
@@ -702,6 +716,8 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
         cross join lateral app_private.order_change_state(p_organization_id, agreement.order_extra_id,
           agreement.evidence_revision_id) state
         where agreement.organization_id = p_organization_id and agreement.order_id = work_order.id
+          and not app_private.order_change_has_amount(p_organization_id, agreement.order_extra_id,
+            agreement.evidence_revision_id)
       )
     ) order by work_order.created_at, work_order.id), '[]'::jsonb)
   from public.orders work_order
@@ -762,6 +778,7 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
     cross join lateral app_private.order_change_state(p_organization_id, extra.id,
       agreement.evidence_revision_id) state
     where state.decision = 'released'
+      and not app_private.order_change_has_amount(p_organization_id, extra.id, agreement.evidence_revision_id)
       and (p_kind = 'project' or extra.project_id is not null or extra.job_id = p_work_id)
   )
   select coalesce(jsonb_agg(jsonb_build_object(

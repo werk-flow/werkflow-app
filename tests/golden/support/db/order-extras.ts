@@ -397,11 +397,10 @@ export async function readJobExtras(world: TestWorld, jobId: string): Promise<Pe
 }
 
 /**
- * Names the world's second employee the Projektleitung of the job, assigned
+ * Names the supplied member the Projektleitung of the job, assigned
  * to it as well, so the job's page opens to them; answers that person.
  */
-export async function seedJobLead(world: TestWorld, jobId: string): Promise<TestUser> {
-  const lead = world.removableEmployee;
+export async function seedJobLead(world: TestWorld, jobId: string, lead: TestUser): Promise<TestUser> {
   await seedJobAssignment({ orgId: world.orgId, actorId: world.users.admin.id, jobId, userId: lead.id });
   await createAdminClient()
     .rpc(

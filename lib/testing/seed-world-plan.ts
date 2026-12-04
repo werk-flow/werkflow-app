@@ -40,6 +40,7 @@ export function planTestWorld(): PlannedTestWorld {
     },
     invitee: user('invitee', 'Ida', 'Golden', `delivered+gg-${runId}@resend.dev`),
     removableEmployee: user('removable', 'Rudi'),
+    extraLead: user('extra-lead', 'Lena'),
     personnelInvitee: user('personnel-invitee', 'Nora', 'Neuling', `delivered+gg-p103-${runId}@resend.dev`),
     outsider: {
       orgId: randomUUID(),

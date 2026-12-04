@@ -36,6 +36,8 @@ export type TestWorld = {
   // P1-03: an employee member whose destructive removal the personnel spec
   // exercises; no other spec may depend on this member.
   removableEmployee: TestUser;
+  /** Dedicated employee for the extras journey's lead; never removed by the personnel spec. */
+  extraLead: TestUser;
   // P1-03: a confirmed user without membership who redeems an invite that was
   // sent from a personnel record, proving record-to-login linking.
   personnelInvitee: TestUser;
@@ -74,6 +76,7 @@ export const testWorldSchema = z.looseObject({
   users: z.looseObject({ admin: testUserSchema, buero: testUserSchema, employee: testUserSchema }),
   invitee: testUserSchema,
   removableEmployee: testUserSchema,
+  extraLead: testUserSchema,
   personnelInvitee: testUserSchema,
   inventory: z.looseObject({
     itemId: z.string(),
