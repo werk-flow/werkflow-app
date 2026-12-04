@@ -26,7 +26,9 @@ import { LedProjectPage } from '@/components/auftraege/project-detail/led-projec
 import type { LedProjectOverview } from '@/lib/projects/work-lead-types';
 import { readWorkOrders, readWorkScope } from '@/lib/orders/reads';
 import { readWorkChargingBases } from '@/lib/orders/charging-basis-reads';
+import { readWorkSkontoTerms } from '@/lib/offers/reads';
 import { WorkChargingBasisSection } from '@/components/auftraege/job-detail/work-charging-basis-section';
+import { workSkontoTermsState } from '@/components/auftraege/job-detail/work-skonto-terms';
 import { WorkOrdersSection } from '@/components/auftraege/job-detail/work-orders-section';
 import { FieldScopeSection } from '@/components/auftraege/work-pack/field-scope-section';
 
@@ -64,7 +66,8 @@ async function readWorkLeads(
 
 /**
  * The leads as readWorkLeads reads them, and the project's orders: with prices
- * for Admin and Büro, as scope without prices for its „Projektleitung“.
+ * and, once the project has one, the agreed Skonto tiers for Admin and Büro,
+ * as scope without prices for its „Projektleitung“.
  */
 async function readLeadsAndOrders(
   projectResultPromise: ReturnType<typeof getProjectByNumber>,
@@ -80,14 +83,21 @@ async function readLeadsAndOrders(
     isAdminOrManager && project.success
       ? ({ targetType: 'project', targetId: project.details.project.id } as const)
       : null;
-  const [ordersResult, leadScopeResult, chargingResult] = await Promise.all([
-    officeTarget ? readWorkOrders(officeTarget) : null,
+  const [[ordersResult, skontoResult], leadScopeResult, chargingResult] = await Promise.all([
+    officeTarget ? readOrdersAndSkontoTerms(officeTarget) : [null, null],
     ledOverviewResult?.success
       ? readWorkScope({ targetType: 'project', targetId: ledOverviewResult.overview.projectId })
       : null,
     officeTarget ? readWorkChargingBases(officeTarget) : null,
   ]);
-  return { ...workLeadReads, ordersResult, leadScopeResult, chargingResult, officeTarget };
+  return { ...workLeadReads, ordersResult, skontoResult, leadScopeResult, chargingResult, officeTarget };
+}
+
+/** The project's orders and, once it holds one, its agreed Skonto tiers. */
+async function readOrdersAndSkontoTerms(officeTarget: { targetType: 'project'; targetId: string }) {
+  const ordersResult = await readWorkOrders(officeTarget);
+  const ordered = ordersResult.success && ordersResult.orders.length > 0;
+  return [ordersResult, ordered ? await readWorkSkontoTerms(officeTarget) : null] as const;
 }
 
 async function loadProjectDetailReads({
@@ -186,12 +196,13 @@ function ledOverviewFrom(
  */
 function projectScopeSection({
   ordersResult,
+  skontoResult,
   leadScopeResult,
   chargingResult,
   officeTarget,
 }: Pick<
   ProjectDetailReads,
-  'ordersResult' | 'leadScopeResult' | 'chargingResult' | 'officeTarget'
+  'ordersResult' | 'skontoResult' | 'leadScopeResult' | 'chargingResult' | 'officeTarget'
 >): ReactNode {
   if (ordersResult && officeTarget)
     return (
@@ -199,6 +210,7 @@ function projectScopeSection({
         <WorkOrdersSection
           orders={ordersResult.success ? ordersResult.orders : 'failed'}
           extras={ordersResult.success ? ordersResult.extras : 'failed'}
+          skontoTerms={skontoResult && workSkontoTermsState(skontoResult)}
         />
         <WorkChargingBasisSection
           target={officeTarget}
@@ -230,6 +242,7 @@ function projectDetailRegions(
     workLeadResult,
     ledOverviewResult,
     ordersResult,
+    skontoResult,
     leadScopeResult,
     chargingResult,
     officeTarget,
@@ -283,7 +296,13 @@ function projectDetailRegions(
     handoverWorkspace,
     workLeadPanel: workLeadResult ? (workLeadResult.success ? workLeadResult.panel : 'failed') : null,
     ledOverview: ledOverviewFrom(ledOverviewResult),
-    scopeSection: projectScopeSection({ ordersResult, leadScopeResult, chargingResult, officeTarget }),
+    scopeSection: projectScopeSection({
+      ordersResult,
+      skontoResult,
+      leadScopeResult,
+      chargingResult,
+      officeTarget,
+    }),
   } satisfies Partial<ProjectDetailContentProps>;
 }
 
