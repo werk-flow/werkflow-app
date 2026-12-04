@@ -40,7 +40,7 @@ const KIND_OWNED_PREFIXES: Readonly<Record<TestGroup['kind'], readonly string[]>
 };
 const BROWSER_KINDS: ReadonlySet<TestGroup['kind']> = new Set(['golden', 'audit', 'canary']);
 /** Part of a browser proof's environment: a dependency change voids it, an application edit does not. */
-const BROWSER_DEPENDENCY_INPUTS: readonly string[] = ['bun.lock', 'package.json'];
+const BROWSER_DEPENDENCY_INPUTS: readonly string[] = ['bun.lock', 'bunfig.toml', 'package.json'];
 const GROUP_OWNED_PREFIXES: Readonly<Record<string, readonly string[]>> = {
   'static:lint': ['eslint-rules/'],
   'static:format': ['.prettierignore', '.editorconfig'],

@@ -9,6 +9,7 @@ import { withFileLock, writeJsonAtomically } from '../../../lib/testing/runner/f
 import { browserRunPaths } from '../../../lib/testing/runs/run-paths';
 import { settled } from '../../golden/support/steps/interaction';
 import { inPageTab } from '../../golden/support/steps/shared';
+import { NARROW_ONLY_HIDDEN_FROM, narrowOnlyTab } from './narrow-only-tab';
 import {
   clockInLauncher,
   clockInOnJob,
@@ -23,7 +24,8 @@ import { withState, type OpenedView } from './acceptance-states';
 import type { DialogOpener } from './dialog-opener';
 import { openLayerAt } from './open-layer';
 import { DESKTOP, VIEWPORT_HEIGHT } from './open-layer-plan';
-import { settleLiveShell } from './performance-steps';
+import { shellSettlePlan } from './acceptance-settle-plan';
+import { settleShell } from './settle-shell';
 import { layoutNames, prepareLayoutDetails } from './layout-fixtures';
 import { openSurface, surfaceDestination, type SurfaceDestination } from './surface-routes';
 
@@ -122,10 +124,12 @@ async function expectReady(page: Page, scope: Locator, view: CaptureSpec['view']
     .toBeGreaterThan(0);
   await expect(scope).toBeVisible();
   // The shell's live reads land after the page body, some without a skeleton (the nav's badge counts).
-  await settleLiveShell(page);
+  // An open dialog waits on Realtime readiness and the markers, never on the page's network idle (shellSettlePlan).
+  await settleShell(page, shellSettlePlan(view).whenReady);
   // A dialog may belong to a save the page holds open (the planning warning of a
-  // move), so a dialog capture settles its layer, as the layout audit does; the
-  // page behind it settled before its trigger was pressed.
+  // move), so a dialog capture settles its layer, as the layout audit does: its
+  // own ready state, such as the preview's PDF skeleton replaced by its frame.
+  // The page behind it settled before its trigger was pressed.
   await settled(view === 'dialog' ? scope : page);
   await expect(page.locator('[data-slot="section-error"]:visible')).toHaveCount(0);
   for (const launcher of [clockInLauncher(page), runningClockLauncher(page)])
@@ -295,17 +299,28 @@ export async function captureAcceptance(
       clockedIn = true;
     }
     await openSurface(page, destination);
-    for (const [index, width] of capture.widths.entries()) {
+    let tabOpened = false;
+    for (const width of capture.widths) {
       let scope: Locator = page.locator('[data-page-body]').first();
       if (view.kind === 'dialog') {
         // Each width opens the dialog anew, the way a user at that width opens it.
-        ({ layer: scope } = await openLayerAt(context, view.opener, width, { fresh: true }));
+        // The shell settles before the trigger is pressed, while the page holds no frame of the dialog.
+        ({ layer: scope } = await openLayerAt(context, view.opener, width, {
+          fresh: true,
+          beforeOpen: () => settleShell(page, shellSettlePlan(view.kind).beforeOpen),
+        }));
       } else {
         await page.setViewportSize({ width, height: VIEWPORT_HEIGHT[width] ?? 800 });
-        if (view.kind === 'tab' && index === 0) {
-          const tab = inPageTab(page.getByRole('main'), view.value);
-          await tab.click();
-          await expect(tab).toHaveAttribute('data-state', 'active');
+        if (view.kind === 'tab' && !tabOpened) {
+          const main = page.getByRole('main');
+          const tab = inPageTab(main, view.value);
+          // A narrow-only pane switch opens at the first width that shows it; the wider ones show both panes.
+          const narrowOnly = (await narrowOnlyTab(main, view.value).count()) > 0;
+          if (!narrowOnly || width < NARROW_ONLY_HIDDEN_FROM) {
+            await tab.click();
+            await expect(tab).toHaveAttribute('data-state', 'active');
+            tabOpened = true;
+          }
         }
       }
       if (sources.act) await sources.act(scope, world);

@@ -73,3 +73,7 @@ Decided by the owner, and done once by hand before the first release through the
 2. The baseline repair migrations that PROD's ledger lacked are recorded as applied, marked `ledger alignment 2026-10-27`: `20251129053500_baseline_unrecorded_core_schema`, `20260426211500_baseline_recreate_org_role_enum` and `20260519150000_baseline_unrecorded_secondary_objects`. Each is idempotent, and the fidelity proof above shows their objects already existed on PROD. `20260817175800_baseline_reconcile_unrecorded_drift` was already recorded there.
 
 The release that followed applied PROD's pending migrations through `supabase db push`. [The migration rule](../technical/environments.md#the-migration-rule) is unchanged.
+
+## Amendment 2026-12-03: the generated types live in a workspace package
+
+The generated types moved to `packages/database-types/database.types.ts` (werk-flow/werkflow-planning#693, [decision 0013](0013-native-mobile-app.md#monorepo)). `bun run types:generate` writes them there from DEV; the rule to regenerate from DEV, never PROD, is unchanged.

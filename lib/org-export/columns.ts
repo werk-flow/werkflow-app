@@ -1,4 +1,4 @@
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { COLUMN_LABELS } from './column-labels';
 
 // The German names of the organization export (werk-flow/werkflow-planning#287):
@@ -63,6 +63,11 @@ type ExcludedTable =
   // The staged lines of a wholesaler delivery: a working copy of the files,
   // dropped once taken over; the catalog holds what was taken over.
   | 'inventory_supplier_catalog_import_lines'
+  // The organization's wholesaler logins: sealed credentials for WerkFlow's
+  // own calls, not a record; no copy leaves the server (werk-flow/werkflow-planning#756).
+  | 'inventory_supplier_connections'
+  // A timestamp that tells an open „Großhändler“ page to read again.
+  | 'inventory_supplier_connection_signals'
   // Delivery state of Stripe's signals to WerkFlow's own billing: event ids,
   // no record of the organization.
   | 'werkflow_billing_signals'
@@ -203,7 +208,10 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   on_call_shift_events: 'Bereitschaften_Ereignisse',
   on_call_shift_members: 'Bereitschaften_Personen',
   on_call_shifts: 'Bereitschaften',
+  order_change_lines: 'Nachtragsumfänge_Zeilen',
   order_extra_events: 'Nachträge_Verlauf',
+  order_extra_offers: 'Nachtragsangebote',
+  order_extra_rate_agreements: 'Nachträge_nach_Aufwand',
   order_extras: 'Nachträge',
   order_lines: 'Auftragsumfänge_Zeilen',
   orders: 'Auftragsumfänge',
@@ -267,6 +275,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   sickness_report_events: 'Krankmeldungen_Ereignisse',
   sickness_reports: 'Krankmeldungen',
   site_access_proposals: 'Kunden_Zugangsvorschläge',
+  standby_allowance_rules: 'Zeiterfassung_Bereitschaftspauschale',
   standby_working_time_rules: 'Zeiterfassung_Bereitschaftsregel',
   team_events: 'Teams_Ereignisse',
   team_memberships: 'Teams_Mitglieder',

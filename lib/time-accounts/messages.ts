@@ -136,6 +136,8 @@ const FAILURE_CODES = {
     'missing_employee_mapping',
     'payroll_employee_mapping_missing',
     'missing_code_mapping',
+    'standby_allowance_code_missing',
+    'close_version_changed',
     'load_failed',
     'export_failed',
   ],
@@ -322,6 +324,9 @@ const MESSAGES: ActionMessages = {
         'Für mindestens eine Person fehlt die Personalnummer in der Lohnarten-Zuordnung. Ein Admin bestätigt die Zuordnung neu.',
       missing_code_mapping:
         'In der Lohnarten-Zuordnung fehlt eine Lohnart. Ein Admin bestätigt die Zuordnung neu.',
+      standby_allowance_code_missing:
+        'Für die Bereitschaftspauschale fehlt die Lohnart. Ein Admin trägt sie unter „Regeln & Export“ ein und bestätigt die Zuordnung.',
+      close_version_changed: 'Der Monat wurde inzwischen neu abgeschlossen. Erzeuge den Lohnexport erneut.',
     },
     fallback: 'Der Lohnexport konnte nicht erzeugt werden. Versuche es erneut.',
   },

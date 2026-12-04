@@ -154,6 +154,101 @@ begin
 end;
 $$;
 
+-- A mapping saved before the Bereitschaftspauschale has no code for it and
+-- still exports; every other code stays required. The previous release's
+-- generator, which writes no Pauschale, is refused once a Pauschale reaches
+-- the period
+-- (20271003130001_pay_a_standby_allowance_through_the_payroll_export.sql).
+do $$
+declare
+  v_org constant uuid := '26143000-0000-0000-0000-000000000010';
+  v_admin constant uuid := '26143000-0000-0000-0000-000000000001';
+  v_fixture record;
+  v_employees jsonb;
+  v_codes jsonb;
+  v_mapping uuid;
+  v_export uuid;
+begin
+  select * into v_fixture from pg_temp.export_fixture;
+  select jsonb_agg(jsonb_build_object('employee_record_id', record.id, 'external_employee_reference', 'MA-001'))
+  into v_employees
+  from public.employee_records record where record.organization_id = v_org and record.user_id = v_admin;
+  v_codes := (select jsonb_agg(jsonb_build_object('value_kind', value_kind, 'activity_kind', null,
+      'output_code', upper(value_kind::text)))
+    from unnest(enum_range(null::public.payroll_mapping_value_kind)) value_kind
+    where value_kind::text not in ('credited_activity', 'standby_allowance'))
+    || (select jsonb_agg(jsonb_build_object('value_kind', 'credited_activity', 'activity_kind', activity_kind,
+      'output_code', upper(activity_kind::text)))
+    from unnest(enum_range(null::public.time_segment_kind)) activity_kind);
+  v_mapping := public.create_payroll_mapping_version(v_admin, v_org, v_employees, v_codes,
+    '26143000-0000-0000-0000-000000000050', repeat('5', 64));
+  v_export := public.reserve_payroll_export(v_admin, v_org, v_fixture.period_id, v_mapping, 'p1-23-v2',
+    repeat('4', 64), null, '26143000-0000-0000-0000-000000000051', repeat('3', 64));
+  if (select state from public.payroll_exports where id = v_export) is distinct from 'generating' then
+    raise exception 'a mapping without the Pauschale''s Lohnart did not reserve an export';
+  end if;
+
+  v_mapping := public.create_payroll_mapping_version(v_admin, v_org, v_employees,
+    (select jsonb_agg(code) from jsonb_array_elements(v_codes) code where code->>'value_kind' <> 'payout'),
+    '26143000-0000-0000-0000-000000000052', repeat('2', 64));
+  perform pg_temp.expect_refusal('a mapping without the Auszahlung code',
+    format('select public.reserve_payroll_export(%L, %L, %L, %L, ''p1-23-v2'', repeat(''4'', 64), null, %L, repeat(''1'', 64))',
+      v_admin, v_org, v_fixture.period_id, v_mapping, '26143000-0000-0000-0000-000000000053'),
+    'missing_code_mapping');
+end;
+$$;
+
+-- Rules written before June's close, past the closed-period trigger. First a
+-- Pauschale from 15 June that a later change switched off from the same day:
+-- it never pays in June, so the previous generator still exports June.
+reset role;
+alter table public.standby_allowance_rules disable trigger refuse_standby_allowance_in_closed_period;
+insert into public.standby_allowance_rules (organization_id, effective_from, amount_cents, unit, recorded_at)
+values ('26143000-0000-0000-0000-000000000010', '2026-06-15', 10000, 'week', now()),
+  ('26143000-0000-0000-0000-000000000010', '2026-06-15', null, null, now() + interval '1 second');
+set local role service_role;
+do $$
+declare
+  v_fixture record;
+  v_export uuid;
+begin
+  select * into v_fixture from pg_temp.export_fixture;
+  v_export := public.reserve_payroll_export('26143000-0000-0000-0000-000000000001',
+    '26143000-0000-0000-0000-000000000010', v_fixture.period_id, v_fixture.mapping_id, 'p1-23-v1',
+    repeat('4', 64), null, '26143000-0000-0000-0000-000000000056', repeat('a', 64));
+  if (select state from public.payroll_exports where id = v_export) is distinct from 'generating' then
+    raise exception 'the previous generator was refused a period no Pauschale pays in';
+  end if;
+end;
+$$;
+
+-- Then a Pauschale from 1 May that June inherits.
+reset role;
+insert into public.standby_allowance_rules (organization_id, effective_from, amount_cents, unit)
+values ('26143000-0000-0000-0000-000000000010', '2026-05-01', 10000, 'week');
+alter table public.standby_allowance_rules enable trigger refuse_standby_allowance_in_closed_period;
+set local role service_role;
+
+do $$
+declare
+  v_org constant uuid := '26143000-0000-0000-0000-000000000010';
+  v_admin constant uuid := '26143000-0000-0000-0000-000000000001';
+  v_fixture record;
+  v_export uuid;
+begin
+  select * into v_fixture from pg_temp.export_fixture;
+  perform pg_temp.expect_refusal('the previous generator for a period with a Pauschale',
+    format('select public.reserve_payroll_export(%L, %L, %L, %L, ''p1-23-v1'', repeat(''4'', 64), null, %L, repeat(''7'', 64))',
+      v_admin, v_org, v_fixture.period_id, v_fixture.mapping_id, '26143000-0000-0000-0000-000000000054'),
+    'export_generator_outdated');
+  v_export := public.reserve_payroll_export(v_admin, v_org, v_fixture.period_id, v_fixture.mapping_id,
+    'p1-23-v2', repeat('4', 64), null, '26143000-0000-0000-0000-000000000055', repeat('9', 64));
+  if (select state from public.payroll_exports where id = v_export) is distinct from 'generating' then
+    raise exception 'the current generator did not reserve a period with a Pauschale';
+  end if;
+end;
+$$;
+
 do $$
 declare
   v_function constant text := 'public.reserve_payroll_export(uuid, uuid, uuid, uuid, text, text, uuid, uuid, text)';

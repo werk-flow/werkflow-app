@@ -553,7 +553,7 @@ function openProposals(organizationId: unknown): Row[] {
 
 /** The derivations' read functions, from the seeded world: whole vacation rows, and nobody has left. */
 function rpc(name: string, args: unknown) {
-  if (name === 'read_manager_attention_sets') {
+  if (name === 'read_office_attention_sets') {
     const requests = openRequests(field(args, 'p_organization_id'));
     const accessProposals = openProposals(field(args, 'p_organization_id'));
     reads.push({ table: `rpc ${name}`, rows: requests.length + accessProposals.length });
@@ -565,6 +565,7 @@ function rpc(name: string, args: unknown) {
         overdue_jobs: [],
         due_maintenance: [],
         order_extras: [],
+        ai_approvals: [],
       },
       error: null,
     });

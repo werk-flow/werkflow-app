@@ -116,6 +116,23 @@ export function isTargetPrefetch(
 }
 
 /**
+ * A route prefetch that the start document of a held navigation refuses: a
+ * prefetch of any path but the target's. Next.js predicts the route of a URL
+ * from another URL of the same dynamic route that the document prefetched,
+ * and reuses each segment that does not vary on the parameter (optimistic
+ * routing). The target's prefetch then sends no request at all, and the held
+ * navigation could not tell it from one that has not started yet. Büro's
+ * dashboard links to the Nachträge of other jobs, so a capture of
+ * `/auftraege/[jobNumber]` waited for a request that never came
+ * (werk-flow/werkflow-planning#757). Refused, the target's route is learned
+ * only from a prefetch of the target's own path.
+ */
+export function isForeignPrefetch(request: ObservedRequest, targetPath: string): boolean {
+  const kind = classifyRouteRequest({ method: request.method, requestHeaders: request.headers });
+  return kind === 'prefetch' && decodeURIComponent(new URL(request.url).pathname) !== targetPath;
+}
+
+/**
  * A request that brings a route's data or code: any route prefetch of the app,
  * or a script chunk of the app, such as the one a prefetched loading boundary
  * imports. A held navigation pushes only once none is in flight. A prefetch of

@@ -1,5 +1,5 @@
 import { z } from '@/lib/zod';
-import { Constants } from '@/lib/supabase/database.types';
+import { Constants } from '@werkflow/database-types';
 import { uuidSchema } from '@/lib/validation/uuid';
 
 // Input schemas of the time-tracking Server Actions (entry-write-actions.ts,

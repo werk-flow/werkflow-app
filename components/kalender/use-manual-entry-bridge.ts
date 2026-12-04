@@ -10,6 +10,9 @@ import {
 } from '@/lib/time-tracking/manual-entry-bridge';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 
+/** The routes that render the calendar: its own and the office's start page. */
+const CALENDAR_ROUTES: ReadonlySet<string> = new Set(['/kalender', '/dashboard']);
+
 /**
  * Manual time entries reach the calendar without a read: from the calendar's
  * own dialogs, from the clock elsewhere in the app (the window event) and
@@ -57,7 +60,7 @@ export function useManualEntryBridge({
   }, [handleManualEntrySuccess, organizationId]);
 
   useEffect(() => {
-    if (pathname !== '/kalender') return;
+    if (!CALENDAR_ROUTES.has(pathname)) return;
     const queued = consumeManualEntryBridge({ userId, organizationId });
     if (queued.length > 0) handleManualEntrySuccess(queued);
   }, [handleManualEntrySuccess, userId, organizationId, pathname]);

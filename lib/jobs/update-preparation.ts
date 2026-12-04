@@ -5,7 +5,7 @@ import { validateSiteAndContactForClient } from '@/lib/clients/site-contact-vali
 import { loggedRead } from '@/lib/data/read-request-cache';
 import type { AssignmentEvaluation } from '@/lib/qualifications/types';
 import type { AdminClient } from '@/lib/supabase/admin';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { toJson } from '@/lib/supabase/json';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import type { z } from '@/lib/zod';

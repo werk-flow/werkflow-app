@@ -9,7 +9,7 @@ import { loggedRead } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
 import { discardStorageObjects } from '@/lib/storage/r2';
 import type { AdminClient } from '@/lib/supabase/admin';
-import type { Json } from '@/lib/supabase/database.types';
+import type { Json } from '@werkflow/database-types';
 import { isConfirmedWriteRefusal } from '@/lib/supabase/write-refusal';
 
 import { mapArtifactError } from './errors';

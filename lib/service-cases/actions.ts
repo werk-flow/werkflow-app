@@ -9,7 +9,7 @@ import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { readJobAssignmentOfUser } from '@/lib/jobs/job-access-reads';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { formatSiteRowAddress } from '@/lib/clients/types';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 import { toJson } from '@/lib/supabase/json';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { constrainedValue } from '@/lib/validation/constrained-value';

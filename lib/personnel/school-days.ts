@@ -5,7 +5,7 @@
 // normal target. Full days only: there is no half school day.
 
 import { addLocalDays } from '@/lib/date-time/berlin';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 import { formatGermanDate, formatGermanDateRange } from '@/lib/utils';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 import { getWeekdayIndex, WEEKDAY_LABELS } from './schedule';

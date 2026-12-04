@@ -1,4 +1,5 @@
 import { OfficeStartView, type OfficeStartRead } from '@/components/dashboard/office-start-sections';
+import { OfficeStartPageSkeleton } from '@/components/loading-states/office-start-page-skeleton';
 import type { AttentionTask } from '@/lib/attention/types';
 
 /**
@@ -74,6 +75,9 @@ const CASES = [
   ['attention-stale-empty', read('stale', { tasks: [] })],
 ] as const;
 
+/** The page column beside the 256 px sidebar at 768 px, where the placeholder is measured. */
+const COLUMN_AT_768 = { width: 512, height: 900, display: 'flex', flexDirection: 'column' } as const;
+
 export function OfficeStartContractFixture() {
   return (
     <>
@@ -82,6 +86,10 @@ export function OfficeStartContractFixture() {
           <OfficeStartView attention={attention} />
         </div>
       ))}
+      {/* What the office sees first: the server's placeholder until the calendar's code arrives. */}
+      <main data-testid="office-start-placeholder" style={COLUMN_AT_768}>
+        <OfficeStartPageSkeleton />
+      </main>
     </>
   );
 }

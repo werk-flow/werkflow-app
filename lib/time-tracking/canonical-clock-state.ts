@@ -4,7 +4,7 @@ import { loggedRead, logReadErrors } from '@/lib/data/read-request-cache';
 import { getJobDisplayTitle } from '@/lib/jobs/types';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 import { projectedTransitionEntries } from './canonical-entries';
 import { clockDayTotals } from './clock-day-totals';
 import { readResumeActivity } from './resume-activity';

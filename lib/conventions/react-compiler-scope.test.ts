@@ -16,6 +16,7 @@ import { listProductSources, parseProductSource, repositoryRoot } from './produc
 const COMPILED_CHAT_MODULES = [
   'components/ki/ki-chat.tsx',
   'components/ki/ki-file-card.tsx',
+  'components/ki/ki-panel.tsx',
   'components/ki/ki-rows.tsx',
   'components/ki/ki-thread-list.tsx',
   'components/ki/ki-timeline.tsx',

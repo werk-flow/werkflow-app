@@ -2,7 +2,7 @@ import 'server-only';
 import type { PostgrestError, PostgrestSingleResponse } from '@supabase/supabase-js';
 import type { ActionFailure } from '@/lib/action-result';
 import type { AdminClient } from '@/lib/supabase/admin';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { logError } from '@/lib/logging';
 import type { QualificationWorkspace } from './types';

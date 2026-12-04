@@ -6,7 +6,7 @@ import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import type { AuthContext } from '@/lib/jobs/auth';
 import { logError } from '@/lib/logging';
 import type { AdminClient } from '@/lib/supabase/admin';
-import type { Json } from '@/lib/supabase/database.types';
+import type { Json } from '@werkflow/database-types';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { z } from '@/lib/zod';
 import { ARTICLE_PRICE_KINDS, PRICE_QUANTITIES } from './article-price-terms';

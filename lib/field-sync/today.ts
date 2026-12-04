@@ -8,7 +8,7 @@ import { logReadFailure } from '@/lib/data/read-request-cache';
 import { formatBerlinLocalDate, getLocalDayEnd, getLocalDayStart } from '@/lib/date-time/berlin';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
-import type { FieldSyncToday, FieldSyncTodayAssignment } from './today-snapshot';
+import type { FieldSyncToday, FieldSyncTodayAssignment } from '@werkflow/contracts/today';
 
 // The server side of the today snapshot (decision record 0010, "Device data"):
 // the caller's own scheduled job visits on the current Berlin day, limited to

@@ -11,15 +11,13 @@ import {
   type OfflineTransitionResult,
 } from '@/lib/time-tracking/transition-core';
 import type { TimeTransitionError } from '@/lib/time-tracking/types';
-import { FORBIDDEN, INVALID, UNAVAILABLE, type FieldSyncVerdict } from './outcomes';
+import { FORBIDDEN, INVALID, UNAVAILABLE, type FieldSyncVerdict } from '@werkflow/contracts/outcomes';
 
 // The `time.transition` operation of field sync v1: a clock start, switch or
 // end captured on the phone, recorded at its captured time through the same
 // transition core as an online clock call. The database function owns the
 // offline window, the order rule and the closed periods; this module maps its
 // answer to an outcome class.
-
-export const TIME_TRANSITION_KIND = 'time.transition';
 
 const payloadSchema = z.strictObject({
   action: z.enum(['start', 'switch', 'end']),

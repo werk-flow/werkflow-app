@@ -1,6 +1,7 @@
 import { describeFailure } from '@/lib/action-messages';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import { aiThreadRowSchema } from '@/lib/ai/thread-rows';
+import type { AiSubject } from '@/lib/ai/subject';
 import { z } from '@/lib/zod';
 
 // The browser side of `POST /api/ki/threads/[threadId]/turns`
@@ -91,15 +92,23 @@ export async function sendTurn(input: {
   text: string;
   /** The uploads the message attaches, in the order shown. */
   fileIds?: readonly string[];
+  /** The page object a panel's message names (B8): its kind and id, never a text of the page. */
+  subject?: AiSubject | undefined;
   signal: AbortSignal;
   onEvent: (event: TurnEvent) => void;
 }): Promise<TurnOutcome> {
-  const { organizationId, threadId, commandId, text, fileIds, signal, onEvent } = input;
+  const { organizationId, threadId, commandId, text, fileIds, subject, signal, onEvent } = input;
   try {
     const response = await fetch(`/api/ki/threads/${threadId}/turns`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ organizationId, commandId, text, ...(fileIds?.length ? { fileIds } : {}) }),
+      body: JSON.stringify({
+        organizationId,
+        commandId,
+        text,
+        ...(fileIds?.length ? { fileIds } : {}),
+        ...(subject ? { subject } : {}),
+      }),
       signal,
     });
     if (!response.ok || !response.body) {

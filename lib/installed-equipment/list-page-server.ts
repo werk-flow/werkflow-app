@@ -7,7 +7,7 @@ import { formatSiteRowAddress } from '@/lib/clients/types';
 import { logReadErrors, logReadFailure } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
 import { requireServiceManager, type ServiceAdminClient } from '@/lib/service-cases/manager-context';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { uuidSchema } from '@/lib/validation/uuid';

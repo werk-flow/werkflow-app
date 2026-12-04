@@ -1,6 +1,6 @@
 // Company document profile rows for the route boundary fixtures.
 
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 
 type CompanyProfileRow = Database['public']['Tables']['company_document_profiles']['Row'];
 

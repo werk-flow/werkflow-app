@@ -8,14 +8,20 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
+import { TextLink } from '@/components/ui/text-link';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { formatEuroCents } from '@/lib/document-rendering/format';
+import { OFFER_STATUS_LABELS } from '@/lib/offers/types';
 import {
+  agreedTimeAndMaterial,
+  ratesFrozen,
   EXTRA_AUTHORIZATION_CHANNEL_LABELS,
+  EXTRA_DECISION_BADGE,
   EXTRA_DECISION_LABELS,
   EXTRA_EVENT_LABELS,
   EXTRA_LEAD_STATE_LABELS,
+  EXTRA_PRICE_BADGE,
   EXTRA_PRICE_BASIS_LABELS,
   EXTRA_PRICE_STATUS_LABELS,
   type OfficeOrderExtra,
@@ -23,21 +29,14 @@ import {
 } from '@/lib/orders/extra-types';
 import type { WorkLeadTarget } from '@/lib/projects/work-lead-types';
 import { formatBerlin, formatGermanDate } from '@/lib/utils';
+import { ExtraOfferButton } from './extra-offer-button';
 import { OrderExtraDialog, type OrderExtraDialogStep } from './order-extra-dialog';
-
-const PRICE_BADGE = {
-  unpriced: 'warning',
-  priced: 'secondary',
-  agreed: 'success',
-  disputed: 'destructive',
-} as const;
-const DECISION_BADGE = { open: 'outline', released: 'success', declined: 'secondary' } as const;
 
 /**
  * „Nachträge“ of a job or project for Admin and Büro: each Regie- oder
  * Änderungsnachweis the field reported on the ordered work, what the customer
  * said on site, the lead's review, the price and the office's decision, with
- * the steps to take and the history. Shown beside the Auftragsumfang.
+ * the steps to take, its Nachtragsangebote and the history. Shown beside the Auftragsumfang.
  */
 export function WorkExtrasSection({ extras: read }: { extras: WorkExtras | 'failed' }) {
   const hydrated = useHydrated();
@@ -69,15 +68,17 @@ export function WorkExtrasSection({ extras: read }: { extras: WorkExtras | 'fail
           >
             <div className="flex flex-wrap items-center gap-2">
               <p className="min-w-0 font-medium wrap-anywhere">{extra.title}</p>
-              <Badge variant={PRICE_BADGE[extra.priceStatus]}>
+              <Badge variant={EXTRA_PRICE_BADGE[extra.priceStatus]}>
                 {EXTRA_PRICE_STATUS_LABELS[extra.priceStatus]}
               </Badge>
-              <Badge variant={DECISION_BADGE[extra.decision]}>{EXTRA_DECISION_LABELS[extra.decision]}</Badge>
+              <Badge variant={EXTRA_DECISION_BADGE[extra.decision]}>
+                {EXTRA_DECISION_LABELS[extra.decision]}
+              </Badge>
               <Badge variant="outline">{EXTRA_LEAD_STATE_LABELS[extra.leadState]}</Badge>
             </div>
             <ExtraFacts extra={extra} />
             <div className="flex flex-wrap gap-2">
-              {(['price', 'released', 'disputed', 'declined'] as const)
+              {(['price', 'time_and_material', 'released', 'disputed', 'declined'] as const)
                 .filter((step) => stepOffered(extra, step))
                 .map((step) => (
                   <Button
@@ -91,7 +92,9 @@ export function WorkExtrasSection({ extras: read }: { extras: WorkExtras | 'fail
                     {STEP_LABELS[step]}
                   </Button>
                 ))}
+              {offerable(extra) && <ExtraOfferButton extra={extra} disabled={!hydrated} />}
             </div>
+            <ExtraOffers extra={extra} />
             <ExtraHistory extra={extra} />
           </article>
         ))
@@ -116,6 +119,7 @@ function ExtrasLiveRefresh({ work }: { work: WorkLeadTarget }) {
 
 const STEP_LABELS: Readonly<Record<OrderExtraDialogStep, string>> = {
   price: 'Preis erfassen',
+  time_and_material: 'Nach Aufwand vereinbaren',
   released: 'Freigeben',
   disputed: 'Als strittig markieren',
   declined: 'Ablehnen',
@@ -128,7 +132,47 @@ function stepOffered(extra: OfficeOrderExtra, step: OrderExtraDialogStep): boole
   if (step === 'released') return extra.decision !== 'released';
   if (step === 'declined') return extra.decision !== 'declined';
   if (step === 'disputed') return extra.priceStatus !== 'disputed';
+  if (step === 'time_and_material') {
+    return extra.decision !== 'declined' && !agreedTimeAndMaterial(extra) && !offeredNow(extra);
+  }
   return true;
+}
+
+/** Whether the revision the Nachtrag reports has a Nachtragsangebot open or accepted. */
+function offeredNow(extra: OfficeOrderExtra): boolean {
+  return extra.offers.some(
+    (offer) =>
+      offer.current &&
+      (offer.status === 'entwurf' || offer.status === 'gesendet' || offer.status === 'angenommen'),
+  );
+}
+
+/**
+ * Whether the Nachtrag takes a Nachtragsangebot: it is neither withdrawn nor
+ * declined, and the revision it reports now has none open or accepted and froze
+ * no rates „nach Aufwand“. One of an earlier revision can no longer be
+ * accepted and blocks nothing.
+ */
+function offerable(extra: OfficeOrderExtra): boolean {
+  if (extra.leadState === 'withdrawn' || extra.decision === 'declined') return false;
+  return !offeredNow(extra) && !ratesFrozen(extra);
+}
+
+/** The Nachtrag's Nachtragsangebote, each linked to its page with its state. */
+function ExtraOffers({ extra }: { extra: OfficeOrderExtra }) {
+  if (extra.offers.length === 0) return null;
+  return (
+    <ul className="space-y-1">
+      {extra.offers.map((offer) => (
+        <li key={offer.offerId} className="wrap-anywhere">
+          {'Nachtragsangebot '}
+          <TextLink href={`/angebote/${offer.offerId}`}>{offer.offerNumber}</TextLink>
+          {` · ${OFFER_STATUS_LABELS[offer.status]}`}
+          {!offer.current && ' · zu einer früheren Fassung des Nachweises'}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 function ExtraFacts({ extra }: { extra: OfficeOrderExtra }) {
@@ -148,6 +192,7 @@ function ExtraFacts({ extra }: { extra: OfficeOrderExtra }) {
     ['Kunde', answered ? answer : extra.authorizationState === 'requested' ? 'Angefragt' : 'Nicht angefragt'],
     ['Abrechnung', extra.priceBasis ? EXTRA_PRICE_BASIS_LABELS[extra.priceBasis] : 'Noch offen'],
     ['Betrag netto', extra.amountCents === null ? null : formatEuroCents(extra.amountCents)],
+    ['Vereinbart', agreedTimeAndMaterial(extra) ? 'Nach Aufwand, Sätze im Auftragsumfang' : null],
     ['Terminauswirkung', extra.scheduleImpact],
     ['Nachweis', `Version ${extra.revisionNumber}`],
   ];

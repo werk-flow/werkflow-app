@@ -232,9 +232,15 @@ export function ParkplatzPanel({
   }, [registerDropZone]);
 
   useEffect(() => {
-    // Escape closes the panel unless a dialog above it owns the key.
+    // Escape closes the panel unless a dialog above it owns the key, or its page hides it
+    // (the office start's tasks pane).
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('[role="dialog"]'))
+      if (
+        event.key === 'Escape' &&
+        !event.defaultPrevented &&
+        !document.querySelector('[role="dialog"]') &&
+        panelRef.current?.getClientRects().length
+      )
         onClose();
     };
     document.addEventListener('keydown', onKeyDown);

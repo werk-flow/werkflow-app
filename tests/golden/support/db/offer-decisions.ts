@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
+import type { SkontoTier } from '../../../../lib/offers/skonto-tiers';
+import { toJson } from '../../../../lib/supabase/json';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { createAdminClient } from './shared';
 import type { TestWorld } from '../world';
@@ -75,6 +77,7 @@ export async function seedDecidedOffer(
   world: TestWorld,
   title: string,
   stage: OfferDecisionStage,
+  skontoTiers: readonly SkontoTier[] = [],
 ): Promise<string> {
   const admin = createAdminClient();
   const organization = { p_actor_id: world.users.buero.id, p_organization_id: world.orgId };
@@ -105,6 +108,13 @@ export async function seedDecidedOffer(
     )
     .throwOnError();
   if (!offerId) throw new Error('The offer decision fixture returned no offer.');
+  // „Skonto für Anzahlung“ on the draft, which the send freezes into revision 1.
+  if (skontoTiers.length > 0)
+    await admin
+      .from('offers')
+      .update({ skonto_tiers: toJson(skontoTiers) })
+      .eq('id', offerId)
+      .throwOnError();
   await admin
     .rpc('save_offer_content', {
       ...organization,
@@ -127,7 +137,7 @@ export async function seedDecidedOffer(
       p_sent_on: berlinToday(),
       p_recipient_name: recipient,
       p_recipient_address: 'Zedernallee 4, 10115 Berlin',
-      p_snapshot: { positionTypes: true },
+      p_snapshot: { positionTypes: true, ...(skontoTiers.length > 0 ? { skontoTiers: true } : {}) },
       p_document_id: documentId,
       p_storage_path: `${world.orgId}/${documentId}/Angebot.pdf`,
       p_file_name: `Angebot ${offerId}.pdf`,

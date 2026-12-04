@@ -62,7 +62,7 @@ The calendar (`Kalender`) is the shared planning view of the office. It connects
 - **Overlap.** Another shift with the same label in the same time asks once and saves on the second submit. Without a label, every unlabeled shift counts as the same rota.
 - **Change, end and handover.** A planned shift may be changed or cancelled. A running shift keeps its start; its end, people, label and note may change. „Jetzt beenden“ ends it now. „Übergeben“ ends the running shift now and starts the next with its people and note from the same moment, in one step. Every write keeps the shift's state before it in the history, which the office reads per shift under „Verlauf“.
 - **Who is on call.** The dashboard of every role shows „Bereitschaft jetzt“: the people on call with the phone number of their personnel record and the handover note, and the member's own next shifts. A shift counts from its start until its end, across midnight, weekends and DST changes. Employees read the shifts of their organization, never who planned them or the history.
-- **No time.** A shift books no time, changes no Zeitkonto and is not a dispatch. Standby and callout time stay time kinds of [time tracking](time-tracking.md).
+- **No time, but the Pauschale.** A shift books no time, changes no Zeitkonto and is not a dispatch. Standby and callout time stay time kinds of [time tracking](time-tracking.md). Where the organization pays a Bereitschaftspauschale, the shifts decide who earns it in the payroll export, as the history recorded them at the period's close ([time tracking](time-tracking.md#current-product-baseline), „Bereitschaftspauschale“).
 
 ### Current limits
 

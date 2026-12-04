@@ -7,7 +7,7 @@ import { verifySameOriginJsonRequest } from '@/lib/security/same-origin';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { resolveActiveContextForUser, type ActionContext } from '@/lib/org/action-context';
 import { uuidSchema } from '@/lib/validation/uuid';
-import { FORBIDDEN, INVALID, type FieldSyncVerdict } from './outcomes';
+import { FORBIDDEN, INVALID, type FieldSyncVerdict } from '@werkflow/contracts/outcomes';
 
 // The caller of a field sync request (decision record 0010): the Supabase
 // session cookie of the web app or an `Authorization: Bearer` access token of

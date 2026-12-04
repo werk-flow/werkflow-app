@@ -21,6 +21,7 @@ import { discountText } from '@/lib/price-catalog/customer-conditions';
 import type { WorkLeadTarget } from '@/lib/projects/work-lead-types';
 import { formatBerlin, formatGermanDate } from '@/lib/utils';
 import { WorkChargingBasisDialog } from './work-charging-basis-dialog';
+import { SkontoTermsLine } from './work-skonto-terms';
 
 /**
  * Whether the work holds an order from an accepted offer (for a job, also
@@ -56,7 +57,6 @@ export function WorkChargingBasisSection({
   }
   const [current, ...earlier] = bases.versions;
   if (order !== 'none' && !current) return null;
-  const newestVersion = current?.version ?? 0;
   return (
     <section aria-labelledby="work-charging-basis-title" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -88,7 +88,7 @@ export function WorkChargingBasisSection({
       {open && (
         <WorkChargingBasisDialog
           target={target}
-          newestVersion={newestVersion}
+          newest={{ version: current?.version ?? 0, skontoTiers: current?.skontoTiers ?? [] }}
           onClose={() => setOpen(false)}
         />
       )}
@@ -130,7 +130,10 @@ function ChargingBasisVersions({
   );
 }
 
-/** One version: its kind with the rates or the Festpreis, who ordered it when and how, and who recorded it. */
+/**
+ * One version: its kind with the rates or the Festpreis, its „Skonto für
+ * Anzahlung“, who ordered it when and how, and who recorded it.
+ */
 function ChargingBasisVersionView({ version }: { version: ChargingBasisVersion }) {
   const { basis } = version;
   return (
@@ -146,6 +149,7 @@ function ChargingBasisVersionView({ version }: { version: ChargingBasisVersion }
       ) : (
         <ChargingRates pricing={basis.pricing} />
       )}
+      <SkontoTermsLine tiers={version.skontoTiers} />
       <p>
         {`Beauftragt von ${version.orderedByName} am ${formatGermanDate(version.orderedOn)} per ${ORDER_CHANNEL_LABELS[version.orderChannel]}`}
       </p>
@@ -159,14 +163,14 @@ function ChargingBasisVersionView({ version }: { version: ChargingBasisVersion }
   );
 }
 
-/** The frozen rates and the material discount, each with where its price came from. */
-function ChargingRates({ pricing }: { pricing: ChargingPricing }) {
+/** The frozen rates and the material discount, each with where its price came from; also a Nachtrag's „nach Aufwand“. */
+export function ChargingRates({ pricing }: { pricing: ChargingPricing }) {
   const { condition } = pricing;
   return (
     <div className="space-y-1">
       {pricing.rates.length === 0 ? (
         <p className="text-muted-foreground">
-          Für den Auftragstag war keine Leistung der Art Arbeit oder Anfahrt mit Preis im Katalog.
+          Du hast keine Sätze für Arbeit oder Anfahrt aus dem Katalog vereinbart.
         </p>
       ) : (
         <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">

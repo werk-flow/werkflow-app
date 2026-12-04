@@ -4,7 +4,7 @@ import { z } from '@/lib/zod';
 import type { AuthContext } from '@/lib/jobs/auth';
 import type { EffectiveResponsibilityHolder } from '@/lib/responsibilities/resolution';
 import type { AdminClient } from '@/lib/supabase/admin';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 
 import { mapHandoverError } from './errors';
 import { workHandoverPackageId } from './identity';
