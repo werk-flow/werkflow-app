@@ -173,6 +173,26 @@ function readGuards(scope: ts.Node): ReadGuard[] {
     if (ts.isIdentifier(condition) || ts.isPropertyAccessExpression(condition))
       guards.push({ data: condition.getText(), failure: null, loading: null });
   }
+  for (const node of descendants(scope, ts.isIfStatement)) {
+    if (!ts.isIfStatement(node)) continue;
+    const condition = unparen(node.expression);
+    if (!ts.isPrefixUnaryExpression(condition) || condition.operator !== ts.SyntaxKind.ExclamationToken)
+      continue;
+    const data = unparen(condition.operand);
+    const branch = node.thenStatement;
+    const first = ts.isBlock(branch) && branch.statements.length === 1 ? branch.statements[0] : undefined;
+    const returned = ts.isReturnStatement(branch)
+      ? branch
+      : first && ts.isReturnStatement(first)
+        ? first
+        : null;
+    if (
+      returned?.expression &&
+      hasReadError(returned.expression) &&
+      (ts.isIdentifier(data) || ts.isPropertyAccessExpression(data))
+    )
+      guards.push({ data: data.getText(), failure: null, loading: null });
+  }
   return guards;
 }
 
@@ -185,7 +205,12 @@ export function clientReadVisibilityFindings(
   const source = parseProductSource(file, text);
   const findings = new Set<string>();
   const visit = (scope: ts.Node): void => {
-    if (ts.isFunctionLike(scope) && 'body' in scope && scope.body) {
+    // Async Server Components gate the initial reader/trigger. The server
+    // failure checks own them; this scan judges mounted client render paths.
+    const asyncReader =
+      ts.canHaveModifiers(scope) &&
+      ts.getModifiers(scope)?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword);
+    if (ts.isFunctionLike(scope) && 'body' in scope && scope.body && !asyncReader) {
       const body = scope.body;
       const aliases = localAliases(body);
       const errors = descendants(body, (node) => /^(RegionLoadError|SectionError)$/.test(jsxName(node)));
@@ -204,6 +229,7 @@ export function clientReadVisibilityFindings(
         if (guard.failure && ownErrors.length > 0) {
           for (const state of [
             { hasData: false, retrying: false, failed: true },
+            { hasData: false, retrying: true, failed: true },
             { hasData: true, retrying: false, failed: true },
             { hasData: true, retrying: true, failed: true },
           ]) {

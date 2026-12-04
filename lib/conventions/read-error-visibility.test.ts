@@ -1,5 +1,4 @@
 // Rule test: failed reads keep their failure, retry and open editor reachable.
-// check:changed scans components/**/*.ts components/**/*.tsx hooks/**/*.ts hooks/**/*.tsx
 import { expect, test } from 'bun:test';
 import ts from 'typescript';
 import { listProductSources, parseProductSource } from './product-sources';
@@ -417,6 +416,29 @@ test('a nullable refreshed prop cannot decide the open dialog lifetime', () => {
     .replace('terms={terms}', 'terms={terms ?? openedWith}')
     .replace('setOpen(false)', 'setOpenedWith(null)');
   expect(clientReadVisibilityFindings('components/probe.tsx', after)).toEqual([]);
+  for (const errorReturn of [
+    'if (!terms) return <RegionLoadError>Lesen fehlgeschlagen.</RegionLoadError>;',
+    'if (!terms) { return <RegionLoadError>Lesen fehlgeschlagen.</RegionLoadError>; }',
+  ]) {
+    const early = `function ClientPaymentTermsSection({ terms }) {
+      const [open] = useState(false);
+      ${errorReturn}
+      return open && <PaymentTermsDialog terms={terms} />;
+    }`;
+    expect(clientReadVisibilityFindings('components/probe.tsx', early)).toEqual([
+      'components/probe.tsx::ClientPaymentTermsSection::terms: failed refresh unmounts PaymentTermsDialog',
+    ]);
+  }
+  expect(
+    clientReadVisibilityFindings(
+      'app/probe.tsx',
+      `async function DialogData() {
+    const options = await readOptions();
+    if (!options.success) return <RegionLoadError>Lesen fehlgeschlagen.</RegionLoadError>;
+    return <CreateRequestDialog options={options.items} />;
+  }`,
+    ),
+  ).toEqual([]);
 });
 
 test('client read failures stay reachable on first failure, refresh and retry', () => {
@@ -430,6 +452,7 @@ test('client read failures stay reachable on first failure, refresh and retry', 
   expect(scan(base.replace('PLACEHOLDER', ''))).toEqual([]);
   expect(scan(base.replace('PLACEHOLDER', 'if (!data) return null;'))).toEqual([
     'components/probe.tsx::Options::read.data: failure/retry hidden without last data',
+    'components/probe.tsx::Options::read.data: failure/retry hidden without last data during retry',
   ]);
   expect(scan(base.replace('PLACEHOLDER', 'if (data) return <Rows data={data} />;'))).toEqual([
     'components/probe.tsx::Options::read.data: failure/retry hidden with last data',
@@ -437,7 +460,7 @@ test('client read failures stay reachable on first failure, refresh and retry', 
   ]);
   expect(
     scan(base.replace('PLACEHOLDER', '').replace('read.failure &&', 'data && read.failure &&')),
-  ).toHaveLength(1);
+  ).toHaveLength(2);
   expect(
     scan(base.replace('PLACEHOLDER', '').replace('read.failure &&', '!data && read.failure &&')),
   ).toHaveLength(2);
@@ -446,7 +469,11 @@ test('client read failures stay reachable on first failure, refresh and retry', 
     scan(base.replace('PLACEHOLDER', 'if (read.loading && !read.failure) return <Skeleton />;')),
   ).toEqual([]);
   expect(scan(base.replace('PLACEHOLDER', 'if (read.loading) return <Skeleton />;'))).toEqual([
+    'components/probe.tsx::Options::read.data: failure/retry hidden without last data during retry',
     'components/probe.tsx::Options::read.data: failure/retry hidden with last data during retry',
+  ]);
+  expect(scan(base.replace('PLACEHOLDER', 'if (!data && read.loading) return <Skeleton />;'))).toEqual([
+    'components/probe.tsx::Options::read.data: failure/retry hidden without last data during retry',
   ]);
 });
 
@@ -460,6 +487,7 @@ test('destructured reads and a second region cannot conceal a hidden retry', () 
   }`;
   expect(clientReadVisibilityFindings('components/probe.tsx', source)).toEqual([
     'components/probe.tsx::Options::rows: failure/retry hidden without last data',
+    'components/probe.tsx::Options::rows: failure/retry hidden without last data during retry',
   ]);
   expect(
     clientReadVisibilityFindings('components/probe.tsx', source.replace('rows && failed', 'failed')),
