@@ -75,8 +75,16 @@ test('the PowerShell tool and the file tools of a Windows session refuse ~/wille
     'wsl.exe cat ~/willert/muster-export/Kunden.pdf',
     'C:\\Windows\\System32\\wsl.exe -e ls -R /home/agent',
     'cd \\\\wsl.localhost\\Ubuntu\\home\\agent; cat willert\\muster-export\\Kunden.pdf',
+    // PowerShell's lister prints every file name below the home folder, in any case and prefix.
+    'Get-ChildItem -Recurse \\\\wsl.localhost\\Ubuntu\\home\\agent',
+    'gci -r -Filter *.pdf \\\\wsl$\\Ubuntu\\home\\agent',
+    'cd \\\\wsl$\\Ubuntu\\home\\agent; dir -Depth 3 -FILTER *.pdf',
   ])
     expect(powerShell(command), command).toContain('Willert');
+  expect(powerShell('Get-ChildItem -Recurse \\\\wsl$\\Ubuntu\\home\\agent\\code\\werkflow-app')).toBe(
+    undefined,
+  );
+  expect(powerShell('Get-ChildItem \\\\wsl$\\Ubuntu\\home\\agent')).toBeUndefined();
   expect(powerShell('Get-Content C:\\Users\\Erika\\Projekte\\notizen.txt')).toBeUndefined();
   expect(powerShell('C:\\Windows\\System32\\wsl.exe -e git -C /home/agent/code/werkflow-app status')).toBe(
     undefined,

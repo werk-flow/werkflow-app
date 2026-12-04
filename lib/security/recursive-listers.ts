@@ -4,10 +4,16 @@ import type { ShellWord } from './shell-words';
 // (lib/security/boat-key-access.ts) refuses them on a folder whose file names
 // are private, such as a customer's raw documents.
 
+/** PowerShell's lister by its name and aliases, as the guard spells a program: in lower case. */
+const POWERSHELL_LISTERS = new Set(['get-childitem', 'gci', 'dir']);
+/** `-Recurse` and `-Depth`, which PowerShell matches in any case and by an unambiguous prefix (`-r`, `-dep`). */
+const POWERSHELL_RECURSE = /^-(?:r(?:e(?:c(?:u(?:r(?:se?)?)?)?)?)?|dep(?:th?)?)$/i;
+
 /** Whether the program prints the name of every file below a folder it is given or runs in. */
 export function listsRecursively(name: string, args: readonly ShellWord[]): boolean {
   if (['find', 'tree', 'fd', 'fdfind'].includes(name)) return true;
   const texts = args.map((arg) => arg.text);
+  if (POWERSHELL_LISTERS.has(name) && texts.some((text) => POWERSHELL_RECURSE.test(text))) return true;
   if (name === 'ls') return texts.some((text) => /^-[a-zA-Z]*R/.test(text) || text === '--recursive');
   // `du` prints every folder name below its operand, and every file name with `-a`.
   return name === 'du';
@@ -45,8 +51,12 @@ const FD_VALUE_FLAGS = [
   '--base-directory',
   '--search-path',
 ];
+/** Get-ChildItem's options that take a value, in lower case: PowerShell matches them in any case. */
+const POWERSHELL_VALUE_FLAGS = new Set(['-filter', '-include', '-exclude', '-depth', '-attributes']);
 /** The listers' options that take the next word as their value, which is no folder operand. */
 const LISTER_VALUE_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ['get-childitem', POWERSHELL_VALUE_FLAGS],
+  ['gci', POWERSHELL_VALUE_FLAGS],
   [
     'du',
     new Set([
@@ -76,7 +86,11 @@ export function listerNamesFolder(name: string, args: readonly ShellWord[]): boo
     // A long option without `=` may take the next word as its value (`--time-style long-iso`):
     // that word is no folder, so a lister given only such words lists where it runs.
     const next = args[index + 1]?.text ?? '-';
-    if (valueFlags.has(text) || (text.startsWith('--') && !text.includes('=') && !next.startsWith('-')))
+    if (
+      valueFlags.has(text) ||
+      valueFlags.has(text.toLowerCase()) ||
+      (text.startsWith('--') && !text.includes('=') && !next.startsWith('-'))
+    )
       index++;
     else if (!text.startsWith('-')) operands++;
   }
