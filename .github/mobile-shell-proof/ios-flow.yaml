@@ -1,0 +1,22 @@
+# Walks the three root destinations and the Mehr stack by tapping, as a person would; deep links
+# stop at iOS's "Open in" prompt. Ends with a swipe back, so the next theme starts on Mehr.
+appId: app.werkflow.mobile.dev
+---
+- tapOn: "Heute"
+- extendedWaitUntil:
+    visible: "Hier siehst du bald deine Einsätze von heute."
+    timeout: 20000
+- takeScreenshot: proof/ios-heute-${THEME}
+- tapOn: "Zeit"
+- assertVisible: "Hier stempelst du bald ein und aus und siehst dein Zeitkonto."
+- takeScreenshot: proof/ios-zeit-${THEME}
+- tapOn: "Mehr"
+- assertVisible: "Über WerkFlow"
+- takeScreenshot: proof/ios-mehr-${THEME}
+- tapOn: "Über WerkFlow"
+- assertVisible: "Variante"
+- takeScreenshot: proof/ios-ueber-${THEME}
+- swipe:
+    start: 0%, 40%
+    end: 80%, 40%
+- assertNotVisible: "Variante"

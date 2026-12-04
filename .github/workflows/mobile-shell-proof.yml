@@ -67,6 +67,12 @@ jobs:
           xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -40
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: 17
+      - name: Install Maestro
+        run: curl -fsSL "https://get.maestro.mobile.dev" | bash
       - name: Run on the simulator and capture
         working-directory: apps/mobile
         run: bash ../../.github/mobile-shell-proof/ios.sh
