@@ -18,10 +18,9 @@ export const PURCHASE_ORDER_COLUMNS: readonly SkeletonColumn[] = [
   { id: 'createdAt', header: 'Angelegt', skeleton: <Skeleton className="h-4 w-20" /> },
 ];
 
+// Position and the supplier's article number sit in the article cell, so the table fits a tablet beside the sidebar.
 export const PURCHASE_ORDER_LINE_COLUMNS: readonly SkeletonColumn[] = [
-  { id: 'position', header: 'Pos.', skeleton: <Skeleton className="h-4 w-6" /> },
   { id: 'article', header: 'Artikel', skeleton: <Skeleton className="h-4 w-48 max-w-full" /> },
-  { id: 'number', header: 'Art.-Nr. Großhändler', skeleton: <Skeleton className="h-4 w-24" /> },
   {
     id: 'quantity',
     header: 'Menge',

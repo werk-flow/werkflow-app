@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getInventoryUnitLabel } from '../../../lib/inventory/types';
 import { rpcArgs } from '../../../lib/supabase/rpc-args';
-import { worldName } from '../../../lib/testing/seed-world-plan';
 import { createAdminClient } from '../../golden/support/db/shared';
 import type { TestWorld } from '../../golden/support/world';
 
@@ -12,7 +11,8 @@ import type { TestWorld } from '../../golden/support/world';
  */
 export async function ensureAuditOrder(world: TestWorld): Promise<string> {
   const admin = createAdminClient();
-  const orderNumber = `NR-${world.runId}`;
+  // Constant texts: the visual references compare them across runs, and each world is its own organization.
+  const orderNumber = 'NR-4711';
   // Found again by its number, so every audit of one world opens the same order.
   const { data: existing, error: readError } = await admin
     .from('inventory_purchase_orders')
@@ -24,7 +24,7 @@ export async function ensureAuditOrder(world: TestWorld): Promise<string> {
   if (existing) return existing.id;
   const { data: supplier, error: supplierError } = await admin
     .from('inventory_suppliers')
-    .insert({ organization_id: world.orgId, name: worldName('Großhandel Nordrohr', world.runId) })
+    .insert({ organization_id: world.orgId, name: 'Großhandel Nordrohr' })
     .select('id')
     .single();
   if (supplierError) throw new Error(`Failed to seed the order's supplier: ${supplierError.message}`);

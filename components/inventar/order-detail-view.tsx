@@ -91,7 +91,9 @@ export function PurchaseOrderDetailView({ order }: { order: PurchaseOrderDetail 
         </dl>
       </section>
       <section className="space-y-3" aria-labelledby="order-lines">
-        <SectionTitle id="order-lines">Positionen</SectionTitle>
+        <SectionTitle as="h2" id="order-lines">
+          Positionen
+        </SectionTitle>
         <LineCards lines={order.lines} />
         <LinesDesktopTable lines={order.lines} />
       </section>
@@ -170,9 +172,16 @@ function LinesDesktopTable({ lines }: { lines: PurchaseOrderLine[] }) {
         <TableBody>
           {lines.map((line) => (
             <TableRow key={line.id}>
-              <TableCell className="tabular-nums">{line.position}</TableCell>
-              <TableCell className="max-w-72 break-words font-medium">{line.shortText}</TableCell>
-              <TableCell className="max-w-40 break-words">{line.supplierArticleNumber ?? NO_VALUE}</TableCell>
+              <TableCell className="max-w-72 break-words">
+                <span className="font-medium">
+                  {line.position}. {line.shortText}
+                </span>
+                {line.supplierArticleNumber && (
+                  <span className="block text-xs text-muted-foreground">
+                    Art.-Nr. {line.supplierArticleNumber}
+                  </span>
+                )}
+              </TableCell>
               <TableCell className="text-right tabular-nums">
                 {formatInventoryQuantity(line.quantity, line.unitText, 3)}
               </TableCell>

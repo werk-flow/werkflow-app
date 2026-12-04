@@ -92,7 +92,7 @@ function OrderFilterBar({
   onCreate: () => void;
 }) {
   return (
-    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-center">
+    <div className="grid grid-cols-2 gap-2 lg:flex lg:flex-wrap lg:items-center">
       <div className="min-w-0 lg:w-52">
         <Select
           value={filter.orderState}
@@ -111,7 +111,7 @@ function OrderFilterBar({
           </SelectContent>
         </Select>
       </div>
-      <div className="min-w-0 lg:w-60">
+      <div className="min-w-0 lg:w-64">
         <SearchableSelect
           ariaLabel="Nach Großhändler filtern"
           options={[
@@ -124,7 +124,7 @@ function OrderFilterBar({
           emptyMessage="Kein Großhändler gefunden"
         />
       </div>
-      <Button className="sm:col-span-2 sm:justify-self-start lg:ml-auto" onClick={onCreate}>
+      <Button className="col-span-2 ml-auto" onClick={onCreate}>
         <Plus className="size-4" />
         Bestellung anlegen
       </Button>
