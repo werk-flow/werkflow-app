@@ -171,11 +171,13 @@ function shapeHits(tokens: readonly string[]): ShapeHit[] {
       const others = overlapping.flatMap((span) => span.parts);
       const clashing = others.filter((other) => clashes(other, part));
       const isPhone = placeholder === '[TELEFON]';
-      // A phone number glued to another value's tail, with no space before it, cuts that value
-      // short: „www.example.test,+49 1234567“. One that starts a token is part of it: an IBAN.
+      // A phone number glued to another value's tail, with no space before it and running past
+      // its end, cuts that value short: „www.example.test,+49 1234567“. One that starts a token
+      // (an IBAN) or ends inside the value (info+491234567@example.test) is part of it.
       const glued = isPhone && (starts[first] ?? 0) < part.start;
       const cut = clashing.filter(
-        (other) => glued && other.placeholder !== placeholder && other.start < part.start,
+        (other) =>
+          glued && other.placeholder !== placeholder && other.start < part.start && other.end < part.end,
       );
       const extended = clashing.filter((other) => isPhone && other.placeholder === placeholder);
       if (cut.length + extended.length < clashing.length) continue;

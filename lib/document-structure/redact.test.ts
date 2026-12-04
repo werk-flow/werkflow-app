@@ -34,6 +34,8 @@ describe('structure probe redaction: shapes are blanked before any word', () => 
     ['12345 Lindenweg 12,0170 1234567', '[ZAHL-5] [ADRESSE],[TELEFON]'],
     // A phone number glued to another value's tail cuts that value short.
     ['www.example.test,+49 1234567', '[URL],[TELEFON]'],
+    // …but a value that holds the whole match stays one value.
+    ['info+491234567@example.test', '[EMAIL]'],
   ])('%s', (row, expected) => {
     expect(redact(row)).toEqual([expected]);
   });
