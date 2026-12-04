@@ -18,6 +18,11 @@ export type PackageRowActions = {
   onEdit: (entry: PackageListEntry) => void;
   onSetArchived: (entry: PackageListEntry, archived: boolean) => void;
   isBusy: (id: string) => boolean;
+};
+
+type PackageListProps = {
+  entries: readonly PackageListEntry[];
+  actions: PackageRowActions;
   isOptimistic: (id: string) => boolean;
 };
 
@@ -86,13 +91,7 @@ function PackageName({ entry, actions }: { entry: PackageListEntry; actions: Pac
 }
 
 /** Desktop table; a row opens its Paket. */
-export function PackagesTable({
-  entries,
-  actions,
-}: {
-  entries: readonly PackageListEntry[];
-  actions: PackageRowActions;
-}) {
+export function PackagesTable({ entries, actions, isOptimistic }: PackageListProps) {
   return (
     <div className="hidden md:block">
       <Table>
@@ -102,7 +101,7 @@ export function PackagesTable({
             <TableRow
               key={entry.id}
               rowId={entry.id}
-              unconfirmed={actions.isOptimistic(entry.id)}
+              unconfirmed={isOptimistic(entry.id)}
               interactive
               onClick={() => actions.onEdit(entry)}
             >
@@ -125,20 +124,14 @@ export function PackagesTable({
 }
 
 /** Phone cards with every column's information. */
-export function PackagesCards({
-  entries,
-  actions,
-}: {
-  entries: readonly PackageListEntry[];
-  actions: PackageRowActions;
-}) {
+export function PackagesCards({ entries, actions, isOptimistic }: PackageListProps) {
   return (
     <div className="space-y-2 md:hidden">
       {entries.map((entry) => (
         <ListRow
           key={entry.id}
           rowId={entry.id}
-          unconfirmed={actions.isOptimistic(entry.id)}
+          unconfirmed={isOptimistic(entry.id)}
           interactive
           onClick={() => actions.onEdit(entry)}
         >

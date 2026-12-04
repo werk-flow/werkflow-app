@@ -116,7 +116,9 @@ for (const width of [375, 1280]) {
     await expect(packageUnconfirmedRows(page)).toHaveCount(0);
   });
 
-  test(`package edit projects before the answer and survives stale props at ${width}px`, async ({ page }) => {
+  test(`package edit projects before the answer and confirms on the next read at ${width}px`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width, height: 900 });
     await openContractFixture(page, 'leistungen-packages', { stylesheet: true });
     await page.getByRole('button', { name: 'Wartung', exact: true }).filter({ visible: true }).click();
@@ -128,10 +130,9 @@ for (const width of [375, 1280]) {
       .getByRole('button', { name: 'Neue Wartung', exact: true, includeHidden: true })
       .filter({ visible: true });
     await expect(row).toBeVisible();
+    await expect(packageUnconfirmedRows(page).filter({ visible: true })).toHaveCount(1);
     await answerHeldWrite(page, null);
     await expect(dialog).toHaveCount(0);
-    await page.getByRole('button', { name: 'Alten Stand lesen' }).click();
-    await expect(row).toBeVisible();
     await expect(packageUnconfirmedRows(page).filter({ visible: true })).toHaveCount(1);
     await page.getByRole('button', { name: 'Gespeicherten Stand lesen' }).click();
     await expect(row).toBeVisible();

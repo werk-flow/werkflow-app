@@ -15,7 +15,7 @@ import { useBusyIds } from '@/hooks/use-busy-id';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@/lib/action-messages';
-import type { ActionResult } from '@/lib/action-result';
+import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import type { SavePackageInput } from '@/lib/price-catalog/action-schemas';
 import {
   leistungListViewSchema,
@@ -102,20 +102,6 @@ function usePackageWrites(entries: readonly PackageListEntry[], view: LeistungLi
   const { showBanner } = useBanner();
   const settle = useSettleOnChange(entries);
   const list = useOptimisticList({ items: entries, getId: (entry) => entry.id });
-  const [previousEntries, setPreviousEntries] = useState(entries);
-  if (previousEntries !== entries) {
-    setPreviousEntries(entries);
-    // Immutable versions confirm an edit despite newly allocated line objects.
-    // A row absent from the next page also confirms that it left this view.
-    for (const previous of previousEntries) {
-      if (!list.isOptimistic(previous.id)) continue;
-      const confirmed = entries.find((entry) => entry.id === previous.id);
-      const echo = list.items.find(({ item }) => item.id === previous.id)?.item;
-      if (!confirmed || (echo && confirmed.version >= echo.version && confirmed.archived === echo.archived)) {
-        list.rollback(previous.id);
-      }
-    }
-  }
   const { run: runBusy, isBusy } = useBusyIds();
 
   const save = async (input: SavePackageInput): Promise<ActionResult> => {
@@ -128,16 +114,19 @@ function usePackageWrites(entries: readonly PackageListEntry[], view: LeistungLi
         version: input.expectedVersion + 1,
         lines: projectedPackageLines(previous, input),
       });
-    const result = await savePackage(input).catch((): { success: false; error: string } => ({
-      success: false,
-      error: 'save_failed',
-    }));
+    const result = await savePackage(input).catch(
+      (): ActionFailure<'save_failed'> => ({
+        success: false,
+        error: 'save_failed',
+      }),
+    );
     if (!result.success) {
       if (previous) list.rollback(previous.id);
       return result;
     }
     if (input.packageId) {
       const packageId = input.packageId;
+      list.settle(packageId);
       void runBusy(packageId, async () => {
         await settle(since);
       });
@@ -165,6 +154,7 @@ function usePackageWrites(entries: readonly PackageListEntry[], view: LeistungLi
         showBanner({ variant: 'error', message: `„${entry.name}“ konnte nicht geändert werden: ${reason}` });
         return;
       }
+      list.settle(entry.id);
       showBanner({
         variant: 'success',
         message: archived ? `„${entry.name}“ archiviert.` : `„${entry.name}“ wiederhergestellt.`,
@@ -205,7 +195,6 @@ export function PackagesContent({
     onEdit: (entry) => setEditingId(entry.id),
     onSetArchived: writes.setArchived,
     isBusy: writes.isBusy,
-    isOptimistic: writes.list.isOptimistic,
   };
 
   return (
@@ -233,8 +222,8 @@ export function PackagesContent({
         <PackagesEmpty hasAnyPackage={hasAnyPackage} query={query} />
       ) : (
         <>
-          <PackagesCards entries={visibleEntries} actions={actions} />
-          <PackagesTable entries={visibleEntries} actions={actions} />
+          <PackagesCards entries={visibleEntries} actions={actions} isOptimistic={writes.list.isOptimistic} />
+          <PackagesTable entries={visibleEntries} actions={actions} isOptimistic={writes.list.isOptimistic} />
         </>
       )}
       <ListPagination
