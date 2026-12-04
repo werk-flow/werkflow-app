@@ -21,7 +21,8 @@ import {
   type MaintenanceTemplateOption,
 } from '@/lib/maintenance/types';
 import type { ServiceCaseClientOption } from '@/lib/service-cases/types';
-import { formatBerlinLocalDate } from '@/lib/date-time/berlin';
+import { maintenanceFirstDueDateError } from '@/lib/maintenance/first-due-date';
+import { getBusinessTodayIso, formatBerlinLocalDate } from '@/lib/date-time/berlin';
 import { contractOptionLabel } from './maintenance-plan-contract-dialog';
 import type { MaintenancePlanFormController } from './use-maintenance-plan-form';
 import { parseIsoLocalDate } from '@/lib/utils';
@@ -231,7 +232,9 @@ export function MaintenancePlanScheduleFields({
         label="Erste Fälligkeit"
         htmlFor="maintenance-first-due"
         required
-        error={fieldErrors.firstDueDate}
+        error={
+          fieldErrors.firstDueDate ?? maintenanceFirstDueDateError(form.firstDueDate, getBusinessTodayIso())
+        }
       >
         <DatePicker
           ariaLabel="Erste Fälligkeit"

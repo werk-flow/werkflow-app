@@ -19,6 +19,7 @@ export const MANAGER_PHONE_ROUTES = [
   '/inventar',
   '/angebote',
   '/angebote/leistungen',
+  '/angebote/leistungspakete',
   '/rechnungen',
   '/service/faelle',
   '/service/anlagen',
@@ -57,6 +58,7 @@ export const DYNAMIC_PHONE_ROUTES = [
   '/auftraege/abrechnung/[targetType]/[targetId]',
   '/service/anlagen/[equipmentNumber]',
   '/service/faelle/[caseNumber]',
+  '/service/wartung/vertraege/[coverageNumber]',
   '/zeiterfassung/perioden/[periodId]',
   '/inventar/zaehlung/[countId]',
 ] as const;
@@ -77,6 +79,7 @@ export const EMPLOYEE_PHONE_ROUTES = [
   '/kalender',
   '/zeiterfassung',
   '/auftraege',
+  '/inventar',
   '/qualifikationen',
   '/meldungen',
   '/einstellungen/profil',

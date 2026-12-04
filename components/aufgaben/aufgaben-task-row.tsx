@@ -114,7 +114,24 @@ export function TaskRow({ task }: { task: AttentionTask }) {
     // The chat opens the thread with the card, where the person approves or denies the change.
     case 'ki_approval':
       return <KiApprovalTaskRow task={task} />;
+    // The work's page holds the Nachträge with their steps.
+    case 'order_extra_open':
+      return <OrderExtraTaskRow task={task} />;
   }
+}
+
+function OrderExtraTaskRow({ task }: { task: Extract<AttentionTask, { sourceType: 'order_extra_open' }> }) {
+  const state = task.priceStatus === 'disputed' ? 'strittig' : 'noch nicht bepreist';
+  return (
+    <TaskLink
+      href={task.targetHref}
+      ariaLabel={`Nachtrag ${task.title} bei ${task.targetLabel} öffnen, ${state}`}
+      sourceId={task.sourceId}
+    >
+      <p className="text-sm font-medium wrap-anywhere">{task.title}</p>
+      <p className="text-xs text-muted-foreground wrap-anywhere">{`${task.targetLabel} · ${state}`}</p>
+    </TaskLink>
+  );
 }
 
 function JobPastLastVisitTaskRow({

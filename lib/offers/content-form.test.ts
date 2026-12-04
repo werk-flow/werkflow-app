@@ -9,6 +9,7 @@ import {
   emptyPosition,
   liveContentFigures,
   markupSentence,
+  packagePositionForms,
   parseContentForm,
   withAdjustmentDirection,
   withCostOrMarkup,
@@ -138,6 +139,7 @@ describe('catalogPositionForm', () => {
       costPriceQuantity: 10,
       markup: '',
       priceSource: { kind: 'listenpreis', proof: 'listenpreis-proof' },
+      packageSource: null,
       positionType: 'normal',
       alternativeTo: null,
       adjustment: 'rabatt',
@@ -158,6 +160,7 @@ describe('catalogPositionForm', () => {
       source: { kind: 'article', id: source.id },
       cost: { amountCents: 812, priceQuantity: 10 },
       priceSource: { kind: 'listenpreis', proof: 'listenpreis-proof' },
+      packageSource: null,
     });
   });
 
@@ -243,6 +246,7 @@ describe('catalogPositionForm', () => {
             source: { ...source, archived: true },
             cost: { amountCents: 812, priceQuantity: 100 },
             priceSource: { kind: 'listenpreis', proof: 'listenpreis-proof' },
+            packageSource: null,
           },
         ],
       },
@@ -327,6 +331,7 @@ describe('cost and markup', () => {
             source: null,
             cost: { amountCents: 250_000_000, priceQuantity: 1000 },
             priceSource: { kind: 'manuell' },
+            packageSource: null,
           },
         ],
       },
@@ -408,7 +413,7 @@ describe('Bedarfs- and Alternativpositionen', () => {
       ...section,
       positions: section.positions.map((position) =>
         position.kind === 'free'
-          ? { ...position, source: null, priceSource: { kind: 'manuell' as const } }
+          ? { ...position, source: null, priceSource: { kind: 'manuell' as const }, packageSource: null }
           : position,
       ),
     }));
@@ -535,5 +540,94 @@ describe('a Nachlass or Zuschlag in the editor', () => {
     const figures = liveContentFigures([{ key: 's', title: 'Heizung', positions: [therme, nachlass] }]);
     expect(figures?.amounts.sections[0]?.netCents).toBe(9750);
     expect(figures?.calculation.offer.adjustmentCents).toBe(-250);
+  });
+});
+
+// A Leistungspaket inserted into a Titel: each line a Position with the Paket's
+// quantity and version, amounted by the shared line rule like any other.
+describe('Positionen from a Leistungspaket', () => {
+  const source = {
+    packageId: '2b3c4d5e-6f70-4a81-9b92-0c1d2e3f4a5b',
+    versionId: '3c4d5e6f-7081-4a92-8ba3-1c2d3e4f5a6b',
+    version: 2,
+    name: 'Heizungswartung Gas-Brennwert',
+  };
+  const catalog = (unitPriceCents: number, priceQuantity: 1 | 100, taxRateBasisPoints: 1900 | 700) => ({
+    name: 'Kupferrohr 15 mm',
+    description: '',
+    unit: 'meter' as const,
+    unitPriceCents,
+    priceQuantity,
+    taxRateBasisPoints,
+    source: {
+      kind: 'article' as const,
+      id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a2b',
+      number: 'KR-15',
+      name: 'Kupferrohr 15 mm',
+      archived: false,
+    },
+    cost: null,
+    priceSource: { kind: 'listenpreis' as const, proof: 'listenpreis-proof' },
+  });
+  const forms = packagePositionForms(
+    {
+      source,
+      skipped: [],
+      lines: [
+        // 2,125 m at 12,34 € per 100 m: 0,26225 € → 26 ct.
+        { kind: 'catalog', quantity: '2.125', line: catalog(1234, 100, 1900) },
+        // 0,5 h at 68,00 €: 34,00 €.
+        { kind: 'catalog', quantity: '0.500', line: catalog(6800, 1, 1900) },
+        // A credited flat fee at 7 %: −89,50 €.
+        {
+          kind: 'free',
+          quantity: '-1.000',
+          name: 'Gutschrift Wartungspauschale',
+          description: '',
+          unit: 'flat_rate',
+          unitPriceCents: 8950,
+          taxRateBasisPoints: 700,
+        },
+      ],
+    },
+    (index) => `p-${String(index)}`,
+  );
+
+  test('each line keeps its quantity, price and Paket version through the save', () => {
+    expect(forms.map((form) => [form.key, form.quantity, form.price, form.priceSource.kind])).toEqual([
+      ['p-0', '2,125', '12,34', 'listenpreis'],
+      ['p-1', '0,5', '68,00', 'listenpreis'],
+      ['p-2', '-1', '89,50', 'manuell'],
+    ]);
+    const parsed = parseContentForm([{ key: 's', title: 'Wartung', positions: forms }]);
+    expect(
+      parsed.ok &&
+        parsed.sections[0]?.positions.map((position) => position.kind === 'free' && position.packageSource),
+    ).toEqual([
+      { versionId: source.versionId },
+      { versionId: source.versionId },
+      { versionId: source.versionId },
+    ]);
+  });
+
+  test('the inserted lines amount by the shared rule, with VAT per rate on the sum of its lines', () => {
+    const figures = liveContentFigures([{ key: 's', title: 'Wartung', positions: forms }]);
+    expect(figures?.amounts.sections[0]?.positionCents).toEqual([26, 3400, -8950]);
+    const subtotals = figures?.amounts.taxSubtotals.map((row) => [
+      'rateBasisPoints' in row.tax ? row.tax.rateBasisPoints : 0,
+      row.basisCents,
+      row.taxCents,
+    ]);
+    // 19 % of 34,26 € is 6,5094 €; 7 % of −89,50 € is −6,265 €.
+    expect(subtotals?.sort((a, b) => (a[0] ?? 0) - (b[0] ?? 0))).toEqual([
+      [700, -8950, -627],
+      [1900, 3426, 651],
+    ]);
+  });
+
+  test('a stored Position keeps its Paket version while the office edits its price', () => {
+    const [first] = forms;
+    if (!first) throw new Error('no form');
+    expect(withTypedPrice(first, '13,00').packageSource).toEqual(source);
   });
 });

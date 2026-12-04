@@ -59,6 +59,8 @@ function article(id: string, name: string, supplierId: string | null): Inventory
     totalOnHand: 0,
     plannedQuantity: 0,
     availableQuantity: 0,
+    reservedQuantity: 0,
+    shortfallQuantity: 0,
     stockStatus: 'out_of_stock',
     stockByLocation: [],
     assetInstanceCount: 0,

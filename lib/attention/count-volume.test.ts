@@ -564,6 +564,7 @@ function rpc(name: string, args: unknown) {
         access_proposals: accessProposals,
         overdue_jobs: [],
         due_maintenance: [],
+        order_extras: [],
         ai_approvals: [],
       },
       error: null,

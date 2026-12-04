@@ -8,10 +8,18 @@ import { seedJob, seedJobAssignment } from './support/db/work';
 import { createCustomer } from './support/steps/customers';
 import { documentLibraryHeading, uploadDocumentOnJobPage } from './support/steps/documents';
 import {
+  createItemButton,
+  createLocationButton,
+  csvImportButton,
+  INVENTORY_VIEWS,
+  inventoryLocationCard,
+  inventoryTab,
   materialReturnedText,
   returnMaterialOnJobPage,
   takeMaterialOnJobPage,
+  wholesalerImportButton,
 } from './support/steps/inventory';
+import { countStockButton, inventoryPageHeading } from './support/steps/inventory-employee';
 import {
   expectRedirectedAway,
   inviteMember,
@@ -211,8 +219,28 @@ test.describe('GG-00 Bestandsfunktionen @GG-00', () => {
     await expect(visibleText(adminPage, itemName)).toBeVisible();
   });
 
-  test('Mitarbeiter hat keinen Zugriff auf Bibliothek und Inventar', async ({ employeePage }) => {
+  test('Mitarbeiter erreicht das Lager, aber nicht die Dokumentbibliothek', async ({
+    employeePage,
+    world,
+  }) => {
     await expectRedirectedAway(employeePage, '/dokumente');
-    await expectRedirectedAway(employeePage, '/inventar');
+    await employeePage.goto('/inventar');
+    await expect(employeePage).toHaveURL(/\/inventar$/);
+    await expect(inventoryPageHeading(employeePage)).toBeVisible();
+    await expect(inventoryLocationCard(employeePage, world.inventory.locationName)).toContainText(
+      world.inventory.itemName,
+    );
+    for (const view of INVENTORY_VIEWS) {
+      await expect(inventoryTab(employeePage, view)).toHaveCount(0);
+    }
+    for (const control of [
+      createItemButton(employeePage),
+      createLocationButton(employeePage),
+      csvImportButton(employeePage),
+      wholesalerImportButton(employeePage),
+      countStockButton(employeePage),
+    ]) {
+      await expect(control).toHaveCount(0);
+    }
   });
 });

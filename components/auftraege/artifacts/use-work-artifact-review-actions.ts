@@ -1,12 +1,40 @@
 'use client';
 
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import { useBanner } from '@/components/ui/banner';
 import { focusFirstInvalidField, REASON_MIN_3_MESSAGE } from '@/lib/ui/field-validation';
 import { recordWorkArtifactAction, voidWorkArtifact } from '@/lib/work-artifacts/actions';
+import { ANSWER_FACTS, workArtifactFieldIssues } from '@/lib/work-artifacts/field-rules';
 import type { WorkArtifactReviewActionType } from '@/lib/work-artifacts/types';
+import { contentFromDetail } from './work-artifact-content';
+import { workArtifactFieldErrors } from './work-artifact-field-errors';
 import type { WorkArtifactEditor } from './use-work-artifact-editor';
+
+/**
+ * A saved Regie- oder Änderungsnachweis whose answer lacks who, how or when
+ * opens the form with those fields marked and the first focused, as a refused
+ * save does; true when it does. Other rules stay with the database.
+ */
+function returnToMissingAnswer(editor: WorkArtifactEditor): boolean {
+  const { detail, currentRevision } = editor;
+  if (!detail || !currentRevision || detail.kind !== 'change_work') return false;
+  const issues = workArtifactFieldIssues({
+    kind: detail.kind,
+    title: currentRevision.title,
+    submit: true,
+    content: contentFromDetail(detail),
+  }).filter((issue) => ANSWER_FACTS.some((field) => field === issue.field));
+  if (issues.length === 0) return false;
+  // The form renders now, so its fields exist when the focus moves.
+  flushSync(() => {
+    editor.setEditing(true);
+    editor.setAttemptedSave({ submit: true });
+  });
+  focusFirstInvalidField(workArtifactFieldErrors(issues));
+  return true;
+}
 
 /** The shared action reason and the review transitions and voiding that require it. */
 export function useWorkArtifactReviewActions(editor: WorkArtifactEditor) {
@@ -32,6 +60,7 @@ export function useWorkArtifactReviewActions(editor: WorkArtifactEditor) {
     if (!detail || !currentRevision) return;
     if (reason !== undefined && !hasActionReason()) return;
     setError(null);
+    if (actionType === 'review_requested' && returnToMissingAnswer(editor)) return;
     void runArtifactTask(actionType, async () => {
       const result = await recordWorkArtifactAction({
         artifactId: detail.id,
@@ -41,6 +70,14 @@ export function useWorkArtifactReviewActions(editor: WorkArtifactEditor) {
         actionType,
         ...(reason !== undefined ? { reason } : {}),
       });
+      // A revision another session saved meanwhile can still lack them.
+      if (!result.success && result.error === 'authorization_facts_required') {
+        await load(detail.id);
+        setError(
+          'Ergänze bei der Kundenantwort, wer, wie und wann zu- oder abgesagt hat, und reiche dann ein.',
+        );
+        return;
+      }
       if (
         await handleMutationFailure(
           result,

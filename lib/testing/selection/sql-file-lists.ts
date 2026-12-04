@@ -22,7 +22,8 @@ export const MAINTENANCE_VISIT_SQL_SCOPES: readonly string[] = ['service', 'work
 
 /**
  * An offer's header, content, Positionsarten, Nachlässe, Skonto für Anzahlung,
- * sending, Annahme, conversion into work and the billing steps of that work (`sql:offers`).
+ * sending, Annahme, conversion into work, the billing steps and the Nachträge of that
+ * work, and the Abrechnungsgrundlage of work without one (`sql:offers`).
  */
 export const OFFER_SQL_FILES: readonly string[] = [
   'offers.sql',
@@ -37,7 +38,11 @@ export const OFFER_SQL_FILES: readonly string[] = [
   'offer_conversion_concurrency.sql',
   'billing_steps.sql',
   'billing_steps_concurrency.sql',
+  'work_charging_bases.sql',
+  'work_charging_bases_concurrency.sql',
   'billing_step_time.sql',
+  'order_extras.sql',
+  'order_changes.sql',
 ];
 
 /** An invoice draft, its catalog lines, and the customer's terms it starts with (`sql:invoice-drafts`). */
@@ -76,6 +81,8 @@ export const INVENTORY_LEDGER_SQL_FILES: readonly string[] = [
   'inventory_ledger.sql',
   'inventory_transfers.sql',
   'inventory_transfers_concurrency.sql',
+  'inventory_reservations.sql',
+  'inventory_reservations_concurrency.sql',
   'inventory_atomic_writes.sql',
   'inventory_import_preview.sql',
   'inventory_stock_counts.sql',

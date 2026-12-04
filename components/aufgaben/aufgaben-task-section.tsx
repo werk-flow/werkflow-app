@@ -118,6 +118,12 @@ export const SECTION_PRESENTATION: Record<
     title: 'Arbeitsnachweise',
     testId: 'attention-work-artifact-tasks',
   },
+  extra: {
+    icon: <ClipboardCheck className="size-4" />,
+    title: 'Nachträge',
+    testId: 'attention-order-extra-tasks',
+    previewRows: BACKLOG_PREVIEW_ROWS,
+  },
   handover: {
     icon: <ClipboardCheck className="size-4" />,
     title: 'Übergaben prüfen',

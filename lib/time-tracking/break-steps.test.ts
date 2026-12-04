@@ -5,7 +5,7 @@ import {
   getAutomaticBreakRanges,
   parseBreakPolicyHistory,
   resolveBreakPolicyAtTimestamp,
-  type BreakPolicy,
+  type BreakRule,
   type BreakPolicyValues,
   type OrganizationTimeTrackingSettings,
 } from './settings';
@@ -29,8 +29,11 @@ const TWO_STEPS: BreakPolicyValues = {
 };
 
 const breakOf = (presenceMinutes: number, policy: BreakPolicyValues) =>
-  computeDayBreakdown({ presenceMinutes, standbyMinutes: 0, trackedBreakMinutes: 0 }, policy, undefined)
-    .breakMinutes;
+  computeDayBreakdown(
+    { presenceMinutes, standbyMinutes: 0, uncountedStandbyMinutes: 0, trackedBreakMinutes: 0 },
+    policy,
+    undefined,
+  ).breakMinutes;
 
 describe('the automatic break with the nine-hour step', () => {
   test.each([
@@ -68,7 +71,7 @@ describe('the automatic break with the nine-hour step', () => {
 
 describe('switching the second step on from a start date', () => {
   const switchedOn = '2026-10-07T06:00:00.000Z';
-  const policy: BreakPolicy = {
+  const policy: BreakRule = {
     ...TWO_STEPS,
     breakPolicyHistory: parseBreakPolicyHistory([
       // A version saved before the second step existed carries none.
@@ -115,7 +118,7 @@ describe('switching the second step on from a start date', () => {
         entry('4', 'clock_out', '2026-10-07T15:00:00.000Z'),
       ],
       new Date('2026-10-04T22:00:00.000Z'),
-      policy,
+      { ...policy, standbyRules: [] },
     );
     expect(week.slice(1, 3).map((day) => [day.label, day.breakMinutes])).toEqual([
       ['Di', 30],
@@ -205,7 +208,7 @@ describe('a day split across blocks', () => {
       return blockEntries;
     });
   };
-  const settings = { organizationId: 'org', ...TWO_STEPS, breakPolicyHistory: [] };
+  const settings = { organizationId: 'org', ...TWO_STEPS, breakPolicyHistory: [], standbyRules: [] };
   const breaks = (entries: TimeEntry[], rule: OrganizationTimeTrackingSettings = settings) => {
     const shown = calculateCalendarWorkBlocks(entries)
       .flatMap((block) => getCalendarBlockDisplaySegments(block, new Date('2026-10-06T20:00:00.000Z'), rule))

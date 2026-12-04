@@ -1,5 +1,9 @@
 import 'server-only';
 
+import {
+  maintenanceCoverageOptionSchema,
+  maintenanceCoverageOptionsPageSchema,
+} from '@/lib/maintenance/coverage-options';
 import { logReadErrors } from '@/lib/data/read-request-cache';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { readInBatches } from '@/lib/supabase/query-batches';
@@ -48,14 +52,6 @@ const serviceCaseRow = z.object({
   clientId: uuidSchema,
   siteId: uuidSchema,
   status: z.string(),
-});
-const coverageRow = z.object({
-  id: uuidSchema,
-  coverageNumber: z.string(),
-  reference: z.string().nullable(),
-  clientId: uuidSchema,
-  /** Null: the contract covers every Einsatzort of its customer. */
-  siteId: uuidSchema.nullable(),
 });
 
 function projectOption(row: z.output<typeof projectRow>): JobEntityOption {
@@ -230,6 +226,50 @@ export async function loadLeistungOptions(
   };
 }
 
+const packageRow = z.object({ id: uuidSchema, name: z.string() });
+
+function packageOption(row: z.output<typeof packageRow>): JobEntityOption {
+  return { value: row.id, label: row.name, name: row.name };
+}
+
+/** Active Leistungspakete by name. */
+export async function loadPackageOptions(
+  admin: Admin,
+  context: AuthContext,
+  input: Request,
+): Promise<JobOptionResult> {
+  const [page, selected] = await Promise.all([
+    admin.rpc('search_offer_package_options', {
+      p_organization_id: context.orgId,
+      p_search: input.query,
+      p_offset: input.offset,
+    }),
+    readInBatches(input.selectedIds, (ids) =>
+      admin
+        .from('offer_packages')
+        .select('id,name')
+        .eq('organization_id', context.orgId)
+        .in('id', [...ids]),
+    ),
+  ]);
+  const parsed = pageSchema(packageRow).safeParse(page.data);
+  if (page.error || selected.error || !parsed.success) {
+    logReadErrors(
+      'loadPackageOptions: read failed',
+      page.error,
+      selected.error,
+      parsed.success ? null : { code: 'malformed_result' },
+    );
+    return FAILED;
+  }
+  return {
+    success: true,
+    options: parsed.data.options.map(packageOption),
+    selected: selected.data.map(packageOption),
+    hasMore: parsed.data.hasMore,
+  };
+}
+
 function serviceCaseOption(row: z.output<typeof serviceCaseRow>): JobEntityOption {
   return {
     value: row.id,
@@ -285,7 +325,7 @@ export async function loadServiceCaseOptions(
   };
 }
 
-function coverageOption(row: z.output<typeof coverageRow>): JobEntityOption {
+function coverageOption(row: z.output<typeof maintenanceCoverageOptionSchema>): JobEntityOption {
   return {
     value: row.id,
     label: row.coverageNumber,
@@ -318,7 +358,7 @@ export async function loadCoverageOptions(
         .in('id', [...ids]),
     ),
   ]);
-  const parsed = pageSchema(coverageRow).safeParse(page.data);
+  const parsed = maintenanceCoverageOptionsPageSchema.safeParse(page.data);
   if (page.error || selected.error || !parsed.success) {
     logReadErrors('loadCoverageOptions: read failed', page.error, selected.error);
     return FAILED;

@@ -35,6 +35,8 @@ const MESSAGES = {
   same_location: 'Wähle zwei verschiedene Lager.',
   quantity_required: 'Gib eine Menge größer als 0 mit höchstens drei Nachkommastellen ein.',
   stock_would_go_negative: 'Im Ausgangslager ist nicht genug Bestand. Prüfe die Menge.',
+  stock_reserved:
+    'Im Ausgangslager ist dieser Bestand für geplante Aufträge reserviert. Gib zuerst die Reservierung im Auftrag frei oder lagere weniger um.',
   material_idempotency_conflict:
     'Diese Buchung wurde schon mit anderen Angaben gespeichert. Schließe das Formular und prüfe die Bestände.',
 };
@@ -48,8 +50,8 @@ export function InventoryTransferDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  item: InventoryOverviewItem;
-  locations: InventoryLocation[];
+  item: Pick<InventoryOverviewItem, 'id' | 'name' | 'unit'>;
+  locations: Array<Pick<InventoryLocation, 'id' | 'name' | 'isActive'>>;
   fromLocationId: string;
 }) {
   const form = useTransferForm({ onOpenChange, item, locations, fromLocationId });
@@ -211,7 +213,7 @@ function TransferFields({
   item,
 }: {
   form: ReturnType<typeof useTransferForm>;
-  item: InventoryOverviewItem;
+  item: Pick<InventoryOverviewItem, 'id' | 'name' | 'unit'>;
 }) {
   const { quantity, setQuantity, note, setNote, attempted, errors, amount, fromLocation, toLocation, error } =
     form;

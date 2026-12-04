@@ -4,7 +4,14 @@ import type { ActionResult } from '@/lib/action-result';
  * The header search (docs/features/customers-and-crm.md, "Search"). Each
  * source is one domain's own list reader; one read can fill several groups.
  */
-export const SEARCH_SOURCES = ['kunden', 'auftraege', 'anfragen', 'anlagen', 'dokumente'] as const;
+export const SEARCH_SOURCES = [
+  'kunden',
+  'auftraege',
+  'anfragen',
+  'anlagen',
+  'dokumente',
+  'wartungsvertraege',
+] as const;
 export type SearchSource = (typeof SEARCH_SOURCES)[number];
 
 export type SearchGroupKind =
@@ -14,7 +21,8 @@ export type SearchGroupKind =
   | 'auftraege'
   | 'anfragen'
   | 'anlagen'
-  | 'dokumente';
+  | 'dokumente'
+  | 'wartungsvertraege';
 
 export const SEARCH_GROUP_LABELS: Record<SearchGroupKind, string> = {
   kunden: 'Kunden',
@@ -24,6 +32,7 @@ export const SEARCH_GROUP_LABELS: Record<SearchGroupKind, string> = {
   anfragen: 'Anfragen',
   anlagen: 'Anlagen',
   dokumente: 'Dokumente',
+  wartungsvertraege: 'Wartungsverträge',
 };
 
 /** The hits shown per group; „Alle anzeigen“ opens the domain's list with the query. */
@@ -45,7 +54,7 @@ export type SearchGroup =
       source: SearchSource;
       status: 'loaded';
       hits: SearchHit[];
-      /** Every match of the domain list, or null when the list counts another record. */
+      /** Every match of the domain list, or null when the reader does not count this kind. */
       total: number | null;
       /** The domain list with the query; null when the role has no such list. */
       moreHref: string | null;
@@ -71,6 +80,7 @@ export const SEARCH_SOURCE_GROUPS: Record<SearchSource, readonly SearchGroupKind
   anfragen: ['anfragen'],
   anlagen: ['anlagen'],
   dokumente: ['dokumente'],
+  wartungsvertraege: ['wartungsvertraege'],
 };
 
 /** The list a group's „Alle anzeigen“ opens, filtered by the query. */
@@ -85,6 +95,8 @@ export function searchListHref(source: SearchSource, query: string): string {
       return `/anfragen?status=alle&q=${q}`;
     case 'anlagen':
       return `/service/anlagen?q=${q}`;
+    case 'wartungsvertraege':
+      return `/service/wartung?q=${q}`;
     case 'dokumente':
       return `/dokumente?view=all&q=${q}`;
   }
