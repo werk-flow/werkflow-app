@@ -66,7 +66,7 @@ test('the office reads the order, each change with its state and the sum with th
   };
   const markup = renderToStaticMarkup(
     <AppRouterContext.Provider value={inertRouter}>
-      <WorkOrdersSection orders={[order]} extras={null} />
+      <WorkOrdersSection orders={[order]} extras={null} skontoTerms={null} />
     </AppRouterContext.Provider>,
   );
   for (const text of [

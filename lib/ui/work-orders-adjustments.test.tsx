@@ -54,7 +54,7 @@ test('the office work scope renders Nachlass and Zuschlag with the same amounts 
   // „Alles Offene abrechnen“ beside the scope reads the router.
   const work = renderToStaticMarkup(
     <AppRouterContext.Provider value={inertRouter}>
-      <WorkOrdersSection orders={[order]} extras={null} />
+      <WorkOrdersSection orders={[order]} extras={null} skontoTerms={null} />
     </AppRouterContext.Provider>,
   );
   expect(work).toContain(offer);

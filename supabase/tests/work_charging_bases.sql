@@ -158,7 +158,7 @@ begin
     if has_function_privilege(v_role, 'public.get_work_charging_inputs(uuid, text, uuid, date)', 'EXECUTE')
       or has_function_privilege(v_role, 'public.get_work_charging_bases(uuid, text, uuid)', 'EXECUTE')
       or has_function_privilege(v_role, 'public.record_work_charging_basis(uuid, uuid, text, uuid, integer, uuid,
-        text, text, date, text, text, bigint, text, jsonb, text)', 'EXECUTE')
+        text, text, date, text, text, bigint, text, jsonb, text, jsonb)', 'EXECUTE')
       or has_function_privilege(v_role, 'app_private.work_charging_inputs(uuid, uuid, date)', 'EXECUTE')
     then
       raise exception '% may run a charging basis function', v_role;
