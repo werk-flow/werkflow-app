@@ -212,6 +212,31 @@ export function parseStepForm(
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value: positions };
 }
 
+/**
+ * „Alles Offene abrechnen“ on a work: a new step of everything that remains,
+ * each source as the review page prefills it, and a source the page leaves to
+ * the office („Nicht in diesem Schritt“) handed on as billable at its
+ * prefilled price. Refused where the page would refuse the prefill: for a
+ * missing price, or for another field the office has to settle there.
+ */
+export function remainingStepPositions(
+  sources: readonly BillingSource[],
+):
+  | { ok: true; value: StepPositionInput[] }
+  | { ok: false; reason: 'billing_price_missing' | 'billing_needs_review' } {
+  const forms: Record<string, RowForm> = {};
+  for (const source of sources) {
+    const form = initialRowForm(source);
+    forms[sourceKey(source)] = form.choice === 'skip' ? { ...form, choice: 'billable' } : form;
+  }
+  const parsed = parseStepForm(sources, forms);
+  if (parsed.ok) return parsed;
+  const priceMissing = sources.some((source) =>
+    Boolean(parsed.errors[rowFieldId(sourceKey(source), 'price')]),
+  );
+  return { ok: false, reason: priceMissing ? 'billing_price_missing' : 'billing_needs_review' };
+}
+
 /** What a position still holds after the corrections of its step: quantity in thousandths and amount. */
 export function heldBalance(
   steps: readonly BillingStep[],

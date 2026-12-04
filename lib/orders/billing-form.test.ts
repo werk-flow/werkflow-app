@@ -4,11 +4,12 @@ import {
   openOf,
   overReviewed,
   parseStepForm,
+  remainingStepPositions,
   rowAmountCents,
   sourceKey,
   timePositionAmountCents,
 } from './billing-form';
-import type { BillingSource, BillingStep } from './billing-types';
+import { reviewSources, type BillingSource, type BillingStep } from './billing-types';
 
 // The next step's form after a step: material in the Auftragsumfang is
 // prefilled as excluded only while something of it remains, and a source with
@@ -356,3 +357,142 @@ test.each([
     });
   },
 );
+
+// „Alles Offene abrechnen“ hands on everything that remains as the review page
+// prefills it: what the page leaves to the office as billable, at its price.
+const seals: BillingSource = {
+  ...pipe,
+  id: '95400000-0000-4000-8000-000000000003',
+  name: 'Dichtungen',
+  unit: 'piece',
+  unitLabel: 'Stk.',
+  available: 150_000,
+  handedOn: { billable: 0, excluded: 0 },
+  price: { unitPriceCents: 1200, priceQuantity: 100, taxRateBasisPoints: 700 },
+  taxRateBasisPoints: 700,
+  inOrder: false,
+};
+const travel: BillingSource = {
+  ...pipe,
+  kind: 'travel',
+  id: '95400000-0000-4000-8000-000000000004:95400000-0000-4000-8000-000000000005',
+  name: 'Fahrtzeit',
+  unit: 'hour',
+  unitLabel: 'Std',
+  available: 1_250,
+  handedOn: { billable: 0, excluded: 0 },
+  price: { unitPriceCents: 6500, priceQuantity: 1, taxRateBasisPoints: 1900 },
+  rateLeistungId: '95400000-0000-4000-8000-000000000006',
+  inOrder: false,
+};
+
+test('Alles Offene abrechnen hands on everything that remains, billable where the page leaves the choice, excluded where it prefills an exclusion', () => {
+  const credit = { unitPriceCents: 5800, priceQuantity: 1 as const, taxRateBasisPoints: 1900 };
+  const lowered: BillingSource = {
+    ...travel,
+    kind: 'time',
+    name: 'Arbeitszeit',
+    available: 1_500,
+    handedOn: { billable: 2_000, excluded: 0 },
+    price: credit,
+    heldAtPrices: [{ ...credit, thousandths: 2_000 }],
+  };
+  const inOrderPipe: BillingSource = { ...pipe, handedOn: { billable: 0, excluded: 10_000 } };
+  expect(remainingStepPositions([montage, inOrderPipe, seals, travel, lowered])).toEqual({
+    ok: true,
+    value: [
+      // 14,5 h ordered, 8 h billed: 6,5 h at the order line's own price.
+      { ...billable(montage, '6.5'), unitPriceCents: 1500, priceQuantity: 1 },
+      {
+        ...billable(inOrderPipe, '2.5'),
+        decision: 'excluded',
+        reason: 'Im Auftragsumfang enthalten',
+        unitPriceCents: 1500,
+        priceQuantity: 1,
+      },
+      // A price per 100 pieces stays per 100.
+      { ...billable(seals, '150'), unitPriceCents: 1200, priceQuantity: 100 },
+      // Three decimals of approved travel at its rate.
+      { ...billable(travel, '1.25'), unitPriceCents: 6500, priceQuantity: 1 },
+      // A Zeitkorrektur lowered billed time: its credit at the price it was billed at.
+      { ...billable(lowered, '-0.5'), unitPriceCents: 5800, priceQuantity: 1 },
+    ],
+  });
+});
+
+test('Alles Offene abrechnen hands on what remains of a released change at its own price, after the order', () => {
+  const radiator: BillingSource = {
+    ...montage,
+    kind: 'nachtrag',
+    id: '95400000-0000-4000-8000-000000000007',
+    number: '1.1',
+    name: 'Heizkörper 600 x 1000',
+    unit: 'piece',
+    unitLabel: 'Stk.',
+    available: 2_000,
+    handedOn: { billable: 1_000, excluded: 0 },
+    price: { unitPriceCents: 45000, priceQuantity: 1, taxRateBasisPoints: 1900 },
+  };
+  const sources = reviewSources({
+    orders: [{ id: '95400000-0000-4000-8000-000000000101', offerNumber: 'ANG-2026-014', sources: [montage] }],
+    changes: [
+      {
+        id: '95400000-0000-4000-8000-000000000201',
+        offerNumber: 'ANG-2026-022',
+        title: 'Bad',
+        sources: [radiator],
+      },
+    ],
+    material: [seals],
+    time: [],
+  });
+  expect(remainingStepPositions(sources)).toMatchObject({
+    ok: true,
+    value: [
+      { sourceKind: 'auftragsumfang', quantity: '6.5' },
+      { ...billable(radiator, '1'), unitPriceCents: 45000, priceQuantity: 1 },
+      { sourceKind: 'material', quantity: '150' },
+    ],
+  });
+});
+
+test('Alles Offene abrechnen finds nothing once a step handed on everything', () => {
+  const settled = [montage, seals, travel].map((source) => ({
+    ...source,
+    handedOn: { billable: source.available, excluded: 0 },
+  }));
+  expect(remainingStepPositions(settled)).toEqual({ ok: true, value: [] });
+});
+
+test('Alles Offene abrechnen refuses, as the page does, while a remaining source has no price', () => {
+  expect(remainingStepPositions([montage, { ...seals, price: null }])).toEqual({
+    ok: false,
+    reason: 'billing_price_missing',
+  });
+});
+
+function billable(source: BillingSource, quantity: string) {
+  return {
+    sourceKind: source.kind,
+    sourceId: source.id,
+    quantity,
+    decision: 'billable' as const,
+    reason: null,
+  };
+}
+
+test('Alles Offene abrechnen sends a credit the page cannot prefill to the review, not to a missing price', () => {
+  // A project's step billed this job's time; a Zeitkorrektur lowered it, and the job's own steps hold none of it.
+  const billedElsewhere: BillingSource = {
+    ...travel,
+    kind: 'time',
+    name: 'Arbeitszeit',
+    available: 1_500,
+    handedOn: { billable: 2_000, excluded: 0 },
+    heldAtPrices: [],
+  };
+  expect(remainingStepPositions([montage, billedElsewhere])).toEqual({
+    ok: false,
+    reason: 'billing_needs_review',
+  });
+});

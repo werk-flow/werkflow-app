@@ -4,7 +4,7 @@ import { type ToolValue, recordText } from '@/lib/ai/context';
 import { defineTool } from '@/lib/ai/tools/define-tool';
 import { formatSiteAddress } from '@/lib/clients/types';
 import { formatQuantity } from '@/lib/document-rendering/format';
-import { readJobByNumber } from '@/lib/jobs/job-detail-reads';
+import { readJobById, readJobByNumber } from '@/lib/jobs/job-detail-reads';
 import { jobDetailHref } from '@/lib/jobs/routes';
 import { JOB_PRIORITY_LABELS, JOB_STATUS_LABELS, type JobWithDetails } from '@/lib/jobs/types';
 import { readJobScope } from '@/lib/orders/reads';
@@ -184,8 +184,12 @@ export const auftragLesen = defineTool({
   idempotency: 'not_needed',
   dataClasses: ['work', 'customer', 'staff-name'],
   writesMemory: false,
-  async execute(input, ctx) {
-    const read = await readJobByNumber(ctx, input.nummer, 'auftragLesen');
+  async execute(input, ctx, run) {
+    // Only the job the turn's panel names reads by its id (B8); every other input is a number.
+    const read =
+      run.subject?.kind === 'auftrag' && run.subject.id === input.nummer
+        ? await readJobById(ctx, input.nummer, 'auftragLesen')
+        : await readJobByNumber(ctx, input.nummer, 'auftragLesen');
     if (!read.success) {
       if (read.error === 'job_not_found') return { status: 'ok', value: { auftrag: null } };
       return { status: read.error === 'not_authorized' ? 'refused' : 'failed' };
