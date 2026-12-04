@@ -4,7 +4,7 @@ import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { seedInstallationOfferDraft, seedOfferCustomer } from '../../../golden/support/db/offer-journeys';
 import { createAdminClient } from '../../../golden/support/db/shared';
 import { textBlockPicker } from '../../../golden/support/steps/angebote';
-import { confirmed, selectFromSearchable } from '../../../golden/support/steps/shared';
+import { confirmed, escapeRegExp } from '../../../golden/support/steps/shared';
 import type { TestWorld } from '../../../golden/support/world';
 import { stateCaptureId } from '../acceptance-state-plan';
 import { acceptanceSet, type SetCapture } from '../acceptance-sets';
@@ -91,10 +91,12 @@ function insertTextBlock(
             name: 'Beschreibung',
             exact: true,
           });
+    // The picker copies the text and shows no choice afterwards: the field's text is the outcome.
     if (!copied.test(await target.inputValue())) {
-      await selectFromSearchable(page, textBlockPicker(page, field), `${name} ${world.runId}`, {
-        searchFirst: true,
-      });
+      await textBlockPicker(page, field).click();
+      const listbox = page.getByRole('listbox').filter({ visible: true }).first();
+      await listbox.locator('..').getByRole('textbox').fill(`${name} ${world.runId}`);
+      await listbox.getByRole('option', { name: new RegExp(escapeRegExp(`${name} ${world.runId}`)) }).click();
     }
     await expect(target).toHaveValue(copied);
     await target.evaluate((element) => element.scrollIntoView({ block: 'center' }));
