@@ -312,7 +312,7 @@ const OWN_PROCESS_FLAG = 'PERIOD_WORLD_OWN_PROCESS';
 /**
  * Whether this process runs a period property file's properties. A `mock.module` stays registered
  * for the rest of a `bun test` process: another file's stub would answer for the module under test
- * (period-school-minutes.test.ts replaces period-policies.ts), and this world's stubs would answer
+ * (period-school-minutes.property.test.ts replaces period-policies.ts), and this world's stubs would answer
  * for the files after it. So outside its own process the file registers one test that runs it in a
  * `bun test` process of its own, with this run's seed and run count, and this returns false. Inside,
  * it stubs the readers and returns true.

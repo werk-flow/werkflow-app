@@ -1,4 +1,5 @@
-import { expect, mock, test } from 'bun:test';
+import { beforeEach, expect, mock, test } from 'bun:test';
+import fc from 'fast-check';
 import { createClient } from '@supabase/supabase-js';
 import type { ApprovedAbsenceSpan } from '@/lib/personnel/targets';
 import type { AdminClient } from '@/lib/supabase/admin';
@@ -19,6 +20,9 @@ const fullDay = (type: ApprovedAbsenceSpan['type']): ApprovedAbsenceSpan => ({
   dayPortion: 'full',
 });
 
+let schoolSpans = [fullDay('school')];
+let weekMinutes = [480, 480, 480, 480, 480];
+
 let vacationSpans: ApprovedAbsenceSpan[] = [];
 let treatment: TimeAccountPolicy['vacationTreatment'] = 'paid';
 
@@ -30,7 +34,7 @@ mock.module('@/lib/data/cached', () => ({
   }),
 }));
 mock.module('@/lib/personnel/school-day-server', () => ({
-  loadSchoolDaySpansByRecord: async () => new Map([[APPRENTICE, [fullDay('school')]]]),
+  loadSchoolDaySpansByRecord: async () => new Map([[APPRENTICE, schoolSpans]]),
 }));
 mock.module('@/lib/vacation/server', () => ({
   loadApprovedVacationSpansByRecord: async () => new Map([[APPRENTICE, vacationSpans]]),
@@ -87,7 +91,16 @@ const SCHEDULE = {
 function admin(): AdminClient {
   const rowsByTable: Record<string, unknown[]> = {
     employee_records: [{ id: APPRENTICE, entry_date: null, exit_date: null }],
-    work_schedules: [SCHEDULE],
+    work_schedules: [
+      {
+        ...SCHEDULE,
+        monday_minutes: weekMinutes[0],
+        tuesday_minutes: weekMinutes[1],
+        wednesday_minutes: weekMinutes[2],
+        thursday_minutes: weekMinutes[3],
+        friday_minutes: weekMinutes[4],
+      },
+    ],
     employment_conditions: [],
   };
   return createClient<Database>('http://127.0.0.1:54321', 'isolated-test-key', {
@@ -131,4 +144,46 @@ test('an informational vacation on a school day leaves the school minutes the pr
   vacationSpans = [fullDay('vacation')];
   treatment = 'informational';
   expect(await schoolMinutes()).toBe(480);
+});
+
+// Property tests (docs/technical/testing.md, "Property tests") of the period review's
+// school credit: the person's total equals the school days' schedule minutes.
+beforeEach(() => {
+  schoolSpans = [fullDay('school')];
+  weekMinutes = [480, 480, 480, 480, 480];
+  vacationSpans = [];
+  treatment = 'paid';
+});
+
+test('school credit sums every selected day once and keeps only the requested workforce', async () => {
+  const dates = ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', SCHOOL_FRIDAY];
+  await fc.assert(
+    fc.asyncProperty(
+      fc.array(fc.integer({ min: 0, max: 600 }), { minLength: 5, maxLength: 5 }),
+      fc.subarray(dates),
+      fc.boolean(),
+      async (minutes, schoolDates, included) => {
+        weekMinutes = minutes;
+        schoolSpans = schoolDates.map((date) => ({
+          type: 'school',
+          startDate: date,
+          endDate: date,
+          dayPortion: 'full',
+        }));
+        const result = await readPeriodSchoolMinutes(
+          admin(),
+          'org',
+          { start: dates[0] ?? SCHOOL_FRIDAY, end: SCHOOL_FRIDAY },
+          included ? [APPRENTICE] : [],
+        );
+        const total = included
+          ? dates.reduce(
+              (sum, date, index) => sum + (schoolDates.includes(date) ? (minutes[index] ?? 0) : 0),
+              0,
+            )
+          : 0;
+        expect([...result]).toEqual(total > 0 ? [[APPRENTICE, total]] : []);
+      },
+    ),
+  );
 });
