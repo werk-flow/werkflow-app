@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   countStandbyAllowance,
+  standbyAllowancePaysWithin,
   toStandbyAllowanceRules,
   type OnCallCoverage,
   type StandbyAllowanceRuleRow,
@@ -221,5 +222,26 @@ describe('the rule in force', () => {
         amountCents: 20_000,
       },
     ]);
+  });
+});
+
+describe('whether a Pauschale pays within a period', () => {
+  const pays = (rows: StandbyAllowanceRuleRow[]) =>
+    standbyAllowancePaysWithin(toStandbyAllowanceRules(rows), '2027-05-01', '2027-05-31');
+
+  test('a rule in force on a date of the month pays; one replaced by its first day there does not', () => {
+    expect(pays([rule('a', '2027-04-01', 10_000, 'week')])).toBe(true);
+    expect(pays([rule('a', '2027-05-31', 10_000, 'week')])).toBe(true);
+    expect(pays([rule('a', '2027-06-01', 10_000, 'week')])).toBe(false);
+    expect(pays([rule('a', '2027-04-01', 10_000, 'week'), rule('off', '2027-05-01', null, null)])).toBe(
+      false,
+    );
+    expect(
+      pays([
+        rule('a', '2027-05-15', 10_000, 'week', '2027-05-02T08:00:00Z'),
+        rule('off', '2027-05-15', null, null, '2027-05-03T08:00:00Z'),
+      ]),
+    ).toBe(false);
+    expect(pays([rule('a', '2027-04-01', 10_000, 'week'), rule('off', '2027-05-20', null, null)])).toBe(true);
   });
 });

@@ -229,21 +229,32 @@ grant execute on function public.read_on_call_coverage(uuid, timestamptz, timest
   to service_role;
 
 -- A shift write and a close of the same organization meet at the period-order
--- lock: the write takes it shared, the close exclusively. The history row is
--- stamped once the write holds it. A stamp at or before a close's closed_at
--- (the close transaction's start) means the write held the lock before the
--- close asked for it, so the close waited for the write's commit and every
--- export of that close version reads the row. Any other row is stamped after
--- closed_at, so no export of that version reads it.
+-- lock: the write takes it shared, the close exclusively. Every history row
+-- of one write is stamped with the instant its transaction first held the
+-- lock, so a handover's two rows never fall on two sides of a close. A stamp
+-- at or before a close's closed_at (the close transaction's start) means the
+-- write held the lock before the close asked for it, so the close waited for
+-- the write's commit and every export of that close version reads its rows.
+-- Any other write is stamped after closed_at, so no export of that version
+-- reads it.
 create function app_private.stamp_on_call_event_after_closes()
 returns trigger
 language plpgsql
 security definer
 set search_path to ''
 as $$
+declare
+  v_held text := current_setting('werkflow.on_call_event_stamp', true);
+  v_stamp timestamptz;
 begin
-  perform pg_advisory_xact_lock_shared(hashtextextended(new.organization_id::text || ':p1-23-period-order', 0));
-  new.created_at := greatest(new.created_at, clock_timestamp());
+  if v_held like new.organization_id::text || '|%' then
+    v_stamp := split_part(v_held, '|', 2)::timestamptz;
+  else
+    perform pg_advisory_xact_lock_shared(hashtextextended(new.organization_id::text || ':p1-23-period-order', 0));
+    v_stamp := clock_timestamp();
+    perform set_config('werkflow.on_call_event_stamp', new.organization_id::text || '|' || v_stamp::text, true);
+  end if;
+  new.created_at := greatest(new.created_at, v_stamp);
   return new;
 end;
 $$;
@@ -314,7 +325,8 @@ begin
   -- 5. The previous release's generator writes no Pauschale: refused for a
   -- period an enabled Pauschale reaches, so it never publishes an export
   -- without money the period owes. A rule reaches the period when it starts
-  -- on or before its end and no later rule replaces it by its start.
+  -- on or before its end and no later rule replaces it by its first day in
+  -- the period, the later of its start and the period's.
   if p_generator_version = 'p1-23-v1' and exists (
     select 1 from public.standby_allowance_rules rule
     where rule.organization_id = p_organization_id
@@ -323,7 +335,7 @@ begin
       and not exists (
         select 1 from public.standby_allowance_rules later
         where later.organization_id = p_organization_id
-          and later.effective_from <= period_record.period_start_date
+          and later.effective_from <= greatest(rule.effective_from, period_record.period_start_date)
           and (later.effective_from, later.recorded_at, later.id) > (rule.effective_from, rule.recorded_at, rule.id)
       )
   ) then raise exception 'export_generator_outdated'; end if;

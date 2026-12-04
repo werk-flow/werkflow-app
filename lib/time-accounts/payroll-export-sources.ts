@@ -5,7 +5,11 @@ import type { AdminClient } from '@/lib/supabase/admin';
 import type { Tables } from '@/lib/supabase/database.types';
 import { readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { getBerlinInstant, PERIOD_SOURCE_ROW_CAP, requirePeriodRows } from './period-sources';
-import type { OnCallCoverage } from './standby-allowance';
+import {
+  standbyAllowancePaysWithin,
+  toStandbyAllowanceRules,
+  type OnCallCoverage,
+} from './standby-allowance';
 import type { PayrollValueKind } from './types';
 
 // The closed-period rows a payroll export is built from. generatePayrollExport
@@ -104,9 +108,13 @@ async function readStandbyAllowanceSources(
     .order('recorded_at')
     .order('id');
   if (rulesError) throw new Error('load_failed');
-  // Without a rule that ever paid on or before the period's end, no shift can earn anything.
+  // Without a Pauschale in force on a date of the period, no shift can earn anything.
   if (
-    !standbyAllowanceRules.some((rule) => rule.amount_cents !== null && rule.effective_from <= periodEndDate)
+    !standbyAllowancePaysWithin(
+      toStandbyAllowanceRules(standbyAllowanceRules),
+      periodStartDate,
+      periodEndDate,
+    )
   )
     return { standbyAllowanceRules, onCallCoverage: [] };
   const { data: coverage } = await readCompleteRows(

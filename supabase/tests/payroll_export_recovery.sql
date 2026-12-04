@@ -198,9 +198,32 @@ begin
 end;
 $$;
 
--- A Pauschale that reached June before its close, written past the closed-period trigger.
+-- Rules written before June's close, past the closed-period trigger. First a
+-- Pauschale from 15 June that a later change switched off from the same day:
+-- it never pays in June, so the previous generator still exports June.
 reset role;
 alter table public.standby_allowance_rules disable trigger refuse_standby_allowance_in_closed_period;
+insert into public.standby_allowance_rules (organization_id, effective_from, amount_cents, unit, recorded_at)
+values ('26143000-0000-0000-0000-000000000010', '2026-06-15', 10000, 'week', now()),
+  ('26143000-0000-0000-0000-000000000010', '2026-06-15', null, null, now() + interval '1 second');
+set local role service_role;
+do $$
+declare
+  v_fixture record;
+  v_export uuid;
+begin
+  select * into v_fixture from pg_temp.export_fixture;
+  v_export := public.reserve_payroll_export('26143000-0000-0000-0000-000000000001',
+    '26143000-0000-0000-0000-000000000010', v_fixture.period_id, v_fixture.mapping_id, 'p1-23-v1',
+    repeat('4', 64), null, '26143000-0000-0000-0000-000000000056', repeat('a', 64));
+  if (select state from public.payroll_exports where id = v_export) is distinct from 'generating' then
+    raise exception 'the previous generator was refused a period no Pauschale pays in';
+  end if;
+end;
+$$;
+
+-- Then a Pauschale from 1 May that June inherits.
+reset role;
 insert into public.standby_allowance_rules (organization_id, effective_from, amount_cents, unit)
 values ('26143000-0000-0000-0000-000000000010', '2026-05-01', 10000, 'week');
 alter table public.standby_allowance_rules enable trigger refuse_standby_allowance_in_closed_period;

@@ -72,6 +72,23 @@ export function standbyAllowanceOn(
   return rules.findLast((rule) => rule.effectiveFrom <= localDate);
 }
 
+/**
+ * Whether a Pauschale is in force on any date of a period: a rule with an
+ * amount pays from the later of its start and the period's, unless a later
+ * rule replaces it by then. Takes sorted rules.
+ */
+export function standbyAllowancePaysWithin(
+  rules: readonly StandbyAllowanceRule[],
+  periodStartDate: string,
+  periodEndDate: string,
+): boolean {
+  return rules.some((rule) => {
+    if (rule.amountCents === null || rule.effectiveFrom > periodEndDate) return false;
+    const firstDay = rule.effectiveFrom > periodStartDate ? rule.effectiveFrom : periodStartDate;
+    return standbyAllowanceOn(rules, firstDay) === rule;
+  });
+}
+
 /** An on-call shift as its history recorded it at the period's close (read_on_call_coverage). */
 export type OnCallCoverage = {
   shiftId: string;
