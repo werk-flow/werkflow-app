@@ -71,21 +71,20 @@ function isEmptyOrMissing(folder: string): boolean {
   return !existsSync(folder) || (statSync(folder).isDirectory() && readdirSync(folder).length === 0);
 }
 
-/** `column` and `length` locate the kind's first match in the NFC form of the line. */
+/** `matches` locate each match of the kind in the NFC form of the line. */
 export type SelfCheckFinding = {
   file: string;
   line: number;
   kind: PersonalDataKind;
   section: string | null;
-  column: number;
-  length: number;
+  matches: { column: number; length: number }[];
 };
 
 /**
  * Every line of the rendered output that still looks like personal data, one
- * finding per kind and line. A finding names its file, line, kind, place in
- * the line and the nearest clean heading, never the matched text, so the
- * report itself is safe to show.
+ * finding per kind and line. A finding names its file, line, kind, the places
+ * of its matches and the nearest clean heading, never the matched text, so
+ * the report itself is safe to show.
  */
 export function selfCheckOutput(outputs: readonly { file: string; text: string }[]): SelfCheckFinding[] {
   const findings: SelfCheckFinding[] = [];
@@ -94,12 +93,19 @@ export function selfCheckOutput(outputs: readonly { file: string; text: string }
     output.text.split('\n').forEach((line, index) => {
       const matches = findPersonalDataLike(line);
       if (matches.length === 0 && line.startsWith('#')) section = line.replace(/^#+\s*/, '');
-      const kinds = new Set<PersonalDataKind>();
+      const byKind = new Map<PersonalDataKind, SelfCheckFinding>();
       for (const { kind, index: column, length } of matches) {
-        if (kinds.has(kind)) continue;
-        kinds.add(kind);
-        findings.push({ file: output.file, line: index + 1, kind, section, column, length });
+        const finding = byKind.get(kind) ?? {
+          file: output.file,
+          line: index + 1,
+          kind,
+          section,
+          matches: [],
+        };
+        finding.matches.push({ column, length });
+        byKind.set(kind, finding);
       }
+      findings.push(...byKind.values());
     });
   }
   return findings;

@@ -1,3 +1,4 @@
+import { PHONE_SHAPE } from '../export-profile/personal-data';
 import { ALLOW_LIST_ENTRIES } from './allow-list';
 import { DENY_LIST_ENTRIES } from './deny-list';
 import { FIELD_LABELS, isHeaderRow, labelKey, TABLE_HEADER_WORDS } from './labels';
@@ -37,7 +38,9 @@ const SHAPES: readonly (readonly [string, RegExp])[] = [
     /(?:https?:\/\/|www\.)\S+|(?<![\p{L}\p{N}@.-])[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.(?:de|com|net|org|eu|info|biz|at|ch|io|app|online|shop)(?![\p{L}\p{N}])(?:\/\S*)?/gu,
   ],
   ['[IBAN]', /(?<![\p{L}\p{N}])[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,3})?(?![\p{L}\p{N}])/gu],
-  // Any country code: the self-check flags +dd and 00dd as well as +49 and 0.
+  // Every number the self-check calls a phone number, and the wider forms below.
+  ['[TELEFON]', PHONE_SHAPE],
+  // Any country code, a „(0)“, a dash or a run of short groups with six digits at least.
   [
     '[TELEFON]',
     /(?:\+\s?\d{1,3}|\(0\d{2,5}\)|(?<![\p{L}\p{N}])0\d{1,5})[\s/()–-]*\d[\d\s/()–-]{4,}\d(?!\p{N})/gu,
@@ -149,7 +152,8 @@ function shapeHits(tokens: readonly string[]): ShapeHit[] {
   const hits: ShapeHit[] = [];
   for (const [placeholder, pattern] of SHAPES) {
     for (const match of line.normalize('NFC').matchAll(pattern)) {
-      if (placeholder === '[TELEFON]' && (match[0].match(/\d/g) ?? []).length < 6) continue;
+      if (pattern !== PHONE_SHAPE && placeholder === '[TELEFON]' && (match[0].match(/\d/g) ?? []).length < 6)
+        continue;
       const first = tokenAt(match.index);
       const last = tokenAt(match.index + match[0].length - 1);
       const range = Array.from({ length: last - first + 1 }, (_, offset) => first + offset);

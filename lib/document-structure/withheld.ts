@@ -27,12 +27,14 @@ export function withheldFindings(files: readonly { file: string; text: string }[
   const findings = new Map<string, WithheldFinding>();
   for (const finding of selfCheckOutput(checked)) {
     const line = (lines.get(finding.file)?.[finding.line - 1] ?? '').normalize('NFC');
-    const shape = characterShape(line.slice(finding.column, finding.column + finding.length));
-    const capped = shape.length > SHAPE_LENGTH ? `${shape.slice(0, SHAPE_LENGTH)}…` : shape;
-    const key = JSON.stringify([finding.file, finding.kind, capped]);
-    const entry = findings.get(key) ?? { file: finding.file, kind: finding.kind, shape: capped, lines: [] };
-    entry.lines.push(finding.line);
-    findings.set(key, entry);
+    for (const { column, length } of finding.matches) {
+      const shape = characterShape(line.slice(column, column + length));
+      const capped = shape.length > SHAPE_LENGTH ? `${shape.slice(0, SHAPE_LENGTH)}…` : shape;
+      const key = JSON.stringify([finding.file, finding.kind, capped]);
+      const entry = findings.get(key) ?? { file: finding.file, kind: finding.kind, shape: capped, lines: [] };
+      if (!entry.lines.includes(finding.line)) entry.lines.push(finding.line);
+      findings.set(key, entry);
+    }
   }
   return [...findings.values()];
 }

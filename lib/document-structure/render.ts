@@ -10,13 +10,28 @@ export type DocumentOutcome =
   | { id: string; status: 'failed'; step: string; exitCode: number | null }
   | { id: string; status: 'withheld'; findings: WithheldFinding[] };
 
+const OUTPUT_LIMIT = 999_999;
+
+/**
+ * Every number as structure.json writes it: rounded to three decimals and
+ * held within ±999,999. The self-check reads „0.0645161290“ or
+ * „1.012345678e+21“ as a phone number; one needs a 0 or + before eight
+ * digits in a row, which a number written this way never has.
+ */
+const boundedNumber = (_key: string, value: unknown): unknown =>
+  typeof value === 'number'
+    ? Math.round(Math.min(Math.max(value, -OUTPUT_LIMIT), OUTPUT_LIMIT) * 1000) / 1000
+    : value;
+
 export function structureJson(id: string, structure: DocumentStructure): string {
   const { kind, pages, words, keptShare, typeGuess, ocr, fields, tables } = structure;
   // One block per line keeps the file readable without printing boxes vertically.
-  const blockLines = structure.blocks.map((block) => `    ${JSON.stringify(block)}`).join(',\n');
+  const blockLines = structure.blocks
+    .map((block) => `    ${JSON.stringify(block, boundedNumber)}`)
+    .join(',\n');
   const head = JSON.stringify(
     { id, kind, pages, words, keptShare, typeGuess, ocr, fields, tables },
-    null,
+    boundedNumber,
     2,
   ).replace(/\n}$/, '');
   return `${head},\n  "blocks": [\n${blockLines}\n  ]\n}\n`;

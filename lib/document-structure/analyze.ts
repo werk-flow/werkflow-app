@@ -257,10 +257,6 @@ export type DocumentStructure = {
   redactedText: string;
 };
 
-// A fraction rounded, so no number the probe writes has eight digits in a
-// row: the self-check reads „0.0645161290“ as the phone number „0645 161290“.
-const roundTo = (value: number, places: number) => Math.round(value * 10 ** places) / 10 ** places;
-
 function ocrSummary(document: ExtractedDocument): DocumentStructure['ocr'] {
   const ocrPages = document.pages.filter((page) => page.ocr !== null);
   if (ocrPages.length === 0) return null;
@@ -268,21 +264,19 @@ function ocrSummary(document: ExtractedDocument): DocumentStructure['ocr'] {
     .flatMap((page) => page.blocks.flatMap((block) => block.lines.flatMap((line) => line.words)))
     .flatMap((word) => (word.confidence === null ? [] : [word.confidence]))
     .sort((first, second) => first - second);
+  const round = (value: number) => Math.round(value * 10) / 10;
   return {
-    pages: ocrPages.map((page) => {
-      const rotationConfidence = page.ocr?.rotationConfidence ?? null;
-      return {
-        page: page.number,
-        rotation: page.ocr?.rotation ?? 0,
-        rotationConfidence: rotationConfidence === null ? null : roundTo(rotationConfidence, 2),
-      };
-    }),
+    pages: ocrPages.map((page) => ({
+      page: page.number,
+      rotation: page.ocr?.rotation ?? 0,
+      rotationConfidence: page.ocr?.rotationConfidence ?? null,
+    })),
     meanConfidence:
       confidences.length === 0
         ? null
-        : roundTo(confidences.reduce((sum, value) => sum + value, 0) / confidences.length, 1),
+        : round(confidences.reduce((sum, value) => sum + value, 0) / confidences.length),
     medianConfidence:
-      confidences.length === 0 ? null : roundTo(confidences[Math.floor(confidences.length / 2)] ?? 0, 1),
+      confidences.length === 0 ? null : round(confidences[Math.floor(confidences.length / 2)] ?? 0),
   };
 }
 
@@ -326,8 +320,7 @@ export function analyzeDocument(document: ExtractedDocument): DocumentStructure 
     kind: document.kind,
     pages: document.pages.length,
     words: tokens.length,
-    keptShare:
-      tokens.length === 0 ? 0 : roundTo(tokens.filter((token) => token.kept).length / tokens.length, 3),
+    keptShare: tokens.length === 0 ? 0 : tokens.filter((token) => token.kept).length / tokens.length,
     typeGuess: guessType(layout.rows),
     ocr: ocrSummary(document),
     blocks,

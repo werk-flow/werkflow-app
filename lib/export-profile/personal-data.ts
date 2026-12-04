@@ -12,9 +12,12 @@ export type PersonalDataKind =
   | 'salutation_and_name'
   | 'person_name';
 
+/** What the self-check calls a phone number. The structure probe's redaction masks every match. */
+export const PHONE_SHAPE = /(?:\+\d{2}|\b00\d{2}|\(0\d{2,5}\)|\b0\d{2,5})[\s/-]*\d[\d\s/-]{4,}\d/gu;
+
 const PATTERNS: readonly (readonly [PersonalDataKind, RegExp])[] = [
   ['email', /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu],
-  ['phone', /(?:\+\d{2}|\b00\d{2}|\(0\d{2,5}\)|\b0\d{2,5})[\s/-]*\d[\d\s/-]{4,}\d/gu],
+  ['phone', PHONE_SHAPE],
   ['iban', /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,4})?\b/gu],
   [
     'street_address',

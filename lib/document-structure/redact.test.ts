@@ -44,6 +44,10 @@ describe('structure probe redaction: shapes are blanked before any word', () => 
       '+49 170 1234567',
       '(0123) 456-780',
       '0123 / 45 67 89',
+      // The check's own edges: an ASCII word boundary, four digits after +dd, a superscript after.
+      'ö0123456789',
+      '+49 1 / 2-3',
+      '+43 664 1234567²',
     ];
     const missed = numbers.filter(
       (number) =>

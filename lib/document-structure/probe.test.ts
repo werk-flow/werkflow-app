@@ -170,9 +170,10 @@ function longNumbers(json: string): number[] {
 }
 
 describe('structure probe: no output number reads as a phone number', () => {
-  // The self-check's phone pattern reads „0.0645161290…“ as „0645 161290…“.
-  // It needs eight digits in a row, so a number with at most six integer
-  // digits and three decimals can never match.
+  // The self-check's phone pattern reads „0.0645161290…“ as „0645 161290…“,
+  // and „1.012345678e+21“ as „012345678“. It needs a 0 or + before eight
+  // digits in a row, so a number with at most six integer digits and three
+  // decimals can never match.
   test('every number in a written structure.json has at most three decimals', () => {
     for (const id of WRITTEN) {
       expect({ id, long: longNumbers(readFileSync(join(output, id, 'structure.json'), 'utf8')) }).toEqual({
@@ -182,7 +183,7 @@ describe('structure probe: no output number reads as a phone number', () => {
     }
   });
 
-  test('a document with a low kept share and a foreign phone number is written, the number as [TELEFON]', () => {
+  test('a document with a low kept share, a far-off word and a foreign phone number is written, the number as [TELEFON]', () => {
     const input = join(workspace, 'ausland');
     const foreignOutput = join(workspace, 'ausland-struktur');
     mkdirSync(input);
@@ -197,18 +198,23 @@ describe('structure probe: no output number reads as a phone number', () => {
         rows: [
           { y: 60, cells: [[50, 'Rechnung']] },
           { y: 90, cells: [[50, 'Tel. +43 664 1234567']] },
-          { y: 120, cells: [[50, Array.from({ length: 26 }, () => 'xq').join(' ')]] },
+          { y: 120, cells: [[50, Array.from({ length: 25 }, () => 'xq').join(' ')]] },
+          // A box this wide would print as 1.012345678e+21.
+          { y: 150, cells: [[1.012345678e21, 'xq']] },
         ],
       }),
     }));
     const [outcome] = foreign.outcomes;
     if (outcome?.status !== 'ok') throw new Error(`doc-001 was ${outcome?.status ?? 'missing'}`);
     // Unrounded, 2 of 31 kept words is 0.06451612903225806: a phone shape to the self-check.
+    // The structure keeps the exact share for summary.md; only structure.json rounds it.
     expect({ words: outcome.structure.words, keptShare: outcome.structure.keptShare }).toEqual({
       words: 31,
-      keptShare: 0.065,
+      keptShare: 2 / 31,
     });
+    const json = readFileSync(join(foreignOutput, 'doc-001', 'structure.json'), 'utf8');
+    expect(json).toContain('"keptShare": 0.065,');
+    expect(longNumbers(json)).toEqual([]);
     expect(readFileSync(join(foreignOutput, 'doc-001', 'redacted.txt'), 'utf8')).toContain('Tel. [TELEFON]');
-    expect(longNumbers(readFileSync(join(foreignOutput, 'doc-001', 'structure.json'), 'utf8'))).toEqual([]);
   });
 });
