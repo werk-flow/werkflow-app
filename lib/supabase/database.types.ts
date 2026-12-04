@@ -8812,6 +8812,74 @@ export type Database = {
           },
         ];
       };
+      order_extra_rate_agreements: {
+        Row: {
+          attempt_key: string;
+          created_at: string;
+          created_by: string | null;
+          evidence_revision_id: string;
+          id: string;
+          order_extra_id: string;
+          order_id: string;
+          organization_id: string;
+          price_day: string;
+          pricing: Json;
+        };
+        Insert: {
+          attempt_key: string;
+          created_at?: string;
+          created_by?: string | null;
+          evidence_revision_id: string;
+          id?: string;
+          order_extra_id: string;
+          order_id: string;
+          organization_id: string;
+          price_day: string;
+          pricing: Json;
+        };
+        Update: {
+          attempt_key?: string;
+          created_at?: string;
+          created_by?: string | null;
+          evidence_revision_id?: string;
+          id?: string;
+          order_extra_id?: string;
+          order_id?: string;
+          organization_id?: string;
+          price_day?: string;
+          pricing?: Json;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "order_extra_rate_agreements_extra_fk";
+            columns: ["order_extra_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "order_extras";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "order_extra_rate_agreements_order_fk";
+            columns: ["order_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "orders";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "order_extra_rate_agreements_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_extra_rate_agreements_revision_fk";
+            columns: ["evidence_revision_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "work_artifact_revisions";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
       order_extras: {
         Row: {
           amount_cents: number | null;
@@ -19303,6 +19371,17 @@ export type Database = {
         };
         Returns: Json;
       };
+      agree_order_extra_time_and_material: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_expected_version: number;
+          p_extra_id: string;
+          p_organization_id: string;
+          p_pricing: Json;
+        };
+        Returns: Json;
+      };
       append_ai_thread_item: {
         Args: {
           p_body: Json;
@@ -22064,6 +22143,10 @@ export type Database = {
       };
       get_offer_with_revisions: {
         Args: { p_offer_id: string; p_organization_id: string };
+        Returns: Json;
+      };
+      get_order_extra_rate_inputs: {
+        Args: { p_extra_id: string; p_organization_id: string };
         Returns: Json;
       };
       get_org_members_for_user: {

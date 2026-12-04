@@ -20,13 +20,18 @@ export function FieldScopeSection({ scope }: { scope: FieldScopeOrder[] | 'faile
   return (
     <section aria-labelledby="field-scope-title" className="space-y-3">
       <SectionTitle id="field-scope-title">Auftragsumfang</SectionTitle>
-      {scope.map((order) => (
+      {scope.map((order, index) => (
         <div
-          key={`${order.workKind}-${order.offerNumber}`}
+          // A change „nach Aufwand“ carries its order's number, so the place keeps keys apart.
+          key={`${order.workKind}-${order.offerNumber}-${index}`}
           className="space-y-3 rounded-lg border bg-card p-4 text-sm shadow-xs"
         >
           {order.change ? (
-            <p className="font-medium">{`Nachtrag ${order.offerNumber} · freigegeben`}</p>
+            <p className="font-medium">
+              {order.timeAndMaterial
+                ? 'Nachtrag nach Aufwand · freigegeben'
+                : `Nachtrag ${order.offerNumber} · freigegeben`}
+            </p>
           ) : (
             order.workKind === 'project' && (
               <p className="text-muted-foreground">Umfang des ganzen Projekts</p>

@@ -12,6 +12,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { Constants } from '@/lib/supabase/database.types';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
+import { chargingPricingSchema } from './charging-basis';
 import { readOfficeWorkExtras } from './extra-reads';
 import type { WorkExtras } from './extra-types';
 import { fieldScopeFrom } from './field-scope';
@@ -56,8 +57,26 @@ const ordersSchema = z.array(
         priceStatus: z.enum(Constants.public.Enums.order_extra_price_status),
       }),
     ),
+    rateChanges: z.array(
+      z.object({
+        agreementId: uuidSchema,
+        priceDay: z.iso.date(),
+        agreedAt: z.string(),
+        agreedBy: personSchema,
+        pricing: chargingPricingSchema,
+        extraTitle: z.string(),
+        decision: z.enum(Constants.public.Enums.order_extra_decision),
+        priceStatus: z.enum(Constants.public.Enums.order_extra_price_status),
+      }),
+    ),
   }),
 );
+
+function nameOf(person: z.infer<typeof personSchema>): string | null {
+  return person
+    ? formatProfileName({ first_name: person.firstName, last_name: person.lastName, email: person.email })
+    : null;
+}
 
 /** The frozen totals of an Annahme as one value. */
 function totalsOf<Row extends { netCents: number; taxCents: number; grossCents: number }>({
@@ -111,7 +130,7 @@ export async function readWorkOrders(rawTarget: WorkTarget, withOrders = true): 
       : await readOfficeWorkExtras(caller.context.orgId, target.data);
   if (items === 'load_failed') return { success: false, error: 'load_failed' };
   const read: WorkOrder[] = [];
-  for (const { convertedBy, changes, ...order } of orders.data) {
+  for (const { convertedBy, changes, rateChanges, ...order } of orders.data) {
     const released = changes.filter((change) => change.decision === 'released');
     // The sum over the order and its released changes, by the offer's line and VAT rule.
     const totalsWithChanges =
@@ -123,14 +142,9 @@ export async function readWorkOrders(rawTarget: WorkTarget, withOrders = true): 
     read.push({
       ...totalsOf(order),
       work: target.data,
-      convertedBy: convertedBy
-        ? formatProfileName({
-            first_name: convertedBy.firstName,
-            last_name: convertedBy.lastName,
-            email: convertedBy.email,
-          })
-        : null,
+      convertedBy: nameOf(convertedBy),
       changes: changes.map(totalsOf),
+      rateChanges: rateChanges.map(({ agreedBy, ...change }) => ({ ...change, agreedBy: nameOf(agreedBy) })),
       totalsWithChanges,
     });
   }

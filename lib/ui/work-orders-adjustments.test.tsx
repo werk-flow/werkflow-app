@@ -19,6 +19,7 @@ test('the office work scope renders Nachlass and Zuschlag with the same amounts 
     convertedBy: null,
     totals: { netCents: 1050, taxCents: 200, grossCents: 1250 },
     changes: [],
+    rateChanges: [],
     totalsWithChanges: null,
     scope: [
       {

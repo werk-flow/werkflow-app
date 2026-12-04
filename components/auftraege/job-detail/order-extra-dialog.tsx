@@ -23,13 +23,13 @@ import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@/lib/action-messages';
-import { decideOrderExtra } from '@/lib/orders/extra-actions';
+import { agreeOrderExtraTimeAndMaterial, decideOrderExtra } from '@/lib/orders/extra-actions';
 import type { OfficeExtraStepInput, OfficeOrderExtra } from '@/lib/orders/extra-types';
 import { centsToEuroInput, parseEuroCents } from '@/lib/price-catalog/money';
 import { focusFirstInvalidField, REASON_MIN_3_MESSAGE } from '@/lib/ui/field-validation';
 
-/** The office's step the dialog records: a price, a release, a dispute or a decline. */
-export type OrderExtraDialogStep = 'price' | 'released' | 'disputed' | 'declined';
+/** The office's step the dialog records: a price, the agreement „nach Aufwand“, a release, a dispute or a decline. */
+export type OrderExtraDialogStep = 'price' | 'time_and_material' | 'released' | 'disputed' | 'declined';
 
 const FIELD = {
   amount: 'order-extra-amount',
@@ -39,6 +39,7 @@ const FIELD = {
 
 const TITLES: Readonly<Record<OrderExtraDialogStep, string>> = {
   price: 'Preis erfassen',
+  time_and_material: 'Nach Aufwand vereinbaren',
   released: 'Nachtrag freigeben',
   disputed: 'Als strittig markieren',
   declined: 'Nachtrag ablehnen',
@@ -46,6 +47,7 @@ const TITLES: Readonly<Record<OrderExtraDialogStep, string>> = {
 
 const DONE: Readonly<Record<OrderExtraDialogStep, string>> = {
   price: 'Der Preis ist erfasst.',
+  time_and_material: 'Der Nachtrag ist nach Aufwand vereinbart.',
   released: 'Der Nachtrag ist freigegeben.',
   disputed: 'Der Nachtrag ist als strittig markiert.',
   declined: 'Der Nachtrag ist abgelehnt.',
@@ -57,6 +59,12 @@ const FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   order_extra_unchanged: 'Der Nachtrag steht schon so. Es gibt nichts zu speichern.',
   order_extra_not_found: 'Der Nachtrag wurde nicht gefunden.',
   order_extra_withdrawn: 'Der Nachweis wurde zurückgezogen. Der Nachtrag wartet auf eine neue Einreichung.',
+  order_extra_declined: 'Der Nachtrag ist abgelehnt.',
+  extra_offer_open:
+    'Zu dieser Fassung gibt es ein offenes Nachtragsangebot. Ziehe es zuerst zurück oder erfasse seine Annahme.',
+  extra_offer_accepted: 'Das Nachtragsangebot zu dieser Fassung ist schon angenommen.',
+  order_not_found: 'Zu dieser Arbeit gibt es keinen Auftrag mehr.',
+  prices_changed: 'Die Preise haben sich gerade geändert. Versuche es erneut.',
 };
 
 type StepValues = { amount: string; agreed: boolean; reason: string };
@@ -64,7 +72,7 @@ type StepValues = { amount: string; agreed: boolean; reason: string };
 /** The action's input for the step, without its attempt key; the amount is checked before. */
 function stepInput(
   extra: OfficeOrderExtra,
-  step: OrderExtraDialogStep,
+  step: Exclude<OrderExtraDialogStep, 'time_and_material'>,
   values: StepValues,
   amountCents: number,
 ): OfficeExtraStepInput {
@@ -111,12 +119,15 @@ function useOrderExtraStep({ extra, extras, step, onClose }: DialogProps) {
     if (focusFirstInvalidField(errors)) return;
     void run(async () => {
       setError(null);
-      const input = stepInput(extra, step, values, amountCents ?? 0);
       const since = settle.markChange();
-      const result = await decideOrderExtra({
-        ...input,
-        attemptKey: attempt.keyFor(JSON.stringify(input)),
-      }).catch(() => null);
+      const press = { extraId: extra.id, expectedVersion: extra.version };
+      const input = step === 'time_and_material' ? null : stepInput(extra, step, values, amountCents ?? 0);
+      const attemptKey = attempt.keyFor(JSON.stringify(input ?? { ...press, step }));
+      const result = await (
+        input
+          ? decideOrderExtra({ ...input, attemptKey })
+          : agreeOrderExtraTimeAndMaterial({ ...press, attemptKey })
+      ).catch(() => null);
       if (!result?.success) {
         setError(result ? describeFailure(result.error, FAILURE_MESSAGES, FAILED) : FAILED);
         return;
@@ -140,6 +151,14 @@ function OrderExtraFields({
   form: ReturnType<typeof useOrderExtraStep>;
 }) {
   const { values, update, errors, isPending, reasonRequired } = form;
+  if (step === 'time_and_material') {
+    return (
+      <p className="text-sm">
+        Für den Nachtrag gelten die Preise des Kunden für Arbeit und Anfahrt von heute. Sie werden jetzt
+        festgeschrieben, und spätere Preisänderungen ändern sie nicht.
+      </p>
+    );
+  }
   if (step !== 'price') {
     return (
       <Field

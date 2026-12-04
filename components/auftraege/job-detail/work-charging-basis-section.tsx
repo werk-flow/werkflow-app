@@ -159,8 +159,8 @@ function ChargingBasisVersionView({ version }: { version: ChargingBasisVersion }
   );
 }
 
-/** The frozen rates and the material discount, each with where its price came from. */
-function ChargingRates({ pricing }: { pricing: ChargingPricing }) {
+/** The frozen rates and the material discount, each with where its price came from; also a Nachtrag's „nach Aufwand“. */
+export function ChargingRates({ pricing }: { pricing: ChargingPricing }) {
   const { condition } = pricing;
   return (
     <div className="space-y-1">

@@ -28,6 +28,7 @@ const scopeSchema = z.array(
     offerNumber: z.string(),
     workKind: z.enum(['job', 'project']),
     change: z.literal(true).optional(),
+    timeAndMaterial: z.literal(true).optional(),
     sections: z.array(z.object({ number: z.string(), title: z.string(), lines: z.array(lineSchema) })),
   }),
 );
@@ -85,6 +86,7 @@ export function fieldScopeFrom(data: unknown): FieldScopeOrder[] {
     offerNumber: order.offerNumber,
     workKind: order.workKind,
     change: order.change === true,
+    timeAndMaterial: order.timeAndMaterial === true,
     sections: order.sections
       .map((section) => ({
         number: section.number,
