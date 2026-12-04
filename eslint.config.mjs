@@ -1387,7 +1387,12 @@ const eslintConfig = defineConfig([
   // timeout, and is skipped only under a quarantine comment that names its
   // planning issue. A unit test also reads no wall clock.
   {
-    files: ['lib/**/*.test.{ts,tsx,mjs}', 'tests/**/*.spec.ts', 'tests/**/support/**/*.ts'],
+    files: [
+      'lib/**/*.test.{ts,tsx,mjs}',
+      'packages/**/*.test.{ts,tsx,mjs}',
+      'tests/**/*.spec.ts',
+      'tests/**/support/**/*.ts',
+    ],
     plugins: { 'test-hygiene': testHygieneRules },
     rules: {
       'test-hygiene/no-wall-clock-wait': 'error',
@@ -1399,7 +1404,7 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    files: ['lib/**/*.test.{ts,tsx,mjs}'],
+    files: ['lib/**/*.test.{ts,tsx,mjs}', 'packages/**/*.test.{ts,tsx,mjs}'],
     plugins: { 'test-hygiene': testHygieneRules },
     rules: {
       'test-hygiene/no-unpinned-clock': 'error',

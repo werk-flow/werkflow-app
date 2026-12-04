@@ -424,6 +424,9 @@ describe('test-hygiene scope', () => {
     for (const file of [
       UNIT,
       'lib/probe/probe.test.mjs',
+      'packages/domain/src/probe.test.ts',
+      'packages/domain/src/probe.test.tsx',
+      'packages/domain/src/probe.test.mjs',
       SPEC,
       CONTRACT,
       'tests/audit/wave-1/probe.spec.ts',
@@ -433,7 +436,9 @@ describe('test-hygiene scope', () => {
       const rules = effectiveLintRules(await eslint.calculateConfigForFile(file));
       for (const rule of [...shared, 'no-fixed-time-limit'])
         expect(rules[`test-hygiene/${rule}`]?.[0], `${file} ${rule}`).toBe(2);
-      expect(rules['test-hygiene/no-unpinned-clock']?.[0] === 2, file).toBe(file.startsWith('lib/'));
+      expect(rules['test-hygiene/no-unpinned-clock']?.[0] === 2, file).toBe(
+        file.startsWith('lib/') || file.startsWith('packages/'),
+      );
     }
     for (const file of [
       'scripts/run-unit-tests.ts',
