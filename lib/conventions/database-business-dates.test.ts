@@ -146,6 +146,14 @@ describe('direct clock expressions', () => {
     'localtimestamp',
     "localtimestamp(3) at time zone 'Europe/Berlin'",
     'now()::date',
+    'pg_catalog."now"()::date',
+    '"pg_catalog"."now"()::date',
+    '(now() at time zone p_zone)::date',
+    'timezone(p_zone, now())::date',
+    "(clock_timestamp() at time zone coalesce(p_zone, 'UTC'))::date",
+    "timezone(coalesce(p_zone, 'UTC'), clock_timestamp())::date",
+    "date_part('year', now())",
+    "date_part('year', clock_timestamp())",
     '((now()))::date',
     'pg_catalog.now()::date',
     'cast(now() as date)',
@@ -185,6 +193,11 @@ describe('direct clock expressions', () => {
     "extract(year from (clock_timestamp() at time zone 'Europe/Berlin'))",
     // Audit instants and elapsed durations do not decide a calendar date.
     'now()',
+    'app_private.business_date(clock_timestamp())',
+    'app_private."business_date"(clock_timestamp())',
+    "date_part('epoch', now())",
+    "date_part('year', clock_timestamp() at time zone 'Europe/Berlin')",
+    `(pg_catalog."clock_timestamp"() at time zone 'Europe/Berlin')::date`,
     '1 as "current_date"',
     '1 as "localtimestamp"',
     "date_trunc(p_grain, clock_timestamp() at time zone 'Europe/Berlin')",
@@ -207,6 +220,13 @@ describe('direct clock expressions', () => {
       ).toBe(true);
     },
   );
+
+  test.each([
+    "select case (now() at time zone 'Europe/Berlin')::date when date '2026-01-01' then date '2026-01-02' end;",
+    "select all (now() at time zone 'Europe/Berlin')::date;",
+  ])('SQL grouping keeps its direct clock visible: %s', (sql) => {
+    expect(planted(sql).has('public.probe')).toBe(true);
+  });
 
   test('comments do not count as clocks or supply a missing zone', () => {
     expect([...planted('-- current_date\n/* now()::date */ select 1;')]).toEqual([]);
