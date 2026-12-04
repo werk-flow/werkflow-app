@@ -14,6 +14,7 @@ type Row = Record<string, unknown>;
 const rowSchema = z.record(z.string(), z.unknown());
 const sectionsSchema = z.array(z.object({ title: z.string(), positions: z.array(rowSchema) }));
 const sourceRefSchema = z.object({ kind: z.string(), id: z.string() }).nullable();
+const priceSourceSchema = z.object({ kind: z.enum(['manuell', 'listenpreis']) });
 
 export const OFFER_IDS = {
   offer: '38000000-0000-4000-8000-000000000001',
@@ -23,28 +24,42 @@ export const OFFER_IDS = {
   client: '34000000-0000-4000-8000-000000000001',
 } as const;
 
+/** Both organizations' offers carry it: a read by number must find the caller's own. */
+export const OFFER_NUMBER = 'ANG-2026-042';
+
 /** The Leistung's price today: the only price a drafted Position of it may carry. */
 export const LEISTUNG_PRICE_CENTS = 6_850;
 
 const party = (id: string, name: string) => ({ id, name });
 
-/** A Position as get_offer answers it. */
-const storedFree = (name: string, unitPriceCents: number): Row => ({
+/**
+ * The office's Position from the Leistung at a list price it kept (12000 cents):
+ * as get_offer answers it, with its stored price source beside it.
+ */
+const keptPosition = (organizationId: string): Row => ({
   kind: 'free',
-  name,
+  name: 'Bestandsposition',
   description: '',
   positionType: { kind: 'normal' },
   quantity: '1',
   unit: 'piece',
-  unitPriceCents,
+  unitPriceCents: 12_000,
   priceQuantity: 1,
   taxRateBasisPoints: 1900,
-  source: null,
+  source: {
+    kind: 'leistung',
+    id: organizationId === ORGANIZATION_A ? OFFER_IDS.leistung : OFFER_IDS.foreignLeistung,
+    number: 'L-7',
+    name: 'Heizkörper tauschen',
+    archived: false,
+  },
+  stored_price_source: { kind: 'listenpreis', condition: null },
 });
 
 const offer = (id: string, organizationId: string, number: string, title: string): Row => ({
   id,
   organization_id: organizationId,
+  offer_number: number,
   offerNumber: number,
   title,
   status: 'entwurf',
@@ -60,7 +75,7 @@ const offer = (id: string, organizationId: string, number: string, title: string
   recipient: { ...party(OFFER_IDS.client, 'Müller Haustechnik'), address: null, isDefault: true },
   owner: null,
   work: null,
-  sections: [{ title: 'Heizung', positions: [storedFree('Bestandsposition', 12_000)] }],
+  sections: [{ title: 'Heizung', positions: [keptPosition(organizationId)] }],
 });
 
 const leistung = (id: string, organizationId: string, number: string, name: string): Row => ({
@@ -79,8 +94,8 @@ const leistung = (id: string, organizationId: string, number: string, name: stri
 export function seedOfferTables(world: AiTurnWorld, title = 'Heizung erneuern'): void {
   Object.assign(world.tables, {
     offers: [
-      offer(OFFER_IDS.offer, ORGANIZATION_A, 'AN-2026-0042', title),
-      offer(OFFER_IDS.foreignOffer, ORGANIZATION_B, 'AN-2026-0042', 'Fremdes Angebot'),
+      offer(OFFER_IDS.offer, ORGANIZATION_A, OFFER_NUMBER, title),
+      offer(OFFER_IDS.foreignOffer, ORGANIZATION_B, OFFER_NUMBER, 'Fremdes Angebot'),
     ],
     leistungen: [
       leistung(OFFER_IDS.leistung, ORGANIZATION_A, 'L-7', 'Heizkörper tauschen'),
@@ -98,7 +113,9 @@ const offerOf = (world: AiTurnWorld, args: Row): Row | undefined =>
 
 /** get_offer: the header and content without costs. */
 function storedOffer(row: Row): Row {
-  return Object.fromEntries(Object.entries(row).filter(([key]) => key !== 'organization_id'));
+  return Object.fromEntries(
+    Object.entries(row).filter(([key]) => !['organization_id', 'offer_number'].includes(key)),
+  );
 }
 
 /** get_offer_with_revisions: the offer with a cost, price source and Paket per Position. */
@@ -112,7 +129,7 @@ function offerWithCosts(row: Row): Row {
     offer: {
       offer: storedOffer(row),
       costs: each(() => null),
-      priceSources: each(() => ({ kind: 'manuell', condition: null })),
+      priceSources: each((position) => position.stored_price_source ?? { kind: 'manuell', condition: null }),
       packageSources: each(() => null),
     },
     revisions: [],
@@ -183,8 +200,11 @@ function storedPosition(world: AiTurnWorld, position: Row): Row {
   );
   const source = sourceRefSchema.parse(values.source);
   const entry = source && tableRows(world, 'leistungen').find((row) => row.id === source.id);
+  const priceSource = priceSourceSchema.parse(position.priceSource);
   return {
     ...values,
+    // As save_offer_content stores it: a proven list price stays, everything else is „manuell“.
+    stored_price_source: { kind: priceSource.kind, condition: null },
     source: source && {
       ...source,
       number: entry?.leistung_number ?? null,
@@ -194,7 +214,11 @@ function storedPosition(world: AiTurnWorld, position: Row): Row {
   };
 }
 
-/** save_ai_offer_draft over save_offer_content's checks; it records the draft beside the content. */
+/**
+ * save_ai_offer_draft over save_offer_content's checks: the author's thread,
+ * then a repeat of the call, or its attempt key taken by another save of the
+ * actor, then the offer's state and version. It records the draft beside the content.
+ */
 function saveAiOfferDraft(world: AiTurnWorld, args: Row) {
   const thread = tableRows(world, 'ai_threads').find(
     (row) =>
@@ -203,11 +227,22 @@ function saveAiOfferDraft(world: AiTurnWorld, args: Row) {
       row.user_id === args.p_actor_id,
   );
   if (!thread) return refusal('ai_thread_not_found');
+  const drafted = tableRows(world, 'ai_drafts').find(
+    (draft) =>
+      draft.organization_id === args.p_organization_id &&
+      draft.thread_id === args.p_thread_id &&
+      draft.item_key === args.p_item_key,
+  );
   const row = offerOf(world, args);
   if (!row) return refusal('offer_not_found');
   const replayed = tableRows(world, 'offer_events').find(
-    (event) => event.attempt_key === args.p_attempt_key && event.offer_id === row.id,
+    (event) =>
+      event.organization_id === args.p_organization_id &&
+      event.offer_id === row.id &&
+      event.actor_id === args.p_actor_id &&
+      event.attempt_key === args.p_attempt_key,
   );
+  if (replayed && !drafted) return refusal('ai_attempt_key_taken');
   if (replayed) return { data: { contentVersion: replayed.content_version, updatedAt: 'now' }, error: null };
   if (row.status !== 'entwurf') return refusal('offer_not_editable');
   if (row.contentVersion !== args.p_expected_content_version) return refusal('offer_changed');
@@ -222,7 +257,9 @@ function saveAiOfferDraft(world: AiTurnWorld, args: Row) {
     saved_sections: sections,
   });
   tableRows(world, 'offer_events').push({
+    organization_id: args.p_organization_id,
     offer_id: row.id,
+    actor_id: args.p_actor_id,
     attempt_key: args.p_attempt_key,
     content_version: contentVersion,
   });
@@ -251,22 +288,6 @@ export function offerAnswer(
   if (name === 'get_offer_with_revisions') {
     const row = offerOf(world, args);
     return { data: row ? offerWithCosts(row) : { offer: null, revisions: [], decisions: null }, error: null };
-  }
-  if (name === 'list_offer_page') {
-    const rows = tableRows(world, 'offers').filter(
-      (row) => row.organization_id === args.p_organization_id && row.offerNumber === args.p_search,
-    );
-    const entries = rows.map((row) => ({
-      id: row.id,
-      offerNumber: row.offerNumber,
-      title: row.title,
-      status: row.status,
-      clientId: OFFER_IDS.client,
-      clientName: 'Müller Haustechnik',
-      recipientName: null,
-      validUntil: row.validUntil,
-    }));
-    return { data: { total: entries.length, hasAny: entries.length > 0, rows: entries }, error: null };
   }
   if (name === 'list_leistung_page') return { data: leistungPage(world, args), error: null };
   if (name === 'leistung_prices_on_day') return { data: leistungPrices(world, args), error: null };

@@ -27,7 +27,7 @@ import {
   toolResults,
 } from './ai-tool-world';
 import { attachFile, chatRequests, extractionRequests, lieferscheinPdf } from './lieferscheine';
-import { LEISTUNG_PRICE_CENTS, OFFER_IDS, seedOfferTables } from './ai-offer-world';
+import { LEISTUNG_PRICE_CENTS, OFFER_IDS, OFFER_NUMBER, seedOfferTables } from './ai-offer-world';
 
 type Input = Record<string, unknown>;
 type AiToolName = (typeof RegisteredTools)[number]['name'];
@@ -389,7 +389,8 @@ const CASES = {
     // B's offer under the same number, or named by its id from the panel, is never read.
     async foreignOrganization() {
       signInAs(world, 'buero');
-      const { output } = await call('angebot_lesen', { nummer: 'AN-2026-0042' });
+      // The number as a person types it, in lower case: B's offer under the same number stays hidden.
+      const { output } = await call('angebot_lesen', { nummer: OFFER_NUMBER.toLowerCase() });
       assertReadAsCaller('get_offer');
       assert.equal(shows(output, 'Heizung erneuern'), true);
       assert.equal(shows(output, 'Fremdes Angebot'), false, "another organization's offer must stay hidden");
@@ -400,8 +401,8 @@ const CASES = {
       );
       assert.deepEqual(named.output, { type: 'json', value: { angebot: null } });
     },
-    lowerRole: () => notOfferedTo('angebot_lesen', { nummer: 'AN-2026-0042' }, 'get_offer'),
-    suspendedMember: () => suspendedMember('angebot_lesen', { nummer: 'AN-2026-0042' }),
+    lowerRole: () => notOfferedTo('angebot_lesen', { nummer: OFFER_NUMBER }, 'get_offer'),
+    suspendedMember: () => suspendedMember('angebot_lesen', { nummer: OFFER_NUMBER }),
   },
   preise_lesen: {
     // A's Leistung with its price today; B's Leistung and article stay hidden.
@@ -446,6 +447,16 @@ const CASES = {
           ],
         },
         OFFER_SUBJECT,
+      );
+      const foreignArticle = await call(
+        'positionen_entwerfen',
+        { titel: [{ titel: 'Material', positionen: [{ art: 'artikel', id: IDS.foreignItem, menge: '1' }] }] },
+        OFFER_SUBJECT,
+      );
+      assert.equal(
+        shows(foreignArticle.output, 'gibt es nicht'),
+        true,
+        "another organization's article is refused",
       );
       assert.equal(
         shows(foreignLeistung.output, 'gibt es nicht'),

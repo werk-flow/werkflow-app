@@ -36,6 +36,7 @@ const contentRefusal = writeRefusalFor(
     'leistung_not_found',
     'price_condition_not_found',
     'ai_thread_not_found',
+    'ai_attempt_key_taken',
   ]),
 );
 

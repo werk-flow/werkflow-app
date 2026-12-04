@@ -1,20 +1,21 @@
 import 'server-only';
 
-import { type ToolValue, recordText } from '@/lib/ai/context';
+import { type ToolValue, recordText, toolResultBytes } from '@/lib/ai/context';
 import { defineTool } from '@/lib/ai/tools/define-tool';
 import { formatEuroCents, formatQuantity } from '@/lib/document-rendering/format';
 import { INVENTORY_UNITS } from '@/lib/inventory/units';
-import { readOffer, readOfferPage } from '@/lib/offers/reads';
+import { readOffer } from '@/lib/offers/reads';
 import { OFFER_STATUS_LABELS, type OfferDetail } from '@/lib/offers/types';
 import type { ActionContext } from '@/lib/org/action-context';
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { z } from '@/lib/zod';
 
 /**
- * The UTF-8 bytes the Positionen of one answer take at most, and a
- * description's share, so a turn's next step stays under its result cap. The
- * offer page shows the rest.
+ * The bytes the content of one answer takes at most, as the model reads it,
+ * a description's share, and the room kept for the answer's framing, so the
+ * turn's results stay under their cap. The offer page shows the rest.
  */
-const LIMITS = { contentBytes: 12_000, descriptionCharacters: 300 } as const;
+const LIMITS = { contentBytes: 12_000, descriptionCharacters: 300, framingBytes: 200 } as const;
 
 /** The offer the input names: the panel's offer by its id (B8), every other by its Angebotsnummer. */
 async function namedOffer(
@@ -23,9 +24,15 @@ async function namedOffer(
   subjectId: string | null,
 ): Promise<OfferDetail | null> {
   if (subjectId === nummer) return readOffer(ctx.orgId, subjectId);
-  const page = await readOfferPage(ctx.orgId, { status: null, search: nummer, clientId: null, page: 1 });
-  const match = page.entries.find((entry) => entry.offerNumber === nummer);
-  return match ? readOffer(ctx.orgId, match.id) : null;
+  // Angebotsnummern are upper case (ANG-2026-001) and unique in the organization.
+  const { data, error } = await createSupabaseAdminClient()
+    .from('offers')
+    .select('id')
+    .eq('organization_id', ctx.orgId)
+    .eq('offer_number', nummer.toUpperCase())
+    .maybeSingle();
+  if (error) throw new Error('offer_number_read_failed');
+  return data ? readOffer(ctx.orgId, data.id) : null;
 }
 
 const unitLabel = (code: string): string =>
@@ -78,33 +85,37 @@ export const angebotLesen = defineTool({
     const subjectId = run.subject?.kind === 'angebot' ? run.subject.id : null;
     const offer = await namedOffer(ctx, input.nummer, subjectId);
     if (!offer) return { status: 'ok', value: { angebot: null } };
-    let bytesLeft = LIMITS.contentBytes;
+    const header = {
+      nummer: recordText(offer.offerNumber),
+      titel: recordText(offer.title),
+      status: OFFER_STATUS_LABELS[offer.status],
+      kunde: recordText(offer.client.name),
+      gueltigBis: offer.validUntil,
+    };
+    let bytesLeft = Math.min(
+      LIMITS.contentBytes,
+      run.remainingResultBytes() - toolResultBytes(header) - LIMITS.framingBytes,
+    );
     let gekuerzt = false;
-    const titel = offer.sections.map((section, sectionIndex) => {
+    // Content in order until its bytes are spent: a Titel and each Position count as the model reads them.
+    const fits = (value: ToolValue): boolean => {
+      const bytes = toolResultBytes(value);
+      gekuerzt ||= bytes > bytesLeft;
+      if (!gekuerzt) bytesLeft -= bytes;
+      return !gekuerzt;
+    };
+    const inhalt: ToolValue[] = [];
+    for (const [sectionIndex, section] of offer.sections.entries()) {
+      const titel = { nummer: sectionIndex + 1, titel: recordText(section.title) };
+      if (!fits(titel)) break;
       const positionen: ToolValue[] = [];
       for (const [positionIndex, position] of section.positions.entries()) {
         const value = positionValue(position, `${sectionIndex + 1}.${positionIndex + 1}`);
-        const bytes = Buffer.byteLength(JSON.stringify(value));
-        gekuerzt ||= bytes > bytesLeft;
-        if (gekuerzt) break;
-        bytesLeft -= bytes;
+        if (!fits(value)) break;
         positionen.push(value);
       }
-      return { nummer: sectionIndex + 1, titel: recordText(section.title), positionen };
-    });
-    return {
-      status: 'ok',
-      value: {
-        angebot: {
-          nummer: recordText(offer.offerNumber),
-          titel: recordText(offer.title),
-          status: OFFER_STATUS_LABELS[offer.status],
-          kunde: recordText(offer.client.name),
-          gueltigBis: offer.validUntil,
-          inhalt: titel,
-          inhaltGekuerzt: gekuerzt,
-        },
-      },
-    };
+      inhalt.push({ ...titel, positionen });
+    }
+    return { status: 'ok', value: { angebot: { ...header, inhalt, inhaltGekuerzt: gekuerzt } } };
   },
 });

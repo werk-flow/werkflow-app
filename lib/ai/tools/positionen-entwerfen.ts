@@ -2,9 +2,9 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 
-import { type ToolValue, recordText } from '@/lib/ai/context';
+import type { ToolValue } from '@/lib/ai/context';
+import { readAiDraftOfCall } from '@/lib/ai/drafts';
 import { type AiToolResult, defineTool } from '@/lib/ai/tools/define-tool';
-import { formatEuroCents } from '@/lib/document-rendering/format';
 import { quantityInput } from '@/lib/invoices/draft-form';
 import type { InvoiceLineSourceRef } from '@/lib/invoices/line-sources';
 import { writeOfferContent } from '@/lib/offers/content-writes';
@@ -159,21 +159,25 @@ async function positionForm(
   return catalogForm(ctx, offerId, ref, key, quantity ?? '1');
 }
 
-/** What the model reads of the saved draft: each Position's place, kind and net price. */
+/**
+ * The bytes a draft's receipt takes at most: its keys and up to 60 numbers
+ * twice. A draft saves only while the turn's results have this room left, so
+ * a saved draft never reaches the model as refused.
+ */
+const RECEIPT_BYTES = 2_000;
+
+/** What the model reads of a saved draft: its version and the free Positionen still at 0 €. */
 function savedValue(sections: readonly OfferSection[], contentVersion: number): ToolValue {
-  const positionen: ToolValue[] = [];
-  const preisFehlt: ToolValue[] = [];
-  sections.forEach((section, sectionIndex) =>
-    section.positions.forEach((entry, positionIndex) => {
-      if (entry.kind !== 'free') return;
-      const nummer = `${sectionIndex + 1}.${positionIndex + 1}`;
-      const art = entry.source?.kind === 'leistung' ? 'leistung' : entry.source ? 'artikel' : 'frei';
-      positionen.push({ nummer, art, einzelpreisNetto: formatEuroCents(entry.unitPriceCents) });
-      if (!entry.source && entry.unitPriceCents === 0)
-        preisFehlt.push({ nummer, name: recordText(entry.name) });
-    }),
+  const positions = sections.flatMap((section, sectionIndex) =>
+    section.positions.map((entry, positionIndex) => ({
+      entry,
+      nummer: `${sectionIndex + 1}.${positionIndex + 1}`,
+    })),
   );
-  return { gespeichert: true, inhaltsversion: contentVersion, positionen, preisFehlt };
+  const preisFehlt = positions.flatMap(({ entry, nummer }) =>
+    entry.kind === 'free' && !entry.source && entry.unitPriceCents === 0 ? [nummer] : [],
+  );
+  return { gespeichert: true, inhaltsversion: contentVersion, positionen: positions.length, preisFehlt };
 }
 
 export const positionenEntwerfen = defineTool({
@@ -193,6 +197,9 @@ export const positionenEntwerfen = defineTool({
     if (!subject) return refused('Öffne das Angebot und starte dort „Mit KI erstellen“.');
     if (subject.version === undefined)
       return refused('Das Angebot hat ungespeicherte Änderungen. Speichere sie zuerst.');
+    // A repeat of this call answers its first save, before today's prices or content could differ.
+    const drafted = await readAiDraftOfCall(ctx.orgId, run.threadId, run.callKey);
+    if (drafted !== null) return { status: 'ok', value: { gespeichert: true, inhaltsversion: drafted } };
     const page = await readOfferWithRevisions(ctx.orgId, subject.id);
     if (!page) return refused('Dieses Angebot gibt es nicht.');
     const { offer } = page;
@@ -242,6 +249,10 @@ export const positionenEntwerfen = defineTool({
     const parsed = parseContentForm(sections);
     if (!parsed.ok)
       return refused('Eine Position lässt sich so nicht speichern. Prüfe Mengen und Einheiten.');
+    if (run.remainingResultBytes() < RECEIPT_BYTES)
+      return refused('Diese Antwort hat keinen Platz mehr für den Entwurf. Frag in einer neuen Nachricht.');
+    // A stop, a switched-off organization or a lowered role during the catalog reads writes nothing.
+    if (!(await run.admit())) return { status: 'failed' };
     const saved = await writeOfferContent(
       ctx,
       {

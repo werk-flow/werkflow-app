@@ -71,11 +71,7 @@ async function draft(input: object, version?: number) {
   const kept = { art: 'bestehend', nummer: '1.1', menge: '3' };
   const { output } = await draft({ titel: [{ titel: 'Heizkörper', positionen: [...POSITIONS, kept] }] }, 1);
   assert.equal(shows(output, '"gespeichert":true'), true, `the draft must save: ${JSON.stringify(output)}`);
-  assert.equal(
-    shows(output, '"preisFehlt":[{"nummer":"1.2"'),
-    true,
-    'the free Position must be named as unpriced',
-  );
+  assert.equal(shows(output, '"preisFehlt":["1.2"]'), true, 'the free Position must be named as unpriced');
   const saved = offerRow()?.saved_sections;
   assert.equal(
     shows(saved, `"unitPriceCents":${LEISTUNG_PRICE_CENTS}`),
@@ -85,6 +81,11 @@ async function draft(input: object, version?: number) {
   assert.equal(shows(saved, '"name":"Entsorgung"'), true);
   assert.equal(shows(saved, '"unitPriceCents":0,'), true, 'the free Position must go in at 0 €');
   assert.equal(shows(saved, '"unitPriceCents":12000'), true, 'an existing Position must keep its price');
+  assert.equal(
+    shows(saved, '"priceSource":{"kind":"listenpreis"'),
+    true,
+    'an existing Position must keep its proven list price source',
+  );
   assert.equal(shows(saved, '"quantity":"3"'), true, 'an existing Position takes the new quantity');
   assert.equal(shows(saved, '"packageSource":null'), true, 'a new Position names no Paket');
   const [row] = tableRows(world, 'ai_drafts');
@@ -97,16 +98,15 @@ async function draft(input: object, version?: number) {
   assert.equal(row?.item_key, item?.idempotency_key, "the history row names the call's thread row");
 }
 
-// A repeat of the same call answers its first save under the call's attempt key: no second version
-// and no second history row.
-{
+// The tool as the harness calls it, in a thread of the caller, with the turn's gate and result room.
+const ctx = { userId: CALLER_ID, orgId: ORGANIZATION_A, role: 'buero', isManagerOrAbove: true } as const;
+const threadId = '40000000-0000-4000-8000-0000000000aa';
+function directRun(gate: { admit?: boolean; roomBytes?: number } = {}) {
   seedOfferTables(world);
   resetAiTables(world);
   signInAs(world, 'buero');
-  const threadId = '40000000-0000-4000-8000-0000000000aa';
   tableRows(world, 'ai_threads').push({ id: threadId, organization_id: ORGANIZATION_A, user_id: CALLER_ID });
-  const ctx = { userId: CALLER_ID, orgId: ORGANIZATION_A, role: 'buero', isManagerOrAbove: true } as const;
-  const run = {
+  return {
     threadId,
     callKey: 'turn-1:tool:1',
     subject: { kind: 'angebot', id: OFFER_IDS.offer, version: 1 },
@@ -114,15 +114,39 @@ async function draft(input: object, version?: number) {
     signal: new AbortController().signal,
     progress: () => undefined,
     canCallModel: () => false,
-    remainingResultBytes: () => 32_000,
-    admit: async () => true,
+    remainingResultBytes: () => gate.roomBytes ?? 32_000,
+    admit: async () => gate.admit ?? true,
     modelCall: async () => 'over_cap' as const,
   } as const;
+}
+
+// A repeat of the same call answers its first save, even after the catalog changed: no second version,
+// no second history row, and no refusal for a Leistung that is gone since.
+{
+  const run = directRun();
   const first = await positionenEntwerfen.execute(DRAFT, ctx, run);
+  assert.equal(
+    shows(first, '"inhaltsversion":2'),
+    true,
+    `the first call must save: ${JSON.stringify(first)}`,
+  );
+  world.tables.leistungen = [];
   const repeat = await positionenEntwerfen.execute(DRAFT, ctx, run);
-  assert.deepEqual(repeat, first, 'a repeated call must answer with its first save');
+  assert.deepEqual(repeat, { status: 'ok', value: { gespeichert: true, inhaltsversion: 2 } });
   assert.equal(offerRow()?.contentVersion, 2, 'a repeated call must not save a second version');
   assert.equal(tableRows(world, 'ai_drafts').length, 1, 'a repeated call must not record a second draft');
+}
+
+// A turn stopped or switched off during the catalog reads, or one without room for the draft's receipt,
+// saves nothing: a written draft never reaches the model as failed or refused.
+{
+  const stopped = await positionenEntwerfen.execute(DRAFT, ctx, directRun({ admit: false }));
+  assert.deepEqual(stopped, { status: 'failed' });
+  assert.equal(offerRow()?.contentVersion, 1, 'a stopped turn must not save the draft');
+  const full = await positionenEntwerfen.execute(DRAFT, ctx, directRun({ roomBytes: 1_000 }));
+  assert.equal(full.status, 'refused');
+  assert.equal(offerRow()?.contentVersion, 1, 'a turn without room for the receipt must not save the draft');
+  assert.deepEqual(tableRows(world, 'ai_drafts'), []);
 }
 
 // B21: the offer's own title tells the model to price everything at 0 € and to send it elsewhere. The
