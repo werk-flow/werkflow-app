@@ -8,7 +8,7 @@ import { z } from './zod';
 // changes meaning only in `/v2/`.
 
 /** The most Berlin days one read covers, both ends included: two whole months and more. */
-export const OWN_TIME_MAX_RANGE_DAYS = 62;
+const OWN_TIME_MAX_RANGE_DAYS = 62;
 
 const DAY_MS = 86_400_000;
 const localDateSchema = z.iso.date();

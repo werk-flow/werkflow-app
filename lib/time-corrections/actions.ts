@@ -22,10 +22,6 @@ import { readInBatches } from '@/lib/supabase/query-batches';
 import { Constants, type Json, type Tables } from '@werkflow/database-types';
 import { loadEmployeeIdentities } from './source-context';
 import {
-  readProvisionalTimeCorrectionProjection,
-  type ProvisionalTimeCorrectionProjection,
-} from './provisional-projection-read';
-import {
   loadSubmissionContexts,
   proposeSubmission,
   submissionResponsibility,
@@ -44,18 +40,10 @@ import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
 
 // The Server Actions that write time corrections: submit, review, withdraw
-// and resubmit a request, and review several at once. Beside them the
-// provisional projection the time-tracking entry reads merge in; its
-// reviewed result-shape exception names this module. The other reads live
-// in read-actions.ts.
+// and resubmit a request, and review several at once. The reads live in
+// read-actions.ts; the provisional projection the time-tracking entry reads
+// merge in lives in provisional-projection-read.ts.
 
-const correctionDateSchema = z.string().max(40);
-const correctionProjectionSchema = z.object({
-  organizationId: uuidSchema,
-  from: correctionDateSchema,
-  to: correctionDateSchema,
-  userId: uuidSchema.optional(),
-});
 const withdrawCorrectionSchema = z.object({ requestId: uuidSchema, operationId: uuidSchema });
 const resubmitCorrectionSchema = z.object({
   requestId: uuidSchema,
@@ -480,22 +468,4 @@ export async function reviewTimeCorrectionsBatch(rawInput: {
   if (error) return { success: false, error: timeCorrectionFailureCode(error.message) };
   revalidateCorrectionSurfaces();
   return { success: true };
-}
-
-export async function getProvisionalTimeCorrectionProjection(rawInput: {
-  organizationId: string;
-  from: string;
-  to: string;
-  userId?: string | undefined;
-}): Promise<ProvisionalTimeCorrectionProjection> {
-  const parsedInput = correctionProjectionSchema.safeParse(rawInput);
-  if (!parsedInput.success) return { entries: [], sources: [] };
-  const input = parsedInput.data;
-  // Pending-only, subject-filtered read; the same identity and
-  // visibility rules as the list reader, without its names and memberships.
-  const user = await getAuthenticatedUser();
-  if (!user) return { entries: [], sources: [] };
-  const caller = await resolveActionContextFor(input.organizationId);
-  if (!caller.success) return { entries: [], sources: [] };
-  return readProvisionalTimeCorrectionProjection(caller.context, input);
 }

@@ -11,7 +11,7 @@ import { NextResponse } from 'next/server';
 // GET /api/field-sync/v1/time?from=&to=: the caller's own time entries of a
 // bounded Berlin date range and their own Zeitkonto (decision record 0010).
 // Admin and Büro read only their own time here too. A range that is not two
-// Berlin dates in order within OWN_TIME_MAX_RANGE_DAYS is `invalid`.
+// Berlin dates in order within the contract's bound is `invalid`.
 
 const PRIVATE_HEADERS = { 'Cache-Control': 'private, no-store' };
 function refuse(status: number, verdict: FieldSyncVerdict): NextResponse {

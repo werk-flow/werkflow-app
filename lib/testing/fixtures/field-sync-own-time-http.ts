@@ -5,7 +5,7 @@
 // Zeitkorrektur keeps its marker on a bearer request, which carries no cookie.
 import assert from 'node:assert/strict';
 import { setSystemTime } from 'bun:test';
-import { OWN_TIME_MAX_RANGE_DAYS, ownTimeSchema } from '@werkflow/contracts/own-time';
+import { ownTimeSchema } from '@werkflow/contracts/own-time';
 import { addLocalDays, getLocalDayEnd, getLocalDayStart } from '@/lib/date-time/berlin';
 import {
   CALLER_ID,
@@ -343,8 +343,8 @@ const foreignHeader = await readOwnTime(undefined, { 'x-werkflow-organization': 
 assert.equal(foreignHeader.organizationId, ORGANIZATION_A, 'a foreign organization is never selected');
 assert.ok(!foreignHeader.entries.some((item) => item.id === foreignEntry));
 
-// The range is two Berlin dates in order, at most OWN_TIME_MAX_RANGE_DAYS days.
-const longest = addLocalDays(TO, -(OWN_TIME_MAX_RANGE_DAYS - 1));
+// The range is two Berlin dates in order, at most 62 days with both ends (decision 0010).
+const longest = addLocalDays(TO, -61);
 assert.equal((await read(`from=${longest}&to=${TO}`)).status, 200, 'the longest range reads');
 for (const query of [
   `from=${addLocalDays(longest, -1)}&to=${TO}`,
