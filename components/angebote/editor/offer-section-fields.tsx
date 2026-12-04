@@ -29,6 +29,7 @@ import { OfferPackagePicker } from './offer-package-picker';
 import { PositionCostFields } from './offer-position-cost-fields';
 import { PositionPackageNote, PositionPriceSourceNote } from './offer-price-source-note';
 import { PositionTypeFields } from './offer-position-type-fields';
+import { TextBlockPicker } from '../textbausteine/text-block-picker';
 
 type Errors = Record<string, string | undefined>;
 
@@ -367,15 +368,27 @@ function PositionFields({
             disabled={disabled}
           />
         </Field>
-        <Field label="Beschreibung" htmlFor={`${fieldId('name')}-description`}>
-          <Textarea
-            value={position.description}
-            onChange={(event) => onChange({ ...position, description: event.target.value })}
-            maxLength={4000}
-            rows={2}
-            disabled={disabled}
-          />
-        </Field>
+        <div className="space-y-2">
+          <Field label="Beschreibung" htmlFor={`${fieldId('name')}-description`}>
+            <Textarea
+              value={position.description}
+              onChange={(event) => onChange({ ...position, description: event.target.value })}
+              maxLength={4000}
+              rows={2}
+              disabled={disabled}
+            />
+          </Field>
+          {position.kind !== 'adjustment' && (
+            <TextBlockPicker
+              kind="position"
+              id={`${fieldId('name')}-text-block`}
+              label={`Textbaustein in die Beschreibung von ${label} einfügen`}
+              current={position.description}
+              onInsert={(description) => onChange({ ...position, description })}
+              disabled={disabled}
+            />
+          )}
+        </div>
       </div>
       {position.kind === 'adjustment' && (
         <AdjustmentFields

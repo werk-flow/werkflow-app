@@ -1,0 +1,292 @@
+'use client';
+
+import { useState } from 'react';
+import { TextQuote, Undo2 } from 'lucide-react';
+
+import { usePageAction } from '@/components/shared/page-action';
+import { ListPagination } from '@/components/shared/list-pagination';
+import { useBanner } from '@/components/ui/banner';
+import { EmptyState } from '@/components/ui/empty-state';
+import { RefreshButton } from '@/components/ui/refresh-button';
+import { SearchInput } from '@/components/ui/search-input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useBusyIds } from '@/hooks/use-busy-id';
+import { useListNavigation } from '@/hooks/use-list-navigation';
+import { useOptimisticList } from '@/hooks/use-optimistic-list';
+import { useSettleOnChange } from '@/hooks/use-settle-on-change';
+import { describeFailure } from '@/lib/action-messages';
+import type { ActionFailure, ActionResult } from '@/lib/action-result';
+import type { SaveTextBlockInput } from '@/lib/price-catalog/action-schemas';
+import {
+  leistungListViewSchema,
+  type LeistungListView,
+  type TextBlockListQuery,
+} from '@/lib/price-catalog/list-page';
+import { saveTextBlock, setTextBlockArchived } from '@/lib/price-catalog/text-block-actions';
+import type { TextBlockPage } from '@/lib/price-catalog/text-block-reads';
+import {
+  TEXT_BLOCK_FAILURE_MESSAGES,
+  TEXT_BLOCK_KIND_LABELS,
+  TEXT_BLOCK_KINDS,
+  type TextBlockKind,
+  type TextBlockListEntry,
+} from '@/lib/price-catalog/text-blocks';
+import { TextBlockDialog } from './textbaustein-dialog';
+import { TextBlocksCards, TextBlocksTable, type TextBlockRowActions } from './textbausteine-table';
+
+const ALL_KINDS = 'alle';
+
+type Filters = { view: LeistungListView; kind: TextBlockKind | null; search: string };
+
+/** The view and kind switches, the search and the refresh; stacks on phones. */
+function TextBlocksToolbar({
+  filters,
+  onChange,
+}: {
+  filters: Filters;
+  onChange: (next: Partial<Filters>) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <Select
+          value={filters.view}
+          onValueChange={(value) => {
+            const parsed = leistungListViewSchema.safeParse(value);
+            if (parsed.success) onChange({ view: parsed.data });
+          }}
+        >
+          <SelectTrigger className="h-8 w-full sm:w-44" aria-label="Textbausteine anzeigen">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="aktiv">Aktive Textbausteine</SelectItem>
+            <SelectItem value="archiviert">Archivierte</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select
+          value={filters.kind ?? ALL_KINDS}
+          onValueChange={(value) =>
+            onChange({ kind: TEXT_BLOCK_KINDS.find((kind) => kind === value) ?? null })
+          }
+        >
+          <SelectTrigger className="h-8 w-full sm:w-40" aria-label="Textbausteine nach Verwendung">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL_KINDS}>Alle Verwendungen</SelectItem>
+            {TEXT_BLOCK_KINDS.map((kind) => (
+              <SelectItem key={kind} value={kind}>
+                {TEXT_BLOCK_KIND_LABELS[kind]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="flex min-w-0 items-center gap-2 sm:flex-1 sm:justify-end">
+        <SearchInput
+          wrapperClassName="min-w-0 flex-1 sm:max-w-xs"
+          value={filters.search}
+          onValueChange={(search) => onChange({ search })}
+          className="h-8"
+          placeholder="Name oder Text…"
+          aria-label="Textbausteine durchsuchen"
+        />
+        <RefreshButton label="Liste aktualisieren" />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The writes of the list: a changed row shows its new text at once and stays
+ * marked until the route's new page lands; a refused write takes it back.
+ */
+function useTextBlockWrites(entries: readonly TextBlockListEntry[], view: LeistungListView) {
+  const { showBanner } = useBanner();
+  const settle = useSettleOnChange(entries);
+  const list = useOptimisticList({ items: entries, getId: (entry) => entry.id });
+  const { run: runBusy, isBusy } = useBusyIds();
+
+  const save = async (input: SaveTextBlockInput): Promise<ActionResult> => {
+    const since = settle.markChange();
+    const previous = entries.find((entry) => entry.id === input.textBlockId);
+    if (previous) {
+      list.update(previous.id, {
+        ...previous,
+        kind: input.kind,
+        name: input.name.trim(),
+        body: input.body.trim(),
+        version: input.expectedVersion + 1,
+      });
+    }
+    const result = await saveTextBlock(input).catch(
+      (): ActionFailure<'save_failed'> => ({ success: false, error: 'save_failed' }),
+    );
+    if (!result.success) {
+      if (previous) list.rollback(previous.id);
+      return result;
+    }
+    if (previous) {
+      list.settle(previous.id);
+      void runBusy(previous.id, async () => {
+        await settle(since);
+      });
+    }
+    showBanner({
+      variant: 'success',
+      message: previous
+        ? `Textbaustein „${input.name.trim()}“ gespeichert.`
+        : `Textbaustein „${input.name.trim()}“ angelegt.`,
+    });
+    return result;
+  };
+
+  const setArchived = (entry: TextBlockListEntry, archived: boolean): void => {
+    void runBusy(entry.id, async () => {
+      const since = settle.markChange();
+      if (archived === (view === 'archiviert')) list.insert(entry.id, { ...entry, archived });
+      else list.remove(entry.id);
+      const result = await setTextBlockArchived({ textBlockId: entry.id, archived }).catch(() => null);
+      if (!result?.success) {
+        list.rollback(entry.id);
+        const reason = result
+          ? describeFailure(result.error, TEXT_BLOCK_FAILURE_MESSAGES, 'Bitte versuche es erneut.')
+          : 'Bitte versuche es erneut.';
+        showBanner({ variant: 'error', message: `„${entry.name}“ konnte nicht geändert werden: ${reason}` });
+        return;
+      }
+      list.settle(entry.id);
+      showBanner({
+        variant: 'success',
+        message: archived ? `„${entry.name}“ archiviert.` : `„${entry.name}“ wiederhergestellt.`,
+        actionLabel: 'Rückgängig',
+        actionIcon: <Undo2 className="size-4" />,
+        onAction: () => setArchived(entry, !archived),
+      });
+      await settle(since);
+    });
+  };
+
+  return { save, setArchived, isBusy: (id: string) => isBusy(id) || list.isOptimistic(id), list };
+}
+
+/**
+ * The server selects the page: view, kind, search and count apply in the
+ * database before the page boundary, and the URL owns that state.
+ */
+export function TextBlocksContent({
+  entries,
+  total,
+  hasAnyTextBlock,
+  query,
+}: TextBlockPage & { query: TextBlockListQuery }) {
+  const navigation = useListNavigation();
+  // The typed text and the chosen switches stay ahead of the URL while the read is under way.
+  const [filters, setFilters] = useState<Filters>(query);
+  const shown: Filters = navigation.busy ? filters : query;
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const writes = useTextBlockWrites(entries, query.view);
+  const visibleEntries = writes.list.items.map(({ item }) => item);
+  const shownTotal = total + visibleEntries.length - entries.length;
+  const createDialog = usePageAction();
+  const editing = entries.find((entry) => entry.id === editingId);
+  const actions: TextBlockRowActions = {
+    onEdit: (entry) => setEditingId(entry.id),
+    onSetArchived: writes.setArchived,
+    isBusy: writes.isBusy,
+  };
+
+  return (
+    <>
+      <div className="mb-4 flex flex-col gap-3">
+        <TextBlocksToolbar
+          filters={shown}
+          onChange={(next) => {
+            setFilters({ ...shown, ...next });
+            navigation.navigate(
+              {
+                ...('view' in next && { ansicht: next.view === 'aktiv' ? null : (next.view ?? null) }),
+                ...('kind' in next && { art: next.kind ?? null }),
+                ...('search' in next && { q: next.search ?? '' }),
+                page: 1,
+              },
+              'search' in next ? 250 : 0,
+            );
+          }}
+        />
+        <p className="text-sm text-muted-foreground">
+          {shownTotal} {shownTotal === 1 ? 'Textbaustein' : 'Textbausteine'}
+        </p>
+      </div>
+      {visibleEntries.length === 0 ? (
+        <TextBlocksEmpty hasAnyTextBlock={hasAnyTextBlock} query={query} />
+      ) : (
+        <>
+          <TextBlocksCards
+            entries={visibleEntries}
+            actions={actions}
+            isOptimistic={writes.list.isOptimistic}
+          />
+          <TextBlocksTable
+            entries={visibleEntries}
+            actions={actions}
+            isOptimistic={writes.list.isOptimistic}
+          />
+        </>
+      )}
+      <ListPagination
+        label="Textbausteine"
+        page={query.page}
+        total={shownTotal}
+        busy={navigation.busy}
+        onPageChange={(page) => navigation.navigate({ page })}
+      />
+      {createDialog.open && (
+        <TextBlockDialog
+          entry={null}
+          kind={query.kind ?? 'einleitung'}
+          onClose={() => createDialog.setOpen(false)}
+          onSave={writes.save}
+        />
+      )}
+      {editing && (
+        <TextBlockDialog
+          entry={editing}
+          kind={editing.kind}
+          onClose={() => setEditingId(null)}
+          onSave={writes.save}
+        />
+      )}
+    </>
+  );
+}
+
+function TextBlocksEmpty({
+  hasAnyTextBlock,
+  query,
+}: {
+  hasAnyTextBlock: boolean;
+  query: TextBlockListQuery;
+}) {
+  if (!hasAnyTextBlock) {
+    return (
+      <EmptyState
+        icon={TextQuote}
+        title="Noch keine Textbausteine"
+        description="Lege wiederkehrende Einleitungen, Schlusstexte und Positionsbeschreibungen über „Textbaustein anlegen“ an."
+      />
+    );
+  }
+  return (
+    <EmptyState
+      icon={TextQuote}
+      title="Keine Textbausteine gefunden"
+      description={
+        query.view === 'archiviert' && !query.search && !query.kind
+          ? 'Es gibt keinen archivierten Textbaustein.'
+          : 'Zu der Auswahl gibt es keinen Textbaustein. Ändere die Suche, die Verwendung oder die Ansicht.'
+      }
+    />
+  );
+}

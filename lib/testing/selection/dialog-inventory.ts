@@ -113,6 +113,10 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/angebote/leistungen', role: 'admin', opener: 'commercial.leistung' }],
     },
+  "components/angebote/textbausteine/textbaustein-dialog.tsx#TextBlockDialog|{entry ? 'Textbaustein bearbeiten' : 'Textbaustein anlegen'}":
+    {
+      audits: [{ route: '/angebote/textbausteine', role: 'admin', opener: 'commercial.textbaustein' }],
+    },
   "components/angebote/leistungspakete/leistungspaket-dialog.tsx#PackageDialog|{entry ? 'Leistungspaket bearbeiten' : 'Leistungspaket anlegen'}":
     {
       audits: [{ route: '/angebote/leistungspakete', role: 'admin', opener: 'commercial.leistungspaket' }],

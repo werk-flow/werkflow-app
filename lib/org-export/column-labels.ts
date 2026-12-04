@@ -98,6 +98,7 @@ export const COLUMN_LABELS: Record<LabeledColumn, string> = {
   blocker_id: 'Hindernis-ID',
   blocker_reason: 'Grund des Hindernisses',
   blocks_access: 'Sperrt den Zugang',
+  body: 'Text',
   booked_at: 'Gebucht am (Zeitpunkt)',
   booked_by: 'Gebucht von (ID)',
   break_mode: 'Pausenregel',

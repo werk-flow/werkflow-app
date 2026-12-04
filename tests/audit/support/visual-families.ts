@@ -232,6 +232,13 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     heading: 'Angebote',
   },
   {
+    id: 'angebote-textbausteine',
+    role: 'admin',
+    covers: ['/angebote/textbausteine'],
+    route: fixed('/angebote/textbausteine'),
+    heading: 'Angebote',
+  },
+  {
     id: 'qualifikationen',
     role: 'admin',
     covers: ['/qualifikationen'],

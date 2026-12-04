@@ -274,6 +274,63 @@ export async function loadPackageOptions(
   };
 }
 
+const textBlockRow = z.object({ id: uuidSchema, name: z.string(), body: z.string() });
+
+/** A Textbaustein's name, with its text as the description the picker shows and the editor copies. */
+function textBlockOption(row: z.output<typeof textBlockRow>): JobEntityOption {
+  return { value: row.id, label: row.name, name: row.name, description: row.body };
+}
+
+/** The kind of Textbaustein a picker's purpose asks for; null for any other purpose. */
+function textBlockKindOf(purpose: Request['purpose']): 'einleitung' | 'schluss' | 'position' | null {
+  if (purpose === 'text-einleitung') return 'einleitung';
+  if (purpose === 'text-schluss') return 'schluss';
+  if (purpose === 'text-position') return 'position';
+  return null;
+}
+
+/** Active Textbausteine of the kind the purpose names, searched literally over name and text. */
+export async function loadTextBlockOptions(
+  admin: Admin,
+  context: AuthContext,
+  input: Request,
+): Promise<JobOptionResult> {
+  const kind = textBlockKindOf(input.purpose);
+  if (!kind) return { success: false, error: 'invalid_input' };
+  const [page, selected] = await Promise.all([
+    admin.rpc('search_offer_text_block_options', {
+      p_organization_id: context.orgId,
+      p_kind: kind,
+      p_search: input.query,
+      p_offset: input.offset,
+    }),
+    readInBatches(input.selectedIds, (ids) =>
+      admin
+        .from('offer_text_blocks')
+        .select('id,name,body')
+        .eq('organization_id', context.orgId)
+        .eq('kind', kind)
+        .in('id', [...ids]),
+    ),
+  ]);
+  const parsed = pageSchema(textBlockRow).safeParse(page.data);
+  if (page.error || selected.error || !parsed.success) {
+    logReadErrors(
+      'loadTextBlockOptions: read failed',
+      page.error,
+      selected.error,
+      parsed.success ? null : { code: 'malformed_result' },
+    );
+    return FAILED;
+  }
+  return {
+    success: true,
+    options: parsed.data.options.map(textBlockOption),
+    selected: selected.data.map(textBlockOption),
+    hasMore: parsed.data.hasMore,
+  };
+}
+
 function serviceCaseOption(row: z.output<typeof serviceCaseRow>): JobEntityOption {
   return {
     value: row.id,
