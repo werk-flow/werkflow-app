@@ -101,7 +101,7 @@ export async function detailDestination(
     return { route: new URL(page.url()).pathname, heading: 'Zählung' };
   }
   if (pattern === '/inventar/bestellungen/[orderId]')
-    return { route: `/inventar/bestellungen/${await ensureAuditOrder(world)}`, heading: 'Bestellung' };
+    return { route: `/inventar/bestellungen/${(await ensureAuditOrder(world)).id}`, heading: 'Bestellung' };
   const details = await prepareLayoutDetails(world);
   const names = layoutNames(world);
   switch (pattern) {

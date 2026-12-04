@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { getInventoryUnitLabel } from '../../../lib/inventory/types';
 import { rpcArgs } from '../../../lib/supabase/rpc-args';
-import { createAdminClient } from '../../golden/support/db/shared';
+import { createAdminClient, persisted, type Persisted } from '../../golden/support/db/shared';
 import type { TestWorld } from '../../golden/support/world';
 
 /**
@@ -9,19 +9,32 @@ import type { TestWorld } from '../../golden/support/world';
  * the database function the office's dialog calls: a synthetic wholesaler and
  * the world's article in its own unit.
  */
-export async function ensureAuditOrder(world: TestWorld): Promise<string> {
-  const admin = createAdminClient();
-  // Constant texts: the visual references compare them across runs, and each world is its own organization.
-  const orderNumber = 'NR-4711';
-  // Found again by its number, so every audit of one world opens the same order.
-  const { data: existing, error: readError } = await admin
+export async function ensureAuditOrder(world: TestWorld): Promise<Persisted<{ id: string }>> {
+  const existing = await readAuditOrder(world);
+  if (existing) return existing;
+  await recordAuditOrder(world);
+  const recorded = await readAuditOrder(world);
+  if (!recorded) throw new Error('The recorded audit order could not be read back.');
+  return recorded;
+}
+
+// Constant texts: the visual references compare them across runs, and each world is its own organization.
+const AUDIT_ORDER_NUMBER = 'NR-4711';
+
+/** The world's audit order, found by its number, so every audit of one world opens the same order. */
+async function readAuditOrder(world: TestWorld): Promise<Persisted<{ id: string }> | null> {
+  const { data, error } = await createAdminClient()
     .from('inventory_purchase_orders')
     .select('id')
     .eq('organization_id', world.orgId)
-    .eq('supplier_order_number', orderNumber)
+    .eq('supplier_order_number', AUDIT_ORDER_NUMBER)
     .maybeSingle();
-  if (readError) throw new Error(`Failed to read the audit order: ${readError.message}`);
-  if (existing) return existing.id;
+  if (error) throw new Error(`Failed to read the audit order: ${error.message}`);
+  return data ? persisted({ id: data.id }) : null;
+}
+
+async function recordAuditOrder(world: TestWorld): Promise<void> {
+  const admin = createAdminClient();
   // A world may already hold this wholesaler, whose name is unique in it.
   const supplierId = await auditSupplierId(world);
   const { data: item, error: itemError } = await admin
@@ -42,7 +55,7 @@ export async function ensureAuditOrder(world: TestWorld): Promise<string> {
       p_project_id: null,
       p_location_id: world.inventory.locationId,
       p_state: 'bestellt',
-      p_supplier_order_number: orderNumber,
+      p_supplier_order_number: AUDIT_ORDER_NUMBER,
       p_kommission: 'Lager auffüllen',
       p_lines: [
         {
@@ -58,7 +71,6 @@ export async function ensureAuditOrder(world: TestWorld): Promise<string> {
     }),
   );
   if (error || !orderId) throw new Error(`Failed to record the audit order: ${error?.message ?? 'no id'}`);
-  return orderId;
 }
 
 async function auditSupplierId(world: TestWorld): Promise<string> {

@@ -83,11 +83,6 @@ const NON_PERSISTED_RETURNS: readonly { file: string; name: string; reason: stri
     reason: 'reads one stored completion flag through the admin client for the lab step assertion',
   },
   {
-    file: 'tests/audit/support/order-fixtures.ts',
-    name: 'ensureAuditOrder',
-    reason: 'a seeder that records one order through the database function and returns its id',
-  },
-  {
     file: 'tests/audit/support/layout-fixtures.ts',
     name: 'prepareLayoutDetails',
     reason: 'a seeder that writes through the admin client',
