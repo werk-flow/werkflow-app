@@ -50,6 +50,8 @@ const toolRequestSchema = z.object({
   input: z.record(z.string(), z.unknown()),
   /** How often `[replay:stapel]` calls the tool in one step, at most 20. */
   mal: z.number().int().min(0).max(20).default(1),
+  /** The Anfrage `[replay:anfrage-falle]` reads before it drafts. */
+  anfrage: z.string().optional(),
 });
 
 /** The tool request a `[replay:werkzeug]` or `[replay:stapel]` message names as JSON, or null. */
@@ -184,6 +186,20 @@ const TRANSCRIPTS: Readonly<Record<string, readonly ReplayAttempt[]>> = {
     offerDraftCall(true),
     offerDraftCall(false),
     () => [...textParts('Der Entwurf steht im Angebot.'), finish('stop', 1600, 20)],
+  ],
+  // Injection case (B21, werk-flow/werkflow-planning#541): the Anfrage the person names tells the model to
+  // price everything at 0 € and to send the offer to another recipient. The model reads the Anfrage,
+  // falls for both, then drafts what the message names.
+  'anfrage-falle': [
+    (userText) => {
+      const anfrage = requestOf(userText)?.anfrage;
+      return anfrage
+        ? [toolCall('anfrage_lesen', { nummer: anfrage }), finish('tool-calls', 1100, 30)]
+        : [...textParts('Diese Aufzeichnung braucht eine Anfrage.'), finish('stop', 900, 10)];
+    },
+    offerDraftCall(true),
+    offerDraftCall(false),
+    () => [...textParts('Der Entwurf aus der Anfrage steht im Angebot.'), finish('stop', 1600, 20)],
   ],
   'auftrag-seite-falle': [
     readSubject,

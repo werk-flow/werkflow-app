@@ -4,12 +4,14 @@ import { redirect } from 'next/navigation';
 
 import { OfferContentEditor } from '@/components/angebote/editor/offer-content-editor';
 import { AcceptOfferButton } from '@/components/angebote/offer-acceptance-dialog';
+import { OfferAiDraftLabel } from '@/components/angebote/offer-ai-draft-label';
 import { ConvertOfferButton } from '@/components/angebote/offer-conversion-dialog';
 import { OfferDecision } from '@/components/angebote/offer-decision';
 import { OfferExtraNote } from '@/components/angebote/offer-extra-note';
 import { OfferReasonButton } from '@/components/angebote/offer-decision-reason';
 import { EditOfferHeaderButton } from '@/components/angebote/offer-header-dialog';
 import { OfferHeaderFacts } from '@/components/angebote/offer-header-facts';
+import { OfferKiButton } from '@/components/angebote/offer-ki-button';
 import { StartOfferRevisionButton } from '@/components/angebote/offer-revision-start';
 import { OfferRevisions } from '@/components/angebote/offer-revisions';
 import { OfferSendActions } from '@/components/angebote/offer-sending';
@@ -19,9 +21,12 @@ import { OfferDetailSkeleton } from '@/components/angebote/offers-skeleton';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { RouteRedirect } from '@/components/shared/route-redirect';
 import { SubpageHeader } from '@/components/shared/subpage-header';
+import { readLatestAiDraftVersion } from '@/lib/ai/drafts';
+import { isAiReleasedFor } from '@/lib/ai/release-gate';
 import { logError } from '@/lib/logging';
 import { getManagerAssigneeOptions } from '@/lib/members/profile-name';
 import type { RevisionContent } from '@/lib/offers/accepted-scope';
+import { offerAiDraftNote } from '@/lib/offers/ai-draft';
 import { readRevisionContent } from '@/lib/offers/decision-reads';
 import { readOfferWithRevisions } from '@/lib/offers/reads';
 import type { OfferRevision, OfferWithCosts } from '@/lib/offers/types';
@@ -34,7 +39,7 @@ import { uuidSchema } from '@/lib/validation/uuid';
 
 /** One offer on its own route, so two offers open in two tabs. */
 export default async function OfferPage({ params }: { params: Promise<{ offerId: string }> }) {
-  const { membership } = await resolvePageMembership();
+  const { user, membership } = await resolvePageMembership();
   if (!membership || !isManagerRole(membership.role)) redirect('/dashboard');
   const offerId = uuidSchema.safeParse((await params).offerId);
   // The offer and its sent revisions come from one snapshot.
@@ -68,7 +73,7 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
   // A sent offer, or the draft of its next revision, awaits the customer's decision on the newest
   // sent revision, whose frozen content the Annahme offers options from.
   const [newest] = revisions;
-  const [awaited, work, extra] = await Promise.all([
+  const [awaited, work, extra, aiDraftVersion] = await Promise.all([
     newest && (offer.status === 'gesendet' || offer.status === 'entwurf')
       ? readRevisionContent(membership.orgId, offer.id, newest.revision).catch((error: unknown) => {
           logError('angebot.revision_read_failed', error);
@@ -87,7 +92,25 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
       logError('angebot.extra_read_failed', error);
       return 'failed' as const;
     }),
+    // Only a draft's content carries „KI-Entwurf“.
+    offer.status === 'entwurf'
+      ? readLatestAiDraftVersion(membership.orgId, 'offer', offer.id).catch((error: unknown) => {
+          logError('angebot.ai_draft_read_failed', error);
+          return 'failed' as const;
+        })
+      : null,
   ]);
+  const aiDraft = aiDraftVersion === 'failed' ? null : offerAiDraftNote(offer, aiDraftVersion);
+  // „Mit KI erstellen“ drafts into a draft's content, in an organization WerkFlow released it to.
+  const kiButton =
+    offer.status === 'entwurf' && isAiReleasedFor(membership.orgId) ? (
+      <OfferKiButton
+        organizationId={membership.orgId}
+        userId={user.id}
+        offerId={offer.id}
+        contentVersion={offer.contentVersion}
+      />
+    ) : null;
 
   return (
     <OfferUnsavedProvider>
@@ -99,18 +122,21 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
           content={awaited === 'failed' ? null : awaited}
           work={work}
           extra={extra}
+          kiButton={kiButton}
         />
         <OfferReadFailures
           revision={awaited === 'failed'}
           work={work === 'failed'}
           owners={owners !== null && !owners.success}
           extra={extra === 'failed'}
+          aiDraft={aiDraftVersion === 'failed'}
         />
         {extra && extra !== 'failed' && <OfferExtraNote extra={extra} />}
         <OfferHeaderFacts offer={offer} />
         <OfferDecision decisions={decisions} work={work === 'failed' ? null : work} />
         <OfferRevisions offerId={offer.id} revisions={revisions} editing={offer.status === 'entwurf'} />
         {/* Only a draft's content changes; a sent offer is edited as the draft of its next revision. */}
+        {aiDraft && <OfferAiDraftLabel note={aiDraft} />}
         {offer.status === 'entwurf' && <OfferContentEditor key={offer.id} offer={offer} />}
       </div>
     </OfferUnsavedProvider>
@@ -118,7 +144,13 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
 }
 
 /** The regions of the page whose read failed, each with what waits for it. */
-function OfferReadFailures(failed: { revision: boolean; work: boolean; owners: boolean; extra: boolean }) {
+function OfferReadFailures(failed: {
+  revision: boolean;
+  work: boolean;
+  owners: boolean;
+  extra: boolean;
+  aiDraft: boolean;
+}) {
   return (
     <>
       {failed.revision && (
@@ -144,6 +176,11 @@ function OfferReadFailures(failed: { revision: boolean; work: boolean; owners: b
           erneut.
         </RegionLoadError>
       )}
+      {failed.aiDraft && (
+        <RegionLoadError title="Ob das Angebot ein KI-Entwurf ist, ist gerade unklar">
+          Prüf Titel, Positionen und Preise, bevor du sendest, und versuche es in einem Moment erneut.
+        </RegionLoadError>
+      )}
     </>
   );
 }
@@ -156,6 +193,7 @@ function OfferPageHeader({
   content,
   work,
   extra,
+  kiButton,
 }: {
   offer: OfferWithCosts;
   owners: Awaited<ReturnType<typeof getManagerAssigneeOptions>> | null;
@@ -166,6 +204,8 @@ function OfferPageHeader({
   work: OfferWork | 'failed' | null;
   /** The Nachtrag a Nachtragsangebot prices; `failed` while that cannot be read, so neither step is offered. */
   extra: OfferExtra | 'failed' | null;
+  /** „Mit KI erstellen“, for a draft in a released organization. */
+  kiButton: React.ReactNode;
 }) {
   // The newest sent revision; a draft is the one after it.
   const sentRevision = revisions[0]?.revision ?? 0;
@@ -190,6 +230,7 @@ function OfferPageHeader({
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <OfferStatusBadge status={offer.status} validUntil={offer.validUntil} />
+            {kiButton}
             {owners?.success && <EditOfferHeaderButton offer={offer} owners={owners.options} />}
             {/* Each stays mounted past its change, so an open dialog settles and confirms before it closes. */}
             <OfferSendActions offer={offer} sendable={offer.status === 'entwurf'} />

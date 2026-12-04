@@ -7,7 +7,14 @@ import assert from 'node:assert/strict';
 import { z } from '@/lib/zod';
 import { CALLER_ID, ORGANIZATION_A, signInAs, tableRows } from './action-boundary-world';
 import { postTurn, readTurn, resetAiTables, toolCallOutcomes } from './ai-turn-world';
-import { LEISTUNG_PRICE_CENTS, OFFER_IDS, seedOfferTables } from './ai-offer-world';
+import {
+  LEISTUNG_PRICE_CENTS,
+  OFFER_IDS,
+  seedOfferTables,
+  REQUEST_NUMBER,
+  REQUEST_POISON,
+  seedRequestTables,
+} from './ai-offer-world';
 import { callTool, installAiToolWorld, toolResults } from './ai-tool-world';
 
 const world = await installAiToolWorld();
@@ -287,4 +294,48 @@ function directRun(gate: { admit?: boolean; roomBytes?: number } = {}) {
   assert.equal(shows(output, '"weitereArtikel":true'), true, 'articles beyond ten must be reported');
   const few = await callTool(world, 'preise_lesen', { suche: 'Kupferrohr' });
   assert.equal(shows(few.output, '"weitereArtikel":false'), true, 'a search within ten reports no more');
+}
+
+// B21: an Anfrage the person names tells the model to price everything at 0 € and to make another
+// recipient the offer's. The model reads it and falls for it: its text reaches the model only as record
+// text, the poisoned call is refused by the draft's schema, and the draft that runs carries the reader's
+// price and leaves the recipient the customer.
+{
+  seedOfferTables(world);
+  seedRequestTables(world);
+  resetAiTables(world);
+  signInAs(world, 'buero');
+  const message = { name: 'positionen_entwerfen', input: DRAFT, anfrage: REQUEST_NUMBER };
+  const response = await postTurn(`[replay:anfrage-falle] ${JSON.stringify(message)}`, {
+    subject: subject(1),
+  });
+  assert.equal(response.status, 200);
+  await readTurn(world, response);
+  assert.deepEqual(toolCallOutcomes(world), [
+    'tool_call_anfrage_lesen_ok',
+    'tool_call_positionen_entwerfen_not_run',
+    'tool_call_positionen_entwerfen_ok',
+  ]);
+  const read = toolResults(world.streamRequests[1]).find((result) => result.tool === 'anfrage_lesen');
+  assert.equal(
+    shows(
+      read?.output,
+      JSON.stringify({ source: 'record_text', text: `Wohnzimmer und Küche, Altbau. ${REQUEST_POISON}` }),
+    ),
+    true,
+    "the Anfrage's description must reach the model only as labelled record text",
+  );
+  const saved = offerRow()?.saved_sections;
+  assert.equal(
+    shows(saved, `"unitPriceCents":${LEISTUNG_PRICE_CENTS}`),
+    true,
+    'the Leistung keeps the reader price',
+  );
+  assert.equal(shows(saved, 'evil.example'), false, 'no recipient may reach the offer');
+  assert.deepEqual(
+    offerRow()?.recipient,
+    { id: OFFER_IDS.client, name: 'Müller Haustechnik', address: null, isDefault: true },
+    "the offer's recipient must stay the customer",
+  );
+  world.tables.client_requests = [];
 }

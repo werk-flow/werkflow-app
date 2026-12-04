@@ -26,3 +26,28 @@ export async function readAiDraftOfCall(
   if (error) throw new Error('ai_draft_read_failed');
   return data && { objectId: data.object_id, version: data.object_version };
 }
+
+/** The kinds of record WerkFlow KI drafts into. */
+type AiDraftObject = 'offer';
+
+/**
+ * The version of the record WerkFlow KI's latest draft wrote, or null when no
+ * draft ever did. A failed read throws; it never becomes „no draft“.
+ */
+export async function readLatestAiDraftVersion(
+  organizationId: string,
+  objectType: AiDraftObject,
+  objectId: string,
+): Promise<number | null> {
+  const { data, error } = await createSupabaseAdminClient()
+    .from('ai_drafts')
+    .select('object_version')
+    .eq('organization_id', organizationId)
+    .eq('object_type', objectType)
+    .eq('object_id', objectId)
+    .order('object_version', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error('ai_draft_read_failed');
+  return data?.object_version ?? null;
+}

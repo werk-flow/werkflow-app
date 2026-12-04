@@ -122,6 +122,7 @@ test('an employee gets the job and harness tools; customers, articles and Liefer
     'artikel_finden',
     'lieferschein_lesen',
     'anfrage_anlegen',
+    'anfrage_lesen',
     'angebot_lesen',
     'preise_lesen',
     'positionen_entwerfen',

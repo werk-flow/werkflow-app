@@ -91,6 +91,8 @@ export const angebotLesen = defineTool({
       status: OFFER_STATUS_LABELS[offer.status],
       kunde: recordText(offer.client.name),
       gueltigBis: offer.validUntil,
+      // The work it was written for, such as „Anfrage A-12 · Heizung“: anfrage_lesen reads an Anfrage by that number.
+      bezug: recordText(offer.work?.label ?? null),
     };
     const cap = Math.min(LIMITS.answerBytes, run.remainingResultBytes());
     const answer = (inhalt: readonly ToolValue[], gekuerzt: boolean) => ({
