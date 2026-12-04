@@ -9,10 +9,15 @@ import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 declare global {
   interface Window {
     uiContractMemory: PersonMemory & { versions: PersonMemoryVersion[] };
+    /** When set, a save answers first and its route render waits until the spec calls the release. */
+    uiContractMemoryRefreshLate: boolean;
+    uiContractMemoryReleaseRefresh: (() => void) | null;
   }
 }
 
 const FIRST = 'Kurze Antworten, bitte.';
+window.uiContractMemoryRefreshLate = false;
+window.uiContractMemoryReleaseRefresh = null;
 window.uiContractMemory = {
   content: FIRST,
   version: 1,
@@ -38,6 +43,8 @@ export async function savePersonMemory(input: Parameters<typeof save>[0]): Promi
     version,
     versions: [{ version, content, source, createdAt }, ...stored.versions],
   };
-  window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
+  const refresh = () => window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
+  if (window.uiContractMemoryRefreshLate) window.uiContractMemoryReleaseRefresh = refresh;
+  else refresh();
   return { success: true, version };
 }

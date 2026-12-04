@@ -56,3 +56,23 @@ test('a note saved elsewhere replaces an untouched draft and keeps an edited one
   await expect(note(page)).toHaveValue('Noch einmal anders.');
   await expect(changedNotice(page)).toHaveCount(0);
 });
+
+test('a save answered before its note arrives stays busy, then keeps the saved text', async ({ page }) => {
+  await page.evaluate(() => {
+    window.uiContractMemoryRefreshLate = true;
+  });
+  const save = page.getByRole('button', { name: 'Speichern' });
+  await note(page).fill('Angebote mit Skonto.');
+  await save.click();
+  await expectHeldWrite(page, 'save-person-memory');
+  await answerHeldWrite(page, null);
+  await expect(save).toHaveAttribute('aria-busy', 'true');
+  await expect(note(page)).toHaveValue('Angebote mit Skonto.');
+  await expect(changedNotice(page)).toHaveCount(0);
+
+  await page.evaluate(() => window.uiContractMemoryReleaseRefresh?.());
+  await expect(save).toBeEnabled();
+  await expect(note(page)).toHaveValue('Angebote mit Skonto.');
+  await expect(visibleText(page, 'Aktuell', true)).toBeVisible();
+  await expect(changedNotice(page)).toHaveCount(0);
+});

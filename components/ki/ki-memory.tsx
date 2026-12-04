@@ -48,13 +48,21 @@ type Note = PersonMemory & { versions: PersonMemoryVersion[] };
  */
 function NoteEditor({ organizationId, note }: { organizationId: string; note: Note }): React.JSX.Element {
   const settle = useSettleOnChange(note.version);
-  const save = useServerAction(savePersonMemory, {
-    settle: (result: SavePersonMemoryResult) => (result.success ? settle() : Promise.resolve()),
+  const save = useServerAction(async (input: Parameters<typeof savePersonMemory>[0]) => {
+    // Marked before the write: the refreshed note may land before the answer does.
+    const since = settle.markChange();
+    const result = await savePersonMemory(input).catch(
+      (): SavePersonMemoryResult => ({ success: false, error: 'update_failed' }),
+    );
+    if (result.success) await settle(since);
+    return result;
   });
   const [base, setBase] = useState({ content: note.content, version: note.version });
   const [draft, setDraft] = useState(note.content);
   const [failure, setFailure] = useState<string | null>(null);
-  if (note.version !== base.version && draft === base.content) {
+  // Only a newer note counts: an older render landing after the own save's answer changes nothing.
+  const newer = note.version > base.version;
+  if (newer && draft === base.content) {
     setBase({ content: note.content, version: note.version });
     setDraft(note.content);
   }
@@ -65,9 +73,7 @@ function NoteEditor({ organizationId, note }: { organizationId: string; note: No
     event.preventDefault();
     if (focusFirstInvalidField({ [FIELD_ID]: tooLong })) return;
     const content = draft;
-    const result = await save
-      .run({ organizationId, expectedVersion: base.version, content })
-      .catch((): SavePersonMemoryResult => ({ success: false, error: 'update_failed' }));
+    const result = await save.run({ organizationId, expectedVersion: base.version, content });
     if (result.success) setBase({ content, version: result.version });
     setFailure(result.success ? null : describeFailure(result.error, SAVE_FAILURES, SAVE_FAILED));
   }
@@ -82,7 +88,7 @@ function NoteEditor({ organizationId, note }: { organizationId: string; note: No
       >
         <Textarea id={FIELD_ID} value={draft} rows={8} onChange={(event) => setDraft(event.target.value)} />
       </Field>
-      {note.version !== base.version && !save.isPending && (
+      {newer && !save.isPending && (
         <div className="flex flex-wrap items-center gap-2 text-sm text-warning-text">
           <p>Die Notiz wurde inzwischen anders gespeichert.</p>
           <Button
@@ -115,12 +121,13 @@ function NoteVersions({ organizationId, note }: { organizationId: string; note: 
 
   async function restore(version: number): Promise<void> {
     const result = await busy.run(String(version), async () => {
+      const since = settle.markChange();
       const saved = await savePersonMemory({
         organizationId,
         expectedVersion: note.version,
         restoreVersion: version,
       }).catch((): SavePersonMemoryResult => ({ success: false, error: 'update_failed' }));
-      if (saved.success) await settle();
+      if (saved.success) await settle(since);
       return saved;
     });
     setFailure(result.success ? null : describeFailure(result.error, SAVE_FAILURES, SAVE_FAILED));

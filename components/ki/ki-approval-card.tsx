@@ -26,7 +26,7 @@ const DECISION_FAILURES = {
   not_authorized: 'Du darfst diese Änderung nicht bestätigen.',
   card_changed: 'Die Karte hat sich geändert. Prüf sie noch einmal.',
   decided: 'Diese Karte wurde in einem anderen Fenster schon entschieden.',
-  disabled: `${AI_PRODUCT_NAME} ist ausgeschaltet. Leg die Anfrage selbst an oder lehne die Änderung ab.`,
+  disabled: `${AI_PRODUCT_NAME} ist ausgeschaltet. Erledige die Änderung selbst oder lehne sie ab.`,
 };
 
 const STATE = {

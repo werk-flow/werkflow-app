@@ -7,7 +7,7 @@ import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { readOwnPersonMemory } from '@/lib/ai/memory/person-memory';
 import { AI_MEMORY_PAGE_TITLE, AI_PRODUCT_NAME } from '@/lib/ai/name';
-import { readAiOrganizationSwitch } from '@/lib/ai/settings';
+import { isAiReleasedFor } from '@/lib/ai/release-gate';
 import { resolveActionContext } from '@/lib/org/action-context';
 
 const loadError = (
@@ -22,9 +22,7 @@ const loadError = (
 async function KiMemoryData() {
   const auth = await resolveActionContext();
   if (!auth.success) return loadError;
-  const access = await readAiOrganizationSwitch(auth.context.orgId);
-  if (access === 'load_failed') return loadError;
-  if (!access.released)
+  if (!isAiReleasedFor(auth.context.orgId))
     return (
       <p className="text-sm text-muted-foreground">
         {AI_PRODUCT_NAME} ist für deinen Betrieb noch nicht freigeschaltet.

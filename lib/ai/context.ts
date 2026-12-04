@@ -44,6 +44,11 @@ function visibleText(text: string): string {
   return text.replace(INVISIBLE, (char) => (VISIBLE_CONTROLS.has(char) ? char : '')).normalize('NFC');
 }
 
+/** Whether text reaches the model exactly as written: no invisible character and already NFC. */
+export function isVisibleText(text: string): boolean {
+  return visibleText(text) === text;
+}
+
 /** Whether a message holds text a person can see: one without it would reach the model empty. */
 export function hasVisibleText(text: string): boolean {
   return visibleText(text).trim().length > 0;

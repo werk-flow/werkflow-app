@@ -36,18 +36,21 @@ export type PersonMemoryChange = z.infer<typeof personMemoryChange>;
 export const noteBytes = (text: string): number => new TextEncoder().encode(text).length;
 
 /**
- * The note with the change applied; `not_found` when `alt` is not exactly one
- * line of the note, `too_large` past the cap.
+ * The note with the change applied, or why not: `not_found` when `alt` is not
+ * exactly one line of the note, `too_large` past the cap.
  */
-export function changedNote(content: string, change: PersonMemoryChange): string | 'not_found' | 'too_large' {
+export function changedNote(
+  content: string,
+  change: PersonMemoryChange,
+): { note: string } | { refused: 'not_found' | 'too_large' } {
   const lines = content === '' ? [] : content.split('\n');
   const added = change.neu === undefined ? [] : [change.neu];
   let next = [...lines, ...added];
   if (change.aktion !== 'hinzufuegen') {
     const at = change.alt === undefined ? -1 : lines.indexOf(change.alt);
-    if (at < 0 || lines.lastIndexOf(lines[at] ?? '') !== at) return 'not_found';
+    if (at < 0 || lines.lastIndexOf(lines[at] ?? '') !== at) return { refused: 'not_found' };
     next = lines.toSpliced(at, 1, ...added);
   }
-  const text = next.join('\n');
-  return noteBytes(text) > PERSON_MEMORY_CAP_BYTES ? 'too_large' : text;
+  const note = next.join('\n');
+  return noteBytes(note) > PERSON_MEMORY_CAP_BYTES ? { refused: 'too_large' } : { note };
 }

@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { isVisibleText } from '@/lib/ai/context';
 import { changedNote, personMemoryChange } from '@/lib/ai/memory/note';
 import { readPersonMemory } from '@/lib/ai/memory/person-memory';
 import { AI_MEMORY_PAGE_TITLE } from '@/lib/ai/name';
@@ -12,6 +13,11 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 // note changes once the person approves it (decide_ai_card runs
 // app_private.change_person_memory_from_ai_approval). The harness removes it
 // for the rest of a turn that read untrusted text.
+
+const REFUSALS = {
+  not_found: 'Diese Zeile steht nicht in der Notiz.',
+  too_large: 'Die Notiz ist voll. Entferne zuerst eine Zeile.',
+} as const;
 
 export const merken = defineTool({
   name: 'merken',
@@ -30,11 +36,11 @@ export const merken = defineTool({
       userId: ctx.userId,
     });
     if (note === 'load_failed') return { status: 'failed' };
+    // The card shows the new line as the model will read it back: nothing hidden can reorder it (B8).
+    if (change.neu !== undefined && !isVisibleText(change.neu))
+      return { status: 'refused', message: 'Die neue Zeile enthält unsichtbare Zeichen.' };
     const changed = changedNote(note.content, change);
-    if (changed === 'not_found')
-      return { status: 'refused', message: 'Diese Zeile steht nicht in der Notiz.' };
-    if (changed === 'too_large')
-      return { status: 'refused', message: 'Die Notiz ist voll. Entferne zuerst eine Zeile.' };
+    if ('refused' in changed) return { status: 'refused', message: REFUSALS[changed.refused] };
     const card: AiApprovalProposal = {
       title: AI_MEMORY_PAGE_TITLE,
       kind: 'memory',

@@ -384,3 +384,14 @@ for (const membership of [
     'the person’s own note does not taint the turn',
   );
 }
+
+// A new line with a bidirectional control would show reordered on the card but reach the model
+// without it: the proposal is refused before any card exists (B8, B10, B21).
+{
+  resetAiTables(world);
+  signInAs(world, 'buero');
+  const { output } = await callTool(world, 'merken', { aktion: 'hinzufuegen', neu: 'Skonto ‮% 3' });
+  assert.equal(JSON.stringify(output).includes('unsichtbare Zeichen'), true, 'the model must learn why');
+  assert.deepEqual(memoryCards(), [], 'a line with an invisible character must get no card');
+  assert.deepEqual(toolCallOutcomes(world), ['tool_call_merken_refused']);
+}
