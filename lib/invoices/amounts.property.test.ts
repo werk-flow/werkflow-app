@@ -11,8 +11,8 @@ import {
   quantityThousandthsArbitrary,
   roundHalfAwayFromZero,
 } from '@/lib/testing/invoice-arbitraries';
-import { draftAmounts } from './amounts';
-import type { InvoiceLineValues } from './types';
+import { deductionEntriesOf, draftAmounts } from './amounts';
+import { INVOICE_TAX_RATES, type InvoiceLineValues } from './types';
 
 // Property tests (docs/technical/testing.md, "Property tests"). The rule comes from
 // docs/features/commercial-and-finance.md, "Invoice drafts": each line amount and the totals (net,
@@ -68,6 +68,90 @@ describe('A draft’s amounts', () => {
           grossCents: core.totals.grossCents,
         });
       }),
+    );
+  });
+
+  test('a final invoice plus its issued partials equals the whole work to the cent at every VAT rate', () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.array(draftLineArbitrary, { minLength: 1, maxLength: 8 }), {
+          minLength: 2,
+          maxLength: 6,
+        }),
+        (groups) => {
+          const whole = draftAmounts(groups.flat());
+          const partials = groups.slice(0, -1).map((lines) => draftAmounts(lines));
+          const deductions = deductionEntriesOf(
+            partials.map((amounts, index) => ({
+              invoiceId: `partial-${index}`,
+              invoiceNumber: `RE-2037-${index + 1}`,
+              issueDate: '2037-11-01',
+              kind: index % 2 === 0 ? 'anzahlungsrechnung' : 'abschlagsrechnung',
+              taxCents: amounts.totals.taxCents,
+              rates: amounts.taxSubtotals.map((row) => {
+                const rate = row.tax.category === 'S' ? row.tax.rateBasisPoints : 0;
+                const taxRateBasisPoints = INVOICE_TAX_RATES.find((allowed) => allowed === rate);
+                if (taxRateBasisPoints === undefined) throw new Error('an invoice uses an allowed VAT rate');
+                return { taxRateBasisPoints, netCents: row.basisCents };
+              }),
+            })),
+          );
+          const final = draftAmounts(groups.flat(), deductions);
+          expect(final.undeducted).toEqual(whole.undeducted);
+          for (const field of ['lineNetCents', 'taxCents', 'grossCents'] as const) {
+            expect(final.totals[field] + partials.reduce((sum, part) => sum + part.totals[field], 0)).toBe(
+              whole.totals[field],
+            );
+          }
+          for (const rate of INVOICE_TAX_RATES) {
+            const rows = (amounts: typeof whole) =>
+              amounts.taxSubtotals.filter(
+                (row) => (row.tax.category === 'S' ? row.tax.rateBasisPoints : 0) === rate,
+              );
+            for (const field of ['basisCents', 'taxCents'] as const) {
+              const sum = (amounts: typeof whole) =>
+                rows(amounts).reduce((total, row) => total + row[field], 0);
+              expect(sum(final) + partials.reduce((total, part) => total + sum(part), 0)).toBe(sum(whole));
+            }
+          }
+        },
+      ),
+      {
+        // A 2-cent partial rounds VAT to zero; the 4-cent whole owes one cent.
+        examples: [[[[line(BigInt(1000), 2, 1)], [line(BigInt(1000), 2, 1)]]]],
+      },
+    );
+  });
+
+  test('refuses to reconstruct deductions whose per-rate VAT differs from the frozen invoice', () => {
+    fc.assert(
+      fc.property(
+        fc.array(draftLineArbitrary, { minLength: 1, maxLength: 8 }),
+        fc.integer({ min: 1, max: 100_000 }),
+        (lines, difference) => {
+          const amounts = draftAmounts(lines);
+          const rates = INVOICE_TAX_RATES.map((taxRateBasisPoints) => ({
+            taxRateBasisPoints,
+            netCents: amounts.taxSubtotals
+              .filter(
+                (row) => (row.tax.category === 'S' ? row.tax.rateBasisPoints : 0) === taxRateBasisPoints,
+              )
+              .reduce((sum, row) => sum + row.basisCents, 0),
+          }));
+          expect(() =>
+            deductionEntriesOf([
+              {
+                invoiceId: 'partial',
+                invoiceNumber: 'RE-2037-001',
+                issueDate: '2037-11-01',
+                kind: 'abschlagsrechnung',
+                rates,
+                taxCents: amounts.totals.taxCents + difference,
+              },
+            ]),
+          ).toThrow('An instalment’s VAT per rate does not add up to its stored VAT.');
+        },
+      ),
     );
   });
 

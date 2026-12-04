@@ -3,8 +3,9 @@ import fc from 'fast-check';
 import { calculateInvoice } from '@/lib/invoicing/calculate';
 import { berlinInstantMsArbitrary } from '@/lib/testing/berlin-arbitraries';
 import { billingFailureCode } from './failure';
-import { assertStripeAmounts, werkflowInvoiceDraft } from './invoice-model';
+import { assertStripeAmounts, werkflowInvoiceDraft, werkflowStornoDrafts } from './invoice-model';
 import type { WerkflowSeller } from './seller';
+import type { StripeRefund } from './stripe-credit-note';
 import type { StripeInvoiceForIssue } from './stripe-invoice';
 
 // Property tests (docs/technical/testing.md, "Property tests"). The rule comes from
@@ -127,4 +128,68 @@ describe('WerkFlow’s own invoice from a Stripe invoice', () => {
       ),
     );
   });
+});
+
+// A sequence of post-payment refunds cancels each standing document and replaces only the rest.
+// A positive remainder on the original permits mixed positive and negative proration lines.
+test('successive refunds cancel the standing amounts exactly and preserve the finalized original', () => {
+  fc.assert(
+    fc.property(
+      stripeInvoiceArbitrary.filter((stripe) => stripe.totalCents > 0),
+      fc.array(fc.integer({ min: 1, max: 1_000_000 }), { minLength: 1, maxLength: 6 }),
+      (drawn, parts) => {
+        const stripe = { ...drawn, paidCents: drawn.totalCents, remainingCents: 0 };
+        const frozen = structuredClone(stripe);
+        const original = calculateInvoice(werkflowInvoiceDraft(stripe, SELLER));
+        let standing = original;
+        let remaining = stripe.totalCents;
+        let refunded = 0;
+        const earlier: StripeRefund[] = [];
+        for (const [index, part] of parts.entries()) {
+          if (remaining === 0) break;
+          // The last refund takes the rest, so every draw also proves the full-refund path.
+          const totalCents = index === parts.length - 1 ? remaining : Math.min(part, remaining);
+          const refund: StripeRefund = {
+            id: `cn_${index}`,
+            number: `WF-0001-CN-${index + 1}`,
+            invoiceId: stripe.id,
+            createdAt: stripe.finalizedAt + index + 1,
+            totalCents,
+          };
+          const { storno, replacement } = werkflowStornoDrafts(stripe, SELLER, {
+            cancelled: { number: standing.number, issueDate: standing.issueDate },
+            earlier,
+            refund,
+            replacementNumber: `WF-0001-R${index + 1}`,
+          });
+          const cancelled = calculateInvoice(storno);
+          expect(storno.precedingInvoice).toEqual({ number: standing.number, issueDate: standing.issueDate });
+          expect(cancelled.totals.paidCents).toBe(0);
+          for (const field of ['lineNetCents', 'taxCents', 'grossCents'] as const) {
+            expect(cancelled.totals[field] + standing.totals[field]).toBe(0);
+          }
+          expect(
+            cancelled.lines.map(
+              (line) => line.netCents + (standing.lines.find((old) => old.id === line.id)?.netCents ?? NaN),
+            ),
+          ).toEqual(standing.lines.map(() => 0));
+          refunded += totalCents;
+          remaining -= totalCents;
+          expect(replacement === null).toBe(remaining === 0);
+          if (replacement) {
+            standing = calculateInvoice(replacement);
+            expect(standing.totals.lineNetCents).toBe(remaining);
+            expect(standing.totals.taxCents).toBe(0);
+            expect(standing.totals.grossCents + refunded).toBe(original.totals.grossCents);
+            expect(standing.totals.paidCents).toBe(remaining);
+            expect(standing.totals.dueCents).toBe(0);
+          }
+          earlier.push(refund);
+        }
+        expect(refunded).toBe(original.totals.grossCents);
+        expect(stripe).toEqual(frozen);
+        expect(calculateInvoice(werkflowInvoiceDraft(stripe, SELLER))).toEqual(original);
+      },
+    ),
+  );
 });
