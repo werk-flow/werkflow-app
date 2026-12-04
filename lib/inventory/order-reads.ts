@@ -21,7 +21,7 @@ import {
 } from './order-schemas';
 import { toNumber } from './types';
 
-// The reads of orders from a wholesaler (migration 20271020120000). Both
+// The reads of orders from a wholesaler (migration 20271020130001). Both
 // tables are server-only; every reader here is for Admin and Büro, and keeps
 // the organization filter as the tenant boundary.
 
