@@ -1,0 +1,206 @@
+// The collector's reads of GitHub, through `gh api`. Reads only: the collector never writes to
+// GitHub. Every list is read to its last page; the pull-request list stops at the first page past
+// the window and fails rather than stop early at its page cap.
+import { z } from 'zod';
+
+import type { ReviewBody, ReviewComment } from './vendor-findings';
+
+export type ClosedPull = {
+  number: number;
+  state: 'merged' | 'closed';
+  closedAt: string;
+  body: string;
+  url: string;
+};
+
+export type IssueComment = { author: string; body: string; createdAt: string };
+
+export type RateBudget = { remaining: number; resetsAt: string };
+
+/** What the collector reads; the tests give it a fake. */
+export type ReviewSourceReader = {
+  closedPulls(since: Date, until: Date): Promise<ClosedPull[]>;
+  reviewComments(pr: number): Promise<ReviewComment[]>;
+  reviews(pr: number): Promise<ReviewBody[]>;
+  issueComments(pr: number): Promise<IssueComment[]>;
+  /** Thread resolution by the id of each thread's first comment. */
+  resolvedRoots(pr: number): Promise<Map<number, boolean>>;
+  restBudget(): Promise<RateBudget>;
+};
+
+const login = z.object({ login: z.string() }).nullable();
+const authorOf = (user: z.infer<typeof login>): string => user?.login ?? 'ghost';
+
+const pullSchema = z.object({
+  number: z.number(),
+  merged_at: z.string().nullable(),
+  closed_at: z.string().nullable(),
+  updated_at: z.string(),
+  body: z.string().nullable(),
+  html_url: z.string(),
+});
+const reviewCommentSchema = z.object({
+  id: z.number(),
+  in_reply_to_id: z.number().optional(),
+  user: login,
+  body: z.string(),
+  path: z.string().nullable().optional(),
+  line: z.number().nullable().optional(),
+  original_line: z.number().nullable().optional(),
+  html_url: z.string(),
+  created_at: z.string(),
+});
+const reviewSchema = z.object({ id: z.number(), user: login, body: z.string().nullable(), html_url: z.string() });
+const issueCommentSchema = z.object({ user: login, body: z.string().nullable(), created_at: z.string() });
+const threadPageSchema = z.object({
+  data: z.object({
+    repository: z.object({
+      pullRequest: z.object({
+        reviewThreads: z.object({
+          nodes: z.array(
+            z.object({
+              isResolved: z.boolean(),
+              comments: z.object({ nodes: z.array(z.object({ databaseId: z.number().nullable() })) }),
+            }),
+          ),
+        }),
+      }),
+    }),
+  }),
+});
+const rateSchema = z.object({ resources: z.object({ core: z.object({ remaining: z.number(), reset: z.number() }) }) });
+
+const THREADS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+    reviewThreads(first: 100, after: $endCursor) {
+      pageInfo { hasNextPage endCursor }
+      nodes { isResolved comments(first: 1) { nodes { databaseId } } }
+    } } } }`;
+
+/** The pull-request list's page cap: 50 pages of 100 closed PRs updated inside the window. */
+const PULL_PAGE_CAP = 50;
+
+export class GitHubReadError extends Error {}
+
+async function gh(args: readonly string[]): Promise<unknown> {
+  const child = Bun.spawn(['gh', 'api', ...args], { stdout: 'pipe', stderr: 'pipe' });
+  const [stdout, stderr, status] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  // The path names the call; gh's own message says why. Neither holds review text.
+  if (status !== 0) throw new GitHubReadError(`gh api ${args[0] ?? ''} failed (${status}): ${stderr.trim()}`);
+  const parsed: unknown = JSON.parse(stdout);
+  return parsed;
+}
+
+/** Every page of a REST list, flattened. */
+async function allPages<Item>(path: string, item: z.ZodType<Item>): Promise<Item[]> {
+  return z.array(z.array(item)).parse(await gh(['--paginate', '--slurp', path])).flat();
+}
+
+/**
+ * The PRs closed inside the window, from the closed list sorted by last update. A PR closed inside
+ * the window was updated inside it or later, so the first page that ends before the window is the
+ * last one read. Fails past the page cap instead of returning a partial list.
+ */
+export async function readClosedPulls(
+  fetchPage: (page: number) => Promise<unknown>,
+  since: Date,
+  until: Date,
+): Promise<ClosedPull[]> {
+  const pulls: ClosedPull[] = [];
+  for (let page = 1; page <= PULL_PAGE_CAP; page += 1) {
+    const items = z.array(pullSchema).parse(await fetchPage(page));
+    for (const pull of items) {
+      const closedAt = pull.closed_at ? new Date(pull.closed_at) : null;
+      if (!closedAt || closedAt < since || closedAt >= until) continue;
+      pulls.push({
+        number: pull.number,
+        state: pull.merged_at ? 'merged' : 'closed',
+        closedAt: closedAt.toISOString(),
+        body: pull.body ?? '',
+        url: pull.html_url,
+      });
+    }
+    const last = items.at(-1);
+    if (!last || new Date(last.updated_at) < since) return pulls;
+  }
+  throw new GitHubReadError(
+    `More than ${PULL_PAGE_CAP * 100} closed PRs were updated since ${since.toISOString()}; shorten the window`,
+  );
+}
+
+/** A reader of one repository, `owner/name`. */
+export function ghReader(repository: string): ReviewSourceReader {
+  const [owner = '', name = ''] = repository.split('/');
+  const base = `repos/${repository}`;
+  return {
+    closedPulls: (since, until) =>
+      readClosedPulls(
+        (page) =>
+          gh([`${base}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`]),
+        since,
+        until,
+      ),
+    async reviewComments(pr) {
+      const comments = await allPages(`${base}/pulls/${pr}/comments?per_page=100`, reviewCommentSchema);
+      return comments.map((comment) => ({
+        id: comment.id,
+        inReplyToId: comment.in_reply_to_id ?? null,
+        author: authorOf(comment.user),
+        body: comment.body,
+        path: comment.path ?? null,
+        line: comment.line ?? comment.original_line ?? null,
+        url: comment.html_url,
+        createdAt: comment.created_at,
+      }));
+    },
+    async reviews(pr) {
+      const reviews = await allPages(`${base}/pulls/${pr}/reviews?per_page=100`, reviewSchema);
+      return reviews.map((review) => ({
+        id: review.id,
+        author: authorOf(review.user),
+        body: review.body ?? '',
+        url: review.html_url,
+      }));
+    },
+    async issueComments(pr) {
+      const comments = await allPages(`${base}/issues/${pr}/comments?per_page=100`, issueCommentSchema);
+      return comments.map((comment) => ({
+        author: authorOf(comment.user),
+        body: comment.body ?? '',
+        createdAt: comment.created_at,
+      }));
+    },
+    async resolvedRoots(pr) {
+      const pages = z.array(threadPageSchema).parse(
+        await gh([
+          'graphql',
+          '--paginate',
+          '--slurp',
+          '-f',
+          `query=${THREADS_QUERY}`,
+          '-F',
+          `owner=${owner}`,
+          '-F',
+          `name=${name}`,
+          '-F',
+          `number=${pr}`,
+        ]),
+      );
+      const roots = new Map<number, boolean>();
+      for (const page of pages)
+        for (const thread of page.data.repository.pullRequest.reviewThreads.nodes) {
+          const rootId = thread.comments.nodes[0]?.databaseId;
+          if (rootId) roots.set(rootId, thread.isResolved);
+        }
+      return roots;
+    },
+    async restBudget() {
+      const { core } = rateSchema.parse(await gh(['rate_limit'])).resources;
+      return { remaining: core.remaining, resetsAt: new Date(core.reset * 1000).toISOString() };
+    },
+  };
+}
