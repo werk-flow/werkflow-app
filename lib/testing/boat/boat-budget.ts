@@ -7,7 +7,7 @@ import { z } from '../../zod';
 
 import { gitEnvironment } from './git-environment';
 
-// The Boat budget (docs/technical/boat-verification.md#budget): the owner capped Boat at the plan's
+// The Boat budget (docs/technical/boat-budget.md): the owner capped Boat at the plan's
 // included $20 of machine time a billing period (2026-12-04), so nothing is paid from the wallet.
 // The machine that holds werkflow-planning's `boat-starts` lease reads the spend from Boat with its
 // own key and publishes it in that lease's state (ops/boat-starts.py). A run reads it from there,

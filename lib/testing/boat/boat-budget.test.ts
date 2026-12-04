@@ -41,7 +41,12 @@ test('at the stop, Boat starts nothing, and the line names the budget, the spend
 
 test('a spend read over 20 minutes ago counts as over the budget, with the last read failure', () => {
   expect(budgetVerdict(lease(reading(1, '2026-12-05T09:40:00Z')), NOW).within).toBe(true);
-  expect(budgetVerdict(lease({ ...reading(1, '2026-12-05T09:39:59Z'), error: 'Boat answered 403 to the limits read' }), NOW)).toEqual({
+  expect(
+    budgetVerdict(
+      lease({ ...reading(1, '2026-12-05T09:39:59Z'), error: 'Boat answered 403 to the limits read' }),
+      NOW,
+    ),
+  ).toEqual({
     within: false,
     line: 'the Boat budget was last read at 2026-12-05 09:39 UTC, over 20 minutes ago (Boat answered 403 to the limits read); a spend this run cannot read counts as over the budget of $20.00.',
   });
@@ -52,7 +57,12 @@ test('a budget never read, or a lease without one, counts as over the budget', (
     within: false,
     line: 'the Boat budget was never read (Boat answered 403 to the limits read); a spend this run cannot read counts as over the budget.',
   });
-  for (const published of [lease(null), { holder: 'vm' }, 'not a lease', lease({ ...reading(1), spent: '1' })])
+  for (const published of [
+    lease(null),
+    { holder: 'vm' },
+    'not a lease',
+    lease({ ...reading(1), spent: '1' }),
+  ])
     expect(budgetVerdict(published, NOW)).toEqual({
       within: false,
       line: 'the Boat budget was never read; a spend this run cannot read counts as over the budget.',
@@ -67,7 +77,16 @@ function leaseRemote(json: string): string {
   git(['init', '--bare', '-q']);
   const blob = git(['hash-object', '-w', '--stdin'], json);
   const tree = git(['mktree'], `100644 blob ${blob}\tlease.json\n`);
-  const commit = git(['-c', 'user.name=lease', '-c', 'user.email=lease@werk-flow.invalid', 'commit-tree', tree, '-m', 'lease']);
+  const commit = git([
+    '-c',
+    'user.name=lease',
+    '-c',
+    'user.email=lease@werk-flow.invalid',
+    'commit-tree',
+    tree,
+    '-m',
+    'lease',
+  ]);
   git(['update-ref', 'refs/leases/boat-starts', commit]);
   return remote;
 }
@@ -106,6 +125,9 @@ test('a lease it cannot fetch is a budget it cannot read, and one process reads 
 
 test('a repository the remote reads as JSON it cannot parse is no budget', () => {
   const remote = leaseRemote('not json');
-  const budget = readingBoatBudget(() => fetchBudgetLease(remote), () => NOW);
+  const budget = readingBoatBudget(
+    () => fetchBudgetLease(remote),
+    () => NOW,
+  );
   expect(budget().within).toBe(false);
 });

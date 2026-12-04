@@ -198,7 +198,12 @@ test('a tree that differs from HEAD goes to no Boat machine: Boat runs only the 
   });
   let outcome;
   try {
-    outcome = await prepareAndRun(['--group', 'golden:gg-00'], repository, 'boat_secret', new AbortController().signal);
+    outcome = await prepareAndRun(
+      ['--group', 'golden:gg-00'],
+      repository,
+      'boat_secret',
+      new AbortController().signal,
+    );
   } finally {
     info.mockRestore();
   }

@@ -128,17 +128,19 @@ async function signedUrl(
   return url;
 }
 
+/** The budget's line when Boat may start or reuse a machine; else it throws BoatBudgetRefusal. */
+function lineWithinBudget(budget: BoatBudget): string {
+  const { within, line } = budget();
+  if (!within) throw new BoatBudgetRefusal(line);
+  return line;
+}
+
 /**
  * A client that signs every request with `key` and asks `budget` before it starts a machine;
  * `fetchImpl` is a test's stand-in for the network.
  */
 export function boatClient(key: string, budget: BoatBudget, fetchImpl: Fetch = fetch) {
-  /** The budget's line when Boat may start or reuse a machine; else it throws BoatBudgetRefusal. */
-  const withinBudget = (): string => {
-    const { within, line } = budget();
-    if (!within) throw new BoatBudgetRefusal(line);
-    return line;
-  };
+  const withinBudget = () => lineWithinBudget(budget);
   const call = <T>(
     method: string,
     path: string,

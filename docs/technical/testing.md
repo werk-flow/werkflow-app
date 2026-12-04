@@ -39,10 +39,10 @@ Money, time and date rules get property tests of their spec's invariants.
 
 ### Run checks while you work
 
-1. After each edit, run the cheap checks here: `bun run test:unit <path>`, `bun run test:ui <spec>`, `bun run lint <files>`, or `bun run test:verify --group <id>` for a SQL group. A browser group and `static:lint` run in CI on every push; on an uncommitted tree they stay blocked here ([Boat runs only the final verify](boat-verification.md#how-a-run-picks-boat)).
-2. Before pushing, run `bun run check:changed` on your changes since the merge base, including uncommitted files. After merging `main`, run `bun run test:unit`.
+1. After each edit, run `bun run test:unit <path>`, `bun run test:ui <spec>`, or `bun run test:verify --group <sql-group>`; [CI runs browser groups](boat-budget.md#spend-less).
+2. Before pushing, run `bun run check:changed` on all changes since the merge base. After merging `main`, run `bun run test:unit`.
 3. `bun run test:plan` shows why each group runs.
-4. Once, on the committed tree, before `gh pr ready`: run the plan with `bun run test:verify` ([on Boat](boat-verification.md) with a key, within [its budget](boat-verification.md#budget)).
+4. Once, committed, before `gh pr ready`: `bun run test:verify` ([on Boat](boat-verification.md)).
 
 Declare custom convention scan inputs with repository-relative globs in `// check:changed scans <globs>`.
 

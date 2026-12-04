@@ -53,18 +53,22 @@ test('over the budget, no method of the client sends a start, and a create says 
 
 test('within the budget, a create reaches Boat', async () => {
   const { client, requests } = recordingClient(withinBudget);
-  await client.create({ type: 'large' }, 'idempotency').catch(() => undefined);
+  // The empty answer holds no sandbox, so the create fails after its request went out.
+  const created = await client.create({ type: 'large' }, 'idempotency').catch(() => null);
+  expect(created).toBeNull();
   expect(requests).toEqual(['POST /api/v1/sandboxes']);
   expect(client.withinBudget()).toBe('room left');
 });
 
 test("only boat-api.ts names Boat's API, so every request goes through the budgeted client", () => {
   const root = join(import.meta.dir, '../../..');
-  const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, env: gitEnvironment(), encoding: 'utf8' })
+  const files = execFileSync('git', ['ls-files', '-z'], {
+    cwd: root,
+    env: gitEnvironment(),
+    encoding: 'utf8',
+  })
     .split('\0')
-    .filter(
-      (file) => /\.(?:[cm]?[jt]sx?|sh|py)$/.test(file) && !/\.test\.ts$/.test(file),
-    );
+    .filter((file) => /\.(?:[cm]?[jt]sx?|sh|py)$/.test(file) && !/\.test\.ts$/.test(file));
   const naming = files.filter((file) => readFileSync(join(root, file), 'utf8').includes('boat.dev/api'));
   expect(naming).toEqual([relative(root, join(import.meta.dir, 'boat-api.ts'))]);
 });
