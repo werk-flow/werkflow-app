@@ -1,20 +1,28 @@
 // The Abrechnungsgrundlage's action and read over the in-memory database: a
-// field worker, the assigned one included, records and reads nothing and
-// never reaches the database; another organization's work is refused by the
+// field worker, the assigned one and the project lead included, records and
+// reads nothing, the work's Skonto terms included, and never reaches the
+// database; another organization's work is refused by the
 // one database function call, which carries the caller's own organization and
-// person; „nach Aufwand“ sends the rates resolved from the day's inputs.
-// supabase/tests/work_charging_bases.sql proves the functions' refusals, grants and history.
+// person; „nach Aufwand“ sends the rates resolved from the day's inputs; the
+// „Skonto für Anzahlung“ tiers go with every version.
+// supabase/tests/work_charging_bases.sql and work_charging_basis_skonto_tiers.sql prove the
+// functions' refusals, grants and history.
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
 import { CALLER_ID, ORGANIZATION_A, installActionWorld, signInAs } from './action-boundary-world';
 import { assertRefused, refuseForeignIds } from './operations-boundary-refusals';
 
 const ownJob = '95300000-0000-4000-8000-000000000201';
+const ledProject = '95300000-0000-4000-8000-000000000202';
 const foreignJob = '95300000-0000-4000-8000-000000000209';
 const conditionId = '95300000-0000-4000-8000-000000000301';
 const monteur = '95300000-0000-4000-8000-000000000401';
 const anfahrt = '95300000-0000-4000-8000-000000000402';
 const priceVersion = (n: number) => `95300000-0000-4000-8000-00000000050${n}`;
+const skontoTiers = [
+  { prepaymentShareBasisPoints: 2000, skontoBasisPoints: 200 },
+  { prepaymentShareBasisPoints: 5000, skontoBasisPoints: 500 },
+];
 
 const world = installActionWorld({
   jobs: [
@@ -29,6 +37,7 @@ mock.module('next/cache', () => ({ updateTag: () => {}, revalidatePath: () => {}
 
 const { recordWorkChargingBasis } = await import('@/lib/orders/charging-basis-actions');
 const { readWorkChargingBases } = await import('@/lib/orders/charging-basis-reads');
+const { readWorkSkontoTerms } = await import('@/lib/offers/reads');
 
 const festpreis = (workId: string) => ({
   target: { targetType: 'job' as const, targetId: workId },
@@ -40,6 +49,7 @@ const festpreis = (workId: string) => ({
   orderChannel: 'telefon' as const,
   note: '',
   basis: { kind: 'festpreis' as const, fixedPriceCents: 48000, fixedPriceText: 'Spülkasten tauschen' },
+  skontoTiers,
 });
 const nachAufwand = (workId: string) => ({ ...festpreis(workId), basis: { kind: 'nach_aufwand' as const } });
 const recorded = {
@@ -49,14 +59,23 @@ const recorded = {
   updatedAt: '2026-07-15T08:00:00.123456+00:00',
 };
 
-// A field worker, assigned to the job, records and reads nothing; nothing reaches the database.
+// A field worker, assigned to the job or leading the project, records and reads nothing, the
+// work's Skonto terms included: the role is refused before any database call, a lead scope read too.
 signInAs(world, 'employee');
+const ledProjectTarget = { targetType: 'project' as const, targetId: ledProject };
 await assertRefused(
   world,
   [
     ['recordWorkChargingBasis festpreis', () => recordWorkChargingBasis(festpreis(ownJob))],
     ['recordWorkChargingBasis nach Aufwand', () => recordWorkChargingBasis(nachAufwand(ownJob))],
+    [
+      'recordWorkChargingBasis of the led project',
+      () => recordWorkChargingBasis({ ...festpreis(ownJob), target: ledProjectTarget }),
+    ],
     ['readWorkChargingBases', () => readWorkChargingBases({ targetType: 'job', targetId: ownJob })],
+    ['readWorkChargingBases of the led project', () => readWorkChargingBases(ledProjectTarget)],
+    ['readWorkSkontoTerms', () => readWorkSkontoTerms({ targetType: 'job', targetId: ownJob })],
+    ['readWorkSkontoTerms of the led project', () => readWorkSkontoTerms(ledProjectTarget)],
   ],
   { success: false, error: 'not_authorized' },
   'none',
@@ -109,8 +128,9 @@ for (const role of ['admin', 'buero'] as const) {
       call.args.p_organization_id,
       call.args.p_actor_id,
       call.args.p_kind,
+      call.args.p_skonto_tiers,
     ]),
-    [['record_work_charging_basis', ORGANIZATION_A, CALLER_ID, 'festpreis']],
+    [['record_work_charging_basis', ORGANIZATION_A, CALLER_ID, 'festpreis', skontoTiers]],
   );
 }
 
@@ -207,6 +227,18 @@ await assertRefused(
       () => recordWorkChargingBasis({ ...festpreis(ownJob), target: { targetType: 'job', targetId: 'x' } }),
     ],
     ['no ordering person', () => recordWorkChargingBasis({ ...festpreis(ownJob), orderedByName: ' ' })],
+    [
+      'tiers out of order',
+      () => recordWorkChargingBasis({ ...festpreis(ownJob), skontoTiers: skontoTiers.toReversed() }),
+    ],
+    [
+      'a share of 0 %',
+      () =>
+        recordWorkChargingBasis({
+          ...festpreis(ownJob),
+          skontoTiers: [{ prepaymentShareBasisPoints: 0, skontoBasisPoints: 200 }],
+        }),
+    ],
   ],
   { success: false, error: 'invalid_input' },
   'none',
@@ -221,6 +253,7 @@ const version = {
   fixedPriceCents: 48000,
   fixedPriceText: 'Spülkasten tauschen',
   pricing: null,
+  skontoTiers,
   orderedByName: 'Erika Musterfrau',
   orderedOn: '2026-07-15',
   orderChannel: 'telefon',
@@ -238,6 +271,7 @@ assert.deepEqual(await readWorkChargingBases({ targetType: 'job', targetId: ownJ
       version: 1,
       reason: null,
       basis: { kind: 'festpreis', fixedPriceCents: 48000, fixedPriceText: 'Spülkasten tauschen' },
+      skontoTiers,
       orderedByName: 'Erika Musterfrau',
       orderedOn: '2026-07-15',
       orderChannel: 'telefon',
@@ -253,9 +287,11 @@ assert.deepEqual(world.rpcCalls, [
     args: { p_organization_id: ORGANIZATION_A, p_kind: 'job', p_work_id: ownJob },
   },
 ]);
-// A malformed answer is a failed read, never an empty basis.
-world.rpc = () => ({ data: [{ ...version, fixedPriceText: null }], error: null });
-assert.deepEqual(await readWorkChargingBases({ targetType: 'job', targetId: ownJob }), {
-  success: false,
-  error: 'load_failed',
-});
+// A malformed answer is a failed read, never an empty basis or tiers it cannot trust.
+for (const malformed of [{ fixedPriceText: null }, { skontoTiers: skontoTiers.toReversed() }]) {
+  world.rpc = () => ({ data: [{ ...version, ...malformed }], error: null });
+  assert.deepEqual(await readWorkChargingBases({ targetType: 'job', targetId: ownJob }), {
+    success: false,
+    error: 'load_failed',
+  });
+}

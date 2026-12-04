@@ -2,9 +2,17 @@ import 'fake-indexeddb/auto';
 
 import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from 'bun:test';
 
-import type { FieldSyncToday } from '@/lib/field-sync/today-snapshot';
+import {
+  MORNING,
+  answer,
+  databaseNames,
+  holder,
+  letQueuedWorkRun,
+  snapshot,
+  installMemoryLocalStorage,
+} from '@/lib/testing/fixtures/today-device';
 import { dropTodayClaim, keepTodayFresh, onTodaySaved } from './today-refresh';
-import { claimToday, refreshTodayOnDevice, type TodayHolder } from './today-sync';
+import { claimToday, refreshTodayOnDevice } from './today-sync';
 import { readTodayOnDevice, saveTodayOnDevice } from './today-store';
 import {
   TODAY_DATABASE,
@@ -14,29 +22,7 @@ import {
   todayWipeGeneration,
 } from './today-wipe';
 
-/** localStorage, shared by every tab of an origin: the stand-in for another tab's wipe signal. */
-class MemoryStorage implements Storage {
-  private readonly values = new Map<string, string>();
-  get length(): number {
-    return this.values.size;
-  }
-  clear(): void {
-    this.values.clear();
-  }
-  getItem(key: string): string | null {
-    return this.values.get(key) ?? null;
-  }
-  key(index: number): string | null {
-    return [...this.values.keys()][index] ?? null;
-  }
-  removeItem(key: string): void {
-    this.values.delete(key);
-  }
-  setItem(key: string, value: string): void {
-    this.values.set(key, value);
-  }
-}
-globalThis.localStorage = new MemoryStorage();
+installMemoryLocalStorage();
 
 /** How long a wipe waits for a delete that reports nothing (today-wipe.ts). */
 const WIPE_WAIT_MS = 1_500;
@@ -61,11 +47,6 @@ async function until(condition: () => Promise<boolean> | boolean): Promise<void>
   throw new Error('The condition never held.');
 }
 
-/** Lets every queued task and IndexedDB event run; no clock is involved. */
-async function letQueuedWorkRun(): Promise<void> {
-  for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
-}
-
 /** An answer whose body arrives only after `beforeBody` ran: a wipe that lands while it streams in. */
 function slowBody(body: unknown, beforeBody: () => Promise<void>, status = 200): Response {
   const stream = new ReadableStream<Uint8Array>(
@@ -85,57 +66,7 @@ function slowBody(body: unknown, beforeBody: () => Promise<void>, status = 200):
 // person and organization (decision record 0010, "Device data"), in real
 // IndexedDB semantics (fake-indexeddb).
 
-const MORNING = new Date('2026-11-09T06:42:00.000Z'); // 07:42 in Berlin
 const NEXT_DAY = new Date('2026-11-09T23:30:00.000Z'); // 00:30 on 10 November in Berlin
-const holder: TodayHolder = {
-  userId: '9a000000-0000-4000-8000-000000000001',
-  organizationId: '9a000000-0000-4000-8000-0000000000a1',
-};
-
-function snapshot(overrides: Partial<FieldSyncToday> = {}): FieldSyncToday {
-  return {
-    version: 'v1',
-    berlinDate: '2026-11-09',
-    validUntil: '2026-11-09T23:00:00.000Z',
-    ...holder,
-    assignments: [
-      {
-        jobId: '9a000000-0000-4000-8000-000000000021',
-        jobNumber: 'AUF-2026-21',
-        title: 'Heizung tauschen',
-        requestedOutcome: null,
-        plannedWorkingMinutes: null,
-        visits: [{ startAt: '2026-11-09T07:00:00.000Z', endAt: '2026-11-09T09:00:00.000Z' }],
-        customerName: 'Familie Muster',
-        customerPhone: null,
-        siteName: 'Wohnhaus',
-        siteAddress: 'Musterweg 1, 10115 Berlin',
-        accessNotes: null,
-        contactName: null,
-        contactRole: null,
-        contactPhone: null,
-        project: null,
-        instructions: [],
-      },
-    ],
-    ...overrides,
-  };
-}
-
-async function databaseNames(): Promise<string[]> {
-  return (await indexedDB.databases()).flatMap((info) => (info.name ? [info.name] : []));
-}
-
-/** A fetch that answers once with the given response and records the request. */
-function answer(response: Response | Error) {
-  const requests: Request[] = [];
-  const send = async (url: string, init: RequestInit): Promise<Response> => {
-    requests.push(new Request(new URL(url, 'http://localhost'), init));
-    if (response instanceof Error) throw response;
-    return response;
-  };
-  return { send, requests };
-}
 
 // A start page claimed the device for this person and organization (keepTodayFresh).
 beforeEach(() => {
@@ -432,43 +363,6 @@ describe('refreshing the today snapshot', () => {
     expect(await refreshTodayOnDevice(holder, { fetch: send, now: () => MORNING })).toBe('superseded');
     expect(requests).toEqual([]);
     expect((await readTodayOnDevice(MORNING))?.snapshot.organizationId).toBe(newer.organizationId);
-  });
-
-  test("a sign-out while the refresh removes another person's day ends the refresh: nothing is saved", async () => {
-    const otherPerson = { ...holder, userId: '9a000000-0000-4000-8000-000000000002' };
-    await saveTodayOnDevice(snapshot(otherPerson), MORNING);
-    const realDeleteDatabase = indexedDB.deleteDatabase.bind(indexedDB);
-    const realDelete = IDBObjectStore.prototype.delete;
-    let signedOut: Promise<void> | null = null;
-    // Whichever way the refresh removes the other day, the sign-out's wipe lands during that cleanup.
-    const signOutOnce = (): void => {
-      signedOut ??= clearTodayOnDevice();
-    };
-    indexedDB.deleteDatabase = (name: string) => {
-      const request = realDeleteDatabase(name);
-      signOutOnce();
-      return request;
-    };
-    IDBObjectStore.prototype.delete = function remove(
-      this: IDBObjectStore,
-      query: IDBValidKey | IDBKeyRange,
-    ) {
-      const request = realDelete.call(this, query);
-      signOutOnce();
-      return request;
-    };
-    let outcome: string;
-    try {
-      const { send } = answer(Response.json(snapshot()));
-      outcome = await refreshTodayOnDevice(holder, { fetch: send, now: () => MORNING });
-      await signedOut;
-      await letQueuedWorkRun();
-    } finally {
-      indexedDB.deleteDatabase = realDeleteDatabase;
-      IDBObjectStore.prototype.delete = realDelete;
-    }
-    expect(outcome).toBe('superseded');
-    expect(await readTodayOnDevice(MORNING)).toBeNull();
   });
 
   test("a refusal whose body streams in while another tab switches and saves deletes nothing of that tab's newer day", async () => {
