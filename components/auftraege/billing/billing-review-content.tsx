@@ -314,8 +314,7 @@ function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepS
   const sources = [...review.orders.flatMap((order) => order.sources), ...review.material, ...review.time];
   const { festpreis } = review;
   const [edited, setEdited] = useState<Record<string, RowForm>>({});
-  // The Abrechnungsgrundlage version whose rates the form opened with: its edits keep those prices
-  // across a refresh, so a version recorded meanwhile refuses the save rather than taking them.
+  // The basis version whose rates the form's edits keep across a refresh; a newer one refuses the save.
   const [reviewedBasisVersion] = useState(review.chargingBasis?.version ?? null);
   const forms = stepForms(sources, festpreis, edited);
   const festpreisForm = festpreis && forms[festpreisKey(festpreis)];
