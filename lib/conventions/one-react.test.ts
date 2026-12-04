@@ -1,3 +1,4 @@
+// check:changed scans package.json bun.lock {apps,packages}/*/package.json
 import { describe, expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
