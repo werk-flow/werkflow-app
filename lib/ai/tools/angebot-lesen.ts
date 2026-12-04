@@ -11,11 +11,11 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { z } from '@/lib/zod';
 
 /**
- * The bytes the content of one answer takes at most, as the model reads it,
- * a description's share, and the room kept for the answer's framing, so the
- * turn's results stay under their cap. The offer page shows the rest.
+ * The bytes one answer takes at most, as the model reads it, and a
+ * description's share, so the turn's results stay under their cap. The offer
+ * page shows the rest.
  */
-const LIMITS = { contentBytes: 12_000, descriptionCharacters: 300, framingBytes: 200 } as const;
+const LIMITS = { answerBytes: 14_000, descriptionCharacters: 300 } as const;
 
 /** The offer the input names: the panel's offer by its id (B8), every other by its Angebotsnummer. */
 async function namedOffer(
@@ -92,30 +92,32 @@ export const angebotLesen = defineTool({
       kunde: recordText(offer.client.name),
       gueltigBis: offer.validUntil,
     };
-    let bytesLeft = Math.min(
-      LIMITS.contentBytes,
-      run.remainingResultBytes() - toolResultBytes(header) - LIMITS.framingBytes,
-    );
+    const cap = Math.min(LIMITS.answerBytes, run.remainingResultBytes());
+    const answer = (inhalt: readonly ToolValue[], gekuerzt: boolean) => ({
+      angebot: { ...header, inhalt, inhaltGekuerzt: gekuerzt },
+    });
+    // The answer's exact bytes as it grows: each Titel and Position adds itself and, after the first, a comma.
+    let bytes = toolResultBytes(answer([], false));
     let gekuerzt = false;
-    // Content in order until its bytes are spent: a Titel and each Position count as the model reads them.
-    const fits = (value: ToolValue): boolean => {
-      const bytes = toolResultBytes(value);
-      gekuerzt ||= bytes > bytesLeft;
-      if (!gekuerzt) bytesLeft -= bytes;
+    const fits = (value: ToolValue, first: boolean): boolean => {
+      const added = toolResultBytes(value) + (first ? 0 : 1);
+      gekuerzt ||= bytes + added > cap;
+      if (!gekuerzt) bytes += added;
       return !gekuerzt;
     };
     const inhalt: ToolValue[] = [];
     for (const [sectionIndex, section] of offer.sections.entries()) {
-      const titel = { nummer: sectionIndex + 1, titel: recordText(section.title) };
-      if (!fits(titel)) break;
       const positionen: ToolValue[] = [];
+      const titel = { nummer: sectionIndex + 1, titel: recordText(section.title), positionen };
+      if (!fits(titel, inhalt.length === 0)) break;
+      inhalt.push(titel);
       for (const [positionIndex, position] of section.positions.entries()) {
         const value = positionValue(position, `${sectionIndex + 1}.${positionIndex + 1}`);
-        if (!fits(value)) break;
+        if (!fits(value, positionen.length === 0)) break;
         positionen.push(value);
       }
-      inhalt.push({ ...titel, positionen });
+      if (gekuerzt) break;
     }
-    return { status: 'ok', value: { angebot: { ...header, inhalt, inhaltGekuerzt: gekuerzt } } };
+    return { status: 'ok', value: answer(inhalt, gekuerzt) };
   },
 });

@@ -51,7 +51,8 @@ export const preiseLesen = defineTool({
       ),
     ]);
     if (inventory === 'inventory_failed') return { status: 'failed' };
-    const items = inventory.items.slice(0, RESULT_LIMIT);
+    // An archived article takes no new Position, so only active ones are offered.
+    const items = inventory.items.filter((item) => item.isActive).slice(0, RESULT_LIMIT);
     const prices = await readArticlePricesAs(
       ctx,
       items.map((item) => item.id),

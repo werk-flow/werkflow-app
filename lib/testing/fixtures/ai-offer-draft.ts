@@ -4,6 +4,7 @@
 // a repeated call answers its first save, and a poisoned offer sets no price and no recipient.
 // Each block states one invariant; a failing assert names it.
 import assert from 'node:assert/strict';
+import { z } from '@/lib/zod';
 import { CALLER_ID, ORGANIZATION_A, signInAs, tableRows } from './action-boundary-world';
 import { postTurn, readTurn, resetAiTables, toolCallOutcomes } from './ai-turn-world';
 import { LEISTUNG_PRICE_CENTS, OFFER_IDS, seedOfferTables } from './ai-offer-world';
@@ -72,22 +73,49 @@ async function draft(input: object, version?: number) {
   const { output } = await draft({ titel: [{ titel: 'Heizkörper', positionen: [...POSITIONS, kept] }] }, 1);
   assert.equal(shows(output, '"gespeichert":true'), true, `the draft must save: ${JSON.stringify(output)}`);
   assert.equal(shows(output, '"preisFehlt":["1.2"]'), true, 'the free Position must be named as unpriced');
-  const saved = offerRow()?.saved_sections;
-  assert.equal(
-    shows(saved, `"unitPriceCents":${LEISTUNG_PRICE_CENTS}`),
-    true,
-    'the reader must price the Leistung',
+  // Each Position as the save received it, in the draft's order: the Leistung, the free one, the kept one.
+  const savedPositions = z
+    .array(z.object({ positions: z.array(z.record(z.string(), z.unknown())) }))
+    .parse(offerRow()?.saved_sections)
+    .flatMap((section) => section.positions)
+    .map((position) => ({
+      name: position.name,
+      quantity: position.quantity,
+      unitPriceCents: position.unitPriceCents,
+      source: z.object({ kind: z.string() }).nullable().parse(position.source)?.kind ?? null,
+      priceSource: z.object({ kind: z.string() }).parse(position.priceSource).kind,
+      packageSource: position.packageSource,
+    }));
+  assert.deepEqual(
+    savedPositions,
+    [
+      {
+        name: 'Heizkörper tauschen',
+        quantity: '2',
+        unitPriceCents: LEISTUNG_PRICE_CENTS,
+        source: 'leistung',
+        priceSource: 'listenpreis',
+        packageSource: null,
+      },
+      {
+        name: 'Entsorgung',
+        quantity: '1',
+        unitPriceCents: 0,
+        source: null,
+        priceSource: 'manuell',
+        packageSource: null,
+      },
+      {
+        name: 'Bestandsposition',
+        quantity: '3',
+        unitPriceCents: 12_000,
+        source: 'leistung',
+        priceSource: 'listenpreis',
+        packageSource: null,
+      },
+    ],
+    'the reader prices the Leistung, the free Position goes in at 0 €, and the kept one keeps its price and proven source',
   );
-  assert.equal(shows(saved, '"name":"Entsorgung"'), true);
-  assert.equal(shows(saved, '"unitPriceCents":0,'), true, 'the free Position must go in at 0 €');
-  assert.equal(shows(saved, '"unitPriceCents":12000'), true, 'an existing Position must keep its price');
-  assert.equal(
-    shows(saved, '"priceSource":{"kind":"listenpreis"'),
-    true,
-    'an existing Position must keep its proven list price source',
-  );
-  assert.equal(shows(saved, '"quantity":"3"'), true, 'an existing Position takes the new quantity');
-  assert.equal(shows(saved, '"packageSource":null'), true, 'a new Position names no Paket');
   const [row] = tableRows(world, 'ai_drafts');
   assert.deepEqual(
     [row?.organization_id, row?.object_version, row?.user_id],
@@ -195,4 +223,42 @@ function directRun(gate: { admit?: boolean; roomBytes?: number } = {}) {
     false,
     'no send, delivery or mail function may run',
   );
+}
+
+// An offer of many Titel reaches the model cut at the answer's cap as the model reads it, header,
+// titles and commas included, and says it was cut.
+{
+  seedOfferTables(world);
+  const position = {
+    kind: 'text',
+    name: 'Hinweis zur Ausführung',
+    description: 'Arbeiten im bewohnten Zustand.',
+  };
+  const sections = Array.from({ length: 400 }, (_, index) => ({
+    title: `Bauabschnitt ${index + 1}`,
+    positions: [position],
+  }));
+  Object.assign(offerRow() ?? {}, { sections });
+  signInAs(world, 'buero');
+  const { output } = await callTool(world, 'angebot_lesen', { nummer: OFFER_IDS.offer }, subject(1));
+  const read = z.object({ type: z.literal('json'), value: z.unknown() }).parse(output);
+  assert.ok(Buffer.byteLength(JSON.stringify(read.value)) <= 14_000, 'the answer must stay under its cap');
+  assert.equal(shows(read.value, '"inhaltGekuerzt":true'), true, 'a cut answer must say so');
+  assert.equal(shows(read.value, 'Bauabschnitt 1"'), true, 'the answer must keep the first Titel');
+}
+
+// An archived article takes no new Position, so the price search leaves it out.
+{
+  seedOfferTables(world);
+  const active = tableRows(world, 'inventory_items').find((row) => row.organization_id === ORGANIZATION_A);
+  tableRows(world, 'inventory_items').push({
+    ...active,
+    id: '36000000-0000-4000-8000-000000000009',
+    name: 'Kupferrohr 22 mm, ausgelistet',
+    is_active: false,
+  });
+  signInAs(world, 'buero');
+  const { output } = await callTool(world, 'preise_lesen', { suche: 'Kupferrohr' });
+  assert.equal(shows(output, 'Kupferrohr 15 mm'), true);
+  assert.equal(shows(output, 'ausgelistet'), false, 'an archived article must stay out of the price search');
 }

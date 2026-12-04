@@ -9,9 +9,8 @@
 -- 2. save_ai_offer_draft: an offer's Titel and Positionen as WerkFlow KI drafted
 --    them, through the editor's write function save_offer_content, unchanged,
 --    and the draft's row in the same transaction. A repeat of the call answers
---    its first save and records no second row. An attempt key that a save
---    without this call already used is refused, so no save of a person gains
---    the label.
+--    its first save and saves nothing more. An attempt key that another save
+--    of the actor used is refused, so no save of a person gains the label.
 --
 -- Clients read and write nothing: the server reads a draft's row after it
 -- established the caller's role, and writes one only through the save. Should
@@ -48,13 +47,15 @@ create policy ai_drafts_author_reads_own on public.ai_drafts
 create trigger guard_event_ledger_history before update or delete on public.ai_drafts
   for each row execute function app_private.guard_event_ledger_history();
 
--- The version an earlier save of this call wrote, or null. The thread must be
--- the actor's own in the organization: ai_thread_not_found otherwise.
+-- The version an earlier save of this call wrote into the offer, or null.
+-- Refusals: ai_thread_not_found unless the thread is the actor's own in the
+-- organization; ai_attempt_key_taken when the call drafted into another object.
 create function app_private.ai_draft_of_call(
   p_organization_id uuid,
   p_actor_id uuid,
   p_thread_id uuid,
-  p_item_key text
+  p_item_key text,
+  p_offer_id uuid
 )
 returns integer
 language plpgsql
@@ -62,6 +63,8 @@ stable
 security definer
 set search_path to ''
 as $$
+declare
+  v_draft public.ai_drafts;
 begin
   if not exists (
     select 1 from public.ai_threads thread
@@ -70,13 +73,17 @@ begin
   ) then
     raise exception 'ai_thread_not_found';
   end if;
-  return (select draft.object_version from public.ai_drafts draft
-    where draft.organization_id = p_organization_id and draft.thread_id = p_thread_id
-      and draft.item_key = p_item_key);
+  select * into v_draft from public.ai_drafts draft
+  where draft.organization_id = p_organization_id and draft.thread_id = p_thread_id
+    and draft.item_key = p_item_key;
+  if found and (v_draft.object_type <> 'offer' or v_draft.object_id <> p_offer_id) then
+    raise exception 'ai_attempt_key_taken';
+  end if;
+  return v_draft.object_version;
 end;
 $$;
-revoke all on function app_private.ai_draft_of_call(uuid, uuid, uuid, text) from public, anon, authenticated;
-grant execute on function app_private.ai_draft_of_call(uuid, uuid, uuid, text) to service_role;
+revoke all on function app_private.ai_draft_of_call(uuid, uuid, uuid, text, uuid) from public, anon, authenticated;
+grant execute on function app_private.ai_draft_of_call(uuid, uuid, uuid, text, uuid) to service_role;
 
 -- Records the offer version a call's save wrote, beside it in its transaction.
 create function app_private.record_ai_offer_draft(
@@ -105,10 +112,11 @@ grant execute on function app_private.record_ai_offer_draft(uuid, uuid, uuid, in
 
 -- Writes an offer's content for the author of a WerkFlow KI thread and records
 -- the draft. It takes save_offer_content's locks in its order first, so the
--- replay check and the save see one state. save_offer_content then checks the
--- actor's office role, the offer, its state and the expected version.
--- Refusals: ai_thread_not_found, ai_attempt_key_taken and every refusal of
--- save_offer_content.
+-- checks and the save see one state. A call that drafted before answers its
+-- saved version and saves nothing more; an attempt key that another save of
+-- the actor used is refused. save_offer_content then checks the actor's
+-- office role, the offer, its state and the expected version. Refusals:
+-- ai_thread_not_found, ai_attempt_key_taken and every refusal of save_offer_content.
 create function public.save_ai_offer_draft(
   p_actor_id uuid,
   p_organization_id uuid,
@@ -126,15 +134,19 @@ security invoker
 set search_path to ''
 as $$
 declare
+  v_offer public.offers;
   v_drafted integer;
   v_saved jsonb;
 begin
   perform app_private.lock_office_actor(p_organization_id, p_actor_id);
-  perform 1 from public.offers offer
+  select * into v_offer from public.offers offer
   where offer.organization_id = p_organization_id and offer.id = p_offer_id
   for update;
-  v_drafted := app_private.ai_draft_of_call(p_organization_id, p_actor_id, p_thread_id, p_item_key);
-  if v_drafted is null and exists (
+  v_drafted := app_private.ai_draft_of_call(p_organization_id, p_actor_id, p_thread_id, p_item_key, p_offer_id);
+  if v_drafted is not null then
+    return jsonb_build_object('contentVersion', v_drafted, 'updatedAt', v_offer.updated_at);
+  end if;
+  if exists (
     select 1 from public.offer_events event
     where event.organization_id = p_organization_id and event.offer_id = p_offer_id
       and event.actor_id = p_actor_id and event.attempt_key = p_attempt_key
@@ -144,10 +156,8 @@ begin
   end if;
   v_saved := public.save_offer_content(p_actor_id, p_organization_id, p_offer_id,
     p_expected_content_version, p_attempt_key, p_sections, p_totals);
-  if v_drafted is null then
-    perform app_private.record_ai_offer_draft(p_organization_id, p_actor_id, p_offer_id,
-      (v_saved ->> 'contentVersion')::integer, p_thread_id, p_item_key);
-  end if;
+  perform app_private.record_ai_offer_draft(p_organization_id, p_actor_id, p_offer_id,
+    (v_saved ->> 'contentVersion')::integer, p_thread_id, p_item_key);
   return v_saved;
 end;
 $$;

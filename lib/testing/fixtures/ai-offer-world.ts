@@ -234,6 +234,9 @@ function saveAiOfferDraft(world: AiTurnWorld, args: Row) {
       draft.item_key === args.p_item_key,
   );
   const row = offerOf(world, args);
+  if (drafted && drafted.object_id !== args.p_offer_id) return refusal('ai_attempt_key_taken');
+  // A call that drafted answers its saved version and saves nothing more.
+  if (drafted) return { data: { contentVersion: drafted.object_version, updatedAt: 'now' }, error: null };
   if (!row) return refusal('offer_not_found');
   const replayed = tableRows(world, 'offer_events').find(
     (event) =>
@@ -242,8 +245,7 @@ function saveAiOfferDraft(world: AiTurnWorld, args: Row) {
       event.actor_id === args.p_actor_id &&
       event.attempt_key === args.p_attempt_key,
   );
-  if (replayed && !drafted) return refusal('ai_attempt_key_taken');
-  if (replayed) return { data: { contentVersion: replayed.content_version, updatedAt: 'now' }, error: null };
+  if (replayed) return refusal('ai_attempt_key_taken');
   if (row.status !== 'entwurf') return refusal('offer_not_editable');
   if (row.contentVersion !== args.p_expected_content_version) return refusal('offer_changed');
   const contentVersion = Number(row.contentVersion) + 1;

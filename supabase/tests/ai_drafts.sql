@@ -25,7 +25,7 @@ begin
     or has_table_privilege('service_role', 'public.ai_drafts', 'DELETE') then
     raise exception 'A role reads or writes KI drafts beside the server read and the save';
   end if;
-  if has_function_privilege('authenticated', 'app_private.ai_draft_of_call(uuid,uuid,uuid,text)', 'EXECUTE')
+  if has_function_privilege('authenticated', 'app_private.ai_draft_of_call(uuid,uuid,uuid,text,uuid)', 'EXECUTE')
     or has_function_privilege('authenticated',
       'app_private.record_ai_offer_draft(uuid,uuid,uuid,integer,uuid,text)', 'EXECUTE')
     or has_function_privilege('anon', 'app_private.record_ai_offer_draft(uuid,uuid,uuid,integer,uuid,text)', 'EXECUTE')
@@ -141,9 +141,13 @@ declare
     2, 'ae700000-0000-4000-8000-000000000053');
   v_repeat jsonb := pg_temp.draft('ae700000-0000-4000-8000-000000000002', 'ae700000-0000-4000-8000-000000000030',
     2, 'ae700000-0000-4000-8000-000000000053');
+  -- The same call under a fresh key onto the current version still answers its first save.
+  v_rekeyed jsonb := pg_temp.draft('ae700000-0000-4000-8000-000000000002', 'ae700000-0000-4000-8000-000000000030',
+    3, 'ae700000-0000-4000-8000-000000000055');
 begin
-  if v_first ->> 'contentVersion' is distinct from '3' or v_repeat ->> 'contentVersion' is distinct from '3' then
-    raise exception 'the draft answered % and its repeat %', v_first, v_repeat;
+  if v_first ->> 'contentVersion' is distinct from '3' or v_repeat ->> 'contentVersion' is distinct from '3'
+    or v_rekeyed ->> 'contentVersion' is distinct from '3' then
+    raise exception 'the draft answered %, its repeat % and its rekeyed repeat %', v_first, v_repeat, v_rekeyed;
   end if;
   if (select count(*) from public.ai_drafts where organization_id = 'ae700000-0000-4000-8000-000000000010') <> 1
     or not exists (select 1 from public.ai_drafts draft
