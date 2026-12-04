@@ -13,7 +13,7 @@ import { jobPlanWriteFailure } from '@/lib/jobs/write-refusals';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { captureUsage } from '@/lib/usage-statistics/capture';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { composeReadinessForTarget } from '@/lib/dispatch/readiness-target';
 import { formatBerlin } from '@/lib/utils';

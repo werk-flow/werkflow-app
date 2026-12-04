@@ -5,7 +5,7 @@ import { MetadataSaveError, type MetadataField } from '@/components/shared/metad
 import { describeFailure } from '@/lib/action-messages';
 import { updateClient, type UpdateClientInput } from '@/lib/clients/actions';
 import { CLIENT_TYPE_LABELS, type Client } from '@/lib/jobs/types';
-import { Constants } from '@/lib/supabase/database.types';
+import { Constants } from '@werkflow/database-types';
 import { formatGermanDate } from '@/lib/utils';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 

@@ -68,7 +68,13 @@ import {
   textInDom,
   visibleText,
 } from '../../golden/support/steps/shared';
-import { createJob, createProject } from '../../golden/support/steps/work';
+import { getWorkLifecycleState } from '../../golden/support/db/work';
+import {
+  createJob,
+  createProject,
+  transitionWork,
+  confirmLifecycleReason,
+} from '../../golden/support/steps/work';
 import { bookMaterialDialog, bookMaterialUse } from '../support/a1-steps';
 
 test.afterEach(async ({}, testInfo) => {
@@ -93,6 +99,32 @@ async function captureTransferState(
         testInfo,
         'inventory-transfer',
         { id: phase, role: 'admin', view: phase === 'dialog' ? 'dialog' : 'page' },
+        '/inventar',
+        width,
+        scheme,
+      );
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ colorScheme: 'light' });
+}
+
+/** Employee screens use the same capture registry without adding a permanent acceptance set. */
+async function captureEmployeeStock(
+  page: Page,
+  testInfo: TestInfo,
+  phase: 'lager' | 'dialog',
+): Promise<void> {
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await settled(page);
+      await writeCapture(
+        page,
+        testInfo,
+        'employee-inventory',
+        { id: phase, role: 'employee', view: phase === 'dialog' ? 'dialog' : 'page' },
         '/inventar',
         width,
         scheme,
@@ -210,6 +242,85 @@ test.describe('A1 Inventar @AUDIT-W1-A1', () => {
       'href',
       `/auftraege/projekt/${encodeURIComponent(projectNumber)}/${encodeURIComponent(jobNumber)}`,
     );
+  });
+
+  test('Stornieren und Wiederöffnen ändern offenen Bedarf in einer zweiten Sitzung', async ({
+    adminPage,
+    bueroPage,
+    world,
+  }) => {
+    const itemName = `A1 Storno Fitting ${world.runId}`;
+    const jobNumber = `A1-STORNO-${world.runId}`;
+    await test.step('A job plans material and the office sees its open demand', async () => {
+      await createInventoryItem(adminPage, { name: itemName });
+      await createJob(adminPage, { jobNumber, title: `A1 Storno Auftrag ${world.runId}` });
+      await adminPage.goto(`/auftraege/${jobNumber}`);
+      await planMaterialOnDetailPage(adminPage, {
+        itemName,
+        locationName: world.inventory.locationName,
+        quantity: 3,
+      });
+      await bueroPage.goto(`/inventar?tab=planned&search=${encodeURIComponent(itemName)}`);
+      await expect(inventoryRow(bueroPage, itemName)).toBeVisible();
+      await settled(bueroPage);
+    });
+
+    await test.step('Cancelling the job removes its demand in the other session', async () => {
+      await transitionWork(adminPage, 'not_started', 'cancelled', { reason: 'Kunde hat abgesagt' });
+      await expectGone(inventoryRow(bueroPage, itemName));
+      expect((await getWorkLifecycleState(world.orgId, { jobNumber })).snapshot.executionState).toBe(
+        'cancelled',
+      );
+    });
+
+    await test.step('Reopening the job brings its demand back', async () => {
+      await transitionWork(adminPage, 'cancelled', 'not_started', { reason: 'Kunde hat erneut beauftragt' });
+      await expect(inventoryRow(bueroPage, itemName)).toBeVisible();
+      expect((await getWorkLifecycleState(world.orgId, { jobNumber })).snapshot.executionState).toBe(
+        'not_started',
+      );
+    });
+  });
+
+  test('Automatisch ableiten entfernt den Bedarf eines stornierten Projekts in der zweiten Sitzung', async ({
+    adminPage,
+    bueroPage,
+    world,
+  }) => {
+    const itemName = `A1 Abgeleitet Fitting ${world.runId}`;
+    const projectNumber = `A1-ABLEIT-P-${world.runId}`;
+    const jobNumber = `A1-ABLEIT-J-${world.runId}`;
+    await test.step('A started project with its only job cancelled plans material', async () => {
+      await createInventoryItem(adminPage, { name: itemName });
+      await createProject(adminPage, { projectNumber, title: `A1 Abgeleitet Projekt ${world.runId}` });
+      await createJob(adminPage, { jobNumber, title: `A1 Abgeleitet Auftrag ${world.runId}`, projectNumber });
+      await adminPage.goto(`/auftraege/projekt/${projectNumber}`);
+      await transitionWork(adminPage, 'not_started', 'in_progress', { reason: 'Büro beginnt das Projekt' });
+      await adminPage.goto(`/auftraege/projekt/${projectNumber}/${jobNumber}`);
+      await transitionWork(adminPage, 'not_started', 'cancelled', { reason: 'Kunde hat abgesagt' });
+      await adminPage.goto(`/auftraege/projekt/${projectNumber}`);
+      await planMaterialOnDetailPage(adminPage, {
+        itemName,
+        locationName: world.inventory.locationName,
+        quantity: 3,
+      });
+      await bueroPage.goto(`/inventar?tab=planned&search=${encodeURIComponent(itemName)}`);
+      await expect(inventoryRow(bueroPage, itemName)).toBeVisible();
+      await settled(bueroPage);
+    });
+
+    await test.step('Deriving the state again cancels the project and removes its demand in the other session', async () => {
+      const dialog = await confirmLifecycleReason(
+        adminPage,
+        'deriveAutomatically',
+        'Projekt folgt wieder seinen Aufträgen',
+      );
+      await expect(dialog).toHaveCount(0);
+      await expectGone(inventoryRow(bueroPage, itemName));
+      const state = await getWorkLifecycleState(world.orgId, { projectNumber });
+      expect(state.snapshot.executionState).toBe('cancelled');
+      expect(state.entity).toMatchObject({ execution_state_override: null });
+    });
   });
 
   test('A1-40/A1-44: Artikel und Lager per UI sowie alle Inventaransichten', async ({
@@ -394,6 +505,85 @@ test.describe('A1 Inventar @AUDIT-W1-A1', () => {
       await expect(row).toContainText(world.inventory.locationName);
       await expect(row).toContainText(targetName);
     }
+  });
+
+  test('employee refills a vehicle and brings stock back without office inventory data', async ({
+    adminPage,
+    employeePage,
+    bueroPage,
+    world,
+    rolePage,
+  }, testInfo) => {
+    const receiver = await rolePage('employee');
+    await receiver.goto('/inventar');
+    await expect(inventoryLocationCard(receiver, world.inventory.locationName)).toBeVisible();
+    const targetName = `Fahrzeug Rückgabe ${world.runId}`;
+    const target = await createInventoryLocation(adminPage, { orgId: world.orgId, name: targetName });
+    await expect(inventoryLocationCard(receiver, targetName)).toBeVisible();
+    const before = await getInventoryLedgerState(
+      world.orgId,
+      world.inventory.itemId,
+      world.inventory.locationId,
+    );
+    await employeePage.goto('/inventar?tab=movements');
+    await expect(employeePage.getByRole('tab')).toHaveCount(0);
+    for (const name of [
+      'Artikel anlegen',
+      'Lager anlegen',
+      'CSV importieren',
+      'Großhandel importieren',
+      'Zählen',
+    ]) {
+      await expect(employeePage.getByRole('button', { name, exact: true })).toHaveCount(0);
+    }
+    await bueroPage.goto('/inventar?tab=locations');
+    const source = inventoryLocationCard(employeePage, world.inventory.locationName);
+    await expect(source).toContainText(world.inventory.itemName);
+    await captureEmployeeStock(employeePage, testInfo, 'lager');
+    const dialog = await openStockTransfer(employeePage, world.inventory.itemName);
+    await selectFromSearchable(employeePage, transferField(dialog, 'from'), world.inventory.locationName);
+    await expect(transferField(dialog, 'from')).toContainText(world.inventory.locationName);
+    await selectFromSearchable(employeePage, transferField(dialog, 'to'), targetName);
+    await transferField(dialog, 'quantity').fill('0,001');
+    await transferField(dialog, 'note').fill('Fahrzeug auffüllen');
+    await captureEmployeeStock(employeePage, testInfo, 'dialog');
+    await bookStockTransfer(employeePage, dialog);
+    const targetStock = await getInventoryLedgerState(world.orgId, world.inventory.itemId, target.id);
+    expect(targetStock.quantityOnHand).toBe(0.001);
+    await expect(inventoryLocationCard(employeePage, targetName)).toContainText(world.inventory.itemName);
+    await expect(inventoryLocationCard(bueroPage, targetName)).toContainText(world.inventory.itemName);
+    await expect(inventoryLocationCard(bueroPage, targetName)).toContainText(
+      formatInventoryQuantity(0.001, 'piece', 3),
+    );
+    await expect(inventoryLocationCard(receiver, targetName)).toContainText(
+      formatInventoryQuantity(0.001, 'piece', 3),
+    );
+    const returnDialog = await openStockTransfer(employeePage, world.inventory.itemName);
+    await selectFromSearchable(employeePage, transferField(returnDialog, 'from'), targetName);
+    await selectFromSearchable(employeePage, transferField(returnDialog, 'to'), world.inventory.locationName);
+    await transferField(returnDialog, 'quantity').fill('0,001');
+    await bookStockTransfer(employeePage, returnDialog);
+    expect(
+      (await getInventoryLedgerState(world.orgId, world.inventory.itemId, world.inventory.locationId))
+        .quantityOnHand,
+    ).toBe(before.quantityOnHand);
+    expect(
+      (await getInventoryLedgerState(world.orgId, world.inventory.itemId, target.id)).quantityOnHand,
+    ).toBe(0);
+    await expect(inventoryLocationCard(receiver, targetName)).toContainText(
+      formatInventoryQuantity(0, 'piece', 3),
+    );
+    // A safe metadata signal refreshes another employee without granting article reads.
+    const signalItem = `Signalartikel Fahrzeug ${world.runId}`;
+    await createInventoryItem(adminPage, { name: signalItem, locationName: targetName, initialQuantity: 1 });
+    await expect(inventoryLocationCard(receiver, targetName)).toContainText(signalItem);
+    const renamedItem = `Rohr für Fahrzeug ${world.runId}`;
+    await openItemRowAction(adminPage, inventoryRow(adminPage, signalItem), 'edit');
+    const edit = inventoryDialog(adminPage, 'editItem');
+    await inventoryField(edit, 'itemName').fill(renamedItem);
+    await edit.getByRole('button', { name: SHARED_COPY.action.save }).click();
+    await expect(edit).toHaveCount(0);
+    await expect(inventoryLocationCard(receiver, targetName)).toContainText(renamedItem);
   });
 
   test('A1-41: Zu-/Abgang, Negativsperre und nachvollziehbare Bewegung', async ({ adminPage, world }) => {

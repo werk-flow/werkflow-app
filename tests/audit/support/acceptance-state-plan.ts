@@ -9,9 +9,8 @@ import { classifyRouteRequest, type RequestHeaders } from '../../../lib/testing/
 // What the browser can produce: a route's `loading.tsx` (its navigation held),
 // a client region's skeleton (its read held) and a client region's failure
 // with its retry (its read failed). A region the server renders reads before
-// the browser sees a request, so its failure (`RegionLoadError`) is no capture;
-// lib/conventions/detail-loader-failures.test.ts and
-// read-error-visibility.test.ts prove that it reaches the screen.
+// the browser sees a request, so interception cannot produce its failure.
+// A fixture can instead supply a server read failure for an error capture.
 
 /** A screen state other than settled that a capture asks for. */
 export type CaptureState = 'loading' | 'error';
@@ -20,7 +19,7 @@ export type CaptureState = 'loading' | 'error';
  * A dialog over a failed page opens only over a region its server render could
  * not load in the test world (acceptance-rounds.ts, `overFailedPage`).
  */
-export type StateView = 'page' | 'tab' | 'dialog' | 'dialog-over-failed-page';
+export type StateView = 'page' | 'server-error-page' | 'tab' | 'dialog' | 'dialog-over-failed-page';
 
 export type StatePlan = {
   /** The client reads, and for a page's loading state its navigation too. */
@@ -47,6 +46,10 @@ export const FAILED_REGION_SELECTOR = '[data-slot="section-error"]:visible, [dat
 export const SKELETON_SELECTOR = '[data-slot="skeleton"]:visible';
 
 export function stateCapturePlan(state: CaptureState, view: StateView): StatePlan {
+  if (view === 'server-error-page') {
+    if (state !== 'error') throw new Error('A server-error fixture is captured only in its error state.');
+    return { intercepts: [], response: 'abort', reach: 'page-load', shows: 'failed-region' };
+  }
   if (view === 'dialog-over-failed-page') {
     if (state === 'loading')
       throw new Error(
@@ -110,6 +113,23 @@ export function isTargetPrefetch(
   return (
     url.origin === target.origin && kind === 'prefetch' && decodeURIComponent(url.pathname) === target.path
   );
+}
+
+/**
+ * A route prefetch that the start document of a held navigation refuses: a
+ * prefetch of any path but the target's. Next.js predicts the route of a URL
+ * from another URL of the same dynamic route that the document prefetched,
+ * and reuses each segment that does not vary on the parameter (optimistic
+ * routing). The target's prefetch then sends no request at all, and the held
+ * navigation could not tell it from one that has not started yet. Büro's
+ * dashboard links to the Nachträge of other jobs, so a capture of
+ * `/auftraege/[jobNumber]` waited for a request that never came
+ * (werk-flow/werkflow-planning#757). Refused, the target's route is learned
+ * only from a prefetch of the target's own path.
+ */
+export function isForeignPrefetch(request: ObservedRequest, targetPath: string): boolean {
+  const kind = classifyRouteRequest({ method: request.method, requestHeaders: request.headers });
+  return kind === 'prefetch' && decodeURIComponent(new URL(request.url).pathname) !== targetPath;
 }
 
 /**

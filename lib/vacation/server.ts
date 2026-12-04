@@ -14,7 +14,7 @@ import {
 } from './balance';
 import { toVacationDayPortion, toVacationRequest, type VacationRequest } from './types';
 import { logError } from '@/lib/logging';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 import { z } from '@/lib/zod';
 
 // Server-only shared loaders for the vacation domain. Server actions and the

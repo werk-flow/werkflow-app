@@ -23,6 +23,12 @@ export const KI_REPLAY = {
   slow: '[replay:sehr-langsam] Wie prüfe ich den Anlagendruck?',
   slowStep: (step: number) => `Schritt ${step}: Druck am Manometer prüfen`,
   slowSteps: 80,
+  /** The page's task and the replayed summary of a panel's message (`auftrag-seite`). */
+  panelButton: 'Mit KI zusammenfassen',
+  panelTask: 'Fasse diesen Auftrag zusammen.',
+  panelAnswer: 'Zusammenfassung aus einer Aufzeichnung: Der Auftrag ist gelesen.',
+  panelTool: 'Auftrag lesen',
+  panelContinue: 'Im Chat weiterschreiben',
 } as const;
 
 /** The sidebar's entry of the chat page. */
@@ -72,5 +78,26 @@ export async function askKi(page: Page, text: string): Promise<Locator> {
   const answer = kiMessages(page).nth(before + 1);
   await expect(answer).not.toHaveAttribute('aria-busy', 'true');
   await expect(page.getByRole('button', { name: KI_COPY.send, exact: true })).toBeVisible();
+  return answer;
+}
+
+/** WerkFlow KI's panel on the page of its object: a side panel, a full-screen sheet on a phone. */
+export function kiPanel(page: Page): Locator {
+  return page.getByRole('dialog', { name: KI_COPY.name, exact: true });
+}
+
+/** Opens the panel from the page's button and asks the page's task; waits until its answer is written. */
+export async function askKiPanel(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: KI_REPLAY.panelButton, exact: true }).click();
+  const panel = kiPanel(page);
+  await expect(panel.getByText(KI_COPY.firstContact)).toBeVisible();
+  await panel.getByRole('button', { name: KI_REPLAY.panelTask, exact: true }).click();
+  const answer = confirmed(
+    panel.getByRole('list', { name: KI_COPY.timeline, exact: true }).getByRole('listitem'),
+  ).filter({
+    hasText: KI_REPLAY.panelAnswer,
+  });
+  await expect(answer).toHaveText(KI_REPLAY.panelAnswer);
+  await expect(panel.getByRole('button', { name: KI_COPY.send, exact: true })).toBeVisible();
   return answer;
 }

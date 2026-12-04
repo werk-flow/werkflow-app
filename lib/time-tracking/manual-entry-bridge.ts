@@ -1,6 +1,6 @@
 'use client';
 
-import { Constants } from '@/lib/supabase/database.types';
+import { Constants } from '@werkflow/database-types';
 import { z } from '@/lib/zod';
 import { MANUAL_ENTRY_BRIDGE_STORAGE_KEY as STORAGE_KEY, tabStorage } from './manual-entry-bridge-storage';
 import { TIME_ENTRY_TYPES, type TimeEntry } from './types';

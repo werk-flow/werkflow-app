@@ -50,7 +50,7 @@ Call `logError('<function>: <what failed>', error)` from `lib/logging.ts`, which
 
 ### Profile a customer export
 
-A customer's export stays on the owner's machine, in no repository. The owner runs `bun scripts/migration/profile-export.ts <export-folder>` offline; it writes a structure-only profile and refuses when its self-check finds personal data. Only the owner-read profile reaches agents. Raw documents stay in `~/willert/`, which the [read guard](machine-setup.md#agent-keys) closes to agents. Wrong turn: opening an export row to "check one field".
+Offline, on their machine, the owner runs `bun scripts/migration/profile-export.ts <export-folder>` or `bun run --silent migration:structure-probe -- --in <folder> --out <folder>`; each writes only self-checked structure. The probe's `<out>.index.tsv` names source files: it stays there, outside the copied output, away from agents. The [read guard](machine-setup.md#agent-keys) closes raw documents (`~/willert/`) to agents. Wrong turn: opening an export row to "check one field".
 
 ## Trust boundaries
 
@@ -95,7 +95,7 @@ Edge functions accept only the project's secret keys and escape interpolated val
 
 ### Browser
 
-Responses carry the hardening headers and enforced CSP from `buildSecurityHeaders` (`next.config.ts`); `frame-src` allows `blob:`, not `'self'` (see `csp-report.ts`). Violations reach the unauthenticated `POST /api/csp-report`, which logs a redacted summary; an `eval` or foreign-origin report is a finding. Product code imports Zod through `lib/zod.ts`; `lib/zod-members.ts` turns off its `eval` probe.
+Responses carry the hardening headers and enforced CSP from `buildSecurityHeaders` (`next.config.ts`); `frame-src` allows `blob:`, not `'self'` (see `csp-report.ts`). Violations reach the unauthenticated `POST /api/csp-report`, which logs a redacted summary; an `eval` or foreign-origin report is a finding. Product code imports Zod through `lib/zod.ts`; `packages/contracts/src/zod-members.ts` turns off its `eval` probe.
 
 The service worker (`/sw.js`, [versioned per build](../decisions/0010-offline-field-sync-contract.md#amendment-2026-11-13-the-build-writes-the-shells-version)) caches only the [static](../decisions/0010-offline-field-sync-contract.md#amendment-2026-11-14-the-shell-requests-send-the-origins-cookies) offline page and its build files; the CSP allows `worker-src` and `manifest-src` `'self'`. Sign-out and organization switch delete its caches and the stored day ([one exception](#known-residual-exposure)); unsent work stays, untrusted ([decision 0010](../decisions/0010-offline-field-sync-contract.md#device-data)).
 

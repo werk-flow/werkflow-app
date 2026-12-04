@@ -1,6 +1,6 @@
 # Technical architecture
 
-The runtime shape of WerkFlow and the reasons behind it. `package.json` holds versions; the live project and `lib/supabase/database.types.ts` hold the schema.
+The runtime shape of WerkFlow and the reasons behind it. `package.json` holds versions; the live project and `packages/database-types/database.types.ts` hold the schema.
 
 ## Runtime and stack
 

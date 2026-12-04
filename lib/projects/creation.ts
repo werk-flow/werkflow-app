@@ -1,4 +1,4 @@
-import type { Json } from '@/lib/supabase/database.types';
+import type { Json } from '@werkflow/database-types';
 import { toJson } from '@/lib/supabase/json';
 import type { z } from '@/lib/zod';
 import { CUSTOMER_REFERENCE_REFUSALS } from '@/lib/jobs/write-refusals';

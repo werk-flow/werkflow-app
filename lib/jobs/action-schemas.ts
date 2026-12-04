@@ -1,7 +1,7 @@
 import { z } from '@/lib/zod';
 
 import type { AssignmentApproval } from '@/lib/qualifications/types';
-import { Constants } from '@/lib/supabase/database.types';
+import { Constants } from '@werkflow/database-types';
 import { uuidSchema } from '@/lib/validation/uuid';
 
 // Boundary schemas of the job Server Actions in ./actions.ts. The arguments

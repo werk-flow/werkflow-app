@@ -1,0 +1,103 @@
+import { expect, test, type Page } from '@playwright/test';
+import { visibleText } from '../golden/support/steps/shared';
+import { answerHeldWrite, openContractFixture } from './open-fixture';
+
+// „Alles Offene abrechnen“ (docs/features/commercial-and-finance.md): one
+// press saves the step, then asks for its draft; the button stays pending
+// through both. A failed draft names the saved step and the draft's reason,
+// and the next press sends the same two keys, so the step is found again and
+// only the draft is retried.
+
+const button = (page: Page) => page.getByRole('button', { name: 'Alles Offene abrechnen', exact: true });
+const writes = (page: Page) => page.evaluate(() => window.uiContractWrites.calls);
+
+async function expectOpenWrite(page: Page, count: number, kind: string) {
+  await expect
+    .poll(async () => {
+      const state = await page.evaluate(() => ({
+        kinds: window.uiContractWrites.calls.map((call) => call.kind),
+        open: window.uiContractWrites.answer !== null,
+      }));
+      return state.open ? state.kinds.slice(-1).concat(String(state.kinds.length)) : [];
+    })
+    .toEqual([kind, String(count)]);
+}
+
+test('a failed draft keeps the step, and the next press retries the draft under the same keys', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'work-invoice-from-remaining');
+  await button(page).click();
+  await expectOpenWrite(page, 1, 'saveRemainingBillingStep');
+  await expect(button(page)).toBeDisabled();
+  await answerHeldWrite(page, null);
+  await expectOpenWrite(page, 2, 'createInvoiceDraftFromStep');
+  await expect(button(page)).toBeDisabled();
+  await answerHeldWrite(page, 'client_archived');
+  await expect(
+    visibleText(
+      page,
+      'Abrechnungsschritt 2 ist gespeichert. Der Kunde ist archiviert. Stelle ihn zuerst wieder her, dann versuche es erneut.',
+    ),
+  ).toBeVisible();
+  await expect(button(page)).toBeEnabled();
+
+  await button(page).click();
+  await expectOpenWrite(page, 3, 'saveRemainingBillingStep');
+  await answerHeldWrite(page, null);
+  await expectOpenWrite(page, 4, 'createInvoiceDraftFromStep');
+  await answerHeldWrite(page, null);
+  await expect
+    .poll(() => page.evaluate(() => window.uiContractServices.navigation))
+    .toEqual(['/rechnungen/95600000-0000-4000-8000-000000000501']);
+  const [firstStep, firstDraft, secondStep, secondDraft] = await writes(page);
+  expect(firstStep?.input).toMatchObject({ work: { targetType: 'job' } });
+  expect(secondStep?.input).toEqual(firstStep?.input);
+  expect(firstDraft?.input).toMatchObject({
+    stepId: '95600000-0000-4000-8000-000000000402',
+    kind: 'rechnung',
+  });
+  expect(secondDraft?.input).toEqual(firstDraft?.input);
+  // Leaving for the draft, the button stays pending.
+  await expect(button(page)).toBeDisabled();
+});
+
+test('a refused step names its reason and asks for no draft', async ({ page }) => {
+  await openContractFixture(page, 'work-invoice-from-remaining');
+  await button(page).click();
+  await expectOpenWrite(page, 1, 'saveRemainingBillingStep');
+  await answerHeldWrite(page, 'nothing_to_bill');
+  await expect(
+    visibleText(
+      page,
+      'Es ist nichts mehr offen, das du abrechnen kannst. Eine schon angelegte Rechnung findest du unter „Rechnungen“, einen Schritt ohne Rechnung unter „Abrechnung prüfen“.',
+    ),
+  ).toBeVisible();
+  expect((await writes(page)).map((call) => call.kind)).toEqual(['saveRemainingBillingStep']);
+});
+
+for (const failure of ['lost', 'unexpected_error', 'save_failed']) {
+  test(`an ambiguous draft outcome (${failure}) keeps both keys when the same press asks again`, async ({
+    page,
+  }) => {
+    await openContractFixture(page, 'work-invoice-from-remaining');
+    await button(page).click();
+    await expectOpenWrite(page, 1, 'saveRemainingBillingStep');
+    await answerHeldWrite(page, null);
+    await expectOpenWrite(page, 2, 'createInvoiceDraftFromStep');
+    await answerHeldWrite(page, failure);
+    await expect(
+      visibleText(
+        page,
+        'Abrechnungsschritt 2 ist gespeichert. Ob die Rechnung angelegt wurde, ist unklar. Versuche es erneut.',
+      ),
+    ).toBeVisible();
+    await button(page).click();
+    await expectOpenWrite(page, 3, 'saveRemainingBillingStep');
+    await answerHeldWrite(page, null);
+    await expectOpenWrite(page, 4, 'createInvoiceDraftFromStep');
+    const [firstStep, firstDraft, secondStep, secondDraft] = await writes(page);
+    expect(secondStep?.input).toEqual(firstStep?.input);
+    expect(secondDraft?.input).toEqual(firstDraft?.input);
+  });
+}

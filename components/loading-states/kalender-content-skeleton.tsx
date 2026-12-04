@@ -1,8 +1,9 @@
 import { Skeleton } from '@/components/ui/skeleton';
 import type { CalendarNavigationView } from '@/lib/calendar/navigation';
 
-// View tabs strip plus the timeline grid. The grid scrolls inside its own
-// region like the live calendar, so the page body never widens on phones.
+// View tabs strip plus the timeline grid. The grids take their column's width
+// instead of the live board's, which scrolls in its own region: a placeholder
+// never reaches past the page body, as at 768 px beside the sidebar.
 export function KalenderContentSkeleton({
   withTabs = true,
   view = 'week',
@@ -31,7 +32,7 @@ export function KalenderContentSkeleton({
           </div>
         )}
         {view === 'month' ? (
-          <div className="grid min-w-[560px] grid-cols-7">
+          <div className="grid grid-cols-7">
             {Array.from({ length: 42 }, (_, index) => (
               <div key={index} className="h-24 space-y-3 border-b border-r p-2">
                 <Skeleton className="h-3 w-5" />
@@ -59,7 +60,7 @@ export function KalenderContentSkeleton({
                       <Skeleton className="h-3 w-12" />
                     </div>
                   </div>
-                  <div className="grid min-w-[560px] flex-1 grid-cols-7 divide-x">
+                  <div className="grid min-w-0 flex-1 grid-cols-7 divide-x">
                     {Array.from({ length: 7 }, (_, column) => (
                       <div key={column} className="h-20 p-2">
                         {column === i && (

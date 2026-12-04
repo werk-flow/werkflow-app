@@ -17,7 +17,6 @@ import type {
   InventoryPickerOption,
   InventoryStockLevelRow,
   InventorySupplier,
-  JobMaterialLineRow,
   InventoryAssetInstanceRow,
 } from './types';
 import {
@@ -28,9 +27,10 @@ import {
   toNumber,
 } from './types';
 import { toSupplierReference } from './delivery-articles';
+import { readItemReservations, sumReservations, type StockReservation } from './reservation-reads';
 import { inventoryStockFacts } from './stock-facts';
 import { getBusinessTodayIso } from '@/lib/date-time/berlin';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import {
@@ -123,20 +123,19 @@ function readInventoryItemSupportRows(admin: AdminClient, orgId: string, support
         10000,
       ),
     ),
+    // One aggregate per requested item, bounded by readInBatches' id batch.
     readInBatches(supportIds, (batch) =>
-      readCompleteRows(
-        (from, to) =>
-          admin
-            .from('job_material_lines')
-            .select('*')
-            .eq('organization_id', orgId)
-            .in('item_id', [...batch])
-            .neq('status', 'cancelled')
-            .order('id')
-            .range(from, to),
-        10000,
-      ),
+      admin.rpc('read_inventory_open_material_demand', {
+        p_organization_id: orgId,
+        p_item_ids: [...batch],
+      }),
     ),
+    readItemReservations(admin, orgId, supportIds).then((reservations) => ({
+      data: reservations ?? [],
+      error: reservations
+        ? null
+        : { code: 'reservation_read_failed', message: 'inventory_reservations read failed' },
+    })),
     readInBatches(supportIds, (batch) =>
       readCompleteRows(
         (from, to) =>
@@ -180,17 +179,17 @@ function toInventoryOverviewItems(
   supplierMap: Map<string, InventorySupplier>,
   barcodes: InventoryBarcodeRow[],
   stockLevels: InventoryStockLevelRow[],
-  materialLines: JobMaterialLineRow[],
+  materialDemand: Database['public']['Functions']['read_inventory_open_material_demand']['Returns'],
+  reservations: StockReservation[],
   assetInstances: InventoryAssetInstanceRow[],
 ): InventoryOverviewItem[] {
   const barcodesByItem = groupRowsByItem(barcodes);
   const stockByItem = groupRowsByItem(stockLevels);
+  const reserved = sumReservations(reservations);
 
-  const plannedByItem = new Map<string, number>();
-  for (const line of materialLines) {
-    const plannedOpen = Math.max(0, toNumber(line.planned_quantity) - toNumber(line.taken_quantity));
-    plannedByItem.set(line.item_id, (plannedByItem.get(line.item_id) ?? 0) + plannedOpen);
-  }
+  const plannedByItem = new Map(
+    materialDemand.map((row) => [row.item_id, toNumber(row.unreserved_quantity)]),
+  );
 
   const assetCountByItem = new Map<string, number>();
   for (const asset of assetInstances) {
@@ -206,9 +205,10 @@ function toInventoryOverviewItems(
       locationId: stock.location_id,
       locationName: locationMap.get(stock.location_id)?.name ?? 'Unbekanntes Lager',
       quantityOnHand: toNumber(stock.quantity_on_hand),
+      reservedQuantity: reserved.byPlace.get(`${item.id}:${stock.location_id}`) ?? 0,
     }));
     const totalOnHand = stockByLocation.reduce((sum, stock) => sum + stock.quantityOnHand, 0);
-    const plannedQuantity = plannedByItem.get(item.id) ?? 0;
+    const reservedQuantity = reserved.byItem.get(item.id) ?? 0;
     const itemBarcodes = barcodesByItem.get(item.id) ?? [];
     const primaryBarcode =
       itemBarcodes.find((barcode) => barcode.is_primary)?.barcode_value ??
@@ -223,8 +223,8 @@ function toInventoryOverviewItems(
         primaryBarcode,
         barcodes: itemBarcodes.map((barcode) => barcode.barcode_value),
         totalOnHand,
-        plannedQuantity,
-        ...inventoryStockFacts(item, totalOnHand, plannedQuantity),
+        reservedQuantity,
+        ...inventoryStockFacts(item, totalOnHand, plannedByItem.get(item.id) ?? 0, reservedQuantity),
         stockByLocation,
         assetInstanceCount: assetCountByItem.get(item.id) ?? 0,
       },
@@ -257,7 +257,8 @@ export async function loadInventoryOverviewLists(
     itemsResult,
     barcodesResult,
     stockLevelsResult,
-    materialLinesResult,
+    materialDemandResult,
+    reservationsResult,
     assetInstancesResult,
   ] = supportResults;
   if (supportResults.some((result) => result.error)) {
@@ -283,7 +284,8 @@ export async function loadInventoryOverviewLists(
     supplierMap,
     barcodesResult.data ?? [],
     stockLevelsResult.data ?? [],
-    materialLinesResult.data ?? [],
+    materialDemandResult.data ?? [],
+    reservationsResult.data,
     assetInstancesResult.data ?? [],
   );
 

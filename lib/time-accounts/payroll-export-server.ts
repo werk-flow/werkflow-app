@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { loggedRead } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
 import type { AdminClient } from '@/lib/supabase/admin';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { buildPayrollExportPackage } from './export';
 import { buildPayrollExportRows, type PayrollExportRows } from './payroll-export-rows';
@@ -28,7 +28,8 @@ export type PayrollExportReservation = PayrollExportRows & {
   mappingVersion: PayrollExportSources['mappingVersion'];
 };
 
-const GENERATOR_VERSION = 'p1-23-v1';
+// v2: the package carries pauschalen.csv and its control sums.
+const GENERATOR_VERSION = 'p1-23-v2';
 
 // The closed period and the organization's current mapping version.
 async function readPayrollExportPeriod(
@@ -104,6 +105,9 @@ export async function reservePayrollExport(
     valueRows: rows.valueRows,
     allocationRows: rows.allocationRows,
     correctionRows: rows.correctionRows,
+    // Only an export with a Pauschale names it, so a re-export of a period without one finds
+    // its content unchanged and generates nothing.
+    ...(rows.allowanceRows.length > 0 ? { allowanceRows: rows.allowanceRows } : {}),
   });
   const { data: latestReadyExport, error: latestReadyError } = await loggedRead(
     'generatePayrollExport: payroll_exports read failed',
@@ -148,16 +152,24 @@ export async function reservePayrollExport(
 export async function buildReservedPayrollExportPackage(
   admin: AdminClient,
   context: PayrollExportContext,
-  reservation: PayrollExportReservation,
+  reservation: PayrollExportRows &
+    Pick<PayrollExportReservation, 'exportId' | 'supersedesExportId'> & {
+      period: Pick<Tables<'time_periods'>, 'period_start_date' | 'period_end_date'>;
+      closeVersion: Pick<PayrollExportSources['closeVersion'], 'id' | 'version' | 'closed_at'>;
+      mappingVersion: Pick<PayrollExportSources['mappingVersion'], 'version'>;
+    },
 ): Promise<ReturnType<typeof buildPayrollExportPackage>> {
   const { exportId, supersedesExportId, period, closeVersion, mappingVersion } = reservation;
   const { data: exportRow, error: exportRowError } = await admin
     .from('payroll_exports')
-    .select('version')
+    .select('version, close_version_id')
     .eq('organization_id', context.orgId)
     .eq('id', exportId)
     .single();
   if (exportRowError || !exportRow) throw new Error(exportRowError?.message ?? 'export_reservation_missing');
+  // The reservation names the close version current when it ran. A reopen and re-close since the
+  // rows were read would give the new version the old rows and amounts: fail instead.
+  if (exportRow.close_version_id !== closeVersion.id) throw new Error('close_version_changed');
   const generatedAt = closeVersion.closed_at;
   return buildPayrollExportPackage({
     manifest: {
@@ -177,6 +189,7 @@ export async function buildReservedPayrollExportPackage(
     valueRows: reservation.valueRows,
     allocationRows: reservation.allocationRows,
     correctionRows: reservation.correctionRows,
+    allowanceRows: reservation.allowanceRows,
   });
 }
 

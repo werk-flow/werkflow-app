@@ -2,6 +2,10 @@
   "name": "werkflow-app",
   "version": "0.1.0",
   "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "imports": {
     "#failure-metric": {
       "browser": "./lib/failure-metric/browser.ts",
@@ -49,6 +53,7 @@
     "test:preflight": "bun scripts/playwright-preflight.ts",
     "test:runs": "bun scripts/manage-playwright-runs.ts",
     "test:campaign": "bun scripts/campaign-summary.ts",
+    "migration:structure-probe": "bun scripts/migration/structure-probe.ts",
     "migrations:check": "bun scripts/check-dev-migration-history.ts",
     "migrations:order": "bun scripts/check-migration-order.ts",
     "stack:sync": "bun scripts/local-stack.ts sync",
@@ -96,6 +101,8 @@
     "@supabase/ssr": "^0.7.0",
     "@supabase/supabase-js": "^2.82.0",
     "@vercel/functions": "3.10.6",
+    "@werkflow/contracts": "workspace:*",
+    "@werkflow/database-types": "workspace:*",
     "ai": "7.0.171",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

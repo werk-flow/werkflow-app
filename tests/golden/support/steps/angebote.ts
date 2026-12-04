@@ -28,6 +28,25 @@ const LEISTUNG_DIALOGS = {
   edit: 'Leistung bearbeiten',
 } as const;
 
+/** The header button „Leistungspaket anlegen“. */
+export function createPackageButton(page: Page): Locator {
+  return page.getByRole('main').getByRole('button', { name: 'Leistungspaket anlegen', exact: true });
+}
+
+/** The Leistungspaket dialog as an open layer, named by its title. */
+export function packageDialogLayer(page: Page, dialog: 'create' | 'edit'): Locator {
+  const name = dialog === 'create' ? 'Leistungspaket anlegen' : 'Leistungspaket bearbeiten';
+  return page.getByRole('dialog', { name, exact: true });
+}
+
+/** „Leistungspaket einfügen“ under a Titel of the offer editor, named by the Titel's number. */
+export function packagePicker(page: Page, titel: number): Locator {
+  return page.getByRole('combobox', {
+    name: `Leistungspaket in Titel ${String(titel)} einfügen`,
+    exact: true,
+  });
+}
+
 /** The header button „Leistung anlegen“. */
 export function createLeistungButton(page: Page): Locator {
   return page.getByRole('main').getByRole('button', { name: LEISTUNGEN_COPY.createLeistung, exact: true });

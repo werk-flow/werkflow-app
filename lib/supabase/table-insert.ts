@@ -1,4 +1,4 @@
-import type { Database } from './database.types';
+import type { Database } from '@werkflow/database-types';
 
 type Tables = Database['public']['Tables'];
 

@@ -48,6 +48,34 @@ test("a CI runner's Plan start in a changed checkout reaches the ledger without 
   });
 });
 
+test("Plan records a cost denial and Check prints it from the current attempt's receipt", () => {
+  inFolder((folder) => {
+    const root = fixture(folder);
+    const results = join(folder, 'run');
+    const denial =
+      'Planned integration cost 153.38 job-minutes (limit 118.35).\nLargest selected groups: audit:visual';
+    const env = {
+      CI_EVENT: 'pr',
+      CI_RESULTS_DIR: results,
+      CI_PRODUCER: 'mac-standin',
+      CI_RUN_URL: RUN_URL,
+      CI_RUN_ATTEMPT: '2',
+      CI_BASE_SHA: 'HEAD',
+    };
+    expect(runJob(root, 'plan', { ...env, PLAN_OUTPUT: `ci_cost_denial=${JSON.stringify(denial)}\n` })).toBe(
+      1,
+    );
+    expect(readResult(join(results, 'plan.json'))).toMatchObject({ status: 'failed', costDenial: denial });
+    const check = spawnSync(process.execPath, ['scripts/ci/job.ts', 'check'], {
+      cwd: root,
+      env: { NODE_ENV: 'test', PATH: process.env.PATH, ...env, CI_NEEDS: '{"plan":{"result":"failure"}}' },
+      encoding: 'utf8',
+    });
+    expect(check.status).toBe(1);
+    expect(check.stdout).toContain(denial);
+  });
+});
+
 test("Fast's migration gate sees the plan's base and no ledger or producer, and only job.ts writes the receipts", () => {
   inFolder((folder) => {
     const root = fixture(folder);

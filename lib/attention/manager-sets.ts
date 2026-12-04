@@ -1,10 +1,11 @@
 import 'server-only';
 
 // The pending office sets of a manager's attention derivation, read in one
-// call (read_manager_attention_sets, migration
-// 20270415090000_hold_due_maintenance_in_aufgaben.sql): the open requests, the
+// call (read_office_attention_sets, migration
+// 20271002090000_hold_waiting_ki_changes_in_aufgaben.sql): the open requests, the
 // field workers' open access proposals, the open jobs whose visits are over,
-// and the configured open due maintenance candidates. `./actions` starts the
+// the configured open due maintenance candidates, and the caller's own
+// WerkFlow KI changes that wait for their confirmation. `./actions` starts the
 // read once per derivation and hands the promise to every derivation that
 // needs it, so the access proposal, overdue job and due maintenance tasks add
 // no backend request (lab.office.cold-start).
@@ -13,11 +14,13 @@ import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { isJsonRecord } from '@/lib/supabase/json';
-import { Constants } from '@/lib/supabase/database.types';
+import { Constants } from '@werkflow/database-types';
 import { LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
+import { openExtraSetSchema, type OpenExtraRow } from './extra-tasks';
 import { overdueJobSetSchema, type OverdueJobRow } from './job-tasks';
+import { pendingApprovalSetSchema, type PendingApprovalRow } from './ki-approval-tasks';
 import { dueMaintenanceSetSchema, type DueMaintenanceRow } from './maintenance-due-tasks';
 
 // Every column is non-null but the number, the owner and the callback.
@@ -45,6 +48,8 @@ const openProposalRowSchema = z.object({
 // Each set holds at most LIST_ROW_CAP + 1 rows; one more than the cap is an overflow.
 const setsSchema = overdueJobSetSchema.extend({
   ...dueMaintenanceSetSchema.shape,
+  ...openExtraSetSchema.shape,
+  ...pendingApprovalSetSchema.shape,
   requests: z.array(openRequestRowSchema).max(LIST_ROW_CAP),
   access_proposals: z.array(openProposalRowSchema).max(LIST_ROW_CAP),
 });
@@ -60,7 +65,9 @@ export type ManagerAttentionSetsRead = Promise<
       accessProposals: OpenProposalRow[];
       overdueJobs: OverdueJobRow[];
       dueMaintenance: DueMaintenanceRow[];
+      orderExtras: OpenExtraRow[];
       maintenanceLookaheadDays: number;
+      kiApprovals: PendingApprovalRow[];
     }
   | { failed: true }
 >;
@@ -73,11 +80,14 @@ export async function readManagerAttentionSets(context: ActionContext): ManagerA
       accessProposals: [],
       overdueJobs: [],
       dueMaintenance: [],
+      orderExtras: [],
       maintenanceLookaheadDays: 14,
+      kiApprovals: [],
     };
   }
-  const { data, error } = await createSupabaseAdminClient().rpc('read_manager_attention_sets', {
+  const { data, error } = await createSupabaseAdminClient().rpc('read_office_attention_sets', {
     p_organization_id: context.orgId,
+    p_user_id: context.userId,
     p_limit: LIST_ROW_CAP,
   });
   // Parse only the selected window: the unused legacy window may overflow.
@@ -96,6 +106,8 @@ export async function readManagerAttentionSets(context: ActionContext): ManagerA
     accessProposals: parsed.data.access_proposals,
     overdueJobs: parsed.data.overdue_jobs,
     dueMaintenance: parsed.data.due_maintenance,
+    orderExtras: parsed.data.order_extras,
     maintenanceLookaheadDays: parsed.data.maintenance_lookahead_days,
+    kiApprovals: parsed.data.ai_approvals,
   };
 }

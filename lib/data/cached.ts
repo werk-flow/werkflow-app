@@ -12,15 +12,16 @@ import { AuthUnavailableError, isRejectedIdentity } from '@/lib/auth/identity-er
 import { logReadFailure } from './read-request-cache';
 import { CachedReadError, failCachedRead } from './cached-read-failure';
 import type { UserOrg } from '@/lib/org/types';
-import { Constants, type Database, type Json } from '@/lib/supabase/database.types';
+import { Constants, type Database, type Json } from '@werkflow/database-types';
 import { getAuftraegePreferencesFromJson, type AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import {
-  getDefaultTimeTrackingSettings,
   breakStepOf,
   normalizeTimeTrackingSettings,
   parseBreakPolicyHistory,
+  type OrganizationBreakRule,
   type OrganizationTimeTrackingSettings,
 } from '@/lib/time-tracking/settings';
+import { toStandbyRuleVersions, type StandbyRuleVersion } from '@/lib/time-tracking/standby-rule';
 import { type OrganizationHolidayCalendar } from '@/lib/personnel/targets';
 import { getMembershipAccessMode } from '@/lib/personnel/lifecycle';
 
@@ -267,51 +268,81 @@ export const getCachedMemberCount = cache(async (orgId: string): Promise<number>
 });
 
 /**
- * Break and payroll rules of the organization. Only a missing settings row
- * means the defaults; a failed read throws `CachedReadError`, so no time
- * computation runs on rules the organization may not have.
+ * The organization's stored break rule. Only a missing settings row means the
+ * defaults; a failed read throws `CachedReadError`. The time-tracking settings
+ * page reads it alone, so a failed standby-rule read leaves the break rule on
+ * screen and fails only the standby card.
+ */
+export const getCachedOrganizationBreakRule = cache(async (orgId: string): Promise<OrganizationBreakRule> => {
+  const fetchBreakRule = unstable_cache(
+    async (oid: string): Promise<OrganizationBreakRule> => {
+      const { data, error } = await createSupabaseAdminClient()
+        .from('organization_settings')
+        .select(
+          'organization_id, break_mode, auto_break_threshold_minutes, auto_break_duration_minutes, auto_break_second_threshold_minutes, auto_break_second_duration_minutes, break_policy_history',
+        )
+        .eq('organization_id', oid)
+        .maybeSingle();
+
+      if (error) failCachedRead('organization_settings_read_failed', error);
+      // Only an organization created before the settings existed has no row: the defaults, one step.
+      if (!data) return normalizeTimeTrackingSettings({ organizationId: oid, breakPolicyHistory: [] });
+
+      return normalizeTimeTrackingSettings({
+        organizationId: data.organization_id,
+        breakMode: data.break_mode,
+        autoBreakThresholdMinutes: data.auto_break_threshold_minutes,
+        autoBreakDurationMinutes: data.auto_break_duration_minutes,
+        secondStep: breakStepOf(
+          data.auto_break_second_threshold_minutes,
+          data.auto_break_second_duration_minutes,
+        ),
+        breakPolicyHistory: parseBreakPolicyHistory(data.break_policy_history),
+      });
+    },
+    // The key names the value's shape: the break rule alone, with its second step.
+    [`organization-break-rule-${orgId}`],
+    { tags: [CACHE_TAGS.organizationSettings(orgId)], revalidate: REVALIDATE_SECONDS },
+  );
+
+  return fetchBreakRule(orgId);
+});
+
+/** Every switch of the organization's standby rule; a failed read throws `CachedReadError`. */
+const getCachedStandbyRules = cache(async (orgId: string): Promise<StandbyRuleVersion[]> => {
+  const fetchStandbyRules = unstable_cache(
+    async (oid: string): Promise<StandbyRuleVersion[]> => {
+      const { data, error } = await createSupabaseAdminClient()
+        .from('standby_working_time_rules')
+        .select('effective_from, counts_as_working_time, recorded_at, carried_over')
+        .eq('organization_id', oid)
+        .order('effective_from')
+        .order('recorded_at')
+        .order('id');
+
+      if (error) failCachedRead('organization_settings_read_failed', error);
+      return toStandbyRuleVersions(data);
+    },
+    [`organization-standby-rules-${orgId}`],
+    { tags: [CACHE_TAGS.organizationSettings(orgId)], revalidate: REVALIDATE_SECONDS },
+  );
+
+  return fetchStandbyRules(orgId);
+});
+
+/**
+ * Break and standby rules of the organization. Only a missing settings row
+ * means the break defaults, and no standby rule row the standby default. A
+ * failed read of either throws `CachedReadError`, so no time computation runs
+ * on rules the organization may not have.
  */
 export const getCachedOrganizationSettings = cache(
   async (orgId: string): Promise<OrganizationTimeTrackingSettings> => {
-    const fetchOrganizationSettings = unstable_cache(
-      async (oid: string): Promise<OrganizationTimeTrackingSettings> => {
-        const admin = createSupabaseAdminClient();
-
-        const { data, error } = await admin
-          .from('organization_settings')
-          .select(
-            'organization_id, break_mode, auto_break_threshold_minutes, auto_break_duration_minutes, auto_break_second_threshold_minutes, auto_break_second_duration_minutes, break_policy_history',
-          )
-          .eq('organization_id', oid)
-          .maybeSingle();
-
-        if (error) failCachedRead('organization_settings_read_failed', error);
-
-        if (!data) {
-          return getDefaultTimeTrackingSettings(oid);
-        }
-
-        return normalizeTimeTrackingSettings({
-          organizationId: data.organization_id,
-          breakMode: data.break_mode,
-          autoBreakThresholdMinutes: data.auto_break_threshold_minutes,
-          autoBreakDurationMinutes: data.auto_break_duration_minutes,
-          secondStep: breakStepOf(
-            data.auto_break_second_threshold_minutes,
-            data.auto_break_second_duration_minutes,
-          ),
-          breakPolicyHistory: parseBreakPolicyHistory(data.break_policy_history),
-        });
-      },
-      // The key names the value's shape: a value cached before the second step existed lacks it.
-      [`organization-settings-with-second-step-${orgId}`],
-      {
-        tags: [CACHE_TAGS.organizationSettings(orgId)],
-        revalidate: REVALIDATE_SECONDS,
-      },
-    );
-
-    return fetchOrganizationSettings(orgId);
+    const [breakRule, standbyRules] = await Promise.all([
+      getCachedOrganizationBreakRule(orgId),
+      getCachedStandbyRules(orgId),
+    ]);
+    return { ...breakRule, standbyRules };
   },
 );
 

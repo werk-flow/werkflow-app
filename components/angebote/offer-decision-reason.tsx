@@ -38,6 +38,12 @@ export const DECISION_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   offer_not_found: 'Das Angebot gibt es nicht mehr.',
   revision_superseded: 'Inzwischen ist eine neuere Revision gesendet. Lade die Seite neu.',
   scope_mismatch: DECISION_FAILED,
+  order_extra_withdrawn:
+    'Der Nachweis zu diesem Nachtrag wurde zurückgezogen. Die Annahme lässt sich nicht erfassen.',
+  order_extra_declined: 'Der Nachtrag ist abgelehnt. Die Annahme lässt sich nicht erfassen.',
+  order_extra_changed:
+    'Der Nachweis hat inzwischen eine neue Fassung, zu der dieses Nachtragsangebot nicht passt. Ziehe es zurück und erstelle ein neues.',
+  order_extra_amount_invalid: 'Ein Nachtrag braucht einen Nettobetrag zwischen 0 und 1.000.000 €.',
 };
 
 /**

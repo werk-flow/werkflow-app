@@ -251,6 +251,9 @@ mock.module('@/lib/search/global-search-server', () => ({
 mock.module('@/lib/service-cases/list-page-server', () => ({
   getServiceCasePage: seam('service-case-page'),
 }));
+mock.module('@/lib/installed-equipment/replacement-renewal-plan-read', () => ({
+  getReplacementRenewalPlan: seam('replacement-renewal-plan'),
+}));
 mock.module('@/lib/installed-equipment/actions', () => ({
   getInstalledEquipmentDetailByNumber: seam('equipment-detail'),
 }));
@@ -428,6 +431,7 @@ assert.equal(reads.length, 0);
 
 // Every registered kind reaches exactly its reader, at background priority.
 const inputs: Record<string, unknown> = {
+  'replacement-renewal-plan': { predecessorId: jobId, planId: jobId, replacementKey: jobId },
   'planning-options': {
     organizationId,
     kind: 'employees',

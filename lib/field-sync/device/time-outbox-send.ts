@@ -1,5 +1,6 @@
 'use client';
 
+import { FIELD_SYNC_OPERATIONS_PATH, TIME_TRANSITION_KIND } from '@werkflow/contracts/operations';
 import { z } from '@/lib/zod';
 import { settleFirstTimeEvent, type HeadAnswer } from './time-outbox';
 import { readTimeOutbox, type OutboxHolder, type StoredTimeEvent } from './time-outbox-store';
@@ -9,10 +10,6 @@ import { readTimeOutbox, type OutboxHolder, type StoredTimeEvent } from './time-
 // one only after the server recorded it, because each event names the session
 // and version the one before it left. An event's envelope never changes
 // between sends, so the server records it once whatever is resent.
-
-const OPERATIONS_PATH = '/api/field-sync/v1/operations';
-/** The operation kind of lib/field-sync/time-transition.ts. */
-const TIME_TRANSITION_KIND = 'time.transition';
 
 export type TimeOutboxSendOptions = {
   fetch: (url: string, init: RequestInit) => Promise<Response>;
@@ -102,7 +99,7 @@ async function sendEvent(
 ): Promise<HeadAnswer | null> {
   let response: Response;
   try {
-    response = await options.fetch(OPERATIONS_PATH, {
+    response = await options.fetch(FIELD_SYNC_OPERATIONS_PATH, {
       method: 'POST',
       cache: 'no-store',
       credentials: 'same-origin',

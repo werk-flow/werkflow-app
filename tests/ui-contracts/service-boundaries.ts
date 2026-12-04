@@ -9,7 +9,7 @@ import {
 import { createJobMaterialLineContract, recordJobMaterialUseContract } from './material-boundaries';
 import { CLOCK_USER_ID } from './clock-state-fixture';
 import { CONTRACT_SUPABASE_URL } from './supabase-contract-env';
-import { FIELD_SYNC_TODAY_PATH } from '@/lib/field-sync/today-snapshot';
+import { FIELD_SYNC_TODAY_PATH } from '@werkflow/contracts/today';
 import type { InventoryLocation, InventoryLocationType } from '@/lib/inventory/types';
 // Keep framework redirect/error classification real; only navigation and
 // external services are substituted by this fixture.
@@ -230,6 +230,7 @@ export const takeJobMaterial = unexpectedWrite;
 export const takeProjectMaterial = unexpectedWrite;
 export const returnJobMaterial = unexpectedWrite;
 export const transferInventoryStock = unexpectedWrite;
+export const setJobMaterialReservation = unexpectedWrite;
 export function useRouter(): {
   replace: (path: string) => void;
   refresh: () => void;

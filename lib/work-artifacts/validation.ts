@@ -1,7 +1,7 @@
 import { z } from '@/lib/zod';
-import { Constants } from '@/lib/supabase/database.types';
+import { Constants } from '@werkflow/database-types';
 import { uuidSchema } from '@/lib/validation/uuid';
-import { workArtifactFieldIssues } from './field-rules';
+import { WORK_ARTIFACT_AUTHORIZED_BY_MAX_LENGTH, workArtifactFieldIssues } from './field-rules';
 import { CUSTOMER_DECISION_TYPES, customerDecisionNeedsReason } from './customer-decision';
 import {
   WORK_ARTIFACT_DRAFT_PHOTO_LIMIT,
@@ -77,6 +77,10 @@ const workArtifactContentSchema = z.object({
   expectedMaterialSummary: artifactText,
   actualMaterialSummary: artifactText,
   authorizationState: z.enum(['not_requested', 'requested', 'authorized', 'rejected']).optional(),
+  authorizedBy: z.string().trim().max(WORK_ARTIFACT_AUTHORIZED_BY_MAX_LENGTH).optional(),
+  authorizationChannel: z.enum(Constants.public.Enums.work_artifact_change_authorization_channel).optional(),
+  authorizedOn: z.string().date().optional(),
+  priceBasis: z.enum(Constants.public.Enums.work_artifact_change_price_basis).optional(),
   scheduleImpact: artifactText,
 });
 

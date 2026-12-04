@@ -70,6 +70,9 @@ export const DEFAULT_CREDIT_RULES = [
       credit_percentage: travelPercentage(travelRoute, travelRole),
     })),
   ),
+  // The credit of standby follows the organization's standby rule
+  // (lib/time-tracking/standby-rule.ts); these weights apply only for an
+  // organization created before the rule, until its first switch.
   ...STANDBY_CONTEXTS.map((standbyContext) => ({
     activity_kind: 'standby' as const,
     travel_route: null,

@@ -1,6 +1,6 @@
 # Conceptual data model
 
-Which domain owns which concept, the invariants between domains, and the rules that keep history meaningful. `lib/supabase/database.types.ts` and live inspection show the schema. [Security](security.md) owns RLS, [realtime-and-caching.md](realtime-and-caching.md) publication.
+Which domain owns which concept, the invariants between domains, and the rules that keep history meaningful. `packages/database-types/database.types.ts` and live inspection show the schema. [Security](security.md) owns RLS, [realtime-and-caching.md](realtime-and-caching.md) publication.
 
 ## Tenant boundary
 

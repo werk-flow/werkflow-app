@@ -22,6 +22,7 @@ function free(
     source: null,
     cost: null,
     priceSource: { kind: 'manuell' },
+    packageSource: null,
   };
 }
 

@@ -165,6 +165,30 @@ await expectNoCachedFailure({
   read: () => cached.getCachedOrganizationSettings(organizationId),
   check: (value) => assert.equal(value.breakMode, 'automatic'),
 });
+// The settings with the standby rule fail when the rule cannot be read: the time
+// computations need it. The break rule alone, which the settings page reads, does not.
+// Each case reads an organization of its own, so no earlier case's cached value answers it.
+const standbyOrganizationId = '10000000-0000-4000-8000-000000000005';
+await expectNoCachedFailure({
+  table: 'standby_working_time_rules',
+  code: 'organization_settings_read_failed',
+  read: () => cached.getCachedOrganizationSettings(standbyOrganizationId),
+  check: (value) => assert.deepEqual(value.standbyRules, []),
+});
+const breakRuleOrganizationId = '10000000-0000-4000-8000-000000000006';
+failing.add('standby_working_time_rules');
+assert.equal(
+  (await cached.getCachedOrganizationBreakRule(breakRuleOrganizationId)).breakMode,
+  'automatic',
+  'a failed standby-rule read failed the break rule',
+);
+failing.delete('standby_working_time_rules');
+await expectNoCachedFailure({
+  table: 'organization_settings',
+  code: 'organization_settings_read_failed',
+  read: () => cached.getCachedOrganizationBreakRule('10000000-0000-4000-8000-000000000007'),
+  check: (value) => assert.equal(value.breakMode, 'automatic'),
+});
 await expectNoCachedFailure({
   table: 'organization_closure_days',
   code: 'organization_calendar_read_failed',

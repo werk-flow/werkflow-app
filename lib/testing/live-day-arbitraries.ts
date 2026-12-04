@@ -12,7 +12,14 @@ import {
   currentBreakPolicy,
   type BreakPolicy,
 } from '@/lib/time-tracking/settings';
-import type { LiveClockState, TimeEntry, WeeklyTimeDataPoint } from '@/lib/time-tracking/types';
+import type { StandbyRuleVersion } from '@/lib/time-tracking/standby-rule';
+import type {
+  LiveClockState,
+  TimeActivitySelection,
+  TimeEntry,
+  TimeStandbyContext,
+  WeeklyTimeDataPoint,
+} from '@/lib/time-tracking/types';
 import { buildWeeklyTimeData } from '@/lib/time-tracking/weekly';
 import { automaticBreakRuleArbitrary } from './break-rule-arbitraries';
 
@@ -48,7 +55,12 @@ export type LiveDay = {
 
 type LiveDayPart = { kind: LiveDayKind; minutes: number };
 
-function segmentOf(id: string, kind: LiveDayKind, startMs: number, endMs: number | null): TimeSegmentFact {
+function segmentOf(
+  id: string,
+  activity: TimeActivitySelection,
+  startMs: number,
+  endMs: number | null,
+): TimeSegmentFact {
   return {
     id,
     sessionId: 'session',
@@ -56,7 +68,7 @@ function segmentOf(id: string, kind: LiveDayKind, startMs: number, endMs: number
     employeeRecordId: 'record',
     startedAt: new Date(startMs).toISOString(),
     endedAt: endMs === null ? null : new Date(endMs).toISOString(),
-    ...createActivitySelection(kind),
+    ...activity,
   };
 }
 
@@ -76,7 +88,7 @@ function liveDayOf(
       part.kind === 'break' && (previous === null || previous === 'break') ? 'work' : part.kind;
     const endMs = atMs + part.minutes * MINUTE_MS;
     const runs = running && index === parts.length - 1;
-    segments.push(segmentOf(`segment-${index}`, kind, atMs, runs ? null : endMs));
+    segments.push(segmentOf(`segment-${index}`, createActivitySelection(kind), atMs, runs ? null : endMs));
     counted.presenceMinutes += part.minutes;
     if (kind === 'standby') counted.standbyMinutes += part.minutes;
     if (kind === 'break') counted.trackedBreakMinutes += part.minutes;
@@ -118,13 +130,23 @@ function endedAtNow(day: LiveDay): TimeSegmentFact[] {
 /** Standby minutes that still end before Berlin midnight after any live day. */
 export const standbyAfterArbitrary = fc.integer({ min: 1, max: 140 });
 
-/** The same day with one more standby segment right after it, still running or just ended. */
-export function withStandbyAfter(day: LiveDay, minutes: number, running: boolean): LiveDay {
+/** The same day with one more standby segment right after it, still running or just ended, at its place. */
+export function withStandbyAfter(
+  day: LiveDay,
+  minutes: number,
+  running: boolean,
+  standbyContext: TimeStandbyContext = 'unspecified',
+): LiveDay {
   const endMs = day.endMs + minutes * MINUTE_MS;
   return {
     segments: [
       ...endedAtNow({ ...day, nowMs: day.endMs }),
-      segmentOf('standby-after', 'standby', day.endMs, running ? null : endMs),
+      segmentOf(
+        'standby-after',
+        { kind: 'standby', allocationKind: 'none', standbyContext },
+        day.endMs,
+        running ? null : endMs,
+      ),
     ],
     running: running ? 'standby' : null,
     endMs,
@@ -135,10 +157,28 @@ export function withStandbyAfter(day: LiveDay, minutes: number, running: boolean
   };
 }
 
-/** Any break rule: automatic in up to two steps, or manual. Its history is empty, so today's rule holds. */
+/** A standby rule that counts standby without a call-out on every day of the fixtures. */
+export const STANDBY_COUNTS: StandbyRuleVersion[] = [
+  {
+    effectiveFrom: '1970-01-01',
+    countsAsWorkingTime: true,
+    recordedAt: '1970-01-01T00:00:00.000Z',
+    carriedOver: false,
+  },
+];
+
+/**
+ * Any break rule: automatic in up to two steps, or manual. Its history is empty, so today's rule
+ * holds. Standby without a call-out counts or does not, as an organization's standby rule says.
+ */
 export const liveDayPolicyArbitrary: fc.Arbitrary<BreakPolicy> = fc
-  .tuple(automaticBreakRuleArbitrary, fc.boolean())
-  .map(([rule, manual]) => ({ ...rule, breakMode: manual ? 'manual' : 'automatic', breakPolicyHistory: [] }));
+  .tuple(automaticBreakRuleArbitrary, fc.boolean(), fc.boolean())
+  .map(([rule, manual, standbyCounts]) => ({
+    ...rule,
+    breakMode: manual ? 'manual' : 'automatic',
+    breakPolicyHistory: [],
+    standbyRules: standbyCounts ? STANDBY_COUNTS : [],
+  }));
 
 /**
  * A live day whose rule an admin changed between its first minute and `nowMs`: during the day,
@@ -156,6 +196,7 @@ export const liveDayWithRuleChangeArbitrary: fc.Arbitrary<{ day: LiveDay; policy
         day,
         policy: {
           ...currentBreakPolicy(later),
+          standbyRules: later.standbyRules,
           breakPolicyHistory: [
             buildBreakPolicyHistoryEntry(earlier, new Date(0).toISOString()),
             buildBreakPolicyHistoryEntry(later, new Date(changeMs).toISOString()),
@@ -209,6 +250,9 @@ export function weekDayOf(
 /** The day's segments as the week and the member status read them: projected clock entries carrying their activity. */
 export function liveDayEntriesOf(segments: TimeSegmentFact[], now: Date = new Date()): TimeEntry[] {
   const kindOf = new Map(segments.map((fact) => [fact.id, fact.kind]));
+  const standbyContextById = new Map(
+    segments.flatMap((fact) => (fact.kind === 'standby' ? [[fact.id, fact.standbyContext] as const] : [])),
+  );
   return projectTimeSegmentsToLegacyTransitions(segments, LIVE_DAY_START, LIVE_DAY_END, now).map(
     (point, index) => ({
       id: `${point.segmentId}:${index}`,
@@ -224,6 +268,7 @@ export function liveDayEntriesOf(segments: TimeSegmentFact[], now: Date = new Da
       createdAt: point.timestamp,
       updatedAt: point.timestamp,
       activityKind: kindOf.get(point.segmentId),
+      standbyContext: standbyContextById.get(point.segmentId),
       canonicalSegmentId: point.segmentId,
       sourceKind: 'canonical_segment',
     }),
@@ -302,7 +347,12 @@ export function liveClockStateOf(
     sessionId: 'session',
     sessionVersion: 1,
     currentSegmentId: running?.id ?? null,
-    currentActivity: running ? createActivitySelection(running.kind) : null,
+    // A running standby keeps its place, as the server's state does: on site it always counts.
+    currentActivity: running
+      ? running.kind === 'standby'
+        ? { kind: 'standby', allocationKind: 'none', standbyContext: running.standbyContext }
+        : createActivitySelection(running.kind)
+      : null,
     resumeActivity: null,
     resumeJobInfo: null,
     recoveryReason: null,
