@@ -1,4 +1,4 @@
-// check:changed scans **/*.{ts,tsx}
+// check:changed scans **/*.{ts,tsx} eslint-rules/type-assertion-ratchet.json
 import { describe, expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';

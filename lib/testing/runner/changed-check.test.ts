@@ -157,10 +157,12 @@ test('a convention test inherits the inputs of its scanner helper', () => {
   expect(plan.unitTests).toContain('./lib/conventions/server-action-first-frame.test.ts');
 });
 
-test('a directory walker needs an input glob, and its test runs only on matching inputs', () => {
+test.each([
+  "readdirSync('supabase/tests')",
+  "const files = new Bun.Glob('*.sql'); for await (const file of files.scan('supabase/tests')) {}",
+])('a directory walker needs an input glob and runs only on matching inputs (%s)', (source) => {
   const scanner = 'lib/conventions/custom-scanner.test.ts';
-  const source = "readdirSync('supabase/tests')";
-  const sources = new Map([[scanner, source]]);
+  const sources = new Map<string, string>([[scanner, source]]);
   const select = (file: string): string[] => changedCheckPlan([file], () => false, sources).unitTests;
   expect(() => select('supabase/tests/orders.sql')).toThrow('Declare its inputs');
   sources.set(
@@ -170,6 +172,11 @@ ${source}`,
   );
   expect(select('supabase/tests/orders.sql')).toEqual([`./${scanner}`]);
   expect(select('app/page.tsx')).toEqual([]);
+});
+
+test('a change to the assertion ratchet selects the test of its recorded counts', () => {
+  const plan = changedCheckPlan(['eslint-rules/type-assertion-ratchet.json'], () => true, conventionSources);
+  expect(plan.unitTests).toContain('./lib/conventions/type-assertions.test.ts');
 });
 
 test('the product walker does not select its scanners for generated and harness files', () => {

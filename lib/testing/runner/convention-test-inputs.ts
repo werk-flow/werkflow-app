@@ -39,9 +39,10 @@ function scanOf(file: string, text: string): Scan {
   );
   const roots = new Set<string>();
   let walksTree = false;
+  const mentionsGlob = /\bGlob\b/.test(text);
   function visit(node: ts.Node): void {
     if (ts.isIdentifier(node)) {
-      if (TREE_READER.test(node.text)) walksTree = true;
+      if (TREE_READER.test(node.text) || (mentionsGlob && node.text === 'scan')) walksTree = true;
       if (node.text === 'listProductSources') for (const root of productRootsAt(node)) roots.add(root);
     }
     if (ts.isStringLiteral(node) && node.text === 'ls-files') walksTree = true;

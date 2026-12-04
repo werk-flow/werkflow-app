@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ts from 'typescript';
+import { isChangedCheckFile } from '../testing/runner/changed-check';
 import { repositoryRoot } from './product-sources';
 
 function listUnitTestFiles(): string[] {
@@ -15,7 +16,7 @@ function listUnitTestFiles(): string[] {
   );
   return listed
     .split('\0')
-    .filter((file) => /\.test\.(?:ts|tsx|mjs)$/.test(file))
+    .filter((file) => /\.test\.(?:ts|tsx|mjs)$/.test(file) && isChangedCheckFile(repositoryRoot, file))
     .sort();
 }
 
