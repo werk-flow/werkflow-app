@@ -148,7 +148,8 @@ const clashes = (one: ShapePart, other: ShapePart) => one.start < other.end && o
  * its placeholders. Values that share a token without sharing a character
  * keep a placeholder each („info@example.test,+49 1234567“). A match over
  * another's characters is that value again: a phone match extends a phone
- * span („0123 4567 – 89“), any other is dropped.
+ * span („0123 4567 – 89“) or cuts the tail of another value, any other
+ * is dropped.
  */
 function shapeHits(tokens: readonly string[]): ShapeHit[] {
   const starts: number[] = [];
@@ -169,19 +170,31 @@ function shapeHits(tokens: readonly string[]): ShapeHit[] {
       const overlapping = spans.filter((span) => span.first <= last && first <= span.last);
       const others = overlapping.flatMap((span) => span.parts);
       const clashing = others.filter((other) => clashes(other, part));
-      if (clashing.some((other) => other.placeholder !== '[TELEFON]' || placeholder !== '[TELEFON]'))
-        continue;
+      const isPhone = placeholder === '[TELEFON]';
+      // A phone number glued to another value's tail, with no space before it, cuts that value
+      // short: „www.example.test,+49 1234567“. One that starts a token is part of it: an IBAN.
+      const glued = isPhone && (starts[first] ?? 0) < part.start;
+      const cut = clashing.filter(
+        (other) => glued && other.placeholder !== placeholder && other.start < part.start,
+      );
+      const extended = clashing.filter((other) => isPhone && other.placeholder === placeholder);
+      if (cut.length + extended.length < clashing.length) continue;
+      for (const other of cut) {
+        other.end = part.start;
+        while (other.end > other.start + 1 && SAFE_PUNCTUATION.test(line.charAt(other.end - 1)))
+          other.end -= 1;
+      }
       const merged = {
         placeholder,
-        start: Math.min(part.start, ...clashing.map((other) => other.start)),
-        end: Math.max(part.end, ...clashing.map((other) => other.end)),
+        start: Math.min(part.start, ...extended.map((other) => other.start)),
+        end: Math.max(part.end, ...extended.map((other) => other.end)),
       };
       spans = [
         ...spans.filter((span) => !overlapping.includes(span)),
         {
           first: Math.min(first, ...overlapping.map((span) => span.first)),
           last: Math.max(last, ...overlapping.map((span) => span.last)),
-          parts: [...others.filter((other) => !clashing.includes(other)), merged].sort(
+          parts: [...others.filter((other) => !extended.includes(other)), merged].sort(
             (one, other) => one.start - other.start,
           ),
         },
@@ -263,7 +276,8 @@ function redactToken(
   });
   const normalized = normalizeWord(parts.core);
   const isMarker = MARKERS.has(normalized) || TWO_WORD_MARKERS.has(`${previous} ${normalized}`);
-  if (plzAndOrt(tokens, index, nextInCell)) {
+  // Only a next token no contact or address shape claimed: „12345 Lindenweg 12“ is no PLZ and Ort.
+  if (out[index + 1] === undefined && plzAndOrt(tokens, index, nextInCell)) {
     const next = split(tokens[index + 1] ?? '');
     out[index + 1] = { text: `${next.leading}[ORT]${next.trailing}`, kept: false, counted: true };
     state.namesLeft = 0;

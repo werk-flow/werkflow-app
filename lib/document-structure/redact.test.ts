@@ -31,6 +31,9 @@ describe('structure probe redaction: shapes are blanked before any word', () => 
     // OCR drops a space: two values in one token keep both placeholders.
     ['Tel. info@example.test,+49 1234567', 'Tel. [EMAIL],[TELEFON]'],
     ['Lindenweg 12,0170 1234567', '[ADRESSE],[TELEFON]'],
+    ['12345 Lindenweg 12,0170 1234567', '[ZAHL-5] [ADRESSE],[TELEFON]'],
+    // A phone number glued to another value's tail cuts that value short.
+    ['www.example.test,+49 1234567', '[URL],[TELEFON]'],
   ])('%s', (row, expected) => {
     expect(redact(row)).toEqual([expected]);
   });
