@@ -31,12 +31,13 @@ import unclaimedRetryKeys from './unclaimed-retry-keys.json';
 //    `p_idempotency_key`, `p_operation_id`) claims it with
 //    `app_private.claim_write_attempt(organization, actor, key, '<its name>',
 //    request)` after an earlier statement guards that actor, and before any
-//    `return`. A guard refuses on its own: `perform` of a function that is no
-//    predicate (`is_…`, `has_…`, `can_…`), or `if not <predicate>(…) then
-//    raise`. The claim refuses the key's reuse with a changed
-//    request, another operation or another actor; claimed before the check,
-//    it would answer a caller the check refuses, and a repeat answered before
-//    the claim compares nothing.
+//    `return`. A guard refuses on its own: `perform` of a guard named to raise
+//    (`lock_…actor…`, `assert_…`, `require_…`), or `if not <predicate>(…)
+//    then raise`. Guard and claim run on every path: outside an `if` or a
+//    loop. The claim refuses the key's reuse with a changed request, another
+//    operation or another actor; claimed before the check, it would answer a
+//    caller the check refuses, and a repeat answered before the claim
+//    compares nothing.
 //
 // A semantic race (a reviewed value overwritten, a preview booked against a
 // changed article) stays a review point.
@@ -151,23 +152,33 @@ const RETRY_KEY = /^p_(?:[a-z_0-9]*attempt_key|idempotency_key|operation_id)$/;
 const CLAIM =
   /\bapp_private\.claim_write_attempt\s*\(\s*([a-z_0-9]+)\s*,\s*([a-z_0-9]+)\s*,\s*([a-z_0-9]+)\s*,\s*'([^']*)'/g;
 
-// A predicate answers whether; `perform` discards its answer, so it refuses nothing.
+// A guard named to raise when the actor may not act. A predicate answers whether; `perform` would
+// discard its answer, so it guards only as `if not <predicate>(…) then raise`.
+const GUARD = String.raw`(?:lock_[a-z_0-9]*actor[a-z_0-9]*|assert_[a-z_0-9]+|require_[a-z_0-9]+)`;
 const PREDICATE = String.raw`(?:[a-z_0-9]*_)?(?:is|has|can)_[a-z_0-9]+`;
 const CALLEE = String.raw`(?:app_private|public)\.`;
 
-/** Whether a statement before `index` guards `actor`: a raising call, or a predicate whose false raises. */
-function actorCheckedBefore(body: string, index: number, actor: string): boolean {
+/** The `if` and loop blocks still open at the end of `code`: a statement inside one may not run. */
+function openBlocks(code: string): number {
+  const count = (pattern: RegExp): number => code.match(pattern)?.length ?? 0;
+  // `end if` and `end loop` each hold the word they close.
+  return count(/\bif\b/g) - 2 * count(/\bend\s+if\b/g) + count(/\bloop\b/g) - 2 * count(/\bend\s+loop\b/g);
+}
+
+/** Whether a statement before `index`, on every path, guards `actor`: a raising guard, or a predicate whose false raises. */
+function actorCheckedBefore(code: string, index: number, actor: string): boolean {
   const call = String.raw`\s*\([^;]*\b${actor}\b`;
-  const raising = new RegExp(
-    String.raw`\bperform\s+${CALLEE}(?!claim_write_attempt\b)(?!${PREDICATE}\s*\()[a-z_0-9]+${call}`,
-  );
+  const raising = new RegExp(String.raw`^\s*(?:begin\s+)?perform\s+${CALLEE}${GUARD}${call}`);
   const refusedPredicate = new RegExp(
-    String.raw`\bif\s+not\s+${CALLEE}${PREDICATE}${call}[^;]*\bthen\s+raise\b`,
+    String.raw`^\s*(?:begin\s+)?if\s+not\s+${CALLEE}${PREDICATE}${call}[^;]*\bthen\s+raise\b`,
   );
-  return outsideQuotes(body)
-    .slice(0, index)
-    .split(';')
-    .some((statement) => raising.test(statement) || refusedPredicate.test(statement));
+  let start = 0;
+  for (const statement of code.slice(0, index).split(';')) {
+    const guards = raising.test(statement) || refusedPredicate.test(statement);
+    if (guards && openBlocks(code.slice(0, start)) === 0) return true;
+    start += statement.length + 1;
+  }
+  return false;
 }
 
 /** Public functions whose retry key no claim guards, keyed by signature, with what is missing. */
@@ -190,10 +201,12 @@ function unclaimedAttempts(functions: readonly DatabaseFunction[]): Map<string, 
         fn.signature,
         `${fn.file}: claims ${claimedKey} as '${claimedOperation}', not ${key} as '${operation}'`,
       );
-    } else if (!actorCheckedBefore(fn.body, claim.index, actor)) {
+    } else if (!actorCheckedBefore(code, claim.index, actor)) {
       problems.set(fn.signature, `${fn.file}: claims its attempt before it checks ${actor}`);
     } else if (/\breturn\b/.test(code.slice(0, claim.index))) {
       problems.set(fn.signature, `${fn.file}: returns before it claims its attempt`);
+    } else if (openBlocks(code.slice(0, claim.index)) !== 0) {
+      problems.set(fn.signature, `${fn.file}: claims its attempt on one branch only`);
     }
   }
   return problems;
@@ -372,6 +385,8 @@ describe('the probes catch the flagged code', () => {
       '  perform 1 from public.organization_members member where member.user_id = p_actor_id;',
       '  perform app_private.p1_24_has_effective_access(p_organization_id, p_actor_id);',
       '  if app_private.is_org_admin(p_organization_id, p_actor_id) then null; end if;',
+      '  perform app_private.get_user_admin_or_manager_org_ids(p_actor_id);',
+      '  if p_material_discount_tenths = 0 then perform app_private.lock_office_actor(p_organization_id, p_actor_id); end if;',
     ]) {
       expect(problem({ check, afterCheck: claim() }), check).toBe(
         'planted.sql: claims its attempt before it checks p_actor_id',
@@ -384,6 +399,10 @@ describe('the probes catch the flagged code', () => {
         afterCheck: `; end if;\n${claim()}`,
       }),
     ).toBeUndefined();
+    // A claim on one branch leaves the other one unclaimed.
+    expect(problem({ afterCheck: `  if p_material_discount_tenths = 0 then\n${claim()}\n  end if;` })).toBe(
+      'planted.sql: claims its attempt on one branch only',
+    );
     // A repeat answered before the claim compares nothing.
     expect(problem({ afterReplay: claim() })).toBe('planted.sql: returns before it claims its attempt');
     expect(problem({ afterCheck: claim('save_offer_content') })).toBe(
