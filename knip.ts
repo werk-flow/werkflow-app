@@ -19,6 +19,7 @@ const production = process.argv.includes('--production');
 // exports are the first pass's business.
 const TOOLING = [
   'lib/testing/**',
+  'packages/domain/src/fixtures/**',
   'lib/docs/**',
   'lib/conventions/**',
   'lib/ui/{action-prechecks,dialog-discovery}.ts',

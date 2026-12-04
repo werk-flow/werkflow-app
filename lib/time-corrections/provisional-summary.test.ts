@@ -5,7 +5,7 @@ import type { TimeCorrectionFact, TimeCorrectionSnapshot } from './types';
 // Counts every step from one Berlin day to the next, so a test can bound the summary's work.
 const realAddLocalDays = berlin.addLocalDays;
 let dayStepCount = 0;
-mock.module('@/lib/date-time/berlin', () => ({
+mock.module('@werkflow/domain/berlin', () => ({
   ...berlin,
   addLocalDays: (localDate: string, days: number) => {
     dayStepCount += 1;

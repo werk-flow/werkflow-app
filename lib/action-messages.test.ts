@@ -45,7 +45,19 @@ function messageMapKeys(file: string, text: string): string[] {
 /** Git searches the working tree, untracked files included; reading every file is several times slower. */
 function gitGrep(args: readonly string[]): string[] {
   const search = Bun.spawnSync(
-    ['git', 'grep', '--untracked', ...args, '--', 'app', 'components', 'hooks', 'lib', 'supabase/migrations'],
+    [
+      'git',
+      'grep',
+      '--untracked',
+      ...args,
+      '--',
+      'app',
+      'components',
+      'hooks',
+      'lib',
+      'packages',
+      'supabase/migrations',
+    ],
     { cwd: repositoryRoot },
   );
   // Exit code 1 means no match; anything else is a failed search, never an empty result.

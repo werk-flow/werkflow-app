@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, mock, setSystemTime, test } fr
 
 import { z } from '@/lib/zod';
 import { TODAY_WIPE_KEY } from './today-wipe';
-import { DRAFT_NO_ACCESS_KEPT_MS, DRAFT_UNSENT_LIMIT_MS } from '@werkflow/domain/draft-limits';
+import { DRAFT_NO_ACCESS_KEPT_MS } from '@werkflow/domain/draft-limits';
 import { changeDraftOnDevice, listDraftsOnDevice, type DraftHolder, type StoredDraft } from './draft-store';
 
 // The send of the report drafts a phone keeps (decision record 0010, the
@@ -387,7 +387,7 @@ describe('what is sent by itself', () => {
   });
 
   test('a draft open in the editor, an incomplete one and one unchanged for more than seven days are not sent by themselves', async () => {
-    const old = new Date(NOW.getTime() - DRAFT_UNSENT_LIMIT_MS - 60_000).toISOString();
+    const old = '2026-11-02T07:59:00.000Z';
     await save(draft({ photos: [] }));
     await save(draft({ id: '9d000000-0000-4000-8000-000000000040', photos: [], ready: false }));
     await save(draft({ id: '9d000000-0000-4000-8000-000000000050', photos: [], updatedAt: old }));

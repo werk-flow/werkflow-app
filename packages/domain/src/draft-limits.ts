@@ -17,7 +17,7 @@ export function isPastUnsentLimit(draft: { updatedAt: string }, now: Date = new 
  * How long an unsent draft is sent automatically after the person last changed it. Later it shows
  * as „Nicht übertragen“ and goes only when the person deletes it.
  */
-export const DRAFT_UNSENT_LIMIT_MS = 7 * 24 * 60 * 60 * 1000;
+const DRAFT_UNSENT_LIMIT_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * How long a draft stays on the phone after the server refused it for lost access. It is never
