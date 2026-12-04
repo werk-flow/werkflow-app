@@ -1,5 +1,6 @@
 -- A settled obligation belongs to the plan across all its revisions.
 -- Match its original date, since moving a visit does not change the cadence.
+-- A settled return visit does not settle a regular obligation on that date.
 -- Keep open work and its history intact, including replacement carry-over.
 -- The signature, grants, authorization and generation bounds are unchanged.
 
@@ -62,6 +63,7 @@ begin
         where settled.organization_id = p_organization_id
           and settled.maintenance_plan_id = p_maintenance_plan_id
           and settled.original_due_date = v_due_date
+          and settled.return_for_due_work_id is null
           and settled.status in ('completed', 'skipped', 'cancelled', 'superseded')
       ) then
         v_due_id := gen_random_uuid();
@@ -97,6 +99,7 @@ begin
         due_work.maintenance_plan_revision_id = v_revision.id
         or (
           due_work.original_due_date = v_revision.first_due_date
+          and due_work.return_for_due_work_id is null
           and due_work.status in ('completed', 'skipped', 'cancelled', 'superseded')
         )
       )

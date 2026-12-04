@@ -451,6 +451,7 @@ $$;
 
 -- Plan revisions keep settled dates settled in both cadence modes. The
 -- boundary cases include month end, leap day and a recent overdue date.
+-- A settled return visit never settles a regular date on a later revision.
 reset role;
 set local session_replication_role = replica;
 insert into public.work_artifacts (id, organization_id, job_id, kind, created_by, current_revision_id) values
@@ -481,10 +482,11 @@ declare
   v_failures text[] := '{}';
 begin
   for v_case in
-    select basis, status, first_due
+    select basis, status, first_due, is_return
     from unnest(array['planned_due_date', 'actual_completion_date']) basis
     cross join unnest(array['completed', 'skipped', 'cancelled', 'superseded']) status
     cross join unnest(array[date '2024-01-31', date '2024-02-29', pg_temp.berlin_today() - 30]) first_due
+    cross join unnest(array[false, true]) is_return
   loop
     v_revision := gen_random_uuid();
     v_payload := pg_temp.plan_payload(gen_random_uuid(), v_revision,
@@ -496,13 +498,27 @@ begin
     );
     select * into strict v_due from public.maintenance_due_work
     where organization_id = v_org and maintenance_plan_id = v_plan.id and original_due_date = v_case.first_due;
+    if v_case.is_return then
+      perform public.link_maintenance_due_visit(
+        v_org, array[v_due.id], '26104000-0000-0000-0000-000000000031', null,
+        array[v_due.version], 'Wartungsbesuch', v_actor, gen_random_uuid()
+      );
+      perform public.complete_maintenance_visit(
+        v_org, v_due.id, v_due.version + 1, 'partial', v_case.first_due,
+        array['48100000-0000-4000-8000-000000000002']::uuid[], 'Rückkehr erforderlich',
+        array['Brenner prüfen'], 'return_visit', v_actor, v_case.first_due + 15, null, v_actor, gen_random_uuid()
+      );
+      select * into strict v_due from public.maintenance_due_work
+      where organization_id = v_org and maintenance_plan_id = v_plan.id and return_for_due_work_id = v_due.id;
+      v_payload := v_payload || jsonb_build_object('firstDueDate', v_due.original_due_date);
+    end if;
     if v_case.status = 'completed' then
       perform public.link_maintenance_due_visit(
         v_org, array[v_due.id], '26104000-0000-0000-0000-000000000031', null,
         array[v_due.version], 'Wartungsbesuch', v_actor, gen_random_uuid()
       );
       v_due := public.complete_maintenance_due_work(
-        v_org, v_due.id, v_due.version + 1, 'complete', v_case.first_due,
+        v_org, v_due.id, v_due.version + 1, 'complete', v_due.original_due_date,
         array['48100000-0000-4000-8000-000000000002']::uuid[], 'Wartung erledigt', v_actor, gen_random_uuid()
       );
     else
@@ -523,9 +539,10 @@ begin
     );
     if exists (select 1 from public.maintenance_due_work
       where organization_id = v_org and maintenance_plan_id = v_plan.id
-        and maintenance_plan_revision_id = v_revision and original_due_date = v_case.first_due)
+        and maintenance_plan_revision_id = v_revision and original_due_date = v_due.original_due_date
+        and return_for_due_work_id is null) is distinct from v_case.is_return
     then
-      v_failures := array_append(v_failures, format('%s %s %s', v_case.basis, v_case.status, v_case.first_due));
+      v_failures := array_append(v_failures, format('%s %s %s return=%s', v_case.basis, v_case.status, v_case.first_due, v_case.is_return));
     end if;
     if (select to_jsonb(due_work) from public.maintenance_due_work due_work
         where due_work.organization_id = v_org and due_work.id = v_due.id) is distinct from v_settled then
@@ -555,7 +572,7 @@ begin
     end if;
   end loop;
   if cardinality(v_failures) > 0 then
-    raise exception 'a plan revision must not regenerate a date settled by any revision: %', v_failures;
+    raise exception 'a plan revision must skip settled regular dates but generate dates settled only by a return visit: %', v_failures;
   end if;
 end;
 $$;
