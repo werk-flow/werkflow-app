@@ -20,7 +20,7 @@ const save = (page: Page) => page.getByRole('button', { name: 'Schritt speichern
 test('a project order superseding an empty job review shows where du record new steps', async ({ page }) => {
   await openContractFixture(page, 'billing-review');
   await page.getByRole('button', { name: 'Projektauftrag laden', exact: true }).click();
-  await expect(visibleText(page, /Neue Schritte erfasst du im Projekt/)).toBeVisible();
+  await expect(visibleText(page, 'Neue Schritte erfasst du im Projekt')).toBeVisible();
   await expect(visibleText(page, 'Noch kein Auftragsumfang')).toHaveCount(0);
   await expect(save(page)).toHaveCount(0);
 });

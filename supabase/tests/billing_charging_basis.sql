@@ -355,7 +355,7 @@ begin
     if v_target = 'nachtrag' then
       perform public.decide_order_extra('39450000-0000-4000-8000-000000000010',
         '39450000-0000-4000-8000-000000000002', v_extra,
-        (select version from public.order_extras where id = v_extra), gen_random_uuid(), 'release', null, null);
+        (select version from public.order_extras where id = v_extra), gen_random_uuid(), 'released', null, null);
       v_review := public.get_billing_review('39450000-0000-4000-8000-000000000010', 'job', pg_temp.id('ordered'));
       if v_review #>> '{changes,0,lines,0,name}' is distinct from 'Montagepauschale'
         or v_review #>> '{changes,0,lines,0,unitPriceCents}' is distinct from '80000'
@@ -395,6 +395,9 @@ begin
   if (public.get_billing_review('39450000-0000-4000-8000-000000000010', 'job',
       '39450000-0000-4000-8000-000000000053') ->> 'projectOrdered')::boolean is distinct from true then
     raise exception 'the review must say the job''s project holds an order';
+  end if;
+  if pg_temp.festpreis_total('39450000-0000-4000-8000-000000000053') is distinct from 10000 then
+    raise exception 'child-step must hold the 100 EUR part before its correction';
   end if;
 end;
 $$;
