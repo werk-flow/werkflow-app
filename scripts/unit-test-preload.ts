@@ -31,7 +31,9 @@ const propertyRuns = propertyRunSettings(process.env, () => Math.floor(Math.rand
 fc.configureGlobal(propertyRuns);
 if (process.env[PROPERTY_SEED_VARIABLE] === 'random') {
   console.info(`[properties] seed ${propertyRuns.seed}, ${propertyRuns.numRuns} runs per property`);
-  console.info(`[properties] Replay: WERKFLOW_PROPERTY_SEED=${propertyRuns.seed} bun run test:properties`);
+  console.info(
+    `[properties] Replay: WERKFLOW_PROPERTY_RUNS=${propertyRuns.numRuns} WERKFLOW_PROPERTY_SEED=${propertyRuns.seed} bun run test:properties`,
+  );
 }
 
 // Under the runner, each test appends its file to the runner's progress file

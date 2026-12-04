@@ -64,6 +64,7 @@ test('nightly properties fail the existing alert dependency without adding a job
     run: 'bun run test:properties',
   });
   expect(nightly.text('jobs', 'quarantine', 'if')).toBe('${{ !inputs.alert_proof }}');
+  expect(nightly.at('jobs', 'quarantine', 'needs')).toBeUndefined();
   expect(nightly.at('jobs', 'quarantine', 'continue-on-error')).toBeUndefined();
   expect(nightly.at('jobs', 'quarantine', 'timeout-minutes')).toBe(10);
   expect(nightly.at('jobs', 'alert', 'needs')).toContain('quarantine');
