@@ -183,13 +183,21 @@ export async function writeCapture(
   await testInfo.attach(file, { body: image, contentType: 'image/png' });
 }
 
-/** The same below-fold target applies to ready, loading and failed captures. */
-async function revealCapture(scope: Locator, text: string | undefined): Promise<void> {
+/**
+ * The same below-fold target applies to ready, loading and failed captures. A
+ * loading or failed state may hold the region that names the target, so a state
+ * capture scrolls to it only while it is on screen and keeps the page as it is
+ * otherwise; a ready capture always needs it.
+ */
+async function revealCapture(
+  scope: Locator,
+  text: string | undefined,
+  whenShown: 'always' | 'if-shown' = 'always',
+): Promise<void> {
   if (!text) return;
-  await scope
-    .getByText(text, { exact: true })
-    .first()
-    .evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  const target = scope.getByText(text, { exact: true }).first();
+  if (whenShown === 'if-shown' && (await target.count()) === 0) return;
+  await target.evaluate((element) => element.scrollIntoView({ block: 'center' }));
 }
 
 /**
@@ -221,7 +229,7 @@ async function captureState(
       await withState(context, view, plan, width, async (prove, scope) => {
         if (capture.reveal) {
           await prove();
-          await revealCapture(scope, capture.reveal);
+          await revealCapture(scope, capture.reveal, 'if-shown');
         }
         for (const scheme of capture.schemes) {
           await page.emulateMedia({ colorScheme: scheme });
