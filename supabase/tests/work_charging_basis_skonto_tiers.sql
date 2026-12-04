@@ -202,23 +202,36 @@ select pg_temp.expect_refusal('the owner''s change of a version''s tiers',
   'update public.work_charging_bases set skonto_tiers = ''[]''::jsonb', 'event_ledger_history_immutable');
 set local role service_role;
 
--- The previous build sends no tiers: it records work without any, and is refused where the newest
--- version holds some. Empty tiers by the current build lift that again.
+-- The previous build sends no tiers and shows none: it records work without any, and its change of a
+-- version keeps that version's tiers, so an edit it can make never drops an agreed Skonto. Only the
+-- current build's empty tiers end them.
 select pg_temp.record_without_tiers('72800000-0000-4000-8000-000000000051', 0);
 select pg_temp.record_without_tiers('72800000-0000-4000-8000-000000000051', 1, 'Neuer Preis');
-select pg_temp.expect_refusal('the previous build''s change of a version with tiers',
-  'select pg_temp.record_without_tiers(''72800000-0000-4000-8000-000000000050'', 2, ''Ohne Skonto'')', 'invalid_input');
-select pg_temp.record('72800000-0000-4000-8000-000000000002', 'job', '72800000-0000-4000-8000-000000000050', 2,
-  '[]'::jsonb, 'Kein Skonto mehr');
-select pg_temp.record_without_tiers('72800000-0000-4000-8000-000000000050', 3, 'Preis angepasst');
+select pg_temp.record_without_tiers('72800000-0000-4000-8000-000000000050', 2, 'Preis angepasst');
 do $$
+declare
+  v_versions jsonb := pg_temp.versions('job', '72800000-0000-4000-8000-000000000050');
 begin
   if pg_temp.versions('job', '72800000-0000-4000-8000-000000000051') #> '{0,skontoTiers}' is distinct from '[]'::jsonb
     or pg_temp.terms('job', '72800000-0000-4000-8000-000000000051') #> '{chargingBasis,tiers}' is distinct from '[]'::jsonb
-    or (pg_temp.versions('job', '72800000-0000-4000-8000-000000000050') #>> '{0,version}')::integer is distinct from 4
+    or (v_versions #>> '{0,version}')::integer is distinct from 3
+    or v_versions #> '{0,skontoTiers}' is distinct from pg_temp.tiers_b()
+    or v_versions #>> '{0,reason}' is distinct from 'Preis angepasst'
+  then
+    raise exception 'the previous build''s versions read %, %', pg_temp.versions('job', '72800000-0000-4000-8000-000000000051'),
+      v_versions;
+  end if;
+end;
+$$;
+select pg_temp.record('72800000-0000-4000-8000-000000000002', 'job', '72800000-0000-4000-8000-000000000050', 3,
+  '[]'::jsonb, 'Kein Skonto mehr');
+select pg_temp.record_without_tiers('72800000-0000-4000-8000-000000000050', 4, 'Preis angepasst');
+do $$
+begin
+  if (pg_temp.versions('job', '72800000-0000-4000-8000-000000000050') #>> '{0,version}')::integer is distinct from 5
     or pg_temp.terms('job', '72800000-0000-4000-8000-000000000050') #> '{chargingBasis,tiers}' is distinct from '[]'::jsonb
   then
-    raise exception 'the previous build''s versions read %', pg_temp.versions('job', '72800000-0000-4000-8000-000000000051');
+    raise exception 'ended tiers came back: %', pg_temp.terms('job', '72800000-0000-4000-8000-000000000050');
   end if;
 end;
 $$;
@@ -283,7 +296,7 @@ begin
   end if;
 end;
 $$;
-select pg_temp.record('72800000-0000-4000-8000-000000000002', 'job', '72800000-0000-4000-8000-000000000050', 4,
+select pg_temp.record('72800000-0000-4000-8000-000000000002', 'job', '72800000-0000-4000-8000-000000000050', 5,
   pg_temp.tiers_a(), 'Skonto wieder vereinbart');
 
 -- Another organization reads no version and no terms of this one's work, and its admin records none.

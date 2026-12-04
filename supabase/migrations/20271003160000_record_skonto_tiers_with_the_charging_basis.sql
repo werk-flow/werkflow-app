@@ -10,9 +10,8 @@
 -- 2. record_work_charging_basis as in 20271003125000, with its order check
 --    matched by the work's kind and p_skonto_tiers last, defaulting to null,
 --    so the previous build's call by name still resolves. That build never
---    sends tiers: null records none, and is refused (invalid_input) where the
---    newest version holds tiers, so a build that cannot show them never
---    records a version that drops them.
+--    sends tiers: null keeps the newest version's tiers (none for a first
+--    version), so a change it records never drops an agreed Skonto.
 -- 3. get_work_charging_bases as in 20271003125000, with each version's tiers.
 -- 4. get_work_skonto_terms as in 20271001140000, with the tiers of the
 --    newest version of the work's Abrechnungsgrundlage, unless an order binds
@@ -41,7 +40,7 @@ comment on column public.work_charging_bases.skonto_tiers is
 
 -- 2. As in 20271003125000, plus p_skonto_tiers: the tiers of the new version,
 -- each share and Skonto in basis points, ordered by share. Null is the
--- previous build's call: no tiers, refused while the newest version holds any.
+-- previous build's call, which keeps the newest version's tiers.
 -- @destructive: after release 7a6be1e7d6f0d90c39e5a47f0ff57d0b39b8a31a: a build that calls record_work_charging_basis by name without p_skonto_tiers resolves to the new signature, which keeps every argument and default and adds a defaulted one
 drop function public.record_work_charging_basis(
   uuid, uuid, text, uuid, integer, uuid, text, text, date, text, text, bigint, text, jsonb, text
@@ -134,10 +133,6 @@ begin
   order by basis.version desc
   limit 1;
   if coalesce(v_current.version, 0) <> p_expected_version then raise exception 'basis_changed'; end if;
-  -- The previous build sends no tiers and shows none: it never replaces a version that holds some.
-  if p_skonto_tiers is null and coalesce(v_current.skonto_tiers, '[]'::jsonb) <> '[]'::jsonb then
-    raise exception 'invalid_input';
-  end if;
 
   if p_kind = 'nach_aufwand' then
     if jsonb_typeof(p_pricing -> 'rates') is distinct from 'array' or exists (
@@ -184,7 +179,8 @@ begin
     case when p_kind = 'festpreis' then btrim(p_fixed_price_text) end,
     case when p_kind = 'nach_aufwand' then p_pricing end,
     btrim(coalesce(p_ordered_by_name, '')), p_ordered_on, p_order_channel, btrim(coalesce(p_note, '')),
-    coalesce(p_skonto_tiers, '[]'::jsonb), p_attempt_key, p_actor_id, now()
+    -- The previous build sends no tiers and shows none: its change keeps the agreed ones.
+    coalesce(p_skonto_tiers, v_current.skonto_tiers, '[]'::jsonb), p_attempt_key, p_actor_id, now()
   )
   returning id into v_id;
 
