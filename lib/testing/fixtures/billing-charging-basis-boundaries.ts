@@ -295,10 +295,12 @@ world.rpc = ({ name, args }) => {
 };
 
 const work = (targetId: string) => ({ targetType: 'job' as const, targetId });
-const part = (targetId: string, sourceId = festpreisV2, quantity = '1') =>
+/** A part of 120 € as the page saves it, which reviewed version 2 unless `reviewed` names another. */
+const part = (targetId: string, sourceId = festpreisV2, quantity = '1', reviewed = 2) =>
   saveBillingStep({
     work: work(targetId),
     expectedSteps: 1,
+    expectedBasisVersion: reviewed,
     attemptKey: '96700000-0000-4000-8000-000000000101',
     correction: null,
     positions: [
@@ -437,8 +439,18 @@ for (const role of ['admin', 'buero'] as const) {
       taxRateBasisPoints: 1900,
       amountCents: 12000,
       unitLabel: 'psch',
+      basisVersion: 2,
     },
   ]);
+
+  // A page that reviewed version 1 sends version 1, never the version the action read now, so the
+  // database refuses the step under its lock (basis_changed in supabase/tests/billing_charging_basis.sql).
+  world.rpcCalls.length = 0;
+  await part(festpreisJob, festpreisV2, '1', 1);
+  assert.deepEqual(
+    savedPositions().map((position) => position.basisVersion),
+    [1],
+  );
 
   // A part of the replaced version, or a fraction of a Pauschale, never reaches the save.
   for (const [label, call] of [
@@ -459,6 +471,11 @@ for (const role of ['admin', 'buero'] as const) {
   world.rpcCalls.length = 0;
   assert.deepEqual(await remaining(festpreisJob), { success: true, stepId, number: 2 });
   assert.equal(world.rpcCalls.find((call) => call.name === 'save_billing_step')?.args.p_time_revision, 3);
+  // „Alles Offene abrechnen“ reviews and saves in one press: every position names the version it read.
+  assert.deepEqual(
+    savedPositions().map((position) => position.basisVersion),
+    [2, 2],
+  );
   assert.deepEqual(
     savedPositions().map(({ sourceKind, quantity, decision, reason, unitPriceCents, amountCents }) => ({
       sourceKind,

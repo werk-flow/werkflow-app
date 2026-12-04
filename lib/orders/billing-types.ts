@@ -182,6 +182,11 @@ export const saveBillingStepSchema = z.object({
   work: workLeadTargetSchema,
   /** How many steps the page saw: a step another session saved meanwhile refuses this one. */
   expectedSteps: z.number().int().nonnegative(),
+  /**
+   * The Abrechnungsgrundlage version whose rates the page prefilled, on work without an order: a
+   * version recorded meanwhile refuses the step. Null on work with an order.
+   */
+  expectedBasisVersion: z.number().int().positive().nullable().default(null),
   /** One key per pressed save: a retried press answers with the first step. */
   attemptKey: uuidSchema,
   /** A new step's decisions; empty for a correction. */

@@ -53,6 +53,7 @@ const refusal = writeRefusalFor(
     'not_authorized',
     'work_not_found',
     'work_without_order',
+    'basis_changed',
     'billing_changed',
     'time_changed',
     'step_not_found',
@@ -156,7 +157,9 @@ function newStepPositions(review: BillingReview, input: Input) {
         : {}),
     });
   }
-  return positions;
+  // On work without an order, each position names the Abrechnungsgrundlage version the office reviewed.
+  const basisVersion = input.expectedBasisVersion;
+  return basisVersion === null ? positions : positions.map((position) => ({ ...position, basisVersion }));
 }
 
 /**
@@ -278,9 +281,13 @@ export async function saveBillingStep(
     const caller = await resolveActionContext();
     if (!caller.success) return caller;
     if (!caller.context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
-    // A press retried after a lost answer gets its step, also once its sources changed since.
+    // A press retried after a lost answer gets its step, also once its sources changed since, and the
+    // page reads it again, as after the first answer.
     const earlier = await stepOfAttempt(caller.context, input.work, input.attemptKey);
-    if (earlier) return earlier;
+    if (earlier) {
+      if (earlier.success) revalidatePath(billingReviewHref(input.work));
+      return earlier;
+    }
     const read = await readBillingReview(input.work, {
       material: input.positions.some((position) => position.sourceKind === 'material'),
       time: input.positions.some((position) => isTimeKind(position.sourceKind)),
@@ -344,7 +351,7 @@ export async function saveRemainingBillingStep(
     if (earlier) return earlier;
     const read = await readBillingReview(work);
     if (!read.success) return read;
-    const { orders, festpreis, material, time, steps } = read.review;
+    const { orders, chargingBasis, festpreis, material, time, steps } = read.review;
     const remaining = remainingStepPositions(
       [...orders.flatMap((order) => order.sources), ...material, ...time],
       festpreis,
@@ -352,7 +359,14 @@ export async function saveRemainingBillingStep(
     if (remaining.ok && remaining.value.some((position) => position.decision === 'billable'))
       return await freezeStep(
         caller.context,
-        { work, expectedSteps: steps.length, attemptKey, positions: remaining.value, correction: null },
+        {
+          work,
+          expectedSteps: steps.length,
+          expectedBasisVersion: chargingBasis?.version ?? null,
+          attemptKey,
+          positions: remaining.value,
+          correction: null,
+        },
         read.review,
       );
     // A first press of this key may have committed after the lookup above and used up what remained.

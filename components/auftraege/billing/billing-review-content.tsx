@@ -56,6 +56,7 @@ const SAVE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   step_not_found: 'Den Schritt, den du korrigierst, gibt es nicht. Lade die Seite neu.',
   step_is_correction: 'Eine Korrektur lässt sich nicht korrigieren. Korrigiere den ursprünglichen Schritt.',
   work_without_order: 'Diese Arbeit hat weder einen Auftragsumfang noch eine Abrechnungsgrundlage.',
+  basis_changed: 'Inzwischen wurde die Abrechnungsgrundlage geändert. Lade die Seite neu.',
   work_not_found: 'Diese Arbeit gibt es nicht mehr.',
 };
 
@@ -83,6 +84,7 @@ function useStepSave(review: BillingReview, onSaved: () => void) {
       const values = {
         work: { targetType: review.work.targetType, targetId: review.work.targetId },
         expectedSteps: review.steps.length,
+        expectedBasisVersion: review.chargingBasis?.version ?? null,
         ...step,
       };
       const result = await saveBillingStep({
@@ -475,8 +477,14 @@ export function BillingReviewContent({ review }: { review: BillingReview }) {
           stepSave={stepSave}
           onClose={() => setCorrecting(null)}
         />
-      ) : (
+      ) : review.orders.length || review.chargingBasis ? (
         <StepForm key={savedSteps} review={review} stepSave={stepSave} />
+      ) : (
+        // Only a job whose project's order superseded its Abrechnungsgrundlage holds steps without either.
+        <p className="text-sm text-muted-foreground">
+          Der Auftragsumfang des Projekts hat die Abrechnungsgrundlage dieses Auftrags abgelöst. Neue Schritte
+          erfasst du im Projekt; die bisherigen Schritte kannst du hier korrigieren.
+        </p>
       )}
       <StepHistory
         steps={review.steps}

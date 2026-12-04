@@ -27,10 +27,10 @@ import { WorkChargingBasisDialog } from './work-charging-basis-dialog';
 import { SkontoTermsLine } from './work-skonto-terms';
 
 /**
- * Whether the work holds an order from an accepted offer (for a job, also
- * its project's): `unknown` while the order read failed.
+ * Whether the work holds an order from an accepted offer, `project` for a job
+ * whose project holds one: `unknown` while the order read failed.
  */
-type WorkOrderState = 'none' | 'present' | 'unknown';
+type WorkOrderState = 'none' | 'present' | 'project' | 'unknown';
 
 /**
  * „Abrechnungsgrundlage“ of a job or project for Admin and Büro: the newest
@@ -83,9 +83,17 @@ export function WorkChargingBasisSection({
             </Button>
           </>
         )}
+        {/* The steps saved before the project's order superseded the version stay open for corrections. */}
+        {order === 'project' && current && (
+          <TextLink href={billingReviewHref(target)}>Abrechnung prüfen</TextLink>
+        )}
       </div>
       {current ? (
-        <ChargingBasisVersions current={current} earlier={earlier} superseded={order === 'present'} />
+        <ChargingBasisVersions
+          current={current}
+          earlier={earlier}
+          superseded={order === 'present' || order === 'project'}
+        />
       ) : (
         <div className="space-y-3 rounded-lg border bg-card p-4 shadow-xs">
           <EmptyState size="compact" title="Keine Abrechnungsgrundlage erfasst." />

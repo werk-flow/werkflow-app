@@ -18,7 +18,10 @@
 --    it is billed at most once in total, also in parts. Approved time and
 --    used material stay sources as before; their prices are the office's
 --    confirmed ones, which the server prefills from the newest version's
---    frozen rates.
+--    frozen rates. Each position of a new step on the charging basis names
+--    the version the office reviewed (`basisVersion`), so a version recorded
+--    since refuses the step (`basis_changed`). The signature stays the
+--    released one: the released build never steps on a charging basis.
 -- 3. get_billing_review, rebuilt from 20271001190000: a Festpreis position's
 --    sourceId is its version's id, and `projectOrdered` says whether a job's
 --    project holds an order. A job of a project with an order is covered by
@@ -42,7 +45,7 @@
 -- 1. A Festpreis on a position.
 alter table public.billing_step_positions add column charging_basis_id uuid;
 -- A position's version is one of its own organization.
--- @destructive: after release 7a6be1e7d: the key binds only the new column, which every existing row leaves null
+-- @destructive: after release 19dbd4c34: the key binds only the new column, which every existing row and the released build leave null
 alter table public.billing_step_positions add constraint billing_step_positions_charging_basis_fk
   foreign key (charging_basis_id, organization_id) references public.work_charging_bases (id, organization_id);
 create index billing_step_positions_charging_basis_idx
@@ -53,9 +56,9 @@ alter table public.billing_step_positions
       source_kind || ':' || time_job_id::text || ':' || time_user_id::text)
   );
 
--- @destructive: after release 7a6be1e7d: the rule is replaced by a wider one in the next statement, which keeps every row a previous build writes
+-- @destructive: after release 19dbd4c34: the rule is replaced by a wider one in the next statement, which keeps every row the released build writes
 alter table public.billing_step_positions drop constraint billing_step_positions_source_check;
--- @destructive: after release 7a6be1e7d: the wider rule keeps every row a previous build writes; it only admits a Festpreis
+-- @destructive: after release 19dbd4c34: the wider rule keeps every row the released build writes; it only admits a Festpreis
 alter table public.billing_step_positions add constraint billing_step_positions_source_check check (
   (source_kind = 'auftragsumfang' and order_line_id is not null and material_line_id is null
     and time_job_id is null and time_user_id is null and charging_basis_id is null)
@@ -80,7 +83,9 @@ alter table public.billing_step_positions add constraint billing_step_positions_
 -- the job as the server read them at p_time_revision) and `rateLeistungId`
 -- (the Leistung that priced it, or null). A Festpreis position names its
 -- version's id as its sourceId; a new one bills a part of 1 Pauschale at the
--- part's amount. A new material position keeps the cost per price quantity of
+-- part's amount. On work without an order, every position of a new step also
+-- carries `basisVersion`, the charging basis version the office reviewed. A
+-- new material position keeps the cost per price quantity of
 -- its line's newest use, read here under the line's lock; a new time position
 -- the cost rate of its Leistung on the Berlin day; an order line and a
 -- Festpreis keep none. A correction names the work's step p_corrects_step_id
@@ -91,7 +96,8 @@ alter table public.billing_step_positions add constraint billing_step_positions_
 -- earlier step answers it with replay true and writes nothing.
 -- Refusals: invalid_input, not_authorized, work_not_found, work_without_order
 -- (a new step on work with neither an order nor a charging basis of its own,
--- or on a job whose project's order supersedes its basis),
+-- or on a job whose project's order supersedes its basis), basis_changed (a
+-- charging basis version was recorded since the office's review),
 -- billing_changed (another step was saved meanwhile), time_changed (recorded
 -- time changed since the server read it), step_not_found, step_is_correction
 -- (the named step is a correction itself), source_not_found,
@@ -198,6 +204,16 @@ begin
       and ((p_kind = 'job' and basis.job_id = p_work_id) or (p_kind = 'project' and basis.project_id = p_work_id))
   )) then
     raise exception 'work_without_order';
+  end if;
+  -- Every position of a new step on the charging basis names the version the office reviewed, whose
+  -- rates prefilled its prices: a version recorded since refuses the step.
+  if p_corrects_step_id is null and not v_has_order and exists (
+    select 1 from jsonb_array_elements(p_positions) item(value)
+    where item.value ->> 'basisVersion' is distinct from (
+      select max(basis.version)::text from public.work_charging_bases basis
+      where basis.organization_id = p_organization_id and basis.work_id = p_work_id)
+  ) then
+    raise exception 'basis_changed';
   end if;
   select count(*) into v_count from public.billing_steps step
   where step.organization_id = p_organization_id

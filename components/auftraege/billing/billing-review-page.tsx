@@ -21,8 +21,9 @@ const REVIEW_ABSENT_CODES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * „Abrechnung prüfen“ of a job or project: the review, the note for work with
- * neither an order nor an Abrechnungsgrundlage, or the failed read.
+ * „Abrechnung prüfen“ of a job or project: the review, its steps alone once
+ * its project's order superseded its Abrechnungsgrundlage, the note for work
+ * with neither an order nor an Abrechnungsgrundlage, or the failed read.
  */
 export function BillingReviewPage({
   result,
@@ -50,7 +51,7 @@ export function BillingReviewPage({
         subtitle={review.work.number ? `Abrechnung prüfen · ${review.work.number}` : 'Abrechnung prüfen'}
       />
       <PageBody maxWidth="wide">
-        {review.orders.length || review.chargingBasis ? (
+        {review.orders.length || review.chargingBasis || review.steps.length ? (
           <BillingReviewContent review={review} />
         ) : (
           <EmptyState

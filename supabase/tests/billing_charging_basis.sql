@@ -2,7 +2,8 @@
 -- an order steps on its charging basis; its Festpreis is billed at most once
 -- in total, also in parts, of every version, each part one Pauschale at its
 -- amount; a correction hands a part back whole; time on work „nach Aufwand“
--- steps as on ordered work; work with neither, and a Festpreis an order of
+-- steps as on ordered work, and a step reviewed at a version replaced since
+-- is refused; work with neither, and a Festpreis an order of
 -- the work or its project superseded, take no new step (migration
 -- 20271020210000_bill_work_by_its_charging_basis.sql).
 begin;
@@ -97,13 +98,18 @@ returns void language sql as $$
 $$;
 
 -- A part of the Festpreis version p_basis: p_quantity Pauschale at p_cents, amounting to p_amount.
+-- The page reviewed p_reviewed, by default its work's newest version, as the server passes it on.
 create function pg_temp.part(p_basis text, p_cents bigint, p_decision text default 'billable',
-  p_quantity text default '1', p_amount bigint default null) returns jsonb language sql as $$
+  p_quantity text default '1', p_amount bigint default null, p_reviewed integer default null)
+returns jsonb language sql as $$
   select jsonb_strip_nulls(jsonb_build_object('sourceKind', 'festpreis', 'sourceId', pg_temp.id(p_basis),
     'quantity', p_quantity, 'decision', p_decision,
     'reason', case when p_decision = 'excluded' then 'Kulanz' end, 'unitPriceCents', p_cents,
     'priceQuantity', 1, 'taxRateBasisPoints', 1900, 'amountCents', coalesce(p_amount, p_cents),
-    'unitLabel', 'psch'));
+    'unitLabel', 'psch', 'basisVersion', coalesce(p_reviewed, (
+      select max(newest.version) from public.work_charging_bases newest
+      where newest.work_id = (select basis.work_id from public.work_charging_bases basis
+        where basis.id = pg_temp.id(p_basis))))));
 $$;
 
 -- A step of p_job as Büro under a fresh key.
@@ -112,6 +118,16 @@ create function pg_temp.save(p_job uuid, p_positions jsonb, p_expected integer, 
 returns jsonb language sql as $$
   select public.save_billing_step('39450000-0000-4000-8000-000000000002', '39450000-0000-4000-8000-000000000010',
     'job', p_job, p_expected, gen_random_uuid(), p_corrects, p_positions, p_revision);
+$$;
+
+-- Half an hour of Lena's approved hour on job 51 at 61 €, reviewed at the version p_reviewed (JSON null
+-- for none).
+create function pg_temp.lena_hour(p_reviewed jsonb) returns jsonb language sql as $$
+  select jsonb_build_array(jsonb_strip_nulls(jsonb_build_object(
+    'sourceKind', 'time', 'sourceId', '39450000-0000-4000-8000-000000000051:39450000-0000-4000-8000-000000000003',
+    'name', 'Arbeitszeit', 'quantity', '0.5', 'available', '1', 'decision', 'billable', 'unitPriceCents', 6100,
+    'priceQuantity', 1, 'taxRateBasisPoints', 1900, 'amountCents', 3050,
+    'rateLeistungId', '39450000-0000-4000-8000-000000000030', 'unitLabel', 'Std', 'basisVersion', p_reviewed)));
 $$;
 
 -- What the steps of p_job handed on of its Festpreis, billable and excluded.
@@ -256,7 +272,8 @@ declare
     'sourceKind', 'time', 'sourceId', '39450000-0000-4000-8000-000000000051:39450000-0000-4000-8000-000000000003',
     'name', 'Arbeitszeit', 'quantity', '1', 'available', '1', 'decision', 'billable', 'unitPriceCents', 6100,
     'priceQuantity', 1, 'taxRateBasisPoints', 1900, 'amountCents', 6100,
-    'rateLeistungId', '39450000-0000-4000-8000-000000000030', 'unitLabel', 'Std')), 0, null, v_revision);
+    'rateLeistungId', '39450000-0000-4000-8000-000000000030', 'unitLabel', 'Std', 'basisVersion', 1)), 0, null,
+    v_revision);
   v_kept text;
 begin
   select format('%s %s %s', position.unit_price_cents, position.amount_cents, position.cost_amount_cents)
@@ -272,7 +289,18 @@ select pg_temp.expect_refusal('a Festpreis part on work „nach Aufwand“',
     jsonb_build_array(pg_temp.part('aufwand', 100))), 'source_not_found');
 select pg_temp.expect_refusal('another job''s Festpreis',
   format('select pg_temp.save(%L, %L, 1)', '39450000-0000-4000-8000-000000000051',
-    jsonb_build_array(pg_temp.part('festpreis3', 100))), 'source_not_found');
+    jsonb_build_array(pg_temp.part('festpreis3', 100, p_reviewed => 1))), 'source_not_found');
+-- Version 2 agrees 80 € an hour: a step the office reviewed at version 1's 61 €, or one that names no
+-- version, is refused, so no hour is billed at a rate the customer no longer agreed.
+select pg_temp.basis('aufwand2', '39450000-0000-4000-8000-000000000051', 2, 'nach_aufwand', 8000);
+select pg_temp.expect_refusal('an hour reviewed at the replaced version',
+  format('select pg_temp.save(%L, %L, 1, null, %s)', '39450000-0000-4000-8000-000000000051',
+    pg_temp.lena_hour('1'), coalesce((select revision from public.time_timeline_revisions
+      where organization_id = '39450000-0000-4000-8000-000000000010'), 0)), 'basis_changed');
+select pg_temp.expect_refusal('an hour that names no reviewed version',
+  format('select pg_temp.save(%L, %L, 1, null, %s)', '39450000-0000-4000-8000-000000000051',
+    pg_temp.lena_hour('null'), coalesce((select revision from public.time_timeline_revisions
+      where organization_id = '39450000-0000-4000-8000-000000000010'), 0)), 'basis_changed');
 select pg_temp.expect_refusal('a step on work with neither an order nor a charging basis',
   format('select pg_temp.save(%L, %L, 0)', '39450000-0000-4000-8000-000000000052',
     jsonb_build_array(pg_temp.part('festpreis3', 100))), 'work_without_order');
