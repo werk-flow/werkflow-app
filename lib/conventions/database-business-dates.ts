@@ -1,4 +1,4 @@
-import { outsideQuotes, type DatabaseFunction } from './database-functions';
+import { insideParentheses, outsideQuotes, splitTopLevel, type DatabaseFunction } from './database-functions';
 
 // A small expression reducer, not a SQL parser. Follow direct clock expressions
 // through parentheses, the two zone spellings and calendar conversions. A zone
@@ -13,6 +13,23 @@ const MARKER = String.raw`\x00business_clock_\d+\x00`;
 const CLOCK =
   /\b(?:(?:pg_catalog\.)?(?:now|transaction_timestamp|statement_timestamp|clock_timestamp)\s*\(\s*\)|current_timestamp(?:\s*\(\s*\d*\s*\))?)/g;
 const LITERAL = String.raw`'(?:[^']|'')*'`;
+
+function reduceDateTrunc(
+  sql: string,
+  convert: (sql: string, marker: string, zone: string | undefined) => string,
+): string {
+  const calls = [...outsideQuotes(sql).matchAll(/\b(?:pg_catalog\.)?date_trunc\s*\(/g)];
+  for (const call of calls.reverse()) {
+    const start = call.index + call[0].length;
+    const argumentsText = insideParentheses(sql, start);
+    const args = splitTopLevel(argumentsText);
+    const clock = args[1];
+    if (!clock || !new RegExp(`^${MARKER}$`).test(clock)) continue;
+    const end = start + argumentsText.length + 1;
+    sql = sql.slice(0, call.index) + convert(sql.slice(call.index, end), clock, args[2]) + sql.slice(end);
+  }
+  return sql;
+}
 
 function unsafeExpressions(body: string): string[] {
   const expressions = new Map<string, ClockExpression>();
@@ -40,7 +57,9 @@ function unsafeExpressions(body: string): string[] {
       if (
         grouping &&
         precedingWord &&
-        !/^(?:from|select|return|then|else|when|default|as)$/.test(precedingWord)
+        !/^(?:from|select|return|then|else|when|default|as|where|having|and|or|not|on|by|in|is|values|set|using|distinct|between|if|elsif|while|until)$/.test(
+          precedingWord,
+        )
       )
         return sql;
       const marker = new RegExp(MARKER).exec(sql)?.[0];
@@ -68,10 +87,17 @@ function unsafeExpressions(body: string): string[] {
     reduce(String.raw`${MARKER}\s*::\s*(?:pg_catalog\.)?date\b`, calendar);
     reduce(String.raw`(?:pg_catalog\.)?date\s*\(\s*${MARKER}\s*\)`, calendar);
     reduce(String.raw`cast\s*\(\s*${MARKER}\s+as\s+date\s*\)`, calendar);
-    reduce(
-      String.raw`(?:pg_catalog\.)?date_trunc\s*\(\s*${LITERAL}\s*,\s*${MARKER}(?:\s*,\s*${LITERAL})?\s*\)`,
-      (sql, clock) => calendar(sql, clock, /,\s*'europe\/berlin'\s*\)$/.test(sql)),
-    );
+    reduced = reduceDateTrunc(reduced, (sql, marker, zone) => {
+      const clock = expressions.get(marker);
+      if (!clock) throw new Error('business_date_expression_missing');
+      return remember(
+        calendar(
+          sql.replace(marker, clock.sql),
+          zone === undefined ? clock : { ...clock, berlin: false },
+          zone === "'europe/berlin'",
+        ),
+      );
+    });
     reduce(
       String.raw`extract\s*\(\s*(?:year|month|day|week|dow|doy|isodow|isoyear|quarter|decade|century|millennium)\s+from\s+${MARKER}\s*\)`,
       calendar,
@@ -84,7 +110,7 @@ function unsafeExpressions(body: string): string[] {
 export function unsafeBusinessDateFunctions(functions: readonly DatabaseFunction[]): Map<string, string[]> {
   const problems = new Map<string, string[]>();
   for (const fn of functions) {
-    const expressions = unsafeExpressions(fn.body);
+    const expressions = unsafeExpressions(fn.quotedBody);
     if (expressions.length) problems.set(fn.name, [...(problems.get(fn.name) ?? []), ...expressions]);
   }
   return problems;

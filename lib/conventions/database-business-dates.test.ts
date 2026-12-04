@@ -151,6 +151,11 @@ describe('direct clock expressions', () => {
     'cast(now() as date)',
     'date(now())',
     "date_trunc('month', now())",
+    'date_trunc(p_grain, now())',
+    "date_trunc('day', now(), p_zone)",
+    "date_trunc('day', clock_timestamp(), p_zone)",
+    "date_trunc('day', clock_timestamp() at time zone 'Europe/Berlin', p_zone)",
+    "date_trunc(coalesce(p_grain, 'day'), now())",
     "date_trunc('day', clock_timestamp())",
     "date_trunc('month', now() at time zone 'Europe/Berlin')",
     'extract(year from now())',
@@ -180,6 +185,9 @@ describe('direct clock expressions', () => {
     "extract(year from (clock_timestamp() at time zone 'Europe/Berlin'))",
     // Audit instants and elapsed durations do not decide a calendar date.
     'now()',
+    '1 as "current_date"',
+    '1 as "localtimestamp"',
+    "date_trunc(p_grain, clock_timestamp() at time zone 'Europe/Berlin')",
     'current_timestamp',
     'extract(epoch from now())',
     "date_trunc('day', p_instant at time zone 'Europe/Berlin')",
@@ -188,6 +196,17 @@ describe('direct clock expressions', () => {
   ])('accepts %s', (expression) => {
     expect([...planted(`select ${expression};`)]).toEqual([]);
   });
+
+  test.each(['where', 'having', 'and', 'or', 'on', 'if', 'elsif'])(
+    'parentheses after %s still expose a calendar conversion',
+    (keyword) => {
+      expect(
+        planted(`select 1 ${keyword} (now() at time zone 'Europe/Berlin')::date = date '2026-01-01';`).has(
+          'public.probe',
+        ),
+      ).toBe(true);
+    },
+  );
 
   test('comments do not count as clocks or supply a missing zone', () => {
     expect([...planted('-- current_date\n/* now()::date */ select 1;')]).toEqual([]);
