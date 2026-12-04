@@ -4,7 +4,7 @@ import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { seedInstallationOfferDraft, seedOfferCustomer } from '../../../golden/support/db/offer-journeys';
 import { createAdminClient } from '../../../golden/support/db/shared';
 import { textBlockPicker } from '../../../golden/support/steps/angebote';
-import { selectFromSearchable } from '../../../golden/support/steps/shared';
+import { confirmed, selectFromSearchable } from '../../../golden/support/steps/shared';
 import type { TestWorld } from '../../../golden/support/world';
 import { stateCaptureId } from '../acceptance-state-plan';
 import { acceptanceSet, type SetCapture } from '../acceptance-sets';
@@ -87,7 +87,7 @@ function insertTextBlock(
     const target =
       field === 'Einleitung'
         ? scope.getByRole('textbox', { name: 'Einleitung', exact: true })
-        : scope.getByRole('listitem', { name: 'Position 1.1', exact: true }).getByRole('textbox', {
+        : confirmed(scope.getByRole('listitem', { name: 'Position 1.1', exact: true })).getByRole('textbox', {
             name: 'Beschreibung',
             exact: true,
           });
