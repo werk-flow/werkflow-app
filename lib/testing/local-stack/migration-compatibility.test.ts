@@ -1,0 +1,109 @@
+// check:changed scans lib/testing/local-stack/fixtures/*.sql
+import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { latestDatabaseFunctions } from '../../conventions/database-functions';
+import { newMigrationCompatibilityProblems } from './migration-compatibility';
+
+// Rule test: Tier 2 expand-only enforcement for files the migration-order gate identifies as new.
+describe('new migration compatibility', () => {
+  const marker = '-- @destructive: after release 52803322: this build no longer calls the retired function';
+  const old = latestDatabaseFunctions([
+    {
+      file: 'old.sql',
+      sql: 'create function public.save_job(p_id uuid) returns void language sql as $$ select 1 $$;',
+    },
+  ]);
+
+  test('a foreign key from an offending migration fails even with its release marker', () => {
+    const fixture = readFileSync(join(import.meta.dir, 'fixtures/migration-foreign-key.sql'), 'utf8');
+    const problems = newMigrationCompatibilityProblems(fixture, []);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('Add CHECK and foreign-key constraints on existing tables NOT VALID');
+    expect(newMigrationCompatibilityProblems(fixture.replace(/;\s*$/, ' not valid;'), [])).toEqual([]);
+  });
+
+  test('every CHECK and foreign key in a multi-action ALTER needs NOT VALID', () => {
+    expect(
+      newMigrationCompatibilityProblems(
+        `${marker}
+      alter table public.jobs
+      add constraint fk foreign key (client_id) references public.clients(id) not valid,
+      add constraint ck check (id is not null);`,
+        [],
+      ),
+    ).toHaveLength(1);
+    expect(
+      newMigrationCompatibilityProblems(
+        `${marker}
+      alter table public.jobs
+      add constraint fk foreign key (client_id) references public.clients(id),
+      add constraint ck check (id is not null) not valid;`,
+        [],
+      ),
+    ).toHaveLength(1);
+    expect(
+      newMigrationCompatibilityProblems(
+        `create table public.fresh (id uuid);
+      alter table public.fresh add foreign key (id) references public.jobs(id);`,
+        [],
+      ),
+    ).toEqual([]);
+    expect(
+      newMigrationCompatibilityProblems(
+        `${marker}
+      alter table public.jobs add column client_id uuid references public.clients(id);`,
+        [],
+      ),
+    ).toHaveLength(1);
+  });
+
+  test('changing a function input type, arity or name needs a release marker', () => {
+    for (const parameters of ['p_id text', 'p_id uuid, p_version integer default 0', 'p_job_id uuid']) {
+      const sql = `create or replace function public.save_job(${parameters})
+        returns void language sql as $$ select 2 $$;`;
+      expect(newMigrationCompatibilityProblems(sql, old)).toHaveLength(1);
+      expect(newMigrationCompatibilityProblems(`${marker}\n${sql}`, old)).toEqual([]);
+    }
+    expect(
+      newMigrationCompatibilityProblems(
+        `create or replace function public.save_job(p_id uuid)
+      returns void language sql as $$ select 2 $$;`,
+        old,
+      ),
+    ).toEqual([]);
+    expect(
+      newMigrationCompatibilityProblems(
+        `create function public.save_job_v2(p_id uuid, p_version int)
+      returns void language sql as $$ select 2 $$;`,
+        old,
+      ),
+    ).toEqual([]);
+  });
+
+  test('destructive operations need a reasoned release marker, including the final unterminated statement', () => {
+    for (const sql of [
+      'drop table public.jobs',
+      'alter table public.jobs rename column title to name;',
+      'drop function public.save_job(uuid);',
+      'alter table public.jobs drop column title;',
+    ]) {
+      expect(newMigrationCompatibilityProblems(sql, old)).toHaveLength(1);
+      expect(newMigrationCompatibilityProblems(`${marker}\n${sql}`, old)).toEqual([]);
+      expect(
+        newMigrationCompatibilityProblems(
+          `-- @destructive: after release someday: no valid release\n${sql}`,
+          old,
+        ),
+      ).toHaveLength(1);
+    }
+    expect(
+      newMigrationCompatibilityProblems(
+        `create function public.cleanup() returns void
+      language sql as $$ delete from public.jobs; drop table public.jobs; $$;
+      comment on table public.jobs is 'drop table public.jobs;';`,
+        old,
+      ),
+    ).toEqual([]);
+  });
+});
