@@ -23,6 +23,7 @@ import {
   type TextBlockListQuery,
 } from '@/lib/price-catalog/list-page';
 import { saveTextBlock, setTextBlockArchived } from '@/lib/price-catalog/text-block-actions';
+import { ownWrites } from '@/lib/realtime/own-writes';
 import type { TextBlockPage } from '@/lib/price-catalog/text-block-reads';
 import {
   TEXT_BLOCK_FAILURE_MESSAGES,
@@ -149,25 +150,15 @@ function useTextBlockWrites(
   const save = async (input: TextBlockSave): Promise<ActionResult> => {
     const since = settle.markChange();
     const shown = projectSave(input, entries, query, list);
-    const result = await saveTextBlock({ ...input, organizationId }).catch(
-      (): ActionFailure<'save_failed'> => ({ success: false, error: 'save_failed' }),
-    );
+    const result = await ownWrites
+      .track(saveTextBlock({ ...input, organizationId }))
+      .catch((): ActionFailure<'save_failed'> => ({ success: false, error: 'save_failed' }));
     if (!result.success) {
       if (shown) list.rollback(shown);
       return result;
     }
-    if (shown && !input.textBlockId) {
-      list.commit(shown, {
-        id: result.textBlockId,
-        kind: input.kind,
-        name: input.name.trim(),
-        body: input.body.trim(),
-        version: result.version,
-        archived: false,
-      });
-    } else if (shown) {
-      list.settle(shown);
-    }
+    // The row leaves with the next read of the page, whether that page carries it or it sorts onto another.
+    if (shown) list.settle(shown);
     void runBusy(result.textBlockId, async () => {
       await settle(since);
     });
@@ -185,7 +176,9 @@ function useTextBlockWrites(
       const since = settle.markChange();
       if (archived === (query.view === 'archiviert')) list.insert(entry.id, { ...entry, archived });
       else list.remove(entry.id);
-      const result = await setTextBlockArchived({ textBlockId: entry.id, archived }).catch(() => null);
+      const result = await ownWrites
+        .track(setTextBlockArchived({ textBlockId: entry.id, archived }))
+        .catch(() => null);
       if (!result?.success) {
         list.rollback(entry.id);
         const reason = result

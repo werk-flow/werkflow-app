@@ -29,7 +29,10 @@ world.rpc = ({ name, args }) => {
   if (args.p_organization_id !== ORGANIZATION_A || args.p_text_block_id === foreignId) {
     return { data: null, error: { code: 'P0001', message: 'text_block_not_found' } };
   }
-  return { data: { textBlockId: ownId, version: 2 }, error: null };
+  return {
+    data: { textBlockId: ownId, version: 2, updatedAt: '2026-12-04T08:00:00.123456+00:00' },
+    error: null,
+  };
 };
 const revalidated: string[] = [];
 mock.module('next/cache', () => ({
@@ -105,12 +108,18 @@ await assertRefused(
 
 // Büro saves in its own organization, as itself, in one database call, and archives its own.
 world.rpcCalls.length = 0;
-assert.deepEqual(await saveTextBlock(saveInput), { success: true, textBlockId: ownId, version: 2 });
+assert.deepEqual(await saveTextBlock(saveInput), {
+  success: true,
+  textBlockId: ownId,
+  version: 2,
+  updatedAt: '2026-12-04T08:00:00.123456+00:00',
+});
 assert.deepEqual(
   world.rpcCalls.map((call) => [call.name, call.args.p_organization_id, call.args.p_actor_id]),
   [['save_offer_text_block', ORGANIZATION_A, CALLER_ID]],
 );
-assert.deepEqual(await setTextBlockArchived({ textBlockId: ownId, archived: true }), { success: true });
+const archivedAnswer = await setTextBlockArchived({ textBlockId: ownId, archived: true });
+assert.ok(archivedAnswer.success && archivedAnswer.textBlockId === ownId);
 assert.ok(
   typeof tableRows(world, 'offer_text_blocks').find((row) => row.id === ownId)?.archived_at === 'string',
 );

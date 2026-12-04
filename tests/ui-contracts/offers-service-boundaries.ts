@@ -256,6 +256,7 @@ export async function saveTextBlock(input: import('@/lib/price-catalog/action-sc
         success: true,
         textBlockId: input.textBlockId ?? '38880000-0000-4000-8000-000000000102',
         version: input.expectedVersion + 1,
+        updatedAt: '2026-12-04T08:00:00.123456+00:00',
       };
 }
 export async function setTextBlockArchived(input: unknown) {

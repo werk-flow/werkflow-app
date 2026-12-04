@@ -29,7 +29,12 @@ const TEXT_BLOCKS_PATH = '/angebote/textbausteine';
 const saveRefusal = writeRefusalFor(
   new Set(['not_authorized', 'text_block_not_found', 'text_block_changed']),
 );
-const savedSchema = z.object({ textBlockId: uuidSchema, version: z.number().int().positive() });
+const savedSchema = z.object({
+  textBlockId: uuidSchema,
+  version: z.number().int().positive(),
+  /** The row's transaction stamp, so the saving tab knows the Realtime echo of this save. */
+  updatedAt: z.string(),
+});
 
 /**
  * Creates a Textbaustein, or saves the next version of one at the version its
@@ -38,7 +43,7 @@ const savedSchema = z.object({ textBlockId: uuidSchema, version: z.number().int(
  */
 export async function saveTextBlock(
   rawInput: SaveTextBlockInput,
-): Promise<ActionResult<{ textBlockId: string; version: number }>> {
+): Promise<ActionResult<{ textBlockId: string; version: number; updatedAt: string }>> {
   const parsed = saveTextBlockSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const input = parsed.data;
@@ -73,8 +78,13 @@ export async function saveTextBlock(
   }
 }
 
-/** Archives or restores a Textbaustein. A repeat of the recorded state succeeds. */
-export async function setTextBlockArchived(rawInput: SetTextBlockArchivedInput): Promise<ActionResult> {
+/**
+ * Archives or restores a Textbaustein. A repeat of the recorded state succeeds.
+ * A change answers the row's transaction stamp, so the tab knows its Realtime echo.
+ */
+export async function setTextBlockArchived(
+  rawInput: SetTextBlockArchivedInput,
+): Promise<ActionResult<{ textBlockId: string; updatedAt: string | null }>> {
   const parsed = setTextBlockArchivedSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const input = parsed.data;
@@ -91,7 +101,7 @@ export async function setTextBlockArchived(rawInput: SetTextBlockArchivedInput):
     // Only a Textbaustein in the other state changes, so a repeat keeps the first archive time.
     const { data, error } = await (
       input.archived ? changed.is('archived_at', null) : changed.not('archived_at', 'is', null)
-    ).select('id');
+    ).select('id, updated_at');
     if (error) {
       logError('setTextBlockArchived: update failed', error);
       return { success: false, error: 'save_failed' };
@@ -111,7 +121,7 @@ export async function setTextBlockArchived(rawInput: SetTextBlockArchivedInput):
     }
     // Another session may have made the change: this caller's view still needs the new state.
     revalidatePath(TEXT_BLOCKS_PATH);
-    return { success: true };
+    return { success: true, textBlockId: input.textBlockId, updatedAt: data[0]?.updated_at ?? null };
   } catch (error) {
     logError('setTextBlockArchived: unexpected error', error);
     return { success: false, error: 'unexpected_error' };

@@ -52,6 +52,15 @@ begin
   if has_table_privilege('anon', 'public.offer_text_blocks', 'SELECT') then
     raise exception 'anon can read offer_text_blocks';
   end if;
+  -- A change notice names the row and its stamp; the text, authors and retry keys stay with the server.
+  if not has_column_privilege('authenticated', 'public.offer_text_blocks', 'updated_at', 'SELECT')
+    or has_table_privilege('authenticated', 'public.offer_text_blocks', 'SELECT')
+    or has_column_privilege('authenticated', 'public.offer_text_blocks', 'body', 'SELECT')
+    or has_column_privilege('authenticated', 'public.offer_text_blocks', 'name', 'SELECT')
+    or has_column_privilege('authenticated', 'public.offer_text_blocks', 'attempt_key', 'SELECT')
+    or has_column_privilege('authenticated', 'public.offer_text_blocks', 'created_by', 'SELECT') then
+    raise exception 'a signed-in session reads more of a Textbaustein than its change notice';
+  end if;
   foreach v_role in array array['anon', 'authenticated'] loop
     if has_table_privilege(v_role, 'public.offer_text_blocks', 'INSERT')
       or has_table_privilege(v_role, 'public.offer_text_blocks', 'UPDATE')

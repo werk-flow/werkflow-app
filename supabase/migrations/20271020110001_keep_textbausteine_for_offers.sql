@@ -76,7 +76,8 @@ create policy "Managers can view offer text blocks in their orgs" on public.offe
   for select to authenticated
   using (organization_id in (select app_private.get_user_admin_or_manager_org_ids((select auth.uid()))));
 revoke all on table public.offer_text_blocks from public, anon, authenticated, service_role;
-grant select on table public.offer_text_blocks to authenticated;
+-- Only what a change notice names: the text, its authors and its retry keys stay with the server.
+grant select (id, organization_id, updated_at) on table public.offer_text_blocks to authenticated;
 grant select, insert, update on table public.offer_text_blocks to service_role;
 
 alter table public.offer_text_blocks replica identity using index offer_text_blocks_id_organization_key;
@@ -131,7 +132,7 @@ begin
   limit 1;
   if found then
     if p_text_block_id is not null and v_block.id <> p_text_block_id then raise exception 'invalid_input'; end if;
-    return jsonb_build_object('textBlockId', v_block.id, 'version', v_block.version);
+    return jsonb_build_object('textBlockId', v_block.id, 'version', v_block.version, 'updatedAt', v_block.updated_at);
   end if;
 
   if p_text_block_id is null then
@@ -140,7 +141,7 @@ begin
     ) values (
       p_organization_id, p_kind, btrim(p_name), btrim(p_body), p_attempt_key, p_attempt_key, p_actor_id, p_actor_id
     ) returning * into v_block;
-    return jsonb_build_object('textBlockId', v_block.id, 'version', v_block.version);
+    return jsonb_build_object('textBlockId', v_block.id, 'version', v_block.version, 'updatedAt', v_block.updated_at);
   end if;
 
   select * into v_block from public.offer_text_blocks block
@@ -153,7 +154,7 @@ begin
     attempt_key = p_attempt_key, updated_by = p_actor_id
   where block.organization_id = p_organization_id and block.id = p_text_block_id
   returning * into v_block;
-  return jsonb_build_object('textBlockId', v_block.id, 'version', v_block.version);
+  return jsonb_build_object('textBlockId', v_block.id, 'version', v_block.version, 'updatedAt', v_block.updated_at);
 end;
 $$;
 revoke all on function public.save_offer_text_block(uuid, uuid, uuid, integer, uuid, text, text, text)
