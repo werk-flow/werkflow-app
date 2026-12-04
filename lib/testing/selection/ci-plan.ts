@@ -188,8 +188,9 @@ export function scriptsCiRuns(
  * (werk-flow/werkflow-planning#294), and again when rows moved to modules of their own that were
  * not listed here (werk-flow/werkflow-app#863).
  *
- * `EVERY_DECLARATION` marks a module that holds nothing but rows: each top-level declaration is
- * one, so a new list there is a row too, and only its imports and types are logic.
+ * `EVERY_DECLARATION` marks a module that holds nothing but rows: each top-level `const` of literal
+ * data is one (`isRowDeclaration`), so a new list there is a row too; its imports, types and any
+ * other statement stay logic.
  * A unit test fails for a data-only module of the runner folders missing here (registry-rows.test.ts).
  */
 export const EVERY_DECLARATION = 'every declaration';
@@ -205,6 +206,43 @@ export const REGISTRY_ROWS: Readonly<Record<string, readonly string[] | typeof E
   'lib/testing/selection/unit-script-inputs.ts': EVERY_DECLARATION,
 };
 
+/** Whether an expression is literal data: strings, numbers, booleans, arrays and objects of them. */
+function isLiteralData(node: ts.Expression): boolean {
+  if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isParenthesizedExpression(node))
+    return isLiteralData(node.expression);
+  if (ts.isArrayLiteralExpression(node)) return node.elements.every(isLiteralData);
+  if (ts.isObjectLiteralExpression(node))
+    return node.properties.every(
+      (property) =>
+        ts.isPropertyAssignment(property) &&
+        !ts.isComputedPropertyName(property.name) &&
+        isLiteralData(property.initializer),
+    );
+  if (ts.isPrefixUnaryExpression(node)) return ts.isNumericLiteral(node.operand);
+  return (
+    ts.isStringLiteral(node) ||
+    ts.isNoSubstitutionTemplateLiteral(node) ||
+    ts.isNumericLiteral(node) ||
+    node.kind === ts.SyntaxKind.TrueKeyword ||
+    node.kind === ts.SyntaxKind.FalseKeyword ||
+    node.kind === ts.SyntaxKind.NullKeyword
+  );
+}
+
+/** A top-level `const` of literal data alone: a row of an `EVERY_DECLARATION` module. */
+export function isRowDeclaration(statement: ts.Statement): boolean {
+  if (!ts.isVariableStatement(statement)) return false;
+  const [declaration, ...more] = statement.declarationList.declarations;
+  return (
+    declaration !== undefined &&
+    !more.length &&
+    ts.isIdentifier(declaration.name) &&
+    (statement.declarationList.flags & ts.NodeFlags.Const) !== 0 &&
+    declaration.initializer !== undefined &&
+    isLiteralData(declaration.initializer)
+  );
+}
+
 /** Whether a registry's two versions differ only inside its `REGISTRY_ROWS`; comments do not count. */
 export function changesOnlyRows(file: string, before: string, after: string): boolean {
   const rows = REGISTRY_ROWS[file];
@@ -215,8 +253,8 @@ export function changesOnlyRows(file: string, before: string, after: string): bo
       const [declaration, ...more] = ts.isVariableStatement(statement)
         ? statement.declarationList.declarations
         : [];
+      if (rows === EVERY_DECLARATION) return isRowDeclaration(statement) ? [] : [statement.getText(tree)];
       if (!declaration || more.length || !ts.isIdentifier(declaration.name)) return [statement.getText(tree)];
-      if (rows === EVERY_DECLARATION) return [];
       return rows.includes(declaration.name.text)
         ? [`rows ${declaration.name.text}: ${declaration.type?.getText(tree) ?? ''}`]
         : [statement.getText(tree)];

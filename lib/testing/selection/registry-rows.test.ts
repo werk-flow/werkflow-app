@@ -3,7 +3,15 @@ import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import ts from 'typescript';
-import { changesOnlyRows, EVERY_DECLARATION, REGISTRY_ROWS } from './ci-plan';
+import { changesOnlyRows, EVERY_DECLARATION, isRowDeclaration, REGISTRY_ROWS } from './ci-plan';
+
+const root = resolve(import.meta.dir, '../../..');
+const parse = (file: string): ts.SourceFile =>
+  ts.createSourceFile(file, readFileSync(join(root, file), 'utf8'), ts.ScriptTarget.Latest);
+const isShape = (statement: ts.Statement): boolean =>
+  ts.isImportDeclaration(statement) ||
+  ts.isTypeAliasDeclaration(statement) ||
+  ts.isInterfaceDeclaration(statement);
 
 test('a module of rows alone keeps a new list, a changed row and a comment inside its rows', () => {
   const file = 'lib/testing/selection/sql-file-lists.ts';
@@ -18,36 +26,36 @@ export const INVOICE_SQL_FILES: readonly string[] = ['invoices.sql'];
   expect(changesOnlyRows(file, before, grown)).toBe(true);
   expect(changesOnlyRows(file, before, before.replace('/** Offers. */', '// Offers.'))).toBe(true);
   expect(changesOnlyRows(file, before, before.replace("'./scopes'", "'./other-scopes'"))).toBe(false);
+  // Code that runs while the planner loads the module is logic, wherever it sits.
+  const read = `${before}export const MORE: readonly string[] = await Bun.file('x.json').json();\n`;
+  expect(changesOnlyRows(file, before, read)).toBe(false);
+  expect(changesOnlyRows(file, before, before.replace("['offers.sql']", "['offers.sql'].map(String)"))).toBe(
+    false,
+  );
   expect(
     changesOnlyRows(file, before, `${before}export function offers(): string[] {\n  return [];\n}\n`),
   ).toBe(false);
 });
 
-test('every registry row declaration names a top-level declaration of its module', () => {
-  const root = resolve(import.meta.dir, '../../..');
+test('every registry row declaration names a top-level declaration, and a module of rows holds only data', () => {
   for (const [file, names] of Object.entries(REGISTRY_ROWS)) {
-    const source = readFileSync(join(root, file), 'utf8');
-    if (names === EVERY_DECLARATION) expect(source).toMatch(/^(export )?const \w+/m);
-    else for (const name of names) expect(source).toMatch(new RegExp(`^(export )?const ${name}\\b`, 'm'));
+    const tree = parse(file);
+    if (names === EVERY_DECLARATION) {
+      const logic = tree.statements.filter(
+        (statement) => !isRowDeclaration(statement) && !isShape(statement),
+      );
+      expect([file, logic.map((statement) => statement.getText(tree).slice(0, 80))]).toEqual([file, []]);
+    } else
+      for (const name of names) expect(tree.text).toMatch(new RegExp(`^(export )?const ${name}\\b`, 'm'));
   }
 });
 
 // A runner module that holds only data is a registry a feature adds rows to. Unlisted, every new
 // row ran the tooling sample and every fast-tier group (werk-flow/werkflow-app#863).
 test('every data-only module of the runner folders is a registry of rows', () => {
-  const root = resolve(import.meta.dir, '../../..');
   const dataOnly = (file: string): boolean => {
-    const tree = ts.createSourceFile(file, readFileSync(join(root, file), 'utf8'), ts.ScriptTarget.Latest);
-    const kinds = tree.statements.map((statement) =>
-      ts.isVariableStatement(statement)
-        ? 'data'
-        : ts.isImportDeclaration(statement) ||
-            ts.isTypeAliasDeclaration(statement) ||
-            ts.isInterfaceDeclaration(statement)
-          ? 'shape'
-          : 'logic',
-    );
-    return kinds.includes('data') && !kinds.includes('logic');
+    const statements = parse(file).statements;
+    return statements.some(isRowDeclaration) && statements.every((s) => isRowDeclaration(s) || isShape(s));
   };
   const unlisted = ['lib/testing/runner', 'lib/testing/selection', 'lib/testing/local-stack']
     .flatMap((folder) =>
