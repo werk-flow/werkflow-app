@@ -41,20 +41,23 @@ const scopeSchema = z.array(
 const PRICE_TEXT =
   /€|\beuro?\b|\d\s*euro?\b|\beuro?\s*\d|\d\s*,[-–]|preis|rabatt|nachlass|skonto|zahlung|zahlbar|netto|brutto|mwst|umsatzsteuer|\bkosten|kosten\b|betrag|zuschlag|stundensatz|stundenlohn|verrechnungssatz/i;
 
-// A flat rate („45,00 pauschal“) names a price, never a measurement.
-const MEASUREMENT_UNITS = new Set<string>(
-  INVENTORY_UNITS.filter((unit) => unit.code !== 'flat_rate').flatMap((unit) => [
+// A flat rate („45,00 pauschal“) names a price, never a measurement. Beside the
+// inventory's units, a Nachweis names the settings a fitter reads on site
+// („Vordruck auf 1,50 bar“, „Vorlauf 55,00 °C“).
+const MEASUREMENT_UNITS = new Set<string>([
+  ...INVENTORY_UNITS.filter((unit) => unit.code !== 'flat_rate').flatMap((unit) => [
     unit.code,
     unit.label.toLowerCase(),
     unit.shortLabel.toLowerCase(),
   ]),
-);
+  ...['bar', 'mbar', 'pa', 'hpa', 'kpa', 'mm', 'cm', 'kw', 'kwh', 'w', 'v', 'hz', 'grad', '°c', 'k', 'min'],
+]);
 
 function hasPriceText(text: string): boolean {
   if (PRICE_TEXT.test(text)) return true;
   return [...text.matchAll(/\d+,\d{2}(?!\d)/g)].some((amount) => {
     const following = text.slice(amount.index + amount[0].length);
-    const unit = /^\s*([\p{L}\p{N}_]+)/u.exec(following)?.[1];
+    const unit = /^\s*([\p{L}\p{N}_°]+)/u.exec(following)?.[1];
     return unit === undefined || !MEASUREMENT_UNITS.has(unit.toLowerCase());
   });
 }

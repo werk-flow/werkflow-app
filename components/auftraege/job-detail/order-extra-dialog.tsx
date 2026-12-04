@@ -24,7 +24,7 @@ import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@/lib/action-messages';
 import { agreeOrderExtraTimeAndMaterial, decideOrderExtra } from '@/lib/orders/extra-actions';
-import type { OfficeExtraStepInput, OfficeOrderExtra } from '@/lib/orders/extra-types';
+import { ratesFrozen, type OfficeExtraStepInput, type OfficeOrderExtra } from '@/lib/orders/extra-types';
 import { centsToEuroInput, parseEuroCents } from '@/lib/price-catalog/money';
 import { focusFirstInvalidField, REASON_MIN_3_MESSAGE } from '@/lib/ui/field-validation';
 
@@ -144,9 +144,11 @@ function useOrderExtraStep({ extra, extras, step, onClose }: DialogProps) {
 }
 
 function OrderExtraFields({
+  extra,
   step,
   form,
 }: {
+  extra: OfficeOrderExtra;
   step: OrderExtraDialogStep;
   form: ReturnType<typeof useOrderExtraStep>;
 }) {
@@ -154,8 +156,9 @@ function OrderExtraFields({
   if (step === 'time_and_material') {
     return (
       <p className="text-sm">
-        Für den Nachtrag gelten die Preise des Kunden für Arbeit und Anfahrt von heute. Sie werden jetzt
-        festgeschrieben, und spätere Preisänderungen ändern sie nicht.
+        {ratesFrozen(extra)
+          ? 'Für diese Fassung des Nachweises sind die Sätze schon festgeschrieben. Es gelten wieder diese Sätze, nicht die Preise von heute.'
+          : 'Für den Nachtrag gelten die Preise des Kunden für Arbeit und Anfahrt von heute. Sie werden jetzt festgeschrieben, und spätere Preisänderungen ändern sie nicht.'}
       </p>
     );
   }
@@ -223,7 +226,7 @@ export function OrderExtraDialog(props: DialogProps) {
             <DialogDescription>{`„${extra.title}“. Der Schritt bleibt im Verlauf erhalten.`}</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4">
-            <OrderExtraFields step={step} form={form} />
+            <OrderExtraFields extra={extra} step={step} form={form} />
             <ErrorText>{error}</ErrorText>
           </DialogBody>
           <DialogFooter>
