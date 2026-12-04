@@ -371,16 +371,14 @@ select set_config('request.jwt.claims', '{"sub":"39450000-0000-4000-8000-0000000
 select pg_temp.expect_refusal('the employee''s Festpreis part',
   format('select public.save_billing_step(%L, %L, ''job'', %L, 5, gen_random_uuid(), null, %L, null)',
     '39450000-0000-4000-8000-000000000003', '39450000-0000-4000-8000-000000000010',
-    '39450000-0000-4000-8000-000000000050', jsonb_build_array(pg_temp.part('festpreis3', 100, p_reviewed => 3))),
-  '42501');
+    '39450000-0000-4000-8000-000000000050', '[{"sourceKind": "festpreis"}]'), '42501');
 reset role;
 -- Through the service role, the employee's own membership is refused before any source is read.
 set local role service_role;
 select pg_temp.expect_refusal('the employee as the step''s actor',
   format('select public.save_billing_step(%L, %L, ''job'', %L, 5, gen_random_uuid(), null, %L, null)',
     '39450000-0000-4000-8000-000000000003', '39450000-0000-4000-8000-000000000010',
-    '39450000-0000-4000-8000-000000000050', jsonb_build_array(pg_temp.part('festpreis3', 100))),
-  'not_authorized');
+    '39450000-0000-4000-8000-000000000050', '[{"sourceKind": "festpreis"}]'), 'not_authorized');
 reset role;
 
 rollback;
