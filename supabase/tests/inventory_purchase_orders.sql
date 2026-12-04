@@ -184,6 +184,18 @@ begin
         'unitText', 'Stück', 'unit', 'piece')))) is distinct from 'unit_changed' then
     raise exception 'a chosen article must be refused when it does not count in the shown unit';
   end if;
+  if pg_temp.refusal(format('select public.create_purchase_order(%L, %L, gen_random_uuid(), %L, null, null, %L, %L, null, null, %L)',
+      org, admin, 'c1900000-0000-4000-8000-000000000061', 'c1900000-0000-4000-8000-000000000030', 'bestellt',
+      jsonb_build_array(jsonb_build_object('itemId', 'c1900000-0000-4000-8000-000000000020', 'quantity', 5,
+        'unitText', 'Stück', 'unit', 'piece', 'baseUnit', 'meter')))) is distinct from 'unit_changed' then
+    raise exception 'a chosen article must be refused when its base unit is no longer the one shown';
+  end if;
+  if pg_temp.refusal(format('select public.create_purchase_order(%L, %L, gen_random_uuid(), %L, null, null, %L, %L, null, null, %L)',
+      org, admin, 'c1900000-0000-4000-8000-000000000061', 'c1900000-0000-4000-8000-000000000030', 'bestellt',
+      jsonb_build_array(jsonb_build_object('itemId', 'c1900000-0000-4000-8000-000000000020', 'quantity', 1.2345,
+        'unitText', 'Stück', 'unit', 'piece')))) is distinct from 'invalid_input' then
+    raise exception 'a quantity with more than three decimals must be refused, never rounded';
+  end if;
 end $$;
 
 -- A repeat with other values is refused, never answered with the first order.
@@ -192,7 +204,7 @@ do $$ begin
       'c1900000-0000-4000-8000-000000000010', 'c1900000-0000-4000-8000-000000000001',
       'c1900000-0000-4000-8000-0000000000f1', 'c1900000-0000-4000-8000-000000000060',
       'c1900000-0000-4000-8000-000000000050', 'bestellt', '4711-AB', 'Bad OG',
-      (select requested_lines from public.inventory_purchase_orders
+      (select request -> 'lines' from public.inventory_purchase_orders
         where operation_id = 'c1900000-0000-4000-8000-0000000000f1'))) is distinct from 'purchase_order_idempotency_conflict'
     or pg_temp.refusal(format('select public.create_purchase_order(%L, %L, %L, %L, %L, null, null, %L, %L, %L, %L)',
       'c1900000-0000-4000-8000-000000000010', 'c1900000-0000-4000-8000-000000000001',
@@ -315,6 +327,12 @@ begin
   if public.cancel_purchase_order(org, admin, new_order) is distinct from 'storniert' then
     raise exception 'cancelling again must change nothing';
   end if;
+  if public.create_purchase_order(org, admin, 'c1900000-0000-4000-8000-0000000000f1',
+      'c1900000-0000-4000-8000-000000000060', 'c1900000-0000-4000-8000-000000000050', null, null, 'bestellt',
+      '4711-AB', 'Bad EG Lindenweg', (select request -> 'lines' from public.inventory_purchase_orders
+        where id = new_order)) is distinct from new_order then
+    raise exception 'an identical repeat must answer the first order, also once it is cancelled';
+  end if;
 end $$;
 
 -- An order is history: its job cannot be deleted from under it.
@@ -322,6 +340,27 @@ do $$ begin
   if pg_temp.refusal('delete from public.jobs where id = ''c1900000-0000-4000-8000-000000000050''')
     not like '%inventory_purchase_orders%' then
     raise exception 'a job with an order must not be deleted';
+  end if;
+end $$;
+
+-- A line never names another organization's order.
+do $$ begin
+  if pg_temp.refusal(format('insert into public.inventory_purchase_order_lines (organization_id, order_id, position,
+      short_text, quantity, unit_text) values (%L, %L, 99, %L, 1, %L)', 'c1900000-0000-4000-8000-000000000011',
+      (select id from public.inventory_purchase_orders where operation_id = 'c1900000-0000-4000-8000-0000000000f1'),
+      'Fremd', 'Stück')) not like '%violates foreign key constraint%' then
+    raise exception 'an order line must stay inside its order''s organization';
+  end if;
+end $$;
+
+-- The organization's teardown takes its orders with their suppliers, work, Lager and articles.
+do $$ begin
+  perform set_config('app.deleting_organization_ids', 'c1900000-0000-4000-8000-000000000010', true);
+  delete from public.organizations where id = 'c1900000-0000-4000-8000-000000000010';
+  if exists (select 1 from public.inventory_purchase_orders where organization_id = 'c1900000-0000-4000-8000-000000000010')
+    or exists (select 1 from public.inventory_purchase_order_lines
+      where organization_id = 'c1900000-0000-4000-8000-000000000010') then
+    raise exception 'the organization''s teardown must take its orders and their lines';
   end if;
 end $$;
 

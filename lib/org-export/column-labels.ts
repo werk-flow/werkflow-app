@@ -94,7 +94,7 @@ export const COLUMN_LABELS: Record<LabeledColumn, string> = {
   evidence_revision_id: 'Arbeitsnachweis-Fassung des Nachtrags (ID)',
   base_unit: 'Basiseinheit',
   kommission: 'Kommission',
-  requested_lines: 'Übermittelte Positionen',
+  request: 'Übermittelte Bestellung',
   lead_state: 'Stand Projektleitung',
   reverses_id: 'Zurückgenommene Entscheidung (ID)',
   billable_quantity: 'Abrechenbare Menge',

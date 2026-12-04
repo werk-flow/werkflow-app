@@ -77,21 +77,7 @@ await assertRefused(
   'one-call',
 );
 
-// The article's unit changed since the dialog showed it: refused before the write.
-refuseForeignIds(world, new Map());
-await assertRefused(
-  world,
-  [
-    [
-      'changed unit',
-      () => createPurchaseOrder({ ...input, lines: [{ itemId, quantity: 5, unit: 'piece' }] }),
-    ],
-  ],
-  { success: false, error: 'unit_changed' },
-  'reads',
-);
-
-// The office's order names its organization, actor, target and each article's unit from the article.
+// The office's order names its organization, actor, target and the unit the dialog showed.
 refuseForeignIds(world, new Map(), orderId);
 assert.deepEqual(await createPurchaseOrder(input), { success: true, orderId });
 const call = world.rpcCalls.at(-1);
@@ -101,7 +87,9 @@ assert.equal(call?.args.p_actor_id, CALLER_ID);
 assert.equal(call?.args.p_job_id, jobId);
 assert.equal(call?.args.p_location_id, null);
 assert.equal(call?.args.p_state, 'bestellt');
-assert.deepEqual(call?.args.p_lines, [{ itemId, quantity: 25, unit: 'meter', unitText: 'Meter' }]);
+assert.deepEqual(call?.args.p_lines, [
+  { itemId, quantity: 25, unit: 'meter', unitText: 'Meter', baseUnit: 'meter' },
+]);
 
 signInAs(world, 'admin');
 refuseForeignIds(world, new Map(), 'storniert');

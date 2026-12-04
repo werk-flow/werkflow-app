@@ -4359,18 +4359,18 @@ export type Database = {
         };
         Relationships: [
           {
-            foreignKeyName: "inventory_purchase_order_lines_item_id_fkey";
-            columns: ["item_id"];
+            foreignKeyName: "inventory_purchase_order_lines_item_id_organization_id_fkey";
+            columns: ["item_id", "organization_id"];
             isOneToOne: false;
             referencedRelation: "inventory_items";
-            referencedColumns: ["id"];
+            referencedColumns: ["id", "organization_id"];
           },
           {
-            foreignKeyName: "inventory_purchase_order_lines_order_id_fkey";
-            columns: ["order_id"];
+            foreignKeyName: "inventory_purchase_order_lines_order_id_organization_id_fkey";
+            columns: ["order_id", "organization_id"];
             isOneToOne: false;
             referencedRelation: "inventory_purchase_orders";
-            referencedColumns: ["id"];
+            referencedColumns: ["id", "organization_id"];
           },
           {
             foreignKeyName: "inventory_purchase_order_lines_organization_id_fkey";
@@ -4394,7 +4394,7 @@ export type Database = {
           operation_id: string;
           organization_id: string;
           project_id: string | null;
-          requested_lines: Json;
+          request: Json;
           state: string;
           supplier_id: string;
           supplier_order_number: string | null;
@@ -4412,7 +4412,7 @@ export type Database = {
           operation_id: string;
           organization_id: string;
           project_id?: string | null;
-          requested_lines: Json;
+          request: Json;
           state: string;
           supplier_id: string;
           supplier_order_number?: string | null;
@@ -4430,7 +4430,7 @@ export type Database = {
           operation_id?: string;
           organization_id?: string;
           project_id?: string | null;
-          requested_lines?: Json;
+          request?: Json;
           state?: string;
           supplier_id?: string;
           supplier_order_number?: string | null;
@@ -4438,18 +4438,18 @@ export type Database = {
         };
         Relationships: [
           {
-            foreignKeyName: "inventory_purchase_orders_job_id_fkey";
-            columns: ["job_id"];
+            foreignKeyName: "inventory_purchase_orders_job_id_organization_id_fkey";
+            columns: ["job_id", "organization_id"];
             isOneToOne: false;
             referencedRelation: "jobs";
-            referencedColumns: ["id"];
+            referencedColumns: ["id", "organization_id"];
           },
           {
-            foreignKeyName: "inventory_purchase_orders_location_id_fkey";
-            columns: ["location_id"];
+            foreignKeyName: "inventory_purchase_orders_location_id_organization_id_fkey";
+            columns: ["location_id", "organization_id"];
             isOneToOne: false;
             referencedRelation: "inventory_locations";
-            referencedColumns: ["id"];
+            referencedColumns: ["id", "organization_id"];
           },
           {
             foreignKeyName: "inventory_purchase_orders_organization_id_fkey";
@@ -4459,18 +4459,18 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
-            foreignKeyName: "inventory_purchase_orders_project_id_fkey";
-            columns: ["project_id"];
+            foreignKeyName: "inventory_purchase_orders_project_id_organization_id_fkey";
+            columns: ["project_id", "organization_id"];
             isOneToOne: false;
             referencedRelation: "projects";
-            referencedColumns: ["id"];
+            referencedColumns: ["id", "organization_id"];
           },
           {
-            foreignKeyName: "inventory_purchase_orders_supplier_id_fkey";
-            columns: ["supplier_id"];
+            foreignKeyName: "inventory_purchase_orders_supplier_id_organization_id_fkey";
+            columns: ["supplier_id", "organization_id"];
             isOneToOne: false;
             referencedRelation: "inventory_suppliers";
-            referencedColumns: ["id"];
+            referencedColumns: ["id", "organization_id"];
           },
         ];
       };

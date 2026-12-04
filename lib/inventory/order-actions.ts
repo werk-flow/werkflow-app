@@ -3,10 +3,8 @@
 import { revalidatePath } from 'next/cache';
 
 import type { ActionResult } from '@/lib/action-result';
-import { logError } from '@/lib/logging';
 import { resolveManagerContext } from '@/lib/org/manager-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { readInBatches } from '@/lib/supabase/query-batches';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';
 import { uuidSchema } from '@/lib/validation/uuid';
@@ -54,23 +52,7 @@ export async function createPurchaseOrder(
   const input = parsed.data;
   const admin = createSupabaseAdminClient();
 
-  // The unit of each article as the order states it; an article of another organization stays unknown here.
-  const itemIds = [...new Set(input.lines.map((line) => line.itemId))];
-  const { data: items, error: itemsError } = await readInBatches(itemIds, (batch) =>
-    admin
-      .from('inventory_items')
-      .select('id, unit')
-      .eq('organization_id', auth.context.orgId)
-      .in('id', [...batch]),
-  );
-  if (itemsError) {
-    logError('createPurchaseOrder: article read failed', itemsError);
-    return { success: false, error: 'save_failed' };
-  }
-  const units = new Map(items.map((item) => [item.id, item.unit]));
-  // An article whose unit changed since the dialog showed it would count the quantity in another unit.
-  if (input.lines.some((line) => units.has(line.itemId) && units.get(line.itemId) !== line.unit))
-    return { success: false, error: 'unit_changed' };
+  // Each line counts in the unit the dialog showed; the database refuses an article whose unit changed since.
   const lines = input.lines.map((line) => {
     const known = INVENTORY_UNITS.find((definition) => definition.code === line.unit);
     return {
@@ -78,6 +60,7 @@ export async function createPurchaseOrder(
       quantity: line.quantity,
       unit: known?.code ?? null,
       unitText: known?.label ?? line.unit,
+      baseUnit: line.unit,
     };
   });
 

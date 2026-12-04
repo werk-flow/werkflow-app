@@ -7,8 +7,11 @@
 --    werk-flow/werkflow-planning#736); a manual order starts as bestellt.
 --    teilweise_geliefert and geliefert follow the goods receipt of part 2;
 --    storniert ends an order before anything arrived. An order is history: it
---    is never deleted, and its supplier, job, project and Lager are kept
---    (on delete restrict). An order is not a document WerkFlow sends.
+--    is never deleted, and its supplier, job, project and Lager are kept: a
+--    delete of one of them is refused (no action, checked at the end of the
+--    statement, so an organization's teardown takes both sides). Every
+--    reference is composite with organization_id. An order is not a document
+--    WerkFlow sends.
 -- 2. inventory_purchase_order_lines keeps each line as stated: the supplier's
 --    article number, a short text, the quantity with the unit as written
 --    (unit_text) and its code from the unit list (unit; null when the text
@@ -39,10 +42,10 @@
 create table public.inventory_purchase_orders (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references public.organizations (id) on delete cascade,
-  supplier_id uuid not null references public.inventory_suppliers (id) on delete restrict,
-  job_id uuid references public.jobs (id) on delete restrict,
-  project_id uuid references public.projects (id) on delete restrict,
-  location_id uuid references public.inventory_locations (id) on delete restrict,
+  supplier_id uuid not null,
+  job_id uuid,
+  project_id uuid,
+  location_id uuid,
   supplier_order_number text check (supplier_order_number is null
     or (supplier_order_number = btrim(supplier_order_number) and length(supplier_order_number) between 1 and 100)),
   kommission text check (kommission is null
@@ -51,8 +54,8 @@ create table public.inventory_purchase_orders (
     'warenkorb', 'bestellt', 'teilweise_geliefert', 'geliefert', 'storniert'
   )),
   operation_id uuid not null,
-  -- The lines as the caller sent them: a repeat under the same operation id must send the same.
-  requested_lines jsonb not null,
+  -- The request as the caller sent it: a repeat under the same operation id must send the same.
+  request jsonb not null,
   -- Attribution without a foreign key, as the inventory ledgers keep it.
   created_by uuid not null,
   created_at timestamptz not null default now(),
@@ -63,28 +66,36 @@ create table public.inventory_purchase_orders (
   constraint inventory_purchase_orders_cancellation check (
     (state = 'storniert') = (cancelled_at is not null) and (cancelled_by is null or cancelled_at is not null)
   ),
-  unique (organization_id, operation_id)
+  unique (organization_id, operation_id),
+  unique (id, organization_id),
+  -- Every reference stays inside the organization (data-model.md, tenant boundary). No action,
+  -- not restrict: an organization's teardown deletes both sides in one statement.
+  foreign key (supplier_id, organization_id) references public.inventory_suppliers (id, organization_id),
+  foreign key (job_id, organization_id) references public.jobs (id, organization_id),
+  foreign key (project_id, organization_id) references public.projects (id, organization_id),
+  foreign key (location_id, organization_id) references public.inventory_locations (id, organization_id)
 );
 create index inventory_purchase_orders_list_idx
   on public.inventory_purchase_orders (organization_id, created_at desc, id desc);
 create index inventory_purchase_orders_state_idx
   on public.inventory_purchase_orders (organization_id, state, created_at desc);
-create index inventory_purchase_orders_supplier_idx on public.inventory_purchase_orders (supplier_id);
-create index inventory_purchase_orders_job_idx on public.inventory_purchase_orders (job_id)
+create index inventory_purchase_orders_supplier_idx
+  on public.inventory_purchase_orders (supplier_id, organization_id);
+create index inventory_purchase_orders_job_idx on public.inventory_purchase_orders (job_id, organization_id)
   where job_id is not null;
-create index inventory_purchase_orders_project_idx on public.inventory_purchase_orders (project_id)
-  where project_id is not null;
-create index inventory_purchase_orders_location_idx on public.inventory_purchase_orders (location_id)
-  where location_id is not null;
+create index inventory_purchase_orders_project_idx
+  on public.inventory_purchase_orders (project_id, organization_id) where project_id is not null;
+create index inventory_purchase_orders_location_idx
+  on public.inventory_purchase_orders (location_id, organization_id) where location_id is not null;
 
 create table public.inventory_purchase_order_lines (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references public.organizations (id) on delete cascade,
-  order_id uuid not null references public.inventory_purchase_orders (id) on delete restrict,
+  order_id uuid not null,
   position integer not null check (position between 1 and 500),
   supplier_article_number text check (supplier_article_number is null
     or (supplier_article_number = btrim(supplier_article_number) and length(supplier_article_number) between 1 and 200)),
-  item_id uuid references public.inventory_items (id) on delete restrict,
+  item_id uuid,
   short_text text not null check (short_text = btrim(short_text) and length(short_text) between 1 and 500),
   quantity numeric(12,3) not null check (quantity > 0),
   unit_text text not null check (unit_text = btrim(unit_text) and length(unit_text) between 1 and 40),
@@ -99,11 +110,15 @@ create table public.inventory_purchase_order_lines (
     base_quantity is null or (item_id is not null and unit is not null)
   ),
   constraint inventory_purchase_order_lines_base_unit check ((base_quantity is null) = (base_unit is null)),
-  unique (order_id, position)
+  unique (order_id, position),
+  foreign key (order_id, organization_id) references public.inventory_purchase_orders (id, organization_id),
+  foreign key (item_id, organization_id) references public.inventory_items (id, organization_id)
 );
 create index inventory_purchase_order_lines_org_idx on public.inventory_purchase_order_lines (organization_id);
-create index inventory_purchase_order_lines_item_idx on public.inventory_purchase_order_lines (item_id)
-  where item_id is not null;
+create index inventory_purchase_order_lines_order_idx
+  on public.inventory_purchase_order_lines (order_id, organization_id);
+create index inventory_purchase_order_lines_item_idx
+  on public.inventory_purchase_order_lines (item_id, organization_id) where item_id is not null;
 
 alter table public.inventory_purchase_orders enable row level security;
 alter table public.inventory_purchase_order_lines enable row level security;
@@ -160,7 +175,9 @@ declare
   v_catalog public.inventory_supplier_catalog_articles;
   v_article_number text;
   v_short_text text;
-  v_quantity numeric(12,3);
+  -- Unconstrained, so a quantity with more than three decimals is refused, not rounded.
+  v_quantity numeric;
+  v_request jsonb;
   v_unit_text text;
   v_unit text;
   v_base numeric(12,3);
@@ -185,23 +202,17 @@ begin
     raise exception 'not_authorized';
   end if;
 
-  -- A repeat answers the first order; two concurrent calls wait for each other here.
+  -- A repeat answers the first order when it sent exactly the same; two concurrent calls wait
+  -- for each other here. Checked before any live state, which may have changed since.
+  v_request := jsonb_build_object('supplierId', p_supplier_id, 'jobId', p_job_id, 'projectId', p_project_id,
+    'locationId', p_location_id, 'state', p_state, 'supplierOrderNumber', p_supplier_order_number,
+    'kommission', p_kommission, 'lines', p_lines);
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
     p_organization_id::text || ':purchase_order:' || p_operation_id::text, 0));
   select * into v_existing from public.inventory_purchase_orders purchase_order
   where purchase_order.organization_id = p_organization_id and purchase_order.operation_id = p_operation_id;
   if found then
-    if v_existing.supplier_id = p_supplier_id
-      and v_existing.job_id is not distinct from p_job_id
-      and v_existing.project_id is not distinct from p_project_id
-      and v_existing.location_id is not distinct from p_location_id
-      and v_existing.state = p_state
-      and v_existing.supplier_order_number is not distinct from nullif(btrim(coalesce(p_supplier_order_number, '')), '')
-      and v_existing.kommission is not distinct from nullif(btrim(coalesce(p_kommission, '')), '')
-      and v_existing.requested_lines = p_lines
-    then
-      return v_existing.id;
-    end if;
+    if v_existing.request = v_request then return v_existing.id; end if;
     raise exception 'purchase_order_idempotency_conflict';
   end if;
 
@@ -236,11 +247,20 @@ begin
   end if;
 
   insert into public.inventory_purchase_orders (organization_id, supplier_id, job_id, project_id,
-    location_id, supplier_order_number, kommission, state, operation_id, requested_lines, created_by)
+    location_id, supplier_order_number, kommission, state, operation_id, request, created_by)
   values (p_organization_id, p_supplier_id, p_job_id, p_project_id, p_location_id,
     nullif(btrim(coalesce(p_supplier_order_number, '')), ''), nullif(btrim(coalesce(p_kommission, '')), ''),
-    p_state, p_operation_id, p_lines, p_actor_id)
+    p_state, p_operation_id, v_request, p_actor_id)
   returning id into v_order_id;
+
+  -- Catalog rows in id order: adopting one holds its row to the end, so two orders that name the
+  -- same catalog articles in another order never wait on each other in a cycle.
+  perform 1 from public.inventory_supplier_catalog_articles catalog
+  where catalog.organization_id = p_organization_id and catalog.id in (
+    select (line ->> 'catalogArticleId')::uuid from jsonb_array_elements(p_lines) line
+    where jsonb_typeof(line) = 'object' and line ->> 'catalogArticleId' is not null)
+  order by catalog.id
+  for update;
 
   for v_line in select value from jsonb_array_elements(p_lines) loop
     v_position := v_position + 1;
@@ -314,7 +334,9 @@ begin
     end if;
     if v_short_text is null then raise exception 'invalid_input'; end if;
     -- An article the caller chose counts in the unit the caller showed, or the line is refused.
-    if v_line ->> 'itemId' is not null and v_base is null then
+    -- baseUnit is the unit the caller showed the article in; it must still be the article's.
+    if v_line ->> 'itemId' is not null
+      and (v_base is null or v_item.unit is distinct from coalesce(v_line ->> 'baseUnit', v_item.unit)) then
       raise exception 'unit_changed' using detail = v_position::text;
     end if;
 
@@ -391,6 +413,22 @@ begin
   if not found then raise exception 'order_not_found'; end if;
   if v_order.state = 'storniert' then return v_order.state; end if;
   if v_order.state not in ('warenkorb', 'bestellt') then raise exception 'order_not_cancellable'; end if;
+
+  -- The work, then every planned line, before any article lock: a reservation that holds one of
+  -- the lines then waits here instead of for an article lock this cancellation already holds.
+  perform 1 from public.jobs job
+  where job.id = v_order.job_id and job.organization_id = p_organization_id for key share;
+  -- A job's project too, as remove_job_material_line locks it before the line.
+  perform 1 from public.projects project
+  where project.organization_id = p_organization_id and project.id = coalesce(v_order.project_id,
+    (select job.project_id from public.jobs job where job.id = v_order.job_id))
+  for key share;
+  perform 1 from public.job_material_lines material
+  where material.organization_id = p_organization_id and material.source_kind = 'purchase_order_line'
+    and material.source_id in (
+      select line.id from public.inventory_purchase_order_lines line where line.order_id = v_order.id)
+  order by material.id
+  for update;
 
   for v_line_id in
     select material.id from public.inventory_purchase_order_lines line

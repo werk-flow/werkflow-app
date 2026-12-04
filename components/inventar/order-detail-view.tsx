@@ -57,7 +57,7 @@ function baseLabel(line: PurchaseOrderLine): string {
 
 /** An order with its facts and lines; „Stornieren“ while nothing has arrived. */
 export function PurchaseOrderDetailView({ order }: { order: PurchaseOrderDetail }) {
-  useRealtimeRouterRefresh({ tables: ['inventory_page_signals', 'job_material_lines'] });
+  useRealtimeRouterRefresh({ tables: ['inventory_page_signals'] });
   return (
     <div className="space-y-6">
       <section className="space-y-3" aria-label="Angaben zur Bestellung">
