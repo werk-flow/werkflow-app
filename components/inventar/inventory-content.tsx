@@ -67,6 +67,14 @@ const InventoryMovementsView = dynamic(
   },
 );
 
+/** The orders tab's page (null on every other tab) and its „Bestellung anlegen“. */
+type OrdersTabState = {
+  orders: PurchaseOrderPage | null;
+  onCreate: () => void;
+  /** The create dialog's module is still downloading. */
+  createPending: boolean;
+};
+
 /** The tables whose changes refresh the office's `/inventar`. */
 const OFFICE_INVENTORY_TABLES: readonly RealtimeTable[] = [
   'inventory_categories',
@@ -135,9 +143,7 @@ export function InventoryContent({ overview, history, orders }: InventoryContent
         <InventoryTabs
           overview={overview}
           history={history}
-          orders={orders}
-          onCreateOrder={() => setOrderDialogOpen(true)}
-          createOrderPending={orderDialogWaiting}
+          ordersTab={{ orders, onCreate: () => setOrderDialogOpen(true), createPending: orderDialogWaiting }}
           navigation={navigation}
           filters={filters}
           editing={editing}
@@ -211,9 +217,7 @@ function InventoryHeaderActions({
 function InventoryTabs({
   overview,
   history,
-  orders,
-  onCreateOrder,
-  createOrderPending,
+  ordersTab,
   navigation,
   filters,
   editing,
@@ -222,9 +226,7 @@ function InventoryTabs({
 }: {
   overview: InventoryOverview;
   history: InventoryMovementPage | null;
-  orders: PurchaseOrderPage | null;
-  onCreateOrder: () => void;
-  createOrderPending: boolean;
+  ordersTab: OrdersTabState;
   navigation: ReturnType<typeof useListNavigation>;
   filters: ReturnType<typeof useInventoryFilters>;
   editing: ReturnType<typeof useInventoryEditing>;
@@ -271,13 +273,13 @@ function InventoryTabs({
       </TabsContent>
 
       <TabsContent value="orders" className="mt-4">
-        {orders && (
+        {ordersTab.orders && (
           <OrdersTab
-            orders={orders}
+            orders={ordersTab.orders}
             overview={overview}
             navigation={navigation}
-            onCreate={onCreateOrder}
-            createPending={createOrderPending}
+            onCreate={ordersTab.onCreate}
+            createPending={ordersTab.createPending}
           />
         )}
       </TabsContent>
