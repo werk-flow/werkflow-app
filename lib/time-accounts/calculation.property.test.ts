@@ -245,12 +245,14 @@ describe('A period calculation', () => {
             startedAt: new Date(berlinMidnightMs(split) - 29_000).toISOString(),
             endedAt: new Date(berlinMidnightMs(split) + 29_000).toISOString(),
           });
+          // Supplement partitioning is covered above. This property isolates the
+          // recorded and credited minute rounding from those classifications.
           const calculate = (start: string, end: string) =>
             calculateEmployeePeriod(
               input(
                 { start, end },
                 {
-                  policy,
+                  policy: creditOnly(policy),
                   activityIntervals: intervals,
                 },
               ),
@@ -260,7 +262,6 @@ describe('A period calculation', () => {
           for (const key of ['sourceMinutes', 'creditedMinutes', 'periodDeltaMinutes'] as const)
             expect(parts.reduce((sum, part) => sum + part[key], 0)).toBe(whole[key]);
           expect(parts.flatMap((part) => part.activityBuckets)).toEqual([...whole.activityBuckets]);
-          expect(parts.flatMap((part) => part.supplementBuckets)).toEqual([...whole.supplementBuckets]);
           const sourceSeconds = seconds.reduce((sum, value) => sum + value, 29);
           expect(whole.sourceMinutes).toBe(2 * Math.floor(sourceSeconds / 60 + 0.5));
         },
