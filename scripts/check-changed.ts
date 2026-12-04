@@ -36,7 +36,7 @@ const changed = [
   ]),
 ];
 const unitTestSources = unitTestSourcesOf(
-  git('ls-files', '-z', 'lib/*.test.ts', 'lib/*.test.tsx', 'lib/*.test.mjs'),
+  git('ls-files', '-z', 'lib/*.test.ts', 'lib/*.test.tsx', 'lib/*.test.mjs', 'apps/mobile/src/*.test.ts'),
   present,
   (file) => readFileSync(resolve(repositoryRoot, file), 'utf8'),
 );

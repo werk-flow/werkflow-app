@@ -6,7 +6,7 @@ Start with `AGENTS.md`; read only entries that apply. A task adds the **Current 
 
 ### Technical (`docs/technical/`)
 
-- [architecture.md](technical/architecture.md): runtime shape, Supabase access, auth and organization context, deployment.
+- [architecture.md](technical/architecture.md): runtime shape, Supabase access, auth, organization context, deployment, phone app.
 - [data-model.md](technical/data-model.md): tenant boundary, roles, concept ownership, history rules.
 - [environments.md](technical/environments.md): Supabase, env files, R2, credentials, migrations, worktrees, releases.
 - [machine-setup.md](technical/machine-setup.md): new machines, background jobs.
