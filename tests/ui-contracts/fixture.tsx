@@ -1,3 +1,4 @@
+import { PackagesContractFixture } from './leistungen-packages-boundaries';
 import { PlanningOptionContractFixture } from './planning-option-boundaries';
 import { RouteRefreshFixture } from './route-refresh-boundaries';
 import { PresentationFixture } from './presentation-fixture';
@@ -667,6 +668,10 @@ createRoot(root).render(
     <SupplierCatalogContractFixture />
   ) : window.uiContractFixture === 'inventory-movements' ? (
     <InventoryMovementsContractFixture />
+  ) : window.uiContractFixture === 'leistungen-packages' ? (
+    <BannerProvider>
+      <PackagesContractFixture />
+    </BannerProvider>
   ) : window.uiContractFixture === 'leistungen' ? (
     <LeistungenContractFixture />
   ) : window.uiContractFixture === 'customer-conditions' ? (
