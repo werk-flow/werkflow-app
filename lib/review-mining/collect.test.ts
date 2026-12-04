@@ -1,5 +1,5 @@
 // The collector over a fake GitHub: rows from every source, the summary's counts and unread
-// ledgers, and the refusal to spend the shared REST budget (lib/review-mining/collect.ts).
+// ledgers (lib/review-mining/collect.ts).
 import { describe, expect, test } from 'bun:test';
 
 import { collectFindings, windowEnding } from './collect';
@@ -22,7 +22,7 @@ function comment(id: number, inReplyToId: number | null, author: string, body: s
   return { id, inReplyToId, author, body, path: 'lib/a.ts', line: 3, url: `c/${id}`, createdAt };
 }
 
-function fakeReader(pulls: ClosedPull[], remaining = 5000): ReviewSourceReader & { threadReads: number[] } {
+function fakeReader(pulls: ClosedPull[]): ReviewSourceReader & { threadReads: number[] } {
   const threadReads: number[] = [];
   return {
     threadReads,
@@ -39,22 +39,29 @@ function fakeReader(pulls: ClosedPull[], remaining = 5000): ReviewSourceReader &
     reviews: () => Promise.resolve([]),
     issueComments: (pr) =>
       Promise.resolve(
-        pr === 2
+        pr === 1
           ? [
-              { author: 'someone', body: 'S2 [nit] fixed: renamed.', createdAt: '2026-11-19T00:00:00Z' },
               {
-                author: 'github-actions[bot]',
-                body: 'S3 [nit] fixed: bot.',
-                createdAt: '2026-11-19T00:00:00Z',
+                author: 'someone',
+                body: 'S9 [should] fixed: a ledger quoted from elsewhere.',
+                createdAt: 'x',
               },
             ]
-          : [],
+          : pr === 2
+            ? [
+                { author: 'someone', body: 'S2 [nit] fixed: renamed.', createdAt: '2026-11-19T00:00:00Z' },
+                {
+                  author: 'github-actions[bot]',
+                  body: 'S3 [nit] fixed: bot.',
+                  createdAt: '2026-11-19T00:00:00Z',
+                },
+              ]
+            : [],
       ),
     resolvedRoots: (pr) => {
       threadReads.push(pr);
       return Promise.resolve(new Map([[10, true]]));
     },
-    restBudget: () => Promise.resolve({ remaining, resetsAt: '2026-11-20T01:00:00.000Z' }),
   };
 }
 
@@ -95,12 +102,5 @@ describe('collectFindings', () => {
       bySource: { coderabbit: { declined: 1 }, sol: { fixed: 2 } },
     });
     expect(reader.threadReads).toEqual([1]);
-  });
-
-  test('refuses to start when the run would leave too little REST budget', async () => {
-    const reader = fakeReader(pulls, 400);
-    await expect(collectFindings(reader, WINDOW)).rejects.toThrow(
-      'start again after 2026-11-20T01:00:00.000Z',
-    );
   });
 });

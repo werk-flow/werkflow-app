@@ -49,21 +49,35 @@ function answerHead(text: string): string {
     .toLowerCase();
 }
 
-// An outcome after a label, as "blocker: fixed in …" or "hidden values: fixed with …"; the first wins.
+// An answer that says the finding is still unsettled.
+const UNSETTLED = /^(still open|open\b|unresolved|not (yet )?(addressed|resolved))/;
+// An outcome inside the text, as "the guard: fixed with …"; the first wins.
 const OUTCOME_WORD =
-  /\b(not (?:yet )?(?:fixed|accepted|resolved)|unfixed|still open|declined|dismissed|disagreed?|disputed|rejected|fixed|repaired|resolved|accepted)\b/;
+  /\b(not (?:yet )?(?:addressed|resolved)|still open|unresolved|not (?:yet )?(?:fixed|accepted)|unfixed|declined|dismissed|disagreed?|disputed|rejected|fixed|repaired|resolved|accepted)\b/;
 
-/** Reads a reply or a ledger outcome by its opening words, else by its first outcome word; null when neither reads. */
-export function dispositionOf(text: string): Disposition | null {
-  const head = answerHead(text);
-  if (/^(still open|open\b|unresolved|not (yet )?(addressed|resolved))/.test(head)) return null;
+function opening(head: string): Disposition | 'unsettled' | null {
+  if (UNSETTLED.test(head)) return 'unsettled';
   if (DECLINED.test(head)) return 'declined';
   if (FIXED.test(head)) return 'fixed';
-  if (ACCEPTED.test(head)) return 'accepted';
+  return ACCEPTED.test(head) ? 'accepted' : null;
+}
+
+function outcomeWord(head: string): Disposition | 'unsettled' | null {
   const word = OUTCOME_WORD.exec(head)?.[1];
-  if (!word || word === 'still open') return null;
+  if (!word) return null;
+  if (UNSETTLED.test(word)) return 'unsettled';
   if (/^(fixed|repaired)$/.test(word)) return 'fixed';
   return /^(resolved|accepted)$/.test(word) ? 'accepted' : 'declined';
+}
+
+/**
+ * Reads a reply or a ledger outcome by its opening words, then by the words after a leading label
+ * ("should: not resolved"), then by its first outcome word. Null when none reads or it is unsettled.
+ */
+export function dispositionOf(text: string): Disposition | null {
+  const head = answerHead(text);
+  const found = opening(head) ?? opening(head.replace(/^[^:]{1,40}:\s*/, '')) ?? outcomeWord(head);
+  return found === 'unsettled' ? null : found;
 }
 
 /** The first abbreviated or full commit hash the text names, as in "Fixed in `e89d68374`". */

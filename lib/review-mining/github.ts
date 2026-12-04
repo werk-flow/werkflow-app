@@ -14,8 +14,6 @@ export type ClosedPull = {
 
 type IssueComment = { author: string; body: string; createdAt: string };
 
-type RateBudget = { remaining: number; resetsAt: string };
-
 /** What the collector reads; the tests give it a fake. */
 export type ReviewSourceReader = {
   closedPulls(since: Date, until: Date): Promise<ClosedPull[]>;
@@ -24,7 +22,6 @@ export type ReviewSourceReader = {
   issueComments(pr: number): Promise<IssueComment[]>;
   /** Thread resolution by the id of each thread's first comment. */
   resolvedRoots(pr: number): Promise<Map<number, boolean>>;
-  restBudget(): Promise<RateBudget>;
 };
 
 const login = z.object({ login: z.string() }).nullable();
@@ -56,24 +53,13 @@ const reviewSchema = z.object({
   html_url: z.string(),
 });
 const issueCommentSchema = z.object({ user: login, body: z.string().nullable(), created_at: z.string() });
-const threadPageSchema = z.object({
-  data: z.object({
-    repository: z.object({
-      pullRequest: z.object({
-        reviewThreads: z.object({
-          nodes: z.array(
-            z.object({
-              isResolved: z.boolean(),
-              comments: z.object({ nodes: z.array(z.object({ databaseId: z.number().nullable() })) }),
-            }),
-          ),
-        }),
-      }),
-    }),
-  }),
+const nodes = <Item>(item: z.ZodType<Item>) => z.object({ nodes: z.array(item) });
+const thread = z.object({
+  isResolved: z.boolean(),
+  comments: nodes(z.object({ databaseId: z.number().nullable() })),
 });
-const rateSchema = z.object({
-  resources: z.object({ core: z.object({ remaining: z.number(), reset: z.number() }) }),
+const threadPageSchema = z.object({
+  data: z.object({ repository: z.object({ pullRequest: z.object({ reviewThreads: nodes(thread) }) }) }),
 });
 
 const THREADS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
@@ -112,41 +98,52 @@ async function allPages<Item>(run: GhRunner, path: string, item: z.ZodType<Item>
 }
 
 /**
- * The PRs closed inside the window, from the closed list sorted by last update. A PR closed inside
- * the window was updated inside it or later, so the first page that ends before the window is the
- * last one read. A PR updated during the scan moves to page 1 and shifts the rest, so a number read
- * twice means a skipped one: the scan starts again. Fails past the page cap or the third shift.
+ * One pass over the closed list sorted by last update, to the first page that ends before the
+ * window (a PR closed inside it was updated inside it or later). A PR updated or reopened during
+ * the pass shifts the pages; a number read twice shows it, and gives null. Fails past the page cap.
  */
-async function readClosedPulls(
-  fetchPage: (page: number) => Promise<unknown>,
+async function scanClosedPulls(
+  fetchPage: PageFetcher,
   since: Date,
   until: Date,
-): Promise<ClosedPull[]> {
-  for (let attempt = 1; attempt <= 3; attempt += 1) {
-    const seen = new Map<number, ClosedPull | null>();
-    let shifted = false;
-    for (let page = 1; page <= PULL_PAGE_CAP && !shifted; page += 1) {
-      const items = z.array(pullSchema).parse(await fetchPage(page));
-      shifted = items.some((pull) => seen.has(pull.number));
-      for (const pull of items) {
-        const closedAt = pull.closed_at ? new Date(pull.closed_at) : null;
-        const inside = closedAt !== null && closedAt >= since && closedAt < until;
-        const state = pull.merged_at ? 'merged' : 'closed';
-        seen.set(
-          pull.number,
-          inside ? { number: pull.number, state, body: pull.body ?? '', url: pull.html_url } : null,
-        );
-      }
-      const last = items.at(-1);
-      if (!shifted && (!last || new Date(last.updated_at) < since))
-        return [...seen.values()].filter((pull) => pull !== null);
-    }
-    if (!shifted)
-      throw new GitHubReadError(
-        `More than ${PULL_PAGE_CAP * 100} closed PRs were updated since ${since.toISOString()}; shorten the window`,
+): Promise<ClosedPull[] | null> {
+  const seen = new Map<number, ClosedPull | null>();
+  for (let page = 1; page <= PULL_PAGE_CAP; page += 1) {
+    const items = z.array(pullSchema).parse(await fetchPage(page));
+    if (items.some((pull) => seen.has(pull.number))) return null;
+    for (const pull of items) {
+      const closedAt = pull.closed_at ? new Date(pull.closed_at) : null;
+      const inside = closedAt !== null && closedAt >= since && closedAt < until;
+      const state = pull.merged_at ? 'merged' : 'closed';
+      seen.set(
+        pull.number,
+        inside ? { number: pull.number, state, body: pull.body ?? '', url: pull.html_url } : null,
       );
+    }
+    const last = items.at(-1);
+    if (!last || new Date(last.updated_at) < since) return [...seen.values()].filter((pull) => pull !== null);
   }
-  throw new GitHubReadError('The closed PR list moved during three scans; run again');
+  throw new GitHubReadError(
+    `More than ${PULL_PAGE_CAP * 100} closed PRs were updated since ${since.toISOString()}; shorten the window`,
+  );
+}
+
+type PageFetcher = (page: number) => Promise<unknown>;
+
+/** The PRs closed inside the window, once two passes in a row read the same PRs. A shift that skips a PR without a repeat, as a reopen does, changes the second pass. */
+async function readClosedPulls(fetchPage: PageFetcher, since: Date, until: Date): Promise<ClosedPull[]> {
+  let previous: string | null = null;
+  for (let pass = 1; pass <= 4; pass += 1) {
+    const pulls = await scanClosedPulls(fetchPage, since, until);
+    const numbers =
+      pulls
+        ?.map((pull) => pull.number)
+        .sort((left, right) => left - right)
+        .join(',') ?? null;
+    if (pulls && numbers === previous) return pulls;
+    previous = numbers;
+  }
+  throw new GitHubReadError('The closed PR list kept moving during four passes; run again');
 }
 
 /** A reader of one repository, `owner/name`, through `gh api`; a test passes its own runner. */
@@ -191,23 +188,12 @@ export function ghReader(repository: string, run: GhRunner = gh): ReviewSourceRe
       }));
     },
     async resolvedRoots(pr) {
-      const pages = z
-        .array(threadPageSchema)
-        .parse(
-          await run([
-            'graphql',
-            '--paginate',
-            '--slurp',
-            '-f',
-            `query=${THREADS_QUERY}`,
-            '-F',
-            `owner=${owner}`,
-            '-F',
-            `name=${name}`,
-            '-F',
-            `number=${pr}`,
-          ]),
-        );
+      const variables = Object.entries({ owner, name, number: pr }).flatMap(([key, value]) => [
+        '-F',
+        `${key}=${value}`,
+      ]);
+      const query = ['graphql', '--paginate', '--slurp', '-f', `query=${THREADS_QUERY}`, ...variables];
+      const pages = z.array(threadPageSchema).parse(await run(query));
       const roots = new Map<number, boolean>();
       for (const page of pages)
         for (const thread of page.data.repository.pullRequest.reviewThreads.nodes) {
@@ -215,10 +201,6 @@ export function ghReader(repository: string, run: GhRunner = gh): ReviewSourceRe
           if (rootId) roots.set(rootId, thread.isResolved);
         }
       return roots;
-    },
-    async restBudget() {
-      const { core } = rateSchema.parse(await run(['rate_limit'])).resources;
-      return { remaining: core.remaining, resetsAt: new Date(core.reset * 1000).toISOString() };
     },
   };
 }

@@ -146,7 +146,7 @@ export function bodyVendorFindings(context: PullContext, reviews: readonly Revie
     if (!source) continue;
     bodyChunks(review.body).forEach((chunk, index) => {
       const claim = vendorClaim(chunk.text);
-      const key = `${chunk.file}:${chunk.line}:${claim}`;
+      const key = `${source}:${chunk.file}:${chunk.line}:${claim}`;
       if (seen.has(key)) return;
       seen.add(key);
       rows.push({

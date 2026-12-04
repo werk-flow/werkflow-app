@@ -3,7 +3,7 @@
 // skill (.claude/skills/mistake-mining/SKILL.md).
 import { type Disposition, type FindingRow, type FindingSource, KEPT_DISPOSITIONS } from './finding';
 import type { ClosedPull, ReviewSourceReader } from './github';
-import { solFindings, solLedgerUnread } from './sol-ledger';
+import { namesSolRounds, solFindings, solLedgerUnread } from './sol-ledger';
 import { bodyVendorFindings, inlineVendorFindings, unreadVendorBodies, vendorOf } from './vendor-findings';
 
 export type MiningWindow = { since: Date; until: Date };
@@ -22,11 +22,8 @@ export type CollectionSummary = {
   vendorBodiesUnread: string[];
 };
 
-type PullReading = { rows: FindingRow[]; unreadBodies: string[] };
+type PullReading = { pr: number; rows: FindingRow[]; unreadBodies: string[]; solUnread: boolean };
 
-/** REST calls per PR (review comments, reviews, issue comments), plus a reserve for the other agents. */
-const CALLS_PER_PULL = 3;
-const RESERVED_CALLS = 500;
 const CONCURRENCY = 4;
 
 /** The window of `days` days that ends at the start of `until` (UTC). */
@@ -50,19 +47,20 @@ async function pullFindings(reader: ReviewSourceReader, pull: ClosedPull): Promi
     .filter((comment) => !comment.author.endsWith('[bot]'))
     .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
     .map((comment) => comment.body);
+  // Only a PR whose body names sol-loop rounds has a ledger; a quoted ledger elsewhere is no finding.
+  const solTexts = namesSolRounds(pull.body) ? [pull.body, ...authorTexts] : [];
+  const sol = solFindings(context, pull.url, solTexts);
+  const solUnread =
+    solTexts.length > 0 && solLedgerUnread(solTexts, new Set(sol.map((row) => row.findingId)));
   const rows = [
     ...inlineVendorFindings(context, comments, resolved),
     ...bodyVendorFindings(context, reviews),
-    ...solFindings(context, pull.url, [pull.body, ...authorTexts]),
+    ...sol,
   ];
-  return { rows, unreadBodies: unreadVendorBodies(reviews) };
+  return { pr: pull.number, rows, unreadBodies: unreadVendorBodies(reviews), solUnread };
 }
 
-function summarizeCollection(
-  window: MiningWindow,
-  pulls: readonly ClosedPull[],
-  readings: readonly PullReading[],
-): CollectionSummary {
+function summarizeCollection(window: MiningWindow, readings: readonly PullReading[]): CollectionSummary {
   const bySource: CollectionSummary['bySource'] = {
     coderabbit: { fixed: 0, accepted: 0, declined: 0, open: 0, unknown: 0 },
     greptile: { fixed: 0, accepted: 0, declined: 0, open: 0, unknown: 0 },
@@ -70,35 +68,24 @@ function summarizeCollection(
   };
   const rows = readings.flatMap((reading) => reading.rows);
   for (const row of rows) bySource[row.source][row.disposition] += 1;
-  const solIds = (pr: number): Set<string> =>
-    new Set(rows.filter((row) => row.source === 'sol' && row.pr === pr).map((row) => row.findingId));
   return {
     since: window.since.toISOString(),
     until: window.until.toISOString(),
-    pulls: pulls.length,
+    pulls: readings.length,
     findings: rows.length,
     bySource,
     kept: rows.filter((row) => KEPT_DISPOSITIONS.includes(row.disposition)).length,
-    solLedgersUnread: pulls
-      .filter((pull) => solLedgerUnread(pull.body, solIds(pull.number)))
-      .map((pull) => pull.number)
-      .sort((left, right) => left - right),
+    solLedgersUnread: readings.filter((reading) => reading.solUnread).map((reading) => reading.pr),
     vendorBodiesUnread: readings.flatMap((reading) => reading.unreadBodies),
   };
 }
 
-/** Reads every finding of the window. Refuses to start when the run would spend the shared REST budget. */
+/** Reads every finding of the window. */
 export async function collectFindings(
   reader: ReviewSourceReader,
   window: MiningWindow,
 ): Promise<{ rows: FindingRow[]; summary: CollectionSummary }> {
   const pulls = await reader.closedPulls(window.since, window.until);
-  const needed = pulls.length * CALLS_PER_PULL + RESERVED_CALLS;
-  const budget = await reader.restBudget();
-  if (budget.remaining < needed)
-    throw new Error(
-      `The run needs about ${needed} GitHub REST calls and ${budget.remaining} remain; start again after ${budget.resetsAt}`,
-    );
   const readings: PullReading[] = [];
   for (let index = 0; index < pulls.length; index += CONCURRENCY)
     readings.push(
@@ -108,6 +95,6 @@ export async function collectFindings(
     );
   return {
     rows: readings.flatMap((reading) => reading.rows),
-    summary: summarizeCollection(window, pulls, readings),
+    summary: summarizeCollection(window, readings),
   };
 }

@@ -109,9 +109,9 @@ function listEntries(lines: readonly string[]): LedgerEntry[] {
   return entries;
 }
 
-/** For the outcome, a table row wins over a list line, a known outcome over an unknown one, an earlier entry over a later one. */
+/** For the outcome, a known one wins over an unknown one, a table row over a list line, an earlier entry over a later one. */
 function rank(entry: LedgerEntry): number {
-  return (entry.fromTable ? 2 : 0) + (dispositionOf(entry.outcome) ? 1 : 0);
+  return (dispositionOf(entry.outcome) ? 2 : 0) + (entry.fromTable ? 1 : 0);
 }
 
 /**
@@ -150,16 +150,19 @@ export function solFindings(context: PullContext, url: string, texts: readonly s
     }));
 }
 
+/** Whether a PR body carries sol-loop's PR line with at least one round; only then is its ledger read. */
+export function namesSolRounds(body: string): boolean {
+  return /Reviewed with sol-loop:\s*[1-9]/i.test(body);
+}
+
 /**
- * Whether the body names Sol findings that no rule read: sol-loop rounds with an `S<n>` id the
- * parser missed, or with findings only in prose ("Round 1 found two nits"). "Approved (no
- * findings)" is no finding.
+ * Whether a ledger's texts name Sol findings that no rule read: an `S<n>` id the parser missed, or a
+ * count in prose ("Round 2 found two nits"), which may hide findings without an id.
  */
-export function solLedgerUnread(body: string, readIds: ReadonlySet<string>): boolean {
-  if (!/Reviewed with sol-loop:\s*[1-9]/i.test(body)) return false;
-  const named = body.match(/\bS\d+\b/g) ?? [];
-  if (named.some((id) => !readIds.has(id))) return true;
-  const prose =
-    /\b(blockers?|nits?)\b|\b(one|two|three|four|five|six|seven|eight|nine|\d+) (findings?|shoulds?)\b/i;
-  return readIds.size === 0 && prose.test(body);
+export function solLedgerUnread(texts: readonly string[], readIds: ReadonlySet<string>): boolean {
+  const text = texts.join('\n');
+  if ((text.match(/\bS\d+\b/g) ?? []).some((id) => !readIds.has(id))) return true;
+  return /\b(one|two|three|four|five|six|seven|eight|nine|\d+) (blockers?|nits?|findings?|shoulds?)\b/i.test(
+    text,
+  );
 }

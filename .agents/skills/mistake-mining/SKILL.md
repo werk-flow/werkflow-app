@@ -18,20 +18,16 @@ Every review finding the author kept is a mistake that reached a PR. When the sa
 bun scripts/review-mining/collect.ts --days <days since the previous run's until> --until <today, YYYY-MM-DD>
 ```
 
-The windows abut: read `until` on the previous run's issue (step 5). The first run took 30 days.
+The windows abut: read `until` on the previous run's issue (step 5); the first run took 30 days. It reads every PR closed in the window, writes `findings.jsonl` and `summary.json` to `~/scratch/review-mining/<until>/`, and prints the summary. It never writes to GitHub.
 
-It reads every PR closed in the window, writes `findings.jsonl` and `summary.json` to `~/scratch/review-mining/<until>/`, and prints the summary. It never writes to GitHub.
-
-- When it refuses for the shared GitHub REST budget, wait until the reset it names with one notified wait ([wait for a long run](../../../docs/technical/testing.md#wait-for-a-long-run)), then run it again.
-- A `gh` failure or a page-cap failure stops the run. Report the message; never mine a partial window.
+- When it refuses for the shared GitHub REST budget (it keeps 2,500 calls for the other agents), wait until the reset it names with one notified wait ([wait for a long run](../../../docs/technical/testing.md#wait-for-a-long-run)), then run it again.
+- A `gh` failure, the page cap or a list that keeps moving stops the run. Report the message; never mine a partial window.
 
 Done when `summary.json` exists for the window.
 
 ## 2. Settle what counts
 
-Only kept findings count: disposition `fixed` or `accepted`. `declined` findings do not count; note their number per source for the report.
-
-The collector reads dispositions by fixed rules, so two kinds need your judgment:
+Only kept findings count: disposition `fixed` or `accepted`. `declined` findings do not count; note their number per source for the report. The collector reads dispositions by fixed rules, so two kinds need your judgment:
 
 - Rows with `unknown` or `open`: read the finding at its `url`, its answer and the commits after it. It is kept when a later commit or the PR body shows the change, declined when the answer refutes it. An `open` finding nobody answered and nothing changed stays unsettled.
 - PRs in `solLedgersUnread` name Sol findings the rules did not read, and reviews in `vendorBodiesUnread` announce more findings than were read. Add each missing finding by hand.
@@ -44,7 +40,7 @@ A class is one wrong turn: the same mistake in reasoning, whatever the file. "A 
 
 1. Name each class by its wrong turn, in one line a later agent recognizes in a diff.
 2. Count occurrences: distinct defects. The same defect raised by Sol and CodeRabbit on one PR counts once; two places in one PR count twice.
-3. Read the previous run's issue (step 5). A class it listed once that appears again now counts both occurrences; a finding it already counted (the same link) counts once.
+3. Read the previous run's issue (step 5). A class it listed once that appears again now counts both occurrences; a finding it already counted (the same PR, source and finding id) counts once.
 4. Search for an existing mechanism: `git grep` the rule's owner doc, `eslint-rules/`, `lib/conventions/` and the [enforcement-ladder backlog](../../../docs/technical/enforcement-ladder-backlog.md). When a check exists and the mistake still got through, the class's prevention widens that check.
 
 Done when every kept finding sits in exactly one class.

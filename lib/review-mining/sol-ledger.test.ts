@@ -2,7 +2,7 @@
 // comments (lib/review-mining/sol-ledger.ts). Every text here is made up.
 import { describe, expect, test } from 'bun:test';
 
-import { solFindings, solLedgerUnread } from './sol-ledger';
+import { namesSolRounds, solFindings, solLedgerUnread } from './sol-ledger';
 
 const CONTEXT = { pr: 9, prState: 'merged' } as const;
 
@@ -96,6 +96,12 @@ describe('solFindings', () => {
     ].join('\n');
     const comment = 'S1 [should] declined: wrong.\nS2 [nit] fixed: renamed the helper.';
     expect(heads(body, comment)).toEqual(['S1 should fixed 1a2b3c4d5', 'S2 nit fixed null']);
+    const stillOpen = [
+      '| Id | Severity | Outcome |',
+      '| --- | --- | --- |',
+      '| S1 | should | Still open |',
+    ].join('\n');
+    expect(heads(stillOpen, 'S1 fixed in 1a2b3c4d5')).toEqual(['S1 should fixed 1a2b3c4d5']);
   });
 
   test('a later line settles a finding without replacing its claim, severity or place', () => {
@@ -109,12 +115,14 @@ describe('solFindings', () => {
 });
 
 describe('solLedgerUnread', () => {
-  const line = 'Reviewed with sol-loop: 2 rounds with a model.';
-  test('flags an id the parser missed, or findings only in prose', () => {
-    expect(solLedgerUnread(`${line}\nS1 fixed, and S2 (a stale read) too.`, new Set(['S1']))).toBe(true);
-    expect(solLedgerUnread(`${line} Round 1 found two nits, both fixed.`, new Set())).toBe(true);
-    expect(solLedgerUnread(`${line}\n- S1 fixed.`, new Set(['S1']))).toBe(false);
-    expect(solLedgerUnread(`${line} Sol verdict: approved (no findings).`, new Set())).toBe(false);
-    expect(solLedgerUnread('Reviewed with sol-loop: 0 rounds. S1 is a name.', new Set())).toBe(false);
+  test('flags an id the parser missed, or a count of findings in prose', () => {
+    expect(solLedgerUnread(['S1 fixed, and S2 (a stale read) too.'], new Set(['S1']))).toBe(true);
+    expect(solLedgerUnread(['- S1 fixed.', 'Round 2 found two nits, both fixed.'], new Set(['S1']))).toBe(
+      true,
+    );
+    expect(solLedgerUnread(['- S1 fixed.'], new Set(['S1']))).toBe(false);
+    expect(solLedgerUnread(['Sol verdict: approved (no findings).'], new Set())).toBe(false);
+    expect(namesSolRounds('Reviewed with sol-loop: 2 rounds with a model.')).toBe(true);
+    expect(namesSolRounds('Reviewed with sol-loop: 0 rounds.')).toBe(false);
   });
 });

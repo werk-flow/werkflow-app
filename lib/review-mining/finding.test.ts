@@ -5,7 +5,7 @@ import { describe, expect, test } from 'bun:test';
 import { commitNamedIn, type Disposition, dispositionOf, vendorClaim, vendorSeverity } from './finding';
 
 describe('dispositionOf', () => {
-  test.each<[string, Disposition]>([
+  test.each<[string, Disposition | null]>([
     ['Fixed in 1a2b3c4d5. The form now sends its revision.', 'fixed'],
     ['> [!NOTE]\n> 🤖 **An agent responding on behalf of someone**\n\nFixed in 1a2b3c4d5.', 'fixed'],
     ['fixed: one write per action', 'fixed'],
@@ -18,13 +18,12 @@ describe('dispositionOf', () => {
     ['blocker: fixed in 1a2b3c4d5 with a boundary test', 'fixed'],
     ['round 2 found it again; disputed with the lead', 'declined'],
     ['The cap was not fixed here; it is out of scope', 'declined'],
+    ['The message now says to recount.', null],
+    ['Still open: the fixed column defaults to null.', null],
+    ['should: not resolved', null],
+    ['should: not addressed, despite a fixed test', null],
   ])('%s reads as %s', (text, expected) => {
     expect(dispositionOf(text)).toBe(expected);
-  });
-
-  test('an answer without an outcome word reads as nothing', () => {
-    expect(dispositionOf('The message now says to recount.')).toBeNull();
-    expect(dispositionOf('Still open: the fixed column defaults to null.')).toBeNull();
   });
 });
 
