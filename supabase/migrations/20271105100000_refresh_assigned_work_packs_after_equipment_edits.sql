@@ -38,11 +38,16 @@ returns trigger language plpgsql security definer set search_path = ''
 as $$
 begin
   insert into public.job_equipment_signals (assignment_id, organization_id, user_id)
-  select distinct assignment.id, assignment.organization_id, assignment.user_id
-  from public.installed_equipment_work_links link
-  join public.job_assignments assignment on assignment.job_id = link.job_id
-    and assignment.organization_id = link.organization_id
-  where link.organization_id = new.organization_id and link.equipment_id = new.id
+  select assignment.id, assignment.organization_id, assignment.user_id
+  from public.job_assignments assignment
+  where assignment.organization_id = new.organization_id
+    and exists (
+      select 1 from public.installed_equipment_work_links link
+      where link.organization_id = new.organization_id and link.equipment_id = new.id
+        and link.job_id = assignment.job_id
+    )
+  order by assignment.id
+  for key share of assignment
   on conflict (assignment_id, user_id) do update set updated_at = now();
   return new;
 end;
