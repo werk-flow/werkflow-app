@@ -137,7 +137,7 @@ begin
       position.source_key = position.charging_basis_id::text), ' / ')
     into v_kept
   from public.billing_step_positions position where position.step_id = (v_step ->> 'stepId')::uuid;
-  if v_kept is distinct from 'festpreis|Spülkasten tauschen inklusive Montage|1.000|flat_rate|billable|20000|-|true' then
+  if v_kept is distinct from 'festpreis|Spülkasten tauschen inklusive Montage|1.000|flat_rate|billable|20000|-|t' then
     raise exception 'step 1 kept %', v_kept;
   end if;
 end;
