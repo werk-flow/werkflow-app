@@ -105,6 +105,7 @@ test('the time account credits both split pieces with their stored route and rol
           { activityKind: 'travel', travelRoute: 'home_to_site', travelRole: 'driver', percentage: 50 },
         ],
       },
+      standbyRules: [],
       publicHolidayDates: new Set(),
       dailyTargets: [],
       accountEvents: [],

@@ -66,11 +66,12 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve(
               {
                 filter:
-                  /^(?:@\/lib\/offers\/(?:send-|decision-)?actions|@\/lib\/orders\/actions|@\/lib\/invoices\/line-source-actions|next\/navigation)$/,
+                  /^(?:@\/lib\/offers\/(?:send-|decision-)?actions|@\/lib\/orders\/actions|@\/lib\/invoices\/line-source-actions|@\/lib\/price-catalog\/package-actions|next\/navigation)$/,
               },
               (args) => {
                 if (
                   args.path === '@/lib/offers/actions' ||
+                  args.path === '@/lib/price-catalog/package-actions' ||
                   args.path === '@/lib/offers/decision-actions' ||
                   (args.path === '@/lib/orders/actions' &&
                     args.importer.endsWith('offer-conversion-dialog.tsx')) ||
@@ -132,6 +133,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('use-work-billing-parties.ts')
               )
                 return { path: join(import.meta.dir, 'calendar-service-boundaries.tsx') };
+            });
+            // The Abrechnungsgrundlage dialog saves through its contract's stand-in.
+            builder.onResolve({ filter: /^@\/lib\/orders\/charging-basis-actions$/ }, (args) => {
+              if (args.importer.endsWith('work-charging-basis-dialog.tsx'))
+                return { path: join(import.meta.dir, 'charging-basis-service-boundaries.ts') };
             });
             // The conditions section saves through its contract's stand-in.
             builder.onResolve({ filter: /^@\/lib\/price-catalog\/actions$/ }, (args) => {
@@ -478,6 +484,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             });
             builder.onResolve({ filter: /^@\/lib\/time-accounts\/actions$/ }, () => ({
               path: join(import.meta.dir, 'time-account-boundaries.ts'),
+            }));
+            // The standby rule's save waits in the write gate until the spec answers it.
+            builder.onResolve({ filter: /^@\/lib\/time-tracking\/standby-rule-actions$/ }, () => ({
+              path: join(import.meta.dir, 'standby-rule-service-boundaries.ts'),
             }));
             builder.onResolve({ filter: /^@\/lib\/calendar\/client$/ }, () => ({
               path: join(import.meta.dir, 'calendar-service-boundaries.tsx'),

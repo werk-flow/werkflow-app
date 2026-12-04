@@ -41,6 +41,8 @@ export function storedClockFacts(live: LiveClockState): StoredClockFacts {
     breakMinutes: live.breakMinutes,
     trackedBreakMinutes: live.trackedBreakMinutes,
     standbyMinutes: live.standbyMinutes,
+    uncountedStandbyMinutes: live.uncountedStandbyMinutes,
+    standbyCountsAsWorkingTime: live.standbyCountsAsWorkingTime,
     travelMinutes: live.travelMinutes,
     calloutMinutes: live.calloutMinutes,
     internalMinutes: live.internalMinutes,

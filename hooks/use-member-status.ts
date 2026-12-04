@@ -1,6 +1,6 @@
 'use client';
 
-import { getLocalDayEnd, getLocalDayStart } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate, getLocalDayEnd, getLocalDayStart } from '@/lib/date-time/berlin';
 import { logError } from '@/lib/logging';
 import { isCorrectionEventFor } from '@/lib/time-tracking/clock-state-events';
 import { memberStatusOf, type MemberStatus } from '@/lib/time-tracking/member-day';
@@ -85,7 +85,7 @@ export function useMemberStatus({
         for (const memberId of memberIds) {
           const memberEntries = result.entries.filter((e) => e.userId === memberId);
 
-          newStatusMap[memberId] = memberStatusOf(memberEntries, breakPolicy);
+          newStatusMap[memberId] = memberStatusOf(memberEntries, breakPolicy, formatBerlinLocalDate(now));
         }
 
         return { ok: true, data: newStatusMap };

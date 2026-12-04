@@ -316,11 +316,11 @@ function OfferSectionList({
               onMove={(direction) => onChange(move(sections, index, direction))}
               onRemove={() => onChange(sections.filter((_section, at) => at !== index))}
               onPickCatalog={onHold}
-              onAddCatalog={(position) =>
+              onAddCatalog={(positions) =>
                 onChange((current) =>
                   current.map((entry) =>
                     entry.key === section.key
-                      ? { ...entry, positions: [...entry.positions, position] }
+                      ? { ...entry, positions: [...entry.positions, ...positions] }
                       : entry,
                   ),
                 )

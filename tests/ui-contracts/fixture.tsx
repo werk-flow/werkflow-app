@@ -1,3 +1,4 @@
+import { PackagesContractFixture } from './leistungen-packages-boundaries';
 import { PlanningOptionContractFixture } from './planning-option-boundaries';
 import { RouteRefreshFixture } from './route-refresh-boundaries';
 import { PresentationFixture } from './presentation-fixture';
@@ -10,6 +11,7 @@ import { RequestCaptureContractFixture } from './request-capture-boundaries';
 import { RequestAttachContractFixture } from './request-attach-boundaries';
 import { GlobalSearchContractFixture } from './global-search-boundaries';
 import { BillingPartiesContractFixture } from './billing-parties-boundaries';
+import { ChargingBasisContractFixture } from './charging-basis-boundaries';
 import { VacationApprovals } from '@/components/zeiterfassung/vacation-approvals';
 import {
   AbsencePickerContractFixture,
@@ -667,6 +669,10 @@ createRoot(root).render(
     <SupplierCatalogContractFixture />
   ) : window.uiContractFixture === 'inventory-movements' ? (
     <InventoryMovementsContractFixture />
+  ) : window.uiContractFixture === 'leistungen-packages' ? (
+    <BannerProvider>
+      <PackagesContractFixture />
+    </BannerProvider>
   ) : window.uiContractFixture === 'leistungen' ? (
     <LeistungenContractFixture />
   ) : window.uiContractFixture === 'customer-conditions' ? (
@@ -685,6 +691,10 @@ createRoot(root).render(
     </BannerProvider>
   ) : window.uiContractFixture === 'work-invoice-from-remaining' ? (
     <WorkInvoiceFromRemainingContractFixture />
+  ) : window.uiContractFixture === 'charging-basis' ? (
+    <BannerProvider>
+      <ChargingBasisContractFixture />
+    </BannerProvider>
   ) : window.uiContractFixture === 'presentation' ? (
     <PresentationFixture />
   ) : window.uiContractFixture === 'customer' ? (

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 
-test('the Leistungen page sends a field worker away and lists Büro its own organization', async () => {
+test('the Leistungen and Leistungspakete pages send a field worker away and list Büro its own organization', async () => {
   const child = Bun.spawn(
     [process.execPath, resolve(import.meta.dir, '../testing/fixtures/leistungen-page-access.ts')],
     { cwd: resolve(import.meta.dir, '../..'), stdout: 'pipe', stderr: 'pipe' },

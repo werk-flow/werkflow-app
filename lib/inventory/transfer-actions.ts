@@ -30,7 +30,7 @@ const transferRefusal = writeRefusalFor(
   ]),
 );
 
-/** Office-only paired booking. The database checks objects under the caller's organization. */
+/** Paired booking for operational members. The database checks objects in the caller's organization. */
 export async function transferInventoryStock(
   rawInput: z.infer<typeof transferSchema>,
 ): Promise<ActionResult<{ transferId: string }>> {
@@ -38,7 +38,6 @@ export async function transferInventoryStock(
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const auth = await resolveActionContext();
   if (!auth.success) return auth;
-  if (!auth.context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
   const input = parsed.data;
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin.rpc(
