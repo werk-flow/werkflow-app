@@ -14,34 +14,37 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isLevel = (value: unknown): value is Level => value === 'none' || value === 'read' || value === 'write';
 
 /**
- * GitHub's GITHUB_TOKEN scopes (workflow syntax, "permissions"). `id-token` has no read level, so `read-all`
- * leaves it out.
+ * GitHub's GITHUB_TOKEN scopes and what each wildcard grants (workflow syntax, "permissions"). A
+ * read-only scope stays at read under `write-all`. A write-only scope gets nothing from `read-all`.
  */
-const SCOPES = [
-  'actions',
-  'attestations',
-  'checks',
-  'contents',
-  'deployments',
-  'discussions',
-  'id-token',
-  'issues',
-  'models',
-  'packages',
-  'pages',
-  'pull-requests',
-  'repository-projects',
-  'security-events',
-  'statuses',
-] as const;
+const SCOPES: Readonly<Record<string, { readAll: Level; writeAll: Level }>> = {
+  actions: { readAll: 'read', writeAll: 'write' },
+  'artifact-metadata': { readAll: 'read', writeAll: 'write' },
+  attestations: { readAll: 'read', writeAll: 'write' },
+  checks: { readAll: 'read', writeAll: 'write' },
+  'code-quality': { readAll: 'read', writeAll: 'write' },
+  contents: { readAll: 'read', writeAll: 'write' },
+  'copilot-requests': { readAll: 'none', writeAll: 'write' },
+  deployments: { readAll: 'read', writeAll: 'write' },
+  discussions: { readAll: 'read', writeAll: 'write' },
+  'id-token': { readAll: 'none', writeAll: 'write' },
+  issues: { readAll: 'read', writeAll: 'write' },
+  packages: { readAll: 'read', writeAll: 'write' },
+  pages: { readAll: 'read', writeAll: 'write' },
+  'pull-requests': { readAll: 'read', writeAll: 'write' },
+  'security-events': { readAll: 'read', writeAll: 'write' },
+  statuses: { readAll: 'read', writeAll: 'write' },
+  'vulnerability-alerts': { readAll: 'read', writeAll: 'read' },
+};
 
-/** The scopes a `permissions` value grants, with `read-all` and `write-all` expanded over every scope. */
+/** The scopes a `permissions` value grants, with `read-all` and `write-all` expanded per scope. */
 function grants(permissions: unknown): Map<string, Level> {
   const granted = new Map<string, Level>();
-  if (permissions === 'write-all') {
-    for (const scope of SCOPES) granted.set(scope, 'write');
-  } else if (permissions === 'read-all') {
-    for (const scope of SCOPES) if (scope !== 'id-token') granted.set(scope, 'read');
+  if (permissions === 'read-all' || permissions === 'write-all') {
+    for (const [scope, levels] of Object.entries(SCOPES)) {
+      const level = permissions === 'read-all' ? levels.readAll : levels.writeAll;
+      if (level !== 'none') granted.set(scope, level);
+    }
   } else if (isRecord(permissions)) {
     for (const [scope, level] of Object.entries(permissions)) if (isLevel(level)) granted.set(scope, level);
   }
@@ -122,6 +125,13 @@ test('wildcards expand over every scope on both sides', () => {
     'contents: write',
   );
   expect(missing(grants('write-all'), asked(undefined, [{ permissions: 'write-all' }]))).toEqual([]);
+  // Read-only and write-only scopes keep their own levels under the wildcards.
+  expect(grants('read-all').get('vulnerability-alerts')).toBe('read');
+  expect(grants('write-all').get('vulnerability-alerts')).toBe('read');
+  expect(grants('read-all').has('copilot-requests')).toBe(false);
+  expect(missing(grants({}), asked(undefined, [{ permissions: 'write-all' }]))).toEqual(
+    expect.arrayContaining(['artifact-metadata: write', 'code-quality: write', 'copilot-requests: write']),
+  );
 });
 
 test("a job's own permissions replace the workflow's, even when empty", () => {
