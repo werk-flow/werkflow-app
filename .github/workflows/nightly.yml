@@ -79,11 +79,14 @@ jobs:
     # Only a decision that succeeded and found a green full run skips it; a skipped (manual) or
     # failed one starts it.
     if: ${{ !cancelled() && !inputs.alert_proof && !(needs.decide.result == 'success' && needs.decide.outputs.head_has_full_run == 'true') }}
-    # A called workflow gets no permission its caller lacks: ci.yml's Unit job asks for pull-requests.
+    # A called workflow gets no permission its caller lacks, and GitHub refuses to start the run if a
+    # called job asks for more (lib/testing/workflow-call-permissions.test.ts): ci.yml's Unit job asks
+    # for pull-requests, its Plan job for issues (CI cost reads labels and alerts).
     permissions:
       contents: read
       actions: read
       pull-requests: read
+      issues: read
     uses: ./.github/workflows/ci.yml
     with:
       full: Nightly run
