@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 
+import { OfferSkontoTierFields } from '@/components/angebote/offer-skonto-tier-fields';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -33,6 +34,12 @@ import {
   type ChargingBasisKind,
   type OrderChannel,
 } from '@/lib/orders/charging-basis';
+import {
+  parseSkontoTierForms,
+  skontoTierForms,
+  type SkontoTier,
+  type SkontoTierForm,
+} from '@/lib/offers/skonto-tiers';
 import { recordWorkChargingBasis } from '@/lib/orders/charging-basis-actions';
 import { parseEuroCents } from '@/lib/price-catalog/money';
 import type { WorkLeadTarget } from '@/lib/projects/work-lead-types';
@@ -69,8 +76,11 @@ type BasisForm = {
   channel: OrderChannel | null;
   note: string;
   reason: string;
+  /** „Skonto für Anzahlung“ as typed, in the form's order. */
+  skontoTiers: SkontoTierForm[];
 };
-type FieldErrors = Partial<Record<(typeof FIELD)[keyof typeof FIELD], string | undefined>>;
+/** By element id, in the form's visual order, so the first is the one to focus. */
+type FieldErrors = Record<string, string | undefined>;
 
 function fieldErrors(form: BasisForm, isChange: boolean, today: string): FieldErrors {
   const amount = parseEuroCents(form.amount, MAX_FIXED_PRICE_CENTS);
@@ -82,6 +92,7 @@ function fieldErrors(form: BasisForm, isChange: boolean, today: string): FieldEr
         ? 'Gib den Festpreis netto ein, zum Beispiel 480,00.'
         : undefined,
     [FIELD.text]: festpreis && !form.text.trim() ? 'Beschreib, was der Festpreis umfasst.' : undefined,
+    ...parseSkontoTierForms(form.skontoTiers).errors,
     [FIELD.name]: form.name.trim() ? undefined : 'Trag ein, wer beauftragt hat.',
     [FIELD.date]: !form.orderedOn
       ? 'Wähle den Tag der Beauftragung.'
@@ -93,8 +104,17 @@ function fieldErrors(form: BasisForm, isChange: boolean, today: string): FieldEr
   };
 }
 
-/** The form's values, its field errors once submitted, and the submit that records the version. */
-function useRecordChargingBasis(target: WorkLeadTarget, newestVersion: number, onClose: () => void) {
+/**
+ * The form's values, its field errors once submitted, and the submit that
+ * records the version. The tiers start from the newest version's, so a change
+ * never drops them unseen.
+ */
+function useRecordChargingBasis(
+  target: WorkLeadTarget,
+  newest: { version: number; skontoTiers: readonly SkontoTier[] },
+  onClose: () => void,
+) {
+  const newestVersion = newest.version;
   const { showBanner } = useBanner();
   const today = getBusinessTodayIso();
   // The version the dialog opened on: one recorded meanwhile refuses the save instead of being replaced.
@@ -109,6 +129,7 @@ function useRecordChargingBasis(target: WorkLeadTarget, newestVersion: number, o
     channel: null,
     note: '',
     reason: '',
+    skontoTiers: skontoTierForms(newest.skontoTiers),
   });
   const [attempted, setAttempted] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -134,6 +155,7 @@ function useRecordChargingBasis(target: WorkLeadTarget, newestVersion: number, o
       orderChannel: form.channel,
       note: form.note,
       basis,
+      skontoTiers: parseSkontoTierForms(form.skontoTiers).tiers,
     };
     void run(async () => {
       setError(null);
@@ -165,21 +187,22 @@ function useRecordChargingBasis(target: WorkLeadTarget, newestVersion: number, o
 
 /**
  * „Abrechnungsgrundlage erfassen“ or „ändern“: nach Aufwand or Festpreis,
- * who ordered on which day and how. A recorded version stays as it is; a
- * change records the next one with its reason.
+ * „Skonto für Anzahlung“, who ordered on which day and how. A recorded
+ * version stays as it is; a change records the next one with its reason.
  */
 export function WorkChargingBasisDialog({
   target,
-  newestVersion,
+  newest,
   onClose,
 }: {
   target: WorkLeadTarget;
-  newestVersion: number;
+  /** The newest recorded version, 0 and no tiers for none. */
+  newest: { version: number; skontoTiers: readonly SkontoTier[] };
   onClose: () => void;
 }) {
   const { form, update, errors, error, isPending, submit, isChange } = useRecordChargingBasis(
     target,
-    newestVersion,
+    newest,
     onClose,
   );
   const title = isChange ? 'Abrechnungsgrundlage ändern' : 'Abrechnungsgrundlage erfassen';
@@ -203,6 +226,12 @@ export function WorkChargingBasisDialog({
           </DialogHeader>
           <DialogBody className="space-y-4">
             <BasisFields form={form} update={update} errors={errors} disabled={isPending} />
+            <OfferSkontoTierFields
+              tiers={form.skontoTiers}
+              onChange={(skontoTiers) => update({ skontoTiers })}
+              errors={errors}
+              pending={isPending}
+            />
             <OrderFacts form={form} update={update} errors={errors} disabled={isPending} />
             <Field label="Notiz" htmlFor={FIELD.note}>
               <Textarea
