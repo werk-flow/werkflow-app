@@ -1,4 +1,5 @@
 // Rule test: a hard-coded date in an SQL test that the clock will reach is clock-relative, in 2037, or reviewed here.
+// check:changed scans supabase/tests/*.sql
 import { expect, test } from 'bun:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
