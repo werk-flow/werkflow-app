@@ -24,6 +24,7 @@ test('Admin and Büro see the organization settings, with the personal table vie
     'Organisation',
     'Dokumente & Briefpapier',
     'Rechnungen',
+    'Großhändler',
     'Kalender',
     'Zeiterfassung',
     'Mitarbeiter',

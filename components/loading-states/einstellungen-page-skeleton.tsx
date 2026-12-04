@@ -232,6 +232,13 @@ const SECTION_SKELETONS = {
       <SettingsCardSkeleton fieldCount={3} footer />
     </>
   ),
+  // One card per offered wholesaler (components/settings/wholesaler-connection-list.tsx).
+  grosshaendler: (
+    <>
+      <SettingsCardSkeleton fieldCount={4} footer />
+      <SettingsCardSkeleton fieldCount={4} footer />
+    </>
+  ),
   mitarbeiter: (
     <>
       <div className="space-y-4 border-b pb-5">
