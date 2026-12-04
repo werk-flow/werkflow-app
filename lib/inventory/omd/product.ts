@@ -1,4 +1,5 @@
 import type { ActionResult } from '@/lib/action-result';
+import { isJsonRecord } from '@/lib/supabase/json';
 import { z } from '@/lib/zod';
 
 export type OmdFailureCode =
@@ -38,8 +39,24 @@ const priceSchema = z.object({
   basis: z.literal([1, 10, 100, 1000]),
   quantityUnit: text,
 });
+const pricesSchema = z.preprocess(
+  (value) => {
+    if (!isJsonRecord(value) || value.netPrice == null) return value;
+    // A present net price is authoritative. Never fall back from a broken net
+    // price, and never let an unused list price prevent a valid net price.
+    return {
+      netPrice: value.netPrice,
+      ...(value.rawMaterial !== undefined ? { rawMaterial: value.rawMaterial } : {}),
+    };
+  },
+  z.object({
+    netPrice: priceSchema.nullish(),
+    listPrice: priceSchema.nullish(),
+    rawMaterial: z.array(z.unknown()).optional(),
+  }),
+);
 const productSchema = z.object({
-  supplierPid: text.min(1),
+  supplierPid: z.string().min(1).max(200),
   gtin: text.nullish(),
   basic: z.object({
     productShortDescr: z.string().trim().min(1).max(500),
@@ -54,13 +71,7 @@ const productSchema = z.object({
       shorttext2: z.string().trim().max(500).nullish(),
     })
     .nullish(),
-  prices: z
-    .object({
-      netPrice: priceSchema.nullish(),
-      listPrice: priceSchema.nullish(),
-      rawMaterial: z.array(z.unknown()).optional(),
-    })
-    .nullish(),
+  prices: pricesSchema.nullish(),
 });
 export type OmdProduct = z.infer<typeof productSchema>;
 

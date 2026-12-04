@@ -20,8 +20,10 @@ export function stageOmdProduct(product: OmdProduct): ActionResult<
   if (!mapped.success) return mapped;
   // Reuse the one integer rounding rule. Three decimal places are accepted so a
   // sub-cent amount is rounded once; a negative catalog price is refused.
-  if (!/^\d{1,9}(?:\.\d{1,3})?$/.test(price.value)) return { success: false, error: 'invalid_amount' };
-  const cents = lineAmountCents(price.value, 100, 1);
+  if (!/^\d{1,15}(?:\.\d{1,3})?$/.test(price.value)) return { success: false, error: 'invalid_amount' };
+  const decimal = price.value.replace(/^0+(?=\d)/, '');
+  if ((decimal.split('.')[0]?.length ?? 0) > 9) return { success: false, error: 'invalid_amount' };
+  const cents = lineAmountCents(decimal, 100, 1);
   if (cents > 2_147_483_647) return { success: false, error: 'invalid_amount' };
   return {
     success: true,

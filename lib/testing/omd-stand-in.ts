@@ -6,6 +6,7 @@ type RecordedRequest = {
   authorization: string | null;
   form: URLSearchParams;
   query: URLSearchParams;
+  stall: 'token' | 'product' | 'body' | null;
 };
 
 async function answerOmdRequest(
@@ -17,14 +18,19 @@ async function answerOmdRequest(
   const chunks: Buffer[] = [];
   for await (const chunk of request) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
   const form = new URLSearchParams(Buffer.concat(chunks).toString());
-  requests.push({
+  const recorded: RecordedRequest = {
     path: url.pathname,
     authorization: request.headers.authorization ?? null,
     form,
     query: url.searchParams,
-  });
+    stall: null,
+  };
+  requests.push(recorded);
   const scenario = url.pathname === '/token' ? form.get('username') : url.searchParams.get('supplierPid');
-  if (scenario === 'slow') return; // The client's own deadline closes this request.
+  if (scenario === 'slow') {
+    recorded.stall = url.pathname === '/token' ? 'token' : 'product';
+    return; // The client's own deadline closes this request.
+  }
   if (scenario === 'redirect') {
     response.writeHead(302, { Location: '/leaked' }).end();
     return;
@@ -63,14 +69,15 @@ async function answerOmdRequest(
     response.writeHead(400).end();
     return;
   }
+  if (scenario === 'slow-body') {
+    response.flushHeaders();
+    recorded.stall = 'body';
+    return;
+  }
   sendProduct(response, scenario);
 }
 
 function sendProduct(response: ServerResponse, scenario: string | null): void {
-  if (scenario === 'slow-body') {
-    response.flushHeaders();
-    return;
-  }
   if (scenario === 'empty') {
     response.end();
     return;
@@ -87,7 +94,8 @@ function sendProduct(response: ServerResponse, scenario: string | null): void {
   };
   response.end(
     JSON.stringify({
-      supplierPid: scenario === 'mismatch' ? 'OTHER-ARTICLE' : scenario,
+      supplierPid:
+        scenario === 'mismatch' ? 'OTHER-ARTICLE' : scenario === 'padded-reply' ? `${scenario} ` : scenario,
       gtin: '0000000000017',
       basic: {
         productShortDescr: 'Kupferrohr 15 mm',

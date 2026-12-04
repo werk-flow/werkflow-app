@@ -6,7 +6,7 @@ import { stageOmdProduct } from './staged-line';
 test('OMD rounds exact thousandths to cents once, half away from zero, or refuses storage overflow', () => {
   fc.assert(
     fc.property(fc.bigInt({ min: BigInt(0), max: BigInt('999999999999') }), (thousandths) => {
-      const value = `${thousandths / BigInt(1000)}.${String(thousandths % BigInt(1000)).padStart(3, '0')}`;
+      const value = `${String(thousandths / BigInt(1000)).padStart(15, '0')}.${String(thousandths % BigInt(1000)).padStart(3, '0')}`;
       const expected = roundHalfAwayFromZero(thousandths, BigInt(10));
       const result = stageOmdProduct({
         supplierPid: 'N-15',

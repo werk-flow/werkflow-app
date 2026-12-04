@@ -62,6 +62,7 @@ test.each([
   ['empty', 'empty_response'],
   ['malformed', 'invalid_product'],
   ['mismatch', 'article_mismatch'],
+  ['padded-reply', 'article_mismatch'],
   ['redirect', 'redirect_refused'],
   ['status-401', 'access_denied'],
   ['status-403', 'access_denied'],
@@ -108,6 +109,8 @@ test.each(['token', 'product', 'body'])(
       deadlineMs: 100,
     });
     expect(result).toEqual({ success: false, error: 'timeout' });
+    expect(standIn.requests.at(-1)?.stall).toBe(phase);
+    expect(standIn.requests).toHaveLength(phase === 'token' ? 1 : 2);
   },
 );
 
@@ -128,7 +131,7 @@ test.each(['customer_number', 'both'] as const)(
     const result = await fetchOmdArticle({
       wholesalerKey: 'nordrohr',
       knownWholesalers: [{ ...standIn.wholesaler, omd: { ...omd, loginVariant } }],
-      login: standIn.login,
+      login: { ...standIn.login, userName: loginVariant === 'customer_number' ? '' : standIn.login.userName },
       articleNumber: 'net',
     });
     expect(result.success).toBe(true);
@@ -156,6 +159,10 @@ test.each([
     }),
   ).toEqual({ success: false, error: 'unsafe_endpoint' });
   expect(standIn.requests).toHaveLength(0);
+});
+
+test('an article number is compared exactly without trimming only the response', async () => {
+  expect(await read(' net ')).toMatchObject({ success: true, line: { article_number: ' net ' } });
 });
 
 test('an unknown wholesaler sends no credentials', async () => {

@@ -21,6 +21,24 @@ test('unknown data packages and nested fields are ignored', () => {
   expect(parsed).toEqual({ success: true, product });
 });
 
+test('a valid net price ignores an unusable list price but a malformed net price never falls back', () => {
+  const product = productWithPrice('1.25');
+  expect(parseOmdProduct({ ...product, prices: { ...product.prices, listPrice: {} } })).toEqual({
+    success: true,
+    product,
+  });
+  expect(
+    parseOmdProduct({ ...product, prices: { netPrice: {}, listPrice: product.prices.netPrice } }),
+  ).toEqual({ success: false, error: 'invalid_product' });
+});
+
+test('leading zeroes do not change a representable OMD price', () => {
+  expect(stageOmdProduct(productWithPrice('000000000000001.25'))).toMatchObject({
+    success: true,
+    line: { price_cents: 125 },
+  });
+});
+
 test.each([{ answer: null }, { answer: [] }, { answer: {} }, { answer: { supplierPid: 'N-15' } }])(
   'an incomplete product never stages guessed values: %j',
   ({ answer }) => {

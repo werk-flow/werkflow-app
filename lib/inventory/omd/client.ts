@@ -60,7 +60,7 @@ function safeEndpoint(value: string): URL | null {
 
 function tokenForm(login: OmdLogin, omd: NonNullable<OmdWholesaler['omd']>): URLSearchParams | null {
   if (
-    !login.userName ||
+    (omd.loginVariant !== 'customer_number' && !login.userName) ||
     !login.password ||
     !login.clientId ||
     (omd.loginVariant !== 'user_name' && !login.customerNumber)
@@ -193,6 +193,8 @@ export async function fetchOmdArticle(input: {
   productUrl.pathname = `${productUrl.pathname.replace(/\/$/, '')}/bySupplierPID`;
   productUrl.searchParams.set('supplierPid', input.articleNumber);
   productUrl.searchParams.set('datapackage', 'basic|prices|descriptions');
+  // C21c must keep customer numbers in request URLs out of traces before wiring
+  // this caller if tracing is enabled. Today instrumentation.ts sets only TZ.
   if (input.login.customerNumber) productUrl.searchParams.set('customerId', input.login.customerNumber);
   const reply = await requestOmd(
     productUrl,
