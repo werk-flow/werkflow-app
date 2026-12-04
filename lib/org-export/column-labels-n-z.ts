@@ -140,6 +140,7 @@ export const COLUMN_LABELS_N_TO_Z = {
   price_basis: 'Abrechnungsart',
   price_cents: 'Preis (Cent)',
   price_condition_id: 'Preis aus Kundenkondition (ID)',
+  price_day: 'Preistag',
   price_kind: 'Preisart',
   price_quantity: 'Preismenge (Basiseinheiten)',
   price_source: 'Preisherkunft',

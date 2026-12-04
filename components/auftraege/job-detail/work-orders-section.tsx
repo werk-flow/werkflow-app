@@ -1,4 +1,5 @@
 import { AcceptedScopeList, ScopeTotalsList } from '@/components/angebote/offer-decision';
+import { InvoiceFromWorkButton } from '@/components/auftraege/billing/invoice-from-work-button';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
 import { Badge } from '@/components/ui/badge';
@@ -11,8 +12,9 @@ import {
   EXTRA_PRICE_STATUS_LABELS,
   type WorkExtras,
 } from '@/lib/orders/extra-types';
-import type { OrderChange, WorkOrder } from '@/lib/orders/types';
+import type { OrderChange, OrderRateChange, WorkOrder } from '@/lib/orders/types';
 import { formatBerlin, formatGermanDate } from '@/lib/utils';
+import { ChargingRates } from './work-charging-basis-section';
 import { WorkExtrasSection } from './work-extras-section';
 import { WorkSkontoTerms, type WorkSkontoTermsState } from './work-skonto-terms';
 
@@ -20,9 +22,11 @@ import { WorkSkontoTerms, type WorkSkontoTermsState } from './work-skonto-terms'
  * „Auftragsumfang“ of a job or project for Admin and Büro: the work's agreed
  * „Skonto für Anzahlung“, each accepted offer it was converted from, with its
  * prices, linked to the offer and its revision, then each change from an
- * accepted Nachtragsangebot with its Nachtrag's state, the sum with the
- * released changes, and the way to its billing review. The baseline never
- * changes. Work without an order shows nothing.
+ * accepted Nachtragsangebot with its Nachtrag's state, each change agreed
+ * „nach Aufwand“ with its frozen rates, the sum with the released
+ * Nachtragsangebote, the way to its billing review and „Alles Offene
+ * abrechnen“, which bills everything that remains in one step. The baseline
+ * never changes. Work without an order shows nothing.
  */
 export function WorkOrdersSection({
   orders,
@@ -49,9 +53,12 @@ export function WorkOrdersSection({
   return (
     <>
       <section aria-labelledby="work-orders-title" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <SectionTitle id="work-orders-title">Auftragsumfang</SectionTitle>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <SectionTitle id="work-orders-title" className="mr-auto">
+            Auftragsumfang
+          </SectionTitle>
           <TextLink href={billingReviewHref(first.work)}>Abrechnung prüfen</TextLink>
+          <InvoiceFromWorkButton work={first.work} />
         </div>
         {skontoTerms && <WorkSkontoTerms terms={skontoTerms} />}
         {orders.map((order) => (
@@ -71,6 +78,9 @@ export function WorkOrdersSection({
             {order.changes.map((change) => (
               <OrderChangeBlock key={change.acceptanceId} change={change} />
             ))}
+            {order.rateChanges.map((change) => (
+              <OrderRateChangeBlock key={change.agreementId} change={change} />
+            ))}
             {order.totalsWithChanges && (
               <ScopeTotalsList totals={order.totalsWithChanges} title="Mit freigegebenen Nachträgen" />
             )}
@@ -82,20 +92,44 @@ export function WorkOrdersSection({
   );
 }
 
+/** A change's Nachtrag with its decision and price status. */
+function ChangeHeading({ change }: { change: OrderChange | OrderRateChange }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <p className="min-w-0 font-medium">{`Nachtrag: ${change.extraTitle}`}</p>
+      <Badge variant={EXTRA_DECISION_BADGE[change.decision]}>{EXTRA_DECISION_LABELS[change.decision]}</Badge>
+      <Badge variant={EXTRA_PRICE_BADGE[change.priceStatus]}>
+        {EXTRA_PRICE_STATUS_LABELS[change.priceStatus]}
+      </Badge>
+    </div>
+  );
+}
+
+/** A change agreed „nach Aufwand“: who agreed it when, and the rates it froze, which count in no sum. */
+function OrderRateChangeBlock({ change }: { change: OrderRateChange }) {
+  return (
+    <div className="space-y-3 border-t pt-3 wrap-anywhere">
+      <div className="space-y-1">
+        <ChangeHeading change={change} />
+        <p className="text-muted-foreground">
+          {`Nach Aufwand vereinbart am ${formatBerlin(change.agreedAt, 'date')}`}
+          {change.agreedBy ? ` von ${change.agreedBy}` : ''}
+        </p>
+        <p className="text-muted-foreground">
+          {`Sätze vom ${formatGermanDate(change.priceDay)}. Nicht in den Summen enthalten.`}
+        </p>
+      </div>
+      <ChargingRates pricing={change.pricing} />
+    </div>
+  );
+}
+
 /** A change to the order: the Nachtrag, its accepted Nachtragsangebot and its Auftragsumfang with prices. */
 function OrderChangeBlock({ change }: { change: OrderChange }) {
   return (
     <div className="space-y-3 border-t pt-3">
       <div className="space-y-1 wrap-anywhere">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="min-w-0 font-medium">{`Nachtrag: ${change.extraTitle}`}</p>
-          <Badge variant={EXTRA_DECISION_BADGE[change.decision]}>
-            {EXTRA_DECISION_LABELS[change.decision]}
-          </Badge>
-          <Badge variant={EXTRA_PRICE_BADGE[change.priceStatus]}>
-            {EXTRA_PRICE_STATUS_LABELS[change.priceStatus]}
-          </Badge>
-        </div>
+        <ChangeHeading change={change} />
         <p className="text-muted-foreground">
           {'Aus Nachtragsangebot '}
           <TextLink href={`/angebote/${change.offerId}`}>{change.offerNumber}</TextLink>

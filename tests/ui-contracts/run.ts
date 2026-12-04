@@ -394,6 +394,14 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/invoices\/actions$/ }, () => ({
               path: join(import.meta.dir, 'invoice-service-boundaries.ts'),
             }));
+            // „Alles Offene abrechnen“ drafts its step and opens the draft through held stand-ins.
+            builder.onResolve(
+              { filter: /^(?:@\/lib\/invoices\/billing-step-actions|next\/navigation)$/ },
+              (args) => {
+                if (args.importer.endsWith('invoice-from-work-button.tsx'))
+                  return { path: join(import.meta.dir, 'work-invoice-from-remaining-service-boundaries.ts') };
+              },
+            );
             builder.onResolve({ filter: /^@\/lib\/invoices\/billing-step-actions$/ }, () => ({
               path: join(import.meta.dir, 'invoice-from-step-service-boundaries.ts'),
             }));

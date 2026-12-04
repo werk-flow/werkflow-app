@@ -20,6 +20,7 @@ const FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   extra_offer_accepted: 'Das Nachtragsangebot zu dieser Fassung ist schon angenommen.',
   order_not_found: 'Zu dieser Arbeit gibt es keinen Auftrag mehr.',
   client_archived: 'Der Kunde ist archiviert.',
+  extra_rates_agreed: 'Diese Fassung ist schon nach Aufwand vereinbart.',
   save_outcome_unknown: 'Ob das Nachtragsangebot angelegt wurde, ist unklar. Versuche es erneut.',
 };
 

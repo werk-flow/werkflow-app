@@ -12,6 +12,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { Constants } from '@werkflow/database-types';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
+import { chargingPricingSchema } from './charging-basis';
 import { readOfficeWorkExtras } from './extra-reads';
 import type { WorkExtras } from './extra-types';
 import { fieldScopeFrom } from './field-scope';
@@ -51,6 +52,18 @@ const ordersSchema = z.array(
     changes: z.array(
       acceptedSchema.extend({
         acceptanceId: uuidSchema,
+        extraTitle: z.string(),
+        decision: z.enum(Constants.public.Enums.order_extra_decision),
+        priceStatus: z.enum(Constants.public.Enums.order_extra_price_status),
+      }),
+    ),
+    rateChanges: z.array(
+      z.object({
+        agreementId: uuidSchema,
+        priceDay: z.iso.date(),
+        agreedAt: z.string(),
+        agreedBy: personSchema,
+        pricing: chargingPricingSchema,
         extraTitle: z.string(),
         decision: z.enum(Constants.public.Enums.order_extra_decision),
         priceStatus: z.enum(Constants.public.Enums.order_extra_price_status),
@@ -111,7 +124,7 @@ export async function readWorkOrders(rawTarget: WorkTarget, withOrders = true): 
       : await readOfficeWorkExtras(caller.context.orgId, target.data);
   if (items === 'load_failed') return { success: false, error: 'load_failed' };
   const read: WorkOrder[] = [];
-  for (const { convertedBy, changes, ...order } of orders.data) {
+  for (const { convertedBy, changes, rateChanges, ...order } of orders.data) {
     const released = changes.filter((change) => change.decision === 'released');
     // The sum over the order and its released changes, by the offer's line and VAT rule.
     const totalsWithChanges =
@@ -131,6 +144,16 @@ export async function readWorkOrders(rawTarget: WorkTarget, withOrders = true): 
           })
         : null,
       changes: changes.map(totalsOf),
+      rateChanges: rateChanges.map(({ agreedBy, ...change }) => ({
+        ...change,
+        agreedBy: agreedBy
+          ? formatProfileName({
+              first_name: agreedBy.firstName,
+              last_name: agreedBy.lastName,
+              email: agreedBy.email,
+            })
+          : null,
+      })),
       totalsWithChanges,
     });
   }

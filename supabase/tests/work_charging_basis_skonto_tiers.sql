@@ -4,6 +4,22 @@
 -- (migration 20271020140000_record_skonto_tiers_with_the_charging_basis.sql).
 begin;
 
+-- Every later migration must replace the recorder, preserving named calls from older builds.
+do $$
+declare
+  v_count bigint;
+  v_signatures text;
+begin
+  select count(*), string_agg(oid::regprocedure::text, ', ' order by pronargs)
+    into v_count, v_signatures from pg_catalog.pg_proc
+  where proname = 'record_work_charging_basis' and pronamespace = 'public'::regnamespace;
+  if v_count is distinct from 1::bigint then
+    raise exception 'record_work_charging_basis must have exactly one public signature, found %: %',
+      v_count, v_signatures;
+  end if;
+end;
+$$;
+
 insert into auth.users (
   id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
   raw_app_meta_data, raw_user_meta_data, created_at, updated_at

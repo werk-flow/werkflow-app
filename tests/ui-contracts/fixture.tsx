@@ -92,6 +92,7 @@ import {
 } from './customer-conditions-boundaries';
 import { CustomerPaymentTermsContractFixture } from './customer-payment-terms-boundaries';
 import { BillingReviewContractFixture } from './billing-review-boundaries';
+import { WorkInvoiceFromRemainingContractFixture } from './work-invoice-from-remaining-boundaries';
 import { OffersContractFixture } from './offers-boundaries';
 import { OfferWorkLinkContractFixture } from './offer-work-link-boundaries';
 import {
@@ -688,6 +689,8 @@ createRoot(root).render(
     <BannerProvider>
       <BillingReviewContractFixture />
     </BannerProvider>
+  ) : window.uiContractFixture === 'work-invoice-from-remaining' ? (
+    <WorkInvoiceFromRemainingContractFixture />
   ) : window.uiContractFixture === 'charging-basis' ? (
     <BannerProvider>
       <ChargingBasisContractFixture />
