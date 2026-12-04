@@ -251,29 +251,35 @@ test.describe('A1 Inventar @AUDIT-W1-A1', () => {
   }) => {
     const itemName = `A1 Storno Fitting ${world.runId}`;
     const jobNumber = `A1-STORNO-${world.runId}`;
-    await createInventoryItem(adminPage, { name: itemName });
-    await createJob(adminPage, { jobNumber, title: `A1 Storno Auftrag ${world.runId}` });
-    await adminPage.goto(`/auftraege/${jobNumber}`);
-    await planMaterialOnDetailPage(adminPage, {
-      itemName,
-      locationName: world.inventory.locationName,
-      quantity: 3,
+    await test.step('A job plans material and the office sees its open demand', async () => {
+      await createInventoryItem(adminPage, { name: itemName });
+      await createJob(adminPage, { jobNumber, title: `A1 Storno Auftrag ${world.runId}` });
+      await adminPage.goto(`/auftraege/${jobNumber}`);
+      await planMaterialOnDetailPage(adminPage, {
+        itemName,
+        locationName: world.inventory.locationName,
+        quantity: 3,
+      });
+      await bueroPage.goto(`/inventar?tab=planned&search=${encodeURIComponent(itemName)}`);
+      await expect(inventoryRow(bueroPage, itemName)).toBeVisible();
+      await settled(bueroPage);
     });
-    await bueroPage.goto(`/inventar?tab=planned&search=${encodeURIComponent(itemName)}`);
-    await expect(inventoryRow(bueroPage, itemName)).toBeVisible();
-    await settled(bueroPage);
 
-    await transitionWork(adminPage, 'not_started', 'cancelled', { reason: 'Kunde hat abgesagt' });
-    await expectGone(inventoryRow(bueroPage, itemName));
-    expect((await getWorkLifecycleState(world.orgId, { jobNumber })).snapshot.executionState).toBe(
-      'cancelled',
-    );
+    await test.step('Cancelling the job removes its demand in the other session', async () => {
+      await transitionWork(adminPage, 'not_started', 'cancelled', { reason: 'Kunde hat abgesagt' });
+      await expectGone(inventoryRow(bueroPage, itemName));
+      expect((await getWorkLifecycleState(world.orgId, { jobNumber })).snapshot.executionState).toBe(
+        'cancelled',
+      );
+    });
 
-    await transitionWork(adminPage, 'cancelled', 'not_started', { reason: 'Kunde hat erneut beauftragt' });
-    await expect(inventoryRow(bueroPage, itemName)).toBeVisible();
-    expect((await getWorkLifecycleState(world.orgId, { jobNumber })).snapshot.executionState).toBe(
-      'not_started',
-    );
+    await test.step('Reopening the job brings its demand back', async () => {
+      await transitionWork(adminPage, 'cancelled', 'not_started', { reason: 'Kunde hat erneut beauftragt' });
+      await expect(inventoryRow(bueroPage, itemName)).toBeVisible();
+      expect((await getWorkLifecycleState(world.orgId, { jobNumber })).snapshot.executionState).toBe(
+        'not_started',
+      );
+    });
   });
 
   test('Automatisch ableiten entfernt den Bedarf eines stornierten Projekts in der zweiten Sitzung', async ({
@@ -284,32 +290,37 @@ test.describe('A1 Inventar @AUDIT-W1-A1', () => {
     const itemName = `A1 Abgeleitet Fitting ${world.runId}`;
     const projectNumber = `A1-ABLEIT-P-${world.runId}`;
     const jobNumber = `A1-ABLEIT-J-${world.runId}`;
-    await createInventoryItem(adminPage, { name: itemName });
-    await createProject(adminPage, { projectNumber, title: `A1 Abgeleitet Projekt ${world.runId}` });
-    await createJob(adminPage, { jobNumber, title: `A1 Abgeleitet Auftrag ${world.runId}`, projectNumber });
-    await adminPage.goto(`/auftraege/projekt/${projectNumber}`);
-    await transitionWork(adminPage, 'not_started', 'in_progress', { reason: 'Büro beginnt das Projekt' });
-    await adminPage.goto(`/auftraege/projekt/${projectNumber}/${jobNumber}`);
-    await transitionWork(adminPage, 'not_started', 'cancelled', { reason: 'Kunde hat abgesagt' });
-    await adminPage.goto(`/auftraege/projekt/${projectNumber}`);
-    await planMaterialOnDetailPage(adminPage, {
-      itemName,
-      locationName: world.inventory.locationName,
-      quantity: 3,
+    await test.step('A started project with its only job cancelled plans material', async () => {
+      await createInventoryItem(adminPage, { name: itemName });
+      await createProject(adminPage, { projectNumber, title: `A1 Abgeleitet Projekt ${world.runId}` });
+      await createJob(adminPage, { jobNumber, title: `A1 Abgeleitet Auftrag ${world.runId}`, projectNumber });
+      await adminPage.goto(`/auftraege/projekt/${projectNumber}`);
+      await transitionWork(adminPage, 'not_started', 'in_progress', { reason: 'Büro beginnt das Projekt' });
+      await adminPage.goto(`/auftraege/projekt/${projectNumber}/${jobNumber}`);
+      await transitionWork(adminPage, 'not_started', 'cancelled', { reason: 'Kunde hat abgesagt' });
+      await adminPage.goto(`/auftraege/projekt/${projectNumber}`);
+      await planMaterialOnDetailPage(adminPage, {
+        itemName,
+        locationName: world.inventory.locationName,
+        quantity: 3,
+      });
+      await bueroPage.goto(`/inventar?tab=planned&search=${encodeURIComponent(itemName)}`);
+      await expect(inventoryRow(bueroPage, itemName)).toBeVisible();
+      await settled(bueroPage);
     });
-    await bueroPage.goto(`/inventar?tab=planned&search=${encodeURIComponent(itemName)}`);
-    await expect(inventoryRow(bueroPage, itemName)).toBeVisible();
-    await settled(bueroPage);
-    const dialog = await confirmLifecycleReason(
-      adminPage,
-      'deriveAutomatically',
-      'Projekt folgt wieder seinen Aufträgen',
-    );
-    await expect(dialog).toHaveCount(0);
-    await expectGone(inventoryRow(bueroPage, itemName));
-    const state = await getWorkLifecycleState(world.orgId, { projectNumber });
-    expect(state.snapshot.executionState).toBe('cancelled');
-    expect(state.entity).toMatchObject({ execution_state_override: null });
+
+    await test.step('Deriving the state again cancels the project and removes its demand in the other session', async () => {
+      const dialog = await confirmLifecycleReason(
+        adminPage,
+        'deriveAutomatically',
+        'Projekt folgt wieder seinen Aufträgen',
+      );
+      await expect(dialog).toHaveCount(0);
+      await expectGone(inventoryRow(bueroPage, itemName));
+      const state = await getWorkLifecycleState(world.orgId, { projectNumber });
+      expect(state.snapshot.executionState).toBe('cancelled');
+      expect(state.entity).toMatchObject({ execution_state_override: null });
+    });
   });
 
   test('A1-40/A1-44: Artikel und Lager per UI sowie alle Inventaransichten', async ({
