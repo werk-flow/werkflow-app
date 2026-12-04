@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from 'bun:test';
 import { preserveTestProperties } from '@/lib/testing/test-properties';
 import { IDBObjectStore } from 'fake-indexeddb';
+import { installMemoryLocalStorage } from '@/lib/testing/fixtures/memory-local-storage';
 import { installFakeIndexedDB } from '@/lib/testing/fixtures/fake-indexed-db';
 
 import {
@@ -10,7 +11,6 @@ import {
   holder,
   letQueuedWorkRun,
   snapshot,
-  installMemoryLocalStorage,
 } from '@/lib/testing/fixtures/today-device';
 import { dropTodayClaim, keepTodayFresh, onTodaySaved } from './today-refresh';
 import { claimToday, refreshTodayOnDevice } from './today-sync';

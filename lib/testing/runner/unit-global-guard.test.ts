@@ -57,4 +57,53 @@ test('runs with the leaked replacement', () => expect(globalThis.fetch).toBe(rep
   );
   expect(failed.output).toContain('(pass) runs with the replacement');
   expect(failed.output).not.toContain(`[unit-globals] ${restoring}`);
+
+  const last = await runGlobalProbes(leaking);
+  expect(last.code, last.output).toBe(1);
+  expect(last.output).toContain(`[unit-globals] ${leaking} left changed properties:`);
+});
+
+test('a failed import or teardown cannot leak a fake into the next file', async () => {
+  const folder = temporaryDirectory('unit-global-failed-probe-');
+  const importFailure = join(folder, 'import-failure.test.ts');
+  const teardownFailure = join(folder, 'teardown-failure.test.ts');
+  const following = join(folder, 'following.test.ts');
+  const replaceFetch = "globalThis.fetch = () => Promise.resolve(new Response('leaked'));";
+  writeFileSync(importFailure, `${replaceFetch}\nthrow new Error('fixture import failed');\n`);
+  writeFileSync(
+    teardownFailure,
+    `
+import { afterAll, expect, test } from 'bun:test';
+test('starts with native fetch before teardown', () => expect(typeof fetch.preconnect).toBe('function'));
+afterAll(() => {
+  ${replaceFetch}
+  throw new Error('fixture teardown failed');
+});
+`,
+  );
+  writeFileSync(
+    following,
+    `
+import { expect, test } from 'bun:test';
+test('starts with native fetch after failed teardown', () => expect(typeof fetch.preconnect).toBe('function'));
+`,
+  );
+
+  const { code, output } = await runGlobalProbes(importFailure, teardownFailure, following);
+  expect(code, output).toBe(1);
+  for (const file of [importFailure, teardownFailure])
+    expect(output).toContain(`[unit-globals] ${file} left changed properties: globalThis.fetch`);
+  expect(output).toContain('(pass) starts with native fetch before teardown');
+  expect(output).toContain('(pass) starts with native fetch after failed teardown');
+});
+
+test('a name filter leaves a neighboring fixture uninstalled', async () => {
+  const { code, output } = await runGlobalProbes(
+    './lib/field-sync/device/draft-store.test.ts',
+    './lib/field-sync/device/correction-offer.test.ts',
+    '-t',
+    'a correction for a stopped chain',
+  );
+  expect(code, output).toBe(0);
+  expect(output).toContain('(pass) a correction for a stopped chain >');
 });

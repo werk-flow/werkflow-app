@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { IDBDatabase, IDBObjectStore, IDBTransaction } from 'fake-indexeddb';
+import { installMemoryLocalStorage } from '@/lib/testing/fixtures/memory-local-storage';
 import { installFakeIndexedDB } from '@/lib/testing/fixtures/fake-indexed-db';
 
 import {
@@ -9,7 +10,6 @@ import {
   holder,
   letQueuedWorkRun,
   snapshot,
-  installMemoryLocalStorage,
 } from '@/lib/testing/fixtures/today-device';
 import { claimToday, refreshTodayOnDevice } from './today-sync';
 import { readTodayOnDevice, saveTodayOnDevice } from './today-store';

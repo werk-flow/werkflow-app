@@ -1,5 +1,6 @@
-import { afterAll, afterEach, beforeEach, describe, expect, mock, setSystemTime, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, mock, setSystemTime, test } from 'bun:test';
 import { preserveTestProperties } from '@/lib/testing/test-properties';
+import { installMemoryLocalStorage } from '@/lib/testing/fixtures/memory-local-storage';
 import { installFakeIndexedDB } from '@/lib/testing/fixtures/fake-indexed-db';
 
 import { z } from '@/lib/zod';
@@ -59,16 +60,8 @@ mock.module('@/lib/supabase/client', () => ({
   }),
 }));
 
-const storage = new Map<string, string>();
+const storage = installMemoryLocalStorage();
 installFakeIndexedDB();
-afterAll(preserveTestProperties(globalThis, 'localStorage'));
-Object.assign(globalThis, {
-  localStorage: {
-    getItem: (key: string) => storage.get(key) ?? null,
-    setItem: (key: string, value: string) => void storage.set(key, value),
-    removeItem: (key: string) => void storage.delete(key),
-  },
-});
 
 const { DRAFT_SEND_BUSY, sendDraft, startDraftSync, whileNoDraftSend } = await import('./draft-sync');
 const { UnsentWorkBusyError } = await import('./unsent-work');

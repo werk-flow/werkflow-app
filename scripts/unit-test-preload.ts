@@ -1,4 +1,4 @@
-import { beforeEach, mock, setDefaultTimeout } from 'bun:test';
+import { afterAll, beforeEach, mock, setDefaultTimeout } from 'bun:test';
 import fc from 'fast-check';
 import { openSync, readFileSync, writeSync } from 'node:fs';
 import { PROPERTY_SEED_VARIABLE, propertyRunSettings } from '../lib/testing/property-runs';
@@ -112,39 +112,39 @@ function registerUnitGlobalGuard(): void {
     ...snapshotGlobalProperties(globalThis, guardedGlobals),
     ...snapshotGlobalProperties(navigator, ['onLine', 'locks'], 'globalThis.navigator.'),
   ];
+  let previousFile: string | undefined;
+  const failures: string[] = [];
+  function checkPreviousFile(): void {
+    if (previousFile === undefined) return;
+    const leaked: string[] = [];
+    for (const { target, key, name, descriptor } of originals) {
+      if (sameDescriptor(descriptor, Object.getOwnPropertyDescriptor(target, key))) continue;
+      const restored = restoreTestProperty(target, key, descriptor);
+      leaked.push(restored ? name : `${name} (could not restore)`);
+    }
+    if (leaked.length)
+      failures.push(`[unit-globals] ${previousFile} left changed properties: ${leaked.join(', ')}`);
+  }
+
   Bun.plugin({
     name: 'unit-global-guard',
     setup(build) {
-      build.module('unit:check-test-globals', () => ({
-        loader: 'object',
-        exports: {
-          check(file: string) {
-            const leaked: string[] = [];
-            for (const { target, key, name, descriptor } of originals) {
-              if (sameDescriptor(descriptor, Object.getOwnPropertyDescriptor(target, key))) continue;
-              const restored = restoreTestProperty(target, key, descriptor);
-              leaked.push(restored ? name : `${name} (could not restore)`);
-            }
-            if (leaked.length)
-              throw new Error(`[unit-globals] ${file} left changed properties: ${leaked.join(', ')}`);
-          },
-        },
-      }));
-      // A preload's afterAll runs once for the process. Register in the test file after its own
-      // hooks so module-scope replacements are checked and file-scope teardown has already run.
+      // The next entry loads after the preceding file's hooks, even when its import or teardown
+      // threw. Restore the preceding file's globals before the new file or its imports can see them.
       build.onLoad({ filter: /\.test\.(?:ts|tsx|mjs)$/ }, ({ path }) => {
-        if (path !== Bun.main) return undefined;
+        if (path === Bun.main) {
+          checkPreviousFile();
+          previousFile = path;
+        }
         const loader = path.endsWith('.tsx') ? 'tsx' : path.endsWith('.mjs') ? 'js' : 'ts';
-        return {
-          loader,
-          contents: `${readFileSync(path, 'utf8')}
-import { afterAll as __unitGlobalAfterAll } from 'bun:test';
-import { check as __unitCheckGlobals } from 'unit:check-test-globals';
-__unitGlobalAfterAll(() => __unitCheckGlobals(import.meta.path));
-`,
-        };
+        return { loader, contents: readFileSync(path, 'utf8') };
       });
     },
+  });
+  // Unlike file hooks, the preload hook runs once, after the last file.
+  afterAll(() => {
+    checkPreviousFile();
+    if (failures.length) throw new Error(failures.join('\n'));
   });
 }
 

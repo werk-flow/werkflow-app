@@ -1,4 +1,4 @@
-import { afterAll } from 'bun:test';
+import { beforeAll, afterAll } from 'bun:test';
 import { installFakeIndexedDB } from './fake-indexed-db';
 import { preserveTestProperties } from '../test-properties';
 
@@ -29,8 +29,10 @@ const deviceStorage: Storage = {
 export function installTimeOutboxStorage(): void {
   installFakeIndexedDB();
   afterAll(preserveTestProperties(globalThis, 'localStorage'));
-  storage.clear();
-  globalThis.localStorage = deviceStorage;
+  beforeAll(() => {
+    storage.clear();
+    globalThis.localStorage = deviceStorage;
+  });
 }
 
 /** The database of time-outbox-store.ts, and the 7 days an unsent event counts as waiting (time-outbox.ts). */
@@ -248,33 +250,35 @@ export function installTabLocks(): void {
   type LockWork = (lock: object | null) => Promise<unknown> | unknown;
   type LockOptions = { ifAvailable?: boolean; mode?: 'shared' | 'exclusive' };
   afterAll(preserveTestProperties(globalThis.navigator, 'locks'));
-  Object.defineProperty(globalThis.navigator, 'locks', {
-    configurable: true,
-    value: {
-      request: (name: string, options: LockOptions | LockWork, given?: LockWork) => {
-        const work = typeof options === 'function' ? options : given;
-        if (!work) throw new Error('a lock request needs its work');
-        const { ifAvailable = false, mode = 'exclusive' } = typeof options === 'function' ? {} : options;
-        if (ifAvailable && (holding.get(name) ?? 0) > 0) return Promise.resolve(work(null));
-        const hold = async (): Promise<unknown> => {
-          holding.set(name, (holding.get(name) ?? 0) + 1);
-          try {
-            return await work({});
-          } finally {
-            holding.set(name, (holding.get(name) ?? 1) - 1);
-          }
-        };
-        const tail = tails.get(name) ?? { all: Promise.resolve(), exclusive: Promise.resolve() };
-        const run = (mode === 'shared' ? tail.exclusive : tail.all).then(hold, hold);
-        // The next holder waits for this one either way; the failure reaches the caller through `run`.
-        const settled = run.then(
-          () => undefined,
-          () => undefined,
-        );
-        const all = Promise.all([tail.all, settled]);
-        tails.set(name, mode === 'shared' ? { all, exclusive: tail.exclusive } : { all, exclusive: all });
-        return run;
+  beforeAll(() => {
+    Object.defineProperty(globalThis.navigator, 'locks', {
+      configurable: true,
+      value: {
+        request: (name: string, options: LockOptions | LockWork, given?: LockWork) => {
+          const work = typeof options === 'function' ? options : given;
+          if (!work) throw new Error('a lock request needs its work');
+          const { ifAvailable = false, mode = 'exclusive' } = typeof options === 'function' ? {} : options;
+          if (ifAvailable && (holding.get(name) ?? 0) > 0) return Promise.resolve(work(null));
+          const hold = async (): Promise<unknown> => {
+            holding.set(name, (holding.get(name) ?? 0) + 1);
+            try {
+              return await work({});
+            } finally {
+              holding.set(name, (holding.get(name) ?? 1) - 1);
+            }
+          };
+          const tail = tails.get(name) ?? { all: Promise.resolve(), exclusive: Promise.resolve() };
+          const run = (mode === 'shared' ? tail.exclusive : tail.all).then(hold, hold);
+          // The next holder waits for this one either way; the failure reaches the caller through `run`.
+          const settled = run.then(
+            () => undefined,
+            () => undefined,
+          );
+          const all = Promise.all([tail.all, settled]);
+          tails.set(name, mode === 'shared' ? { all, exclusive: tail.exclusive } : { all, exclusive: all });
+          return run;
+        },
       },
-    },
+    });
   });
 }

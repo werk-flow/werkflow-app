@@ -1,4 +1,4 @@
-import { afterAll, afterEach, describe, expect, test } from 'bun:test';
+import { beforeAll, afterAll, afterEach, describe, expect, test } from 'bun:test';
 import { preserveTestProperties } from '@/lib/testing/test-properties';
 import { IDBDatabase, IDBObjectStore, IDBTransaction } from 'fake-indexeddb';
 import { installFakeIndexedDB } from '@/lib/testing/fixtures/fake-indexed-db';
@@ -266,12 +266,14 @@ describe('the end of a lost-access draft, whoever starts the app next', () => {
   // The localStorage key without a person that says the phone may hold drafts (draft-expiry.ts).
   const DEVICE_MARK = 'werkflow:drafts-on-device';
   const storage = new Map<string, string>();
-  Object.assign(globalThis, {
-    localStorage: {
-      getItem: (key: string) => storage.get(key) ?? null,
-      setItem: (key: string, value: string) => void storage.set(key, value),
-      removeItem: (key: string) => void storage.delete(key),
-    },
+  beforeAll(() => {
+    Object.assign(globalThis, {
+      localStorage: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => void storage.set(key, value),
+        removeItem: (key: string) => void storage.delete(key),
+      },
+    });
   });
   const expiredId = '9c000000-0000-4000-8000-000000000060';
 
