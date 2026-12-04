@@ -20,7 +20,7 @@ import { isAbsentForWholeWindow } from './substitute-absence';
 import { loadSubstituteAbsenceSpans } from './substitute-absence-server';
 import type { OrganizationResponsibility, ResponsibilityConfigurationMode } from './types';
 import { logError } from '@/lib/logging';
-import { Constants } from '@/lib/supabase/database.types';
+import { Constants } from '@werkflow/database-types';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 

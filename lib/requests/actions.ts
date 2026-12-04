@@ -31,7 +31,7 @@ import { convertedWorkOf } from '@/lib/requests/conversion-replay';
 import { rowWriteResultFor } from '@/lib/supabase/write-refusal';
 import { blankableUuidSchema, createJobInputSchema } from '@/lib/jobs/action-schemas';
 import { createProjectInputSchema } from '@/lib/projects/action-schemas';
-import { Constants, type Json } from '@/lib/supabase/database.types';
+import { Constants, type Json } from '@werkflow/database-types';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { captureUsage } from '@/lib/usage-statistics/capture';
 import { isUuid, uuidSchema } from '@/lib/validation/uuid';

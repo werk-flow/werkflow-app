@@ -20,6 +20,10 @@ const BOUNDED_LISTS: Readonly<Record<string, Readonly<Record<string, string>>>> 
   'lib/ai/approvals.ts': {
     'idempotency_key <- keys': 'the rows of those approvals of one card, at most 10',
   },
+  'lib/ai/thread-reads.ts': {
+    'idempotency_key <- keys':
+      "the card rows of one thread's newest WAITING_CHANGES (50) waiting approvals and each one's turn question and answer, at most 150",
+  },
   'lib/calendar/absence-visits.ts': {
     'absent.employee_record_id <- employeeRecordIds':
       'the people of one batch of at most ABSENCE_BATCH_SIZE (15) absences',
@@ -121,7 +125,7 @@ test('the scan flags an unbatched id list in a route, a component or a hook, and
   expect(unbatchedListCalls('app/(app)/probe/page.tsx', batched)).toEqual([]);
   // Every product root is scanned, not lib/ alone.
   const scanned = new Set(listProductSources().map((file) => file.split('/')[0]));
-  expect([...scanned].sort()).toEqual(['app', 'components', 'hooks', 'lib']);
+  expect([...scanned].sort()).toEqual(['app', 'components', 'hooks', 'lib', 'packages']);
 });
 
 test('every id list sent to PostgREST is fixed, batched, or a reviewed bounded site', () => {

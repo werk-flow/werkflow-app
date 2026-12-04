@@ -12,7 +12,7 @@ import { AuthUnavailableError, isRejectedIdentity } from '@/lib/auth/identity-er
 import { logReadFailure } from './read-request-cache';
 import { CachedReadError, failCachedRead } from './cached-read-failure';
 import type { UserOrg } from '@/lib/org/types';
-import { Constants, type Database, type Json } from '@/lib/supabase/database.types';
+import { Constants, type Database, type Json } from '@werkflow/database-types';
 import { getAuftraegePreferencesFromJson, type AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import {
   breakStepOf,

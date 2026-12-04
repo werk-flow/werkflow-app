@@ -1,9 +1,15 @@
 // Rule test: convention scans declare inputs when the selector cannot infer them.
 import { expect, test } from 'bun:test';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { temporaryDirectory } from '../temporary-directory';
-import { changedCheckPlan, isChangedCheckFile, testSelectionSourcesOf } from './changed-check';
+import {
+  changedCheckPlan,
+  isChangedCheckFile,
+  testSelectionSourcesOf,
+  unitTestImportGraph,
+} from './changed-check';
 
 test('formats and lints changed sources and runs the unit tests beside changed modules', () => {
   const changed = [
@@ -215,9 +221,71 @@ test('a change to the assertion ratchet selects the test of its recorded counts'
 
 test('the product walker does not select its scanners for generated and harness files', () => {
   const plan = changedCheckPlan(
-    ['lib/supabase/database.types.ts', 'lib/testing/runner/changed-check.ts', 'lib/orders/reads.test.ts'],
+    [
+      'packages/database-types/database.types.ts',
+      'lib/testing/runner/changed-check.ts',
+      'lib/orders/reads.test.ts',
+    ],
     () => false,
     conventionSources,
   );
   expect(plan.unitTests).not.toContain('./lib/conventions/duplicate-helpers.test.ts');
+});
+
+test('a change in a workspace package runs the unit tests that reach it, through an import or a fixture they spawn', () => {
+  const root = resolve(import.meta.dir, '../../..');
+  const tests = [
+    'lib/field-sync/operations-http.test.ts',
+    'lib/field-sync/work-artifact-draft-http.test.ts',
+    'lib/field-sync/today-http.test.ts',
+    'lib/field-sync/device/today-store.test.ts',
+    'lib/inventory/line-amount.test.ts',
+    'lib/ai/turn-route.test.ts',
+    'lib/jobs/instruction-items-actions.test.ts',
+  ];
+  const sources = new Map(tests.map((file) => [file, readFileSync(resolve(root, file), 'utf8')]));
+  const listed = execFileSync('git', ['ls-files', '-co', '--exclude-standard'], {
+    cwd: root,
+    encoding: 'utf8',
+  })
+    .split('\n')
+    .filter(Boolean);
+  const graph = unitTestImportGraph(root, listed, sources);
+  const plan = (changed: string[]): string[] =>
+    changedCheckPlan(changed, () => false, sources, root, graph).unitTests;
+  expect(plan(['packages/contracts/src/operations.ts'])).toEqual([
+    './lib/field-sync/operations-http.test.ts',
+    './lib/field-sync/work-artifact-draft-http.test.ts',
+  ]);
+  expect(plan(['packages/contracts/src/today.ts'])).toEqual([
+    './lib/field-sync/device/today-store.test.ts',
+    './lib/field-sync/today-http.test.ts',
+  ]);
+  // turn-route.test.ts builds its fixture path from a name it passes as a string literal.
+  expect(plan(['packages/contracts/src/zod.ts'])).toContain('./lib/ai/turn-route.test.ts');
+  // instruction-items-actions.test.ts passes the fixture folder and file name as separate arguments.
+  expect(plan(['packages/contracts/src/zod.ts'])).toContain('./lib/jobs/instruction-items-actions.test.ts');
+  expect(plan(['packages/contracts/src/zod.ts'])).not.toContain('./lib/inventory/line-amount.test.ts');
+});
+
+test('every source extension a package may hold is formatted and linted', () => {
+  const sources = ['ts', 'tsx', 'mts', 'cts', 'js', 'jsx', 'mjs', 'cjs'].map(
+    (extension) => `packages/contracts/src/a.${extension}`,
+  );
+  const plan = changedCheckPlan(sources, () => true);
+  expect(plan.linted).toEqual(sources);
+  expect(plan.formatted).toEqual(sources);
+});
+
+test('a test that reaches a package through an export the graph cannot follow runs for any change in that package', () => {
+  const manifest = 'packages/contracts/package.json';
+  const graph = new Map<string, string[]>([
+    ['lib/a/conditional.test.ts', ['<unknown-import-dependency>', manifest]],
+    ['lib/b/plain.test.ts', ['packages/contracts/src/today.ts', manifest]],
+    ['lib/c/other.test.ts', ['<unknown-import-dependency>']],
+  ]);
+  const sources = new Map([...graph.keys()].map((test) => [test, '']));
+  expect(
+    changedCheckPlan(['packages/contracts/src/zod.ts'], () => false, sources, '.', graph).unitTests,
+  ).toEqual(['./lib/a/conditional.test.ts']);
 });

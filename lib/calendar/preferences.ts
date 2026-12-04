@@ -1,5 +1,5 @@
 import { z } from '@/lib/zod';
-import type { Json } from '@/lib/supabase/database.types';
+import type { Json } from '@werkflow/database-types';
 import { isJsonRecord } from '@/lib/supabase/json';
 
 /**

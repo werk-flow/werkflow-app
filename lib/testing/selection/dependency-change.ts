@@ -146,17 +146,21 @@ const requirements = z.record(z.string(), z.unknown()).optional();
  * the package installs, so it makes the lock unreadable. The metadata keeps every field, so any
  * change to it, such as `bin`, moves the package.
  */
-const packageEntrySchema = z
-  .tuple([
-    z.string(),
-    z.unknown(),
-    z.looseObject({
-      dependencies: requirements,
-      optionalDependencies: requirements,
-      peerDependencies: requirements,
-    }),
-  ])
-  .rest(z.unknown());
+const packageEntrySchema = z.union([
+  z
+    .tuple([
+      z.string(),
+      z.unknown(),
+      z.looseObject({
+        dependencies: requirements,
+        optionalDependencies: requirements,
+        peerDependencies: requirements,
+      }),
+    ])
+    .rest(z.unknown()),
+  // A workspace package, `name@workspace:<folder>`: its manifest in `workspaces` names what it installs.
+  z.tuple([z.string().regex(/@workspace:./)]),
+]);
 type PackageEntry = z.infer<typeof packageEntrySchema>;
 const lockSchema = z.object({
   workspaces: z.record(z.string(), manifestSchema),
@@ -226,6 +230,17 @@ const UNLOADED_PEERS: Readonly<Record<string, readonly string[]>> = {
   '@typescript-eslint/parser': ['eslint'],
 };
 
+/** What the package of a lock entry installs: its metadata's maps, or a workspace package's manifest. */
+function entryRequirements(
+  lock: Lock,
+  entry: PackageEntry,
+): { [section in (typeof RUNTIME_SECTIONS)[number]]?: Record<string, unknown> | undefined } {
+  const metadata = entry[2];
+  if (metadata) return metadata;
+  const folder = entry[0].slice(entry[0].indexOf('@workspace:') + '@workspace:'.length);
+  return lock.workspaces[folder] ?? {};
+}
+
 /** For every lock key, the root packages whose installed tree holds it, peers included. */
 function rootsByKey(lock: Lock): Map<string, Set<string>> {
   const owners = new Map<string, Set<string>>();
@@ -239,7 +254,7 @@ function rootsByKey(lock: Lock): Map<string, Set<string>> {
       owners.set(key, (owners.get(key) ?? new Set()).add(root));
       const entry = lock.packages[key];
       if (!entry) continue;
-      const { dependencies, optionalDependencies, peerDependencies } = entry[2];
+      const { dependencies, optionalDependencies, peerDependencies } = entryRequirements(lock, entry);
       const names = [
         ...Object.keys({ ...dependencies, ...optionalDependencies }),
         ...Object.keys(peerDependencies ?? {}).filter(

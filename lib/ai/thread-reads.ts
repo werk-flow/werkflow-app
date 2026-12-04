@@ -14,6 +14,7 @@ import {
   aiThreadWindowInput,
   aiToolDetailInput,
 } from '@/lib/ai/thread-types';
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { z } from '@/lib/zod';
 
@@ -90,8 +91,9 @@ export async function getAiThreadPage(
  * the ones before `beforeSequence` when older history pages in. A catch-up
  * from the live channel's cursor reads the messages from `afterSequence` on,
  * oldest first; when more follow than one window holds, it reads the latest
- * window instead, which says that older messages exist. A thread that is not
- * the caller's reads as not found.
+ * window instead, which says that older messages exist, reaching back to the
+ * cursor. A thread opens reaching back to the turn of a card that still waits
+ * for the caller. A thread that is not the caller's reads as not found.
  */
 export async function getAiThreadWindow(
   input: z.infer<typeof aiThreadWindowInput>,
@@ -110,11 +112,132 @@ export async function getAiThreadWindow(
   if (afterSequence !== undefined) {
     const newer = await items({ after: afterSequence });
     if (newer === 'load_failed') return { success: false, error: 'load_failed' };
-    if (!newer.hasOlder) return { success: true, window: newer };
+    if (!newer.window.hasOlder) return { success: true, window: newer.window };
   }
-  const window = await items(beforeSequence === undefined ? {} : { before: beforeSequence });
-  if (window === 'load_failed') return { success: false, error: 'load_failed' };
-  return { success: true, window };
+  const latest = await items(beforeSequence === undefined ? {} : { before: beforeSequence });
+  if (latest === 'load_failed') return { success: false, error: 'load_failed' };
+  const { window } = latest;
+  if (beforeSequence !== undefined || !window.hasOlder) return { success: true, window };
+  // A catch-up reaches back to its cursor, so a card decided meanwhile shows decided; an open reaches
+  // back to the turn of the oldest card still waiting whose reach fits.
+  const starts =
+    afterSequence === undefined
+      ? await readWaitingTurnStarts(supabase, auth.context, parsed.data.threadId)
+      : [afterSequence];
+  if (starts === 'load_failed') return { success: false, error: 'load_failed' };
+  const back = await readBackTo(supabase, orgId, parsed.data.threadId, starts, latest);
+  if (back === 'load_failed') return { success: false, error: 'load_failed' };
+  return { success: true, window: { ...window, messages: [...back, ...window.messages] } };
+}
+
+/** Entries a window reaches back at most, for a catch-up's cursor or a waiting card below it. */
+const REACH_BACK = 200;
+/** Waiting changes of one thread the reach considers, the newest: the nearer a turn, the likelier it fits. */
+const WAITING_CHANGES = 50;
+
+/**
+ * Where the turns of the cards still waiting for the caller start, oldest
+ * first: each turn's question, else its answer, else its first card row.
+ */
+async function readWaitingTurnStarts(
+  supabase: ThreadClient,
+  caller: { orgId: string; userId: string },
+  threadId: string,
+): Promise<number[] | 'load_failed'> {
+  // Approvals are server-only: the author's own, read by the service.
+  const waiting = await createSupabaseAdminClient()
+    .from('ai_approvals')
+    .select('item_key')
+    .eq('organization_id', caller.orgId)
+    .eq('user_id', caller.userId)
+    .eq('thread_id', threadId)
+    .eq('status', 'pending')
+    .gt('expires_at', new Date().toISOString())
+    .order('created_at', { ascending: false })
+    .limit(WAITING_CHANGES);
+  if (waiting.error) {
+    logError('getAiThreadWindow: waiting card read failed', waiting.error);
+    return 'load_failed';
+  }
+  if (waiting.data.length === 0) return [];
+  const commandOf = (key: string) => key.split(':')[0] ?? key;
+  const commands = new Set(waiting.data.map((approval) => commandOf(approval.item_key)));
+  const keys = [
+    ...waiting.data.map((approval) => approval.item_key),
+    ...[...commands].flatMap((command) => [`${command}:user`, `${command}:assistant`]),
+  ];
+  const items = await supabase
+    .from('ai_thread_items')
+    .select('idempotency_key, sequence')
+    .eq('organization_id', caller.orgId)
+    .eq('thread_id', threadId)
+    .in('idempotency_key', keys)
+    .limit(keys.length);
+  if (items.error) {
+    logError('getAiThreadWindow: waiting card read failed', items.error);
+    return 'load_failed';
+  }
+  const starts = new Map<string, number>();
+  for (const item of items.data) {
+    const command = commandOf(item.idempotency_key);
+    starts.set(command, Math.min(starts.get(command) ?? item.sequence, item.sequence));
+  }
+  return [...starts.values()].toSorted((left, right) => left - right);
+}
+
+const spanSchema = z.object({ rows: z.number(), bytes: z.number() });
+
+/**
+ * The entries from the first start whose reach fits up to the window, so the
+ * window stays connected and paging and the live cursor go on from it. Each
+ * reach is measured in the database first (measure_ai_thread_span): past
+ * REACH_BACK entries or the window's byte cap with the window, it tries the
+ * next start; when none fits, the window stays as it is.
+ */
+async function readBackTo(
+  supabase: ThreadClient,
+  organizationId: string,
+  threadId: string,
+  starts: readonly number[],
+  latest: { window: AiThreadWindow; bytes: number },
+): Promise<AiThreadEntry[] | 'load_failed'> {
+  const oldest = latest.window.messages[0]?.sequence;
+  for (const from of starts) {
+    if (oldest === undefined || from >= oldest) return [];
+    // The service measures: the caller's own thread, which getAiThreadWindow read as theirs.
+    const measured = await createSupabaseAdminClient().rpc('measure_ai_thread_span', {
+      p_organization_id: organizationId,
+      p_thread_id: threadId,
+      p_from: from,
+      p_before: oldest,
+      p_max_rows: REACH_BACK,
+    });
+    const span = spanSchema.safeParse(measured.data);
+    if (measured.error || !span.success) {
+      logError('getAiThreadWindow: reach-back measure failed', measured.error ?? 'invalid_result');
+      return 'load_failed';
+    }
+    if (span.data.rows > REACH_BACK || span.data.bytes + latest.bytes > WINDOW_BYTES) continue;
+    const gap = await supabase
+      .from('ai_thread_items')
+      .select('idempotency_key, sequence, kind, status, body')
+      .eq('organization_id', organizationId)
+      .eq('thread_id', threadId)
+      .gte('sequence', from)
+      .lt('sequence', oldest)
+      .order('sequence')
+      .limit(REACH_BACK);
+    if (gap.error) {
+      logError('getAiThreadWindow: reach-back read failed', gap.error);
+      return 'load_failed';
+    }
+    // A row may have grown since the measure, such as an answer still being written: the cap holds,
+    // and the next start's reach is shorter.
+    const shown = gap.data.flatMap((item) => messageFromItem(item) ?? []);
+    const bytes = shown.reduce((sum, entry) => sum + entry.bytes, latest.bytes);
+    if (bytes <= WINDOW_BYTES) return shown.map((entry) => entry.entry);
+  }
+  return [];
 }
 
 type ThreadClient = Awaited<ReturnType<typeof createSupabaseServerClient>>;
@@ -226,7 +349,7 @@ async function readWindowItems(
   organizationId: string,
   threadId: string,
   bound: { after?: number; before?: number },
-): Promise<AiThreadWindow | 'load_failed'> {
+): Promise<{ window: AiThreadWindow; bytes: number } | 'load_failed'> {
   let query = supabase
     .from('ai_thread_items')
     .select('idempotency_key, sequence, kind, status, body')
@@ -246,11 +369,14 @@ async function readWindowItems(
   let read = 0;
   for (const item of data.slice(0, WINDOW_MESSAGES)) {
     const shown = messageFromItem(item);
+    if (read > 0 && bytes + (shown?.bytes ?? 0) > WINDOW_BYTES) break;
     bytes += shown?.bytes ?? 0;
-    if (read > 0 && bytes > WINDOW_BYTES) break;
     read += 1;
     if (shown) messages.push(shown.entry);
   }
   const hasOlder = read < data.length;
-  return { messages: bound.after === undefined ? messages.reverse() : messages, hasOlder };
+  return {
+    window: { messages: bound.after === undefined ? messages.reverse() : messages, hasOlder },
+    bytes,
+  };
 }

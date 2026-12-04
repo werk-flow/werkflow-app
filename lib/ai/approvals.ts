@@ -11,7 +11,7 @@ import { AI_TOOLS } from '@/lib/ai/tools/registry';
 import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import type { Json } from '@/lib/supabase/database.types';
+import type { Json } from '@werkflow/database-types';
 import { z } from '@/lib/zod';
 
 // The person's decision on WerkFlow KI's changes (B7 of werk-flow/werkflow-planning#20,

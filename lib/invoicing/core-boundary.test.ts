@@ -12,6 +12,7 @@ const FORBIDDEN = [
   /^@\/lib\/org(\/|$)/,
   /^@\/app(\/|$)/,
   /^@supabase\//,
+  /^@werkflow\/database-types(\/|$)/,
 ];
 const IMPORT = /\b(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g;
 
@@ -41,7 +42,7 @@ test('nothing in lib/invoicing/ imports a renderer, database, organization or ap
 test('the scan finds static, type and dynamic imports of a forbidden module', () => {
   const sample = [
     "import { renderEInvoicePdf } from '@/lib/document-rendering/e-invoice';",
-    "import type { Database } from '@/lib/supabase/database.types';",
+    "import type { Database } from '@werkflow/database-types';",
     "const org = await import('@/lib/org/action-context');",
     "import { lineAmountCents } from '@/lib/inventory/line-amount';",
     "import { renderBusinessDocument } from '../document-rendering/render';",
@@ -49,7 +50,7 @@ test('the scan finds static, type and dynamic imports of a forbidden module', ()
   ].join('\n');
   expect(forbiddenImports('sample.ts', sample)).toEqual([
     'sample.ts: @/lib/document-rendering/e-invoice',
-    'sample.ts: @/lib/supabase/database.types',
+    'sample.ts: @werkflow/database-types',
     'sample.ts: @/lib/org/action-context',
     'sample.ts: ../document-rendering/render',
   ]);

@@ -9,7 +9,7 @@ import type {
   ServiceAdminClient as AdminClient,
   ServiceManagerContext as ManagerContext,
 } from '@/lib/service-cases/manager-context';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { constrainedValue } from '@/lib/validation/constrained-value';

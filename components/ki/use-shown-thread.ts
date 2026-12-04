@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { kiThreadHref } from './ki-thread-list';
+import { kiThreadHref } from '@/lib/ai/thread-types';
 
 // The thread on the chat page's screen and its address (moved out of use-ki-chat.ts unchanged).
 

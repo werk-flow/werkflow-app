@@ -3,16 +3,17 @@ import { resolve } from 'node:path';
 import ts from 'typescript';
 
 // The one file walker of the convention tests. A product source is a `.ts` or
-// `.tsx` file under app/, components/, hooks/ or lib/; tests, the test harness
-// under lib/testing/ and the generated database types are not product code.
+// `.tsx` file under app/, components/, hooks/, lib/ or packages/; tests, the
+// test harness under lib/testing/ and the generated database types are not
+// product code.
 
 export const repositoryRoot = resolve(import.meta.dir, '../..');
 
-export type ProductRoot = 'app' | 'components' | 'hooks' | 'lib';
+export type ProductRoot = 'app' | 'components' | 'hooks' | 'lib' | 'packages';
 
-export const PRODUCT_ROOTS: readonly ProductRoot[] = ['app', 'components', 'hooks', 'lib'];
+export const PRODUCT_ROOTS: readonly ProductRoot[] = ['app', 'components', 'hooks', 'lib', 'packages'];
 const EXCLUDED_DIRECTORY = 'lib/testing';
-const GENERATED_TYPES = 'lib/supabase/database.types.ts';
+const GENERATED_TYPES = 'packages/database-types/database.types.ts';
 
 /** The root of a path the product walker can return, including paths since deleted. */
 export function productSourceRoot(file: string): ProductRoot | undefined {

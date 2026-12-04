@@ -11,7 +11,7 @@ import { resolveSelfServiceContext } from '@/lib/org/self-service-context';
 import { getResponsibilitiesStrandedByMemberRemoval } from '@/lib/responsibilities/server';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
-import type { Json } from '@/lib/supabase/database.types';
+import type { Json } from '@werkflow/database-types';
 import { createSignedUploadUrl } from '@/lib/storage/r2';
 import {
   acceptPersonnelUpload,

@@ -2,7 +2,7 @@ import 'server-only';
 
 import { readWerkflowBillingObject } from '@/lib/storage/r2';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 import { billingFailure, werkflowInvoiceReadFailed } from '@/lib/werkflow-billing/failure';
 import {
   deliverCustomerBillingMail,

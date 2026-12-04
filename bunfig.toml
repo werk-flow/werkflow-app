@@ -7,3 +7,9 @@
 [test]
 root = "lib"
 preload = ["./scripts/unit-test-preload.ts"]
+
+# One hoisted node_modules, as before the workspaces (decision 0013, "Monorepo"): Bun's default for
+# a workspace is the isolated linker, under which tools that read a transitive package from
+# node_modules (Playwright's playwright-core, for one) no longer find it.
+[install]
+linker = "hoisted"

@@ -10,7 +10,7 @@ import type { OrganizationDocument } from '@/lib/documents/types';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { readJobAssignmentOfUser, readOrganizationJob } from '@/lib/jobs/job-access-reads';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { isExportableRevision } from '@/lib/work-artifacts/field-visibility';
 import { uuidSchema } from '@/lib/validation/uuid';
