@@ -14,6 +14,7 @@ export type SharedFailureCode =
   | 'not_authorized'
   | 'invalid_input'
   | 'period_closed'
+  | 'attempt_changed'
   | 'load_failed'
   | 'responsibility_load_failed'
   | 'unexpected_error';
