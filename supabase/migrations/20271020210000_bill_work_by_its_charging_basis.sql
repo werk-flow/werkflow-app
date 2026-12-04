@@ -20,7 +20,11 @@
 --    confirmed ones, which the server prefills from the newest version's
 --    frozen rates.
 -- 3. get_billing_review, rebuilt from 20271001190000: a Festpreis position's
---    sourceId is its version's id.
+--    sourceId is its version's id, and `projectOrdered` says whether a job's
+--    project holds an order. A job of a project with an order is covered by
+--    the project's Auftragsumfang (20271003125000): its own charging basis is
+--    superseded, so it takes no new step, while a correction of an earlier
+--    step still hands back what that step holds.
 --
 -- The amounts come from the server by E1's line rule, as in 20271001090000:
 -- no SQL here prices a line. Only the server reads either table, with the
@@ -28,7 +32,8 @@
 --
 -- Expand-only: a new nullable column with its key, a source_key that keeps
 -- its value for every existing row, a wider source check; both public
--- functions keep their signatures and answers.
+-- functions keep their signatures, and get_billing_review's answer only gains
+-- a key.
 --
 -- Prevention: Tier 1 (the part check, the total under the organization's
 -- lock and the work's row lock, no client grant), Tier 2
@@ -85,7 +90,8 @@ alter table public.billing_step_positions add constraint billing_step_positions_
 -- The answer is {stepId, number, replay}. A call under the attempt key of an
 -- earlier step answers it with replay true and writes nothing.
 -- Refusals: invalid_input, not_authorized, work_not_found, work_without_order
--- (the work holds neither an order nor a charging basis of its own),
+-- (a new step on work with neither an order nor a charging basis of its own,
+-- or on a job whose project's order supersedes its basis),
 -- billing_changed (another step was saved meanwhile), time_changed (recorded
 -- time changed since the server read it), step_not_found, step_is_correction
 -- (the named step is a correction itself), source_not_found,
@@ -113,6 +119,7 @@ declare
   v_inserted integer;
   v_has_time boolean;
   v_has_order boolean;
+  v_superseded boolean;
 begin
   if p_actor_id is null or p_organization_id is null or p_work_id is null or p_attempt_key is null
     or p_expected_steps is null or p_kind is null or p_kind not in ('job', 'project')
@@ -152,8 +159,10 @@ begin
     raise exception 'time_changed';
   end if;
 
-  -- The work's row in key-share mode: a new charging basis version and an offer's conversion take
-  -- it for update, so the newest version and the work's orders stay as read until this step commits.
+  -- The work's row, and a job's project's, in key-share mode: a new charging basis version and an
+  -- offer's conversion take the row they change for update, so the newest version and the orders of
+  -- the work and its project stay as read until this step commits. Job before project, as
+  -- record_work_charging_basis locks them.
   if p_kind = 'job' then
     perform 1 from public.jobs job where job.organization_id = p_organization_id and job.id = p_work_id
     for key share;
@@ -163,17 +172,31 @@ begin
     for key share;
   end if;
   if not found then raise exception 'work_not_found'; end if;
+  if p_kind = 'job' then
+    perform 1 from public.projects project
+    where project.organization_id = p_organization_id
+      and project.id = (select job.project_id from public.jobs job
+        where job.organization_id = p_organization_id and job.id = p_work_id)
+    for key share;
+  end if;
   v_has_order := exists (
     select 1 from public.orders work_order
     where work_order.organization_id = p_organization_id
       and ((p_kind = 'job' and work_order.job_id = p_work_id)
         or (p_kind = 'project' and work_order.project_id = p_work_id)));
-  -- Work without an order of its own steps on its own charging basis.
-  if not v_has_order and not exists (
+  -- A job of a project with an order is covered by the project's Auftragsumfang, which supersedes
+  -- the job's own charging basis (20271003125000).
+  v_superseded := p_kind = 'job' and exists (
+    select 1 from public.orders work_order
+    join public.jobs job on job.organization_id = p_organization_id and job.id = p_work_id
+    where work_order.organization_id = p_organization_id and work_order.project_id = job.project_id);
+  -- A new step on work without an order of its own needs its own charging basis, not superseded.
+  -- A correction hands back what a step of the work holds, also once an order superseded its basis.
+  if p_corrects_step_id is null and not v_has_order and (v_superseded or not exists (
     select 1 from public.work_charging_bases basis
     where basis.organization_id = p_organization_id
       and ((p_kind = 'job' and basis.job_id = p_work_id) or (p_kind = 'project' and basis.project_id = p_work_id))
-  ) then
+  )) then
     raise exception 'work_without_order';
   end if;
   select count(*) into v_count from public.billing_steps step
@@ -299,7 +322,7 @@ begin
       and basis.id = input.source_id and basis.kind = 'festpreis'
       and ((p_kind = 'job' and basis.job_id = p_work_id) or (p_kind = 'project' and basis.project_id = p_work_id))
     where input.source_kind = 'festpreis'
-      and case when p_corrects_step_id is null then not v_has_order and basis.version = (
+      and case when p_corrects_step_id is null then not v_has_order and not v_superseded and basis.version = (
           select max(newest.version) from public.work_charging_bases newest
           where newest.organization_id = p_organization_id and newest.work_id = p_work_id)
         else exists (
@@ -526,7 +549,8 @@ grant execute on function public.save_billing_step(uuid, uuid, text, uuid, integ
   to service_role;
 
 -- 3. The billing review of the job or project p_work_id for the office, as in
--- 20271001190000: {orders, material, timeJobs, time, steps}; a Festpreis
+-- 20271001190000: {orders, material, timeJobs, time, steps} and now
+-- projectOrdered, whether a job's project holds an order; a Festpreis
 -- position's sourceId is its version's id. A time position's sourceId is
 -- `jobId:userId`.
 create or replace function public.get_billing_review(p_organization_id uuid, p_kind text, p_work_id uuid)
@@ -600,6 +624,11 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
       and ((p_kind = 'job' and step.job_id = p_work_id) or (p_kind = 'project' and step.project_id = p_work_id))
   )
   select jsonb_build_object(
+    -- A job's project holds an order, which supersedes the job's own charging basis.
+    'projectOrdered', p_kind = 'job' and exists (
+      select 1 from public.orders work_order
+      join public.jobs job on job.organization_id = p_organization_id and job.id = p_work_id
+      where work_order.organization_id = p_organization_id and work_order.project_id = job.project_id),
     'orders', (
       select coalesce(jsonb_agg(jsonb_build_object(
           'id', work_orders.id,

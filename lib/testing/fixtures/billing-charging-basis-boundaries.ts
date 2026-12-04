@@ -26,6 +26,8 @@ import { z } from '@/lib/zod';
 const festpreisJob = '95700000-0000-4000-8000-000000000201';
 const aufwandJob = '95700000-0000-4000-8000-000000000202';
 const foreignJob = '95700000-0000-4000-8000-000000000209';
+/** A job whose project's order supersedes its own Festpreis. */
+const supersededJob = '95700000-0000-4000-8000-000000000203';
 const lena = '95700000-0000-4000-8000-000000000301';
 const monteurstunde = '95700000-0000-4000-8000-000000000401';
 const festpreisV1 = '95700000-0000-4000-8000-000000000501';
@@ -47,6 +49,7 @@ const world = installActionWorld({
   jobs: [
     job(festpreisJob, ORGANIZATION_A, 'AUF-1'),
     job(aufwandJob, ORGANIZATION_A, 'AUF-2'),
+    job(supersededJob, ORGANIZATION_A, 'AUF-3'),
     job(foreignJob, ORGANIZATION_B, 'AUF-9'),
   ],
   projects: [],
@@ -172,6 +175,9 @@ const versions: Record<string, unknown[]> = {
       fixedPriceText: 'Spülkasten tauschen',
     }),
   ],
+  [supersededJob]: [
+    version(festpreisV2, 1, { kind: 'festpreis', fixedPriceCents: 48000, fixedPriceText: 'Spülkasten tauschen' }),
+  ],
   [aufwandJob]: [
     version(aufwandV1, 1, {
       kind: 'nach_aufwand',
@@ -228,6 +234,8 @@ const festpreisSteps = [
   },
 ];
 const reviewOf = (work: string) => ({
+  // The superseded job's project holds an order.
+  projectOrdered: work === supersededJob,
   orders: [],
   material:
     work === aufwandJob
@@ -390,6 +398,19 @@ for (const role of ['admin', 'buero'] as const) {
       { kind: 'material', price: 1350, cost: 800, rateLeistungId: null, includedIn: null },
     ],
   );
+
+  // A job whose project holds an order is covered by the project's Auftragsumfang: its own Festpreis
+  // is neither read nor billable, as on its page.
+  world.rpcCalls.length = 0;
+  const superseded = await readBillingReview(work(supersededJob));
+  assert.ok(superseded.success);
+  assert.deepEqual(
+    [superseded.review.chargingBasis, superseded.review.festpreis, superseded.review.time],
+    [null, null, []],
+  );
+  assert.ok(!world.rpcCalls.some((call) => call.name === 'get_work_charging_bases'));
+  assert.deepEqual(await part(supersededJob), { success: false, error: 'source_not_found' });
+  assert.ok(!world.rpcCalls.some((call) => call.name === 'save_billing_step'), `${role}: a superseded part was saved`);
 
   // A part of 120 €: one Pauschale at its amount, named by version 2, as the caller of the own organization.
   world.rpcCalls.length = 0;

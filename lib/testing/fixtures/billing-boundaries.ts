@@ -100,6 +100,7 @@ const { readBillingReview, readReviewedPositions } = await import('@/lib/orders/
 
 // The review as get_billing_review answers it: 12,5 m ordered pipe with 5 m handed on, one step.
 const reviewAnswer = {
+  projectOrdered: false,
   orders: [
     {
       id: '95300000-0000-4000-8000-000000000101',
@@ -164,7 +165,7 @@ world.rpc = ({ name, args }) => {
   if (name === 'get_offer_price_condition') return { data: { condition: null }, error: null };
   if (name === 'get_billing_review') {
     if (args.p_organization_id !== ORGANIZATION_A || args.p_work_id !== ownJob)
-      return { data: { orders: [], material: [], timeJobs: [], time: [], steps: [] }, error: null };
+      return { data: { projectOrdered: false, orders: [], material: [], timeJobs: [], time: [], steps: [] }, error: null };
     return { data: structuredClone(reviewAnswer), error: null };
   }
   if (name === 'save_billing_step') return { data: { stepId, number: 2, replay: false }, error: null };

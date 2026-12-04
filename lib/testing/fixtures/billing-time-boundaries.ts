@@ -119,6 +119,7 @@ let handedOn = { billable: '0', excluded: '0' };
 /** Lena's travel a step handed on and a later one credited in full: settled at 0. */
 let settledTravel = false;
 const review = () => ({
+  projectOrdered: false,
   orders: [{ id: '95600000-0000-4000-8000-000000000101', offerId, offerNumber: 'ANG-2026-021', lines: [] }],
   material: [],
   timeJobs: [{ id: ownJob, number: 'AUF-1', title: 'Heizung' }],
@@ -174,7 +175,7 @@ world.rpc = ({ name, args }) => {
         error: null,
       };
     if (args.p_organization_id !== ORGANIZATION_A || args.p_work_id !== ownJob)
-      return { data: { orders: [], material: [], timeJobs: [], time: [], steps: [] }, error: null };
+      return { data: { projectOrdered: false, orders: [], material: [], timeJobs: [], time: [], steps: [] }, error: null };
     return { data: review(), error: null };
   }
   if (name === 'leistung_prices_on_day')

@@ -85,6 +85,8 @@ const positionSchema = z.object({
 const reviewedPositionSchema = positionSchema.omit({ costAmountCents: true, costPriceQuantity: true });
 
 const reviewRowSchema = z.object({
+  /** A job's project holds an order, which supersedes the job's own Abrechnungsgrundlage. */
+  projectOrdered: z.boolean(),
   orders: z.array(
     z.object({
       id: uuidSchema,
@@ -534,6 +536,8 @@ function festpreisSource(version: ChargingBasisVersion, steps: ReviewRow['steps'
 async function readBaseline(work: BillingWork, row: ReviewRow): Promise<Baseline | null | 'load_failed'> {
   const [firstOrder] = row.orders;
   if (firstOrder) return { kind: 'order', offerId: firstOrder.offerId };
+  // A job of a project with an order is covered by the project's Auftragsumfang, as K13 reads it.
+  if (row.projectOrdered) return null;
   const bases = await readWorkChargingBases(work);
   if (!bases.success) return 'load_failed';
   const [newest] = bases.versions;

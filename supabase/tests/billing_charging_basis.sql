@@ -2,8 +2,8 @@
 -- an order steps on its charging basis; its Festpreis is billed at most once
 -- in total, also in parts, of every version, each part one Pauschale at its
 -- amount; a correction hands a part back whole; time on work „nach Aufwand“
--- steps as on ordered work; work with neither, and a Festpreis an order
--- superseded, take no step (migration
+-- steps as on ordered work; work with neither, and a Festpreis an order of
+-- the work or its project superseded, take no new step (migration
 -- 20271020210000_bill_work_by_its_charging_basis.sql).
 begin;
 
@@ -45,7 +45,10 @@ insert into public.jobs (id, organization_id, title, job_number, client_id, stat
 ('39450000-0000-4000-8000-000000000051', '39450000-0000-4000-8000-000000000010', 'Heizung entlüften',
  'B-51', '39450000-0000-4000-8000-000000000020', 'nicht_bearbeitet', '39450000-0000-4000-8000-000000000001'),
 ('39450000-0000-4000-8000-000000000052', '39450000-0000-4000-8000-000000000010', 'Besichtigung',
- 'B-52', '39450000-0000-4000-8000-000000000020', 'nicht_bearbeitet', '39450000-0000-4000-8000-000000000001');
+ 'B-52', '39450000-0000-4000-8000-000000000020', 'nicht_bearbeitet', '39450000-0000-4000-8000-000000000001'),
+-- 53 a Festpreis job that later joins a project converted from an accepted offer.
+('39450000-0000-4000-8000-000000000053', '39450000-0000-4000-8000-000000000010', 'Fenster tauschen',
+ 'B-53', '39450000-0000-4000-8000-000000000020', 'nicht_bearbeitet', '39450000-0000-4000-8000-000000000001');
 
 create function pg_temp.expect_refusal(p_label text, p_statement text, p_refusal text) returns void
 language plpgsql as $$
@@ -274,36 +277,63 @@ select pg_temp.expect_refusal('a step on work with neither an order nor a chargi
   format('select pg_temp.save(%L, %L, 0)', '39450000-0000-4000-8000-000000000052',
     jsonb_build_array(pg_temp.part('festpreis3', 100))), 'work_without_order');
 
--- An offer converted into work supersedes the Festpreis it kept from before: no new part of it.
+-- Accepted offers converted into a job ('ordered') and a project ('ordered-project').
 do $$
 declare
-  v_offer uuid := public.create_offer('39450000-0000-4000-8000-000000000002', '39450000-0000-4000-8000-000000000010',
-    gen_random_uuid(), 'Bad Hofweg 1', '39450000-0000-4000-8000-000000000020', null, null, null, null);
-  v_document uuid := gen_random_uuid();
+  v_target text;
+  v_offer uuid;
+  v_document uuid;
 begin
-  perform public.save_offer_content('39450000-0000-4000-8000-000000000002',
-    '39450000-0000-4000-8000-000000000010', v_offer, 1, gen_random_uuid(), jsonb_build_array(
-      jsonb_build_object('title', 'Montage', 'netCents', 80000, 'positions', jsonb_build_array(
-        jsonb_build_object('kind', 'free', 'name', 'Montagepauschale', 'description', '', 'quantity', '1',
-          'unit', 'piece', 'unitLabel', 'Stk.', 'unitPriceCents', 80000, 'priceQuantity', 1,
-          'taxRateBasisPoints', 1900, 'amountCents', 80000, 'positionType', jsonb_build_object('kind', 'normal'))))),
-    '{"netCents": 80000, "taxCents": 15200, "grossCents": 95200, "positionTypes": true}');
-  perform public.send_offer('39450000-0000-4000-8000-000000000002', '39450000-0000-4000-8000-000000000010',
-    v_offer, 1, 2, gen_random_uuid(), 'post', (now() at time zone 'Europe/Berlin')::date,
-    'Hausverwaltung Lindenhof GmbH', 'Hofweg 1, 10117 Berlin', '{"site": null, "positionTypes": true}', v_document,
-    '39450000-0000-4000-8000-000000000010/' || v_document || '/Angebot.pdf', 'Angebot.pdf', 2048, repeat('b', 64));
-  perform public.accept_offer('39450000-0000-4000-8000-000000000002', '39450000-0000-4000-8000-000000000010',
-    v_offer, 2, gen_random_uuid(), 1, 'Erika Musterfrau', (now() at time zone 'Europe/Berlin')::date,
-    'unterschrift', '', '{}', '{"netCents": 80000, "taxCents": 15200, "grossCents": 95200}');
-  insert into ids values ('ordered', (public.convert_offer_to_work('39450000-0000-4000-8000-000000000002',
-    '39450000-0000-4000-8000-000000000010', v_offer, 3, gen_random_uuid(), 'job', 'Bad Hofweg 1')
-    ->> 'workId')::uuid);
+  foreach v_target in array array['job', 'project'] loop
+    v_offer := public.create_offer('39450000-0000-4000-8000-000000000002', '39450000-0000-4000-8000-000000000010',
+      gen_random_uuid(), 'Bad Hofweg 1', '39450000-0000-4000-8000-000000000020', null, null, null, null);
+    v_document := gen_random_uuid();
+    perform public.save_offer_content('39450000-0000-4000-8000-000000000002',
+      '39450000-0000-4000-8000-000000000010', v_offer, 1, gen_random_uuid(), jsonb_build_array(
+        jsonb_build_object('title', 'Montage', 'netCents', 80000, 'positions', jsonb_build_array(
+          jsonb_build_object('kind', 'free', 'name', 'Montagepauschale', 'description', '', 'quantity', '1',
+            'unit', 'piece', 'unitLabel', 'Stk.', 'unitPriceCents', 80000, 'priceQuantity', 1,
+            'taxRateBasisPoints', 1900, 'amountCents', 80000, 'positionType', jsonb_build_object('kind', 'normal'))))),
+      '{"netCents": 80000, "taxCents": 15200, "grossCents": 95200, "positionTypes": true}');
+    perform public.send_offer('39450000-0000-4000-8000-000000000002', '39450000-0000-4000-8000-000000000010',
+      v_offer, 1, 2, gen_random_uuid(), 'post', (now() at time zone 'Europe/Berlin')::date,
+      'Hausverwaltung Lindenhof GmbH', 'Hofweg 1, 10117 Berlin', '{"site": null, "positionTypes": true}', v_document,
+      '39450000-0000-4000-8000-000000000010/' || v_document || '/Angebot.pdf', 'Angebot.pdf', 2048, repeat('b', 64));
+    perform public.accept_offer('39450000-0000-4000-8000-000000000002', '39450000-0000-4000-8000-000000000010',
+      v_offer, 2, gen_random_uuid(), 1, 'Erika Musterfrau', (now() at time zone 'Europe/Berlin')::date,
+      'unterschrift', '', '{}', '{"netCents": 80000, "taxCents": 15200, "grossCents": 95200}');
+    insert into ids values (case v_target when 'job' then 'ordered' else 'ordered-project' end,
+      (public.convert_offer_to_work('39450000-0000-4000-8000-000000000002', '39450000-0000-4000-8000-000000000010',
+        v_offer, 3, gen_random_uuid(), v_target, 'Bad Hofweg 1') ->> 'workId')::uuid);
+  end loop;
 end;
 $$;
+-- An order of the work itself supersedes the Festpreis it kept from before: no new part of it.
 select pg_temp.basis('superseded', pg_temp.id('ordered'), 1, 'festpreis', 48000);
 select pg_temp.expect_refusal('a part of a Festpreis an order superseded',
   format('select pg_temp.save(%L, %L, 0)', pg_temp.id('ordered'),
     jsonb_build_array(pg_temp.part('superseded', 100))), 'source_not_found');
+
+-- So does an order of a job's project, as K13 reads it: job 53 billed a part of its 300 € Festpreis,
+-- then joined the project. It takes no new step, while a correction of that part still goes back.
+select pg_temp.basis('child', '39450000-0000-4000-8000-000000000053', 1, 'festpreis', 30000);
+insert into ids select 'child-step', (pg_temp.save('39450000-0000-4000-8000-000000000053',
+  jsonb_build_array(pg_temp.part('child', 10000)), 0) ->> 'stepId')::uuid;
+update public.jobs set project_id = pg_temp.id('ordered-project')
+where organization_id = '39450000-0000-4000-8000-000000000010' and id = '39450000-0000-4000-8000-000000000053';
+select pg_temp.expect_refusal('a part of a job whose project''s order superseded its Festpreis',
+  format('select pg_temp.save(%L, %L, 1)', '39450000-0000-4000-8000-000000000053',
+    jsonb_build_array(pg_temp.part('child', 100))), 'work_without_order');
+do $$
+begin
+  if (public.get_billing_review('39450000-0000-4000-8000-000000000010', 'job',
+      '39450000-0000-4000-8000-000000000053') ->> 'projectOrdered')::boolean is distinct from true then
+    raise exception 'the review must say the job''s project holds an order';
+  end if;
+end;
+$$;
+select pg_temp.save('39450000-0000-4000-8000-000000000053',
+  jsonb_build_array(pg_temp.part('child', 10000, 'billable', '-1', -10000)), 1, pg_temp.id('child-step'));
 
 -- The employee runs nothing: no client role holds a grant on the step function.
 reset role;

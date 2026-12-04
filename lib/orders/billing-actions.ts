@@ -278,6 +278,9 @@ export async function saveBillingStep(
     const caller = await resolveActionContext();
     if (!caller.success) return caller;
     if (!caller.context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
+    // A press retried after a lost answer gets its step, also once its sources changed since.
+    const earlier = await stepOfAttempt(caller.context, input.work, input.attemptKey);
+    if (earlier) return earlier;
     const read = await readBillingReview(input.work, {
       material: input.positions.some((position) => position.sourceKind === 'material'),
       time: input.positions.some((position) => isTimeKind(position.sourceKind)),

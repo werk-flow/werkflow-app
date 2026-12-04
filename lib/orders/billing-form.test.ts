@@ -537,6 +537,24 @@ test('Alles Offene abrechnen bills what remains of the Festpreis and excludes th
   });
 });
 
+test('time a Festpreis includes is excluded at 0 € without a list price, and billed beyond it only at a price', () => {
+  const unpriced: BillingSource = { ...travel, includedIn: 'festpreis', price: null };
+  expect(initialRowForm(unpriced)).toMatchObject({ choice: 'excluded', price: '0,00' });
+  expect(remainingStepPositions([unpriced], festpreis)).toMatchObject({
+    ok: true,
+    value: [festpreisPart(28000), { sourceKind: 'travel', decision: 'excluded', unitPriceCents: 0 }],
+  });
+  const billed = { ...initialRowForm(unpriced), choice: 'billable' as const, reason: '' };
+  expect(parseStepForm([unpriced], { [sourceKey(unpriced)]: billed })).toEqual({
+    ok: false,
+    errors: { [rowFieldId(sourceKey(unpriced), 'price')]: 'Gib einen Preis an.' },
+  });
+  expect(parseStepForm([unpriced], { [sourceKey(unpriced)]: { ...billed, price: '65,00' } })).toMatchObject({
+    ok: true,
+    value: [{ decision: 'billable', unitPriceCents: 6500 }],
+  });
+});
+
 test('a correction hands a Festpreis part back whole, never a fraction of its Pauschale', () => {
   const part = {
     id: '95400000-0000-4000-8000-000000000011',

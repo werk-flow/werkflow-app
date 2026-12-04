@@ -116,7 +116,12 @@ function creditForm(
  */
 export function initialRowForm(source: BillingSource): RowForm {
   const remaining = openOf(source);
-  const price = source.price ? centsToEuroInput(source.price.unitPriceCents) : '';
+  // Time and material a Festpreis includes are excluded at 0 € when no list price prefills them.
+  const price = source.price
+    ? centsToEuroInput(source.price.unitPriceCents)
+    : source.includedIn === 'festpreis'
+      ? centsToEuroInput(0)
+      : '';
   if (remaining < 0 && isTimeKind(source.kind)) return { ...creditForm(source, remaining), price };
   const reason =
     remaining === 0
@@ -258,7 +263,11 @@ export function parseStepForm(
       errors[rowFieldId(key, 'quantity')] =
         `Gib eine Menge bis ${quantityLabel(remaining, source.unitLabel)} an.`;
     }
-    if (price === null || price === undefined) errors[rowFieldId(key, 'price')] = 'Gib einen Preis an.';
+    // A row billed beyond the Festpreis needs its own price, never that 0 € prefill.
+    const unpricedBeyondFestpreis =
+      form.choice === 'billable' && price === 0 && !source.price && source.includedIn === 'festpreis';
+    if (price === null || price === undefined || unpricedBeyondFestpreis)
+      errors[rowFieldId(key, 'price')] = 'Gib einen Preis an.';
     if (
       form.choice === 'billable' &&
       quantity !== null &&
