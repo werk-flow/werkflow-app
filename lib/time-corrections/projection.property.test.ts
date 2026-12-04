@@ -184,10 +184,8 @@ describe('Approved corrections over recorded time', () => {
               // A reversal has new audit source ids but must restore every day's monetary values.
               return {
                 ...result,
-                activityBuckets: result.activityBuckets.map(({ sourceIds: _sourceIds, ...bucket }) => bucket),
-                supplementBuckets: result.supplementBuckets.map(
-                  ({ sourceIds: _sourceIds, ...bucket }) => bucket,
-                ),
+                activityBuckets: result.activityBuckets.map((bucket) => ({ ...bucket, sourceIds: [] })),
+                supplementBuckets: result.supplementBuckets.map((bucket) => ({ ...bucket, sourceIds: [] })),
               };
             };
             expect(account(restored)).toEqual(account(entries));
