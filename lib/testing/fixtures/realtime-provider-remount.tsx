@@ -53,7 +53,7 @@ Object.defineProperty(globalThis, 'window', { configurable: true, value: new Eve
 
 // Run the real provider's mount and cleanup effects. Isolated in a subprocess so these
 // hook stand-ins cannot affect another test. The Supabase client and its channel are real.
-let cleanups: (() => void)[] = [];
+const cleanups: (() => void)[] = [];
 mock.module('react', () => ({
   ...React,
   useEffect: (effect: () => void | (() => void)) => {
@@ -76,6 +76,11 @@ const { RealtimeProvider } = await import('@/components/realtime/realtime-provid
 
 const { useKiLive } = await import('@/components/ki/use-ki-live');
 
+function ChatFixture(): null {
+  useKiLive({ threadId: 'thread-two', onEvent: () => undefined, onJoin: () => undefined });
+  return null;
+}
+
 try {
   // The KI channel leaves with its page too. Exercise parent-before-child cleanup,
   // where that child can become the last channel of the shared browser client.
@@ -87,7 +92,7 @@ try {
     const retiring = [previous];
     if (withChat) {
       opened = Promise.withResolvers<RealtimeChannel>();
-      useKiLive({ threadId: 'thread-two', onEvent: () => undefined, onJoin: () => undefined });
+      ChatFixture();
       retiring.push(await opened.promise);
     }
     const releases: ReturnType<RealtimeChannel['unsubscribe']>[] = [];
