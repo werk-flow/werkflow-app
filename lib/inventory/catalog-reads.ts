@@ -187,7 +187,9 @@ function toInventoryOverviewItems(
   const stockByItem = groupRowsByItem(stockLevels);
   const reserved = sumReservations(reservations);
 
-  const plannedByItem = new Map(materialDemand.map((row) => [row.item_id, toNumber(row.quantity)]));
+  const plannedByItem = new Map(
+    materialDemand.map((row) => [row.item_id, toNumber(row.unreserved_quantity)]),
+  );
 
   const assetCountByItem = new Map<string, number>();
   for (const asset of assetInstances) {

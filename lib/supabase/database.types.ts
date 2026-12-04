@@ -23362,6 +23362,7 @@ export type Database = {
         Returns: {
           item_id: string;
           quantity: number;
+          unreserved_quantity: number;
         }[];
       };
       read_inventory_stock_count: {

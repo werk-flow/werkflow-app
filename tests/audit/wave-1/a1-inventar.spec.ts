@@ -68,7 +68,8 @@ import {
   textInDom,
   visibleText,
 } from '../../golden/support/steps/shared';
-import { createJob, createProject } from '../../golden/support/steps/work';
+import { getWorkLifecycleState } from '../../golden/support/db/work';
+import { createJob, createProject, transitionWork } from '../../golden/support/steps/work';
 import { bookMaterialDialog, bookMaterialUse } from '../support/a1-steps';
 
 test.afterEach(async ({}, testInfo) => {
@@ -235,6 +236,38 @@ test.describe('A1 Inventar @AUDIT-W1-A1', () => {
     await expect(useRow.getByRole('link', { name: new RegExp(jobNumber) })).toHaveAttribute(
       'href',
       `/auftraege/projekt/${encodeURIComponent(projectNumber)}/${encodeURIComponent(jobNumber)}`,
+    );
+  });
+
+  test('Stornieren und Wiederöffnen ändern offenen Bedarf in einer zweiten Sitzung', async ({
+    adminPage,
+    bueroPage,
+    world,
+  }) => {
+    const itemName = `A1 Storno Fitting ${world.runId}`;
+    const jobNumber = `A1-STORNO-${world.runId}`;
+    await createInventoryItem(adminPage, { name: itemName });
+    await createJob(adminPage, { jobNumber, title: `A1 Storno Auftrag ${world.runId}` });
+    await adminPage.goto(`/auftraege/${jobNumber}`);
+    await planMaterialOnDetailPage(adminPage, {
+      itemName,
+      locationName: world.inventory.locationName,
+      quantity: 3,
+    });
+    await bueroPage.goto(`/inventar?tab=planned&search=${encodeURIComponent(itemName)}`);
+    await expect(inventoryRow(bueroPage, itemName)).toBeVisible();
+    await settled(bueroPage);
+
+    await transitionWork(adminPage, 'not_started', 'cancelled', { reason: 'Kunde hat abgesagt' });
+    await expectGone(inventoryRow(bueroPage, itemName));
+    expect((await getWorkLifecycleState(world.orgId, { jobNumber })).snapshot.executionState).toBe(
+      'cancelled',
+    );
+
+    await transitionWork(adminPage, 'cancelled', 'not_started', { reason: 'Kunde hat erneut beauftragt' });
+    await expect(inventoryRow(bueroPage, itemName)).toBeVisible();
+    expect((await getWorkLifecycleState(world.orgId, { jobNumber })).snapshot.executionState).toBe(
+      'not_started',
     );
   });
 

@@ -5,12 +5,19 @@ create function public.read_inventory_open_material_demand(
   p_organization_id uuid,
   p_item_ids uuid[] default null
 )
-returns table(item_id uuid, quantity numeric)
+returns table(item_id uuid, quantity numeric, unreserved_quantity numeric)
 language sql stable security invoker set search_path = '' as $$
-  select line.item_id, sum(greatest(0, line.planned_quantity - line.taken_quantity))
+  select line.item_id, sum(greatest(0, line.planned_quantity - line.taken_quantity)),
+    sum(greatest(0, line.planned_quantity - line.taken_quantity - coalesce(held.quantity, 0)))
   from public.job_material_lines line
   left join public.jobs job on job.id = line.job_id and job.organization_id = p_organization_id
   left join public.projects project on project.id = line.project_id and project.organization_id = p_organization_id
+  left join (
+    select reservation.job_material_line_id, sum(reservation.quantity) as quantity
+    from public.inventory_reservations reservation
+    where reservation.organization_id = p_organization_id
+    group by reservation.job_material_line_id
+  ) held on held.job_material_line_id = line.id
   where line.organization_id = p_organization_id and line.status <> 'cancelled'
     and (p_item_ids is null or line.item_id = any(p_item_ids))
     and (case when line.job_id is not null then job.execution_state
@@ -35,15 +42,19 @@ with settings as (
   select item_id, sum(quantity_on_hand) as quantity from public.inventory_stock_levels
   where organization_id=p_organization_id group by item_id
 ), planned as (
-  select item_id, quantity from public.read_inventory_open_material_demand(p_organization_id)
+  select item_id, quantity, unreserved_quantity from public.read_inventory_open_material_demand(p_organization_id)
+), reserved as (
+  select item_id, sum(quantity) as quantity from public.inventory_reservations
+  where organization_id = p_organization_id group by item_id
 ), facts as (
   select i.*, coalesce(s.quantity,0) as on_hand, coalesce(p.quantity,0) as planned,
-    case when not i.track_quantity then 'in_stock' when coalesce(s.quantity,0)<coalesce(p.quantity,0) then 'shortfall'
+    case when not i.track_quantity then 'in_stock' when greatest(0,coalesce(s.quantity,0)-coalesce(r.quantity,0))<coalesce(p.unreserved_quantity,0) then 'shortfall'
       when coalesce(s.quantity,0)<=0 then 'out_of_stock'
       when i.global_minimum_stock>0 and s.quantity<=i.global_minimum_stock then 'low_stock' else 'in_stock' end as stock_status,
     c.name as category_name, supplier.name as supplier_name
   from public.inventory_items i
   left join stock s on s.item_id=i.id left join planned p on p.item_id=i.id
+  left join reserved r on r.item_id=i.id
   left join public.inventory_categories c on c.id=i.category_id and c.organization_id=i.organization_id
   left join public.inventory_suppliers supplier on supplier.id=i.supplier_id and supplier.organization_id=i.organization_id
   where i.organization_id=p_organization_id
@@ -81,3 +92,11 @@ select jsonb_build_object(
     'totalOnHand',coalesce(sum(on_hand),0),'stockedItems',count(*) filter(where on_hand>0),'plannedItems',count(*) filter(where planned>0)) from facts)
 );
 $$;
+
+-- Cancellation and reopening change demand even without a reservation. Reuse
+-- the ids-only, coalesced signal instead of refreshing for every job edit.
+create constraint trigger work_execution_inventory_signal
+  after insert on public.work_execution_events
+  deferrable initially deferred for each row
+  when (new.from_state = 'cancelled' or new.to_state = 'cancelled')
+  execute function app_private.signal_inventory_page();
