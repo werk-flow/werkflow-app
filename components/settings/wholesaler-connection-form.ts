@@ -81,6 +81,7 @@ export function useWholesalerConnectionForm(
         wholesalerKey: wholesaler.key,
         supplier: supplier === NEW_SUPPLIER ? { kind: 'new' } : { kind: 'existing', supplierId: supplier },
         expectedConnectionId: connection?.id ?? null,
+        expectedRevision: connection?.revision ?? null,
         userName,
         customerNumber,
         password: password.kind === 'set' ? password.value : null,

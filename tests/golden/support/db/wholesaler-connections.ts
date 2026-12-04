@@ -15,7 +15,7 @@ export async function seedWholesalerConnection(world: TestWorld): Promise<void> 
   const admin = createAdminClient();
   const stored = await admin
     .from('inventory_supplier_connections')
-    .select('id, supplier_id')
+    .select('id, supplier_id, updated_at')
     .eq('organization_id', world.orgId)
     .eq('wholesaler_key', SEEDED_WHOLESALER.key)
     .maybeSingle();
@@ -44,6 +44,7 @@ export async function seedWholesalerConnection(world: TestWorld): Promise<void> 
       p_client_secret_ciphertext: null,
       p_client_secret_key_version: null,
       p_expected_connection_id: stored.data?.id ?? null,
+      p_expected_revision: stored.data?.updated_at ?? null,
     }),
   );
   if (error) throw new Error(`wholesaler connection seed failed: ${error.message}`);

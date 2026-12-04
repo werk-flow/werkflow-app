@@ -24262,6 +24262,7 @@ export type Database = {
           p_client_secret_key_version: number;
           p_customer_number: string;
           p_expected_connection_id: string;
+          p_expected_revision: string;
           p_organization_id: string;
           p_password_ciphertext: string;
           p_password_key_version: number;

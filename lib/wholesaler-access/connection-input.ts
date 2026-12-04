@@ -25,6 +25,8 @@ export const saveWholesalerConnectionInputSchema = z.object({
   ]),
   /** The stored login the form showed, null for none: a save from a stale form is refused. */
   expectedConnectionId: uuidSchema.nullable(),
+  /** The revision of that login the form showed, null for none. */
+  expectedRevision: z.string().max(64).nullable(),
   userName: userNameSchema,
   customerNumber: customerNumberSchema,
   /** Null keeps the stored password; a new connection needs one. */

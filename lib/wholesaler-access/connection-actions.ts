@@ -34,6 +34,25 @@ function saveRefusal(message: string): SaveRefusal | null {
   return SAVE_REFUSALS.find((code) => message === code) ?? null;
 }
 
+/**
+ * The stored login of the wholesaler and, for „Neu anlegen“, the supplier already named like
+ * it, also one the choice did not list; null when a read fails.
+ */
+async function readSaveTarget(
+  organizationId: string,
+  wholesaler: { key: string; name: string },
+  newSupplier: boolean,
+): Promise<{ stored: { id: string; supplierId: string } | null; namedSupplierId: string | null } | null> {
+  try {
+    const stored = await readStoredConnection(organizationId, wholesaler.key);
+    const namedSupplierId =
+      !stored && newSupplier ? await readSupplierNamed(organizationId, wholesaler.name) : null;
+    return { stored, namedSupplierId };
+  } catch {
+    return null;
+  }
+}
+
 /** The secrets the save sends, sealed against their row; null when the server has no key. */
 function sealSecrets(
   row: { organizationId: string; supplierId: string },
@@ -78,23 +97,24 @@ export async function saveWholesalerConnection(
   if (!auth.success) return auth;
   const { context } = auth;
   if (context.role !== 'admin') return { success: false, error: 'not_authorized' };
-  const { wholesalerKey, supplier, expectedConnectionId, userName, customerNumber, password, clientSecret } =
-    parsed.data;
+  const {
+    wholesalerKey,
+    supplier,
+    expectedConnectionId,
+    expectedRevision,
+    userName,
+    customerNumber,
+    password,
+    clientSecret,
+  } = parsed.data;
   const wholesaler = findKnownWholesaler(wholesalerKey);
   if (!wholesaler) return { success: false, error: 'unknown_wholesaler' };
   // Without the key no login changes here, not even its user name: the page says saving is unavailable.
   if (!hasWholesalerAccessKey()) return { success: false, error: 'access_key_missing' };
 
-  let stored: { id: string; supplierId: string } | null;
-  // „Neu anlegen“ takes a supplier already named like the wholesaler, also one the choice did not list.
-  let namedSupplierId: string | null = null;
-  try {
-    stored = await readStoredConnection(context.orgId, wholesaler.key);
-    if (!stored && supplier.kind === 'new')
-      namedSupplierId = await readSupplierNamed(context.orgId, wholesaler.name);
-  } catch {
-    return { success: false, error: 'load_failed' };
-  }
+  const target = await readSaveTarget(context.orgId, wholesaler, supplier.kind === 'new');
+  if (!target) return { success: false, error: 'load_failed' };
+  const { stored, namedSupplierId } = target;
   // A form that saw another state than the stored one never overwrites it.
   if (stored?.id !== expectedConnectionId?.toLowerCase())
     return { success: false, error: 'connection_changed' };
@@ -126,6 +146,7 @@ export async function saveWholesalerConnection(
       p_client_secret_ciphertext: sealedClientSecret?.ciphertext ?? null,
       p_client_secret_key_version: sealedClientSecret?.keyVersion ?? null,
       p_expected_connection_id: expectedConnectionId,
+      p_expected_revision: expectedRevision,
     }),
   );
   if (error) {

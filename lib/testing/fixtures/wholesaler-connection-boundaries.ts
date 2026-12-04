@@ -53,6 +53,7 @@ const newLogin = {
   wholesalerKey: 'nordrohr',
   supplier: { kind: 'existing', supplierId: SUPPLIER_A },
   expectedConnectionId: null,
+  expectedRevision: null,
   userName: 'sonnenberg',
   customerNumber: '40711',
   password: PASSWORD,
@@ -73,6 +74,7 @@ function storeSavedRow(args: Record<string, unknown>): void {
     wholesaler_key: args.p_wholesaler_key,
     user_name: args.p_user_name,
     customer_number: args.p_customer_number,
+    updated_at: now,
   });
   if (args.p_password_ciphertext !== null) {
     Object.assign(row, {
@@ -195,6 +197,7 @@ assert.deepEqual(
 );
 
 const storedId = String(tableRows(world, 'inventory_supplier_connections')[0]?.id);
+const storedRevision = String(tableRows(world, 'inventory_supplier_connections')[0]?.updated_at);
 
 // Replacing keeps the stored supplier, whatever the form sends; a null password keeps the stored one.
 world.rpcCalls.length = 0;
@@ -203,6 +206,7 @@ assert.deepEqual(
     ...newLogin,
     supplier: { kind: 'existing', supplierId: SUPPLIER_A_OTHER },
     expectedConnectionId: storedId,
+    expectedRevision: storedRevision,
     userName: 'sonnenberg-buero',
     password: null,
     clientSecret: { kind: 'remove' },
@@ -213,6 +217,9 @@ assert.equal(world.rpcCalls[0]?.args.p_supplier_id, SUPPLIER_A);
 assert.equal(world.rpcCalls[0]?.args.p_password_ciphertext, null);
 assert.equal(world.rpcCalls[0]?.args.p_client_secret, 'remove');
 assert.equal(world.rpcCalls[0]?.args.p_expected_connection_id, storedId);
+// The revision the form showed reaches the save, which refuses another one under the row lock
+// (supabase/tests/inventory_supplier_connections.sql).
+assert.equal(world.rpcCalls[0]?.args.p_expected_revision, storedRevision);
 
 // A form that showed no login, or another one that was removed and recreated
 // meanwhile, never overwrites the one stored now.
@@ -230,6 +237,7 @@ assert.deepEqual(
   await saveWholesalerConnection({
     ...newLogin,
     expectedConnectionId: storedId,
+    expectedRevision: storedRevision,
     password: null,
     clientSecret: { kind: 'keep' },
   }),

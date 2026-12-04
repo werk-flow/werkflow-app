@@ -56,9 +56,11 @@ grant select, insert, update, delete on table public.inventory_supplier_connecti
 -- given id when new, so the server could seal against it first) and the
 -- connection row change in one call. p_supplier_name is null for an existing
 -- supplier. A null password ciphertext keeps the stored one; p_client_secret
--- is 'keep', 'set' or 'remove'. p_expected_connection_id is the login the
--- form showed, null for none: a save from a form that saw another login, or
--- none, refuses, so a stale form never overwrites another Admin's login.
+-- is 'keep', 'set' or 'remove'. p_expected_connection_id and
+-- p_expected_revision are the login and its updated_at the form showed, null
+-- for none: a save from a form that saw another login, another revision of
+-- it, or none, refuses, so a stale form never mixes its fields into another
+-- Admin's newer login.
 create function public.save_inventory_supplier_connection(
   p_organization_id uuid,
   p_actor_id uuid,
@@ -72,7 +74,8 @@ create function public.save_inventory_supplier_connection(
   p_client_secret text,
   p_client_secret_ciphertext text,
   p_client_secret_key_version smallint,
-  p_expected_connection_id uuid
+  p_expected_connection_id uuid,
+  p_expected_revision timestamptz
 ) returns void
 language plpgsql security invoker set search_path = ''
 as $$
@@ -98,7 +101,8 @@ begin
   select * into v_existing from public.inventory_supplier_connections connection
   where connection.organization_id = p_organization_id and connection.wholesaler_key = p_wholesaler_key
   for update;
-  if v_existing.id is distinct from p_expected_connection_id then
+  if v_existing.id is distinct from p_expected_connection_id
+    or v_existing.updated_at is distinct from p_expected_revision then
     raise exception 'connection_changed';
   end if;
 
@@ -158,10 +162,10 @@ end;
 $$;
 
 revoke all on function public.save_inventory_supplier_connection(
-  uuid, uuid, text, uuid, text, text, text, text, smallint, text, text, smallint, uuid
+  uuid, uuid, text, uuid, text, text, text, text, smallint, text, text, smallint, uuid, timestamptz
 ) from public, anon, authenticated;
 grant execute on function public.save_inventory_supplier_connection(
-  uuid, uuid, text, uuid, text, text, text, text, smallint, text, text, smallint, uuid
+  uuid, uuid, text, uuid, text, text, text, text, smallint, text, text, smallint, uuid, timestamptz
 ) to service_role;
 
 -- The „Großhändler“ page's live signal. The connection rows have no client
