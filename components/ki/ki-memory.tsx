@@ -1,0 +1,160 @@
+'use client';
+
+import { BookmarkCheck } from 'lucide-react';
+import { useState } from 'react';
+
+import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
+import { SectionTitle } from '@/components/shared/section-title';
+import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorText } from '@/components/ui/error-text';
+import { Field } from '@/components/ui/field';
+import { Textarea } from '@/components/ui/textarea';
+import { useBusyIds } from '@/hooks/use-busy-id';
+import { useServerAction } from '@/hooks/use-server-action';
+import { useSettleOnChange } from '@/hooks/use-settle-on-change';
+import { describeFailure } from '@/lib/action-messages';
+import { type SavePersonMemoryResult, savePersonMemory } from '@/lib/ai/memory/actions';
+import { PERSON_MEMORY_CAP_BYTES, noteBytes } from '@/lib/ai/memory/note';
+import type { PersonMemory, PersonMemoryVersion } from '@/lib/ai/memory/person-memory';
+import { AI_PRODUCT_NAME } from '@/lib/ai/name';
+import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { formatBerlinDateTime } from '@/lib/utils';
+
+// „Was WerkFlow KI sich merkt“ (werk-flow/werkflow-planning#538): the person
+// reads their note, writes it themselves, or takes back a kept version. The
+// page follows a save from another tab or an approved card live.
+
+const SAVE_FAILED = 'Die Notiz konnte nicht gespeichert werden. Versuch es noch einmal.';
+const SAVE_FAILURES = {
+  memory_changed: 'Die Notiz hat sich gerade geändert. Prüf sie und speichere noch einmal.',
+  memory_too_large: 'Die Notiz ist zu lang. Kürze sie.',
+  update_failed: SAVE_FAILED,
+};
+const SOURCE_LABELS: Record<PersonMemoryVersion['source'], string> = {
+  person: 'Von dir geschrieben',
+  revert: 'Von dir zurückgeholt',
+  ki: `Von ${AI_PRODUCT_NAME}, von dir bestätigt`,
+};
+const FIELD_ID = 'ki-memory-note';
+
+type Note = PersonMemory & { versions: PersonMemoryVersion[] };
+
+/** The note's text, which the person edits and saves over the version they saw. */
+function NoteEditor({ organizationId, note }: { organizationId: string; note: Note }): React.JSX.Element {
+  const settle = useSettleOnChange(note.version);
+  const save = useServerAction(savePersonMemory, {
+    settle: (result: SavePersonMemoryResult) => (result.success ? settle() : Promise.resolve()),
+  });
+  const [draft, setDraft] = useState(note.content);
+  const [failure, setFailure] = useState<string | null>(null);
+  const used = Math.ceil((noteBytes(draft) / PERSON_MEMORY_CAP_BYTES) * 100);
+  const tooLong = used > 100 ? 'Die Notiz ist zu lang. Kürze sie.' : undefined;
+
+  async function submit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    if (focusFirstInvalidField({ [FIELD_ID]: tooLong })) return;
+    const result = await save.run({ organizationId, expectedVersion: note.version, content: draft });
+    setFailure(result.success ? null : describeFailure(result.error, SAVE_FAILURES, SAVE_FAILED));
+  }
+
+  return (
+    <form className="space-y-3" onSubmit={(event) => void submit(event)}>
+      <Field
+        htmlFor={FIELD_ID}
+        label="Deine Notiz"
+        description={`Eine Sache pro Zeile. Zu ${used} % voll.`}
+        error={tooLong}
+      >
+        <Textarea id={FIELD_ID} value={draft} rows={8} onChange={(event) => setDraft(event.target.value)} />
+      </Field>
+      <div className="flex justify-end">
+        <Button type="submit" pending={save.isPending}>
+          Speichern
+        </Button>
+      </div>
+      <ErrorText>{failure}</ErrorText>
+    </form>
+  );
+}
+
+/** The kept versions, newest first; each but the current can be taken back. */
+function NoteVersions({ organizationId, note }: { organizationId: string; note: Note }): React.JSX.Element {
+  const settle = useSettleOnChange(note.version);
+  const busy = useBusyIds<string>();
+  const [failure, setFailure] = useState<string | null>(null);
+
+  async function restore(version: number): Promise<void> {
+    const result = await busy.run(String(version), async () => {
+      const saved = await savePersonMemory({
+        organizationId,
+        expectedVersion: note.version,
+        restoreVersion: version,
+      }).catch((): SavePersonMemoryResult => ({ success: false, error: 'update_failed' }));
+      if (saved.success) await settle();
+      return saved;
+    });
+    setFailure(result.success ? null : describeFailure(result.error, SAVE_FAILURES, SAVE_FAILED));
+  }
+
+  return (
+    <section aria-labelledby="ki-memory-versions" className="space-y-3">
+      <SectionTitle as="h2" id="ki-memory-versions">
+        Frühere Fassungen
+      </SectionTitle>
+      <ol className="space-y-3">
+        {note.versions.map((kept) => (
+          <li key={kept.version} className="space-y-2 rounded-lg border bg-card p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-muted-foreground">
+                {formatBerlinDateTime(kept.createdAt)} · {SOURCE_LABELS[kept.source]}
+              </p>
+              {kept.version === note.version ? (
+                <p className="text-sm text-muted-foreground">Aktuell</p>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  pending={busy.isBusy(String(kept.version))}
+                  onClick={() => void restore(kept.version)}
+                >
+                  Zurückholen
+                </Button>
+              )}
+            </div>
+            <p className="text-sm break-words whitespace-pre-wrap">{kept.content || '(leer)'}</p>
+          </li>
+        ))}
+      </ol>
+      <ErrorText>{failure}</ErrorText>
+    </section>
+  );
+}
+
+export function KiMemory({
+  organizationId,
+  note,
+}: {
+  organizationId: string;
+  note: Note;
+}): React.JSX.Element {
+  return (
+    <div className="space-y-6">
+      <LiveRouteRefresh tables={['ai_memories']} />
+      <p className="text-sm text-muted-foreground">
+        Das merkt sich {AI_PRODUCT_NAME} über dich und deine Arbeit, nur für diesen Betrieb. Nur du siehst es.{' '}
+        {AI_PRODUCT_NAME} ändert die Notiz erst, wenn du es im Chat bestätigst.
+      </p>
+      {note.versions.length === 0 && (
+        <EmptyState
+          icon={BookmarkCheck}
+          title="Noch keine Notiz"
+          description="Sag im Chat zum Beispiel: „Merk dir, dass ich Angebote immer mit Skonto schreibe.“ Oder schreib die Notiz hier selbst."
+        />
+      )}
+      {/* A save here or elsewhere gives the editor the saved text. */}
+      <NoteEditor key={note.version} organizationId={organizationId} note={note} />
+      {note.versions.length > 0 && <NoteVersions organizationId={organizationId} note={note} />}
+    </div>
+  );
+}

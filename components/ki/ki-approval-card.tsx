@@ -35,11 +35,24 @@ const STATE = {
   failed: { icon: TriangleAlert, text: 'Nicht angelegt. Leg es selbst an.', tone: 'text-warning-text' },
   expired: { icon: Clock, text: 'Abgelaufen, nichts angelegt', tone: 'text-muted-foreground' },
 } as const;
+// A note's change is remembered, not created: its card says so.
+const MEMORY_TEXT = {
+  executed: 'Gemerkt',
+  denied: STATE.denied.text,
+  failed: 'Nicht gemerkt. Die Notiz hat sich geändert oder ist voll.',
+  expired: 'Abgelaufen, nichts gemerkt',
+} as const;
+const CHANGE = {
+  added: { sign: '+', tone: 'bg-success-soft text-success-soft-foreground' },
+  removed: { sign: '−', tone: 'bg-destructive-soft text-destructive-soft-foreground line-through' },
+} as const;
 
 /** One change: its title, its values, and once decided what became of it. */
 function KiChange({ approval, now }: { approval: AiApprovalCard; now: number }): React.JSX.Element {
   const state = approvalShownState(approval, now);
   const shown = state === 'pending' ? null : STATE[state];
+  const text =
+    state === 'pending' ? null : approval.kind === 'memory' ? MEMORY_TEXT[state] : STATE[state].text;
   return (
     <div className="space-y-2">
       <p className="font-medium break-words whitespace-pre-wrap">{approval.title}</p>
@@ -47,14 +60,22 @@ function KiChange({ approval, now }: { approval: AiApprovalCard; now: number }):
         {approval.fields.map((field) => (
           <div key={field.label} className="contents">
             <dt className="text-muted-foreground">{field.label}</dt>
-            <dd className="min-w-0 break-words whitespace-pre-wrap">{field.value}</dd>
+            <dd
+              className={cn(
+                'min-w-0 break-words whitespace-pre-wrap',
+                field.change && cn('rounded px-1', CHANGE[field.change].tone),
+              )}
+            >
+              {field.change && <span aria-hidden="true">{CHANGE[field.change].sign} </span>}
+              {field.value}
+            </dd>
           </div>
         ))}
       </dl>
       {shown && (
         <p className={cn('flex flex-wrap items-center gap-x-2 text-sm', shown.tone)}>
           <shown.icon className="size-4 shrink-0" aria-hidden="true" />
-          {shown.text}
+          {text}
           {state === 'executed' && approval.result && (
             <TextLink href={approval.result.href} prefetch={false}>
               {approval.result.label}
@@ -121,7 +142,9 @@ export function KiApprovalCard({
     >
       {decide && (
         <p className="text-sm text-muted-foreground">
-          {AI_PRODUCT_NAME} möchte das anlegen. Prüf die Werte; erst wenn du bestätigst, wird es angelegt.
+          {approvals.every((approval) => approval.kind === 'memory')
+            ? `${AI_PRODUCT_NAME} möchte sich das merken. Erst wenn du bestätigst, ändert sich die Notiz.`
+            : `${AI_PRODUCT_NAME} möchte das anlegen. Prüf die Werte; erst wenn du bestätigst, wird es angelegt.`}
         </p>
       )}
       {/* Waiting in place of the composer, long values scroll so the decision stays in reach on a phone. */}

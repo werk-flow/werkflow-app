@@ -8,6 +8,7 @@ import type { AiTool } from '@/lib/ai/tools/define-tool';
 import { frageStellen } from '@/lib/ai/tools/frage-stellen';
 import { kundenFinden } from '@/lib/ai/tools/kunden-finden';
 import { lieferscheinLesen } from '@/lib/ai/tools/lieferschein-lesen';
+import { merken } from '@/lib/ai/tools/merken';
 import { planZeigen } from '@/lib/ai/tools/plan-zeigen';
 import type { OrgRole } from '@/lib/roles';
 
@@ -21,6 +22,7 @@ export const AI_TOOLS = [
   anfrageAnlegen,
   frageStellen,
   planZeigen,
+  merken,
 ] as const;
 
 /** The tools a person of `role` may use; the model never sees another (B6). */

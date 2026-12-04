@@ -69,7 +69,10 @@ export type AiApprovalCard = {
   state: AiApprovalState;
   expiresAt: string;
   title: string;
-  fields: { label: string; value: string }[];
+  /** A note's change marks its removed and added lines. */
+  fields: { label: string; value: string; change?: 'added' | 'removed' | undefined }[];
+  /** A change of the person's note, which the card words as remembering rather than creating. */
+  kind?: 'memory' | undefined;
   result: { label: string; href: string } | null;
 };
 

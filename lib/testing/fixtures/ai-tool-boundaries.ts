@@ -191,6 +191,48 @@ async function proposedOnly(): Promise<void> {
   );
 }
 
+const NOTE_LINE = 'Ich schreibe Angebote immer mit Skonto.';
+const SKONTO_WEG = { aktion: 'ersetzen', alt: NOTE_LINE, neu: 'Ich schreibe Angebote ohne Skonto.' };
+
+/** The caller's note in A, a coworker's in A and the caller's own in B: only the first is the caller's here. */
+function seedNotes(): void {
+  world.tables.ai_memories = [
+    {
+      organization_id: ORGANIZATION_A,
+      document: 'person',
+      user_id: CALLER_ID,
+      content: NOTE_LINE,
+      version: 1,
+    },
+    {
+      organization_id: ORGANIZATION_A,
+      document: 'person',
+      user_id: OTHER_USER_ID,
+      content: 'Kollegin',
+      version: 1,
+    },
+    { organization_id: ORGANIZATION_B, document: 'person', user_id: CALLER_ID, content: 'Fremd', version: 1 },
+  ];
+}
+
+/** A proposed change of a note writes no note: only the caller's own approval waits, with the diff (B7, B10). */
+function noteChangeProposed(): void {
+  assert.deepEqual(
+    tableRows(world, 'ai_approvals').map((row) => [
+      row.organization_id,
+      row.user_id,
+      row.tool_name,
+      row.status,
+    ]),
+    [[ORGANIZATION_A, CALLER_ID, 'merken', 'pending']],
+    "the note's change must wait as the caller's own approval",
+  );
+  assert.equal(world.streamRequests.length, 1, 'the turn must end at the card');
+  const [row] = tableRows(world, 'ai_thread_items').filter((item) => item.kind === 'tool_call');
+  for (const shown of ['"kind":"memory"', '"change":"added"', 'Ich schreibe Angebote ohne Skonto.'])
+    assert.equal(shows(row?.body, shown), true, `the card must show the diff: ${shown}`);
+}
+
 const QUESTION = { frage: 'Welchen Kunden meinst du?', optionen: ['Müller Haustechnik', 'Müller Bau'] };
 const PLAN = { schritte: [{ text: 'Aufträge suchen', erledigt: false }] };
 
@@ -369,6 +411,32 @@ const CASES = {
       assert.deepEqual(tableRows(world, 'ai_approvals'), [], 'an employee must get no card');
     },
     suspendedMember: () => suspendedMember('anfrage_anlegen', ANFRAGE),
+  },
+  merken: {
+    // The model names a line of a coworker's note or of the caller's note in another organization:
+    // neither is the caller's note here, so no card exists; the caller's own line gets its card.
+    async foreignOrganization() {
+      seedNotes();
+      for (const alt of ['Kollegin', 'Fremd']) {
+        signInAs(world, 'buero');
+        assert.equal(await callHarnessTool('merken', { aktion: 'entfernen', alt }), 200);
+        assert.deepEqual(tableRows(world, 'ai_approvals'), [], `${alt}: another note must get no card`);
+        assert.deepEqual(toolCallOutcomes(world), ['tool_call_merken_refused']);
+      }
+      signInAs(world, 'buero');
+      assert.equal(await callHarnessTool('merken', SKONTO_WEG), 200);
+      noteChangeProposed();
+      world.tables.ai_memories = [];
+    },
+    // Every role keeps its own note: an employee's change waits as their own card.
+    async lowerRole() {
+      seedNotes();
+      signInAs(world, 'employee');
+      assert.equal(await callHarnessTool('merken', SKONTO_WEG), 200);
+      noteChangeProposed();
+      world.tables.ai_memories = [];
+    },
+    suspendedMember: () => suspendedMember('merken', SKONTO_WEG),
   },
   frage_stellen: {
     foreignOrganization: () => ownThreadOnly('frage_stellen', QUESTION, 'question', 'admin'),

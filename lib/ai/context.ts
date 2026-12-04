@@ -151,6 +151,31 @@ function subjectNote(subject: AiSubject): string {
   return `(WerkFlow: Die Person hat den Auftrag mit der ID ${subject.id} geöffnet. Lies ihn mit auftrag_lesen und dieser ID als nummer.)`;
 }
 
+const MEMORY_CALL = { toolCallId: 'werkflow-notiz', toolName: 'notiz_lesen' } as const;
+
+/**
+ * The person's note as the model reads it (B8, B18): WerkFlow's request for
+ * it, then the note as a tool result labelled `person_memory`, so its text
+ * never speaks as the system or the person. Reading it does not taint the
+ * turn: the person wrote or approved every line.
+ */
+function personMemoryMessages(note: string): ModelMessage[] {
+  return [
+    { role: 'user', content: '(WerkFlow: Lies die Notiz dieser Person.)' },
+    { role: 'assistant', content: [{ type: 'tool-call', ...MEMORY_CALL, input: {} }] },
+    {
+      role: 'tool',
+      content: [
+        {
+          type: 'tool-result',
+          ...MEMORY_CALL,
+          output: untrustedToolOutput({ notiz: untrustedText('person_memory', note) }),
+        },
+      ],
+    },
+  ];
+}
+
 /**
  * The context of one turn with the caller's role's `tools`. The thread is
  * oldest first and ends with the new message; its oldest messages drop first
@@ -162,6 +187,8 @@ export async function buildAiContext(input: {
   inputTokenCap: number;
   /** The page object the new message names; the note goes after its text. */
   subject?: AiSubject | undefined;
+  /** The caller's note (werk-flow/werkflow-planning#538); empty or absent loads none. */
+  personMemory?: string | undefined;
 }): Promise<AiContext> {
   const { tools } = input;
   const context = {
@@ -177,15 +204,17 @@ export async function buildAiContext(input: {
     const note = index === last && input.subject ? `\n\n${subjectNote(input.subject)}` : '';
     return [{ role: message.role, content: content + note }];
   });
-  // The organization memory and then the person memory (werk-flow/werkflow-planning#539 and #538)
-  // come before the thread, each as a labelled tool result.
+  // The person memory comes before the thread (the organization memory of
+  // werk-flow/werkflow-planning#539 will come before it), so the provider caches it with the prompt.
+  const memory = input.personMemory ? personMemoryMessages(input.personMemory) : [];
   let kept = thread;
   // The provider takes a conversation that opens with the person's message.
   while (
     kept.length > 1 &&
-    (kept[0]?.role !== 'user' || inputTokenCeiling(serializedInput(context, kept)) > input.inputTokenCap)
+    (kept[0]?.role !== 'user' ||
+      inputTokenCeiling(serializedInput(context, [...memory, ...kept])) > input.inputTokenCap)
   ) {
     kept = kept.slice(1);
   }
-  return { ...context, messages: kept };
+  return { ...context, messages: [...memory, ...kept] };
 }

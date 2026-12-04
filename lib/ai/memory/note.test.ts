@@ -1,0 +1,43 @@
+// Rule test: a change of `merken` previews on the card exactly as app_private.changed_person_memory
+// applies it (supabase/tests/ai_memories.sql): one line added, or the one equal line replaced or
+// removed, and never past the cap (werk-flow/werkflow-planning#538).
+import { expect, test } from 'bun:test';
+
+import { PERSON_MEMORY_CAP_BYTES, changedNote, personMemoryChange } from '@/lib/ai/memory/note';
+
+const NOTE = 'Ich mag kurze Antworten.\nAngebote immer mit Skonto.';
+
+test('a change adds a line at the end, or replaces or removes the one equal line', () => {
+  expect(changedNote('', { aktion: 'hinzufuegen', neu: 'Erste Zeile' })).toBe('Erste Zeile');
+  expect(changedNote(NOTE, { aktion: 'hinzufuegen', neu: 'Ich bin Monteur.' })).toBe(
+    `${NOTE}\nIch bin Monteur.`,
+  );
+  expect(
+    changedNote(NOTE, { aktion: 'ersetzen', alt: 'Angebote immer mit Skonto.', neu: 'Ohne Skonto.' }),
+  ).toBe('Ich mag kurze Antworten.\nOhne Skonto.');
+  expect(changedNote(NOTE, { aktion: 'entfernen', alt: 'Ich mag kurze Antworten.' })).toBe(
+    'Angebote immer mit Skonto.',
+  );
+});
+
+test('a line that is not exactly one line of the note changes nothing', () => {
+  expect(changedNote(NOTE, { aktion: 'entfernen', alt: 'Skonto' })).toBe('not_found');
+  expect(changedNote('Zeile\nZeile', { aktion: 'entfernen', alt: 'Zeile' })).toBe('not_found');
+  expect(changedNote('', { aktion: 'ersetzen', alt: 'Zeile', neu: 'Neu' })).toBe('not_found');
+});
+
+test('a change past the cap is refused, counted in UTF-8 bytes', () => {
+  const full = 'ä'.repeat(PERSON_MEMORY_CAP_BYTES / 2 - 1);
+  expect(changedNote(full, { aktion: 'hinzufuegen', neu: 'a' })).toBe(`${full}\na`);
+  expect(changedNote(full, { aktion: 'hinzufuegen', neu: 'ab' })).toBe('too_large');
+});
+
+test('a change names the lines its action needs and nothing else', () => {
+  const parses = (input: unknown) => personMemoryChange.safeParse(input).success;
+  expect(parses({ aktion: 'hinzufuegen', neu: 'Zeile' })).toBe(true);
+  expect(parses({ aktion: 'hinzufuegen', alt: 'Zeile', neu: 'Zeile' })).toBe(false);
+  expect(parses({ aktion: 'ersetzen', neu: 'Zeile' })).toBe(false);
+  expect(parses({ aktion: 'entfernen', alt: 'Zeile', neu: 'Zeile' })).toBe(false);
+  expect(parses({ aktion: 'hinzufuegen', neu: '   ' })).toBe(false);
+  expect(parses({ aktion: 'hinzufuegen', neu: 'Zeile', userId: 'x' })).toBe(false);
+});

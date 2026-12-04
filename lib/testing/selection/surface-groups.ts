@@ -51,6 +51,7 @@ const MANAGER_GROUPS: Readonly<Record<InventoriedRoute, Exclude<SurfaceGroup, Fi
   '/aufgaben': 'settings',
   '/kennzahlen': 'settings',
   '/ki': 'settings',
+  '/ki/gedaechtnis': 'settings',
   '/kalender': 'planning',
   '/zeiterfassung': 'time',
   '/zeiterfassung/zeitkonto': 'time',
