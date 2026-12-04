@@ -37,8 +37,17 @@ exit 1`);
 });
 
 test('a working SQL target receives the assertion file on stdin and reports its pass', () => {
-  const result =
-    runSqlLauncher(`[ "$*" = "exec -i supabase_db_werkflow-app psql -U postgres -d postgres -v ON_ERROR_STOP=1" ] &&
+  const result = runSqlLauncher(`[ "$#" -eq 10 ] &&
+  [ "$1" = "exec" ] &&
+  [ "$2" = "-i" ] &&
+  [ "$3" = "supabase_db_werkflow-app" ] &&
+  [ "$4" = "psql" ] &&
+  [ "$5" = "-U" ] &&
+  [ "$6" = "postgres" ] &&
+  [ "$7" = "-d" ] &&
+  [ "$8" = "postgres" ] &&
+  [ "$9" = "-v" ] &&
+  [ "\${10}" = "ON_ERROR_STOP=1" ] &&
   [ "$(cat)" = "select 42;" ]`);
 
   expect(result.status, result.stderr).toBe(0);
