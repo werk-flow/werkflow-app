@@ -163,15 +163,25 @@ test('database readiness recovers changes after channel join for route and calen
   await page.evaluate(() => {
     window.calendarContract.system(null);
     window.calendarContract.system({ extension: 'presence', status: 'ok' });
-    window.calendarContract.system({ extension: 'postgres_changes', status: 'error' });
   });
   await page.clock.runFor(151);
   await readCount(page, 2);
-  await page.evaluate(() => window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' }));
+  expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual([]);
+
+  await page.evaluate(() =>
+    window.calendarContract.system({ extension: 'postgres_changes', status: 'error' }),
+  );
   await page.clock.runFor(151);
   await readCount(page, 3);
   expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual(['refresh']);
-  await resolveRead(page, 2, 'nach Datenbankbereitschaft');
+
+  await page.evaluate(() => window.calendarContract.status('SUBSCRIBED'));
+  await page.evaluate(() => window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' }));
+  await page.clock.runFor(151);
+  await readCount(page, 4);
+  expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual(['refresh', 'refresh']);
+  await resolveRead(page, 3, 'nach Datenbankbereitschaft');
+  await resolveRead(page, 2, 'veraltete Wiederherstellung');
   await resolveRead(page, 1, 'veraltete Antwort');
   await expect(page.getByLabel('Daten')).toHaveText('nach Datenbankbereitschaft');
 });
