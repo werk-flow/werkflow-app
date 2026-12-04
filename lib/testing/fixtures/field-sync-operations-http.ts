@@ -149,7 +149,18 @@ assert.equal(
 
 // A queued event waits for its recorded person under both cookie and bearer auth.
 world.rpcCalls.length = 0;
-const held = operation({ actorUserId: CALLER_ID });
+const held = operation({
+  actorUserId: CALLER_ID,
+  capturedAt: '2026-11-10T07:00:00.000Z',
+  sentAt: '2026-11-10T08:00:00.000Z',
+  payload: {
+    action: 'start',
+    expectedSessionId: null,
+    expectedVersion: null,
+    selection: { kind: 'work', allocationKind: 'unallocated', jobId: null },
+    acknowledgeLong: false,
+  },
+});
 world.accessTokens = { [accessToken]: otherUserId };
 world.callerId = otherUserId;
 assert.deepEqual(
@@ -178,7 +189,16 @@ assert.deepEqual(await replayBoth(held), {
   code: 'accepted',
   state: { sessionId: ownSessionId, segmentId: null, version: 3 },
 });
-assert.ok(world.rpcCalls.every((call) => call.args.p_actor_id === CALLER_ID));
+assert.equal(
+  world.rpcCalls.length,
+  2,
+  'the recorded person must reach the writer through both authentications',
+);
+for (const call of world.rpcCalls) {
+  assert.equal(call.args.p_actor_id, CALLER_ID);
+  assert.equal(call.args.p_action, 'start');
+  assert.equal(call.args.p_expected_session_id, null);
+}
 
 // A replay with a foreign organization's id, also one the caller belongs to
 // but is not active in, another person's session (an employee cannot act for
