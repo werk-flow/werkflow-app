@@ -449,4 +449,115 @@ begin
 end;
 $$;
 
+-- Plan revisions keep settled dates settled in both cadence modes. The
+-- boundary cases include month end, leap day and a recent overdue date.
+reset role;
+set local session_replication_role = replica;
+insert into public.work_artifacts (id, organization_id, job_id, kind, created_by, current_revision_id) values
+('48100000-0000-4000-8000-000000000001', '26104000-0000-0000-0000-000000000010',
+ '26104000-0000-0000-0000-000000000031', 'work_report', '26104000-0000-0000-0000-000000000001',
+ '48100000-0000-4000-8000-000000000002');
+insert into public.work_artifact_revisions (
+  id, organization_id, artifact_id, kind, revision_number, title, visibility, captured_at, created_by
+) values (
+  '48100000-0000-4000-8000-000000000002', '26104000-0000-0000-0000-000000000010',
+  '48100000-0000-4000-8000-000000000001', 'work_report', 1, 'Wartungsbericht', 'customer_facing', now(),
+  '26104000-0000-0000-0000-000000000001'
+);
+set local session_replication_role = origin;
+set local role service_role;
+
+do $$
+declare
+  v_org constant uuid := '26104000-0000-0000-0000-000000000010';
+  v_actor constant uuid := '26104000-0000-0000-0000-000000000001';
+  v_case record;
+  v_plan public.maintenance_plans;
+  v_due public.maintenance_due_work;
+  v_settled jsonb;
+  v_open jsonb;
+  v_payload jsonb;
+  v_revision uuid;
+  v_failures text[] := '{}';
+begin
+  for v_case in
+    select basis, status, first_due
+    from unnest(array['planned_due_date', 'actual_completion_date']) basis
+    cross join unnest(array['completed', 'skipped', 'cancelled', 'superseded']) status
+    cross join unnest(array[date '2024-01-31', date '2024-02-29', pg_temp.berlin_today() - 30]) first_due
+  loop
+    v_revision := gen_random_uuid();
+    v_payload := pg_temp.plan_payload(gen_random_uuid(), v_revision,
+      (select equipment_two from pg_temp.world), 'active') || jsonb_build_object(
+        'firstDueDate', v_case.first_due, 'effectiveFromDate', v_case.first_due,
+        'nextDueBasis', v_case.basis, 'intervalMonths', 12, 'overlapReason', 'Getrennter Prüfauftrag');
+    v_plan := public.create_maintenance_plan_with_due_work(
+      v_org, (v_payload->>'planId')::uuid, v_revision, v_payload, v_actor, gen_random_uuid(), pg_temp.berlin_today()
+    );
+    select * into strict v_due from public.maintenance_due_work
+    where organization_id = v_org and maintenance_plan_id = v_plan.id and original_due_date = v_case.first_due;
+    if v_case.status = 'completed' then
+      perform public.link_maintenance_due_visit(
+        v_org, array[v_due.id], '26104000-0000-0000-0000-000000000031', null,
+        array[v_due.version], 'Wartungsbesuch', v_actor, gen_random_uuid()
+      );
+      v_due := public.complete_maintenance_due_work(
+        v_org, v_due.id, v_due.version + 1, 'complete', v_case.first_due,
+        array['48100000-0000-4000-8000-000000000002']::uuid[], 'Wartung erledigt', v_actor, gen_random_uuid()
+      );
+    else
+      v_due := public.set_maintenance_due_exception(
+        v_org, v_due.id, v_due.version, v_case.status::public.maintenance_due_status,
+        'Wartung begründet ausgenommen', v_actor, gen_random_uuid()
+      );
+    end if;
+    v_settled := to_jsonb(v_due);
+    select to_jsonb(due_work) into v_open from public.maintenance_due_work due_work
+    where due_work.organization_id = v_org and due_work.maintenance_plan_id = v_plan.id
+      and due_work.status = 'open' order by due_work.original_due_date limit 1;
+
+    v_revision := gen_random_uuid();
+    v_plan := public.revise_maintenance_plan_with_due_work(
+      v_org, v_plan.id, v_revision, v_plan.version, v_payload,
+      'Anweisungen geändert', v_actor, gen_random_uuid(), (pg_temp.berlin_today() + interval '6 months')::date
+    );
+    if exists (select 1 from public.maintenance_due_work
+      where organization_id = v_org and maintenance_plan_id = v_plan.id
+        and maintenance_plan_revision_id = v_revision and original_due_date = v_case.first_due)
+    then
+      v_failures := array_append(v_failures, format('%s %s %s', v_case.basis, v_case.status, v_case.first_due));
+    end if;
+    if (select to_jsonb(due_work) from public.maintenance_due_work due_work
+        where due_work.organization_id = v_org and due_work.id = v_due.id) is distinct from v_settled then
+      raise exception 'a plan revision rewrote settled due work';
+    end if;
+    if v_open is not null and (select to_jsonb(due_work) from public.maintenance_due_work due_work
+        where due_work.organization_id = v_org and due_work.id = (v_open->>'id')::uuid) is distinct from v_open then
+      raise exception 'a plan revision lost or changed an outstanding due item';
+    end if;
+
+    -- An unsettled date must still generate, even when this plan has settled
+    -- dates in older revisions. A second generation must remain idempotent.
+    v_revision := gen_random_uuid();
+    v_plan := public.revise_maintenance_plan_with_due_work(
+      v_org, v_plan.id, v_revision, v_plan.version,
+      v_payload || jsonb_build_object('firstDueDate', pg_temp.berlin_today() + 7),
+      'Nächste Fälligkeit geändert', v_actor, gen_random_uuid(), (pg_temp.berlin_today() + interval '6 months')::date
+    );
+    perform public.generate_maintenance_due_work(
+      v_org, v_plan.id, v_plan.version, (pg_temp.berlin_today() + interval '6 months')::date, v_actor, gen_random_uuid()
+    );
+    if (select count(*) from public.maintenance_due_work
+        where organization_id = v_org and maintenance_plan_id = v_plan.id
+          and maintenance_plan_revision_id = v_revision
+          and original_due_date = pg_temp.berlin_today() + 7 and status = 'open') is distinct from 1 then
+      raise exception 'generation must create an unsettled date once after a plan revision';
+    end if;
+  end loop;
+  if cardinality(v_failures) > 0 then
+    raise exception 'a plan revision must not regenerate a date settled by any revision: %', v_failures;
+  end if;
+end;
+$$;
+
 rollback;
