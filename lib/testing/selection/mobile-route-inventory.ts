@@ -31,6 +31,7 @@ export const MANAGER_PHONE_ROUTES = [
   '/einstellungen/datenexport',
   '/einstellungen/dokumente',
   '/einstellungen/rechnungen',
+  '/einstellungen/grosshaendler',
   '/einstellungen/dashboard',
   '/einstellungen/kalender',
   '/einstellungen/konto-sicherheit',
