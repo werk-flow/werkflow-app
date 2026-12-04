@@ -10,9 +10,14 @@ declare
 begin
   if tg_op <> 'INSERT' then project_ids := array_append(project_ids, old.project_id); end if;
   if tg_op <> 'DELETE' then project_ids := array_append(project_ids, new.project_id); end if;
-  -- The job writer already owns its job. Do not lock another job or its
-  -- parent row here. Order the membership-only advisory locks for both sides
-  -- of a move, and hold them through the deferred check and commit.
+  -- Pin the destination's normal FK lock before any membership lock. A
+  -- project deletion can then finish its child writes before a move waits on
+  -- their advisory lock, rather than closing a job / advisory / parent cycle.
+  if tg_op <> 'DELETE' then
+    perform project.id from public.projects project where project.id = new.project_id for key share;
+  end if;
+  -- The writer owns its job; take no other job or source-parent row lock.
+  -- Order both sides of a move and hold them through the deferred check and commit.
   for project_id in select distinct affected.id from unnest(project_ids) affected(id)
     where affected.id is not null order by affected.id
   loop

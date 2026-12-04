@@ -190,6 +190,86 @@ exception when others then
   end;
   raise;
 end $race$;
+-- A project deletion must not form a cycle with a move's advisory lock and
+-- another child's row lock. Pin the destination's FK before membership locks.
+select dblink_exec('project_signal_test', $helper$
+  create function pg_temp.try_project_move(command text) returns text language plpgsql as $$
+  begin execute command; return 'moved'; exception when foreign_key_violation then return sqlstate; end $$;
+$helper$);
+do $lock_order$
+declare
+  mover_pid integer;
+  deleter_pid integer;
+  project_pid integer;
+  deleted bigint;
+  answer text;
+  connection text;
+  message text;
+begin
+  perform dblink_exec('project_signal_setup', $setup$
+    insert into public.projects (id, organization_id, name, created_by)
+    values ('c2400000-0000-4000-8000-000000000044', 'c2400000-0000-4000-8000-000000000010',
+      'Zielprojekt', 'c2400000-0000-4000-8000-000000000001');
+    insert into public.jobs (id, organization_id, title, created_by, project_id) values
+      ('c2400000-0000-4000-8000-000000000057', 'c2400000-0000-4000-8000-000000000010', 'Vorhandener Auftrag',
+        'c2400000-0000-4000-8000-000000000001', 'c2400000-0000-4000-8000-000000000044'),
+      ('c2400000-0000-4000-8000-000000000058', 'c2400000-0000-4000-8000-000000000010', 'Zu verschiebender Auftrag',
+        'c2400000-0000-4000-8000-000000000001', null);
+  $setup$);
+  select pid into mover_pid from dblink('project_signal_test', 'select pg_backend_pid()') as session(pid integer);
+  select pid into deleter_pid from dblink('project_signal_other', 'select pg_backend_pid()') as session(pid integer);
+  select pid into project_pid from dblink('project_signal_setup', 'select pg_backend_pid()') as session(pid integer);
+  perform dblink_exec('project_signal_setup', 'begin');
+  perform * from dblink('project_signal_setup', $hold$
+    select id from public.projects where id = 'c2400000-0000-4000-8000-000000000044' for update
+  $hold$) as project(id uuid);
+  perform dblink_exec('project_signal_test', 'begin');
+  perform dblink_send_query('project_signal_test', $move$
+    select pg_temp.try_project_move($command$update public.jobs set project_id = 'c2400000-0000-4000-8000-000000000044'
+      where id = 'c2400000-0000-4000-8000-000000000058'$command$)
+  $move$);
+  while not project_pid = any(pg_blocking_pids(mover_pid)) loop
+    if dblink_is_busy('project_signal_test') = 0 then raise exception 'the move must wait for its destination FK'; end if;
+  end loop;
+  perform dblink_exec('project_signal_other', 'begin');
+  perform dblink_send_query('project_signal_other', $delete$
+    with removed as (delete from public.jobs where id = 'c2400000-0000-4000-8000-000000000057' returning id)
+    select count(*) from removed
+  $delete$);
+  while dblink_is_busy('project_signal_other') = 1 loop
+    if mover_pid = any(pg_blocking_pids(deleter_pid)) then
+      raise exception 'a move waiting for its destination FK must not hold its membership advisory lock';
+    end if;
+  end loop;
+  select count into deleted from dblink_get_result('project_signal_other') as removed(count bigint);
+  perform * from dblink_get_result('project_signal_other') as done(count bigint);
+  if deleted is distinct from 1 then raise exception 'the existing child deletion must finish'; end if;
+  perform dblink_exec('project_signal_other', 'commit');
+  perform dblink_exec('project_signal_setup', $delete_project$
+    delete from public.projects where id = 'c2400000-0000-4000-8000-000000000044'; commit;
+  $delete_project$);
+  select result into answer from dblink_get_result('project_signal_test') as moved(result text);
+  perform * from dblink_get_result('project_signal_test') as done(result text);
+  if answer is distinct from '23503' then
+    raise exception 'the move into a deleted destination must fail its FK without a deadlock, got %', answer;
+  end if;
+  perform dblink_exec('project_signal_test', 'commit');
+exception when others then
+  get stacked diagnostics message = message_text;
+  begin
+    foreach connection in array array['project_signal_test', 'project_signal_other'] loop
+      if dblink_is_busy(connection) = 1 then perform dblink_cancel_query(connection); end if;
+      perform dblink_disconnect(connection);
+    end loop;
+    perform dblink_exec('project_signal_setup', 'rollback');
+    perform pg_temp.cleanup_project_signals();
+    perform dblink_disconnect('project_signal_setup');
+  exception when others then
+    raise exception '%', message using detail = 'Fixture cleanup also failed: ' || sqlerrm;
+  end;
+  raise;
+end $lock_order$;
+
 select dblink_disconnect('project_signal_other');
 
 select dblink_disconnect('project_signal_test');
