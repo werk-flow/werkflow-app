@@ -265,5 +265,15 @@ assert.equal(
 world.failingTables.add('ordinary_documents');
 world.failingTables.add('job_instruction_items');
 assert.equal((await read()).status, 503, 'a failed source never masquerades as an empty list');
+const { getTimeEntriesForJob } = await import('@/lib/time-tracking/entry-read-actions');
+assert.deepEqual(await getTimeEntriesForJob('invalid'), { success: false, error: 'invalid_input' });
+world.callerId = null;
+assert.deepEqual(await getTimeEntriesForJob(jobId), { success: false, error: 'not_authenticated' });
+signInAs(world, 'employee');
+assert.deepEqual(await getTimeEntriesForJob(foreignId), { success: false, error: 'not_a_member' });
+world.tables.job_assignments = [];
+assert.deepEqual(await getTimeEntriesForJob(jobId), { success: false, error: 'not_authorized' });
+world.failingTables.add('jobs');
+assert.deepEqual(await getTimeEntriesForJob(jobId), { success: false, error: 'fetch_failed' });
 setSystemTime();
 console.info('work pack invariants passed');

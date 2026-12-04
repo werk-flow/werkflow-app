@@ -302,18 +302,35 @@ export async function readJobsTimeEntries(
   }));
 }
 
+/** Establishes job access before reading its time entries. */
 export async function readTimeEntriesForJob(
   context: ActionContext,
   jobId: string,
 ): Promise<GetTimeEntriesResult> {
   try {
-    const admin = createSupabaseAdminClient();
     const access = await getJobContext(context, jobId);
     if (!access.success) return access;
+    return readJobTimeEntriesFor(context, { id: access.job.id, organization_id: context.orgId });
+  } catch (error) {
+    logError('Unexpected error in getTimeEntriesForJob:', error);
+    return { success: false, error: 'unexpected_error' };
+  }
+}
+
+/**
+ * Reads without authorization: the caller has established membership, the job's
+ * organization and the assignment. Both entry points pass their established job.
+ */
+export async function readJobTimeEntriesFor(
+  context: ActionContext,
+  job: { id: string; organization_id: string },
+): Promise<GetTimeEntriesResult> {
+  try {
+    const admin = createSupabaseAdminClient();
     const isManager = context.isManagerOrAbove;
     const projectionTime = new Date().toISOString();
     const correctionApplications = await loadApprovedCorrectionProjection(admin, {
-      organizationId: context.orgId,
+      organizationId: job.organization_id,
       from: '1970-01-01T00:00:00.000Z',
       to: projectionTime,
       ...(!isManager ? { userIds: [context.userId] } : {}),
@@ -321,13 +338,13 @@ export async function readTimeEntriesForJob(
     const jobs = await readJobsTimeEntries(
       admin,
       {
-        organizationId: context.orgId,
+        organizationId: job.organization_id,
         userId: context.userId,
         isManager,
         projectionTime,
         correctionApplications,
       },
-      [jobId],
+      [job.id],
     );
     const entries = jobs?.[0]?.entries;
     if (!entries) return { success: false, error: 'fetch_failed' };

@@ -31,7 +31,7 @@ import { correctedEntriesInWindow } from '@/lib/time-corrections/projection';
 import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
 import { verifyCurrentMembership } from './action-access';
 import { isManagerRole, type OrgRole } from '@/lib/roles';
-import { readJobsTimeEntries, readTimeEntriesForJob } from './job-entry-read';
+import { readJobsTimeEntries, readJobTimeEntriesFor } from './job-entry-read';
 
 // The Server Actions that read time entries: a window of the organization,
 // one job and the jobs of one project.
@@ -253,14 +253,14 @@ export async function getTimeEntriesForJob(rawJobId: string): Promise<GetTimeEnt
       }
     }
 
-    return readTimeEntriesForJob(
+    return readJobTimeEntriesFor(
       {
         userId: user.id,
         orgId: job.organization_id,
         role: callerRole,
         isManagerOrAbove: isManagerRole(callerRole),
       },
-      jobId,
+      job,
     );
   } catch (error) {
     logError('Unexpected error in getTimeEntriesForJob:', error);
