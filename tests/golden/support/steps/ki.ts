@@ -29,6 +29,20 @@ export const KI_REPLAY = {
   panelAnswer: 'Zusammenfassung aus einer Aufzeichnung: Der Auftrag ist gelesen.',
   panelTool: 'Auftrag lesen',
   panelContinue: 'Im Chat weiterschreiben',
+  /** An offer's panel (`angebot-seite`): its button, task, the draft's row, its answer and a refinement. */
+  offerButton: 'Mit KI erstellen',
+  offerTask: 'Entwirf Titel und Positionen für dieses Angebot.',
+  offerTool: 'Titel und Positionen entwerfen',
+  offerAnswer: 'Der Entwurf steht im Angebot. Trag die fehlenden Preise ein.',
+  offerRefine: 'Nimm noch die Anfahrt dazu.',
+  /** A stream that breaks after it began (`abbruch`), and what the panel then says. */
+  offerFailing: '[replay:abbruch] Ergänze die Montage.',
+  offerFailure: 'WerkFlow KI ist gerade nicht erreichbar. Versuch es in ein paar Minuten noch einmal.',
+  draftLabel: 'KI-Entwurf',
+  /** The free Positionen the label names: the draft's, the refinement's, and the one left after one price. */
+  missingAfterDraft: '1.2 Altheizkörper entsorgen',
+  missingAfterRefine: '1.3 Anfahrtspauschale',
+  missingAfterOnePrice: /^Preis fehlt: 1\.3 Anfahrtspauschale\./,
 } as const;
 
 /** The sidebar's entry of the chat page. */
@@ -100,4 +114,58 @@ export async function askKiPanel(page: Page): Promise<Locator> {
   await expect(answer).toHaveText(KI_REPLAY.panelAnswer);
   await expect(panel.getByRole('button', { name: KI_COPY.send, exact: true })).toBeVisible();
   return answer;
+}
+
+/** The panel's answers in its timeline that say `text`. */
+function panelAnswer(page: Page, text: string): Locator {
+  return confirmed(
+    kiPanel(page).getByRole('list', { name: KI_COPY.timeline, exact: true }).getByRole('listitem'),
+  ).filter({ hasText: text });
+}
+
+/** Opens the offer's panel and asks its task; waits until the draft's answer is written. */
+export async function draftOfferWithKi(page: Page): Promise<void> {
+  await page.getByRole('button', { name: KI_REPLAY.offerButton, exact: true }).click();
+  const panel = kiPanel(page);
+  await expect(panel.getByText(KI_COPY.firstContact)).toBeVisible();
+  await panel.getByRole('button', { name: KI_REPLAY.offerTask, exact: true }).click();
+  await expect(panelAnswer(page, KI_REPLAY.offerAnswer)).toHaveCount(1);
+  await expect(panel.getByRole('button', { name: KI_COPY.send, exact: true })).toBeVisible();
+}
+
+/** Sends `text` from the open panel; waits until the panel's send button is back. */
+export async function sendInKiPanel(page: Page, text: string): Promise<void> {
+  const panel = kiPanel(page);
+  await panel.getByRole('textbox', { name: KI_COPY.composer, exact: true }).fill(text);
+  await panel.getByRole('button', { name: KI_COPY.send, exact: true }).click();
+  await expect(panel.getByRole('button', { name: KI_COPY.send, exact: true })).toBeVisible();
+}
+
+/** The open panel's answers that say `text`. */
+export function kiPanelAnswers(page: Page, text: string): Locator {
+  return panelAnswer(page, text);
+}
+
+/**
+ * The offer page's content behind the panel: a modal panel hides the page
+ * from the accessibility tree while it is open, though the page stays in view.
+ */
+function offerPageContent(page: Page): Locator {
+  return page.getByRole('main', { includeHidden: true }).filter({ visible: true });
+}
+
+/** „KI-Entwurf“ above the offer's content. */
+export function kiDraftLabel(page: Page): Locator {
+  return offerPageContent(page).getByText(KI_REPLAY.draftLabel, { exact: true });
+}
+
+/** The label's sentence that names each free Position still at 0 €. */
+export function kiDraftMissingPrices(page: Page): Locator {
+  return offerPageContent(page).getByText(/^Preis fehlt:/);
+}
+
+/** Reopens the page's panel on its kept thread, which shows the earlier messages at once. */
+export async function reopenKiPanel(page: Page, button: string): Promise<void> {
+  await page.getByRole('button', { name: button, exact: true }).click();
+  await expect(kiPanel(page).getByRole('list', { name: KI_COPY.timeline, exact: true })).toBeVisible();
 }

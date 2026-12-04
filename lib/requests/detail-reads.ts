@@ -9,8 +9,7 @@ import type { ClientRequest } from './types';
 // show beside it (werk-flow/werkflow-planning#541). Each read is keyed by the
 // organization, so another organization's request or record reads as none.
 
-/** The request row of the organization, or none. */
-export function readRequestRow(admin: AdminClient, organizationId: string, requestId: string) {
+function requestRowRead(admin: AdminClient, organizationId: string, requestId: string) {
   return admin
     .from('client_requests')
     .select('*')
@@ -19,13 +18,18 @@ export function readRequestRow(admin: AdminClient, organizationId: string, reque
     .maybeSingle();
 }
 
-/** The reads that need a value from the request row, and the event actors. */
-export function readLabelWave(
+type RequestRowRead = Awaited<ReturnType<typeof requestRowRead>>;
+
+/** The request row of the organization, or none. */
+export async function readRequestRow(
   admin: AdminClient,
-  activeOrgId: string,
-  request: ClientRequest,
-  actorIds: string[],
-) {
+  organizationId: string,
+  requestId: string,
+): Promise<RequestRowRead> {
+  return requestRowRead(admin, organizationId, requestId);
+}
+
+function labelWaveReads(admin: AdminClient, activeOrgId: string, request: ClientRequest, actorIds: string[]) {
   return Promise.all([
     request.clientId
       ? admin
@@ -97,7 +101,17 @@ export function readLabelWave(
   ]);
 }
 
-export type LabelWave = Awaited<ReturnType<typeof readLabelWave>>;
+export type LabelWave = Awaited<ReturnType<typeof labelWaveReads>>;
+
+/** The reads that need a value from the request row, and the event actors. */
+export async function readLabelWave(
+  admin: AdminClient,
+  organizationId: string,
+  request: ClientRequest,
+  actorIds: string[],
+): Promise<LabelWave> {
+  return labelWaveReads(admin, organizationId, request, actorIds);
+}
 
 /**
  * A failed label read would show a missing customer, site, contact, assignee,

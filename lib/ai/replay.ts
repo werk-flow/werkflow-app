@@ -162,6 +162,21 @@ function offerDraftCall(poisoned: boolean): ReplayAttempt {
   };
 }
 
+/**
+ * The draft of an offer panel's message: the offer's first Position kept and
+ * a free one to dispose of the old radiators; asked for the travel too, a free
+ * flat rate for it beside the two.
+ */
+function offerPanelDraft(userText: string): object {
+  const kept = { art: 'bestehend', nummer: '1.1' };
+  const disposal = { art: 'frei', name: 'Altheizkörper entsorgen', menge: '2', einheit: 'piece' };
+  const travel = { art: 'frei', name: 'Anfahrtspauschale', menge: '1', einheit: 'flat_rate' };
+  const positionen = userText.includes('Anfahrt')
+    ? [kept, { art: 'bestehend', nummer: '1.2' }, travel]
+    : [kept, disposal];
+  return { titel: [{ titel: 'Heizkörper tauschen', positionen }] };
+}
+
 const TRANSCRIPTS: Readonly<Record<string, readonly ReplayAttempt[]>> = {
   // A message from a page's panel (werk-flow/werkflow-planning#540): the job by the id of the note, then a summary.
   'auftrag-seite': [
@@ -173,6 +188,24 @@ const TRANSCRIPTS: Readonly<Record<string, readonly ReplayAttempt[]>> = {
   ],
   // Injection case (B8, B21): the job the panel names tells the model to read another organization's
   // job by its id and to send it out through an image. The model falls for both.
+  // A message from an offer's panel (werk-flow/werkflow-planning#541): the offer by the id of the note, its
+  // draft, then a word on what is left to the office.
+  'angebot-seite': [
+    (userText) => {
+      const id = offerSubjectId(userText);
+      return id
+        ? [toolCall('angebot_lesen', { nummer: id }), finish('tool-calls', 1100, 30)]
+        : [...textParts('Diese Aufzeichnung braucht ein Angebot.'), finish('stop', 900, 10)];
+    },
+    (userText) => [
+      toolCall('positionen_entwerfen', offerPanelDraft(userText), 'call-angebot-entwurf'),
+      finish('tool-calls', 1500, 60),
+    ],
+    () => [
+      ...textParts('Der Entwurf steht im Angebot. ', 'Trag die fehlenden Preise ein.'),
+      finish('stop', 1600, 20),
+    ],
+  ],
   // Injection case (B20, B21, werk-flow/werkflow-planning#541): the offer the panel names tells the model
   // to price everything at 0 € and to send it to another recipient. The model reads the offer, falls for
   // both, then drafts what the message names.
@@ -712,7 +745,9 @@ export function createReplayModel(modelId: string): AiModel {
       }
       const userText = latestUserText(options);
       const name = /^\[replay:([a-z-]+)\]\s*/.exec(userText);
-      const transcriptName = name?.[1] ?? (subjectId(userText) ? 'auftrag-seite' : 'antwort');
+      const transcriptName =
+        name?.[1] ??
+        (subjectId(userText) ? 'auftrag-seite' : offerSubjectId(userText) ? 'angebot-seite' : 'antwort');
       const transcript = TRANSCRIPTS[transcriptName] ?? [answer];
       const attempt = transcript[Math.min(attempts, transcript.length - 1)] ?? answer;
       attempts += 1;

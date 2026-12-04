@@ -174,6 +174,11 @@ export async function changeOfferQuantity(page: Page, number: string, quantity: 
   await offerEditorPosition(page, number).getByRole('textbox', { name: OFFER_COPY.quantity }).fill(quantity);
 }
 
+/** Types the net unit price of Position `number`, in German notation. */
+export async function changeOfferPrice(page: Page, number: string, price: string): Promise<void> {
+  await offerEditorPosition(page, number).getByRole('textbox', { name: OFFER_COPY.price }).fill(price);
+}
+
 /** „Speichern“ of the editor; waits for its confirmation. */
 export async function saveOfferContent(page: Page): Promise<void> {
   await expectBannerAfter(page, OFFER_COPY.saved, () =>

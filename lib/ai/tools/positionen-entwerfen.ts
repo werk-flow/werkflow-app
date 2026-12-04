@@ -3,7 +3,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 
 import type { ToolValue } from '@/lib/ai/context';
-import { readAiDraftOfCall } from '@/lib/ai/drafts';
+import { readAiDraftOfCall, readThreadDraftVersion } from '@/lib/ai/drafts';
 import { type AiToolResult, defineTool } from '@/lib/ai/tools/define-tool';
 import { quantityInput } from '@/lib/invoices/draft-form';
 import type { InvoiceLineSourceRef } from '@/lib/invoices/line-sources';
@@ -180,6 +180,34 @@ function savedValue(sections: readonly OfferSection[], contentVersion: number): 
   return { gespeichert: true, inhaltsversion: contentVersion, positionen: positions.length, preisFehlt };
 }
 
+/**
+ * The content version a draft writes onto. The page holds its refresh while
+ * the panel is open, so a second message names the version the editor loaded
+ * before this thread's first draft: the offer at this thread's own newer draft
+ * is the base then. A save by a person since still refuses.
+ */
+async function draftBaseVersion(
+  ctx: ActionContext,
+  threadId: string,
+  offer: { id: string; contentVersion: number },
+  loaded: number,
+): Promise<number> {
+  const threadDraft = await readThreadDraftVersion(ctx.orgId, threadId, 'offer', offer.id);
+  return threadDraft !== null && threadDraft > loaded && offer.contentVersion === threadDraft
+    ? threadDraft
+    : loaded;
+}
+
+/** What the model reads when the save refused the draft. */
+function saveRefusal(error: string): AiToolResult {
+  if (error === 'offer_changed')
+    return refuseDraft('Das Angebot wurde inzwischen geändert. Lade es neu und frag noch einmal.');
+  if (error === 'offer_not_editable') return refuseDraft('Nur ein Angebot im Entwurf lässt sich ändern.');
+  if (error === 'invalid_input')
+    return refuseDraft('Eine Position lässt sich so nicht speichern. Prüfe Mengen und Einheiten.');
+  return { status: error === 'not_authorized' ? 'refused' : 'failed' };
+}
+
 export const positionenEntwerfen = defineTool({
   name: 'positionen_entwerfen',
   label: 'Titel und Positionen entwerfen',
@@ -204,6 +232,7 @@ export const positionenEntwerfen = defineTool({
     const page = await readOfferWithRevisions(ctx.orgId, subject.id);
     if (!page) return refuseDraft('Dieses Angebot gibt es nicht.');
     const { offer } = page;
+    const draftBase = await draftBaseVersion(ctx, run.threadId, offer, subject.version);
     if (offer.status !== 'entwurf') return refuseDraft('Nur ein Angebot im Entwurf lässt sich ändern.');
     // A discount, a surcharge or an alternative is the office's: a draft would drop or move it.
     const officeOnly = offer.sections.some((section) =>
@@ -260,21 +289,13 @@ export const positionenEntwerfen = defineTool({
       ctx,
       {
         offerId: offer.id,
-        expectedContentVersion: subject.version,
+        expectedContentVersion: draftBase,
         attemptKey: draftAttemptKey(run.callKey),
         sections: parsed.sections,
       },
       { threadId: run.threadId, itemKey: run.callKey },
     );
-    if (!saved.success) {
-      if (saved.error === 'offer_changed')
-        return refuseDraft('Das Angebot wurde inzwischen geändert. Lade es neu und frag noch einmal.');
-      if (saved.error === 'offer_not_editable')
-        return refuseDraft('Nur ein Angebot im Entwurf lässt sich ändern.');
-      if (saved.error === 'invalid_input')
-        return refuseDraft('Eine Position lässt sich so nicht speichern. Prüfe Mengen und Einheiten.');
-      return { status: saved.error === 'not_authorized' ? 'refused' : 'failed' };
-    }
+    if (!saved.success) return saveRefusal(saved.error);
     return { status: 'ok', value: savedValue(parsed.sections, saved.contentVersion) };
   },
 });

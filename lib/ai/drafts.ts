@@ -51,3 +51,27 @@ export async function readLatestAiDraftVersion(
   if (error) throw new Error('ai_draft_read_failed');
   return data?.object_version ?? null;
 }
+
+/**
+ * The newest version of the record that drafts of this thread wrote, or null.
+ * A failed read throws; it never becomes „none“.
+ */
+export async function readThreadDraftVersion(
+  organizationId: string,
+  threadId: string,
+  objectType: AiDraftObject,
+  objectId: string,
+): Promise<number | null> {
+  const { data, error } = await createSupabaseAdminClient()
+    .from('ai_drafts')
+    .select('object_version')
+    .eq('organization_id', organizationId)
+    .eq('thread_id', threadId)
+    .eq('object_type', objectType)
+    .eq('object_id', objectId)
+    .order('object_version', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error('ai_draft_read_failed');
+  return data?.object_version ?? null;
+}

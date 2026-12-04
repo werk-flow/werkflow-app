@@ -26,7 +26,7 @@ import { isAiReleasedFor } from '@/lib/ai/release-gate';
 import { logError } from '@/lib/logging';
 import { getManagerAssigneeOptions } from '@/lib/members/profile-name';
 import type { RevisionContent } from '@/lib/offers/accepted-scope';
-import { offerAiDraftNote } from '@/lib/offers/ai-draft';
+import { offerAiDraftNote, type OfferAiDraftNote } from '@/lib/offers/ai-draft';
 import { readRevisionContent } from '@/lib/offers/decision-reads';
 import { readOfferWithRevisions } from '@/lib/offers/reads';
 import type { OfferRevision, OfferWithCosts } from '@/lib/offers/types';
@@ -36,6 +36,33 @@ import { resolvePageMembership } from '@/lib/org/page-context';
 import { isManagerRole } from '@/lib/roles';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { uuidSchema } from '@/lib/validation/uuid';
+
+/** „KI-Entwurf“ of a draft's content: its note, null when none shows, `failed` while it cannot be read. */
+async function readOfferAiDraft(
+  organizationId: string,
+  offer: OfferWithCosts,
+): Promise<OfferAiDraftNote | null | 'failed'> {
+  if (offer.status !== 'entwurf') return null;
+  try {
+    return offerAiDraftNote(offer, await readLatestAiDraftVersion(organizationId, 'offer', offer.id));
+  } catch (error) {
+    logError('angebot.ai_draft_read_failed', error);
+    return 'failed';
+  }
+}
+
+/** „Mit KI erstellen“ drafts into a draft's content, in an organization WerkFlow released it to. */
+function offerKiButton(organizationId: string, userId: string, offer: OfferWithCosts): React.ReactNode {
+  if (offer.status !== 'entwurf' || !isAiReleasedFor(organizationId)) return null;
+  return (
+    <OfferKiButton
+      organizationId={organizationId}
+      userId={userId}
+      offerId={offer.id}
+      contentVersion={offer.contentVersion}
+    />
+  );
+}
 
 /** One offer on its own route, so two offers open in two tabs. */
 export default async function OfferPage({ params }: { params: Promise<{ offerId: string }> }) {
@@ -73,7 +100,7 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
   // A sent offer, or the draft of its next revision, awaits the customer's decision on the newest
   // sent revision, whose frozen content the Annahme offers options from.
   const [newest] = revisions;
-  const [awaited, work, extra, aiDraftVersion] = await Promise.all([
+  const [awaited, work, extra, aiDraft] = await Promise.all([
     newest && (offer.status === 'gesendet' || offer.status === 'entwurf')
       ? readRevisionContent(membership.orgId, offer.id, newest.revision).catch((error: unknown) => {
           logError('angebot.revision_read_failed', error);
@@ -92,25 +119,8 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
       logError('angebot.extra_read_failed', error);
       return 'failed' as const;
     }),
-    // Only a draft's content carries „KI-Entwurf“.
-    offer.status === 'entwurf'
-      ? readLatestAiDraftVersion(membership.orgId, 'offer', offer.id).catch((error: unknown) => {
-          logError('angebot.ai_draft_read_failed', error);
-          return 'failed' as const;
-        })
-      : null,
+    readOfferAiDraft(membership.orgId, offer),
   ]);
-  const aiDraft = aiDraftVersion === 'failed' ? null : offerAiDraftNote(offer, aiDraftVersion);
-  // „Mit KI erstellen“ drafts into a draft's content, in an organization WerkFlow released it to.
-  const kiButton =
-    offer.status === 'entwurf' && isAiReleasedFor(membership.orgId) ? (
-      <OfferKiButton
-        organizationId={membership.orgId}
-        userId={user.id}
-        offerId={offer.id}
-        contentVersion={offer.contentVersion}
-      />
-    ) : null;
 
   return (
     <OfferUnsavedProvider>
@@ -122,21 +132,21 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
           content={awaited === 'failed' ? null : awaited}
           work={work}
           extra={extra}
-          kiButton={kiButton}
+          kiButton={offerKiButton(membership.orgId, user.id, offer)}
         />
         <OfferReadFailures
           revision={awaited === 'failed'}
           work={work === 'failed'}
           owners={owners !== null && !owners.success}
           extra={extra === 'failed'}
-          aiDraft={aiDraftVersion === 'failed'}
+          aiDraft={aiDraft === 'failed'}
         />
         {extra && extra !== 'failed' && <OfferExtraNote extra={extra} />}
         <OfferHeaderFacts offer={offer} />
         <OfferDecision decisions={decisions} work={work === 'failed' ? null : work} />
         <OfferRevisions offerId={offer.id} revisions={revisions} editing={offer.status === 'entwurf'} />
+        {aiDraft && aiDraft !== 'failed' && <OfferAiDraftLabel note={aiDraft} />}
         {/* Only a draft's content changes; a sent offer is edited as the draft of its next revision. */}
-        {aiDraft && <OfferAiDraftLabel note={aiDraft} />}
         {offer.status === 'entwurf' && <OfferContentEditor key={offer.id} offer={offer} />}
       </div>
     </OfferUnsavedProvider>

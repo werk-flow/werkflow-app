@@ -339,3 +339,46 @@ function directRun(gate: { admit?: boolean; roomBytes?: number } = {}) {
   );
   world.tables.client_requests = [];
 }
+
+// The page holds its refresh while the panel is open, so a second message of the thread names the version
+// the editor loaded before the thread's first draft. The thread drafts onto its own newer draft; once a
+// person saved after it, the stale version refuses again.
+{
+  const run = directRun();
+  const first = await positionenEntwerfen.execute(DRAFT, ctx, run);
+  assert.equal(
+    shows(first, '"inhaltsversion":2'),
+    true,
+    `the first draft must save: ${JSON.stringify(first)}`,
+  );
+  const refined = await positionenEntwerfen.execute(DRAFT, ctx, { ...run, callKey: 'turn-2:tool:1' });
+  assert.equal(
+    shows(refined, '"inhaltsversion":3'),
+    true,
+    `the refinement must save onto the thread's draft: ${JSON.stringify(refined)}`,
+  );
+  Object.assign(offerRow() ?? {}, { contentVersion: 4 });
+  const afterPerson = await positionenEntwerfen.execute(DRAFT, ctx, { ...run, callKey: 'turn-3:tool:1' });
+  assert.equal(
+    shows(afterPerson, 'inzwischen geändert'),
+    true,
+    "a person's save after the thread's draft must refuse it",
+  );
+  const otherThread = '40000000-0000-4000-8000-0000000000bb';
+  tableRows(world, 'ai_threads').push({
+    id: otherThread,
+    organization_id: ORGANIZATION_A,
+    user_id: CALLER_ID,
+  });
+  Object.assign(offerRow() ?? {}, { contentVersion: 3 });
+  const elsewhere = await positionenEntwerfen.execute(DRAFT, ctx, {
+    ...run,
+    threadId: otherThread,
+    callKey: 'turn-4:tool:1',
+  });
+  assert.equal(
+    shows(elsewhere, 'inzwischen geändert'),
+    true,
+    "another thread's draft is no base for this one",
+  );
+}
