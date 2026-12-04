@@ -175,18 +175,3 @@ export function passedTree(
 ): string | undefined {
   return ledger === undefined ? onActions() : passedTreeInLedger(ledger, landing);
 }
-
-/**
- * The jq filter over GitHub's list of merge-queue runs of ci.yml, newest first: the newest run of
- * this exact commit when it completed and succeeded, or nothing, so a later run, failed or still
- * running, withdraws an earlier pass as in the ledger. GitHub's merge queue moves main to the
- * commit its run tested, so the same commit is the same landing: the same parent and plan.
- */
-export function passedTreeActionsFilter(commit: string): string {
-  return `[.[].workflow_runs[] | select(.head_sha == "${commit}")][0] | select(.status == "completed" and .conclusion == "success") | .html_url`;
-}
-
-/** The Actions API query that `passedTreeActionsFilter` reads. */
-export function passedTreeActionsQuery(repository: string): string {
-  return `repos/${repository}/actions/workflows/ci.yml/runs?event=merge_group&per_page=50`;
-}

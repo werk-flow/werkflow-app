@@ -4,11 +4,9 @@ import { stringValue } from './query-chains';
 
 export type ReadBoundFinding = { line: number; fix: string };
 
-// Collection names, not singleton resource suffixes (a run's /jobs is a list,
-// /jobs/{id} is not). Unknown dynamic endpoints must go through --paginate.
-const COLLECTION =
-  /\/(?:pulls|issues|comments|reviews|commits|branches|tags|releases|runs|jobs|artifacts|check-runs|statuses|labels|events|members|repos|workflows|files)(?:\?|$)/;
-const BODY_METHODS = new Set(['json', 'text', 'arrayBuffer', 'blob', 'bytes', 'getReader']);
+// Every REST GET uses pagination, including singleton endpoints. Without a
+// next-page Link, gh returns the same response. No endpoint catalog can drift.
+const BODY_METHODS = new Set(['json', 'text', 'arrayBuffer', 'blob', 'bytes', 'getReader', 'formData']);
 
 function literalWord(node: ts.Expression): string {
   if (ts.isStringLiteralLike(node)) return node.text;
@@ -37,48 +35,90 @@ function commandWords(node: ts.CallExpression, githubApi: boolean): string[] | u
 }
 
 function unpagedGithubList(words: string[]): boolean {
-  if (words[0] !== 'gh' || words[1] !== 'api' || words.includes('--paginate')) return false;
-  const methodAt = words.findIndex((word) => word === '-X' || word === '--method');
-  const method = methodAt < 0 ? undefined : words[methodAt + 1];
-  if (method !== undefined && method.toUpperCase() !== 'GET') return false;
-  if (method === undefined && words.some((word) => ['-f', '-F', '--field', '--raw-field'].includes(word)))
-    return false;
-  // The endpoint normally follows `api`; skip option values when options precede it.
-  const optionsWithValue = new Set(['-X', '--method', '-H', '--header', '-q', '--jq', '--hostname']);
+  if (words[0] !== 'gh' || words[1] !== 'api') return false;
+  const takesValue = new Set([
+    '-X',
+    '--method',
+    '-H',
+    '--header',
+    '-q',
+    '--jq',
+    '-t',
+    '--template',
+    '--hostname',
+    '--input',
+    '--cache',
+    '-f',
+    '-F',
+    '--field',
+    '--raw-field',
+  ]);
   let endpoint: string | undefined;
+  let method: string | undefined;
+  let fields = false;
+  let paginate = false;
   for (let index = 2; index < words.length; index += 1) {
     const word = words[index];
     if (!word) continue;
-    if (optionsWithValue.has(word)) {
-      index += 1;
+    const equal = word.indexOf('=');
+    const attached = /^-[XfF].+/.test(word);
+    const option = attached ? word.slice(0, 2) : equal > 0 ? word.slice(0, equal) : word;
+    const inline = attached ? word.slice(2) : equal > 0 ? word.slice(equal + 1) : undefined;
+    if (option === '--paginate') {
+      paginate = inline === undefined || /^(?:1|t|true)$/i.test(inline);
       continue;
     }
-    if (!word.startsWith('-')) {
-      endpoint = word;
-      break;
+    if (takesValue.has(option)) {
+      const value = inline ?? words[++index];
+      if (option === '-X' || option === '--method') method = value?.toUpperCase();
+      if (['-f', '-F', '--field', '--raw-field'].includes(option)) fields = true;
+      continue;
     }
+    if (!word.startsWith('-') && endpoint === undefined) endpoint = word;
   }
+  if (
+    paginate ||
+    (method !== undefined && ['POST', 'PATCH', 'PUT', 'DELETE', 'HEAD', 'OPTIONS'].includes(method)) ||
+    (method === undefined && fields)
+  )
+    return false;
   if (!endpoint || endpoint === 'graphql') return false;
-  return endpoint === '{value}' || COLLECTION.test(`/${endpoint.replace(/^\//, '')}`);
+  return true;
 }
 
 /** Script body consumers and GitHub list invocations that can allocate or truncate without a bound. */
 export function scriptReadBounds(file: string, text: string): ReadBoundFinding[] {
   const source = parseProductSource(file, text);
   const findings: ReadBoundFinding[] = [];
+  const githubApi = /['"]gh['"][\s\S]*?['"]api['"]/.test(text);
+  const zodNames = new Set<string>();
+  for (const statement of source.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    const modulePath = statement.moduleSpecifier.text;
+    if (!/(?:^|\/)zod(?:$|\/)/.test(modulePath)) continue;
+    const clause = statement.importClause;
+    if (clause?.name) zodNames.add(clause.name.text);
+    const bindings = clause?.namedBindings;
+    if (bindings && ts.isNamespaceImport(bindings)) zodNames.add(bindings.name.text);
+    if (bindings && ts.isNamedImports(bindings))
+      for (const binding of bindings.elements)
+        if ((binding.propertyName ?? binding.name).text === 'z') zodNames.add(binding.name.text);
+  }
   ts.forEachChild(source, function visit(node) {
     ts.forEachChild(node, visit);
     if (!ts.isCallExpression(node)) return;
-    const words = commandWords(node, /['"]gh['"][\s\S]*?['"]api['"]/.test(text));
+    const words = commandWords(node, githubApi);
     let fix: string | undefined;
-    if (words && unpagedGithubList(words)) fix = 'Read every GitHub list page with gh api --paginate.';
+    if (words && unpagedGithubList(words))
+      fix =
+        'Use gh api --paginate for REST reads so a list cannot truncate. See docs/technical/realtime-and-caching.md#add-a-list.';
     if (ts.isPropertyAccessExpression(node.expression) && BODY_METHODS.has(node.expression.name.text)) {
       const receiver = node.expression.expression.getText(source);
       // Local stdin/files/child output are not fetch responses. Network wrappers
       // are deliberately included, so renaming `response` cannot hide a read.
-      if (!/^(?:Bun\.(?:stdin|file\()|new Response\(child\.)/.test(receiver))
+      if (!zodNames.has(receiver) && !/^(?:Bun\.(?:stdin|file\()|new Response\(child\.)/.test(receiver))
         fix =
-          'Read the response through readLimitedJson or readLimitedText (lib/http/response-body.ts), with a byte limit enforced while streaming.';
+          'Read the response through readLimitedBytes, readLimitedJson or readLimitedText (lib/http/response-body.ts), with a byte limit enforced while streaming. See docs/technical/realtime-and-caching.md#add-a-list.';
     }
     if (fix)
       findings.push({ line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1, fix });

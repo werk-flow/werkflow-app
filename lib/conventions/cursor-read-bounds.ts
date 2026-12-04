@@ -1,7 +1,17 @@
 import ts from 'typescript';
 import { parseProductSource } from './product-sources';
-import { chainCalls, continuationCalls, stringValue } from './query-chains';
+import { chainCalls, continuationCalls, stringValue, unwrap } from './query-chains';
 import type { ReadBoundFinding } from './script-read-bounds';
+
+function hasThreadEquality(call: ts.CallExpression): boolean {
+  let current: ts.Expression = call;
+  while (ts.isCallExpression(current) && ts.isPropertyAccessExpression(current.expression)) {
+    if (current.expression.name.text === 'eq' && stringValue(current.arguments[0]) === 'thread_id')
+      return true;
+    current = unwrap(current.expression.expression);
+  }
+  return false;
+}
 
 /** A scalar cursor must be unique in the filtered scope; ordering by id alone does not fix a timestamp boundary. */
 export function cursorReadBounds(file: string, text: string): ReadBoundFinding[] {
@@ -13,11 +23,14 @@ export function cursorReadBounds(file: string, text: string): ReadBoundFinding[]
     if (node.expression.name.text !== 'from') return;
     const { calls, top } = chainCalls(node);
     const all = [...calls, ...continuationCalls(top)];
-    if (!all.some(({ method }) => method === 'limit' || method === 'range')) return;
+    const pages = all.filter(({ method }) => method === 'limit' || method === 'range');
+    if (!pages.length) return;
     for (const { method, call } of all) {
-      if (!['lt', 'gt', 'lte', 'gte'].includes(method)) continue;
+      const generic = method === 'filter';
+      const comparison = generic ? stringValue(call.arguments[1]) : method;
+      if (!comparison || !['lt', 'gt', 'lte', 'gte'].includes(comparison)) continue;
       const column = stringValue(call.arguments[0]);
-      const value = call.arguments[1]?.getText(source) ?? '';
+      const value = call.arguments[generic ? 2 : 1]?.getText(source) ?? '';
       if (!column || column === 'id' || !/before|after|cursor/i.test(value)) continue;
       if (!all.some((item) => item.method === 'order' && stringValue(item.call.arguments[0]) === column))
         continue;
@@ -26,11 +39,12 @@ export function cursorReadBounds(file: string, text: string): ReadBoundFinding[]
       const threadSequence =
         stringValue(node.arguments[0]) === 'ai_thread_items' &&
         column === 'sequence' &&
-        all.some((item) => item.method === 'eq' && stringValue(item.call.arguments[0]) === 'thread_id');
+        (calls.some((item) => item.method === 'eq' && stringValue(item.call.arguments[0]) === 'thread_id') ||
+          pages.every((page) => hasThreadEquality(page.call)));
       if (threadSequence) continue;
       findings.push({
         line: source.getLineAndCharacterOfPosition(call.getStart(source)).line + 1,
-        fix: `Cursor on ${column} can skip ties. Carry a unique tie-breaker column in both the order and the cursor predicate, for example (${column}, id).`,
+        fix: `Cursor on ${column} can skip ties. Carry a unique tie-breaker column in both the order and the cursor predicate, for example (${column}, id). See docs/technical/realtime-and-caching.md#add-a-list.`,
       });
     }
   });

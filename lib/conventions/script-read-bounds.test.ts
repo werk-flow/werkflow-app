@@ -42,20 +42,29 @@ test('GitHub collection reads need pagination even with per_page=100', () => {
     `Bun.spawn(['gh', 'api', 'repos/a/b/actions/runs'])`,
     'const api = (...args) => read("gh", ["api", ...args]); api(`repos/a/b/issues/${issue}/comments`)',
     `execSync('gh api repos/a/b/branches')`,
+    `Bun.spawn(['gh', 'api', 'repos/a/b/contributors'])`,
+    `gh('api', 'repos/a/b/forks')`,
+    `gh('api', 'users/a/followers')`,
+    `gh('api', 'repos/a/b/pulls/3')`,
+    `gh('api', 'repos/a/b/issues', '--paginate=false')`,
+    `gh('api', '--method=GET', '-f', 'per_page=100', 'repos/a/b/issues')`,
+    `gh('api', '-XGET', '-fper_page=100', 'repos/a/b/issues')`,
   ])
     expect(scriptReadBounds('scripts/probe.ts', command)).toHaveLength(1);
   for (const command of [
     `gh('api', '--paginate', 'repos/a/b/pulls')`,
-    `gh('api', 'repos/a/b/pulls/3')`,
-    `gh('api', 'repos/a/b/actions/runs/3', '--jq', '.status')`,
+    `gh('api', '--paginate', 'repos/a/b/pulls/3')`,
+    `gh('api', '--paginate', 'repos/a/b/actions/runs/3', '--jq', '.status')`,
     `gh('api', 'repos/a/b/issues/3/comments', '-f', 'body=ok')`,
     `gh('api', 'repos/a/b/pulls', '-X', 'POST')`,
+    `gh('api', '--method=POST', '-f', 'title=ok', 'repos/a/b/issues')`,
+    `gh('api', '--method=GET', '-f', 'per_page=100', '--paginate=true', 'repos/a/b/issues')`,
   ])
     expect(scriptReadBounds('scripts/probe.ts', command)).toEqual([]);
 });
 
 test('body methods require a streaming limit rather than a post-read length check', () => {
-  for (const method of ['json', 'text', 'arrayBuffer', 'bytes', 'blob']) {
+  for (const method of ['json', 'text', 'arrayBuffer', 'bytes', 'blob', 'formData']) {
     expect(
       scriptReadBounds(
         'scripts/probe.ts',
@@ -64,6 +73,12 @@ test('body methods require a streaming limit rather than a post-read length chec
     ).toHaveLength(1);
   }
   expect(scriptReadBounds('scripts/probe.ts', `response.body.getReader()`)).toHaveLength(1);
+  for (const statement of [
+    `import { z } from '@/lib/zod'; const validator = z.json();`,
+    `import { z as schema } from 'zod'; const validator = schema.json();`,
+    `import * as schema from 'zod'; const validator = schema.json();`,
+  ])
+    expect(scriptReadBounds('scripts/probe.ts', statement)).toEqual([]);
   expect(scriptReadBounds('scripts/probe.ts', `readLimitedJson(await fetch(url), 1024)`)).toEqual([]);
   expect(
     scriptReadBounds('scripts/probe.ts', `await Bun.stdin.text(); await Bun.file(path).text();`),
@@ -110,4 +125,18 @@ test('the real tied-thread scalar cursor fails despite its id order', () => {
       `db.from('rows').select('*').gt('sequence', before).order('sequence').limit(100)`,
     ),
   ).toHaveLength(1);
+});
+
+test('generic scalar filters cannot skip ties and conditional scope does not prove uniqueness', () => {
+  for (const query of [
+    `db.from('rows').select('*').filter('created_at', 'lt', before).order('created_at').limit(50)`,
+    `let q = db.from('ai_thread_items').select('*'); if (threadId) q = q.eq('thread_id', threadId); q.lt('sequence', before).order('sequence').limit(40);`,
+  ])
+    expect(cursorReadBounds('lib/probe.ts', query)).toHaveLength(1);
+  expect(
+    cursorReadBounds(
+      'lib/probe.ts',
+      `let q = db.from('ai_thread_items').select('*'); q.eq('thread_id', threadId).lt('sequence', before).order('sequence').limit(40);`,
+    ),
+  ).toEqual([]);
 });

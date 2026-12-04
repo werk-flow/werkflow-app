@@ -2,20 +2,12 @@
 // after it must belong to its run, and the last of them must be that run's passed result
 // (lib/testing/ci/reuse.ts).
 import { expect, test } from 'bun:test';
-import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { CiEvent } from './dag';
 import { type CiResult, readLedger } from './results';
-import {
-  ledgerAfterStart,
-  passedTree,
-  passedTreeActionsFilter,
-  provenTree,
-  type ReuseKey,
-  reusableReceipt,
-} from './reuse';
+import { ledgerAfterStart, passedTree, provenTree, type ReuseKey, reusableReceipt } from './reuse';
 
 const TREE = 'a'.repeat(40);
 const OTHER_TREE = 'b'.repeat(40);
@@ -479,30 +471,6 @@ test("a configured ledger is a push's only source of a passed tree; the merge qu
   expect(passedTree([], LANDING, queue)).toBeUndefined();
   expect(passedTree([...planned(), checkPass()], LANDING, queue)).toBe(RUN_1);
   expect(passedTree(undefined, LANDING, queue)).toBe('https://github.com/o/r/actions/runs/9');
-});
-
-test('the Actions adapter takes the newest queue run of the exact commit, and only when it completed and passed (real jq)', () => {
-  const COMMIT = 'c'.repeat(40);
-  const OTHER_COMMIT = 'f'.repeat(40);
-  const run = (id: number, commit: string, conclusion: string | null) => ({
-    html_url: `https://github.com/o/r/actions/runs/${id}`,
-    head_sha: commit,
-    head_commit: { tree_id: TREE },
-    status: conclusion === null ? 'in_progress' : 'completed',
-    conclusion,
-  });
-  const jq = (runs: object[], commit = COMMIT) =>
-    spawnSync('jq', ['-r', passedTreeActionsFilter(commit)], {
-      input: JSON.stringify([{ workflow_runs: runs.slice(0, 1) }, { workflow_runs: runs.slice(1) }]),
-      encoding: 'utf8',
-    }).stdout.trim();
-  expect(jq([run(3, OTHER_COMMIT, 'failure'), run(2, COMMIT, 'success'), run(1, COMMIT, 'success')])).toBe(
-    'https://github.com/o/r/actions/runs/2',
-  );
-  expect(jq([run(2, COMMIT, 'failure'), run(1, COMMIT, 'success')])).toBe('');
-  expect(jq([run(2, COMMIT, null), run(1, COMMIT, 'success')])).toBe('');
-  // The same tree on another commit is another landing: another parent, so maybe another plan.
-  expect(jq([run(1, OTHER_COMMIT, 'success')])).toBe('');
 });
 
 test('an absent ledger is empty; a ledger that cannot be read, or holds one bad line, counts for nothing', () => {
