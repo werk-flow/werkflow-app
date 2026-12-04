@@ -13,7 +13,7 @@ import { z } from '@/lib/zod';
 // the order; „Festpreis“ holds a net amount and its text. Either may carry
 // „Skonto für Anzahlung“, by the offer's rule (lib/offers/skonto-tiers.ts),
 // frozen with the version
-// (supabase/migrations/20271003160000_record_skonto_tiers_with_the_charging_basis.sql).
+// (supabase/migrations/20271020140000_record_skonto_tiers_with_the_charging_basis.sql).
 // This module is the one rule that resolves the rates, by the
 // Kundenkonditionen's own rule (lib/price-catalog/customer-conditions.ts).
 

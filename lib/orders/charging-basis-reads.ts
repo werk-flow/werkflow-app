@@ -12,7 +12,7 @@ import { z } from '@/lib/zod';
 import { chargingPricingSchema, ORDER_CHANNELS, type ChargingBasisVersion } from './charging-basis';
 
 // The one reader of a work's Abrechnungsgrundlage (get_work_charging_bases in
-// supabase/migrations/20271003160000_record_skonto_tiers_with_the_charging_basis.sql),
+// supabase/migrations/20271020140000_record_skonto_tiers_with_the_charging_basis.sql),
 // for Admin and Büro. Only the server reads the table, with the service role,
 // after the manager check: a field worker reads no rate and no price.
 

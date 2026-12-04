@@ -306,7 +306,7 @@ export async function readOfferWithRevisions(
 
 // The work's „Skonto für Anzahlung“ for the Schlussrechnung
 // (get_work_skonto_terms in
-// supabase/migrations/20271003160000_record_skonto_tiers_with_the_charging_basis.sql).
+// supabase/migrations/20271020140000_record_skonto_tiers_with_the_charging_basis.sql).
 // Unlike the readers above, it establishes the caller itself, as E2c calls it.
 // E2a computes no deduction and picks no tier: the Schlussrechnung picks the
 // tier the work's Anzahlungsrechnungen reached.

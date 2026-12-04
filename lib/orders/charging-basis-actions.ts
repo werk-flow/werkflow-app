@@ -19,7 +19,7 @@ import {
 
 // „Abrechnungsgrundlage erfassen“ and „ändern“
 // (supabase/migrations/20271003125000_record_the_charging_basis_of_work_without_an_offer.sql,
-// with the tiers of 20271003160000_record_skonto_tiers_with_the_charging_basis.sql).
+// with the tiers of 20271020140000_record_skonto_tiers_with_the_charging_basis.sql).
 // The action resolves the caller's organization and manager role on the
 // server and passes only those. For „nach Aufwand“ it reads the day's inputs
 // of the work and resolves the rates here; the one write call checks the

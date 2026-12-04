@@ -1,7 +1,7 @@
 -- The Abrechnungsgrundlage records „Skonto für Anzahlung“, frozen with its
 -- version; the work's Skonto terms read the newest version's tiers until an
 -- order supersedes it; no client role reads any of it
--- (migration 20271003160000_record_skonto_tiers_with_the_charging_basis.sql).
+-- (migration 20271020140000_record_skonto_tiers_with_the_charging_basis.sql).
 begin;
 
 insert into auth.users (
