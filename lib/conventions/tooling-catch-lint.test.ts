@@ -59,6 +59,22 @@ describe(RULE, () => {
     ).toEqual([1]);
   });
 
+  test('refuses returned logging calls, composite empty fallbacks and a wrapped zero exit argument', async () => {
+    for (const expression of [
+      'console.error(error)',
+      'machine.log(error)',
+      'optional ? [] : {}',
+      'optional ? false : null',
+      'fallback ?? []',
+      '(log(error), {})',
+      'process.exit(0 satisfies number)',
+    ]) {
+      expect(await reported(`read().catch((error) => { return ${expression}; });`), expression).toEqual([1]);
+      expect(await reported(`read().catch((error) => (${expression}));`), expression).toEqual([1]);
+    }
+    expect(await reported('read().catch(async () => { await process.exit(0); });')).toEqual([1]);
+  });
+
   test('keeps the log-only supervision failure from PR 603 as a failing fixture', async () => {
     // Extracted from 8e2f25d9b2adef8885874b1424a4919450b1b8eb, scripts/ci/machine-runner.ts.
     const source = [

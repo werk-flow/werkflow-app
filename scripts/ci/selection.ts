@@ -17,8 +17,9 @@ type GitRead = (...args: string[]) => string;
  * The files the change touches since its merge base with the base commit, the changed
  * registries whose change stays inside their rows, and the effect of each changed dependency file;
  * undefined when git cannot say.
+ * @internal Tests exercise unreadable patch metadata without discarding a readable Git diff.
  */
-function changedSince(
+export function changedSince(
   git: GitRead,
   base: string,
   head: string,

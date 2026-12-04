@@ -19,28 +19,33 @@ function successfulExit(node) {
   return (
     node?.type === 'CallExpression' &&
     member(node.callee, 'process', 'exit') &&
-    (node.arguments.length === 0 || node.arguments[0]?.value === 0)
+    (node.arguments.length === 0 || unwrap(node.arguments[0])?.value === 0)
   );
 }
 
 function successValue(node) {
   node = unwrap(node);
   if (!node) return true;
+  if (node.type === 'ConditionalExpression')
+    return successValue(node.consequent) || successValue(node.alternate);
+  if (node.type === 'LogicalExpression') return successValue(node.left) || successValue(node.right);
+  if (node.type === 'SequenceExpression') return successValue(node.expressions.at(-1));
   if (node.type === 'Literal') return node.value === true || node.value === null;
   if (node.type === 'Identifier') return node.name === 'undefined';
   if (node.type === 'UnaryExpression') return node.operator === 'void';
   if (node.type === 'ArrayExpression') return node.elements.length === 0;
   if (node.type === 'ObjectExpression') return node.properties.length === 0;
   return (
-    node.type === 'CallExpression' &&
-    member(node.callee, 'Promise', 'resolve') &&
-    successValue(node.arguments[0])
+    loggingCall(node) ||
+    (node.type === 'CallExpression' &&
+      member(node.callee, 'Promise', 'resolve') &&
+      successValue(node.arguments[0]))
   );
 }
 
 function loggingCall(expression) {
   const call = unwrap(expression);
-  if (call.type !== 'CallExpression') return false;
+  if (call?.type !== 'CallExpression') return false;
   return (
     (call.callee.type === 'Identifier' && /^log(?:[A-Z]|$)/.test(call.callee.name)) ||
     (call.callee.type === 'MemberExpression' &&
@@ -107,14 +112,14 @@ const noFailOpenCatch = {
       'Program:exit'() {
         for (const { handler, body } of handlers) {
           if (body.type !== 'BlockStatement') {
-            if (successValue(body) || successfulExit(body) || loggingCall(body)) report(handler);
+            if (successValue(body) || successfulExit(body)) report(handler);
             continue;
           }
           // Walk AST children through the parser's visitor keys, never nested functions.
           function visit(node) {
             if (node !== body && (node.type === 'CatchClause' || /Function/.test(node.type))) return;
             if (node.type === 'ReturnStatement' && successValue(node.argument)) report(node);
-            if (successfulExit(node)) report(node);
+            if (node.type === 'CallExpression' && successfulExit(node)) report(node);
             for (const key of source.visitorKeys[node.type] ?? []) {
               const child = node[key];
               if (Array.isArray(child)) child.forEach((value) => value && visit(value));
