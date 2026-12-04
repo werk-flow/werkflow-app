@@ -382,3 +382,59 @@ function directRun(gate: { admit?: boolean; roomBytes?: number } = {}) {
     "another thread's draft is no base for this one",
   );
 }
+
+// Positionen are numbered as the editor prints them: a text line counts no number. angebot_lesen names the
+// priced Position after a text line 1.1, and the draft keeps it under that number with its own price.
+{
+  seedOfferTables(world);
+  const [heizung] = z
+    .array(z.object({ positions: z.array(z.record(z.string(), z.unknown())) }))
+    .parse(offerRow()?.sections);
+  const kept = heizung?.positions[0];
+  const note = { kind: 'text', name: 'Hinweis', description: 'Arbeiten im bewohnten Zustand.' };
+  Object.assign(offerRow() ?? {}, { sections: [{ title: 'Heizung', positions: [note, kept] }] });
+  signInAs(world, 'buero');
+  const read = await callTool(world, 'angebot_lesen', { nummer: OFFER_IDS.offer }, subject(1));
+  assert.equal(
+    shows(read.output, '"nummer":"1.1","name":{"source":"record_text","text":"Bestandsposition"}'),
+    true,
+    'the priced Position after a text line is 1.1',
+  );
+  const drafted = await draft(
+    { titel: [{ titel: 'Heizung', positionen: [{ art: 'bestehend', nummer: '1.1' }] }] },
+    1,
+  );
+  assert.equal(
+    shows(drafted.output, '"gespeichert":true'),
+    true,
+    `the kept Position must save: ${JSON.stringify(drafted.output)}`,
+  );
+  assert.equal(
+    shows(offerRow()?.saved_sections, '"unitPriceCents":12000'),
+    true,
+    'Position 1.1 must keep its price',
+  );
+}
+
+// An Anfrage number typed exactly finds that Anfrage even when another differs only in case; typed in a
+// third case, the two are ambiguous and none is read.
+{
+  seedRequestTables(world);
+  const [first] = tableRows(world, 'client_requests');
+  tableRows(world, 'client_requests').push({
+    ...first,
+    id: '38300000-0000-4000-8000-000000000003',
+    request_number: 'anf-2026-007',
+    summary: 'Kleingeschriebene Anfrage',
+  });
+  signInAs(world, 'buero');
+  const exact = await callTool(world, 'anfrage_lesen', { nummer: 'anf-2026-007' });
+  assert.equal(
+    shows(exact.output, 'Kleingeschriebene Anfrage'),
+    true,
+    'the number typed exactly must find its Anfrage',
+  );
+  const ambiguous = await callTool(world, 'anfrage_lesen', { nummer: 'Anf-2026-007' });
+  assert.deepEqual(ambiguous.output, { type: 'json', value: { anfrage: null } });
+  world.tables.client_requests = [];
+}

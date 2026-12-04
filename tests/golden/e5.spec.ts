@@ -207,22 +207,18 @@ test.describe('E5 WerkFlow KI @E5', () => {
     const label = kiDraftLabel(page);
     const missing = kiDraftMissingPrices(page);
     try {
-      await test.step('„Mit KI erstellen“ entwirft Titel und Positionen, und das Angebot zeigt „KI-Entwurf“', async () => {
+      await test.step('„Mit KI erstellen“ entwirft, und eine zweite Nachricht im offenen Panel verfeinert den Entwurf', async () => {
         await page.goto(offer.route);
         await draftOfferWithKi(page);
         await expect(kiPanel(page).getByText(KI_REPLAY.offerTool)).toBeVisible();
         expect(new URL(page.url()).pathname, 'the offer page keeps its address').toBe(offer.route);
-        // The page holds its refresh while the panel is open; closed, it shows the draft.
-        await dismissDialog(kiPanel(page));
-        await expect(label).toBeVisible();
-        await expect(missing).toContainText(KI_REPLAY.missingAfterDraft);
-      });
-
-      await test.step('Eine zweite Nachricht im selben Chat verfeinert den Entwurf', async () => {
-        await reopenKiPanel(page, KI_REPLAY.offerButton);
+        // The page holds its refresh while the panel is open: the refinement names the version from before the
+        // chat's first draft, and drafts onto that draft.
         await sendInKiPanel(page, KI_REPLAY.offerRefine);
         await expect(kiPanelAnswers(page, KI_REPLAY.offerAnswer)).toHaveCount(2);
         await dismissDialog(kiPanel(page));
+        await expect(label).toBeVisible();
+        await expect(missing).toContainText(KI_REPLAY.missingAfterDraft);
         await expect(missing).toContainText(KI_REPLAY.missingAfterRefine);
       });
 

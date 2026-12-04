@@ -3,14 +3,14 @@ import 'server-only';
 import { recordText } from '@/lib/ai/context';
 import { defineTool } from '@/lib/ai/tools/define-tool';
 import { formatSiteAddress } from '@/lib/clients/types';
-import { anyLabelReadFailed, readLabelWave, readRequestRow } from '@/lib/requests/detail-reads';
+import { readRequestPlace, readRequestRow } from '@/lib/requests/detail-reads';
 import {
   REQUEST_CATEGORY_LABELS,
   REQUEST_STATUS_LABELS,
   REQUEST_URGENCY_LABELS,
   toClientRequest,
 } from '@/lib/requests/types';
-import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { type AdminClient, createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { z } from '@/lib/zod';
 
 /** A description's share of one answer: the Anfrage page shows the rest. */
@@ -18,6 +18,34 @@ const DETAILS_CHARACTERS = 4_000;
 
 /** `%`, `_` and `\` match literally in an ILIKE pattern. */
 const literal = (text: string): string => text.replace(/[\\%_]/g, (char) => `\\${char}`);
+
+/**
+ * The Anfrage of the organization under `number`: exactly as typed, else the
+ * one that matches in another case; none when two only differ in case.
+ */
+async function requestIdOf(
+  admin: AdminClient,
+  organizationId: string,
+  number: string,
+): Promise<string | null | 'failed'> {
+  const exact = await admin
+    .from('client_requests')
+    .select('id')
+    .eq('organization_id', organizationId)
+    .eq('request_number', number)
+    .maybeSingle();
+  if (exact.error) return 'failed';
+  if (exact.data) return exact.data.id;
+  const { data: found, error } = await admin
+    .from('client_requests')
+    .select('id')
+    .eq('organization_id', organizationId)
+    .ilike('request_number', literal(number))
+    .limit(2);
+  if (error) return 'failed';
+  const [match, other] = found;
+  return match && !other ? match.id : null;
+}
 
 /**
  * One Anfrage by its number through the reads of `/anfragen/[requestId]`:
@@ -40,23 +68,15 @@ export const anfrageLesen = defineTool({
   writesMemory: false,
   async execute(input, ctx) {
     const admin = createSupabaseAdminClient();
-    // Numbers are unique in the organization; one typed in another case still finds its Anfrage.
-    const { data: found, error } = await admin
-      .from('client_requests')
-      .select('id')
-      .eq('organization_id', ctx.orgId)
-      .ilike('request_number', literal(input.nummer))
-      .limit(2);
-    if (error) return { status: 'failed' };
-    const [match, other] = found;
-    if (!match || other) return { status: 'ok', value: { anfrage: null } };
-    const row = await readRequestRow(admin, ctx.orgId, match.id);
+    const requestId = await requestIdOf(admin, ctx.orgId, input.nummer);
+    if (requestId === 'failed') return { status: 'failed' };
+    if (!requestId) return { status: 'ok', value: { anfrage: null } };
+    const row = await readRequestRow(admin, ctx.orgId, requestId);
     if (row.error) return { status: 'failed' };
     if (!row.data) return { status: 'ok', value: { anfrage: null } };
     const request = toClientRequest(row.data);
-    const labels = await readLabelWave(admin, ctx.orgId, request, []);
-    if (anyLabelReadFailed(labels, {})) return { status: 'failed' };
-    const [client, site, , , equipment] = labels;
+    const [client, site, equipment] = await readRequestPlace(admin, ctx.orgId, request);
+    if (client.error || site.error || equipment.error) return { status: 'failed' };
     return {
       status: 'ok',
       value: {

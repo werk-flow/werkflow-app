@@ -22,9 +22,10 @@ test('the draft keeps its label until a person saves another version', () => {
   expect(offerAiDraftNote({ ...draft, contentVersion: 6 }, 5)).toBeNull();
 });
 
-test('an unchanged save of a draft with a free Position at 0 € does not confirm it: the label names the Position', () => {
+test('an unchanged save of a draft with a free Position at 0 € does not confirm it: the label names the Position as the editor numbers it', () => {
+  // A text line carries no number, so the free Position after it is 2.1, as the editor and the PDF print it.
   const content = { sections: [{ positions: [leistung] }, { positions: [text, unpriced] }] };
-  expect(offerAiDraftNote({ ...content, contentVersion: 6 }, 5)).toEqual({ unpriced: ['2.2 Entsorgung'] });
+  expect(offerAiDraftNote({ ...content, contentVersion: 6 }, 5)).toEqual({ unpriced: ['2.1 Entsorgung'] });
   expect(
     offerAiDraftNote({ sections: [{ positions: [leistung, priced] }], contentVersion: 7 }, 5),
   ).toBeNull();

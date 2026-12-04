@@ -29,24 +29,65 @@ export async function readRequestRow(
   return requestRowRead(admin, organizationId, requestId);
 }
 
+/** The request's customer by id and name, or none. */
+function clientRead(admin: AdminClient, organizationId: string, request: ClientRequest) {
+  return request.clientId
+    ? admin
+        .from('clients')
+        .select('id, name')
+        .eq('id', request.clientId)
+        .eq('organization_id', organizationId)
+        .maybeSingle()
+    : Promise.resolve({ data: null, error: null });
+}
+
+/** The request's Einsatzort, or none. */
+function siteRead(admin: AdminClient, organizationId: string, request: ClientRequest) {
+  return request.siteId
+    ? admin
+        .from('client_sites')
+        .select('*')
+        .eq('id', request.siteId)
+        .eq('organization_id', organizationId)
+        .maybeSingle()
+    : Promise.resolve({ data: null, error: null });
+}
+
+/** The request's Anlage, or none. */
+function equipmentRead(admin: AdminClient, organizationId: string, request: ClientRequest) {
+  return request.equipmentId
+    ? admin
+        .from('installed_equipment')
+        .select('id, equipment_number, name')
+        .eq('id', request.equipmentId)
+        .eq('organization_id', organizationId)
+        .maybeSingle()
+    : Promise.resolve({ data: null, error: null });
+}
+
+function placeReads(admin: AdminClient, organizationId: string, request: ClientRequest) {
+  return Promise.all([
+    clientRead(admin, organizationId, request),
+    siteRead(admin, organizationId, request),
+    equipmentRead(admin, organizationId, request),
+  ]);
+}
+
+export type RequestPlace = Awaited<ReturnType<typeof placeReads>>;
+
+/** Where the request is for, as its page labels it: the customer, the Einsatzort and the Anlage. */
+export async function readRequestPlace(
+  admin: AdminClient,
+  organizationId: string,
+  request: ClientRequest,
+): Promise<RequestPlace> {
+  return placeReads(admin, organizationId, request);
+}
+
 function labelWaveReads(admin: AdminClient, activeOrgId: string, request: ClientRequest, actorIds: string[]) {
   return Promise.all([
-    request.clientId
-      ? admin
-          .from('clients')
-          .select('id, name')
-          .eq('id', request.clientId)
-          .eq('organization_id', activeOrgId)
-          .maybeSingle()
-      : Promise.resolve({ data: null }),
-    request.siteId
-      ? admin
-          .from('client_sites')
-          .select('*')
-          .eq('id', request.siteId)
-          .eq('organization_id', activeOrgId)
-          .maybeSingle()
-      : Promise.resolve({ data: null }),
+    clientRead(admin, activeOrgId, request),
+    siteRead(admin, activeOrgId, request),
     request.contactId
       ? admin
           .from('client_contacts')
@@ -62,14 +103,7 @@ function labelWaveReads(admin: AdminClient, activeOrgId: string, request: Client
           .eq('id', request.assignedTo)
           .maybeSingle()
       : Promise.resolve({ data: null }),
-    request.equipmentId
-      ? admin
-          .from('installed_equipment')
-          .select('id, equipment_number, name')
-          .eq('id', request.equipmentId)
-          .eq('organization_id', activeOrgId)
-          .maybeSingle()
-      : Promise.resolve({ data: null }),
+    equipmentRead(admin, activeOrgId, request),
     request.convertedJobId
       ? admin
           .from('jobs')

@@ -16,6 +16,7 @@ import {
   type PositionForm,
   type SectionForm,
 } from '@/lib/offers/content-form';
+import { positionNumbers } from '@/lib/offers/numbering';
 import { readOfferWithRevisions } from '@/lib/offers/reads';
 import type { OfferSection } from '@/lib/offers/types';
 import type { ActionContext } from '@/lib/org/action-context';
@@ -148,8 +149,11 @@ async function positionForm(
 ): Promise<PositionForm | AiToolResult> {
   const quantity = entry.menge === undefined ? undefined : quantityInput(entry.menge.replace(',', '.'));
   if (entry.art === 'bestehend') {
-    const [section = 0, place = 0] = entry.nummer.split('.').map(Number);
-    const kept = stored[section - 1]?.positions[place - 1];
+    // The number the editor prints, which angebot_lesen returns: text lines count none.
+    const [section = ''] = entry.nummer.split('.');
+    const positions = stored[Number(section) - 1]?.positions ?? [];
+    const place = positionNumbers(section, positions).indexOf(entry.nummer);
+    const kept = positions[place];
     if (!kept) return refuseDraft(`Die Position ${entry.nummer} gibt es nicht.`);
     // An existing Position keeps its price, cost and source; only a priced one takes a new quantity.
     return { ...kept, key, ...(quantity !== undefined && kept.kind === 'free' ? { quantity } : {}) };
@@ -168,12 +172,13 @@ const RECEIPT_BYTES = 2_000;
 
 /** What the model reads of a saved draft: its version and the free Positionen still at 0 €. */
 function savedValue(sections: readonly OfferSection[], contentVersion: number): ToolValue {
-  const positions = sections.flatMap((section, sectionIndex) =>
-    section.positions.map((entry, positionIndex) => ({
+  const positions = sections.flatMap((section, sectionIndex) => {
+    const numbers = positionNumbers(String(sectionIndex + 1), section.positions);
+    return section.positions.map((entry, positionIndex) => ({
       entry,
-      nummer: `${sectionIndex + 1}.${positionIndex + 1}`,
-    })),
-  );
+      nummer: numbers[positionIndex] ?? null,
+    }));
+  });
   const preisFehlt = positions.flatMap(({ entry, nummer }) =>
     entry.kind === 'free' && !entry.source && entry.unitPriceCents === 0 ? [nummer] : [],
   );

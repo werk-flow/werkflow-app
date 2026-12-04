@@ -1,3 +1,5 @@
+import { positionNumbers } from './numbering';
+
 // When an offer page says „KI-Entwurf“ (werk-flow/werkflow-planning#541, B20
 // of #20): while the offer's content is the version WerkFlow KI's latest
 // draft wrote, and after that while a free Position without a price is left.
@@ -19,12 +21,14 @@ export function offerAiDraftNote(
   draftVersion: number | null,
 ): OfferAiDraftNote | null {
   if (draftVersion === null) return null;
-  const unpriced = content.sections.flatMap((section, sectionIndex) =>
-    section.positions.flatMap((position, positionIndex) =>
+  const unpriced = content.sections.flatMap((section, sectionIndex) => {
+    // Numbered as the editor and the PDF print them: a text line counts no number.
+    const numbers = positionNumbers(String(sectionIndex + 1), section.positions);
+    return section.positions.flatMap((position, positionIndex) =>
       position.kind === 'free' && !position.source && position.unitPriceCents === 0
-        ? [`${sectionIndex + 1}.${positionIndex + 1} ${position.name}`]
+        ? [`${numbers[positionIndex] ?? ''} ${position.name}`]
         : [],
-    ),
-  );
+    );
+  });
   return content.contentVersion === draftVersion || unpriced.length > 0 ? { unpriced } : null;
 }
