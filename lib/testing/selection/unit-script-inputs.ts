@@ -153,6 +153,16 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     coveredBy: [{ module: 'lib/testing/runner/app-port.ts', test: 'lib/testing/runner/app-port.test.ts' }],
   },
   {
+    path: 'scripts/mobile-run.ts',
+    coveredBy: [
+      { module: 'lib/mobile/native-project.ts', test: 'lib/mobile/native-project.test.ts' },
+      {
+        module: 'lib/testing/runner/workspace-test-lock.ts',
+        test: 'lib/testing/runner/workspace-test-lock.test.ts',
+      },
+    ],
+  },
+  {
     path: 'scripts/guard-edits-during-verification.ts',
     coveredBy: [
       { module: 'lib/testing/runner/edit-guard.ts', test: 'lib/testing/runner/edit-guard.test.ts' },
