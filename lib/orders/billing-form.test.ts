@@ -1,15 +1,21 @@
 import { expect, test } from 'bun:test';
 import {
+  festpreisAmountCents,
+  festpreisKey,
+  festpreisOpenCents,
+  initialFestpreisForm,
   initialRowForm,
   openOf,
   overReviewed,
+  parseCorrectionForm,
   parseStepForm,
   remainingStepPositions,
   rowAmountCents,
+  rowFieldId,
   sourceKey,
   timePositionAmountCents,
 } from './billing-form';
-import type { BillingSource, BillingStep } from './billing-types';
+import type { BillingSource, BillingStep, FestpreisSource } from './billing-types';
 
 // The next step's form after a step: material in the Auftragsumfang is
 // prefilled as excluded only while something of it remains, and a source with
@@ -429,5 +435,127 @@ test('Alles Offene abrechnen sends a credit the page cannot prefill to the revie
   expect(remainingStepPositions([montage, billedElsewhere])).toEqual({
     ok: false,
     reason: 'billing_needs_review',
+  });
+});
+
+// The Festpreis of work without an order: 480 €, of which 150 € billable and 50 € excluded are handed on.
+const festpreis: FestpreisSource = {
+  id: '95400000-0000-4000-8000-000000000010',
+  version: 2,
+  name: 'Spülkasten tauschen',
+  fixedPriceCents: 48000,
+  handedOn: { billable: 15000, excluded: 5000 },
+  taxRateBasisPoints: 1900,
+  unitLabel: 'psch',
+};
+const festpreisPart = (cents: number, decision: 'billable' | 'excluded' = 'billable', reason: string | null = null) => ({
+  sourceKind: 'festpreis' as const,
+  sourceId: festpreis.id,
+  quantity: '1',
+  decision,
+  reason,
+  unitPriceCents: cents,
+  priceQuantity: 1 as const,
+});
+
+test('a Festpreis is prefilled with what remains of it over every step, as one part the office may lower', () => {
+  expect(festpreisOpenCents(festpreis)).toBe(28000);
+  expect(initialFestpreisForm(festpreis)).toEqual({ choice: 'skip', quantity: '1', price: '280,00', reason: '' });
+  const form = { choice: 'billable' as const, quantity: '1', price: '120,50', reason: '' };
+  expect(festpreisAmountCents(festpreis, form)).toBe(12050);
+  expect(parseStepForm([], { [festpreisKey(festpreis)]: form }, festpreis)).toEqual({
+    ok: true,
+    value: [festpreisPart(12050)],
+  });
+});
+
+test('a Festpreis part beyond what remains, or of nothing, is refused at its amount field, so it is billed at most once', () => {
+  const amountField = rowFieldId(festpreisKey(festpreis), 'price');
+  for (const price of ['280,01', '0', '', 'zwei']) {
+    const form = { choice: 'billable' as const, quantity: '1', price, reason: '' };
+    expect(festpreisAmountCents(festpreis, form)).toBeNull();
+    expect(parseStepForm([], { [festpreisKey(festpreis)]: form }, festpreis)).toEqual({
+      ok: false,
+      errors: { [amountField]: 'Gib einen Betrag bis 280,00 € an.' },
+    });
+  }
+  // An excluded part names its reason.
+  const excluded = { choice: 'excluded' as const, quantity: '1', price: '30,00', reason: ' ' };
+  expect(parseStepForm([], { [festpreisKey(festpreis)]: excluded }, festpreis)).toEqual({
+    ok: false,
+    errors: { [rowFieldId(festpreisKey(festpreis), 'reason')]: 'Gib einen Grund an.' },
+  });
+});
+
+test('a Festpreis lowered below what the steps hold takes no part in a new step', () => {
+  const lowered = { ...festpreis, fixedPriceCents: 18000 };
+  expect(festpreisOpenCents(lowered)).toBe(0);
+  const form = { choice: 'billable' as const, quantity: '1', price: '10,00', reason: '' };
+  expect(parseStepForm([], { [festpreisKey(lowered)]: form }, lowered)).toEqual({ ok: true, value: [] });
+});
+
+test('Alles Offene abrechnen bills what remains of the Festpreis and excludes the time and material it includes', () => {
+  const included: BillingSource = { ...travel, includedIn: 'festpreis' };
+  const usedPipe: BillingSource = { ...seals, includedIn: 'festpreis' };
+  expect(remainingStepPositions([usedPipe, included], festpreis)).toEqual({
+    ok: true,
+    value: [
+      festpreisPart(28000),
+      {
+        ...billable(usedPipe, '150'),
+        decision: 'excluded',
+        reason: 'Im Festpreis enthalten',
+        unitPriceCents: 1200,
+        priceQuantity: 100,
+      },
+      {
+        ...billable(included, '1.25'),
+        decision: 'excluded',
+        reason: 'Im Festpreis enthalten',
+        unitPriceCents: 6500,
+        priceQuantity: 1,
+      },
+    ],
+  });
+  expect(remainingStepPositions([], { ...festpreis, handedOn: { billable: 48000, excluded: 0 } })).toEqual({
+    ok: true,
+    value: [],
+  });
+});
+
+test('a correction hands a Festpreis part back whole, never a fraction of its Pauschale', () => {
+  const part = {
+    id: '95400000-0000-4000-8000-000000000011',
+    sourceKind: 'festpreis' as const,
+    sourceId: festpreis.id,
+    name: 'Spülkasten tauschen',
+    quantity: '1.000',
+    unit: 'flat_rate',
+    unitLabel: 'psch',
+    decision: 'billable' as const,
+    exclusionReason: null,
+    unitPriceCents: 15000,
+    priceQuantity: 1 as const,
+    taxRateBasisPoints: 1900,
+    amountCents: 15000,
+    detail: null,
+    costCents: null,
+    costBasis: null,
+  };
+  const step: BillingStep = {
+    id: '95400000-0000-4000-8000-000000000012',
+    number: 1,
+    correctsStepId: null,
+    createdAt: '2026-12-01T08:00:00+00:00',
+    createdBy: null,
+    positions: [part],
+  };
+  expect(parseCorrectionForm([step], step, { [part.id]: '0,5' })).toEqual({
+    ok: false,
+    errors: { [rowFieldId(part.id, 'quantity')]: 'Nimm den Teil ganz zurück: 1 psch.' },
+  });
+  expect(parseCorrectionForm([step], step, { [part.id]: '1' })).toEqual({
+    ok: true,
+    value: [{ positionId: part.id, quantity: '-1' }],
   });
 });
