@@ -18,7 +18,8 @@ import {
 } from './charging-basis';
 
 // „Abrechnungsgrundlage erfassen“ and „ändern“
-// (supabase/migrations/20271003125000_record_the_charging_basis_of_work_without_an_offer.sql).
+// (supabase/migrations/20271003125000_record_the_charging_basis_of_work_without_an_offer.sql,
+// with the tiers of 20271003160000_record_skonto_tiers_with_the_charging_basis.sql).
 // The action resolves the caller's organization and manager role on the
 // server and passes only those. For „nach Aufwand“ it reads the day's inputs
 // of the work and resolves the rates here; the one write call checks the
@@ -90,6 +91,7 @@ export async function recordWorkChargingBasis(rawInput: RecordChargingBasisInput
       p_ordered_on: input.orderedOn,
       p_order_channel: input.orderChannel,
       p_note: input.note,
+      p_skonto_tiers: toJson(input.skontoTiers),
       ...(input.basis.kind === 'festpreis'
         ? { p_fixed_price_cents: input.basis.fixedPriceCents, p_fixed_price_text: input.basis.fixedPriceText }
         : {}),

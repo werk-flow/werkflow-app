@@ -47,7 +47,7 @@ test('the office work scope renders Nachlass and Zuschlag with the same amounts 
     ],
   };
   const offer = renderToStaticMarkup(<AcceptedScopeList scope={order.scope} totals={order.totals} />);
-  const work = renderToStaticMarkup(<WorkOrdersSection orders={[order]} extras={null} />);
+  const work = renderToStaticMarkup(<WorkOrdersSection orders={[order]} extras={null} skontoTerms={null} />);
   expect(work).toContain(offer);
   for (const markup of [offer, work]) {
     expect(markup).toContain('Nachlass');

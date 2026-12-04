@@ -1,4 +1,5 @@
 import { unitShortLabelOrStored } from '@/lib/inventory/article-terms-format';
+import { skontoTiersSchema, type SkontoTier } from '@/lib/offers/skonto-tiers';
 import { MAX_DISCOUNT_TENTHS, resolveCatalogPrice } from '@/lib/price-catalog/customer-conditions';
 import { MAX_PRICE_CENTS } from '@/lib/price-catalog/money';
 import { workLeadTargetSchema } from '@/lib/projects/work-lead-types';
@@ -9,9 +10,12 @@ import { z } from '@/lib/zod';
 // accepted offer, as versions that never change
 // (supabase/migrations/20271003125000_record_the_charging_basis_of_work_without_an_offer.sql).
 // „Nach Aufwand“ freezes the rates for the work's Auftraggeber on the day of
-// the order; „Festpreis“ holds a net amount and its text. This module is the
-// one rule that resolves the rates, by the Kundenkonditionen's own rule
-// (lib/price-catalog/customer-conditions.ts).
+// the order; „Festpreis“ holds a net amount and its text. Either may carry
+// „Skonto für Anzahlung“, by the offer's rule (lib/offers/skonto-tiers.ts),
+// frozen with the version
+// (supabase/migrations/20271003160000_record_skonto_tiers_with_the_charging_basis.sql).
+// This module is the one rule that resolves the rates, by the
+// Kundenkonditionen's own rule (lib/price-catalog/customer-conditions.ts).
 
 export const CHARGING_BASIS_KINDS = ['nach_aufwand', 'festpreis'] as const;
 export type ChargingBasisKind = (typeof CHARGING_BASIS_KINDS)[number];
@@ -163,6 +167,8 @@ export const recordChargingBasisSchema = z
         fixedPriceText: z.string().trim().min(1).max(2000),
       }),
     ]),
+    /** „Skonto für Anzahlung“ of this version, ordered by share; empty for none. */
+    skontoTiers: skontoTiersSchema,
   })
   .refine((input) => input.expectedVersion === 0 || input.reason !== '', { path: ['reason'] });
 export type RecordChargingBasisInput = z.input<typeof recordChargingBasisSchema>;
@@ -177,6 +183,8 @@ export type ChargingBasisVersion = {
   basis:
     | { kind: 'nach_aufwand'; pricing: ChargingPricing }
     | { kind: 'festpreis'; fixedPriceCents: number; fixedPriceText: string };
+  /** „Skonto für Anzahlung“ as recorded with this version, ordered by share; empty for none. */
+  skontoTiers: SkontoTier[];
   orderedByName: string;
   orderedOn: string;
   orderChannel: OrderChannel;

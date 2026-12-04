@@ -16806,6 +16806,7 @@ export type Database = {
           project_id: string | null;
           reason: string | null;
           replaces_id: string | null;
+          skonto_tiers: Json;
           version: number;
           work_id: string;
         };
@@ -16827,6 +16828,7 @@ export type Database = {
           project_id?: string | null;
           reason?: string | null;
           replaces_id?: string | null;
+          skonto_tiers?: Json;
           version: number;
           work_id: string;
         };
@@ -16848,6 +16850,7 @@ export type Database = {
           project_id?: string | null;
           reason?: string | null;
           replaces_id?: string | null;
+          skonto_tiers?: Json;
           version?: number;
           work_id?: string;
         };
@@ -23199,6 +23202,7 @@ export type Database = {
           p_organization_id: string;
           p_pricing?: Json;
           p_reason?: string;
+          p_skonto_tiers?: Json;
           p_work_id: string;
           p_work_kind: string;
         };

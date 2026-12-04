@@ -295,7 +295,7 @@ export async function readOfferWithRevisions(
 
 // The work's „Skonto für Anzahlung“ for the Schlussrechnung
 // (get_work_skonto_terms in
-// supabase/migrations/20271001140000_agree_skonto_for_anzahlung_on_offer_terms.sql).
+// supabase/migrations/20271003160000_record_skonto_tiers_with_the_charging_basis.sql).
 // Unlike the readers above, it establishes the caller itself, as E2c calls it.
 // E2a computes no deduction and picks no tier: the Schlussrechnung picks the
 // tier the work's Anzahlungsrechnungen reached.
@@ -303,8 +303,9 @@ export async function readOfferWithRevisions(
 /**
  * A job's or project's Skonto terms. `tiers` ordered by share, empty when
  * none were agreed. `source`: `angebot` when they are the accepted revision's
- * of the work's orders; `abrechnungsgrundlage` is the charging basis of work
- * without an offer, which records none yet; null for work without either.
+ * of the work's orders; `abrechnungsgrundlage` when they are the newest
+ * version's of the charging basis of work without an order; null for work
+ * without either.
  */
 type WorkSkontoTerms = {
   tiers: SkontoTier[];
@@ -314,17 +315,18 @@ type WorkSkontoTerms = {
 const workSkontoTermsSchema = z
   .object({
     orders: z.array(z.object({ tiers: skontoTiersSchema })),
+    /** Null without a version, or when an order superseded the charging basis. */
+    chargingBasis: z.object({ tiers: skontoTiersSchema }).nullable(),
   })
   .nullable();
 
 /**
  * The Skonto terms of a job or project of the caller's organization, for
- * Admin and Büro. `work_not_found` for any other work. Its orders' accepted
- * revisions agree on one list of tiers; when two orders' differ,
- * `skonto_terms_conflict`, so no deduction rests on a guess.
- *
- * @internal E2c's Schlussrechnung (werk-flow/werkflow-planning#650) is its
- * product caller; until it imports the reader, only its boundary test does.
+ * Admin and Büro: E2c's Schlussrechnung (werk-flow/werkflow-planning#650)
+ * deducts by them, and the work's page shows them. `work_not_found` for any
+ * other work. Its orders' accepted revisions agree on one list of tiers; when
+ * two orders' differ, `skonto_terms_conflict`, so no deduction rests on a
+ * guess.
  */
 export async function readWorkSkontoTerms(rawWork: WorkLeadTarget): Promise<ActionResult<WorkSkontoTerms>> {
   const work = workLeadTargetSchema.safeParse(rawWork);
@@ -343,7 +345,12 @@ export async function readWorkSkontoTerms(rawWork: WorkLeadTarget): Promise<Acti
   }
   if (!answer.data) return { success: false, error: 'work_not_found' };
   const [first, ...others] = answer.data.orders;
-  if (!first) return { success: true, tiers: [], source: null };
+  if (!first) {
+    const { chargingBasis } = answer.data;
+    return chargingBasis
+      ? { success: true, tiers: chargingBasis.tiers, source: 'abrechnungsgrundlage' }
+      : { success: true, tiers: [], source: null };
+  }
   const agreed = JSON.stringify(first.tiers);
   if (others.some((order) => JSON.stringify(order.tiers) !== agreed)) {
     return { success: false, error: 'skonto_terms_conflict' };
