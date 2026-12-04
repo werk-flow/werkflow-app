@@ -1,4 +1,5 @@
 // Rule test: an SQL test runs no DROP TRIGGER, and its policy DDL only inside a savepoint it rolls back to.
+// check:changed scans supabase/tests/*.sql
 import { expect, test } from 'bun:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';

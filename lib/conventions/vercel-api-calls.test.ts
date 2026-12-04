@@ -1,5 +1,6 @@
 // Rule test: a workflow or CI script calls Vercel's REST API through vercel_api, which fails on a
 // refusal with Vercel's reason, never through a bare curl whose failure leaves an empty id.
+// check:changed scans .github/{workflows,held-workflows,scripts,actions}/**/*.{yml,yaml,sh}
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
