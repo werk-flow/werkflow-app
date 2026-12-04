@@ -1,4 +1,5 @@
 // Rule test: a .github/scripts shell script calls `date` only with options macOS's BSD date knows.
+// check:changed scans .github/scripts/*.sh
 import { expect, test } from 'bun:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';

@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   Receipt,
   Shield,
+  Truck,
   User,
   Users,
 } from 'lucide-react';
@@ -28,6 +29,7 @@ export type SettingsSectionSlug =
   | 'organisation'
   | 'dokumente'
   | 'rechnungen'
+  | 'grosshaendler'
   | 'kalender'
   | 'zeiterfassung'
   | 'mitarbeiter'
@@ -141,6 +143,19 @@ const SETTINGS_SECTIONS: SettingsSection[] = [
     description:
       'Rechnungsnummern und die Zahlungsbedingungen, mit denen ein neuer Rechnungsentwurf beginnt.',
     icon: Receipt,
+    group: 'organization',
+    scope: 'organization',
+    adminOnlyWrites: true,
+    managersOnly: true,
+    implemented: true,
+  },
+  {
+    slug: 'grosshaendler',
+    label: 'Großhändler',
+    shortDescription: 'Zugänge für Shop und Preise',
+    description:
+      'Hier speicherst du die Zugangsdaten deiner Großhändler, die WerkFlow für ihren Shop und ihre Preise nutzen wird. Passwörter werden verschlüsselt gespeichert und nie wieder angezeigt.',
+    icon: Truck,
     group: 'organization',
     scope: 'organization',
     adminOnlyWrites: true,

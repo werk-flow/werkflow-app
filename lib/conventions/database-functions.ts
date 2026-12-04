@@ -1,3 +1,4 @@
+// check:changed scans supabase/migrations/*.sql
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { repositoryRoot } from './product-sources';
