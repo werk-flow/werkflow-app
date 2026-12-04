@@ -9,7 +9,14 @@ export class LiveReadArguments {
     private readonly checker: ts.TypeChecker,
   ) {}
 
-  values(identifier: ts.Identifier, declaration: ts.Declaration, origin: ts.Node): ts.Expression[] {
+  values(
+    identifier: ts.Identifier,
+    declaration: ts.Declaration,
+    origin: ts.Node,
+    seen = new Set<ts.Node>(),
+  ): ts.Expression[] {
+    if (seen.has(identifier)) return [];
+    seen.add(identifier);
     const binding = ts.isBindingElement(declaration) ? declaration : undefined;
     const parameter = binding ? binding.parent.parent : declaration;
     if (!ts.isParameter(parameter)) return [];
@@ -20,13 +27,29 @@ export class LiveReadArguments {
     )
       return [];
     const owner = parameter.parent;
-    if (!ts.isFunctionDeclaration(owner) || !ts.findAncestor(origin, (node) => node === owner)) return [];
+    if (!ts.findAncestor(origin, (node) => node === owner)) return [];
+    const callable = ts.isFunctionDeclaration(owner)
+      ? owner
+      : (ts.isArrowFunction(owner) || ts.isFunctionExpression(owner)) &&
+          ts.isVariableDeclaration(owner.parent)
+        ? owner.parent
+        : undefined;
+    if (!callable) return [];
     const index = owner.parameters.indexOf(parameter);
     const prop = binding ? (binding.propertyName ?? binding.name).getText() : undefined;
-    return this.callsOf(owner).flatMap((call) => {
+    return this.callsOf(callable).flatMap((call) => {
       const argument = call.arguments[index];
       const value = prop ? liveOption(argument, prop) : argument;
-      return value ? [value] : [];
+      if (!value) return [];
+      const forwarded = ts.isIdentifier(value) ? liveValueDeclaration(this.checker, value) : undefined;
+      if (
+        ts.isIdentifier(value) &&
+        forwarded &&
+        (ts.isParameter(forwarded) ||
+          (ts.isBindingElement(forwarded) && ts.isParameter(forwarded.parent.parent)))
+      )
+        return this.values(value, forwarded, value, seen);
+      return [value];
     });
   }
 

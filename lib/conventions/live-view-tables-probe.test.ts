@@ -253,3 +253,72 @@ test('a known table-map key gets no credit from another entry', () => {
   });
   expect(probe.scan('components/view.tsx')[0]?.missing).toEqual(['profiles']);
 });
+
+test.each([
+  '() => useRealtimeRouterRefresh({ tables: ["profiles"] })',
+  'useCallback(() => useRealtimeRouterRefresh({ tables: ["profiles"] }), [])',
+])('an unused local arrow cannot supply a route subscription: %s', (listener) => {
+  const probe = plantedProbe({
+    'app/work/page.tsx': `import { View } from '@/components/view'; export default async function Page() { await admin.from('profiles').select('*'); return <View />; }`,
+    'components/view.tsx': `'use client'; export function View() {
+      const unused = ${listener};
+      useRealtimeRouterRefresh({ tables: ['jobs'] }); return null;
+    }`,
+  });
+  expect(probe.scanRoutes()[0]?.missing).toEqual(['profiles']);
+});
+
+test('destructured local names distinguish multiple live reads under one owner', () => {
+  const probe = plantedProbe({
+    'components/view.tsx': `function View() {
+      const { data: jobs } = useLiveView({ tables: ['jobs'], read: () => admin.from('jobs').select('*') });
+      const { data: profiles } = useLiveView({ tables: ['profiles'], read: () => admin.from('profiles').select('*') });
+    }`,
+  });
+  expect(probe.scan('components/view.tsx')).toEqual([]);
+});
+
+test('an immutable select binding keeps its embedded relation dependencies', () => {
+  const probe = plantedProbe({
+    'components/view.tsx': `const COLS = '*, profiles(id)'; function View() {
+      useLiveView({ tables: ['jobs'], read: () => admin.from('jobs').select(COLS) });
+    }`,
+  });
+  expect(probe.scan('components/view.tsx')[0]?.missing).toEqual(['profiles']);
+});
+
+test('an unresolved table-map mode includes shorthand entry values', () => {
+  const probe = plantedProbe({
+    'components/view.tsx': `const jobs = ['jobs']; const profiles = ['profiles']; const TABLES = { jobs, profiles };
+      function View(mode) { useLiveView({ tables: TABLES[mode], read: () => admin.from('jobs').select('*') }); }`,
+  });
+  expect(probe.scan('components/view.tsx')).toEqual([]);
+});
+
+test('a callback forwarded through two hooks retains its specific source', () => {
+  const probe = plantedProbe({
+    'components/view.tsx': `function useInner(read: () => Promise<unknown>) { useLiveView({ tables: [], read }); }
+      function useOuter(read: () => Promise<unknown>) { useInner(read); }
+      function View() { useOuter(() => admin.from('jobs').select('*')); }`,
+  });
+  expect(probe.scan('components/view.tsx')[0]?.missing).toEqual(['jobs']);
+});
+
+test('called local arrows and default arrow pages retain their listeners', () => {
+  const probe = plantedProbe({
+    'app/work/page.tsx': `import { View } from '@/components/view'; export default async () => { await admin.from('profiles').select('*'); return <View />; };`,
+    'components/view.tsx': `'use client'; export function View() {
+      const listen = () => useRealtimeRouterRefresh({ tables: ['profiles'] }); listen(); return null;
+    }`,
+  });
+  expect(probe.scanRoutes()).toEqual([]);
+});
+
+test('named arrow hooks forward callbacks through their specific callers', () => {
+  const probe = plantedProbe({
+    'components/view.tsx': `const useInner = (read: () => Promise<unknown>) => { useLiveView({ tables: [], read }); };
+      const useOuter = (read: () => Promise<unknown>) => useInner(read);
+      function View() { useOuter(() => admin.from('jobs').select('*')); }`,
+  });
+  expect(probe.scan('components/view.tsx')[0]?.missing).toEqual(['jobs']);
+});

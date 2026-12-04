@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { liveCalleeName } from './live-read-dependencies';
 import { liveSubscriptionAt } from './live-subscriptions';
 import { liveBindingValue, liveValueDeclaration } from './live-view-program';
 import { stringValue, unwrap } from './query-chains';
@@ -6,7 +7,10 @@ import { stringValue, unwrap } from './query-chains';
 /** The actual page body, rather than every declaration in its module. */
 export function liveRouteRoot(source: ts.SourceFile): ts.Node | undefined {
   for (const statement of source.statements) {
-    if (ts.isExportAssignment(statement)) return statement.expression;
+    if (ts.isExportAssignment(statement)) {
+      const value = unwrap(statement.expression);
+      return ts.isArrowFunction(value) || ts.isFunctionExpression(value) ? value.body : value;
+    }
     if (
       ts.isFunctionDeclaration(statement) &&
       statement.modifiers?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword)
@@ -38,10 +42,10 @@ export function routeSubscriptions(
       for (const body of lazy) declarationValue(body);
       return;
     }
-    visit(value);
+    visit(ts.isArrowFunction(value) || ts.isFunctionExpression(value) ? value.body : value);
   }
   function visit(node: ts.Node): void {
-    if (seen.has(node) || ts.isTypeNode(node)) return;
+    if (seen.has(node) || ts.isTypeNode(node) || ts.isFunctionLike(node)) return;
     seen.add(node);
     const subscription = liveSubscriptionAt(checker, node);
     if (subscription) {
@@ -51,11 +55,27 @@ export function routeSubscriptions(
       }
       return;
     }
-    if (ts.isCallExpression(node)) declarationValue(liveValueDeclaration(checker, node.expression));
+    if (
+      ts.isVariableDeclaration(node) &&
+      node.initializer &&
+      ts.isCallExpression(node.initializer) &&
+      /(?:^|\.)(?:memo|forwardRef|lazy|dynamic|useCallback)$/.test(
+        liveCalleeName(checker, node.initializer.expression),
+      )
+    )
+      return;
+    if (ts.isCallExpression(node)) {
+      declarationValue(liveValueDeclaration(checker, node.expression));
+      const called = unwrap(node.expression);
+      if (ts.isArrowFunction(called) || ts.isFunctionExpression(called)) visit(called.body);
+      else visit(called);
+      for (const argument of node.arguments)
+        visit(ts.isArrowFunction(argument) || ts.isFunctionExpression(argument) ? argument.body : argument);
+      return;
+    }
     if (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node))
       declarationValue(liveValueDeclaration(checker, node.tagName));
     // A definition alone renders nothing. Calls and JSX above enter its body.
-    if (ts.isFunctionDeclaration(node)) return;
     if (ts.isIdentifier(node) && node === root) declarationValue(liveValueDeclaration(checker, node));
     ts.forEachChild(node, visit);
   }

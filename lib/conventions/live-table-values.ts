@@ -29,9 +29,7 @@ export function subscriptionTables(checker: ts.TypeChecker, root: ts.Expression 
             if (!selected) throw new Error(`Unknown live-table key: ${key}`);
             return values(selected);
           }
-          return union(
-            literal.properties.flatMap((p) => (ts.isPropertyAssignment(p) ? [p.initializer] : [])),
-          );
+          return union(tableMapValues(literal));
         }
       }
     }
@@ -44,10 +42,7 @@ export function subscriptionTables(checker: ts.TypeChecker, root: ts.Expression 
         const object = argument && liveValueDeclaration(checker, argument);
         if (object && ts.isVariableDeclaration(object) && object.initializer) {
           const literal = unwrap(object.initializer);
-          if (ts.isObjectLiteralExpression(literal))
-            return union(
-              literal.properties.flatMap((p) => (ts.isPropertyAssignment(p) ? [p.initializer] : [])),
-            );
+          if (ts.isObjectLiteralExpression(literal)) return union(tableMapValues(literal));
         }
       }
     }
@@ -76,4 +71,11 @@ export function subscriptionTables(checker: ts.TypeChecker, root: ts.Expression 
     );
   }
   return values(root);
+}
+
+function tableMapValues(literal: ts.ObjectLiteralExpression): ts.Expression[] {
+  return literal.properties.flatMap((property) => {
+    if (ts.isPropertyAssignment(property)) return [property.initializer];
+    return ts.isShorthandPropertyAssignment(property) ? [property.name] : [];
+  });
 }

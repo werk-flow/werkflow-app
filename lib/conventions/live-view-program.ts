@@ -1,6 +1,7 @@
 import ts from 'typescript';
 import { resolveProductModule, type SourceHost } from './module-imports';
 import { parseProductSource } from './product-sources';
+import { unwrap } from './query-chains';
 
 /** A source-only program: no libraries, generated types or dependency packages. */
 export function liveViewProgram(files: readonly string[], host: SourceHost): ts.Program {
@@ -63,4 +64,26 @@ export function liveBindingValue(
   const property = checker.getTypeAtLocation(holder.initializer).getProperty(key.text)?.valueDeclaration;
   if (property && ts.isShorthandPropertyAssignment(property)) return property.name;
   return property && ts.isPropertyAssignment(property) ? property.initializer : undefined;
+}
+
+/** A literal query argument, optionally named by immutable local or imported bindings. */
+export function liveLiteralString(
+  checker: ts.TypeChecker,
+  node: ts.Expression | undefined,
+  seen = new Set<ts.Node>(),
+): string | undefined {
+  if (!node || seen.has(node)) return undefined;
+  seen.add(node);
+  const value = unwrap(node);
+  if (ts.isStringLiteralLike(value)) return value.text;
+  if (!ts.isIdentifier(value)) return undefined;
+  const declaration = liveValueDeclaration(checker, value);
+  if (
+    !declaration ||
+    !ts.isVariableDeclaration(declaration) ||
+    !ts.isVariableDeclarationList(declaration.parent) ||
+    (declaration.parent.flags & ts.NodeFlags.Const) === 0
+  )
+    return undefined;
+  return liveLiteralString(checker, declaration.initializer, seen);
 }

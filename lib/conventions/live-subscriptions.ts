@@ -58,7 +58,13 @@ export function liveSubscriptionSite(node: ts.Node): string {
   }
   if (!owners.length) throw new Error(`${node.getSourceFile().fileName}: name the live view's owner`);
   const holder = node.parent;
-  const binding =
-    ts.isVariableDeclaration(holder) && ts.isIdentifier(holder.name) ? holder.name.text : 'read';
+  const binding = ts.isVariableDeclaration(holder) ? localBindingNames(holder.name).sort().join('+') : 'read';
   return `${node.getSourceFile().fileName}::${owners.join('.')}::${binding}`;
+}
+
+function localBindingNames(name: ts.BindingName): string[] {
+  if (ts.isIdentifier(name)) return [name.text];
+  return name.elements.flatMap((element) =>
+    ts.isBindingElement(element) ? localBindingNames(element.name) : [],
+  );
 }

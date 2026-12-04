@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import type { DatabaseFunction } from './database-functions';
-import { liveBindingValue, liveOption, liveValueDeclaration } from './live-view-program';
+import { liveBindingValue, liveLiteralString, liveOption, liveValueDeclaration } from './live-view-program';
 import { stringValue, unwrap } from './query-chains';
 import { LiveReadArguments } from './live-read-arguments';
 
@@ -51,7 +51,7 @@ export class LiveReadDependencies {
   private query(node: ts.CallExpression, tables: Set<string>): void {
     if (!ts.isPropertyAccessExpression(node.expression)) return;
     const method = node.expression.name.text;
-    const value = stringValue(node.arguments[0]);
+    const value = liveLiteralString(this.checker, node.arguments[0]);
     if (method === 'from' && value && this.published.has(value)) tables.add(value);
     if (method === 'select' && value) {
       for (const match of value.matchAll(/\b([a-z_][a-z_0-9]*)(?:![a-z_0-9]+)*\s*\(/g)) {
