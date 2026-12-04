@@ -188,6 +188,15 @@ test('a glob created in a scanner helper declares the inputs its importing test 
   expect(select()).toEqual([`./${scanner}`]);
 });
 
+test.each([
+  "import * as bun from 'bun'; export const files = new bun.Glob('*.ts');",
+  "import bun from 'bun'; export const files = new bun.Glob('*.ts');",
+])('a glob built through a namespace or default import of bun needs an input glob (%s)', (source) => {
+  const scanner = 'lib/conventions/custom-scanner.test.ts';
+  const sources = new Map([[scanner, source]]);
+  expect(() => changedCheckPlan(['lib/orders/reads.ts'], () => false, sources)).toThrow('Declare its inputs');
+});
+
 test('the scanner guard allows a lexical scan and a glob used for a single match', () => {
   const scanner = 'lib/conventions/lexer.test.ts';
   const sources = new Map([

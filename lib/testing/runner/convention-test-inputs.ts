@@ -29,27 +29,38 @@ function productRootsAt(identifier: ts.Identifier): readonly string[] {
   return roots;
 }
 
-function globConstructors(source: ts.SourceFile): Set<string> {
+/** The names a file can construct a Bun glob through: `Glob` imports and `Bun`-like namespaces. */
+function globConstructors(source: ts.SourceFile): { constructors: Set<string>; namespaces: Set<string> } {
   const constructors = new Set<string>();
+  const namespaces = new Set(['Bun']);
   for (const statement of source.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
     if (statement.moduleSpecifier.text !== 'bun') continue;
-    const bindings = statement.importClause?.namedBindings;
-    if (!bindings || !ts.isNamedImports(bindings)) continue;
+    const clause = statement.importClause;
+    if (clause?.name) namespaces.add(clause.name.text);
+    const bindings = clause?.namedBindings;
+    if (!bindings) continue;
+    if (ts.isNamespaceImport(bindings)) {
+      namespaces.add(bindings.name.text);
+      continue;
+    }
     for (const binding of bindings.elements)
       if ((binding.propertyName ?? binding.name).text === 'Glob') constructors.add(binding.name.text);
   }
-  return constructors;
+  return { constructors, namespaces };
 }
 
 /** A glob passed around may enumerate files. An immediate match only checks a supplied path. */
-function createsScannerGlob(node: ts.NewExpression, constructors: ReadonlySet<string>): boolean {
+function createsScannerGlob(
+  node: ts.NewExpression,
+  { constructors, namespaces }: ReturnType<typeof globConstructors>,
+): boolean {
   const { expression, parent } = node;
   const isGlob =
     (ts.isIdentifier(expression) && constructors.has(expression.text)) ||
     (ts.isPropertyAccessExpression(expression) &&
       ts.isIdentifier(expression.expression) &&
-      expression.expression.text === 'Bun' &&
+      namespaces.has(expression.expression.text) &&
       expression.name.text === 'Glob');
   return isGlob && !(ts.isPropertyAccessExpression(parent) && parent.name.text === 'match');
 }
@@ -64,14 +75,14 @@ function scanOf(file: string, text: string): Scan {
   );
   const roots = new Set<string>();
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
-  const constructors = globConstructors(source);
+  const imported = globConstructors(source);
   let walksTree = false;
   function visit(node: ts.Node): void {
     if (ts.isIdentifier(node)) {
       if (TREE_READER.test(node.text)) walksTree = true;
       if (node.text === 'listProductSources') for (const root of productRootsAt(node)) roots.add(root);
     }
-    if (ts.isNewExpression(node) && createsScannerGlob(node, constructors)) walksTree = true;
+    if (ts.isNewExpression(node) && createsScannerGlob(node, imported)) walksTree = true;
     if (ts.isStringLiteral(node) && node.text === 'ls-files') walksTree = true;
     ts.forEachChild(node, visit);
   }
