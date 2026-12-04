@@ -2,7 +2,8 @@ set -euo pipefail
 source ../../.github/mobile-shell-proof/common.sh
 
 shot() { sleep 6; adb exec-out screencap -p > "proof/android-$1.png"; }
-open_link() { adb shell am start -a android.intent.action.VIEW -d "$1" "$SCHEME" > /dev/null; }
+# adb shell hands one string to the device's shell, so the URL needs its own quotes there.
+open_link() { adb shell "am start -a android.intent.action.VIEW -d '$1' $SCHEME" > /dev/null; }
 
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 start_metro
