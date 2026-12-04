@@ -327,3 +327,32 @@ test('a correction between two credits keeps one balance per price, so no credit
   // Taking all of it back returns exactly the 5 ct billed.
   expect(timePositionAmountCents([first, second, corrected], key, -49, price)).toBe(-5);
 });
+
+// A released change's line is billed at its own frozen price, whatever the form's price field
+// holds: a credit line, three decimals, a price per 100 and two VAT rates, each rounded once.
+test.each([
+  { quantity: '-1', available: -1_000, cents: 5_000, per: 1, rate: 1900, amount: -5_000 },
+  { quantity: '2,125', available: 2_125, cents: 1_250, per: 1, rate: 700, amount: 2_656 },
+  { quantity: '150', available: 250_000, cents: 333, per: 100, rate: 1900, amount: 500 },
+  { quantity: '0,001', available: 1_000, cents: 45_000, per: 1, rate: 700, amount: 45 },
+] as const)(
+  'a change line of $quantity at $cents per $per keeps its own price: $amount',
+  ({ quantity, available, cents, per, rate, amount }) => {
+    const line: BillingSource = {
+      ...montage,
+      kind: 'nachtrag',
+      unit: 'piece',
+      unitLabel: 'Stk.',
+      available,
+      handedOn: { billable: 0, excluded: 0 },
+      price: { unitPriceCents: cents, priceQuantity: per, taxRateBasisPoints: rate },
+      taxRateBasisPoints: rate,
+    };
+    const form = { choice: 'billable' as const, quantity, price: '1,00', reason: '' };
+    expect(rowAmountCents(line, form)).toBe(amount);
+    expect(parseStepForm([line], { [sourceKey(line)]: form })).toMatchObject({
+      ok: true,
+      value: [{ sourceKind: 'nachtrag', unitPriceCents: cents, priceQuantity: per }],
+    });
+  },
+);

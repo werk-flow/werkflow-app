@@ -498,6 +498,7 @@ export type Database = {
       billing_step_positions: {
         Row: {
           amount_cents: number;
+          change_line_id: string | null;
           cost_amount_cents: number | null;
           cost_price_quantity: number | null;
           decision: string;
@@ -522,6 +523,7 @@ export type Database = {
         };
         Insert: {
           amount_cents: number;
+          change_line_id?: string | null;
           cost_amount_cents?: number | null;
           cost_price_quantity?: number | null;
           decision: string;
@@ -546,6 +548,7 @@ export type Database = {
         };
         Update: {
           amount_cents?: number;
+          change_line_id?: string | null;
           cost_amount_cents?: number | null;
           cost_price_quantity?: number | null;
           decision?: string;
@@ -569,6 +572,13 @@ export type Database = {
           unit_price_cents?: number;
         };
         Relationships: [
+          {
+            foreignKeyName: "billing_step_positions_change_line_id_fkey";
+            columns: ["change_line_id"];
+            isOneToOne: false;
+            referencedRelation: "order_change_lines";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "billing_step_positions_material_line_id_fkey";
             columns: ["material_line_id"];

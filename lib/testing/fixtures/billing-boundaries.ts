@@ -1,8 +1,8 @@
 // The billing review's action and reads over the in-memory database: a field
 // worker saves and reads nothing; another organization's job is refused before
 // the save is called; the save carries the caller's own organization and
-// person, an order line's own price and the amount of E1's line rule, never a
-// price the client sent for it, and a new position never a cost, which the
+// person, an order or released change line's own price and the amount of E1's
+// line rule, never a price the client sent for it, and a new position never a cost, which the
 // database reads under its lock; only a new material position needs today's
 // article prices; the reader for invoice drafts carries no cost.
 // supabase/tests/billing_steps.sql proves the functions' refusals, grants and bounds.
@@ -21,6 +21,7 @@ const ownJob = '95300000-0000-4000-8000-000000000201';
 const foreignJob = '95300000-0000-4000-8000-000000000209';
 const malformedJob = '95300000-0000-4000-8000-000000000202';
 const orderLine = '95300000-0000-4000-8000-000000000301';
+const changeLine = '95300000-0000-4000-8000-000000000302';
 const stepId = '95300000-0000-4000-8000-000000000401';
 const pipeLine = '95300000-0000-4000-8000-000000000601';
 const pipeItem = '95300000-0000-4000-8000-000000000701';
@@ -122,6 +123,29 @@ const reviewAnswer = {
       ],
     },
   ],
+  // A released Nachtrag's radiator, 2 Stk at 450 €, one handed on.
+  changes: [
+    {
+      id: '95300000-0000-4000-8000-000000000901',
+      offerNumber: 'ANG-2026-022',
+      title: 'Zusätzlicher Heizkörper Bad',
+      lines: [
+        {
+          id: changeLine,
+          number: '1.1',
+          name: 'Heizkörper 600 x 1000',
+          quantity: '2.000',
+          unit: 'piece',
+          unitLabel: 'Stk.',
+          unitPriceCents: 45000,
+          priceQuantity: 1,
+          taxRateBasisPoints: 1900,
+          billable: '1.000',
+          excluded: '0',
+        },
+      ],
+    },
+  ],
   material: [{ lineId: pipeLine, fromOrder: false, articleBillable: true, billable: '0', excluded: '2.500' }],
   timeJobs: [],
   time: [],
@@ -150,6 +174,23 @@ const reviewAnswer = {
           costAmountCents: 800,
           costPriceQuantity: 1,
         },
+        {
+          id: '95300000-0000-4000-8000-000000000504',
+          sourceKind: 'nachtrag',
+          sourceId: changeLine,
+          name: 'Heizkörper 600 x 1000',
+          quantity: '1.000',
+          unit: 'piece',
+          unitLabel: 'Stk.',
+          decision: 'billable',
+          exclusionReason: null,
+          unitPriceCents: 45000,
+          priceQuantity: 1,
+          taxRateBasisPoints: 1900,
+          amountCents: 45000,
+          costAmountCents: null,
+          costPriceQuantity: null,
+        },
       ],
     },
   ],
@@ -164,7 +205,7 @@ world.rpc = ({ name, args }) => {
   if (name === 'get_offer_price_condition') return { data: { condition: null }, error: null };
   if (name === 'get_billing_review') {
     if (args.p_organization_id !== ORGANIZATION_A || args.p_work_id !== ownJob)
-      return { data: { orders: [], material: [], timeJobs: [], time: [], steps: [] }, error: null };
+      return { data: { orders: [], changes: [], material: [], timeJobs: [], time: [], steps: [] }, error: null };
     return { data: structuredClone(reviewAnswer), error: null };
   }
   if (name === 'save_billing_step') return { data: { stepId, number: 2, replay: false }, error: null };
@@ -370,20 +411,82 @@ for (const role of ['admin', 'buero'] as const) {
   assert.ok(review.success);
   assert.deepEqual(
     review.review.steps[0]?.positions.map(({ costCents, costBasis }) => ({ costCents, costBasis })),
-    [{ costCents: 2000, costBasis: { amountCents: 800, priceQuantity: 1 } }],
+    [
+      { costCents: 2000, costBasis: { amountCents: 800, priceQuantity: 1 } },
+      { costCents: null, costBasis: null },
+    ],
+  );
+  // The released change's line is a source of its own kind at its own price, with what remains.
+  assert.deepEqual(
+    review.review.changes.map((change) =>
+      change.sources.map(({ kind, id, price, available, handedOn }) => ({ kind, id, price, available, handedOn })),
+    ),
+    [
+      [
+        {
+          kind: 'nachtrag',
+          id: changeLine,
+          price: { unitPriceCents: 45000, priceQuantity: 1, taxRateBasisPoints: 1900 },
+          available: 2_000,
+          handedOn: { billable: 1_000, excluded: 0 },
+        },
+      ],
+    ],
   );
 
-  // The reader for invoice drafts names each position's step and carries no cost.
+  // The reader for invoice drafts names each position's step and source, and carries no cost.
   const positions = await readReviewedPositions(own);
   assert.ok(positions.success);
   assert.deepEqual(
     positions.positions.map((position) => [
       position.stepId,
       position.stepNumber,
+      position.sourceKind,
+      position.sourceId,
       ['costCents', 'costAmountCents', 'costPriceQuantity', 'costBasis'].some((key) => key in position),
     ]),
-    [[stepId, 1, false]],
+    [
+      [stepId, 1, 'material', pipeLine, false],
+      [stepId, 1, 'nachtrag', changeLine, false],
+    ],
   );
+
+  // A change line saves at its own price and amount, never at the price the client sent.
+  world.rpcCalls.length = 0;
+  assert.deepEqual(
+    await saveBillingStep({
+      work: own,
+      expectedSteps: 1,
+      attemptKey: '96300000-0000-4000-8000-000000000110',
+      correction: null,
+      positions: [
+        {
+          sourceKind: 'nachtrag',
+          sourceId: changeLine,
+          quantity: '1',
+          decision: 'billable',
+          reason: null,
+          unitPriceCents: 1,
+          priceQuantity: 1,
+        },
+      ],
+    }),
+    { success: true, stepId, number: 2 },
+  );
+  assert.deepEqual(world.rpcCalls.find((call) => call.name === 'save_billing_step')?.args.p_positions, [
+    {
+      sourceKind: 'nachtrag',
+      sourceId: changeLine,
+      quantity: '1',
+      decision: 'billable',
+      reason: null,
+      unitPriceCents: 45000,
+      priceQuantity: 1,
+      taxRateBasisPoints: 1900,
+      amountCents: 45000,
+      unitLabel: 'Stk.',
+    },
+  ]);
 }
 
 // A source of no order or material of the work, and an excluded position without its reason,

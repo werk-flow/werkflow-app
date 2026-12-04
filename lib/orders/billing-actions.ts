@@ -15,7 +15,9 @@ import { parseQuantityInput, positionAmountCents, quantityText } from './billing
 import { readBillingReview } from './billing-reads';
 import {
   billingReviewHref,
+  hasFixedPrice,
   isTimeKind,
+  reviewSources,
   saveBillingStepSchema,
   type BillingPrice,
   type BillingReview,
@@ -28,8 +30,9 @@ import {
 // supabase/migrations/20271001090000_review_billable_work_per_billing_step.sql).
 // The action resolves the caller's organization and manager role, reads the
 // work's sources again, and computes each position's amount by E1's line
-// rule: an order line at its own price, material, time and travel at the
-// price the office confirmed, a correction at the frozen price of the position
+// rule: an order or released change line at its own price, material, time
+// and travel at the price the office confirmed, a correction at the frozen
+// price of the position
 // it hands back, naming that position's frozen cost basis. Only a new material
 // position needs today's article prices, and only a new time or travel
 // position the approved time: it carries the approved hours of its source and
@@ -39,7 +42,7 @@ import {
 // read, and under the same lock keeps a new position's cost basis: a material
 // line's newest use's, a time rate's Leistung's. No cost amount is stored: the
 // reads value it (`positionCostsCents`).
-// Migrations 20271001090000 and 20271001190000.
+// Migrations 20271001090000, 20271001190000 and 20271020160000.
 
 const savedSchema = z.object({ stepId: uuidSchema, number: z.number().int().positive() });
 
@@ -88,16 +91,13 @@ function saleAmountCents(thousandths: number, price: BillingPrice): number {
 }
 
 /**
- * A new step's positions from the work's sources: an order line at its own
- * price, material, time and travel at the confirmed one. Time and travel also
+ * A new step's positions from the work's sources: an order or change line at
+ * its own price, material, time and travel at the confirmed one. Time and travel also
  * carry their name, their approved hours and the Leistung of their rate.
  */
 function newStepPositions(review: BillingReview, input: Input) {
   const sources = new Map<string, BillingSource>(
-    [...review.orders.flatMap((order) => order.sources), ...review.material, ...review.time].map((source) => [
-      `${source.kind}:${source.id}`,
-      source,
-    ]),
+    reviewSources(review).map((source) => [`${source.kind}:${source.id}`, source]),
   );
   const positions = [];
   for (const position of input.positions) {
@@ -105,7 +105,7 @@ function newStepPositions(review: BillingReview, input: Input) {
     const thousandths = parseQuantityInput(position.quantity);
     if (!source || thousandths === null) return null;
     const price =
-      source.kind === 'auftragsumfang' && source.price
+      hasFixedPrice(source.kind) && source.price
         ? source.price
         : {
             unitPriceCents: position.unitPriceCents,

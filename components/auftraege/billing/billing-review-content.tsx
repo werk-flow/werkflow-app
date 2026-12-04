@@ -31,12 +31,14 @@ import {
   type RowChoice,
   type RowForm,
 } from '@/lib/orders/billing-form';
-import type {
-  BillingPrice,
-  BillingReview,
-  BillingSource,
-  BillingStep,
-  SaveBillingStepInput,
+import {
+  hasFixedPrice,
+  reviewSources,
+  type BillingPrice,
+  type BillingReview,
+  type BillingSource,
+  type BillingStep,
+  type SaveBillingStepInput,
 } from '@/lib/orders/billing-types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { StepHistory } from './billing-step-history';
@@ -166,7 +168,7 @@ function SourceControls({ source, form, errors, disabled, onChange }: RowProps) 
           />
         </Field>
       )}
-      {form.choice !== 'skip' && source.kind !== 'auftragsumfang' && (
+      {form.choice !== 'skip' && !hasFixedPrice(source.kind) && (
         <Field
           label={`Preis netto je ${source.price && source.price.priceQuantity !== 1 ? `${source.price.priceQuantity} ` : ''}${source.unitLabel}`}
           htmlFor={rowFieldId(key, 'price')}
@@ -221,6 +223,7 @@ function SourceBadge({ source }: { source: BillingSource }) {
 
 const AVAILABLE_LABELS: Record<BillingSource['kind'], string> = {
   auftragsumfang: 'Bestellt',
+  nachtrag: 'Bestellt',
   material: 'Verbraucht',
   time: 'Freigegeben',
   travel: 'Freigegeben',
@@ -269,7 +272,7 @@ function SourceRow({ source, form, errors, disabled, onChange }: RowProps) {
 }
 
 function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepSave }) {
-  const sources = [...review.orders.flatMap((order) => order.sources), ...review.material, ...review.time];
+  const sources = reviewSources(review);
   const [edited, setEdited] = useState<Record<string, RowForm>>({});
   // What each row shows, adds to the total and saves: its edit, or its default, also for a source a
   // refresh added.
@@ -318,6 +321,20 @@ function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepS
             order.sources.map(row)
           ) : (
             <EmptyState size="compact" title="Keine Position mit Menge im Angebot." />
+          )}
+        </section>
+      ))}
+      {review.changes.map((change) => (
+        <section
+          key={change.id}
+          aria-label={`Nachtrag aus ${change.offerNumber}`}
+          className="space-y-3"
+        >
+          <SectionTitle>{`Nachtrag aus ${change.offerNumber}: ${change.title}`}</SectionTitle>
+          {change.sources.length ? (
+            change.sources.map(row)
+          ) : (
+            <EmptyState size="compact" title="Keine Position mit Menge im Nachtrag." />
           )}
         </section>
       ))}
