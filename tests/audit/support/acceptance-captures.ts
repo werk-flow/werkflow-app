@@ -9,6 +9,7 @@ import { withFileLock, writeJsonAtomically } from '../../../lib/testing/runner/f
 import { browserRunPaths } from '../../../lib/testing/runs/run-paths';
 import { settled } from '../../golden/support/steps/interaction';
 import { inPageTab } from '../../golden/support/steps/shared';
+import { NARROW_ONLY_HIDDEN_FROM, narrowOnlyTab } from './narrow-only-tab';
 import {
   clockInLauncher,
   clockInOnJob,
@@ -295,17 +296,24 @@ export async function captureAcceptance(
       clockedIn = true;
     }
     await openSurface(page, destination);
-    for (const [index, width] of capture.widths.entries()) {
+    let tabOpened = false;
+    for (const width of capture.widths) {
       let scope: Locator = page.locator('[data-page-body]').first();
       if (view.kind === 'dialog') {
         // Each width opens the dialog anew, the way a user at that width opens it.
         ({ layer: scope } = await openLayerAt(context, view.opener, width, { fresh: true }));
       } else {
         await page.setViewportSize({ width, height: VIEWPORT_HEIGHT[width] ?? 800 });
-        if (view.kind === 'tab' && index === 0) {
-          const tab = inPageTab(page.getByRole('main'), view.value);
-          await tab.click();
-          await expect(tab).toHaveAttribute('data-state', 'active');
+        if (view.kind === 'tab' && !tabOpened) {
+          const main = page.getByRole('main');
+          const tab = inPageTab(main, view.value);
+          // A narrow-only pane switch opens at the first width that shows it; the wider ones show both panes.
+          const narrowOnly = (await narrowOnlyTab(main, view.value).count()) > 0;
+          if (!narrowOnly || width < NARROW_ONLY_HIDDEN_FROM) {
+            await tab.click();
+            await expect(tab).toHaveAttribute('data-state', 'active');
+            tabOpened = true;
+          }
         }
       }
       if (sources.act) await sources.act(scope, world);

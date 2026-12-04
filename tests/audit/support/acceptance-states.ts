@@ -18,6 +18,7 @@ import type { DialogOpener } from './dialog-opener';
 import { openLayerAt } from './open-layer';
 import { VIEWPORT_HEIGHT } from './open-layer-plan';
 import type { SurfaceContext } from './surface-fixtures';
+import { settleLiveShell } from './performance-steps';
 import { openSurface } from './surface-routes';
 
 // The browser half of the state captures (acceptance-state-plan.ts owns the
@@ -216,6 +217,9 @@ async function reachState(
   let interception: Interception;
   try {
     await openSurface(page, { route: plan.reach === 'gesture' ? route : navigationStart(route) });
+    // The Realtime join's catch-up refresh lands before the capture arms: held, it would queue the
+    // held navigation behind it in the router, and the target's skeleton would never show.
+    await settleLiveShell(page);
     interception = await interceptFor(page, plan, route);
     if (navigates) await navigateHeld(page, route, interception, inFlight);
     else await interception.arm();
