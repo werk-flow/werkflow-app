@@ -91,6 +91,7 @@ declare global {
       | 'customer-conditions-section'
       | 'customer-payment-terms'
       | 'billing-review'
+      | 'work-invoice-from-remaining'
       | 'charging-basis'
       | 'offers'
       | 'invoice-editor'
