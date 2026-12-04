@@ -69,7 +69,8 @@ A development build is a debug build with Expo's development client that loads i
 
 - **Android**, on Linux or macOS with the Android SDK, JDK 17 and an emulator, which needs hardware virtualization (`/dev/kvm` on Linux): `bun run mobile:android`. It runs `expo prebuild`, builds with Gradle, installs the app and starts Metro.
 - **iOS**, on macOS with Xcode: `bun run mobile:ios`. A simulator build needs no signing and no Apple account; a build for your own iPhone signs with a free Apple ID in Xcode.
-- `bun run mobile:start` serves JavaScript to a development build that is already installed.
+- `bun run mobile:start` serves JavaScript to a development build that is already installed. Start it with the `APP_VARIANT` the build has.
+- A build keeps the variant it was generated with. After you change `APP_VARIANT`, run `bunx expo prebuild --clean` in `apps/mobile` before the next build.
 
 netcup has no `/dev/kvm` and is no Mac, so it runs neither emulator. There, run `mobile:typecheck`, `mobile:test` and lint, and prove a device change on a Linux runner with KVM (Boat or GitHub) and on GitHub's macOS runners.
 

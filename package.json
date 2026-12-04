@@ -39,7 +39,7 @@
     "mobile:android": "bun run --cwd apps/mobile android",
     "mobile:ios": "bun run --cwd apps/mobile ios",
     "mobile:typecheck": "bun run --cwd apps/mobile typecheck",
-    "mobile:test": "bun run --cwd apps/mobile test",
+    "mobile:test": "bun run test:unit ./apps/mobile/src",
     "check:changed": "bun --preload ./scripts/require-installed-dependencies.ts scripts/check-changed.ts",
     "room": "bun scripts/room.ts",
     "review": "bun scripts/run-coderabbit-review.ts",
