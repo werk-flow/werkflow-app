@@ -9,6 +9,7 @@ import { withFileLock, writeJsonAtomically } from '../../../lib/testing/runner/f
 import { browserRunPaths } from '../../../lib/testing/runs/run-paths';
 import { settled } from '../../golden/support/steps/interaction';
 import { inPageTab } from '../../golden/support/steps/shared';
+import { NARROW_ONLY_HIDDEN_FROM, narrowOnlyTab } from './narrow-only-tab';
 import {
   clockInLauncher,
   clockInOnJob,
@@ -184,6 +185,23 @@ export async function writeCapture(
 }
 
 /**
+ * The same below-fold target applies to ready, loading and failed captures. A
+ * loading or failed state may hold the region that names the target, so a state
+ * capture scrolls to it only while it is on screen and keeps the page as it is
+ * otherwise; a ready capture always needs it.
+ */
+async function revealCapture(
+  scope: Locator,
+  text: string | undefined,
+  whenShown: 'always' | 'if-shown' = 'always',
+): Promise<void> {
+  if (!text) return;
+  const target = scope.getByText(text, { exact: true }).first();
+  if (whenShown === 'if-shown' && (await target.count()) === 0) return;
+  await target.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+}
+
+/**
  * Captures a spec in its declared loading or error state at each width and
  * scheme: each width reaches the state anew through the test's route
  * interception (acceptance-states.ts), and the image is written only while
@@ -201,13 +219,19 @@ async function captureState(
     capture.state,
     capture.view.kind === 'dialog' && capture.view.overFailedPage
       ? 'dialog-over-failed-page'
-      : capture.view.kind,
+      : capture.view.kind === 'page' && capture.view.serverError
+        ? 'server-error-page'
+        : capture.view.kind,
   );
   const context = { page, role: capture.role, world, businessDate, route };
   const identity = { id: capture.id, role: capture.role, view: capture.view.kind };
   try {
     for (const width of capture.widths)
-      await withState(context, view, plan, width, async (prove) => {
+      await withState(context, view, plan, width, async (prove, scope) => {
+        if (capture.reveal) {
+          await prove();
+          await revealCapture(scope, capture.reveal, 'if-shown');
+        }
         for (const scheme of capture.schemes) {
           await page.emulateMedia({ colorScheme: scheme });
           await prove();
@@ -272,26 +296,28 @@ export async function captureAcceptance(
       clockedIn = true;
     }
     await openSurface(page, destination);
-    for (const [index, width] of capture.widths.entries()) {
+    let tabOpened = false;
+    for (const width of capture.widths) {
       let scope: Locator = page.locator('[data-page-body]').first();
       if (view.kind === 'dialog') {
         // Each width opens the dialog anew, the way a user at that width opens it.
         ({ layer: scope } = await openLayerAt(context, view.opener, width, { fresh: true }));
       } else {
         await page.setViewportSize({ width, height: VIEWPORT_HEIGHT[width] ?? 800 });
-        if (view.kind === 'tab' && index === 0) {
-          const tab = inPageTab(page.getByRole('main'), view.value);
-          await tab.click();
-          await expect(tab).toHaveAttribute('data-state', 'active');
+        if (view.kind === 'tab' && !tabOpened) {
+          const main = page.getByRole('main');
+          const tab = inPageTab(main, view.value);
+          // A narrow-only pane switch opens at the first width that shows it; the wider ones show both panes.
+          const narrowOnly = (await narrowOnlyTab(main, view.value).count()) > 0;
+          if (!narrowOnly || width < NARROW_ONLY_HIDDEN_FROM) {
+            await tab.click();
+            await expect(tab).toHaveAttribute('data-state', 'active');
+            tabOpened = true;
+          }
         }
       }
       if (sources.act) await sources.act(scope, world);
-      if (capture.reveal) {
-        await scope
-          .getByText(capture.reveal, { exact: true })
-          .first()
-          .evaluate((element) => element.scrollIntoView({ block: 'center' }));
-      }
+      await revealCapture(scope, capture.reveal);
       const identity = { id: capture.id, role: capture.role, view: view.kind };
       for (const scheme of capture.schemes) {
         await page.emulateMedia({ colorScheme: scheme });

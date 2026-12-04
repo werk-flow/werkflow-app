@@ -5,7 +5,9 @@ import type { PayrollValueKind } from './types';
  * The payroll code mapping: one Lohnart code per classification the export
  * writes. The export refuses a mapping version without a code for every row
  * here (`missing_code_mapping` in reserve_payroll_export), so the rows are
- * every value kind and, for the credited time, every activity.
+ * every value kind and, for the credited time, every activity. The
+ * Bereitschaftspauschale's code is required only by an export that carries one
+ * (buildPayrollExportRows): a version from before it has none.
  */
 export type PayrollCodeRow = {
   /** The form field name: the value kind, for credited time with its activity. */
@@ -68,7 +70,15 @@ export const PAYROLL_CODE_ROWS: readonly PayrollCodeRow[] = [
   row('payout', 'Auszahlung', 'AUSZAHLUNG'),
   row('opening_balance', 'Anfangssaldo', 'START'),
   row('closing_balance', 'Schlusssaldo', 'SALDO'),
+  row('standby_allowance', 'Bereitschaftspauschale', 'BEREITSCHAFTSPAUSCHALE'),
 ];
+
+/**
+ * Rows added after mapping versions were first stored: a stored version
+ * without their code shows the proposal until the next save, since it was
+ * complete when it was saved. Any other missing code stays empty.
+ */
+const ROWS_ADDED_LATER: ReadonlySet<string> = new Set(['standby_allowance']);
 
 /** The codes the form shows: the stored version's, or the proposal before the first version. */
 export function payrollCodesByKey(stored: readonly PayrollCodeMapping[] | null): Record<string, string> {
@@ -81,7 +91,9 @@ export function payrollCodesByKey(stored: readonly PayrollCodeMapping[] | null):
   return Object.fromEntries(
     PAYROLL_CODE_ROWS.map((codeRow) => [
       codeRow.key,
-      stored ? (storedByKey.get(codeRow.key) ?? '') : codeRow.defaultCode,
+      stored
+        ? (storedByKey.get(codeRow.key) ?? (ROWS_ADDED_LATER.has(codeRow.key) ? codeRow.defaultCode : ''))
+        : codeRow.defaultCode,
     ]),
   );
 }

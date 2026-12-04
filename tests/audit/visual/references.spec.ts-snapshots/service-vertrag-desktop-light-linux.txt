@@ -1,0 +1,72 @@
+Haustechnik Krämer GmbH
+Organisation erstellen
+Suchen
+Dashboard
+Aufgaben
+3
+3 offene Aufgaben und Benachrichtigungen
+Kalender
+Zeiterfassung
+Qualifikationen
+Anfragen
+Aufträge
+Dokumente
+Inventar
+Angebote
+Rechnungen
+Service
+Arbeitsvorlagen
+Mitarbeiter
+Kunden
+Wochenzahlen
+Problem melden
+F2
+Service
+Servicefälle
+Anlagen & Geräte
+Wartung
+Bereitschaft
+Wartungsvertrag WDV-2026-001
+Aktiv
+Zur Wartung
+Vertragsnummer
+WDV-2026-001
+Vertragsnummer im Altsystem
+Altvertrag 4711
+Kunde
+Hausverwaltung Lindenhof GmbH
+Einsatzort
+Alle Einsatzorte
+Gültig ab
+01.01.2026
+Gültig bis
+01.01.2026
+Kündigungsfrist prüfen am
+Nicht festgelegt
+Verlängerung
+Nicht festgelegt
+Interne Wiedervorlage
+Nicht festgelegt
+Beschreibung
+Nicht erfasst
+Interne Notiz
+Zugang zum Technikraum mit der Hausverwaltung abstimmen.
+Wartungspläne
+Lindenhof 1
+WPL-2026-001
+Aktiv
+ANL-2026-003 · Gasbrennwertkessel Lindenhof 1
+Alle 6 Monate
+Nächste Fälligkeit:
+01.01.2026
+Lindenhof 2
+WPL-2026-002
+Aktiv
+ANL-2026-004 · Gasbrennwertkessel Lindenhof 2
+Alle 12 Monate
+Nächste Fälligkeit:
+01.01.2026
+1–2
+von
+2
+Nicht eingestempelt

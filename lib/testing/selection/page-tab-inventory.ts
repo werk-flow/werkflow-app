@@ -24,6 +24,12 @@ export const PAGE_TAB_SETS = [
     tabs: ['aktiv', 'umgewandelt', 'geschlossen', 'alle'],
   },
   {
+    component: 'components/dashboard/office-start-layout.tsx',
+    route: '/dashboard',
+    role: 'admin',
+    tabs: ['calendar', 'tasks'],
+  },
+  {
     component: 'components/inventar/inventory-content.tsx',
     route: '/inventar',
     role: 'admin',

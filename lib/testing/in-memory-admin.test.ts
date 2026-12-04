@@ -101,3 +101,16 @@ test('a limit keeps the first selected rows in table order, and a limit on an em
   expect(ids(limited.data)).toEqual(['first', 'second']);
   expect(ids(embedLimited.data)).toEqual(['first', 'second', 'third']);
 });
+
+test('an exact-count range beyond the selected rows answers PGRST103; page one remains valid when empty', async () => {
+  const admin = createInMemoryAdmin({ plans: [{ id: 'one' }] });
+  expect((await admin.from('plans').select('*', { count: 'exact' }).range(50, 99)).error?.code).toBe(
+    'PGRST103',
+  );
+  expect(await admin.from('plans').select('*', { count: 'exact' }).range(1, 50)).toEqual({
+    data: [],
+    error: null,
+    count: 1,
+  });
+  expect((await admin.from('empty').select('*', { count: 'exact' }).range(0, 49)).data).toEqual([]);
+});

@@ -164,7 +164,8 @@ export type PayrollValueKind =
   | 'expiry'
   | 'payout'
   | 'opening_balance'
-  | 'closing_balance';
+  | 'closing_balance'
+  | 'standby_allowance';
 
 export type PayrollExportValueRow = {
   rowId: string;
@@ -203,6 +204,23 @@ export type PayrollExportCorrectionRow = {
   sourceFingerprint: string;
 };
 
+/** The Bereitschaftspauschale of one person under one setting version (lib/time-accounts/standby-allowance.ts). */
+export type PayrollExportAllowanceRow = {
+  rowId: string;
+  employeeRecordId: string;
+  externalEmployeeReference: string;
+  /** The period's last day, as the period's totals carry it. */
+  localDate: string;
+  valueKind: 'standby_allowance';
+  outputCode: string;
+  unit: 'week' | 'shift';
+  count: number;
+  amountPerUnitCents: number;
+  amountCents: number;
+  /** The `standby_allowance_rules` row the amount comes from. */
+  settingVersionId: string;
+};
+
 type PayrollExportManifest = {
   schemaVersion: 1;
   exportId: string;
@@ -223,6 +241,7 @@ export type PayrollExportInput = {
   valueRows: readonly PayrollExportValueRow[];
   allocationRows: readonly PayrollExportAllocationRow[];
   correctionRows: readonly PayrollExportCorrectionRow[];
+  allowanceRows: readonly PayrollExportAllowanceRow[];
 };
 
 export type PayrollExportPackage = {

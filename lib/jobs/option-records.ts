@@ -1,5 +1,9 @@
 import 'server-only';
 
+import {
+  maintenanceCoverageOptionSchema,
+  maintenanceCoverageOptionsPageSchema,
+} from '@/lib/maintenance/coverage-options';
 import { logReadErrors } from '@/lib/data/read-request-cache';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { readInBatches } from '@/lib/supabase/query-batches';
@@ -48,14 +52,6 @@ const serviceCaseRow = z.object({
   clientId: uuidSchema,
   siteId: uuidSchema,
   status: z.string(),
-});
-const coverageRow = z.object({
-  id: uuidSchema,
-  coverageNumber: z.string(),
-  reference: z.string().nullable(),
-  clientId: uuidSchema,
-  /** Null: the contract covers every Einsatzort of its customer. */
-  siteId: uuidSchema.nullable(),
 });
 
 function projectOption(row: z.output<typeof projectRow>): JobEntityOption {
@@ -329,7 +325,7 @@ export async function loadServiceCaseOptions(
   };
 }
 
-function coverageOption(row: z.output<typeof coverageRow>): JobEntityOption {
+function coverageOption(row: z.output<typeof maintenanceCoverageOptionSchema>): JobEntityOption {
   return {
     value: row.id,
     label: row.coverageNumber,
@@ -362,7 +358,7 @@ export async function loadCoverageOptions(
         .in('id', [...ids]),
     ),
   ]);
-  const parsed = pageSchema(coverageRow).safeParse(page.data);
+  const parsed = maintenanceCoverageOptionsPageSchema.safeParse(page.data);
   if (page.error || selected.error || !parsed.success) {
     logReadErrors('loadCoverageOptions: read failed', page.error, selected.error);
     return FAILED;

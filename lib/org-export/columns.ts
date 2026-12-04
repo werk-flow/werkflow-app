@@ -267,6 +267,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   sickness_report_events: 'Krankmeldungen_Ereignisse',
   sickness_reports: 'Krankmeldungen',
   site_access_proposals: 'Kunden_Zugangsvorschläge',
+  standby_allowance_rules: 'Zeiterfassung_Bereitschaftspauschale',
   standby_working_time_rules: 'Zeiterfassung_Bereitschaftsregel',
   team_events: 'Teams_Ereignisse',
   team_memberships: 'Teams_Mitglieder',
