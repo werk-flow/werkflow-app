@@ -45,6 +45,10 @@ test('a released Nachtrag’s line saves at its own price, which the office cann
   await expect(section.getByText('Nachtrag aus ANG-2026-022: Zusätzlicher Heizkörper Bad')).toBeVisible();
   const radiator = row(page, '1.1 Heizkörper 600 x 1000');
   await expect(radiator.getByText('Offen 2 Stk.', { exact: true })).toBeVisible();
+  // A credit line of the change is open as a credit, never a Zeitkorrektur's.
+  const credit = row(page, '1.2 Gutschrift Altgerät');
+  await expect(credit.getByText('Gutschrift 1 Stk.', { exact: true })).toBeVisible();
+  await expect(credit.getByText(/Zeitkorrektur/)).toHaveCount(0);
   await decide(page, '1.1 Heizkörper 600 x 1000', 'Abrechenbar');
   await expect(radiator.getByRole('textbox', { name: /^Preis/ })).toHaveCount(0);
   await expect(visibleText(page, 'Netto abrechenbar in diesem Schritt: 900,00 €')).toBeVisible();

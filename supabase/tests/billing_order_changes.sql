@@ -269,6 +269,30 @@ select pg_temp.expect_refusal('a foreign admin bills the change in their organiz
   $$select pg_temp.save(jsonb_build_array(pg_temp.changed('1.1', '1')), 0, null,
     '39900000-0000-4000-8000-000000000006', '39900000-0000-4000-8000-000000000011')$$, 'work_not_found');
 
+-- Another job of the organization, with an order of its own, never bills this job's change.
+reset role;
+insert into public.jobs (id, organization_id, title, job_number, client_id, status, created_by) values
+('39900000-0000-4000-8000-000000000051', '39900000-0000-4000-8000-000000000010', 'Bad Hofweg 1',
+ 'BILLCHANGE-2', '39900000-0000-4000-8000-000000000020', 'nicht_bearbeitet', '39900000-0000-4000-8000-000000000001');
+set local role service_role;
+do $$
+declare
+  v_offer uuid := public.create_offer('39900000-0000-4000-8000-000000000002', '39900000-0000-4000-8000-000000000010',
+    gen_random_uuid(), 'Bad Hofweg 1', '39900000-0000-4000-8000-000000000020', null, null, 'job',
+    '39900000-0000-4000-8000-000000000051');
+begin
+  perform pg_temp.send_and_accept(v_offer, jsonb_build_array(jsonb_build_object('title', 'Montage', 'netCents', 80000,
+      'positions', jsonb_build_array(pg_temp.priced('Montagepauschale', '1', 'piece', 80000, 80000, 1900, null)))),
+    '{"netCents": 80000, "taxCents": 15200, "grossCents": 95200}');
+  perform public.convert_offer_to_work('39900000-0000-4000-8000-000000000002',
+    '39900000-0000-4000-8000-000000000010', v_offer, 3, gen_random_uuid(), 'offer_work', '');
+  perform pg_temp.expect_refusal('another job of the organization bills this job''s change', format(
+    $q$select public.save_billing_step('39900000-0000-4000-8000-000000000002',
+      '39900000-0000-4000-8000-000000000010', 'job', '39900000-0000-4000-8000-000000000051', 0, gen_random_uuid(),
+      null, jsonb_build_array(pg_temp.changed('1.1', '1')))$q$), 'source_not_found');
+end;
+$$;
+
 -- A disputed Nachtrag lists nothing and takes no new position; a correction still hands back what the
 -- step holds of it. Agreed again, its lines are back with what remains.
 do $$

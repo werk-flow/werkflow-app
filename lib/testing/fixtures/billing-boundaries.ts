@@ -22,6 +22,9 @@ const foreignJob = '95300000-0000-4000-8000-000000000209';
 const malformedJob = '95300000-0000-4000-8000-000000000202';
 const orderLine = '95300000-0000-4000-8000-000000000301';
 const changeLine = '95300000-0000-4000-8000-000000000302';
+/** A change line of a Nachtrag disputed since: the review no longer lists it. */
+const disputedLine = '95300000-0000-4000-8000-000000000303';
+const savedAttempt = '96300000-0000-4000-8000-000000000111';
 const stepId = '95300000-0000-4000-8000-000000000401';
 const pipeLine = '95300000-0000-4000-8000-000000000601';
 const pipeItem = '95300000-0000-4000-8000-000000000701';
@@ -56,6 +59,18 @@ const world = installActionWorld({
     },
   ],
   projects: [],
+  // The step a press saved before its answer was lost.
+  billing_steps: [
+    {
+      id: stepId,
+      organization_id: ORGANIZATION_A,
+      job_id: ownJob,
+      project_id: null,
+      number: 1,
+      attempt_key: savedAttempt,
+      created_by: CALLER_ID,
+    },
+  ],
   // 10 m pipe used on the own job at 8 € per meter.
   job_material_lines: [
     {
@@ -542,6 +557,33 @@ assert.deepEqual(
   }),
   { success: false, error: 'invalid_input' },
 );
+assert.equal(world.rpcCalls.filter((call) => call.name === 'save_billing_step').length, 0);
+
+// A press retried after a lost answer whose Nachtrag was disputed since: its saved step answers it;
+// under a new key the line is no source of the work any more.
+const disputedStep = (attemptKey: string) =>
+  saveBillingStep({
+    work: own,
+    expectedSteps: 0,
+    attemptKey,
+    correction: null,
+    positions: [
+      {
+        sourceKind: 'nachtrag',
+        sourceId: disputedLine,
+        quantity: '1',
+        decision: 'billable',
+        reason: null,
+        unitPriceCents: 45000,
+        priceQuantity: 1,
+      },
+    ],
+  });
+assert.deepEqual(await disputedStep(savedAttempt), { success: true, stepId, number: 1 });
+assert.deepEqual(await disputedStep('96300000-0000-4000-8000-000000000112'), {
+  success: false,
+  error: 'source_not_found',
+});
 assert.equal(world.rpcCalls.filter((call) => call.name === 'save_billing_step').length, 0);
 
 // A new material position carries the office's price and no cost: the database keeps its line's

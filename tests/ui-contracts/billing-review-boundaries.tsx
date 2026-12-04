@@ -94,6 +94,16 @@ const radiator: BillingSource = {
   price: { unitPriceCents: 45000, priceQuantity: 1, taxRateBasisPoints: 1900 },
 };
 
+/** A credit line of the same change: open, negative, and no Zeitkorrektur. */
+const radiatorCredit: BillingSource = {
+  ...radiator,
+  id: '95500000-0000-4000-8000-000000000912',
+  number: '1.2',
+  name: 'Gutschrift Altgerät',
+  available: -1_000,
+  price: { unitPriceCents: 5000, priceQuantity: 1, taxRateBasisPoints: 1900 },
+};
+
 function step(id: string, number: number, createdBy: string): BillingStep {
   return {
     id,
@@ -156,7 +166,7 @@ const refreshes: Record<string, (review: BillingReview) => BillingReview> = {
         id: '95500000-0000-4000-8000-000000000901',
         offerNumber: 'ANG-2026-022',
         title: 'Zusätzlicher Heizkörper Bad',
-        sources: [radiator],
+        sources: [radiator, radiatorCredit],
       },
     ],
   }),

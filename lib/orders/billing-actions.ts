@@ -212,7 +212,10 @@ async function freezeStep(
   review: BillingReview,
 ): Promise<ActionResult<{ stepId: string; number: number }>> {
   const positions = positionsOf(review, input);
-  if ('success' in positions) return positions;
+  // A press retried after a lost answer may name a source the review no longer lists, such as a
+  // Nachtrag disputed since: the step it saved answers it.
+  if ('success' in positions)
+    return (await stepOfAttempt(context, input.work, input.attemptKey)) ?? positions;
   const withTime = input.positions.some((position) => isTimeKind(position.sourceKind));
   const { data, error } = await createSupabaseAdminClient().rpc(
     'save_billing_step',
@@ -278,7 +281,7 @@ async function stepOfAttempt(
   attemptKey: string,
 ): Promise<ActionResult<{ stepId: string; number: number }> | null> {
   const { data, error } = await loggedRead(
-    'saveRemainingBillingStep: billing_steps read failed',
+    'billing step of an attempt: billing_steps read failed',
     createSupabaseAdminClient()
       .from('billing_steps')
       .select('id, number, job_id, project_id')
