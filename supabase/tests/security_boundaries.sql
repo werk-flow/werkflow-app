@@ -860,7 +860,9 @@ declare
     -- document_versions, document_audit_events
     'app_private.p1_24_is_protected_document(uuid)',
     -- service_cases and their event, link and relation tables
-    'app_private.service_case_actor_is_manager(uuid, uuid)'
+    'app_private.service_case_actor_is_manager(uuid, uuid)',
+    -- work_artifacts (a lead reads a voided Regie- oder Änderungsnachweis only once submitted)
+    'app_private.work_artifact_was_submitted(uuid, uuid)'
   ];
   offender text; unreviewed text; missing text;
 begin

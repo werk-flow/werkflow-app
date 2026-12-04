@@ -7,7 +7,7 @@
 -- writes history that never changes; a new revision opens the decision
 -- again; a withdrawn or voided Nachweis withdraws its Nachtrag; the field's
 -- read holds no price; a foreign organization is refused; no signed-in role
--- reads either table, and a lead reads no coworker's draft.
+-- reads either table, and a lead reads no coworker's draft, also not once voided.
 -- One rolled-back transaction.
 begin;
 
@@ -332,8 +332,19 @@ select public.create_work_artifact_revision('39400000-0000-4000-8000-00000000001
   '{"changeDescription": "Noch offen", "changeReason": "Noch offen", "requestedByContext": "Kundin"}',
   null, null, false, null, null);
 
+-- A second draft that the Monteur voids before anyone submitted it.
+insert into ids values ('voided draft', gen_random_uuid());
+select public.create_work_artifact_revision('39400000-0000-4000-8000-000000000010',
+  '39400000-0000-4000-8000-000000000003', pg_temp.id('voided draft'), pg_temp.id('voided draft'), null,
+  '39400000-0000-4000-8000-000000000040', null, 'change_work', 'internal_only', now(), 'Verworfener Entwurf',
+  '{"changeDescription": "Verworfen", "changeReason": "Verworfen", "requestedByContext": "Kundin"}',
+  null, null, false, null, null);
+select public.void_work_artifact('39400000-0000-4000-8000-000000000010', '39400000-0000-4000-8000-000000000003',
+  pg_temp.id('voided draft'), gen_random_uuid(),
+  (select version from public.work_artifacts where id = pg_temp.id('voided draft')), 'Doppelt erfasst');
+
 -- No signed-in role reads either table; the lead reads the submitted Nachweis of the work they lead
--- through the Data API, never a coworker's draft, and the lead of other work reads none.
+-- through the Data API, never a coworker's draft, also not once voided, and the lead of other work reads none.
 do $$
 begin
   perform set_config('request.jwt.claims', json_build_object('sub', '39400000-0000-4000-8000-000000000004',
@@ -348,6 +359,9 @@ begin
   end if;
   if exists (select 1 from public.work_artifacts where id = pg_temp.id('draft')) then
     raise exception 'the project lead reads no coworker''s draft';
+  end if;
+  if exists (select 1 from public.work_artifacts where id = pg_temp.id('voided draft')) then
+    raise exception 'the project lead reads no coworker''s draft voided before its submission';
   end if;
   perform set_config('request.jwt.claims', json_build_object('sub', '39400000-0000-4000-8000-000000000005',
     'role', 'authenticated')::text, true);
@@ -414,11 +428,25 @@ begin
       where extra.work_artifact_id = v_voided and event.event_type = 'withdrawn'
         and event.organization_id = '39400000-0000-4000-8000-000000000010') is distinct from 'Doppelt erfasst'
   then raise exception 'a voided Nachweis withdraws its Nachtrag with the reason'; end if;
+  insert into ids values ('submitted then voided', v_voided);
+end;
+$$;
+
+-- A Nachweis voided after its submission stays readable for the lead of its work.
+reset role;
+do $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', '39400000-0000-4000-8000-000000000004',
+    'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  if not exists (select 1 from public.work_artifacts where id = pg_temp.id('submitted then voided')) then
+    raise exception 'the project lead reads a Regie- oder Änderungsnachweis voided after its submission';
+  end if;
+  execute 'reset role';
 end;
 $$;
 
 -- Deleting an organization removes its Nachträge with their history.
-reset role;
 delete from public.organizations where id = '39400000-0000-4000-8000-000000000010';
 do $$
 begin
