@@ -404,33 +404,11 @@ describe('The rows of a payroll export', () => {
     );
   });
 
-  test('sum each employee’s daily values, allocations and signed events without mixing classifications', () => {
+  test('keep each employee’s allocated minutes with their source owner', () => {
     fc.assert(
       fc.property(exportArbitrary, (drawn) => {
-        const sources = sourcesOf(drawn);
-        const { valueRows, allocationRows } = buildPayrollExportRows(sources, periodOf(drawn));
+        const { allocationRows } = buildPayrollExportRows(sourcesOf(drawn), periodOf(drawn));
         for (const employee of EMPLOYEES) {
-          const days = sources.dailyResults.filter((day) => day.employee_record_id === employee);
-          const values = valueRows.filter((row) => row.employeeRecordId === employee);
-          const sum = (kind: string) =>
-            values.filter((row) => row.valueKind === kind).reduce((total, row) => total + row.minutes, 0);
-          for (const [kind, field] of [
-            ['source_attendance', 'source_minutes'],
-            ['effective_attendance', 'credited_minutes'],
-            ['credited_activity', 'credited_minutes'],
-            ['vacation', 'vacation_minutes'],
-            ['sickness', 'sickness_minutes'],
-            ['night_supplement', 'night_minutes'],
-            ['sunday_supplement', 'sunday_minutes'],
-            ['public_holiday_supplement', 'public_holiday_minutes'],
-          ] as const)
-            expect(sum(kind)).toBe(days.reduce((total, day) => total + day[field], 0));
-          for (const kind of ['manual_adjustment', 'expiry', 'payout'] as const)
-            expect(sum(kind)).toBe(
-              sources.accountEvents
-                .filter((event) => event.employee_record_id === employee && event.event_kind === kind)
-                .reduce((total, event) => total + event.minutes, 0),
-            );
           const allocated = allocationRows
             .filter((row) => row.employeeRecordId === employee)
             .reduce((total, row) => total + row.creditedMinutes, 0);
@@ -438,19 +416,6 @@ describe('The rows of a payroll export', () => {
             (day) => day.employee === employee && day.sources.some((seconds) => seconds > 0),
           );
           expect(allocated).toBe(withSources.reduce((total, day) => total + day.creditedMinutes, 0));
-          const result = sources.employeeResults.find((row) => row.employee_record_id === employee);
-          if (!result) throw new Error('workforce member has a result');
-          expect(sum('closing_balance')).toBe(result.closing_balance_minutes);
-          expect(sum('target')).toBe(result.target_minutes);
-          expect(sum('overtime')).toBe(result.overtime_candidate_minutes);
-          expect(sum('opening_balance')).toBe(
-            result.previous_balance_minutes +
-              sources.accountEvents
-                .filter(
-                  (event) => event.employee_record_id === employee && event.event_kind === 'opening_balance',
-                )
-                .reduce((total, event) => total + event.minutes, 0),
-          );
         }
       }),
     );

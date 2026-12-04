@@ -4,6 +4,7 @@ import type { InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
 import { correctionFact } from '@/lib/testing/time-correction-arbitraries';
 import { berlinMonth } from '@/lib/testing/time-account-arbitraries';
 import { addLocalDays } from '@/lib/date-time/berlin';
+import type { TimePeriodPreparationPayload } from './period-sources';
 import {
   eventMinutesBetween,
   expectedVersionOn,
@@ -253,6 +254,55 @@ function sumPrepared(rows: readonly Record<string, unknown>[], key: string): num
   }, 0);
 }
 
+function expectNightDayParts(
+  result: TimePeriodPreparationPayload,
+  work: number,
+  callout: number,
+  target: number,
+): void {
+  const employee = result.employeePayload.find((row) => row.employee_record_id === 'record-0');
+  if (!employee || typeof employee.id !== 'string') throw new Error('one prepared employee result');
+  const owner = { employee_record_id: 'record-0', employee_result_id: employee.id, local_date: TIME_DAY };
+  const workRow = result.dailyPayload.find((row) => row.activity_kind === 'work');
+  const calloutRow = result.dailyPayload.find((row) => row.activity_kind === 'callout');
+  if (!workRow || !calloutRow) throw new Error('one prepared row per recorded activity');
+  expect(workRow.id).toEqual(expect.any(String));
+  expect(calloutRow.id).toEqual(expect.any(String));
+  expect(workRow.id).not.toBe(calloutRow.id);
+  expect(workRow).toMatchObject({
+    ...owner,
+    source_seconds: work * 60,
+    source_minutes: work,
+    credit_percentage: 100,
+    credited_minutes: work,
+  });
+  expect(calloutRow).toMatchObject({
+    ...owner,
+    source_seconds: callout * 60,
+    source_minutes: callout,
+    credit_percentage: 50,
+    credited_minutes: Math.floor(callout / 2 + 0.5),
+  });
+  expect(result.sourcePayload.find((row) => row.source_id === 'segment')).toMatchObject({
+    employee_result_id: employee.id,
+    daily_result_id: workRow.id,
+    source_snapshot: { sourceSeconds: work * 60 },
+  });
+  expect(result.sourcePayload.find((row) => row.source_id === 'callout')).toMatchObject({
+    employee_result_id: employee.id,
+    daily_result_id: calloutRow.id,
+    source_snapshot: { sourceSeconds: callout * 60 },
+  });
+  expect(
+    result.dailyPayload.filter(
+      (row) => row.target_minutes === target && row.night_minutes === work + callout,
+    ),
+  ).toHaveLength(1);
+  expect(
+    result.dailyPayload.filter((row) => row.target_minutes === 0 && row.night_minutes === 0),
+  ).toHaveLength(1);
+}
+
 if (ownProcess)
   describe('Recorded time prepared for payroll', () => {
     test('a correction and its reversal restore the balance through canonical suppression and legacy projection', async () => {
@@ -376,18 +426,18 @@ if (ownProcess)
               },
             ]);
             expect(result.sourcePayload).toHaveLength(2);
-            expect(
-              result.sourcePayload.find((row) => row.source_id === 'segment')?.source_snapshot,
-            ).toMatchObject({ sourceSeconds: work * 60 });
-            expect(
-              result.sourcePayload.find((row) => row.source_id === 'callout')?.source_snapshot,
-            ).toMatchObject({ sourceSeconds: callout * 60 });
+            expectNightDayParts(result, work, callout, target);
             expect(result.findingPayload.filter((finding) => finding.severity === 'close_blocked')).toEqual(
               [],
             );
           },
         ),
-        { examples: [[15, 15, 480]] },
+        {
+          examples: [
+            [15, 15, 480],
+            [12, 20, 480],
+          ],
+        },
       );
     });
   });
