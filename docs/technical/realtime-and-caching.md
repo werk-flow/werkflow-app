@@ -160,7 +160,7 @@ A surface that reads a window of data owns it through one typed range state. The
 
 The contract is the behavior of the two live-view hooks. A surface does not re-implement it. ESLint messages cite these rules by number.
 
-1. **The provider owns subscriptions.** Components consume the hooks and open no channels. Each hook owns one shared debounce across its tables. The recorded `onAuthStateChange` exception is `app/**/reset-password-form.tsx`, which must react to `PASSWORD_RECOVERY`.
+1. **The provider owns subscriptions.** Components use hooks, never channels. Unsubscribe channels without disconnecting the browser client's socket. Each hook debounces its tables together. The recorded `onAuthStateChange` exception is `app/**/reset-password-form.tsx`, which must react to `PASSWORD_RECOVERY`.
 2. **Focus and visibility catch-up belong to the provider.** A return to the tab after a minimum absence dispatches one coalesced catch-up. A shorter absence dispatches nothing, because the open socket delivered every event. A reconnect always catches up.
 3. **Server props are mount-time data for live components.** `initialData` seeds the first paint; after mount the reader is authoritative. Key a live component by entity id, or pass `resetKey` where a remount is not an option.
 4. **Mutations refresh route-first, then refetch.** Start `router.refresh()` and finish with `view.refresh()`. In the reverse order a stale server payload overwrites the fresh read.

@@ -224,7 +224,9 @@ function useProviderChannel(key: string | null, open: ChannelOpener, registry: L
       authListener.unsubscribe();
       stopWatchingAbsence();
       if (channel) {
-        void supabase.removeChannel(channel);
+        // The browser client owns the shared socket. removeChannel disconnects it when the
+        // last channel leaves, racing a replacement provider's subscribe while it is closing.
+        void channel.unsubscribe();
         channel = null;
       }
     };
