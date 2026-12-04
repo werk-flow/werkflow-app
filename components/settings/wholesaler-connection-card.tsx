@@ -33,7 +33,7 @@ export function WholesalerConnectionCard({
 }: {
   organizationId: string;
   wholesaler: WholesalerConnectionView;
-  suppliers: readonly SupplierOption[];
+  suppliers: readonly SupplierOption[] | null;
   canStoreSecrets: boolean;
 }) {
   const form = useWholesalerConnectionForm(organizationId, wholesaler, suppliers);
@@ -64,7 +64,13 @@ export function WholesalerConnectionCard({
           <Button type="submit" disabled={form.isPending}>
             {form.isPending ? 'Speichert…' : 'Zugang speichern'}
           </Button>
-          {connection && <RemoveConnectionButton organizationId={organizationId} wholesaler={wholesaler} />}
+          {connection && (
+            <RemoveConnectionButton
+              organizationId={organizationId}
+              wholesaler={wholesaler}
+              connectionId={connection.id}
+            />
+          )}
         </CardFooter>
       </form>
     </Card>
@@ -79,7 +85,7 @@ function SupplierField({
 }: {
   form: ConnectionForm;
   wholesaler: WholesalerConnectionView;
-  suppliers: readonly SupplierOption[];
+  suppliers: readonly SupplierOption[] | null;
 }) {
   if (wholesaler.connection) {
     return (
@@ -93,7 +99,11 @@ function SupplierField({
     <Field
       label="Lieferant"
       htmlFor={form.ids.supplier}
-      description="Bestellungen und Preise dieses Großhändlers landen bei diesem Lieferanten."
+      description={
+        suppliers
+          ? 'Bestellungen und Preise dieses Großhändlers landen bei diesem Lieferanten.'
+          : 'Deine Organisation hat mehr als 1.000 Lieferanten, zu viele für diese Liste. WerkFlow legt einen neuen an.'
+      }
       className="sm:col-span-2"
     >
       <SearchableSelect
@@ -102,7 +112,7 @@ function SupplierField({
         onChange={form.setSupplier}
         options={[
           { value: NEW_SUPPLIER, label: `Neu anlegen: ${wholesaler.name}` },
-          ...suppliers.map((option) => ({ value: option.id, label: option.name })),
+          ...(suppliers ?? []).map((option) => ({ value: option.id, label: option.name })),
         ]}
         searchPlaceholder="Lieferant suchen"
         emptyMessage="Kein Lieferant gefunden"
@@ -167,9 +177,11 @@ function LoginFields({ form, wholesaler }: { form: ConnectionForm; wholesaler: W
 function RemoveConnectionButton({
   organizationId,
   wholesaler,
+  connectionId,
 }: {
   organizationId: string;
   wholesaler: WholesalerConnectionView;
+  connectionId: string;
 }) {
   const { showBanner } = useBanner();
   const remove = useServerAction(removeWholesalerConnection);
@@ -185,7 +197,7 @@ function RemoveConnectionButton({
       confirmLabel="Zugang entfernen"
       variant="destructive"
       onConfirm={async () => {
-        const result = await remove.run({ organizationId, wholesalerKey: wholesaler.key });
+        const result = await remove.run({ organizationId, wholesalerKey: wholesaler.key, connectionId });
         if (!result.success)
           return describeFailure(result.error, WHOLESALER_CONNECTION_MESSAGES, REMOVE_ERROR);
         showBanner({ message: `Der Zugang zu ${wholesaler.name} wurde entfernt.`, variant: 'success' });

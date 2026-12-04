@@ -4720,6 +4720,32 @@ export type Database = {
           },
         ];
       };
+      inventory_supplier_connection_signals: {
+        Row: {
+          id: string;
+          organization_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "inventory_supplier_connection_signals_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: true;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       inventory_supplier_connections: {
         Row: {
           client_secret_ciphertext: string | null;
@@ -24235,7 +24261,7 @@ export type Database = {
           p_client_secret_ciphertext: string;
           p_client_secret_key_version: number;
           p_customer_number: string;
-          p_expect_stored: boolean;
+          p_expected_connection_id: string;
           p_organization_id: string;
           p_password_ciphertext: string;
           p_password_key_version: number;

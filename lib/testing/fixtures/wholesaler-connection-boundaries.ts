@@ -10,6 +10,7 @@ import {
   ORGANIZATION_A,
   ORGANIZATION_B,
   installActionWorld,
+  listProfileReferencesInWorld,
   signInAs,
   tableRows,
 } from './action-boundary-world';
@@ -22,6 +23,8 @@ const SUPPLIER_A_OTHER = '47700000-0000-4000-8000-000000000031';
 const SUPPLIER_B = '47700000-0000-4000-8000-000000000032';
 const PASSWORD = 'Nordrohr-Testpasswort-7';
 const CLIENT_SECRET = 'Nordrohr-Client-Geheimnis-9';
+const FORMER_ADMIN = '30000000-0000-4000-8000-0000000000f1';
+const OTHER_CONNECTION = '47700000-0000-4000-8000-0000000000c1';
 
 const world = installActionWorld({
   inventory_suppliers: [
@@ -30,7 +33,11 @@ const world = installActionWorld({
     { id: SUPPLIER_B, organization_id: ORGANIZATION_B, name: 'Großhandel Nordrohr' },
   ],
   inventory_supplier_connections: [],
-  profiles: [{ id: CALLER_ID, first_name: 'Anna', last_name: 'Admin', email: 'anna@example.test' }],
+  profiles: [
+    { id: CALLER_ID, first_name: 'Anna', last_name: 'Admin', email: 'anna@example.test' },
+    // A former Admin without a name: their current email never reaches the old organization.
+    { id: FORMER_ADMIN, first_name: null, last_name: null, email: 'former-admin@example.test' },
+  ],
 });
 const { saveWholesalerConnection, removeWholesalerConnection } = await import(
   '@/lib/wholesaler-access/connection-actions'
@@ -45,7 +52,7 @@ const newLogin = {
   organizationId: ORGANIZATION_A,
   wholesalerKey: 'nordrohr',
   supplier: { kind: 'existing', supplierId: SUPPLIER_A },
-  expectStored: false,
+  expectedConnectionId: null,
   userName: 'sonnenberg',
   customerNumber: '40711',
   password: PASSWORD,
@@ -86,10 +93,12 @@ function storeSavedRow(args: Record<string, unknown>): void {
   }
   if (!existing) rows.push(row);
 }
-world.rpc = ({ args }) => {
+const saveInWorld: typeof world.rpc = ({ name, args }) => {
+  if (name === 'list_profile_references') return listProfileReferencesInWorld(world, args);
   storeSavedRow(args);
   return { data: null, error: null };
 };
+world.rpc = saveInWorld;
 
 // Büro and employees neither set, replace nor remove a login.
 for (const role of ['buero', 'employee'] as const) {
@@ -100,7 +109,12 @@ for (const role of ['buero', 'employee'] as const) {
       ['saveWholesalerConnection', () => saveWholesalerConnection(newLogin)],
       [
         'removeWholesalerConnection',
-        () => removeWholesalerConnection({ organizationId: ORGANIZATION_A, wholesalerKey: 'nordrohr' }),
+        () =>
+          removeWholesalerConnection({
+            organizationId: ORGANIZATION_A,
+            wholesalerKey: 'nordrohr',
+            connectionId: OTHER_CONNECTION,
+          }),
       ],
     ],
     { success: false, error: 'not_authorized' },
@@ -119,7 +133,12 @@ await assertRefused(
     ],
     [
       'removeWholesalerConnection',
-      () => removeWholesalerConnection({ organizationId: ORGANIZATION_B, wholesalerKey: 'nordrohr' }),
+      () =>
+        removeWholesalerConnection({
+          organizationId: ORGANIZATION_B,
+          wholesalerKey: 'nordrohr',
+          connectionId: OTHER_CONNECTION,
+        }),
     ],
   ],
   { success: false, error: 'not_a_member' },
@@ -150,10 +169,7 @@ assert.deepEqual(
   await saveWholesalerConnection({ ...newLogin, supplier: { kind: 'existing', supplierId: SUPPLIER_B } }),
   { success: false, error: 'supplier_not_found' },
 );
-world.rpc = ({ args }) => {
-  storeSavedRow(args);
-  return { data: null, error: null };
-};
+world.rpc = saveInWorld;
 
 // An Admin sets the login: the answer carries no secret, the database gets only ciphertext.
 world.rpcCalls.length = 0;
@@ -178,13 +194,15 @@ assert.deepEqual(
   { ok: true, value: PASSWORD },
 );
 
+const storedId = String(tableRows(world, 'inventory_supplier_connections')[0]?.id);
+
 // Replacing keeps the stored supplier, whatever the form sends; a null password keeps the stored one.
 world.rpcCalls.length = 0;
 assert.deepEqual(
   await saveWholesalerConnection({
     ...newLogin,
     supplier: { kind: 'existing', supplierId: SUPPLIER_A_OTHER },
-    expectStored: true,
+    expectedConnectionId: storedId,
     userName: 'sonnenberg-buero',
     password: null,
     clientSecret: { kind: 'remove' },
@@ -194,11 +212,16 @@ assert.deepEqual(
 assert.equal(world.rpcCalls[0]?.args.p_supplier_id, SUPPLIER_A);
 assert.equal(world.rpcCalls[0]?.args.p_password_ciphertext, null);
 assert.equal(world.rpcCalls[0]?.args.p_client_secret, 'remove');
-assert.equal(world.rpcCalls[0]?.args.p_expect_stored, true);
+assert.equal(world.rpcCalls[0]?.args.p_expected_connection_id, storedId);
 
-// A form that showed no login never overwrites the one another Admin stored meanwhile.
+// A form that showed no login, or another one that was removed and recreated
+// meanwhile, never overwrites the one stored now.
 world.rpcCalls.length = 0;
 assert.deepEqual(await saveWholesalerConnection(newLogin), { success: false, error: 'connection_changed' });
+assert.deepEqual(await saveWholesalerConnection({ ...newLogin, expectedConnectionId: OTHER_CONNECTION }), {
+  success: false,
+  error: 'connection_changed',
+});
 assert.equal(world.rpcCalls.length, 0);
 
 // Without the server key, not even the user name of a stored login changes.
@@ -206,7 +229,7 @@ delete process.env.WHOLESALER_ACCESS_KEY;
 assert.deepEqual(
   await saveWholesalerConnection({
     ...newLogin,
-    expectStored: true,
+    expectedConnectionId: storedId,
     password: null,
     clientSecret: { kind: 'keep' },
   }),
@@ -216,14 +239,24 @@ assert.equal(world.rpcCalls.length, 0);
 process.env.WHOLESALER_ACCESS_KEY = key;
 
 // Nobody reads a secret back: Admin's settings and Büro's flags carry none.
+Object.assign(tableRows(world, 'inventory_supplier_connections')[0] ?? {}, {
+  client_secret_ciphertext: 'c2VjcmV0',
+  client_secret_key_version: 1,
+  client_secret_set_at: '2026-12-04T09:00:00Z',
+  client_secret_set_by: FORMER_ADMIN,
+});
 const context = { userId: CALLER_ID, orgId: ORGANIZATION_A, role: 'admin', isManagerOrAbove: true } as const;
 const settings = await readWholesalerConnectionSettings(context);
 const shown = JSON.stringify(settings);
-for (const secret of [PASSWORD, passwordCiphertext, 'ciphertext'])
+for (const secret of [PASSWORD, passwordCiphertext, 'ciphertext', 'c2VjcmV0', 'former-admin@example.test'])
   assert.ok(!shown.includes(secret), `the settings read showed ${secret}`);
 assert.equal(
   settings.wholesalers.find((entry) => entry.key === 'nordrohr')?.connection?.password.setByName,
   'Anna Admin',
+);
+assert.equal(
+  settings.wholesalers.find((entry) => entry.key === 'nordrohr')?.connection?.clientSecret?.setByName,
+  'ehemaliges Mitglied',
 );
 const flags = await readWholesalerAccessFlags({ ...context, role: 'buero' });
 assert.deepEqual(
@@ -245,6 +278,17 @@ assert.deepEqual(
   await openWholesalerLogin({ ...context, role: 'employee', isManagerOrAbove: false }, 'nordrohr'),
   { success: false, error: 'not_authorized' },
 );
+// A ciphertext sealed for no row fails closed, never as an empty secret.
+assert.deepEqual(await openWholesalerLogin({ ...context, role: 'buero' }, 'nordrohr'), {
+  success: false,
+  error: 'secret_unreadable',
+});
+Object.assign(tableRows(world, 'inventory_supplier_connections')[0] ?? {}, {
+  client_secret_ciphertext: null,
+  client_secret_key_version: null,
+  client_secret_set_at: null,
+  client_secret_set_by: null,
+});
 const opened = await openWholesalerLogin({ ...context, role: 'buero' }, 'nordrohr');
 assert.ok(opened.success);
 assert.equal(opened.login.password, PASSWORD);
@@ -262,9 +306,22 @@ assert.deepEqual(await openWholesalerLogin({ ...context, orgId: ORGANIZATION_B }
   error: 'secret_unreadable',
 });
 
+// A confirmation that named another login removes nothing.
+assert.deepEqual(
+  await removeWholesalerConnection({
+    organizationId: ORGANIZATION_A,
+    wholesalerKey: 'nordrohr',
+    connectionId: OTHER_CONNECTION,
+  }),
+  { success: false, error: 'connection_changed' },
+);
 // An Admin removes A's login; B's row of the same wholesaler stays.
 assert.deepEqual(
-  await removeWholesalerConnection({ organizationId: ORGANIZATION_A, wholesalerKey: 'nordrohr' }),
+  await removeWholesalerConnection({
+    organizationId: ORGANIZATION_A,
+    wholesalerKey: 'nordrohr',
+    connectionId: storedId,
+  }),
   {
     success: true,
   },
@@ -275,6 +332,10 @@ assert.deepEqual(
 );
 // A second removal finds nothing and says the login changed meanwhile.
 assert.deepEqual(
-  await removeWholesalerConnection({ organizationId: ORGANIZATION_A, wholesalerKey: 'nordrohr' }),
+  await removeWholesalerConnection({
+    organizationId: ORGANIZATION_A,
+    wholesalerKey: 'nordrohr',
+    connectionId: storedId,
+  }),
   { success: false, error: 'connection_changed' },
 );

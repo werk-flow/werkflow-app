@@ -2,9 +2,9 @@ import 'server-only';
 
 import type { ActionContext } from '@/lib/org/action-context';
 import { logError } from '@/lib/logging';
-import { formatProfileName } from '@/lib/members/profile-name';
+import { readProfileReferences } from '@/lib/profile-reference';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
+import { readAllRows, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import type {
   StoredSecret,
   SupplierOption,
@@ -19,14 +19,15 @@ import { listKnownWholesalers } from './known-wholesalers';
 
 /** Every non-secret column; a reader never asks for more. */
 const CONNECTION_COLUMNS =
-  'wholesaler_key, supplier_id, user_name, customer_number, password_set_at, password_set_by, client_secret_set_at, client_secret_set_by';
+  'id, wholesaler_key, supplier_id, user_name, customer_number, password_set_at, password_set_by, client_secret_set_at, client_secret_set_by';
 
 /** An organization holds at most one connection per offered wholesaler. */
 const CONNECTION_ROW_CAP = 200;
-/** Above this, the supplier choice reports an overflow instead of a partial list. */
-const SUPPLIER_ROW_CAP = 2_000;
+/** Above this, the supplier choice says so instead of offering a partial list, as the article dialog's does. */
+const SUPPLIER_ROW_CAP = 1_000;
 
 type ConnectionRow = {
+  id: string;
   wholesaler_key: string;
   supplier_id: string;
   user_name: string;
@@ -60,10 +61,10 @@ async function readConnectionRows(organizationId: string): Promise<ConnectionRow
 export async function readStoredConnection(
   organizationId: string,
   wholesalerKey: string,
-): Promise<{ supplierId: string } | null> {
+): Promise<{ id: string; supplierId: string } | null> {
   const { data, error } = await createSupabaseAdminClient()
     .from('inventory_supplier_connections')
-    .select('supplier_id')
+    .select('id, supplier_id')
     .eq('organization_id', organizationId)
     .eq('wholesaler_key', wholesalerKey)
     .maybeSingle();
@@ -71,7 +72,7 @@ export async function readStoredConnection(
     logError('readStoredConnection: connection read failed', error);
     throw new Error('load_failed');
   }
-  return data ? { supplierId: data.supplier_id } : null;
+  return data ? { id: data.id, supplierId: data.supplier_id } : null;
 }
 
 /** Büro's and Admin's view: per offered wholesaler only whether a login is stored. */
@@ -85,8 +86,9 @@ export async function readWholesalerAccessFlags(context: ActionContext): Promise
   }));
 }
 
-async function readSuppliers(organizationId: string): Promise<SupplierOption[]> {
-  const { data, error } = await readCompleteRows(
+/** The organization's suppliers for the choice, or null when there are more than the choice lists. */
+async function readSuppliers(organizationId: string): Promise<SupplierOption[] | null> {
+  const { data, error, overflow } = await readAllRows(
     (from, to) =>
       createSupabaseAdminClient()
         .from('inventory_suppliers')
@@ -95,47 +97,80 @@ async function readSuppliers(organizationId: string): Promise<SupplierOption[]> 
         .order('name')
         .order('id')
         .range(from, to),
-    SUPPLIER_ROW_CAP,
+    { cap: SUPPLIER_ROW_CAP },
   );
   if (error) {
     logError('readSuppliers: suppliers read failed', error);
     throw new Error('load_failed');
   }
-  return data;
+  return overflow ? null : data;
 }
 
-async function readNames(userIds: readonly string[]): Promise<Map<string, string>> {
-  if (userIds.length === 0) return new Map();
-  const { data, error } = await readInBatches([...new Set(userIds)], (batch) =>
+/** The names of the connections' suppliers, read by id, so they show whatever the choice lists. */
+async function readSupplierNames(
+  organizationId: string,
+  ids: readonly string[],
+): Promise<Map<string, string>> {
+  const { data, error } = await readInBatches([...new Set(ids)], (batch) =>
     createSupabaseAdminClient()
-      .from('profiles')
-      .select('id, first_name, last_name, email')
+      .from('inventory_suppliers')
+      .select('id, name')
+      .eq('organization_id', organizationId)
       .in('id', [...batch]),
   );
   if (error) {
-    logError('readNames: profiles read failed', error);
+    logError('readSupplierNames: suppliers read failed', error);
     throw new Error('load_failed');
   }
-  return new Map(data.map((profile) => [profile.id, formatProfileName(profile)]));
+  return new Map(data.map((supplier) => [supplier.id, supplier.name]));
+}
+
+/**
+ * Who stored each secret, through the organization-scoped profile reader: a
+ * former member keeps their name but never shows their current email.
+ */
+async function readSetterNames(
+  organizationId: string,
+  userIds: readonly string[],
+): Promise<Map<string, string>> {
+  const { data, error } = await readProfileReferences(createSupabaseAdminClient(), organizationId, [
+    ...new Set(userIds),
+  ]);
+  if (error) {
+    logError('readSetterNames: profile references read failed', error);
+    throw new Error('load_failed');
+  }
+  const names = new Map<string, string>();
+  for (const [id, person] of data) {
+    const name = [person.firstName, person.lastName].filter(Boolean).join(' ') || person.email;
+    if (name) names.set(id, name);
+  }
+  return names;
 }
 
 /** The Admin's settings: each offered wholesaler with its stored connection, and the supplier choice. */
 export async function readWholesalerConnectionSettings(
   context: ActionContext,
-): Promise<{ wholesalers: WholesalerConnectionView[]; suppliers: SupplierOption[] }> {
+): Promise<{ wholesalers: WholesalerConnectionView[]; suppliers: SupplierOption[] | null }> {
   if (context.role !== 'admin') throw new Error('not_authorized');
   const [rows, suppliers] = await Promise.all([
     readConnectionRows(context.orgId),
     readSuppliers(context.orgId),
   ]);
-  const names = await readNames(
-    rows.flatMap((row) => [row.password_set_by, row.client_secret_set_by]).filter((id) => id !== null),
-  );
+  const [names, supplierNames] = await Promise.all([
+    readSetterNames(
+      context.orgId,
+      rows.flatMap((row) => [row.password_set_by, row.client_secret_set_by]).filter((id) => id !== null),
+    ),
+    readSupplierNames(
+      context.orgId,
+      rows.map((row) => row.supplier_id),
+    ),
+  ]);
   const stored = (setAt: string, setBy: string | null): StoredSecret => ({
     setAt,
     setByName: (setBy && names.get(setBy)) ?? 'ehemaliges Mitglied',
   });
-  const supplierNames = new Map(suppliers.map((supplier) => [supplier.id, supplier.name]));
   const byKey = new Map(rows.map((row) => [row.wholesaler_key, row]));
   const wholesalers = listKnownWholesalers().map((wholesaler): WholesalerConnectionView => {
     const row = byKey.get(wholesaler.key);
@@ -144,6 +179,7 @@ export async function readWholesalerConnectionSettings(
       name: wholesaler.name,
       connection: row
         ? {
+            id: row.id,
             supplierName: supplierNames.get(row.supplier_id) ?? wholesaler.name,
             userName: row.user_name,
             customerNumber: row.customer_number,

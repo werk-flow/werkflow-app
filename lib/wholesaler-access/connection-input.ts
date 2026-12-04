@@ -23,8 +23,8 @@ export const saveWholesalerConnectionInputSchema = z.object({
     z.object({ kind: z.literal('existing'), supplierId: uuidSchema }),
     z.object({ kind: z.literal('new') }),
   ]),
-  /** Whether the form showed a stored login: a save from a stale form is refused. */
-  expectStored: z.boolean(),
+  /** The stored login the form showed, null for none: a save from a stale form is refused. */
+  expectedConnectionId: uuidSchema.nullable(),
   userName: userNameSchema,
   customerNumber: customerNumberSchema,
   /** Null keeps the stored password; a new connection needs one. */
@@ -40,6 +40,8 @@ export type SaveWholesalerConnectionInput = z.input<typeof saveWholesalerConnect
 export const removeWholesalerConnectionInputSchema = z.object({
   organizationId: uuidSchema,
   wholesalerKey: wholesalerKeySchema,
+  /** The stored login the confirmation named: another one is never removed. */
+  connectionId: uuidSchema,
 });
 
 /** When and by whom a write-only secret was stored; never the value. */
@@ -50,6 +52,8 @@ export type WholesalerConnectionView = {
   key: string;
   name: string;
   connection: {
+    /** The row's id, so a save or removal acts only on the login the form showed. */
+    id: string;
     supplierName: string;
     userName: string;
     customerNumber: string | null;

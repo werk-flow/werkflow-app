@@ -1,3 +1,4 @@
+import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { WholesalerAccessFlags } from '@/components/settings/wholesaler-connection-flags';
 import { WholesalerConnectionList } from '@/components/settings/wholesaler-connection-list';
@@ -20,21 +21,31 @@ export default async function GrosshaendlerSettingsPage() {
     role: membership.role,
     isManagerOrAbove: isManagerRole(membership.role),
   };
+  // A save or removal in another session reads the route again; the signal carries no login data.
+  const live = <LiveRouteRefresh tables={['inventory_supplier_connection_signals']} />;
   if (membership.role !== 'admin') {
     const flags = await readWholesalerAccessFlags(context).catch(() => null);
     if (!flags) return <LoadError />;
-    return <WholesalerAccessFlags flags={flags} />;
+    return (
+      <>
+        {live}
+        <WholesalerAccessFlags flags={flags} />
+      </>
+    );
   }
   const settings = await readWholesalerConnectionSettings(context).catch(() => null);
   if (!settings) return <LoadError />;
   return (
-    <WholesalerConnectionList
-      key={membership.orgId}
-      organizationId={membership.orgId}
-      wholesalers={settings.wholesalers}
-      suppliers={settings.suppliers}
-      canStoreSecrets={hasWholesalerAccessKey()}
-    />
+    <>
+      {live}
+      <WholesalerConnectionList
+        key={membership.orgId}
+        organizationId={membership.orgId}
+        wholesalers={settings.wholesalers}
+        suppliers={settings.suppliers}
+        canStoreSecrets={hasWholesalerAccessKey()}
+      />
+    </>
   );
 }
 

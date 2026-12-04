@@ -62,6 +62,8 @@ type ExcludedTable =
   // The organization's wholesaler logins: sealed credentials for WerkFlow's
   // own calls, not a record; no copy leaves the server (werk-flow/werkflow-planning#756).
   | 'inventory_supplier_connections'
+  // A timestamp that tells an open „Großhändler“ page to read again.
+  | 'inventory_supplier_connection_signals'
   // Delivery state of Stripe's signals to WerkFlow's own billing: event ids,
   // no record of the organization.
   | 'werkflow_billing_signals'

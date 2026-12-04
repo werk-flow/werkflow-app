@@ -78,21 +78,22 @@ export async function saveWholesalerConnection(
   if (!auth.success) return auth;
   const { context } = auth;
   if (context.role !== 'admin') return { success: false, error: 'not_authorized' };
-  const { wholesalerKey, supplier, expectStored, userName, customerNumber, password, clientSecret } =
+  const { wholesalerKey, supplier, expectedConnectionId, userName, customerNumber, password, clientSecret } =
     parsed.data;
   const wholesaler = findKnownWholesaler(wholesalerKey);
   if (!wholesaler) return { success: false, error: 'unknown_wholesaler' };
   // Without the key no login changes here, not even its user name: the page says saving is unavailable.
   if (!hasWholesalerAccessKey()) return { success: false, error: 'access_key_missing' };
 
-  let stored: { supplierId: string } | null;
+  let stored: { id: string; supplierId: string } | null;
   try {
     stored = await readStoredConnection(context.orgId, wholesaler.key);
   } catch {
     return { success: false, error: 'load_failed' };
   }
   // A form that saw another state than the stored one never overwrites it.
-  if ((stored !== null) !== expectStored) return { success: false, error: 'connection_changed' };
+  if (stored?.id !== expectedConnectionId?.toLowerCase())
+    return { success: false, error: 'connection_changed' };
   if (!stored && password === null) return { success: false, error: 'password_required' };
   if (!stored && clientSecret.kind === 'remove') return { success: false, error: 'invalid_input' };
   // A stored connection keeps its supplier: its secrets are sealed against it.
@@ -119,7 +120,7 @@ export async function saveWholesalerConnection(
       p_client_secret: clientSecret.kind,
       p_client_secret_ciphertext: sealedClientSecret?.ciphertext ?? null,
       p_client_secret_key_version: sealedClientSecret?.keyVersion ?? null,
-      p_expect_stored: expectStored,
+      p_expected_connection_id: expectedConnectionId,
     }),
   );
   if (error) {
@@ -136,6 +137,7 @@ export async function saveWholesalerConnection(
 export async function removeWholesalerConnection(input: {
   organizationId: string;
   wholesalerKey: string;
+  connectionId: string;
 }): Promise<
   ActionResult<
     object,
@@ -157,12 +159,13 @@ export async function removeWholesalerConnection(input: {
     .delete()
     .eq('organization_id', auth.context.orgId)
     .eq('wholesaler_key', parsed.data.wholesalerKey)
+    .eq('id', parsed.data.connectionId)
     .select('id');
   if (error) {
     logError('removeWholesalerConnection: connection delete failed', error);
     return { success: false, error: 'remove_failed' };
   }
-  // Another Admin removed it first; the page reloads to the stored state.
+  // Another Admin removed or replaced it first; the page reloads to the stored state.
   if (data.length === 0) return { success: false, error: 'connection_changed' };
   revalidatePath(SETTINGS_PATH);
   return { success: true };

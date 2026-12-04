@@ -14,7 +14,8 @@ export function WholesalerConnectionList({
 }: {
   organizationId: string;
   wholesalers: readonly WholesalerConnectionView[];
-  suppliers: readonly SupplierOption[];
+  /** Null when the organization has more suppliers than the choice lists. */
+  suppliers: readonly SupplierOption[] | null;
   canStoreSecrets: boolean;
 }) {
   if (wholesalers.length === 0) return <NoWholesalers />;

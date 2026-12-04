@@ -107,6 +107,8 @@ export const REALTIME_TABLES = [
   'problem_report_signals',
   // The billing page's signal: a change of WerkFlow's subscription or invoices reaches the Admin's open page.
   'werkflow_billing_page_signals',
+  // The „Großhändler“ page's signal: a saved or removed wholesaler login reaches Admin's and Büro's open page.
+  'inventory_supplier_connection_signals',
 ] as const;
 
 export type RealtimeTable = (typeof REALTIME_TABLES)[number];

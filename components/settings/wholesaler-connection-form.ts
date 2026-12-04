@@ -20,7 +20,8 @@ type FieldErrors = Partial<Record<string, string>>;
 type FieldIds = Record<'supplier' | 'userName' | 'customerNumber' | 'password' | 'clientSecret', string>;
 
 /** The supplier a new connection starts with: the one named like the wholesaler, or a new one. */
-function initialSupplier(name: string, suppliers: readonly SupplierOption[]): string {
+function initialSupplier(name: string, suppliers: readonly SupplierOption[] | null): string {
+  if (!suppliers) return NEW_SUPPLIER;
   const lower = name.toLocaleLowerCase('de-DE');
   return suppliers.find((supplier) => supplier.name.toLocaleLowerCase('de-DE') === lower)?.id ?? NEW_SUPPLIER;
 }
@@ -48,7 +49,7 @@ export type ConnectionForm = ReturnType<typeof useWholesalerConnectionForm>;
 export function useWholesalerConnectionForm(
   organizationId: string,
   wholesaler: WholesalerConnectionView,
-  suppliers: readonly SupplierOption[],
+  suppliers: readonly SupplierOption[] | null,
 ) {
   const { connection } = wholesaler;
   const ids: FieldIds = {
@@ -79,7 +80,7 @@ export function useWholesalerConnectionForm(
         organizationId,
         wholesalerKey: wholesaler.key,
         supplier: supplier === NEW_SUPPLIER ? { kind: 'new' } : { kind: 'existing', supplierId: supplier },
-        expectStored: connection !== null,
+        expectedConnectionId: connection?.id ?? null,
         userName,
         customerNumber,
         password: password.kind === 'set' ? password.value : null,

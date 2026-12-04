@@ -2,7 +2,8 @@
 -- 20271020110000_store_wholesaler_logins_encrypted.sql): RLS is on, no role
 -- but service_role reads or writes the table or runs its save function, a
 -- foreign organization's row stays invisible even to a granted reader, and
--- the save refuses a lower role, a foreign supplier and a supplier change.
+-- the save refuses a lower role, a foreign supplier, a supplier change and a
+-- stale form, and the page's live signal reaches only Admin and Büro.
 -- Made-up organizations and wholesalers; the ciphertexts are placeholders.
 begin;
 
@@ -14,6 +15,8 @@ insert into auth.users (
  'authenticated', 'authenticated', 'access-admin@example.test', '', now(), '{}', '{}', now(), now()),
 ('47710000-0000-4000-8000-000000000002', '00000000-0000-0000-0000-000000000000',
  'authenticated', 'authenticated', 'access-buero@example.test', '', now(), '{}', '{}', now(), now()),
+('47710000-0000-4000-8000-000000000003', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'access-employee@example.test', '', now(), '{}', '{}', now(), now()),
 ('47710000-0000-4000-8000-000000000004', '00000000-0000-0000-0000-000000000000',
  'authenticated', 'authenticated', 'access-outsider@example.test', '', now(), '{}', '{}', now(), now());
 
@@ -23,7 +26,8 @@ insert into public.organizations (id, name, admin_id, unique_code) values
 ('47710000-0000-4000-8000-000000000011', 'Fremde Haustechnik',
  '47710000-0000-4000-8000-000000000004', 'ACCESS02');
 insert into public.organization_members (organization_id, user_id, role) values
-('47710000-0000-4000-8000-000000000010', '47710000-0000-4000-8000-000000000002', 'buero');
+('47710000-0000-4000-8000-000000000010', '47710000-0000-4000-8000-000000000002', 'buero'),
+('47710000-0000-4000-8000-000000000010', '47710000-0000-4000-8000-000000000003', 'employee');
 
 -- 30 and 31 are ours, 32 is the foreign organization's.
 insert into public.inventory_suppliers (id, organization_id, name) values
@@ -36,7 +40,7 @@ do $$
 declare
   api_role text;
   v_function constant text :=
-    'public.save_inventory_supplier_connection(uuid, uuid, text, uuid, text, text, text, text, smallint, text, text, smallint, boolean)';
+    'public.save_inventory_supplier_connection(uuid, uuid, text, uuid, text, text, text, text, smallint, text, text, smallint, uuid)';
 begin
   if not (select relrowsecurity from pg_class where oid = 'public.inventory_supplier_connections'::regclass) then
     raise exception 'inventory_supplier_connections has RLS off';
@@ -66,13 +70,13 @@ set local role service_role;
 select public.save_inventory_supplier_connection(
   '47710000-0000-4000-8000-000000000010', '47710000-0000-4000-8000-000000000001', 'nordrohr',
   '47710000-0000-4000-8000-000000000030', null, 'sonnenberg', '40711',
-  'cGxhY2Vob2xkZXI=', 1::smallint, 'set', 'Y2xpZW50', 1::smallint, false
+  'cGxhY2Vob2xkZXI=', 1::smallint, 'set', 'Y2xpZW50', 1::smallint, null
 );
 -- And B's login for the same wholesaler.
 select public.save_inventory_supplier_connection(
   '47710000-0000-4000-8000-000000000011', '47710000-0000-4000-8000-000000000004', 'nordrohr',
   '47710000-0000-4000-8000-000000000032', null, 'fremd', null,
-  'ZnJlbWQ=', 1::smallint, 'keep', null, null, false
+  'ZnJlbWQ=', 1::smallint, 'keep', null, null, null
 );
 reset role;
 
@@ -94,7 +98,7 @@ begin
     begin
       perform public.save_inventory_supplier_connection(
         '47710000-0000-4000-8000-000000000010', v_user, 'westrohr',
-        '47710000-0000-4000-8000-000000000031', null, 'x', null, 'eA==', 1::smallint, 'keep', null, null, false
+        '47710000-0000-4000-8000-000000000031', null, 'x', null, 'eA==', 1::smallint, 'keep', null, null, null
       );
       raise exception 'authenticated executed save_inventory_supplier_connection';
     exception when insufficient_privilege then null;
@@ -133,11 +137,14 @@ declare
   v_new uuid := gen_random_uuid();
   v_message text;
   v_row public.inventory_supplier_connections%rowtype;
+  v_stored uuid;
 begin
+  select id into v_stored from public.inventory_supplier_connections
+  where organization_id = v_org and wholesaler_key = 'nordrohr';
   -- Büro and an outsider never set a login.
   begin
     perform public.save_inventory_supplier_connection(v_org, v_buero, 'westrohr', v_west, null,
-      'buero', null, 'eA==', 1::smallint, 'keep', null, null, false);
+      'buero', null, 'eA==', 1::smallint, 'keep', null, null, null);
     raise exception 'Büro saved a wholesaler login';
   exception when raise_exception then
     get stacked diagnostics v_message = message_text;
@@ -145,7 +152,7 @@ begin
   end;
   begin
     perform public.save_inventory_supplier_connection(v_org, '47710000-0000-4000-8000-000000000004',
-      'westrohr', v_west, null, 'fremd', null, 'eA==', 1::smallint, 'keep', null, null, false);
+      'westrohr', v_west, null, 'fremd', null, 'eA==', 1::smallint, 'keep', null, null, null);
     raise exception 'an outsider saved a wholesaler login';
   exception when raise_exception then
     get stacked diagnostics v_message = message_text;
@@ -154,7 +161,7 @@ begin
   -- A foreign organization's supplier is refused.
   begin
     perform public.save_inventory_supplier_connection(v_org, v_admin, 'westrohr', v_foreign, null,
-      'x', null, 'eA==', 1::smallint, 'keep', null, null, false);
+      'x', null, 'eA==', 1::smallint, 'keep', null, null, null);
     raise exception 'a foreign supplier was connected';
   exception when raise_exception then
     get stacked diagnostics v_message = message_text;
@@ -163,7 +170,7 @@ begin
   -- One supplier holds one wholesaler's login.
   begin
     perform public.save_inventory_supplier_connection(v_org, v_admin, 'westrohr', v_nord, null,
-      'x', null, 'eA==', 1::smallint, 'keep', null, null, false);
+      'x', null, 'eA==', 1::smallint, 'keep', null, null, null);
     raise exception 'a supplier took a second login';
   exception when raise_exception then
     get stacked diagnostics v_message = message_text;
@@ -172,16 +179,17 @@ begin
   -- A stored login keeps its supplier, since its ciphertexts are bound to it.
   begin
     perform public.save_inventory_supplier_connection(v_org, v_admin, 'nordrohr', v_west, null,
-      'x', null, null, null, 'keep', null, null, true);
+      'x', null, null, null, 'keep', null, null, v_stored);
     raise exception 'a stored login changed its supplier';
   exception when raise_exception then
     get stacked diagnostics v_message = message_text;
     if v_message is distinct from 'supplier_fixed' then raise; end if;
   end;
-  -- A form that saw no login never overwrites a stored one, and the other way round.
+  -- A form that saw no login never overwrites a stored one, and one that saw
+  -- another login (removed and recreated meanwhile) changes nothing.
   begin
     perform public.save_inventory_supplier_connection(v_org, v_admin, 'nordrohr', v_nord, null,
-      'x', null, 'eA==', 1::smallint, 'keep', null, null, false);
+      'x', null, 'eA==', 1::smallint, 'keep', null, null, null);
     raise exception 'a stale form overwrote a stored login';
   exception when raise_exception then
     get stacked diagnostics v_message = message_text;
@@ -189,7 +197,7 @@ begin
   end;
   begin
     perform public.save_inventory_supplier_connection(v_org, v_admin, 'westrohr', v_west, null,
-      'x', null, null, null, 'keep', null, null, true);
+      'x', null, null, null, 'keep', null, null, gen_random_uuid());
     raise exception 'a stale form changed a removed login';
   exception when raise_exception then
     get stacked diagnostics v_message = message_text;
@@ -198,7 +206,7 @@ begin
   -- A connection that fails after its new supplier was inserted leaves neither row.
   begin
     perform public.save_inventory_supplier_connection(v_org, v_admin, 'ostrohr', v_new,
-      'Großhandel Ostrohr', ' ', null, 'eA==', 1::smallint, 'keep', null, null, false);
+      'Großhandel Ostrohr', ' ', null, 'eA==', 1::smallint, 'keep', null, null, null);
     raise exception 'a blank user name was saved';
   exception when check_violation then null;
   end;
@@ -209,7 +217,7 @@ begin
   -- A new supplier must not collide with an existing name.
   begin
     perform public.save_inventory_supplier_connection(v_org, v_admin, 'westrohr', v_new,
-      'großhandel westrohr', 'x', null, 'eA==', 1::smallint, 'keep', null, null, false);
+      'großhandel westrohr', 'x', null, 'eA==', 1::smallint, 'keep', null, null, null);
     raise exception 'a duplicate supplier was created';
   exception when raise_exception then
     get stacked diagnostics v_message = message_text;
@@ -218,7 +226,7 @@ begin
 
   -- Replacing: a null password keeps the stored one; the client secret is removed.
   perform public.save_inventory_supplier_connection(v_org, v_admin, 'nordrohr', v_nord, null,
-    'sonnenberg-buero', null, null, null, 'remove', null, null, true);
+    'sonnenberg-buero', null, null, null, 'remove', null, null, v_stored);
   select * into v_row from public.inventory_supplier_connections
   where organization_id = v_org and wholesaler_key = 'nordrohr';
   if v_row.user_name is distinct from 'sonnenberg-buero' or v_row.customer_number is not null
@@ -230,7 +238,7 @@ begin
 
   -- A new supplier named like the wholesaler is created with the connection.
   perform public.save_inventory_supplier_connection(v_org, v_admin, 'suedrohr', v_new,
-    'Großhandel Südrohr', 'sonnenberg', null, 'eA==', 2::smallint, 'keep', null, null, false);
+    'Großhandel Südrohr', 'sonnenberg', null, 'eA==', 2::smallint, 'keep', null, null, null);
   if not exists (
     select 1 from public.inventory_suppliers supplier
     join public.inventory_supplier_connections connection on connection.supplier_id = supplier.id
@@ -248,5 +256,52 @@ begin
 end;
 $$;
 reset role;
+
+-- Each save and removal touches the organization's signal row, which Admin and
+-- Büro read and an employee or outsider does not; it holds no login data.
+do $$
+declare
+  v_org constant uuid := '47710000-0000-4000-8000-000000000010';
+  v_user uuid;
+  v_seen bigint;
+begin
+  if (select count(*) from public.inventory_supplier_connection_signals where organization_id = v_org) is distinct from 1 then
+    raise exception 'a save did not signal its organization';
+  end if;
+  update public.inventory_supplier_connection_signals set updated_at = now() - interval '1 hour'
+  where organization_id = v_org;
+  delete from public.inventory_supplier_connections where organization_id = v_org and wholesaler_key = 'suedrohr';
+  if exists (select 1 from public.inventory_supplier_connection_signals
+             where organization_id = v_org and updated_at < now()) then
+    raise exception 'a removal did not touch the signal row';
+  end if;
+  foreach v_user in array array[
+    '47710000-0000-4000-8000-000000000001'::uuid, '47710000-0000-4000-8000-000000000002'::uuid,
+    '47710000-0000-4000-8000-000000000003'::uuid, '47710000-0000-4000-8000-000000000004'::uuid
+  ] loop
+    perform set_config('request.jwt.claims', json_build_object('sub', v_user, 'role', 'authenticated')::text, true);
+    execute 'set local role authenticated';
+    select count(*) into v_seen from public.inventory_supplier_connection_signals where organization_id = v_org;
+    execute 'reset role';
+    if v_seen is distinct from (case when v_user in ('47710000-0000-4000-8000-000000000001',
+        '47710000-0000-4000-8000-000000000002') then 1 else 0 end) then
+      raise exception 'user % saw % signal rows of Sonnenberg', v_user, v_seen;
+    end if;
+  end loop;
+end;
+$$;
+
+-- Deleting an organization removes its logins and signals nothing that blocks it.
+delete from public.organizations where id = '47710000-0000-4000-8000-000000000011';
+do $$
+begin
+  if exists (select 1 from public.inventory_supplier_connections
+             where organization_id = '47710000-0000-4000-8000-000000000011')
+    or exists (select 1 from public.inventory_supplier_connection_signals
+               where organization_id = '47710000-0000-4000-8000-000000000011') then
+    raise exception 'a deleted organization kept a login or a signal';
+  end if;
+end;
+$$;
 
 rollback;

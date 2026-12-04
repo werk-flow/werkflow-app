@@ -56,9 +56,9 @@ grant select, insert, update, delete on table public.inventory_supplier_connecti
 -- given id when new, so the server could seal against it first) and the
 -- connection row change in one call. p_supplier_name is null for an existing
 -- supplier. A null password ciphertext keeps the stored one; p_client_secret
--- is 'keep', 'set' or 'remove'. p_expect_stored is what the form showed: a
--- save from a form that saw no login refuses when one exists meanwhile, and
--- the other way round, so a stale form never overwrites another Admin's login.
+-- is 'keep', 'set' or 'remove'. p_expected_connection_id is the login the
+-- form showed, null for none: a save from a form that saw another login, or
+-- none, refuses, so a stale form never overwrites another Admin's login.
 create function public.save_inventory_supplier_connection(
   p_organization_id uuid,
   p_actor_id uuid,
@@ -72,7 +72,7 @@ create function public.save_inventory_supplier_connection(
   p_client_secret text,
   p_client_secret_ciphertext text,
   p_client_secret_key_version smallint,
-  p_expect_stored boolean
+  p_expected_connection_id uuid
 ) returns void
 language plpgsql security invoker set search_path = ''
 as $$
@@ -91,15 +91,16 @@ begin
   if p_client_secret is null or p_client_secret not in ('keep', 'set', 'remove')
     or (p_client_secret = 'set') <> (p_client_secret_ciphertext is not null)
     or (p_client_secret_ciphertext is null) <> (p_client_secret_key_version is null)
-    or (p_password_ciphertext is null) <> (p_password_key_version is null)
-    or p_expect_stored is null then
+    or (p_password_ciphertext is null) <> (p_password_key_version is null) then
     raise exception 'invalid_input';
   end if;
 
   select * into v_existing from public.inventory_supplier_connections connection
   where connection.organization_id = p_organization_id and connection.wholesaler_key = p_wholesaler_key
   for update;
-  if found <> p_expect_stored then raise exception 'connection_changed'; end if;
+  if v_existing.id is distinct from p_expected_connection_id then
+    raise exception 'connection_changed';
+  end if;
 
   if found then
     -- The ciphertexts are bound to the supplier, so a connection keeps it.
@@ -157,8 +158,63 @@ end;
 $$;
 
 revoke all on function public.save_inventory_supplier_connection(
-  uuid, uuid, text, uuid, text, text, text, text, smallint, text, text, smallint, boolean
+  uuid, uuid, text, uuid, text, text, text, text, smallint, text, text, smallint, uuid
 ) from public, anon, authenticated;
 grant execute on function public.save_inventory_supplier_connection(
-  uuid, uuid, text, uuid, text, text, text, text, smallint, text, text, smallint, boolean
+  uuid, uuid, text, uuid, text, text, text, text, smallint, text, text, smallint, uuid
 ) to service_role;
+
+-- The „Großhändler“ page's live signal. The connection rows have no client
+-- access, so each change touches the organization's signal row, which Realtime
+-- delivers to the organization's Admin and Büro; their open page reads the
+-- route again. The signal carries no login data. A connection removed with its
+-- organization signals nothing.
+create table public.inventory_supplier_connection_signals (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null unique references public.organizations (id) on delete cascade,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.inventory_supplier_connection_signals enable row level security;
+
+create policy inventory_supplier_connection_signals_manager_select
+  on public.inventory_supplier_connection_signals
+  for select to authenticated
+  using (organization_id in (select app_private.get_user_admin_or_manager_org_ids((select auth.uid()))));
+
+revoke all on table public.inventory_supplier_connection_signals from public, anon, authenticated, service_role;
+grant select on table public.inventory_supplier_connection_signals to authenticated, service_role;
+
+create unique index inventory_supplier_connection_signals_replident_idx
+  on public.inventory_supplier_connection_signals (id, organization_id);
+alter table public.inventory_supplier_connection_signals
+  replica identity using index inventory_supplier_connection_signals_replident_idx;
+alter publication supabase_realtime add table public.inventory_supplier_connection_signals;
+-- An organization's deletion skips the per-row notice (20270111100001).
+create trigger emit_realtime_deletion after delete on public.inventory_supplier_connection_signals
+  for each row
+  when (not coalesce(old.organization_id::text = any (pg_catalog.string_to_array(
+    pg_catalog.current_setting('app.deleting_organization_ids', true), ',')), false))
+  execute function app_private.emit_realtime_deletion();
+
+create function app_private.signal_inventory_supplier_connections()
+returns trigger
+language plpgsql
+security definer
+set search_path to ''
+as $$
+declare
+  v_organization_id uuid := case when tg_op = 'DELETE' then old.organization_id else new.organization_id end;
+begin
+  insert into public.inventory_supplier_connection_signals (organization_id)
+  select organization.id from public.organizations organization where organization.id = v_organization_id
+  on conflict (organization_id) do update set updated_at = now();
+  return null;
+end;
+$$;
+
+revoke all on function app_private.signal_inventory_supplier_connections() from public, anon, authenticated, service_role;
+
+create trigger inventory_supplier_connections_signal
+  after insert or update or delete on public.inventory_supplier_connections
+  for each row execute function app_private.signal_inventory_supplier_connections();
