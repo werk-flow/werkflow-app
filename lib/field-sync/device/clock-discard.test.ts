@@ -1,6 +1,5 @@
-import 'fake-indexeddb/auto';
-
-import { beforeEach, describe, expect, mock, setSystemTime, test } from 'bun:test';
+import { afterAll, beforeEach, describe, expect, mock, setSystemTime, test } from 'bun:test';
+import { preserveTestProperties } from '@/lib/testing/test-properties';
 
 import {
   CLOCKED_OUT,
@@ -9,6 +8,7 @@ import {
   installTabLocks,
   resetDevice,
   storage,
+  installTimeOutboxStorage,
 } from '@/lib/testing/fixtures/time-outbox';
 import { z } from '@/lib/zod';
 import type { OutboxHolder } from './time-outbox-store';
@@ -40,10 +40,13 @@ else
   });
 
 async function isolatedTests(): Promise<void> {
+  afterAll(() => setSystemTime());
+  installTimeOutboxStorage();
   let sends = 0;
   /** While set, every send waits for it: a request in flight. */
   let inFlight: Promise<void> | null = null;
 
+  afterAll(preserveTestProperties(globalThis, 'window', 'fetch'));
   Object.assign(globalThis, {
     window: { addEventListener: () => undefined, removeEventListener: () => undefined },
     fetch: async (_url: string, init: RequestInit) => {

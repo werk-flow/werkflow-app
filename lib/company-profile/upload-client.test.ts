@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, mock, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 
 import type { ActionResult } from '@/lib/action-result';
 
@@ -22,7 +22,9 @@ mock.module('@/lib/company-profile/actions', () => ({
   },
 }));
 const browserFetch = globalThis.fetch;
-globalThis.fetch = Object.assign(async () => new Response(null, { status: 200 }), browserFetch);
+beforeEach(() => {
+  globalThis.fetch = Object.assign(async () => new Response(null, { status: 200 }), browserFetch);
+});
 const { uploadCompanyFile } = await import('./upload-client');
 
 const upload = () =>
@@ -34,6 +36,7 @@ const upload = () =>
   );
 
 afterEach(() => {
+  globalThis.fetch = browserFetch;
   finalizeAnswers.length = 0;
   finalizeCalls.length = 0;
 });
