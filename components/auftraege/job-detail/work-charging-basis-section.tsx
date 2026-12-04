@@ -1,0 +1,202 @@
+'use client';
+
+import { Pencil, Plus } from 'lucide-react';
+import { useState } from 'react';
+
+import { RegionLoadError } from '@/components/shared/region-load-error';
+import { SectionTitle } from '@/components/shared/section-title';
+import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { FormDisclosure } from '@/components/ui/form-disclosure';
+import { useHydrated } from '@/hooks/use-hydrated';
+import { formatEuroCents } from '@/lib/document-rendering/format';
+import {
+  CHARGING_BASIS_KIND_LABELS,
+  ORDER_CHANNEL_LABELS,
+  type ChargingBasisVersion,
+  type ChargingPricing,
+  type WorkChargingBases,
+} from '@/lib/orders/charging-basis';
+import { discountText } from '@/lib/price-catalog/customer-conditions';
+import type { WorkLeadTarget } from '@/lib/projects/work-lead-types';
+import { formatBerlin, formatGermanDate } from '@/lib/utils';
+import { WorkChargingBasisDialog } from './work-charging-basis-dialog';
+
+/**
+ * Whether the work holds an order from an accepted offer (for a job, also
+ * its project's): `unknown` while the order read failed.
+ */
+type WorkOrderState = 'none' | 'present' | 'unknown';
+
+/**
+ * „Abrechnungsgrundlage“ of a job or project for Admin and Büro: the newest
+ * version is the work's order baseline, the older ones stay readable below
+ * it. Only work confirmed without an order records one. Work with an order has
+ * its Auftragsumfang instead, and versions it kept from before read as
+ * superseded; while the order read failed, the versions show without an
+ * action and the orders section reports the failure.
+ */
+export function WorkChargingBasisSection({
+  target,
+  bases,
+  order,
+}: {
+  target: WorkLeadTarget;
+  bases: WorkChargingBases;
+  order: WorkOrderState;
+}) {
+  const hydrated = useHydrated();
+  const [open, setOpen] = useState(false);
+  if (bases === 'failed') {
+    return (
+      <RegionLoadError title="Die Abrechnungsgrundlage konnte nicht geladen werden">
+        Versuche es in einem Moment erneut.
+      </RegionLoadError>
+    );
+  }
+  const [current, ...earlier] = bases.versions;
+  if (order !== 'none' && !current) return null;
+  const newestVersion = current?.version ?? 0;
+  return (
+    <section aria-labelledby="work-charging-basis-title" className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SectionTitle id="work-charging-basis-title">Abrechnungsgrundlage</SectionTitle>
+        {order === 'none' && current && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={!hydrated}
+            onClick={() => setOpen(true)}
+          >
+            <Pencil className="size-4" />
+            Ändern
+          </Button>
+        )}
+      </div>
+      {current ? (
+        <ChargingBasisVersions current={current} earlier={earlier} superseded={order === 'present'} />
+      ) : (
+        <div className="space-y-3 rounded-lg border bg-card p-4 shadow-xs">
+          <EmptyState size="compact" title="Keine Abrechnungsgrundlage erfasst." />
+          <Button type="button" size="sm" disabled={!hydrated} onClick={() => setOpen(true)}>
+            <Plus className="size-4" />
+            Abrechnungsgrundlage erfassen
+          </Button>
+        </div>
+      )}
+      {open && (
+        <WorkChargingBasisDialog
+          target={target}
+          newestVersion={newestVersion}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </section>
+  );
+}
+
+/** The newest version, the earlier ones in a disclosure, and whether an order superseded them. */
+function ChargingBasisVersions({
+  current,
+  earlier,
+  superseded,
+}: {
+  current: ChargingBasisVersion;
+  earlier: readonly ChargingBasisVersion[];
+  superseded: boolean;
+}) {
+  return (
+    <div className="space-y-3 rounded-lg border bg-card p-4 text-sm shadow-xs">
+      {superseded && (
+        <p className="text-muted-foreground">
+          Abgelöst durch den Auftragsumfang aus dem angenommenen Angebot. Die erfassten Fassungen bleiben
+          lesbar.
+        </p>
+      )}
+      <ChargingBasisVersionView version={current} />
+      {earlier.length > 0 && (
+        <FormDisclosure label={`Frühere Fassungen (${earlier.length})`}>
+          <ol className="space-y-3">
+            {earlier.map((version) => (
+              <li key={version.id} className="rounded-md border p-3">
+                <ChargingBasisVersionView version={version} />
+              </li>
+            ))}
+          </ol>
+        </FormDisclosure>
+      )}
+    </div>
+  );
+}
+
+/** One version: its kind with the rates or the Festpreis, who ordered it when and how, and who recorded it. */
+function ChargingBasisVersionView({ version }: { version: ChargingBasisVersion }) {
+  const { basis } = version;
+  return (
+    <div className="space-y-2 wrap-anywhere">
+      <p className="font-medium">
+        {basis.kind === 'festpreis'
+          ? `Festpreis ${formatEuroCents(basis.fixedPriceCents)} netto`
+          : CHARGING_BASIS_KIND_LABELS.nach_aufwand}
+        <span className="font-normal text-muted-foreground">{` · Fassung ${version.version}`}</span>
+      </p>
+      {basis.kind === 'festpreis' ? (
+        <p className="whitespace-pre-line">{basis.fixedPriceText}</p>
+      ) : (
+        <ChargingRates pricing={basis.pricing} />
+      )}
+      <p>
+        {`Beauftragt von ${version.orderedByName} am ${formatGermanDate(version.orderedOn)} per ${ORDER_CHANNEL_LABELS[version.orderChannel]}`}
+      </p>
+      {version.note && <p className="whitespace-pre-line text-muted-foreground">{version.note}</p>}
+      {version.reason && <p>{`Grund der Änderung: ${version.reason}`}</p>}
+      <p className="text-muted-foreground">
+        {`Erfasst am ${formatBerlin(version.recordedAt, 'date')}`}
+        {version.recordedBy ? ` von ${version.recordedBy}` : ''}
+      </p>
+    </div>
+  );
+}
+
+/** The frozen rates and the material discount, each with where its price came from. */
+function ChargingRates({ pricing }: { pricing: ChargingPricing }) {
+  const { condition } = pricing;
+  return (
+    <div className="space-y-1">
+      {pricing.rates.length === 0 ? (
+        <p className="text-muted-foreground">
+          Für den Auftragstag war keine Leistung der Art Arbeit oder Anfahrt mit Preis im Katalog.
+        </p>
+      ) : (
+        <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
+          {pricing.rates.map((rate) => (
+            <div key={rate.leistungId} className="contents">
+              <dt>
+                {rate.name} <span className="text-muted-foreground">{rate.number}</span>
+              </dt>
+              <dd className="text-right tabular-nums">
+                {`${formatEuroCents(rate.priceCents)} je ${rate.unitLabel}`}
+                {rate.listPriceCents !== null && rate.priceCents !== rate.listPriceCents && (
+                  <span className="block text-xs text-muted-foreground">
+                    {`Liste ${formatEuroCents(rate.listPriceCents)}`}
+                  </span>
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <p>
+        {pricing.materialDiscountTenths > 0
+          ? `Material: ${discountText(pricing.materialDiscountTenths)} % Nachlass auf den Listenpreis`
+          : 'Material zum Listenpreis'}
+      </p>
+      <p className="text-muted-foreground">
+        {condition
+          ? `Nach Kundenkondition Version ${condition.version}, gültig ab ${formatGermanDate(condition.validFrom)}`
+          : 'Ohne Kundenkondition: Listenpreise'}
+      </p>
+    </div>
+  );
+}

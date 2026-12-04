@@ -15,6 +15,7 @@ import {
   type BreakPolicyValues,
 } from './settings';
 import { calculateBreakSessions, calculateWorkSessions } from './work-sessions';
+import { standbyCountsOn, uncountedStandbySessionMinutes } from './standby-rule';
 import {
   addLocalDays,
   formatBerlinLocalDate,
@@ -117,7 +118,15 @@ export function buildWeeklyTimeData(
     const totalMinutes = calculateTotalMinutes(workSessions) + trackedBreakMinutes;
     const target = weekTargets?.[i];
     const breakdown = computeDayBreakdown(
-      { presenceMinutes: totalMinutes, standbyMinutes: activityMinutes.standbyMinutes, trackedBreakMinutes },
+      {
+        presenceMinutes: totalMinutes,
+        standbyMinutes: activityMinutes.standbyMinutes,
+        uncountedStandbyMinutes: uncountedStandbySessionMinutes(
+          workSessions,
+          standbyCountsOn(settings.standbyRules, key),
+        ),
+        trackedBreakMinutes,
+      },
       // The snapshot counts every day by its last entry, today too; the live
       // views lay today's running split over it (`computeZeiterfassungLiveTotals`, `memberLiveDay`).
       dayBreakPolicy(settings, dayEntries, false),
@@ -132,7 +141,8 @@ export function buildWeeklyTimeData(
       breakMinutes: breakdown.breakMinutes,
       overtimeMinutes: breakdown.overtimeMinutes,
       // Category minutes explain totalMinutes; they do not add to it. Travel,
-      // standby, call-out and internal activity are parts of the working time.
+      // call-out, internal activity and standby the rule counts are parts of
+      // the working time.
       ...activityMinutes,
       target,
     });

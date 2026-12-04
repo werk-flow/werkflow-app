@@ -48,8 +48,12 @@ type UseMaintenancePlanFormOptions = {
   /** Null: the catalog read failed, and the template field shows the failure. */
   templates: MaintenanceTemplateOption[] | null;
   initial: MaintenancePlanItem | undefined;
+  /** The values a new plan starts with, such as those of the plan a replacement ended. */
+  prefill: MaintenancePlanFormState | undefined;
   onSubmitted: ((submission: MaintenancePlanCreateSubmission) => void) | undefined;
   onSaved: (() => void) | undefined;
+  /** Takes over from closing the dialog once the server saved a new plan. */
+  onCreated: (() => void) | undefined;
 };
 
 export type MaintenancePlanFormController = {
@@ -94,11 +98,13 @@ export function useMaintenancePlanForm({
   onOpenChange,
   templates,
   initial,
+  prefill,
   onSubmitted,
   onSaved,
+  onCreated,
 }: UseMaintenancePlanFormOptions): MaintenancePlanFormController {
   const [form, setForm] = useState<MaintenancePlanFormState>(() =>
-    initial ? formFromPlan(initial) : EMPTY_MAINTENANCE_PLAN_FORM,
+    initial ? formFromPlan(initial) : (prefill ?? EMPTY_MAINTENANCE_PLAN_FORM),
   );
   const [error, setError] = useState<string | null>(null);
   const [attempted, setAttempted] = useState(false);
@@ -130,6 +136,7 @@ export function useMaintenancePlanForm({
         );
         return;
       }
+      if (!initial && onCreated) return onCreated();
       onOpenChange(false);
       // Without a caller's live read, the action's response renders the route.
       if (initial && onSaved) onSaved();
@@ -164,10 +171,10 @@ export function useMaintenancePlanForm({
       // form mounted until the server accepts it so a correctable domain
       // error (for example a missing overlap reason) remains beside the
       // user's filled values.
-      void run(createResult);
+      void run(createResult).catch(() => setError(GENERIC_MAINTENANCE_PLAN_ERROR));
       return;
     }
-    void run();
+    void run().catch(() => setError(GENERIC_MAINTENANCE_PLAN_ERROR));
   }
 
   return { form, setForm, error, fieldErrors, isPending, clientOption, site, submit };

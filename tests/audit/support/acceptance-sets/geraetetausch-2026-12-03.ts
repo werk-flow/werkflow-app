@@ -1,22 +1,27 @@
 import { acceptanceSet } from '../acceptance-sets';
 
-/**
- * werk-flow/werkflow-planning#677 of 2026-12-03: the replace dialog of an
- * Anlage whose plan belongs to a Wartungsvertrag, the plan set to „Endet mit
- * dem alten Gerät“ by default, for Admin and Büro. The screen before the
- * change is the same opener on `main`, where the plan is carried over.
- */
+/** The replacement default and its optional pre-filled contract and successor plan, for both office roles. */
 acceptanceSet({
   id: 'geraetetausch-2026-12-03',
-  captures: (['admin', 'buero'] as const).map((role) => ({
-    id: `${role}-anlage-ersetzen`,
-    role,
-    route: '/service/anlagen/[equipmentNumber]',
-    view: { kind: 'dialog', opener: 'service.equipment-replace' },
-    widths: [1280, 375],
-    schemes: ['light', 'dark'],
-    // The plan's choice sits below the form fields.
-    reveal: 'Was passiert mit dem Plan?',
-  })),
+  captures: (['admin', 'buero'] as const).flatMap((role) => [
+    {
+      id: `${role}-anlage-ersetzen`,
+      role,
+      route: '/service/anlagen/[equipmentNumber]',
+      view: { kind: 'dialog', opener: 'service.equipment-replace' },
+      widths: [1280, 375] as const,
+      schemes: ['light', 'dark'],
+      // The plan's choice sits below the form fields.
+      reveal: 'Was passiert mit dem Plan?',
+    },
+    ...(['result', 'contract', 'plan'] as const).map((step) => ({
+      id: `${role}-nachfolger-${step}`,
+      role,
+      route: '/service/anlagen/[equipmentNumber]' as const,
+      view: { kind: 'dialog' as const, opener: `service.replacement-${step}` as const },
+      widths: [1280, 375] as const,
+      schemes: ['light', 'dark'] as const,
+    })),
+  ]),
   standalone: [],
 });

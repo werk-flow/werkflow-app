@@ -89,6 +89,7 @@ declare global {
       | 'customer-conditions-section'
       | 'customer-payment-terms'
       | 'billing-review'
+      | 'charging-basis'
       | 'offers'
       | 'invoice-editor'
       | 'invoice-settings'

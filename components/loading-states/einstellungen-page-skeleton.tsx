@@ -274,6 +274,9 @@ const SECTION_SKELETONS = {
           </div>
         ))}
       </SettingsCardSkeleton>
+      <SettingsCardSkeleton fieldCount={2} footer>
+        <TextLinesSkeleton lines={2} />
+      </SettingsCardSkeleton>
       <SettingsCardSkeleton fieldCount={1} footer />
       <SettingsCardSkeleton>
         <TextLinesSkeleton lines={3} />
