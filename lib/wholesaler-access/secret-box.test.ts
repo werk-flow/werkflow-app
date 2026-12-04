@@ -28,6 +28,12 @@ describe('a sealed wholesaler secret', () => {
     expect(openSecret(secret, BINDING, ENVIRONMENT)).toEqual({ ok: true, value: 'Sonnenberg-Passwort-1' });
   });
 
+  test('opens whatever case the ids were sent in, as the database returns them lowercase', () => {
+    const lower = { ...BINDING, supplierId: 'a7700000-0000-4000-8000-00000000003b' };
+    const upper = { ...lower, supplierId: lower.supplierId.toUpperCase() };
+    expect(openSecret(sealed('x', upper), lower, ENVIRONMENT)).toEqual({ ok: true, value: 'x' });
+  });
+
   test('never repeats a ciphertext for the same value', () => {
     expect(sealed().ciphertext).not.toBe(sealed().ciphertext);
   });

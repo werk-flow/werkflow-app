@@ -14,7 +14,7 @@ import {
 } from './connection-input';
 import { readStoredConnection } from './connection-read';
 import { findKnownWholesaler } from './known-wholesalers';
-import { sealSecret, type SealedSecret, type SecretField } from './secret-box';
+import { hasWholesalerAccessKey, sealSecret, type SealedSecret, type SecretField } from './secret-box';
 
 const SETTINGS_PATH = '/einstellungen/grosshaendler';
 
@@ -26,11 +26,29 @@ const SAVE_REFUSALS = [
   'supplier_connected',
   'supplier_not_found',
   'supplier_fixed',
+  'connection_changed',
 ] as const;
 type SaveRefusal = (typeof SAVE_REFUSALS)[number];
 
 function saveRefusal(message: string): SaveRefusal | null {
   return SAVE_REFUSALS.find((code) => message === code) ?? null;
+}
+
+/** The secrets the save sends, sealed against their row; null when the server has no key. */
+function sealSecrets(
+  row: { organizationId: string; supplierId: string },
+  password: string | null,
+  clientSecret: { kind: 'keep' } | { kind: 'set'; value: string } | { kind: 'remove' },
+): { password: SealedSecret | null; clientSecret: SealedSecret | null } | null {
+  const seal = (value: string, field: SecretField) => {
+    const result = sealSecret(value, { ...row, field });
+    return result.ok ? result.sealed : null;
+  };
+  const sealedPassword = password === null ? null : seal(password, 'password');
+  const sealedClientSecret = clientSecret.kind === 'set' ? seal(clientSecret.value, 'client_secret') : null;
+  if ((password !== null && !sealedPassword) || (clientSecret.kind === 'set' && !sealedClientSecret))
+    return null;
+  return { password: sealedPassword, clientSecret: sealedClientSecret };
 }
 
 /**
@@ -60,9 +78,12 @@ export async function saveWholesalerConnection(
   if (!auth.success) return auth;
   const { context } = auth;
   if (context.role !== 'admin') return { success: false, error: 'not_authorized' };
-  const { wholesalerKey, supplier, userName, customerNumber, password, clientSecret } = parsed.data;
+  const { wholesalerKey, supplier, expectStored, userName, customerNumber, password, clientSecret } =
+    parsed.data;
   const wholesaler = findKnownWholesaler(wholesalerKey);
   if (!wholesaler) return { success: false, error: 'unknown_wholesaler' };
+  // Without the key no login changes here, not even its user name: the page says saving is unavailable.
+  if (!hasWholesalerAccessKey()) return { success: false, error: 'access_key_missing' };
 
   let stored: { supplierId: string } | null;
   try {
@@ -70,6 +91,8 @@ export async function saveWholesalerConnection(
   } catch {
     return { success: false, error: 'load_failed' };
   }
+  // A form that saw another state than the stored one never overwrites it.
+  if ((stored !== null) !== expectStored) return { success: false, error: 'connection_changed' };
   if (!stored && password === null) return { success: false, error: 'password_required' };
   if (!stored && clientSecret.kind === 'remove') return { success: false, error: 'invalid_input' };
   // A stored connection keeps its supplier: its secrets are sealed against it.
@@ -77,20 +100,9 @@ export async function saveWholesalerConnection(
   const supplierId =
     stored?.supplierId ?? (supplier.kind === 'existing' ? supplier.supplierId : randomUUID());
 
-  const seal = (value: string, field: SecretField) =>
-    sealSecret(value, { organizationId: context.orgId, supplierId, field });
-  let sealedPassword: SealedSecret | null = null;
-  if (password !== null) {
-    const sealed = seal(password, 'password');
-    if (!sealed.ok) return { success: false, error: sealed.error };
-    sealedPassword = sealed.sealed;
-  }
-  let sealedClientSecret: SealedSecret | null = null;
-  if (clientSecret.kind === 'set') {
-    const sealed = seal(clientSecret.value, 'client_secret');
-    if (!sealed.ok) return { success: false, error: sealed.error };
-    sealedClientSecret = sealed.sealed;
-  }
+  const sealed = sealSecrets({ organizationId: context.orgId, supplierId }, password, clientSecret);
+  if (!sealed) return { success: false, error: 'access_key_missing' };
+  const { password: sealedPassword, clientSecret: sealedClientSecret } = sealed;
 
   const { error } = await createSupabaseAdminClient().rpc(
     'save_inventory_supplier_connection',
@@ -107,6 +119,7 @@ export async function saveWholesalerConnection(
       p_client_secret: clientSecret.kind,
       p_client_secret_ciphertext: sealedClientSecret?.ciphertext ?? null,
       p_client_secret_key_version: sealedClientSecret?.keyVersion ?? null,
+      p_expect_stored: expectStored,
     }),
   );
   if (error) {
@@ -126,7 +139,12 @@ export async function removeWholesalerConnection(input: {
 }): Promise<
   ActionResult<
     object,
-    'not_authenticated' | 'not_a_member' | 'not_authorized' | 'invalid_input' | 'remove_failed'
+    | 'not_authenticated'
+    | 'not_a_member'
+    | 'not_authorized'
+    | 'invalid_input'
+    | 'connection_changed'
+    | 'remove_failed'
   >
 > {
   const parsed = removeWholesalerConnectionInputSchema.safeParse(input);
@@ -134,15 +152,18 @@ export async function removeWholesalerConnection(input: {
   const auth = await resolveActionContextFor(parsed.data.organizationId);
   if (!auth.success) return auth;
   if (auth.context.role !== 'admin') return { success: false, error: 'not_authorized' };
-  const { error } = await createSupabaseAdminClient()
+  const { data, error } = await createSupabaseAdminClient()
     .from('inventory_supplier_connections')
     .delete()
     .eq('organization_id', auth.context.orgId)
-    .eq('wholesaler_key', parsed.data.wholesalerKey);
+    .eq('wholesaler_key', parsed.data.wholesalerKey)
+    .select('id');
   if (error) {
     logError('removeWholesalerConnection: connection delete failed', error);
     return { success: false, error: 'remove_failed' };
   }
+  // Another Admin removed it first; the page reloads to the stored state.
+  if (data.length === 0) return { success: false, error: 'connection_changed' };
   revalidatePath(SETTINGS_PATH);
   return { success: true };
 }

@@ -45,6 +45,7 @@ const newLogin = {
   organizationId: ORGANIZATION_A,
   wholesalerKey: 'nordrohr',
   supplier: { kind: 'existing', supplierId: SUPPLIER_A },
+  expectStored: false,
   userName: 'sonnenberg',
   customerNumber: '40711',
   password: PASSWORD,
@@ -183,6 +184,7 @@ assert.deepEqual(
   await saveWholesalerConnection({
     ...newLogin,
     supplier: { kind: 'existing', supplierId: SUPPLIER_A_OTHER },
+    expectStored: true,
     userName: 'sonnenberg-buero',
     password: null,
     clientSecret: { kind: 'remove' },
@@ -192,6 +194,26 @@ assert.deepEqual(
 assert.equal(world.rpcCalls[0]?.args.p_supplier_id, SUPPLIER_A);
 assert.equal(world.rpcCalls[0]?.args.p_password_ciphertext, null);
 assert.equal(world.rpcCalls[0]?.args.p_client_secret, 'remove');
+assert.equal(world.rpcCalls[0]?.args.p_expect_stored, true);
+
+// A form that showed no login never overwrites the one another Admin stored meanwhile.
+world.rpcCalls.length = 0;
+assert.deepEqual(await saveWholesalerConnection(newLogin), { success: false, error: 'connection_changed' });
+assert.equal(world.rpcCalls.length, 0);
+
+// Without the server key, not even the user name of a stored login changes.
+delete process.env.WHOLESALER_ACCESS_KEY;
+assert.deepEqual(
+  await saveWholesalerConnection({
+    ...newLogin,
+    expectStored: true,
+    password: null,
+    clientSecret: { kind: 'keep' },
+  }),
+  { success: false, error: 'access_key_missing' },
+);
+assert.equal(world.rpcCalls.length, 0);
+process.env.WHOLESALER_ACCESS_KEY = key;
 
 // Nobody reads a secret back: Admin's settings and Büro's flags carry none.
 const context = { userId: CALLER_ID, orgId: ORGANIZATION_A, role: 'admin', isManagerOrAbove: true } as const;
@@ -250,4 +272,9 @@ assert.deepEqual(
 assert.deepEqual(
   tableRows(world, 'inventory_supplier_connections').map((row) => row.organization_id),
   [ORGANIZATION_B],
+);
+// A second removal finds nothing and says the login changed meanwhile.
+assert.deepEqual(
+  await removeWholesalerConnection({ organizationId: ORGANIZATION_A, wholesalerKey: 'nordrohr' }),
+  { success: false, error: 'connection_changed' },
 );

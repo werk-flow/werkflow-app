@@ -36,7 +36,7 @@ do $$
 declare
   api_role text;
   v_function constant text :=
-    'public.save_inventory_supplier_connection(uuid, uuid, text, uuid, text, text, text, text, smallint, text, text, smallint)';
+    'public.save_inventory_supplier_connection(uuid, uuid, text, uuid, text, text, text, text, smallint, text, text, smallint, boolean)';
 begin
   if not (select relrowsecurity from pg_class where oid = 'public.inventory_supplier_connections'::regclass) then
     raise exception 'inventory_supplier_connections has RLS off';
@@ -66,13 +66,13 @@ set local role service_role;
 select public.save_inventory_supplier_connection(
   '47710000-0000-4000-8000-000000000010', '47710000-0000-4000-8000-000000000001', 'nordrohr',
   '47710000-0000-4000-8000-000000000030', null, 'sonnenberg', '40711',
-  'cGxhY2Vob2xkZXI=', 1::smallint, 'set', 'Y2xpZW50', 1::smallint
+  'cGxhY2Vob2xkZXI=', 1::smallint, 'set', 'Y2xpZW50', 1::smallint, false
 );
 -- And B's login for the same wholesaler.
 select public.save_inventory_supplier_connection(
   '47710000-0000-4000-8000-000000000011', '47710000-0000-4000-8000-000000000004', 'nordrohr',
   '47710000-0000-4000-8000-000000000032', null, 'fremd', null,
-  'ZnJlbWQ=', 1::smallint, 'keep', null, null
+  'ZnJlbWQ=', 1::smallint, 'keep', null, null, false
 );
 reset role;
 
@@ -94,7 +94,7 @@ begin
     begin
       perform public.save_inventory_supplier_connection(
         '47710000-0000-4000-8000-000000000010', v_user, 'westrohr',
-        '47710000-0000-4000-8000-000000000031', null, 'x', null, 'eA==', 1::smallint, 'keep', null, null
+        '47710000-0000-4000-8000-000000000031', null, 'x', null, 'eA==', 1::smallint, 'keep', null, null, false
       );
       raise exception 'authenticated executed save_inventory_supplier_connection';
     exception when insufficient_privilege then null;
@@ -137,7 +137,7 @@ begin
   -- Büro and an outsider never set a login.
   begin
     perform public.save_inventory_supplier_connection(v_org, v_buero, 'westrohr', v_west, null,
-      'buero', null, 'eA==', 1::smallint, 'keep', null, null);
+      'buero', null, 'eA==', 1::smallint, 'keep', null, null, false);
     raise exception 'Büro saved a wholesaler login';
   exception when raise_exception then
     get stacked diagnostics v_message = message_text;
@@ -145,7 +145,7 @@ begin
   end;
   begin
     perform public.save_inventory_supplier_connection(v_org, '47710000-0000-4000-8000-000000000004',
-      'westrohr', v_west, null, 'fremd', null, 'eA==', 1::smallint, 'keep', null, null);
+      'westrohr', v_west, null, 'fremd', null, 'eA==', 1::smallint, 'keep', null, null, false);
     raise exception 'an outsider saved a wholesaler login';
   exception when raise_exception then
     get stacked diagnostics v_message = message_text;
@@ -154,7 +154,7 @@ begin
   -- A foreign organization's supplier is refused.
   begin
     perform public.save_inventory_supplier_connection(v_org, v_admin, 'westrohr', v_foreign, null,
-      'x', null, 'eA==', 1::smallint, 'keep', null, null);
+      'x', null, 'eA==', 1::smallint, 'keep', null, null, false);
     raise exception 'a foreign supplier was connected';
   exception when raise_exception then
     get stacked diagnostics v_message = message_text;
@@ -163,7 +163,7 @@ begin
   -- One supplier holds one wholesaler's login.
   begin
     perform public.save_inventory_supplier_connection(v_org, v_admin, 'westrohr', v_nord, null,
-      'x', null, 'eA==', 1::smallint, 'keep', null, null);
+      'x', null, 'eA==', 1::smallint, 'keep', null, null, false);
     raise exception 'a supplier took a second login';
   exception when raise_exception then
     get stacked diagnostics v_message = message_text;
@@ -172,16 +172,44 @@ begin
   -- A stored login keeps its supplier, since its ciphertexts are bound to it.
   begin
     perform public.save_inventory_supplier_connection(v_org, v_admin, 'nordrohr', v_west, null,
-      'x', null, null, null, 'keep', null, null);
+      'x', null, null, null, 'keep', null, null, true);
     raise exception 'a stored login changed its supplier';
   exception when raise_exception then
     get stacked diagnostics v_message = message_text;
     if v_message is distinct from 'supplier_fixed' then raise; end if;
   end;
+  -- A form that saw no login never overwrites a stored one, and the other way round.
+  begin
+    perform public.save_inventory_supplier_connection(v_org, v_admin, 'nordrohr', v_nord, null,
+      'x', null, 'eA==', 1::smallint, 'keep', null, null, false);
+    raise exception 'a stale form overwrote a stored login';
+  exception when raise_exception then
+    get stacked diagnostics v_message = message_text;
+    if v_message is distinct from 'connection_changed' then raise; end if;
+  end;
+  begin
+    perform public.save_inventory_supplier_connection(v_org, v_admin, 'westrohr', v_west, null,
+      'x', null, null, null, 'keep', null, null, true);
+    raise exception 'a stale form changed a removed login';
+  exception when raise_exception then
+    get stacked diagnostics v_message = message_text;
+    if v_message is distinct from 'connection_changed' then raise; end if;
+  end;
+  -- A connection that fails after its new supplier was inserted leaves neither row.
+  begin
+    perform public.save_inventory_supplier_connection(v_org, v_admin, 'ostrohr', v_new,
+      'Großhandel Ostrohr', ' ', null, 'eA==', 1::smallint, 'keep', null, null, false);
+    raise exception 'a blank user name was saved';
+  exception when check_violation then null;
+  end;
+  if exists (select 1 from public.inventory_suppliers where id = v_new)
+    or exists (select 1 from public.inventory_supplier_connections where organization_id = v_org and wholesaler_key = 'ostrohr') then
+    raise exception 'a failed save left its new supplier or connection behind';
+  end if;
   -- A new supplier must not collide with an existing name.
   begin
     perform public.save_inventory_supplier_connection(v_org, v_admin, 'westrohr', v_new,
-      'großhandel westrohr', 'x', null, 'eA==', 1::smallint, 'keep', null, null);
+      'großhandel westrohr', 'x', null, 'eA==', 1::smallint, 'keep', null, null, false);
     raise exception 'a duplicate supplier was created';
   exception when raise_exception then
     get stacked diagnostics v_message = message_text;
@@ -190,7 +218,7 @@ begin
 
   -- Replacing: a null password keeps the stored one; the client secret is removed.
   perform public.save_inventory_supplier_connection(v_org, v_admin, 'nordrohr', v_nord, null,
-    'sonnenberg-buero', null, null, null, 'remove', null, null);
+    'sonnenberg-buero', null, null, null, 'remove', null, null, true);
   select * into v_row from public.inventory_supplier_connections
   where organization_id = v_org and wholesaler_key = 'nordrohr';
   if v_row.user_name is distinct from 'sonnenberg-buero' or v_row.customer_number is not null
@@ -202,7 +230,7 @@ begin
 
   -- A new supplier named like the wholesaler is created with the connection.
   perform public.save_inventory_supplier_connection(v_org, v_admin, 'suedrohr', v_new,
-    'Großhandel Südrohr', 'sonnenberg', null, 'eA==', 2::smallint, 'keep', null, null);
+    'Großhandel Südrohr', 'sonnenberg', null, 'eA==', 2::smallint, 'keep', null, null, false);
   if not exists (
     select 1 from public.inventory_suppliers supplier
     join public.inventory_supplier_connections connection on connection.supplier_id = supplier.id

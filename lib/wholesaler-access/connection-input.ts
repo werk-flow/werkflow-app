@@ -23,6 +23,8 @@ export const saveWholesalerConnectionInputSchema = z.object({
     z.object({ kind: z.literal('existing'), supplierId: uuidSchema }),
     z.object({ kind: z.literal('new') }),
   ]),
+  /** Whether the form showed a stored login: a save from a stale form is refused. */
+  expectStored: z.boolean(),
   userName: userNameSchema,
   customerNumber: customerNumberSchema,
   /** Null keeps the stored password; a new connection needs one. */
@@ -72,4 +74,5 @@ export const WHOLESALER_CONNECTION_MESSAGES: Readonly<Record<string, string>> = 
   supplier_connected: 'Dieser Lieferant hat schon einen anderen Großhändler-Zugang.',
   supplier_not_found: 'Der Lieferant wurde nicht gefunden. Lade die Seite neu.',
   supplier_fixed: 'Der Zugang hat sich inzwischen geändert. Lade die Seite neu.',
+  connection_changed: 'Der Zugang hat sich inzwischen geändert. Lade die Seite neu.',
 };

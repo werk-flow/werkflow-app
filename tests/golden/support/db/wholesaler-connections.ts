@@ -43,6 +43,7 @@ export async function seedWholesalerConnection(world: TestWorld): Promise<void> 
       p_client_secret: 'keep',
       p_client_secret_ciphertext: null,
       p_client_secret_key_version: null,
+      p_expect_stored: stored.data !== null,
     }),
   );
   if (error) throw new Error(`wholesaler connection seed failed: ${error.message}`);

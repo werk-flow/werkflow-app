@@ -24235,6 +24235,7 @@ export type Database = {
           p_client_secret_ciphertext: string;
           p_client_secret_key_version: number;
           p_customer_number: string;
+          p_expect_stored: boolean;
           p_organization_id: string;
           p_password_ciphertext: string;
           p_password_key_version: number;

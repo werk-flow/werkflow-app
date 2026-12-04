@@ -62,9 +62,12 @@ export function hasWholesalerAccessKey(environment: Environment = process.env): 
   return readKeyRing(environment) !== null;
 }
 
+/** The ids in their canonical lowercase, as the database returns them, whatever case a caller sent. */
 function associatedData(binding: SecretBinding): Buffer {
+  const organizationId = binding.organizationId.toLowerCase();
+  const supplierId = binding.supplierId.toLowerCase();
   return Buffer.from(
-    `werkflow.wholesaler-access.v1\n${binding.organizationId}\n${binding.supplierId}\n${binding.field}`,
+    `werkflow.wholesaler-access.v1\n${organizationId}\n${supplierId}\n${binding.field}`,
     'utf8',
   );
 }

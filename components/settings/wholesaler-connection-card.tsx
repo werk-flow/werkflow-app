@@ -15,6 +15,7 @@ import { describeFailure } from '@/lib/action-messages';
 import { removeWholesalerConnection } from '@/lib/wholesaler-access/connection-actions';
 import {
   WHOLESALER_ACCESS_KEY_MISSING_MESSAGE,
+  WHOLESALER_CONNECTION_MESSAGES,
   type SupplierOption,
   type WholesalerConnectionView,
 } from '@/lib/wholesaler-access/connection-input';
@@ -185,7 +186,8 @@ function RemoveConnectionButton({
       variant="destructive"
       onConfirm={async () => {
         const result = await remove.run({ organizationId, wholesalerKey: wholesaler.key });
-        if (!result.success) return describeFailure(result.error, {}, REMOVE_ERROR);
+        if (!result.success)
+          return describeFailure(result.error, WHOLESALER_CONNECTION_MESSAGES, REMOVE_ERROR);
         showBanner({ message: `Der Zugang zu ${wholesaler.name} wurde entfernt.`, variant: 'success' });
         return null;
       }}

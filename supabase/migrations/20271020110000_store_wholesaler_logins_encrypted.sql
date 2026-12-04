@@ -20,11 +20,11 @@ create table public.inventory_supplier_connections (
   customer_number text check (
     customer_number is null or (btrim(customer_number) <> '' and char_length(customer_number) <= 100)
   ),
-  password_ciphertext text not null check (char_length(password_ciphertext) <= 2000),
+  password_ciphertext text not null check (char_length(password_ciphertext) <= 4000),
   password_key_version smallint not null check (password_key_version > 0),
   password_set_by uuid references auth.users (id) on delete set null,
   password_set_at timestamptz not null,
-  client_secret_ciphertext text check (char_length(client_secret_ciphertext) <= 2000),
+  client_secret_ciphertext text check (char_length(client_secret_ciphertext) <= 4000),
   client_secret_key_version smallint check (client_secret_key_version > 0),
   client_secret_set_by uuid references auth.users (id) on delete set null,
   client_secret_set_at timestamptz,
@@ -56,7 +56,9 @@ grant select, insert, update, delete on table public.inventory_supplier_connecti
 -- given id when new, so the server could seal against it first) and the
 -- connection row change in one call. p_supplier_name is null for an existing
 -- supplier. A null password ciphertext keeps the stored one; p_client_secret
--- is 'keep', 'set' or 'remove'.
+-- is 'keep', 'set' or 'remove'. p_expect_stored is what the form showed: a
+-- save from a form that saw no login refuses when one exists meanwhile, and
+-- the other way round, so a stale form never overwrites another Admin's login.
 create function public.save_inventory_supplier_connection(
   p_organization_id uuid,
   p_actor_id uuid,
@@ -69,7 +71,8 @@ create function public.save_inventory_supplier_connection(
   p_password_key_version smallint,
   p_client_secret text,
   p_client_secret_ciphertext text,
-  p_client_secret_key_version smallint
+  p_client_secret_key_version smallint,
+  p_expect_stored boolean
 ) returns void
 language plpgsql security invoker set search_path = ''
 as $$
@@ -88,12 +91,15 @@ begin
   if p_client_secret is null or p_client_secret not in ('keep', 'set', 'remove')
     or (p_client_secret = 'set') <> (p_client_secret_ciphertext is not null)
     or (p_client_secret_ciphertext is null) <> (p_client_secret_key_version is null)
-    or (p_password_ciphertext is null) <> (p_password_key_version is null) then
+    or (p_password_ciphertext is null) <> (p_password_key_version is null)
+    or p_expect_stored is null then
     raise exception 'invalid_input';
   end if;
 
   select * into v_existing from public.inventory_supplier_connections connection
-  where connection.organization_id = p_organization_id and connection.wholesaler_key = p_wholesaler_key;
+  where connection.organization_id = p_organization_id and connection.wholesaler_key = p_wholesaler_key
+  for update;
+  if found <> p_expect_stored then raise exception 'connection_changed'; end if;
 
   if found then
     -- The ciphertexts are bound to the supplier, so a connection keeps it.
@@ -151,8 +157,8 @@ end;
 $$;
 
 revoke all on function public.save_inventory_supplier_connection(
-  uuid, uuid, text, uuid, text, text, text, text, smallint, text, text, smallint
+  uuid, uuid, text, uuid, text, text, text, text, smallint, text, text, smallint, boolean
 ) from public, anon, authenticated;
 grant execute on function public.save_inventory_supplier_connection(
-  uuid, uuid, text, uuid, text, text, text, text, smallint, text, text, smallint
+  uuid, uuid, text, uuid, text, text, text, text, smallint, text, text, smallint, boolean
 ) to service_role;
