@@ -152,3 +152,25 @@ test('a tool result labels each record text with its source, keeps its own value
   expect(carriesUntrustedText(result)).toBe(true);
   expect(carriesUntrustedText({ kunden: [], gesamt: 0 })).toBe(false);
 });
+
+test("a page's subject reaches the model as WerkFlow's note with its id after the new message alone (B8)", async () => {
+  const subject = { kind: 'auftrag', id: '35000000-0000-4000-8000-000000000001' } as const;
+  const context = await buildAiContext({
+    tools: [],
+    thread: [
+      { role: 'user', text: 'Was steht heute an?' },
+      { role: 'assistant', text: 'Zwei Aufträge.' },
+      { role: 'user', text: 'Fasse diesen Auftrag zusammen.' },
+    ],
+    inputTokenCap: CAP,
+    subject,
+  });
+  expect(context.messages.slice(0, 2)).toEqual([
+    { role: 'user', content: 'Was steht heute an?' },
+    { role: 'assistant', content: 'Zwei Aufträge.' },
+  ]);
+  expect(context.messages[2]).toEqual({
+    role: 'user',
+    content: `Fasse diesen Auftrag zusammen.\n\n(WerkFlow: Die Person hat den Auftrag mit der ID ${subject.id} geöffnet. Lies ihn mit auftrag_lesen und dieser ID als nummer.)`,
+  });
+});

@@ -1,13 +1,16 @@
 import { expect, test } from './support/fixtures';
-import { kiOrganizationFor } from './support/db/ki';
+import { kiJobFor, kiOrganizationFor } from './support/db/ki';
+import { dismissDialog, pressKey } from './support/steps/interaction';
 import { openPage, openRolePage } from './support/streamed-content';
 import {
   KI_REPLAY,
   askKi,
+  askKiPanel,
   kiComposer,
   kiFirstContact,
   kiLastMessage,
   kiMessages,
+  kiPanel,
   kiSidebarLink,
   kiThreadLink,
   sendKi,
@@ -104,6 +107,78 @@ test.describe('E5 WerkFlow KI @E5', () => {
           await expect(kiLastMessage(shown)).toContainText(KI_REPLAY.slowStep(KI_REPLAY.slowSteps));
           await expect(kiLastMessage(shown)).not.toHaveAttribute('aria-busy', 'true');
         }
+      });
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('Admin fasst einen Auftrag im Seitenpanel zusammen und schreibt im selben Chat auf /ki weiter', async ({
+    browser,
+    world,
+  }) => {
+    const ki = await kiOrganizationFor(world);
+    const job = await kiJobFor(ki);
+    const { context, page } = await openRolePage({
+      browser,
+      world,
+      role: 'admin',
+      account: { user: ki.users.admin, organizationId: ki.organizationId },
+    });
+    try {
+      const jobPath = `/auftraege/${job.number}`;
+      await test.step('„Mit KI zusammenfassen“ öffnet das Panel auf dem Auftrag, und die Antwort liest den Auftrag', async () => {
+        await page.goto(jobPath);
+        await askKiPanel(page);
+        await expect(kiPanel(page).getByText(KI_REPLAY.panelTool)).toBeVisible();
+        expect(new URL(page.url()).pathname, 'the job page keeps its address').toBe(jobPath);
+      });
+
+      await test.step('Derselbe Chat geht auf /ki weiter', async () => {
+        await kiPanel(page).getByRole('link', { name: KI_REPLAY.panelContinue, exact: true }).click();
+        await expect(page).toHaveURL(/\/ki\?chat=[0-9a-f-]{36}$/);
+        await expect(kiPanel(page), 'the panel closes when its thread goes on on /ki').toBeHidden();
+        await expect(kiMessages(page).filter({ hasText: KI_REPLAY.panelTask })).toHaveCount(1);
+        const answer = await askKi(page, KI_REPLAY.question);
+        await expect(answer).toHaveText(KI_REPLAY.answer);
+        await expect(kiMessages(page).filter({ hasText: KI_REPLAY.panelAnswer })).toHaveCount(1);
+      });
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('Auf dem Handy öffnet der Mitarbeiter WerkFlow KI auf seinem Auftrag als ganzes Blatt', async ({
+    browser,
+    world,
+  }) => {
+    const ki = await kiOrganizationFor(world);
+    const job = await kiJobFor(ki);
+    const { context, page } = await openRolePage({
+      browser,
+      world,
+      role: 'employee',
+      account: { user: ki.users.employee, organizationId: ki.organizationId },
+    });
+    try {
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.goto(`/auftraege/${job.number}`);
+      await askKiPanel(page);
+      const panel = kiPanel(page);
+      const box = await panel.boundingBox();
+      expect(box, 'the sheet covers the whole phone screen').toEqual({ x: 0, y: 0, width: 375, height: 812 });
+      expect(
+        await panel.evaluate((sheet) => sheet.scrollWidth <= sheet.clientWidth),
+        'the sheet never scrolls sideways',
+      ).toBe(true);
+
+      await test.step('Escape schließt das Blatt, und die Tastatur öffnet denselben Chat wieder', async () => {
+        const button = page.getByRole('button', { name: KI_REPLAY.panelButton, exact: true });
+        await dismissDialog(panel);
+        await expect(button).toBeFocused();
+        await pressKey(page, 'Enter', { into: button });
+        await expect(panel.getByText(KI_REPLAY.panelAnswer)).toBeVisible();
+        await expect(panel.getByRole('button', { name: KI_REPLAY.panelTask, exact: true })).toHaveCount(0);
       });
     } finally {
       await context.close();

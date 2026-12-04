@@ -2,6 +2,7 @@ import type { AcceptedScopeSection, ScopeTotals } from '@/lib/offers/accepted-sc
 import type { WorkLeadTarget } from '@/lib/projects/work-lead-types';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
+import type { ChargingPricing } from './charging-basis';
 import type { ExtraDecision, ExtraPriceStatus } from './extra-types';
 
 // An order: an accepted offer converted into work once, with the Annahme's
@@ -63,6 +64,8 @@ export type WorkOrder = {
   totals: ScopeTotals;
   /** The order's changes, oldest first. */
   changes: OrderChange[];
+  /** The order's changes agreed „nach Aufwand“, oldest first; none counts in a total. */
+  rateChanges: OrderRateChange[];
   /** The Auftragsumfang with every released change, VAT per rate over all their lines; null while none is released. */
   totalsWithChanges: ScopeTotals | null;
 };
@@ -84,6 +87,25 @@ export type OrderChange = {
   priceStatus: ExtraPriceStatus;
   scope: AcceptedScopeSection[];
   totals: ScopeTotals;
+};
+
+/**
+ * A change to an order agreed „nach Aufwand“: the rates its Nachtrag froze
+ * for the order's Auftraggeber on the day the office recorded it, and where
+ * its Nachtrag stands.
+ */
+export type OrderRateChange = {
+  agreementId: string;
+  /** The day whose prices were frozen. */
+  priceDay: string;
+  agreedAt: string;
+  /** Null once the person's account is deleted. */
+  agreedBy: string | null;
+  pricing: ChargingPricing;
+  /** The title of the Nachweis revision the agreement covers. */
+  extraTitle: string;
+  decision: ExtraDecision;
+  priceStatus: ExtraPriceStatus;
 };
 
 /** A line of the scope the field and the project lead read: text, quantity and unit. */
@@ -108,8 +130,10 @@ export type FieldScopeOrder = {
   offerNumber: string;
   /** `project`: the order of the job's project, shown beside the job's own. */
   workKind: 'job' | 'project';
-  /** A released change of the order before it, from its Nachtragsangebot. */
+  /** A released change of the order before it, from its Nachtragsangebot or agreed „nach Aufwand“. */
   change: boolean;
+  /** A change agreed „nach Aufwand“: the Nachweis's title and what was done, and the order's offer number. */
+  timeAndMaterial: boolean;
   sections: FieldScopeSection[];
 };
 
