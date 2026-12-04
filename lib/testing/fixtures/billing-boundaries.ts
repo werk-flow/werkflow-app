@@ -230,7 +230,15 @@ world.rpc = ({ name, args }) => {
   if (name === 'get_billing_review') {
     if (args.p_organization_id !== ORGANIZATION_A || args.p_work_id !== ownJob)
       return {
-        data: { projectOrdered: false, orders: [], changes: [], material: [], timeJobs: [], time: [], steps: [] },
+        data: {
+          projectOrdered: false,
+          orders: [],
+          changes: [],
+          material: [],
+          timeJobs: [],
+          time: [],
+          steps: [],
+        },
         error: null,
       };
     return { data: structuredClone(reviewAnswer), error: null };

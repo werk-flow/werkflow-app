@@ -190,7 +190,7 @@ export function festpreisKey(festpreis: FestpreisSource): string {
 }
 
 /** What remains of the Festpreis prefilled as one part, which the office may lower. */
-export function initialFestpreisForm(festpreis: FestpreisSource): RowForm {
+function initialFestpreisForm(festpreis: FestpreisSource): RowForm {
   return {
     choice: 'skip',
     quantity: '1',

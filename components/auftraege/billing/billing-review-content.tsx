@@ -35,6 +35,7 @@ import {
 } from '@/lib/orders/billing-form';
 import {
   hasFixedPrice,
+  isTimeKind,
   reviewSources,
   type BillingPrice,
   type BillingReview,
@@ -207,7 +208,7 @@ function SourceRow({ source, form, errors, disabled, onChange }: RowProps) {
         <SourceBadge source={source} />
       </div>
       <p className="text-muted-foreground">{facts.join(' · ')}</p>
-      {openOf(source) < 0 && (
+      {openOf(source) < 0 && isTimeKind(source.kind) && (
         <p>
           Eine Zeitkorrektur hat die freigegebene Zeit gesenkt. Die Differenz geht als Gutschrift in diesen
           Schritt.

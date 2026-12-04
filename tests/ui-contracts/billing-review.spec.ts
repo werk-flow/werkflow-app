@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { visibleText } from '../golden/support/steps/shared';
+import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // „Abrechnung prüfen“ (docs/features/jobs-and-projects.md): the step form
@@ -21,7 +21,7 @@ test('a project order superseding an empty job review shows where du record new 
   await openContractFixture(page, 'billing-review');
   await page.getByRole('button', { name: 'Projektauftrag laden', exact: true }).click();
   await expect(visibleText(page, 'Neue Schritte erfasst du im Projekt')).toBeVisible();
-  await expect(visibleText(page, 'Noch kein Auftragsumfang')).toHaveCount(0);
+  await expect(textInDom(page, 'Noch kein Auftragsumfang')).toHaveCount(0);
   await expect(save(page)).toHaveCount(0);
 });
 

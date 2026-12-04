@@ -3,7 +3,6 @@ import {
   festpreisAmountCents,
   festpreisKey,
   festpreisOpenCents,
-  initialFestpreisForm,
   initialRowForm,
   openOf,
   overReviewed,
@@ -13,6 +12,7 @@ import {
   rowAmountCents,
   rowFieldId,
   sourceKey,
+  stepForms,
   timePositionAmountCents,
 } from './billing-form';
 import { reviewSources, type BillingSource, type BillingStep, type FestpreisSource } from './billing-types';
@@ -534,7 +534,7 @@ const festpreisPart = (
 
 test('a Festpreis is prefilled with what remains of it over every step, as one part the office may lower', () => {
   expect(festpreisOpenCents(festpreis)).toBe(28000);
-  expect(initialFestpreisForm(festpreis)).toEqual({
+  expect(stepForms([], festpreis, {})[festpreisKey(festpreis)]).toEqual({
     choice: 'skip',
     quantity: '1',
     price: '280,00',

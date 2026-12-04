@@ -241,6 +241,7 @@ const reviewOf = (work: string) => ({
   // The superseded job's project holds an order.
   projectOrdered: work === supersededJob,
   orders: [],
+  changes: [],
   material:
     work === aufwandJob
       ? [{ lineId: pipeLine, fromOrder: false, articleBillable: true, billable: '0', excluded: '0' }]
