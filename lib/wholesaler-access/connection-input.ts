@@ -54,6 +54,8 @@ export type WholesalerConnectionView = {
   connection: {
     /** The row's id, so a save or removal acts only on the login the form showed. */
     id: string;
+    /** Changes with every save, so an open form takes over another session's edit. */
+    revision: string;
     supplierName: string;
     userName: string;
     customerNumber: string | null;

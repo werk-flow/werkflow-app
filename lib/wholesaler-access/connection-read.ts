@@ -19,7 +19,7 @@ import { listKnownWholesalers } from './known-wholesalers';
 
 /** Every non-secret column; a reader never asks for more. */
 const CONNECTION_COLUMNS =
-  'id, wholesaler_key, supplier_id, user_name, customer_number, password_set_at, password_set_by, client_secret_set_at, client_secret_set_by';
+  'id, updated_at, wholesaler_key, supplier_id, user_name, customer_number, password_set_at, password_set_by, client_secret_set_at, client_secret_set_by';
 
 /** An organization holds at most one connection per offered wholesaler. */
 const CONNECTION_ROW_CAP = 200;
@@ -28,6 +28,7 @@ const SUPPLIER_ROW_CAP = 1_000;
 
 type ConnectionRow = {
   id: string;
+  updated_at: string;
   wholesaler_key: string;
   supplier_id: string;
   user_name: string;
@@ -55,6 +56,24 @@ async function readConnectionRows(organizationId: string): Promise<ConnectionRow
     throw new Error('load_failed');
   }
   return data;
+}
+
+/** The supplier named like the wholesaler, which „Neu anlegen“ takes when it exists; null when none does. */
+export async function readSupplierNamed(organizationId: string, name: string): Promise<string | null> {
+  const { data, error } = await createSupabaseAdminClient()
+    .from('inventory_suppliers')
+    .select('id')
+    .eq('organization_id', organizationId)
+    .ilike(
+      'name',
+      name.replace(/[\\%_]/g, (character) => `\\${character}`),
+    )
+    .maybeSingle();
+  if (error) {
+    logError('readSupplierNamed: supplier read failed', error);
+    throw new Error('load_failed');
+  }
+  return data?.id ?? null;
 }
 
 /** The stored connection of one wholesaler, without its secrets; null when none is stored. */
@@ -180,6 +199,7 @@ export async function readWholesalerConnectionSettings(
       connection: row
         ? {
             id: row.id,
+            revision: row.updated_at,
             supplierName: supplierNames.get(row.supplier_id) ?? wholesaler.name,
             userName: row.user_name,
             customerNumber: row.customer_number,

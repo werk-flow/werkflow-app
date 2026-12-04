@@ -169,6 +169,11 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
   gt(column: string, value: string): this {
     return this.where((row) => String(row[column]) > value);
   }
+  /** SQL `ilike` with `%` as its only wildcard. */
+  ilike(column: string, pattern: string): this {
+    const matches = ilikeMatcher(pattern);
+    return this.where((row) => typeof row[column] === 'string' && matches(row[column]));
+  }
   /** SQL `like` with `%` as its only wildcard. */
   like(column: string, pattern: string): this {
     const parts = pattern.split('%');

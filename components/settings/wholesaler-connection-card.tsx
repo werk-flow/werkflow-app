@@ -102,7 +102,7 @@ function SupplierField({
       description={
         suppliers
           ? 'Bestellungen und Preise dieses Großhändlers landen bei diesem Lieferanten.'
-          : 'Deine Organisation hat mehr als 1.000 Lieferanten, zu viele für diese Liste. WerkFlow legt einen neuen an.'
+          : 'Deine Organisation hat mehr als 1.000 Lieferanten, zu viele für diese Liste. WerkFlow nimmt den Lieferanten mit dem Namen des Großhändlers oder legt ihn an.'
       }
       className="sm:col-span-2"
     >

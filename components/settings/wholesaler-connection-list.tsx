@@ -23,8 +23,8 @@ export function WholesalerConnectionList({
     <div className="space-y-6">
       {wholesalers.map((wholesaler) => (
         <WholesalerConnectionCard
-          // A save or removal elsewhere starts the form again from the stored state.
-          key={`${wholesaler.key}:${wholesaler.connection?.password.setAt ?? ''}:${wholesaler.connection?.clientSecret?.setAt ?? ''}`}
+          // Any save or removal, also another session's, starts the form again from the stored state.
+          key={`${wholesaler.key}:${wholesaler.connection?.id ?? ''}:${wholesaler.connection?.revision ?? ''}`}
           organizationId={organizationId}
           wholesaler={wholesaler}
           suppliers={suppliers}

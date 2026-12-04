@@ -12,7 +12,7 @@ import {
   saveWholesalerConnectionInputSchema,
   type SaveWholesalerConnectionInput,
 } from './connection-input';
-import { readStoredConnection } from './connection-read';
+import { readStoredConnection, readSupplierNamed } from './connection-read';
 import { findKnownWholesaler } from './known-wholesalers';
 import { hasWholesalerAccessKey, sealSecret, type SealedSecret, type SecretField } from './secret-box';
 
@@ -86,8 +86,12 @@ export async function saveWholesalerConnection(
   if (!hasWholesalerAccessKey()) return { success: false, error: 'access_key_missing' };
 
   let stored: { id: string; supplierId: string } | null;
+  // „Neu anlegen“ takes a supplier already named like the wholesaler, also one the choice did not list.
+  let namedSupplierId: string | null = null;
   try {
     stored = await readStoredConnection(context.orgId, wholesaler.key);
+    if (!stored && supplier.kind === 'new')
+      namedSupplierId = await readSupplierNamed(context.orgId, wholesaler.name);
   } catch {
     return { success: false, error: 'load_failed' };
   }
@@ -97,9 +101,10 @@ export async function saveWholesalerConnection(
   if (!stored && password === null) return { success: false, error: 'password_required' };
   if (!stored && clientSecret.kind === 'remove') return { success: false, error: 'invalid_input' };
   // A stored connection keeps its supplier: its secrets are sealed against it.
-  const newSupplier = !stored && supplier.kind === 'new';
+  const newSupplier = !stored && supplier.kind === 'new' && namedSupplierId === null;
   const supplierId =
-    stored?.supplierId ?? (supplier.kind === 'existing' ? supplier.supplierId : randomUUID());
+    stored?.supplierId ??
+    (supplier.kind === 'existing' ? supplier.supplierId : (namedSupplierId ?? randomUUID()));
 
   const sealed = sealSecrets({ organizationId: context.orgId, supplierId }, password, clientSecret);
   if (!sealed) return { success: false, error: 'access_key_missing' };

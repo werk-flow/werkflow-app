@@ -339,3 +339,11 @@ assert.deepEqual(
   }),
   { success: false, error: 'connection_changed' },
 );
+
+// „Neu anlegen“ takes the supplier already named like the wholesaler, listed or not.
+world.rpcCalls.length = 0;
+assert.deepEqual(await saveWholesalerConnection({ ...newLogin, supplier: { kind: 'new' } }), {
+  success: true,
+});
+assert.equal(world.rpcCalls.at(-1)?.args.p_supplier_id, SUPPLIER_A);
+assert.equal(world.rpcCalls.at(-1)?.args.p_supplier_name, null);
