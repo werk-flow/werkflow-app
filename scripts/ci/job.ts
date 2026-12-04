@@ -283,7 +283,14 @@ function passedTreeOnActions(): string | undefined {
   if (environment.GITHUB_ACTIONS !== 'true' || !repositoryName) return undefined;
   const answer = spawnSync(
     'gh',
-    ['api', passedTreeActionsQuery(repositoryName), '--jq', passedTreeActionsFilter(result.commit)],
+    [
+      'api',
+      '--paginate',
+      '--slurp',
+      passedTreeActionsQuery(repositoryName),
+      '--jq',
+      passedTreeActionsFilter(result.commit),
+    ],
     { encoding: 'utf8' },
   );
   if (answer.status === 0) return answer.stdout.trim() || undefined;

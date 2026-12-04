@@ -493,7 +493,7 @@ test('the Actions adapter takes the newest queue run of the exact commit, and on
   });
   const jq = (runs: object[], commit = COMMIT) =>
     spawnSync('jq', ['-r', passedTreeActionsFilter(commit)], {
-      input: JSON.stringify({ workflow_runs: runs }),
+      input: JSON.stringify([{ workflow_runs: runs.slice(0, 1) }, { workflow_runs: runs.slice(1) }]),
       encoding: 'utf8',
     }).stdout.trim();
   expect(jq([run(3, OTHER_COMMIT, 'failure'), run(2, COMMIT, 'success'), run(1, COMMIT, 'success')])).toBe(

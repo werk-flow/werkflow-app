@@ -28,12 +28,12 @@ Wrong turn: publishing a ledger or a link table. Publish the mutable owning root
 ### Add a list
 
 1. A list a person pages through is server-paginated. Copy `lib/requests/list-page.ts` and `lib/requests/list-page-server.ts`: the URL state, then a service-only paging function (`list_request_page`) that applies search, filters, counts and order before the page boundary.
-2. A reader that needs every row reads through `readAllRows` or `readCompleteRows` and shows the overflow as a failure.
+2. Read complete lists through `readAllRows` or `readCompleteRows`; fail on overflow. Scripts use `gh api --paginate` and streaming byte limits. Cursors include a unique tie-breaker in both order and boundary (`lib/conventions/script-read-bounds.test.ts`).
 3. Send every organization-sized id list through `readInBatches`.
 4. A picker of an organization-sized kind passes the whole `useJobEntityOptions` result to the registry select. A new need adds a kind or purpose in `lib/jobs/option-types.ts`, never a preloaded array.
 5. For a paging or search function, run `bun run test:verify --group sql:list-pagination`.
 
-Wrong turn: one `.select()` without pages. PostgREST cuts the response at its cap without an error, and the gateway rejects a long `.in()` query string.
+Wrong turn: unpaged `.select()`. PostgREST silently truncates; long `.in()` URLs fail at the gateway.
 
 ### Add a reader
 

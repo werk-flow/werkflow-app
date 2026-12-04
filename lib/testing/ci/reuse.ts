@@ -183,7 +183,7 @@ export function passedTree(
  * commit its run tested, so the same commit is the same landing: the same parent and plan.
  */
 export function passedTreeActionsFilter(commit: string): string {
-  return `[.workflow_runs[] | select(.head_sha == "${commit}")][0] | select(.status == "completed" and .conclusion == "success") | .html_url`;
+  return `[.[].workflow_runs[] | select(.head_sha == "${commit}")][0] | select(.status == "completed" and .conclusion == "success") | .html_url`;
 }
 
 /** The Actions API query that `passedTreeActionsFilter` reads. */
