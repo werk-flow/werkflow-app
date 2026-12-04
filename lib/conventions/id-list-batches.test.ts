@@ -20,6 +20,10 @@ const BOUNDED_LISTS: Readonly<Record<string, Readonly<Record<string, string>>>> 
   'lib/ai/approvals.ts': {
     'idempotency_key <- keys': 'the rows of those approvals of one card, at most 10',
   },
+  'lib/ai/thread-reads.ts': {
+    'idempotency_key <- keys':
+      "the card rows of one thread's newest WAITING_CHANGES (50) waiting approvals and each one's turn question and answer, at most 150",
+  },
   'lib/calendar/absence-visits.ts': {
     'absent.employee_record_id <- employeeRecordIds':
       'the people of one batch of at most ABSENCE_BATCH_SIZE (15) absences',

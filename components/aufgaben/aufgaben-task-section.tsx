@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   AlarmClock,
+  Bot,
   CalendarClock,
   CalendarCog,
   CalendarX,
@@ -41,6 +42,12 @@ export const SECTION_PRESENTATION: Record<
     icon: <PhoneCall className="size-4" />,
     title: 'Rückruf überfällig',
     testId: 'attention-callback-tasks',
+  },
+  kiApproval: {
+    icon: <Bot className="size-4" />,
+    // The section names its assistant from its tasks (sectionTitle).
+    title: 'Änderungen',
+    testId: 'attention-ki-approval-tasks',
   },
   time: { icon: <Clock className="size-4" />, title: 'Zeitfreigaben', testId: 'attention-time-tasks' },
   vacation: {
@@ -141,12 +148,22 @@ export function AufgabenTaskSection({ tasks }: { tasks: AttentionTask[] }) {
   );
 }
 
+/**
+ * A section's title. The WerkFlow KI section names the assistant its tasks carry: the server sets
+ * the name, so no client page imports lib/ai/name beside the app shell.
+ */
+export function sectionTitle(section: AttentionTaskSection): string {
+  const agent = section.tasks.find((task) => task.sourceType === 'ki_approval')?.agentName;
+  return agent ? `Änderungen von ${agent}` : SECTION_PRESENTATION[section.key].title;
+}
+
 function taskKey(task: AttentionTask): string {
   return `${task.sourceType}:${task.sourceId}`;
 }
 
 function TaskGroup({ section }: { section: AttentionTaskSection }) {
-  const { icon, title, testId, previewRows } = SECTION_PRESENTATION[section.key];
+  const { icon, testId, previewRows } = SECTION_PRESENTATION[section.key];
+  const title = sectionTitle(section);
   const [showAll, setShowAll] = useState(false);
   const restId = useId();
   const anchor = attentionSectionAnchor(section.key);
