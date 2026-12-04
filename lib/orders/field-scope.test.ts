@@ -137,6 +137,7 @@ describe('the field scope of an order', () => {
     ['Vorlauftemperatur auf 55,00 °C begrenzen', true],
     ['Brenner auf 18,50 kW drosseln', true],
     ['Einstellung 1,50 bar, Anfahrt 45,00', false],
+    ['Anfahrt 45,00\nKW 50: Anlage prüfen', false],
     ['Kosten für Entsorgung trägt der Kunde', false],
     ['Heizungssteuerung neu verdrahten', true],
     ['Heizlastberechnung liegt vor', true],
