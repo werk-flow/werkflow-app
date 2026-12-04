@@ -1,0 +1,116 @@
+'use client';
+
+import { useState } from 'react';
+import { useBanner } from '@/components/ui/banner';
+import { useServerAction } from '@/hooks/use-server-action';
+import { describeFailure } from '@/lib/action-messages';
+import { saveWholesalerConnection } from '@/lib/wholesaler-access/connection-actions';
+import {
+  WHOLESALER_CONNECTION_MESSAGES,
+  type SupplierOption,
+  type WholesalerConnectionView,
+} from '@/lib/wholesaler-access/connection-input';
+import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import type { SecretDraft } from './wholesaler-connection-secret';
+
+export const NEW_SUPPLIER = 'new';
+const SAVE_ERROR = 'Der Zugang konnte nicht gespeichert werden. Versuche es erneut.';
+
+type FieldErrors = Partial<Record<string, string>>;
+type FieldIds = Record<'supplier' | 'userName' | 'customerNumber' | 'password' | 'clientSecret', string>;
+
+/** The supplier a new connection starts with: the one named like the wholesaler, or a new one. */
+function initialSupplier(name: string, suppliers: readonly SupplierOption[]): string {
+  const lower = name.toLocaleLowerCase('de-DE');
+  return suppliers.find((supplier) => supplier.name.toLocaleLowerCase('de-DE') === lower)?.id ?? NEW_SUPPLIER;
+}
+
+/** The fields a submit refuses before it reaches the server, by control id. */
+function validate(
+  ids: FieldIds,
+  stored: boolean,
+  values: { userName: string; password: SecretDraft; clientSecret: SecretDraft },
+): FieldErrors {
+  const errors: FieldErrors = {};
+  if (values.userName.trim() === '') errors[ids.userName] = 'Gib den Benutzernamen ein.';
+  const { password, clientSecret } = values;
+  const needsPassword = !stored || password.kind === 'set';
+  if (needsPassword && (password.kind !== 'set' || password.value === ''))
+    errors[ids.password] = stored ? 'Gib das neue Passwort ein.' : 'Gib das Passwort ein.';
+  if (clientSecret.kind === 'set' && clientSecret.value === '')
+    errors[ids.clientSecret] = 'Gib das neue Client-Secret ein.';
+  return errors;
+}
+
+export type ConnectionForm = ReturnType<typeof useWholesalerConnectionForm>;
+
+/** The state and submit of one wholesaler's login form. */
+export function useWholesalerConnectionForm(
+  organizationId: string,
+  wholesaler: WholesalerConnectionView,
+  suppliers: readonly SupplierOption[],
+) {
+  const { connection } = wholesaler;
+  const ids: FieldIds = {
+    supplier: `${wholesaler.key}-supplier`,
+    userName: `${wholesaler.key}-user-name`,
+    customerNumber: `${wholesaler.key}-customer-number`,
+    password: `${wholesaler.key}-password`,
+    clientSecret: `${wholesaler.key}-client-secret`,
+  };
+  const [supplier, setSupplier] = useState(() => initialSupplier(wholesaler.name, suppliers));
+  const [userName, setUserName] = useState(connection?.userName ?? '');
+  const [customerNumber, setCustomerNumber] = useState(connection?.customerNumber ?? '');
+  const [password, setPassword] = useState<SecretDraft>({ kind: 'keep' });
+  const [clientSecret, setClientSecret] = useState<SecretDraft>({ kind: 'keep' });
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [saveError, setSaveError] = useState<string>();
+  const { showBanner } = useBanner();
+  const { run, isPending } = useServerAction(saveWholesalerConnection);
+
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const nextErrors = validate(ids, connection !== null, { userName, password, clientSecret });
+    setErrors(nextErrors);
+    if (focusFirstInvalidField(nextErrors)) return;
+    setSaveError(undefined);
+    try {
+      const result = await run({
+        organizationId,
+        wholesalerKey: wholesaler.key,
+        supplier: supplier === NEW_SUPPLIER ? { kind: 'new' } : { kind: 'existing', supplierId: supplier },
+        userName,
+        customerNumber,
+        password: password.kind === 'set' ? password.value : null,
+        clientSecret,
+      });
+      if (!result.success) {
+        setSaveError(describeFailure(result.error, WHOLESALER_CONNECTION_MESSAGES, SAVE_ERROR));
+        return;
+      }
+      setPassword({ kind: 'keep' });
+      setClientSecret({ kind: 'keep' });
+      showBanner({ message: `Der Zugang zu ${wholesaler.name} wurde gespeichert.`, variant: 'success' });
+    } catch {
+      setSaveError(SAVE_ERROR);
+    }
+  };
+
+  return {
+    ids,
+    supplier,
+    setSupplier,
+    userName,
+    setUserName,
+    customerNumber,
+    setCustomerNumber,
+    password,
+    setPassword,
+    clientSecret,
+    setClientSecret,
+    errors,
+    saveError,
+    isPending,
+    submit,
+  };
+}

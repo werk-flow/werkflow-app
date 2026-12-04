@@ -108,6 +108,7 @@ const SETTINGS_SECTIONS = [
   'datenexport',
   'dokumente',
   'rechnungen',
+  'grosshaendler',
 ] as const;
 
 export const APP_FAMILIES: readonly AppFamily[] = [
