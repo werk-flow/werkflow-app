@@ -549,7 +549,9 @@ export function getTestGroups(repositoryRoot: string): TestGroup[] {
     {
       id: 'unit:all',
       kind: 'unit',
-      files: listTestFiles(repositoryRoot, 'lib', /\.test\.(?:ts|tsx|mjs)$/),
+      files: ['lib', 'packages'].flatMap((root) =>
+        listTestFiles(repositoryRoot, root, /\.test\.(?:ts|tsx|mjs)$/),
+      ),
       scopes: ['*'],
       isolation: 'process',
       timing: untimed,
