@@ -91,7 +91,7 @@ function draftAttemptKey(callKey: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
 
-const refused = (message: string): AiToolResult => ({ status: 'refused', message });
+const refuseDraft = (message: string): AiToolResult => ({ status: 'refused', message });
 
 const CATALOG_REFUSALS: Readonly<Record<string, string>> = {
   source_not_found: 'gibt es nicht',
@@ -112,10 +112,10 @@ async function catalogForm(
   const what = ref.kind === 'leistung' ? 'Die Leistung' : 'Der Artikel';
   if (!read.success) {
     const reason = CATALOG_REFUSALS[read.error];
-    return reason ? refused(`${what} ${ref.id} ${reason}.`) : { status: 'failed' };
+    return reason ? refuseDraft(`${what} ${ref.id} ${reason}.`) : { status: 'failed' };
   }
   if (!read.line.unit)
-    return refused(`${what} ${ref.id} hat keine Einheit der Liste; leg die Position von Hand an.`);
+    return refuseDraft(`${what} ${ref.id} hat keine Einheit der Liste; leg die Position von Hand an.`);
   const line = provenOfferCatalogLine(read.line, { organizationId: ctx.orgId, offerId, ref });
   return { ...catalogPositionForm(key, line), quantity };
 }
@@ -150,7 +150,7 @@ async function positionForm(
   if (entry.art === 'bestehend') {
     const [section = 0, place = 0] = entry.nummer.split('.').map(Number);
     const kept = stored[section - 1]?.positions[place - 1];
-    if (!kept) return refused(`Die Position ${entry.nummer} gibt es nicht.`);
+    if (!kept) return refuseDraft(`Die Position ${entry.nummer} gibt es nicht.`);
     // An existing Position keeps its price, cost and source; only a priced one takes a new quantity.
     return { ...kept, key, ...(quantity !== undefined && kept.kind === 'free' ? { quantity } : {}) };
   }
@@ -194,17 +194,17 @@ export const positionenEntwerfen = defineTool({
   writesMemory: false,
   async execute(values, ctx, run) {
     const subject = run.subject?.kind === 'angebot' ? run.subject : null;
-    if (!subject) return refused('Öffne das Angebot und starte dort „Mit KI erstellen“.');
+    if (!subject) return refuseDraft('Öffne das Angebot und starte dort „Mit KI erstellen“.');
     if (subject.version === undefined)
-      return refused('Das Angebot hat ungespeicherte Änderungen. Speichere sie zuerst.');
+      return refuseDraft('Das Angebot hat ungespeicherte Änderungen. Speichere sie zuerst.');
     // A repeat of this call answers its first save, before today's prices or content could differ.
     const drafted = await readAiDraftOfCall(ctx.orgId, run.threadId, run.callKey);
     if (drafted && drafted.objectId !== subject.id) return { status: 'failed' };
     if (drafted) return { status: 'ok', value: { gespeichert: true, inhaltsversion: drafted.version } };
     const page = await readOfferWithRevisions(ctx.orgId, subject.id);
-    if (!page) return refused('Dieses Angebot gibt es nicht.');
+    if (!page) return refuseDraft('Dieses Angebot gibt es nicht.');
     const { offer } = page;
-    if (offer.status !== 'entwurf') return refused('Nur ein Angebot im Entwurf lässt sich ändern.');
+    if (offer.status !== 'entwurf') return refuseDraft('Nur ein Angebot im Entwurf lässt sich ändern.');
     // A discount, a surcharge or an alternative is the office's: a draft would drop or move it.
     const officeOnly = offer.sections.some((section) =>
       section.positions.some(
@@ -213,7 +213,7 @@ export const positionenEntwerfen = defineTool({
       ),
     );
     if (officeOnly)
-      return refused(
+      return refuseDraft(
         'Das Angebot hat Nachlässe, Zuschläge, Bedarfs- oder Alternativpositionen. Ändere es von Hand.',
       );
     const stored = contentFormOf(offer.sections, 'stored');
@@ -249,9 +249,11 @@ export const positionenEntwerfen = defineTool({
     }));
     const parsed = parseContentForm(sections);
     if (!parsed.ok)
-      return refused('Eine Position lässt sich so nicht speichern. Prüfe Mengen und Einheiten.');
+      return refuseDraft('Eine Position lässt sich so nicht speichern. Prüfe Mengen und Einheiten.');
     if (run.remainingResultBytes() < RECEIPT_BYTES)
-      return refused('Diese Antwort hat keinen Platz mehr für den Entwurf. Frag in einer neuen Nachricht.');
+      return refuseDraft(
+        'Diese Antwort hat keinen Platz mehr für den Entwurf. Frag in einer neuen Nachricht.',
+      );
     // A stop, a switched-off organization or a lowered role during the catalog reads writes nothing.
     if (!(await run.admit())) return { status: 'failed' };
     const saved = await writeOfferContent(
@@ -266,11 +268,11 @@ export const positionenEntwerfen = defineTool({
     );
     if (!saved.success) {
       if (saved.error === 'offer_changed')
-        return refused('Das Angebot wurde inzwischen geändert. Lade es neu und frag noch einmal.');
+        return refuseDraft('Das Angebot wurde inzwischen geändert. Lade es neu und frag noch einmal.');
       if (saved.error === 'offer_not_editable')
-        return refused('Nur ein Angebot im Entwurf lässt sich ändern.');
+        return refuseDraft('Nur ein Angebot im Entwurf lässt sich ändern.');
       if (saved.error === 'invalid_input')
-        return refused('Eine Position lässt sich so nicht speichern. Prüfe Mengen und Einheiten.');
+        return refuseDraft('Eine Position lässt sich so nicht speichern. Prüfe Mengen und Einheiten.');
       return { status: saved.error === 'not_authorized' ? 'refused' : 'failed' };
     }
     return { status: 'ok', value: savedValue(parsed.sections, saved.contentVersion) };
