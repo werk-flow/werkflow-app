@@ -81,6 +81,40 @@ alter table public.offer_positions add constraint offer_positions_price_conditio
     ).toEqual([]);
   });
 
+  test('OUT parameters do not count as inputs; changing an input to OUT needs a release marker', () => {
+    const definition = `create function app_private.default_billing_recipient(
+      p_organization_id uuid, p_client_id uuid, p_site_id uuid,
+      out recipient_client_id uuid, out source text
+    ) language sql as $$ select p_client_id, 'auftraggeber' $$;`;
+    const migrations = [{ file: 'recipient.sql', sql: definition }];
+    const previous = latestDatabaseFunctions(migrations);
+    expect(previous.map(({ signature, parameters }) => ({ signature, parameters }))).toEqual([
+      {
+        signature: 'app_private.default_billing_recipient(uuid, uuid, uuid)',
+        parameters: ['p_organization_id', 'p_client_id', 'p_site_id'],
+      },
+    ]);
+    const changed = definition.replace('p_site_id uuid', 'out p_site_id uuid');
+    expect(newMigrationCompatibilityProblems(changed, previous)).toEqual([
+      expect.stringContaining(
+        'app_private.default_billing_recipient(uuid, uuid). Keep the previous function signature',
+      ),
+    ]);
+    expect(newMigrationCompatibilityProblems(`${marker}\n${changed}`, previous)).toEqual([]);
+    expect(
+      newMigrationCompatibilityProblems(
+        definition.replace('p_site_id uuid', 'inout p_site_id uuid'),
+        previous,
+      ),
+    ).toEqual([]);
+    expect(
+      latestDatabaseFunctions([
+        ...migrations,
+        { file: 'drop.sql', sql: 'drop function app_private.default_billing_recipient(uuid, uuid, uuid);' },
+      ]),
+    ).toEqual([]);
+  });
+
   test('destructive operations need a reasoned release marker, including the final unterminated statement', () => {
     for (const sql of [
       'drop table public.jobs',
