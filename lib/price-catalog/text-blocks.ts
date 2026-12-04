@@ -29,12 +29,13 @@ export type TextBlockListEntry = {
 
 /**
  * The field's text with a Textbaustein added: the text alone in an empty
- * field, else after the field's text and an empty line. Null when the result
+ * field, else after the field's text, every character of it kept, with as
+ * many line breaks as make one empty line between. Null when the result
  * would exceed `max` characters, so nothing is cut.
  */
 export function appendTextBlock(current: string, text: string, max: number): string | null {
-  const before = current.trimEnd();
-  const next = before ? `${before}\n\n${text}` : text;
+  const separator = current === '' || current.endsWith('\n\n') ? '' : current.endsWith('\n') ? '\n' : '\n\n';
+  const next = `${current}${separator}${text}`;
   return next.length <= max ? next : null;
 }
 
@@ -73,6 +74,5 @@ export const TEXT_BLOCK_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   invalid_input: 'Eine Angabe passt nicht. Prüfe Name und Text und speichere erneut.',
   text_block_changed:
     'Jemand hat den Textbaustein gerade geändert. Schließe den Dialog und öffne ihn neu, deine Eingaben gehen dabei verloren.',
-  text_block_archived: 'Der Textbaustein ist archiviert. Stelle ihn zuerst wieder her.',
   text_block_not_found: 'Den Textbaustein gibt es nicht mehr.',
 };

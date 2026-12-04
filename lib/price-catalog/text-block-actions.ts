@@ -27,13 +27,13 @@ const TEXT_BLOCKS_PATH = '/angebote/textbausteine';
 
 // The refusals save_offer_text_block raises.
 const saveRefusal = writeRefusalFor(
-  new Set(['not_authorized', 'text_block_not_found', 'text_block_archived', 'text_block_changed']),
+  new Set(['not_authorized', 'text_block_not_found', 'text_block_changed']),
 );
 const savedSchema = z.object({ textBlockId: uuidSchema, version: z.number().int().positive() });
 
 /**
- * Creates a Textbaustein, or saves the next version of an active one at the
- * version its form was filled from, in one database call. Offers that copied
+ * Creates a Textbaustein, or saves the next version of one at the version its
+ * form was filled from, in one database call; an archived one stays archived. Offers that copied
  * its text keep it. A repeat under the same key answers the first save.
  */
 export async function saveTextBlock(

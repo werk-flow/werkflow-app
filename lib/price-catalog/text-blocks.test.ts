@@ -15,7 +15,6 @@ describe('inserting a Textbaustein copies its text into the field', () => {
       'Vielen Dank für Ihre Anfrage.',
       'Vielen Dank für Ihre Anfrage.',
     ],
-    ['spaces alone count as empty', '  \n ', 'Text', 'Text'],
     [
       'a typed text keeps its place, the Baustein follows after an empty line',
       'Sehr geehrte Damen und Herren,',
@@ -23,11 +22,18 @@ describe('inserting a Textbaustein copies its text into the field', () => {
       'Sehr geehrte Damen und Herren,\n\nwir bieten an:',
     ],
     [
-      'trailing blank lines of the field collapse into the one empty line',
-      'Erster Absatz.\n\n\n',
+      'a text ending in a line break gets one more',
+      'Erster Absatz.\n',
       'Zweiter.',
       'Erster Absatz.\n\nZweiter.',
     ],
+    [
+      'a text ending in an empty line gets none',
+      'Erster Absatz.\n\n',
+      'Zweiter.',
+      'Erster Absatz.\n\nZweiter.',
+    ],
+    ['every typed character stays, trailing spaces included', 'Absatz  ', 'Zweiter.', 'Absatz  \n\nZweiter.'],
   ])('%s', (_case, current, text, expected) => {
     expect(appendTextBlock(current, text, 4000)).toBe(expected);
   });

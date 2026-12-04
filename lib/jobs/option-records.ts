@@ -297,36 +297,26 @@ export async function loadTextBlockOptions(
 ): Promise<JobOptionResult> {
   const kind = textBlockKindOf(input.purpose);
   if (!kind) return { success: false, error: 'invalid_input' };
-  const [page, selected] = await Promise.all([
-    admin.rpc('search_offer_text_block_options', {
-      p_organization_id: context.orgId,
-      p_kind: kind,
-      p_search: input.query,
-      p_offset: input.offset,
-    }),
-    readInBatches(input.selectedIds, (ids) =>
-      admin
-        .from('offer_text_blocks')
-        .select('id,name,body')
-        .eq('organization_id', context.orgId)
-        .eq('kind', kind)
-        .in('id', [...ids]),
-    ),
-  ]);
+  const page = await admin.rpc('search_offer_text_block_options', {
+    p_organization_id: context.orgId,
+    p_kind: kind,
+    p_search: input.query,
+    p_offset: input.offset,
+  });
   const parsed = pageSchema(textBlockRow).safeParse(page.data);
-  if (page.error || selected.error || !parsed.success) {
+  if (page.error || !parsed.success) {
     logReadErrors(
       'loadTextBlockOptions: read failed',
       page.error,
-      selected.error,
       parsed.success ? null : { code: 'malformed_result' },
     );
     return FAILED;
   }
+  // A pick copies the text and keeps no choice, so there is never a selection to read.
   return {
     success: true,
     options: parsed.data.options.map(textBlockOption),
-    selected: selected.data.map(textBlockOption),
+    selected: [],
     hasMore: parsed.data.hasMore,
   };
 }

@@ -7,7 +7,7 @@
 --    Inserting copies the text, so a later change leaves every offer as it is;
 --    no offer references a Textbaustein. Archived and restored, never deleted.
 -- 2. save_offer_text_block: creates one, or changes one at the version the
---    form was filled from, with a retry key.
+--    form was filled from, with a retry key that stays the creation's own.
 -- 3. list_offer_text_block_page and search_offer_text_block_options: the list
 --    and the editor's pickers.
 --
@@ -28,7 +28,8 @@ create table public.offer_text_blocks (
   body text not null,
   -- 1, 2, 3 … per save; a save names the one its form was filled from.
   version integer not null default 1,
-  -- The key of the latest save: a repeat of it answers that save.
+  -- The key of the save that created it, and of the latest save: a repeat of either answers it.
+  create_attempt_key uuid not null,
   attempt_key uuid not null,
   archived_at timestamptz,
   created_by uuid references auth.users (id) on delete set null,
@@ -36,6 +37,7 @@ create table public.offer_text_blocks (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint offer_text_blocks_id_organization_key unique (id, organization_id),
+  constraint offer_text_blocks_create_attempt_key unique (organization_id, create_attempt_key),
   constraint offer_text_blocks_attempt_key unique (organization_id, attempt_key),
   constraint offer_text_blocks_kind_check check (kind in ('einleitung', 'schluss', 'position')),
   constraint offer_text_blocks_name_check check (length(btrim(name)) between 1 and 200),
@@ -74,12 +76,12 @@ revoke all on table public.offer_text_blocks from public, anon, authenticated, s
 grant select, insert, update on table public.offer_text_blocks to service_role;
 
 -- 2. A new Textbaustein (p_text_block_id null, p_expected_version 0), or the
--- next version of an active one of the organization at the version the form
--- was filled from: another session's save meanwhile refuses this one. A
--- repeat under the latest save's key answers that save. The caller resolved
--- the organization, the actor and every value.
--- Refusals: invalid_input, not_authorized, text_block_not_found,
--- text_block_archived, text_block_changed.
+-- next version of one of the organization at the version the form was filled
+-- from: another session's save meanwhile refuses this one. An archived one
+-- takes a change and stays archived. A repeat under the creating or the
+-- latest save's key answers that save. The caller resolved the organization,
+-- the actor and every value.
+-- Refusals: invalid_input, not_authorized, text_block_not_found, text_block_changed.
 create function public.save_offer_text_block(
   p_actor_id uuid,
   p_organization_id uuid,
@@ -110,8 +112,11 @@ begin
   perform app_private.lock_office_actor(p_organization_id, p_actor_id);
   -- Two first saves under one key wait for each other, so the second answers the first.
   perform pg_advisory_xact_lock(hashtextextended(p_organization_id::text || ':offer-text-block:' || p_attempt_key::text, 0));
+  -- A creation's key stays its own after later saves, so its repeat never creates a second one.
   select * into v_block from public.offer_text_blocks block
-  where block.organization_id = p_organization_id and block.attempt_key = p_attempt_key;
+  where block.organization_id = p_organization_id
+    and (block.attempt_key = p_attempt_key or block.create_attempt_key = p_attempt_key)
+  limit 1;
   if found then
     if p_text_block_id is not null and v_block.id <> p_text_block_id then raise exception 'invalid_input'; end if;
     return jsonb_build_object('textBlockId', v_block.id, 'version', v_block.version);
@@ -119,9 +124,9 @@ begin
 
   if p_text_block_id is null then
     insert into public.offer_text_blocks (
-      organization_id, kind, name, body, attempt_key, created_by, updated_by
+      organization_id, kind, name, body, create_attempt_key, attempt_key, created_by, updated_by
     ) values (
-      p_organization_id, p_kind, btrim(p_name), btrim(p_body), p_attempt_key, p_actor_id, p_actor_id
+      p_organization_id, p_kind, btrim(p_name), btrim(p_body), p_attempt_key, p_attempt_key, p_actor_id, p_actor_id
     ) returning * into v_block;
     return jsonb_build_object('textBlockId', v_block.id, 'version', v_block.version);
   end if;
@@ -130,7 +135,6 @@ begin
   where block.organization_id = p_organization_id and block.id = p_text_block_id
   for no key update;
   if not found then raise exception 'text_block_not_found'; end if;
-  if v_block.archived_at is not null then raise exception 'text_block_archived'; end if;
   if v_block.version <> p_expected_version then raise exception 'text_block_changed'; end if;
   update public.offer_text_blocks block set
     kind = p_kind, name = btrim(p_name), body = btrim(p_body), version = block.version + 1,

@@ -8159,6 +8159,7 @@ export type Database = {
           archived_at: string | null;
           attempt_key: string;
           body: string;
+          create_attempt_key: string;
           created_at: string;
           created_by: string | null;
           id: string;
@@ -8173,6 +8174,7 @@ export type Database = {
           archived_at?: string | null;
           attempt_key: string;
           body: string;
+          create_attempt_key: string;
           created_at?: string;
           created_by?: string | null;
           id?: string;
@@ -8187,6 +8189,7 @@ export type Database = {
           archived_at?: string | null;
           attempt_key?: string;
           body?: string;
+          create_attempt_key?: string;
           created_at?: string;
           created_by?: string | null;
           id?: string;

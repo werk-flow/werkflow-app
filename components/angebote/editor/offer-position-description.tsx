@@ -5,7 +5,7 @@ import { Textarea } from '@/components/ui/textarea';
 import type { PositionForm } from '@/lib/offers/content-form';
 import { TextBlockPicker } from '../textbausteine/text-block-picker';
 
-/** A Position's Beschreibung, and „Textbaustein einfügen“ beside it except for a Nachlass or Zuschlag. */
+/** A Position's Beschreibung, and „Textbaustein einfügen“ beside it. */
 export function PositionDescriptionField({
   id,
   label,
@@ -31,16 +31,14 @@ export function PositionDescriptionField({
           disabled={disabled}
         />
       </Field>
-      {position.kind !== 'adjustment' && (
-        <TextBlockPicker
-          kind="position"
-          id={`${id}-text-block`}
-          label={`Textbaustein in die Beschreibung von ${label} einfügen`}
-          current={position.description}
-          onInsert={(description) => onChange({ ...position, description })}
-          disabled={disabled}
-        />
-      )}
+      <TextBlockPicker
+        kind="position"
+        id={`${id}-text-block`}
+        label={`Textbaustein in die Beschreibung von ${label} einfügen`}
+        current={position.description}
+        onInsert={(description) => onChange({ ...position, description })}
+        disabled={disabled}
+      />
     </div>
   );
 }

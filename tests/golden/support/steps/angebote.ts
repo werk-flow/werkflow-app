@@ -63,14 +63,6 @@ export function packageDialogLayer(page: Page, dialog: 'create' | 'edit'): Locat
   return page.getByRole('dialog', { name, exact: true });
 }
 
-/** „Leistungspaket einfügen“ under a Titel of the offer editor, named by the Titel's number. */
-export function packagePicker(page: Page, titel: number): Locator {
-  return page.getByRole('combobox', {
-    name: `Leistungspaket in Titel ${String(titel)} einfügen`,
-    exact: true,
-  });
-}
-
 /** The header button „Leistung anlegen“. */
 export function createLeistungButton(page: Page): Locator {
   return page.getByRole('main').getByRole('button', { name: LEISTUNGEN_COPY.createLeistung, exact: true });

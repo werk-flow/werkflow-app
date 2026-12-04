@@ -106,6 +106,13 @@ begin
       '38880000-0000-4000-8000-000000000102', 'Vielen Dank für Ihre Anfrage, wir bieten an:') is distinct from v_second then
     raise exception 'a repeated change was refused or saved again';
   end if;
+  -- The creator's repeat after another session's change answers the same Textbaustein, never a second one.
+  if pg_temp.save('38880000-0000-4000-8000-000000000002', null, 0, '38880000-0000-4000-8000-000000000101',
+      'Vielen Dank für Ihre Anfrage.') ->> 'textBlockId' is distinct from v_first ->> 'textBlockId'
+    or (select count(*) from public.offer_text_blocks block
+      where block.organization_id = '38880000-0000-4000-8000-000000000010') <> 1 then
+    raise exception 'a creation repeated after a change created a second Textbaustein';
+  end if;
 end;
 $$;
 
@@ -156,7 +163,7 @@ begin
 end;
 $$;
 
--- An archived one leaves the picker and takes no change; it is never deleted.
+-- An archived one leaves the picker, takes a change and stays archived; it is never deleted.
 update public.offer_text_blocks set archived_at = now()
 where id = (select block from ids) and organization_id = '38880000-0000-4000-8000-000000000010';
 do $$
@@ -167,9 +174,15 @@ begin
   end if;
 end;
 $$;
-select pg_temp.expect_refusal('a change of an archived Textbaustein',
-  format($sql$select pg_temp.save('38880000-0000-4000-8000-000000000002', %L, 2, gen_random_uuid(), 'Neu')$sql$,
-    (select block from ids)), 'text_block_archived');
+select pg_temp.save('38880000-0000-4000-8000-000000000002', (select block from ids), 2, gen_random_uuid(), 'Neu');
+do $$
+begin
+  if coalesce((select block.archived_at is null or block.version <> 3 from public.offer_text_blocks block
+      where block.id = (select block from ids) and block.organization_id = '38880000-0000-4000-8000-000000000010'), true) then
+    raise exception 'a change of an archived Textbaustein was refused or restored it';
+  end if;
+end;
+$$;
 select pg_temp.expect_refusal('a delete through the grants',
   format($sql$delete from public.offer_text_blocks where id = %L
     and organization_id = '38880000-0000-4000-8000-000000000010'$sql$, (select block from ids)), '42501');

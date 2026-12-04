@@ -202,6 +202,7 @@ export const COLUMN_LABELS: Record<LabeledColumn, string> = {
   coverage_fingerprint: 'Prüfsumme Wartungsvertrag',
   coverage_number: 'Vertragsnummer',
   coverage_snapshot: 'Stand Wartungsvertrag',
+  create_attempt_key: 'Erfassungsschlüssel der Anlage',
   created_at: 'Erstellt am (Zeitpunkt)',
   created_by: 'Erstellt von (ID)',
   creation_request_id: 'Erstellungsvorgang-ID',
