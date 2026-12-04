@@ -64,6 +64,7 @@ test('a save holds the dialog, keeps its values after a refusal and closes once 
     orderChannel: 'telefon',
     note: '',
     basis: { kind: 'festpreis', fixedPriceCents: 48_000, fixedPriceText: 'Spülkasten tauschen' },
+    skontoTiers: [],
     attemptKey: expect.any(String),
   });
 
@@ -98,6 +99,41 @@ test('a save holds the dialog, keeps its values after a refusal and closes once 
   await expect(dialog).toHaveCount(0);
   await expect(savedBanner(page)).toBeVisible();
   await expect(visibleText(page, 'Festpreis 480,00 € netto')).toBeVisible();
+  await expect(visibleText(page, 'Skonto für Anzahlung: 2 % Skonto bei 20 % Anzahlung.')).toBeVisible();
+});
+
+// A change starts from the recorded version's tiers, so a new version never drops them unseen; a share
+// that does not read marks its field and focuses it; the save sends the tiers as changed.
+test('a change starts from the recorded tiers, marks a share that does not read and sends the changed tiers', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'charging-basis');
+  await page.evaluate(() => window.landChargingBasisRender?.());
+  await page.getByRole('button', { name: 'Ändern', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Abrechnungsgrundlage ändern' });
+  const share = dialog.getByRole('textbox', { name: 'Anzahlung in %' });
+  await expect(share).toHaveValue('20');
+  await expect(dialog.getByRole('textbox', { name: 'Skonto in %' })).toHaveValue('2');
+  await fillFestpreis(page, dialog);
+  await dialog.getByRole('textbox', { name: 'Grund der Änderung' }).fill('Kunde zahlt mehr an');
+  await share.fill('viel');
+  await dialog.getByRole('textbox', { name: 'Skonto in %' }).fill('1,5');
+  const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
+  await save.click();
+  await expect(
+    dialog.getByText('Gib einen Prozentsatz von 0,01 bis 100 an, zum Beispiel 20 oder 2,5.'),
+  ).toBeVisible();
+  await expect(share).toBeFocused();
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+
+  await share.fill('10');
+  await save.click();
+  await expectHeldWrite(page, 'recordWorkChargingBasis');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    expectedVersion: 1,
+    reason: 'Kunde zahlt mehr an',
+    skontoTiers: [{ prepaymentShareBasisPoints: 1000, skontoBasisPoints: 150 }],
+  });
 });
 
 test('a change of a recorded version asks for its reason', async ({ page }) => {

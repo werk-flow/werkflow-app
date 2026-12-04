@@ -15,3 +15,7 @@ test('a page or a tab holds no dialog frame and settles the shell, network idle 
   for (const view of ['page', 'tab'] as const)
     expect(shellSettlePlan(view)).toEqual({ beforeOpen: null, whenReady: 'network-idle' });
 });
+
+test('a page with the Musterangebot frame waits on live markers, never page-wide network idle', () => {
+  expect(shellSettlePlan('framed-page')).toEqual({ beforeOpen: null, whenReady: 'live-markers' });
+});

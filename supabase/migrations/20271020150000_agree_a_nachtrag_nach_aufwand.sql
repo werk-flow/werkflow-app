@@ -15,7 +15,7 @@
 --    Nachtrag for an amount are replaced by ones that ask it of a price only.
 -- 3. check_charging_pricing: K13's check that a snapshot was resolved from the
 --    inputs of its day, moved out of record_work_charging_basis (rebuilt from
---    20271003125000 with only that call changed), so both snapshots pass the
+--    20271020140000 with only that call changed), so both snapshots pass the
 --    one check.
 -- 4. order_extra_order: the order a Nachtrag changes, which create_extra_offer
 --    (rebuilt from 20271020130000 with only that lookup changed) takes too.
@@ -183,7 +183,8 @@ $$;
 revoke all on function app_private.check_charging_pricing(jsonb, jsonb) from public, anon, authenticated;
 grant execute on function app_private.check_charging_pricing(jsonb, jsonb) to service_role;
 
--- As in 20271003125000; the snapshot check is check_charging_pricing.
+-- As in 20271020140000, keeping its Skonto tiers and defaults; only the
+-- snapshot check is check_charging_pricing.
 create or replace function public.record_work_charging_basis(
   p_actor_id uuid,
   p_organization_id uuid,
@@ -199,7 +200,8 @@ create or replace function public.record_work_charging_basis(
   p_fixed_price_cents bigint default null,
   p_fixed_price_text text default null,
   p_pricing jsonb default null,
-  p_reason text default null
+  p_reason text default null,
+  p_skonto_tiers jsonb default null
 )
 returns jsonb
 language plpgsql
@@ -219,6 +221,7 @@ begin
     or (p_kind = 'nach_aufwand' and (jsonb_typeof(p_pricing) is distinct from 'object'
       or jsonb_typeof(p_pricing -> 'materialDiscountTenths') is distinct from 'number'))
     or (p_expected_version > 0 and btrim(coalesce(p_reason, '')) = '')
+    or (p_skonto_tiers is not null and not app_private.skonto_tiers_are_valid(p_skonto_tiers))
   then
     raise exception 'invalid_input';
   end if;
@@ -257,7 +260,8 @@ begin
   if exists (
     select 1 from public.orders work_order
     where work_order.organization_id = p_organization_id
-      and (work_order.job_id = p_work_id or work_order.project_id = p_work_id
+      and ((p_work_kind = 'job' and work_order.job_id = p_work_id)
+        or (p_work_kind = 'project' and work_order.project_id = p_work_id)
         or work_order.project_id = (select job.project_id from public.jobs job
           where p_work_kind = 'job' and job.organization_id = p_organization_id and job.id = p_work_id))
   ) then
@@ -277,7 +281,7 @@ begin
   insert into public.work_charging_bases (
     organization_id, job_id, project_id, work_id, version, replaces_id, reason, kind,
     fixed_price_cents, fixed_price_text, pricing, ordered_by_name, ordered_on, order_channel, note,
-    attempt_key, created_by, created_at
+    skonto_tiers, attempt_key, created_by, created_at
   ) values (
     p_organization_id,
     case when p_work_kind = 'job' then p_work_id end,
@@ -289,7 +293,8 @@ begin
     case when p_kind = 'festpreis' then btrim(p_fixed_price_text) end,
     case when p_kind = 'nach_aufwand' then p_pricing end,
     btrim(coalesce(p_ordered_by_name, '')), p_ordered_on, p_order_channel, btrim(coalesce(p_note, '')),
-    p_attempt_key, p_actor_id, now()
+    -- The previous build sends no tiers and shows none: its change keeps the agreed ones.
+    coalesce(p_skonto_tiers, v_current.skonto_tiers, '[]'::jsonb), p_attempt_key, p_actor_id, now()
   )
   returning id into v_id;
 
@@ -310,6 +315,12 @@ exception
     raise exception 'invalid_input';
 end;
 $$;
+revoke all on function public.record_work_charging_basis(
+  uuid, uuid, text, uuid, integer, uuid, text, text, date, text, text, bigint, text, jsonb, text, jsonb
+) from public, anon, authenticated;
+grant execute on function public.record_work_charging_basis(
+  uuid, uuid, text, uuid, integer, uuid, text, text, date, text, text, bigint, text, jsonb, text, jsonb
+) to service_role;
 
 -- 4. The order a Nachtrag changes: its job's own, else its project's, the
 -- oldest first; null without one. create_extra_offer picks it here too.

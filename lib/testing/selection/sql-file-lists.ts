@@ -38,6 +38,7 @@ export const OFFER_SQL_FILES: readonly string[] = [
   'offer_conversion_concurrency.sql',
   'billing_steps.sql',
   'billing_steps_concurrency.sql',
+  'work_charging_basis_skonto_tiers.sql',
   'work_charging_bases.sql',
   'work_charging_bases_concurrency.sql',
   'billing_step_time.sql',
