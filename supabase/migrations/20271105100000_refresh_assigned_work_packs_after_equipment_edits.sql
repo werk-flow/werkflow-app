@@ -63,3 +63,107 @@ create trigger signal_equipment_field_change after update on public.installed_eq
     row(new.name, new.category, new.subtype, new.state, new.manufacturer,
         new.model, new.location_detail, new.source_number, new.voided_at)
   ) execute function app_private.signal_equipment_field_change();
+
+-- Team changes and equipment signals acquire shared assignments in one order.
+create or replace function public.replace_job_assignments_with_assessment(
+  p_organization_id uuid,
+  p_job_id uuid,
+  p_selected_user_ids uuid[],
+  p_actor_id uuid,
+  p_assessed_for_date date,
+  p_selected_employee_record_ids uuid[],
+  p_requirements_snapshot jsonb,
+  p_coverage_snapshot jsonb,
+  p_coverage_fingerprint text,
+  p_override_reason text,
+  p_team_source_id uuid,
+  p_record_assessment boolean
+)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $function$
+declare
+  normalized_user_ids uuid[];
+begin
+  if not exists (
+    select 1 from public.jobs
+    where id = p_job_id and organization_id = p_organization_id
+  ) then
+    raise exception 'job organization mismatch';
+  end if;
+
+  select coalesce(array_agg(distinct selected_user_id order by selected_user_id), array[]::uuid[])
+  into normalized_user_ids
+  from unnest(coalesce(p_selected_user_ids, array[]::uuid[])) as selected_user_id;
+
+  if (
+    select count(*)
+    from public.organization_members
+    where organization_id = p_organization_id
+      and user_id = any(normalized_user_ids)
+  ) <> cardinality(normalized_user_ids) then
+    raise exception 'assignment user is not an organization member';
+  end if;
+
+  if p_team_source_id is not null and not exists (
+    select 1 from public.teams
+    where id = p_team_source_id and organization_id = p_organization_id
+  ) then
+    raise exception 'team source organization mismatch';
+  end if;
+
+  -- Match the equipment signal reader before a bulk removal takes any row.
+  perform 1 from public.job_assignments
+  where job_id = p_job_id
+    and not (user_id = any(normalized_user_ids))
+  order by id
+  for update;
+
+  delete from public.job_assignments
+  where job_id = p_job_id
+    and not (user_id = any(normalized_user_ids));
+
+  insert into public.job_assignments (job_id, user_id, assigned_by)
+  select p_job_id, selected_user_id, p_actor_id
+  from unnest(normalized_user_ids) as selected_user_id
+  on conflict (job_id, user_id) do nothing;
+
+  if p_record_assessment then
+    insert into public.job_qualification_assessments (
+      organization_id,
+      job_id,
+      assessed_for_date,
+      selected_user_ids,
+      selected_employee_record_ids,
+      requirements_snapshot,
+      coverage_snapshot,
+      coverage_fingerprint,
+      override_reason,
+      team_source_id,
+      created_by
+    )
+    values (
+      p_organization_id,
+      p_job_id,
+      p_assessed_for_date,
+      normalized_user_ids,
+      coalesce(p_selected_employee_record_ids, array[]::uuid[]),
+      p_requirements_snapshot,
+      p_coverage_snapshot,
+      p_coverage_fingerprint,
+      p_override_reason,
+      p_team_source_id,
+      p_actor_id
+    );
+  end if;
+end;
+$function$;
+
+revoke all on function public.replace_job_assignments_with_assessment(
+  uuid, uuid, uuid[], uuid, date, uuid[], jsonb, jsonb, text, text, uuid, boolean
+) from public, anon, authenticated;
+grant execute on function public.replace_job_assignments_with_assessment(
+  uuid, uuid, uuid[], uuid, date, uuid[], jsonb, jsonb, text, text, uuid, boolean
+) to service_role;
