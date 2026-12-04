@@ -22,6 +22,11 @@ export const PURCHASE_ORDER_STATE_LABELS: Record<PurchaseOrderState, string> = {
   storniert: 'Storniert',
 };
 
+/** A state read from the database, or null for a value this release does not know. */
+export function toPurchaseOrderState(value: string): PurchaseOrderState | null {
+  return PURCHASE_ORDER_STATES.find((state) => state === value) ?? null;
+}
+
 /** The states an order can still be cancelled in: nothing has arrived yet. */
 export function canCancelPurchaseOrder(state: PurchaseOrderState): boolean {
   return state === 'warenkorb' || state === 'bestellt';

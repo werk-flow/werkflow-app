@@ -11,12 +11,10 @@ import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/qu
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { uuidSchema } from '@/lib/validation/uuid';
 import {
-  PURCHASE_ORDER_STATES,
-  type JobMaterialLineOrder,
+  toPurchaseOrderState,
   type PurchaseOrderDetail,
   type PurchaseOrderFilter,
   type PurchaseOrderPage,
-  type PurchaseOrderState,
   type PurchaseOrderTargetLabel,
 } from './order-schemas';
 import { toNumber } from './types';
@@ -38,10 +36,6 @@ type OrderTargetRow = {
   project: { id: string; project_number: string | null; name: string } | null;
   location: { id: string; name: string } | null;
 };
-
-function toState(value: string): PurchaseOrderState | null {
-  return PURCHASE_ORDER_STATES.find((state) => state === value) ?? null;
-}
 
 function toTarget(row: OrderTargetRow): PurchaseOrderTargetLabel | null {
   if (row.job) {
@@ -72,13 +66,12 @@ function toTarget(row: OrderTargetRow): PurchaseOrderTargetLabel | null {
   return null;
 }
 
-/** The organization's orders by state and supplier, as one query to page or to count. */
+/** Narrows an organization's orders to the state and supplier of the filter. */
 function orderListQuery<Query extends { eq: (column: string, value: string) => Query }>(
   query: Query,
-  orgId: string,
   filter: PurchaseOrderFilter,
 ): Query {
-  let scoped = query.eq('organization_id', orgId);
+  let scoped = query;
   if (filter.orderState !== 'all') scoped = scoped.eq('state', filter.orderState);
   if (filter.supplier !== 'all') scoped = scoped.eq('supplier_id', filter.supplier);
   return scoped;
@@ -101,17 +94,20 @@ export async function readPurchaseOrderPage(
     admin
       .from('inventory_purchase_orders')
       .select(ORDER_LIST_COLUMNS, { count: 'exact' })
+      .eq('organization_id', auth.context.orgId)
       .order('created_at', { ascending: false })
       .order('id', { ascending: false })
       .range(from, from + LIST_PAGE_SIZE - 1),
-    auth.context.orgId,
     filter,
   );
   if (error?.code === RANGE_NOT_SATISFIABLE) {
     const counted = await orderListQuery(
       // One row at most: only the count is read.
-      admin.from('inventory_purchase_orders').select('id', { count: 'exact', head: true }).limit(1),
-      auth.context.orgId,
+      admin
+        .from('inventory_purchase_orders')
+        .select('id', { count: 'exact', head: true })
+        .eq('organization_id', auth.context.orgId)
+        .limit(1),
       filter,
     );
     if (!counted.error)
@@ -124,7 +120,7 @@ export async function readPurchaseOrderPage(
     return { success: true, orders: { status: 'failed' } };
   }
   const rows = data.flatMap((row) => {
-    const state = toState(row.state);
+    const state = toPurchaseOrderState(row.state);
     const target = toTarget(row);
     if (!state || !target || !row.supplier) return [];
     return [
@@ -185,7 +181,7 @@ export async function readPurchaseOrder(
   }
   const row = orderRead.data;
   if (!row) return { success: false, error: 'order_not_found' };
-  const state = toState(row.state);
+  const state = toPurchaseOrderState(row.state);
   const target = toTarget(row);
   const [names, hasRecordedUse] = await Promise.all([
     readProfileNamesById([row.created_by, row.cancelled_by].flatMap((id) => (id ? [id] : []))),
@@ -254,43 +250,4 @@ async function readRecordedUse(
     return null;
   }
   return data.some((line) => toNumber(line.used_quantity) > 0 || (line.uses[0]?.count ?? 0) > 0);
-}
-
-/**
- * The order each planned job line came from, by line id, for the office's
- * view of a job or project; null when the read fails. Lines planned by hand
- * have none.
- */
-export async function readJobMaterialLineOrders(
-  admin: AdminClient,
-  orgId: string,
-  lines: ReadonlyArray<{ id: string; source_kind: string | null; source_id: string | null }>,
-): Promise<Map<string, JobMaterialLineOrder> | null> {
-  const bySource = new Map(
-    lines.flatMap((line) =>
-      line.source_kind === 'purchase_order_line' && line.source_id
-        ? [[line.source_id, line.id] as const]
-        : [],
-    ),
-  );
-  if (bySource.size === 0) return new Map();
-  const { data, error } = await readInBatches([...bySource.keys()], (batch) =>
-    admin
-      .from('inventory_purchase_order_lines')
-      .select('id, order:inventory_purchase_orders(id, state, supplier:inventory_suppliers(name))')
-      .eq('organization_id', orgId)
-      .in('id', [...batch]),
-  );
-  if (error) {
-    logError('readJobMaterialLineOrders: read failed', error);
-    return null;
-  }
-  const orders = new Map<string, JobMaterialLineOrder>();
-  for (const row of data) {
-    const lineId = bySource.get(row.id);
-    const state = row.order ? toState(row.order.state) : null;
-    if (!lineId || !row.order?.supplier || !state) continue;
-    orders.set(lineId, { orderId: row.order.id, supplierName: row.order.supplier.name, state });
-  }
-  return orders;
 }

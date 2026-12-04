@@ -182,6 +182,7 @@ declare
   v_quantity numeric;
   v_request jsonb;
   v_job_project uuid;
+  v_locked_project uuid;
   v_unit_text text;
   v_unit text;
   v_base numeric(12,3);
@@ -227,18 +228,15 @@ begin
   -- The work first and shared, as plan_job_material and a cancellation lock it: a job's project
   -- before the job, the order a project's deletion takes, and the job's project rechecked after.
   if p_job_id is not null then
-    select job.project_id into v_job_project from public.jobs job
-    where job.id = p_job_id and job.organization_id = p_organization_id;
-    if not found then raise exception 'job_not_found'; end if;
-    perform 1 from public.projects project
-    where project.organization_id = p_organization_id and project.id = v_job_project
+    select project.id into v_locked_project from public.projects project
+    where project.organization_id = p_organization_id and project.id = (
+      select job.project_id from public.jobs job where job.id = p_job_id and job.organization_id = p_organization_id)
     for key share;
-    perform 1 from public.jobs job
-    where job.id = p_job_id and job.organization_id = p_organization_id for share;
+    select job.project_id into v_job_project from public.jobs job
+    where job.id = p_job_id and job.organization_id = p_organization_id
+    for share;
     if not found then raise exception 'job_not_found'; end if;
-    if (select job.project_id from public.jobs job where job.id = p_job_id) is distinct from v_job_project then
-      raise exception 'work_changed';
-    end if;
+    if v_job_project is distinct from v_locked_project then raise exception 'work_changed'; end if;
     if exists (select 1 from public.jobs job where job.id = p_job_id and job.execution_state = 'cancelled') then
       raise exception 'work_cancelled';
     end if;
