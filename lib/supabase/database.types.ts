@@ -22954,6 +22954,16 @@ export type Database = {
         };
         Returns: Json;
       };
+      measure_ai_thread_span: {
+        Args: {
+          p_before: number;
+          p_from: number;
+          p_max_rows: number;
+          p_organization_id: string;
+          p_thread_id: string;
+        };
+        Returns: Json;
+      };
       measure_handover_turnaround: {
         Args: { p_from: string; p_organization_id: string; p_to: string };
         Returns: Json;
@@ -23388,6 +23398,10 @@ export type Database = {
       };
       read_manager_attention_sets: {
         Args: { p_limit: number; p_organization_id: string };
+        Returns: Json;
+      };
+      read_office_attention_sets: {
+        Args: { p_limit: number; p_organization_id: string; p_user_id: string };
         Returns: Json;
       };
       read_on_call_coverage: {
