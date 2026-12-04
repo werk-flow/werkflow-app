@@ -42,7 +42,7 @@ import { personSchema } from './reads';
 
 // The reads of the billing review (get_billing_review in
 // supabase/migrations/20271001090000_review_billable_work_per_billing_step.sql;
-// released changes of the orders since 20271020200000). Only Admin and Büro read them. The office's review carries the kept costs,
+// released changes of the orders since 20271105100001). Only Admin and Büro read them. The office's review carries the kept costs,
 // valued here from each position's frozen cost basis by E1's line rule; the
 // reader for invoice drafts carries none. Approved time and travel come
 // through lib/orders/billing-time-reads.ts.

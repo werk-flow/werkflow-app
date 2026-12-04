@@ -45,7 +45,7 @@ import {
 // read, and under the same lock keeps a new position's cost basis: a material
 // line's newest use's, a time rate's Leistung's. No cost amount is stored: the
 // reads value it (`positionCostsCents`).
-// Migrations 20271001090000, 20271001190000 and 20271020200000.
+// Migrations 20271001090000, 20271001190000 and 20271105100001.
 
 const savedSchema = z.object({ stepId: uuidSchema, number: z.number().int().positive() });
 

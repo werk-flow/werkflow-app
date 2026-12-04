@@ -1,5 +1,5 @@
 -- The billing review lists a released Nachtrag's change beside its order
--- (migration 20271020200000_bill_a_released_nachtrag_per_billing_step.sql).
+-- (migration 20271105100001_bill_a_released_nachtrag_per_billing_step.sql).
 -- A change's priced lines are sources of their own kind at their frozen
 -- prices, billable once, with what steps handed on; a change released after a
 -- step is all remaining; a change not yet released, disputed, declined or
