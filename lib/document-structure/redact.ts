@@ -138,9 +138,18 @@ function endsNameRun({ core, trailing }: Parts): boolean {
 }
 
 type ShapeHit = { first: number; last: number; text: string };
-type Span = { placeholder: string; first: number; last: number; start: number; end: number };
+type ShapePart = { placeholder: string; start: number; end: number };
+type ShapeSpan = { first: number; last: number; parts: ShapePart[] };
 
-/** The contact, bank and address spans of one row, each a token range with its placeholder. */
+const clashes = (one: ShapePart, other: ShapePart) => one.start < other.end && other.start < one.end;
+
+/**
+ * The contact, bank and address spans of one row, each a token range with
+ * its placeholders. Values that share a token without sharing a character
+ * keep a placeholder each („info@example.test,+49 1234567“). A match over
+ * another's characters is that value again: a phone match extends a phone
+ * span („0123 4567 – 89“), any other is dropped.
+ */
 function shapeHits(tokens: readonly string[]): ShapeHit[] {
   const starts: number[] = [];
   let line = '';
@@ -149,37 +158,46 @@ function shapeHits(tokens: readonly string[]): ShapeHit[] {
     line = line === '' ? token : `${line} ${token}`;
   }
   const tokenAt = (offset: number) => starts.findLastIndex((start) => start <= offset);
-  let spans: Span[] = [];
+  let spans: ShapeSpan[] = [];
   for (const [placeholder, pattern] of SHAPES) {
     for (const match of line.normalize('NFC').matchAll(pattern)) {
       if (pattern !== PHONE_SHAPE && placeholder === '[TELEFON]' && (match[0].match(/\d/g) ?? []).length < 6)
         continue;
-      const start = match.index;
-      const end = start + match[0].length;
-      const span = { placeholder, first: tokenAt(start), last: tokenAt(end - 1), start, end };
-      const overlapping = spans.filter((other) => other.first <= span.last && span.first <= other.last);
-      // Phone matches that share a token are one span: „+49 1234567/+43 …“, „0123 4567 – 89“.
-      const merges =
-        placeholder === '[TELEFON]' && overlapping.every((other) => other.placeholder === placeholder);
-      if (overlapping.length > 0 && !merges) continue;
-      const merged = [span, ...overlapping];
+      const part = { placeholder, start: match.index, end: match.index + match[0].length };
+      const first = tokenAt(part.start);
+      const last = tokenAt(part.end - 1);
+      const overlapping = spans.filter((span) => span.first <= last && first <= span.last);
+      const others = overlapping.flatMap((span) => span.parts);
+      const clashing = others.filter((other) => clashes(other, part));
+      if (clashing.some((other) => other.placeholder !== '[TELEFON]' || placeholder !== '[TELEFON]'))
+        continue;
+      const merged = {
+        placeholder,
+        start: Math.min(part.start, ...clashing.map((other) => other.start)),
+        end: Math.max(part.end, ...clashing.map((other) => other.end)),
+      };
       spans = [
-        ...spans.filter((other) => !overlapping.includes(other)),
+        ...spans.filter((span) => !overlapping.includes(span)),
         {
-          placeholder,
-          first: Math.min(...merged.map((part) => part.first)),
-          last: Math.max(...merged.map((part) => part.last)),
-          start: Math.min(...merged.map((part) => part.start)),
-          end: Math.max(...merged.map((part) => part.end)),
+          first: Math.min(first, ...overlapping.map((span) => span.first)),
+          last: Math.max(last, ...overlapping.map((span) => span.last)),
+          parts: [...others.filter((other) => !clashing.includes(other)), merged].sort(
+            (one, other) => one.start - other.start,
+          ),
         },
       ];
     }
   }
   const keep = (edge: string) => (SAFE_PUNCTUATION.test(edge) ? edge : '');
-  return spans.map(({ placeholder, first, last, start, end }) => {
-    const before = line.slice(starts[first] ?? 0, start);
-    const after = line.slice(end, (starts[last] ?? 0) + (tokens[last] ?? '').length);
-    return { first, last, text: `${keep(before)}${placeholder}${keep(after)}` };
+  return spans.map(({ first, last, parts }) => {
+    let text = '';
+    let cursor = starts[first] ?? 0;
+    for (const part of parts) {
+      text += `${keep(line.slice(cursor, part.start))}${part.placeholder}`;
+      cursor = part.end;
+    }
+    text += keep(line.slice(cursor, (starts[last] ?? 0) + (tokens[last] ?? '').length));
+    return { first, last, text };
   });
 }
 

@@ -28,6 +28,9 @@ describe('structure probe redaction: shapes are blanked before any word', () => 
       '[ADRESSE], [ADRESSE], [ADRESSE], [ADRESSE]',
     ],
     ['12345 Musterstadt und 01234 Essen', '[PLZ] [ORT] und [PLZ] [ORT]'],
+    // OCR drops a space: two values in one token keep both placeholders.
+    ['Tel. info@example.test,+49 1234567', 'Tel. [EMAIL],[TELEFON]'],
+    ['Lindenweg 12,0170 1234567', '[ADRESSE],[TELEFON]'],
   ])('%s', (row, expected) => {
     expect(redact(row)).toEqual([expected]);
   });
@@ -48,14 +51,14 @@ describe('structure probe redaction: shapes are blanked before any word', () => 
       'ö0123456789',
       '+49 1 / 2-3',
       '+43 664 1234567²',
-      // Two matches in shared tokens, and one the wider form extends: one span each time.
+      // Two numbers that share a token, and one the wider form extends.
       '+49 1234567/+43 664 1234567',
       '0123 4567 – 89',
     ];
     const missed = numbers.filter(
       (number) =>
         !findPersonalDataLike(number).some((finding) => finding.kind === 'phone') ||
-        redact(number)[0] !== '[TELEFON]',
+        !/^\[TELEFON\](?:[/,]\[TELEFON\])?$/.test(redact(number)[0] ?? ''),
     );
     expect(missed).toEqual([]);
   });
