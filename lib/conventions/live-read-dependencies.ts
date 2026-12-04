@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import type { DatabaseFunction } from './database-functions';
-import { liveOption, liveValueDeclaration } from './live-view-program';
+import { liveBindingValue, liveOption, liveValueDeclaration } from './live-view-program';
 import { stringValue, unwrap } from './query-chains';
 import { LiveReadArguments } from './live-read-arguments';
 
@@ -129,8 +129,8 @@ export class LiveReadDependencies {
           if (ts.isParameter(declaration) || ts.isBindingElement(declaration))
             parameters.push({ identifier: node, declaration });
           if (ts.isFunctionDeclaration(declaration) && declaration.body) calls.add(declaration.body);
-          if (ts.isVariableDeclaration(declaration) && declaration.initializer)
-            calls.add(declaration.initializer);
+          const bound = liveBindingValue(this.checker, declaration);
+          if (bound) calls.add(bound);
         }
       }
       ts.forEachChild(node, follow);

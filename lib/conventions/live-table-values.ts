@@ -1,6 +1,6 @@
 import ts from 'typescript';
-import { liveValueDeclaration } from './live-view-program';
-import { unwrap } from './query-chains';
+import { liveOption, liveValueDeclaration } from './live-view-program';
+import { stringValue, unwrap } from './query-chains';
 
 /** Resolve subscription arrays without executing application code. Unsupported expressions fail closed. */
 export function subscriptionTables(checker: ts.TypeChecker, root: ts.Expression | undefined): Set<string> {
@@ -20,10 +20,19 @@ export function subscriptionTables(checker: ts.TypeChecker, root: ts.Expression 
       const object = liveValueDeclaration(checker, value.expression);
       if (object && ts.isVariableDeclaration(object) && object.initializer) {
         const literal = unwrap(object.initializer);
-        if (ts.isObjectLiteralExpression(literal))
+        if (ts.isObjectLiteralExpression(literal)) {
+          const keyType = checker.getTypeAtLocation(value.argumentExpression);
+          const key =
+            stringValue(value.argumentExpression) ?? (keyType.isStringLiteral() ? keyType.value : undefined);
+          if (key !== undefined) {
+            const selected = liveOption(literal, key);
+            if (!selected) throw new Error(`Unknown live-table key: ${key}`);
+            return values(selected);
+          }
           return union(
             literal.properties.flatMap((p) => (ts.isPropertyAssignment(p) ? [p.initializer] : [])),
           );
+        }
       }
     }
     if (ts.isNewExpression(value) && value.expression.getText() === 'Set')

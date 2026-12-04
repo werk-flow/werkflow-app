@@ -70,7 +70,7 @@ test('renamed imports, re-exports, shorthand reads and the background registry r
     {
       file: 'components/view.tsx',
       hook: 'useLiveView',
-      site: 'components/view.tsx::0',
+      site: 'components/view.tsx::View::read',
       line: 3,
       missing: ['profiles'],
     },
@@ -100,8 +100,8 @@ test('read callbacks stay separate even in one component and recursive readers t
   const probe = plantedProbe({
     'components/view.tsx': `import { load } from '@/lib/read';
       function View() {
-        useLiveView({ tables: ['jobs'], read: () => load() });
-        useLiveView({ tables: [], read: () => admin.from('profiles').select('*') });
+        const jobs = useLiveView({ tables: ['jobs'], read: () => load() });
+        const profiles = useLiveView({ tables: [], read: () => admin.from('profiles').select('*') });
       }`,
     'lib/read.ts': `export function load() { load(); return admin.from('jobs').select('*'); }`,
   });
@@ -109,7 +109,7 @@ test('read callbacks stay separate even in one component and recursive readers t
     {
       file: 'components/view.tsx',
       hook: 'useLiveView',
-      site: 'components/view.tsx::1',
+      site: 'components/view.tsx::View::profiles',
       line: 4,
       missing: ['profiles'],
     },
@@ -204,4 +204,52 @@ test('an inline type-only import cannot supply a route subscription', () => {
     'components/other.tsx': `'use client'; export type OtherProps = {}; export function Other() { useRealtimeRouterRefresh({ tables: ['profiles'] }); return null; }`,
   });
   expect(probe.scanRoutes()[0]?.missing).toEqual(['profiles']);
+});
+
+test('a destructured callback returned by a hook retains its read dependencies', () => {
+  const probe = plantedProbe({
+    'components/view.tsx': `import { useRows } from '@/hooks/rows';
+      function View() { const { load } = useRows(); useLiveView({ tables: [], read: () => load() }); }`,
+    'hooks/rows.ts': `export function useRows() { const load = () => admin.from('jobs').select('*'); return { load }; }`,
+  });
+  expect(probe.scan('components/view.tsx')[0]?.missing).toEqual(['jobs']);
+});
+
+test('a lazy component selected through a re-export contributes its route listener', () => {
+  const probe = plantedProbe({
+    'app/work/page.tsx': `import { View } from '@/components/view'; export default async function Page() { await admin.from('jobs').select('*'); return <View />; }`,
+    'components/view.tsx': `'use client'; const Lazy = dynamic(() => import('./parts').then((mod) => mod.Pane)); export function View() { return <Lazy />; }`,
+    'components/parts.ts': `export { Pane } from './pane';`,
+    'components/pane.tsx': `'use client'; export function Pane() { useRealtimeRouterRefresh({ tables: [] }); return null; }`,
+  });
+  expect(probe.scanRoutes()[0]?.missing).toEqual(['jobs']);
+});
+
+test('an unrendered sibling component cannot cover the mounted component', () => {
+  const probe = plantedProbe({
+    'app/work/page.tsx': `import { JobsPane } from '@/components/panes'; export default async function Page() { await admin.from('profiles').select('*'); return <JobsPane />; }`,
+    'components/panes.tsx': `'use client';
+      export function JobsPane() { useRealtimeRouterRefresh({ tables: ['jobs'] }); return null; }
+      export function ProfilesPane() { useRealtimeRouterRefresh({ tables: ['profiles'] }); return null; }`,
+  });
+  expect(probe.scanRoutes()[0]?.missing).toEqual(['profiles']);
+});
+
+test('moving named owners leaves their baseline identities unchanged', () => {
+  const jobs = `function Jobs() { const view = useLiveView({ tables: [], read: () => admin.from('jobs').select('*') }); }`;
+  const profiles = `function Profiles() { const view = useLiveView({ tables: [], read: () => admin.from('profiles').select('*') }); }`;
+  const sites = (source: string) =>
+    plantedProbe({ 'components/view.tsx': source })
+      .scanAll()
+      .map((finding) => `${finding.missing.join(',')}:${finding.site}`)
+      .sort();
+  expect(sites(`${jobs}\n${profiles}`)).toEqual(sites(`${profiles}\n${jobs}`));
+});
+
+test('a known table-map key gets no credit from another entry', () => {
+  const probe = plantedProbe({
+    'components/view.tsx': `const TABLES = { approvals: ['jobs'], history: ['profiles'] };
+      function View() { useLiveView({ tables: TABLES['approvals'], read: () => admin.from('profiles').select('*') }); }`,
+  });
+  expect(probe.scan('components/view.tsx')[0]?.missing).toEqual(['profiles']);
 });

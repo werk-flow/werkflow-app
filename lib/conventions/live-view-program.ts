@@ -48,3 +48,19 @@ export function liveOption(node: ts.Node | undefined, name: string): ts.Expressi
   }
   return undefined;
 }
+
+/** A variable's value, including one property destructured from a helper result. */
+export function liveBindingValue(
+  checker: ts.TypeChecker,
+  declaration: ts.Declaration,
+): ts.Expression | undefined {
+  if (ts.isVariableDeclaration(declaration)) return declaration.initializer;
+  if (!ts.isBindingElement(declaration) || !ts.isObjectBindingPattern(declaration.parent)) return undefined;
+  const holder = declaration.parent.parent;
+  if (!ts.isVariableDeclaration(holder) || !holder.initializer) return undefined;
+  const key = declaration.propertyName ?? declaration.name;
+  if (!ts.isIdentifier(key) && !ts.isStringLiteralLike(key)) return undefined;
+  const property = checker.getTypeAtLocation(holder.initializer).getProperty(key.text)?.valueDeclaration;
+  if (property && ts.isShorthandPropertyAssignment(property)) return property.name;
+  return property && ts.isPropertyAssignment(property) ? property.initializer : undefined;
+}
