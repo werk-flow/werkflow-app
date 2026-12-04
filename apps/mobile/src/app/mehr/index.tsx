@@ -1,23 +1,23 @@
-import { Link, useTheme } from 'expo-router';
+import { useRouter, useTheme } from 'expo-router';
 import { Platform, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 
 export default function MehrScreen() {
   const { colors } = useTheme();
+  const router = useRouter();
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic">
-      <Link href="/mehr/ueber" asChild>
-        <Pressable
-          accessibilityRole="button"
-          android_ripple={{ color: colors.border }}
-          style={({ pressed }) => [
-            styles.row,
-            { backgroundColor: colors.card },
-            Platform.OS === 'ios' && pressed && { backgroundColor: colors.border },
-          ]}
-        >
-          <Text style={[styles.label, { color: colors.text }]}>Über WerkFlow</Text>
-        </Pressable>
-      </Link>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => router.push('/mehr/ueber')}
+        android_ripple={{ color: colors.border }}
+        style={({ pressed }) => [
+          styles.row,
+          { backgroundColor: colors.card },
+          Platform.OS === 'ios' && pressed && { backgroundColor: colors.border },
+        ]}
+      >
+        <Text style={[styles.label, { color: colors.text }]}>Über WerkFlow</Text>
+      </Pressable>
     </ScrollView>
   );
 }

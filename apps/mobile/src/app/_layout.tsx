@@ -1,5 +1,6 @@
 import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
+import { StatusBar } from 'expo-status-bar';
 import { useColorScheme } from 'react-native';
 
 // Three root destinations, each with its own stack (decision 0013, "Design"): the platform's own
@@ -8,6 +9,7 @@ export default function RootLayout() {
   const scheme = useColorScheme();
   return (
     <ThemeProvider value={scheme === 'dark' ? DarkTheme : DefaultTheme}>
+      <StatusBar style="auto" />
       <NativeTabs>
         <NativeTabs.Trigger name="(heute)">
           <NativeTabs.Trigger.Label>Heute</NativeTabs.Trigger.Label>
