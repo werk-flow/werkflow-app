@@ -1,0 +1,29 @@
+Menü öffnen
+Service
+Servicefälle
+Anlagen & Geräte
+Wartung
+Bereitschaft
+Wartungsvertrag WDV-2026-001
+Aktiv
+Zur Wartung
+Vertragsnummer
+WDV-2026-001
+Vertragsnummer im Altsystem
+Altvertrag 4711
+Kunde
+Hausverwaltung Lindenhof GmbH
+Einsatzort
+Alle Einsatzorte
+Gültig ab
+01.01.2026
+Gültig bis
+01.01.2026
+Kündigungsfrist prüfen am
+Nicht festgelegt
+Verlängerung
+Nicht festgelegt
+Interne Wiedervorlage
+Nicht festgelegt
+Beschreibung
+Nicht eingestempelt

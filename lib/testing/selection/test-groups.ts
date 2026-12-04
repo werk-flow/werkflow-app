@@ -416,7 +416,11 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ['equipment-replacement', sql.EQUIPMENT_REPLACEMENT_SQL_FILES, ['service']],
   ['maintenance-visit-next-actions', sql.MAINTENANCE_VISIT_SQL_FILES, sql.MAINTENANCE_VISIT_SQL_SCOPES],
   ['inventory-ledger', sql.INVENTORY_LEDGER_SQL_FILES, ['inventory']],
-  ['leistung-prices', ['leistung_prices.sql', 'client_price_conditions.sql'], ['commercial', 'customers']],
+  [
+    'leistung-prices',
+    ['leistung_prices.sql', 'client_price_conditions.sql', 'offer_packages.sql'],
+    ['commercial', 'customers'],
+  ],
   ['offers', sql.OFFER_SQL_FILES, ['commercial', 'customers']],
   ['invoice-drafts', sql.INVOICE_DRAFT_SQL_FILES, ['commercial', 'customers']],
   ['invoice-issue', ['invoice_issue.sql', 'invoice_issue_concurrency.sql'], ['commercial', 'documents']],

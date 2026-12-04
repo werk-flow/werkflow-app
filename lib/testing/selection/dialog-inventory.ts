@@ -113,6 +113,10 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/angebote/leistungen', role: 'admin', opener: 'commercial.leistung' }],
     },
+  "components/angebote/leistungspakete/leistungspaket-dialog.tsx#PackageDialog|{entry ? 'Leistungspaket bearbeiten' : 'Leistungspaket anlegen'}":
+    {
+      audits: [{ route: '/angebote/leistungspakete', role: 'admin', opener: 'commercial.leistungspaket' }],
+    },
   'components/angebote/leistungen/leistung-price-dialog.tsx#LeistungPriceDialog|Preise von „ {entry.name} “':
     {
       audits: [{ route: '/angebote/leistungen', role: 'admin', opener: 'commercial.leistung-prices' }],
@@ -670,10 +674,19 @@ export const DIALOG_INVENTORY = {
   'components/kalender/board/shortcuts-help.tsx#ShortcutsHelp|Tastenkürzel': {
     audits: [{ route: '/kalender', role: 'admin', opener: 'calendar.shortcuts' }],
   },
+  'components/inventar/job-material-reservation-dialog.tsx#JobMaterialReservationDialog|Material reservieren':
+    {
+      audits: [
+        {
+          route: '/auftraege/projekt/[projectNumber]',
+          role: 'admin',
+          opener: 'inventory.job-material-reservation',
+        },
+      ],
+    },
 } as const satisfies Readonly<Record<string, DialogInventoryEntry>>;
 
 type DialogKey = keyof typeof DIALOG_INVENTORY;
-
 type AuditedEntry = Extract<(typeof DIALOG_INVENTORY)[DialogKey], { audits: unknown }>;
 
 /** Every opener id the inventory names; the opener map must implement each one. */

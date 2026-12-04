@@ -206,6 +206,23 @@ export async function writeCapture(
 }
 
 /**
+ * The same below-fold target applies to ready, loading and failed captures. A
+ * loading or failed state may hold the region that names the target, so a state
+ * capture scrolls to it only while it is on screen and keeps the page as it is
+ * otherwise; a ready capture always needs it.
+ */
+async function revealCapture(
+  scope: Locator,
+  text: string | undefined,
+  whenShown: 'always' | 'if-shown' = 'always',
+): Promise<void> {
+  if (!text) return;
+  const target = scope.getByText(text, { exact: true }).first();
+  if (whenShown === 'if-shown' && (await target.count()) === 0) return;
+  await target.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+}
+
+/**
  * Captures a spec in its declared loading or error state at each width and
  * scheme: each width reaches the state anew through the test's route
  * interception (acceptance-states.ts), and the image is written only while
@@ -223,13 +240,19 @@ async function captureState(
     capture.state,
     capture.view.kind === 'dialog' && capture.view.overFailedPage
       ? 'dialog-over-failed-page'
-      : capture.view.kind,
+      : capture.view.kind === 'page' && capture.view.serverError
+        ? 'server-error-page'
+        : capture.view.kind,
   );
   const context = { page, role: capture.role, world, businessDate, route };
   const identity = { id: capture.id, role: capture.role, view: capture.view.kind };
   try {
     for (const width of capture.widths)
-      await withState(context, view, plan, width, async (prove) => {
+      await withState(context, view, plan, width, async (prove, scope) => {
+        if (capture.reveal) {
+          await prove();
+          await revealCapture(scope, capture.reveal, 'if-shown');
+        }
         for (const scheme of capture.schemes) {
           await page.emulateMedia({ colorScheme: scheme });
           await prove();
@@ -312,12 +335,7 @@ export async function captureAcceptance(
         }
       }
       if (sources.act) await sources.act(scope, world);
-      if (capture.reveal) {
-        await scope
-          .getByText(capture.reveal, { exact: true })
-          .first()
-          .evaluate((element) => element.scrollIntoView({ block: 'center' }));
-      }
+      await revealCapture(scope, capture.reveal);
       const identity = { id: capture.id, role: capture.role, view: view.kind };
       for (const scheme of capture.schemes) {
         await page.emulateMedia({ colorScheme: scheme });

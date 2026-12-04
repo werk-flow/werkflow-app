@@ -44,8 +44,8 @@
         },
         "document:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 17380, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 108969, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 17655, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 110500, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": { "reference": 1, "tolerance": 0 }
         },
         "font": {
@@ -80,8 +80,8 @@
         },
         "stylesheet": {
           "requests": { "reference": 2, "tolerance": 0 },
-          "encodedBytes": { "reference": 21991, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 119049, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 22141, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 120255, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         }
       },
@@ -466,6 +466,42 @@
           "to": { "reference": 66, "tolerance": 1 },
           "runKeys": ["2026-11-27T080322134Z-244985"],
           "reason": "The clock state reads the day's approved time corrections (read_time_correction_applications), so today's totals count the same records as the week (werk-flow/werkflow-planning#594): one database request per clock-state read."
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "document:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 17380, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 108969, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 1, "tolerance": 0 }
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 17655, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 110500, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 1, "tolerance": 0 }
+          },
+          "runKeys": ["2026-12-03T161514078Z-78bc99"],
+          "reason": "Employees get the Inventar sidebar entry (werk-flow/werkflow-planning#647): one link and the Boxes icon in every page's document"
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "stylesheet",
+          "from": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 21991, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 119049, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 22141, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 120255, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-04T031836345Z-aa1dee"],
+          "reason": "The new maintenance contract page and its matching skeleton add lg:col-span-3 for full-width description and internal note in the three-column desktop grid. Compiled Tailwind CSS compared at main c44fc1fb and merged head 809746369 is 116776 versus 116818 bytes, +42 bytes, with that single new selector. Main has grown another 1164 bytes since the stylesheet reference accepted in #659. Inspected emitted CSS: 116646 application bytes plus 3609 font bytes equals this run's 120255 decoded bytes, +1206 from 119049; both stylesheet requests remain. No equivalent existing utility preserves the layout. Keep the legitimate feature CSS; tolerance is unchanged."
         }
       ]
     },
@@ -1665,8 +1701,8 @@
         },
         "stylesheet": {
           "requests": { "reference": 2, "tolerance": 0 },
-          "encodedBytes": { "reference": 21991, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 119049, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 22141, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 120255, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         }
       },
@@ -2006,6 +2042,24 @@
           "to": { "reference": 92, "tolerance": 1 },
           "runKeys": ["2026-11-27T081200854Z-05f1fa"],
           "reason": "The clock state reads the day's approved time corrections (read_time_correction_applications), so today's totals count the same records as the week (werk-flow/werkflow-planning#594): one database request per clock-state read."
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "stylesheet",
+          "from": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 21991, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 119049, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 22141, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 120255, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-04T031836345Z-6b6e33"],
+          "reason": "The new maintenance contract page and its matching skeleton add lg:col-span-3 for full-width description and internal note in the three-column desktop grid. Compiled Tailwind CSS compared at main c44fc1fb and merged head 809746369 is 116776 versus 116818 bytes, +42 bytes, with that single new selector. Main has grown another 1164 bytes since the stylesheet reference accepted in #659. Inspected emitted CSS: 116646 application bytes plus 3609 font bytes equals this run's 120255 decoded bytes, +1206 from 119049; both stylesheet requests remain. No equivalent existing utility preserves the layout. Keep the legitimate feature CSS; tolerance is unchanged."
         }
       ]
     },

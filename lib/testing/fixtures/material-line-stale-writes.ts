@@ -1,9 +1,11 @@
 // The real updateJobMaterialLine and deleteJobMaterialLine over the in-memory
-// database: a decision made on a material line that changed before the write
+// database: an edit decided on a material line that changed before the write
 // lands (a movement booked, the line removed) changes nothing and answers with
-// the refusal code; the same calls on an unchanged line succeed.
+// the refusal code; the same calls on an unchanged line succeed. An edit never
+// writes the billing flag, which the billing steps own. A removal is one call
+// of remove_job_material_line, whose races inventory_reservations.sql proves.
 import assert from 'node:assert/strict';
-import { ORGANIZATION_A, installActionWorld, signInAs, tableRows } from './action-boundary-world';
+import { CALLER_ID, ORGANIZATION_A, installActionWorld, signInAs, tableRows } from './action-boundary-world';
 
 const oldItemId = '00000000-0000-4000-8000-0000000000f1';
 const newItemId = '00000000-0000-4000-8000-0000000000f2';
@@ -11,10 +13,7 @@ const lineIds = {
   swapRaced: '00000000-0000-4000-8000-0000000000a1',
   editRaced: '00000000-0000-4000-8000-0000000000a2',
   swap: '00000000-0000-4000-8000-0000000000a3',
-  deleteRaced: '00000000-0000-4000-8000-0000000000a4',
-  cancelRaced: '00000000-0000-4000-8000-0000000000a5',
   delete: '00000000-0000-4000-8000-0000000000a6',
-  cancel: '00000000-0000-4000-8000-0000000000a7',
 } as const;
 const lineRow = (id: string, takenQuantity: number): Record<string, unknown> => ({
   id,
@@ -35,10 +34,7 @@ const world = installActionWorld({
     lineRow(lineIds.swapRaced, 0),
     lineRow(lineIds.editRaced, 0),
     lineRow(lineIds.swap, 0),
-    lineRow(lineIds.deleteRaced, 0),
-    lineRow(lineIds.cancelRaced, 2),
     lineRow(lineIds.delete, 0),
-    lineRow(lineIds.cancel, 2),
   ],
   inventory_items: [
     { id: newItemId, organization_id: ORGANIZATION_A, item_type: 'material', is_billable: false },
@@ -85,32 +81,27 @@ assert.deepEqual(await updateJobMaterialLine({ lineId: lineIds.editRaced, planne
 assertReachedWrite();
 assert.equal(line(lineIds.editRaced), undefined);
 
-// The swap on an unchanged line succeeds and takes the new item's billing flag.
+// The swap on an unchanged line succeeds and keeps the line's billing flag.
 assert.deepEqual(await updateJobMaterialLine({ lineId: lineIds.swap, itemId: newItemId }), {
   success: true,
   lineId: lineIds.swap,
 });
-assert.deepEqual([line(lineIds.swap)?.item_id, line(lineIds.swap)?.is_billable], [newItemId, false]);
-
-// A deletion decided on a line without movements: a take booked before the
-// write keeps the line, which now has a ledger.
-raceOn(lineIds.deleteRaced, (row) => {
-  row.taken_quantity = 1;
+assert.deepEqual([line(lineIds.swap)?.item_id, line(lineIds.swap)?.is_billable], [newItemId, true]);
+assert.deepEqual(await updateJobMaterialLine({ lineId: lineIds.swap, plannedQuantity: 3 }), {
+  success: true,
+  lineId: lineIds.swap,
 });
-assert.deepEqual(await deleteJobMaterialLine(lineIds.deleteRaced), { success: false, error: 'line_changed' });
-assertReachedWrite();
-assert.deepEqual(
-  [line(lineIds.deleteRaced)?.taken_quantity, line(lineIds.deleteRaced)?.status],
-  [1, 'planned'],
-);
+assert.equal(line(lineIds.swap)?.is_billable, true, 'an edit must leave the billing flag unchanged');
 
-// A cancellation decided on a line with movements: the line removed before the write answers line_changed.
-raceOn(lineIds.cancelRaced, () => removeLine(lineIds.cancelRaced));
-assert.deepEqual(await deleteJobMaterialLine(lineIds.cancelRaced), { success: false, error: 'line_changed' });
-assertReachedWrite();
-
-// On unchanged lines a line without movements is deleted and one with movements is cancelled.
+// A removal is one call that names the caller's organization and actor; its refusal passes on.
+world.rpc = () => ({ data: 'deleted', error: null });
 assert.deepEqual(await deleteJobMaterialLine(lineIds.delete), { success: true });
-assert.equal(line(lineIds.delete), undefined);
-assert.deepEqual(await deleteJobMaterialLine(lineIds.cancel), { success: true });
-assert.equal(line(lineIds.cancel)?.status, 'cancelled');
+assert.deepEqual(world.rpcCalls.at(-1), {
+  name: 'remove_job_material_line',
+  args: { p_organization_id: ORGANIZATION_A, p_actor_id: CALLER_ID, p_line_id: lineIds.delete },
+});
+world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'material_use_recorded' } });
+assert.deepEqual(await deleteJobMaterialLine(lineIds.delete), {
+  success: false,
+  error: 'material_use_recorded',
+});

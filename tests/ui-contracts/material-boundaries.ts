@@ -59,6 +59,9 @@ const takenContractLine: JobMaterialLine = {
   status: 'taken',
   notes: null,
   availableQuantity: materialContractItem.availableQuantity,
+  reservations: [],
+  reservationShortened: false,
+  stockByPlace: [],
 };
 
 window.uiContractMaterial = {
@@ -105,6 +108,9 @@ export async function createJobMaterialLineContract(input: {
       status: 'planned',
       notes: input.notes || null,
       availableQuantity: materialContractItem.availableQuantity,
+      reservations: [],
+      reservationShortened: false,
+      stockByPlace: [],
     },
   ];
   return { success: true, lineId };

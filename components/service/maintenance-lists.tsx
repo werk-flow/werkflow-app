@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+import { maintenanceContractHref } from '@/lib/maintenance/contract-page';
 import { EmptyState } from '@/components/ui/empty-state';
 import type { ReactElement } from 'react';
 import { CalendarClock, FileCheck2, MapPin } from 'lucide-react';
@@ -315,7 +317,14 @@ function MaintenanceCoverageRow({
   return (
     <div data-testid="maintenance-coverage-row" className={COVERAGE_ROW_CLASS}>
       <span className="min-w-0 break-words">
-        <span className="block font-medium">{coverage.coverageNumber}</span>
+        <span className="block font-medium">
+          <Link
+            href={maintenanceContractHref(coverage.coverageNumber)}
+            className="text-primary-text hover:underline"
+          >
+            {coverage.coverageNumber}
+          </Link>
+        </span>
         <span className="text-xs text-muted-foreground">
           {coverage.reference ?? 'Keine Referenz'} · {MAINTENANCE_COVERAGE_STATUS_LABELS[coverage.status]}
         </span>
