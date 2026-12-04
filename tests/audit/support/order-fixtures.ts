@@ -22,12 +22,8 @@ export async function ensureAuditOrder(world: TestWorld): Promise<string> {
     .maybeSingle();
   if (readError) throw new Error(`Failed to read the audit order: ${readError.message}`);
   if (existing) return existing.id;
-  const { data: supplier, error: supplierError } = await admin
-    .from('inventory_suppliers')
-    .insert({ organization_id: world.orgId, name: 'Großhandel Nordrohr' })
-    .select('id')
-    .single();
-  if (supplierError) throw new Error(`Failed to seed the order's supplier: ${supplierError.message}`);
+  // A world may already hold this wholesaler, whose name is unique in it.
+  const supplierId = await auditSupplierId(world);
   const { data: item, error: itemError } = await admin
     .from('inventory_items')
     .select('unit')
@@ -41,7 +37,7 @@ export async function ensureAuditOrder(world: TestWorld): Promise<string> {
       p_organization_id: world.orgId,
       p_actor_id: world.users.admin.id,
       p_operation_id: randomUUID(),
-      p_supplier_id: supplier.id,
+      p_supplier_id: supplierId,
       p_job_id: null,
       p_project_id: null,
       p_location_id: world.inventory.locationId,
@@ -63,4 +59,24 @@ export async function ensureAuditOrder(world: TestWorld): Promise<string> {
   );
   if (error || !orderId) throw new Error(`Failed to record the audit order: ${error?.message ?? 'no id'}`);
   return orderId;
+}
+
+async function auditSupplierId(world: TestWorld): Promise<string> {
+  const admin = createAdminClient();
+  const name = 'Großhandel Nordrohr';
+  const { data: existing, error: readError } = await admin
+    .from('inventory_suppliers')
+    .select('id')
+    .eq('organization_id', world.orgId)
+    .eq('name', name)
+    .maybeSingle();
+  if (readError) throw new Error(`Failed to read the order's supplier: ${readError.message}`);
+  if (existing) return existing.id;
+  const { data, error } = await admin
+    .from('inventory_suppliers')
+    .insert({ organization_id: world.orgId, name })
+    .select('id')
+    .single();
+  if (error) throw new Error(`Failed to seed the order's supplier: ${error.message}`);
+  return data.id;
 }

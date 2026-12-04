@@ -77,13 +77,13 @@ export function PurchaseOrderDetailView({ order }: { order: PurchaseOrderDetail 
           <dt className="text-muted-foreground">Kommission</dt>
           <dd className="wrap-anywhere">{order.kommission ?? NO_VALUE}</dd>
           <dt className="text-muted-foreground">Angelegt</dt>
-          <dd>
+          <dd className="wrap-anywhere">
             {formatBerlinDateTime(order.createdAt)} von {order.createdByName}
           </dd>
           {order.cancelledAt && (
             <>
               <dt className="text-muted-foreground">Storniert</dt>
-              <dd>
+              <dd className="wrap-anywhere">
                 {formatBerlinDateTime(order.cancelledAt)} von {order.cancelledByName}
               </dd>
             </>
