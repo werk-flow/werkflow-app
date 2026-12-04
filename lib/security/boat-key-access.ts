@@ -228,11 +228,36 @@ const COPIERS: ReadonlyMap<string, RegExp | undefined> = new Map([
 ]);
 /** `find` reads file contents only through a command it runs. */
 const FIND_RUNS = new Set(['-exec', '-execdir', '-ok', '-okdir']);
-/** Programs that run the command in their arguments, with the options to skip before it. */
-const LAUNCHERS: ReadonlyMap<string, { valueFlags: ReadonlySet<string>; positionals: number }> = new Map([
+/**
+ * A program that runs the command in its arguments: the options to skip before it, the positional
+ * words before it, and the options that name the folder it runs in.
+ */
+type Launcher = { valueFlags: ReadonlySet<string>; positionals: number; chdirFlags?: ReadonlySet<string> };
+const LAUNCHERS: ReadonlyMap<string, Launcher> = new Map([
   [
     'env',
-    { valueFlags: new Set(['-u', '--unset', '-C', '--chdir', '-S', '--split-string']), positionals: 0 },
+    {
+      valueFlags: new Set(['-u', '--unset', '-C', '--chdir', '-S', '--split-string']),
+      positionals: 0,
+      chdirFlags: new Set(['-C', '--chdir']),
+    },
+  ],
+  // A Windows session reaches WSL through wsl.exe: `wsl [--cd <folder>] [-e] <command>`.
+  [
+    'wsl',
+    {
+      valueFlags: new Set([
+        '-d',
+        '--distribution',
+        '--distribution-id',
+        '-u',
+        '--user',
+        '--cd',
+        '--shell-type',
+      ]),
+      positionals: 0,
+      chdirFlags: new Set(['--cd']),
+    },
   ],
   ['nice', { valueFlags: new Set(['-n', '--adjustment']), positionals: 0 }],
   ['nohup', { valueFlags: new Set(), positionals: 0 }],
@@ -257,8 +282,9 @@ const MAX_FOLDERS = 256;
 export function shellFolder(input: unknown, context: Context): string {
   const workdir: unknown =
     typeof input === 'object' && input !== null ? Reflect.get(input, 'workdir') : undefined;
-  if (typeof workdir !== 'string' || !workdir) return context.cwd;
-  return resolve(context.cwd, expandedPath(workdir, context.home) ?? workdir);
+  const cwd = linuxPath(context.cwd);
+  if (typeof workdir !== 'string' || !workdir) return cwd;
+  return resolve(cwd, expandedPath(workdir, context.home) ?? workdir);
 }
 
 type Context = {
@@ -272,6 +298,26 @@ type Context = {
   /** The path with its links resolved, undefined when missing; the disk for the hook, none in tests. */
   realPathOf?: (path: string) => string | undefined;
 };
+
+/** A WSL share's path as Windows names it: `\\wsl$\Ubuntu`, `//wsl.localhost/Ubuntu`, `\\?\UNC\wsl$\Ubuntu`. */
+const WSL_SHARE = /^(?:\\\\|\/\/)(?:[?.][\\/]UNC[\\/])?wsl(?:\$|\.localhost)[\\/][^\\/]+/i;
+
+/**
+ * The Linux path a Windows path into WSL names: `\\wsl.localhost\Ubuntu\home\agent` is `/home/agent`.
+ * A Claude session on Windows sends such paths; the guard runs inside WSL. Any other text is unchanged.
+ */
+function linuxPath(text: string): string {
+  const share = WSL_SHARE.exec(text);
+  return share ? `/${text.slice(share[0].length).replaceAll('\\', '/').replace(/^\/+/, '')}` : text;
+}
+
+/** A program's plain name, as Windows may also spell it: `C:\Windows\System32\wsl.exe` is `wsl`. */
+function plainName(name: string): string {
+  return name
+    .slice(name.lastIndexOf('\\') + 1)
+    .replace(/\.exe$/i, '')
+    .toLowerCase();
+}
 
 /** The guarded file or folder a path names, lies in, or reaches through a symbolic link. */
 function secretReached(
@@ -322,7 +368,7 @@ export function liveBackupsOnDisk(folder: string, depth: number): string[] | und
 
 /** A word's path with a leading `~`, `$HOME` or `${HOME}` expanded, or undefined when another expansion remains. */
 function expandedPath(text: string, home: string): string | undefined {
-  const path = text.replace(/^(?:~|\$HOME\b|\$\{HOME\})(?=\/|$)/, home);
+  const path = linuxPath(text).replace(/^(?:~|\$HOME\b|\$\{HOME\})(?=\/|$)/, home);
   return /[$`]/.test(path) ? undefined : path;
 }
 
@@ -399,36 +445,53 @@ function skipsLiveBackup(name: string, args: readonly ShellWord[]): boolean {
   });
 }
 
-/** The program a simple command runs and its arguments, through launchers such as `env` and `timeout`. */
+/**
+ * The program a simple command runs, by its plain name, and its arguments, through launchers such
+ * as `env`, `timeout` and `wsl`. `scripts` holds the line `wsl` hands its shell: its words joined.
+ */
 function innerCommand(
   words: ShellWord[],
-): { name: string; args: ShellWord[]; viaXargs: boolean; chdir: string[] } | undefined {
+): { name: string; args: ShellWord[]; viaXargs: boolean; chdir: string[]; scripts: string[] } | undefined {
   let run = program(words);
   let viaXargs = false;
   const chdir: string[] = [];
+  const scripts: string[] = [];
   for (let depth = 0; run && depth < 4; depth++) {
-    const launcher = LAUNCHERS.get(run.name);
-    if (!launcher) return { ...run, viaXargs, chdir };
-    viaXargs ||= run.name === 'xargs';
+    const name = plainName(run.name);
+    const launcher = LAUNCHERS.get(name);
+    if (!launcher) return { ...run, name, viaXargs, chdir, scripts };
+    viaXargs ||= name === 'xargs';
     let index = 0;
     let positionals = launcher.positionals;
     while (index < run.args.length) {
       const text = run.args[index]?.text ?? '';
+      const attached = /^(--[\w-]+)=/.exec(text)?.[1];
       if (launcher.valueFlags.has(text)) {
-        if (run.name === 'env' && (text === '-C' || text === '--chdir'))
-          chdir.push(run.args[index + 1]?.text ?? '');
+        if (launcher.chdirFlags?.has(text)) chdir.push(run.args[index + 1]?.text ?? '');
         index += 2;
-      } else if (text.startsWith('-') || (run.name === 'env' && ASSIGNMENT.test(text))) {
-        if (run.name === 'env' && text.startsWith('--chdir=')) chdir.push(text.slice('--chdir='.length));
+      } else if (name === 'wsl' && text === '~') {
+        // `wsl ~` starts in the home folder.
+        chdir.push(text);
+        index++;
+      } else if (text.startsWith('-') || (name === 'env' && ASSIGNMENT.test(text))) {
+        if (attached && launcher.chdirFlags?.has(attached)) chdir.push(text.slice(attached.length + 1));
         index++;
       } else if (positionals > 0) {
         positionals--;
         index++;
       } else break;
     }
+    // Without `-e`, wsl joins its words into one line for its shell, so `wsl "ls -R ~"` lists home.
+    if (name === 'wsl')
+      scripts.push(
+        run.args
+          .slice(index)
+          .map((arg) => arg.text)
+          .join(' '),
+      );
     run = program(run.args.slice(index));
   }
-  return run && { ...run, viaXargs, chdir };
+  return run && { ...run, name: plainName(run.name), viaXargs, chdir, scripts };
 }
 
 /**
@@ -593,11 +656,10 @@ function lineRefusal(
     }
     const run = innerCommand(words);
     if (!run) continue;
-    if (SHELLS.has(run.name)) {
-      const flag = run.args.findIndex((arg) => SCRIPT_FLAG.test(arg.text));
-      const script = flag === -1 ? undefined : run.args[flag + 1]?.text;
-      const inner =
-        script !== undefined && depth < 4 ? lineRefusal(script, folders, context, depth + 1) : undefined;
+    const flag = SHELLS.has(run.name) ? run.args.findIndex((arg) => SCRIPT_FLAG.test(arg.text)) : -1;
+    const shellScript = flag === -1 ? undefined : run.args[flag + 1]?.text;
+    for (const script of [...run.scripts, ...(shellScript === undefined ? [] : [shellScript])]) {
+      const inner = depth < 4 ? lineRefusal(script, folders, context, depth + 1) : undefined;
       if (inner) refusals.push(inner);
     }
     // Any word may be a folder operand, and a reader given none reads where it runs.
@@ -677,18 +739,25 @@ function merged(refusals: readonly Refusal[]): Refusal | undefined {
  * undefined when it may. It refuses a command whose text names a secret file in
  * any spelling, an operand or glob that resolves to one, and a recursive read
  * of a folder that holds one, through launchers and `bash -c` scripts. A
- * command it cannot read refuses when it names a config folder.
+ * command it cannot read refuses when it names a config folder. A PowerShell
+ * line is read as a shell line whose backslashes are slashes: PowerShell reads
+ * a backslash as a path separator, never as an escape.
  */
-export function boatKeyCommandRefusal(command: string, context: Context): string | undefined {
+export function boatKeyCommandRefusal(
+  command: string,
+  context: Context,
+  syntax: 'bash' | 'powershell' = 'bash',
+): string | undefined {
+  const read = syntax === 'powershell' ? command.replaceAll('\\', '/') : command;
   // A search pattern that names a secret file reads nothing; it leaves the text only when it occurs
   // once, so the same spelling elsewhere in the line still counts.
-  const patterns = (readShell(command)?.commands ?? []).flatMap(searchPatterns).map((word) => word.raw);
+  const patterns = (readShell(read)?.commands ?? []).flatMap(searchPatterns).map((word) => word.raw);
   const text = patterns.reduce(
     (rest, raw) => (rest.split(raw).length === 2 ? rest.replace(raw, '') : rest),
     command,
   );
   const mentioned = GUARDED_SECRETS.filter((secret) => secret.mention.test(text));
-  const line = lineRefusal(command, [context.cwd], context, 0);
+  const line = lineRefusal(read, [linuxPath(context.cwd)], context, 0);
   const refusal = merged([
     ...(mentioned.length ? [{ why: `the command names ${holding(mentioned)}.`, secrets: mentioned }] : []),
     ...(line ? [line] : []),
@@ -704,11 +773,14 @@ export function boatKeyToolRefusal(
   call: { tool_name: unknown; tool_input: unknown },
   context: Context,
 ): string | undefined {
-  const { cwd, home } = context;
+  const { home } = context;
+  const cwd = linuxPath(context.cwd);
   const input = typeof call.tool_input === 'object' && call.tool_input !== null ? call.tool_input : {};
+  // A session on Windows names a file in WSL by its share path.
+  const fromHome = (value: string) => linuxPath(value).replace(/^~(?=\/|$)/, home);
   const field = (name: string): string | undefined => {
     const value: unknown = Reflect.get(input, name);
-    return typeof value === 'string' ? resolve(cwd, value.replace(/^~(?=\/|$)/, home)) : undefined;
+    return typeof value === 'string' ? resolve(cwd, fromHome(value)) : undefined;
   };
   const secrets = secretFiles(home, context);
   // Codex's view_image reads an image's bytes from `path` without the shell.
@@ -749,7 +821,7 @@ export function boatKeyToolRefusal(
     // folder lies in such a folder, or that may reach below it from its literal folder, lists them.
     const path = field('path') ?? cwd;
     const raw: unknown = Reflect.get(input, 'pattern');
-    const pattern = typeof raw === 'string' ? resolve(path, raw.replace(/^~(?=\/|$)/, home)) : undefined;
+    const pattern = typeof raw === 'string' ? resolve(path, fromHome(raw)) : undefined;
     const literal = pattern === undefined ? path : /[*?[]/.test(pattern) ? globRoot(pattern) : pattern;
     // A link into a guarded folder lists its names too.
     const base = context.realPathOf?.(literal) ?? literal;

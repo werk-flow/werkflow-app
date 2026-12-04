@@ -1,15 +1,22 @@
 // Rule test: the user-wide install puts the read guard on every Claude Code tool that reads or
-// lists a file and on every Codex shell call, keeps every other setting, and a second install
-// changes nothing. A guard that fails or is missing refuses the call.
+// lists a file, on Windows too, and on every Codex shell call, keeps every other setting, and a
+// second install changes nothing. A guard that fails or is missing refuses the call.
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import { z } from 'zod';
 
-import { claudeHooksDisabled, guardCommand, withClaudeGuard, withCodexGuard } from './user-guard-install';
+import {
+  claudeHooksDisabled,
+  guardCommand,
+  windowsGuardCommand,
+  withClaudeGuard,
+  withCodexGuard,
+  withWindowsClaudeGuard,
+} from './user-guard-install';
 
 const written = z.object({
   model: z.string().optional(),
@@ -135,4 +142,77 @@ test('a second install keeps another hook that shares an entry with the guard', 
   expect(
     again.flatMap((entry) => entry.hooks.filter((each) => each.command === guardCommand(hook))),
   ).toHaveLength(1);
+});
+
+// The Windows side: the desktop app's sessions run the guard inside WSL through wsl.exe.
+const wslGuard = {
+  distro: 'Ubuntu',
+  home: '/home/agent',
+  timeout: '/usr/bin/timeout',
+  bun: '/home/agent/.bun/bin/bun',
+  hook,
+};
+
+test('Windows: the guard runs in WSL before Bash, PowerShell, Read, Grep and Glob, with share deny rules', () => {
+  const existing = `\uFEFF${JSON.stringify({ model: 'opus', permissions: { deny: ['Read(C:/geheim/**)'] } })}`;
+  const once = withWindowsClaudeGuard(existing, wslGuard);
+  const settings = read(once);
+  expect(settings.model).toBe('opus');
+  expect(settings.permissions?.deny).toEqual([
+    'Read(C:/geheim/**)',
+    'Read(//wsl$/Ubuntu/home/agent/willert/**)',
+    'Edit(//wsl$/Ubuntu/home/agent/willert/**)',
+    'Read(//wsl.localhost/Ubuntu/home/agent/willert/**)',
+    'Edit(//wsl.localhost/Ubuntu/home/agent/willert/**)',
+  ]);
+  const [ours] = settings.hooks.PreToolUse;
+  if (!ours) throw new Error('the guard entry is missing');
+  for (const tool of ['Bash', 'PowerShell', 'Read', 'Grep', 'Glob'])
+    expect(new RegExp(`^(?:${ours.matcher})$`).test(tool)).toBe(true);
+  expect(ours.hooks[0]?.command).toBe(
+    'wsl.exe -d Ubuntu -e //usr/bin/timeout -k 2 15 //home/agent/.bun/bin/bun ' +
+      '//home/agent/code/werkflow-app/.claude/hooks/refuse-boat-key-reads.ts --json',
+  );
+  expect(ours.hooks[0]?.onFailure).toBe('block');
+  expect(withWindowsClaudeGuard(once, wslGuard)).toBe(once);
+  // A checkout that moved replaces the entry instead of adding a second.
+  const moved = read(
+    withWindowsClaudeGuard(once, { ...wslGuard, hook: '/elsewhere/.claude/hooks/refuse-boat-key-reads.ts' }),
+  );
+  expect(moved.hooks.PreToolUse).toHaveLength(1);
+});
+
+test('Windows: a path or name that Git Bash or PowerShell would read as syntax stops the install', () => {
+  for (const guard of [
+    { ...wslGuard, bun: '/home/agent/my tools/bun' },
+    { ...wslGuard, hook: "/home/agent/it's/refuse-boat-key-reads.ts" },
+    { ...wslGuard, timeout: '/usr/bin/$timeout' },
+    { ...wslGuard, distro: 'Ubuntu; calc' },
+  ])
+    expect(() => windowsGuardCommand(guard)).toThrow('cannot pass on');
+});
+
+// The part after `wsl.exe -d <distro> -e` is what WSL runs; Linux reads each `//` path as `/`.
+test('Windows: the command WSL runs answers a refusal as a deny decision and refuses when the guard is missing', () => {
+  const real = {
+    ...wslGuard,
+    timeout: Bun.which('timeout') ?? '/usr/bin/timeout',
+    bun: process.execPath,
+    hook: resolve(import.meta.dir, '../../.claude/hooks/refuse-boat-key-reads.ts'),
+  };
+  const inWsl = (guard: typeof real, payload: string) => {
+    const [, , , , ...words] = windowsGuardCommand(guard).split(' ');
+    const [program, ...args] = words;
+    if (!program) throw new Error('the command runs nothing in WSL');
+    return spawnSync(program, args, { input: payload, encoding: 'utf8' });
+  };
+  const call = (command: string) =>
+    JSON.stringify({ tool_name: 'PowerShell', tool_input: { command }, cwd: 'C:\\Users\\Erika' });
+  const refused = inWsl(real, call('wsl.exe cat ~/willert/guard-check'));
+  expect(refused.status).toBe(0);
+  expect(refused.stdout).toContain('"permissionDecision":"deny"');
+  const passed = inWsl(real, call('Get-ChildItem C:\\Users\\Erika'));
+  expect({ status: passed.status, stdout: passed.stdout }).toEqual({ status: 0, stdout: '' });
+  const missing = inWsl({ ...real, hook: '/nowhere/refuse-boat-key-reads.ts' }, call('git status'));
+  expect(missing.status).not.toBe(0);
 });

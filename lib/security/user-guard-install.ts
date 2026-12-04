@@ -28,6 +28,37 @@ export function guardCommand(hookPath: string, deadlineSeconds = 15): string {
 /** The rules Claude's own file tools follow without the hook. */
 const USER_DENY_RULES = ['Read(~/willert/**)', 'Edit(~/willert/**)'] as const;
 
+/** The guard as a Windows session reaches it in WSL: the distribution, the home folder in it, and Linux paths. */
+export type WslGuard = { distro: string; home: string; timeout: string; bun: string; hook: string };
+
+/** A word both Git Bash and PowerShell pass on unchanged: no space, quote, `$`, `;` or other syntax. */
+const PLAIN_PATH = /^\/[\w./-]+$/;
+const PLAIN_NAME = /^[\w.-]+$/;
+
+/**
+ * The command a Claude session on Windows runs: wsl.exe starts the guard in WSL with `--json`, so
+ * a refusal is a deny answer on stdout whatever shell ran it. A guard that fails, is missing or runs
+ * past its deadline exits non-zero, which `onFailure: 'block'` refuses. Each Linux path starts with
+ * `//`: Git Bash turns a word that starts with one `/` into a Windows path, and drops one of two.
+ */
+export function windowsGuardCommand(guard: WslGuard, deadlineSeconds = 15): string {
+  const paths = [guard.timeout, guard.bun, guard.hook];
+  const plain = PLAIN_NAME.test(guard.distro) && paths.every((path) => PLAIN_PATH.test(path));
+  if (!plain)
+    throw new Error(
+      `A path or the distribution name holds a character the Windows hook cannot pass on: ${[guard.distro, ...paths].join(', ')}.`,
+    );
+  const [timeout, bun, hook] = paths.map((path) => `/${path}`);
+  return `wsl.exe -d ${guard.distro} -e ${timeout} -k 2 ${deadlineSeconds} ${bun} ${hook} --json`;
+}
+
+/** The rules Claude's file tools on Windows follow without the hook: the folder through either WSL share. */
+function windowsDenyRules({ distro, home }: WslGuard): string[] {
+  return ['wsl$', 'wsl.localhost'].flatMap((share) =>
+    ['Read', 'Edit'].map((tool) => `${tool}(//${share}/${distro}${home}/willert/**)`),
+  );
+}
+
 const hookEntry = z.looseObject({
   matcher: z.string().optional(),
   hooks: z.array(z.looseObject({ type: z.string(), command: z.string().optional() })),
@@ -40,17 +71,25 @@ const settingsFile = z.looseObject({
   hooks: z.looseObject({ PreToolUse: z.array(hookEntry).optional() }).optional(),
 });
 
-/** The entries without one this installer wrote before. */
+/** The entries without one this installer wrote before: the Windows command names the guard instead of the marker. */
 function withoutOurs(entries: readonly HookEntry[]): HookEntry[] {
   return entries.flatMap((entry) => {
-    const hooks = entry.hooks.filter((hook) => !hook.command?.includes(MARKER));
+    const hooks = entry.hooks.filter(
+      (hook) => !hook.command?.includes(MARKER) && !hook.command?.includes('/hooks/refuse-boat-key-reads.ts'),
+    );
     return hooks.length === 0 ? [] : [{ ...entry, hooks }];
   });
 }
 
-/** Parses a user-level settings file; an empty or missing file is an empty object. */
+/**
+ * Parses a user-level settings file; an empty or missing file is an empty object. Its keys keep
+ * the file's order, so a second install writes the same text.
+ */
 function parsed(text: string | undefined): z.infer<typeof settingsFile> {
-  return settingsFile.parse(text?.trim() ? JSON.parse(text) : {});
+  // A file Windows tools wrote may start with a byte order mark.
+  const json = text?.replace(/^\uFEFF/, '').trim();
+  const raw: unknown = json ? JSON.parse(json) : {};
+  return { ...z.record(z.string(), z.unknown()).parse(raw), ...settingsFile.parse(raw) };
 }
 
 /** Whether Claude Code's user settings turn every hook off, so the guard would never run. */
@@ -60,19 +99,41 @@ export function claudeHooksDisabled(text: string | undefined): boolean {
 
 /** Claude Code's user settings with the guard on every tool that reads or lists a file, and the deny rules. */
 export function withClaudeGuard(text: string | undefined, hookPath: string): string {
+  return withClaudeEntry(text, 'Bash|Read|Grep|Glob', guardCommand(hookPath), 30, USER_DENY_RULES);
+}
+
+/**
+ * Claude Code's user settings on Windows with the guard in WSL on every tool that reads or lists a
+ * file, PowerShell included, and the deny rules for the folder's share paths. wsl.exe may first
+ * start WSL, so its timeout is longer.
+ */
+export function withWindowsClaudeGuard(text: string | undefined, guard: WslGuard): string {
+  return withClaudeEntry(
+    text,
+    'Bash|PowerShell|Read|Grep|Glob',
+    windowsGuardCommand(guard),
+    60,
+    windowsDenyRules(guard),
+  );
+}
+
+function withClaudeEntry(
+  text: string | undefined,
+  matcher: string,
+  command: string,
+  timeout: number,
+  rules: readonly string[],
+): string {
   const settings = parsed(text);
   const deny = settings.permissions?.deny ?? [];
-  const entry: HookEntry = {
-    matcher: 'Bash|Read|Grep|Glob',
-    // Claude Code blocks the call when the hook itself fails or times out.
-    hooks: [{ type: 'command', command: guardCommand(hookPath), timeout: 30, onFailure: 'block' }],
-  };
+  // Claude Code blocks the call when the hook itself fails or times out.
+  const entry: HookEntry = { matcher, hooks: [{ type: 'command', command, timeout, onFailure: 'block' }] };
   return `${JSON.stringify(
     {
       ...settings,
       permissions: {
         ...settings.permissions,
-        deny: [...deny, ...USER_DENY_RULES.filter((rule) => !deny.includes(rule))],
+        deny: [...deny, ...rules.filter((rule) => !deny.includes(rule))],
       },
       hooks: {
         ...settings.hooks,
