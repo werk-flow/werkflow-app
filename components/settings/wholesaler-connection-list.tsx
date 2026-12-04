@@ -1,6 +1,5 @@
 'use client';
 
-import { Truck } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
 import type { SupplierOption, WholesalerConnectionView } from '@/lib/wholesaler-access/connection-input';
 import { WholesalerConnectionCard } from './wholesaler-connection-card';
@@ -38,7 +37,6 @@ export function WholesalerConnectionList({
 export function NoWholesalers() {
   return (
     <EmptyState
-      icon={Truck}
       title="Noch keine Großhändler verfügbar"
       description="WerkFlow schaltet Großhändler einzeln frei. Sobald deiner dabei ist, richtest du hier den Zugang ein."
     />

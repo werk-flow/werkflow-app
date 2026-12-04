@@ -5,12 +5,8 @@ import { useBanner } from '@/components/ui/banner';
 import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@/lib/action-messages';
 import { saveWholesalerConnection } from '@/lib/wholesaler-access/connection-actions';
-import {
-  WHOLESALER_CONNECTION_MESSAGES,
-  type SupplierOption,
-  type WholesalerConnectionView,
-} from '@/lib/wholesaler-access/connection-input';
-import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import type { SupplierOption, WholesalerConnectionView } from '@/lib/wholesaler-access/connection-input';
+import { WHOLESALER_CONNECTION_MESSAGES } from '@/lib/wholesaler-access/connection-messages';
 import type { SecretDraft } from './wholesaler-connection-secret';
 
 export const NEW_SUPPLIER = 'new';
@@ -24,6 +20,23 @@ function initialSupplier(name: string, suppliers: readonly SupplierOption[] | nu
   if (!suppliers) return NEW_SUPPLIER;
   const lower = name.toLocaleLowerCase('de-DE');
   return suppliers.find((supplier) => supplier.name.toLocaleLowerCase('de-DE') === lower)?.id ?? NEW_SUPPLIER;
+}
+
+/**
+ * Focuses the first control of the form whose id has an error, in rendered order; true when the
+ * form must not submit. The form walk stands in for `focusFirstInvalidField`, whose import split
+ * a shared chunk and added a script to the Aufgaben and settings journeys (audit:lab:office, as
+ * the count view found: werk-flow/werkflow-planning#15, decision 29).
+ */
+function focusFirstInvalidControl(form: HTMLFormElement, errors: FieldErrors): boolean {
+  if (!Object.values(errors).some(Boolean)) return false;
+  for (const control of form.elements) {
+    if (control instanceof HTMLElement && errors[control.id]) {
+      control.focus();
+      break;
+    }
+  }
+  return true;
 }
 
 /** The fields a submit refuses before it reaches the server, by control id. */
@@ -71,9 +84,10 @@ export function useWholesalerConnectionForm(
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const form = event.currentTarget;
     const nextErrors = validate(ids, connection !== null, { userName, password, clientSecret });
     setErrors(nextErrors);
-    if (focusFirstInvalidField(nextErrors)) return;
+    if (focusFirstInvalidControl(form, nextErrors)) return;
     setSaveError(undefined);
     try {
       const result = await run({

@@ -13,12 +13,11 @@ import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@/lib/action-messages';
 import { removeWholesalerConnection } from '@/lib/wholesaler-access/connection-actions';
+import type { SupplierOption, WholesalerConnectionView } from '@/lib/wholesaler-access/connection-input';
 import {
   WHOLESALER_ACCESS_KEY_MISSING_MESSAGE,
   WHOLESALER_CONNECTION_MESSAGES,
-  type SupplierOption,
-  type WholesalerConnectionView,
-} from '@/lib/wholesaler-access/connection-input';
+} from '@/lib/wholesaler-access/connection-messages';
 import { NEW_SUPPLIER, useWholesalerConnectionForm, type ConnectionForm } from './wholesaler-connection-form';
 import { WholesalerSecretField } from './wholesaler-connection-secret';
 
