@@ -44,15 +44,6 @@ function visibleText(text: string): string {
   return text.replace(INVISIBLE, (char) => (VISIBLE_CONTROLS.has(char) ? char : '')).normalize('NFC');
 }
 
-/** Text with each character a person cannot see shown as its code point, so nothing hidden reorders it. */
-export function shownWithInvisibles(text: string): string {
-  return text.replace(INVISIBLE, (char) =>
-    VISIBLE_CONTROLS.has(char)
-      ? char
-      : `⟨U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}⟩`,
-  );
-}
-
 /** Whether text reaches the model exactly as written: no invisible character and already NFC. */
 export function isVisibleText(text: string): boolean {
   return visibleText(text) === text;

@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { isVisibleText, shownWithInvisibles } from '@/lib/ai/context';
+import { isVisibleText } from '@/lib/ai/context';
 import { changedNote, personMemoryChange } from '@/lib/ai/memory/note';
 import { readPersonMemory } from '@/lib/ai/memory/person-memory';
 import { AI_MEMORY_PAGE_TITLE } from '@/lib/ai/name';
@@ -36,9 +36,13 @@ export const merken = defineTool({
       userId: ctx.userId,
     });
     if (note === 'load_failed') return { status: 'failed' };
-    // The card shows the new line as the model will read it back: nothing hidden can reorder it (B8).
-    if (change.neu !== undefined && !isVisibleText(change.neu))
-      return { status: 'refused', message: 'Die neue Zeile enthält unsichtbare Zeichen.' };
+    // The card shows each line as the model reads it back: nothing hidden can reorder it (B8). A stored
+    // line with such characters is changed on the page, where the person sees what they wrote.
+    if ([change.alt, change.neu].some((line) => line !== undefined && !isVisibleText(line)))
+      return {
+        status: 'refused',
+        message: 'Die Zeile enthält unsichtbare Zeichen. Ändere sie auf der Seite.',
+      };
     const changed = changedNote(note.content, change);
     if ('refused' in changed) return { status: 'refused', message: REFUSALS[changed.refused] };
     const card: AiApprovalProposal = {
@@ -47,8 +51,7 @@ export const merken = defineTool({
       fields: [
         ...(change.alt === undefined
           ? []
-          : // The stored line keeps its exact value for the match; the card shows what it hides.
-            [{ label: 'Entfällt', value: shownWithInvisibles(change.alt), change: 'removed' as const }]),
+          : [{ label: 'Entfällt', value: change.alt, change: 'removed' as const }]),
         ...(change.neu === undefined ? [] : [{ label: 'Neu', value: change.neu, change: 'added' as const }]),
       ],
     };
