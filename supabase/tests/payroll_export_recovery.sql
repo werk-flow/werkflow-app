@@ -211,17 +211,18 @@ declare
   v_org constant uuid := '26143000-0000-0000-0000-000000000010';
   v_admin constant uuid := '26143000-0000-0000-0000-000000000001';
   v_fixture record;
+  v_export uuid;
 begin
   select * into v_fixture from pg_temp.export_fixture;
   perform pg_temp.expect_refusal('the previous generator for a period with a Pauschale',
     format('select public.reserve_payroll_export(%L, %L, %L, %L, ''p1-23-v1'', repeat(''4'', 64), null, %L, repeat(''7'', 64))',
       v_admin, v_org, v_fixture.period_id, v_fixture.mapping_id, '26143000-0000-0000-0000-000000000054'),
     'export_generator_outdated');
-  if (select state from public.payroll_exports
-      where id = public.reserve_payroll_export(v_admin, v_org, v_fixture.period_id, v_fixture.mapping_id,
-        'p1-23-v2', repeat('4', 64), null, '26143000-0000-0000-0000-000000000055', repeat('9', 64)))
-    is distinct from 'generating'
-  then raise exception 'the current generator did not reserve a period with a Pauschale'; end if;
+  v_export := public.reserve_payroll_export(v_admin, v_org, v_fixture.period_id, v_fixture.mapping_id,
+    'p1-23-v2', repeat('4', 64), null, '26143000-0000-0000-0000-000000000055', repeat('9', 64));
+  if (select state from public.payroll_exports where id = v_export) is distinct from 'generating' then
+    raise exception 'the current generator did not reserve a period with a Pauschale';
+  end if;
 end;
 $$;
 
