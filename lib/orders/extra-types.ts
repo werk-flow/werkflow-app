@@ -2,7 +2,7 @@ import { offerStatusSchema } from '@/lib/offers/types';
 import { MAX_PRICE_CENTS } from '@/lib/price-catalog/money';
 import type { WorkLeadTarget } from '@/lib/projects/work-lead-types';
 import { LIST_ROW_CAP } from '@/lib/supabase/query-batches';
-import { Constants, type Database } from '@/lib/supabase/database.types';
+import { Constants, type Database } from '@werkflow/database-types';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 

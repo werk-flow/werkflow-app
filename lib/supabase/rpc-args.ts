@@ -1,4 +1,4 @@
-import type { Database } from './database.types';
+import type { Database } from '@werkflow/database-types';
 
 type Functions = Database['public']['Functions'];
 type Nullable<Args> = Args extends unknown ? { [Key in keyof Args]: Args[Key] | null } : never;

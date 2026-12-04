@@ -1,4 +1,4 @@
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { formatBerlinLocalDate } from '@/lib/date-time/berlin';
 
 export type WorkScheduleRow = Database['public']['Tables']['work_schedules']['Row'];
