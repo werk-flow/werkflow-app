@@ -6,7 +6,8 @@ import { billingFailureCode } from './failure';
 import { assertStripeAmounts, werkflowInvoiceDraft, werkflowStornoDrafts } from './invoice-model';
 import type { WerkflowSeller } from './seller';
 import type { StripeRefund } from './stripe-credit-note';
-import type { StripeInvoiceForIssue } from './stripe-invoice';
+import { stripeInvoiceForIssue, type StripeInvoiceForIssue } from './stripe-invoice';
+import { STRIPE_INVOICE, STRIPE_INVOICE_LINES } from '@/lib/testing/fixtures/stripe-invoices';
 
 // Property tests (docs/technical/testing.md, "Property tests"). The rule comes from
 // docs/features/commercial-and-finance.md, "WerkFlow's own invoices": the original carries
@@ -168,16 +169,20 @@ test('successive refunds cancel the standing amounts exactly and preserve the fi
           for (const field of ['lineNetCents', 'taxCents', 'grossCents'] as const) {
             expect(cancelled.totals[field] + standing.totals[field]).toBe(0);
           }
-          expect(
-            cancelled.lines.map(
-              (line) => line.netCents + (standing.lines.find((old) => old.id === line.id)?.netCents ?? NaN),
-            ),
-          ).toEqual(standing.lines.map(() => 0));
+          expect(cancelled.lines.map((line) => line.netCents)).toEqual([
+            ...stripe.lines.map((line) => 0 - line.amountCents),
+            ...earlier.map((entry) => entry.totalCents),
+          ]);
           refunded += totalCents;
           remaining -= totalCents;
           expect(replacement === null).toBe(remaining === 0);
           if (replacement) {
             standing = calculateInvoice(replacement);
+            expect(standing.lines.map((line) => line.netCents)).toEqual([
+              ...stripe.lines.map((line) => line.amountCents),
+              ...earlier.map((entry) => -entry.totalCents),
+              -refund.totalCents,
+            ]);
             expect(standing.totals.lineNetCents).toBe(remaining);
             expect(standing.totals.taxCents).toBe(0);
             expect(standing.totals.grossCents + refunded).toBe(original.totals.grossCents);
@@ -191,5 +196,18 @@ test('successive refunds cancel the standing amounts exactly and preserve the fi
         expect(calculateInvoice(werkflowInvoiceDraft(stripe, SELLER))).toEqual(original);
       },
     ),
+    {
+      examples: [
+        [
+          stripeInvoiceForIssue({
+            invoice: { ...STRIPE_INVOICE, amount_paid: STRIPE_INVOICE.total, amount_remaining: 0 },
+            lines: STRIPE_INVOICE_LINES.data,
+            paymentMethod: null,
+            mandateReference: null,
+          }),
+          [10, 20, 70],
+        ],
+      ],
+    },
   );
 });

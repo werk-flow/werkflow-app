@@ -138,20 +138,31 @@ describe('A draft’s amounts', () => {
               )
               .reduce((sum, row) => sum + row.basisCents, 0),
           }));
-          expect(() =>
-            deductionEntriesOf([
-              {
-                invoiceId: 'partial',
-                invoiceNumber: 'RE-2037-001',
-                issueDate: '2037-11-01',
-                kind: 'abschlagsrechnung',
-                rates,
-                taxCents: amounts.totals.taxCents + difference,
-              },
-            ]),
-          ).toThrow('An instalment’s VAT per rate does not add up to its stored VAT.');
+          const instalment = {
+            invoiceId: 'partial',
+            invoiceNumber: 'RE-2037-001',
+            issueDate: '2037-11-01',
+            kind: 'abschlagsrechnung' as const,
+            rates,
+            taxCents: amounts.totals.taxCents,
+          };
+          for (const sign of [-1, 1]) {
+            const mismatched = { ...instalment, taxCents: instalment.taxCents + sign * difference };
+            const offsetting = {
+              ...instalment,
+              invoiceId: 'second-partial',
+              invoiceNumber: 'RE-2037-002',
+              taxCents: instalment.taxCents - sign * difference,
+            };
+            for (const entries of [[mismatched], [mismatched, offsetting]]) {
+              expect(() => deductionEntriesOf(entries)).toThrow(
+                'An instalment’s VAT per rate does not add up to its stored VAT.',
+              );
+            }
+          }
         },
       ),
+      { examples: [[[line(BigInt(1000), 100, 1)], 1]] },
     );
   });
 

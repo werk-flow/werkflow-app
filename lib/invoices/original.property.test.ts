@@ -23,9 +23,15 @@ test('a finalized original renders its stored amounts or refuses a changed tax o
       expect(calculated?.totals.taxCents).toBe(invoice.taxCents);
       expect(calculated?.totals.grossCents).toBe(invoice.grossCents);
       for (const field of ['taxCents', 'grossCents'] as const) {
-        expect(() =>
-          calculatedInvoiceOf({ ...invoice, [field]: invoice[field] + difference }, ISSUE_SNAPSHOT, issue),
-        ).toThrow('invoice_totals_mismatch');
+        for (const sign of [-1, 1]) {
+          expect(() =>
+            calculatedInvoiceOf(
+              { ...invoice, [field]: invoice[field] + sign * difference },
+              ISSUE_SNAPSHOT,
+              issue,
+            ),
+          ).toThrow('invoice_totals_mismatch');
+        }
       }
       expect(() =>
         calculatedInvoiceOf(
