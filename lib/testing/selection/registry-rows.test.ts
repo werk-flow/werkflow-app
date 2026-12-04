@@ -51,6 +51,10 @@ test('a named row holds data: a computed value or a declaration that is no plain
       before.replace("{ '/kalender'", "groupsOf({ '/kalender'").replace('};', '});'),
     ),
   ).toBe(false);
+  // A shorthand property names data, as `path: path` does.
+  const coverage = 'lib/testing/selection/unit-script-inputs.ts';
+  const scripts = `const path = 'scripts/a.ts';\nexport const SCRIPTS = [{ path: path, tests: ['a.test.ts'] }];\n`;
+  expect(changesOnlyRows(coverage, scripts, scripts.replace('path: path', 'path'))).toBe(true);
   const sql = 'lib/testing/selection/sql-file-lists.ts';
   const lists = `export const A: readonly string[] = ['a.sql'];\n`;
   expect(changesOnlyRows(sql, lists, `${lists}export let B: readonly string[] = ['b.sql'];\n`)).toBe(false);

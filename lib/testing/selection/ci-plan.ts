@@ -222,9 +222,10 @@ function isData(node: ts.Expression): boolean {
     return node.properties.every((property) =>
       ts.isSpreadAssignment(property)
         ? isData(property.expression)
-        : ts.isPropertyAssignment(property) &&
-          !ts.isComputedPropertyName(property.name) &&
-          isData(property.initializer),
+        : (ts.isShorthandPropertyAssignment(property) && !property.objectAssignmentInitializer) ||
+          (ts.isPropertyAssignment(property) &&
+            !ts.isComputedPropertyName(property.name) &&
+            isData(property.initializer)),
     );
   if (ts.isPropertyAccessExpression(node)) return isData(node.expression);
   if (ts.isPrefixUnaryExpression(node)) return ts.isNumericLiteral(node.operand);
