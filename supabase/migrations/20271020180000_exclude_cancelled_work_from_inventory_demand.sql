@@ -99,6 +99,5 @@ create constraint trigger work_execution_inventory_signal
   after insert on public.work_execution_events
   deferrable initially deferred for each row
   when (new.from_state = 'cancelled' or new.to_state = 'cancelled'
-    or (new.project_id is not null and new.event_type = 'override_cleared'
-      and app_private.resolve_project_execution_state(new.project_id) = 'cancelled'))
+    or new.event_type in ('override_set', 'override_cleared'))
   execute function app_private.signal_inventory_page();

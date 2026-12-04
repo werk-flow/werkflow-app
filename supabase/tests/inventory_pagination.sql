@@ -280,6 +280,27 @@ begin
     if result->'ids' is distinct from jsonb_build_array(item) then
       raise exception 'the stock status filter must agree with the work lifecycle: %',c->>'name';
     end if;
+    if c->>'name' = 'legacy project' then
+      -- Flush metadata first, so only the execution event can supply the signal.
+      set constraints all immediate;
+      set constraints all deferred;
+      update public.inventory_page_signals set updated_at = '2000-01-01' where organization_id = org;
+      perform public.transition_work_execution_p1_15(org,actor,'project',project,
+        (select execution_version from public.projects where id = project),'in_progress','Büro beginnt das Projekt');
+      set constraints work_execution_inventory_signal immediate;
+      set constraints work_execution_inventory_signal deferred;
+      if (select updated_at from public.inventory_page_signals where organization_id = org) is distinct from now() then
+        raise exception 'every explicit project override set signals inventory without a child-state premise';
+      end if;
+      update public.inventory_page_signals set updated_at = '2000-01-01' where organization_id = org;
+      perform public.clear_project_execution_override(org,actor,project,
+        (select execution_version from public.projects where id = project),'Projekt folgt seinen Aufträgen');
+      set constraints work_execution_inventory_signal immediate;
+      set constraints work_execution_inventory_signal deferred;
+      if (select updated_at from public.inventory_page_signals where organization_id = org) is distinct from now() then
+        raise exception 'every explicit project override clear signals inventory without a child-state premise';
+      end if;
+    end if;
     if c->>'name' = 'active job' then
       perform public.set_job_material_reservation(org,actor,
         (select id from public.job_material_lines where organization_id = org and item_id = item),item,location,2);
