@@ -7,14 +7,15 @@
 -- lib/conventions/database-function-races.test.ts refuses a function with a
 -- retry key that does not claim it, or claims it before its actor check.
 
--- No role reads or writes a claim: only the helper below, as its owner.
+-- No role reads or writes a claim: only the helper below, as its owner. A
+-- deleted actor leaves the key claimed by nobody, so no other actor's repeat
+-- matches it.
 create table app_private.write_attempts (
   organization_id uuid not null references public.organizations (id) on delete cascade,
   attempt_key uuid not null,
   operation text not null,
-  actor_id uuid not null references auth.users (id) on delete cascade,
+  actor_id uuid references auth.users (id) on delete set null,
   request_hash text not null,
-  claimed_at timestamptz not null default now(),
   primary key (organization_id, attempt_key)
 );
 create index write_attempts_actor_id_idx on app_private.write_attempts (actor_id);
@@ -22,13 +23,14 @@ alter table app_private.write_attempts enable row level security;
 revoke all on table app_private.write_attempts from public, anon, authenticated, service_role;
 
 -- Claims `p_attempt_key` for one call of `p_operation` by `p_actor_id` with
--- `p_request`, the call's parameters apart from actor, organization and key.
--- A first call inserts the claim; a concurrent call under the same key waits
--- for it to commit or roll back. A refused write rolls its claim back with
--- it, so only a written attempt holds its key. A repeat with the same
--- operation, actor and request returns, and the caller answers its stored
--- result; anything else raises `attempt_changed`. The actor must be a member
--- of the organization, whatever the caller checked before.
+-- `p_request`, the call's parameters apart from actor, organization and key;
+-- `p_operation` is the calling function's name. A first call inserts the
+-- claim and returns true; a concurrent call under the same key waits for it
+-- to commit or roll back. A refused write rolls its claim back with it, so
+-- only a written attempt holds its key. A repeat with the same operation,
+-- actor and request returns false, and the caller answers its stored result;
+-- anything else raises `attempt_changed`. The actor must be a member of the
+-- organization, whatever the caller checked before.
 create function app_private.claim_write_attempt(
   p_organization_id uuid,
   p_actor_id uuid,
@@ -36,7 +38,7 @@ create function app_private.claim_write_attempt(
   p_operation text,
   p_request jsonb
 )
-returns void
+returns boolean
 language plpgsql
 security definer
 set search_path = ''
@@ -46,7 +48,7 @@ declare
   v_claim app_private.write_attempts;
 begin
   if p_organization_id is null or p_actor_id is null or p_attempt_key is null
-    or coalesce(p_operation, '') = '' or p_request is null
+    or coalesce(p_operation, '') !~ '^[a-z_][a-z0-9_]*$' or p_request is null
   then
     raise exception 'invalid_input';
   end if;
@@ -60,7 +62,7 @@ begin
   insert into app_private.write_attempts (organization_id, attempt_key, operation, actor_id, request_hash)
   values (p_organization_id, p_attempt_key, p_operation, p_actor_id, v_hash)
   on conflict (organization_id, attempt_key) do nothing;
-  if found then return; end if;
+  if found then return true; end if;
   select * into v_claim from app_private.write_attempts claim
   where claim.organization_id = p_organization_id and claim.attempt_key = p_attempt_key;
   if v_claim.operation is distinct from p_operation or v_claim.actor_id is distinct from p_actor_id
@@ -68,6 +70,7 @@ begin
   then
     raise exception 'attempt_changed';
   end if;
+  return false;
 end;
 $$;
 revoke all on function app_private.claim_write_attempt(uuid, uuid, uuid, text, jsonb)
@@ -100,6 +103,7 @@ declare
   v_newest integer;
   v_condition_id uuid;
   v_updated_at timestamptz;
+  v_first_attempt boolean;
 begin
   if p_actor_id is null or p_organization_id is null or p_client_id is null or p_attempt_key is null
     or p_expected_version is null or p_expected_version < 0 or p_valid_from is null
@@ -116,7 +120,7 @@ begin
     raise exception 'invalid_input';
   end if;
   perform app_private.lock_office_actor(p_organization_id, p_actor_id);
-  perform app_private.claim_write_attempt(p_organization_id, p_actor_id, p_attempt_key,
+  v_first_attempt := app_private.claim_write_attempt(p_organization_id, p_actor_id, p_attempt_key,
     'record_client_price_condition', jsonb_build_object(
       'clientId', p_client_id, 'expectedVersion', p_expected_version, 'validFrom', p_valid_from,
       'materialDiscountTenths', p_material_discount_tenths, 'arbeitDiscountTenths', p_arbeit_discount_tenths,
@@ -126,12 +130,12 @@ begin
   for no key update;
   if not found then raise exception 'client_not_found'; end if;
 
-  -- The claim matched: the first call under this key committed this request's version. A version
-  -- written before claims existed has none, so its customer is still compared here.
+  -- A matched claim: the first call under this key committed this request's version. A version
+  -- written before claims existed has no claim to compare, so its repeat is refused, never answered.
   select * into v_earlier from public.client_price_conditions condition
   where condition.organization_id = p_organization_id and condition.attempt_key = p_attempt_key;
   if found then
-    if v_earlier.client_id <> p_client_id then raise exception 'attempt_changed'; end if;
+    if v_first_attempt then raise exception 'attempt_changed'; end if;
     return jsonb_build_object('conditionId', v_earlier.id, 'version', v_earlier.version,
       'clientId', p_client_id, 'updatedAt', v_client.updated_at);
   end if;

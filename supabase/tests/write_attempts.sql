@@ -67,15 +67,25 @@ $$;
 
 set local role service_role;
 create function pg_temp.claim(p_organization uuid, p_actor uuid, p_key uuid, p_operation text, p_request jsonb)
-returns void language sql as $$
+returns boolean language sql as $$
   select app_private.claim_write_attempt(p_organization, p_actor, p_key, p_operation, p_request);
 $$;
 
--- The first claim and a repeat of the same request, whatever its key order, pass.
-select pg_temp.claim('80300000-0000-4000-8000-000000000010', '80300000-0000-4000-8000-000000000002',
-  '80300000-0000-4000-8000-000000000101', 'save_condition', '{"clientId": "c1", "discount": 100}');
-select pg_temp.claim('80300000-0000-4000-8000-000000000010', '80300000-0000-4000-8000-000000000002',
-  '80300000-0000-4000-8000-000000000101', 'save_condition', '{"discount": 100,  "clientId": "c1"}');
+-- The first claim answers true; a repeat of the same request, whatever its key order, answers false.
+do $$
+begin
+  if pg_temp.claim('80300000-0000-4000-8000-000000000010', '80300000-0000-4000-8000-000000000002',
+      '80300000-0000-4000-8000-000000000101', 'save_condition', '{"clientId": "c1", "discount": 100}')
+    is distinct from true then
+    raise exception 'the first claim did not answer as the first attempt';
+  end if;
+  if pg_temp.claim('80300000-0000-4000-8000-000000000010', '80300000-0000-4000-8000-000000000002',
+      '80300000-0000-4000-8000-000000000101', 'save_condition', '{"discount": 100,  "clientId": "c1"}')
+    is distinct from false then
+    raise exception 'a repeat did not answer as a repeat';
+  end if;
+end;
+$$;
 
 -- The same key with a changed request, another operation or another actor is refused.
 select pg_temp.expect_refusal('a changed request', $sql$
@@ -103,6 +113,11 @@ $sql$, 'invalid_input');
 select pg_temp.expect_refusal('a claim without an operation', $sql$
   select pg_temp.claim('80300000-0000-4000-8000-000000000010', '80300000-0000-4000-8000-000000000002',
     gen_random_uuid(), '', '{}')
+$sql$, 'invalid_input');
+-- An operation is its function's name as the catalog spells it: a spelling in capitals is refused.
+select pg_temp.expect_refusal('an operation in capitals', $sql$
+  select pg_temp.claim('80300000-0000-4000-8000-000000000010', '80300000-0000-4000-8000-000000000002',
+    gen_random_uuid(), 'SAVE_CONDITION', '{}')
 $sql$, 'invalid_input');
 
 -- Another organization's member claims the same key as its own attempt.
@@ -141,5 +156,14 @@ begin
   end if;
 end;
 $$;
+
+-- A deleted actor's keys stay claimed: no other actor's repeat matches them.
+delete from auth.users where id = '80300000-0000-4000-8000-000000000002';
+set local role service_role;
+select pg_temp.expect_refusal('another actor after the first one left', $sql$
+  select pg_temp.claim('80300000-0000-4000-8000-000000000010', '80300000-0000-4000-8000-000000000001',
+    '80300000-0000-4000-8000-000000000101', 'save_condition', '{"clientId": "c1", "discount": 100}')
+$sql$, 'attempt_changed');
+reset role;
 
 rollback;
