@@ -66,11 +66,12 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve(
               {
                 filter:
-                  /^(?:@\/lib\/offers\/(?:send-|decision-)?actions|@\/lib\/orders\/actions|@\/lib\/invoices\/line-source-actions|next\/navigation)$/,
+                  /^(?:@\/lib\/offers\/(?:send-|decision-)?actions|@\/lib\/orders\/actions|@\/lib\/invoices\/line-source-actions|@\/lib\/price-catalog\/package-actions|next\/navigation)$/,
               },
               (args) => {
                 if (
                   args.path === '@/lib/offers/actions' ||
+                  args.path === '@/lib/price-catalog/package-actions' ||
                   args.path === '@/lib/offers/decision-actions' ||
                   (args.path === '@/lib/orders/actions' &&
                     args.importer.endsWith('offer-conversion-dialog.tsx')) ||
@@ -557,7 +558,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve(
               {
                 filter:
-                  /^(next\/navigation|@\/lib\/(subscription\/actions|settings\/email-change-actions|time-tracking\/(?:clock-state|entry-write|review)-actions|inventory\/(?:material-use-|transfer-)?actions|supabase\/client))$/,
+                  /^(next\/navigation|@\/lib\/(subscription\/actions|settings\/email-change-actions|time-tracking\/(?:clock-state|entry-write|review)-actions|inventory\/(?:material-use-|transfer-|reservation-)?actions|supabase\/client))$/,
               },
               () => ({
                 path: join(import.meta.dir, 'service-boundaries.ts'),

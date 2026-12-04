@@ -15,8 +15,14 @@ export const INVENTORY_ITEM_COLUMNS: readonly SkeletonColumn[] = [
     skeleton: <Skeleton className="ml-auto h-4 w-16" />,
   },
   {
+    id: 'reserved',
+    header: 'Reserviert',
+    className: 'text-right',
+    skeleton: <Skeleton className="ml-auto h-4 w-16" />,
+  },
+  {
     id: 'planned',
-    header: 'Geplant',
+    header: 'Offen geplant',
     className: 'text-right',
     skeleton: <Skeleton className="ml-auto h-4 w-16" />,
   },

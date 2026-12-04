@@ -85,6 +85,7 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
   private predicates: Array<(row: Row) => boolean> = [];
   private cardinality: 'many' | 'single' | 'maybeSingle' = 'many';
   private headOnly = false;
+  private exactCount = false;
   private page: { from: number; to: number } | null = null;
   /** Embeds the select joins with `!inner`, by alias or table name. */
   private readonly innerEmbeds = new Set<string>();
@@ -98,8 +99,9 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     private readonly beforeWrite: BeforeWrite = () => {},
   ) {}
 
-  select(columns?: string, options?: { head?: boolean }): this {
+  select(columns?: string, options?: { head?: boolean; count?: string }): this {
     this.operation ??= 'select';
+    this.exactCount = options?.count === 'exact';
     for (const [, alias, table = ''] of columns?.matchAll(/(?:(\w+):)?(\w+)!inner\(/g) ?? [])
       this.innerEmbeds.add(alias ?? table);
     this.headOnly = options?.head ?? false;
@@ -267,6 +269,18 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
         .map((row) => this.withFilteredEmbeds(row))
         .filter((row) => this.keepsInnerEmbeds(row));
     if (this.headOnly) return { data: null, error: null, count: affected.length };
+    if (
+      this.operation === 'select' &&
+      this.exactCount &&
+      this.page &&
+      this.page.from > 0 &&
+      this.page.from > affected.length
+    )
+      return {
+        data: null,
+        error: { code: 'PGRST103', message: 'Requested range not satisfiable' },
+        count: affected.length,
+      };
     if (this.cardinality === 'many')
       return {
         data: this.page ? affected.slice(this.page.from, this.page.to + 1) : affected,

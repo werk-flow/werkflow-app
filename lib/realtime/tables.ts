@@ -99,6 +99,7 @@ export const REALTIME_TABLES = [
   'inventory_items',
   'inventory_item_barcodes',
   'inventory_stock_levels',
+  'inventory_page_signals',
   'inventory_import_batches',
   'inventory_stock_counts',
   'job_material_lines',

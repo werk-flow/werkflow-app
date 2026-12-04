@@ -2,9 +2,9 @@ import { INVENTORY_UNITS } from '@/lib/inventory/units';
 import { z } from '@/lib/zod';
 import type { FieldScopeLine, FieldScopeOrder } from './types';
 
-// The scope a field worker and a project lead read of an order: the answer of
-// get_work_scope, which already holds no price column and no Nachlass, parsed
-// into FieldScopeOrder. Every text the office wrote passes the same check
+// The scope a field worker and a project lead read of an order and its released
+// changes: the answer of get_work_scope, which already holds no price column
+// and no Nachlass, parsed into FieldScopeOrder. Every text the office wrote passes the same check
 // here too: a text line about money and a Position named after money are left
 // out, a Position's description about money is left empty, and a Titel named
 // after money shows only its number. The field sees what to do, never what it costs.
@@ -27,6 +27,7 @@ const scopeSchema = z.array(
   z.object({
     offerNumber: z.string(),
     workKind: z.enum(['job', 'project']),
+    change: z.literal(true).optional(),
     sections: z.array(z.object({ number: z.string(), title: z.string(), lines: z.array(lineSchema) })),
   }),
 );
@@ -83,6 +84,7 @@ export function fieldScopeFrom(data: unknown): FieldScopeOrder[] {
   return parsed.data.map((order) => ({
     offerNumber: order.offerNumber,
     workKind: order.workKind,
+    change: order.change === true,
     sections: order.sections
       .map((section) => ({
         number: section.number,

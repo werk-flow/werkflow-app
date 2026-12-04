@@ -230,6 +230,7 @@ export const takeJobMaterial = unexpectedWrite;
 export const takeProjectMaterial = unexpectedWrite;
 export const returnJobMaterial = unexpectedWrite;
 export const transferInventoryStock = unexpectedWrite;
+export const setJobMaterialReservation = unexpectedWrite;
 export function useRouter(): {
   replace: (path: string) => void;
   refresh: () => void;

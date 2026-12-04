@@ -10,6 +10,8 @@ import { fieldEquipmentAnchor } from '@/lib/installed-equipment/types';
 import { JOB_LIST_SECTIONS, type JobListQueries, type JobListQuery } from '@/lib/jobs/list-page';
 import { loadJobListPage } from '@/lib/jobs/list-server';
 import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
+import { findMaintenanceContracts } from '@/lib/maintenance/contract-reads';
+import { maintenanceContractHref } from '@/lib/maintenance/contract-page';
 import { logError } from '@/lib/logging';
 import { resolveActionContext, type ActionContext } from '@/lib/org/action-context';
 import { readRequestPage } from '@/lib/requests/list-page-server';
@@ -211,6 +213,18 @@ async function searchDocuments(query: string): Promise<SearchGroup[]> {
   return [loaded('dokumente', 'dokumente', query, hits, result.total)];
 }
 
+async function searchContracts(query: string): Promise<SearchGroup[]> {
+  const result = await findMaintenanceContracts(query);
+  if (!result.success) throw new Error(result.error);
+  const hits = result.matches.options.slice(0, GLOBAL_SEARCH_LIMIT).map((item) => ({
+    id: item.id,
+    title: item.coverageNumber,
+    detail: hitDetail([item.reference ? `Vertragsnummer im Altsystem ${item.reference}` : null]),
+    href: maintenanceContractHref(item.coverageNumber),
+  }));
+  return [loaded('wartungsvertraege', 'wartungsvertraege', query, hits, null)];
+}
+
 function readSource(source: SearchSource, context: ActionContext, query: string): Promise<SearchGroup[]> {
   switch (source) {
     case 'kunden':
@@ -223,6 +237,8 @@ function readSource(source: SearchSource, context: ActionContext, query: string)
       return context.isManagerOrAbove ? searchEquipment(query) : searchAssignedEquipment(context, query);
     case 'dokumente':
       return searchDocuments(query);
+    case 'wartungsvertraege':
+      return searchContracts(query);
   }
 }
 
