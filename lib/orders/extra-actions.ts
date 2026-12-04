@@ -20,7 +20,7 @@ import {
 // (decide_order_extra in
 // supabase/migrations/20271003120000_record_an_extra_as_a_nachtrag.sql), and
 // its Nachtragsangebot (create_extra_offer in
-// 20271003150000_price_a_nachtrag_as_an_offer_and_add_its_change_to_the_order.sql). The
+// 20271020130000_price_a_nachtrag_as_an_offer_and_add_its_change_to_the_order.sql). The
 // action resolves the caller's organization and manager role on the server
 // and passes only those; the one database call checks the manager again under
 // the Nachtrag's lock and writes its history entry.

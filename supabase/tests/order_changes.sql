@@ -1,6 +1,6 @@
 -- A Nachtrag is priced as a Nachtragsangebot and its Annahme adds a change to
 -- the order (migration
--- 20271003150000_price_a_nachtrag_as_an_offer_and_add_its_change_to_the_order.sql).
+-- 20271020130000_price_a_nachtrag_as_an_offer_and_add_its_change_to_the_order.sql).
 -- Only Admin and Büro write the Nachtragsangebot, at the Nachtrag's version,
 -- once while one is open; its Annahme agrees the Nachtrag at the accepted net
 -- and copies the change's lines once, also under a repeated Annahme; the

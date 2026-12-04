@@ -43,7 +43,7 @@ const refusal = writeRefusalFor(
     'offer_converted',
     'revision_superseded',
     'scope_mismatch',
-    // A Nachtragsangebot's Annahme agrees its Nachtrag in the same call (20271003150000).
+    // A Nachtragsangebot's Annahme agrees its Nachtrag in the same call (20271020130000).
     'order_extra_withdrawn',
     'order_extra_declined',
     'order_extra_changed',

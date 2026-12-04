@@ -20,7 +20,7 @@ import type { FieldScopeOrder, JobOrderPresence, OfferExtra, OfferWork, WorkOrde
 // The reads of orders (get_work_orders, get_work_scope and get_offer_order in
 // supabase/migrations/20270701160000_convert_an_accepted_offer_into_work_once.sql,
 // with their changes and get_offer_extra in
-// 20271003150000_price_a_nachtrag_as_an_offer_and_add_its_change_to_the_order.sql).
+// 20271020130000_price_a_nachtrag_as_an_offer_and_add_its_change_to_the_order.sql).
 // Only the server reads the order tables, with the service role, after it
 // has established who may read what: the office reads an order with its
 // prices; an assigned field worker and the project lead read its scope only.

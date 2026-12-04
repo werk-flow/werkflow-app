@@ -124,7 +124,7 @@ const refusal = writeRefusalFor(
     'offer_changed',
     'offer_empty',
     'offer_expired',
-    // A Nachtragsangebot of a Nachweis revision the Nachtrag no longer reports (20271003150000).
+    // A Nachtragsangebot of a Nachweis revision the Nachtrag no longer reports (20271020130000).
     'order_extra_changed',
   ]),
 );
