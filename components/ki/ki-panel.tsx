@@ -10,10 +10,9 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { readDraft, subscribeDrafts } from '@/lib/ai/chat-drafts';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import { AI_SUBJECT_TASKS, type AiSubject } from '@/lib/ai/subject';
-import type { AiThreadWindow } from '@/lib/ai/thread-types';
+import { type AiThreadWindow, kiThreadHref } from '@/lib/ai/thread-types';
 import { KiInput, KiIntro, KiThread, shownMessages } from './ki-chat';
 import { KiComposer } from './ki-composer';
-import { kiThreadHref } from './ki-thread-list';
 import { useKiChat } from './use-ki-chat';
 
 // WerkFlow KI as a panel on the page of the object it is about (werk-flow/werkflow-planning#540):

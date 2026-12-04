@@ -38,76 +38,87 @@ const TOOLING = [
 ];
 
 const config: KnipConfig = {
-  // The Next.js plugin supplies app/** routes and layouts as entries; the
-  // entries below are the runners Next does not see.
-  entry: [
-    'lib/**/*.test.{ts,tsx,mjs}',
-    // Spawned by path from unit tests and the runner, never imported.
-    'lib/testing/runner/file-lock-worker.ts!',
-    'lib/testing/fixtures/*.{ts,tsx}',
-    'scripts/*.ts!',
-    'scripts/migration/*.ts!',
-    // The staging journeys and their cleanup, run by package scripts (scripts/staging/kit.ts).
-    'scripts/staging/{smoke,invoice,cleanup}.ts!',
-    // MCP servers Claude Code and Codex start by path (docs/technical/machine-setup.md, step 4).
-    'scripts/mcp/*.ts!',
-    // Run by .github/scripts/main-full-run.sh and the stand-in's scheduler.
-    'scripts/ci/full-run.ts!',
-    // Run by a CI runner's orchestrator, which starts what it names.
-    'scripts/ci/schedule.ts!',
-    // Run by a runner off GitHub Actions after its Check, to post it as the CI App.
-    'scripts/ci/publish-check.ts!',
-    // Run in a loop by the stand-in runner: the merge queue.
-    'scripts/ci/queue.ts!',
-    // Run by a runner off GitHub Actions for each commit's run, and by the queue as its runner.
-    'scripts/ci/run-commit.ts!',
-    // Run by the CI mirror's workflow (ci/mirror/workflow.yml), which knip does not read.
-    'scripts/ci/mirror-job.ts!',
-    // Run on a Boat machine by scripts/boat/remote-verify.sh, or by package scripts.
-    'scripts/boat/*.ts!',
-    // Agent hooks run by path from the agent settings.
-    '.claude/hooks/*.ts!',
-    'playwright.audit.config.ts!',
-    'playwright.canary.config.ts!',
-    'tests/golden/global-setup.ts!',
-    'tests/golden/global-teardown.ts!',
-    'tests/golden/support/discovery-reporter.ts!',
-    'tests/**/*.spec.ts!',
-    // Loaded by directory from tests/audit/support/acceptance-sets.ts, never imported.
-    'tests/audit/support/acceptance-sets/*.ts!',
-    'tests/ui-contracts/fixture.tsx!',
-    'tests/ui-contracts/playwright.config.ts!',
-    // Substituted for product modules by the component-contract bundler.
-    'tests/ui-contracts/*boundar*.{ts,tsx}!',
-    // The Leistung price reader (werk-flow/werkflow-planning#379) exists before
-    // the offer calculation imports it. Remove this entry with that import.
-    'lib/price-catalog/leistung-prices.ts!',
-    // The stored wholesaler login opens only for a shop or price call
-    // (werk-flow/werkflow-planning#756); remove this entry with IDS Connect's import
-    // (werk-flow/werkflow-planning#736).
-    'lib/wholesaler-access/connection-open.ts!',
-    // Run by path: CI's e-invoice check (scripts/ci/job.ts) and the writer it starts.
-    'lib/document-rendering/fixtures/{check,write}-reference-e-invoices.ts',
-    // Recompiles the vendored EN 16931 rules (`bun run rules:en16931`); the
-    // package script makes it an entry of the first pass only.
-    'lib/invoicing/rules/compile.ts!',
-  ],
-  project: [
-    '**/*.{ts,tsx,mjs}!',
-    '!lib/**/*.test.{ts,tsx,mjs}!',
-    '!lib/testing/fixtures/**!',
-    // The invoice core's reference and broken invoices, read by its tests and CI's checkers,
-    // and the writer that renders them as PDFs for CI's checkers.
-    '!lib/invoicing/fixtures/**!',
-    '!lib/document-rendering/fixtures/**!',
-  ],
+  workspaces: {
+    // The web app at the root.
+    '.': {
+      // The Next.js plugin supplies app/** routes and layouts as entries; the
+      // entries below are the runners Next does not see.
+      entry: [
+        'lib/**/*.test.{ts,tsx,mjs}',
+        // Spawned by path from unit tests and the runner, never imported.
+        'lib/testing/runner/file-lock-worker.ts!',
+        'lib/testing/fixtures/*.{ts,tsx}',
+        'scripts/*.ts!',
+        'scripts/migration/*.ts!',
+        // The staging journeys and their cleanup, run by package scripts (scripts/staging/kit.ts).
+        'scripts/staging/{smoke,invoice,cleanup}.ts!',
+        // MCP servers Claude Code and Codex start by path (docs/technical/machine-setup.md, step 4).
+        'scripts/mcp/*.ts!',
+        // Run by .github/scripts/main-full-run.sh and the stand-in's scheduler.
+        'scripts/ci/full-run.ts!',
+        // Run by a CI runner's orchestrator, which starts what it names.
+        'scripts/ci/schedule.ts!',
+        // Run by a runner off GitHub Actions after its Check, to post it as the CI App.
+        'scripts/ci/publish-check.ts!',
+        // Run in a loop by the stand-in runner: the merge queue.
+        'scripts/ci/queue.ts!',
+        // Run by a runner off GitHub Actions for each commit's run, and by the queue as its runner.
+        'scripts/ci/run-commit.ts!',
+        // Run by the CI mirror's workflow (ci/mirror/workflow.yml), which knip does not read.
+        'scripts/ci/mirror-job.ts!',
+        // Run on a Boat machine by scripts/boat/remote-verify.sh, or by package scripts.
+        'scripts/boat/*.ts!',
+        // Agent hooks run by path from the agent settings.
+        '.claude/hooks/*.ts!',
+        'playwright.audit.config.ts!',
+        'playwright.canary.config.ts!',
+        'tests/golden/global-setup.ts!',
+        'tests/golden/global-teardown.ts!',
+        'tests/golden/support/discovery-reporter.ts!',
+        'tests/**/*.spec.ts!',
+        // Loaded by directory from tests/audit/support/acceptance-sets.ts, never imported.
+        'tests/audit/support/acceptance-sets/*.ts!',
+        'tests/ui-contracts/fixture.tsx!',
+        'tests/ui-contracts/playwright.config.ts!',
+        // Substituted for product modules by the component-contract bundler.
+        'tests/ui-contracts/*boundar*.{ts,tsx}!',
+        // The Leistung price reader (werk-flow/werkflow-planning#379) exists before
+        // the offer calculation imports it. Remove this entry with that import.
+        'lib/price-catalog/leistung-prices.ts!',
+        // The stored wholesaler login opens only for a shop or price call
+        // (werk-flow/werkflow-planning#756); remove this entry with IDS Connect's import
+        // (werk-flow/werkflow-planning#736).
+        'lib/wholesaler-access/connection-open.ts!',
+        // Run by path: CI's e-invoice check (scripts/ci/job.ts) and the writer it starts.
+        'lib/document-rendering/fixtures/{check,write}-reference-e-invoices.ts',
+        // Recompiles the vendored EN 16931 rules (`bun run rules:en16931`); the
+        // package script makes it an entry of the first pass only.
+        'lib/invoicing/rules/compile.ts!',
+      ],
+      project: [
+        '**/*.{ts,tsx,mjs}!',
+        '!lib/**/*.test.{ts,tsx,mjs}!',
+        '!lib/testing/fixtures/**!',
+        // The invoice core's reference and broken invoices, read by its tests and CI's checkers,
+        // and the writer that renders them as PDFs for CI's checkers.
+        '!lib/invoicing/fixtures/**!',
+        '!lib/document-rendering/fixtures/**!',
+      ],
+    },
+    // A workspace package's entries are its package.json exports. Each one is imported by an app
+    // or by another package (docs/technical/code-quality.md, "Packages").
+    'packages/*': {
+      includeEntryExports: true,
+      project: ['**/*.ts!'],
+    },
+  },
   // Deno functions have their own import graph.
   ignore: ['supabase/functions/**'],
   ignoreIssues: {
     // The shadcn registry keeps its full component API (owner decision, CL-D4).
     'components/ui/**': ['exports', 'types', 'duplicates'],
     // Generated from the DEV schema; every table type is exported by design.
-    'lib/supabase/database.types.ts': ['exports', 'types'],
+    'packages/database-types/database.types.ts': ['exports', 'types'],
     // A boundary module mirrors the export surface of the module it replaces.
     'tests/ui-contracts/*boundar*.{ts,tsx}': ['exports', 'types'],
     ...(production

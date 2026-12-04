@@ -23135,6 +23135,16 @@ export type Database = {
         };
         Returns: Json;
       };
+      measure_ai_thread_span: {
+        Args: {
+          p_before: number;
+          p_from: number;
+          p_max_rows: number;
+          p_organization_id: string;
+          p_thread_id: string;
+        };
+        Returns: Json;
+      };
       measure_handover_turnaround: {
         Args: { p_from: string; p_organization_id: string; p_to: string };
         Returns: Json;
@@ -23538,6 +23548,14 @@ export type Database = {
           unit: string;
         }[];
       };
+      read_inventory_open_material_demand: {
+        Args: { p_item_ids?: string[]; p_organization_id: string };
+        Returns: {
+          item_id: string;
+          quantity: number;
+          unreserved_quantity: number;
+        }[];
+      };
       read_inventory_stock_count: {
         Args: { p_organization_id: string; p_stock_count_id: string };
         Returns: Json;
@@ -23569,6 +23587,10 @@ export type Database = {
       };
       read_manager_attention_sets: {
         Args: { p_limit: number; p_organization_id: string };
+        Returns: Json;
+      };
+      read_office_attention_sets: {
+        Args: { p_limit: number; p_organization_id: string; p_user_id: string };
         Returns: Json;
       };
       read_on_call_coverage: {

@@ -2,8 +2,9 @@ import { NextResponse } from 'next/server';
 
 import { AuthUnavailableError } from '@/lib/auth/identity-errors';
 import { resolveFieldSyncContext } from '@/lib/field-sync/caller';
-import { fieldSyncBatchSchema, runFieldSyncOperations } from '@/lib/field-sync/operations';
-import type { FieldSyncVerdict } from '@/lib/field-sync/outcomes';
+import { fieldSyncBatchSchema } from '@werkflow/contracts/operations';
+import type { FieldSyncVerdict } from '@werkflow/contracts/outcomes';
+import { runFieldSyncOperations } from '@/lib/field-sync/operations';
 import { logError } from '@/lib/logging';
 
 // POST /api/field-sync/v1/operations: a batch of operations a phone recorded,

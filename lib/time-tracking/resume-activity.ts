@@ -1,7 +1,7 @@
 import type { ActionResult } from '@/lib/action-result';
 import { logReadErrors } from '@/lib/data/read-request-cache';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { toTimeActivitySelection, toTimeSegmentFact } from './segments';
 import type { TimeActivitySelection } from './types';
 

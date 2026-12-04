@@ -1,9 +1,9 @@
-import type { FieldSyncTodayAssignment } from '@/lib/field-sync/today-snapshot';
+import type { FieldSyncTodayAssignment } from '@werkflow/contracts/today';
 import { jobDetailHref } from '@/lib/jobs/routes';
 import { formatBerlinTime } from '@/lib/utils';
 
 // What the field worker's start page shows of one Einsatz of the phone's today
-// snapshot (lib/field-sync/today-snapshot.ts): when, for whom, where, and what
+// snapshot (packages/contracts/src/today.ts): when, for whom, where, and what
 // comes next. It reads the snapshot's fields only; the snapshot is E7's.
 
 export type WorkerStartRow = {

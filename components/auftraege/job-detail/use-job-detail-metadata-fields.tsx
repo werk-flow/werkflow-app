@@ -13,7 +13,7 @@ import {
 } from '@/lib/jobs/planned-working';
 import { type JobWithDetails, JOB_PRIORITY_LABELS, normalizeJobPlannedTime } from '@/lib/jobs/types';
 import { jobFormEditsSchedule } from '@/lib/jobs/visit-schedule';
-import { Constants } from '@/lib/supabase/database.types';
+import { Constants } from '@werkflow/database-types';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 import type { AssignmentApproval } from '@/lib/qualifications/types';
 import { useQualificationWarningConfirmation } from '../shared/qualification-warning-dialog';

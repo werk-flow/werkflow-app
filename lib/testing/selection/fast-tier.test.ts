@@ -241,7 +241,7 @@ test("a SQL group runs for its own assertions, and every SQL group for the schem
   for (const file of [
     'supabase/migrations/20261120000000_planning.sql',
     'supabase/tests/helpers.sql',
-    'lib/supabase/database.types.ts',
+    'packages/database-types/database.types.ts',
     'lib/personnel/holidays.ts',
     'lib/testing/selection/sql-assertion-files.ts',
   ])

@@ -3,7 +3,7 @@ import 'server-only';
 import type { ActionFailure } from '@/lib/action-result';
 import { logError } from '@/lib/logging';
 import type { AdminClient } from '@/lib/supabase/admin';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 
 type SeriesRow = Tables<'planning_series'>;

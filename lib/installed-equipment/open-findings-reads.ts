@@ -6,7 +6,7 @@ import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { MAINTENANCE_NEXT_ACTIONS, MAINTENANCE_SCOPE_OUTCOMES } from '@/lib/maintenance/types';
 import { readProfileReferences } from '@/lib/profile-reference';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';

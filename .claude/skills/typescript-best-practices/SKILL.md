@@ -10,7 +10,7 @@ Adapted for WerkFlow from cursor/plugins pstack (MIT).
 ## Boundaries
 
 - External data enters through Server Actions, Route Handlers and Supabase responses. It is `unknown` there. Parse it once into a named domain type, then trust the type inside. [Security](../../../docs/technical/security.md) owns what a Server Action parses.
-- Derive database shapes from `lib/supabase/database.types.ts`. Reach for `Pick`, `Omit`, `Parameters`, `ReturnType`, `Awaited` and `typeof` before you declare a new type.
+- Derive database shapes from `packages/database-types/database.types.ts`. Reach for `Pick`, `Omit`, `Parameters`, `ReturnType`, `Awaited` and `typeof` before you declare a new type.
 - `Record<string, unknown>` stops at the parse.
 
 ## Make illegal states unrepresentable

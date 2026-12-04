@@ -1,4 +1,4 @@
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { WORK_BLOCKER_REASON_LABELS } from '@/lib/work-lifecycle/types';
 
 export type JobParkingReason = Database['public']['Enums']['work_blocker_reason'];

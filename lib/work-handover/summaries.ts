@@ -3,7 +3,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 
 import type { AdminClient } from '@/lib/supabase/admin';
-import type { Json } from '@/lib/supabase/database.types';
+import type { Json } from '@werkflow/database-types';
 import { toJson } from '@/lib/supabase/json';
 import { readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 

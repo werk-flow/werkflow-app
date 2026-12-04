@@ -111,6 +111,9 @@ export function TaskRow({ task }: { task: AttentionTask }) {
     // The Wartung workspace, searched for the item's plan, creates the visit or records an exception.
     case 'maintenance_due':
       return <MaintenanceDueTaskRow task={task} />;
+    // The chat opens the thread with the card, where the person approves or denies the change.
+    case 'ki_approval':
+      return <KiApprovalTaskRow task={task} />;
     // The work's page holds the Nachträge with their steps.
     case 'order_extra_open':
       return <OrderExtraTaskRow task={task} />;
@@ -146,6 +149,20 @@ function JobPastLastVisitTaskRow({
       <p className="text-xs text-muted-foreground tabular-nums">
         Letzter Einsatz am {formatGermanDate(task.lastVisitDate)} · noch nicht abgeschlossen
       </p>
+    </TaskLink>
+  );
+}
+
+function KiApprovalTaskRow({ task }: { task: Extract<AttentionTask, { sourceType: 'ki_approval' }> }) {
+  const until = `wartet auf deine Bestätigung bis ${formatBerlinDateTime(task.expiresAt)}`;
+  return (
+    <TaskLink
+      href={task.href}
+      ariaLabel={`${task.title} in ${task.agentName} öffnen, ${until}`}
+      sourceId={task.sourceId}
+    >
+      <p className="text-sm font-medium wrap-anywhere">{task.title}</p>
+      <p className="text-xs text-muted-foreground tabular-nums">{until}</p>
     </TaskLink>
   );
 }

@@ -167,7 +167,7 @@ test('the critical journeys, the core table and the visual references are the wh
     ['<environment>', [...CRITICAL, account, VISUAL]],
     ['hooks/use-live-view.ts', all],
     ['lib/data/background-reads.ts', all],
-    ['lib/supabase/database.types.ts', all],
+    ['packages/database-types/database.types.ts', all],
     ['supabase/migrations/20261001000000_new.sql', all],
     ['app/(app)/layout.tsx', all],
     ['lib/removed-unmapped-module.ts', all],

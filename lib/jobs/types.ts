@@ -1,6 +1,6 @@
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import type { ProfileReference } from '@/lib/profile-reference';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import type { AssignmentEvaluation } from '@/lib/qualifications/types';
 import type { PlanningWarningFailure } from '@/lib/planning/conflict-acknowledgement';
 import type { ClientContact, ClientDuplicatesFailure, ClientSite } from '@/lib/clients/types';

@@ -37,7 +37,7 @@ import {
   type OrganizationResponsibility,
   type ResponsibilityPerson,
 } from '@/lib/responsibilities/types';
-import { Constants } from '@/lib/supabase/database.types';
+import { Constants } from '@werkflow/database-types';
 
 // Only the owner names substitutes. The delegation dialog, with its absence
 // marks and warning, downloads on intent, so the settings page's first load

@@ -10,7 +10,7 @@ import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { toJson } from '@/lib/supabase/json';
 import type { AssignmentApproval, AssignmentEvaluation } from '@/lib/qualifications/types';
-import type { Json } from '@/lib/supabase/database.types';
+import type { Json } from '@werkflow/database-types';
 
 import { uuidSchema } from '@/lib/validation/uuid';
 

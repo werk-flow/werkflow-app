@@ -6,7 +6,7 @@ import { addLocalDays, formatBerlinLocalDate } from '@/lib/date-time/berlin';
 import { logError } from '@/lib/logging';
 import { readWerkflowBillingObject } from '@/lib/storage/r2';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 import { billingFailure } from '@/lib/werkflow-billing/failure';
 import type { CustomerMailKind } from '@/lib/werkflow-billing/mail-ledger';
 import {
