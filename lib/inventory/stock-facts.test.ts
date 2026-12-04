@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { z } from '@/lib/zod';
 import { formatAvailableQuantity, inventoryStockFacts } from './stock-facts';
 
 const tracked = { trackQuantity: true, globalMinimumStock: 0 };
@@ -87,4 +89,34 @@ test('an item without tracked stock never shows a shortfall', () => {
   const facts = inventoryStockFacts(untracked, 0, 4, 0);
   expect(facts).toMatchObject({ availableQuantity: 0, shortfallQuantity: 0, stockStatus: 'in_stock' });
   expect(formatAvailableQuantity(facts, 'piece')).not.toContain('Fehlmenge');
+});
+
+// SQL asserts the lifecycle selection; these same cases pin its demand to the
+// TypeScript row facts, so rows, summary and status filters cannot drift.
+const demandSql = readFileSync(
+  new URL('../../supabase/tests/inventory_pagination.sql', import.meta.url),
+  'utf8',
+);
+const demandCases = z
+  .array(
+    z.object({
+      name: z.string(),
+      demand: z.number(),
+      shortfall: z.number(),
+      stockStatus: z.enum(['in_stock', 'shortfall']),
+    }),
+  )
+  .parse(JSON.parse(demandSql.split('$inventory_demand_cases$')[1] ?? 'null'));
+
+describe('the SQL lifecycle demand cases and TypeScript stock facts agree', () => {
+  for (const c of demandCases) {
+    test(c.name, () => {
+      expect(inventoryStockFacts(tracked, 3, c.demand, 0)).toEqual({
+        availableQuantity: 3,
+        plannedQuantity: c.demand,
+        shortfallQuantity: c.shortfall,
+        stockStatus: c.stockStatus,
+      });
+    });
+  }
 });

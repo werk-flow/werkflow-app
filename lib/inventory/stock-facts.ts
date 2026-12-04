@@ -1,7 +1,8 @@
 import { formatInventoryQuantity, type InventoryStockStatus } from './types';
 
 // `list_inventory_page` computes the same status in SQL for the filter and the
-// summary counts; both must change together. Reservations never change the
+// summary counts; both must change together. Open demand comes from
+// `read_inventory_open_material_demand`, which excludes cancelled work. Reservations never change the
 // status: unreserved demand above `Verfügbar` is open demand above the stock.
 
 type StockFacts = {
