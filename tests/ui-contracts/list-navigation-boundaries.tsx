@@ -8,6 +8,29 @@ import { DocumentLibraryToolbar } from '@/components/dokumente/document-library-
 import { useDocumentLibraryNavigation } from '@/components/dokumente/use-document-library-navigation';
 import { DOCUMENT_LIBRARY_LINK_FILTERS } from '@/lib/documents/types';
 import { useSearchParams } from './list-navigation-service-boundaries';
+import { useInventoryFilters } from '@/components/inventar/use-inventory-filters';
+import { inventoryPageQuerySchema } from '@/lib/inventory/list-page';
+
+function InventoryFilterControls(): React.JSX.Element {
+  const navigation = useListNavigation();
+  const searchParams = useSearchParams();
+  const filters = useInventoryFilters(
+    inventoryPageQuerySchema.parse(Object.fromEntries(searchParams)),
+    navigation,
+  );
+  return (
+    <section aria-label="Inventarfilter">
+      <Input
+        aria-label="Artikel durchsuchen"
+        value={filters.search}
+        onChange={(event) => filters.changeSearch(event.target.value)}
+      />
+      <Button onClick={() => filters.changeType('tool')}>Werkzeug filtern</Button>
+      <output aria-label="Artikeltyp">{filters.typeFilter}</output>
+      <output aria-label="Angezeigte Artikelsuche">{searchParams.get('search') ?? ''}</output>
+    </section>
+  );
+}
 
 function ListControls(): React.JSX.Element {
   const navigation = useListNavigation();
@@ -34,6 +57,7 @@ export function ListNavigationFixture(): React.JSX.Element {
   return (
     <BannerProvider>
       <ListControls />
+      <InventoryFilterControls />
     </BannerProvider>
   );
 }

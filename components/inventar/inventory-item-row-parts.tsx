@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useState, type ReactNode, type ComponentProps } from 'react';
 import { MoreHorizontal, Pencil, SlidersHorizontal } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
@@ -245,8 +245,8 @@ export function TransferStockButton({
   locations,
   fromLocationId,
 }: {
-  item: InventoryOverviewItem;
-  locations: InventoryLocation[];
+  item: ComponentProps<typeof InventoryTransferDialog>['item'];
+  locations: ComponentProps<typeof InventoryTransferDialog>['locations'];
   fromLocationId: string;
 }) {
   const [open, setOpen] = useState(false);

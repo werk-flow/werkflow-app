@@ -26,3 +26,9 @@ test('every top-level page area has an organization-switch skeleton', () => {
   const registered = (area: string): boolean => new RegExp(`\\[\\s*'${area}'`).test(overlaySource);
   expect(areas.filter((area) => !registered(area))).toEqual([]);
 });
+
+test('the Angebote switch skeleton derives its tabs from the layout navigation', () => {
+  const layout = readFileSync(resolve(appRoot, 'angebote/layout.tsx'), 'utf8');
+  expect(layout).toContain('items={ANGEBOTE_NAV_ITEMS}');
+  expect(overlaySource).toContain("inArea('Angebote', ANGEBOTE_NAV_ITEMS.length, Content)");
+});

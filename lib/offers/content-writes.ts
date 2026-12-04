@@ -103,9 +103,9 @@ export async function writeOfferContent(
       p_expected_content_version: input.expectedContentVersion,
       p_attempt_key: input.attemptKey,
       p_sections: sections,
-      // The save knows Bedarfs- and Alternativpositionen, Nachlässe and Zuschläge; save_offer_content
-      // refuses an older caller's save of an offer holding one.
-      p_totals: { ...content.totals, positionTypes: true, adjustments: true },
+      // The save knows Bedarfs- and Alternativpositionen, Nachlässe, Zuschläge and Pakete;
+      // save_offer_content refuses an older caller's save of an offer holding one.
+      p_totals: { ...content.totals, positionTypes: true, adjustments: true, packages: true },
     }),
   );
   const saved = savedContentSchema.safeParse(data);
