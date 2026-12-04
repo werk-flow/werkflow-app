@@ -185,13 +185,21 @@ export function festpreisKey(festpreis: FestpreisSource): string {
 
 /** What remains of the Festpreis prefilled as one part, which the office may lower. */
 export function initialFestpreisForm(festpreis: FestpreisSource): RowForm {
-  return { choice: 'skip', quantity: '1', price: centsToEuroInput(festpreisOpenCents(festpreis)), reason: '' };
+  return {
+    choice: 'skip',
+    quantity: '1',
+    price: centsToEuroInput(festpreisOpenCents(festpreis)),
+    reason: '',
+  };
 }
 
 /** The part a billable Festpreis row adds to the step, in cents; null while the save would refuse it. */
 export function festpreisAmountCents(festpreis: FestpreisSource, form: RowForm): number | null {
   const cents = parseEuroCents(form.price);
-  return form.choice === 'billable' && typeof cents === 'number' && cents > 0 && cents <= festpreisOpenCents(festpreis)
+  return form.choice === 'billable' &&
+    typeof cents === 'number' &&
+    cents > 0 &&
+    cents <= festpreisOpenCents(festpreis)
     ? cents
     : null;
 }

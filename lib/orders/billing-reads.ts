@@ -509,10 +509,7 @@ function orderSources(order: ReviewRow['orders'][number]): BillingReview['orders
  * A Festpreis version as the review's source: what every step handed on of
  * the work's Festpreis, of every version, by decision, in cents.
  */
-function festpreisSource(
-  version: ChargingBasisVersion,
-  steps: ReviewRow['steps'],
-): FestpreisSource | null {
+function festpreisSource(version: ChargingBasisVersion, steps: ReviewRow['steps']): FestpreisSource | null {
   const { basis } = version;
   if (basis.kind !== 'festpreis') return null;
   const parts = steps.flatMap((step) => step.positions).filter((part) => part.sourceKind === 'festpreis');

@@ -10,7 +10,6 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
@@ -32,7 +31,6 @@ import {
   rowAmountCents,
   rowFieldId,
   sourceKey,
-  type RowChoice,
   type RowForm,
 } from '@/lib/orders/billing-form';
 import type {
@@ -44,7 +42,9 @@ import type {
   SaveBillingStepInput,
 } from '@/lib/orders/billing-types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { ChoiceField, ReasonField, type RowFieldProps } from './billing-row-fields';
 import { StepHistory } from './billing-step-history';
+import { ChargingBasisNote, FestpreisRow } from './festpreis-row';
 
 const SAVE_FAILED = 'Der Schritt konnte nicht gespeichert werden. Versuche es erneut.';
 const SAVE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
@@ -58,14 +58,6 @@ const SAVE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   work_without_order: 'Diese Arbeit hat weder einen Auftragsumfang noch eine Abrechnungsgrundlage.',
   work_not_found: 'Diese Arbeit gibt es nicht mehr.',
 };
-
-const CHOICE_LABELS: Record<RowChoice, string> = {
-  skip: 'Nicht in diesem Schritt',
-  billable: 'Abrechenbar',
-  excluded: 'Ausschließen',
-};
-
-const CHOICES = Object.keys(CHOICE_LABELS).filter((choice): choice is RowChoice => choice in CHOICE_LABELS);
 
 function priceLabel(price: Pick<BillingPrice, 'priceQuantity'> & { amountCents: number }, unitLabel: string) {
   return `${formatEuroCents(price.amountCents)} je ${price.priceQuantity === 1 ? '' : `${price.priceQuantity} `}${unitLabel}`;
@@ -108,40 +100,7 @@ function useStepSave(review: BillingReview, onSaved: () => void) {
   return { save, isPending, error, setError };
 }
 
-type RowProps = {
-  source: BillingSource;
-  form: RowForm;
-  errors: Readonly<Record<string, string>>;
-  disabled: boolean;
-  onChange: (form: RowForm) => void;
-};
-
-/** „Nicht in diesem Schritt“, „Abrechenbar“ or „Ausschließen“. */
-function ChoiceField({ id, form, errors, disabled, onChange }: Omit<RowProps, 'source'> & { id: string }) {
-  return (
-    <Field label="Entscheidung" htmlFor={id} error={errors[id]}>
-      <Select
-        value={form.choice}
-        disabled={disabled}
-        onValueChange={(value) => {
-          const choice = CHOICES.find((candidate) => candidate === value);
-          if (choice) onChange({ ...form, choice });
-        }}
-      >
-        <SelectTrigger id={id} className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {CHOICES.map((choice) => (
-            <SelectItem key={choice} value={choice}>
-              {CHOICE_LABELS[choice]}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </Field>
-  );
-}
+type RowProps = RowFieldProps & { source: BillingSource };
 
 /** A source's decision, quantity, price (but an order line's, which is fixed) and exclusion reason. */
 function SourceControls({ source, form, errors, disabled, onChange }: RowProps) {
@@ -187,115 +146,14 @@ function SourceControls({ source, form, errors, disabled, onChange }: RowProps) 
           />
         </Field>
       )}
-      <ReasonField id={rowFieldId(key, 'reason')} form={form} errors={errors} disabled={disabled} onChange={onChange} />
-    </div>
-  );
-}
-
-/** An exclusion's reason, while the row excludes. */
-function ReasonField({ id, form, errors, disabled, onChange }: Omit<RowProps, 'source'> & { id: string }) {
-  if (form.choice !== 'excluded') return null;
-  return (
-    <Field label="Grund" htmlFor={id} required error={errors[id]}>
-      <Input
-        id={id}
-        value={form.reason}
-        maxLength={500}
-        placeholder="z. B. Gewährleistung"
+      <ReasonField
+        id={rowFieldId(key, 'reason')}
+        form={form}
+        errors={errors}
         disabled={disabled}
-        onChange={(event) => onChange({ ...form, reason: event.target.value })}
+        onChange={onChange}
       />
-    </Field>
-  );
-}
-
-/**
- * The Festpreis of work without an order: what was agreed and what steps
- * handed on of it, and a part of what remains by its amount, billed at most
- * once in total.
- */
-function FestpreisRow({
-  festpreis,
-  form,
-  errors,
-  disabled,
-  onChange,
-}: Omit<RowProps, 'source'> & { festpreis: FestpreisSource }) {
-  const key = festpreisKey(festpreis);
-  const open = festpreisOpenCents(festpreis);
-  const { billable, excluded } = festpreis.handedOn;
-  const over = billable + excluded > festpreis.fixedPriceCents;
-  return (
-    <div
-      role="group"
-      aria-label={`Festpreis: ${festpreis.name}`}
-      className="space-y-3 rounded-lg border bg-card p-4 text-sm shadow-xs"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <p className="font-medium whitespace-pre-line wrap-anywhere">{festpreis.name}</p>
-        <Badge variant={over ? 'warning' : open === 0 ? 'success' : 'secondary'}>
-          {over ? 'Mehr geprüft als vereinbart' : open === 0 ? 'Vollständig geprüft' : `Offen ${formatEuroCents(open)}`}
-        </Badge>
-      </div>
-      <p className="text-muted-foreground">
-        {[
-          `Festpreis ${formatEuroCents(festpreis.fixedPriceCents)} netto, Fassung ${festpreis.version}`,
-          `davon abrechenbar ${formatEuroCents(billable)}`,
-          `ausgeschlossen ${formatEuroCents(excluded)}`,
-        ].join(' · ')}
-      </p>
-      {over && (
-        <p>
-          Der Festpreis ist jetzt niedriger, als die Schritte schon geprüft haben. Korrigiere unten den passenden
-          Schritt.
-        </p>
-      )}
-      {open > 0 && (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <ChoiceField
-            id={rowFieldId(key, 'choice')}
-            form={form}
-            errors={errors}
-            disabled={disabled}
-            onChange={onChange}
-          />
-          {form.choice !== 'skip' && (
-            <Field
-              label="Betrag netto"
-              htmlFor={rowFieldId(key, 'price')}
-              required
-              error={errors[rowFieldId(key, 'price')]}
-            >
-              <Input
-                id={rowFieldId(key, 'price')}
-                inputMode="decimal"
-                value={form.price}
-                disabled={disabled}
-                onChange={(event) => onChange({ ...form, price: event.target.value })}
-              />
-            </Field>
-          )}
-          <ReasonField
-            id={rowFieldId(key, 'reason')}
-            form={form}
-            errors={errors}
-            disabled={disabled}
-            onChange={onChange}
-          />
-        </div>
-      )}
     </div>
-  );
-}
-
-/** How the work without an order is reviewed, by its newest Abrechnungsgrundlage version. */
-function ChargingBasisNote({ basis }: { basis: NonNullable<BillingReview['chargingBasis']> }) {
-  return (
-    <p className="text-sm text-muted-foreground">
-      {basis.kind === 'festpreis'
-        ? `Abrechnungsgrundlage, Fassung ${basis.version}: Festpreis. Arbeitszeit, Fahrtzeit und Material sind als „Im Festpreis enthalten“ vorbelegt. Du kannst sie auch abrechnen.`
-        : `Abrechnungsgrundlage, Fassung ${basis.version}: nach Aufwand. Arbeitszeit, Fahrtzeit und Material sind zu den vereinbarten Sätzen vorbelegt.`}
-    </p>
   );
 }
 
@@ -364,39 +222,105 @@ function SourceRow({ source, form, errors, disabled, onChange }: RowProps) {
   );
 }
 
-function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepSave }) {
-  const sources = [...review.orders.flatMap((order) => order.sources), ...review.material, ...review.time];
-  const { festpreis } = review;
-  const [edited, setEdited] = useState<Record<string, RowForm>>({});
-  // What each row shows, adds to the total and saves: its edit, or its default, also for a source a
-  // refresh added.
+/**
+ * What each row shows, adds to the total and saves: its edit, or its default, also for a source a
+ * refresh added; the Festpreis's under its own key.
+ */
+function stepForms(
+  sources: readonly BillingSource[],
+  festpreis: FestpreisSource | null,
+  edited: Readonly<Record<string, RowForm>>,
+): Record<string, RowForm> {
   const forms: Record<string, RowForm> = Object.fromEntries(
     sources.map((source) => [sourceKey(source), edited[sourceKey(source)] ?? initialRowForm(source)]),
   );
   if (festpreis)
     forms[festpreisKey(festpreis)] = edited[festpreisKey(festpreis)] ?? initialFestpreisForm(festpreis);
+  return forms;
+}
+
+/** The net amount the step's billable rows add up to, as the save would value them. */
+function stepNetCents(
+  review: BillingReview,
+  sources: readonly BillingSource[],
+  forms: Readonly<Record<string, RowForm>>,
+): number {
+  const { festpreis } = review;
   const festpreisForm = festpreis && forms[festpreisKey(festpreis)];
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const { save, isPending, error, setError } = stepSave;
-  const netCents = sources.reduce(
+  return sources.reduce(
     (sum, source) => {
       const form = forms[sourceKey(source)];
       return sum + ((form && rowAmountCents(source, form, review.steps)) ?? 0);
     },
     (festpreis && festpreisForm && festpreisAmountCents(festpreis, festpreisForm)) ?? 0,
   );
+}
+
+/** The first open row's decision, marked when the office chose nothing: the Festpreis's first. */
+function nothingChosen(
+  sources: readonly BillingSource[],
+  festpreis: FestpreisSource | null,
+): Record<string, string> {
+  const openSource = sources.find((source) => openOf(source) !== 0);
+  const openKey =
+    festpreis && festpreisOpenCents(festpreis) > 0
+      ? festpreisKey(festpreis)
+      : openSource && sourceKey(openSource);
+  return openKey ? { [rowFieldId(openKey, 'choice')]: 'Wähle mindestens eine Position.' } : {};
+}
+
+/** The order lines per order, the used material, and the approved time and travel. */
+function SourceSections({
+  review,
+  row,
+}: {
+  review: BillingReview;
+  row: (source: BillingSource) => React.ReactNode;
+}) {
+  return (
+    <>
+      {review.orders.map((order) => (
+        <section key={order.id} aria-label={`Auftragsumfang aus ${order.offerNumber}`} className="space-y-3">
+          <SectionTitle>{`Auftragsumfang aus ${order.offerNumber}`}</SectionTitle>
+          {order.sources.length ? (
+            order.sources.map(row)
+          ) : (
+            <EmptyState size="compact" title="Keine Position mit Menge im Angebot." />
+          )}
+        </section>
+      ))}
+      <section aria-labelledby="billing-material-title" className="space-y-3">
+        <SectionTitle id="billing-material-title">Verbrauchtes Material</SectionTitle>
+        {review.material.length ? (
+          review.material.map(row)
+        ) : (
+          <EmptyState size="compact" title="Noch kein Material verbraucht." />
+        )}
+      </section>
+      <section aria-labelledby="billing-time-title" className="space-y-3">
+        <SectionTitle id="billing-time-title">Arbeitszeit und Fahrtzeit</SectionTitle>
+        {review.time.length ? (
+          review.time.map(row)
+        ) : (
+          <EmptyState size="compact" title="Noch keine freigegebene Zeit." />
+        )}
+      </section>
+    </>
+  );
+}
+
+function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepSave }) {
+  const sources = [...review.orders.flatMap((order) => order.sources), ...review.material, ...review.time];
+  const { festpreis } = review;
+  const [edited, setEdited] = useState<Record<string, RowForm>>({});
+  const forms = stepForms(sources, festpreis, edited);
+  const festpreisForm = festpreis && forms[festpreisKey(festpreis)];
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const { save, isPending, error, setError } = stepSave;
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     const parsed = parseStepForm(sources, forms, festpreis);
-    const openSource = sources.find((source) => openOf(source) !== 0);
-    const openKey =
-      festpreis && festpreisOpenCents(festpreis) > 0
-        ? festpreisKey(festpreis)
-        : openSource && sourceKey(openSource);
-    const nothing: Record<string, string> =
-      parsed.ok && parsed.value.length === 0 && openKey
-        ? { [rowFieldId(openKey, 'choice')]: 'Wähle mindestens eine Position.' }
-        : {};
+    const nothing = parsed.ok && parsed.value.length === 0 ? nothingChosen(sources, festpreis) : {};
     const fieldErrors = parsed.ok ? nothing : parsed.errors;
     setErrors(fieldErrors);
     if (focusFirstInvalidField(fieldErrors) || !parsed.ok) return;
@@ -431,36 +355,13 @@ function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepS
           />
         </section>
       )}
-      {review.orders.map((order) => (
-        <section key={order.id} aria-label={`Auftragsumfang aus ${order.offerNumber}`} className="space-y-3">
-          <SectionTitle>{`Auftragsumfang aus ${order.offerNumber}`}</SectionTitle>
-          {order.sources.length ? (
-            order.sources.map(row)
-          ) : (
-            <EmptyState size="compact" title="Keine Position mit Menge im Angebot." />
-          )}
-        </section>
-      ))}
-      <section aria-labelledby="billing-material-title" className="space-y-3">
-        <SectionTitle id="billing-material-title">Verbrauchtes Material</SectionTitle>
-        {review.material.length ? (
-          review.material.map(row)
-        ) : (
-          <EmptyState size="compact" title="Noch kein Material verbraucht." />
-        )}
-      </section>
-      <section aria-labelledby="billing-time-title" className="space-y-3">
-        <SectionTitle id="billing-time-title">Arbeitszeit und Fahrtzeit</SectionTitle>
-        {review.time.length ? (
-          review.time.map(row)
-        ) : (
-          <EmptyState size="compact" title="Noch keine freigegebene Zeit." />
-        )}
-      </section>
+      <SourceSections review={review} row={row} />
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4 shadow-xs">
         <p className="text-sm">
           Netto abrechenbar in diesem Schritt:{' '}
-          <span className="font-medium tabular-nums">{formatEuroCents(netCents)}</span>
+          <span className="font-medium tabular-nums">
+            {formatEuroCents(stepNetCents(review, sources, forms))}
+          </span>
         </p>
         <Button type="submit" pending={isPending} disabled={isPending}>
           Schritt speichern

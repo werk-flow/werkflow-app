@@ -18,7 +18,8 @@ const AUFWAND = 'Heizung Mispelweg';
 
 type Kind = 'festpreis' | 'nach_aufwand';
 
-const jobNumberOf = (world: TestWorld, kind: Kind) => `MIS-${kind === 'festpreis' ? 'F' : 'A'}-${world.runId}`;
+const jobNumberOf = (world: TestWorld, kind: Kind) =>
+  `MIS-${kind === 'festpreis' ? 'F' : 'A'}-${world.runId}`;
 
 /** The id of a job without an offer whose Abrechnungsgrundlage the office recorded as `kind`, as its save does. */
 async function basisJob(world: TestWorld, kind: Kind): Promise<string> {

@@ -173,7 +173,7 @@ select pg_temp.expect_refusal('a cent beyond the Festpreis',
     jsonb_build_array(pg_temp.part('festpreis1', 1))), 'quantity_exceeds_remaining');
 do $$
 begin
-  if pg_temp.festpreis_total('39450000-0000-4000-8000-000000000050') <> 48000 then
+  if pg_temp.festpreis_total('39450000-0000-4000-8000-000000000050') is distinct from 48000 then
     raise exception 'the steps must hold the Festpreis once, they hold %',
       pg_temp.festpreis_total('39450000-0000-4000-8000-000000000050');
   end if;
@@ -220,7 +220,7 @@ select pg_temp.expect_refusal('a part of version 3 beyond the 70 € that remain
 select pg_temp.save('39450000-0000-4000-8000-000000000050', jsonb_build_array(pg_temp.part('festpreis3', 7000)), 4);
 do $$
 begin
-  if pg_temp.festpreis_total('39450000-0000-4000-8000-000000000050') <> 50000 then
+  if pg_temp.festpreis_total('39450000-0000-4000-8000-000000000050') is distinct from 50000 then
     raise exception 'the steps must hold the raised Festpreis once, they hold %',
       pg_temp.festpreis_total('39450000-0000-4000-8000-000000000050');
   end if;

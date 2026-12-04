@@ -81,7 +81,9 @@ const world = installActionWorld({
       created_at: '2026-12-01T08:00:00+00:00',
     },
   ],
-  inventory_items: [{ id: pipeItem, organization_id: ORGANIZATION_A, name: 'Kupferrohr 15 mm', unit: 'meter' }],
+  inventory_items: [
+    { id: pipeItem, organization_id: ORGANIZATION_A, name: 'Kupferrohr 15 mm', unit: 'meter' },
+  ],
   job_material_use_events: [
     {
       id: '95700000-0000-4000-8000-000000000603',
@@ -103,7 +105,12 @@ const world = installActionWorld({
 });
 
 // Lena's approved 2 h on whichever job the review reads.
-function approved(id: string, jobId: string, entryType: 'clock_in' | 'clock_out', timestamp: string): TimeEntry {
+function approved(
+  id: string,
+  jobId: string,
+  entryType: 'clock_in' | 'clock_out',
+  timestamp: string,
+): TimeEntry {
   return {
     id,
     userId: lena,
@@ -154,8 +161,16 @@ const version = (id: string, number: number, basis: Record<string, unknown>) => 
 // froze the Monteurstunde at 61 € and 10 % off material, while it costs 68 € today.
 const versions: Record<string, unknown[]> = {
   [festpreisJob]: [
-    version(festpreisV2, 2, { kind: 'festpreis', fixedPriceCents: 48000, fixedPriceText: 'Spülkasten tauschen' }),
-    version(festpreisV1, 1, { kind: 'festpreis', fixedPriceCents: 40000, fixedPriceText: 'Spülkasten tauschen' }),
+    version(festpreisV2, 2, {
+      kind: 'festpreis',
+      fixedPriceCents: 48000,
+      fixedPriceText: 'Spülkasten tauschen',
+    }),
+    version(festpreisV1, 1, {
+      kind: 'festpreis',
+      fixedPriceCents: 40000,
+      fixedPriceText: 'Spülkasten tauschen',
+    }),
   ],
   [aufwandJob]: [
     version(aufwandV1, 1, {
@@ -339,7 +354,12 @@ for (const role of ['admin', 'buero'] as const) {
     unitLabel: 'psch',
   });
   assert.deepEqual(
-    festpreis.review.time.map(({ kind, available, price, includedIn }) => ({ kind, available, price, includedIn })),
+    festpreis.review.time.map(({ kind, available, price, includedIn }) => ({
+      kind,
+      available,
+      price,
+      includedIn,
+    })),
     [
       {
         kind: 'time',
@@ -356,13 +376,15 @@ for (const role of ['admin', 'buero'] as const) {
   assert.deepEqual(aufwand.review.chargingBasis, { kind: 'nach_aufwand', version: 1 });
   assert.equal(aufwand.review.festpreis, null);
   assert.deepEqual(
-    [...aufwand.review.time, ...aufwand.review.material].map(({ kind, price, cost, rateLeistungId, includedIn }) => ({
-      kind,
-      price: price?.unitPriceCents,
-      cost: cost?.amountCents,
-      rateLeistungId,
-      includedIn,
-    })),
+    [...aufwand.review.time, ...aufwand.review.material].map(
+      ({ kind, price, cost, rateLeistungId, includedIn }) => ({
+        kind,
+        price: price?.unitPriceCents,
+        cost: cost?.amountCents,
+        rateLeistungId,
+        includedIn,
+      }),
+    ),
     [
       { kind: 'time', price: 6100, cost: 4200, rateLeistungId: monteurstunde, includedIn: null },
       { kind: 'material', price: 1350, cost: 800, rateLeistungId: null, includedIn: null },
@@ -398,7 +420,10 @@ for (const role of ['admin', 'buero'] as const) {
   ] as const) {
     world.rpcCalls.length = 0;
     assert.deepEqual(await call(), { success: false, error: 'source_not_found' }, `${role}: ${label}`);
-    assert.ok(!world.rpcCalls.some((call) => call.name === 'save_billing_step'), `${role}: ${label} was saved`);
+    assert.ok(
+      !world.rpcCalls.some((call) => call.name === 'save_billing_step'),
+      `${role}: ${label} was saved`,
+    );
   }
 
   // „Alles Offene abrechnen“: the 330 € that remain billable, Lena's time excluded as included, at the

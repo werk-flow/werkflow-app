@@ -17,7 +17,12 @@ import type { ChargingBasisKind } from './charging-basis';
 /** A person's approved time or travel on a job (lib/orders/billing-time.ts). */
 export const TIME_SOURCE_KINDS = ['time', 'travel'] as const;
 export type TimeSourceKind = (typeof TIME_SOURCE_KINDS)[number];
-export const BILLING_SOURCE_KINDS = ['auftragsumfang', 'material', ...TIME_SOURCE_KINDS, 'festpreis'] as const;
+export const BILLING_SOURCE_KINDS = [
+  'auftragsumfang',
+  'material',
+  ...TIME_SOURCE_KINDS,
+  'festpreis',
+] as const;
 type BillingSourceKind = (typeof BILLING_SOURCE_KINDS)[number];
 
 /** A Festpreis part is one Pauschale at the part's net amount, so its invoice line bills exactly that. */

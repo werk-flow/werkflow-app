@@ -97,7 +97,12 @@ test('the shown total leaves out a quantity beyond what remains, as the save ref
 // A use correction lowered the used pipe to 11,5 m after a step handed on 12,5 m: a new step cannot
 // hand the meter back, only a correction of that step can.
 test('material used less than reviewed takes no part in a new step and asks for a correction', () => {
-  const lowered = { ...pipe, available: 11_500, handedOn: { billable: 12_500, excluded: 0 }, includedIn: null };
+  const lowered = {
+    ...pipe,
+    available: 11_500,
+    handedOn: { billable: 12_500, excluded: 0 },
+    includedIn: null,
+  };
   expect(overReviewed(lowered)).toBe(true);
   expect(initialRowForm(lowered)).toMatchObject({ choice: 'skip', reason: '' });
   const form = { choice: 'billable' as const, quantity: '-1', price: '15,00', reason: '' };
@@ -448,7 +453,11 @@ const festpreis: FestpreisSource = {
   taxRateBasisPoints: 1900,
   unitLabel: 'psch',
 };
-const festpreisPart = (cents: number, decision: 'billable' | 'excluded' = 'billable', reason: string | null = null) => ({
+const festpreisPart = (
+  cents: number,
+  decision: 'billable' | 'excluded' = 'billable',
+  reason: string | null = null,
+) => ({
   sourceKind: 'festpreis' as const,
   sourceId: festpreis.id,
   quantity: '1',
@@ -460,7 +469,12 @@ const festpreisPart = (cents: number, decision: 'billable' | 'excluded' = 'billa
 
 test('a Festpreis is prefilled with what remains of it over every step, as one part the office may lower', () => {
   expect(festpreisOpenCents(festpreis)).toBe(28000);
-  expect(initialFestpreisForm(festpreis)).toEqual({ choice: 'skip', quantity: '1', price: '280,00', reason: '' });
+  expect(initialFestpreisForm(festpreis)).toEqual({
+    choice: 'skip',
+    quantity: '1',
+    price: '280,00',
+    reason: '',
+  });
   const form = { choice: 'billable' as const, quantity: '1', price: '120,50', reason: '' };
   expect(festpreisAmountCents(festpreis, form)).toBe(12050);
   expect(parseStepForm([], { [festpreisKey(festpreis)]: form }, festpreis)).toEqual({
