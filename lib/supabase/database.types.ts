@@ -4279,6 +4279,32 @@ export type Database = {
           },
         ];
       };
+      inventory_page_signals: {
+        Row: {
+          id: string;
+          organization_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "inventory_page_signals_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: true;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       inventory_stock_count_lines: {
         Row: {
           counted_quantity: number | null;
@@ -22086,6 +22112,14 @@ export type Database = {
       };
       list_document_page: {
         Args: { p_filters: Json; p_organization_id: string };
+        Returns: Json;
+      };
+      list_employee_inventory_stock: {
+        Args: {
+          p_organization_id: string;
+          p_pages?: Json;
+          p_place_page?: number;
+        };
         Returns: Json;
       };
       list_equipment_page: {

@@ -44,8 +44,8 @@
         },
         "document:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 17380, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 108969, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 17655, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 110500, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": { "reference": 1, "tolerance": 0 }
         },
         "font": {
@@ -466,6 +466,24 @@
           "to": { "reference": 66, "tolerance": 1 },
           "runKeys": ["2026-11-27T080322134Z-244985"],
           "reason": "The clock state reads the day's approved time corrections (read_time_correction_applications), so today's totals count the same records as the week (werk-flow/werkflow-planning#594): one database request per clock-state read."
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "document:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 17380, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 108969, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 1, "tolerance": 0 }
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 17655, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 110500, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 1, "tolerance": 0 }
+          },
+          "runKeys": ["2026-12-03T161514078Z-78bc99"],
+          "reason": "Employees get the Inventar sidebar entry (werk-flow/werkflow-planning#647): one link and the Boxes icon in every page's document"
         }
       ]
     },

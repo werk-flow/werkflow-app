@@ -77,6 +77,7 @@ export const EMPLOYEE_PHONE_ROUTES = [
   '/kalender',
   '/zeiterfassung',
   '/auftraege',
+  '/inventar',
   '/qualifikationen',
   '/meldungen',
   '/einstellungen/profil',

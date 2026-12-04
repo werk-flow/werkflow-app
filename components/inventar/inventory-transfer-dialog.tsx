@@ -48,8 +48,8 @@ export function InventoryTransferDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  item: InventoryOverviewItem;
-  locations: InventoryLocation[];
+  item: Pick<InventoryOverviewItem, 'id' | 'name' | 'unit'>;
+  locations: Array<Pick<InventoryLocation, 'id' | 'name' | 'isActive'>>;
   fromLocationId: string;
 }) {
   const form = useTransferForm({ onOpenChange, item, locations, fromLocationId });
@@ -211,7 +211,7 @@ function TransferFields({
   item,
 }: {
   form: ReturnType<typeof useTransferForm>;
-  item: InventoryOverviewItem;
+  item: Pick<InventoryOverviewItem, 'id' | 'name' | 'unit'>;
 }) {
   const { quantity, setQuantity, note, setNote, attempted, errors, amount, fromLocation, toLocation, error } =
     form;
