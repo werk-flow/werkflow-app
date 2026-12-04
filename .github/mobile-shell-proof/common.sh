@@ -4,7 +4,7 @@ LAUNCH_URL="$SCHEME://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081
 mkdir -p proof
 
 start_metro() {
-  bunx expo start --dev-client --port 8081 > proof/metro.log 2>&1 &
+  bunx expo start --dev-client --port 8081 "$@" > proof/metro.log 2>&1 &
   for _ in $(seq 120); do
     curl -sf http://127.0.0.1:8081/status && return 0
     sleep 2
@@ -17,5 +17,5 @@ wait_for_bundle() {
     grep -q "Bundled" proof/metro.log && { sleep 15; return 0; }
     sleep 2
   done
-  echo "No bundle was served"; cat proof/metro.log; return 1
+  echo "No bundle was served"; cat proof/metro.log; capture_failure; return 1
 }

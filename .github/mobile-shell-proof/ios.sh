@@ -5,13 +5,14 @@ device=$(xcrun simctl list devices available | grep -m1 -E '^\s+iPhone' | sed -E
 xcrun simctl boot "$device"
 xcrun simctl bootstatus "$device" -b
 xcrun simctl status_bar "$device" override --time 9:41
+capture_failure() { xcrun simctl io "$device" screenshot proof/ios-failure.png || true; }
 shot() { sleep 6; xcrun simctl io "$device" screenshot "proof/ios-$1.png"; }
 open_link() { xcrun simctl openurl "$device" "$1"; }
 
 xcrun simctl install "$device" "$(ls -d build/Build/Products/Debug-iphonesimulator/*.app)"
-start_metro
 xcrun simctl ui "$device" appearance light
-open_link "$LAUNCH_URL"
+# Expo opens the development build on the booted simulator itself, past iOS's "Open in" prompt.
+start_metro --ios
 wait_for_bundle
 for theme in light dark; do
   xcrun simctl ui "$device" appearance "$theme"
