@@ -5,6 +5,7 @@ import {
   FAILED_REGION_SELECTOR,
   SKELETON_SELECTOR,
   interceptsRequest,
+  isForeignPrefetch,
   isRouteLoad,
   isTargetPrefetch,
   navigationStart,
@@ -65,6 +66,21 @@ async function interceptFor(page: Page, plan: StatePlan, path: string): Promise<
     heldNavigations: () => heldNavigations,
     release: () => page.unroute(ALL_REQUESTS, handler),
   };
+}
+
+/**
+ * Refuses every route prefetch of a path other than the target's until the
+ * returned function ends it, so the router learns the target's route only
+ * from the target's own prefetch (`isForeignPrefetch`). Registered before the
+ * start document opens, it also refuses its links' prefetches at hydration.
+ */
+async function refuseForeignPrefetches(page: Page, targetPath: string): Promise<() => Promise<void>> {
+  const handler = (route: Route): Promise<void> =>
+    isForeignPrefetch(observed(route.request()), targetPath)
+      ? route.abort('blockedbyclient')
+      : route.fallback();
+  await page.route(ALL_REQUESTS, handler);
+  return () => page.unroute(ALL_REQUESTS, handler);
 }
 
 /** Calls `window.next.router[method](url)`, the app router that Next.js exposes on the page. */
@@ -155,8 +171,9 @@ async function navigateHeld(
     })
     .toBe(0);
   // router.prefetch returns before the browser starts the request, and sends
-  // none when a link already prefetched the target: wait until this document
-  // sent the target's prefetch, and no prefetch or chunk of the app is in
+  // none when a link already prefetched the target (no prefetch of another
+  // path reaches the router, see refuseForeignPrefetches): wait until this
+  // document sent the target's prefetch, and no prefetch or chunk of the app is in
   // flight again: the target's prefetch, the chunks its loading boundary
   // imports, and any other a link started meanwhile.
   await appRouter(page, 'prefetch', path);
@@ -194,14 +211,17 @@ async function reachState(
   // A fresh document of the app first: the interception knows the origin, and a loading capture has its start.
   // Its requests are watched from before it opens, so a held navigation sees every prefetch in flight.
   const inFlight = watchInFlight(page);
+  const navigates = plan.reach === 'client-navigation';
+  const allowForeignPrefetches = navigates ? await refuseForeignPrefetches(page, route) : null;
   let interception: Interception;
   try {
     await openSurface(page, { route: plan.reach === 'gesture' ? route : navigationStart(route) });
     interception = await interceptFor(page, plan, route);
-    if (plan.reach === 'client-navigation') await navigateHeld(page, route, interception, inFlight);
+    if (navigates) await navigateHeld(page, route, interception, inFlight);
     else await interception.arm();
   } finally {
     inFlight.stop();
+    await allowForeignPrefetches?.();
   }
   if (plan.reach === 'page-load') await page.goto(route);
   if (view.kind === 'tab') {
