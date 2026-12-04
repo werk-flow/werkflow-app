@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { cheapLocalReason, cheapPlanReason, prepareAndRun } from './verify-on-boat';
+import { cheapLocalReason, cheapPlanReason, prepareAndRun, uncommittedReason } from './verify-on-boat';
 import { temporaryDirectory } from '../temporary-directory';
 
 const plan = (...runs: string[]) =>
@@ -130,6 +130,10 @@ function refusingRepository(firstOnly: string) {
       `if (reads === 1) console.log(${JSON.stringify(firstOnly)});`,
     ].join('\n'),
   );
+  // Committed, with the plan's counter ignored, so only what a test adds differs from HEAD.
+  writeFileSync(join(repository, '.git', 'info', 'exclude'), 'reads\n');
+  git('add', 'scripts');
+  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'plan');
   return { repository, reads: () => Number(readFileSync(join(repository, 'reads'), 'utf8')) };
 }
 
@@ -183,4 +187,26 @@ test('a full disk on this workstation refuses only here, so the plan still goes 
     info.mockRestore();
   }
   expect(lines).toEqual([]);
+});
+
+test('a tree that differs from HEAD goes to no Boat machine: Boat runs only the final verify', async () => {
+  const { repository, reads } = refusingRepository('');
+  writeFileSync(join(repository, 'edited.ts'), 'export {};\n');
+  const lines: unknown[] = [];
+  const info = spyOn(console, 'info').mockImplementation((line: unknown) => {
+    lines.push(line);
+  });
+  let outcome;
+  try {
+    outcome = await prepareAndRun(['--group', 'golden:gg-00'], repository, 'boat_secret', new AbortController().signal);
+  } finally {
+    info.mockRestore();
+  }
+  expect(outcome).toEqual({
+    unavailable:
+      'Boat runs only the final verify before `gh pr ready`, on a committed tree, and 1 paths differ from HEAD, such as edited.ts. Commit, or leave the heavy groups to CI.',
+  });
+  expect(reads()).toBe(1);
+  expect(lines).toEqual([]);
+  expect(uncommittedReason([])).toBeUndefined();
 });

@@ -9,10 +9,14 @@ import { join } from 'node:path';
 import { z } from '../../zod';
 
 import { BoatError, boatClient } from './boat-api';
+import { type BoatBudget, BoatBudgetRefusal } from './boat-budget';
 import { BOAT_RUNS_FILE, readBoatRuns } from './boat-runs';
 import { MARK_IDLE, workstationLabel } from './machine-eviction';
 import { acquireMachine, keepMachine, reapIdleMachine, withMachine } from './machine-reuse';
 import { temporaryDirectory } from '../temporary-directory';
+
+/** A budget with room left: these tests start machines without asking werkflow-planning. */
+const withinBudget: BoatBudget = () => ({ within: true, line: '$1.00 of the $20.00 Boat budget is spent.' });
 
 const repository = join(import.meta.dir, '../../..');
 /** origin/main's wipe script as mainWipeScript would read it; a unit test fetches nothing. */
@@ -50,7 +54,7 @@ function fakeBoat(
   const commands: string[] = [];
   /** The labels of each start Boat accepted. */
   const labels: Record<string, string>[] = [];
-  const client = boatClient('boat_secret', async (url, init) => {
+  const client = boatClient('boat_secret', withinBudget, async (url, init) => {
     const { pathname, searchParams } = new URL(url);
     const method = init?.method ?? 'GET';
     calls.push(
@@ -161,6 +165,40 @@ test("a wiped machine serves the checkout's next run, and the run deletes every 
   expect(readdirSync(records)).toEqual([]);
   await reapIdleMachine(reapers[0] ?? '', 0, () => boat.client);
   expect(boat.calls.filter((call) => call === 'DELETE /sandboxes/bx_kept0001')).toEqual([]);
+});
+
+test('over the budget a run takes no kept machine and starts none; the kept one waits for its reaper', async () => {
+  const records = temporaryDirectory('boat-idle-');
+  const boat = fakeBoat({ bx_kept0001: { lifeMs: 120 * MINUTE } });
+  await keepMachine(
+    { id: 'bx_kept0001', client: boat.client, log: () => undefined },
+    { repository, form: 'linked', signal: new AbortController().signal, records, wipeScript },
+    () => undefined,
+  );
+  const calls = boat.calls.length;
+  const spent = '$19.10 of the $20.00 Boat budget is spent this billing period.';
+  const over = {
+    ...boat.client,
+    withinBudget: () => {
+      throw new BoatBudgetRefusal(spent);
+    },
+  };
+  await expect(acquire(over, records)).rejects.toEqual(new BoatBudgetRefusal(spent));
+  expect(boat.calls.slice(calls)).toEqual([]);
+  expect(readdirSync(records)).toHaveLength(1);
+
+  const lines: string[] = [];
+  const lease = await acquireMachine(boat.client, {
+    repository,
+    from: 'werkflow-verify',
+    name: 'verify-test',
+    log: (line) => lines.push(line),
+    signal: new AbortController().signal,
+    records,
+    wipeScript,
+  });
+  expect(lease).toMatchObject({ machine: { id: 'bx_kept0001' }, reused: true });
+  expect(lines).toEqual(['$1.00 of the $20.00 Boat budget is spent.']);
 });
 
 test('a kept machine nobody takes is deleted by its reaper', async () => {
@@ -490,7 +528,7 @@ test('a start refused at the machine limit evicts idle machines, oldest first, a
     };
   };
   // Idle machines of other checkouts go, oldest first, and the second start succeeds.
-  const evicted = await evicting([atLimit()], { bx_newer001: 5, bx_older001: 10 }, ['bx_inuse001']);
+  const evicted = await evicting([atLimit()], { bx_newer001: 2, bx_older001: 4 }, ['bx_inuse001']);
   expect(evicted.outcome).toMatchObject({ machine: { id: 'bx_created' }, reused: false });
   expect(evicted.deleted).toEqual(['bx_older001', 'bx_newer001']);
   expect(evicted.starts).toBe(2);
@@ -502,12 +540,12 @@ test('a start refused at the machine limit evicts idle machines, oldest first, a
   expect(none.deleted).toEqual([]);
   expect(none.starts).toBe(1);
   // A second refusal after the eviction stands too: one more start, not a loop.
-  const twice = await evicting([atLimit(), atLimit()], { bx_older001: 10 });
+  const twice = await evicting([atLimit(), atLimit()], { bx_older001: 4 });
   expect(twice.outcome instanceof BoatError && twice.outcome.code).toBe('member_limit_reached');
   expect(twice.starts).toBe(2);
   // Boat out of capacity is not a limit of ours: nothing is evicted.
   const capacity = await evicting([Response.json({ error: { code: 'out_of_capacity' } }, { status: 503 })], {
-    bx_older001: 10,
+    bx_older001: 4,
   });
   expect(capacity.outcome instanceof BoatError && capacity.outcome.code).toBe('out_of_capacity');
   expect(capacity.deleted).toEqual([]);
@@ -539,7 +577,7 @@ test("at the limit without an idle machine of its own, a run evicts another work
   );
   expect(await acquire(boat.client, records)).toMatchObject({ machine: { id: 'bx_created' }, reused: false });
   // The machine's own mark decided it: the eviction renamed it, then the run deleted the machine.
-  expect(boat.commands[0]).toContain('-mmin +10');
+  expect(boat.commands[0]).toContain('-mmin +3');
   expect(boat.calls).toContain('DELETE /sandboxes/bx_otherws1');
   expect(boat.calls.filter((call) => call === 'POST /sandboxes')).toHaveLength(2);
   // The new machine carries its workstation beside its checkout, so the others can evict it too.
