@@ -58,3 +58,11 @@ assert.deepEqual(
   { success: false, error: 'invalid_input' },
 );
 assert.equal(world.rpcCalls.length, calls, 'a note over the cap must not be written');
+
+// A version the retention job removed meanwhile is refused as gone, not as a changed note.
+signInAs(world, 'buero');
+world.rpc = () => ({ data: null, error: { message: 'ai_memory_version_not_found' } });
+assert.deepEqual(
+  await savePersonMemory({ organizationId: ORGANIZATION_A, expectedVersion: 3, restoreVersion: 1 }),
+  { success: false, error: 'memory_version_gone' },
+);

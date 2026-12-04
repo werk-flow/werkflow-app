@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { isVisibleText } from '@/lib/ai/context';
+import { isVisibleText, shownWithInvisibles } from '@/lib/ai/context';
 import { changedNote, personMemoryChange } from '@/lib/ai/memory/note';
 import { readPersonMemory } from '@/lib/ai/memory/person-memory';
 import { AI_MEMORY_PAGE_TITLE } from '@/lib/ai/name';
@@ -47,7 +47,8 @@ export const merken = defineTool({
       fields: [
         ...(change.alt === undefined
           ? []
-          : [{ label: 'Entfällt', value: change.alt, change: 'removed' as const }]),
+          : // The stored line keeps its exact value for the match; the card shows what it hides.
+            [{ label: 'Entfällt', value: shownWithInvisibles(change.alt), change: 'removed' as const }]),
         ...(change.neu === undefined ? [] : [{ label: 'Neu', value: change.neu, change: 'added' as const }]),
       ],
     };

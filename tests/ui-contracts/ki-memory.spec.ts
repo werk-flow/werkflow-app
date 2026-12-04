@@ -76,3 +76,18 @@ test('a save answered before its note arrives stays busy, then keeps the saved t
   await expect(visibleText(page, 'Aktuell', true)).toBeVisible();
   await expect(changedNotice(page)).toHaveCount(0);
 });
+
+test('a draft typed back to the old text while the save is held stays after the saved note arrives', async ({
+  page,
+}) => {
+  const save = page.getByRole('button', { name: 'Speichern' });
+  await note(page).fill('Angebote mit Skonto.');
+  await save.click();
+  await expectHeldWrite(page, 'save-person-memory');
+  await note(page).fill('Kurze Antworten, bitte.');
+
+  await answerHeldWrite(page, null);
+  await expect(save).toBeEnabled();
+  await expect(note(page)).toHaveValue('Kurze Antworten, bitte.');
+  await expect(changedNotice(page)).toHaveCount(0);
+});

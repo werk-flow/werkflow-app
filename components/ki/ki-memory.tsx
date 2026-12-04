@@ -29,6 +29,7 @@ const SAVE_FAILED = 'Die Notiz konnte nicht gespeichert werden. Versuch es noch 
 const SAVE_FAILURES = {
   memory_changed:
     'Die Notiz wurde inzwischen anders gespeichert. Lade die gespeicherte Fassung und ändere sie dann.',
+  memory_version_gone: 'Diese Fassung gibt es nicht mehr.',
   memory_too_large: 'Die Notiz ist zu lang. Kürze sie.',
   update_failed: SAVE_FAILED,
 };
@@ -62,7 +63,8 @@ function NoteEditor({ organizationId, note }: { organizationId: string; note: No
   const [failure, setFailure] = useState<string | null>(null);
   // Only a newer note counts: an older render landing after the own save's answer changes nothing.
   const newer = note.version > base.version;
-  if (newer && draft === base.content) {
+  // While the own save runs, its answer decides the base: a draft typed back to the old text is an edit.
+  if (newer && !save.isPending && draft === base.content) {
     setBase({ content: note.content, version: note.version });
     setDraft(note.content);
   }

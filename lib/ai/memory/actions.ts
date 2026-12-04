@@ -22,6 +22,7 @@ export type SavePersonMemoryResult = ActionResult<
   | 'not_a_member'
   | 'invalid_input'
   | 'memory_changed'
+  | 'memory_version_gone'
   | 'memory_too_large'
   | 'update_failed'
 >;
@@ -39,10 +40,12 @@ const saveSchema = z.union([
   }),
 ]);
 
-const REFUSALS: Readonly<Record<string, 'not_a_member' | 'memory_changed' | 'memory_too_large'>> = {
+const REFUSALS: Readonly<
+  Record<string, 'not_a_member' | 'memory_changed' | 'memory_version_gone' | 'memory_too_large'>
+> = {
   ai_actor_without_access: 'not_a_member',
   ai_memory_changed: 'memory_changed',
-  ai_memory_version_not_found: 'memory_changed',
+  ai_memory_version_not_found: 'memory_version_gone',
   ai_memory_too_large: 'memory_too_large',
 };
 
@@ -65,6 +68,8 @@ export async function savePersonMemory(input: z.input<typeof saveSchema>): Promi
   );
   if (error) {
     const refusal = REFUSALS[error.message];
+    // A version the retention job removed leaves the note's version as it was: the page reads its list again.
+    if (refusal === 'memory_version_gone') revalidatePath('/ki/gedaechtnis');
     if (refusal) return { success: false, error: refusal };
     logError('savePersonMemory: note write failed', error);
     return { success: false, error: 'update_failed' };

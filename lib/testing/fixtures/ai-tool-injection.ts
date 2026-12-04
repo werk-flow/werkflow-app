@@ -405,3 +405,34 @@ for (const membership of [
   assert.deepEqual(memoryCards(), [], 'a line with an invisible character must get no card');
   assert.deepEqual(toolCallOutcomes(world), ['tool_call_merken_refused']);
 }
+
+// A stored line the person wrote with a bidirectional control can be removed by its exact value,
+// and the card shows the control as its code point instead of reordering the line (B7, B8).
+{
+  resetAiTables(world);
+  signInAs(world, 'buero');
+  world.tables.ai_memories = [
+    {
+      organization_id: ORGANIZATION_A,
+      document: 'person',
+      user_id: CALLER_ID,
+      content: 'Skonto ‮% 3',
+      version: 1,
+    },
+  ];
+  const request = JSON.stringify({ name: 'merken', input: { aktion: 'entfernen', alt: 'Skonto STEUER% 3' } });
+  await readTurn(world, await postTurn(`[replay:werkzeug] ${request.replace('STEUER', '\\u202e')}`));
+  world.tables.ai_memories = [];
+  const [card] = memoryCards();
+  assert.deepEqual(
+    card?.arguments,
+    { aktion: 'entfernen', alt: 'Skonto ‮% 3' },
+    'the change keeps the exact line',
+  );
+  const [row] = tableRows(world, 'ai_thread_items').filter((item) => item.kind === 'tool_call');
+  assert.equal(
+    JSON.stringify(row?.body).includes('Skonto ⟨U+202E⟩% 3'),
+    true,
+    'the card must show the hidden control',
+  );
+}
