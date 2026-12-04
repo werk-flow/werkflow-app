@@ -145,3 +145,45 @@ test('with --json the hook answers a refusal as a deny decision and passes ordin
   expect(passed.status).toBe(0);
   expect(passed.stdout).toBe('');
 });
+
+// Review round 1 of werk-flow/werkflow-app#897: PowerShell's own rules for wildcards, folders and
+// parameters, a relative path in a share folder, and wsl's line without a program word.
+test('PowerShell wildcards, location commands and parameter prefixes reach ~/willert as PowerShell reads them', () => {
+  const homeShare = '\\\\wsl.localhost\\Ubuntu\\home\\agent';
+  const powerShell = (command: string, cwd = windowsCwd) =>
+    boatKeyCommandRefusal(command, { ...context, cwd }, 'powershell');
+  for (const command of [
+    // PowerShell expands a quoted wildcard too.
+    "Get-ChildItem -Recurse '\\\\wsl$\\Ubuntu\\home\\agent\\w*'",
+    'gci -r "//wsl.localhost/Ubuntu/home/agent/*"',
+    'Set-Location \\\\wsl$\\Ubuntu\\home\\agent; Get-Content willert\\muster-export\\Kunden.pdf',
+    'CD //wsl.localhost/Ubuntu/home/agent; type willert/muster-export/Kunden.pdf',
+    'Push-Location -Path \\\\wsl$\\Ubuntu\\home\\agent; gc willert\\muster-export\\Kunden.pdf',
+  ])
+    expect(powerShell(command), command).toContain('Willert');
+  // A depth value is no folder: from the home folder these list it.
+  for (const command of ['dir -Depth 3', 'gci -Dep 3', 'Get-ChildItem -Recurse -Filter *.pdf'])
+    expect(powerShell(command, homeShare), command).toContain('Willert');
+  expect(powerShell('Get-ChildItem -Depth 3 code', homeShare)).toBeUndefined();
+});
+
+test('a relative path in a WSL share folder and a wsl line without a program word are read', () => {
+  const inHome = { ...context, cwd: '\\\\wsl$\\Ubuntu\\home\\agent' };
+  expect(
+    boatKeyToolRefusal(
+      { tool_name: 'Grep', tool_input: { pattern: 'Kunde', path: 'willert\\muster-export' } },
+      inHome,
+    ),
+  ).toContain('Willert');
+  expect(
+    boatKeyToolRefusal(
+      { tool_name: 'Read', tool_input: { file_path: 'willert\\muster-export\\Kunden.pdf' } },
+      inHome,
+    ),
+  ).toContain('Willert');
+  expect(fromWindows('wsl "X=1 ls -R ~"')).toContain('Willert');
+  // After -e, wsl runs a program with its arguments; a separator inside one is no second command.
+  expect(fromWindows('wsl.exe -e git commit -m "fix; ls -R ~"')).toBeUndefined();
+  // Linux flags keep their case: `du -D` takes no value, so `code` is its folder.
+  expect(refused('du -D code', '/home/agent')).toBeUndefined();
+});

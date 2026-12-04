@@ -45,7 +45,7 @@ const LAUNCHERS: ReadonlyMap<string, Launcher> = new Map([
 ]);
 const ASSIGNMENT = /^[A-Za-z_]\w*=/;
 /** A program's plain name, as Windows may also spell it: `C:\Windows\System32\wsl.exe` is `wsl`. */
-function plainName(name: string): string {
+export function plainName(name: string): string {
   return name
     .slice(name.lastIndexOf('\\') + 1)
     .replace(/\.exe$/i, '')
@@ -70,10 +70,16 @@ export function innerCommand(
     viaXargs ||= name === 'xargs';
     let index = 0;
     let positionals = launcher.positionals;
+    // After `-e` or `--exec`, wsl runs its words as a program and its arguments, with no shell.
+    let exec = false;
     while (index < run.args.length) {
       const text = run.args[index]?.text ?? '';
       const attached = /^(--[\w-]+)=/.exec(text)?.[1];
-      if (launcher.valueFlags.has(text)) {
+      if (name === 'wsl' && (text === '-e' || text === '--exec')) {
+        exec = true;
+        index++;
+        break;
+      } else if (launcher.valueFlags.has(text)) {
         if (launcher.chdirFlags?.has(text)) chdir.push(run.args[index + 1]?.text ?? '');
         index += 2;
       } else if (name === 'wsl' && text === '~') {
@@ -89,7 +95,7 @@ export function innerCommand(
       } else break;
     }
     // Without `-e`, wsl joins its words into one line for its shell, so `wsl "ls -R ~"` lists home.
-    if (name === 'wsl')
+    if (name === 'wsl' && !exec)
       scripts.push(
         run.args
           .slice(index)
@@ -98,5 +104,7 @@ export function innerCommand(
       );
     run = program(run.args.slice(index));
   }
-  return run && { ...run, name: plainName(run.name), viaXargs, chdir, scripts };
+  if (run) return { ...run, name: plainName(run.name), viaXargs, chdir, scripts };
+  // A line with no program word, such as `wsl "X=1 ls -R ~"`, still reaches wsl's shell.
+  return scripts.length ? { name: '', args: [], viaXargs, chdir, scripts } : undefined;
 }

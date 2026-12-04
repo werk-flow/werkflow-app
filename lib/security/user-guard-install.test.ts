@@ -216,3 +216,14 @@ test('Windows: the command WSL runs answers a refusal as a deny decision and ref
   const missing = inWsl({ ...real, hook: '/nowhere/refuse-boat-key-reads.ts' }, call('git status'));
   expect(missing.status).not.toBe(0);
 });
+
+test('an install keeps a custom hook that wraps the guard, on Windows and in WSL', () => {
+  const wrapper = `my-wrapper ${hook}`;
+  const existing = JSON.stringify({
+    hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: wrapper }] }] },
+  });
+  for (const installed of [withWindowsClaudeGuard(existing, wslGuard), withClaudeGuard(existing, hook)])
+    expect(
+      read(installed).hooks.PreToolUse.flatMap((entry) => entry.hooks.map((each) => each.command)),
+    ).toContain(wrapper);
+});

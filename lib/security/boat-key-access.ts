@@ -1,7 +1,7 @@
 import { type Dirent, readdirSync } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-import { innerCommand } from './launched-command';
+import { innerCommand, plainName } from './launched-command';
 import { globReaches, globRoot, linuxPath, within } from './path-reach';
 import { listerNamesFolder, listsRecursively } from './recursive-listers';
 import { type ShellWord, SCRIPT_FLAG, SHELLS, program, readShell } from './shell-words';
@@ -229,6 +229,8 @@ const COPIERS: ReadonlyMap<string, RegExp | undefined> = new Map([
 ]);
 /** `find` reads file contents only through a command it runs. */
 const FIND_RUNS = new Set(['-exec', '-execdir', '-ok', '-okdir']);
+/** Commands that change the folder a line runs in: the shell's, and PowerShell's with their aliases. */
+const LOCATION_COMMANDS = new Set(['cd', 'pushd', 'chdir', 'set-location', 'sl', 'push-location']);
 /** The most folders one line may run in that the guard follows. */
 const MAX_FOLDERS = 256;
 
@@ -479,7 +481,7 @@ function lineFolders(
   for (const words of commands) {
     const run = program(words);
     const targets =
-      run?.name === 'cd' || run?.name === 'pushd'
+      run && LOCATION_COMMANDS.has(plainName(run.name))
         ? [run.args.find((arg) => !arg.text.startsWith('-'))?.text ?? '~']
         : (innerCommand(words)?.chdir ?? []);
     for (const target of targets) {
@@ -499,7 +501,10 @@ function lineRefusal(
   start: readonly string[],
   context: Context,
   depth: number,
+  quotedGlobs = false,
 ): Refusal | undefined {
+  // PowerShell expands a wildcard in a quoted path too; a shell only an unquoted one.
+  const globs = (word: ShellWord) => word.globs || (quotedGlobs && /[*?[]/.test(word.text));
   const { home } = context;
   const secrets = secretFiles(home, context);
   // Refusals for trees too large to tell whether they hold `.env.live-backup`.
@@ -529,10 +534,10 @@ function lineRefusal(
       if (patterns.includes(word)) continue;
       for (const path of pathsOf(word.text, folders, home)) {
         // A glob reads below its literal folder, which may be a link into a guarded folder.
-        const named = secretReached(secrets, word.globs ? globRoot(path) : path, context);
+        const named = secretReached(secrets, globs(word) ? globRoot(path) : path, context);
         if (named)
           refusals.push({ why: `the command names a file that holds ${named.holds}.`, secrets: [named] });
-        const matched = word.globs
+        const matched = globs(word)
           ? [
               ...new Set(
                 [...secrets, ...liveBackups(globRoot(path), globDepth(path))]
@@ -555,7 +560,7 @@ function lineRefusal(
     }
     // Any word may be a folder operand, and a reader given none reads where it runs.
     const operands = run.args.flatMap((arg) =>
-      pathsOf(arg.text, folders, home).map((path) => (arg.globs ? globRoot(path) : path)),
+      pathsOf(arg.text, folders, home).map((path) => (globs(arg) ? globRoot(path) : path)),
     );
     // A lister given its own folders walks only those, also when a pipe or -exec makes it a reader.
     const listing = listsRecursively(run.name, run.args);
@@ -648,7 +653,7 @@ export function boatKeyCommandRefusal(
     command,
   );
   const mentioned = GUARDED_SECRETS.filter((secret) => secret.mention.test(text));
-  const line = lineRefusal(read, [linuxPath(context.cwd)], context, 0);
+  const line = lineRefusal(read, [linuxPath(context.cwd)], context, 0, syntax === 'powershell');
   const refusal = merged([
     ...(mentioned.length ? [{ why: `the command names ${holding(mentioned)}.`, secrets: mentioned }] : []),
     ...(line ? [line] : []),
@@ -667,8 +672,10 @@ export function boatKeyToolRefusal(
   const { home } = context;
   const cwd = linuxPath(context.cwd);
   const input = typeof call.tool_input === 'object' && call.tool_input !== null ? call.tool_input : {};
-  // A session on Windows names a file in WSL by its share path.
-  const fromHome = (value: string) => linuxPath(value).replace(/^~(?=\/|$)/, home);
+  // A session on Windows names a file in WSL by its share path, and a relative one with backslashes.
+  const windows = cwd !== context.cwd || /^[a-z]:[\\/]/i.test(context.cwd);
+  const fromHome = (value: string) =>
+    (windows ? linuxPath(value).replaceAll('\\', '/') : linuxPath(value)).replace(/^~(?=\/|$)/, home);
   const field = (name: string): string | undefined => {
     const value: unknown = Reflect.get(input, name);
     return typeof value === 'string' ? resolve(cwd, fromHome(value)) : undefined;

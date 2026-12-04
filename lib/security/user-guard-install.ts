@@ -71,11 +71,18 @@ const settingsFile = z.looseObject({
   hooks: z.looseObject({ PreToolUse: z.array(hookEntry).optional() }).optional(),
 });
 
+/** Whether a hook command is the Windows guard command this installer writes, for any checkout. */
+function windowsGuardEntry(command: string | undefined): boolean {
+  return /^wsl\.exe -d \S+ -e \S+ -k 2 \d+ \S+ \S+\/\.claude\/hooks\/refuse-boat-key-reads\.ts --json$/.test(
+    command ?? '',
+  );
+}
+
 /** The entries without one this installer wrote before: the Windows command names the guard instead of the marker. */
 function withoutOurs(entries: readonly HookEntry[]): HookEntry[] {
   return entries.flatMap((entry) => {
     const hooks = entry.hooks.filter(
-      (hook) => !hook.command?.includes(MARKER) && !hook.command?.includes('/hooks/refuse-boat-key-reads.ts'),
+      (hook) => !hook.command?.includes(MARKER) && !windowsGuardEntry(hook.command),
     );
     return hooks.length === 0 ? [] : [{ ...entry, hooks }];
   });

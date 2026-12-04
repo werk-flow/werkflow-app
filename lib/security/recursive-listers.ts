@@ -51,12 +51,17 @@ const FD_VALUE_FLAGS = [
   '--base-directory',
   '--search-path',
 ];
-/** Get-ChildItem's options that take a value, in lower case: PowerShell matches them in any case. */
-const POWERSHELL_VALUE_FLAGS = new Set(['-filter', '-include', '-exclude', '-depth', '-attributes']);
+/** Get-ChildItem's parameters that take a value, which is no folder: PowerShell matches any case and prefix. */
+const POWERSHELL_VALUE_PARAMETERS = ['-filter', '-include', '-exclude', '-depth', '-attributes'];
+
+/** Whether a Get-ChildItem word takes the next word as its value: `-Dep 3`, but not `-Depth:3`. */
+function powerShellValueParameter(text: string): boolean {
+  const lower = text.toLowerCase();
+  return lower.length > 2 && POWERSHELL_VALUE_PARAMETERS.some((parameter) => parameter.startsWith(lower));
+}
+
 /** The listers' options that take the next word as their value, which is no folder operand. */
 const LISTER_VALUE_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
-  ['get-childitem', POWERSHELL_VALUE_FLAGS],
-  ['gci', POWERSHELL_VALUE_FLAGS],
   [
     'du',
     new Set([
@@ -86,12 +91,10 @@ export function listerNamesFolder(name: string, args: readonly ShellWord[]): boo
     // A long option without `=` may take the next word as its value (`--time-style long-iso`):
     // that word is no folder, so a lister given only such words lists where it runs.
     const next = args[index + 1]?.text ?? '-';
-    if (
-      valueFlags.has(text) ||
-      valueFlags.has(text.toLowerCase()) ||
-      (text.startsWith('--') && !text.includes('=') && !next.startsWith('-'))
-    )
-      index++;
+    const takesValue = POWERSHELL_LISTERS.has(name)
+      ? powerShellValueParameter(text)
+      : valueFlags.has(text) || (text.startsWith('--') && !text.includes('=') && !next.startsWith('-'));
+    if (takesValue) index++;
     else if (!text.startsWith('-')) operands++;
   }
   // fd's first operand is its pattern.
