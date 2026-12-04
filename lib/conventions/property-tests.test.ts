@@ -1,4 +1,5 @@
 // Rule test: every money, time and date module has a property test (docs/technical/testing.md, "Property tests").
+// check:changed scans lib/**/*.{ts,tsx} lib/testing/property-test-areas/*.json
 import { describe, expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, posix, resolve } from 'node:path';

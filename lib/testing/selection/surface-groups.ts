@@ -97,6 +97,7 @@ const MANAGER_GROUPS: Readonly<Record<InventoriedRoute, Exclude<SurfaceGroup, Fi
   '/einstellungen/datenexport': 'settings',
   '/einstellungen/dokumente': 'settings',
   '/einstellungen/rechnungen': 'settings',
+  '/einstellungen/grosshaendler': 'settings',
   '/einstellungen/dashboard': 'settings',
   '/einstellungen/kalender': 'settings',
   '/einstellungen/konto-sicherheit': 'settings',

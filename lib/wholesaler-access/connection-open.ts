@@ -1,0 +1,74 @@
+import 'server-only';
+
+import type { ActionFailure } from '@/lib/action-result';
+import { logError } from '@/lib/logging';
+import type { ActionContext } from '@/lib/org/action-context';
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { findKnownWholesaler, type KnownWholesaler } from './known-wholesalers';
+import { openSecret, type KeyFailure } from './secret-box';
+
+/** A decrypted wholesaler login. It lives only inside the server request that calls the wholesaler. */
+export type WholesalerLogin = {
+  wholesaler: KnownWholesaler;
+  userName: string;
+  customerNumber: string | null;
+  password: string;
+  clientSecret: string | null;
+};
+
+/**
+ * The decrypted login of one wholesaler, for the server code that calls the
+ * wholesaler's shop or price service in this same request. Never return it,
+ * or anything derived from its secrets, to a client, and never log it.
+ * Admin and Büro act under the organization's login (owner decision,
+ * werk-flow/werkflow-planning#15, Owner queue 7); employees never do.
+ */
+export async function openWholesalerLogin(
+  context: ActionContext,
+  wholesalerKey: string,
+): Promise<
+  | { success: true; login: WholesalerLogin }
+  | ActionFailure<'not_authorized' | 'not_connected' | 'load_failed' | KeyFailure | 'secret_unreadable'>
+> {
+  if (!context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
+  const wholesaler = findKnownWholesaler(wholesalerKey);
+  if (!wholesaler) return { success: false, error: 'not_connected' };
+  const { data, error } = await createSupabaseAdminClient()
+    .from('inventory_supplier_connections')
+    .select(
+      'supplier_id, user_name, customer_number, password_ciphertext, password_key_version, client_secret_ciphertext, client_secret_key_version',
+    )
+    .eq('organization_id', context.orgId)
+    .eq('wholesaler_key', wholesaler.key)
+    .maybeSingle();
+  if (error) {
+    logError('openWholesalerLogin: connection read failed', error);
+    return { success: false, error: 'load_failed' };
+  }
+  if (!data) return { success: false, error: 'not_connected' };
+  const binding = { organizationId: context.orgId, supplierId: data.supplier_id };
+  const password = openSecret(
+    { ciphertext: data.password_ciphertext, keyVersion: data.password_key_version },
+    { ...binding, field: 'password' },
+  );
+  if (!password.ok) return { success: false, error: password.error };
+  let clientSecret: string | null = null;
+  if (data.client_secret_ciphertext !== null && data.client_secret_key_version !== null) {
+    const opened = openSecret(
+      { ciphertext: data.client_secret_ciphertext, keyVersion: data.client_secret_key_version },
+      { ...binding, field: 'client_secret' },
+    );
+    if (!opened.ok) return { success: false, error: opened.error };
+    clientSecret = opened.value;
+  }
+  return {
+    success: true,
+    login: {
+      wholesaler,
+      userName: data.user_name,
+      customerNumber: data.customer_number,
+      password: password.value,
+      clientSecret,
+    },
+  };
+}

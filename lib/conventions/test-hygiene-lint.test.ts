@@ -1,10 +1,12 @@
 // Rule test: the test-hygiene lint rules refuse wall-clock waits, polling loops, per-test timeouts, retries, unpinned clocks, fixed time limits and unquarantined skips, in every file family they own.
+// check:changed scans package.json bunfig.toml .github/**/* supabase/tests/**/*
 import { describe, expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createProbeLinter } from '../../eslint-rules/probe-linter.mjs';
 import { formatQuarantines, quarantinesIn } from '../testing/quarantines';
+import { isChangedCheckFile } from '../testing/runner/changed-check';
 import { effectiveLintRules } from './effective-lint-rules';
 import { repositoryRoot } from './product-sources';
 
@@ -17,7 +19,7 @@ const SUPPORT = 'tests/golden/support/steps/probe.ts';
 function trackedFiles(...paths: string[]): string[] {
   return execFileSync('git', ['ls-files', '-z', '--', ...paths], { cwd: repositoryRoot, encoding: 'utf8' })
     .split('\0')
-    .filter(Boolean);
+    .filter((file) => file && isChangedCheckFile(repositoryRoot, file));
 }
 
 /** The lines one test-hygiene rule reports for a planted source; a parse error fails the probe. */

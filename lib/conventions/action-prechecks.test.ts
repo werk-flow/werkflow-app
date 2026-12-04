@@ -1,4 +1,5 @@
 // Rule test: every view that imports an action the server can refuse asks the action's client pre-check from lib/ui/action-prechecks.ts first.
+// check:changed scans supabase/{migrations,tests}/*.sql
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

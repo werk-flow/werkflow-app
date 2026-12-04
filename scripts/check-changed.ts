@@ -5,8 +5,8 @@ import {
   CHANGED_CHECK_BASE,
   changedCheckPlan,
   isChangedCheckFile,
+  testSelectionSourcesOf,
   unitTestImportGraph,
-  unitTestSourcesOf,
 } from '../lib/testing/runner/changed-check';
 import { changedCheckSteps, runChangedCheck } from '../lib/testing/runner/changed-check-run';
 
@@ -35,9 +35,12 @@ const changed = [
     ...git('ls-files', '--others', '--exclude-standard', '-z'),
   ]),
 ];
-const unitTestSources = unitTestSourcesOf(
+const selectionSources = testSelectionSourcesOf(
   git(
     'ls-files',
+    '--cached',
+    '--others',
+    '--exclude-standard',
     '-z',
     'lib/*.test.ts',
     'lib/*.test.tsx',
@@ -45,6 +48,9 @@ const unitTestSources = unitTestSourcesOf(
     'packages/*.test.ts',
     'packages/*.test.tsx',
     'packages/*.test.mjs',
+    'lib/conventions/*.ts',
+    'lib/conventions/*.tsx',
+    'lib/conventions/*.mjs',
   ),
   present,
   (file) => readFileSync(resolve(repositoryRoot, file), 'utf8'),
@@ -54,10 +60,10 @@ const importGraph = changed.some((file) => file.startsWith('packages/'))
   ? unitTestImportGraph(
       repositoryRoot,
       [...git('ls-files', '-z'), ...git('ls-files', '--others', '--exclude-standard', '-z')].filter(present),
-      unitTestSources,
+      selectionSources,
     )
   : new Map<string, string[]>();
-const plan = changedCheckPlan(changed, present, unitTestSources, repositoryRoot, importGraph);
+const plan = changedCheckPlan(changed, present, selectionSources, repositoryRoot, importGraph);
 
 console.info(
   `[check:changed] ${changed.length} changed files since ${base.slice(0, 12)} (merge base with ${CHANGED_CHECK_BASE}); ${plan.unitTests.length} unit test files.`,
