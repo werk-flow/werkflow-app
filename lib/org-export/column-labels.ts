@@ -429,6 +429,7 @@ export const COLUMN_LABELS: Record<LabeledColumn, string> = {
   leistung_id: 'Leistung (ID)',
   leistung_number: 'Leistungsnummer',
   lifecycle_version: 'Stand des Lebenszyklus',
+  line_count: 'Anzahl Zeilen',
   line_net_cents: 'Summe netto (Cent)',
   line_number: 'Positionsnummer',
   lineage_id: 'Abstammung-ID',
