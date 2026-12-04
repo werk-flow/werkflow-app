@@ -100,6 +100,7 @@ test.each([
     },
   },
   { file: 'playwright.canary.config.ts', changes: {} },
+  { file: 'patches/unverified.patch', changes: {} },
   { file: 'bun.lock', changes: { 'bun.lock': lockfileChange(lock('7.0.0'), lock('7.0.0', '2.0.0')) } },
   { file: 'bun.lock', changes: {} },
 ])('$file keeps full selection for a conservative input without explaining the cost', ({ file, changes }) => {

@@ -97,11 +97,10 @@ function takeIdleRecords(folder: string, chosen: (name: string, ageMs: number) =
 
 /** Asks Boat to delete a machine no run will use; a refusal leaves it to its auto-stop. */
 async function deleteLeftover(client: BoatClient, id: string, log: (line: string) => void): Promise<void> {
-  await client
-    .delete(id)
-    .catch((error: unknown) =>
-      log(`Deleting the leftover Boat machine ${id} failed (${String(error)}); its auto-stop erases it.`),
-    );
+  await client.delete(id).catch((error: unknown) => {
+    // -- Cleanup failure is logged and the unused machine's configured auto-stop bounds its lifetime.
+    log(`Deleting the leftover Boat machine ${id} failed (${String(error)}); its auto-stop erases it.`);
+  });
 }
 
 /** Records machine `id` as idle for `checkout` and answers the record's path. */

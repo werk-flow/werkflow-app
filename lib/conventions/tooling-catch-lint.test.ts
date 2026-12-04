@@ -43,6 +43,22 @@ describe(RULE, () => {
     }
   });
 
+  test('refuses concise logging, awaited zero exits and satisfies-wrapped success', async () => {
+    for (const expression of [
+      'console.error(error)',
+      'log(error)',
+      'machine.log(error)',
+      'await process.exit(0)',
+      'true satisfies boolean',
+      'Promise.resolve([]) satisfies Promise<unknown[]>',
+    ]) {
+      expect(await reported(`read().catch(async (error) => (${expression}));`), expression).toEqual([1]);
+    }
+    expect(
+      await reported('function check() { try { read(); } catch { return true satisfies boolean; } }'),
+    ).toEqual([1]);
+  });
+
   test('keeps the log-only supervision failure from PR 603 as a failing fixture', async () => {
     // Extracted from 8e2f25d9b2adef8885874b1424a4919450b1b8eb, scripts/ci/machine-runner.ts.
     const source = [
@@ -86,6 +102,19 @@ describe(RULE, () => {
     expect(
       await reported('/* -- An unrelated operation is optional. */ try { read(); } catch { return true; }'),
     ).toEqual([1]);
+  });
+
+  test('keeps nested catch reasons local to that handler', async () => {
+    expect(
+      await reported(
+        'function check() { try { read(); } catch { try { cleanup(); } catch { /* -- Cleanup is optional. */ } return true; } }',
+      ),
+    ).toEqual([1]);
+    expect(
+      await reported(
+        'function check() { try { read(); } catch { try { cleanup(); } catch { /* -- Cleanup is optional. */ return null; } throw error; } }',
+      ),
+    ).toEqual([]);
   });
 
   test('covers each tooling directory and leaves product catches to their own rule', async () => {

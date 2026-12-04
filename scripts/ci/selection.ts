@@ -55,8 +55,13 @@ function changedSince(
 const patchManifest = z.object({ patchedDependencies: z.record(z.string(), z.string()).optional() });
 
 function patchPaths(git: GitRead, commit: string): string[] {
-  const { patchedDependencies } = patchManifest.parse(JSON.parse(git('show', `${commit}:package.json`)));
-  return Object.values(patchedDependencies ?? {}).map((path) => path.replace(/^\.\//, ''));
+  try {
+    const { patchedDependencies } = patchManifest.parse(JSON.parse(git('show', `${commit}:package.json`)));
+    return Object.values(patchedDependencies ?? {}).map((path) => path.replace(/^\.\//, ''));
+  } catch {
+    // -- Unknown patch registration grants no cost exemption; changed patch paths still select the full plan.
+    return [];
+  }
 }
 
 /** A dependency file that is new or gone at either end cannot be read, so it runs every group. */

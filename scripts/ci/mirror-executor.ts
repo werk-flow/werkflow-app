@@ -550,9 +550,10 @@ export function mirrorExecutors(setup: ExecutorSetup, options: MirrorOptions): E
         await api
           .branchHead(branch)
           .then((head) => (head === pushed ? api.deleteBranch(branch) : undefined))
-          .catch((error: unknown) =>
-            log(`[mirror] ${branch} could not be deleted; the next sweep takes it: ${message(error)}`),
-          );
+          .catch((error: unknown) => {
+            // -- Branch cleanup follows the recorded job outcome; the next sweep retries deletion.
+            log(`[mirror] ${branch} could not be deleted; the next sweep takes it: ${message(error)}`);
+          });
     },
   };
 }

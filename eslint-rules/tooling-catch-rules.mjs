@@ -8,7 +8,14 @@ function member(node, object, property) {
   );
 }
 
+function unwrap(node) {
+  while (node?.type === 'AwaitExpression' || node?.type === 'TSSatisfiesExpression')
+    node = node.type === 'AwaitExpression' ? node.argument : node.expression;
+  return node;
+}
+
 function successfulExit(node) {
+  node = unwrap(node);
   return (
     node?.type === 'CallExpression' &&
     member(node.callee, 'process', 'exit') &&
@@ -17,8 +24,8 @@ function successfulExit(node) {
 }
 
 function successValue(node) {
+  node = unwrap(node);
   if (!node) return true;
-  if (node.type === 'AwaitExpression') return successValue(node.argument);
   if (node.type === 'Literal') return node.value === true || node.value === null;
   if (node.type === 'Identifier') return node.name === 'undefined';
   if (node.type === 'UnaryExpression') return node.operator === 'void';
@@ -31,15 +38,23 @@ function successValue(node) {
   );
 }
 
-function onlyLogs(statement) {
-  if (statement.type === 'EmptyStatement') return true;
-  if (statement.type !== 'ExpressionStatement') return false;
-  const expression = statement.expression;
-  const call = expression.type === 'AwaitExpression' ? expression.argument : expression;
+function loggingCall(expression) {
+  const call = unwrap(expression);
   if (call.type !== 'CallExpression') return false;
   return (
     (call.callee.type === 'Identifier' && /^log(?:[A-Z]|$)/.test(call.callee.name)) ||
-    (call.callee.type === 'MemberExpression' && call.callee.object.name === 'console')
+    (call.callee.type === 'MemberExpression' &&
+      (call.callee.object.name === 'console' ||
+        /^log(?:[A-Z]|$)/.test(
+          call.callee.computed ? call.callee.property.value : call.callee.property.name,
+        )))
+  );
+}
+
+function onlyLogs(statement) {
+  return (
+    statement.type === 'EmptyStatement' ||
+    (statement.type === 'ExpressionStatement' && loggingCall(statement.expression))
   );
 }
 
@@ -63,7 +78,7 @@ const noFailOpenCatch = {
         const owner = source.getNodeByRangeIndex(comment.range[0]);
         let current = owner;
         while (current && current !== handler) {
-          if (/Function/.test(current.type)) return false;
+          if (current.type === 'CatchClause' || /Function/.test(current.type)) return false;
           current = current.parent;
         }
         return /--\s+\S/.test(comment.value);
@@ -92,12 +107,12 @@ const noFailOpenCatch = {
       'Program:exit'() {
         for (const { handler, body } of handlers) {
           if (body.type !== 'BlockStatement') {
-            if (successValue(body) || successfulExit(body)) report(handler);
+            if (successValue(body) || successfulExit(body) || loggingCall(body)) report(handler);
             continue;
           }
           // Walk AST children through the parser's visitor keys, never nested functions.
           function visit(node) {
-            if (node !== body && /Function/.test(node.type)) return;
+            if (node !== body && (node.type === 'CatchClause' || /Function/.test(node.type))) return;
             if (node.type === 'ReturnStatement' && successValue(node.argument)) report(node);
             if (successfulExit(node)) report(node);
             for (const key of source.visitorKeys[node.type] ?? []) {

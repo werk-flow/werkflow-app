@@ -87,9 +87,10 @@ export async function runScript(
   let failures = 0;
   for (;;) {
     if (signal?.aborted) {
-      await client
-        .stop(id, processId)
-        .catch((error: unknown) => machine.log(`Stopping the command on ${id} failed: ${String(error)}.`));
+      await client.stop(id, processId).catch((error: unknown) => {
+        // -- Stop failure is logged before the interrupted run still throws below.
+        machine.log(`Stopping the command on ${id} failed: ${String(error)}.`);
+      });
       throw new Error('The run was interrupted.');
     }
     let status;
