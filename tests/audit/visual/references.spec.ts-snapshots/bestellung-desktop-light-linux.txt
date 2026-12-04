@@ -1,0 +1,53 @@
+Haustechnik Krämer GmbH
+Organisation erstellen
+Suchen
+Dashboard
+Aufgaben
+3
+3 offene Aufgaben und Benachrichtigungen
+Kalender
+Zeiterfassung
+Qualifikationen
+Anfragen
+Aufträge
+Dokumente
+Inventar
+Angebote
+Rechnungen
+Service
+Arbeitsvorlagen
+Mitarbeiter
+Kunden
+Wochenzahlen
+Problem melden
+F2
+Bestellungen
+Bestellung
+Bestellt
+Stornieren
+Großhändler
+Großhandel Nordrohr WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW 42f93737d28a42ec8fda4d4dea286131
+Bestellnummer
+NR-42f93737d28a42ec8fda4d4dea286131
+Lager
+Hauptlager
+Kommission
+Lager auffüllen
+Angelegt
+01.01.2026, 08:00
+von
+Martin Krämer
+Positionen
+Pos.
+Artikel
+Art.-Nr. Großhändler
+Menge
+Im Lager
+Netto-Preis
+1
+Kupferrohr 15 mm
+NR-CU15
+25 Stück
+25 Stück
+12,90 € je 10 Stück
+Nicht eingestempelt
