@@ -3591,7 +3591,7 @@
         "backend": "local"
       },
       "counts": {
-        "requests": { "reference": 4, "tolerance": 0 },
+        "requests": { "reference": 3, "tolerance": 0 },
         "routeRenders": { "reference": 1, "tolerance": 0 },
         "echoRenders": { "reference": 0, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
@@ -3827,6 +3827,14 @@
           },
           "runKeys": ["2026-12-03T175832003Z-b0fc65"],
           "reason": "Turbopack chunk regrouping: the settings page's own 250-byte delegation-dialog loader is displaced into its own chunk by KI-14's lazy panel chunk on the job page; no read or behavior changed; owner accepted 2026-12-03 (werk-flow/werkflow-planning#20, decision 45)"
+        },
+        {
+          "kind": "ratchet",
+          "target": "requests",
+          "from": { "reference": 4, "tolerance": 0 },
+          "to": { "reference": 3, "tolerance": 0 },
+          "runKeys": ["2026-12-04T104652722Z-929c1d"],
+          "reason": null
         }
       ]
     }
