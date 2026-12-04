@@ -215,7 +215,7 @@ Check these first.
 - Commit `.only`, or a skip without `// quarantine: werk-flow/werkflow-planning#<n> <why>` above it. Never quarantine a security, SQL or action-boundary test.
 - Wait on the clock (a sleep, `waitForTimeout`, a deadline loop). Wait on the fact.
 - Set a per-test timeout or a non-zero retry.
-- Read the wall clock in a unit test. Pin it with `setSystemTime` or an injected clock.
+- Read an unpinned clock in tests or spawned fixtures (`eslint-rules/test-hygiene-rules.mjs`). Use `setSystemTime`, an injected clock or browser fixture dates.
 - Mint a golden cleanup marker outside the seed module.
 - Locate a control in a spec by its copy, a parent hop, a CSS class, an id or an attribute.
 - Compare `count()` reads taken once. Poll them together with `expect.poll`.

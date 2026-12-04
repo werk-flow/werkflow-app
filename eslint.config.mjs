@@ -1385,7 +1385,7 @@ const eslintConfig = defineConfig([
   // component contract and browser spec waits on a fact instead of the clock,
   // holds no duration below a fixed number, runs once under its runner's shared
   // timeout, and is skipped only under a quarantine comment that names its
-  // planning issue. A unit test also reads no wall clock.
+  // planning issue. Clock reads need a pin in their execution scope.
   {
     files: ['lib/**/*.test.{ts,tsx,mjs}', 'tests/**/*.spec.ts', 'tests/**/support/**/*.ts'],
     plugins: { 'test-hygiene': testHygieneRules },
@@ -1399,7 +1399,7 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    files: ['lib/**/*.test.{ts,tsx,mjs}'],
+    files: ['**/*.test.{ts,tsx,mjs}', 'tests/**/*.spec.ts', 'lib/testing/fixtures/**/*.ts'],
     plugins: { 'test-hygiene': testHygieneRules },
     rules: {
       'test-hygiene/no-unpinned-clock': 'error',

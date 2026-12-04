@@ -1,4 +1,5 @@
 import { relative } from 'node:path';
+import unpinnedClocks from './unpinned-clock-ratchet.json' with { type: 'json' };
 
 // Test hygiene (docs/technical/testing.md, Never). A test waits on the fact it
 // needs, never on the clock; it runs once, under the shared timeout, at a
@@ -373,21 +374,160 @@ const noRetriesRule = {
   },
 };
 
-/** `Date.now()`, `new Date()`, `Date()` and `performance.now()` in a unit test. */
+/** The declaration behind an identifier, including aliased imports. */
+function definitionOf(node, sourceCode) {
+  if (node?.type !== 'Identifier') return null;
+  for (let scope = sourceCode.getScope(node); scope; scope = scope.upper) {
+    const variable = scope.set.get(node.name);
+    if (variable) return variable.defs[0] ?? null;
+  }
+  return null;
+}
+
+/** A value constructed from constants, never a clock or another call. */
+function fixedClockValue(node, sourceCode, seen = new Set()) {
+  if (!node || seen.has(node)) return false;
+  seen.add(node);
+  if (node.type === 'Literal') return typeof node.value === 'number' || typeof node.value === 'string';
+  if (node.type === 'NewExpression' && calleePath(node.callee)?.join('.') === 'Date')
+    return node.arguments.length > 0 && node.arguments.every((arg) => fixedClockValue(arg, sourceCode, seen));
+  if (node.type === 'Identifier') {
+    const definition = definitionOf(node, sourceCode);
+    return definition?.parent?.kind === 'const' && fixedClockValue(definition.node.init, sourceCode, seen);
+  }
+  return false;
+}
+
+function importedClockName(node, sourceCode) {
+  const definition = definitionOf(node, sourceCode);
+  if (definition?.type !== 'ImportBinding' || definition.node.type !== 'ImportSpecifier') return null;
+  const source = definition.parent.source.value;
+  const name = definition.node.imported.name;
+  if (source === 'bun:test' && name === 'setSystemTime') return name;
+  if (
+    typeof source === 'string' &&
+    /(?:^|\/)date-time\/berlin$/.test(source) &&
+    name === 'getBusinessTodayIso'
+  )
+    return name;
+  return null;
+}
+
+/** A direct pin or reset. A pin inside a conditional or another test cannot establish this clock. */
+function clockChange(statement, domain, sourceCode) {
+  if (statement.type !== 'ExpressionStatement') {
+    if (!['IfStatement', 'TryStatement', 'SwitchStatement', ...LOOP_TYPES].includes(statement.type))
+      return null;
+    let changed = false;
+    visitEager(statement, (inner) => {
+      if (
+        inner.type === 'CallExpression' &&
+        clockChange({ type: 'ExpressionStatement', expression: inner }, domain, sourceCode) !== null
+      )
+        changed = true;
+    });
+    return changed ? false : null;
+  }
+  const call =
+    statement.expression.type === 'AwaitExpression' ? statement.expression.argument : statement.expression;
+  if (call.type !== 'CallExpression') return null;
+  const path = calleePath(call.callee);
+  const processPin = importedClockName(call.callee, sourceCode) === 'setSystemTime';
+  const pagePin =
+    path?.at(-2) === 'clock' && ['install', 'setFixedTime', 'setSystemTime'].includes(path.at(-1));
+  if (processPin && domain === 'process') return fixedClockValue(call.arguments[0], sourceCode);
+  if (!pagePin || call.callee.type !== 'MemberExpression') return null;
+  const clock = call.callee.object;
+  if (clock.type !== 'MemberExpression' || sourceCode.getText(clock.object) !== domain) return null;
+  const value =
+    path.at(-1) === 'install'
+      ? call.arguments[0]?.properties?.find((property) => keyName(property) === 'time')?.value
+      : call.arguments[0];
+  return fixedClockValue(value, sourceCode);
+}
+
+/** Earlier direct statements and enclosing setup hooks establish a pin. Teardown hooks do not. */
+function hasPinnedClock(node, sourceCode) {
+  const browserCall = browserCallbackCall(node);
+  const domain = !browserCall
+    ? 'process'
+    : browserCall.callee.type === 'MemberExpression'
+      ? sourceCode.getText(browserCall.callee.object)
+      : null;
+  const scopes = [];
+  let inTest = false;
+  for (let ancestor = node.parent; ancestor; ancestor = ancestor.parent) {
+    if (ancestor.type === 'Program' || ancestor.type === 'BlockStatement') scopes.unshift(ancestor);
+    const path = calleePath(ancestor.parent?.callee ?? {});
+    if (FUNCTION_TYPES.has(ancestor.type) && isRegistration(path) && !path.includes('describe'))
+      inTest = true;
+  }
+  let pinned = false;
+  for (const scope of scopes) {
+    for (const statement of scope.body) {
+      if (statement.range[1] > node.range[0]) break;
+      const change = clockChange(statement, domain, sourceCode);
+      if (change !== null) pinned = change;
+      const call = statement.type === 'ExpressionStatement' ? statement.expression : null;
+      if (
+        call?.type !== 'CallExpression' ||
+        !['beforeEach', 'beforeAll'].includes(calleePath(call.callee)?.at(-1))
+      )
+        continue;
+      // A setup hook does not run before a module-level read or describe registration.
+      if (!inTest) continue;
+      const body = call.arguments.find((arg) => FUNCTION_TYPES.has(arg.type))?.body;
+      if (!body) continue;
+      const setups =
+        body.type === 'BlockStatement' ? body.body : [{ type: 'ExpressionStatement', expression: body }];
+      for (const setup of setups) {
+        const setupChange = clockChange(setup, domain, sourceCode);
+        if (setupChange !== null) pinned = setupChange;
+      }
+    }
+  }
+  return pinned;
+}
+
+/** Direct clock reads and the shared business-day helper need a pin in their execution scope. */
 const noUnpinnedClockRule = {
   meta: {
     type: 'problem',
     schema: [],
     messages: {
       clock:
-        "A unit test reads no wall clock: it passes or fails by the day and the machine it runs on. Use a fixed instant (`new Date('2026-03-02T08:00:00Z')`), setSystemTime from bun:test, or the module's injected clock.",
+        'A test reads an unpinned clock. Use a fixed instant, setSystemTime from bun:test before the read, or page.clock for a browser callback. Derive browser fixture dates from businessDate or berlinDateAtOffset instead.',
+      stale:
+        'Unpinned clock reads decreased to {{actual}}. Lower or remove this file in eslint-rules/unpinned-clock-ratchet.json; the list only shrinks.',
     },
   },
   create(context) {
+    const reads = [];
+    const sourceCode = context.sourceCode;
     const check = (node) => {
-      if (isClockRead(node)) context.report({ node, messageId: 'clock' });
+      if (
+        !isClockRead(node) &&
+        !(
+          node.type === 'CallExpression' &&
+          importedClockName(node.callee, sourceCode) === 'getBusinessTodayIso'
+        )
+      )
+        return;
+      // Keep the existing unit-test ban on monotonic timers. Browser measurements belong to no-fixed-time-limit.
+      if (calleePath(node.callee)?.join('.') === 'performance.now') {
+        if (/\.test\./.test(relativePath(context))) reads.push(node);
+      } else if (!hasPinnedClock(node, sourceCode)) reads.push(node);
     };
-    return { CallExpression: check, NewExpression: check };
+    return {
+      CallExpression: check,
+      NewExpression: check,
+      'Program:exit'(node) {
+        const allowance = unpinnedClocks[relativePath(context)] ?? 0;
+        if (reads.length < allowance)
+          context.report({ node, messageId: 'stale', data: { actual: reads.length } });
+        for (const read of reads.slice(allowance)) context.report({ node: read, messageId: 'clock' });
+      },
+    };
   },
 };
 
@@ -430,8 +570,8 @@ const BROWSER_CALLS = new Set([
   '$$eval',
 ]);
 
-/** Whether a node runs inside a function the test hands to the browser page. */
-function inBrowserCallback(node) {
+/** The call that sends a containing callback to the browser, or null in the test process. */
+function browserCallbackCall(node) {
   for (let ancestor = node.parent; ancestor; ancestor = ancestor.parent) {
     const call = ancestor.parent;
     if (
@@ -440,9 +580,9 @@ function inBrowserCallback(node) {
       call.arguments.includes(ancestor) &&
       BROWSER_CALLS.has(calleePath(call.callee)?.at(-1))
     )
-      return true;
+      return call;
   }
-  return false;
+  return null;
 }
 
 /** An initial value that only marks "not yet": `0`, `null`, `undefined`. */
@@ -549,7 +689,7 @@ const noFixedTimeLimitRule = {
         for (let ancestor = node; ancestor && !inside; ancestor = ancestor.parent)
           inside = ancestor === region;
         if (!inside) return false;
-        const browser = inBrowserCallback(node);
+        const browser = Boolean(browserCallbackCall(node));
         return clock === 'page'
           ? browser
           : !browser && isClockRead(node) && calleePath(node.callee)?.[0] === 'Date';
