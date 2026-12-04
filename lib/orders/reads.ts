@@ -72,12 +72,6 @@ const ordersSchema = z.array(
   }),
 );
 
-function nameOf(person: z.infer<typeof personSchema>): string | null {
-  return person
-    ? formatProfileName({ first_name: person.firstName, last_name: person.lastName, email: person.email })
-    : null;
-}
-
 /** The frozen totals of an Annahme as one value. */
 function totalsOf<Row extends { netCents: number; taxCents: number; grossCents: number }>({
   netCents,
@@ -142,9 +136,24 @@ export async function readWorkOrders(rawTarget: WorkTarget, withOrders = true): 
     read.push({
       ...totalsOf(order),
       work: target.data,
-      convertedBy: nameOf(convertedBy),
+      convertedBy: convertedBy
+        ? formatProfileName({
+            first_name: convertedBy.firstName,
+            last_name: convertedBy.lastName,
+            email: convertedBy.email,
+          })
+        : null,
       changes: changes.map(totalsOf),
-      rateChanges: rateChanges.map(({ agreedBy, ...change }) => ({ ...change, agreedBy: nameOf(agreedBy) })),
+      rateChanges: rateChanges.map(({ agreedBy, ...change }) => ({
+        ...change,
+        agreedBy: agreedBy
+          ? formatProfileName({
+              first_name: agreedBy.firstName,
+              last_name: agreedBy.lastName,
+              email: agreedBy.email,
+            })
+          : null,
+      })),
       totalsWithChanges,
     });
   }
