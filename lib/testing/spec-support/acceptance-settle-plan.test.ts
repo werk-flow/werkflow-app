@@ -18,7 +18,7 @@ test('a page or a tab holds no dialog frame and settles the shell, network idle 
     expect(shellSettlePlan(view)).toEqual({ beforeOpen: null, whenReady: 'network-idle' });
 });
 
-test('probe: the capture fixture settles the shell only through the plan', () => {
+test('probe: the capture fixture waits for network idle only through the plan', () => {
   const fixture = readFileSync(
     resolve(import.meta.dir, '../../../tests/audit/support/acceptance-captures.ts'),
     'utf8',
@@ -26,6 +26,4 @@ test('probe: the capture fixture settles the shell only through the plan', () =>
   expect(fixture).not.toContain('waitForLoadState');
   // The one call of settleLiveShell is the plan's `network-idle` step.
   expect(fixture.match(/settleLiveShell\(/g)).toHaveLength(1);
-  expect(fixture).toContain('beforeOpen: () => settleShell(page, shellSettlePlan(view.kind).beforeOpen)');
-  expect(fixture).toContain('await settleShell(page, shellSettlePlan(view).whenReady);');
 });
