@@ -518,7 +518,7 @@ describe('The Bereitschaftspauschale of a payroll export', () => {
           ...sources,
           codeMappings: sources.codeMappings.filter((mapping) => mapping.value_kind !== 'standby_allowance'),
         };
-        expect(() => buildPayrollExportRows(withoutCode, period)).toThrow('missing_code_mapping');
+        expect(() => buildPayrollExportRows(withoutCode, period)).toThrow('standby_allowance_code_missing');
       }),
     );
   });

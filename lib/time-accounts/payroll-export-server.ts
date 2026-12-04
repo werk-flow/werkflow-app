@@ -157,11 +157,14 @@ export async function buildReservedPayrollExportPackage(
   const { exportId, supersedesExportId, period, closeVersion, mappingVersion } = reservation;
   const { data: exportRow, error: exportRowError } = await admin
     .from('payroll_exports')
-    .select('version')
+    .select('version, close_version_id')
     .eq('organization_id', context.orgId)
     .eq('id', exportId)
     .single();
   if (exportRowError || !exportRow) throw new Error(exportRowError?.message ?? 'export_reservation_missing');
+  // The reservation names the close version current when it ran. A reopen and re-close since the
+  // rows were read would give the new version the old rows and amounts: fail instead.
+  if (exportRow.close_version_id !== closeVersion.id) throw new Error('close_version_changed');
   const generatedAt = closeVersion.closed_at;
   return buildPayrollExportPackage({
     manifest: {

@@ -101,15 +101,28 @@ function periodThursdays(periodStartDate: string, periodEndDate: string): string
   return thursdays;
 }
 
-/** Thursday 12:00 Berlin time as an epoch instant: the moment that decides who holds its week. */
+const FRACTION = /\.(\d+)/;
+
+/**
+ * An instant in epoch microseconds, the database's precision: a handover
+ * stamped 0.5 ms after noon must not compare equal to noon.
+ */
+function epochMicros(instant: string): number {
+  const fraction = FRACTION.exec(instant)?.[1] ?? '';
+  const whole = Date.parse(instant.replace(FRACTION, ''));
+  if (Number.isNaN(whole)) throw new Error('invalid_instant');
+  return whole * 1000 + Number(fraction.padEnd(6, '0').slice(0, 6));
+}
+
+/** Thursday 12:00 Berlin time in epoch microseconds: the moment that decides who holds its week. */
 function weekAnchor(thursday: string): number {
   const resolved = resolveBerlinWallTime(`${thursday}T12:00`);
   if (!resolved) throw new Error('invalid_berlin_time');
-  return resolved.instant.getTime();
+  return resolved.instant.getTime() * 1000;
 }
 
 const covers = (shift: OnCallCoverage, instant: number): boolean =>
-  Date.parse(shift.startsAt) <= instant && instant < Date.parse(shift.endsAt);
+  epochMicros(shift.startsAt) <= instant && instant < epochMicros(shift.endsAt);
 
 /**
  * The Pauschale of a period per person and rule.

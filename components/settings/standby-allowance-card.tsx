@@ -275,7 +275,8 @@ export function StandbyAllowanceCard({
         )}
       </CardContent>
       {canEdit ? (
-        <StandbyAllowanceForm settings={settings} organizationId={organizationId} />
+        // A new history from another session starts a new draft, so its save compares the history it shows.
+        <StandbyAllowanceForm key={settings.ruleCount} settings={settings} organizationId={organizationId} />
       ) : (
         <CardFooter className="border-t">
           <p className="text-sm text-muted-foreground">

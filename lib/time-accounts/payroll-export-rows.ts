@@ -98,7 +98,7 @@ export function buildPayrollExportRows(
 
 // The Bereitschaftspauschale per person and setting version, sorted by person
 // and version. A mapping from before the Pauschale has no code for it; an
-// export that carries one then stops as missing_code_mapping.
+// export that carries one then stops as standby_allowance_code_missing.
 function buildPayrollAllowanceRows(input: {
   sources: Pick<PayrollExportSources, 'standbyAllowanceRules' | 'onCallCoverage'>;
   period: { period_start_date: string; period_end_date: string };
@@ -113,7 +113,7 @@ function buildPayrollAllowanceRows(input: {
     periodEndDate: period.period_end_date,
   });
   if (counts.length === 0) return [];
-  if (!outputCode?.trim()) throw new Error('missing_code_mapping');
+  if (!outputCode?.trim()) throw new Error('standby_allowance_code_missing');
   return counts.map((allowance) => {
     const externalEmployeeReference = externalByEmployee.get(allowance.employeeRecordId);
     // An on-call person outside the mapping stops the export, as a workforce member does.

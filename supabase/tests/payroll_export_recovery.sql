@@ -155,7 +155,9 @@ end;
 $$;
 
 -- A mapping saved before the Bereitschaftspauschale has no code for it and
--- still exports; every other code stays required
+-- still exports; every other code stays required. The previous release's
+-- generator, which writes no Pauschale, is refused once a Pauschale reaches
+-- the period
 -- (20271003130001_pay_a_standby_allowance_through_the_payroll_export.sql).
 do $$
 declare
@@ -193,6 +195,33 @@ begin
     format('select public.reserve_payroll_export(%L, %L, %L, %L, ''p1-23-v2'', repeat(''4'', 64), null, %L, repeat(''1'', 64))',
       v_admin, v_org, v_fixture.period_id, v_mapping, '26143000-0000-0000-0000-000000000053'),
     'missing_code_mapping');
+end;
+$$;
+
+-- A Pauschale that reached June before its close, written past the closed-period trigger.
+reset role;
+alter table public.standby_allowance_rules disable trigger refuse_standby_allowance_in_closed_period;
+insert into public.standby_allowance_rules (organization_id, effective_from, amount_cents, unit)
+values ('26143000-0000-0000-0000-000000000010', '2026-05-01', 10000, 'week');
+alter table public.standby_allowance_rules enable trigger refuse_standby_allowance_in_closed_period;
+set local role service_role;
+
+do $$
+declare
+  v_org constant uuid := '26143000-0000-0000-0000-000000000010';
+  v_admin constant uuid := '26143000-0000-0000-0000-000000000001';
+  v_fixture record;
+begin
+  select * into v_fixture from pg_temp.export_fixture;
+  perform pg_temp.expect_refusal('the previous generator for a period with a Pauschale',
+    format('select public.reserve_payroll_export(%L, %L, %L, %L, ''p1-23-v1'', repeat(''4'', 64), null, %L, repeat(''7'', 64))',
+      v_admin, v_org, v_fixture.period_id, v_fixture.mapping_id, '26143000-0000-0000-0000-000000000054'),
+    'export_generator_outdated');
+  if (select state from public.payroll_exports
+      where id = public.reserve_payroll_export(v_admin, v_org, v_fixture.period_id, v_fixture.mapping_id,
+        'p1-23-v2', repeat('4', 64), null, '26143000-0000-0000-0000-000000000055', repeat('9', 64)))
+    is distinct from 'generating'
+  then raise exception 'the current generator did not reserve a period with a Pauschale'; end if;
 end;
 $$;
 

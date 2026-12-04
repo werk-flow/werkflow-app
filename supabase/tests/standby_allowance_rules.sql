@@ -184,6 +184,19 @@ begin
   ) then
     raise exception 'a Pauschale save does not hold the period-order lock';
   end if;
+  -- The ledger itself refuses an amount without a unit and a unit without an amount.
+  begin
+    insert into public.standby_allowance_rules (organization_id, effective_from, amount_cents, unit)
+    values (v_org, '2037-01-01', 10000, null);
+    raise exception 'the ledger took an amount without a unit';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.standby_allowance_rules (organization_id, effective_from, amount_cents, unit)
+    values (v_org, '2037-01-01', null, 'week');
+    raise exception 'the ledger took a unit without an amount';
+  exception when check_violation then null;
+  end;
   -- Also postgres, a writer past every grant, cannot start a Pauschale in a closed period.
   begin
     insert into public.standby_allowance_rules (organization_id, effective_from, amount_cents, unit, recorded_by)
@@ -205,6 +218,35 @@ begin
     or not has_function_privilege('service_role', 'public.read_on_call_coverage(uuid, timestamptz, timestamptz, timestamptz)', 'execute')
   then
     raise exception 'the Pauschale functions have the wrong execute grants';
+  end if;
+end;
+$$;
+
+-- A shift's history row takes the period-order lock shared and is stamped once it holds it:
+-- a close either waits for the write or reads it as recorded after its closed_at.
+do $$
+declare
+  v_org constant uuid := '68400000-0000-4000-8000-000000000010';
+  v_stamped timestamptz;
+begin
+  insert into public.on_call_shifts (id, organization_id, starts_at, ends_at) values
+    ('68400000-0000-4000-8000-000000000100', v_org, now() + interval '1 day', now() + interval '2 days');
+  insert into public.on_call_shift_events (
+    organization_id, shift_id, kind, version, starts_at, ends_at, handover_note, member_ids
+  ) values (v_org, '68400000-0000-4000-8000-000000000100', 'planned', 1,
+    now() + interval '1 day', now() + interval '2 days', '', '{}')
+  returning created_at into v_stamped;
+  if v_stamped <= now() then
+    raise exception 'a shift history row kept its transaction''s start % as its stamp', v_stamped;
+  end if;
+  if not exists (
+    select 1 from pg_catalog.pg_locks lock_row
+    where lock_row.locktype = 'advisory' and lock_row.pid = pg_backend_pid()
+      and lock_row.mode = 'ShareLock' and lock_row.objsubid = 1
+      and ((lock_row.classid::bigint << 32) | lock_row.objid::bigint)
+        = hashtextextended(v_org::text || ':p1-23-period-order', 0)
+  ) then
+    raise exception 'a shift history row does not hold the period-order lock shared';
   end if;
 end;
 $$;

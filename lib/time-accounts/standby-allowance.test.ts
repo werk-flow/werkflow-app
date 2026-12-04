@@ -98,6 +98,14 @@ describe('per week', () => {
     expect(count(WEEKLY, summer, '2027-07-01', '2027-07-31')).toMatchObject([
       { employeeRecordId: MAX, count: 1 },
     ]);
+    // A handover half a millisecond after noon, as the database stamps it: the outgoing person held noon.
+    const handover = [
+      shift('max', '2027-01-04T06:00:00+00:00', '2027-01-07T11:00:00.0005+00:00', [MAX]),
+      shift('erika', '2027-01-07T11:00:00.0005+00:00', '2027-01-14T06:00:00+00:00', [ERIKA]),
+    ];
+    expect(count(WEEKLY, handover, '2027-01-01', '2027-01-31')).toMatchObject([
+      { employeeRecordId: MAX, count: 1 },
+    ]);
   });
 
   test('two shifts at the same Thursday pay a person once, and each person of a shift', () => {

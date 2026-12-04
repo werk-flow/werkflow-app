@@ -96,28 +96,31 @@ async function readStandbyAllowanceSources(
   closedAt: string,
 ): Promise<Pick<PayrollExportSources, 'standbyAllowanceRules' | 'onCallCoverage'>> {
   const { admin, context, periodStartDate, periodEndDate } = input;
-  const [{ data: standbyAllowanceRules, error: rulesError }, { data: coverage }] = await Promise.all([
-    admin
-      .from('standby_allowance_rules')
-      .select('*')
-      .eq('organization_id', context.orgId)
-      .order('effective_from')
-      .order('recorded_at')
-      .order('id'),
-    readCompleteRows(
-      (from, to) =>
-        admin
-          .rpc('read_on_call_coverage', {
-            p_organization_id: context.orgId,
-            p_from: getBerlinInstant(`${periodStartDate}T00:00`),
-            p_until: getBerlinInstant(`${addLocalDays(periodEndDate, 1)}T00:00`),
-            p_as_of: closedAt,
-          })
-          .range(from, to),
-      PERIOD_SOURCE_ROW_CAP,
-    ).then(requirePeriodRows),
-  ]);
+  const { data: standbyAllowanceRules, error: rulesError } = await admin
+    .from('standby_allowance_rules')
+    .select('*')
+    .eq('organization_id', context.orgId)
+    .order('effective_from')
+    .order('recorded_at')
+    .order('id');
   if (rulesError) throw new Error('load_failed');
+  // Without a rule that ever paid on or before the period's end, no shift can earn anything.
+  if (
+    !standbyAllowanceRules.some((rule) => rule.amount_cents !== null && rule.effective_from <= periodEndDate)
+  )
+    return { standbyAllowanceRules, onCallCoverage: [] };
+  const { data: coverage } = await readCompleteRows(
+    (from, to) =>
+      admin
+        .rpc('read_on_call_coverage', {
+          p_organization_id: context.orgId,
+          p_from: getBerlinInstant(`${periodStartDate}T00:00`),
+          p_until: getBerlinInstant(`${addLocalDays(periodEndDate, 1)}T00:00`),
+          p_as_of: closedAt,
+        })
+        .range(from, to),
+    PERIOD_SOURCE_ROW_CAP,
+  ).then(requirePeriodRows);
   return {
     standbyAllowanceRules,
     onCallCoverage: coverage.map((shift) => ({

@@ -22,13 +22,19 @@
 -- 4. read_on_call_coverage: the on-call shifts as their history recorded them
 --    at an instant. The export reads them as of the period's close, so a shift
 --    changed after the close never changes what a re-export of that close
---    version counts.
+--    version counts. A history row is stamped after it takes the
+--    organization's period-order lock shared, the lock a close takes
+--    exclusively first: a row stamped at or before a close's closed_at
+--    committed before that close did, and every later row is stamped after it.
+-- 5. reserve_payroll_export refuses the previous release's generator
+--    (p1-23-v1), which writes no Pauschale, for a period a Pauschale reaches.
 --
--- Expand-only: a new enum value, new objects, and a reserve check that
--- refuses less. Rollback: after an Instant Rollback the previous release
--- ignores the new code row and the setting, and an export it generates
--- carries no Pauschale; a later export by this release supersedes it with the
--- Pauschale. Nothing stored changes.
+-- Expand-only: a new enum value, new objects, a reserve check that refuses
+-- less for every period without a Pauschale, and a history stamp a few
+-- microseconds later than its transaction's start. Not rollback-safe for one
+-- case: after an Instant Rollback the previous release cannot export a closed
+-- period a Pauschale reaches (export_generator_outdated); it fails instead of
+-- leaving the Pauschale out, until the roll-forward. Nothing stored changes.
 --
 -- Prevention: Tier 1 (ledger guard, grants, the function's checks, the
 -- closed-period trigger), Tier 2 supabase/tests/standby_allowance_rules.sql.
@@ -50,13 +56,16 @@ create table public.standby_allowance_rules (
   -- Null once the Admin's account is deleted: the change stays, the person does not.
   recorded_by uuid references auth.users (id) on delete set null,
   recorded_at timestamptz not null default now(),
+  -- Both null, or both set: a CHECK passes on NULL, so each branch names its nulls.
   constraint standby_allowance_rules_amount_check check (
     (amount_cents is null and unit is null)
-    or (amount_cents between 1 and 1000000 and unit in ('week', 'shift'))
+    or (amount_cents is not null and unit is not null
+      and amount_cents between 1 and 1000000 and unit in ('week', 'shift'))
   ),
   constraint standby_allowance_rules_previous_check check (
     (previous_amount_cents is null and previous_unit is null)
-    or (previous_amount_cents between 1 and 1000000 and previous_unit in ('week', 'shift'))
+    or (previous_amount_cents is not null and previous_unit is not null
+      and previous_amount_cents between 1 and 1000000 and previous_unit in ('week', 'shift'))
   )
 );
 
@@ -219,9 +228,36 @@ revoke all on function public.read_on_call_coverage(uuid, timestamptz, timestamp
 grant execute on function public.read_on_call_coverage(uuid, timestamptz, timestamptz, timestamptz)
   to service_role;
 
--- 1. The reserve check of 20261004140300_recover_failed_payroll_exports.sql,
--- with standby_allowance optional: a mapping version from before this release
--- has no code for it. Everything else is unchanged.
+-- A shift write and a close of the same organization meet at the period-order
+-- lock: the write takes it shared, the close exclusively. The history row is
+-- stamped once the write holds it. A stamp at or before a close's closed_at
+-- (the close transaction's start) means the write held the lock before the
+-- close asked for it, so the close waited for the write's commit and every
+-- export of that close version reads the row. Any other row is stamped after
+-- closed_at, so no export of that version reads it.
+create function app_private.stamp_on_call_event_after_closes()
+returns trigger
+language plpgsql
+security definer
+set search_path to ''
+as $$
+begin
+  perform pg_advisory_xact_lock_shared(hashtextextended(new.organization_id::text || ':p1-23-period-order', 0));
+  new.created_at := greatest(new.created_at, clock_timestamp());
+  return new;
+end;
+$$;
+
+revoke all on function app_private.stamp_on_call_event_after_closes()
+  from public, anon, authenticated, service_role;
+
+create trigger stamp_on_call_event_after_closes before insert on public.on_call_shift_events
+  for each row execute function app_private.stamp_on_call_event_after_closes();
+
+-- 1. and 5. The reserve function of 20261004140300_recover_failed_payroll_exports.sql,
+-- with standby_allowance optional (a mapping version from before this release
+-- has no code for it) and the previous generator refused where a Pauschale
+-- reaches the period. Everything else is unchanged.
 create or replace function public.reserve_payroll_export(
   p_actor_id uuid,
   p_organization_id uuid,
@@ -275,6 +311,22 @@ begin
         and mapping.activity_kind is not distinct from required.activity_kind
     )
   ) then raise exception 'missing_code_mapping'; end if;
+  -- 5. The previous release's generator writes no Pauschale: refused for a
+  -- period an enabled Pauschale reaches, so it never publishes an export
+  -- without money the period owes. A rule reaches the period when it starts
+  -- on or before its end and no later rule replaces it by its start.
+  if p_generator_version = 'p1-23-v1' and exists (
+    select 1 from public.standby_allowance_rules rule
+    where rule.organization_id = p_organization_id
+      and rule.amount_cents is not null
+      and rule.effective_from <= period_record.period_end_date
+      and not exists (
+        select 1 from public.standby_allowance_rules later
+        where later.organization_id = p_organization_id
+          and later.effective_from <= period_record.period_start_date
+          and (later.effective_from, later.recorded_at, later.id) > (rule.effective_from, rule.recorded_at, rule.id)
+      )
+  ) then raise exception 'export_generator_outdated'; end if;
 
   with abandoned as (
     update public.payroll_exports abandoned_export
