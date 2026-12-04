@@ -7,7 +7,7 @@
 --    the Festpreis is one Pauschale at the part's net amount, so an invoice
 --    line from it bills exactly that amount; a correction hands a part back
 --    whole. source_key names it by the version's id.
--- 2. save_billing_step, rebuilt from 20271001190000: a job or project without
+-- 2. save_billing_step, rebuilt from 20271105100001: a job or project without
 --    an order of its own steps on its charging basis. A new position may name
 --    the Festpreis of the work's newest version while the work holds no
 --    order; a correction also reaches the version of a part the step it
@@ -22,7 +22,7 @@
 --    the version the office reviewed (`basisVersion`), so a version recorded
 --    since refuses the step (`basis_changed`). The signature stays the
 --    released one: the released build never steps on a charging basis.
--- 3. get_billing_review, rebuilt from 20271001190000: a Festpreis position's
+-- 3. get_billing_review, rebuilt from 20271105100001: a Festpreis position's
 --    sourceId is its version's id, and `projectOrdered` says whether a job's
 --    project holds an order. A job of a project with an order is covered by
 --    the project's Auftragsumfang (20271003125000): its own charging basis is
@@ -52,7 +52,7 @@ create index billing_step_positions_charging_basis_idx
   on public.billing_step_positions (charging_basis_id, organization_id) where charging_basis_id is not null;
 alter table public.billing_step_positions
   alter column source_key set expression as (
-    coalesce(order_line_id::text, material_line_id::text, charging_basis_id::text,
+    coalesce(order_line_id::text, material_line_id::text, change_line_id::text, charging_basis_id::text,
       source_kind || ':' || time_job_id::text || ':' || time_user_id::text)
   );
 
@@ -61,14 +61,16 @@ alter table public.billing_step_positions drop constraint billing_step_positions
 -- @destructive: after release 19dbd4c34: the wider rule keeps every row the released build writes; it only admits a Festpreis
 alter table public.billing_step_positions add constraint billing_step_positions_source_check check (
   (source_kind = 'auftragsumfang' and order_line_id is not null and material_line_id is null
-    and time_job_id is null and time_user_id is null and charging_basis_id is null)
+    and time_job_id is null and time_user_id is null and charging_basis_id is null and change_line_id is null)
+  or (source_kind = 'nachtrag' and change_line_id is not null and order_line_id is null
+    and material_line_id is null and time_job_id is null and time_user_id is null and charging_basis_id is null)
   or (source_kind = 'material' and material_line_id is not null and order_line_id is null
-    and time_job_id is null and time_user_id is null and charging_basis_id is null)
+    and time_job_id is null and time_user_id is null and charging_basis_id is null and change_line_id is null)
   or (source_kind in ('time', 'travel') and time_job_id is not null and time_user_id is not null
-    and order_line_id is null and material_line_id is null and charging_basis_id is null and unit = 'hour')
+    and order_line_id is null and material_line_id is null and charging_basis_id is null and change_line_id is null and unit = 'hour')
   -- A part of the Festpreis is one Pauschale at its amount, or that whole part handed back.
   or (source_kind = 'festpreis' and charging_basis_id is not null and order_line_id is null
-    and material_line_id is null and time_job_id is null and time_user_id is null and unit = 'flat_rate'
+    and material_line_id is null and change_line_id is null and time_job_id is null and time_user_id is null and unit = 'flat_rate'
     and quantity in (1, -1) and price_quantity = 1 and amount_cents = quantity * unit_price_cents)
 ) not valid;
 
@@ -140,6 +142,22 @@ begin
   perform app_private.lock_office_actor(p_organization_id, p_actor_id);
   -- One step at a time per organization: every total below is read after the previous step committed.
   perform pg_advisory_xact_lock(hashtextextended('billing_step:' || p_organization_id::text, 0));
+
+  -- A Nachtrag's decision and price change under its row lock (decide_order_extra), before it plans
+  -- material: held here first, so each change named below stays as billable as read until this step
+  -- commits.
+  perform 1 from public.order_extras extra
+  where extra.organization_id = p_organization_id and extra.id in (
+    select link.order_extra_id from public.order_change_lines line
+    join public.offer_acceptances change on change.organization_id = p_organization_id
+      and change.id = line.acceptance_id
+    join public.order_extra_offers link on link.organization_id = p_organization_id
+      and link.offer_id = change.offer_id
+    where line.organization_id = p_organization_id and line.id in (
+      select case when item.value ->> 'sourceKind' = 'nachtrag' then (item.value ->> 'sourceId')::uuid end
+      from jsonb_array_elements(p_positions) item(value)))
+  order by extra.id
+  for share;
 
   -- A use or its correction changes a material line under its row lock: taken in a fixed order
   -- here, so every used quantity read below stays as read until this step commits.
@@ -244,12 +262,12 @@ begin
   returning id into v_step_id;
 
   -- Each position takes its text and unit from its source, which must be the work's: an order
-  -- line of one of its orders at its own price, a material line booked on it, a person's time
-  -- on one of its jobs, or the Festpreis of its charging basis. A correction also reaches a source
-  -- its step holds that has moved to other work since.
+  -- line of one of its orders or a line of a billable change of them, each at its own price, a
+  -- material line booked on it, or a person's time on one of its jobs. A correction also reaches a
+  -- source its step holds that has moved to other work or whose change is no longer billable since.
   with input as (
     select item.ordinality, item.value ->> 'sourceKind' as source_kind,
-      case when item.value ->> 'sourceKind' in ('auftragsumfang', 'material', 'festpreis')
+      case when item.value ->> 'sourceKind' in ('auftragsumfang', 'material', 'nachtrag', 'festpreis')
         then (item.value ->> 'sourceId')::uuid end as source_id,
       case when item.value ->> 'sourceKind' in ('time', 'travel')
         then split_part(item.value ->> 'sourceId', ':', 1)::uuid end as time_job_id,
@@ -267,9 +285,12 @@ begin
       (item.value ->> 'rateLeistungId')::uuid as rate_leistung_id
     from jsonb_array_elements(p_positions) with ordinality item(value, ordinality)
   ),
+  billable_changes as (
+    select change.acceptance_id from app_private.billing_order_changes(p_organization_id, p_kind, p_work_id) change
+  ),
   resolved as (
-    select input.*, line.id as order_line_id, null::uuid as material_line_id, null::uuid as resolved_time_job_id,
-      null::uuid as charging_basis_id, line.name, line.unit, line.unit_label as source_unit_label,
+    select input.*, line.id as order_line_id, null::uuid as material_line_id, null::uuid as change_line_id,
+      null::uuid as resolved_time_job_id, null::uuid as charging_basis_id, line.name, line.unit, line.unit_label as source_unit_label,
       null::bigint as kept_cost_amount_cents, null::integer as kept_cost_price_quantity
     from input
     join public.order_lines line on line.organization_id = p_organization_id and line.id = input.source_id
@@ -282,10 +303,25 @@ begin
         or (p_kind = 'project' and work_order.project_id = p_work_id))
     where input.source_kind = 'auftragsumfang'
     union all
+    -- A change line at its own price, while its change is billable; no cost, as an order line.
+    select input.*, null::uuid, null::uuid, line.id, null::uuid, null::uuid, line.name, line.unit, line.unit_label,
+      null::bigint, null::integer
+    from input
+    join public.order_change_lines line on line.organization_id = p_organization_id and line.id = input.source_id
+      and line.kind = 'free' and line.quantity is not null
+      and line.unit_price_cents = input.unit_price_cents and line.price_quantity = input.price_quantity
+      and line.tax_rate_basis_points = input.tax_rate_basis_points
+    where input.source_kind = 'nachtrag'
+      and (line.acceptance_id in (select billable_changes.acceptance_id from billable_changes)
+        or exists (
+          select 1 from public.billing_step_positions corrected
+          where corrected.organization_id = p_organization_id and corrected.step_id = p_corrects_step_id
+            and corrected.change_line_id = line.id))
+    union all
     -- Material counts in the unit its uses were recorded in, also after its article's unit changed.
     -- A correction hands back at the cost basis it names, which the check below holds to the corrected
     -- position's; a new position keeps its line's newest use's cost basis, as the line's lock holds it.
-    select input.*, null::uuid, line.id, null::uuid, null::uuid, item.name,
+    select input.*, null::uuid, line.id, null::uuid, null::uuid, null::uuid, item.name,
       coalesce((select event.unit from public.job_material_use_events event
         where event.organization_id = p_organization_id and event.job_material_line_id = line.id
         order by event.created_at, event.id limit 1), item.unit),
@@ -311,7 +347,7 @@ begin
     union all
     -- A person's time or travel on a job of the work, in hours, named by the server. A new position
     -- keeps its Leistung's cost rate of the Berlin day, read under the step's lock.
-    select input.*, null::uuid, null::uuid, job.id, null::uuid, input.input_name, 'hour', input.unit_label,
+    select input.*, null::uuid, null::uuid, null::uuid, job.id, null::uuid, input.input_name, 'hour', input.unit_label,
       case when p_corrects_step_id is null then rate.cost_rate_cents::bigint else input.cost_amount_cents end,
       case when p_corrects_step_id is null then case when rate.cost_rate_cents is not null then 1 end
         else input.cost_price_quantity end
@@ -333,7 +369,7 @@ begin
     union all
     -- The Festpreis of the work's charging basis, with its text, as a Pauschale. A new part names
     -- the newest version of work without an order; a correction the version of a part it hands back.
-    select input.*, null::uuid, null::uuid, null::uuid, basis.id, basis.fixed_price_text, 'flat_rate',
+    select input.*, null::uuid, null::uuid, null::uuid, null::uuid, basis.id, basis.fixed_price_text, 'flat_rate',
       input.unit_label, null::bigint, null::integer
     from input
     join public.work_charging_bases basis on basis.organization_id = p_organization_id
@@ -349,13 +385,12 @@ begin
             and corrected.charging_basis_id = basis.id) end
   )
   insert into public.billing_step_positions (organization_id, step_id, position, source_kind, order_line_id,
-    material_line_id, time_job_id, time_user_id, charging_basis_id, name, unit, unit_label, quantity, decision,
+    material_line_id, change_line_id, time_job_id, time_user_id, charging_basis_id, name, unit, unit_label, quantity, decision,
     exclusion_reason, unit_price_cents, price_quantity, tax_rate_basis_points, amount_cents, cost_amount_cents,
     cost_price_quantity)
   select p_organization_id, v_step_id, resolved.ordinality, resolved.source_kind, resolved.order_line_id,
-    resolved.material_line_id, resolved.resolved_time_job_id,
-    case when resolved.resolved_time_job_id is not null then resolved.time_user_id end,
-    resolved.charging_basis_id, resolved.name,
+    resolved.material_line_id, resolved.change_line_id, resolved.resolved_time_job_id,
+    case when resolved.resolved_time_job_id is not null then resolved.time_user_id end, resolved.charging_basis_id, resolved.name,
     resolved.unit, coalesce(resolved.source_unit_label, resolved.unit),
     resolved.quantity, resolved.decision, resolved.reason, resolved.unit_price_cents, resolved.price_quantity,
     resolved.tax_rate_basis_points, resolved.amount_cents,
@@ -368,9 +403,9 @@ begin
   -- A step hands on in the sign of what remains.
   if p_corrects_step_id is null and exists (
     select 1 from public.billing_step_positions position
-    join app_private.billing_source_totals(p_organization_id,
-      array[position.order_line_id], array[position.material_line_id]) total
-      on total.source_id = coalesce(position.order_line_id, position.material_line_id)
+    join app_private.billing_line_totals(p_organization_id, array[position.order_line_id],
+      array[position.material_line_id], array[position.change_line_id]) total
+      on total.source_id = coalesce(position.order_line_id, position.material_line_id, position.change_line_id)
     where position.organization_id = p_organization_id and position.step_id = v_step_id
       and sign(position.quantity) <> sign(total.available)
   ) then
@@ -457,12 +492,13 @@ begin
   if exists (
     with touched as (
       select array_agg(distinct position.order_line_id) filter (where position.order_line_id is not null) as orders,
-        array_agg(distinct position.material_line_id) filter (where position.material_line_id is not null) as materials
+        array_agg(distinct position.material_line_id) filter (where position.material_line_id is not null) as materials,
+        array_agg(distinct position.change_line_id) filter (where position.change_line_id is not null) as changes
       from public.billing_step_positions position
       where position.organization_id = p_organization_id and position.step_id = v_step_id
     ),
     this_step as (
-      select coalesce(position.order_line_id, position.material_line_id) as source_id,
+      select coalesce(position.order_line_id, position.material_line_id, position.change_line_id) as source_id,
         coalesce(sum(position.quantity) filter (where position.decision = 'billable'), 0) as billable,
         coalesce(sum(position.quantity) filter (where position.decision = 'excluded'), 0) as excluded
       from public.billing_step_positions position
@@ -471,8 +507,8 @@ begin
     )
     select 1
     from touched
-    cross join lateral app_private.billing_source_totals(p_organization_id, coalesce(touched.orders, '{}'),
-      coalesce(touched.materials, '{}')) total
+    cross join lateral app_private.billing_line_totals(p_organization_id, coalesce(touched.orders, '{}'),
+      coalesce(touched.materials, '{}'), coalesce(touched.changes, '{}')) total
     join this_step on this_step.source_id = total.source_id
     where app_private.billing_overshoot(total.billable + total.excluded, total.available)
         > app_private.billing_overshoot(total.billable + total.excluded - this_step.billable - this_step.excluded,
@@ -586,17 +622,26 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
     join work_orders on work_orders.id = line.order_id
     where line.organization_id = p_organization_id and line.kind = 'free' and line.quantity is not null
   ),
+  billable_changes as (
+    select * from app_private.billing_order_changes(p_organization_id, p_kind, p_work_id)
+  ),
+  change_sources as (
+    select line.* from public.order_change_lines line
+    join billable_changes change on change.acceptance_id = line.acceptance_id
+    where line.organization_id = p_organization_id and line.kind = 'free' and line.quantity is not null
+  ),
   material_sources as (
-    select line.id, line.source_kind = 'order_line' as from_order, item.is_billable
+    select line.id, line.source_kind in ('order_line', 'order_change_line') as from_order, item.is_billable
     from public.job_material_lines line
     join public.inventory_items item on item.organization_id = p_organization_id and item.id = line.item_id
     where line.organization_id = p_organization_id and line.status <> 'cancelled'
       and ((p_kind = 'job' and line.job_id = p_work_id) or (p_kind = 'project' and line.project_id = p_work_id))
   ),
   totals as (
-    select * from app_private.billing_source_totals(p_organization_id,
+    select * from app_private.billing_line_totals(p_organization_id,
       coalesce((select array_agg(id) from order_sources), '{}'),
-      coalesce((select array_agg(id) from material_sources), '{}'))
+      coalesce((select array_agg(id) from material_sources), '{}'),
+      coalesce((select array_agg(id) from change_sources), '{}'))
   ),
   time_jobs as (
     select job.id, job.job_number, job.title from public.jobs job
@@ -664,6 +709,23 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
             where line.order_id = work_orders.id)
         ) order by work_orders.created_at, work_orders.id), '[]'::jsonb)
       from work_orders),
+    'changes', (
+      select coalesce(jsonb_agg(jsonb_build_object(
+          'id', change.acceptance_id,
+          'offerNumber', change.offer_number,
+          'title', change.title,
+          'lines', (
+            select coalesce(jsonb_agg(jsonb_build_object(
+                'id', line.id, 'number', line.number, 'name', line.name, 'quantity', line.quantity::text,
+                'unit', line.unit, 'unitLabel', line.unit_label, 'unitPriceCents', line.unit_price_cents,
+                'priceQuantity', line.price_quantity, 'taxRateBasisPoints', line.tax_rate_basis_points,
+                'billable', total.billable::text, 'excluded', total.excluded::text)
+              order by line.position), '[]'::jsonb)
+            from change_sources line
+            join totals total on total.source_kind = 'nachtrag' and total.source_id = line.id
+            where line.acceptance_id = change.acceptance_id)
+        ) order by change.created_at, change.acceptance_id), '[]'::jsonb)
+      from billable_changes change),
     'material', (
       select coalesce(jsonb_agg(jsonb_build_object('lineId', total.source_id,
           'billable', total.billable::text, 'excluded', total.excluded::text,
@@ -693,7 +755,7 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
             select coalesce(jsonb_agg(jsonb_build_object(
                 'id', position.id, 'sourceKind', position.source_kind,
                 'sourceId', coalesce(position.order_line_id::text, position.material_line_id::text,
-                  position.charging_basis_id::text,
+                  position.change_line_id::text, position.charging_basis_id::text,
                   position.time_job_id::text || ':' || position.time_user_id::text),
                 'name', position.name, 'quantity', position.quantity::text, 'unit', position.unit,
                 'unitLabel', position.unit_label, 'decision', position.decision,

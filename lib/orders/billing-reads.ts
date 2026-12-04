@@ -54,7 +54,7 @@ import { readWorkChargingBases } from './charging-basis-reads';
 import { personSchema } from './reads';
 
 // The reads of the billing review (get_billing_review, newest in
-// supabase/migrations/20271020210000_bill_work_by_its_charging_basis.sql).
+// supabase/migrations/20271105120000_bill_work_by_its_charging_basis.sql).
 // Only Admin and Büro read them. The office's review carries the kept costs,
 // valued here from each position's frozen cost basis by E1's line rule; the
 // reader for invoice drafts carries none. Approved time and travel come
@@ -84,6 +84,20 @@ const positionSchema = z.object({
 /** A position as the reader for invoice drafts passes it on: without its cost. */
 const reviewedPositionSchema = positionSchema.omit({ costAmountCents: true, costPriceQuantity: true });
 
+/** A priced line of an order or of a change, with what steps handed on of it. */
+const fixedPriceLineSchema = z.object({
+  id: uuidSchema,
+  number: z.string().nullable(),
+  name: z.string(),
+  quantity: z.string(),
+  unit: z.string(),
+  unitLabel: z.string().nullable(),
+  unitPriceCents: z.number().int(),
+  priceQuantity: z.literal(PRICE_QUANTITIES),
+  taxRateBasisPoints: z.number().int(),
+  ...handedOnSchema,
+});
+
 const reviewRowSchema = z.object({
   /** A job's project holds an order, which supersedes the job's own Abrechnungsgrundlage. */
   projectOrdered: z.boolean(),
@@ -92,20 +106,15 @@ const reviewRowSchema = z.object({
       id: uuidSchema,
       offerId: uuidSchema,
       offerNumber: z.string(),
-      lines: z.array(
-        z.object({
-          id: uuidSchema,
-          number: z.string().nullable(),
-          name: z.string(),
-          quantity: z.string(),
-          unit: z.string(),
-          unitLabel: z.string().nullable(),
-          unitPriceCents: z.number().int(),
-          priceQuantity: z.literal(PRICE_QUANTITIES),
-          taxRateBasisPoints: z.number().int(),
-          ...handedOnSchema,
-        }),
-      ),
+      lines: z.array(fixedPriceLineSchema),
+    }),
+  ),
+  changes: z.array(
+    z.object({
+      id: uuidSchema,
+      offerNumber: z.string(),
+      title: z.string(),
+      lines: z.array(fixedPriceLineSchema),
     }),
   ),
   material: z.array(
@@ -477,34 +486,33 @@ function personOf(sourceId: string): string {
   return sourceId.split(':')[1] ?? '';
 }
 
-/** An order with its priced lines as sources, each at its own fixed price. */
-function orderSources(order: ReviewRow['orders'][number]): BillingReview['orders'][number] {
-  return {
-    id: order.id,
-    offerNumber: order.offerNumber,
-    sources: order.lines.map((line) => ({
-      kind: 'auftragsumfang',
-      id: line.id,
-      number: line.number,
-      name: line.name,
-      detail: null,
-      unit: line.unit,
-      unitLabel: line.unitLabel ?? line.unit,
-      available: thousandthsOf(line.quantity),
-      handedOn: handedOnOf(line),
-      price: {
-        unitPriceCents: line.unitPriceCents,
-        priceQuantity: line.priceQuantity,
-        taxRateBasisPoints: line.taxRateBasisPoints,
-      },
-      rateLeistungId: null,
-      heldAtPrices: [],
+/** An order's or a change's priced lines as sources, each at its own fixed price. */
+function fixedPriceSources(
+  kind: 'auftragsumfang' | 'nachtrag',
+  lines: readonly z.infer<typeof fixedPriceLineSchema>[],
+): BillingSource[] {
+  return lines.map((line) => ({
+    kind,
+    id: line.id,
+    number: line.number,
+    name: line.name,
+    detail: null,
+    unit: line.unit,
+    unitLabel: line.unitLabel ?? line.unit,
+    available: thousandthsOf(line.quantity),
+    handedOn: handedOnOf(line),
+    price: {
+      unitPriceCents: line.unitPriceCents,
+      priceQuantity: line.priceQuantity,
       taxRateBasisPoints: line.taxRateBasisPoints,
-      cost: null,
-      includedIn: null,
-      notBillable: false,
-    })),
-  };
+    },
+    rateLeistungId: null,
+    heldAtPrices: [],
+    taxRateBasisPoints: line.taxRateBasisPoints,
+    cost: null,
+    includedIn: null,
+    notBillable: false,
+  }));
 }
 
 /**
@@ -590,8 +598,19 @@ export async function readBillingReview(
   return {
     success: true,
     review: {
+      projectOrdered: row.projectOrdered,
       work: { ...work.data, ...header },
-      orders: row.orders.map(orderSources),
+      orders: row.orders.map(({ id, offerNumber, lines }) => ({
+        id,
+        offerNumber,
+        sources: fixedPriceSources('auftragsumfang', lines),
+      })),
+      changes: row.changes.map(({ id, offerNumber, title, lines }) => ({
+        id,
+        offerNumber,
+        title,
+        sources: fixedPriceSources('nachtrag', lines),
+      })),
       chargingBasis: basis && { kind: basis.basis.kind, version: basis.version },
       festpreis: basis && festpreisSource(basis, row.steps),
       material,
@@ -622,7 +641,8 @@ export async function readBillingReview(
  * Every reviewed position of a job or project, in step order, for an invoice
  * draft: each with its step, source, quantity, frozen net price and VAT rate,
  * billable or excluded with its reason. Admin and Büro only; no cost and no
- * person: time and travel name their job as their source. E2c's
+ * person: time and travel name their job as their source, a released
+ * change's line (`nachtrag`) its own id. E2c's
  * invoice draft (werk-flow/werkflow-planning#462) is its first caller; until
  * it lands, only the boundary test calls it.
  * @internal

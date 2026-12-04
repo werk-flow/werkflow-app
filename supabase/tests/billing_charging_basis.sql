@@ -5,7 +5,7 @@
 -- steps as on ordered work, and a step reviewed at a version replaced since
 -- is refused; work with neither, and a Festpreis an order of
 -- the work or its project superseded, take no new step (migration
--- 20271020210000_bill_work_by_its_charging_basis.sql).
+-- 20271105120000_bill_work_by_its_charging_basis.sql).
 begin;
 
 insert into auth.users (
@@ -248,15 +248,22 @@ $$;
 -- The review names each part by its version's id, as the invoice reader passes it on.
 do $$
 declare
-  v_ids text;
+  v_parts jsonb;
 begin
-  select string_agg(distinct position ->> 'sourceId', ',' order by position ->> 'sourceId') into v_ids
+  select jsonb_agg(jsonb_build_array((step ->> 'number')::integer,
+      part.ordinality, part.value ->> 'sourceId') order by (step ->> 'number')::integer, part.ordinality)
+    into v_parts
   from jsonb_array_elements(public.get_billing_review('39450000-0000-4000-8000-000000000010', 'job',
     '39450000-0000-4000-8000-000000000050') -> 'steps') step,
-    jsonb_array_elements(step -> 'positions') position;
-  if v_ids is distinct from (select string_agg(id::text, ',' order by id::text) from ids
-    where name in ('festpreis1', 'festpreis3')) then
-    raise exception 'the review named the parts %', v_ids;
+    jsonb_array_elements(step -> 'positions') with ordinality part(value, ordinality);
+  if v_parts is distinct from jsonb_build_array(
+    jsonb_build_array(1, 1, pg_temp.id('festpreis1')),
+    jsonb_build_array(2, 1, pg_temp.id('festpreis1')),
+    jsonb_build_array(2, 2, pg_temp.id('festpreis1')),
+    jsonb_build_array(3, 1, pg_temp.id('festpreis1')),
+    jsonb_build_array(4, 1, pg_temp.id('festpreis1')),
+    jsonb_build_array(5, 1, pg_temp.id('festpreis3'))) then
+    raise exception 'each reviewed step and position must name its own Festpreis version: %', v_parts;
   end if;
 end;
 $$;
@@ -311,10 +318,25 @@ declare
   v_target text;
   v_offer uuid;
   v_document uuid;
+  v_artifact uuid := gen_random_uuid();
+  v_extra uuid;
+  v_review jsonb;
 begin
-  foreach v_target in array array['job', 'project'] loop
-    v_offer := public.create_offer('39450000-0000-4000-8000-000000000002', '39450000-0000-4000-8000-000000000010',
-      gen_random_uuid(), 'Bad Hofweg 1', '39450000-0000-4000-8000-000000000020', null, null, null, null);
+  foreach v_target in array array['job', 'project', 'nachtrag'] loop
+    if v_target = 'nachtrag' then
+      perform public.create_work_artifact_revision('39450000-0000-4000-8000-000000000010',
+        '39450000-0000-4000-8000-000000000002', v_artifact, v_artifact, null,
+        pg_temp.id('ordered'), null, 'change_work', 'customer_facing', now(), 'Zusätzliche Montage',
+        '{"changeDescription":"Montage ergänzen","changeReason":"Kundenwunsch","requestedByContext":"Erika vor Ort"}',
+        null, null, true, gen_random_uuid(), null);
+      select id into strict v_extra from public.order_extras
+      where organization_id = '39450000-0000-4000-8000-000000000010' and work_artifact_id = v_artifact;
+      v_offer := public.create_extra_offer('39450000-0000-4000-8000-000000000002',
+        '39450000-0000-4000-8000-000000000010', v_extra, 1, gen_random_uuid());
+    else
+      v_offer := public.create_offer('39450000-0000-4000-8000-000000000002', '39450000-0000-4000-8000-000000000010',
+        gen_random_uuid(), 'Bad Hofweg 1', '39450000-0000-4000-8000-000000000020', null, null, null, null);
+    end if;
     v_document := gen_random_uuid();
     perform public.save_offer_content('39450000-0000-4000-8000-000000000002',
       '39450000-0000-4000-8000-000000000010', v_offer, 1, gen_random_uuid(), jsonb_build_array(
@@ -330,9 +352,22 @@ begin
     perform public.accept_offer('39450000-0000-4000-8000-000000000002', '39450000-0000-4000-8000-000000000010',
       v_offer, 2, gen_random_uuid(), 1, 'Erika Musterfrau', (now() at time zone 'Europe/Berlin')::date,
       'unterschrift', '', '{}', '{"netCents": 80000, "taxCents": 15200, "grossCents": 95200}');
-    insert into ids values (case v_target when 'job' then 'ordered' else 'ordered-project' end,
+    if v_target = 'nachtrag' then
+      perform public.decide_order_extra('39450000-0000-4000-8000-000000000010',
+        '39450000-0000-4000-8000-000000000002', v_extra,
+        (select version from public.order_extras where id = v_extra), gen_random_uuid(), 'release', null, null);
+      v_review := public.get_billing_review('39450000-0000-4000-8000-000000000010', 'job', pg_temp.id('ordered'));
+      if v_review #>> '{changes,0,lines,0,name}' is distinct from 'Montagepauschale'
+        or v_review #>> '{changes,0,lines,0,unitPriceCents}' is distinct from '80000'
+        or jsonb_array_length(v_review -> 'changes') is distinct from 1 then
+        raise exception 'ordered work must still review its released Nachtrag lines beside Festpreis-only work: %',
+          v_review -> 'changes';
+      end if;
+    else
+      insert into ids values (case v_target when 'job' then 'ordered' else 'ordered-project' end,
       (public.convert_offer_to_work('39450000-0000-4000-8000-000000000002', '39450000-0000-4000-8000-000000000010',
         v_offer, 3, gen_random_uuid(), v_target, 'Bad Hofweg 1') ->> 'workId')::uuid);
+    end if;
   end loop;
 end;
 $$;
@@ -365,6 +400,13 @@ end;
 $$;
 select pg_temp.save('39450000-0000-4000-8000-000000000053',
   jsonb_build_array(pg_temp.part('child', 10000, 'billable', '-1', -10000)), 1, pg_temp.id('child-step'));
+do $$
+begin
+  if pg_temp.festpreis_total('39450000-0000-4000-8000-000000000053') is distinct from 0 then
+    raise exception 'the correction must return the 100 EUR part of child-step';
+  end if;
+end;
+$$;
 
 -- The employee runs nothing: no client role holds a grant on the step function.
 reset role;

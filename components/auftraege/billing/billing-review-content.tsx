@@ -21,7 +21,6 @@ import {
   festpreisKey,
   festpreisOpenCents,
   heldBalance,
-  initialFestpreisForm,
   initialRowForm,
   openOf,
   overReviewed,
@@ -31,15 +30,18 @@ import {
   rowAmountCents,
   rowFieldId,
   sourceKey,
+  stepForms,
   type RowForm,
 } from '@/lib/orders/billing-form';
-import type {
-  BillingPrice,
-  BillingReview,
-  BillingSource,
-  BillingStep,
-  FestpreisSource,
-  SaveBillingStepInput,
+import {
+  hasFixedPrice,
+  reviewSources,
+  type BillingPrice,
+  type BillingReview,
+  type BillingSource,
+  type BillingStep,
+  type FestpreisSource,
+  type SaveBillingStepInput,
 } from '@/lib/orders/billing-types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { ChoiceField, ReasonField, type RowFieldProps } from './billing-row-fields';
@@ -131,7 +133,7 @@ function SourceControls({ source, form, errors, disabled, onChange }: RowProps) 
           />
         </Field>
       )}
-      {form.choice !== 'skip' && source.kind !== 'auftragsumfang' && (
+      {form.choice !== 'skip' && !hasFixedPrice(source.kind) && (
         <Field
           label={`Preis netto je ${source.price && source.price.priceQuantity !== 1 ? `${source.price.priceQuantity} ` : ''}${source.unitLabel}`}
           htmlFor={rowFieldId(key, 'price')}
@@ -176,6 +178,7 @@ function SourceBadge({ source }: { source: BillingSource }) {
 
 const AVAILABLE_LABELS: Record<BillingSource['kind'], string> = {
   auftragsumfang: 'Bestellt',
+  nachtrag: 'Bestellt',
   material: 'Verbraucht',
   time: 'Freigegeben',
   travel: 'Freigegeben',
@@ -221,23 +224,6 @@ function SourceRow({ source, form, errors, disabled, onChange }: RowProps) {
       )}
     </div>
   );
-}
-
-/**
- * What each row shows, adds to the total and saves: its edit, or its default, also for a source a
- * refresh added; the Festpreis's under its own key.
- */
-function stepForms(
-  sources: readonly BillingSource[],
-  festpreis: FestpreisSource | null,
-  edited: Readonly<Record<string, RowForm>>,
-): Record<string, RowForm> {
-  const forms: Record<string, RowForm> = Object.fromEntries(
-    sources.map((source) => [sourceKey(source), edited[sourceKey(source)] ?? initialRowForm(source)]),
-  );
-  if (festpreis)
-    forms[festpreisKey(festpreis)] = edited[festpreisKey(festpreis)] ?? initialFestpreisForm(festpreis);
-  return forms;
 }
 
 /** The net amount the step's billable rows add up to, as the save would value them. */
@@ -290,6 +276,16 @@ function SourceSections({
           )}
         </section>
       ))}
+      {review.changes.map((change) => (
+        <section key={change.id} aria-label={`Nachtrag aus ${change.offerNumber}`} className="space-y-3">
+          <SectionTitle>{`Nachtrag aus ${change.offerNumber}: ${change.title}`}</SectionTitle>
+          {change.sources.length ? (
+            change.sources.map(row)
+          ) : (
+            <EmptyState size="compact" title="Keine Position mit Menge im Nachtrag." />
+          )}
+        </section>
+      ))}
       <section aria-labelledby="billing-material-title" className="space-y-3">
         <SectionTitle id="billing-material-title">Verbrauchtes Material</SectionTitle>
         {review.material.length ? (
@@ -311,12 +307,19 @@ function SourceSections({
 }
 
 function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepSave }) {
-  const sources = [...review.orders.flatMap((order) => order.sources), ...review.material, ...review.time];
+  const sources = reviewSources(review);
   const { festpreis } = review;
-  const [edited, setEdited] = useState<Record<string, RowForm>>({});
-  // The basis version whose rates the form's edits keep across a refresh; a newer one refuses the save.
-  const [reviewedBasisVersion] = useState(review.chargingBasis?.version ?? null);
-  const forms = stepForms(sources, festpreis, edited);
+  const [draft, setDraft] = useState<{ rows: Record<string, RowForm>; basisVersion: number | null } | null>(
+    null,
+  );
+  // Capture the version with the first edit. Until then, defaults follow the latest review.
+  const reviewedBasisVersion = draft ? draft.basisVersion : (review.chargingBasis?.version ?? null);
+  const edit = (key: string, form: RowForm) =>
+    setDraft((current) => ({
+      rows: { ...current?.rows, [key]: form },
+      basisVersion: current ? current.basisVersion : (review.chargingBasis?.version ?? null),
+    }));
+  const forms = stepForms(sources, festpreis, draft?.rows ?? {});
   const festpreisForm = festpreis && forms[festpreisKey(festpreis)];
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { save, isPending, error, setError } = stepSave;
@@ -340,7 +343,7 @@ function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepS
       form={forms[sourceKey(source)] ?? initialRowForm(source)}
       errors={errors}
       disabled={isPending}
-      onChange={(form) => setEdited((current) => ({ ...current, [sourceKey(source)]: form }))}
+      onChange={(form) => edit(sourceKey(source), form)}
     />
   );
   return (
@@ -354,7 +357,7 @@ function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepS
             form={festpreisForm}
             errors={errors}
             disabled={isPending}
-            onChange={(form) => setEdited((current) => ({ ...current, [festpreisKey(festpreis)]: form }))}
+            onChange={(form) => edit(festpreisKey(festpreis), form)}
           />
         </section>
       )}
@@ -454,12 +457,7 @@ function CorrectionForm({
   );
 }
 
-/**
- * „Abrechnung prüfen“ of a job or project with an order or an
- * Abrechnungsgrundlage: the next step's
- * form, or a correction of a saved step, and every saved step with its
- * positions and kept costs.
- */
+/** „Abrechnung prüfen“: a new step or correction, and the saved steps with their kept costs. */
 export function BillingReviewContent({ review }: { review: BillingReview }) {
   const [correcting, setCorrecting] = useState<BillingStep | null>(null);
   // The step form starts afresh after its own accepted save only: a step another person saved keeps

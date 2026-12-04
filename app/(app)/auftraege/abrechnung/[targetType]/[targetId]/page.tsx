@@ -15,9 +15,7 @@ export default async function BillingReviewRoute({
   const result = await readBillingReview({ targetType: kind, targetId });
   return (
     <>
-      {/* A use, a return, a step with material elsewhere, recorded time or a decided Zeitkorrektur reads the review
-          again, also after a failed read; so does a new Abrechnungsgrundlage version or an offer's conversion,
-          which touch the job or project row. */}
+      {/* Material, time, Nachträge, charging bases and offer conversions refresh the review. */}
       <LiveRouteRefresh
         tables={[
           'job_material_lines',
@@ -26,6 +24,7 @@ export default async function BillingReviewRoute({
           'time_correction_requests',
           'jobs',
           'projects',
+          'work_artifacts',
         ]}
       />
       <BillingReviewPage result={result} />

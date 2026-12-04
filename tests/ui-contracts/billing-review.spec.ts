@@ -17,6 +17,48 @@ async function decide(page: Page, title: string, choice: string) {
 const writes = (page: Page) => page.evaluate(() => window.uiContractWrites.calls);
 const save = (page: Page) => page.getByRole('button', { name: 'Schritt speichern', exact: true });
 
+test('a project order superseding an empty job review shows where du record new steps', async ({ page }) => {
+  await openContractFixture(page, 'billing-review');
+  await page.getByRole('button', { name: 'Projektauftrag laden', exact: true }).click();
+  await expect(visibleText(page, /Neue Schritte erfasst du im Projekt/)).toBeVisible();
+  await expect(visibleText(page, 'Noch kein Auftragsumfang')).toHaveCount(0);
+  await expect(save(page)).toHaveCount(0);
+});
+
+test('a pristine billing form adopts the refreshed basis version and price before the first edit', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'billing-review');
+  await page.getByRole('button', { name: 'Grundlage öffnen', exact: true }).click();
+  await page.getByRole('button', { name: 'Grundlage aktualisieren', exact: true }).click();
+  await decide(page, 'Kupferrohr 15 mm', 'Abrechenbar');
+  await save(page).click();
+  await expectHeldWrite(page, 'saveBillingStep');
+  expect((await writes(page))[0]?.input).toMatchObject({
+    expectedBasisVersion: 2,
+    positions: [{ sourceKind: 'material', unitPriceCents: 1600 }],
+  });
+});
+
+test('an edited billing form keeps its reviewed version and the existing refusal after a refresh', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'billing-review');
+  await page.getByRole('button', { name: 'Grundlage öffnen', exact: true }).click();
+  await decide(page, 'Kupferrohr 15 mm', 'Abrechenbar');
+  await page.getByRole('button', { name: 'Grundlage aktualisieren', exact: true }).click();
+  await save(page).click();
+  await expectHeldWrite(page, 'saveBillingStep');
+  expect((await writes(page))[0]?.input).toMatchObject({
+    expectedBasisVersion: 1,
+    positions: [{ sourceKind: 'material', unitPriceCents: 1500 }],
+  });
+  await answerHeldWrite(page, 'basis_changed');
+  await expect(
+    visibleText(page, 'Inzwischen wurde die Abrechnungsgrundlage geändert. Lade die Seite neu.'),
+  ).toBeVisible();
+});
+
 test('a used fitting a refresh adds saves as the exclusion its row shows', async ({ page }) => {
   await openContractFixture(page, 'billing-review');
   await page.getByRole('button', { name: 'Verbrauch aktualisieren', exact: true }).click();
@@ -32,6 +74,37 @@ test('a used fitting a refresh adds saves as the exclusion its row shows', async
     positions: [
       { sourceKind: 'auftragsumfang', quantity: '8', decision: 'billable' },
       { sourceKind: 'material', quantity: '4', decision: 'excluded', reason: 'Im Auftragsumfang enthalten' },
+    ],
+  });
+});
+
+test('a released Nachtrag’s line saves at its own price, which the office cannot change', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'billing-review');
+  await page.getByRole('button', { name: 'Nachtrag freigeben', exact: true }).click();
+  const section = page.getByRole('region', { name: 'Nachtrag aus ANG-2026-022', exact: true });
+  await expect(section.getByText('Nachtrag aus ANG-2026-022: Zusätzlicher Heizkörper Bad')).toBeVisible();
+  const radiator = row(page, '1.1 Heizkörper 600 x 1000');
+  await expect(radiator.getByText('Offen 2 Stk.', { exact: true })).toBeVisible();
+  // A credit line of the change is open as a credit, never a Zeitkorrektur's.
+  const credit = row(page, '1.2 Gutschrift Altgerät');
+  await expect(credit.getByText('Gutschrift 1 Stk.', { exact: true })).toBeVisible();
+  await expect(credit.getByText(/Zeitkorrektur/)).toHaveCount(0);
+  await decide(page, '1.1 Heizkörper 600 x 1000', 'Abrechenbar');
+  await expect(radiator.getByRole('textbox', { name: /^Preis/ })).toHaveCount(0);
+  await expect(visibleText(page, 'Netto abrechenbar in diesem Schritt: 900,00 €')).toBeVisible();
+  await save(page).click();
+  await expectHeldWrite(page, 'saveBillingStep');
+  expect((await writes(page))[0]?.input).toMatchObject({
+    positions: [
+      {
+        sourceKind: 'nachtrag',
+        sourceId: '95500000-0000-4000-8000-000000000911',
+        quantity: '2',
+        decision: 'billable',
+        unitPriceCents: 45000,
+      },
     ],
   });
 });

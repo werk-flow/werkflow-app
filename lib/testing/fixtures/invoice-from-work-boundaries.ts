@@ -134,6 +134,7 @@ const review = () => ({
       ],
     },
   ],
+  changes: [],
   material: [],
   timeJobs: [],
   time: [],
@@ -207,7 +208,7 @@ world.rpc = ({ name, args }) => {
     return args.p_organization_id === ORGANIZATION_A && args.p_work_id === ownJob
       ? { data: review(), error: null }
       : {
-          data: { projectOrdered: false, orders: [], material: [], timeJobs: [], time: [], steps: [] },
+          data: { projectOrdered: false, orders: [], changes: [], material: [], timeJobs: [], time: [], steps: [] },
           error: null,
         };
   }

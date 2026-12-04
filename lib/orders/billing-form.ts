@@ -10,6 +10,7 @@ import {
   thousandthsOf,
 } from './billing-quantities';
 import {
+  hasFixedPrice,
   isTimeKind,
   type BillingDecision,
   type BillingSource,
@@ -142,7 +143,7 @@ export function initialRowForm(source: BillingSource): RowForm {
 type Parsed<Value> = { ok: true; value: Value } | { ok: false; errors: Record<string, string> };
 
 function rowPriceCents(source: BillingSource, form: RowForm): number | null | undefined {
-  return source.kind === 'auftragsumfang' ? source.price?.unitPriceCents : parseEuroCents(form.price);
+  return hasFixedPrice(source.kind) ? source.price?.unitPriceCents : parseEuroCents(form.price);
 }
 
 /**
@@ -238,6 +239,20 @@ function festpreisPosition(
     unitPriceCents: cents,
     priceQuantity: 1,
   };
+}
+
+/** Each row's edit or current default, including sources a refresh added. */
+export function stepForms(
+  sources: readonly BillingSource[],
+  festpreis: FestpreisSource | null,
+  edited: Readonly<Record<string, RowForm>>,
+): Record<string, RowForm> {
+  const forms: Record<string, RowForm> = Object.fromEntries(
+    sources.map((source) => [sourceKey(source), edited[sourceKey(source)] ?? initialRowForm(source)]),
+  );
+  if (festpreis)
+    forms[festpreisKey(festpreis)] = edited[festpreisKey(festpreis)] ?? initialFestpreisForm(festpreis);
+  return forms;
 }
 
 /** The step's positions, the Festpreis's part first, or each field's sentence. */

@@ -51,7 +51,7 @@ export function BillingReviewPage({
         subtitle={review.work.number ? `Abrechnung prüfen · ${review.work.number}` : 'Abrechnung prüfen'}
       />
       <PageBody maxWidth="wide">
-        {review.orders.length || review.chargingBasis || review.steps.length ? (
+        {review.orders.length || review.chargingBasis || review.steps.length || review.projectOrdered ? (
           <BillingReviewContent review={review} />
         ) : (
           <EmptyState

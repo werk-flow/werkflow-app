@@ -15,7 +15,7 @@ import {
   sourceKey,
   timePositionAmountCents,
 } from './billing-form';
-import type { BillingSource, BillingStep, FestpreisSource } from './billing-types';
+import { reviewSources, type BillingSource, type BillingStep, type FestpreisSource } from './billing-types';
 
 // The next step's form after a step: material in the Auftragsumfang is
 // prefilled as excluded only while something of it remains, and a source with
@@ -340,6 +340,35 @@ test('a correction between two credits keeps one balance per price, so no credit
   expect(timePositionAmountCents([first, second, corrected], key, -49, price)).toBe(-5);
 });
 
+// A released change's line is billed at its own frozen price, whatever the form's price field
+// holds: a credit line, three decimals, a price per 100 and two VAT rates, each rounded once.
+test.each([
+  { quantity: '-1', available: -1_000, cents: 5_000, per: 1, rate: 1900, amount: -5_000 },
+  { quantity: '2,125', available: 2_125, cents: 1_250, per: 1, rate: 700, amount: 2_656 },
+  { quantity: '150', available: 250_000, cents: 333, per: 100, rate: 1900, amount: 500 },
+  { quantity: '0,001', available: 1_000, cents: 45_000, per: 1, rate: 700, amount: 45 },
+] as const)(
+  'a change line of $quantity at $cents per $per keeps its own price: $amount',
+  ({ quantity, available, cents, per, rate, amount }) => {
+    const line: BillingSource = {
+      ...montage,
+      kind: 'nachtrag',
+      unit: 'piece',
+      unitLabel: 'Stk.',
+      available,
+      handedOn: { billable: 0, excluded: 0 },
+      price: { unitPriceCents: cents, priceQuantity: per, taxRateBasisPoints: rate },
+      taxRateBasisPoints: rate,
+    };
+    const form = { choice: 'billable' as const, quantity, price: '1,00', reason: '' };
+    expect(rowAmountCents(line, form)).toBe(amount);
+    expect(parseStepForm([line], { [sourceKey(line)]: form })).toMatchObject({
+      ok: true,
+      value: [{ sourceKind: 'nachtrag', unitPriceCents: cents, priceQuantity: per }],
+    });
+  },
+);
+
 // „Alles Offene abrechnen“ hands on everything that remains as the review page
 // prefills it: what the page leaves to the office as billable, at its price.
 const seals: BillingSource = {
@@ -398,6 +427,42 @@ test('Alles Offene abrechnen hands on everything that remains, billable where th
       { ...billable(travel, '1.25'), unitPriceCents: 6500, priceQuantity: 1 },
       // A Zeitkorrektur lowered billed time: its credit at the price it was billed at.
       { ...billable(lowered, '-0.5'), unitPriceCents: 5800, priceQuantity: 1 },
+    ],
+  });
+});
+
+test('Alles Offene abrechnen hands on what remains of a released change at its own price, after the order', () => {
+  const radiator: BillingSource = {
+    ...montage,
+    kind: 'nachtrag',
+    id: '95400000-0000-4000-8000-000000000007',
+    number: '1.1',
+    name: 'Heizkörper 600 x 1000',
+    unit: 'piece',
+    unitLabel: 'Stk.',
+    available: 2_000,
+    handedOn: { billable: 1_000, excluded: 0 },
+    price: { unitPriceCents: 45000, priceQuantity: 1, taxRateBasisPoints: 1900 },
+  };
+  const sources = reviewSources({
+    orders: [{ id: '95400000-0000-4000-8000-000000000101', offerNumber: 'ANG-2026-014', sources: [montage] }],
+    changes: [
+      {
+        id: '95400000-0000-4000-8000-000000000201',
+        offerNumber: 'ANG-2026-022',
+        title: 'Bad',
+        sources: [radiator],
+      },
+    ],
+    material: [seals],
+    time: [],
+  });
+  expect(remainingStepPositions(sources)).toMatchObject({
+    ok: true,
+    value: [
+      { sourceKind: 'auftragsumfang', quantity: '6.5' },
+      { ...billable(radiator, '1'), unitPriceCents: 45000, priceQuantity: 1 },
+      { sourceKind: 'material', quantity: '150' },
     ],
   });
 });
