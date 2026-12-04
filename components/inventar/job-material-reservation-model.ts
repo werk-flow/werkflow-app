@@ -14,6 +14,9 @@ export type ReservationPlace = {
   limit: number;
 };
 
+/** The name of a Lager that is no longer active, where a hold can only be lowered. */
+export const ARCHIVED_PLACE = 'Archiviertes Lager';
+
 const stored = (quantity: number): number => Math.round(quantity * 1000) / 1000 + 0;
 
 /** Planned and not yet taken: what a line may hold at most. */
@@ -45,6 +48,21 @@ export function reservationPlaces(line: JobMaterialLine, locations: InventoryLoc
         },
       ];
     })
+    .concat(
+      // A hold at an archived Lager can still be lowered or released, never raised.
+      line.reservations
+        .filter(
+          (reservation) =>
+            !locations.some((location) => location.id === reservation.locationId && location.isActive),
+        )
+        .map((reservation) => ({
+          locationId: reservation.locationId,
+          name: ARCHIVED_PLACE,
+          free: 0,
+          held: reservation.quantity,
+          limit: reservation.quantity,
+        })),
+    )
     .sort((left, right) => left.name.localeCompare(right.name, 'de'));
 }
 

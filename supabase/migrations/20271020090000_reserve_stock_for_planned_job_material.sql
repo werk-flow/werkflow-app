@@ -149,6 +149,12 @@ begin
   from public.inventory_reservations reservation
   where reservation.job_material_line_id = old.id;
   if v_reserved is null then return new; end if;
+  -- Checked first, so a cancelling update cannot carry an article swap or a lower plan past them.
+  if new.item_id <> old.item_id
+    or v_reserved > greatest(0, new.planned_quantity - new.taken_quantity)
+  then
+    raise exception 'material_line_reserved' using detail = v_reserved::text;
+  end if;
   if new.status = 'cancelled' and old.status is distinct from 'cancelled' then
     perform app_private.lock_item_reservations(old.organization_id, old.item_id);
     for v_reservation in
@@ -160,12 +166,6 @@ begin
       perform app_private.lower_inventory_reservation(v_reservation, v_reservation.quantity,
         'line_removed', null, null);
     end loop;
-    return new;
-  end if;
-  if new.item_id <> old.item_id
-    or v_reserved > greatest(0, new.planned_quantity - new.taken_quantity)
-  then
-    raise exception 'material_line_reserved' using detail = v_reserved::text;
   end if;
   return new;
 end;
@@ -339,11 +339,12 @@ begin
     perform 1 from public.projects project
     where project.id = v_line.project_id and project.organization_id = p_organization_id for share;
   end if;
-  -- An archived article or Lager can still lower and release a hold; only raising one needs them active.
+  -- Locked as before, so an archive waits for this booking; an archived article
+  -- or Lager can still lower and release a hold, only raising one needs them active.
   select item.is_active and item.track_quantity into v_item_usable from public.inventory_items item
-  where item.organization_id = p_organization_id and item.id = v_item;
+  where item.organization_id = p_organization_id and item.id = v_item for share;
   select location.is_active into v_location_usable from public.inventory_locations location
-  where location.organization_id = p_organization_id and location.id = p_location_id;
+  where location.organization_id = p_organization_id and location.id = p_location_id for share;
   if v_location_usable is null then raise exception 'location_not_found'; end if;
 
   -- Stock row, then line, then the article's reservations: the order of record_inventory_movement.

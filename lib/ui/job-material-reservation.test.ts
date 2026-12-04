@@ -63,6 +63,11 @@ describe('reservationPlaces', () => {
     ]);
   });
 
+  test('a hold at an archived Lager stays offered, to lower or release only', () => {
+    const places = reservationPlaces(line({ reservations: [{ locationId: 'alt', quantity: 2 }] }), locations);
+    expect(places).toEqual([{ locationId: 'alt', name: 'Archiviertes Lager', free: 0, held: 2, limit: 2 }]);
+  });
+
   test('a Lager whose stock other jobs hold entirely is not offered', () => {
     const places = reservationPlaces(
       line({ stockByPlace: [{ locationId: 'lager', onHand: 4, reservedByOthers: 4 }] }),

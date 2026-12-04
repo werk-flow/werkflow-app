@@ -75,10 +75,10 @@ export function InventoryItemCardBody({
         </span>
         <span className="text-muted-foreground">
           {' '}
-          · Bestand {formatInventoryQuantity(item.totalOnHand, item.unit)}
+          · Bestand {formatInventoryQuantity(item.totalOnHand, item.unit, 3)}
           {item.reservedQuantity > 0 &&
             ` · Reserviert ${formatInventoryQuantity(item.reservedQuantity, item.unit, 3)}`}{' '}
-          · Offen geplant {formatInventoryQuantity(item.plannedQuantity, item.unit)}
+          · Offen geplant {formatInventoryQuantity(item.plannedQuantity, item.unit, 3)}
         </span>
       </p>
       <StockPlaces item={item} locations={locations} />
@@ -143,13 +143,13 @@ export function InventoryItemCells({
         <StockPlaces item={item} locations={locations} />
       </TableCell>
       <TableCell className="text-right tabular-nums">
-        {formatInventoryQuantity(item.totalOnHand, item.unit)}
+        {formatInventoryQuantity(item.totalOnHand, item.unit, 3)}
       </TableCell>
       <TableCell className="text-right tabular-nums text-muted-foreground">
         {formatInventoryQuantity(item.reservedQuantity, item.unit, 3)}
       </TableCell>
       <TableCell className="text-right tabular-nums text-muted-foreground">
-        {formatInventoryQuantity(item.plannedQuantity, item.unit)}
+        {formatInventoryQuantity(item.plannedQuantity, item.unit, 3)}
       </TableCell>
       <TableCell
         className={cn(

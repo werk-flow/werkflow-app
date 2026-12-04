@@ -379,10 +379,23 @@ begin
       org, admin, line_e, fitting, lager)) is distinct from 'item_not_found' then
     raise exception 'an archived article must lower its hold but never raise it';
   end if;
-  update public.job_material_lines set status = 'cancelled' where id = line_e;
-  if pg_temp.reserved(line_e, lager) is distinct from 0
-    or not exists (select 1 from public.inventory_reservation_events where job_material_line_id = line_e
-      and kind = 'line_removed' and quantity_delta = -1 and actor_id is null) then
+  if pg_temp.refusal(format('update public.job_material_lines set status = %L, planned_quantity = 1 where id = %L',
+      'cancelled', line_e)) is distinct from 'material_line_reserved'
+    or pg_temp.refusal(format('update public.job_material_lines set status = %L, item_id = %L where id = %L',
+      'cancelled', 'c1800000-0000-4000-8000-000000000021', line_e)) is distinct from 'material_line_reserved' then
+    raise exception 'a cancelling update must not carry a lower plan or another article past the hold';
+  end if;
+end $$;
+
+-- The previous release's own write: a status-only cancellation as the service role.
+set local role service_role;
+update public.job_material_lines set status = 'cancelled' where id = 'c1800000-0000-4000-8000-0000000000e1';
+reset role;
+do $$ begin
+  if pg_temp.reserved('c1800000-0000-4000-8000-0000000000e1', 'c1800000-0000-4000-8000-000000000030') is distinct from 0
+    or not exists (select 1 from public.inventory_reservation_events
+      where job_material_line_id = 'c1800000-0000-4000-8000-0000000000e1'
+        and kind = 'line_removed' and quantity_delta = -1 and actor_id is null) then
     raise exception 'cancelling a reserved line directly must release its hold in the same statement';
   end if;
 end $$;

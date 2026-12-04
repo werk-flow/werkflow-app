@@ -216,8 +216,24 @@ do $$ begin
   perform public.set_job_material_reservation('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-0000000000b5', 'c1810000-0000-4000-8000-000000000022', 'c1810000-0000-4000-8000-000000000030', 3);
   perform public.set_job_material_reservation('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-0000000000b6', 'c1810000-0000-4000-8000-000000000022', 'c1810000-0000-4000-8000-000000000031', 3);
 end $$;$setup$);
+-- Q's session holds Q's line first: P's take, which shortens Q's hold, must not wait for it.
+select dblink_exec('reserve_second', 'begin');
+select * from dblink('reserve_second', $lock$select 1 from public.job_material_lines where id = 'c1810000-0000-4000-8000-0000000000b6' for no key update$lock$) as locked(line integer);
 select dblink_exec('reserve_first', 'begin');
-select * from dblink('reserve_first', $first$select movement_id from public.record_inventory_movement('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-000000000022', 'c1810000-0000-4000-8000-000000000031', 'job_take', -1, 'c1810000-0000-4000-8000-000000000056', null, 'c1810000-0000-4000-8000-0000000000b5')$first$) as taken(movement_id uuid);
+select dblink_send_query('reserve_first', $first$select movement_id from public.record_inventory_movement('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-000000000022', 'c1810000-0000-4000-8000-000000000031', 'job_take', -1, 'c1810000-0000-4000-8000-000000000056', null, 'c1810000-0000-4000-8000-0000000000b5')$first$);
+do $$
+declare
+  first_pid integer := (select p.first_pid from reserve_pids p);
+  second_pid integer := (select p.second_pid from reserve_pids p);
+begin
+  while dblink_is_busy('reserve_first') = 1 loop
+    if second_pid = any(pg_blocking_pids(first_pid)) then
+      perform pg_temp.fail('a take must not wait for the line whose hold it shortens');
+    end if;
+  end loop;
+  perform * from dblink_get_result('reserve_first') as taken(movement_id uuid);
+  perform * from dblink_get_result('reserve_first') as done(movement_id uuid);
+end $$;
 select dblink_send_query('reserve_second', $second$select pg_temp.try_reserve($call$select public.record_inventory_movement('c1810000-0000-4000-8000-000000000010', 'c1810000-0000-4000-8000-000000000001', 'c1810000-0000-4000-8000-000000000022', 'c1810000-0000-4000-8000-000000000030', 'job_take', -1, 'c1810000-0000-4000-8000-000000000057', null, 'c1810000-0000-4000-8000-0000000000b6')$call$)$second$);
 select pg_temp.await_reserve_wait();
 select dblink_exec('reserve_first', 'commit');
@@ -228,6 +244,7 @@ do $$ declare answer text; begin
     perform pg_temp.fail(format('crossed takes that shorten each other must both book: %s', answer));
   end if;
 end $$;
+select dblink_exec('reserve_second', 'commit');
 do $$ declare holds text; same_commit boolean; begin
   select facts.holds, facts.same_commit into holds, same_commit from dblink('reserve_setup', $read$
     select string_agg(reservation.quantity::text, ',' order by reservation.job_material_line_id),

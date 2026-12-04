@@ -13,7 +13,7 @@ import {
 } from '@/lib/inventory/types';
 import { cn } from '@/lib/utils';
 import { openMaterialQuantity } from './job-material-dialog-model';
-import { openPlannedQuantity } from './job-material-reservation-model';
+import { ARCHIVED_PLACE, openPlannedQuantity } from './job-material-reservation-model';
 import { WARNING_BADGE_CLASSES } from './inventory-row-format';
 import { MaterialQuantityPills } from './material-movement-pill';
 
@@ -145,7 +145,7 @@ function MaterialLineSummary({
             .map(
               (reservation) =>
                 `${formatInventoryQuantity(reservation.quantity, line.unit, 3)} in ${
-                  locations.find((location) => location.id === reservation.locationId)?.name ?? 'einem Lager'
+                  locations.find((location) => location.id === reservation.locationId)?.name ?? ARCHIVED_PLACE
                 }`,
             )
             .join(', ')}
