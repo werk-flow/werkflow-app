@@ -435,6 +435,6 @@ The response is private with `no-store`. Its content version is its ETag; unchan
 
 - **Range.** `from` and `to` are Berlin dates in order, at most 62 days with both ends included. Any other range answers `rejected` with `invalid`. No other query value widens the read.
 - **Entries.** Each entry has its approval `status`, the open `Zeitkorrektur` that would change it, and `inClosedPeriod` when a closed period holds its day. The device never computes a Berlin date for that.
-- **Zeitkonto.** The balance, the newest 24 months and the newest 50 account events, each list with a flag for older items, as on the page.
+- **Zeitkonto.** As on the page: the balance, the caller's months among the organization's newest 24 calculated months with a flag when the organization has older ones, and the newest 50 account events with a flag for older events.
 - **Freshness.** A source that cannot be read completely fails the request with `retry` and `unavailable`, never as an empty list. The response is private and `no-store`. Its content version is its weak ETag, and unchanged content answers `304` after authorization. Read time does not change that version. A read has no operation id or replay outcome.
 - **Device.** The read adds no exception to [device data](#device-data).

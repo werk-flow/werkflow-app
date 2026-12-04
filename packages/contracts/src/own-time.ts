@@ -64,7 +64,11 @@ const ownTimeAccountSchema = z.strictObject({
       outcome: periodOutcomeSchema,
     }),
   ),
-  /** Older months exist; their result is inside the balance. */
+  /**
+   * The organization has calculated months older than its newest 24, as the
+   * page says; `periods` holds the caller's months among those 24, so a person
+   * hired later can see the flag with no older month of their own.
+   */
   hasMorePeriods: z.boolean(),
   events: z.array(
     z.strictObject({
