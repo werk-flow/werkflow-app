@@ -54,6 +54,7 @@ const positionArbitrary: fc.Arbitrary<OfferFreePosition> = fc
     source: null,
     cost,
     priceSource: { kind: 'manuell' },
+    packageSource: null,
   }));
 
 /** The rule, stated here on its own: only a normal Position counts in a sum. */

@@ -3,8 +3,7 @@ import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 import ts from 'typescript';
 import { readProductSources } from '../../ui/dialog-discovery';
-import { DIALOG_INVENTORY } from './dialog-inventory';
-import type { DialogInventoryEntry } from './dialog-inventory-types';
+import { DIALOG_INVENTORY, type DialogInventoryEntry } from './dialog-inventory';
 import { DYNAMIC_PHONE_ROUTES, EMPLOYEE_PHONE_ROUTES, MANAGER_PHONE_ROUTES } from './mobile-route-inventory';
 import { PAGE_TAB_SETS, type PageTabSet } from './page-tab-inventory';
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { useContext } from 'react';
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
 import { PageBody } from '@/components/shared/page-shell';
 import { ScrollRegion } from '@/components/ui/scroll-region';
@@ -14,6 +15,7 @@ import { cn, toLocalDateString } from '@/lib/utils';
 import { Plantafel } from './board/plantafel';
 import type { CalendarSurfaceActions } from './board/types';
 import { DayView } from './day-view/day-view';
+import { EmbeddedCalendarContext } from './embedded-calendar-context';
 import { MonthView } from './month-view/month-view';
 import type { CalendarMutations } from './mutations/use-calendar-mutations';
 import { ParkplatzPanel } from './parkplatz-panel';
@@ -74,7 +76,7 @@ export function CalendarBody({
           supplies the column slot: padding and clock clearance switched off. */}
       {/* The Parkplatz sits beside the calendar on a desktop, so the board keeps every column reachable. */}
       <div className="flex min-h-0 flex-1" {...unconfirmedMarker(unconfirmed)}>
-        <PageBody className="flex min-w-0 flex-col overflow-hidden p-0 pb-0 sm:p-0 sm:pb-0">
+        <CalendarColumn>
           <ScrollRegion
             name="calendar"
             axes="both"
@@ -101,7 +103,7 @@ export function CalendarBody({
               <CalendarSurface {...surface} />
             )}
           </ScrollRegion>
-        </PageBody>
+        </CalendarColumn>
         {surface.isAdminOrManager && overlays.parkplatzOpen && (
           <ParkplatzPanel
             jobs={surface.viewScope.filteredParkedJobs}
@@ -119,6 +121,14 @@ export function CalendarBody({
       </div>
     </>
   );
+}
+
+/** The calendar's column: the page body on `/kalender`, a plain column inside a page that owns the body. */
+function CalendarColumn({ children }: { children: React.ReactNode }): React.JSX.Element {
+  const className = 'flex min-w-0 flex-col overflow-hidden p-0 pb-0 sm:p-0 sm:pb-0';
+  if (useContext(EmbeddedCalendarContext))
+    return <div className={cn('min-h-0 flex-1', className)}>{children}</div>;
+  return <PageBody className={className}>{children}</PageBody>;
 }
 
 /** What the week board, the day view and the month all take. */

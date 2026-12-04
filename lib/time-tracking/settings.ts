@@ -1,6 +1,7 @@
 import { z } from '@/lib/zod';
 
 import type { Database, Json } from '@/lib/supabase/database.types';
+import type { StandbyRuleVersion } from './standby-rule';
 
 export type OrgBreakMode = Database['public']['Enums']['time_tracking_break_mode'];
 
@@ -35,11 +36,19 @@ export type BreakPolicyValues = Pick<
 >;
 
 /**
- * The organization's break rule: the current version and every earlier one.
- * A past day resolves against the version that applied to it
- * (`resolveBreakPolicyAtTimestamp`), so a rule change never moves it.
+ * The rules a day is split by: the organization's break rule, its current
+ * version and every earlier one, and the standby rule's versions
+ * (`standby-rule.ts`). A past day resolves against the versions that applied
+ * to it (`resolveBreakPolicyAtTimestamp`, `standbyCountsOn`), so a rule change
+ * never moves it.
  */
-export type BreakPolicy = BreakPolicyValues & { breakPolicyHistory: BreakPolicyHistoryEntry[] };
+export type BreakPolicy = BreakRule & { standbyRules: StandbyRuleVersion[] };
+
+/** The break rule alone: its current version and every earlier one. */
+export type BreakRule = BreakPolicyValues & { breakPolicyHistory: BreakPolicyHistoryEntry[] };
+
+/** The stored break rule of an organization, before its standby rule is read beside it. */
+export type OrganizationBreakRule = BreakRule & { organizationId: string };
 
 export type OrganizationTimeTrackingSettings = BreakPolicy & { organizationId: string };
 
@@ -51,6 +60,7 @@ export function breakPolicyOf(settings: BreakPolicy): BreakPolicy {
     autoBreakDurationMinutes: settings.autoBreakDurationMinutes,
     secondStep: settings.secondStep,
     breakPolicyHistory: settings.breakPolicyHistory,
+    standbyRules: settings.standbyRules,
   };
 }
 
@@ -88,6 +98,7 @@ export function breakPolicyKey(policy: BreakPolicyValues): string {
   return JSON.stringify(policy);
 }
 
+/** The settings of an organization without a settings row and without a standby switch. */
 export function getDefaultTimeTrackingSettings(organizationId: string): OrganizationTimeTrackingSettings {
   return {
     organizationId,
@@ -97,6 +108,7 @@ export function getDefaultTimeTrackingSettings(organizationId: string): Organiza
     // Only an organization created before the settings existed has no row: it keeps one step.
     secondStep: null,
     breakPolicyHistory: [],
+    standbyRules: [],
   };
 }
 
@@ -131,9 +143,8 @@ export function parseBreakPolicyHistory(value: Json | null | undefined): BreakPo
  * current rule.
  */
 export function normalizeTimeTrackingSettings(
-  input: Partial<BreakPolicyValues> &
-    Pick<OrganizationTimeTrackingSettings, 'organizationId' | 'breakPolicyHistory'>,
-): OrganizationTimeTrackingSettings {
+  input: Partial<BreakPolicyValues> & Pick<OrganizationBreakRule, 'organizationId' | 'breakPolicyHistory'>,
+): OrganizationBreakRule {
   return {
     organizationId: input.organizationId,
     breakMode: input.breakMode ?? 'manual',
@@ -145,7 +156,7 @@ export function normalizeTimeTrackingSettings(
 }
 
 export function resolveBreakPolicyAtTimestamp(
-  settings: BreakPolicy,
+  settings: BreakRule,
   referenceTimestamp?: string | Date | null,
 ): BreakPolicyValues {
   const history = settings.breakPolicyHistory;
@@ -195,8 +206,10 @@ export type TimeBreakdown = {
 export type DayPresence = {
   /** Everything clocked that day: work, standby and tracked break. */
   presenceMinutes: number;
-  /** The standby inside the presence: working time, but outside the break steps. */
+  /** The standby inside the presence: outside the break steps. */
   standbyMinutes: number;
+  /** The part of the standby that is no working time that day (`standbyIsWorkingTime`). */
+  uncountedStandbyMinutes: number;
   /** The break the person tracked; it counts under the manual rule only. */
   trackedBreakMinutes: number;
 };
@@ -205,7 +218,8 @@ export type DayPresence = {
  * A day's work, break and overtime, the one split the week and every live
  * view of today share (docs/features/time-tracking.md, „Break rule“ and
  * „Targets“). The automatic steps count the presence without standby;
- * standby is working time, so it counts toward the target and overtime.
+ * standby that is working time counts toward the target and overtime, the
+ * rest of the standby toward neither.
  * Overtime is the work beyond the target; an unknown target (`undefined`)
  * owes none, never an assumed 8 hours.
  */
@@ -221,7 +235,10 @@ export function computeDayBreakdown(
     settings.breakMode === 'manual' ? day.trackedBreakMinutes : automaticBreakMinutes(stepMinutes, settings);
   const presenceMinutes = Math.max(0, day.presenceMinutes);
   const clampedBreakMinutes = Math.max(0, Math.min(breakMinutes, presenceMinutes));
-  const netWorkMinutes = presenceMinutes - clampedBreakMinutes;
+  const netWorkMinutes = Math.max(
+    0,
+    presenceMinutes - clampedBreakMinutes - Math.max(0, day.uncountedStandbyMinutes),
+  );
   const overtimeMinutes =
     targetMinutes === undefined ? 0 : Math.max(0, netWorkMinutes - Math.max(0, targetMinutes));
   return {
@@ -327,7 +344,7 @@ const FIRST_VERSION_EFFECTIVE_FROM = new Date(0).toISOString();
  * of falling back to the new version.
  */
 export function appendBreakPolicyHistory(
-  current: BreakPolicy,
+  current: BreakRule,
   nextEntry: BreakPolicyHistoryEntry,
 ): BreakPolicyHistoryEntry[] {
   const history =

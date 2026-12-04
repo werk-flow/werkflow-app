@@ -1,6 +1,6 @@
 import { centsToEuroInput, parseEuroCents } from '@/lib/price-catalog/money';
 import { parseWholeNumberInput } from '@/lib/ui/decimal';
-import type { InvoiceDraftLine, InvoiceLineSource } from './line-sources';
+import type { DraftLineSource, InvoiceDraftLine } from './line-sources';
 import type { InvoiceDetail, InvoiceLineValues, InvoiceTaxRate, InvoiceTerms } from './types';
 
 // The draft editor's text state and its parse into the values the save sends.
@@ -19,7 +19,7 @@ export type DraftLineForm = {
   priceQuantity: InvoiceLineValues['priceQuantity'];
   taxRateBasisPoints: InvoiceTaxRate;
   /** The Leistung or article the line was copied from; null for a free line. */
-  source: InvoiceLineSource | null;
+  source: DraftLineSource | null;
 };
 
 export type DraftForm = {
@@ -53,7 +53,7 @@ export const TERM_FIELD_IDS = {
 } as const;
 
 /** A decimal typed with a comma or a dot, signed, at most three decimals: „-1,5“ → „-1.5“. */
-function parseQuantity(text: string): string | null {
+export function parseQuantity(text: string): string | null {
   const match = /^(-?)(\d{1,9})(?:[.,](\d{1,3}))?$/.exec(text.trim());
   if (!match) return null;
   const [, sign = '', whole = '0', fraction = ''] = match;

@@ -19,6 +19,7 @@ import {
   type OfferCalculation,
 } from './calculation';
 import type { PriceSourceClaim } from '@/lib/price-catalog/customer-conditions';
+import type { PackageInsert, PackageSource } from '@/lib/price-catalog/packages';
 import type {
   OfferAdjustment,
   OfferCostedSection,
@@ -53,6 +54,8 @@ export type PositionForm = DraftLineForm & {
   markup: string;
   /** Where the price came from; „manuell“ once the office types a price or a markup sets one. */
   priceSource: OfferPriceSource;
+  /** The Paket version a priced Position was inserted from; it stays while the office edits the Position. */
+  packageSource: PackageSource | null;
   positionType: OfferPositionType['kind'];
   /** The key of the Position an Alternativposition stands for; null until the office picks one. */
   alternativeTo: string | null;
@@ -119,6 +122,7 @@ export function contentFormOf(sections: readonly OfferCostedSection[], keyPrefix
         taxRateBasisPoints: position.taxRateBasisPoints,
         source: position.source,
         priceSource: position.priceSource,
+        packageSource: position.packageSource,
         positionType: position.positionType.kind,
         alternativeTo:
           position.positionType.kind === 'alternative'
@@ -151,6 +155,7 @@ export function emptyPosition(key: string, kind: OfferPosition['kind']): Positio
     ...(kind === 'adjustment' && { name: ADJUSTMENT_NAMES.rabatt }),
     ...costFields(null, line.priceQuantity),
     priceSource: { kind: 'manuell' },
+    packageSource: null,
     positionType: 'normal',
     alternativeTo: null,
     ...NO_ADJUSTMENT,
@@ -240,10 +245,40 @@ export function catalogPositionForm(key: string, line: OfferCatalogLine): Positi
     taxRateBasisPoints: line.taxRateBasisPoints,
     source: line.source,
     priceSource: line.priceSource,
+    packageSource: null,
     positionType: 'normal',
     alternativeTo: null,
     ...NO_ADJUSTMENT,
   };
+}
+
+/**
+ * The Positionen of a Paket the server priced (readOfferPackage), in its
+ * order, each with the Paket's quantity and its version, all editable. A
+ * catalog line takes a pick's values; a free line its own, at the manual
+ * price. `keyOf` names the editor's key of the n-th line.
+ */
+export function packagePositionForms(
+  insert: PackageInsert,
+  keyOf: (index: number) => string,
+): PositionForm[] {
+  return insert.lines.map((entry, index) => {
+    const key = keyOf(index);
+    const quantity = quantityInput(entry.quantity);
+    if (entry.kind === 'catalog') {
+      return { ...catalogPositionForm(key, entry.line), quantity, packageSource: insert.source };
+    }
+    return {
+      ...emptyPosition(key, 'free'),
+      name: entry.name,
+      description: entry.description,
+      quantity,
+      unit: entry.unit ?? '',
+      price: centsToEuroInput(entry.unitPriceCents),
+      taxRateBasisPoints: entry.taxRateBasisPoints,
+      packageSource: insert.source,
+    };
+  });
 }
 
 /** The position with a price the office typed: its own, so the markup that set the last one no longer applies. */
@@ -414,7 +449,11 @@ function parsePosition(
       const sentence = lineErrors[fieldId(field)];
       if (sentence) errors[fieldId(field)] = sentence;
     }
-    const source = position.source ? { kind: position.source.kind, id: position.source.id } : null;
+    // An offer's Position comes from the catalog only; a billing position names an invoice line's.
+    const source =
+      position.source && position.source.kind !== 'billing_position'
+        ? { kind: position.source.kind, id: position.source.id }
+        : null;
     return values && unitKnown && cost !== undefined && positionType
       ? {
           kind: 'free',
@@ -423,6 +462,7 @@ function parsePosition(
           source,
           cost,
           priceSource: priceSourceClaim(position.priceSource),
+          packageSource: position.packageSource && { versionId: position.packageSource.versionId },
         }
       : null;
   }

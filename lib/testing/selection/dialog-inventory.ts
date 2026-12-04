@@ -1,4 +1,5 @@
-import type { DialogAudit, DialogInventoryEntry } from './dialog-inventory-types';
+import { SERVICE_DIALOG_INVENTORY } from './service-dialog-inventory';
+import type { InventoriedRoute, SurfaceRole } from './mobile-route-inventory';
 
 /**
  * Every dialog, destructive confirmation and sheet that the product renders
@@ -12,6 +13,32 @@ import type { DialogAudit, DialogInventoryEntry } from './dialog-inventory-types
  * audit; the opener map in `tests/audit/support/dialog-openers.ts` is a
  * `Record` over the opener ids, so a missing opener does not compile.
  */
+type DialogAudit = {
+  route: InventoriedRoute;
+  role: SurfaceRole;
+  /** The opener in `tests/audit/support/dialog-openers.ts`, named `<area>.<dialog>`. */
+  opener: string;
+  /** The dialog's own tabs by their `value`, opened and measured one after another. */
+  tabs?: readonly string[];
+};
+
+/**
+ * Why a dialog cannot be opened in the audit world. A dialog that opens only
+ * after a server warning or with special data is opened with that data; it is
+ * never skipped for being hard to reach.
+ */
+type DialogSkipReason =
+  /** It renders only on a page outside the app shell and the route inventory. */
+  | 'outside-inventoried-pages'
+  /** It is a placeholder whose open state is always false. */
+  | 'never-opens'
+  /** It renders only in an organization released for WerkFlow KI, which the audit world's is not. */
+  | 'released-organization-only';
+
+export type DialogInventoryEntry =
+  | { audits: readonly DialogAudit[] }
+  | { skip: DialogSkipReason; note: string };
+
 export const DIALOG_INVENTORY = {
   "components/clock-fab.tsx#ClockFAB|{isClockedIn ? 'Laufende Zeiterfassung' : 'Zeiterfassung starten'}": {
     audits: [
@@ -87,6 +114,10 @@ export const DIALOG_INVENTORY = {
   "components/angebote/leistungen/leistung-dialog.tsx#LeistungDialog|{entry ? 'Leistung bearbeiten' : 'Leistung anlegen'}":
     {
       audits: [{ route: '/angebote/leistungen', role: 'admin', opener: 'commercial.leistung' }],
+    },
+  "components/angebote/leistungspakete/leistungspaket-dialog.tsx#PackageDialog|{entry ? 'Leistungspaket bearbeiten' : 'Leistungspaket anlegen'}":
+    {
+      audits: [{ route: '/angebote/leistungspakete', role: 'admin', opener: 'commercial.leistungspaket' }],
     },
   'components/angebote/leistungen/leistung-price-dialog.tsx#LeistungPriceDialog|Preise von „ {entry.name} “':
     {
@@ -477,112 +508,7 @@ export const DIALOG_INVENTORY = {
   'components/organization/join-org-dialog.tsx#JoinOrgDialog|Organisation beitreten': {
     audits: [{ route: '/dashboard', role: 'employee', opener: 'settings.join-org' }],
   },
-  'components/service/equipment-detail-content.tsx#EquipmentDetailContent|': {
-    audits: [
-      { route: '/service/anlagen/[equipmentNumber]', role: 'admin', opener: 'service.equipment-state' },
-    ],
-  },
-  'components/service/equipment-form-dialog.tsx#EquipmentFormDialog|{title}': {
-    audits: [
-      { route: '/service/anlagen', role: 'admin', opener: 'service.equipment-form' },
-      { route: '/service/anlagen/[equipmentNumber]', role: 'admin', opener: 'service.equipment-replace' },
-    ],
-  },
-  'components/service/equipment-reason-confirm-dialogs.tsx#EquipmentCorrectionDialog|Abschlussaktion korrigieren?':
-    {
-      audits: [
-        {
-          route: '/service/anlagen/[equipmentNumber]',
-          role: 'admin',
-          opener: 'service.equipment-correction',
-        },
-      ],
-    },
-  "components/service/equipment-reason-confirm-dialogs.tsx#EquipmentArchiveDialog|{item.archivedAt ? 'Anlage wiederherstellen?' : 'Anlage archivieren?'}":
-    {
-      audits: [
-        { route: '/service/anlagen/[equipmentNumber]', role: 'admin', opener: 'service.equipment-archive' },
-      ],
-    },
-  'components/service/equipment-source-dialog.tsx#EquipmentSourceDialog|Herkunftsnachweis verknüpfen': {
-    audits: [
-      { route: '/service/anlagen/[equipmentNumber]', role: 'admin', opener: 'service.equipment-source' },
-    ],
-  },
-  'components/service/equipment-work-link-dialog.tsx#EquipmentWorkLinkDialog|Arbeit verknüpfen': {
-    audits: [
-      { route: '/service/anlagen/[equipmentNumber]', role: 'admin', opener: 'service.equipment-work-link' },
-    ],
-  },
-  'components/service/maintenance-billing-dialog.tsx#MaintenanceBillingDialog|{labels[target.kind]}': {
-    audits: [
-      { route: '/service/wartung', role: 'admin', opener: 'service.billing-sykasoft' },
-      { route: '/service/wartung', role: 'admin', opener: 'service.billing-exempt' },
-      { route: '/service/wartung', role: 'admin', opener: 'service.billing-reverse' },
-    ],
-  },
-  'components/service/maintenance-coverage-dialog.tsx#MaintenanceCoverageDialog|Wartungsvertrag erfassen': {
-    audits: [{ route: '/service/wartung', role: 'admin', opener: 'service.coverage' }],
-  },
-  'components/service/maintenance-coverage-documents-dialog.tsx#MaintenanceCoverageDocumentsDialog|Dokumente zu {coverage.coverageNumber}':
-    {
-      audits: [{ route: '/service/wartung', role: 'admin', opener: 'service.coverage-documents' }],
-    },
-  'components/service/maintenance-coverage-follow-up-dialog.tsx#MaintenanceCoverageFollowUpDialog|Nachfassaktion anlegen':
-    {
-      audits: [{ route: '/service/wartung', role: 'admin', opener: 'service.coverage-follow-up' }],
-    },
-  "components/on-call/on-call-shift-dialog.tsx#OnCallShiftDialog|{props.shift ? 'Bereitschaft ändern' : 'Bereitschaft planen'}":
-    {
-      audits: [{ route: '/service/bereitschaft', role: 'admin', opener: 'service.on-call-plan' }],
-    },
-  'components/on-call/on-call-handover-dialog.tsx#OnCallHandoverDialog|Bereitschaft übergeben': {
-    audits: [{ route: '/service/bereitschaft', role: 'admin', opener: 'service.on-call-handover' }],
-  },
-  'components/on-call/on-call-history-dialog.tsx#OnCallHistoryDialog|Verlauf der Bereitschaft': {
-    audits: [{ route: '/service/bereitschaft', role: 'admin', opener: 'service.on-call-history' }],
-  },
-  "components/on-call/on-call-week-content.tsx#WeekDialogs|{runsNow ? 'Bereitschaft jetzt beenden?' : 'Bereitschaft absagen?'}":
-    {
-      audits: [{ route: '/service/bereitschaft', role: 'admin', opener: 'service.on-call-end' }],
-    },
-  'components/service/maintenance-due-action-dialog.tsx#MaintenanceDueActionDialog|Fälligkeit bearbeiten': {
-    audits: [
-      { route: '/service/wartung', role: 'admin', opener: 'service.due-action' },
-      { route: '/service/wartung', role: 'admin', opener: 'service.due-completion' },
-    ],
-  },
-  'components/delivery/document-delivery-dialog.tsx#DocumentDeliveryDialog|{host.title}': {
-    audits: [
-      { route: '/service/wartung', role: 'admin', opener: 'service.report-delivery' },
-      { route: '/service/wartung', role: 'admin', opener: 'service.report-delivery-email' },
-      { route: '/angebote/[offerId]', role: 'admin', opener: 'commercial.offer-delivery' },
-      { route: '/angebote/[offerId]', role: 'admin', opener: 'commercial.offer-delivery-email' },
-    ],
-  },
-  'components/service/maintenance-plan-action-dialog.tsx#MaintenancePlanActionDialog|{title}': {
-    audits: [{ route: '/service/wartung', role: 'admin', opener: 'service.plan-action' }],
-  },
-  'components/service/maintenance-plan-contract-dialog.tsx#MaintenancePlanContractDialog|Vertrag zuordnen': {
-    audits: [{ route: '/service/wartung', role: 'admin', opener: 'service.plan-contract' }],
-  },
-  "components/service/maintenance-plan-dialog.tsx#MaintenancePlanDialog|{initial ? 'Wartungsplan überarbeiten' : 'Wartungsplan anlegen'}":
-    {
-      audits: [{ route: '/service/wartung', role: 'admin', opener: 'service.plan' }],
-    },
-  'components/service/service-case-detail-dialogs.tsx#RelationDialog|Servicefälle verknüpfen': {
-    audits: [{ route: '/service/faelle/[caseNumber]', role: 'admin', opener: 'service.case-relation' }],
-  },
-  'components/service/service-case-detail-dialogs.tsx#ServiceCaseEvidenceDialog|Arbeitsnachweis verknüpfen': {
-    audits: [{ route: '/service/faelle/[caseNumber]', role: 'admin', opener: 'service.case-evidence' }],
-  },
-  'components/service/service-case-detail-dialogs.tsx#FollowUpDialog|Nachfassaktion anlegen': {
-    audits: [{ route: '/service/faelle/[caseNumber]', role: 'admin', opener: 'service.case-follow-up' }],
-  },
-  "components/service/service-case-form-dialog.tsx#ServiceCaseFormDialog|{initial ? 'Servicefall bearbeiten' : 'Servicefall erfassen'}":
-    {
-      audits: [{ route: '/service/faelle', role: 'admin', opener: 'service.case-form' }],
-    },
+  ...SERVICE_DIALOG_INVENTORY,
   'components/settings/personnel-onboarding-template-settings.tsx#PersonnelOnboardingTemplateSettings|Onboardingvorlage veröffentlichen':
     {
       audits: [
@@ -685,6 +611,9 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'work.assign-employees' }],
     },
+  'components/auftraege/job-detail/order-extra-dialog.tsx#OrderExtraDialog|{TITLES[step]}': {
+    audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'work.order-extra-price' }],
+  },
   'components/auftraege/job-detail/job-detail-delete-dialog.tsx#JobDetailDeleteDialog|Auftrag löschen?': {
     audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'work.delete-job' }],
   },
@@ -707,6 +636,9 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'work.lifecycle-dependency' }],
     },
+  'components/auftraege/job-detail/work-charging-basis-dialog.tsx#WorkChargingBasisDialog|{title}': {
+    audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'work.charging-basis' }],
+  },
   'components/auftraege/lifecycle/work-lifecycle-reason-dialog.tsx#ReasonDialog|{title}': {
     audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'work.lifecycle-reason' }],
   },
@@ -748,10 +680,19 @@ export const DIALOG_INVENTORY = {
   'components/kalender/board/shortcuts-help.tsx#ShortcutsHelp|Tastenkürzel': {
     audits: [{ route: '/kalender', role: 'admin', opener: 'calendar.shortcuts' }],
   },
+  'components/inventar/job-material-reservation-dialog.tsx#JobMaterialReservationDialog|Material reservieren':
+    {
+      audits: [
+        {
+          route: '/auftraege/projekt/[projectNumber]',
+          role: 'admin',
+          opener: 'inventory.job-material-reservation',
+        },
+      ],
+    },
 } as const satisfies Readonly<Record<string, DialogInventoryEntry>>;
 
 type DialogKey = keyof typeof DIALOG_INVENTORY;
-
 type AuditedEntry = Extract<(typeof DIALOG_INVENTORY)[DialogKey], { audits: unknown }>;
 
 /** Every opener id the inventory names; the opener map must implement each one. */

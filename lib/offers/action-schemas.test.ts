@@ -44,6 +44,7 @@ test('a content save takes a cost per a price quantity of a price, and refuses a
             source: null,
             cost,
             priceSource: { kind: 'manuell' },
+            packageSource: null,
           },
         ],
       },
@@ -83,6 +84,7 @@ test('a content save whose priced Position names no cost is refused, not taken a
     taxRateBasisPoints: 1900,
     source: null,
     priceSource: { kind: 'manuell' },
+    packageSource: null,
   };
   const content = (positions: unknown[]) => ({ ...save('', 0), sections: [{ title: 'Montage', positions }] });
   expect(saveOfferContentSchema.safeParse(content([position])).success).toBe(false);
@@ -104,6 +106,7 @@ test('a content save whose priced Position names no price source is refused', ()
     taxRateBasisPoints: 1900,
     source: { kind: 'leistung', id: '97000000-0000-4000-8000-000000000001' },
     cost: null,
+    packageSource: null,
   };
   const content = (positions: unknown[]) => ({ ...save('', 0), sections: [{ title: 'Montage', positions }] });
   const conditionId = '98000000-0000-4000-8000-000000000002';
@@ -144,6 +147,7 @@ test('a content save names each priced Position’s type, and an Alternativposit
     source: null,
     cost: null,
     priceSource: { kind: 'manuell' },
+    packageSource: null,
   });
   const content = (positions: unknown[]) => ({ ...save('', 0), sections: [{ title: 'Heizung', positions }] });
   const text = { kind: 'text', name: 'Hinweis', description: '' };
@@ -169,4 +173,35 @@ test('a content save names each priced Position’s type, and an Alternativposit
   ]) {
     expect(saveOfferContentSchema.safeParse(content(positions)).success).toBe(false);
   }
+});
+
+// A tab older than Leistungspakete sends no Paket key: its save is refused, so it
+// never clears the Paket version the office's Positionen keep.
+test('a content save whose priced Position names no Paket is refused, not taken as none', () => {
+  const position = {
+    kind: 'free',
+    positionType: { kind: 'normal' },
+    name: 'Monteurstunde',
+    description: '',
+    quantity: '0.5',
+    unit: 'hour',
+    unitPriceCents: 6800,
+    priceQuantity: 1,
+    taxRateBasisPoints: 1900,
+    source: null,
+    cost: null,
+    priceSource: { kind: 'manuell' },
+  };
+  const content = (positions: unknown[]) => ({ ...save('', 0), sections: [{ title: 'Wartung', positions }] });
+  const versionId = '99400000-0000-4000-8000-000000000001';
+  expect(saveOfferContentSchema.safeParse(content([position])).success).toBe(false);
+  expect(saveOfferContentSchema.safeParse(content([{ ...position, packageSource: null }])).success).toBe(
+    true,
+  );
+  expect(
+    saveOfferContentSchema.safeParse(content([{ ...position, packageSource: { versionId } }])).success,
+  ).toBe(true);
+  expect(
+    saveOfferContentSchema.safeParse(content([{ ...position, packageSource: { versionId: 'P-1' } }])).success,
+  ).toBe(false);
 });

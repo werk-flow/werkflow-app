@@ -68,6 +68,7 @@ describe('the field scope of an order', () => {
       {
         offerNumber: 'ANG-2026-014',
         workKind: 'job',
+        change: false,
         sections: [
           {
             number: '1',

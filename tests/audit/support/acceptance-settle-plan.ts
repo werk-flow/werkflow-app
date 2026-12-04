@@ -1,0 +1,36 @@
+// When a settled capture of rendered acceptance waits for the app shell. Pure,
+// so lib/testing/spec-support/acceptance-settle-plan.test.ts pins it; the
+// fixture in acceptance-captures.ts carries it out in the browser.
+
+/**
+ * `network-idle`: the Realtime join, the page's network idle and the drained
+ * live reads and route refresh (`settleLiveShell`). `live-markers`: no live
+ * read or route refresh queued or running, on a shell that settled before.
+ */
+export type ShellSettle = 'network-idle' | 'live-markers';
+
+export type ShellSettlePlan = {
+  /** Before the view's trigger is pressed, while the page holds no frame of it. */
+  beforeOpen: ShellSettle | null;
+  /** Before each image, with the view open. */
+  whenReady: ShellSettle;
+};
+
+/**
+ * A page or a tab settles the shell once it shows. A dialog settles it before
+ * its trigger is pressed and, once open, waits only on the markers and on its
+ * own settled layer (the PDF skeleton replaced by its frame): never on the
+ * page's network idle while the dialog may hold a frame.
+ *
+ * Playwright counts a page network idle only once every frame is idle. A
+ * main-frame request that starts and ends between two of its recounts (the
+ * preview's PDF read) leaves the main frame's own idle unset without a new
+ * timer; the next recount, the new frame's first idle, then takes the page's
+ * idle away for good, until another request of the main frame. A settled shell
+ * sends none, so the capture waited 60 s (werk-flow/werkflow-planning#757).
+ */
+export function shellSettlePlan(view: 'page' | 'tab' | 'dialog'): ShellSettlePlan {
+  return view === 'dialog'
+    ? { beforeOpen: 'network-idle', whenReady: 'live-markers' }
+    : { beforeOpen: null, whenReady: 'network-idle' };
+}

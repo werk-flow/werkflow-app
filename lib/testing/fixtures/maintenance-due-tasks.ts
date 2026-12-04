@@ -60,6 +60,7 @@ world.rpc = ({ name, args }) => {
         ? Array.from({ length: LIST_ROW_CAP + 1 }, () => due(overdueId, '2026-11-02'))
         : [],
       configured_due_maintenance: setsByOrganization.get(organizationId) ?? [],
+      order_extras: [],
     },
     error: null,
   };

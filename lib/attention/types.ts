@@ -39,7 +39,8 @@ type AttentionSourceType =
   | 'planning_visit_replan'
   | 'site_access_proposal'
   | 'job_past_last_visit'
-  | 'maintenance_due';
+  | 'maintenance_due'
+  | 'order_extra_open';
 
 export type AttentionItemIdentity = {
   sourceType: AttentionSourceType;
@@ -276,6 +277,17 @@ export type AttentionTask =
       overdue: boolean;
       /** The Wartung workspace, searched for the item's plan. */
       href: string;
+    }
+  // A Nachtrag not declined that is unpriced or disputed. Admin and Büro get
+  // it; the Nachtrag is the identity. A price or a decline resolves it.
+  | {
+      sourceType: 'order_extra_open';
+      sourceId: string;
+      /** The Nachweis's title. */
+      title: string;
+      priceStatus: 'unpriced' | 'disputed';
+      targetLabel: string;
+      targetHref: string;
     };
 
 // Informational notices, deduplicated per source record: a domain state

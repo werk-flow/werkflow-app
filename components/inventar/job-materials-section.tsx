@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
@@ -10,6 +10,7 @@ import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { readInBackground } from '@/lib/data/background-read-client';
+import { setJobMaterialReservation } from '@/lib/inventory/reservation-actions';
 import type {
   InventoryLocation,
   InventoryPickerOption,
@@ -17,6 +18,7 @@ import type {
   ProjectMaterialSummary,
 } from '@/lib/inventory/types';
 import { MaterialLineRow } from './job-material-line-row';
+import { JobMaterialReservationDialog } from './job-material-reservation-dialog';
 import { MaterialSelectionDialog } from './job-material-selection-dialog';
 import { JobMaterialsHeader } from './job-materials-header';
 import { InheritedJobMaterialGroups, ProjectMaterialTotals } from './project-material-sections';
@@ -95,7 +97,16 @@ function useJobMaterialLines({
     jobId,
     projectId,
   });
-  return { fieldView, lines, busyLines, handleDialogSave, handleDelete, isSaving, isSettling };
+  // A saved reservation keeps its line marked until the refreshed lines show it.
+  const reserve: typeof setJobMaterialReservation = async (input) => {
+    const since = waitForLines.markChange();
+    const result = await setJobMaterialReservation(input);
+    if (result.success && result.status === 'saved') {
+      void busyLines.run(input.lineId, () => readFreshLines(since));
+    }
+    return result;
+  };
+  return { fieldView, lines, busyLines, handleDialogSave, handleDelete, reserve, isSaving, isSettling };
 }
 
 export function JobMaterialsSection({
@@ -111,7 +122,7 @@ export function JobMaterialsSection({
 }: JobMaterialsSectionProps): ReactElement {
   const materialDialog = useJobMaterialDialog({ jobId, isAdminOrManager, inventoryItems, locations });
   const isProjectContext = Boolean(projectId && !jobId);
-  const { fieldView, lines, busyLines, handleDialogSave, handleDelete, isSaving, isSettling } =
+  const { fieldView, lines, busyLines, handleDialogSave, handleDelete, reserve, isSaving, isSettling } =
     useJobMaterialLines({ jobId, projectId, initialLines, isAdminOrManager, materialDialog });
 
   const hasInheritedLines = inheritedJobGroups.length > 0;
@@ -144,6 +155,7 @@ export function JobMaterialsSection({
           readOnly={readOnly}
           openDialog={materialDialog.openDialog}
           onDelete={handleDelete}
+          reserve={reserve}
         />
       </StaleRegion>
 
@@ -190,7 +202,8 @@ function JobMaterialLineList({
   readOnly,
   openDialog,
   onDelete,
-}: Pick<JobMaterialLines, 'lines' | 'busyLines'> & {
+  reserve,
+}: Pick<JobMaterialLines, 'lines' | 'busyLines' | 'reserve'> & {
   isProjectContext: boolean;
   isAdminOrManager: boolean;
   locations: InventoryLocation[];
@@ -198,6 +211,8 @@ function JobMaterialLineList({
   openDialog: ReturnType<typeof useJobMaterialDialog>['openDialog'];
   onDelete: (lineId: string) => void;
 }) {
+  const [reservingLineId, setReservingLineId] = useState<string | null>(null);
+  const reservingLine = lines.items.find(({ item }) => item.id === reservingLineId)?.item;
   if (lines.items.length === 0) {
     return (
       <EmptyState
@@ -224,8 +239,19 @@ function JobMaterialLineList({
           onReturn={() => void busyLines.run(line.id, () => openDialog('return', line))}
           onEdit={() => void busyLines.run(line.id, () => openDialog('edit', line))}
           onDelete={() => onDelete(line.id)}
+          onReserve={() => setReservingLineId(line.id)}
         />
       ))}
+      {reservingLine && (
+        <JobMaterialReservationDialog
+          line={reservingLine}
+          locations={locations}
+          onOpenChange={(open) => {
+            if (!open) setReservingLineId(null);
+          }}
+          reserve={reserve}
+        />
+      )}
     </div>
   );
 }

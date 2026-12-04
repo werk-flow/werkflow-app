@@ -2,6 +2,10 @@ import { expect, type Locator, type Page } from '@playwright/test';
 
 import { AUTHORIZATION_STATE_LABELS } from '../../../../components/auftraege/artifacts/work-artifact-content';
 import {
+  EXTRA_AUTHORIZATION_CHANNEL_LABELS,
+  type ExtraAuthorizationChannel,
+} from '../../../../lib/orders/extra-types';
+import {
   CUSTOMER_DECISION_LABELS,
   type CustomerDecisionType,
 } from '../../../../lib/work-artifacts/customer-decision';
@@ -15,7 +19,13 @@ import {
   type WorkArtifactStatus,
 } from '../../../../lib/work-artifacts/types';
 import { pressKey, settledBeforeTimeout } from '../steps/interaction';
-import { confirmed, escapeRegExp, SHARED_COPY, typeIntoDateTimeField } from '../steps/shared';
+import {
+  confirmed,
+  escapeRegExp,
+  SHARED_COPY,
+  typeIntoDatePickerById,
+  typeIntoDateTimeField,
+} from '../steps/shared';
 
 /**
  * The Arbeitsnachweis section and dialog (P1-15), shared by the work, service
@@ -377,6 +387,24 @@ export async function selectWorkArtifactAuthorization(
     workArtifactPicker(dialog, 'authorization'),
     AUTHORIZATION_STATE_LABELS[state],
   );
+}
+
+/**
+ * The customer's answer a recorded „Zugesagt“ or „Abgesagt“ needs before submit:
+ * who gave it, how, and on which day (YYYY-MM-DD).
+ */
+export async function fillWorkArtifactAuthorizationFacts(
+  page: Page,
+  dialog: Locator,
+  facts: { by: string; channel: ExtraAuthorizationChannel; on: string },
+): Promise<void> {
+  await dialog.locator('#artifact-authorized-by').fill(facts.by);
+  await selectWorkArtifactOption(
+    page,
+    dialog.locator('#artifact-authorization-channel'),
+    EXTRA_AUTHORIZATION_CHANNEL_LABELS[facts.channel],
+  );
+  await typeIntoDatePickerById(dialog, 'artifact-authorized-on', facts.on);
 }
 
 export async function makeWorkArtifactCustomerFacing(page: Page, dialog: Locator): Promise<void> {

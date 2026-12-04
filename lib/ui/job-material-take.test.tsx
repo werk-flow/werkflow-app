@@ -74,6 +74,9 @@ const takenLine: JobMaterialLine = {
   status: 'taken',
   notes: null,
   availableQuantity: 0,
+  reservations: [],
+  reservationShortened: false,
+  stockByPlace: [],
 };
 
 /** The line's visible text: class names such as `px-2` must not count as a „-2“. */

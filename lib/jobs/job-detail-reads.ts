@@ -359,6 +359,8 @@ export type JobByNumber = {
   workLeads?: WorkLeadHoldingRow[];
   /** Present only when the job or its project holds an order (lib/orders/). */
   orders?: JobOrderPresence;
+  /** The office's alone: whether the job holds an Abrechnungsgrundlage (lib/orders/charging-basis.ts). */
+  hasChargingBasis?: boolean;
 };
 
 type JobReadContext = Pick<ActionContext, 'userId' | 'orgId' | 'isManagerOrAbove'>;
@@ -400,6 +402,7 @@ async function readJob(
     .order('version', { referencedTable: 'work_billing_parties', ascending: false })
     .order('started_at', { referencedTable: 'work_leads', ascending: false })
     .order('id', { referencedTable: 'work_leads' })
+    .limit(1, { referencedTable: 'job_charging_bases' })
     .maybeSingle();
 
   // A failed read is a failure the page shows with a retry, never an absent job.
@@ -413,17 +416,23 @@ async function readJob(
     work_leads: workLeads,
     job_orders: jobOrders,
     job_project: jobProject,
+    job_charging_bases: chargingBases,
+    job_extras: jobExtras,
     ...jobData
   } = jobRow;
   const orders = {
     job: (jobOrders?.length ?? 0) > 0,
     project: (jobProject?.project_orders.length ?? 0) > 0,
+    extras: (jobExtras?.length ?? 0) > 0,
   };
 
   const details = await readJobDetails({ admin, context, jobData, billingParties, operation });
   if (!details.success) return details;
   // Whether an order exists rides on the job read, so a job without one reads none.
-  const withOrders = orders.job || orders.project ? { ...details, orders } : details;
-  // The lead holdings ride on the job read for the office's page; a field worker never receives them.
-  return context.isManagerOrAbove ? { ...withOrders, workLeads } : withOrders;
+  const withOrders = orders.job || orders.project || orders.extras ? { ...details, orders } : details;
+  // The lead holdings and the charging basis's presence ride on the job read for the office's page;
+  // a field worker never receives them.
+  return context.isManagerOrAbove
+    ? { ...withOrders, workLeads, hasChargingBasis: (chargingBases?.length ?? 0) > 0 }
+    : withOrders;
 }

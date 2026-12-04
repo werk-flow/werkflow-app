@@ -49,6 +49,7 @@ import {
   makeWorkArtifactCustomerFacing,
   openWorkArtifact,
   openWorkArtifactLinkDisclosure,
+  fillWorkArtifactAuthorizationFacts,
   selectWorkArtifactAuthorization,
   selectWorkArtifactSeverity,
   selectWorkArtifactUnit,
@@ -247,6 +248,11 @@ test.describe('P1-15 exhaustive structured site evidence flows @AUDIT-W2-P1-15 @
     await workArtifactField(dialog, 'expectedMaterial').fill('Eine Absperrarmatur');
     await workArtifactField(dialog, 'actualMaterial').fill('Eine Absperrarmatur und zwei Fittings');
     await selectWorkArtifactAuthorization(employeePage, dialog, 'authorized');
+    await fillWorkArtifactAuthorizationFacts(employeePage, dialog, {
+      by: 'Bauleitung Erika Musterfrau',
+      channel: 'verbal',
+      on: businessDate,
+    });
     await workArtifactField(dialog, 'scheduleImpact').fill('Keine Auswirkung auf den Endtermin.');
     await finishArtifact(dialog);
     await closeArtifact(dialog);

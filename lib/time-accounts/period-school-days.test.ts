@@ -84,6 +84,7 @@ function closeDay(input: {
     periodEnd: date,
     previousBalanceMinutes: 0,
     policy,
+    standbyRules: [],
     publicHolidayDates: new Set(
       resolvedTargets.filter((target) => target.isHoliday).map((target) => target.date),
     ),

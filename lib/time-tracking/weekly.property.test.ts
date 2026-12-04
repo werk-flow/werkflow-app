@@ -21,6 +21,7 @@ const MANUAL: BreakPolicy = {
   autoBreakDurationMinutes: 30,
   secondStep: null,
   breakPolicyHistory: [],
+  standbyRules: [],
 };
 
 /** A Berlin week before the pinned clock, with some of its days recorded and a target per day. */

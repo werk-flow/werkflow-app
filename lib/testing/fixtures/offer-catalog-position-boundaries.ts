@@ -195,6 +195,7 @@ const position = (
   source,
   cost,
   priceSource,
+  packageSource: null,
 });
 const contentWith = (
   positions: ReadonlyArray<
