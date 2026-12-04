@@ -1,9 +1,7 @@
 name: List growth
 
-# Reruns the head commit's Fast job, and with it Check, when the owner adds or removes a growth
-# label, `approved: list growth` or `approved: context growth` (docs/technical/testing.md, "Grow a
-# shrink-only list"). ci.yml starts no run on a label event, and its Fast job reads the labels at
-# run time. Every other label skips this job, so it never touches CI.
+# Updates Check when a label used by the CI gates changes. Growth reruns Fast.
+# CI cost reruns Plan, which reads the PR body and label history again.
 on:
   # Any base, as ci.yml: a stacked PR's run reads the label too.
   pull_request:
@@ -11,37 +9,40 @@ on:
 
 permissions: {}
 
-# The newest change of a growth label wins and still waits for a rerun an older one started. Other
-# labels take their own group, so a queue relabel never cancels a waiting rerun.
-concurrency:
-  group: "list-growth-${{ github.event.pull_request.number }}-${{ github.event.label.name == 'approved: list growth' || github.event.label.name == 'approved: context growth' }}"
-  cancel-in-progress: true
-
 jobs:
   rerun:
-    name: Rerun Fast
-    if: "github.event.label.name == 'approved: list growth' || github.event.label.name == 'approved: context growth'"
+    name: Rerun approval check
+    if: "github.event.label.name == 'approved: list growth' || github.event.label.name == 'approved: context growth' || github.event.label.name == 'approved: ci cost'"
+    # Serialize eligible events on this head. GitHub may replace an older pending
+    # event, so the survivor reads the latest cost change and the last Plan start.
+    concurrency:
+      group: list-growth-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     # A CI run in progress can take its own 45 min browser timeout after a runner queue.
     timeout-minutes: 90
     permissions:
       actions: write
+      issues: read
       pull-requests: read
     steps:
-      - name: Rerun the head commit's Fast job
+      - name: Rerun the head commit's approval check
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           SHA: ${{ github.event.pull_request.head.sha }}
+          COST_EVENT: >-
+            ${{ github.event.label.name == 'approved: ci cost' }}
         run: |
+          set -o pipefail
           # This PR's newest run counts for Check on the commit; another PR on the same head has runs
           # of its own. A standalone assignment, so a failed API call fails the step instead of
           # reading as no run.
           run="$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$SHA&per_page=100" \
             --jq '[.workflow_runs[] | select(.head_sha == env.SHA and any(.pull_requests[]; .number == (env.PR | tonumber)))][0].id // empty')"
           if test -z "$run"; then
-            echo "No CI run on $SHA yet. Its Fast job reads the labels when it starts."
+            echo "No CI run on $SHA yet. Its Plan and Fast jobs read approvals when they start."
             exit 0
           fi
           # A job reruns only in a completed run.
@@ -52,12 +53,23 @@ jobs:
             echo "The PR moved to $head. Its own CI run reads the labels."
             exit 0
           fi
-          job="$(gh run view "$run" --json jobs --jq '.jobs[] | select(.name == "Fast") | .databaseId')"
-          test -n "$job" || { echo "::error::CI run $run has no Fast job."; exit 1; }
+          # A replaced cost event stays owed until a Plan starts after it.
+          # Include all attempts: a Fast-only rerun may have no Plan job of its own.
+          cost_changed="$(gh api --paginate --slurp "repos/$GH_REPO/issues/$PR/events?per_page=100" |
+            jq -r '[.[][] | select((.event == "labeled" or .event == "unlabeled") and .label.name == "approved: ci cost") | .created_at] | max // empty')"
+          planned="$(gh api --paginate --slurp "repos/$GH_REPO/actions/runs/$run/jobs?filter=all&per_page=100" |
+            jq -r '[.[].jobs[] | select(.name == "Plan") | .started_at | select(. != null)] | max // empty')"
+          JOB=Fast
+          if [[ "$COST_EVENT" == true ||
+                ( -n "$cost_changed" && ( -z "$planned" || "$cost_changed" > "$planned" || "$cost_changed" == "$planned" ) ) ]]; then
+            JOB=Plan
+          fi
+          job="$(gh run view "$run" --json jobs --jq ".jobs[] | select(.name == \"$JOB\") | .databaseId")"
+          test -n "$job" || { echo "::error::CI run $run has no $JOB job."; exit 1; }
           # A job's rerun also reruns the jobs that need it, so Check reports again on $SHA.
           # GitHub reruns a run only within 30 days of its start; a push starts a fresh one.
           gh run rerun "$run" --job "$job" || {
             echo "::error::CI run $run could not rerun. Push a commit, such as a merge of main, so a fresh CI run reads the label."
             exit 1
           }
-          echo "Reran Fast and Check in CI run $run: https://github.com/$GH_REPO/actions/runs/$run"
+          echo "Reran $JOB and Check in CI run $run: https://github.com/$GH_REPO/actions/runs/$run"

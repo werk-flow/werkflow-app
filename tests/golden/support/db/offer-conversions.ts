@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import type { SkontoTier } from '../../../../lib/offers/skonto-tiers';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { seedDecidedOffer } from './offer-decisions';
 import { createAdminClient, persisted, type Persisted } from './shared';
@@ -13,11 +14,14 @@ import type { TestWorld } from '../world';
 
 const convertedSchema = z.object({ workId: z.string() });
 
-/** Seeds an offer titled `<title> <runId>`, accepted and converted into a new job; answers the offer's id. */
+/**
+ * Seeds an offer titled `<title> <runId>`, with its „Skonto für Anzahlung“ if given, accepted and
+ * converted into a new job; answers the offer's id.
+ */
 export async function seedConvertedOffer(
   world: TestWorld,
   title: string,
-  skontoTiers: Parameters<typeof seedDecidedOffer>[3] = [],
+  skontoTiers: readonly SkontoTier[] = [],
 ): Promise<string> {
   const offerId = await seedDecidedOffer(world, title, 'angenommen', skontoTiers);
   const { data } = await createAdminClient()

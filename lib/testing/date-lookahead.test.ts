@@ -258,3 +258,16 @@ test('the look-ahead builds the app once, and each browser leg serves that build
   expect(order.every((index, position) => index > (order[position - 1] ?? -1))).toBe(true);
   expect(String(workflow.step('leg', 'Start the test server').run)).toContain('test:server local --prebuilt');
 });
+
+test('the scheduled look-ahead uses the whole plan and its canonical alert, while a date repro stays quiet', () => {
+  const workflow = readWorkflow('date-lookahead.yml');
+  expect(workflow.at('on', 'workflow_dispatch', 'inputs', 'date', 'default')).toBe('');
+  expect(workflow.at('on', 'workflow_dispatch', 'inputs', 'alert_proof', 'default')).toBe(false);
+  expect(workflow.step('plan', 'Plan the dates').env).toMatchObject({ ASKED_DATE: '${{ inputs.date }}' });
+  expect(workflow.text('jobs', 'alert', 'if')).toBe(
+    "${{ !cancelled() && ((github.ref == 'refs/heads/main' && !inputs.date) || inputs.alert_proof) }}",
+  );
+  expect(workflow.step('alert', 'Open, update or close the alert issue').env).toMatchObject({
+    TITLE: "CI alert: date look-ahead${{ inputs.alert_proof && ' (proof)' || '' }}",
+  });
+});

@@ -101,15 +101,23 @@ export function AcceptedScopeList({ scope, totals }: { scope: AcceptedScopeSecti
       {scope.map((section) => (
         <ScopeSection key={section.number} section={section} />
       ))}
-      <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 border-t pt-3 tabular-nums">
-        <dt className="text-muted-foreground">Netto</dt>
-        <dd className="text-right">{formatEuroCents(totals.netCents)}</dd>
-        <dt className="text-muted-foreground">Umsatzsteuer</dt>
-        <dd className="text-right">{formatEuroCents(totals.taxCents)}</dd>
-        <dt className="font-medium">Brutto</dt>
-        <dd className="text-right font-medium">{formatEuroCents(totals.grossCents)}</dd>
-      </dl>
+      <ScopeTotalsList totals={totals} />
     </div>
+  );
+}
+
+/** Netto, Umsatzsteuer and Brutto of an Auftragsumfang, under an optional heading line. */
+export function ScopeTotalsList({ totals, title }: { totals: ScopeTotals; title?: string }) {
+  return (
+    <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 border-t pt-3 tabular-nums">
+      {title && <dt className="col-span-2 font-medium">{title}</dt>}
+      <dt className="text-muted-foreground">Netto</dt>
+      <dd className="text-right">{formatEuroCents(totals.netCents)}</dd>
+      <dt className="text-muted-foreground">Umsatzsteuer</dt>
+      <dd className="text-right">{formatEuroCents(totals.taxCents)}</dd>
+      <dt className="font-medium">Brutto</dt>
+      <dd className="text-right font-medium">{formatEuroCents(totals.grossCents)}</dd>
+    </dl>
   );
 }
 

@@ -1,3 +1,5 @@
+import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { maintenanceFirstDueDateError } from '@/lib/maintenance/first-due-date';
 import type {
   MaintenanceNextDueBasis,
   MaintenancePlanInput,
@@ -94,6 +96,8 @@ export function missingMaintenancePlanFields(
   if (!form.firstDueDate) {
     errors.firstDueDate = 'Bitte gib die erste Fälligkeit an.';
   }
+  const firstDueError = maintenanceFirstDueDateError(form.firstDueDate, getBusinessTodayIso());
+  if (firstDueError) errors.firstDueDate = firstDueError;
   if (form.siteId && form.equipmentIds.length === 0) {
     errors.equipmentIds = 'Wähle mindestens eine Anlage für den Wartungsumfang.';
   }

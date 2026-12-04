@@ -11,7 +11,12 @@ import { z } from 'zod';
  * - `lint-type`: only lint and type packages; Lint and the static gates run.
  */
 type DependencyEffect = 'every-group' | 'tooling' | 'lint-type';
-export type DependencyChange = { effect: DependencyEffect; reason: string };
+export type DependencyChange = {
+  effect: DependencyEffect;
+  reason: string;
+  /** A verified integration dependency, distinct from a conservative selection fallback. */
+  integrationDependency?: string;
+};
 
 const STRENGTH: Readonly<Record<DependencyEffect, number>> = { 'every-group': 2, tooling: 1, 'lint-type': 0 };
 
@@ -34,6 +39,16 @@ export const LINT_AND_TYPE_PACKAGES =
  */
 const RUNTIME_DEVELOPMENT_PACKAGES =
   /^(@playwright\/.+|playwright(-.+)?|@axe-core\/playwright|tailwindcss|@tailwindcss\/.+|supabase)$/;
+// These dev roots have consumers in the build, browser shards or local integration stack.
+const INTEGRATION_DEV_ROOTS = new Set([
+  '@playwright/test',
+  '@axe-core/playwright',
+  '@tailwindcss/node',
+  '@tailwindcss/oxide',
+  '@tailwindcss/postcss',
+  'tailwindcss',
+  'supabase',
+]);
 const RUNTIME_SECTIONS = ['dependencies', 'optionalDependencies', 'peerDependencies'] as const;
 const SECTIONS = [...RUNTIME_SECTIONS, 'devDependencies'] as const;
 
@@ -53,18 +68,23 @@ function rootEffect(name: string, manifests: readonly Manifest[]): DependencyCha
       RUNTIME_SECTIONS.some((section) => Object.hasOwn(manifest[section] ?? {}, name)),
     )
   )
-    return { effect: 'every-group', reason: `runtime dependency ${name}` };
+    return integrationDependency(`runtime dependency ${name}`);
   const aliases = manifests.flatMap((manifest) =>
     SECTIONS.flatMap((section) => /^npm:(@?[^@]+)@/.exec(manifest[section]?.[name] ?? '')?.[1] ?? []),
   );
-  if ([name, ...aliases].some((identity) => RUNTIME_DEVELOPMENT_PACKAGES.test(identity)))
-    return {
-      effect: 'every-group',
-      reason: `${name}, which the browser groups, the build or the stack load`,
-    };
+  if ([name, ...aliases].some((identity) => RUNTIME_DEVELOPMENT_PACKAGES.test(identity))) {
+    const reason = `${name}, which the browser groups, the build or the stack load`;
+    return INTEGRATION_DEV_ROOTS.has(name)
+      ? integrationDependency(reason)
+      : { effect: 'every-group', reason };
+  }
   if (LINT_AND_TYPE_PACKAGES.test(name))
     return { effect: 'lint-type', reason: `lint or type package ${name}` };
   return { effect: 'tooling', reason: `development tool ${name}` };
+}
+
+function integrationDependency(reason: string): DependencyChange {
+  return { effect: 'every-group', reason, integrationDependency: reason };
 }
 
 /** The package names whose entry differs between two dependency maps of each section. */
@@ -117,7 +137,7 @@ export function packageJsonChange(before: string, after: string): DependencyChan
   const roots = changedRoots(left.manifest, right.manifest).map((name) =>
     rootEffect(name, [left.manifest, right.manifest]),
   );
-  return withFile('package.json', strongest([...changes, ...roots]));
+  return withFile('package.json', [...changes, ...roots]);
 }
 
 const requirements = z.record(z.string(), z.unknown()).optional();
@@ -245,17 +265,17 @@ function rootsByKey(lock: Lock): Map<string, Set<string>> {
 export function lockfileChange(before: string, after: string): DependencyChange {
   const [leftRead, rightRead] = [readLock(before), readLock(after)];
   if (!leftRead || !rightRead) return unreadable('bun.lock');
-  if (leftRead.settings !== rightRead.settings)
-    return { effect: 'every-group', reason: 'bun.lock: its overrides, patches or other settings changed' };
   const [left, right] = [leftRead.lock, rightRead.lock];
   const workspaces = [...new Set([...Object.keys(left.workspaces), ...Object.keys(right.workspaces)])];
-  if (
-    workspaces.some(
-      (name) =>
-        name !== '' && JSON.stringify(left.workspaces[name]) !== JSON.stringify(right.workspaces[name]),
-    )
-  )
-    return { effect: 'every-group', reason: 'bun.lock: a workspace other than the root changed' };
+  const fallback =
+    leftRead.settings !== rightRead.settings
+      ? 'its overrides, patches or other settings changed'
+      : workspaces.some(
+            (name) =>
+              name !== '' && JSON.stringify(left.workspaces[name]) !== JSON.stringify(right.workspaces[name]),
+          )
+        ? 'a workspace other than the root changed'
+        : undefined;
   const manifests = [left.workspaces[''] ?? {}, right.workspaces[''] ?? {}];
   const roots = changedRoots(manifests[0] ?? {}, manifests[1] ?? {}).map((name) =>
     rootEffect(name, manifests),
@@ -267,24 +287,43 @@ export function lockfileChange(before: string, after: string): DependencyChange 
     .map((key): DependencyChange => {
       // Type declarations load nowhere at run time, whichever package declares them as a peer.
       const names = [...packageNames(key, left.packages[key]), ...packageNames(key, right.packages[key])];
+      const installers = new Set(owners.flatMap((map) => [...(map.get(key) ?? [])]));
+      const rootChanges = [...installers].sort().map((name) => rootEffect(name, manifests));
+      const integrationRoot = rootChanges.find(
+        (change) => change.integrationDependency,
+      )?.integrationDependency;
+      const evidence = integrationRoot ? { integrationDependency: `${key} through ${integrationRoot}` } : {};
       if (names.some((name) => RUNTIME_DEVELOPMENT_PACKAGES.test(name)))
         return {
           effect: 'every-group',
           reason: `${key}, which the browser groups, the build or the stack load`,
+          ...evidence,
         };
       if (names.every((name) => /^@types\//.test(name)))
         return { effect: 'lint-type', reason: `${key}, type declarations only` };
-      const installers = new Set(owners.flatMap((map) => [...(map.get(key) ?? [])]));
       if (!installers.size)
         return { effect: 'every-group', reason: `${key}, which no root package installs` };
-      const effect = strongest([...installers].sort().map((name) => rootEffect(name, manifests)));
-      return effect ? { effect: effect.effect, reason: `${key} through ${effect.reason}` } : unreadable(key);
+      const effect = strongest(rootChanges);
+      return effect
+        ? { effect: effect.effect, reason: `${key} through ${effect.reason}`, ...evidence }
+        : unreadable(key);
     });
-  return withFile('bun.lock', strongest([...roots, ...moved]));
+  return withFile('bun.lock', [
+    ...(fallback ? [{ effect: 'every-group', reason: fallback } satisfies DependencyChange] : []),
+    ...roots,
+    ...moved,
+  ]);
 }
 
-/** The change with its file named; an unchanged file moves nothing, so it needs only Lint and the static gates. */
-const withFile = (file: string, change: DependencyChange | undefined): DependencyChange =>
-  change
-    ? { effect: change.effect, reason: `${file}: ${change.reason}` }
+/** Keep the selection reason and the proven runtime reason even if a fallback selected first. */
+function withFile(file: string, changes: readonly DependencyChange[]): DependencyChange {
+  const change = strongest(changes);
+  const dependency = changes.find((entry) => entry.integrationDependency)?.integrationDependency;
+  return change
+    ? {
+        effect: change.effect,
+        reason: `${file}: ${change.reason}`,
+        ...(dependency ? { integrationDependency: `${file}: ${dependency}` } : {}),
+      }
     : { effect: 'lint-type', reason: `${file}: no package moved` };
+}

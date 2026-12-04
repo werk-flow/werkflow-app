@@ -89,8 +89,9 @@ export async function planMaterialLine(
 
 /**
  * The columns an update of the existing line changes. A new item is refused
- * once the line has movements and takes the item's billability; a preferred
- * location must belong to the caller's organization.
+ * once the line has movements; a preferred location must belong to the
+ * caller's organization. An update never writes `is_billable`: the billing
+ * steps own it once the line exists.
  */
 export async function materialLineChanges(
   admin: AdminClient,
@@ -123,7 +124,6 @@ export async function materialLineChanges(
     if (!item) return { success: false, error: 'item_not_found' };
 
     updateData.item_id = item.id;
-    updateData.is_billable = item.isBillable;
   }
   if (input.preferredLocationId !== undefined) {
     const locationReference = await resolveInventoryLocation(admin, orgId, input.preferredLocationId);
@@ -132,9 +132,6 @@ export async function materialLineChanges(
   }
   if (input.plannedQuantity !== undefined) {
     updateData.planned_quantity = normalizeQuantity(input.plannedQuantity);
-  }
-  if (input.isBillable !== undefined) {
-    updateData.is_billable = input.isBillable;
   }
   if (input.notes !== undefined) {
     updateData.notes = cleanText(input.notes);

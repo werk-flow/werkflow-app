@@ -1,22 +1,11 @@
-import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ciBrowserHoldUntil, midnightProofHoldUntil } from '../lib/testing/runner/group-schedule';
-import {
-  changesOnlyRows,
-  componentShards,
-  planLog,
-  plannerOutputs,
-  REGISTRY_ROWS,
-} from '../lib/testing/selection/ci-plan';
-import {
-  lockfileChange,
-  packageJsonChange,
-  type DependencyChange,
-} from '../lib/testing/selection/dependency-change';
+import { componentShards, planLog, plannerOutputs } from '../lib/testing/selection/ci-plan';
+import { integrationCost } from '../lib/testing/selection/integration-cost';
 import { E_INVOICE_STEP } from '../lib/testing/selection/e-invoice-selection';
-import { prepareRepositoryPlan } from '../lib/testing/selection/repository-plan';
-import { getTestGroups } from '../lib/testing/selection/test-groups';
+import { costNotices } from './ci/cost-guard';
+import { prepareSelection } from './ci/selection';
 
 // The `Plan` job of .github/workflows/ci.yml: which browser groups this run
 // executes and how they split into shards (lib/testing/selection/ci-plan.ts).
@@ -36,66 +25,10 @@ const [flag, value] = process.argv.slice(2);
 if ((flag !== '--base' && flag !== '--full') || !value)
   throw new Error('Usage: bun scripts/ci-plan.ts --base <commit> | --full "<reason>"');
 
-const git = (...args: string[]): string =>
-  execFileSync('git', args, { cwd: repository, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
-
-/**
- * The files the change touches since its merge base with the base commit, the changed
- * registries whose change stays inside their rows, and the effect of each changed dependency file;
- * undefined when git cannot say.
- */
-function changedSince(
-  base: string,
-): { files: string[]; rowChanges: string[]; dependencies: Record<string, DependencyChange> } | undefined {
-  try {
-    const mergeBase = git('merge-base', base, 'HEAD').trim();
-    const files = git('diff', '--name-only', '--no-renames', '-z', mergeBase, 'HEAD', '--')
-      .split('\0')
-      .filter(Boolean);
-    return {
-      files,
-      rowChanges: files.filter((file) => rowsOnly(mergeBase, file)),
-      dependencies: dependencyChanges(mergeBase, files),
-    };
-  } catch (error) {
-    console.warn(
-      `[ci-plan] Cannot diff against ${JSON.stringify(base)}: ${JSON.stringify(error instanceof Error ? error.message : String(error))}`,
-    );
-    return undefined;
-  }
-}
-
-/** A dependency file that is new or gone at either end cannot be read, so it runs every group. */
-function dependencyChanges(mergeBase: string, files: readonly string[]): Record<string, DependencyChange> {
-  const classifiers = { 'package.json': packageJsonChange, 'bun.lock': lockfileChange };
-  return Object.fromEntries(
-    Object.entries(classifiers)
-      .filter(([file]) => files.includes(file))
-      .map(([file, classify]) => {
-        try {
-          return [file, classify(git('show', `${mergeBase}:${file}`), git('show', `HEAD:${file}`))];
-        } catch {
-          return [file, { effect: 'every-group', reason: `${file} is new or gone` }];
-        }
-      }),
-  );
-}
-
-/** A registry that is new or gone at either end is no row change. */
-function rowsOnly(mergeBase: string, file: string): boolean {
-  if (!REGISTRY_ROWS[file]) return false;
-  try {
-    return changesOnlyRows(file, git('show', `${mergeBase}:${file}`), git('show', `HEAD:${file}`));
-  } catch {
-    return false;
-  }
-}
-
-const groups = getTestGroups(repository);
-const paths = git('ls-files', '--cached', '--others', '--exclude-standard', '-z').split('\0').filter(Boolean);
-const planner = await prepareRepositoryPlan(repository, groups, paths);
-const { plan, fast, invoices, durations } =
-  flag === '--base' ? planner(changedSince(value)) : planner({ files: [] }, value);
+const selection = await prepareSelection(repository);
+const { groups, plan, fast, invoices, durations } = selection(
+  flag === '--base' ? { kind: 'change', base: value, head: 'HEAD' } : { kind: 'full', reason: value },
+);
 for (const line of planLog(plan, fast.reasons, invoices)) console.info(line);
 const now = new Date();
 const proofMinutes = process.env.MIDNIGHT_PROOF_MINUTES;
@@ -107,19 +40,47 @@ const holdUntil = proofMinutes
 const midnightUntil =
   process.env.CI_EVENT !== 'pr' && plan.shards.length && holdUntil ? holdUntil.toISOString() : '';
 const output = process.env.GITHUB_OUTPUT;
-if (output)
-  appendFileSync(
-    output,
-    `${Object.entries(
-      plannerOutputs({
-        groups,
-        plan,
-        fast,
-        selectedInvoices: invoices ? E_INVOICE_STEP : '',
-        midnightUntil,
-        componentShards: componentShards(fast.components, durations),
-      }),
-    )
-      .map(([key, value]) => `${key}=${value}`)
-      .join('\n')}\n`,
-  );
+function writeOutputs(values: Record<string, string>): void {
+  if (output)
+    appendFileSync(
+      output,
+      `${Object.entries(values)
+        .map(([key, value]) => `${key}=${value}`)
+        .join('\n')}\n`,
+    );
+}
+
+try {
+  const notices =
+    flag === '--base'
+      ? costNotices({
+          cost: integrationCost(plan, fast, durations),
+          base: value,
+          checkout: repository,
+          environment: process.env,
+          exemption: plan.costExemption,
+          select: (range) => {
+            const selected = selection({ kind: 'change', ...range });
+            return {
+              cost: integrationCost(selected.plan, selected.fast, selected.durations),
+              exemption: selected.plan.costExemption,
+            };
+          },
+        })
+      : [];
+  writeOutputs({
+    ...plannerOutputs({
+      groups,
+      plan,
+      fast,
+      selectedInvoices: invoices ? E_INVOICE_STEP : '',
+      midnightUntil,
+      componentShards: componentShards(fast.components, durations),
+    }),
+    ...(notices.length ? { ci_cost_notice: JSON.stringify(notices) } : {}),
+  });
+} catch (error) {
+  const denial = error instanceof Error ? error.message : String(error);
+  if (!output) throw error;
+  writeOutputs({ ci_cost_denial: JSON.stringify(denial) });
+}

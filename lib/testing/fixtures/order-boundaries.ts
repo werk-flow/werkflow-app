@@ -1,9 +1,10 @@
 // The order actions and reads over the in-memory database: a field worker
 // converts nothing and reads no order with prices; another organization's
 // offer is refused by the one database function the conversion calls; the
-// scope of a job reaches its assigned employee and its project lead only,
-// never an employee who is neither or another organization's job, and never
-// with a price even when the database answered one.
+// scope of a job, its order's and its released changes', reaches its assigned
+// employee and its project lead only, never an employee who is neither or
+// another organization's job, and never with a price even when the database
+// answered one.
 // supabase/tests/offer_conversion.sql proves the functions' refusals, grants and history.
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
@@ -53,6 +54,30 @@ const scopeAnswer = [
             quantity: '1.000',
             unitLabel: 'Stk.',
             amountCents: 489000,
+          },
+        ],
+      },
+    ],
+  },
+  // A released change of the order, with stray prices the projection must not pass on either.
+  {
+    offerNumber: 'ANG-2026-021',
+    workKind: 'job',
+    change: true,
+    sections: [
+      {
+        number: '1',
+        title: 'Nachtrag Bad',
+        lines: [
+          {
+            number: '1.1',
+            kind: 'free',
+            name: 'Heizkörper 600 x 1000',
+            description: '',
+            quantity: '1.000',
+            unitLabel: 'Stk.',
+            amountCents: 45000,
+            unitPriceCents: 45000,
           },
         ],
       },
@@ -193,6 +218,7 @@ const expectedScope = {
     {
       offerNumber: 'ANG-2026-014',
       workKind: 'job',
+      change: false,
       sections: [
         {
           number: '1',
@@ -202,6 +228,27 @@ const expectedScope = {
               kind: 'position',
               number: '1.1',
               name: 'Gas-Brennwerttherme',
+              description: '',
+              quantity: '1.000',
+              unitLabel: 'Stk.',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      offerNumber: 'ANG-2026-021',
+      workKind: 'job',
+      change: true,
+      sections: [
+        {
+          number: '1',
+          title: 'Nachtrag Bad',
+          lines: [
+            {
+              kind: 'position',
+              number: '1.1',
+              name: 'Heizkörper 600 x 1000',
               description: '',
               quantity: '1.000',
               unitLabel: 'Stk.',

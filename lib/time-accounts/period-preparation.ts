@@ -132,6 +132,7 @@ function calculateEmployeePeriodResult(input: {
           datedPolicy ? [[date, datedPolicy] as const] : [],
         ),
       ),
+      standbyRules: input.shared.sources.standbyRules,
       activityIntervals: intervals,
       dailyTargets,
       accountEvents: eventInputs,

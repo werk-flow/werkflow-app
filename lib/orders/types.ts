@@ -2,6 +2,7 @@ import type { AcceptedScopeSection, ScopeTotals } from '@/lib/offers/accepted-sc
 import type { WorkLeadTarget } from '@/lib/projects/work-lead-types';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
+import type { ExtraDecision, ExtraPriceStatus } from './extra-types';
 
 // An order: an accepted offer converted into work once, with the Annahme's
 // Auftragsumfang as its baseline
@@ -33,6 +34,18 @@ export type OfferWork = {
   projectNumber: string | null;
 };
 
+/** The Nachtrag a Nachtragsangebot prices, with the order it changes and the work they belong to. */
+export type OfferExtra = {
+  extraId: string;
+  /** The title of the Nachweis revision it priced. */
+  title: string;
+  /** Whether that is the revision the Nachtrag reports now; an earlier one's offer is neither sent nor accepted. */
+  current: boolean;
+  /** The number of the offer the order was converted from. */
+  orderOfferNumber: string;
+  work: OfferWork;
+};
+
 /** An order as Admin and Büro read it on its work: the offer, the Annahme and the Auftragsumfang with its prices. */
 export type WorkOrder = {
   id: string;
@@ -46,6 +59,29 @@ export type WorkOrder = {
   convertedAt: string;
   /** Null once the person's account is deleted. */
   convertedBy: string | null;
+  scope: AcceptedScopeSection[];
+  totals: ScopeTotals;
+  /** The order's changes, oldest first. */
+  changes: OrderChange[];
+  /** The Auftragsumfang with every released change, VAT per rate over all their lines; null while none is released. */
+  totalsWithChanges: ScopeTotals | null;
+};
+
+/**
+ * A change to an order: an accepted Nachtragsangebot with its Auftragsumfang
+ * and prices as its Annahme froze them, and where its Nachtrag stands.
+ */
+export type OrderChange = {
+  acceptanceId: string;
+  offerId: string;
+  offerNumber: string;
+  revision: number;
+  acceptedByName: string;
+  acceptedOn: string;
+  /** The title of the Nachweis revision the Nachtragsangebot priced. */
+  extraTitle: string;
+  decision: ExtraDecision;
+  priceStatus: ExtraPriceStatus;
   scope: AcceptedScopeSection[];
   totals: ScopeTotals;
 };
@@ -72,15 +108,21 @@ export type FieldScopeOrder = {
   offerNumber: string;
   /** `project`: the order of the job's project, shown beside the job's own. */
   workKind: 'job' | 'project';
+  /** A released change of the order before it, from its Nachtragsangebot. */
+  change: boolean;
   sections: FieldScopeSection[];
 };
 
 /**
- * The ids of the orders of a job and of its project, embedded in the job's
- * own read, so a page reads an order only for work that has one.
+ * The ids of the orders of a job and of its project, and of the job's
+ * Nachträge and Abrechnungsgrundlage versions, embedded in the job's own read,
+ * so a page reads an order or a charging basis only for work that has one.
  */
 export const JOB_ORDERS_EMBED =
-  'job_orders:orders!orders_job_fk(id), job_project:projects!jobs_project_id_fkey(project_orders:orders!orders_project_fk(id))';
+  'job_orders:orders!orders_job_fk(id), job_project:projects!jobs_project_id_fkey(project_orders:orders!orders_project_fk(id)), job_extras:order_extras!order_extras_job_fk(id), job_charging_bases:work_charging_bases!work_charging_bases_job_fk(id)';
 
-/** Which of a job's work holds an order: the job itself, its project, or both. */
-export type JobOrderPresence = { job: boolean; project: boolean };
+/**
+ * Which of a job's work holds an order: the job itself, its project, or both;
+ * and whether the job holds Nachträge, which stay when it leaves an ordered project.
+ */
+export type JobOrderPresence = { job: boolean; project: boolean; extras: boolean };

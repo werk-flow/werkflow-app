@@ -150,8 +150,11 @@ function prepareMaintenance({ world, businessDate }: SurfaceContext): Promise<st
  * An equipment whose active plan belongs to a Wartungsvertrag, the state in
  * which the replace dialog ends the plan by default. Returns the equipment number.
  */
-function prepareReplaceableEquipment({ world, businessDate }: SurfaceContext): Promise<string> {
-  return surfaceFixture(world, 'service.replaceable-equipment', async () => {
+function prepareReplaceableEquipment(
+  { world, businessDate }: SurfaceContext,
+  fixture: `service.${string}` = 'service.replaceable-equipment',
+): Promise<string> {
+  return surfaceFixture(world, fixture, async () => {
     const names = serviceAuditNames(world);
     const actor = { orgId: world.orgId, actorId: world.users.admin.id };
     const { clientId, siteId } = await seedServiceCustomer(world, names.replaceableClient);
@@ -189,6 +192,29 @@ function prepareReplaceableEquipment({ world, businessDate }: SurfaceContext): P
     });
     return equipment.equipmentNumber;
   });
+}
+
+/** A fresh replacement per opening, because a saved replacement cannot be repeated. */
+async function replacementSubmit(context: SurfaceContext): Promise<Locator> {
+  const number = await prepareReplaceableEquipment(context, `service.renewal-${crypto.randomUUID()}`);
+  const trigger = await onDetail(
+    context.page,
+    `/service/anlagen/${number}`,
+    equipmentReplaceButton(context.page),
+  );
+  await trigger.click();
+  const dialog = serviceDialog(context.page, 'equipmentReplace');
+  await dialog.getByRole('textbox', { name: 'Bezeichnung', exact: false }).fill('Neuer Gasbrennwertkessel');
+  await dialog
+    .getByRole('textbox', { name: 'Grund der Änderung', exact: false })
+    .fill('Gerät defekt, durch Nachfolger ersetzt');
+  return dialog.getByRole('button', { name: 'Nachfolger anlegen', exact: true });
+}
+
+async function renewalOffer(context: SurfaceContext): Promise<Locator> {
+  await (await replacementSubmit(context)).click();
+  const result = context.page.getByRole('dialog', { name: 'Anlage ersetzt', exact: true });
+  return result.getByRole('button', { name: 'Neuen Wartungsvertrag anlegen', exact: true });
 }
 
 /**
@@ -394,6 +420,36 @@ export const SERVICE_OPENERS = {
         equipmentReplaceButton(context.page),
       ),
     layer: (page) => serviceDialog(page, 'equipmentReplace'),
+  },
+  'service.replacement-result': {
+    trigger: replacementSubmit,
+    layer: (page) => page.getByRole('dialog', { name: 'Anlage ersetzt', exact: true }),
+    // Closing the saved result navigates to the successor; its submit no longer exists.
+    returnFocus: ({ page }) =>
+      page.locator('body').filter({
+        has: page.getByRole('heading', { name: 'Neuer Gasbrennwertkessel', exact: true }),
+        visible: true,
+      }),
+  },
+  'service.replacement-contract': {
+    trigger: renewalOffer,
+    layer: (page) => serviceDialog(page, 'coverageCreate'),
+  },
+  'service.replacement-plan': {
+    trigger: async (context) => {
+      await (await renewalOffer(context)).click();
+      const contract = serviceDialog(context.page, 'coverageCreate');
+      await expect(
+        contract.getByRole('textbox', { name: 'Vertragsnummer im Altsystem', exact: false }),
+      ).toHaveValue('');
+      return contract.getByRole('button', { name: 'Vertrag speichern', exact: true });
+    },
+    layer: (page) => serviceDialog(page, 'planCreate'),
+    // The contract is already saved. Cancelling the plan returns to its resume offer.
+    returnFocus: ({ page }) =>
+      page
+        .getByRole('dialog', { name: 'Anlage ersetzt', exact: true })
+        .getByRole('button', { name: 'Wartungsplan anlegen', exact: true }),
   },
   'service.equipment-state': {
     trigger: async ({ page }) => equipmentStateButton(page),

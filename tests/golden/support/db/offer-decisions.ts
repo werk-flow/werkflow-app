@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import type { SkontoTier } from '../../../../lib/offers/skonto-tiers';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { createAdminClient } from './shared';
 import type { TestWorld } from '../world';
@@ -78,7 +79,7 @@ export async function seedDecidedOffer(
   world: TestWorld,
   title: string,
   stage: OfferDecisionStage,
-  skontoTiers: ReadonlyArray<{ prepaymentShareBasisPoints: number; skontoBasisPoints: number }> = [],
+  skontoTiers: readonly SkontoTier[] = [],
 ): Promise<string> {
   const admin = createAdminClient();
   const organization = { p_actor_id: world.users.buero.id, p_organization_id: world.orgId };

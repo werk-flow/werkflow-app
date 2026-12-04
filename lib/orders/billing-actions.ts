@@ -3,14 +3,16 @@
 import { revalidatePath } from 'next/cache';
 
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
+import { loggedRead } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
-import { resolveActionContext } from '@/lib/org/action-context';
+import { resolveActionContext, type ActionContext } from '@/lib/org/action-context';
+import { workLeadTargetSchema } from '@/lib/projects/work-lead-types';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
-import { heldBalance, timePositionAmountCents } from './billing-form';
+import { heldBalance, remainingStepPositions, timePositionAmountCents } from './billing-form';
 import { parseQuantityInput, positionAmountCents, quantityText } from './billing-quantities';
 import { readBillingReview } from './billing-reads';
 import {
@@ -21,6 +23,7 @@ import {
   type BillingReview,
   type BillingSource,
   type BillingStep,
+  type BillingWork,
   type SaveBillingStepInput,
 } from './billing-types';
 
@@ -199,6 +202,39 @@ function positionsOf(review: BillingReview, input: Input): StepPositions | Actio
   );
 }
 
+/**
+ * The one database call of a step: its positions as `review` read the work,
+ * at the time revision it read when the step bills time.
+ */
+async function freezeStep(
+  context: ActionContext,
+  input: Input,
+  review: BillingReview,
+): Promise<ActionResult<{ stepId: string; number: number }>> {
+  const positions = positionsOf(review, input);
+  if ('success' in positions) return positions;
+  const withTime = input.positions.some((position) => isTimeKind(position.sourceKind));
+  const { data, error } = await createSupabaseAdminClient().rpc(
+    'save_billing_step',
+    rpcArgs('save_billing_step', {
+      p_actor_id: context.userId,
+      p_organization_id: context.orgId,
+      p_kind: input.work.targetType,
+      p_work_id: input.work.targetId,
+      p_expected_steps: input.expectedSteps,
+      p_attempt_key: input.attemptKey,
+      p_corrects_step_id: input.correction?.stepId ?? null,
+      p_positions: positions,
+      ...(withTime ? { p_time_revision: review.timeRevision } : {}),
+    }),
+  );
+  const saved = savedSchema.safeParse(data);
+  if (error || !saved.success)
+    return refusal(error, 'save_failed', 'saveBillingStep: save_billing_step failed');
+  revalidatePath(billingReviewHref(input.work));
+  return { success: true, ...saved.data };
+}
+
 /** Freezes one billing step of a job or project with an order: new decisions, or a correction of a step. */
 export async function saveBillingStep(
   rawInput: SaveBillingStepInput,
@@ -217,35 +253,89 @@ export async function saveBillingStep(
     const caller = await resolveActionContext();
     if (!caller.success) return caller;
     if (!caller.context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
-    const withTime = input.positions.some((position) => isTimeKind(position.sourceKind));
     const read = await readBillingReview(input.work, {
       material: input.positions.some((position) => position.sourceKind === 'material'),
-      time: withTime,
+      time: input.positions.some((position) => isTimeKind(position.sourceKind)),
     });
     if (!read.success) return read;
-    const positions = positionsOf(read.review, input);
-    if ('success' in positions) return positions;
-    const { data, error } = await createSupabaseAdminClient().rpc(
-      'save_billing_step',
-      rpcArgs('save_billing_step', {
-        p_actor_id: caller.context.userId,
-        p_organization_id: caller.context.orgId,
-        p_kind: input.work.targetType,
-        p_work_id: input.work.targetId,
-        p_expected_steps: input.expectedSteps,
-        p_attempt_key: input.attemptKey,
-        p_corrects_step_id: input.correction?.stepId ?? null,
-        p_positions: positions,
-        ...(withTime ? { p_time_revision: read.review.timeRevision } : {}),
-      }),
-    );
-    const saved = savedSchema.safeParse(data);
-    if (error || !saved.success)
-      return refusal(error, 'save_failed', 'saveBillingStep: save_billing_step failed');
-    revalidatePath(billingReviewHref(input.work));
-    return { success: true, ...saved.data };
+    return await freezeStep(caller.context, input, read.review);
   } catch (error) {
     logError('saveBillingStep: unexpected error', error);
+    return { success: false, error: 'unexpected_error' };
+  }
+}
+
+const remainingStepSchema = z.object({
+  work: workLeadTargetSchema,
+  /** One key per press: a retried press answers with the first step. */
+  attemptKey: uuidSchema,
+});
+
+/** The step the caller's press saved on the work; null for none. */
+async function stepOfAttempt(
+  context: ActionContext,
+  work: BillingWork,
+  attemptKey: string,
+): Promise<ActionResult<{ stepId: string; number: number }> | null> {
+  const { data, error } = await loggedRead(
+    'saveRemainingBillingStep: billing_steps read failed',
+    createSupabaseAdminClient()
+      .from('billing_steps')
+      .select('id, number, job_id, project_id')
+      .eq('organization_id', context.orgId)
+      .eq('created_by', context.userId)
+      .eq('attempt_key', attemptKey)
+      .maybeSingle(),
+  );
+  if (error) return { success: false, error: 'load_failed' };
+  if (!data) return null;
+  const savedOn = work.targetType === 'job' ? data.job_id : data.project_id;
+  return savedOn === work.targetId
+    ? { success: true, stepId: data.id, number: data.number }
+    : { success: false, error: 'invalid_input' };
+}
+
+/**
+ * „Alles Offene abrechnen“ on a job or project with an order: one billing step
+ * of everything that remains, as the review page prefills it, through the same
+ * save. The press then asks E2c's createInvoiceDraftFromStep for the step's
+ * draft, a second call, so a failed draft leaves the step. Admin and Büro only.
+ */
+export async function saveRemainingBillingStep(
+  rawInput: z.input<typeof remainingStepSchema>,
+): Promise<ActionResult<{ stepId: string; number: number }>> {
+  const parsed = remainingStepSchema.safeParse(rawInput);
+  if (!parsed.success) return { success: false, error: 'invalid_input' };
+  const { work, attemptKey } = parsed.data;
+  try {
+    const caller = await resolveActionContext();
+    if (!caller.success) return caller;
+    if (!caller.context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
+    const earlier = await stepOfAttempt(caller.context, work, attemptKey);
+    if (earlier) return earlier;
+    const read = await readBillingReview(work);
+    if (!read.success) return read;
+    const { orders, material, time, steps } = read.review;
+    const remaining = remainingStepPositions([
+      ...orders.flatMap((order) => order.sources),
+      ...material,
+      ...time,
+    ]);
+    if (remaining.ok && remaining.value.some((position) => position.decision === 'billable'))
+      return await freezeStep(
+        caller.context,
+        { work, expectedSteps: steps.length, attemptKey, positions: remaining.value, correction: null },
+        read.review,
+      );
+    // A first press of this key may have committed after the lookup above and used up what remained.
+    return (
+      (await stepOfAttempt(caller.context, work, attemptKey)) ?? {
+        success: false,
+        error: remaining.ok ? 'nothing_to_bill' : remaining.reason,
+      }
+    );
+  } catch (error) {
+    logError('saveRemainingBillingStep: unexpected error', error);
     return { success: false, error: 'unexpected_error' };
   }
 }

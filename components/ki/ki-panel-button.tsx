@@ -1,0 +1,51 @@
+'use client';
+
+import { Sparkles } from 'lucide-react';
+import { useState } from 'react';
+
+import { lazyDialog } from '@/components/shared/lazy-dialog';
+import { Button } from '@/components/ui/button';
+import { AI_SUBJECT_TASKS, type AiSubject } from '@/lib/ai/subject';
+import type { KiPanelKept } from './ki-panel';
+
+// A page's „Mit KI …“ button (werk-flow/werkflow-planning#540). The panel and the whole chat
+// download on its intent or first press, so the page's own bundle carries only this button.
+const lazyKiPanel = lazyDialog(() => import('./ki-panel').then((mod) => mod.KiPanel));
+
+export function KiPanelButton({
+  organizationId,
+  userId,
+  subject,
+}: {
+  organizationId: string;
+  userId: string;
+  subject: AiSubject;
+}): React.JSX.Element {
+  const [open, setOpen] = useState(false);
+  // The panel's thread outlives its closing while the page stays: reopened, it continues.
+  const [kept, setKept] = useState<KiPanelKept | null>(null);
+  const waiting = lazyKiPanel.useWaiting(open);
+  return (
+    <>
+      <Button
+        variant="outline"
+        pending={waiting}
+        onPointerEnter={lazyKiPanel.preload}
+        onFocus={lazyKiPanel.preload}
+        onClick={() => setOpen(true)}
+      >
+        <Sparkles />
+        {AI_SUBJECT_TASKS[subject.kind].button}
+      </Button>
+      <lazyKiPanel.Dialog
+        open={open}
+        onOpenChange={setOpen}
+        organizationId={organizationId}
+        userId={userId}
+        subject={subject}
+        kept={kept}
+        onKeep={setKept}
+      />
+    </>
+  );
+}

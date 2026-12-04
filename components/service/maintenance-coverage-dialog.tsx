@@ -23,7 +23,11 @@ import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Textarea } from '@/components/ui/textarea';
 import { formatBerlinLocalDate } from '@/lib/date-time/berlin';
 import { parseIsoLocalDate } from '@/lib/utils';
-import { useMaintenanceCoverageForm } from './use-maintenance-coverage-form';
+import {
+  useMaintenanceCoverageForm,
+  type MaintenanceCoverageCreated,
+  type MaintenanceCoveragePrefill,
+} from './use-maintenance-coverage-form';
 
 /** The values the workspace can show for a coverage before the server confirms it. */
 export type MaintenanceCoveragePendingDraft = {
@@ -64,7 +68,7 @@ function CoverageAssignmentFields({ form }: { form: CoverageForm }): ReactElemen
           value={siteId}
           onChange={setSiteId}
           options={(client?.sites ?? [])
-            .filter((site) => site.isActive)
+            .filter((site) => site.isActive || site.id === siteId)
             .map((site) => ({ value: site.id, label: site.name, description: site.address }))}
           disabled={!clientId}
           loading={clientOption.loading}
@@ -149,6 +153,8 @@ export function MaintenanceCoverageDialog({
   open,
   onOpenChange,
   onSubmitted,
+  prefill,
+  onCreated,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -157,8 +163,12 @@ export function MaintenanceCoverageDialog({
    * the caller renders the pending row until `result` settles.
    */
   onSubmitted?: (submission: MaintenanceCoverageCreateSubmission) => void;
+  /** The values the form starts with, such as those of the contract a replacement renews. */
+  prefill?: MaintenanceCoveragePrefill;
+  /** The next step once the server saved the contract, in place of closing the dialog. */
+  onCreated?: (coverage: MaintenanceCoverageCreated) => void;
 }): ReactElement {
-  const form = useMaintenanceCoverageForm({ onOpenChange, onSubmitted });
+  const form = useMaintenanceCoverageForm({ onOpenChange, onSubmitted, prefill, onCreated });
   const { reference, setReference, description, setDescription, operationalNote, setOperationalNote } = form;
   const { error, isPending, submit } = form;
 

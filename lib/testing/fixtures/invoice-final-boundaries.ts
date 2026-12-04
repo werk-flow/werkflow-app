@@ -109,6 +109,7 @@ const SKONTO_TIERS = [
 ];
 
 let draft = finalDraft(10000);
+let skontoFromChargingBasis = false;
 world.rpc = ({ name, args }) => {
   if (name === 'get_invoice_with_billing_positions') {
     return {
@@ -136,8 +137,11 @@ world.rpc = ({ name, args }) => {
     };
   }
   if (name === 'get_work_skonto_terms') {
+    const terms = skontoFromChargingBasis
+      ? { orders: [], chargingBasis: { tiers: SKONTO_TIERS } }
+      : { orders: [{ tiers: SKONTO_TIERS }], chargingBasis: null };
     return {
-      data: args.p_organization_id === ORGANIZATION_A ? { orders: [{ tiers: SKONTO_TIERS }] } : null,
+      data: args.p_organization_id === ORGANIZATION_A ? terms : null,
       error: null,
     };
   }
@@ -320,6 +324,20 @@ assert.equal(
 );
 const removedCall = world.rpcCalls.find((entry) => entry.name === 'issue_final_invoice');
 assert.deepEqual([removedCall?.args.p_allowances, removedCall?.args.p_prepayment_skonto_removed], [[], true]);
+
+// Charging-basis tiers are recorded on work without an offer, but W1c issues with offer tiers only.
+// Its SQL guard expects [] here, so the draft and issue must not compute an allowance from that basis.
+skontoFromChargingBasis = true;
+draft = finalDraft(10000, 'anzahlungsrechnung');
+world.rpcCalls.length = 0;
+assert.deepEqual(
+  await issueInvoice({ ...issueInput, deductedInvoiceIds: [instalmentId], expectedSkontoBasisPoints: null }),
+  { success: true, invoiceNumber: 'RE-2037-001', originalFiled: true },
+);
+const chargingBasisCall = world.rpcCalls.find((entry) => entry.name === 'issue_final_invoice');
+assert.deepEqual(chargingBasisCall?.args.p_skonto_tiers, []);
+assert.deepEqual(chargingBasisCall?.args.p_allowances, []);
+skontoFromChargingBasis = false;
 
 // Removing the Skonto names only the caller's organization; another organization's draft is refused by it.
 world.rpcCalls.length = 0;

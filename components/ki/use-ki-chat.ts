@@ -20,6 +20,7 @@ import {
   mergeWindow,
   placeRow,
 } from '@/lib/ai/live/follow';
+import type { AiSubject } from '@/lib/ai/subject';
 import type { AiThreadEntry, AiThreadRow, AiThreadSummary, AiThreadWindow } from '@/lib/ai/thread-types';
 import { readInBackground } from '@/lib/data/background-read-client';
 import {
@@ -38,6 +39,7 @@ import { kiThreadHref } from './ki-thread-list';
 import type { TimelineMessage } from './ki-timeline';
 import { describeTurnRefusal, sendTurn, type TurnEvent, type TurnOutcome } from './turn-client';
 import { useKiLive } from './use-ki-live';
+import { useShownThread } from './use-shown-thread';
 import { useStop } from './use-ki-stop';
 
 // The chat page's state (werk-flow/werkflow-planning#530): the thread list,
@@ -411,34 +413,6 @@ function useLiveFollow(
   return { receive, catchUp, drain };
 }
 
-function useShownThread(initialThreadId: string | null, reopen: (id: string) => void) {
-  const [threadId, setThreadId] = useState(initialThreadId);
-  const shownRef = useRef(initialThreadId);
-  /** Puts a thread on screen without reading it: a new one that is being created. */
-  const showOnly = useCallback((id: string | null) => {
-    shownRef.current = id;
-    setThreadId(id);
-  }, []);
-  const show = useCallback(
-    (id: string | null) => {
-      showOnly(id);
-      if (id) reopen(id);
-    },
-    [showOnly, reopen],
-  );
-  // A thread the server did not open (another organization's, after a switch) leaves the address.
-  useEffect(() => {
-    if (initialThreadId === null && new URLSearchParams(window.location.search).has('chat'))
-      window.history.replaceState(null, '', kiThreadHref(null));
-  }, [initialThreadId]);
-  useEffect(() => {
-    const onPopState = (): void => show(new URLSearchParams(window.location.search).get('chat'));
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, [show]);
-  return { threadId, shownRef, show, showOnly };
-}
-
 type TurnHost = {
   organizationId: string;
   userId: string;
@@ -451,17 +425,22 @@ type TurnHost = {
   readWindow: (threadId: string) => Promise<WindowRead>;
   /** A turn sent to the thread: no denied read that began before it may take the thread off the page. */
   supersedeReads: (threadId: string) => void;
+  /** The object of the page a panel's chat sits on: every message names it, and the page keeps its address. */
+  subject?: AiSubject | undefined;
 };
 
 /** The draft the composer shows: the thread's own, or the new chat's while a new thread waits to be saved. */
 function draftFor(host: TurnHost, live: LiveTurn | null): string {
   const provisional = live?.provisional && !live.started && live.threadId === host.threadId;
-  return draftKey(host.userId, host.organizationId, provisional ? null : host.threadId);
+  // A panel's new chat keeps its own draft and retry per page object, apart from the chat page's.
+  const newChat = host.subject ? `neu:${host.subject.kind}:${host.subject.id}` : null;
+  return draftKey(host.userId, host.organizationId, provisional ? newChat : (host.threadId ?? newChat));
 }
 
 /** Moves the address to the thread while it is on screen; a turn of a page the person left never gets here. */
 function showAddress(host: TurnHost, threadId: string): void {
-  if (host.shownRef.current === threadId) window.history.replaceState(null, '', kiThreadHref(threadId));
+  if (!host.subject && host.shownRef.current === threadId)
+    window.history.replaceState(null, '', kiThreadHref(threadId));
 }
 
 /**
@@ -646,6 +625,7 @@ function sendLiveTurn(
     commandId: turn.commandId,
     text: turn.user.text,
     fileIds: turn.uploads.map((upload) => upload.fileId),
+    subject: host.subject,
     signal,
     onEvent,
   }).then((outcome) => finish(turn, outcome));
@@ -754,28 +734,30 @@ export function useKiChat(input: {
   initialThreadId: string | null;
   initialThreads: ThreadList;
   initialWindow: AiThreadWindow | null;
+  /** A panel's page object (B8): its chat keeps the page's address and names the object in every message. */
+  subject?: AiSubject;
 }) {
-  const { organizationId, userId } = input;
+  const { organizationId, userId, subject } = input;
   const list = useThreadList(organizationId, input.initialThreads);
   // A thread the person cannot open here (gone, or another organization's after Back) leaves the screen.
   const missing = useRef<(threadId: string) => void>(() => undefined);
   const { views, readWindow, reopen, settle, place, supersedeReads, receive, catchUp, known } =
     useThreadViews(organizationId, input.initialThreadId, input.initialWindow, missing);
-  const { threadId, shownRef, show, showOnly } = useShownThread(input.initialThreadId, reopen);
+  const { threadId, shownRef, show, showOnly } = useShownThread(input.initialThreadId, reopen, !subject);
   useEffect(() => {
     missing.current = (id) => {
       list.evict(id);
       if (shownRef.current !== id) return;
-      window.history.replaceState(null, '', kiThreadHref(null));
+      if (!subject) window.history.replaceState(null, '', kiThreadHref(null));
       showOnly(null);
     };
   });
   const openThread = useCallback(
     (id: string | null) => {
-      window.history.pushState(null, '', kiThreadHref(id));
+      if (!subject) window.history.pushState(null, '', kiThreadHref(id));
       show(id);
     },
-    [show],
+    [show, subject],
   );
   const turn = useLiveTurn({
     organizationId,
@@ -788,6 +770,7 @@ export function useKiChat(input: {
     place,
     readWindow,
     supersedeReads,
+    subject,
   });
   // A new chat's thread exists only once its message is saved; until then there is no channel to join.
   const unsaved = turn.live?.provisional === true && !turn.live.started && turn.live.threadId === threadId;

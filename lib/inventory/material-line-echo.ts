@@ -53,6 +53,9 @@ export function buildPlannedMaterialLineDraft(
     returnedQuantity: 0,
     billableQuantity: 0,
     isUnplanned: false,
+    reservations: [],
+    reservationShortened: false,
+    stockByPlace: [],
     status: 'planned',
   };
 }
