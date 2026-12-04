@@ -49,9 +49,12 @@ create table public.ai_memory_versions (
   organization_id uuid not null references public.organizations (id) on delete cascade,
   version integer not null check (version > 0),
   content text not null check (octet_length(content) <= 4000),
-  -- Who wrote it: the person on the page, a revert, or WerkFlow KI after the person approved it.
+  -- Who wrote it: the person on the page, a revert, or WerkFlow KI after the person approved it,
+  -- which names its thread, tool call and approval ("via WerkFlow KI").
   source text not null check (source in ('person', 'revert', 'ki')),
+  via jsonb check (jsonb_typeof(via) = 'object'),
   created_at timestamptz not null default now(),
+  check ((source = 'ki') = (via is not null)),
   primary key (memory_id, version)
 );
 create index ai_memory_versions_organization_fk_idx on public.ai_memory_versions (organization_id);
@@ -121,10 +124,12 @@ revoke all on function app_private.lock_person_memory(uuid, uuid) from public, a
 -- with the last ten. Refuses ai_memory_changed when another write came first,
 -- ai_memory_too_large over the document's cap.
 create function app_private.write_ai_memory(
+  p_organization_id uuid,
   p_memory_id uuid,
   p_expected_version integer,
   p_content text,
-  p_source text
+  p_source text,
+  p_via jsonb
 )
 returns public.ai_memories language plpgsql security definer set search_path = '' as $$
 declare
@@ -132,24 +137,27 @@ declare
 begin
   update public.ai_memories memory
   set content = p_content, version = memory.version + 1, updated_at = now()
-  where memory.id = p_memory_id and memory.version = p_expected_version
+  where memory.id = p_memory_id and memory.organization_id = p_organization_id
+    and memory.version = p_expected_version
     and octet_length(p_content) <= app_private.ai_memory_cap(memory.document)
   returning * into v_memory;
   if not found then
     if exists (select 1 from public.ai_memories memory
-        where memory.id = p_memory_id and memory.version = p_expected_version) then
+        where memory.id = p_memory_id and memory.organization_id = p_organization_id
+          and memory.version = p_expected_version) then
       raise exception 'ai_memory_too_large';
     end if;
     raise exception 'ai_memory_changed';
   end if;
-  insert into public.ai_memory_versions (memory_id, organization_id, version, content, source)
-  values (v_memory.id, v_memory.organization_id, v_memory.version, v_memory.content, p_source);
+  insert into public.ai_memory_versions (memory_id, organization_id, version, content, source, via)
+  values (v_memory.id, v_memory.organization_id, v_memory.version, v_memory.content, p_source, p_via);
   delete from public.ai_memory_versions old
-  where old.memory_id = v_memory.id and old.version <= v_memory.version - 10;
+  where old.memory_id = v_memory.id and old.organization_id = p_organization_id
+    and old.version <= v_memory.version - 10;
   return v_memory;
 end;
 $$;
-revoke all on function app_private.write_ai_memory(uuid, integer, text, text)
+revoke all on function app_private.write_ai_memory(uuid, uuid, integer, text, text, jsonb)
   from public, anon, authenticated, service_role;
 
 -- The person's own write from their page: new text, or the text of one of
@@ -174,11 +182,12 @@ begin
   v_memory := app_private.lock_person_memory(p_organization_id, p_user_id);
   if p_restore_version is not null then
     select kept.content into v_content from public.ai_memory_versions kept
-    where kept.memory_id = v_memory.id and kept.version = p_restore_version;
+    where kept.memory_id = v_memory.id and kept.organization_id = p_organization_id
+      and kept.version = p_restore_version;
     if not found then raise exception 'ai_memory_version_not_found'; end if;
   end if;
-  v_memory := app_private.write_ai_memory(v_memory.id, p_expected_version, v_content,
-    case when p_restore_version is null then 'person' else 'revert' end);
+  v_memory := app_private.write_ai_memory(p_organization_id, v_memory.id, p_expected_version, v_content,
+    case when p_restore_version is null then 'person' else 'revert' end, null);
   return v_memory.version;
 end;
 $$;
@@ -215,7 +224,8 @@ $$;
 revoke all on function app_private.changed_person_memory(text, jsonb) from public, anon, authenticated, service_role;
 
 -- `merken`'s write: applies the change its author approved to their note,
--- from the approved arguments, as a version of source `ki`, and marks the
+-- from the approved arguments, as a version of source `ki` that names its
+-- thread, tool call and approval, and marks the
 -- approval executed in the same transaction. A repeat writes nothing.
 -- Refusals: those of app_private.lock_ai_approval, ai_memory_changed and
 -- ai_memory_too_large, which close the change as failed.
@@ -233,8 +243,10 @@ begin
   v_approval := app_private.lock_ai_approval(p_organization_id, p_actor_id, p_approval_id, 'merken', p_arguments);
   if v_approval.status = 'executed' then return false; end if;
   v_memory := app_private.lock_person_memory(p_organization_id, p_actor_id);
-  perform app_private.write_ai_memory(v_memory.id, v_memory.version,
-    app_private.changed_person_memory(v_memory.content, p_arguments), 'ki');
+  perform app_private.write_ai_memory(p_organization_id, v_memory.id, v_memory.version,
+    app_private.changed_person_memory(v_memory.content, p_arguments), 'ki', pg_catalog.jsonb_build_object(
+      'agent', 'werkflow_ki', 'threadId', v_approval.thread_id, 'toolCallId', v_approval.tool_call_id,
+      'approvalId', v_approval.id));
   update public.ai_approvals approval set status = 'executed', decided_at = now()
   where approval.id = v_approval.id
   returning * into v_approval;

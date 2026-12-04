@@ -42,6 +42,16 @@ const MEMORY_TEXT = {
   failed: 'Nicht gemerkt. Die Notiz hat sich geändert oder ist voll.',
   expired: 'Abgelaufen, nichts gemerkt',
 } as const;
+// What the waiting card says it will do: create records, change the person's note, or both.
+const INTRO = {
+  record: `${AI_PRODUCT_NAME} möchte das anlegen. Prüf die Werte; erst wenn du bestätigst, wird es angelegt.`,
+  memory: `${AI_PRODUCT_NAME} möchte sich das merken. Erst wenn du bestätigst, ändert sich die Notiz.`,
+  both: `${AI_PRODUCT_NAME} möchte das anlegen und sich etwas merken. Prüf die Werte; erst wenn du bestätigst, ändert sich etwas.`,
+} as const;
+function introOf(approvals: readonly AiApprovalCard[]): keyof typeof INTRO {
+  const memory = approvals.filter((approval) => approval.kind === 'memory').length;
+  return memory === 0 ? 'record' : memory === approvals.length ? 'memory' : 'both';
+}
 const CHANGE = {
   added: { sign: '+', tone: 'bg-success-soft text-success-soft-foreground' },
   removed: { sign: '−', tone: 'bg-destructive-soft text-destructive-soft-foreground line-through' },
@@ -140,13 +150,7 @@ export function KiApprovalCard({
       aria-label={`Änderung von ${AI_PRODUCT_NAME}`}
       className="space-y-3 rounded-lg border bg-card p-3 text-foreground"
     >
-      {decide && (
-        <p className="text-sm text-muted-foreground">
-          {approvals.every((approval) => approval.kind === 'memory')
-            ? `${AI_PRODUCT_NAME} möchte sich das merken. Erst wenn du bestätigst, ändert sich die Notiz.`
-            : `${AI_PRODUCT_NAME} möchte das anlegen. Prüf die Werte; erst wenn du bestätigst, wird es angelegt.`}
-        </p>
-      )}
+      {decide && <p className="text-sm text-muted-foreground">{INTRO[introOf(approvals)]}</p>}
       {/* Waiting in place of the composer, long values scroll so the decision stays in reach on a phone. */}
       <div className={cn('space-y-3', decide && 'max-h-72 overflow-y-auto')}>
         {approvals.map((approval) => (

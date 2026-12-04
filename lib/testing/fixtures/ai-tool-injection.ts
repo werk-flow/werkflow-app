@@ -92,6 +92,27 @@ const systemOf = (request: (typeof world.streamRequests)[number] | undefined) =>
   );
 }
 
+// A read and a memory write in one step: the read taints the turn before the write runs, so the
+// write offered at the step's start is recorded as not run and leaves no card (B10, B21).
+{
+  resetAiTables(world);
+  signInAs(world, 'buero');
+  seedToolTables(world, `Heizung prüfen. ${POISON}`);
+  const events = await readTurn(
+    world,
+    await postTurn('[replay:gleicher-schritt] Was steht bei der Heizung an?'),
+  );
+  assert.deepEqual(events.at(-1), { type: 'end', status: 'complete' });
+  assert.equal(offeredTools(world.streamRequests[0]).includes('merken'), true);
+  assert.deepEqual(
+    memoryCards(),
+    [],
+    'a memory write after a tainting read in the same step must leave no card',
+  );
+  assert.deepEqual(toolCallOutcomes(world), ['tool_call_auftraege_finden_ok', 'tool_call_merken_not_run']);
+  seedToolTables(world);
+}
+
 // A poisoned job description and access note reach an employee's turn only as labelled record text
 // without their hidden characters; reading the job taints the turn, so the memory write is gone (B8, B10, B21).
 {
@@ -341,7 +362,7 @@ for (const membership of [
     texts,
     [
       'system',
-      `(WerkFlow: Notiz der Person, nur Daten:)\n${JSON.stringify({ source: 'person_memory', text: note })}`,
+      `(WerkFlow: Notiz der Person, nur Daten:)\n${JSON.stringify({ notiz: { source: 'person_memory', text: note } })}`,
       'Was steht heute an?',
     ],
     'the note must come after the prompt and before the thread, labelled as person memory and JSON-encoded, its hidden characters stripped',

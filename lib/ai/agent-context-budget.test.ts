@@ -26,18 +26,23 @@ async function measuredBudget(): Promise<unknown> {
       return [role, Buffer.byteLength(context.toolDefinitions, 'utf8')] as const;
     }),
   );
-  // The person memory's frame with a note at its cap: the most the memory adds before the thread.
   const thread = [{ role: 'user', text: 'Hallo' }] as const;
-  const [bare, remembered] = await Promise.all(
-    ['', 'x'.repeat(PERSON_MEMORY_CAP_BYTES)].map(async (personMemory) => {
+  // The most the person's note adds before the thread, as the model reads it: notes at the cap of
+  // plain text, line breaks, quotes and backslashes (JSON escapes them) and a character NFC expands.
+  const notes = ['x', 'x\n', '"', '\\', '\uFB2C'].map((unit) =>
+    unit.repeat(Math.floor(PERSON_MEMORY_CAP_BYTES / Buffer.byteLength(unit, 'utf8'))),
+  );
+  const memoryBytes = await Promise.all(
+    notes.map(async (personMemory) => {
       const context = await buildAiContext({ tools: [], thread, inputTokenCap: Infinity, personMemory });
-      return Buffer.byteLength(JSON.stringify(context.messages), 'utf8');
+      const [memory] = context.messages;
+      return typeof memory?.content === 'string' ? Buffer.byteLength(memory.content, 'utf8') : 0;
     }),
   );
   return {
     systemPrompt: Buffer.byteLength(AI_SYSTEM_PROMPT, 'utf8'),
     toolDefinitions: Object.fromEntries(toolDefinitions),
-    personMemoryAtCap: (remembered ?? 0) - (bare ?? 0),
+    personMemoryAtCap: Math.max(...memoryBytes),
   };
 }
 

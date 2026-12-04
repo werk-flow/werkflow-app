@@ -40,7 +40,7 @@ begin
     -- The own-user tables of lib/realtime/tables.ts (OWN_USER_REALTIME_TABLES)
     -- carry no deletion notice; it would reach every member of the organization.
     where p.pubname='supabase_realtime'
-      and p.tablename not in ('realtime_deletions', 'problem_report_signals', 'employment_target_signals')
+      and p.tablename not in ('realtime_deletions', 'problem_report_signals', 'employment_target_signals', 'ai_memories')
       and not exists(select 1 from pg_trigger t where t.tgrelid=c.oid
         and t.tgname='emit_realtime_deletion' and t.tgenabled='O' and t.tgtype=9
         and t.tgfoid='app_private.emit_realtime_deletion()'::regprocedure)

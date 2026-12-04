@@ -9,7 +9,10 @@ import { z } from '@/lib/zod';
 /** The cap of a person's note in UTF-8 bytes, as app_private.ai_memory_cap holds it. */
 export const PERSON_MEMORY_CAP_BYTES = 2000;
 
-const line = z.string().trim().min(1).max(300);
+/** A new line: one line of text (`.` matches no line break), never several. */
+const newLine = z.string().trim().max(300).regex(/^.+$/);
+/** An existing line exactly as the note holds it, which a person may have written longer on the page. */
+const existingLine = z.string().max(PERSON_MEMORY_CAP_BYTES);
 
 /**
  * One change of `merken`: a line added at the end (`neu`), or the one line
@@ -20,8 +23,8 @@ const line = z.string().trim().min(1).max(300);
 export const personMemoryChange = z
   .strictObject({
     aktion: z.enum(['hinzufuegen', 'ersetzen', 'entfernen']),
-    alt: line.optional(),
-    neu: line.optional(),
+    alt: existingLine.optional(),
+    neu: newLine.optional(),
   })
   .refine(
     (change) =>

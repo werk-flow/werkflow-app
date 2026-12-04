@@ -39,5 +39,13 @@ test('a change names the lines its action needs and nothing else', () => {
   expect(parses({ aktion: 'ersetzen', neu: 'Zeile' })).toBe(false);
   expect(parses({ aktion: 'entfernen', alt: 'Zeile', neu: 'Zeile' })).toBe(false);
   expect(parses({ aktion: 'hinzufuegen', neu: '   ' })).toBe(false);
+  expect(parses({ aktion: 'hinzufuegen', neu: 'Eins\nZwei' })).toBe(false);
+  // An existing line is named exactly as stored, indented or longer than a new line may be.
+  const indented = `  ${'a'.repeat(400)}`;
+  expect(personMemoryChange.parse({ aktion: 'entfernen', alt: indented })).toEqual({
+    aktion: 'entfernen',
+    alt: indented,
+  });
+  expect(changedNote(`${indented}\nB`, { aktion: 'entfernen', alt: indented })).toBe('B');
   expect(parses({ aktion: 'hinzufuegen', neu: 'Zeile', userId: 'x' })).toBe(false);
 });

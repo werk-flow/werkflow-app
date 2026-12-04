@@ -3,7 +3,7 @@
 -- never another person, an admin, a foreign organization or anyone the
 -- organization layer; a write over the cap or over a newer version is
 -- refused; ten versions stay and a revert writes a new one; an approved
--- `merken` change writes exactly its line, once, and one whose line is gone
+-- `merken` change writes exactly its line, once, naming its approval, and one whose line is gone
 -- fails; a removed or suspended member's note is unreadable and unwritable;
 -- a replaced version goes after 12 months. Runs in one transaction and rolls back.
 begin;
@@ -203,9 +203,11 @@ begin
     jsonb_build_object(v_ids[1]::text, v_change, v_ids[2]::text, v_gone));
   if (select content from public.ai_memories where organization_id = v_org and user_id = v_author)
       is distinct from 'Angebote mit Skonto'
-    or (select source from public.ai_memory_versions mv join public.ai_memories m on m.id = mv.memory_id
-        where m.organization_id = v_org and m.user_id = v_author and mv.version = m.version) is distinct from 'ki' then
-    raise exception 'An approved change did not write its line as a version of WerkFlow KI';
+    or (select mv.source || ' ' || (mv.via ->> 'approvalId') || ' ' || (mv.via ->> 'threadId')
+        from public.ai_memory_versions mv join public.ai_memories m on m.id = mv.memory_id
+        where m.organization_id = v_org and m.user_id = v_author and mv.version = m.version)
+      is distinct from 'ki ' || v_ids[1] || ' ' || v_thread then
+    raise exception 'An approved change did not write its line as a version of WerkFlow KI naming its approval';
   end if;
   if (select array_agg(status::text order by item_key) from public.ai_approvals where thread_id = v_thread)
       is distinct from array['executed', 'failed'] then

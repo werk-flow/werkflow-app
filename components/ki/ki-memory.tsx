@@ -27,7 +27,8 @@ import { formatBerlinDateTime } from '@/lib/utils';
 
 const SAVE_FAILED = 'Die Notiz konnte nicht gespeichert werden. Versuch es noch einmal.';
 const SAVE_FAILURES = {
-  memory_changed: 'Die Notiz hat sich gerade geändert. Prüf sie und speichere noch einmal.',
+  memory_changed:
+    'Die Notiz wurde inzwischen anders gespeichert. Lade die gespeicherte Fassung und ändere sie dann.',
   memory_too_large: 'Die Notiz ist zu lang. Kürze sie.',
   update_failed: SAVE_FAILED,
 };
@@ -40,21 +41,34 @@ const FIELD_ID = 'ki-memory-note';
 
 type Note = PersonMemory & { versions: PersonMemoryVersion[] };
 
-/** The note's text, which the person edits and saves over the version they saw. */
+/**
+ * The note's text, which the person edits and saves over the version they
+ * saw. A note saved elsewhere replaces a draft nobody touched; a draft being
+ * edited stays, says that the note changed, and its save is refused as stale.
+ */
 function NoteEditor({ organizationId, note }: { organizationId: string; note: Note }): React.JSX.Element {
   const settle = useSettleOnChange(note.version);
   const save = useServerAction(savePersonMemory, {
     settle: (result: SavePersonMemoryResult) => (result.success ? settle() : Promise.resolve()),
   });
+  const [base, setBase] = useState({ content: note.content, version: note.version });
   const [draft, setDraft] = useState(note.content);
   const [failure, setFailure] = useState<string | null>(null);
+  if (note.version !== base.version && draft === base.content) {
+    setBase({ content: note.content, version: note.version });
+    setDraft(note.content);
+  }
   const used = Math.ceil((noteBytes(draft) / PERSON_MEMORY_CAP_BYTES) * 100);
   const tooLong = used > 100 ? 'Die Notiz ist zu lang. Kürze sie.' : undefined;
 
   async function submit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     if (focusFirstInvalidField({ [FIELD_ID]: tooLong })) return;
-    const result = await save.run({ organizationId, expectedVersion: note.version, content: draft });
+    const content = draft;
+    const result = await save
+      .run({ organizationId, expectedVersion: base.version, content })
+      .catch((): SavePersonMemoryResult => ({ success: false, error: 'update_failed' }));
+    if (result.success) setBase({ content, version: result.version });
     setFailure(result.success ? null : describeFailure(result.error, SAVE_FAILURES, SAVE_FAILED));
   }
 
@@ -68,6 +82,21 @@ function NoteEditor({ organizationId, note }: { organizationId: string; note: No
       >
         <Textarea id={FIELD_ID} value={draft} rows={8} onChange={(event) => setDraft(event.target.value)} />
       </Field>
+      {note.version !== base.version && !save.isPending && (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-warning-text">
+          <p>Die Notiz wurde inzwischen anders gespeichert.</p>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setBase({ content: note.content, version: note.version });
+              setDraft(note.content);
+            }}
+          >
+            Gespeicherte Fassung laden
+          </Button>
+        </div>
+      )}
       <div className="flex justify-end">
         <Button type="submit" pending={save.isPending}>
           Speichern
@@ -152,8 +181,7 @@ export function KiMemory({
           description="Sag im Chat zum Beispiel: „Merk dir, dass ich Angebote immer mit Skonto schreibe.“ Oder schreib die Notiz hier selbst."
         />
       )}
-      {/* A save here or elsewhere gives the editor the saved text. */}
-      <NoteEditor key={note.version} organizationId={organizationId} note={note} />
+      <NoteEditor organizationId={organizationId} note={note} />
       {note.versions.length > 0 && <NoteVersions organizationId={organizationId} note={note} />}
     </div>
   );

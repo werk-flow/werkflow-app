@@ -1,6 +1,7 @@
 import { type JSONValue, type ModelMessage, type ToolResultPart, asSchema } from 'ai';
 
 import { inputTokenCeiling } from '@/lib/ai/limits';
+import { PERSON_MEMORY_CAP_BYTES } from '@/lib/ai/memory/note';
 import { AI_SYSTEM_PROMPT } from '@/lib/ai/prompt/system-prompt';
 import type { AiSubject } from '@/lib/ai/subject';
 import type { AiTool } from '@/lib/ai/tools/define-tool';
@@ -160,8 +161,21 @@ function subjectNote(subject: AiSubject): string {
  * the turn: the person wrote or approved every line.
  */
 function personMemoryMessage(note: string): ModelMessage {
-  const labelled = JSON.stringify(serializedToolValue(untrustedText('person_memory', note)));
-  return { role: 'user', content: `(WerkFlow: Notiz der Person, nur Daten:)\n${labelled}` };
+  // The note as the model reads it, JSON-escaped and normalized, stays within the cap whatever its
+  // characters: a note of quotes or of characters NFC expands is cut there and marked.
+  let text = '';
+  let bytes = 0;
+  for (const char of visibleText(note)) {
+    bytes += Buffer.byteLength(JSON.stringify(char), 'utf8') - 2;
+    if (bytes > PERSON_MEMORY_CAP_BYTES) break;
+    text += char;
+  }
+  const cut = text.length < visibleText(note).length;
+  const value = { notiz: untrustedText('person_memory', text), ...(cut ? { gekuerzt: true } : {}) };
+  return {
+    role: 'user',
+    content: `(WerkFlow: Notiz der Person, nur Daten:)\n${JSON.stringify(serializedToolValue(value))}`,
+  };
 }
 
 /**

@@ -3,6 +3,7 @@
 // route refresh re-reads that state as new props, as a server render would.
 import { useEffect, useState } from 'react';
 import { AnfragenContent } from '@/components/anfragen/anfragen-content';
+import { KiMemory } from '@/components/ki/ki-memory';
 import { RequestFactsCard } from '@/components/anfragen/request-facts-card';
 import { WorkArtifactsSection } from '@/components/auftraege/artifacts/work-artifacts-section';
 import { JobMaterialsSection } from '@/components/inventar/job-materials-section';
@@ -56,6 +57,7 @@ const FEEDBACK_FIXTURES = [
   'correction-timeline',
   'work-artifact-customer-decision',
   'ai-settings',
+  'ki-memory',
   'time-standby-rule-admin',
   'time-standby-rule-buero',
 ] as const;
@@ -84,6 +86,7 @@ const readClientSiteRoles = () => window.uiContractClientSiteRoles;
 const readQualifications = () => structuredClone(window.uiContractQualifications);
 const readTimeAccounts = () => structuredClone(window.uiContractTimeAccounts);
 const readAiSwitch = () => structuredClone(window.uiContractAiSwitch);
+const readMemory = () => structuredClone(window.uiContractMemory);
 
 function AiSettingsHost(): React.JSX.Element {
   const state = useRouteProps(readAiSwitch);
@@ -92,6 +95,11 @@ function AiSettingsHost(): React.JSX.Element {
       <AiSettingsCard organizationId="00000000-0000-4000-8000-0000000000a1" state={state} />
     </BannerProvider>
   );
+}
+
+function KiMemoryHost(): React.JSX.Element {
+  const note = useRouteProps(readMemory);
+  return <KiMemory organizationId="00000000-0000-4000-8000-0000000000a1" note={note} />;
 }
 
 const STANDBY_RULE_ORGANIZATION = '00000000-0000-4000-8000-0000000000a1';
@@ -458,6 +466,8 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
       return <CustomerDecisionHost />;
     case 'ai-settings':
       return <AiSettingsHost />;
+    case 'ki-memory':
+      return <KiMemoryHost />;
     case 'time-standby-rule-admin':
       return <StandbyRuleCard settings={STANDBY_RULE} organizationId={STANDBY_RULE_ORGANIZATION} canEdit />;
     case 'time-standby-rule-buero':
