@@ -6,6 +6,7 @@ import { INVENTORY_ROUNDS } from '../../../tests/audit/support/acceptance-rounds
 import { acceptanceSets } from '../../../tests/audit/support/acceptance-sets';
 import {
   interceptsRequest,
+  isForeignPrefetch,
   isRouteLoad,
   isTargetPrefetch,
   navigationStart,
@@ -105,6 +106,25 @@ test('a loading capture holds the navigation of its target and every client read
   expect(interceptsRequest(plan, request('GET', '/api/csp-report'), TARGET)).toBeNull();
 });
 
+test('the start of a held navigation lets only the target path be prefetched, so the router never predicts the target from another URL of its route', () => {
+  // werk-flow/werkflow-planning#757: with another job's prefetch answered, Next.js predicted the
+  // target's route and the target's prefetch sent no request for the held navigation to wait for.
+  const job = '/auftraege/AUF-2026-005';
+  const prefetchOf = (path: string) => ({ ...PREFETCH, url: `${ORIGIN}${path}?_rsc=p` });
+  expect(isForeignPrefetch(prefetchOf('/auftraege/AUF-2026-007'), job)).toBe(true);
+  expect(isForeignPrefetch(prefetchOf('/aufgaben'), job)).toBe(true);
+  expect(isForeignPrefetch(prefetchOf(job), job)).toBe(false);
+  expect(isForeignPrefetch({ ...PREFETCH, url: `${ORIGIN}${job}?arbeitsnachweis=a1&_rsc=p` }, job)).toBe(
+    false,
+  );
+  // The document, its reads, its chunks and every navigation pass.
+  expect(isForeignPrefetch(request('GET', '/auftraege/AUF-2026-007?_rsc=n', { rsc: '1' }), job)).toBe(false);
+  expect(isForeignPrefetch(request('GET', '/dashboard'), job)).toBe(false);
+  expect(isForeignPrefetch(request('GET', '/_next/static/chunks/1ayzboy3p4vqq.js'), job)).toBe(false);
+  expect(isForeignPrefetch(BACKGROUND_READ, job)).toBe(false);
+  expect(isForeignPrefetch(ACTION, job)).toBe(false);
+});
+
 test('a standalone loading capture navigates to the address it records, and its held navigation still matches', () => {
   const target = standaloneTarget('/support', '?status=abgelehnt&einordnung=blocker');
   expect(target).toEqual({ address: '/support?status=abgelehnt&einordnung=blocker', path: '/support' });
@@ -153,4 +173,16 @@ test('probe: a settled capture still refuses a failed region, so only a declared
     `await expect(page.locator('[data-slot="section-error"]:visible')).toHaveCount(0);`,
   );
   expect(fixture).toContain('if (capture.state) {');
+});
+
+test('a fixture-backed server error captures its failed region without failing healthy browser reads', () => {
+  const plan = stateCapturePlan('error', 'server-error-page');
+  expect(plan).toMatchObject({ reach: 'page-load', shows: 'failed-region', intercepts: [] });
+  for (const request of [ACTION, BACKGROUND_READ, NAVIGATION])
+    expect(interceptsRequest(plan, request, TARGET)).toBeNull();
+  expect(() => stateCapturePlan('loading', 'server-error-page')).toThrow();
+  const captures = acceptanceSets()
+    .flatMap((set) => set.captures)
+    .filter((capture) => capture.view.kind === 'page' && capture.view.serverError);
+  for (const capture of captures) expect(capture.state).toBe('error');
 });

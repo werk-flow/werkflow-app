@@ -26,6 +26,7 @@ const transferRefusal = writeRefusalFor(
     'same_location',
     'quantity_required',
     'stock_would_go_negative',
+    'stock_reserved',
     'material_idempotency_conflict',
   ]),
 );

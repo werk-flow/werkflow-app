@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { expectNoSidewaysOverflow } from '../audit/support/layout-measure';
 
 test.beforeEach(async ({ page }) => {
   assertWorkspaceTestLock();
@@ -94,4 +95,14 @@ test('a stale read keeps its last tasks, due maintenance included, marked stale 
   await expect(due).toBeVisible();
   expect(await due.evaluate((element) => element.closest('[data-stale]') !== null)).toBe(true);
   await expect(region.getByRole('button', { name: 'Erneut laden' })).toHaveCount(1);
+});
+
+test('the placeholder the office sees first fits its column at 768 px, the calendar skeleton included', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await expect(
+    page.getByTestId('office-start-placeholder').getByRole('status', { name: 'Kalender wird geladen' }),
+  ).toBeVisible();
+  await expectNoSidewaysOverflow(page, 'the office start placeholder at 768 px');
 });

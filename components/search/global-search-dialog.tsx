@@ -219,7 +219,7 @@ function GlobalSearchPanel({ onNavigate }: { onNavigate: () => void }) {
             description={
               fieldWorker
                 ? 'Du findest deine Aufträge, Projekte und ihre Anlagen.'
-                : 'Du findest Kunden, Einsatzorte, Ansprechpartner, Aufträge, Projekte, Anfragen, Anlagen und Dokumente.'
+                : 'Du findest Kunden, Einsatzorte, Ansprechpartner, Aufträge, Projekte, Anfragen, Anlagen, Wartungsverträge und Dokumente.'
             }
           />
         ) : read.failure ? (
