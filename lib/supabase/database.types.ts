@@ -8814,7 +8814,6 @@ export type Database = {
       };
       order_extra_rate_agreements: {
         Row: {
-          attempt_key: string;
           created_at: string;
           created_by: string | null;
           evidence_revision_id: string;
@@ -8826,7 +8825,6 @@ export type Database = {
           pricing: Json;
         };
         Insert: {
-          attempt_key: string;
           created_at?: string;
           created_by?: string | null;
           evidence_revision_id: string;
@@ -8838,7 +8836,6 @@ export type Database = {
           pricing: Json;
         };
         Update: {
-          attempt_key?: string;
           created_at?: string;
           created_by?: string | null;
           evidence_revision_id?: string;

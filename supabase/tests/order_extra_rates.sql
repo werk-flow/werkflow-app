@@ -29,9 +29,12 @@ insert into public.organizations (id, name, admin_id, unique_code) values
 insert into public.organization_members (organization_id, user_id, role) values
 ('39550000-0000-4000-8000-000000000010', '39550000-0000-4000-8000-000000000002', 'buero'),
 ('39550000-0000-4000-8000-000000000010', '39550000-0000-4000-8000-000000000003', 'employee');
+-- 20 accepts the order; 21, with conditions of its own, becomes the job's Auftraggeber afterwards.
 insert into public.clients (id, organization_id, name, client_type, address) values
 ('39550000-0000-4000-8000-000000000020', '39550000-0000-4000-8000-000000000010',
- 'Hausverwaltung Lindenhof GmbH', 'gewerblich', 'Hofweg 1, 10117 Berlin');
+ 'Hausverwaltung Lindenhof GmbH', 'gewerblich', 'Hofweg 1, 10117 Berlin'),
+('39550000-0000-4000-8000-000000000021', '39550000-0000-4000-8000-000000000010',
+ 'Erika Musterfrau', 'privat', 'Ebereschenweg 3, 10115 Berlin');
 insert into public.jobs (id, organization_id, title, job_number, client_id, status, created_by) values
 ('39550000-0000-4000-8000-000000000050', '39550000-0000-4000-8000-000000000010', 'Heizung Hofweg 1',
  'RATES-1', '39550000-0000-4000-8000-000000000020', 'nicht_bearbeitet', '39550000-0000-4000-8000-000000000001');
@@ -60,6 +63,10 @@ insert into public.client_price_conditions (id, organization_id, client_id, vers
 insert into public.client_price_condition_leistungen (organization_id, condition_id, leistung_id, sale_price_cents)
 values ('39550000-0000-4000-8000-000000000010', '39550000-0000-4000-8000-000000000070',
   '39550000-0000-4000-8000-000000000081', 3900);
+insert into public.client_price_conditions (id, organization_id, client_id, version, valid_from,
+  material_discount_tenths, arbeit_discount_tenths, anfahrt_discount_tenths, attempt_key) values
+('39550000-0000-4000-8000-000000000072', '39550000-0000-4000-8000-000000000010',
+ '39550000-0000-4000-8000-000000000021', 1, '2026-01-01', 0, 300, 0, gen_random_uuid());
 
 create function pg_temp.expect_refusal(p_label text, p_statement text, p_refusal text) returns void
 language plpgsql as $$
@@ -182,7 +189,15 @@ begin
 end;
 $$;
 
--- The inputs are the order's Auftraggeber's of today: the condition, the Arbeit and the Anfahrt, not the Pauschale.
+-- The office makes another customer the job's Auftraggeber after the conversion; the order keeps its own.
+reset role;
+select app_private.record_work_billing_parties('39550000-0000-4000-8000-000000000010', 'job',
+  '39550000-0000-4000-8000-000000000050', '39550000-0000-4000-8000-000000000021',
+  '39550000-0000-4000-8000-000000000021', 'buero', '39550000-0000-4000-8000-000000000002');
+set local role service_role;
+
+-- The inputs are the order's Auftraggeber's of today, as its accepted revision froze them: the condition,
+-- the Arbeit and the Anfahrt, not the Pauschale.
 do $$
 declare
   v_inputs jsonb := public.get_order_extra_rate_inputs('39550000-0000-4000-8000-000000000010', pg_temp.id('extra'));
@@ -248,6 +263,11 @@ begin
   if (pg_temp.agree(v_extra.id, v_key) ->> 'replay')::boolean is not true
     or pg_temp.agreements(v_extra.id) is distinct from 1::bigint then
     raise exception 'a repeated press answers its agreement';
+  end if;
+  -- A press repeated when the server found no inputs any more still answers its agreement.
+  if (public.agree_order_extra_time_and_material('39550000-0000-4000-8000-000000000010',
+      '39550000-0000-4000-8000-000000000002', v_extra.id, 1, v_key, null) ->> 'replay')::boolean is not true then
+    raise exception 'a repeated press without inputs answers its agreement';
   end if;
   perform pg_temp.expect_refusal('an agreed Nachtrag agreed again',
     format('select pg_temp.agree(%L)', v_extra.id), 'order_extra_unchanged');

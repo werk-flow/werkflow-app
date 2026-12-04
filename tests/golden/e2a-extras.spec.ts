@@ -21,6 +21,7 @@ import {
   workArtifactField,
 } from './support/spec-helpers/work-artifact-dialog';
 import { openRolePage } from './support/streamed-content';
+import { recordOfferAcceptance } from './support/steps/angebote';
 import { workScope } from './support/steps/offer-conversion';
 import {
   createExtraOfferFromCard,
@@ -124,7 +125,16 @@ test.describe('E2a Nachträge @E2A-K15', () => {
       await test.step('Das Büro bepreist den zweiten per Nachtragsangebot und gibt ihn frei', async () => {
         await createExtraOfferFromCard(bueroPage, OFFERED);
         const { offerId } = await readExtraOffer(world, job.workId, OFFERED);
-        await priceExtraOffer(world, offerId, 'angenommen');
+        // The editor, preview and sending are the offer journeys' (e2a-estimator); the Annahme is the office's here.
+        await priceExtraOffer(world, offerId, 'gesendet');
+        await bueroPage.reload();
+        await recordOfferAcceptance(bueroPage, {
+          revision: 1,
+          acceptedBy: 'Erika Musterfrau',
+          channel: 'Telefon',
+          options: [],
+          totals: EXTRA_OFFER_SHOWN.totals,
+        });
         await bueroPage.goto(jobRoute);
         await takeExtraStep(bueroPage, OFFERED, 'released');
         await expect(workScope(bueroPage)).toContainText(EXTRA_OFFER_SHOWN.positionPrice);

@@ -17,7 +17,10 @@
 --    inputs of its day, moved out of record_work_charging_basis (rebuilt from
 --    20271003125000 with only that call changed), so both snapshots pass the
 --    one check.
--- 4. get_order_extra_rate_inputs: what lib/orders/ resolves the rates from.
+-- 4. order_extra_order: the order a Nachtrag changes, which create_extra_offer
+--    (rebuilt from 20271020130000 with only that lookup changed) takes too.
+--    order_client: the order's Auftraggeber as its accepted revision froze it.
+--    get_order_extra_rate_inputs: what lib/orders/ resolves the rates from.
 --    agree_order_extra_time_and_material: the office's step, in one call
 --    under the Nachweis's and the Nachtrag's locks: the rates, the Nachtrag
 --    agreed without an amount and its history entry. It refuses a Nachtrag
@@ -34,8 +37,8 @@
 -- Rates are office facts. The new table is server-only, and the field's
 -- projection holds no key of it.
 --
--- Expand-only: a new table, four new functions, two new triggers, two checks
--- replaced by wider ones, four replaced functions with their signatures,
+-- Expand-only: a new table, seven new functions, two of them for two new triggers, two checks
+-- replaced by wider ones, five replaced functions with their signatures,
 -- whose answers only gain keys. A previous build reads a Nachtrag agreed
 -- „nach Aufwand“ as agreed without an amount, and a released one in the
 -- field's scope as one more change.
@@ -56,7 +59,6 @@ create table public.order_extra_rate_agreements (
   price_day date not null,
   -- As work_charging_bases.pricing: {condition, materialDiscountTenths, rates}.
   pricing jsonb not null,
-  attempt_key uuid not null,
   created_by uuid references auth.users (id) on delete set null,
   created_at timestamptz not null default now(),
   constraint order_extra_rate_agreements_extra_fk foreign key (order_extra_id, organization_id)
@@ -67,7 +69,6 @@ create table public.order_extra_rate_agreements (
     references public.orders (id, organization_id) on delete cascade,
   constraint order_extra_rate_agreements_revision_unique unique (order_extra_id, evidence_revision_id),
   constraint order_extra_rate_agreements_id_organization_unique unique (id, organization_id),
-  constraint order_extra_rate_agreements_attempt_unique unique (organization_id, attempt_key),
   constraint order_extra_rate_agreements_pricing_check check (
     coalesce(jsonb_typeof(pricing -> 'rates') = 'array', false)
   )
@@ -311,7 +312,7 @@ end;
 $$;
 
 -- 4. The order a Nachtrag changes: its job's own, else its project's, the
--- oldest first, as create_extra_offer picks it; null without one.
+-- oldest first; null without one. create_extra_offer picks it here too.
 create function app_private.order_extra_order(p_organization_id uuid, p_extra_id uuid)
 returns public.orders language sql stable security invoker set search_path = '' as $$
   select work_order.* from public.order_extras extra
@@ -327,27 +328,140 @@ $$;
 revoke all on function app_private.order_extra_order(uuid, uuid) from public, anon, authenticated;
 grant execute on function app_private.order_extra_order(uuid, uuid) to service_role;
 
+-- The Auftraggeber of the order p_order_id: the one its accepted revision
+-- froze, which a later change of the work's billing parties leaves as it was.
+create function app_private.order_client(p_organization_id uuid, p_order_id uuid)
+returns uuid language sql stable security invoker set search_path = '' as $$
+  select revision.client_id from public.orders work_order
+  join public.offer_acceptances acceptance
+    on acceptance.organization_id = p_organization_id and acceptance.id = work_order.acceptance_id
+  join public.offer_revisions revision on revision.organization_id = p_organization_id
+    and revision.offer_id = work_order.offer_id and revision.revision = acceptance.revision
+  where work_order.organization_id = p_organization_id and work_order.id = p_order_id;
+$$;
+revoke all on function app_private.order_client(uuid, uuid) from public, anon, authenticated;
+grant execute on function app_private.order_client(uuid, uuid) to service_role;
+
 -- What the rates of the organization's Nachtrag p_extra_id are resolved from
--- today, in Berlin: the inputs of the Auftraggeber of the order it changes
--- (that order's work's Auftraggeber, as the conversion set it). Null for no
--- such Nachtrag or no order.
+-- today, in Berlin: the inputs of the Auftraggeber of the order it changes.
+-- Null for no such Nachtrag or no order.
 create function public.get_order_extra_rate_inputs(p_organization_id uuid, p_extra_id uuid)
 returns jsonb language sql stable security invoker set search_path = '' as $$
   select app_private.work_charging_inputs(p_organization_id,
-    app_private.work_charging_client(p_organization_id,
-      case when work_order.job_id is not null then 'job' else 'project' end,
-      coalesce(work_order.job_id, work_order.project_id)),
-    (now() at time zone 'Europe/Berlin')::date)
+    app_private.order_client(p_organization_id, work_order.id), (now() at time zone 'Europe/Berlin')::date)
   from app_private.order_extra_order(p_organization_id, p_extra_id) work_order
   where work_order.id is not null;
 $$;
 revoke all on function public.get_order_extra_rate_inputs(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.get_order_extra_rate_inputs(uuid, uuid) to service_role;
 
+-- As in 20271020130000; the order is order_extra_order's, the one an
+-- agreement „nach Aufwand“ changes too.
+create or replace function public.create_extra_offer(
+  p_actor_id uuid,
+  p_organization_id uuid,
+  p_extra_id uuid,
+  p_expected_version integer,
+  p_attempt_key uuid
+)
+returns uuid
+language plpgsql
+security invoker
+set search_path to ''
+as $$
+declare
+  v_extra public.order_extras;
+  v_offer_id uuid;
+  v_order_id uuid;
+  v_title text;
+  v_client_id uuid;
+  v_site_id uuid;
+  v_contact_id uuid;
+begin
+  if p_actor_id is null or p_organization_id is null or p_extra_id is null or p_expected_version is null
+    or p_attempt_key is null
+  then
+    raise exception 'invalid_input';
+  end if;
+  perform app_private.lock_office_actor(p_organization_id, p_actor_id);
+  select * into v_extra from public.order_extras extra
+  where extra.organization_id = p_organization_id and extra.id = p_extra_id;
+  if not found then raise exception 'order_extra_not_found'; end if;
+  -- The Nachweis before its Nachtrag, as every step on it.
+  perform 1 from public.work_artifacts artifact
+  where artifact.organization_id = p_organization_id and artifact.id = v_extra.work_artifact_id for update;
+  select * into v_extra from public.order_extras extra
+  where extra.organization_id = p_organization_id and extra.id = p_extra_id for update;
+
+  -- The offer-number lock create_offer takes, taken first: a create_offer under the same key
+  -- has committed or waits, so the key's owner is known before create_offer could replay it.
+  perform pg_advisory_xact_lock(hashtextextended(p_organization_id::text || ':offer-number', 0));
+  -- Under the locks an earlier call under this key has committed its offer.
+  select link.offer_id into v_offer_id from public.offer_events event
+  join public.order_extra_offers link
+    on link.organization_id = p_organization_id and link.offer_id = event.offer_id
+  where event.organization_id = p_organization_id and event.attempt_key = p_attempt_key
+    and event.event_type = 'created' and event.actor_id = p_actor_id and link.order_extra_id = p_extra_id;
+  if found then return v_offer_id; end if;
+  -- Any other offer's key is not this Nachtragsangebot's: create_offer would answer that offer.
+  if exists (
+    select 1 from public.offer_events event
+    where event.organization_id = p_organization_id and event.attempt_key = p_attempt_key
+  ) then
+    raise exception 'invalid_input';
+  end if;
+
+  if v_extra.version <> p_expected_version then raise exception 'order_extra_changed'; end if;
+  if v_extra.lead_state = 'withdrawn' then raise exception 'order_extra_withdrawn'; end if;
+  if v_extra.decision = 'declined' then raise exception 'order_extra_declined'; end if;
+  if exists (
+    select 1 from public.order_extra_offers link
+    join public.offers offer on offer.organization_id = p_organization_id and offer.id = link.offer_id
+    where link.organization_id = p_organization_id and link.order_extra_id = p_extra_id
+      and link.evidence_revision_id = v_extra.evidence_revision_id and offer.status in ('entwurf', 'gesendet')
+  ) then
+    raise exception 'extra_offer_open';
+  end if;
+  if exists (
+    select 1 from public.order_extra_offers link
+    join public.offers offer on offer.organization_id = p_organization_id and offer.id = link.offer_id
+    where link.organization_id = p_organization_id and link.order_extra_id = p_extra_id
+      and link.evidence_revision_id = v_extra.evidence_revision_id and offer.status = 'angenommen'
+  ) then
+    raise exception 'extra_offer_accepted';
+  end if;
+
+  v_order_id := (app_private.order_extra_order(p_organization_id, p_extra_id)).id;
+  if v_order_id is null then raise exception 'order_not_found'; end if;
+
+  if v_extra.job_id is not null then
+    select job.client_id, job.site_id, job.contact_id into v_client_id, v_site_id, v_contact_id
+    from public.jobs job where job.organization_id = p_organization_id and job.id = v_extra.job_id;
+  else
+    select project.client_id, project.site_id, project.contact_id into v_client_id, v_site_id, v_contact_id
+    from public.projects project where project.organization_id = p_organization_id and project.id = v_extra.project_id;
+  end if;
+  select 'Nachtrag: ' || left(btrim(revision.title), 190) into v_title from public.work_artifact_revisions revision
+  where revision.organization_id = p_organization_id and revision.id = v_extra.evidence_revision_id;
+
+  v_offer_id := public.create_offer(p_actor_id, p_organization_id, p_attempt_key, v_title, v_client_id,
+    v_site_id, v_contact_id, case when v_extra.job_id is not null then 'job' else 'project' end,
+    coalesce(v_extra.job_id, v_extra.project_id));
+  insert into public.order_extra_offers (offer_id, organization_id, order_extra_id, evidence_revision_id, order_id)
+  values (v_offer_id, p_organization_id, p_extra_id, v_extra.evidence_revision_id, v_order_id);
+  -- The work's Nachträge hear of it through their Nachweis.
+  update public.work_artifacts artifact set updated_at = now()
+  where artifact.organization_id = p_organization_id and artifact.id = v_extra.work_artifact_id;
+  return v_offer_id;
+end;
+$$;
+
 -- The office agrees the Nachtrag p_extra_id, still at p_expected_version,
 -- „nach Aufwand“: its rates are p_pricing, which lib/orders/ resolved from
 -- get_order_extra_rate_inputs, frozen for the revision it reports, unless
--- that revision froze them already, whose rates it then takes. The Nachtrag
+-- that revision froze them already, whose rates it then takes; p_pricing is
+-- null when lib/orders/ found no inputs, which a replay and such a revision
+-- need not. The Nachtrag
 -- is „Mit dem Kunden vereinbart“ without an amount, with its history entry.
 -- The answer is {version, replay}; a call under the attempt key of an
 -- earlier one answers it.
@@ -433,15 +547,11 @@ begin
     v_order := app_private.order_extra_order(p_organization_id, p_extra_id);
     if v_order.id is null then raise exception 'order_not_found'; end if;
     perform app_private.check_charging_pricing(p_pricing, app_private.work_charging_inputs(p_organization_id,
-      app_private.work_charging_client(p_organization_id,
-        case when v_order.job_id is not null then 'job' else 'project' end,
-        coalesce(v_order.job_id, v_order.project_id)),
-      v_today));
+      app_private.order_client(p_organization_id, v_order.id), v_today));
     insert into public.order_extra_rate_agreements (
-      organization_id, order_extra_id, evidence_revision_id, order_id, price_day, pricing, attempt_key, created_by
+      organization_id, order_extra_id, evidence_revision_id, order_id, price_day, pricing, created_by
     ) values (
-      p_organization_id, p_extra_id, v_extra.evidence_revision_id, v_order.id, v_today, p_pricing,
-      p_attempt_key, p_actor_id
+      p_organization_id, p_extra_id, v_extra.evidence_revision_id, v_order.id, v_today, p_pricing, p_actor_id
     );
   end if;
 

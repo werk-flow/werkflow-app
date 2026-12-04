@@ -122,6 +122,8 @@ const CHANGE_TOTALS = { netCents: 53_351, taxCents: 10_137, grossCents: 63_488 }
 export const EXTRA_OFFER_SHOWN = {
   position: 'Heizkörper Ebereschenweg 600 x 1000',
   positionPrice: '487,13 €',
+  /** As the Annahme dialog states the accepted scope. */
+  totals: '533,51 € netto, 634,88 € brutto',
   amounts: ['487,13', '23,19', '533,51', '101,37', '634,88'],
 } as const;
 
@@ -204,13 +206,14 @@ export async function seedExtraOffer(
 
 /**
  * Prices the Nachtragsangebot `offerId` as the office does in its editor:
- * the scope above saved and, for `angenommen`, sent and accepted, so its
- * Nachtrag is agreed at 533,51 € net and its scope is a change of the order.
+ * the scope above saved; for `gesendet` also sent, for `angenommen` also
+ * accepted, so its Nachtrag is agreed at 533,51 € net and its scope is a
+ * change of the order.
  */
 export async function priceExtraOffer(
   world: TestWorld,
   offerId: string,
-  stage: 'entwurf' | 'angenommen',
+  stage: 'entwurf' | 'gesendet' | 'angenommen',
 ): Promise<void> {
   const admin = createAdminClient();
   const office = { p_actor_id: world.users.buero.id, p_organization_id: world.orgId };
@@ -246,6 +249,7 @@ export async function priceExtraOffer(
       p_content_hash: createHash('sha256').update(documentId).digest('hex'),
     })
     .throwOnError();
+  if (stage === 'gesendet') return;
   await admin
     .rpc('accept_offer', {
       ...office,

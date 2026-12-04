@@ -171,9 +171,10 @@ export async function agreeOrderExtraTimeAndMaterial(
     if (inputs.error) {
       return ratesRefusal(inputs.error, 'save_failed', 'agreeOrderExtraTimeAndMaterial: rate inputs failed');
     }
-    if (inputs.data === null) return { success: false, error: 'order_extra_not_found' };
-    const day = chargingInputsSchema.safeParse(inputs.data);
-    if (!day.success) {
+    // Without inputs (no such Nachtrag, or no order any more) the write still answers a replay or takes
+    // rates its revision froze before; otherwise it refuses with the reason.
+    const day = inputs.data === null ? null : chargingInputsSchema.safeParse(inputs.data);
+    if (day && !day.success) {
       logError('agreeOrderExtraTimeAndMaterial: malformed rate inputs', day.error);
       return { success: false, error: 'save_failed' };
     }
@@ -183,7 +184,7 @@ export async function agreeOrderExtraTimeAndMaterial(
       p_extra_id: input.extraId,
       p_expected_version: input.expectedVersion,
       p_attempt_key: input.attemptKey,
-      p_pricing: toJson(resolveChargingPricing(day.data)),
+      p_pricing: day ? toJson(resolveChargingPricing(day.data)) : null,
     });
     const { data, error } = await admin.rpc('agree_order_extra_time_and_material', args);
     const answer = decidedSchema.safeParse(data);
