@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
-import type { Database } from '../../../lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import type { CheckpointValues } from '../../../lib/testing/spec-support/checkpoints';
 import { equipmentCreateSchema } from '../../../lib/installed-equipment/validation';
 import { serviceCaseCreateSchema } from '../../../lib/service-cases/validation';

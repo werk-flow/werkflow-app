@@ -1,7 +1,7 @@
 import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
 
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 
 export type PersonnelAccessState = Database['public']['Enums']['personnel_access_state'];
 export type PersonnelAccessTransitionKind = Database['public']['Enums']['personnel_access_transition_kind'];

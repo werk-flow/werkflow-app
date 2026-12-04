@@ -40,6 +40,8 @@ Dokumente & Briefpapier
 Angebote als PDF
 Rechnungen
 Nummernkreis und Zahlungsziel
+Großhändler
+Zugänge für Shop und Preise
 Kalender
 Kalenderansichten und Regeln
 Zeiterfassung
@@ -47,8 +49,6 @@ Arbeitszeiten und Freigaben
 Mitarbeiter
 Freigaben und Vertretungen
 Kunden
-Kundenverwaltung und Defaults
-Datenexport
 Aufträge & Projekte
 Steuert, welche Spalten du in der Aufträge-Ansicht innerhalb der aktiven Organisation sehen möchtest.
 Persönliche Einstellungen

@@ -1,4 +1,4 @@
-import type { FieldSyncToday } from '@/lib/field-sync/today-snapshot';
+import type { FieldSyncToday } from '@werkflow/contracts/today';
 import type { TodayHolder } from '@/lib/field-sync/device/today-sync';
 
 // What the today snapshot's unit tests share (lib/field-sync/device/today-*.test.ts): the person,

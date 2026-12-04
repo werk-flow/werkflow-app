@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { EffectiveResponsibilityHolder } from '@/lib/responsibilities/resolution';
 import { canHolderApproveTarget } from '@/lib/responsibilities/resolution';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { isOrgRole, type OrgRole } from '@/lib/roles';
 

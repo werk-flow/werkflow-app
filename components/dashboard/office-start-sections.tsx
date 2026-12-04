@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-import { SECTION_PRESENTATION } from '@/components/aufgaben/aufgaben-task-section';
+import { SECTION_PRESENTATION, sectionTitle } from '@/components/aufgaben/aufgaben-task-section';
 import { TaskRow } from '@/components/aufgaben/aufgaben-task-row';
 import { OfficeStartSkeleton } from '@/components/loading-states/office-start-skeleton';
 import { StaleRegion } from '@/components/shared/stale-region';
@@ -104,7 +104,8 @@ export function StartTaskSection({
   note?: string | undefined;
   partOfAufgaben?: boolean;
 }) {
-  const { icon, title, testId } = SECTION_PRESENTATION[section.key];
+  const { icon, testId } = SECTION_PRESENTATION[section.key];
+  const title = sectionTitle(section);
   const total = section.tasks.length;
   return (
     <div className="space-y-2" data-testid={`${testIdPrefix}-${testId}`}>

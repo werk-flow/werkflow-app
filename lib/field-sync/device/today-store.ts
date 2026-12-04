@@ -1,6 +1,6 @@
 'use client';
 
-import { fieldSyncTodaySchema, type FieldSyncToday } from '@/lib/field-sync/today-snapshot';
+import { fieldSyncTodaySchema, type FieldSyncToday } from '@werkflow/contracts/today';
 import { z } from '@/lib/zod';
 import { requestResult, runInStore } from './device-store';
 import { TODAY_DATABASE, TODAY_HOLDER_KEY, sharedWipeGeneration } from './today-wipe';

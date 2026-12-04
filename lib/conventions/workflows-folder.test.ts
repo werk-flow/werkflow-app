@@ -2,6 +2,7 @@
 // (lib/testing/ci-workflow.ts), never by the literal `.github/workflows` path. On the CI mirror the
 // pushed tree keeps them in .github/held-workflows (scripts/ci/mirror-push.ts), and a literal read
 // fails there while it passes on every other runner.
+// check:changed scans {lib,scripts}/**/*.{ts,tsx,mjs}
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

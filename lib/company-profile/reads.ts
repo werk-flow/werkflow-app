@@ -6,7 +6,7 @@ import { bindUploadPathToCreator } from '@/lib/documents/storage-path';
 import type { StationeryFile } from '@/lib/document-rendering/model';
 import { readStorageObject } from '@/lib/storage/r2';
 import type { AdminClient } from '@/lib/supabase/admin';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import type { ActionFailure } from '@/lib/action-result';
 
 import { offerLetterhead, type LetterheadFiles, type OfferLetterhead } from './letterhead';

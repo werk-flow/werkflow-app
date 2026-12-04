@@ -1,4 +1,4 @@
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import type { VacationDayPortion } from '@/lib/vacation/types';
 import type { RequestStatus, RequestUrgency } from '@/lib/requests/types';
 import type { CalendarDispatchState } from '@/lib/calendar/board';
@@ -12,8 +12,8 @@ import type { CalendarDispatchState } from '@/lib/calendar/board';
 // Every kind that storage may key on stays in the CHECK constraints of
 // attention_read_states and attention_events (latest in migration
 // 20261201100004); a later slice extends this union plus the CHECK and never
-// adds parallel storage. The overdue job and due maintenance kinds take no
-// marker or event, so the CHECK leaves them out until one does.
+// adds parallel storage. The overdue job, due maintenance and KI approval
+// kinds take no marker or event, so the CHECK leaves them out until one does.
 type AttentionSourceType =
   | 'time_session_approval'
   | 'time_change_request_approval'
@@ -40,6 +40,7 @@ type AttentionSourceType =
   | 'site_access_proposal'
   | 'job_past_last_visit'
   | 'maintenance_due'
+  | 'ki_approval'
   | 'order_extra_open';
 
 export type AttentionItemIdentity = {
@@ -277,6 +278,21 @@ export type AttentionTask =
       overdue: boolean;
       /** The Wartung workspace, searched for the item's plan. */
       href: string;
+    }
+  // A change WerkFlow KI proposed that waits for its author's confirmation
+  // until it expires (werk-flow/werkflow-planning#536): only the author sees it.
+  | {
+      sourceType: 'ki_approval';
+      sourceId: string;
+      /** The card's title: the change and its validated values, never model prose. */
+      title: string;
+      /**
+       * The assistant's name (lib/ai/name.ts), set by the server: a client page that imported it
+       * too would make the app shell's shared chunks split, one more script on every cold start.
+       */
+      agentName: string;
+      href: string;
+      expiresAt: string;
     }
   // A Nachtrag not declined that is unpriced or disputed. Admin and Büro get
   // it; the Nachtrag is the identity. A price or a decline resolves it.

@@ -4,7 +4,7 @@ import type { ActionResult } from '@/lib/action-result';
 import { getBusinessTodayIso } from '@/lib/date-time/berlin';
 import { logError } from '@/lib/logging';
 import { requireServiceManager, type ServiceManagerContext } from '@/lib/service-cases/manager-context';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 import { lastListPage, LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { z } from '@/lib/zod';
 import type { MaintenanceContractDetail, MaintenanceContractPlanPage } from './contract-page';

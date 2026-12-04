@@ -23,7 +23,7 @@ import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
 import { isManagerRole } from '@/lib/roles';
 import type { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import type { Json } from '@/lib/supabase/database.types';
+import type { Json } from '@werkflow/database-types';
 import { z } from '@/lib/zod';
 
 // The tool calls of one WerkFlow KI turn (lib/ai/turn.ts): each runs as the

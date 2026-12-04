@@ -1,5 +1,5 @@
 import type { ActionResult } from '@/lib/action-result';
-import type { Database, Json } from '@/lib/supabase/database.types';
+import type { Database, Json } from '@werkflow/database-types';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 import type { z } from '@/lib/zod';
 import type { communicationPreferenceInputSchema, communicationSettingsInputSchema } from './schemas';

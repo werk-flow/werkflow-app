@@ -1,4 +1,5 @@
 // Rule test: no .github/scripts shell script puts a credential in a program's arguments.
+// check:changed scans .github/scripts/*.sh
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

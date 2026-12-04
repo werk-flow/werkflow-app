@@ -104,7 +104,7 @@ const migrations = readdirSync(migrationsDirectory)
   .map((file) => readFileSync(join(migrationsDirectory, file), 'utf8').replace(/--[^\n]*/g, ''));
 
 function publicFunctionNames(): string[] {
-  const types = readFileSync(join(repositoryRoot, 'lib/supabase/database.types.ts'), 'utf8');
+  const types = readFileSync(join(repositoryRoot, 'packages/database-types/database.types.ts'), 'utf8');
   const publicSchema = types.slice(types.indexOf('\n  public: {'));
   const block = publicSchema.slice(
     publicSchema.indexOf('\n    Functions: {'),

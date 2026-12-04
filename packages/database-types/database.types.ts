@@ -4882,6 +4882,104 @@ export type Database = {
           },
         ];
       };
+      inventory_supplier_connection_signals: {
+        Row: {
+          id: string;
+          organization_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "inventory_supplier_connection_signals_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: true;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      inventory_supplier_connections: {
+        Row: {
+          client_secret_ciphertext: string | null;
+          client_secret_key_version: number | null;
+          client_secret_set_at: string | null;
+          client_secret_set_by: string | null;
+          created_at: string;
+          customer_number: string | null;
+          id: string;
+          organization_id: string;
+          password_ciphertext: string;
+          password_key_version: number;
+          password_set_at: string;
+          password_set_by: string | null;
+          supplier_id: string;
+          updated_at: string;
+          user_name: string;
+          wholesaler_key: string;
+        };
+        Insert: {
+          client_secret_ciphertext?: string | null;
+          client_secret_key_version?: number | null;
+          client_secret_set_at?: string | null;
+          client_secret_set_by?: string | null;
+          created_at?: string;
+          customer_number?: string | null;
+          id?: string;
+          organization_id: string;
+          password_ciphertext: string;
+          password_key_version: number;
+          password_set_at: string;
+          password_set_by?: string | null;
+          supplier_id: string;
+          updated_at?: string;
+          user_name: string;
+          wholesaler_key: string;
+        };
+        Update: {
+          client_secret_ciphertext?: string | null;
+          client_secret_key_version?: number | null;
+          client_secret_set_at?: string | null;
+          client_secret_set_by?: string | null;
+          created_at?: string;
+          customer_number?: string | null;
+          id?: string;
+          organization_id?: string;
+          password_ciphertext?: string;
+          password_key_version?: number;
+          password_set_at?: string;
+          password_set_by?: string | null;
+          supplier_id?: string;
+          updated_at?: string;
+          user_name?: string;
+          wholesaler_key?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "inventory_supplier_connections_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "inventory_supplier_connections_supplier_id_organization_id_fkey";
+            columns: ["supplier_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_suppliers";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
       inventory_supplier_rebate_groups: {
         Row: {
           discount: Json;
@@ -23037,6 +23135,16 @@ export type Database = {
         };
         Returns: Json;
       };
+      measure_ai_thread_span: {
+        Args: {
+          p_before: number;
+          p_from: number;
+          p_max_rows: number;
+          p_organization_id: string;
+          p_thread_id: string;
+        };
+        Returns: Json;
+      };
       measure_handover_turnaround: {
         Args: { p_from: string; p_organization_id: string; p_to: string };
         Returns: Json;
@@ -23440,6 +23548,14 @@ export type Database = {
           unit: string;
         }[];
       };
+      read_inventory_open_material_demand: {
+        Args: { p_item_ids?: string[]; p_organization_id: string };
+        Returns: {
+          item_id: string;
+          quantity: number;
+          unreserved_quantity: number;
+        }[];
+      };
       read_inventory_stock_count: {
         Args: { p_organization_id: string; p_stock_count_id: string };
         Returns: Json;
@@ -23471,6 +23587,10 @@ export type Database = {
       };
       read_manager_attention_sets: {
         Args: { p_limit: number; p_organization_id: string };
+        Returns: Json;
+      };
+      read_office_attention_sets: {
+        Args: { p_limit: number; p_organization_id: string; p_user_id: string };
         Returns: Json;
       };
       read_on_call_coverage: {
@@ -24846,6 +24966,25 @@ export type Database = {
           p_unit?: string;
         };
         Returns: number;
+      };
+      save_inventory_supplier_connection: {
+        Args: {
+          p_actor_id: string;
+          p_client_secret: string;
+          p_client_secret_ciphertext: string;
+          p_client_secret_key_version: number;
+          p_customer_number: string;
+          p_expected_connection_id: string;
+          p_expected_revision: string;
+          p_organization_id: string;
+          p_password_ciphertext: string;
+          p_password_key_version: number;
+          p_supplier_id: string;
+          p_supplier_name: string;
+          p_user_name: string;
+          p_wholesaler_key: string;
+        };
+        Returns: undefined;
       };
       save_invoice_draft: {
         Args: {

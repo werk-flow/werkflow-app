@@ -15,7 +15,7 @@ reviews:
   path_filters:
     - "!bun.lock"
     - "!package-lock.json"
-    - "!lib/supabase/database.types.ts"
+    - "!packages/database-types/database.types.ts"
     - "!tests/audit/visual/**-snapshots/**"
     - "!.agents/**"
   path_instructions:
