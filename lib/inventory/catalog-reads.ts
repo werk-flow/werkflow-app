@@ -28,6 +28,7 @@ import {
   toNumber,
 } from './types';
 import { toSupplierReference } from './delivery-articles';
+import { readItemReservations, sumReservations, type StockReservation } from './reservation-reads';
 import { inventoryStockFacts } from './stock-facts';
 import { getBusinessTodayIso } from '@/lib/date-time/berlin';
 import type { Database } from '@/lib/supabase/database.types';
@@ -137,6 +138,12 @@ function readInventoryItemSupportRows(admin: AdminClient, orgId: string, support
         10000,
       ),
     ),
+    readItemReservations(admin, orgId, supportIds).then((reservations) => ({
+      data: reservations ?? [],
+      error: reservations
+        ? null
+        : { code: 'reservation_read_failed', message: 'inventory_reservations read failed' },
+    })),
     readInBatches(supportIds, (batch) =>
       readCompleteRows(
         (from, to) =>
@@ -181,10 +188,12 @@ function toInventoryOverviewItems(
   barcodes: InventoryBarcodeRow[],
   stockLevels: InventoryStockLevelRow[],
   materialLines: JobMaterialLineRow[],
+  reservations: StockReservation[],
   assetInstances: InventoryAssetInstanceRow[],
 ): InventoryOverviewItem[] {
   const barcodesByItem = groupRowsByItem(barcodes);
   const stockByItem = groupRowsByItem(stockLevels);
+  const reserved = sumReservations(reservations);
 
   const plannedByItem = new Map<string, number>();
   for (const line of materialLines) {
@@ -206,9 +215,10 @@ function toInventoryOverviewItems(
       locationId: stock.location_id,
       locationName: locationMap.get(stock.location_id)?.name ?? 'Unbekanntes Lager',
       quantityOnHand: toNumber(stock.quantity_on_hand),
+      reservedQuantity: reserved.byPlace.get(`${item.id}:${stock.location_id}`) ?? 0,
     }));
     const totalOnHand = stockByLocation.reduce((sum, stock) => sum + stock.quantityOnHand, 0);
-    const plannedQuantity = plannedByItem.get(item.id) ?? 0;
+    const reservedQuantity = reserved.byItem.get(item.id) ?? 0;
     const itemBarcodes = barcodesByItem.get(item.id) ?? [];
     const primaryBarcode =
       itemBarcodes.find((barcode) => barcode.is_primary)?.barcode_value ??
@@ -223,8 +233,8 @@ function toInventoryOverviewItems(
         primaryBarcode,
         barcodes: itemBarcodes.map((barcode) => barcode.barcode_value),
         totalOnHand,
-        plannedQuantity,
-        ...inventoryStockFacts(item, totalOnHand, plannedQuantity),
+        reservedQuantity,
+        ...inventoryStockFacts(item, totalOnHand, plannedByItem.get(item.id) ?? 0, reservedQuantity),
         stockByLocation,
         assetInstanceCount: assetCountByItem.get(item.id) ?? 0,
       },
@@ -258,6 +268,7 @@ export async function loadInventoryOverviewLists(
     barcodesResult,
     stockLevelsResult,
     materialLinesResult,
+    reservationsResult,
     assetInstancesResult,
   ] = supportResults;
   if (supportResults.some((result) => result.error)) {
@@ -284,6 +295,7 @@ export async function loadInventoryOverviewLists(
     barcodesResult.data ?? [],
     stockLevelsResult.data ?? [],
     materialLinesResult.data ?? [],
+    reservationsResult.data,
     assetInstancesResult.data ?? [],
   );
 

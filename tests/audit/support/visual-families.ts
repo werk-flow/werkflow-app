@@ -13,6 +13,7 @@ import {
 import { ownedBerlinWeekAtOffset } from '../../golden/support/date-ownership';
 import { createAdminClient } from '../../golden/support/db/shared';
 import type { TestWorld } from '../../golden/support/world';
+import { prepareMaintenanceContract } from './maintenance-contract-fixture';
 import { detailDestination } from './surface-routes';
 import { prepareVisualCalendarWeek, VISUAL_NAMES, type VisualDetails } from './visual-fixtures';
 
@@ -225,6 +226,13 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     heading: 'Angebote',
   },
   {
+    id: 'angebote-leistungspakete',
+    role: 'admin',
+    covers: ['/angebote/leistungspakete'],
+    route: fixed('/angebote/leistungspakete'),
+    heading: 'Angebote',
+  },
+  {
     id: 'qualifikationen',
     role: 'admin',
     covers: ['/qualifikationen'],
@@ -314,6 +322,14 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     heading: SERVICE_AREA_HEADER.title,
   },
   {
+    id: 'service-vertrag',
+    role: 'admin',
+    covers: ['/service/wartung/vertraege/[coverageNumber]'],
+    route: async (_details, _page, world) =>
+      `/service/wartung/vertraege/${(await prepareMaintenanceContract(world)).coverageNumber}`,
+    heading: SERVICE_AREA_HEADER.title,
+  },
+  {
     id: 'service-bereitschaft',
     role: 'admin',
     covers: ['/service/bereitschaft'],
@@ -382,6 +398,13 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     covers: ['/dashboard'],
     route: fixed('/dashboard'),
     heading: 'Dashboard',
+  },
+  {
+    id: 'handwerker-inventar',
+    role: 'employee',
+    covers: ['/inventar'],
+    route: fixed('/inventar'),
+    heading: 'Inventar',
   },
   {
     id: 'handwerker-auftrag',

@@ -43,6 +43,8 @@ type ExcludedTable =
   | 'problem_report_signals'
   // A person's live signal that their target inputs changed: ids and a timestamp, no record.
   | 'employment_target_signals'
+  // Inventory view invalidation: organization id and timestamp, no business record.
+  | 'inventory_page_signals'
   // The read index of each approved correction: the span of each person's
   // facts, derived from the snapshots `time_correction_applications` exports.
   | 'time_correction_application_spans'
@@ -142,6 +144,8 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   inventory_items: 'Lager_Artikel',
   inventory_locations: 'Lager_Lagerorte',
   inventory_movements: 'Lager_Bewegungen',
+  inventory_reservation_events: 'Lager_Reservierungsverlauf',
+  inventory_reservations: 'Lager_Reservierungen',
   inventory_stock_count_lines: 'Lager_Zählpositionen',
   inventory_stock_counts: 'Lager_Zählungen',
   inventory_stock_levels: 'Lager_Bestände',
@@ -187,6 +191,9 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   offer_acceptance_withdrawals: 'Angebote_Annahmen_zurückgenommen',
   offer_acceptances: 'Angebote_Annahmen',
   offer_events: 'Angebote_Verlauf',
+  offer_package_lines: 'Leistungspakete_Zeilen',
+  offer_package_versions: 'Leistungspakete_Fassungen',
+  offer_packages: 'Leistungspakete',
   offer_positions: 'Angebote_Positionen',
   offer_revisions: 'Angebote_Revisionen',
   offer_sections: 'Angebote_Titel',

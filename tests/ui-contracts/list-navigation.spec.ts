@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { textInDom } from '../golden/support/steps/shared';
+import { recordRenders } from './render-recorder';
 
 test.beforeEach(async ({ page }) => {
   assertWorkspaceTestLock();
+  await recordRenders(page, { name: 'ListControls', prop: 'children' });
   const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
   if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
@@ -58,6 +60,98 @@ test('rapid searches retain the latest request across an intermediate URL commit
   });
   await expect(page.getByLabel('Listenstatus')).toHaveText('Bereit');
   await expect.poll(() => page.evaluate(() => location.search)).toContain('q=neu');
+});
+
+test('a filter change while a cleared search is pending keeps the search cleared across an earlier search commit', async ({
+  page,
+}) => {
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?page=1'));
+  const search = page.getByRole('textbox', { name: 'Artikel durchsuchen' });
+  await search.fill('Kupferrohr');
+  await page.clock.runFor(200);
+  await search.fill('');
+  // The earlier read finishes after the clear, before its debounce fires.
+  await page.evaluate(() => {
+    const [firstRequest] = window.listNavigationContract.requests;
+    if (!firstRequest) throw new Error('expected the earlier article search request');
+    window.listNavigationContract.commit(firstRequest);
+  });
+  await expect(page.getByLabel('Angezeigte Artikelsuche')).toHaveText('Kupferrohr');
+  await page.getByRole('button', { name: 'Werkzeug filtern' }).click();
+  await page.evaluate(() => {
+    const latestRequest = window.listNavigationContract.requests.at(-1);
+    if (!latestRequest) throw new Error('expected the article type request');
+    window.listNavigationContract.commit(latestRequest);
+  });
+  await expect(page.getByLabel('Artikeltyp')).toHaveText('tool');
+  await expect(search).toHaveValue('');
+  await expect.poll(() => page.evaluate(() => location.search)).toBe('?page=1&type=tool');
+  await page.clock.runFor(200);
+  expect(await page.evaluate(() => window.listNavigationContract.requests)).toEqual([
+    '/ui-contracts?page=1&search=Kupferrohr',
+    '/ui-contracts?page=1&type=tool',
+  ]);
+});
+
+test('a queued return to the current URL stays pending until dispatched and then settles', async ({
+  page,
+}) => {
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?page=1'));
+  const search = page.getByRole('textbox', { name: 'Liste durchsuchen' });
+  await search.fill('verwerfen');
+  await page.clock.runFor(250);
+  await search.fill('');
+  await expect(page.getByLabel('Listenstatus')).toHaveText('Wird geladen');
+  await page.clock.runFor(250);
+  await expect(page.getByLabel('Listenstatus')).toHaveText('Bereit');
+  expect(await page.evaluate(() => window.listNavigationContract.requests)).toEqual([
+    '/ui-contracts?page=1&q=verwerfen',
+    '/ui-contracts?page=1',
+  ]);
+});
+
+test('clearing a search before its first dispatch cancels it without making a router request', async ({
+  page,
+}) => {
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?page=1'));
+  const search = page.getByRole('textbox', { name: 'Liste durchsuchen' });
+  await search.fill('verwerfen');
+  await search.fill('');
+  await expect(page.getByLabel('Listenstatus')).toHaveText('Bereit');
+  await page.clock.runFor(250);
+  expect(await page.evaluate(() => window.listNavigationContract.requests)).toEqual([]);
+});
+
+test('returning to an in-flight search settles when it commits without dispatching it twice', async ({
+  page,
+}) => {
+  const search = page.getByRole('textbox', { name: 'Liste durchsuchen' });
+  await search.fill('Kupfer');
+  await page.clock.runFor(250);
+  await search.fill('Kupferrohr');
+  await search.fill('Kupfer');
+  await page.evaluate(() => {
+    const [firstRequest] = window.listNavigationContract.requests;
+    if (!firstRequest) throw new Error('expected the in-flight search request');
+    window.listNavigationContract.commit(firstRequest);
+  });
+  await expect(page.getByLabel('Listenstatus')).toHaveText('Bereit');
+  await page.clock.runFor(250);
+  expect(await page.evaluate(() => window.listNavigationContract.requests)).toEqual([
+    '/ui-contracts?q=Kupfer&page=1',
+  ]);
+});
+
+test('dispatching a search does not render the unchanged list again before its URL commits', async ({
+  page,
+}) => {
+  await page.getByRole('textbox', { name: 'Liste durchsuchen' }).fill('Kupfer');
+  await expect(page.getByLabel('Listenstatus')).toHaveText('Wird geladen');
+  const renders = await page.evaluate(() => window.uiContractRenders.length);
+  expect(renders).toBeGreaterThan(0);
+  await page.clock.runFor(250);
+  await expect.poll(() => page.evaluate(() => window.listNavigationContract.requests.length)).toBe(1);
+  expect(await page.evaluate(() => window.uiContractRenders.length)).toBe(renders);
 });
 
 test('a keystroke between a URL commit and its passive effects still navigates', async ({ page }) => {

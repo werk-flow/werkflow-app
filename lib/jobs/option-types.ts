@@ -19,6 +19,7 @@ export const jobOptionRequestSchema = z.object({
     'inventory-items',
     'coverages',
     'leistungen',
+    'offer-packages',
   ]),
   query: z.string().trim().max(120).default(''),
   offset: z.number().int().min(0).max(1_000_000).default(0),

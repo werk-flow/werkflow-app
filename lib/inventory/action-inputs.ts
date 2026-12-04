@@ -67,7 +67,6 @@ export type UpdateJobMaterialLineInput = {
   itemId?: string;
   preferredLocationId?: string | null;
   plannedQuantity?: number;
-  isBillable?: boolean;
   notes?: string | null;
 };
 
