@@ -28,7 +28,8 @@ export type PayrollExportReservation = PayrollExportRows & {
   mappingVersion: PayrollExportSources['mappingVersion'];
 };
 
-const GENERATOR_VERSION = 'p1-23-v1';
+// v2: the package carries pauschalen.csv and its control sums.
+const GENERATOR_VERSION = 'p1-23-v2';
 
 // The closed period and the organization's current mapping version.
 async function readPayrollExportPeriod(
@@ -104,6 +105,9 @@ export async function reservePayrollExport(
     valueRows: rows.valueRows,
     allocationRows: rows.allocationRows,
     correctionRows: rows.correctionRows,
+    // Only an export with a Pauschale names it, so a re-export of a period without one finds
+    // its content unchanged and generates nothing.
+    ...(rows.allowanceRows.length > 0 ? { allowanceRows: rows.allowanceRows } : {}),
   });
   const { data: latestReadyExport, error: latestReadyError } = await loggedRead(
     'generatePayrollExport: payroll_exports read failed',
@@ -177,6 +181,7 @@ export async function buildReservedPayrollExportPackage(
     valueRows: reservation.valueRows,
     allocationRows: reservation.allocationRows,
     correctionRows: reservation.correctionRows,
+    allowanceRows: reservation.allowanceRows,
   });
 }
 

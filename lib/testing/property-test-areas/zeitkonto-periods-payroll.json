@@ -17,7 +17,8 @@
     "lib/time-accounts/period-preparation.ts",
     "lib/time-accounts/period-results.ts",
     "lib/time-accounts/period-sources.ts",
-    "lib/time-accounts/policy-versions.ts"
+    "lib/time-accounts/policy-versions.ts",
+    "lib/time-accounts/standby-allowance.ts"
   ],
   "exempt": {
     "lib/time-accounts/access.ts": "Server reader of the caller's identity and management rights; it computes no time.",
@@ -38,6 +39,8 @@
     "lib/time-accounts/presentation.ts": "Labels and display formats; formatMinutes' round trip with the typed balance is a property of balance-input.",
     "lib/time-accounts/queries.ts": "Server readers of periods, results and settings; they compute no time.",
     "lib/time-accounts/read-support.ts": "Server read helpers: regions, profiles and names.",
+    "lib/time-accounts/standby-allowance-actions.ts": "Server Action that authorizes, parses and saves the Bereitschaftspauschale; its closed-period rule lives in SQL.",
+    "lib/time-accounts/standby-allowance-read.ts": "Server reader of the Bereitschaftspauschale's history for the settings; standby-allowance.ts decides the amount in force.",
     "lib/time-accounts/types.ts": "Types of the Zeitkonto, period and export models only.",
     "lib/time-accounts/validation.ts": "Presence and JSON guards and a from-until order check for policy assignments."
   }

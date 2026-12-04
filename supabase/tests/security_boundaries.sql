@@ -1556,4 +1556,87 @@ begin
 end;
 $$;
 
+-- The Bereitschaftspauschale's history is a ledger (werk-flow/werkflow-planning#684):
+-- no API role may write, rewrite or delete a change past its save function, the
+-- history guard refuses even the owner role, and a deleted organization's
+-- cascade cleans up.
+insert into auth.users (
+  id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at
+) values
+('68410000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'allowance-ledger-owner@example.test', '', now(), '{}',
+ '{"first_name":"Owner","last_name":"Pauschale"}', now(), now());
+insert into public.organizations (id, name, admin_id, unique_code) values
+('68410000-0000-4000-8000-000000000010', 'Allowance ledger SQL',
+ '68410000-0000-4000-8000-000000000001', 'ALWLEDGR');
+set local role service_role;
+select public.save_standby_allowance_rule('68410000-0000-4000-8000-000000000001',
+  '68410000-0000-4000-8000-000000000010', 10000, 'week', '2037-12-01', 0);
+
+-- The server role holds no INSERT, UPDATE or DELETE grant; a browser session holds none at all.
+do $$
+declare
+  v_role text;
+begin
+  foreach v_role in array array['service_role', 'authenticated'] loop
+    execute format('set local role %I', v_role);
+    begin
+      insert into public.standby_allowance_rules (organization_id, effective_from, amount_cents, unit)
+      values ('68410000-0000-4000-8000-000000000010', '2037-12-15', 5000, 'shift');
+      raise exception 'allowance insert was accepted for %', v_role;
+    exception when insufficient_privilege then
+      null;
+    end;
+    begin
+      update public.standby_allowance_rules set amount_cents = 1
+      where organization_id = '68410000-0000-4000-8000-000000000010';
+      raise exception 'allowance update was accepted for %', v_role;
+    exception when insufficient_privilege then
+      null;
+    end;
+    begin
+      delete from public.standby_allowance_rules
+      where organization_id = '68410000-0000-4000-8000-000000000010';
+      raise exception 'allowance delete was accepted for %', v_role;
+    exception when insufficient_privilege then
+      null;
+    end;
+  end loop;
+end;
+$$;
+
+-- The owner role passes the grant and meets the history guard.
+reset role;
+do $$
+begin
+  begin
+    update public.standby_allowance_rules set amount_cents = 1
+    where organization_id = '68410000-0000-4000-8000-000000000010';
+    raise exception 'privileged allowance update was accepted';
+  exception when raise_exception then
+    if sqlerrm is distinct from 'event_ledger_history_immutable' then raise; end if;
+  end;
+  begin
+    delete from public.standby_allowance_rules
+    where organization_id = '68410000-0000-4000-8000-000000000010';
+    raise exception 'privileged allowance delete was accepted';
+  exception when raise_exception then
+    if sqlerrm is distinct from 'event_ledger_history_immutable' then raise; end if;
+  end;
+  if (select amount_cents from public.standby_allowance_rules
+      where organization_id = '68410000-0000-4000-8000-000000000010') is distinct from 10000
+  then raise exception 'a refused allowance edit changed the history'; end if;
+end;
+$$;
+
+delete from public.organizations where id = '68410000-0000-4000-8000-000000000010';
+do $$
+begin
+  if exists (select 1 from public.standby_allowance_rules
+    where organization_id = '68410000-0000-4000-8000-000000000010')
+  then raise exception 'a deleted organization left its allowance history'; end if;
+end;
+$$;
+
 rollback;

@@ -3,7 +3,9 @@ import { isJsonRecord } from '@/lib/supabase/json';
 import { distributeCreditedMinutes } from './export';
 import { PAYROLL_ACCOUNT_EVENT_KINDS, type PayrollExportSources } from './payroll-export-sources';
 import { getBerlinInstant } from './period-sources';
+import { countStandbyAllowance, toStandbyAllowanceRules } from './standby-allowance';
 import type {
+  PayrollExportAllowanceRow,
   PayrollExportAllocationRow,
   PayrollExportCorrectionRow,
   PayrollExportValueRow,
@@ -25,6 +27,7 @@ export type PayrollExportRows = {
   valueRows: PayrollExportValueRow[];
   allocationRows: PayrollExportAllocationRow[];
   correctionRows: PayrollExportCorrectionRow[];
+  allowanceRows: PayrollExportAllowanceRow[];
 };
 
 function isPayrollAccountEventKind(kind: string): kind is (typeof PAYROLL_ACCOUNT_EVENT_KINDS)[number] {
@@ -81,10 +84,54 @@ export function buildPayrollExportRows(
     externalByEmployee,
   });
   const correctionRows = buildPayrollCorrectionRows({ correctionApplications, requestEmployeeById, period });
+  const allowanceRows = buildPayrollAllowanceRows({
+    sources,
+    period,
+    externalByEmployee,
+    outputCode: codeByKey.get('standby_allowance|'),
+  });
   valueRows.sort((left, right) => left.rowId.localeCompare(right.rowId));
   allocationRows.sort((left, right) => left.rowId.localeCompare(right.rowId));
   correctionRows.sort((left, right) => left.rowId.localeCompare(right.rowId));
-  return { valueRows, allocationRows, correctionRows };
+  return { valueRows, allocationRows, correctionRows, allowanceRows };
+}
+
+// The Bereitschaftspauschale per person and setting version, sorted by person
+// and version. A mapping from before the Pauschale has no code for it; an
+// export that carries one then stops as missing_code_mapping.
+function buildPayrollAllowanceRows(input: {
+  sources: Pick<PayrollExportSources, 'standbyAllowanceRules' | 'onCallCoverage'>;
+  period: { period_start_date: string; period_end_date: string };
+  externalByEmployee: PayrollExternalReferences;
+  outputCode: string | undefined;
+}): PayrollExportAllowanceRow[] {
+  const { sources, period, externalByEmployee, outputCode } = input;
+  const counts = countStandbyAllowance({
+    rules: toStandbyAllowanceRules(sources.standbyAllowanceRules),
+    shifts: sources.onCallCoverage,
+    periodStartDate: period.period_start_date,
+    periodEndDate: period.period_end_date,
+  });
+  if (counts.length === 0) return [];
+  if (!outputCode?.trim()) throw new Error('missing_code_mapping');
+  return counts.map((allowance) => {
+    const externalEmployeeReference = externalByEmployee.get(allowance.employeeRecordId);
+    // An on-call person outside the mapping stops the export, as a workforce member does.
+    if (!externalEmployeeReference?.trim()) throw new Error('payroll_employee_mapping_missing');
+    return {
+      rowId: `${allowance.ruleId}:${allowance.employeeRecordId}`,
+      employeeRecordId: allowance.employeeRecordId,
+      externalEmployeeReference,
+      localDate: period.period_end_date,
+      valueKind: 'standby_allowance',
+      outputCode,
+      unit: allowance.unit,
+      count: allowance.count,
+      amountPerUnitCents: allowance.amountPerUnitCents,
+      amountCents: allowance.amountCents,
+      settingVersionId: allowance.ruleId,
+    };
+  });
 }
 
 type PayrollValueInput = {

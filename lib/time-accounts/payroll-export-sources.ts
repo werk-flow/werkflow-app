@@ -1,9 +1,11 @@
 import 'server-only';
 
+import { addLocalDays } from '@/lib/date-time/berlin';
 import type { AdminClient } from '@/lib/supabase/admin';
 import type { Tables } from '@/lib/supabase/database.types';
 import { readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
-import { PERIOD_SOURCE_ROW_CAP, requirePeriodRows } from './period-sources';
+import { getBerlinInstant, PERIOD_SOURCE_ROW_CAP, requirePeriodRows } from './period-sources';
+import type { OnCallCoverage } from './standby-allowance';
 import type { PayrollValueKind } from './types';
 
 // The closed-period rows a payroll export is built from. generatePayrollExport
@@ -34,6 +36,9 @@ export type PayrollExportSources = {
     Tables<'time_correction_applications'>,
     'id' | 'request_id' | 'revision' | 'source_fingerprint' | 'applied_snapshot'
   >[];
+  standbyAllowanceRules: Tables<'standby_allowance_rules'>[];
+  /** The on-call shifts of the period as their history recorded them at the close. */
+  onCallCoverage: OnCallCoverage[];
 };
 
 type PayrollExportSourceInput = {
@@ -59,7 +64,10 @@ export async function loadPayrollExportSources(
     employeeIds,
   );
   const correctionRequestIds = (correctionRequests ?? []).map((request) => request.id);
-  const correctionApplications = await readPayrollCorrectionApplications(input, correctionRequestIds);
+  const [correctionApplications, { standbyAllowanceRules, onCallCoverage }] = await Promise.all([
+    readPayrollCorrectionApplications(input, correctionRequestIds),
+    readStandbyAllowanceSources(input, closeVersion.closed_at),
+  ]);
   return {
     calculation,
     closeVersion,
@@ -73,6 +81,51 @@ export async function loadPayrollExportSources(
     accountEvents,
     correctionRequests,
     correctionApplications,
+    standbyAllowanceRules,
+    onCallCoverage,
+  };
+}
+
+// The Bereitschaftspauschale's setting history (at most 500 rows, which
+// save_standby_allowance_rule enforces) and the period's on-call shifts as of
+// the close: a shift written after the close never changes what this close
+// version pays. A closed period's dates keep their amount, since a setting
+// change may not start in or before it.
+async function readStandbyAllowanceSources(
+  input: PayrollExportSourceInput,
+  closedAt: string,
+): Promise<Pick<PayrollExportSources, 'standbyAllowanceRules' | 'onCallCoverage'>> {
+  const { admin, context, periodStartDate, periodEndDate } = input;
+  const [{ data: standbyAllowanceRules, error: rulesError }, { data: coverage }] = await Promise.all([
+    admin
+      .from('standby_allowance_rules')
+      .select('*')
+      .eq('organization_id', context.orgId)
+      .order('effective_from')
+      .order('recorded_at')
+      .order('id'),
+    readCompleteRows(
+      (from, to) =>
+        admin
+          .rpc('read_on_call_coverage', {
+            p_organization_id: context.orgId,
+            p_from: getBerlinInstant(`${periodStartDate}T00:00`),
+            p_until: getBerlinInstant(`${addLocalDays(periodEndDate, 1)}T00:00`),
+            p_as_of: closedAt,
+          })
+          .range(from, to),
+      PERIOD_SOURCE_ROW_CAP,
+    ).then(requirePeriodRows),
+  ]);
+  if (rulesError) throw new Error('load_failed');
+  return {
+    standbyAllowanceRules,
+    onCallCoverage: coverage.map((shift) => ({
+      shiftId: shift.shift_id,
+      startsAt: shift.starts_at,
+      endsAt: shift.ends_at,
+      memberIds: shift.member_ids,
+    })),
   };
 }
 
