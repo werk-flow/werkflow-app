@@ -5,6 +5,7 @@ import type { RealtimeChannel, RealtimePostgresChangesPayload } from '@supabase/
 import { logError } from '@/lib/logging';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { useOrganization } from '@/components/organization/organization-context';
+import { startRealtimeSubscription } from '@/lib/realtime/channel-subscription';
 import {
   REALTIME_FOCUS_CATCH_UP_MIN_ABSENCE_MS,
   normalizeRealtimeDeletion,
@@ -32,34 +33,10 @@ type RealtimeContextValue = {
 
 const RealtimeContext = createContext<RealtimeContextValue | null>(null);
 
-type OrganizationChannelOptions = {
+type ChannelOpener = (options: {
   supabase: ReturnType<typeof createSupabaseBrowserClient>;
-  organizationId: string;
-  registry: ListenerRegistry;
-  isCancelled: () => boolean;
   dispatch: (event: RealtimeChangeEvent) => void;
-};
-
-function handleSystemPayload(payload: unknown, registry: ListenerRegistry, isCancelled: () => boolean) {
-  if (
-    isCancelled() ||
-    !payload ||
-    typeof payload !== 'object' ||
-    !('extension' in payload) ||
-    payload.extension !== 'postgres_changes' ||
-    !('status' in payload)
-  )
-    return;
-  if (payload.status === 'ok') {
-    document.documentElement.dataset.realtimePostgresState = 'ready';
-    // Channel join can precede database-listener readiness. Read after
-    // this signal on initial connection and reconnect to cover that gap.
-    registry.dispatchAll({ joined: true });
-  } else if (payload.status === 'error') {
-    document.documentElement.dataset.realtimePostgresState = 'error';
-    logError('realtime.database_subscription_unavailable');
-  }
-}
+}) => RealtimeChannel;
 
 /**
  * One binding per table, generated from the single source of truth:
@@ -68,17 +45,12 @@ function handleSystemPayload(payload: unknown, registry: ListenerRegistry, isCan
  * join. Raw DELETE/TRUNCATE are disabled in the database publication;
  * tenant-authorized INSERT invalidations below replace DELETE delivery.
  */
-function subscribeOrganizationChannel({
+function openOrganizationChannel({
   supabase,
   organizationId,
-  registry,
-  isCancelled,
   dispatch,
-}: OrganizationChannelOptions): RealtimeChannel {
+}: Parameters<ChannelOpener>[0] & { organizationId: string }): RealtimeChannel {
   let channel = supabase.channel(`org-${organizationId}`);
-  channel = channel.on('system', {}, (payload: unknown) => {
-    handleSystemPayload(payload, registry, isCancelled);
-  });
   for (const table of REALTIME_TABLES) {
     const filter = UNFILTERED_REALTIME_TABLES.includes(table)
       ? undefined
@@ -97,7 +69,7 @@ function subscribeOrganizationChannel({
       },
     );
   }
-  channel = channel.on(
+  return channel.on(
     'postgres_changes',
     {
       event: 'INSERT',
@@ -110,20 +82,6 @@ function subscribeOrganizationChannel({
       if (event) dispatch(event);
     },
   );
-  channel.subscribe((status: string, err?: Error) => {
-    if (isCancelled()) return;
-    // Diagnostic marker for measured scenarios and support: the join state
-    // of this organization's channel, written after the client committed.
-    document.documentElement.dataset.realtimeState = status.toLowerCase();
-    if (err) logError('realtime.subscription_error', err);
-    if (status === 'TIMED_OUT' || status === 'CHANNEL_ERROR' || status === 'CLOSED') {
-      registry.leave();
-      delete document.documentElement.dataset.realtimePostgresState;
-      // The client reconnects by itself; the log keeps the interruption.
-      logError('realtime.channel_interrupted', status);
-    }
-  });
-  return channel;
 }
 
 /**
@@ -160,13 +118,6 @@ function watchLongAbsence(registry: ListenerRegistry): () => void {
   };
 }
 
-type ChannelOpener = (options: {
-  supabase: ReturnType<typeof createSupabaseBrowserClient>;
-  registry: ListenerRegistry;
-  isCancelled: () => boolean;
-  dispatch: (event: RealtimeChangeEvent) => void;
-}) => RealtimeChannel;
-
 /**
  * The one channel of a provider: opened with the session's token, renewed on
  * a token change, caught up after a long absence, removed on unmount. `key`
@@ -181,14 +132,7 @@ function useProviderChannel(key: string | null, open: ChannelOpener, registry: L
     if (key === null) return;
     const supabase = createSupabaseBrowserClient();
     let cancelled = false;
-    let channel: RealtimeChannel | null = null;
-
-    // Preserve every event identity. The two read/refresh hooks coalesce
-    // their complete table set once, with the shared 150 ms guard.
-    // A second provider timer delays delivery and can swallow a DELETE.
-    function dispatch(event: RealtimeChangeEvent) {
-      if (!cancelled) registry.dispatch(event);
-    }
+    let stopSubscription: (() => void) | undefined;
 
     async function setup() {
       const {
@@ -200,7 +144,21 @@ function useProviderChannel(key: string | null, open: ChannelOpener, registry: L
         void supabase.realtime.setAuth(session.access_token);
       }
 
-      channel = openRef.current({ supabase, registry, isCancelled: () => cancelled, dispatch });
+      const openChannel = openRef.current;
+      stopSubscription = startRealtimeSubscription({
+        open: (isCancelled) =>
+          openChannel({
+            supabase,
+            dispatch: (event) => {
+              if (!isCancelled()) registry.dispatch(event);
+            },
+          }),
+        disconnectIfIdle: () => {
+          if (supabase.getChannels().length === 0) supabase.realtime.disconnect();
+        },
+        registry,
+        dataset: document.documentElement.dataset,
+      });
     }
 
     // A failed session read leaves the page without live updates; the log keeps it.
@@ -218,15 +176,9 @@ function useProviderChannel(key: string | null, open: ChannelOpener, registry: L
 
     return () => {
       cancelled = true;
-      registry.leave();
-      delete document.documentElement.dataset.realtimeState;
-      delete document.documentElement.dataset.realtimePostgresState;
+      stopSubscription?.();
       authListener.unsubscribe();
       stopWatchingAbsence();
-      if (channel) {
-        void supabase.removeChannel(channel);
-        channel = null;
-      }
     };
   }, [key, registry]);
 }
@@ -236,7 +188,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   const [registry] = useState(createListenerRegistry);
   useProviderChannel(
     activeOrgId,
-    (options) => subscribeOrganizationChannel({ ...options, organizationId: activeOrgId ?? '' }),
+    (options) => openOrganizationChannel({ ...options, organizationId: activeOrgId ?? '' }),
     registry,
   );
   const ctxValue = useMemo<RealtimeContextValue>(() => ({ subscribe: registry.subscribe }), [registry]);
@@ -249,19 +201,14 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
  * the select-own policy delivers to nobody else. Every other table stays off
  * this channel.
  */
-function subscribeSupportChannel({
+function openSupportChannel({
   supabase,
   userId,
-  registry,
-  isCancelled,
   dispatch,
 }: Parameters<ChannelOpener>[0] & { userId: string }): RealtimeChannel {
   const table = 'problem_report_signals' satisfies RealtimeTable;
   return supabase
     .channel(`support-${userId}`)
-    .on('system', {}, (payload: unknown) => {
-      handleSystemPayload(payload, registry, isCancelled);
-    })
     .on(
       'postgres_changes',
       { event: '*', schema: 'public', table, filter: `user_id=eq.${userId}` },
@@ -269,27 +216,13 @@ function subscribeSupportChannel({
         if (payload.eventType === 'DELETE') return;
         dispatch({ table, eventType: payload.eventType, new: payload.new, old: payload.old });
       },
-    )
-    .subscribe((status: string, err?: Error) => {
-      if (isCancelled()) return;
-      document.documentElement.dataset.realtimeState = status.toLowerCase();
-      if (err) logError('realtime.subscription_error', err);
-      if (status === 'TIMED_OUT' || status === 'CHANNEL_ERROR' || status === 'CLOSED') {
-        registry.leave();
-        delete document.documentElement.dataset.realtimePostgresState;
-        logError('realtime.channel_interrupted', status);
-      }
-    });
+    );
 }
 
 /** The provider of WerkFlow support's area, for the verified support user. */
 export function SupportRealtimeProvider({ userId, children }: { userId: string; children: ReactNode }) {
   const [registry] = useState(createListenerRegistry);
-  useProviderChannel(
-    `support-${userId}`,
-    (options) => subscribeSupportChannel({ ...options, userId }),
-    registry,
-  );
+  useProviderChannel(`support-${userId}`, (options) => openSupportChannel({ ...options, userId }), registry);
   const ctxValue = useMemo<RealtimeContextValue>(() => ({ subscribe: registry.subscribe }), [registry]);
   return <RealtimeContext.Provider value={ctxValue}>{children}</RealtimeContext.Provider>;
 }
