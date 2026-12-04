@@ -47,6 +47,16 @@ insert into public.job_assignments (job_id, user_id, assigned_by) values
 ('ef000000-0000-4000-8000-000000000031', 'ef000000-0000-4000-8000-000000000004', 'ef000000-0000-4000-8000-000000000001'),
 ('ef000000-0000-4000-8000-000000000032', 'ef000000-0000-4000-8000-000000000006', 'ef000000-0000-4000-8000-000000000005');
 
+-- Max leads the project but is not assigned to its maintenance job.
+insert into public.projects (id, organization_id, name, project_number, created_by) values
+('ef000000-0000-4000-8000-000000000033', 'ef000000-0000-4000-8000-000000000010',
+ 'Heizungsmodernisierung', 'EFD-P-1', 'ef000000-0000-4000-8000-000000000001');
+update public.jobs set project_id = 'ef000000-0000-4000-8000-000000000033'
+where id = 'ef000000-0000-4000-8000-000000000030';
+select public.name_work_lead('ef000000-0000-4000-8000-000000000010', 'ef000000-0000-4000-8000-000000000001',
+ 'ef000000-0000-4000-8000-000000000033', null, 'ef000000-0000-4000-8000-000000000004',
+ (select id from public.work_leads where project_id = 'ef000000-0000-4000-8000-000000000033' and ended_at is null));
+
 reset role;
 set local session_replication_role = replica;
 -- Anlage 40 is on Erika's job. Anlage 41, a Nachfolger of 40 voided by a
@@ -102,18 +112,29 @@ from (values
 ) as link(n, equipment, coverage);
 set local session_replication_role = origin;
 
--- An Anlage edit signals only its linked jobs through their existing RLS.
--- Capture actual job writes: now() is identical throughout this transaction.
-create temporary table equipment_job_signals (job_id uuid);
-grant select on equipment_job_signals to authenticated;
+-- An Anlage edit signals only current assignees, without touching work state.
+-- Capture actual writes: now() is identical throughout this transaction.
+create temporary table equipment_job_signals (assignment_id uuid);
+create temporary table equipment_work_writes (root_name text);
 create function pg_temp.capture_equipment_job_signal() returns trigger language plpgsql as $$
 begin
-  insert into equipment_job_signals values (new.id);
+  insert into equipment_job_signals values (new.assignment_id);
   return new;
 end;
 $$;
-create trigger capture_equipment_job_signal after update on public.jobs
+create trigger capture_equipment_job_signal after insert or update on public.job_equipment_signals
 for each row execute function pg_temp.capture_equipment_job_signal();
+
+create function pg_temp.capture_equipment_work_write() returns trigger language plpgsql as $$
+begin
+  insert into equipment_work_writes values (tg_table_name);
+  return new;
+end;
+$$;
+create trigger capture_equipment_work_write after update on public.jobs
+for each row execute function pg_temp.capture_equipment_work_write();
+create trigger capture_equipment_work_write after update on public.work_leads
+for each row execute function pg_temp.capture_equipment_work_write();
 
 set local app.installed_equipment_write = 'true';
 do $$
@@ -126,11 +147,15 @@ begin
       field_name,
       case field_name when 'state' then 'inactive' when 'subtype' then 'gas_boiler' else 'Neue Angabe' end,
       'ef000000-0000-4000-8000-000000000040');
-    if (select array_agg(job_id) from equipment_job_signals) is distinct from
-      array['ef000000-0000-4000-8000-000000000030'::uuid] then
-      raise exception 'An equipment field edit must signal its linked job only, never a foreign or unrelated job: %', field_name;
+    if (select array_agg(assignment_id) from equipment_job_signals) is distinct from
+      array[(select id from public.job_assignments where job_id = 'ef000000-0000-4000-8000-000000000030'
+        and user_id = 'ef000000-0000-4000-8000-000000000003')] then
+      raise exception 'An equipment field edit must signal its current assignment only, never a foreign or unrelated job: %', field_name;
     end if;
   end loop;
+  if exists (select 1 from equipment_work_writes) then
+    raise exception 'Equipment invalidation must not write jobs or work leads, change handover timestamps or lock replacement jobs';
+  end if;
   truncate equipment_job_signals;
   update public.installed_equipment set name = name, technical_notes = 'Dauerhafter technischer Hinweis'
   where id = 'ef000000-0000-4000-8000-000000000040';
@@ -148,11 +173,10 @@ declare actual integer;
 begin
   perform set_config('request.jwt.claims', json_build_object('sub', p_user, 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
-  select count(*) into actual from public.jobs job
-  join equipment_job_signals signal on signal.job_id = job.id
-  where job.organization_id = 'ef000000-0000-4000-8000-000000000010';
+  select count(*) into actual from public.job_equipment_signals
+  where organization_id = 'ef000000-0000-4000-8000-000000000010';
   if actual is distinct from p_count then
-    raise exception 'Equipment job signals must follow current assignment and organization access';
+    raise exception 'Equipment signals must follow current assignment and organization access, never project leadership alone';
   end if;
   if exists (select 1 from public.installed_equipment where id = 'ef000000-0000-4000-8000-000000000040') then
     raise exception 'An equipment signal must not expose the equipment row to an employee';

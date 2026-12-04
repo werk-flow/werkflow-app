@@ -43,6 +43,8 @@ type ExcludedTable =
   | 'problem_report_signals'
   // A person's live signal that their target inputs changed: ids and a timestamp, no record.
   | 'employment_target_signals'
+  // The assignee's live equipment signal: ids and a timestamp, no business record.
+  | 'job_equipment_signals'
   // Inventory view invalidation: organization id and timestamp, no business record.
   | 'inventory_page_signals'
   // The read index of each approved correction: the span of each person's
