@@ -6,17 +6,14 @@ import { SkeletonList, SkeletonTable } from '@/components/ui/skeleton-table';
 
 export const PURCHASE_ORDER_BREADCRUMBS = [{ label: 'Bestellungen', href: '/inventar?tab=orders' }];
 
-// Mirrors `PurchaseOrderDetailView`: the title with its state and action, the
+// Mirrors `PurchaseOrderDetailView`: the state with its action, the
 // facts, then the lines as cards on a phone and a table from the tablet on.
 export function PurchaseOrderContentSkeleton() {
   return (
     <div className="space-y-6">
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Skeleton className="h-6 w-56 max-w-full" />
-            <Skeleton className="h-[22px] w-16 rounded-md" />
-          </div>
+          <Skeleton className="h-[22px] w-16 rounded-md" />
           <Skeleton className="h-9 w-28" />
         </div>
         <div className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)]">

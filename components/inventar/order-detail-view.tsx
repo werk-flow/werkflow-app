@@ -60,14 +60,9 @@ export function PurchaseOrderDetailView({ order }: { order: PurchaseOrderDetail 
   useRealtimeRouterRefresh({ tables: ['inventory_page_signals', 'job_material_lines'] });
   return (
     <div className="space-y-6">
-      <section className="space-y-3" aria-labelledby="order-facts">
+      <section className="space-y-3" aria-label="Angaben zur Bestellung">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <SectionTitle id="order-facts" className="wrap-anywhere">
-              {orderTitle(order)}
-            </SectionTitle>
-            <PurchaseOrderStateBadge state={order.state} />
-          </div>
+          <PurchaseOrderStateBadge state={order.state} />
           {canCancelPurchaseOrder(order.state) && <CancelOrder order={order} />}
         </div>
         <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)]">
