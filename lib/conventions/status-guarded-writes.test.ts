@@ -30,7 +30,7 @@ const DATA_COLUMNS: Readonly<Record<string, string>> = {
   'client_contacts.role': 'The contact’s job title as free text („Hausverwalter“), not a permission role.',
 };
 const FILTERS = new Set(['eq', 'neq', 'is', 'in', 'gt', 'gte', 'lt', 'lte', 'not', 'match', 'filter']);
-const DATABASE_TYPES = 'lib/supabase/database.types.ts';
+const DATABASE_TYPES = 'packages/database-types/database.types.ts';
 
 // Reviewed writes, keyed `file::function::table`, with the reason the state
 // check may stay outside the write. Shrink only; a stale entry fails the test.

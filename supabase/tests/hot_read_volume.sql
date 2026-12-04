@@ -21,7 +21,8 @@ begin;
 -- and a concurrent run of this file waits. Another worktree's writes to them wait about a second.
 lock table public.clients, public.projects, public.jobs, public.job_assignments, public.documents,
   public.time_entries, public.planning_occurrences, public.maintenance_due_work,
-  public.time_correction_applications, public.time_correction_application_spans in share row exclusive mode;
+  public.time_correction_applications, public.time_correction_application_spans,
+  public.ai_organization_settings, public.ai_thread_items, public.ai_approvals in share row exclusive mode;
 create temp table hot_ids as select gen_random_uuid() run, gen_random_uuid() owner,
   gen_random_uuid() large_org, gen_random_uuid() small_org, gen_random_uuid() large_worker, gen_random_uuid() small_worker;
 grant select on hot_ids to service_role;
@@ -163,7 +164,24 @@ create function pg_temp.seed_corrections() returns void language plpgsql as $$ b
   cross join lateral app_private.time_correction_snapshot_spans(application.before_snapshot,application.applied_snapshot) spans
   where application.organization_id in (select large_org from hot_ids union all select small_org from hot_ids);
 end $$;
+-- WerkFlow KI is on in both; each worker has one card that waits. The history's cards expired
+-- unanswered or were decided.
+create function pg_temp.seed_ki() returns void language sql as $$
+  insert into public.ai_organization_settings(organization_id,enabled) select pg_temp.org(o),true from generate_series(1,2) o;
+  insert into public.ai_threads(id,organization_id,user_id) select pg_temp.id('thread',o,1),pg_temp.org(o),pg_temp.worker(o)
+  from generate_series(1,2) o;
+  insert into public.ai_thread_items(organization_id,thread_id,sequence,kind,status,idempotency_key,body)
+  select pg_temp.org(o),pg_temp.id('thread',o,1),c,'tool_call','complete','hot:tool:'||c,'{"approval":{"title":"Neue Anfrage"}}'
+  from generate_series(1,2) o, generate_series(1,1000) c where (o=1 or c=1);
+  insert into public.ai_approvals(organization_id,thread_id,user_id,item_key,tool_call_id,tool_name,arguments,arguments_hash,
+    status,created_at,expires_at,decided_at)
+  select pg_temp.org(o),pg_temp.id('thread',o,1),pg_temp.worker(o),'hot:tool:'||c,'call-'||c,'anfrage_anlegen','{}',
+    md5(c::text)||md5(c::text),case when c%2=0 then 'executed' else 'pending' end::public.ai_approval_status,
+    now()-(c-1)*interval '1 day',now()-(c-1)*interval '1 day'+interval '1 day',case when c%2=0 then now() end
+  from generate_series(1,2) o, generate_series(1,1000) c where (o=1 or c=1);
+$$;
 set local session_replication_role = replica;
+select pg_temp.seed_ki();
 select pg_temp.seed_maintenance();
 select pg_temp.seed_corrections();
 set local session_replication_role = origin;
@@ -225,9 +243,10 @@ do $$ declare
       and status='pending' order by created_at desc, id limit 1000$q$),
     -- Aufgaben: the handover candidates (lib/attention/handover-tasks.ts).
     'aufgaben-handover-candidates', jsonb_build_array('{jobs,projects}', 'select * from public.list_handover_candidate_projects(%1$L)'),
-    -- Aufgaben: the office's pending sets with the jobs to plan and the due maintenance (lib/attention/manager-sets.ts).
-    'aufgaben-office-sets', jsonb_build_array('{jobs,planning_occurrences,maintenance_due_work}',
-      'select public.read_manager_attention_sets(%1$L, 10000)'),
+    -- Aufgaben: the office's pending sets with the jobs to plan, the due maintenance and the caller's
+    -- waiting WerkFlow KI changes (lib/attention/manager-sets.ts).
+    'aufgaben-office-sets', jsonb_build_array('{jobs,planning_occurrences,maintenance_due_work,ai_approvals}',
+      'select public.read_office_attention_sets(%1$L, %3$L, 10000)'),
     -- Aufträge: the first page of active work for a manager and an employee (lib/jobs/list-server.ts).
     'auftraege-manager', jsonb_build_array('{jobs,projects}',
       format('select public.list_job_entries_page(%%1$L,%%2$L,true,jsonb_build_object(''active'',%L::jsonb))', job_query)),

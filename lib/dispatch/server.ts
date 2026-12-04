@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import {

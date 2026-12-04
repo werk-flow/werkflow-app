@@ -2,7 +2,7 @@ import { createServerClient } from '@supabase/ssr';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import { getSupabasePublishableKey, getSupabaseUrl } from '@/lib/env/public';
-import type { Database } from './database.types';
+import type { Database } from '@werkflow/database-types';
 import { fetchWithTimeout } from './fetch-with-timeout';
 
 export async function createSupabaseServerClient(): Promise<SupabaseClient<Database>> {

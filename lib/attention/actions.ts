@@ -32,6 +32,7 @@ import { deriveDispatchAcknowledgementTasks, deriveDispatchChallengeTasks } from
 import { deriveParkingReviewTasks } from './parking-tasks';
 import { deriveVisitReplanTasks } from './replan-tasks';
 import { deriveOverdueJobTasks } from './job-tasks';
+import { deriveKiApprovalTasks } from './ki-approval-tasks';
 import { deriveMaintenanceDueTasks } from './maintenance-due-tasks';
 import { deriveOrderExtraTasks } from './extra-tasks';
 import { readManagerAttentionSets } from './manager-sets';
@@ -304,7 +305,8 @@ type DerivedAttention = {
 async function deriveAttention(context: ActionContext): Promise<DerivedAttention | null> {
   const businessDate = getBusinessTodayIso();
   const ownRecord = readOwnEmployeeRecord(context);
-  // One read of the open requests, access proposals, overdue jobs, due maintenance and open Nachträge serves five derivations.
+  // One read of the open requests, access proposals, overdue jobs, due maintenance, open Nachträge and
+  // the caller's KI approvals serves six derivations.
   const managerSets = readManagerAttentionSets(context);
   const [taskParts, notificationParts] = await Promise.all([
     Promise.all([
@@ -322,6 +324,7 @@ async function deriveAttention(context: ActionContext): Promise<DerivedAttention
       deriveOverdueJobTasks(context, managerSets),
       deriveMaintenanceDueTasks(context, managerSets, businessDate),
       deriveOrderExtraTasks(context, managerSets),
+      deriveKiApprovalTasks(context, managerSets),
     ]),
     Promise.all([
       deriveOwnNotifications(context, ownRecord),

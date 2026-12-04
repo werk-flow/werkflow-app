@@ -13,7 +13,7 @@ import { logReadFailure } from '@/lib/data/read-request-cache';
 import { getBusinessTodayIso } from '@/lib/date-time/berlin';
 import { normalizeJobPlannedTime } from '@/lib/jobs/types';
 import type { AdminClient } from '@/lib/supabase/admin';
-import type { Json } from '@/lib/supabase/database.types';
+import type { Json } from '@werkflow/database-types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import {
   planningAcknowledgement,

@@ -2,7 +2,7 @@ import 'server-only';
 
 import { addLocalDays } from '@/lib/date-time/berlin';
 import type { AdminClient } from '@/lib/supabase/admin';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 import { readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { getBerlinInstant, PERIOD_SOURCE_ROW_CAP, requirePeriodRows } from './period-sources';
 import {

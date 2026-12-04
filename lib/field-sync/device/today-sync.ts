@@ -1,10 +1,6 @@
 'use client';
 
-import {
-  FIELD_SYNC_TODAY_PATH,
-  fieldSyncTodaySchema,
-  type FieldSyncToday,
-} from '@/lib/field-sync/today-snapshot';
+import { FIELD_SYNC_TODAY_PATH, fieldSyncTodaySchema, type FieldSyncToday } from '@werkflow/contracts/today';
 import { logError } from '@/lib/logging';
 import { belongsTo } from './device-store';
 import { dropOthersTodayOnDevice, readTodayOnDevice, saveTodayOnDevice, todayHolderKey } from './today-store';

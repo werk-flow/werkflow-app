@@ -8822,6 +8822,71 @@ export type Database = {
           },
         ];
       };
+      order_extra_rate_agreements: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          evidence_revision_id: string;
+          id: string;
+          order_extra_id: string;
+          order_id: string;
+          organization_id: string;
+          price_day: string;
+          pricing: Json;
+        };
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          evidence_revision_id: string;
+          id?: string;
+          order_extra_id: string;
+          order_id: string;
+          organization_id: string;
+          price_day: string;
+          pricing: Json;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          evidence_revision_id?: string;
+          id?: string;
+          order_extra_id?: string;
+          order_id?: string;
+          organization_id?: string;
+          price_day?: string;
+          pricing?: Json;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "order_extra_rate_agreements_extra_fk";
+            columns: ["order_extra_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "order_extras";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "order_extra_rate_agreements_order_fk";
+            columns: ["order_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "orders";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "order_extra_rate_agreements_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_extra_rate_agreements_revision_fk";
+            columns: ["evidence_revision_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "work_artifact_revisions";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
       order_extras: {
         Row: {
           amount_cents: number | null;
@@ -19316,6 +19381,17 @@ export type Database = {
         };
         Returns: Json;
       };
+      agree_order_extra_time_and_material: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_expected_version: number;
+          p_extra_id: string;
+          p_organization_id: string;
+          p_pricing: Json;
+        };
+        Returns: Json;
+      };
       append_ai_thread_item: {
         Args: {
           p_body: Json;
@@ -22079,6 +22155,10 @@ export type Database = {
         Args: { p_offer_id: string; p_organization_id: string };
         Returns: Json;
       };
+      get_order_extra_rate_inputs: {
+        Args: { p_extra_id: string; p_organization_id: string };
+        Returns: Json;
+      };
       get_org_members_for_user: {
         Args: { p_org_id: string; p_user_id: string };
         Returns: {
@@ -22967,6 +23047,16 @@ export type Database = {
         };
         Returns: Json;
       };
+      measure_ai_thread_span: {
+        Args: {
+          p_before: number;
+          p_from: number;
+          p_max_rows: number;
+          p_organization_id: string;
+          p_thread_id: string;
+        };
+        Returns: Json;
+      };
       measure_handover_turnaround: {
         Args: { p_from: string; p_organization_id: string; p_to: string };
         Returns: Json;
@@ -23370,6 +23460,14 @@ export type Database = {
           unit: string;
         }[];
       };
+      read_inventory_open_material_demand: {
+        Args: { p_item_ids?: string[]; p_organization_id: string };
+        Returns: {
+          item_id: string;
+          quantity: number;
+          unreserved_quantity: number;
+        }[];
+      };
       read_inventory_stock_count: {
         Args: { p_organization_id: string; p_stock_count_id: string };
         Returns: Json;
@@ -23401,6 +23499,10 @@ export type Database = {
       };
       read_manager_attention_sets: {
         Args: { p_limit: number; p_organization_id: string };
+        Returns: Json;
+      };
+      read_office_attention_sets: {
+        Args: { p_limit: number; p_organization_id: string; p_user_id: string };
         Returns: Json;
       };
       read_on_call_coverage: {

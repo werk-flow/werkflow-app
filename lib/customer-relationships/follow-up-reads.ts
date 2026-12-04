@@ -3,7 +3,7 @@ import 'server-only';
 import type { ActionResult } from '@/lib/action-result';
 import type { ClientManagerContext } from '@/lib/clients/manager-access';
 import { logReadFailure } from '@/lib/data/read-request-cache';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { readInBatches } from '@/lib/supabase/query-batches';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 import { customerJobHref, firstRelation, profileName } from './relationship-labels';

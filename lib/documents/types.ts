@@ -1,6 +1,6 @@
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import type { ProfileReference } from '@/lib/profile-reference';
-import { Constants, type Database, type Json } from '@/lib/supabase/database.types';
+import { Constants, type Database, type Json } from '@werkflow/database-types';
 
 export const DOCUMENT_STORAGE_BUCKET = 'organization-documents';
 export const DOCUMENT_MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024;

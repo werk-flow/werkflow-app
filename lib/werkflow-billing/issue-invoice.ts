@@ -10,7 +10,7 @@ import { checkEn16931 } from '@/lib/invoicing/check-en16931';
 import type { CalculatedInvoice, InvoiceDraft } from '@/lib/invoicing/model';
 import { toEn16931 } from '@/lib/invoicing/to-en16931';
 import type { StoredObject } from '@/lib/storage/r2';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { billingFailure } from '@/lib/werkflow-billing/failure';
 import { assertStripeAmounts, werkflowInvoiceDraft } from '@/lib/werkflow-billing/invoice-model';
 import type { WerkflowSeller } from '@/lib/werkflow-billing/seller';
