@@ -52,7 +52,7 @@ export function TextBlockPicker({
   };
 
   return (
-    <div className="min-w-0 space-y-1 sm:w-72">
+    <div className="min-w-0 space-y-1 sm:w-80">
       <SearchableSelect
         id={id}
         ariaLabel={label}

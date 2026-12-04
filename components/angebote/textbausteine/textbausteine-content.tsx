@@ -47,7 +47,7 @@ function TextBlocksToolbar({
   onChange: (next: Partial<Filters>) => void;
 }) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
       <div className="flex flex-col gap-3 sm:flex-row">
         <Select
           value={filters.view}
@@ -56,11 +56,11 @@ function TextBlocksToolbar({
             if (parsed.success) onChange({ view: parsed.data });
           }}
         >
-          <SelectTrigger className="h-8 w-full sm:w-56" aria-label="Textbausteine anzeigen">
+          <SelectTrigger className="h-8 w-full sm:w-48" aria-label="Textbausteine anzeigen">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="aktiv">Aktive Textbausteine</SelectItem>
+            <SelectItem value="aktiv">Aktive Bausteine</SelectItem>
             <SelectItem value="archiviert">Archivierte</SelectItem>
           </SelectContent>
         </Select>
@@ -70,7 +70,7 @@ function TextBlocksToolbar({
             onChange({ kind: TEXT_BLOCK_KINDS.find((kind) => kind === value) ?? null })
           }
         >
-          <SelectTrigger className="h-8 w-full sm:w-56" aria-label="Textbausteine nach Verwendung">
+          <SelectTrigger className="h-8 w-full sm:w-48" aria-label="Textbausteine nach Verwendung">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
