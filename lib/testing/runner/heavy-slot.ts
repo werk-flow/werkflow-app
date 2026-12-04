@@ -84,11 +84,12 @@ export function offeredHeavySlots(
  * Whether another running heavy command took its slot at most HEAVY_START_SPACING
  * before `slot`, or at the same moment. Commands that measured the same room
  * before either took a slot see each other only now, and the later ones give
- * their slot back.
+ * their slot back. A slot missing from `starts` (the process table could not be
+ * read) counts as started together: a check that cannot complete admits nothing.
  */
 export function startedTogether(starts: ReadonlyMap<number, number>, slot: number): boolean {
   const own = starts.get(slot);
-  if (own === undefined) return false;
+  if (own === undefined) return true;
   for (const [other, started] of starts)
     if (other !== slot && started <= own && own - started < HEAVY_START_SPACING) return true;
   return false;
@@ -220,10 +221,13 @@ export async function acquireHeavySlot(label: string, signal?: AbortSignal): Pro
   for (;;) {
     signal?.throwIfAborted();
     const reading = readMachineRoom();
-    const processes = 'room' in reading ? processTable() : [];
-    const heavy = runningHeavyCommands(directory, processes);
+    const watched = 'room' in reading;
+    const processes = watched ? processTable() : [];
+    const heavy = watched ? runningHeavyCommands(directory, processes) : [];
     // No running heavy command: Math.max of nothing is -Infinity, so the newest start is infinitely old.
-    const newest = Math.max(...heavyStarts(directory, processes).values());
+    const newest = watched
+      ? Math.max(...heavyStarts(directory, processes).values())
+      : Number.NEGATIVE_INFINITY;
     const offer = offeredHeavySlots(reading, heavy, count, Date.now() - newest);
     if (offer.unwatched && !warned) {
       warned = true;

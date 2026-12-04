@@ -175,7 +175,9 @@ test('the overload of 2026-12-04 replayed: one further heavy command starts on a
       1,
     ),
   ).toBe(false);
-  expect(startedTogether(starts, 5)).toBe(false);
+  // A recheck that cannot see its own slot, as when `ps` fails, keeps nothing.
+  expect(startedTogether(starts, 5)).toBe(true);
+  expect(startedTogether(new Map(), 1)).toBe(true);
 });
 
 /** A fresh process's exit code and stderr. */
