@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
+import { addLocalDays } from '@/lib/date-time/berlin';
 import {
   expectedVersionOn,
   inOwnPeriodProcess,
@@ -38,6 +39,33 @@ if (ownProcess)
             expect(dates.map((date) => calendar.get(employee.id)?.get(date)?.id ?? null)).toEqual(
               dates.map((date) => expectedVersionOn(world, employee, date)),
             );
+        }),
+      );
+    });
+
+    test('keeps earlier days unchanged when policy versions are added after the month', async () => {
+      await fc.assert(
+        fc.asyncProperty(periodWorldArbitrary, fc.integer({ min: 1, max: 365 }), async (world, daysLater) => {
+          const people = workforceOf(world);
+          const read = () =>
+            resolvePoliciesForPeriod(
+              PERIOD_ORGANIZATION,
+              world.month.start,
+              world.month.end,
+              people.map((employee) => employee.id),
+            );
+          seedPeriodWorld(world);
+          const before = await read();
+          const later = addLocalDays(world.month.end, daysLater);
+          seedPeriodWorld({
+            ...world,
+            defaultVersionStarts: [...(world.defaultVersionStarts ?? []), later],
+            employeePolicyVersionStarts: {
+              'policy-own-1': [...world.employeePolicyVersionStarts['policy-own-1'], later],
+              'policy-own-2': [...world.employeePolicyVersionStarts['policy-own-2'], later],
+            },
+          });
+          expect(await read()).toEqual(before);
         }),
       );
     });
