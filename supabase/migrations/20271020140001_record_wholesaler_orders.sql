@@ -148,6 +148,7 @@ revoke all on function app_private.signal_inventory_orders(uuid) from public, an
 -- Refusals: not_authorized, invalid_input, supplier_not_found, job_not_found,
 -- project_not_found, location_not_found, work_cancelled, item_not_found,
 -- catalog_article_not_found, item_archived (an adopted article is archived),
+-- work_changed (the job moved to another project meanwhile),
 -- unit_changed (a chosen article no longer counts in the line's unit; detail:
 -- the position), purchase_order_idempotency_conflict.
 create function public.create_purchase_order(
@@ -180,6 +181,7 @@ declare
   -- Unconstrained, so a quantity with more than three decimals is refused, not rounded.
   v_quantity numeric;
   v_request jsonb;
+  v_job_project uuid;
   v_unit_text text;
   v_unit text;
   v_base numeric(12,3);
@@ -222,11 +224,21 @@ begin
   where supplier.id = p_supplier_id and supplier.organization_id = p_organization_id;
   if not found then raise exception 'supplier_not_found'; end if;
 
-  -- The work first and shared, as plan_job_material and a cancellation lock it.
+  -- The work first and shared, as plan_job_material and a cancellation lock it: a job's project
+  -- before the job, the order a project's deletion takes, and the job's project rechecked after.
   if p_job_id is not null then
+    select job.project_id into v_job_project from public.jobs job
+    where job.id = p_job_id and job.organization_id = p_organization_id;
+    if not found then raise exception 'job_not_found'; end if;
+    perform 1 from public.projects project
+    where project.organization_id = p_organization_id and project.id = v_job_project
+    for key share;
     perform 1 from public.jobs job
     where job.id = p_job_id and job.organization_id = p_organization_id for share;
     if not found then raise exception 'job_not_found'; end if;
+    if (select job.project_id from public.jobs job where job.id = p_job_id) is distinct from v_job_project then
+      raise exception 'work_changed';
+    end if;
     if exists (select 1 from public.jobs job where job.id = p_job_id and job.execution_state = 'cancelled') then
       raise exception 'work_cancelled';
     end if;
@@ -353,6 +365,10 @@ begin
       raise exception 'unit_changed' using detail = v_position::text;
     end if;
 
+    -- A code is kept only where the line counts in it, the article's unit or its reference's
+    -- purchase unit; the unit list keeps one database owner (app_private.guard_inventory_item_unit).
+    if v_base is null then v_unit := null; end if;
+
     insert into public.inventory_purchase_order_lines (organization_id, order_id, position,
       supplier_article_number, item_id, short_text, quantity, unit_text, unit, base_quantity, base_unit,
       price_cents, price_quantity)
@@ -413,8 +429,11 @@ begin
   if exists (
     select 1 from public.inventory_purchase_orders purchase_order
     join public.jobs job on job.id = purchase_order.job_id
+    join public.inventory_purchase_order_lines line on line.order_id = purchase_order.id
+    join public.job_material_lines material on material.organization_id = line.organization_id
+      and material.source_kind = 'purchase_order_line' and material.source_id = line.id
     where job.project_id = old.id and purchase_order.organization_id = old.organization_id
-      and purchase_order.state <> 'storniert'
+      and purchase_order.state <> 'storniert' and material.status <> 'cancelled'
   ) then
     raise exception 'work_with_history_cannot_be_deleted';
   end if;
@@ -454,7 +473,8 @@ begin
   end if;
   select * into v_order from public.inventory_purchase_orders purchase_order
   where purchase_order.id = p_order_id and purchase_order.organization_id = p_organization_id
-  for update;
+  -- Serializes cancellations of the order, while a delete's key check on it can still pass.
+  for no key update;
   if not found then raise exception 'order_not_found'; end if;
   if v_order.state = 'storniert' then return v_order.state; end if;
   if v_order.state not in ('warenkorb', 'bestellt') then raise exception 'order_not_cancellable'; end if;

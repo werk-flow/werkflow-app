@@ -35,6 +35,7 @@ const MESSAGES = {
   job_not_found: 'Diesen Auftrag gibt es nicht mehr. Wähle einen anderen.',
   project_not_found: 'Dieses Projekt gibt es nicht mehr. Wähle ein anderes.',
   location_not_found: 'Dieses Lager ist nicht mehr aktiv. Wähle ein anderes.',
+  work_changed: 'Der Auftrag wurde inzwischen in ein anderes Projekt verschoben. Versuche es noch einmal.',
   work_cancelled: 'Diese Arbeit ist abgebrochen. Für sie lässt sich nichts mehr bestellen.',
   item_not_found: 'Ein Artikel ist archiviert oder gelöscht. Entferne ihn aus der Bestellung.',
   unit_changed:

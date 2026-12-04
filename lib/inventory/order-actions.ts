@@ -23,6 +23,7 @@ const createRefusal = writeRefusalFor(
     'project_not_found',
     'location_not_found',
     'work_cancelled',
+    'work_changed',
     'item_not_found',
     'unit_changed',
     'purchase_order_idempotency_conflict',

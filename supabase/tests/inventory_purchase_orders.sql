@@ -178,6 +178,13 @@ begin
   if (select base_quantity from public.inventory_purchase_order_lines where order_id = new_order) is distinct from 50.000 then
     raise exception 'a line must convert through the reference whose article number it names';
   end if;
+  new_order := public.create_purchase_order(org, admin, 'c1900000-0000-4000-8000-0000000000f5',
+    'c1900000-0000-4000-8000-000000000060', null, null, 'c1900000-0000-4000-8000-000000000030', 'warenkorb',
+    null, null, jsonb_build_array(jsonb_build_object('supplierArticleNumber', 'NR-UNBEKANNT', 'shortText', 'Sonderteil',
+      'quantity', 1, 'unitText', 'Kolli', 'unit', 'kolli')));
+  if (select unit from public.inventory_purchase_order_lines where order_id = new_order) is not null then
+    raise exception 'a code no article counts in must not be kept as the line''s unit';
+  end if;
   if pg_temp.refusal(format('select public.create_purchase_order(%L, %L, gen_random_uuid(), %L, null, null, %L, %L, null, null, %L)',
       org, admin, 'c1900000-0000-4000-8000-000000000061', 'c1900000-0000-4000-8000-000000000030', 'bestellt',
       jsonb_build_array(jsonb_build_object('itemId', 'c1900000-0000-4000-8000-000000000021', 'quantity', 5,
