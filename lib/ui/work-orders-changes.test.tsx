@@ -1,10 +1,12 @@
 import { expect, test } from 'bun:test';
+import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { WorkOrdersSection } from '@/components/auftraege/job-detail/work-orders-section';
 import { FieldScopeSection } from '@/components/auftraege/work-pack/field-scope-section';
 import type { AcceptedScopeSection } from '@/lib/offers/accepted-scope';
 import type { OrderChange, WorkOrder } from '@/lib/orders/types';
+import { inertRouter } from '@/lib/testing/inert-router';
 
 // The connected Auftragsumfang: the office reads the order, then each change with its Nachtrag's state
 // and prices, then the sum with the released changes; the field reads the released change as scope.
@@ -93,7 +95,9 @@ test('the office reads the order, each change with its state and the sum with th
     totalsWithChanges: { netCents: 125000, taxCents: 23750, grossCents: 148750 },
   };
   const markup = renderToStaticMarkup(
-    <WorkOrdersSection orders={[order]} extras={null} skontoTerms={null} />,
+    <AppRouterContext.Provider value={inertRouter}>
+      <WorkOrdersSection orders={[order]} extras={null} skontoTerms={null} />
+    </AppRouterContext.Provider>,
   );
   for (const text of [
     'Aus Nachtragsangebot ',

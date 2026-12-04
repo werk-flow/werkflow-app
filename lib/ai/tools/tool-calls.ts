@@ -274,6 +274,7 @@ export function toolRunFor(
   };
   return {
     threadId: context.command.threadId,
+    subject: context.command.subject ?? null,
     beforeSequence: context.userItem.sequence,
     signal: hooks.signal,
     progress: hooks.progress,

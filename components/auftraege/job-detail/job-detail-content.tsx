@@ -148,6 +148,8 @@ interface JobDetailContentProps {
   workLeadPanel?: WorkLeadPanel | 'failed';
   /** Admin and Büro: the server-rendered „Auftragsumfang“ of the offers the job was converted from. */
   ordersSection?: ReactNode;
+  /** WerkFlow KI's button for this job, in a released organization (components/ki/ki-panel-entry.tsx). */
+  kiPanel?: ReactNode;
 }
 
 /** Every hook of the job page, in render order: the live job, dialogs, assignments, fields, time and refresh. */
@@ -287,6 +289,7 @@ export function JobDetailContent(props: JobDetailContentProps) {
         showEditDialog={dialogs.showEditDialog}
         handleEditDialogOpenChange={dialogs.handleEditDialogOpenChange}
         setShowDeleteDialog={dialogs.setShowDeleteDialog}
+        kiPanel={props.kiPanel}
       />
 
       <PageBody>

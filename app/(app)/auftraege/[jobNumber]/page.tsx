@@ -28,6 +28,7 @@ import { readJobChargingBases } from '@/lib/orders/charging-basis-reads';
 import { readWorkSkontoTerms } from '@/lib/offers/reads';
 import { WorkChargingBasisSection } from '@/components/auftraege/job-detail/work-charging-basis-section';
 import { workSkontoTermsState } from '@/components/auftraege/job-detail/work-skonto-terms';
+import { kiPanelProps } from '@/components/ki/ki-panel-entry';
 import JobDetailLoading from './loading';
 
 interface JobDetailPageProps {
@@ -275,6 +276,7 @@ async function JobDetailData({ jobNumber }: { jobNumber: string }) {
       lifecycleSnapshot={lifecycleResult?.success ? lifecycleResult.snapshot : null}
       handoverWorkspace={handoverWorkspace}
       ordersSection={jobOrdersSection(job.id, result.orders, ordersResult, chargingResult, skontoResult)}
+      {...kiPanelProps(activeOrgId, user.id, { kind: 'auftrag', id: job.id })}
       {...(workLeadResult ? { workLeadPanel: workLeadResult.success ? workLeadResult.panel : 'failed' } : {})}
     />
   );

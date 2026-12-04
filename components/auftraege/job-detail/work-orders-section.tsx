@@ -1,4 +1,5 @@
 import { AcceptedScopeList, ScopeTotalsList } from '@/components/angebote/offer-decision';
+import { InvoiceFromWorkButton } from '@/components/auftraege/billing/invoice-from-work-button';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
 import { Badge } from '@/components/ui/badge';
@@ -22,9 +23,10 @@ import { WorkSkontoTerms, type WorkSkontoTermsState } from './work-skonto-terms'
  * „Skonto für Anzahlung“, each accepted offer it was converted from, with its
  * prices, linked to the offer and its revision, then each change from an
  * accepted Nachtragsangebot with its Nachtrag's state, each change agreed
- * „nach Aufwand“ with its frozen rates,
- * the sum with the released Nachtragsangebote, and the way to its
- * billing review. The baseline never changes. Work without an order shows nothing.
+ * „nach Aufwand“ with its frozen rates, the sum with the released
+ * Nachtragsangebote, the way to its billing review and „Alles Offene
+ * abrechnen“, which bills everything that remains in one step. The baseline
+ * never changes. Work without an order shows nothing.
  */
 export function WorkOrdersSection({
   orders,
@@ -51,9 +53,12 @@ export function WorkOrdersSection({
   return (
     <>
       <section aria-labelledby="work-orders-title" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <SectionTitle id="work-orders-title">Auftragsumfang</SectionTitle>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <SectionTitle id="work-orders-title" className="mr-auto">
+            Auftragsumfang
+          </SectionTitle>
           <TextLink href={billingReviewHref(first.work)}>Abrechnung prüfen</TextLink>
+          <InvoiceFromWorkButton work={first.work} />
         </div>
         {skontoTerms && <WorkSkontoTerms terms={skontoTerms} />}
         {orders.map((order) => (
