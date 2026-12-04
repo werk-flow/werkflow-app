@@ -228,6 +228,7 @@ do $$
 declare
   v_org constant uuid := '68400000-0000-4000-8000-000000000010';
   v_stamped timestamptz;
+  v_second timestamptz;
 begin
   insert into public.on_call_shifts (id, organization_id, starts_at, ends_at) values
     ('68400000-0000-4000-8000-000000000100', v_org, now() + interval '1 day', now() + interval '2 days');
@@ -240,16 +241,13 @@ begin
     raise exception 'a shift history row kept its transaction''s start % as its stamp', v_stamped;
   end if;
   -- A handover writes two rows in one transaction: both carry the same stamp, so no close splits them.
-  if (
-    with second as (
-      insert into public.on_call_shift_events (
-        organization_id, shift_id, kind, version, starts_at, ends_at, handover_note, member_ids
-      ) values (v_org, '68400000-0000-4000-8000-000000000100', 'changed', 2,
-        now() + interval '1 day', now() + interval '2 days', '', '{}')
-      returning created_at
-    ) select created_at from second
-  ) is distinct from v_stamped then
-    raise exception 'a second history row of one transaction got another stamp than %', v_stamped;
+  insert into public.on_call_shift_events (
+    organization_id, shift_id, kind, version, starts_at, ends_at, handover_note, member_ids
+  ) values (v_org, '68400000-0000-4000-8000-000000000100', 'changed', 2,
+    now() + interval '1 day', now() + interval '2 days', '', '{}')
+  returning created_at into v_second;
+  if v_second is distinct from v_stamped then
+    raise exception 'a second history row of one transaction got % instead of %', v_second, v_stamped;
   end if;
   if not exists (
     select 1 from pg_catalog.pg_locks lock_row
