@@ -1,7 +1,7 @@
 // Sol's findings on one pull request, read from the sol-loop ledger (.claude/skills/sol-loop/SKILL.md):
 // the ledger table in the PR body and `S<n>` lines in the body or in the author's round comments.
 // Ledgers differ in their columns, so a column is found by its header word.
-import { commitNamedIn, dispositionOf, type FindingRow } from './finding';
+import { commitNamedIn, dispositionOf, type FindingRow, outcomeOf } from './finding';
 import type { PullContext } from './vendor-findings';
 
 type LedgerEntry = {
@@ -9,7 +9,6 @@ type LedgerEntry = {
   severity: string | null;
   claim: string;
   outcome: string;
-  fromTable: boolean;
 };
 
 // A place a claim names, as "lib/a.ts:42".
@@ -45,7 +44,6 @@ function tableEntry(header: readonly string[], row: readonly string[]): LedgerEn
     severity: SEVERITY_WORD.exec(severityCell)?.[1]?.toLowerCase() ?? null,
     claim: claim || outcome,
     outcome,
-    fromTable: true,
   };
 }
 
@@ -83,10 +81,8 @@ function listEntry(match: RegExpExecArray, group: Group | null): LedgerEntry[] {
   const label = bracket ?? paren ?? /^(blocker|should|nit)\b/i.exec(text)?.[1] ?? '';
   const severity = SEVERITY_WORD.exec(label)?.[1]?.toLowerCase() ?? null;
   const nested = group !== null && indent.length > group.indent;
-  const outcome = nested && !dispositionOf(text) ? `${group.label}: ${text}` : text;
-  return ids
-    .split(/\s*,\s*|\s+and\s+/)
-    .map((id) => ({ id, severity, claim: text, outcome, fromTable: false }));
+  const outcome = nested && !outcomeOf(text) ? `${group.label}: ${text}` : text;
+  return ids.split(/\s*,\s*|\s+and\s+/).map((id) => ({ id, severity, claim: text, outcome }));
 }
 
 function listEntries(lines: readonly string[]): LedgerEntry[] {
@@ -109,11 +105,6 @@ function listEntries(lines: readonly string[]): LedgerEntry[] {
   return entries;
 }
 
-/** For the outcome, a known one wins over an unknown one, a table row over a list line, an earlier entry over a later one. */
-function rank(entry: LedgerEntry): number {
-  return (dispositionOf(entry.outcome) ? 2 : 0) + (entry.fromTable ? 1 : 0);
-}
-
 /**
  * One row per Sol finding id on the pull request. `texts` are the PR body first, then the
  * author's comments in order; `url` is the PR's address.
@@ -124,8 +115,9 @@ export function solFindings(context: PullContext, url: string, texts: readonly s
     const lines = text.split('\n');
     for (const entry of [...tableEntries(lines), ...listEntries(lines)]) {
       const held = best.get(entry.id);
-      const outcome = held && rank(held) >= rank(entry) ? held : entry;
-      // The first entry names the finding; a later one may only settle it.
+      // A later stated outcome, settled or still open, replaces an earlier one; the first entry names the finding.
+      const outcome =
+        held && outcomeOf(held.outcome) !== null && outcomeOf(entry.outcome) === null ? held : entry;
       best.set(entry.id, {
         ...outcome,
         claim: held?.claim || entry.claim,
@@ -150,19 +142,18 @@ export function solFindings(context: PullContext, url: string, texts: readonly s
     }));
 }
 
-/** Whether a PR body carries sol-loop's PR line with at least one round; only then is its ledger read. */
+/** Whether a PR body carries sol-loop's PR line with a round, or a heading that names sol-loop; only then is its ledger read. */
 export function namesSolRounds(body: string): boolean {
-  return /Reviewed with sol-loop:\s*[1-9]/i.test(body);
+  return /Reviewed with sol-loop:\s*[1-9]|^#{1,6} .*sol-loop/im.test(body);
 }
 
-/**
- * Whether a ledger's texts name Sol findings that no rule read: an `S<n>` id the parser missed, or a
- * count in prose ("Round 2 found two nits"), which may hide findings without an id.
- */
+// A finding id (`S3`, `WF-01`) and a count of findings in prose ("Round 2 found two nits").
+const FINDING_ID = /\bS\d+\b|\b[A-Z]{1,3}-\d{2}\b/g;
+const PROSE_COUNT =
+  /\b(a|an|one|two|three|four|five|six|seven|eight|nine|\d+) (blockers?|nits?|findings?|shoulds?)\b/i;
+
+/** Whether a ledger's texts name a finding id no rule read, or count findings in prose, which may hide some without an id. */
 export function solLedgerUnread(texts: readonly string[], readIds: ReadonlySet<string>): boolean {
   const text = texts.join('\n');
-  if ((text.match(/\bS\d+\b/g) ?? []).some((id) => !readIds.has(id))) return true;
-  return /\b(one|two|three|four|five|six|seven|eight|nine|\d+) (blockers?|nits?|findings?|shoulds?)\b/i.test(
-    text,
-  );
+  return (text.match(FINDING_ID) ?? []).some((id) => !readIds.has(id)) || PROSE_COUNT.test(text);
 }

@@ -72,12 +72,16 @@ function outcomeWord(head: string): Disposition | 'unsettled' | null {
 
 /**
  * Reads a reply or a ledger outcome by its opening words, then by the words after a leading label
- * ("should: not resolved"), then by its first outcome word. Null when none reads or it is unsettled.
+ * ("should: not resolved"), then by its first outcome word; `unsettled` when it says still open.
  */
-export function dispositionOf(text: string): Disposition | null {
+export function outcomeOf(text: string): Disposition | 'unsettled' | null {
   const head = answerHead(text);
-  const found =
-    openingOutcome(head) ?? openingOutcome(head.replace(/^[^:]{1,40}:\s*/, '')) ?? outcomeWord(head);
+  return openingOutcome(head) ?? openingOutcome(head.replace(/^[^:]{1,40}:\s*/, '')) ?? outcomeWord(head);
+}
+
+/** The outcome as a disposition; null when none reads or it is unsettled. */
+export function dispositionOf(text: string): Disposition | null {
+  const found = outcomeOf(text);
   return found === 'unsettled' ? null : found;
 }
 

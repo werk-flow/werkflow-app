@@ -40,7 +40,7 @@ A class is one wrong turn: the same mistake in reasoning, whatever the file. "A 
 
 1. Name each class by its wrong turn, in one line a later agent recognizes in a diff.
 2. Count occurrences: distinct defects. The same defect raised by Sol and CodeRabbit on one PR counts once; two places in one PR count twice.
-3. Read the previous run's issue (step 5). A class it listed once that appears again now counts both occurrences; a finding it already counted (the same PR, source and finding id) counts once.
+3. Read the previous run's issue (step 5). A class it lists as seen once, from its own window or carried from an earlier one, adds that evidence to this run's count; a finding already counted (the same PR, source and finding id) counts once.
 4. Search for an existing mechanism: `git grep` the rule's owner doc, `eslint-rules/`, `lib/conventions/` and the [enforcement-ladder backlog](../../../docs/technical/enforcement-ladder-backlog.md). When a check exists and the mistake still got through, the class's prevention widens that check.
 
 Done when every kept finding sits in exactly one class.
@@ -64,7 +64,7 @@ File one issue per run in `werk-flow/werkflow-planning`, labelled `infra`, title
 
 - The window with its `until`, the PRs read, and per source: findings, kept, declined, unsettled.
 - The class table, most occurrences first, with the columns Class (the wrong turn), Count, Evidence (a link to each finding), Tier, Mechanism (one line: the check and what it refuses) and PR (empty until opened).
-- The classes seen once, one line each.
+- The classes seen once, one line each with their evidence, carried forward from earlier runs until the class recurs.
 
 Done when the issue exists, #790 links it, and every class seen at least twice has a tier and a mechanism.
 

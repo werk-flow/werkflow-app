@@ -140,15 +140,16 @@ export function unreadVendorBodies(reviews: readonly ReviewBody[]): string[] {
 /** Findings a vendor review holds only in its body. No thread answers them, so they read `unknown`. */
 export function bodyVendorFindings(context: PullContext, reviews: readonly ReviewBody[]): FindingRow[] {
   const rows: FindingRow[] = [];
-  const seen = new Set<string>();
+  // A later review repeats an earlier one's body findings word for word; one review's own findings all count.
+  const earlier = new Set<string>();
   for (const review of reviews) {
     const source = vendorOf(review.author);
     if (!source) continue;
-    bodyChunks(review.body).forEach((chunk, index) => {
+    const chunks = bodyChunks(review.body);
+    const keys = chunks.map((chunk) => `${source}:${chunk.file}:${chunk.line}:${chunk.text}`);
+    chunks.forEach((chunk, index) => {
+      if (earlier.has(keys[index] ?? '')) return;
       const claim = vendorClaim(chunk.text);
-      const key = `${source}:${chunk.file}:${chunk.line}:${claim}`;
-      if (seen.has(key)) return;
-      seen.add(key);
       rows.push({
         ...context,
         source,
@@ -163,6 +164,7 @@ export function bodyVendorFindings(context: PullContext, reviews: readonly Revie
         url: review.url,
       });
     });
+    keys.forEach((key) => earlier.add(key));
   }
   return rows;
 }

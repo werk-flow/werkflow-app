@@ -103,13 +103,15 @@ describe('bodyVendorFindings', () => {
 
   test("reads Greptile's numbered findings and flags a body that announces more", () => {
     const greptile = [
-      '<details open><summary><h3>Additional Comments (2)</h3></summary>',
+      '<details open><summary><h3>Additional Comments (3)</h3></summary>',
       '',
       '1. `lib/a.ts`, line 43-55 ([link](/blob/lib/a.ts#L43))',
       '',
       '   **logic:** the loop skips the last page',
       '',
       '2. `lib/b.ts`, line 7 ([link](/blob/lib/b.ts#L7))',
+      '   **style:** trailing blank lines',
+      '3. `lib/b.ts`, line 7 ([link](/blob/lib/b.ts#L7))',
       '   **style:** trailing blank lines',
       '</details>',
     ].join('\n');
@@ -118,8 +120,9 @@ describe('bodyVendorFindings', () => {
     expect(rows.map((row) => `${row.file}:${row.line} ${row.claim}`)).toEqual([
       'lib/a.ts:43 logic: the loop skips the last page',
       'lib/b.ts:7 style: trailing blank lines',
+      'lib/b.ts:7 style: trailing blank lines',
     ]);
-    const announcesThree = { ...review, body: greptile.replace('(2)', '(3)'), url: 'r2' };
-    expect(vendor.unreadVendorBodies([review, announcesThree])).toEqual(['r2']);
+    const announcesFour = { ...review, body: greptile.replace('(3)', '(4)'), url: 'r2' };
+    expect(vendor.unreadVendorBodies([review, announcesFour])).toEqual(['r2']);
   });
 });

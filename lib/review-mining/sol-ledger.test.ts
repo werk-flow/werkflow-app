@@ -88,14 +88,17 @@ describe('solFindings', () => {
     ]);
   });
 
-  test('a table row wins over a list line, and a comment fills an id the body lacks', () => {
+  test('a later stated outcome replaces an earlier one, and a comment fills an id the body lacks', () => {
     const body = [
       '| Id | Severity | Outcome |',
       '| --- | --- | --- |',
       '| S1 | should | Fixed in 1a2b3c4d5 |',
     ].join('\n');
     const comment = 'S1 [should] declined: wrong.\nS2 [nit] fixed: renamed the helper.';
-    expect(heads(body, comment)).toEqual(['S1 should fixed 1a2b3c4d5', 'S2 nit fixed null']);
+    expect(heads(body, comment)).toEqual(['S1 should declined null', 'S2 nit fixed null']);
+    expect(heads('S1 fixed in 1a2b3c4d5\nS1 still open: the same path still fails')).toEqual([
+      'S1 null unknown null',
+    ]);
     const stillOpen = [
       '| Id | Severity | Outcome |',
       '| --- | --- | --- |',
@@ -120,9 +123,14 @@ describe('solLedgerUnread', () => {
     expect(solLedgerUnread(['- S1 fixed.', 'Round 2 found two nits, both fixed.'], new Set(['S1']))).toBe(
       true,
     );
+    expect(
+      solLedgerUnread(['- S1 fixed.', 'Round 2 raised a nit about the fallback.'], new Set(['S1'])),
+    ).toBe(true);
+    expect(solLedgerUnread(['| 2 | WF-01: a scope differed | fixed |'], new Set())).toBe(true);
     expect(solLedgerUnread(['- S1 fixed.'], new Set(['S1']))).toBe(false);
     expect(solLedgerUnread(['Sol verdict: approved (no findings).'], new Set())).toBe(false);
     expect(namesSolRounds('Reviewed with sol-loop: 2 rounds with a model.')).toBe(true);
+    expect(namesSolRounds('## Review (sol-loop, level 2)')).toBe(true);
     expect(namesSolRounds('Reviewed with sol-loop: 0 rounds.')).toBe(false);
   });
 });
