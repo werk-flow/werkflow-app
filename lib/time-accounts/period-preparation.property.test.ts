@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
-import { addLocalDays } from '@/lib/date-time/berlin';
+import { addLocalDays } from '@werkflow/domain/berlin';
 import {
   eventMinutesBetween,
   expectedVersionOn,

@@ -105,7 +105,8 @@ const config: KnipConfig = {
     // or by another package (docs/technical/code-quality.md, "Packages").
     'packages/*': {
       includeEntryExports: true,
-      project: ['**/*.ts!'],
+      entry: ['**/*.test.ts'],
+      project: ['**/*.ts!', '!**/*.test.ts!'],
     },
   },
   // Deno functions have their own import graph.

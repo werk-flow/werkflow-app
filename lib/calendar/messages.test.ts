@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { SHARED_FAILURE_MESSAGES } from '@/lib/action-messages';
+import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import { TIME_VALIDATION_CODES } from '@/lib/time-tracking/validation-messages';
 import {
   CALENDAR_REFUSAL_CODES,

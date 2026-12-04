@@ -6,7 +6,7 @@ import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { offerLetterhead } from '@/lib/company-profile/letterhead';
 import type { CompanyFileKind, CompanyProfileDetails } from '@/lib/company-profile/profile';
 import { readCompanyProfile, readLetterheadFiles } from '@/lib/company-profile/reads';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { getCachedMemberships } from '@/lib/data/cached';
 import { renderBusinessDocument } from '@/lib/document-rendering/render';
 import { buildDocumentStoragePath } from '@/lib/documents/storage-path';

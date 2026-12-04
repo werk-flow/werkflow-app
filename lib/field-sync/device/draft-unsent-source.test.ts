@@ -3,13 +3,8 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, mock, setSystemTime, test } from 'bun:test';
 
 import { z } from '@/lib/zod';
-import {
-  DRAFT_UNSENT_LIMIT_MS,
-  changeDraftOnDevice,
-  listDraftsOnDevice,
-  type DraftHolder,
-  type StoredDraft,
-} from './draft-store';
+import { DRAFT_UNSENT_LIMIT_MS } from '@werkflow/domain/draft-limits';
+import { changeDraftOnDevice, listDraftsOnDevice, type DraftHolder, type StoredDraft } from './draft-store';
 import { TODAY_WIPE_KEY } from './today-wipe';
 
 // The report drafts as the unsent work a session end asks about (decision record 0010, the

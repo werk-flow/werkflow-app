@@ -5,22 +5,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { useOrganization } from '@/components/organization/organization-context';
 import { SectionError } from '@/components/ui/section-error';
 import { useClientRead } from '@/hooks/use-client-read';
-import {
-  DRAFT_NO_ACCESS_KEPT_MS,
-  changeDraftOnDevice,
-  listDraftsOnDevice,
-  type DraftHolder,
-} from '@/lib/field-sync/device/draft-store';
-import {
-  draftChangedOnDevice,
-  draftSendProgress,
-  isPastUnsentLimit,
-  keepDraftOpen,
-  sendDraft,
-  startDraftSync,
-  subscribeToDrafts,
-  type DraftSendProgress,
-} from '@/lib/field-sync/device/draft-sync';
+import { DRAFT_NO_ACCESS_KEPT_MS } from '@werkflow/domain/draft-limits';
+import { changeDraftOnDevice, listDraftsOnDevice, type DraftHolder } from '@/lib/field-sync/device/draft-store';
+import { draftChangedOnDevice, draftSendProgress, keepDraftOpen, sendDraft, startDraftSync, subscribeToDrafts, type DraftSendProgress } from '@/lib/field-sync/device/draft-sync';
+import { isPastUnsentLimit } from '@werkflow/domain/draft-limits';
 import { DeviceDraftList } from './device-draft-list';
 import type { DraftDevice, RestoredDraft } from './use-device-drafts';
 

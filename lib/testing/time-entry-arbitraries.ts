@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import type { TimeEntry, TimeEntryType } from '@/lib/time-tracking/types';
-import { berlinDateArbitrary, berlinDayLengthHours, berlinMidnightMs } from './berlin-arbitraries';
+import { berlinDateArbitrary, berlinDayLengthHours, berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 
 /**
  * A recorded Berlin day for property tests of the time model, with what it holds counted while it

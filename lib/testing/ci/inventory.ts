@@ -4,7 +4,7 @@
 // (lib/testing/selection/test-groups.ts), and the schedules from the conductor's rules
 // (schedule.ts, full-run.ts) and the workflows that start them. inventory.test.ts keeps each
 // schedule's sources and triggers in step with the workflows folder.
-import { BERLIN_TIME_ZONE } from '../../date-time/berlin';
+import { BERLIN_TIME_ZONE } from '@werkflow/domain/berlin';
 import type { TestGroup } from '../selection/test-groups';
 import type { ClockWorkName } from './schedule';
 import { CI_EVENTS, CI_JOBS, type CiEvent, type CiJob } from './dag';

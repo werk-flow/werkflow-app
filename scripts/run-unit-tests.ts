@@ -22,9 +22,12 @@ const repositoryRoot = resolve(import.meta.dir, '..');
 // On the CI mirror Fast's two parts each run their own files (CI_PART, lib/testing/ci/dag.ts).
 const sortedTestFiles = (): string[] =>
   partUnitFiles(
-    readdirSync(resolve(repositoryRoot, 'lib'), { recursive: true, encoding: 'utf8' })
-      .filter((name) => /\.test\.(?:ts|tsx|mjs)$/.test(name))
-      .map((name) => `./lib/${name}`)
+    ['lib', 'packages']
+      .flatMap((root) =>
+        readdirSync(resolve(repositoryRoot, root), { recursive: true, encoding: 'utf8' })
+          .filter((name) => /\.test\.(?:ts|tsx|mjs)$/.test(name))
+          .map((name) => `./${root}/${name}`),
+      )
       .sort(),
     partOf(process.env.CI_PART, 'fast'),
   );

@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from '@/lib/zod';
 
 import type { ActionFailure } from '@/lib/action-result';
-import { formatBerlinLocalDate, getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate, getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { logError } from '@/lib/logging';
 import { hasActiveSicknessOn } from '@/lib/sickness/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';

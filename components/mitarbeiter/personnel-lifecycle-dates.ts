@@ -1,4 +1,4 @@
-import { getBusinessTodayIso, tomorrowMorningInBerlin } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso, tomorrowMorningInBerlin } from '@werkflow/domain/berlin';
 import { formatBerlin } from '@/lib/utils';
 
 export function formatLifecycleDate(value: string | null): string {

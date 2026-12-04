@@ -7,7 +7,7 @@ import { useServerAction } from '@/hooks/use-server-action';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DatePicker } from '@/components/ui/date-picker';
 import { useBanner } from '@/components/ui/banner';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import {
   Dialog,
   DialogBody,
@@ -24,7 +24,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { cancelSicknessReport, endSicknessReport, setSicknessEvidence } from '@/lib/sickness/actions';
 import { formatSicknessRange, SICKNESS_ERROR_MESSAGES, type SicknessReport } from '@/lib/sickness/types';
 import { toLocalDateString } from '@/lib/utils';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { logError } from '@/lib/logging';
 

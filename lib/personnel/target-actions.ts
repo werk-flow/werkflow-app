@@ -5,7 +5,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { getCachedOrganizationCalendar } from '@/lib/data/cached';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { toEmploymentCondition } from '@/lib/personnel/types';
 import { getBusinessWeekDates, toWorkSchedule } from '@/lib/personnel/schedule';
 import { resolveDailyTargets, type ApprovedAbsenceSpan, type DailyTarget } from '@/lib/personnel/targets';

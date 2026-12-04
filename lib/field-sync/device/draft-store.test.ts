@@ -2,8 +2,8 @@ import 'fake-indexeddb/auto';
 
 import { afterEach, describe, expect, test } from 'bun:test';
 
+import { DRAFT_NO_ACCESS_KEPT_MS } from '@werkflow/domain/draft-limits';
 import {
-  DRAFT_NO_ACCESS_KEPT_MS,
   changeDraftOnDevice,
   deleteShownDraftsOnDevice,
   listDraftsInScopeOnDevice,

@@ -1,5 +1,5 @@
 import { describe, expect, mock, test } from 'bun:test';
-import * as berlin from '@/lib/date-time/berlin';
+import * as berlin from '@werkflow/domain/berlin';
 import type { TimeCorrectionFact, TimeCorrectionSnapshot } from './types';
 
 // Counts every step from one Berlin day to the next, so a test can bound the summary's work.

@@ -35,7 +35,7 @@ import { rpcArgs } from '../lib/supabase/rpc-args';
 import type { InventoryUnitCode } from '../lib/inventory/units';
 import type { TableInsert } from '../lib/supabase/table-insert';
 import { getPublicHolidaysForYear, type HolidayRegion } from '../lib/personnel/holidays';
-import { resolveBerlinWallTime } from '../lib/date-time/berlin';
+import { resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { generateOrganizationCode } from '../lib/org/schemas';
 import { DEMO_MEMBER_PASSWORD_ENV, resolveDemoMemberPassword } from '../lib/security/demo-member-password';
 import { deleteStorageObjects, listStorageObjectPaths } from '../lib/storage/r2';

@@ -27,7 +27,9 @@
         "@supabase/supabase-js": "^2.82.0",
         "@vercel/functions": "3.10.6",
         "@werkflow/contracts": "workspace:*",
+        "@werkflow/copy": "workspace:*",
         "@werkflow/database-types": "workspace:*",
+        "@werkflow/domain": "workspace:*",
         "ai": "7.0.171",
         "class-variance-authority": "^0.7.1",
         "clsx": "^2.1.1",
@@ -86,9 +88,24 @@
         "zod": "^4.6.7",
       },
     },
+    "packages/copy": {
+      "name": "@werkflow/copy",
+      "version": "0.0.0",
+      "dependencies": {
+        "@werkflow/contracts": "workspace:*",
+        "@werkflow/domain": "workspace:*",
+      },
+    },
     "packages/database-types": {
       "name": "@werkflow/database-types",
       "version": "0.0.0",
+    },
+    "packages/domain": {
+      "name": "@werkflow/domain",
+      "version": "0.0.0",
+      "devDependencies": {
+        "fast-check": "4.10.2",
+      },
     },
   },
   "patchedDependencies": {
@@ -826,7 +843,11 @@
 
     "@werkflow/contracts": ["@werkflow/contracts@workspace:packages/contracts"],
 
+    "@werkflow/copy": ["@werkflow/copy@workspace:packages/copy"],
+
     "@werkflow/database-types": ["@werkflow/database-types@workspace:packages/database-types"],
+
+    "@werkflow/domain": ["@werkflow/domain@workspace:packages/domain"],
 
     "@workflow/serde": ["@workflow/serde@4.1.0", "", {}, "sha512-pav4F2BoirECWR7Nf1TKt+2eETcBj7jj4cBefQ8VXQCA6NPkaKeLfj/zMgi+3zYV5ZIBT4GuUiphsj0/b9hPQQ=="],
 

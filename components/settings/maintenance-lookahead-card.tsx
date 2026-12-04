@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { ErrorText } from '@/components/ui/error-text';
 import { useServerAction } from '@/hooks/use-server-action';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { updateMaintenanceLookahead } from '@/lib/maintenance/settings-actions';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { parseWholeNumberInput } from '@/lib/ui/decimal';

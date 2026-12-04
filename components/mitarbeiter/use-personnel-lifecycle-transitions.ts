@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 
-import { getBusinessTodayIso, parseBerlinDateTimeInput } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso, parseBerlinDateTimeInput } from '@werkflow/domain/berlin';
 import {
   setPersonnelAccessTransition,
   setPersonnelEmploymentTransition,

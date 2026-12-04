@@ -20,7 +20,7 @@ import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { createInventoryLocation } from '@/lib/inventory/actions';
 import type { InventoryLocation, InventoryLocationType } from '@/lib/inventory/types';
 import { INVENTORY_LOCATION_TYPE_LABELS } from '@/lib/inventory/types';

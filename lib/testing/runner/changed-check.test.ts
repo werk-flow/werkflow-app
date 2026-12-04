@@ -181,3 +181,9 @@ test('a test that reaches a package through an export the graph cannot follow ru
     changedCheckPlan(['packages/contracts/src/zod.ts'], () => false, sources, '.', graph).unitTests,
   ).toEqual(['./lib/a/conditional.test.ts']);
 });
+
+test('a changed package module selects its adjacent package test', () => {
+  const testFile = 'packages/domain/src/berlin.test.ts';
+  const plan = changedCheckPlan(['packages/domain/src/berlin.ts'], (file) => file === testFile);
+  expect(plan.unitTests).toContain(`./${testFile}`);
+});

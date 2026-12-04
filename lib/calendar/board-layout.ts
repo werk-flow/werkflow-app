@@ -1,4 +1,4 @@
-import { addLocalDays, getLocalWeekday } from '@/lib/date-time/berlin';
+import { addLocalDays, getLocalWeekday } from '@werkflow/domain/berlin';
 
 /**
  * Pure layout of the Plantafel (P1-24a): the visible day columns of a

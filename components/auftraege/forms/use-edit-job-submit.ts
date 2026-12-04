@@ -1,7 +1,7 @@
 'use client';
 
 import { useBanner } from '@/components/ui/banner';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { updateJob } from '@/lib/jobs/actions';
 import type { AssignmentApproval } from '@/lib/qualifications/types';
 import type { Job } from '@/lib/jobs/types';

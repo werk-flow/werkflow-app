@@ -4,14 +4,8 @@ import { afterEach, beforeEach, describe, expect, mock, setSystemTime, test } fr
 
 import { z } from '@/lib/zod';
 import { TODAY_WIPE_KEY } from './today-wipe';
-import {
-  DRAFT_NO_ACCESS_KEPT_MS,
-  DRAFT_UNSENT_LIMIT_MS,
-  changeDraftOnDevice,
-  listDraftsOnDevice,
-  type DraftHolder,
-  type StoredDraft,
-} from './draft-store';
+import { DRAFT_NO_ACCESS_KEPT_MS, DRAFT_UNSENT_LIMIT_MS } from '@werkflow/domain/draft-limits';
+import { changeDraftOnDevice, listDraftsOnDevice, type DraftHolder, type StoredDraft } from './draft-store';
 
 // The send of the report drafts a phone keeps (decision record 0010, the
 // report draft amendment), against the real device store (fake-indexeddb).

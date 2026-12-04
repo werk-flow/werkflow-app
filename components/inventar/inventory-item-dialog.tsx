@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { ErrorText } from '@/components/ui/error-text';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import type { ArticleTermsPage } from '@/lib/inventory/article-price-terms';
 import type { InventoryCategory, InventoryLocation } from '@/lib/inventory/types';
 import { isInventoryUnitCode } from '@/lib/inventory/units';

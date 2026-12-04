@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import type { RealtimeTable } from '@/components/realtime/realtime-provider';
 import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { useBusyIds } from '@/hooks/use-busy-id';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import type { HandoverFeedback, HandoverOperation } from './work-handover-feedback';

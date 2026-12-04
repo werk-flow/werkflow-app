@@ -9,7 +9,7 @@ import { KalenderPageSkeleton } from '@/components/loading-states/kalender-page-
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import type { OrgRole } from '@/lib/roles';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 
 async function KalenderData({
   searchParams,

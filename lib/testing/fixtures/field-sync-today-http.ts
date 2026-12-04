@@ -8,7 +8,7 @@
 // reach the same snapshot; an unchanged day answers 304 and a changed office
 // instruction a new version; a failed read is a retry, never a shorter day.
 import assert from 'node:assert/strict';
-import { formatBerlinLocalDate, getLocalDayEnd, getLocalDayStart } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate, getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
 import { fieldSyncTodaySchema } from '@werkflow/contracts/today';
 import {
   CALLER_ID,

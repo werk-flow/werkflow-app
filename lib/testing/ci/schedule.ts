@@ -10,7 +10,7 @@ import {
   formatBerlinLocalDate,
   getLocalWeekday,
   resolveBerlinWallTime,
-} from '../../date-time/berlin';
+} from '@werkflow/domain/berlin';
 
 const HOUR_MS = 3_600_000;
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6] as const;

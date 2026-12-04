@@ -1,4 +1,4 @@
-import { describeFailure, SHARED_FAILURE_MESSAGES } from '@/lib/action-messages';
+import { describeFailure, SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import type { Database, Json } from '@werkflow/database-types';
 
 export const DISPATCH_OVERVIEW_MAX_OFFSET_DAYS = 14;

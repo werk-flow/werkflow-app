@@ -16,7 +16,7 @@ import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { useClosedTimePeriods } from '@/components/zeiterfassung/use-closed-time-periods';
 import { useTimeApprovalHolder } from '@/components/zeiterfassung/use-time-approval-holder';
-import { SHARED_FAILURE_MESSAGES } from '@/lib/action-messages';
+import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import type { WorkSession } from '@/lib/time-tracking/types';
 import type { OrgRole } from '@/lib/roles';
 import {

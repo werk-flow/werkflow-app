@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { createInvoiceDraftFromStep } from '@/lib/invoices/billing-step-actions';
 import { saveRemainingBillingStep } from '@/lib/orders/billing-actions';
 import type { BillingWork } from '@/lib/orders/billing-types';

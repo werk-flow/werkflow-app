@@ -62,8 +62,12 @@ const stemOf = (modulePath: string): string => modulePath.replace(/\.tsx?$/, '')
 const propertyTestOf = (modulePath: string): string => `${stemOf(modulePath)}.property.test.ts`;
 
 function listPropertyTests(): string[] {
-  return readdirSync(resolve(repositoryRoot, 'lib'), { recursive: true, encoding: 'utf8' })
-    .map((name) => `lib/${name.split('\\').join('/')}`)
+  return ['lib', 'packages']
+    .flatMap((root) =>
+      readdirSync(resolve(repositoryRoot, root), { recursive: true, encoding: 'utf8' }).map(
+        (name) => `${root}/${name.split('\\').join('/')}`,
+      ),
+    )
     .filter((file) => PROPERTY_TEST.test(file))
     .sort();
 }
@@ -348,8 +352,8 @@ describe('property test manifest', () => {
 });
 
 describe('property test gate', () => {
-  const MODULE = 'lib/date-time/berlin.ts';
-  const FILE = 'lib/date-time/berlin.property.test.ts';
+  const MODULE = 'packages/domain/src/berlin.ts';
+  const FILE = 'packages/domain/src/berlin.property.test.ts';
   const header =
     "import { describe, test } from 'bun:test';\nimport fc from 'fast-check';\nimport { addLocalDays } from './berlin';\n";
   const property = "fc.assert(fc.property(fc.integer(), (n) => addLocalDays('2026-01-01', n) !== ''))";

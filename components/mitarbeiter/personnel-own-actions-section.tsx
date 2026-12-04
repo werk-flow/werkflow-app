@@ -34,7 +34,7 @@ import {
   type OwnPersonnelActions,
 } from '@/lib/personnel/lifecycle-actions';
 import { PersonnelOwnDocumentList, PersonnelOwnRequirementList } from './personnel-own-actions-lists';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
 type EvidenceFieldErrors = { file?: string | undefined; type?: string | undefined };

@@ -25,7 +25,7 @@ import {
 import { canViewEntries } from './helpers';
 import { jobIntervalEntries } from './activity-intervals';
 import { uuidSchema } from '@/lib/validation/uuid';
-import { getLocalDayEnd, getLocalDayStart } from '@/lib/date-time/berlin';
+import { getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
 import { entryBusinessDate } from './closed-period-dates';
 import { windowReadEnd } from './work-sessions';
 import { getCanonicalTimeEntries } from './canonical-entries';

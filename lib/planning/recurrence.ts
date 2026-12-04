@@ -1,4 +1,4 @@
-import { addLocalDays, addLocalMonths, getLocalWeekday, resolveBerlinWallTime } from '@/lib/date-time/berlin';
+import { addLocalDays, addLocalMonths, getLocalWeekday, resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import type { MaterializedOccurrence, PlanningSeriesDraft } from './types';
 
 const MAX_OCCURRENCES = 730;

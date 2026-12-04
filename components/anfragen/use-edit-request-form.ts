@@ -5,8 +5,8 @@ import { useRouter } from 'next/navigation';
 
 import { useBanner } from '@/components/ui/banner';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
-import { formatBerlinDateTimeInput } from '@/lib/date-time/berlin';
+import { describeFailure } from '@werkflow/copy/action-messages';
+import { formatBerlinDateTimeInput } from '@werkflow/domain/berlin';
 import { updateClientRequest, type UpdateClientRequestInput } from '@/lib/requests/actions';
 import type { ClientRequest, RequestCategory, RequestSource, RequestUrgency } from '@/lib/requests/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';

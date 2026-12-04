@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { resolveBerlinWallTime } from '@/lib/date-time/berlin';
+import { resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import type { TimeEntry, TimeEntryStatus, TimeEntryType, TimeSegmentKind } from '@/lib/time-tracking/types';
 import { approvedTimeOfJob } from './billing-time';
 

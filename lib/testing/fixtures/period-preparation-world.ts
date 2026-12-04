@@ -2,7 +2,7 @@ import { expect, mock, test } from 'bun:test';
 import fc from 'fast-check';
 import { basename, resolve } from 'node:path';
 import { EMPTY_HOLIDAY_CALENDAR } from '@/lib/personnel/targets';
-import { berlinMidnightMs } from '@/lib/testing/berlin-arbitraries';
+import { berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import { PROPERTY_RUNS_VARIABLE, PROPERTY_SEED_VARIABLE } from '@/lib/testing/property-runs';
 import { type BerlinMonth, berlinMonth, yearMonthArbitrary } from '@/lib/testing/time-account-arbitraries';
 import { createInMemoryAdmin, type InMemoryTables } from './in-memory-admin';

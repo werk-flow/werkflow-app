@@ -9,7 +9,7 @@ import { ErrorText } from '@/components/ui/error-text';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { useServerAction } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { setInvoiceReleaseRequired } from '@/lib/invoices/release-actions';
 
 const MESSAGES: Readonly<Record<string, string>> = {

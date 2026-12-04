@@ -22,7 +22,7 @@ import {
   getLocalDayEnd,
   getLocalDayStart,
   getLocalWeekday,
-} from '@/lib/date-time/berlin';
+} from '@werkflow/domain/berlin';
 
 const DAY_LABELS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 

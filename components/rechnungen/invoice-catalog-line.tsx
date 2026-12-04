@@ -10,7 +10,7 @@ import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
 import { usePendingTask } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { centsToEuroInput } from '@/lib/price-catalog/money';
 import type { DraftLineForm } from '@/lib/invoices/draft-form';
 import { readInvoiceLineSource } from '@/lib/invoices/line-source-actions';
