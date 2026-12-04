@@ -55,19 +55,29 @@ export function plainName(name: string): string {
 /**
  * The program a simple command runs, by its plain name, and its arguments, through launchers such
  * as `env`, `timeout` and `wsl`. `scripts` holds the line `wsl` hands its shell: its words joined.
+ * `viaWsl` marks a program wsl runs: a Linux program, whatever shell started wsl.
  */
-export function innerCommand(
-  words: ShellWord[],
-): { name: string; args: ShellWord[]; viaXargs: boolean; chdir: string[]; scripts: string[] } | undefined {
+export function innerCommand(words: ShellWord[]):
+  | {
+      name: string;
+      args: ShellWord[];
+      viaXargs: boolean;
+      viaWsl: boolean;
+      chdir: string[];
+      scripts: string[];
+    }
+  | undefined {
   let run = program(words);
   let viaXargs = false;
+  let viaWsl = false;
   const chdir: string[] = [];
   const scripts: string[] = [];
   for (let depth = 0; run && depth < 4; depth++) {
     const name = plainName(run.name);
     const launcher = LAUNCHERS.get(name);
-    if (!launcher) return { ...run, name, viaXargs, chdir, scripts };
+    if (!launcher) return { ...run, name, viaXargs, viaWsl, chdir, scripts };
     viaXargs ||= name === 'xargs';
+    viaWsl ||= name === 'wsl';
     let index = 0;
     let positionals = launcher.positionals;
     // After `-e` or `--exec`, wsl runs its words as a program and its arguments, with no shell.
@@ -104,7 +114,7 @@ export function innerCommand(
       );
     run = program(run.args.slice(index));
   }
-  if (run) return { ...run, name: plainName(run.name), viaXargs, chdir, scripts };
+  if (run) return { ...run, name: plainName(run.name), viaXargs, viaWsl, chdir, scripts };
   // A line with no program word, such as `wsl "X=1 ls -R ~"`, still reaches wsl's shell.
-  return scripts.length ? { name: '', args: [], viaXargs, chdir, scripts } : undefined;
+  return scripts.length ? { name: '', args: [], viaXargs, viaWsl, chdir, scripts } : undefined;
 }

@@ -3,7 +3,7 @@ import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { innerCommand, plainName } from './launched-command';
 import { globReaches, globRoot, linuxPath, within } from './path-reach';
-import { listerNamesFolder, listsRecursively, powerShellListing } from './recursive-listers';
+import { listerNamesFolder, listsRecursively, powerShellBound, powerShellListing } from './recursive-listers';
 import { type ShellWord, SCRIPT_FLAG, SHELLS, program, readShell } from './shell-words';
 
 // Only the process that uses a workstation secret reads it
@@ -231,12 +231,12 @@ const COPIERS: ReadonlyMap<string, RegExp | undefined> = new Map([
 const FIND_RUNS = new Set(['-exec', '-execdir', '-ok', '-okdir']);
 /** Commands that change the folder a line runs in: the shell's, and PowerShell's with their aliases. */
 const LOCATION_COMMANDS = new Set(['cd', 'pushd', 'chdir', 'set-location', 'sl', 'push-location']);
-/** The folder a location command goes to: PowerShell's `-Path:<folder>`, else its first operand, else home. */
-function locationOperand(args: readonly ShellWord[]): string {
-  const attached = args
-    .map((arg) => /^-[a-z]+:(.+)$/i.exec(arg.text)?.[1])
-    .find((value) => value !== undefined);
-  return attached ?? args.find((arg) => !arg.text.startsWith('-'))?.text ?? '~';
+/** The folder a location command goes to, else home: PowerShell binds `-Path` and its common parameters. */
+function locationOperand(args: readonly ShellWord[], powerShell: boolean): string {
+  const folder = powerShell
+    ? powerShellBound(args, ['-passthru', '-verbose', '-debug']).folders[0]
+    : args.find((arg) => !arg.text.startsWith('-'))?.text;
+  return folder ?? '~';
 }
 
 /** The most folders one line may run in that the guard follows. */
@@ -515,13 +515,14 @@ function lineFolders(
   commands: readonly ShellWord[][],
   folders: readonly string[],
   home: string,
+  powerShell: boolean,
 ): string[] | undefined {
   const reached = new Set(folders);
   for (const words of commands) {
     const run = program(words);
     const targets =
       run && LOCATION_COMMANDS.has(plainName(run.name))
-        ? [locationOperand(run.args)]
+        ? [locationOperand(run.args, powerShell)]
         : (innerCommand(words)?.chdir ?? []);
     for (const target of targets) {
       const path = expandedPath(target, home);
@@ -555,7 +556,7 @@ function lineRefusal(
       ? { why: 'the guard cannot read this command, and it names a config folder.', secrets: [] }
       : undefined;
   const commands = reading.commands;
-  const folders = lineFolders(commands, start, home);
+  const folders = lineFolders(commands, start, home, powerShell);
   if (!folders)
     return { why: 'the guard cannot follow this many folder changes in one command.', secrets: [] };
   // A `find` whose file list another command may consume: through xargs, a pipe, or a command
@@ -601,7 +602,7 @@ function lineRefusal(
     const operands = run.args.flatMap((arg) =>
       pathsOf(arg.text, folders, home).map((path) => (globs(arg) ? globRoot(path) : path)),
     );
-    const { listing, walked } = walkedFolders(run, operands, folders, context, powerShell);
+    const { listing, walked } = walkedFolders(run, operands, folders, context, powerShell && !run.viaWsl);
     if (listing) refusals.push(...listingRefusals(run.name, walked, secrets, home));
     if (!readsRecursively(run.name, run.args, run.viaXargs || viaXargs)) continue;
     const liveRoots = liveBackupRoots(run, operands, folders);

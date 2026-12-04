@@ -211,3 +211,20 @@ test('Get-ChildItem attached values, common parameters and filters bind as Power
   // A shell's `dir -r` lists in reverse order, without recursion.
   expect(refused('dir -r', '/home/agent')).toBeUndefined();
 });
+
+// Review round 3 of werk-flow/werkflow-app#897: location parameters, comma lists, and Linux
+// programs that PowerShell starts through wsl.exe.
+test('Set-Location binds -Path, a comma list walks each folder, and wsl.exe runs a Linux lister', () => {
+  const homeShare = '\\\\wsl.localhost\\Ubuntu\\home\\agent';
+  const powerShell = (command: string, cwd = windowsCwd) =>
+    boatKeyCommandRefusal(command, { ...context, cwd }, 'powershell');
+  for (const command of [
+    'Set-Location -Path \\\\wsl$\\Ubuntu\\home\\agent -ErrorAction:Stop; Get-ChildItem -Recurse',
+    'wsl.exe -e ls --recursive /home/agent',
+    'wsl.exe -e ls -lR /home/agent',
+  ])
+    expect(powerShell(command), command).toContain('Willert');
+  expect(powerShell('Get-ChildItem -Recurse -Path ./project,..', `${homeShare}\\code`)).toContain('Willert');
+  // Through wsl.exe, Linux `ls -r` sorts in reverse and does not recurse.
+  expect(powerShell('wsl.exe -e ls -r /home/agent')).toBeUndefined();
+});

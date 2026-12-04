@@ -107,36 +107,50 @@ const POWERSHELL_SWITCHES = [
 const POWERSHELL_FOLDERS = ['-path', '-literalpath', '-lp', '-pspath'];
 
 /**
- * How a PowerShell line's Get-ChildItem walks, binding its words as PowerShell does: a parameter
- * matches in any case and by prefix, takes `-Name:value` or the next word, and a word that is no
- * parameter's value is a folder. Its folders are empty when it lists where it runs. Undefined for
- * another program.
+ * A PowerShell command's words bound as PowerShell binds them: a parameter matches in any case
+ * and by prefix and takes `-Name:value` or, unless it is one of `switches`, the next word. The
+ * folders are each word no parameter takes and each `-Path`/`-LiteralPath` value, a comma list
+ * also as its members (`./a,..`); the parameters keep their attached value.
+ */
+export function powerShellBound(
+  args: readonly ShellWord[],
+  switches: readonly string[],
+): { folders: string[]; parameters: { name: string; value: string | undefined }[] } {
+  const folders: string[] = [];
+  const parameters: { name: string; value: string | undefined }[] = [];
+  const addFolder = (text: string) => folders.push(text, ...(text.includes(',') ? text.split(',') : []));
+  for (let index = 0; index < args.length; index++) {
+    const text = args[index]?.text ?? '';
+    if (!/^-[a-z]/i.test(text)) {
+      addFolder(text);
+      continue;
+    }
+    const colon = text.indexOf(':');
+    const name = (colon === -1 ? text : text.slice(0, colon)).toLowerCase();
+    const attached = colon === -1 ? undefined : text.slice(colon + 1);
+    const named = (names: readonly string[]) => names.some((each) => each.startsWith(name));
+    // A value parameter without an attached value takes the next word.
+    const value = () => attached ?? args[++index]?.text ?? '';
+    if (named(POWERSHELL_FOLDERS)) addFolder(value());
+    else parameters.push({ name, value: named(switches) ? attached : value() });
+  }
+  return { folders, parameters };
+}
+
+/**
+ * How a PowerShell line's Get-ChildItem walks: whether it recurses (`-Recurse`, `-Depth`), and its
+ * folders, empty when it lists where it runs. Undefined for another program.
  */
 export function powerShellListing(
   name: string,
   args: readonly ShellWord[],
 ): { recursive: boolean; folders: string[] } | undefined {
   if (!POWERSHELL_LISTERS.has(name)) return undefined;
-  let recursive = false;
-  const folders: string[] = [];
-  for (let index = 0; index < args.length; index++) {
-    const text = args[index]?.text ?? '';
-    if (!/^-[a-z]/i.test(text)) {
-      folders.push(text);
-      continue;
-    }
-    const colon = text.indexOf(':');
-    const parameter = (colon === -1 ? text : text.slice(0, colon)).toLowerCase();
-    const attached = colon === -1 ? undefined : text.slice(colon + 1);
-    const named = (names: readonly string[]) => names.some((each) => each.startsWith(parameter));
-    // A value parameter without an attached value takes the next word.
-    const value = () => attached ?? args[++index]?.text ?? '';
-    if ('-recurse'.startsWith(parameter)) recursive ||= attached?.toLowerCase() !== '$false';
-    else if (parameter.length > 3 && '-depth'.startsWith(parameter)) {
-      recursive = true;
-      value();
-    } else if (named(POWERSHELL_FOLDERS)) folders.push(value());
-    else if (!named(POWERSHELL_SWITCHES)) value();
-  }
+  const { folders, parameters } = powerShellBound(args, POWERSHELL_SWITCHES);
+  const recursive = parameters.some(
+    ({ name: parameter, value }) =>
+      ('-recurse'.startsWith(parameter) && value?.toLowerCase() !== '$false') ||
+      (parameter.length > 3 && '-depth'.startsWith(parameter)),
+  );
   return { recursive, folders };
 }
