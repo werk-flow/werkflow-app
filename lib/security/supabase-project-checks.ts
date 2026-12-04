@@ -129,7 +129,7 @@ export const ADVISOR_EXCEPTIONS: Record<string, string> = {
   multiple_permissive_policies_public_school_days_authenticated_SELECT:
     "Two access paths: managers read the organization's school days, an apprentice reads their own, as for profiles and organization_join_requests.",
   multiple_permissive_policies_public_work_artifacts_authenticated_SELECT:
-    'Two access paths: managers and the workers assigned to the job or project read through can_access_work_artifact, and a lead reads the submitted Regie- und Änderungsnachweise of their work.',
+    'Two access paths: managers and the workers assigned to the job or project read through can_access_work_artifact, and a lead reads the Regie- und Änderungsnachweise of their work once submitted, never a draft, also not one voided before its submission.',
 };
 
 function needsReview(lint: AdvisorLint): boolean {
