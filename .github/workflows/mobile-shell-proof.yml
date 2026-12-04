@@ -1,0 +1,77 @@
+# One-off proof for werk-flow/werkflow-planning#695: a development build of apps/mobile on an
+# Android emulator (Linux with KVM) and an iOS simulator (macOS), with screenshots. Removed again
+# before the PR is reviewed; mobile CI proper is werk-flow/werkflow-planning#697.
+name: Mobile shell proof
+
+on:
+  push:
+    branches: [t3/e16-expo-shell]
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: ./.github/actions/setup
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: 17
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Prebuild and build the development build
+        working-directory: apps/mobile
+        run: |
+          bunx expo prebuild --platform android --no-install
+          cd android && ./gradlew assembleDebug --no-daemon
+      - name: Run on the emulator and capture
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_7
+          disable-animations: true
+          working-directory: apps/mobile
+          script: bash ../../.github/mobile-shell-proof/android.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: android-screens
+          path: apps/mobile/proof/
+
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: ./.github/actions/setup
+      - name: Pick the newest Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          xcodebuild -version
+      - name: Prebuild and build the development build for the simulator, unsigned
+        working-directory: apps/mobile
+        run: |
+          bunx expo prebuild --platform ios
+          workspace=$(ls -d ios/*.xcworkspace)
+          scheme=$(basename "$workspace" .xcworkspace)
+          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -40
+      - name: Run on the simulator and capture
+        working-directory: apps/mobile
+        run: bash ../../.github/mobile-shell-proof/ios.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ios-screens
+          path: apps/mobile/proof/

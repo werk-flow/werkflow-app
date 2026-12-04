@@ -1,0 +1,25 @@
+import type { ConfigContext, ExpoConfig } from 'expo/config';
+import { APP_VARIANTS, appVariantNamed } from './src/variant.ts';
+
+// The app's native configuration. `android/` and `ios/` are generated from this file and its
+// config plugins by `expo prebuild` and never committed (decision 0013).
+export default function appConfig({ config }: ConfigContext): ExpoConfig {
+  const variant = appVariantNamed(process.env.APP_VARIANT);
+  const { applicationId, name } = APP_VARIANTS[variant];
+  return {
+    ...config,
+    name,
+    slug: 'werkflow',
+    version: '0.1.0',
+    scheme: applicationId,
+    orientation: 'portrait',
+    userInterfaceStyle: 'automatic',
+    ios: { bundleIdentifier: applicationId, supportsTablet: false },
+    android: { package: applicationId },
+    plugins: ['expo-router'],
+    experiments: { typedRoutes: true },
+    // Over-the-air updates arrive with the release lanes (werk-flow/werkflow-planning#705).
+    updates: { enabled: false },
+    extra: { variant },
+  };
+}
