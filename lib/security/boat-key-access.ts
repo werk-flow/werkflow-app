@@ -416,7 +416,9 @@ function pathsOf(text: string, folders: readonly string[], home: string): string
     /^[@<]([^;]+)/.exec(word)?.[1],
     /^[\w.-]+@([^;]+)/.exec(word)?.[1],
   ].filter((value): value is string => value !== undefined);
-  return [word, ...attached, ...inValue].flatMap((candidate) => {
+  // PowerShell reads a comma list as several paths (`willert,code`); each member is a candidate too.
+  const members = [word, ...attached].flatMap((text) => (text.includes(',') ? text.split(',') : []));
+  return [word, ...attached, ...inValue, ...members].flatMap((candidate) => {
     const path = expandedPath(candidate, home);
     if (path === undefined || path === '') return [];
     return isAbsolute(path) ? [resolve(path)] : folders.map((folder) => resolve(folder, path));

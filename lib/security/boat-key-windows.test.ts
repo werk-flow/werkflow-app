@@ -244,3 +244,16 @@ test('a PowerShell continuation, a CRLF ending and an attached relative path rea
     expect(powerShell(command), JSON.stringify(command)).toContain('Willert');
   expect(powerShell('Get-ChildItem -LiteralPath:code -Recurse')).toBeUndefined();
 });
+
+// Review round 5 of werk-flow/werkflow-app#897: a comma list read without recursion.
+test('a comma list of paths names each member to the direct check', () => {
+  const powerShell = (command: string) =>
+    boatKeyCommandRefusal(
+      command,
+      { ...context, cwd: '\\\\wsl.localhost\\Ubuntu\\home\\agent' },
+      'powershell',
+    );
+  expect(powerShell('Get-ChildItem -LiteralPath willert,code')).toContain('Willert');
+  expect(powerShell('Get-ChildItem -LiteralPath:code,willert')).toContain('Willert');
+  expect(powerShell('Get-ChildItem -LiteralPath code,scripts')).toBeUndefined();
+});
