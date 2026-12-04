@@ -1,4 +1,6 @@
-import 'fake-indexeddb/auto';
+import { afterAll } from 'bun:test';
+import { installFakeIndexedDB } from './fake-indexed-db';
+import { preserveTestProperties } from '../test-properties';
 
 import { createActivitySelection } from '@/lib/time-tracking/segments';
 import type { LiveClockState } from '@/lib/time-tracking/types';
@@ -23,7 +25,13 @@ const deviceStorage: Storage = {
   removeItem: (key) => void storage.delete(key),
   setItem: (key, value) => void storage.set(key, value),
 };
-globalThis.localStorage = deviceStorage;
+/** Installs the device storage for the calling file, with an empty outbox. */
+export function installTimeOutboxStorage(): void {
+  installFakeIndexedDB();
+  afterAll(preserveTestProperties(globalThis, 'localStorage'));
+  storage.clear();
+  globalThis.localStorage = deviceStorage;
+}
 
 /** The database of time-outbox-store.ts, and the 7 days an unsent event counts as waiting (time-outbox.ts). */
 export const TIME_OUTBOX_DATABASE = 'werkflow-time-outbox';
@@ -225,8 +233,6 @@ export async function deleteDatabase(name: string): Promise<void> {
 
 /** A device without unsent work: run before each test. */
 export async function resetDevice(): Promise<void> {
-  // Another test file of the same run may have put its own localStorage in place.
-  globalThis.localStorage = deviceStorage;
   storage.clear();
   await deleteDatabase(TIME_OUTBOX_DATABASE);
 }
@@ -241,6 +247,7 @@ export function installTabLocks(): void {
   const holding = new Map<string, number>();
   type LockWork = (lock: object | null) => Promise<unknown> | unknown;
   type LockOptions = { ifAvailable?: boolean; mode?: 'shared' | 'exclusive' };
+  afterAll(preserveTestProperties(globalThis.navigator, 'locks'));
   Object.defineProperty(globalThis.navigator, 'locks', {
     configurable: true,
     value: {

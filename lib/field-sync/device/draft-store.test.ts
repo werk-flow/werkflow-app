@@ -1,6 +1,7 @@
-import 'fake-indexeddb/auto';
-
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, describe, expect, test } from 'bun:test';
+import { preserveTestProperties } from '@/lib/testing/test-properties';
+import { IDBDatabase, IDBObjectStore, IDBTransaction } from 'fake-indexeddb';
+import { installFakeIndexedDB } from '@/lib/testing/fixtures/fake-indexed-db';
 
 import {
   DRAFT_NO_ACCESS_KEPT_MS,
@@ -23,6 +24,8 @@ const holder: DraftHolder = {
 };
 const otherPerson: DraftHolder = { ...holder, userId: '9c000000-0000-4000-8000-000000000002' };
 const otherOrganization: DraftHolder = { ...holder, organizationId: '9c000000-0000-4000-8000-0000000000a2' };
+installFakeIndexedDB();
+afterAll(preserveTestProperties(globalThis, 'localStorage'));
 const NOW = new Date('2026-11-09T08:00:00.000Z');
 
 function draft(overrides: Partial<StoredDraft> = {}): StoredDraft {

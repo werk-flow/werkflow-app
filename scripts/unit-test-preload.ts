@@ -1,9 +1,10 @@
 import { beforeEach, mock, setDefaultTimeout } from 'bun:test';
 import fc from 'fast-check';
-import { openSync, writeSync } from 'node:fs';
+import { openSync, readFileSync, writeSync } from 'node:fs';
 import { PROPERTY_SEED_VARIABLE, propertyRunSettings } from '../lib/testing/property-runs';
 import { UNIT_PROGRESS_ENVIRONMENT } from '../lib/testing/runner/unit-run-watchdog';
 import { registerTemporaryDirectoryCleanup } from '../lib/testing/temporary-directory';
+import { restoreTestProperty } from '../lib/testing/test-properties';
 import { UNIT_TEST_TIMEOUT_MS } from './unit-test-timeout';
 
 // bunfig.toml preloads this module into every `bun test` process. A unit test
@@ -48,3 +49,103 @@ if (progressFile) {
 // Removes each folder a test made with temporaryDirectory: one made during a
 // test after it, one made outside a test when the run ends.
 registerTemporaryDirectoryCleanup();
+
+const guardedGlobals: readonly PropertyKey[] = [
+  'fetch',
+  'Date',
+  'setTimeout',
+  'setInterval',
+  'clearTimeout',
+  'clearInterval',
+  'crypto',
+  'navigator',
+  'indexedDB',
+  'localStorage',
+  'sessionStorage',
+  'Response',
+  'Request',
+  'window',
+  'document',
+  'Function',
+  'IDBCursor',
+  'IDBCursorWithValue',
+  'IDBDatabase',
+  'IDBFactory',
+  'IDBIndex',
+  'IDBKeyRange',
+  'IDBObjectStore',
+  'IDBOpenDBRequest',
+  'IDBRecord',
+  'IDBRequest',
+  'IDBTransaction',
+  'IDBVersionChangeEvent',
+  Symbol.for('@vercel/rusty-runtime-ipc'),
+];
+
+function snapshotGlobalProperties(target: object, keys: readonly PropertyKey[], prefix = 'globalThis.') {
+  return keys.map((key) => ({
+    target,
+    key,
+    name: `${prefix}${String(key)}`,
+    descriptor: Object.getOwnPropertyDescriptor(target, key),
+  }));
+}
+
+function sameDescriptor(
+  first: PropertyDescriptor | undefined,
+  second: PropertyDescriptor | undefined,
+): boolean {
+  if (!first || !second) return first === second;
+  return (
+    first.configurable === second.configurable &&
+    first.enumerable === second.enumerable &&
+    first.writable === second.writable &&
+    first.get === second.get &&
+    first.set === second.set &&
+    Object.is(first.value, second.value)
+  );
+}
+
+function registerUnitGlobalGuard(): void {
+  // Every file starts from this baseline. Restore a leak before the next file can read it.
+  const originals = [
+    ...snapshotGlobalProperties(globalThis, guardedGlobals),
+    ...snapshotGlobalProperties(navigator, ['onLine', 'locks'], 'globalThis.navigator.'),
+  ];
+  Bun.plugin({
+    name: 'unit-global-guard',
+    setup(build) {
+      build.module('unit:check-test-globals', () => ({
+        loader: 'object',
+        exports: {
+          check(file: string) {
+            const leaked: string[] = [];
+            for (const { target, key, name, descriptor } of originals) {
+              if (sameDescriptor(descriptor, Object.getOwnPropertyDescriptor(target, key))) continue;
+              const restored = restoreTestProperty(target, key, descriptor);
+              leaked.push(restored ? name : `${name} (could not restore)`);
+            }
+            if (leaked.length)
+              throw new Error(`[unit-globals] ${file} left changed properties: ${leaked.join(', ')}`);
+          },
+        },
+      }));
+      // A preload's afterAll runs once for the process. Register in the test file after its own
+      // hooks so module-scope replacements are checked and file-scope teardown has already run.
+      build.onLoad({ filter: /\.test\.(?:ts|tsx|mjs)$/ }, ({ path }) => {
+        if (path !== Bun.main) return undefined;
+        const loader = path.endsWith('.tsx') ? 'tsx' : path.endsWith('.mjs') ? 'js' : 'ts';
+        return {
+          loader,
+          contents: `${readFileSync(path, 'utf8')}
+import { afterAll as __unitGlobalAfterAll } from 'bun:test';
+import { check as __unitCheckGlobals } from 'unit:check-test-globals';
+__unitGlobalAfterAll(() => __unitCheckGlobals(import.meta.path));
+`,
+        };
+      });
+    },
+  });
+}
+
+registerUnitGlobalGuard();

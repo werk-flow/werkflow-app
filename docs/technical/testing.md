@@ -19,6 +19,8 @@ Write each test at its boundary while building the behavior.
 
 Keep assertions valid across equivalent implementations. Prove a regression test fails on the broken case. Preserve catalog coverage. An author-rule test opens with `// Rule test:`.
 
+Restore global doubles at teardown. The [unit preload](../../scripts/unit-test-preload.ts) fails files that leave tracked properties changed.
+
 ### Property tests
 
 Money, time and date rules get property tests of their spec's invariants.

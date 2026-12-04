@@ -1,6 +1,6 @@
-import 'fake-indexeddb/auto';
-
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, describe, expect, test } from 'bun:test';
+import { preserveTestProperties } from '@/lib/testing/test-properties';
+import { installFakeIndexedDB } from '@/lib/testing/fixtures/fake-indexed-db';
 
 import { isJsonRecord } from '@/lib/supabase/json';
 import {
@@ -118,6 +118,7 @@ const cases = {
   },
 } satisfies Record<string, StoredDraft>;
 
+installFakeIndexedDB();
 const NOW = new Date('2026-11-10T08:00:00.000Z');
 
 const NEVER_EDIT =
@@ -232,6 +233,7 @@ describe('a stored draft of every version stays readable', () => {
 
 describe('a record this version cannot read stays on the device and shows to its person', () => {
   const storage = new Map<string, string>();
+  afterAll(preserveTestProperties(globalThis, 'localStorage'));
   Object.assign(globalThis, {
     localStorage: {
       getItem: (key: string) => storage.get(key) ?? null,

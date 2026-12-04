@@ -1,4 +1,4 @@
-import { afterEach, expect, spyOn, test } from 'bun:test';
+import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
 
 import { describeTurnRefusal, sendTurn, type TurnEvent } from '@/components/ki/turn-client';
 
@@ -7,6 +7,7 @@ import { describeTurnRefusal, sendTurn, type TurnEvent } from '@/components/ki/t
 // never treat the turn as answered (werk-flow/werkflow-planning#530).
 
 const fetchSpy = spyOn(globalThis, 'fetch');
+afterAll(() => fetchSpy.mockRestore());
 
 afterEach(() => {
   fetchSpy.mockReset();

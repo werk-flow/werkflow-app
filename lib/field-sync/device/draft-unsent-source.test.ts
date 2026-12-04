@@ -1,6 +1,6 @@
-import 'fake-indexeddb/auto';
-
-import { afterEach, beforeEach, describe, expect, mock, setSystemTime, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, mock, setSystemTime, test } from 'bun:test';
+import { preserveTestProperties } from '@/lib/testing/test-properties';
+import { installFakeIndexedDB } from '@/lib/testing/fixtures/fake-indexed-db';
 
 import { z } from '@/lib/zod';
 import {
@@ -60,6 +60,8 @@ mock.module('@/lib/supabase/client', () => ({
 }));
 
 const storage = new Map<string, string>();
+installFakeIndexedDB();
+afterAll(preserveTestProperties(globalThis, 'localStorage'));
 Object.assign(globalThis, {
   localStorage: {
     getItem: (key: string) => storage.get(key) ?? null,
@@ -184,7 +186,7 @@ const sentSchema = z.object({
 const sent: z.infer<typeof sentSchema>[] = [];
 let handlerAnswers: Array<() => Response | Promise<Response>> = [];
 const realFetch = globalThis.fetch;
-const realWindow: unknown = Reflect.get(globalThis, 'window');
+const restoreWindow = preserveTestProperties(globalThis, 'window');
 
 function results(outcome: string, code: string): () => Response {
   return () => Response.json({ results: [{ operationId: 'echo', outcome, code }] });
@@ -215,7 +217,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   setSystemTime();
-  Object.assign(globalThis, { window: realWindow });
+  restoreWindow();
   globalThis.fetch = realFetch;
   await writeStore();
 });

@@ -1,6 +1,7 @@
-import 'fake-indexeddb/auto';
-
-import { afterEach, beforeEach, describe, expect, mock, setSystemTime, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, mock, setSystemTime, test } from 'bun:test';
+import { preserveTestProperties } from '@/lib/testing/test-properties';
+import { IDBObjectStore } from 'fake-indexeddb';
+import { installFakeIndexedDB } from '@/lib/testing/fixtures/fake-indexed-db';
 
 import { z } from '@/lib/zod';
 import { TODAY_WIPE_KEY } from './today-wipe';
@@ -64,6 +65,8 @@ mock.module('@/lib/documents/upload-client', () => ({
 }));
 /** localStorage, shared by every tab of an origin: where a sign-out or a sign-in page leaves its wipe signal. */
 const storage = new Map<string, string>();
+installFakeIndexedDB();
+afterAll(preserveTestProperties(globalThis, 'localStorage'));
 Object.assign(globalThis, {
   localStorage: {
     getItem: (key: string) => storage.get(key) ?? null,
@@ -206,11 +209,11 @@ function isSenderModule(value: unknown): value is typeof import('./draft-sync') 
   );
 }
 
-const realWindow: unknown = Reflect.get(globalThis, 'window');
+const restoreWindow = preserveTestProperties(globalThis, 'window');
 
 afterEach(async () => {
   setSystemTime();
-  Object.assign(globalThis, { window: realWindow });
+  restoreWindow();
   globalThis.fetch = realFetch;
   await clearDraftStore();
 });

@@ -1,4 +1,5 @@
-import 'fake-indexeddb/auto';
+import { afterAll } from 'bun:test';
+import { preserveTestProperties } from '../test-properties';
 
 import type { FieldSyncToday } from '@/lib/field-sync/today-snapshot';
 import type { TodayHolder } from '@/lib/field-sync/device/today-sync';
@@ -33,6 +34,7 @@ class MemoryStorage implements Storage {
 
 /** Gives the test file an empty localStorage of its own, as every tab of one origin shares it. */
 export function installMemoryLocalStorage(): void {
+  afterAll(preserveTestProperties(globalThis, 'localStorage'));
   globalThis.localStorage = new MemoryStorage();
 }
 

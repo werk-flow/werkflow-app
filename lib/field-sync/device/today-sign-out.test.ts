@@ -1,6 +1,6 @@
-import 'fake-indexeddb/auto';
-
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { IDBDatabase, IDBObjectStore, IDBTransaction } from 'fake-indexeddb';
+import { installFakeIndexedDB } from '@/lib/testing/fixtures/fake-indexed-db';
 
 import {
   MORNING,
@@ -18,6 +18,7 @@ import { TODAY_DATABASE, clearTodayOnDevice } from './today-wipe';
 // A sign-out that lands while a refresh of the today snapshot runs (decision record 0010, "Device
 // data"): each case forces where it lands through patched IndexedDB calls, never by timing.
 
+installFakeIndexedDB();
 installMemoryLocalStorage();
 
 /**
