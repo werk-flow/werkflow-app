@@ -14,7 +14,7 @@ import { z } from '@/lib/zod';
 import { signPriceSource } from '@/lib/price-catalog/price-source-proof';
 import { positionCostSchema, storedSectionSchema } from './action-schemas';
 import { decisionsOf } from './decision-reads';
-import { skontoTierSchema, skontoTiersSchema, type SkontoTier } from './skonto-tiers';
+import { skontoTiersSchema, type SkontoTier } from './skonto-tiers';
 import type { OfferListQuery, OfferPage } from './list-page';
 import {
   OFFER_CHANNELS,
@@ -313,21 +313,20 @@ export async function readOfferWithRevisions(
 
 /**
  * A job's or project's Skonto terms. `tiers` ordered by share, empty when
- * none were agreed. `source`: `auftrag` when the Annahme of the work's orders
- * recorded the tier the customer ticked, then the one tier; `angebot` when
- * they are the accepted revision's, for an Annahme without a ticked tier (a
- * revision without tiers, or one recorded by an older build);
+ * none were agreed. `source`: `angebot` when they come from the Annahme of
+ * the work's orders: the one tier the customer ticked, else, for an Annahme
+ * without one, the accepted revision's tiers (20271105130000);
  * `abrechnungsgrundlage` when they are the newest version's of the charging
  * basis of work without an order; null for work without either.
  */
 type WorkSkontoTerms = {
   tiers: SkontoTier[];
-  source: 'auftrag' | 'angebot' | 'abrechnungsgrundlage' | null;
+  source: 'angebot' | 'abrechnungsgrundlage' | null;
 };
 
 const workSkontoTermsSchema = z
   .object({
-    orders: z.array(z.object({ tiers: skontoTiersSchema, chosenTier: skontoTierSchema.nullable() })),
+    orders: z.array(z.object({ tiers: skontoTiersSchema })),
     /** Null without a version, or when an order superseded the charging basis. */
     chargingBasis: z.object({ tiers: skontoTiersSchema }).nullable(),
   })
@@ -337,9 +336,9 @@ const workSkontoTermsSchema = z
  * The Skonto terms of a job or project of the caller's organization, for
  * Admin and Büro: E2c's Schlussrechnung (werk-flow/werkflow-planning#650)
  * deducts by them, and the work's page shows them. `work_not_found` for any
- * other work. Its orders' Annahmen agree on one ticked tier or one list of
- * tiers; when two orders' differ, `skonto_terms_conflict`, so no deduction
- * rests on a guess.
+ * other work. Its orders' Annahmen agree on one list of tiers; when
+ * two orders' differ, `skonto_terms_conflict`, so no deduction rests on a
+ * guess.
  */
 export async function readWorkSkontoTerms(rawWork: WorkLeadTarget): Promise<ActionResult<WorkSkontoTerms>> {
   const work = workLeadTargetSchema.safeParse(rawWork);
@@ -357,19 +356,16 @@ export async function readWorkSkontoTerms(rawWork: WorkLeadTarget): Promise<Acti
     return { success: false, error: 'load_failed' };
   }
   if (!answer.data) return { success: false, error: 'work_not_found' };
-  const [first, ...others] = answer.data.orders.map(
-    ({ tiers, chosenTier }): WorkSkontoTerms =>
-      chosenTier ? { tiers: [chosenTier], source: 'auftrag' } : { tiers, source: 'angebot' },
-  );
+  const [first, ...others] = answer.data.orders;
   if (!first) {
     const { chargingBasis } = answer.data;
     return chargingBasis
       ? { success: true, tiers: chargingBasis.tiers, source: 'abrechnungsgrundlage' }
       : { success: true, tiers: [], source: null };
   }
-  const agreed = JSON.stringify(first);
-  if (others.some((order) => JSON.stringify(order) !== agreed)) {
+  const agreed = JSON.stringify(first.tiers);
+  if (others.some((order) => JSON.stringify(order.tiers) !== agreed)) {
     return { success: false, error: 'skonto_terms_conflict' };
   }
-  return { success: true, ...first };
+  return { success: true, tiers: first.tiers, source: 'angebot' };
 }

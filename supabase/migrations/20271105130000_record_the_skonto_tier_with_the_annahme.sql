@@ -15,9 +15,12 @@
 -- 3. accept_offer_with_document as in 20271001100000, passing p_skonto_choice
 --    on.
 -- 4. get_offer_decisions as in 20271001100000, with each Annahme's tier.
--- 5. get_work_skonto_terms as in 20271020140000, with each order's chosen
---    tier beside its revision's tiers. readWorkSkontoTerms
---    (lib/offers/reads.ts) answers the chosen tier as `auftrag`.
+-- 5. get_work_skonto_terms as in 20271020140000: an order's tiers are the
+--    one its Annahme recorded as ticked, else its revision's. The answer
+--    keeps its shape, so readWorkSkontoTerms (lib/offers/reads.ts) and the
+--    Schlussrechnung's check of the tiers read the ticked tier unchanged, and
+--    the reached-tier rule applies it only when the Anzahlung reached its
+--    share.
 --
 -- A correction is a new Annahme after the withdrawal of the mistaken one;
 -- nothing edits a recorded tier. The tables keep no client grant, and every
@@ -25,8 +28,9 @@
 -- manager role and the organization; accept_offer checks the actor again.
 --
 -- Expand-only: a nullable column, a NOT VALID check, two functions replaced
--- by the same signature plus a defaulted argument, and two reads whose
--- answers gain a key an older build ignores.
+-- by the same signature plus a defaulted argument, one read whose answer
+-- gains a key an older build ignores, and one read whose answer keeps its
+-- shape.
 --
 -- Prevention: Tier 1 (the check, the ledger guard, the refusals under the
 -- row lock, no client grant), Tier 2
@@ -401,8 +405,8 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
     ));
 $$;
 
--- 5. As in 20271020140000: {orders: [{tiers, chosenTier}], chargingBasis: {tiers} | null}.
--- chosenTier is the tier the order's Annahme recorded, null without one.
+-- 5. As in 20271020140000: {orders: [{tiers}], chargingBasis: {tiers} | null}. An order's tiers
+-- are the one its Annahme recorded as ticked, else its accepted revision's.
 create or replace function public.get_work_skonto_terms(p_organization_id uuid, p_kind text, p_work_id uuid)
 returns jsonb language sql stable security invoker set search_path = '' as $$
   select case when exists (
@@ -412,7 +416,8 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
       select 1 from public.projects project
       where p_kind = 'project' and project.id = p_work_id and project.organization_id = p_organization_id
     ) then jsonb_build_object('orders', coalesce((
-      select jsonb_agg(jsonb_build_object('tiers', revision.skonto_tiers, 'chosenTier', acceptance.skonto_tier)
+      select jsonb_agg(jsonb_build_object('tiers', case when acceptance.skonto_tier is null
+          then revision.skonto_tiers else jsonb_build_array(acceptance.skonto_tier) end)
         order by work_order.created_at, work_order.id)
       from public.orders work_order
       join public.offer_acceptances acceptance
