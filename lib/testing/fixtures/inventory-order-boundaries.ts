@@ -33,7 +33,7 @@ const input: CreatePurchaseOrderInput = {
   target: { kind: 'job', id: jobId },
   supplierOrderNumber: '4711-AB',
   kommission: 'Bad EG',
-  lines: [{ itemId, quantity: 25 }],
+  lines: [{ itemId, quantity: 25, unit: 'meter' }],
 };
 
 signInAs(world, 'employee');
@@ -54,7 +54,11 @@ const foreignInputs: Array<[string, CreatePurchaseOrderInput, string]> = [
   ['foreign supplier', { ...input, supplierId: foreignId }, 'supplier_not_found'],
   ['foreign job', { ...input, target: { kind: 'job', id: foreignId } }, 'job_not_found'],
   ['foreign Lager', { ...input, target: { kind: 'location', id: foreignId } }, 'location_not_found'],
-  ['foreign article', { ...input, lines: [{ itemId: foreignId, quantity: 1 }] }, 'item_not_found'],
+  [
+    'foreign article',
+    { ...input, lines: [{ itemId: foreignId, quantity: 1, unit: 'piece' }] },
+    'item_not_found',
+  ],
 ];
 for (const [label, foreign, code] of foreignInputs) {
   refuseForeignIds(world, new Map([[foreignId, code]]));
@@ -71,6 +75,20 @@ await assertRefused(
   [['foreign order', () => cancelPurchaseOrder(foreignId)]],
   { success: false, error: 'order_not_found' },
   'one-call',
+);
+
+// The article's unit changed since the dialog showed it: refused before the write.
+refuseForeignIds(world, new Map());
+await assertRefused(
+  world,
+  [
+    [
+      'changed unit',
+      () => createPurchaseOrder({ ...input, lines: [{ itemId, quantity: 5, unit: 'piece' }] }),
+    ],
+  ],
+  { success: false, error: 'unit_changed' },
+  'reads',
 );
 
 // The office's order names its organization, actor, target and each article's unit from the article.

@@ -30,7 +30,8 @@
 -- 4. cancel_purchase_order ends a warenkorb or bestellt order and removes the
 --    lines it planned through remove_job_material_line, which releases their
 --    reservations and keeps a line with movements as cancelled.
--- 5. Both tables are server-only: RLS on, no client grant, service_role
+-- 5. A line planned from an order keeps its article (keep_ordered_material_article).
+-- 6. Both tables are server-only: RLS on, no client grant, service_role
 --    reads; the definer functions below are the only writers. Each write
 --    touches the organization's inventory_page_signals row, so other office
 --    sessions read the change.
@@ -50,6 +51,8 @@ create table public.inventory_purchase_orders (
     'warenkorb', 'bestellt', 'teilweise_geliefert', 'geliefert', 'storniert'
   )),
   operation_id uuid not null,
+  -- The lines as the caller sent them: a repeat under the same operation id must send the same.
+  requested_lines jsonb not null,
   -- Attribution without a foreign key, as the inventory ledgers keep it.
   created_by uuid not null,
   created_at timestamptz not null default now(),
@@ -80,19 +83,22 @@ create table public.inventory_purchase_order_lines (
   order_id uuid not null references public.inventory_purchase_orders (id) on delete restrict,
   position integer not null check (position between 1 and 500),
   supplier_article_number text check (supplier_article_number is null
-    or (supplier_article_number = btrim(supplier_article_number) and length(supplier_article_number) between 1 and 100)),
+    or (supplier_article_number = btrim(supplier_article_number) and length(supplier_article_number) between 1 and 200)),
   item_id uuid references public.inventory_items (id) on delete restrict,
   short_text text not null check (short_text = btrim(short_text) and length(short_text) between 1 and 500),
   quantity numeric(12,3) not null check (quantity > 0),
   unit_text text not null check (unit_text = btrim(unit_text) and length(unit_text) between 1 and 40),
   unit text check (unit is null or unit ~ '^[a-z_]{1,40}$'),
   base_quantity numeric(12,3) check (base_quantity is null or base_quantity > 0),
+  -- The article's base unit when the line was recorded: an unused article's unit can change later.
+  base_unit text check (base_unit is null or base_unit ~ '^[a-z_]{1,40}$'),
   price_cents bigint check (price_cents is null or price_cents >= 0),
   price_quantity integer not null default 1 check (price_quantity in (1, 10, 100, 1000)),
   created_at timestamptz not null default now(),
   constraint inventory_purchase_order_lines_base_needs_article check (
     base_quantity is null or (item_id is not null and unit is not null)
   ),
+  constraint inventory_purchase_order_lines_base_unit check ((base_quantity is null) = (base_unit is null)),
   unique (order_id, position)
 );
 create index inventory_purchase_order_lines_org_idx on public.inventory_purchase_order_lines (organization_id);
@@ -125,7 +131,8 @@ revoke all on function app_private.signal_inventory_orders(uuid) from public, an
 -- Refusals: not_authorized, invalid_input, supplier_not_found, job_not_found,
 -- project_not_found, location_not_found, work_cancelled, item_not_found,
 -- catalog_article_not_found, item_archived (an adopted article is archived),
--- purchase_order_idempotency_conflict.
+-- unit_changed (a chosen article no longer counts in the line's unit; detail:
+-- the position), purchase_order_idempotency_conflict.
 create function public.create_purchase_order(
   p_organization_id uuid,
   p_actor_id uuid,
@@ -188,8 +195,10 @@ begin
       and v_existing.job_id is not distinct from p_job_id
       and v_existing.project_id is not distinct from p_project_id
       and v_existing.location_id is not distinct from p_location_id
-      and (select count(*) from public.inventory_purchase_order_lines line
-        where line.order_id = v_existing.id) = jsonb_array_length(p_lines)
+      and v_existing.state = p_state
+      and v_existing.supplier_order_number is not distinct from nullif(btrim(coalesce(p_supplier_order_number, '')), '')
+      and v_existing.kommission is not distinct from nullif(btrim(coalesce(p_kommission, '')), '')
+      and v_existing.requested_lines = p_lines
     then
       return v_existing.id;
     end if;
@@ -227,10 +236,10 @@ begin
   end if;
 
   insert into public.inventory_purchase_orders (organization_id, supplier_id, job_id, project_id,
-    location_id, supplier_order_number, kommission, state, operation_id, created_by)
+    location_id, supplier_order_number, kommission, state, operation_id, requested_lines, created_by)
   values (p_organization_id, p_supplier_id, p_job_id, p_project_id, p_location_id,
     nullif(btrim(coalesce(p_supplier_order_number, '')), ''), nullif(btrim(coalesce(p_kommission, '')), ''),
-    p_state, p_operation_id, p_actor_id)
+    p_state, p_operation_id, p_lines, p_actor_id)
   returning id into v_order_id;
 
   for v_line in select value from jsonb_array_elements(p_lines) loop
@@ -253,11 +262,14 @@ begin
     v_price_quantity := coalesce((v_line ->> 'priceQuantity')::integer, 1);
     v_item_id := null;
     v_item := null;
+    v_reference := null;
 
     if v_line ? 'itemId' and v_line ->> 'itemId' is not null then
       select item.* into v_item from public.inventory_items item
       where item.id = (v_line ->> 'itemId')::uuid and item.organization_id = p_organization_id
-        and item.is_active;
+        and item.is_active
+      -- Held until commit, so the unit the line counts in cannot change under it.
+      for share;
       if not found then raise exception 'item_not_found'; end if;
     elsif v_line ? 'catalogArticleId' and v_line ->> 'catalogArticleId' is not null then
       select catalog.* into v_catalog from public.inventory_supplier_catalog_articles catalog
@@ -266,22 +278,32 @@ begin
       if not found then raise exception 'catalog_article_not_found'; end if;
       v_item_id := (public.adopt_supplier_catalog_article(p_organization_id, p_actor_id, v_catalog.id)
         ->> 'item_id')::uuid;
-      select item.* into v_item from public.inventory_items item where item.id = v_item_id;
+      select item.* into v_item from public.inventory_items item where item.id = v_item_id for share;
       v_article_number := coalesce(v_article_number, v_catalog.article_number);
       v_short_text := coalesce(v_short_text, left(btrim(v_catalog.name || ' ' || v_catalog.name_addition), 500));
     elsif v_article_number is not null then
       select item.* into v_item from public.inventory_item_suppliers reference
       join public.inventory_items item on item.id = reference.item_id
       where reference.organization_id = p_organization_id and reference.supplier_id = p_supplier_id
-        and reference.supplier_article_number = v_article_number and item.is_active;
+        and reference.supplier_article_number = v_article_number and item.is_active
+      for share of item;
     end if;
 
     v_base := null;
     if v_item.id is not null then
       v_short_text := coalesce(v_short_text, v_item.name);
-      select reference.* into v_reference from public.inventory_item_suppliers reference
-      where reference.organization_id = p_organization_id and reference.item_id = v_item.id
-        and reference.supplier_id = p_supplier_id;
+      -- The reference the line names converts it; without a number, only the supplier's one reference does.
+      if v_article_number is not null then
+        select reference.* into v_reference from public.inventory_item_suppliers reference
+        where reference.organization_id = p_organization_id and reference.item_id = v_item.id
+          and reference.supplier_id = p_supplier_id and reference.supplier_article_number = v_article_number;
+      elsif (select count(*) from public.inventory_item_suppliers reference
+          where reference.organization_id = p_organization_id and reference.item_id = v_item.id
+            and reference.supplier_id = p_supplier_id) = 1 then
+        select reference.* into v_reference from public.inventory_item_suppliers reference
+        where reference.organization_id = p_organization_id and reference.item_id = v_item.id
+          and reference.supplier_id = p_supplier_id;
+      end if;
       v_article_number := coalesce(v_article_number, v_reference.supplier_article_number);
       if v_unit is not null and v_unit = v_item.unit then
         v_base := v_quantity;
@@ -291,12 +313,17 @@ begin
       end if;
     end if;
     if v_short_text is null then raise exception 'invalid_input'; end if;
+    -- An article the caller chose counts in the unit the caller showed, or the line is refused.
+    if v_line ->> 'itemId' is not null and v_base is null then
+      raise exception 'unit_changed' using detail = v_position::text;
+    end if;
 
     insert into public.inventory_purchase_order_lines (organization_id, order_id, position,
-      supplier_article_number, item_id, short_text, quantity, unit_text, unit, base_quantity,
+      supplier_article_number, item_id, short_text, quantity, unit_text, unit, base_quantity, base_unit,
       price_cents, price_quantity)
-    values (p_organization_id, v_order_id, v_position, left(v_article_number, 100), v_item.id,
-      left(v_short_text, 500), v_quantity, v_unit_text, v_unit, v_base, v_price_cents, v_price_quantity)
+    values (p_organization_id, v_order_id, v_position, v_article_number, v_item.id,
+      left(v_short_text, 500), v_quantity, v_unit_text, v_unit, v_base,
+      case when v_base is not null then v_item.unit end, v_price_cents, v_price_quantity)
     returning id into v_line_id;
 
     if v_base is not null and (p_job_id is not null or p_project_id is not null) then
@@ -314,6 +341,26 @@ revoke all on function public.create_purchase_order(uuid, uuid, uuid, uuid, uuid
   from public, anon, authenticated;
 grant execute on function public.create_purchase_order(uuid, uuid, uuid, uuid, uuid, uuid, uuid, text, text, text, jsonb)
   to service_role;
+
+-- A line planned from an order keeps its article: the order names it, and
+-- cancelling the order removes the line. Every writer is refused.
+create function app_private.keep_ordered_material_article()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if new.item_id <> old.item_id and old.source_kind = 'purchase_order_line' then
+    raise exception 'material_line_ordered';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function app_private.keep_ordered_material_article() from public, anon, authenticated, service_role;
+create trigger keep_ordered_material_article
+before update of item_id on public.job_material_lines
+for each row execute function app_private.keep_ordered_material_article();
 
 -- Ends a warenkorb or bestellt order and removes the lines it planned; a
 -- cancelled order again changes nothing. Refusals: not_authorized,
@@ -351,7 +398,8 @@ begin
       on material.organization_id = line.organization_id
       and material.source_kind = 'purchase_order_line' and material.source_id = line.id
     where line.order_id = v_order.id and material.status <> 'cancelled'
-    order by line.position
+    -- One order for every cancellation: two orders of the same articles never wait on each other in a cycle.
+    order by material.item_id, material.id
   loop
     perform public.remove_job_material_line(p_organization_id, p_actor_id, v_line_id);
   end loop;

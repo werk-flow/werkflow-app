@@ -26,6 +26,7 @@ const createRefusal = writeRefusalFor(
     'location_not_found',
     'work_cancelled',
     'item_not_found',
+    'unit_changed',
     'purchase_order_idempotency_conflict',
   ]),
 );
@@ -67,14 +68,16 @@ export async function createPurchaseOrder(
     return { success: false, error: 'save_failed' };
   }
   const units = new Map(items.map((item) => [item.id, item.unit]));
+  // An article whose unit changed since the dialog showed it would count the quantity in another unit.
+  if (input.lines.some((line) => units.has(line.itemId) && units.get(line.itemId) !== line.unit))
+    return { success: false, error: 'unit_changed' };
   const lines = input.lines.map((line) => {
-    const unit = units.get(line.itemId) ?? null;
-    const known = INVENTORY_UNITS.find((definition) => definition.code === unit);
+    const known = INVENTORY_UNITS.find((definition) => definition.code === line.unit);
     return {
       itemId: line.itemId,
       quantity: line.quantity,
       unit: known?.code ?? null,
-      unitText: known?.label ?? unit ?? '–',
+      unitText: known?.label ?? line.unit,
     };
   });
 

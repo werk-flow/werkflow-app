@@ -37,6 +37,8 @@ const MESSAGES = {
   location_not_found: 'Dieses Lager ist nicht mehr aktiv. Wähle ein anderes.',
   work_cancelled: 'Diese Arbeit ist abgebrochen. Für sie lässt sich nichts mehr bestellen.',
   item_not_found: 'Ein Artikel ist archiviert oder gelöscht. Entferne ihn aus der Bestellung.',
+  unit_changed:
+    'Die Einheit eines Artikels wurde inzwischen geändert. Entferne ihn und füge ihn neu hinzu, damit die Menge in der richtigen Einheit zählt.',
   purchase_order_idempotency_conflict:
     'Diese Bestellung wurde schon mit anderen Angaben gespeichert. Schließe das Formular und prüfe die Bestellungen.',
 };
@@ -121,7 +123,11 @@ function useOrderForm(onPendingChange: (pending: boolean) => void) {
         target: { kind: targetKind, id: targetId },
         supplierOrderNumber: orderNumber,
         kommission,
-        lines: lines.map((line, index) => ({ itemId: line.itemId, quantity: quantities[index] ?? 0 })),
+        lines: lines.map((line, index) => ({
+          itemId: line.itemId,
+          quantity: quantities[index] ?? 0,
+          unit: line.unit,
+        })),
       }).catch(() => null);
       if (!result?.success) {
         setError(result ? describeFailure(result, MESSAGES, FAILED) : FAILED);

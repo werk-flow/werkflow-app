@@ -50,6 +50,8 @@ export const createPurchaseOrderInputSchema = z.object({
       z.object({
         itemId: uuidSchema,
         quantity: z.number().finite().positive().max(999999999.999).multipleOf(0.001),
+        /** The unit the dialog showed; an article whose unit changed since is refused. */
+        unit: z.string().trim().min(1).max(40),
       }),
     )
     .min(1)

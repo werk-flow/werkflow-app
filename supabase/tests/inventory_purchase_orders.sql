@@ -38,7 +38,10 @@ values ('c1900000-0000-4000-8000-000000000020', 'c1900000-0000-4000-8000-0000000
 insert into public.inventory_item_suppliers (organization_id, item_id, supplier_id, supplier_article_number,
   purchase_unit, pack_quantity, base_quantity, is_preferred)
 values ('c1900000-0000-4000-8000-000000000010', 'c1900000-0000-4000-8000-000000000021',
-  'c1900000-0000-4000-8000-000000000060', 'NR-CU15', 'coil', 1, 50, true);
+  'c1900000-0000-4000-8000-000000000060', 'NR-CU15', 'coil', 1, 50, true),
+-- The same wholesaler also sells it in short rings under another number: 1 Ring = 25 m.
+  ('c1900000-0000-4000-8000-000000000010', 'c1900000-0000-4000-8000-000000000021',
+  'c1900000-0000-4000-8000-000000000060', 'NR-CU15-K', 'coil', 1, 25, false);
 insert into public.inventory_supplier_catalog_imports (id, organization_id, supplier_id, status, file_names,
   content_hash, created_by, confirmed_at)
 values ('c1900000-0000-4000-8000-000000000070', 'c1900000-0000-4000-8000-000000000010',
@@ -103,6 +106,10 @@ begin
       is distinct from 'c1900000-0000-4000-8000-000000000021'::uuid then
     raise exception 'a line in the supplier''s purchase unit must map through its reference and convert to base units';
   end if;
+  if (select base_unit from public.inventory_purchase_order_lines where order_id = new_order and position = 2)
+    is distinct from 'meter' then
+    raise exception 'a converted line must keep the base unit it counts in';
+  end if;
   select item_id into adopted from public.inventory_purchase_order_lines where order_id = new_order and position = 3;
   if adopted is null or not exists (
     select 1 from public.inventory_item_suppliers
@@ -154,6 +161,55 @@ begin
       join public.inventory_purchase_order_lines line on line.id = material.source_id
       where line.order_id = new_order) then
     raise exception 'an order for a Lager must plan nothing on any job';
+  end if;
+end $$;
+
+-- A line converts through the reference whose number it names; a chosen article counts in the shown unit.
+do $$
+declare
+  org constant uuid := 'c1900000-0000-4000-8000-000000000010';
+  admin constant uuid := 'c1900000-0000-4000-8000-000000000001';
+  new_order uuid;
+begin
+  new_order := public.create_purchase_order(org, admin, 'c1900000-0000-4000-8000-0000000000f3',
+    'c1900000-0000-4000-8000-000000000060', null, null, 'c1900000-0000-4000-8000-000000000030', 'bestellt',
+    null, null, jsonb_build_array(
+      jsonb_build_object('supplierArticleNumber', 'NR-CU15-K', 'quantity', 2, 'unitText', 'Ring', 'unit', 'coil')));
+  if (select base_quantity from public.inventory_purchase_order_lines where order_id = new_order) is distinct from 50.000 then
+    raise exception 'a line must convert through the reference whose article number it names';
+  end if;
+  if pg_temp.refusal(format('select public.create_purchase_order(%L, %L, gen_random_uuid(), %L, null, null, %L, %L, null, null, %L)',
+      org, admin, 'c1900000-0000-4000-8000-000000000061', 'c1900000-0000-4000-8000-000000000030', 'bestellt',
+      jsonb_build_array(jsonb_build_object('itemId', 'c1900000-0000-4000-8000-000000000021', 'quantity', 5,
+        'unitText', 'Stück', 'unit', 'piece')))) is distinct from 'unit_changed' then
+    raise exception 'a chosen article must be refused when it does not count in the shown unit';
+  end if;
+end $$;
+
+-- A repeat with other values is refused, never answered with the first order.
+do $$ begin
+  if pg_temp.refusal(format('select public.create_purchase_order(%L, %L, %L, %L, %L, null, null, %L, %L, %L, %L)',
+      'c1900000-0000-4000-8000-000000000010', 'c1900000-0000-4000-8000-000000000001',
+      'c1900000-0000-4000-8000-0000000000f1', 'c1900000-0000-4000-8000-000000000060',
+      'c1900000-0000-4000-8000-000000000050', 'bestellt', '4711-AB', 'Bad OG',
+      (select requested_lines from public.inventory_purchase_orders
+        where operation_id = 'c1900000-0000-4000-8000-0000000000f1'))) is distinct from 'purchase_order_idempotency_conflict'
+    or pg_temp.refusal(format('select public.create_purchase_order(%L, %L, %L, %L, %L, null, null, %L, %L, %L, %L)',
+      'c1900000-0000-4000-8000-000000000010', 'c1900000-0000-4000-8000-000000000001',
+      'c1900000-0000-4000-8000-0000000000f1', 'c1900000-0000-4000-8000-000000000060',
+      'c1900000-0000-4000-8000-000000000050', 'bestellt', '4711-AB', 'Bad EG Lindenweg',
+      jsonb_build_array(jsonb_build_object('itemId', 'c1900000-0000-4000-8000-000000000020', 'quantity', 13,
+        'unitText', 'Stück', 'unit', 'piece')))) is distinct from 'purchase_order_idempotency_conflict' then
+    raise exception 'a repeat with another Kommission or other lines must be refused';
+  end if;
+end $$;
+
+-- A line planned from an order keeps its article, for every writer.
+do $$ begin
+  if pg_temp.refusal('update public.job_material_lines set item_id = ''c1900000-0000-4000-8000-000000000021''
+      where source_kind = ''purchase_order_line'' and item_id = ''c1900000-0000-4000-8000-000000000020''')
+    is distinct from 'material_line_ordered' then
+    raise exception 'an order-planned line must refuse another article';
   end if;
 end $$;
 

@@ -4308,6 +4308,7 @@ export type Database = {
       inventory_purchase_order_lines: {
         Row: {
           base_quantity: number | null;
+          base_unit: string | null;
           created_at: string;
           id: string;
           item_id: string | null;
@@ -4324,6 +4325,7 @@ export type Database = {
         };
         Insert: {
           base_quantity?: number | null;
+          base_unit?: string | null;
           created_at?: string;
           id?: string;
           item_id?: string | null;
@@ -4340,6 +4342,7 @@ export type Database = {
         };
         Update: {
           base_quantity?: number | null;
+          base_unit?: string | null;
           created_at?: string;
           id?: string;
           item_id?: string | null;
@@ -4391,6 +4394,7 @@ export type Database = {
           operation_id: string;
           organization_id: string;
           project_id: string | null;
+          requested_lines: Json;
           state: string;
           supplier_id: string;
           supplier_order_number: string | null;
@@ -4408,6 +4412,7 @@ export type Database = {
           operation_id: string;
           organization_id: string;
           project_id?: string | null;
+          requested_lines: Json;
           state: string;
           supplier_id: string;
           supplier_order_number?: string | null;
@@ -4425,6 +4430,7 @@ export type Database = {
           operation_id?: string;
           organization_id?: string;
           project_id?: string | null;
+          requested_lines?: Json;
           state?: string;
           supplier_id?: string;
           supplier_order_number?: string | null;

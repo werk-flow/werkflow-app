@@ -27,6 +27,9 @@ import { toNumber } from './types';
 
 const ORDER_COLUMNS =
   'id, state, supplier_order_number, kommission, created_at, created_by, cancelled_at, cancelled_by, supplier:inventory_suppliers(name), job:jobs(id, job_number, title), project:projects(id, project_number, name), location:inventory_locations(id, name)';
+/** PostgREST's answer to a range past the last row. */
+const RANGE_NOT_SATISFIABLE = 'PGRST103';
+
 const ORDER_LIST_COLUMNS =
   'id, state, supplier_order_number, kommission, created_at, supplier:inventory_suppliers(name), job:jobs(id, job_number, title), project:projects(id, project_number, name), location:inventory_locations(id, name), lines:inventory_purchase_order_lines(count)';
 
@@ -69,24 +72,50 @@ function toTarget(row: OrderTargetRow): PurchaseOrderTargetLabel | null {
   return null;
 }
 
-/** One page of the organization's orders, newest first, by state and supplier. */
+/** The organization's orders by state and supplier, as one query to page or to count. */
+function orderListQuery<Query extends { eq: (column: string, value: string) => Query }>(
+  query: Query,
+  orgId: string,
+  filter: PurchaseOrderFilter,
+): Query {
+  let scoped = query.eq('organization_id', orgId);
+  if (filter.orderState !== 'all') scoped = scoped.eq('state', filter.orderState);
+  if (filter.supplier !== 'all') scoped = scoped.eq('supplier_id', filter.supplier);
+  return scoped;
+}
+
+/**
+ * One page of the organization's orders, newest first, by state and supplier.
+ * A page past the end, as after a cancellation elsewhere shrank a filter,
+ * answers no rows with the total, so the pagination leads back.
+ */
 export async function readPurchaseOrderPage(
   filter: PurchaseOrderFilter,
   page: number,
 ): Promise<ActionResult<{ orders: PurchaseOrderPage }>> {
   const auth = await resolveManagerContext();
   if (!auth.success) return auth;
-  let query = createSupabaseAdminClient()
-    .from('inventory_purchase_orders')
-    .select(ORDER_LIST_COLUMNS, { count: 'exact' })
-    .eq('organization_id', auth.context.orgId);
-  if (filter.orderState !== 'all') query = query.eq('state', filter.orderState);
-  if (filter.supplier !== 'all') query = query.eq('supplier_id', filter.supplier);
+  const admin = createSupabaseAdminClient();
   const from = (page - 1) * LIST_PAGE_SIZE;
-  const { data, error, count } = await query
+  const { data, error, count } = await orderListQuery(
+    admin.from('inventory_purchase_orders').select(ORDER_LIST_COLUMNS, { count: 'exact' }),
+    auth.context.orgId,
+    filter,
+  )
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
     .range(from, from + LIST_PAGE_SIZE - 1);
+  if (error?.code === RANGE_NOT_SATISFIABLE) {
+    const counted = await orderListQuery(
+      admin.from('inventory_purchase_orders').select('id', { count: 'exact', head: true }),
+      auth.context.orgId,
+      filter,
+    );
+    if (!counted.error)
+      return { success: true, orders: { status: 'loaded', rows: [], total: counted.count ?? 0 } };
+    logError('readPurchaseOrderPage: count failed', counted.error);
+    return { success: true, orders: { status: 'failed' } };
+  }
   if (error) {
     logError('readPurchaseOrderPage: read failed', error);
     return { success: true, orders: { status: 'failed' } };
@@ -138,7 +167,7 @@ export async function readPurchaseOrder(
         admin
           .from('inventory_purchase_order_lines')
           .select(
-            'id, position, supplier_article_number, short_text, item_id, quantity, unit_text, base_quantity, price_cents, price_quantity, item:inventory_items(unit)',
+            'id, position, supplier_article_number, short_text, item_id, quantity, unit_text, base_quantity, base_unit, price_cents, price_quantity',
           )
           .eq('organization_id', orgId)
           .eq('order_id', orderId.data)
@@ -184,7 +213,7 @@ export async function readPurchaseOrder(
         quantity: toNumber(line.quantity),
         unitText: line.unit_text,
         baseQuantity: line.base_quantity === null ? null : toNumber(line.base_quantity),
-        baseUnit: line.base_quantity === null ? null : (line.item?.unit ?? null),
+        baseUnit: line.base_unit,
         priceCents: line.price_cents,
         priceQuantity: line.price_quantity,
       })),
