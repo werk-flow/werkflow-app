@@ -188,6 +188,14 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     heading: 'Zählung',
   },
   {
+    id: 'bestellung',
+    role: 'admin',
+    covers: ['/inventar/bestellungen/[orderId]'],
+    route: async (_details, page, world) =>
+      (await detailDestination('/inventar/bestellungen/[orderId]', page, world, '')).route,
+    heading: 'Bestellung',
+  },
+  {
     id: 'angebote',
     role: 'admin',
     covers: ['/angebote'],

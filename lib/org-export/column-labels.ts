@@ -92,6 +92,7 @@ export const COLUMN_LABELS: Record<LabeledColumn, string> = {
   billing_day: 'Abrechnungsdatum',
   billing_position_id: 'Abrechnungsposition (ID)',
   evidence_revision_id: 'Arbeitsnachweis-Fassung des Nachtrags (ID)',
+  kommission: 'Kommission',
   lead_state: 'Stand Projektleitung',
   reverses_id: 'Zurückgenommene Entscheidung (ID)',
   billable_quantity: 'Abrechenbare Menge',
@@ -478,6 +479,8 @@ export const COLUMN_LABELS: Record<LabeledColumn, string> = {
   sequence: 'Reihenfolge',
   movement_type: 'Bewegungsart',
   mutation_scope: 'Änderungsumfang',
+  short_text: 'Kurztext',
+  supplier_order_number: 'Bestellnummer des Großhändlers',
   transfer_id: 'Umlagerung',
   ...COLUMN_LABELS_N_TO_Z,
 };

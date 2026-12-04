@@ -10,6 +10,7 @@ import {
 } from '../../golden/support/steps/time-tracking';
 import type { TestWorld } from '../../golden/support/world';
 import { layoutNames, prepareLayoutDetails } from './layout-fixtures';
+import { ensureAuditOrder } from './order-fixtures';
 
 /** A concrete page of the route inventory, with the heading that proves its record loaded. */
 export type SurfaceDestination = { route: string; heading?: string };
@@ -32,6 +33,7 @@ const DYNAMIC_ROUTES: ReadonlySet<string> = new Set<DynamicPhoneRoute>([
   '/service/faelle/[caseNumber]',
   '/zeiterfassung/perioden/[periodId]',
   '/inventar/zaehlung/[countId]',
+  '/inventar/bestellungen/[orderId]',
 ]);
 
 function isDynamicRoute(route: InventoriedRoute): route is DynamicPhoneRoute {
@@ -92,6 +94,8 @@ export async function detailDestination(
     await expect(page).toHaveURL(/\/inventar\/zaehlung\/[0-9a-f-]{36}$/);
     return { route: new URL(page.url()).pathname, heading: 'Zählung' };
   }
+  if (pattern === '/inventar/bestellungen/[orderId]')
+    return { route: `/inventar/bestellungen/${await ensureAuditOrder(world)}`, heading: 'Bestellung' };
   const details = await prepareLayoutDetails(world);
   const names = layoutNames(world);
   switch (pattern) {

@@ -4305,6 +4305,169 @@ export type Database = {
           },
         ];
       };
+      inventory_purchase_order_lines: {
+        Row: {
+          base_quantity: number | null;
+          created_at: string;
+          id: string;
+          item_id: string | null;
+          order_id: string;
+          organization_id: string;
+          position: number;
+          price_cents: number | null;
+          price_quantity: number;
+          quantity: number;
+          short_text: string;
+          supplier_article_number: string | null;
+          unit: string | null;
+          unit_text: string;
+        };
+        Insert: {
+          base_quantity?: number | null;
+          created_at?: string;
+          id?: string;
+          item_id?: string | null;
+          order_id: string;
+          organization_id: string;
+          position: number;
+          price_cents?: number | null;
+          price_quantity?: number;
+          quantity: number;
+          short_text: string;
+          supplier_article_number?: string | null;
+          unit?: string | null;
+          unit_text: string;
+        };
+        Update: {
+          base_quantity?: number | null;
+          created_at?: string;
+          id?: string;
+          item_id?: string | null;
+          order_id?: string;
+          organization_id?: string;
+          position?: number;
+          price_cents?: number | null;
+          price_quantity?: number;
+          quantity?: number;
+          short_text?: string;
+          supplier_article_number?: string | null;
+          unit?: string | null;
+          unit_text?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "inventory_purchase_order_lines_item_id_fkey";
+            columns: ["item_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_items";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "inventory_purchase_order_lines_order_id_fkey";
+            columns: ["order_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_purchase_orders";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "inventory_purchase_order_lines_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      inventory_purchase_orders: {
+        Row: {
+          cancelled_at: string | null;
+          cancelled_by: string | null;
+          created_at: string;
+          created_by: string;
+          id: string;
+          job_id: string | null;
+          kommission: string | null;
+          location_id: string | null;
+          operation_id: string;
+          organization_id: string;
+          project_id: string | null;
+          state: string;
+          supplier_id: string;
+          supplier_order_number: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
+          created_at?: string;
+          created_by: string;
+          id?: string;
+          job_id?: string | null;
+          kommission?: string | null;
+          location_id?: string | null;
+          operation_id: string;
+          organization_id: string;
+          project_id?: string | null;
+          state: string;
+          supplier_id: string;
+          supplier_order_number?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
+          created_at?: string;
+          created_by?: string;
+          id?: string;
+          job_id?: string | null;
+          kommission?: string | null;
+          location_id?: string | null;
+          operation_id?: string;
+          organization_id?: string;
+          project_id?: string | null;
+          state?: string;
+          supplier_id?: string;
+          supplier_order_number?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "inventory_purchase_orders_job_id_fkey";
+            columns: ["job_id"];
+            isOneToOne: false;
+            referencedRelation: "jobs";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "inventory_purchase_orders_location_id_fkey";
+            columns: ["location_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_locations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "inventory_purchase_orders_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "inventory_purchase_orders_project_id_fkey";
+            columns: ["project_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "inventory_purchase_orders_supplier_id_fkey";
+            columns: ["supplier_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_suppliers";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       inventory_reservation_events: {
         Row: {
           actor_id: string | null;
@@ -19388,6 +19551,14 @@ export type Database = {
         };
         Returns: undefined;
       };
+      cancel_purchase_order: {
+        Args: {
+          p_actor_id: string;
+          p_order_id: string;
+          p_organization_id: string;
+        };
+        Returns: string;
+      };
       cancel_sickness_report: {
         Args: {
           p_actor_id: string;
@@ -20769,6 +20940,22 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      create_purchase_order: {
+        Args: {
+          p_actor_id: string;
+          p_job_id: string;
+          p_kommission: string;
+          p_lines: Json;
+          p_location_id: string;
+          p_operation_id: string;
+          p_organization_id: string;
+          p_project_id: string;
+          p_state: string;
+          p_supplier_id: string;
+          p_supplier_order_number: string;
+        };
+        Returns: string;
       };
       create_responsibility_delegation: {
         Args: {

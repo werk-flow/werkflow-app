@@ -60,6 +60,7 @@ export const DYNAMIC_PHONE_ROUTES = [
   '/service/faelle/[caseNumber]',
   '/zeiterfassung/perioden/[periodId]',
   '/inventar/zaehlung/[countId]',
+  '/inventar/bestellungen/[orderId]',
 ] as const;
 
 export const PHONE_REDIRECTS = [

@@ -34,6 +34,8 @@ import {
   sumReservations,
   type StockReservation,
 } from './reservation-reads';
+import { readJobMaterialLineOrders } from './order-reads';
+import type { JobMaterialLineOrder } from './order-schemas';
 
 // The material line reads behind the job and project Server Actions in
 // `./actions`. The callers authorize the job or project first; every read
@@ -96,6 +98,7 @@ function toJobMaterialLines(
   stockLevels: InventoryStockLevelRow[],
   reservations: StockReservation[],
   shortenedLineIds: Set<string>,
+  lineOrders: Map<string, JobMaterialLineOrder>,
 ): JobMaterialLine[] {
   const itemMap = new Map(items.map((item) => [item.id, item]));
   const categoryMap = new Map(categories.map((category) => [category.id, category]));
@@ -143,6 +146,7 @@ function toJobMaterialLines(
         ),
         reservations: held.map(({ locationId, quantity }) => ({ locationId, quantity })),
         reservationShortened: shortenedLineIds.has(line.id),
+        order: lineOrders.get(line.id) ?? null,
         stockByPlace: stockLevels
           .filter((stock) => stock.item_id === item.id)
           .map((stock) => ({
@@ -175,21 +179,27 @@ export async function hydrateJobMaterialLines(
     new Set(rows.flatMap((line) => (line.preferred_location_id ? [line.preferred_location_id] : []))),
   );
 
-  const [[itemsResult, categoriesResult, locationsResult, stockResult], reservations, shortenedLineIds] =
-    await Promise.all([
-      readMaterialLineSupportRows(admin, orgId, itemIds, locationIds),
-      readItemReservations(admin, orgId, itemIds),
-      office
-        ? readShortenedLineIds(
-            admin,
-            orgId,
-            rows.map((line) => line.id),
-          )
-        : new Set<string>(),
-    ]);
+  const [
+    [itemsResult, categoriesResult, locationsResult, stockResult],
+    reservations,
+    shortenedLineIds,
+    lineOrders,
+  ] = await Promise.all([
+    readMaterialLineSupportRows(admin, orgId, itemIds, locationIds),
+    readItemReservations(admin, orgId, itemIds),
+    office
+      ? readShortenedLineIds(
+          admin,
+          orgId,
+          rows.map((line) => line.id),
+        )
+      : new Set<string>(),
+    // Only the office reads which wholesaler order planned a line.
+    office ? readJobMaterialLineOrders(admin, orgId, rows) : new Map<string, JobMaterialLineOrder>(),
+  ]);
   const hydrationError =
     itemsResult.error ?? categoriesResult.error ?? locationsResult.error ?? stockResult.error;
-  if (hydrationError || !reservations || !shortenedLineIds) {
+  if (hydrationError || !reservations || !shortenedLineIds || !lineOrders) {
     // A missing item read would drop its lines; never show a partial list.
     logError('Error hydrating job material lines:', hydrationError ?? 'reservation read failed');
     return { success: false, error: 'lines_failed' };
@@ -203,6 +213,7 @@ export async function hydrateJobMaterialLines(
     stockResult.data,
     reservations,
     shortenedLineIds,
+    lineOrders,
   );
   return { success: true, lines };
 }
