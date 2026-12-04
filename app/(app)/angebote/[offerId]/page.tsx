@@ -38,28 +38,22 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { uuidSchema } from '@/lib/validation/uuid';
 
 /**
- * The version WerkFlow KI's latest draft of the offer wrote, read beside the
- * offer so the page waits for no extra round trip; `failed` while it cannot be read.
- */
-function readOfferDraftVersion(organizationId: string, offerId: string): Promise<number | null | 'failed'> {
-  return readLatestAiDraftVersion(organizationId, 'offer', offerId).catch((error: unknown) => {
-    logError('angebot.ai_draft_read_failed', error);
-    return 'failed' as const;
-  });
-}
-
-/**
  * „KI-Entwurf“ of a draft's content: its note, null when none shows, `failed`
- * while it cannot be read. A draft saved between the two reads shows on the
- * Realtime refresh it causes.
+ * while it cannot be read. Read after the offer, in the wave that always
+ * follows it, so the draft's version is never older than the content it labels:
+ * a draft commits its content and its version together.
  */
-async function offerAiDraft(
+async function readOfferAiDraft(
+  organizationId: string,
   offer: OfferWithCosts,
-  draftVersion: Promise<number | null | 'failed'>,
 ): Promise<OfferAiDraftNote | null | 'failed'> {
   if (offer.status !== 'entwurf') return null;
-  const version = await draftVersion;
-  return version === 'failed' ? version : offerAiDraftNote(offer, version);
+  try {
+    return offerAiDraftNote(offer, await readLatestAiDraftVersion(organizationId, 'offer', offer.id));
+  } catch (error) {
+    logError('angebot.ai_draft_read_failed', error);
+    return 'failed';
+  }
 }
 
 /** „Mit KI erstellen“ drafts into a draft's content, in an organization WerkFlow released it to. */
@@ -80,7 +74,6 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
   const { user, membership } = await resolvePageMembership();
   if (!membership || !isManagerRole(membership.role)) redirect('/dashboard');
   const offerId = uuidSchema.safeParse((await params).offerId);
-  const draftVersion = offerId.success ? readOfferDraftVersion(membership.orgId, offerId.data) : null;
   // The offer and its sent revisions come from one snapshot.
   const page = !offerId.success
     ? null
@@ -131,7 +124,7 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
       logError('angebot.extra_read_failed', error);
       return 'failed' as const;
     }),
-    draftVersion && offerAiDraft(offer, draftVersion),
+    readOfferAiDraft(membership.orgId, offer),
   ]);
 
   return (

@@ -416,8 +416,8 @@ function directRun(gate: { admit?: boolean; roomBytes?: number } = {}) {
   );
 }
 
-// An Anfrage number typed exactly finds that Anfrage even when another differs only in case; typed in a
-// third case, the two are ambiguous and none is read.
+// An Anfrage number typed exactly finds that Anfrage even when another differs only in case; typed in
+// another case, it finds the one WerkFlow numbered in upper case. No pattern matches: a `*` finds nothing.
 {
   seedRequestTables(world);
   const [first] = tableRows(world, 'client_requests');
@@ -434,7 +434,72 @@ function directRun(gate: { admit?: boolean; roomBytes?: number } = {}) {
     true,
     'the number typed exactly must find its Anfrage',
   );
-  const ambiguous = await callTool(world, 'anfrage_lesen', { nummer: 'Anf-2026-007' });
-  assert.deepEqual(ambiguous.output, { type: 'json', value: { anfrage: null } });
+  const upper = await callTool(world, 'anfrage_lesen', { nummer: 'Anf-2026-007' });
+  assert.equal(
+    shows(upper.output, 'Zwei Heizkörper tauschen'),
+    true,
+    'another case must find the upper-case number',
+  );
+  const pattern = await callTool(world, 'anfrage_lesen', { nummer: 'ANF-2026-*' });
+  assert.deepEqual(pattern.output, { type: 'json', value: { anfrage: null } });
   world.tables.client_requests = [];
+}
+
+// Two drafts of one message were both written against the content before it: the second never rebases onto
+// the first, so it refuses; the next message drafts onto the thread's draft.
+{
+  const run = directRun();
+  const first = await positionenEntwerfen.execute(DRAFT, ctx, { ...run, callKey: 'turn-5:tool:1' });
+  assert.equal(
+    shows(first, '"inhaltsversion":2'),
+    true,
+    `the first draft must save: ${JSON.stringify(first)}`,
+  );
+  const sameTurn = await positionenEntwerfen.execute(DRAFT, ctx, { ...run, callKey: 'turn-5:tool:2' });
+  assert.equal(
+    shows(sameTurn, 'inzwischen geändert'),
+    true,
+    'a second draft of the same message must refuse',
+  );
+  const nextTurn = await positionenEntwerfen.execute(DRAFT, ctx, { ...run, callKey: 'turn-6:tool:1' });
+  assert.equal(
+    shows(nextTurn, '"inhaltsversion":3'),
+    true,
+    `the next message drafts onto it: ${JSON.stringify(nextTurn)}`,
+  );
+}
+
+// A text line has a reference of its own, „1.t1“: a draft keeps it where the person asked for it.
+{
+  seedOfferTables(world);
+  const note = { kind: 'text', name: 'Hinweis', description: 'Arbeiten im bewohnten Zustand.' };
+  const [heizung] = z
+    .array(z.object({ positions: z.array(z.record(z.string(), z.unknown())) }))
+    .parse(offerRow()?.sections);
+  Object.assign(offerRow() ?? {}, {
+    sections: [{ title: 'Heizung', positions: [note, ...(heizung?.positions ?? [])] }],
+  });
+  signInAs(world, 'buero');
+  const read = await callTool(world, 'angebot_lesen', { nummer: OFFER_IDS.offer }, subject(1));
+  assert.equal(shows(read.output, '"nummer":"1.t1"'), true, 'a text line must read as 1.t1');
+  const kept = await draft(
+    {
+      titel: [
+        {
+          titel: 'Heizung',
+          positionen: [
+            { art: 'bestehend', nummer: '1.t1' },
+            { art: 'bestehend', nummer: '1.1' },
+          ],
+        },
+      ],
+    },
+    1,
+  );
+  assert.equal(
+    shows(kept.output, '"gespeichert":true'),
+    true,
+    `the draft must save: ${JSON.stringify(kept.output)}`,
+  );
+  assert.equal(shows(offerRow()?.saved_sections, '"name":"Hinweis"'), true, 'the text line must stay');
 }

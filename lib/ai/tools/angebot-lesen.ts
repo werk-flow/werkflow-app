@@ -1,10 +1,10 @@
 import 'server-only';
 
 import { type ToolValue, recordText, toolResultBytes } from '@/lib/ai/context';
+import { offerLineReferences } from '@/lib/ai/offer-references';
 import { defineTool } from '@/lib/ai/tools/define-tool';
 import { formatEuroCents, formatQuantity } from '@/lib/document-rendering/format';
 import { INVENTORY_UNITS } from '@/lib/inventory/units';
-import { positionNumbers } from '@/lib/offers/numbering';
 import { readOffer } from '@/lib/offers/reads';
 import { OFFER_STATUS_LABELS, type OfferDetail } from '@/lib/offers/types';
 import type { ActionContext } from '@/lib/org/action-context';
@@ -39,13 +39,10 @@ async function namedOffer(
 const unitLabel = (code: string): string =>
   INVENTORY_UNITS.find((unit) => unit.code === code)?.shortLabel ?? code;
 
-/**
- * One Position as the model reads it, numbered as the editor prints it and as
- * positionen_entwerfen keeps it; a text line has no number.
- */
+/** One line as the model reads it, under the reference positionen_entwerfen keeps it by (offerLineReferences). */
 function positionValue(
   position: OfferDetail['sections'][number]['positions'][number],
-  nummer: string | null,
+  nummer: string,
 ): Record<string, ToolValue> {
   const text = {
     nummer,
@@ -117,9 +114,9 @@ export const angebotLesen = defineTool({
       const titel = { nummer: sectionIndex + 1, titel: recordText(section.title), positionen };
       if (!fits(titel, inhalt.length === 0)) break;
       inhalt.push(titel);
-      const numbers = positionNumbers(String(sectionIndex + 1), section.positions);
+      const references = offerLineReferences(String(sectionIndex + 1), section.positions);
       for (const [positionIndex, position] of section.positions.entries()) {
-        const value = positionValue(position, numbers[positionIndex] ?? null);
+        const value = positionValue(position, references[positionIndex] ?? '');
         if (!fits(value, positionen.length === 0)) break;
         positionen.push(value);
       }

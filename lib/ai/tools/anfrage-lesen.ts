@@ -16,35 +16,27 @@ import { z } from '@/lib/zod';
 /** A description's share of one answer: the Anfrage page shows the rest. */
 const DETAILS_CHARACTERS = 4_000;
 
-/** `%`, `_` and `\` match literally in an ILIKE pattern. */
-const literal = (text: string): string => text.replace(/[\\%_]/g, (char) => `\\${char}`);
-
 /**
- * The Anfrage of the organization under `number`: exactly as typed, else the
- * one that matches in another case; none when two only differ in case.
+ * The Anfrage of the organization under `number`: exactly as typed, else in
+ * upper case, as WerkFlow numbers them. No pattern match: a `*` or `%` in a
+ * number would match other Anfragen.
  */
 async function requestIdOf(
   admin: AdminClient,
   organizationId: string,
   number: string,
 ): Promise<string | null | 'failed'> {
-  const exact = await admin
-    .from('client_requests')
-    .select('id')
-    .eq('organization_id', organizationId)
-    .eq('request_number', number)
-    .maybeSingle();
-  if (exact.error) return 'failed';
-  if (exact.data) return exact.data.id;
-  const { data: found, error } = await admin
-    .from('client_requests')
-    .select('id')
-    .eq('organization_id', organizationId)
-    .ilike('request_number', literal(number))
-    .limit(2);
-  if (error) return 'failed';
-  const [match, other] = found;
-  return match && !other ? match.id : null;
+  for (const candidate of new Set([number, number.toUpperCase()])) {
+    const { data, error } = await admin
+      .from('client_requests')
+      .select('id')
+      .eq('organization_id', organizationId)
+      .eq('request_number', candidate)
+      .maybeSingle();
+    if (error) return 'failed';
+    if (data) return data.id;
+  }
+  return null;
 }
 
 /**

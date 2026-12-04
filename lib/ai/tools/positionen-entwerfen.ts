@@ -3,7 +3,8 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 
 import type { ToolValue } from '@/lib/ai/context';
-import { readAiDraftOfCall, readThreadDraftVersion } from '@/lib/ai/drafts';
+import { readAiDraftOfCall, readThreadDraft } from '@/lib/ai/drafts';
+import { offerLineReferences } from '@/lib/ai/offer-references';
 import { type AiToolResult, defineTool } from '@/lib/ai/tools/define-tool';
 import { quantityInput } from '@/lib/invoices/draft-form';
 import type { InvoiceLineSourceRef } from '@/lib/invoices/line-sources';
@@ -65,7 +66,7 @@ const position = z.union([
       .string()
       .trim()
       .max(7)
-      .regex(/^\d+\.\d+$/),
+      .regex(/^\d+\.t?\d+$/),
     menge: menge.optional(),
   }),
 ]);
@@ -149,11 +150,10 @@ async function positionForm(
 ): Promise<PositionForm | AiToolResult> {
   const quantity = entry.menge === undefined ? undefined : quantityInput(entry.menge.replace(',', '.'));
   if (entry.art === 'bestehend') {
-    // The number the editor prints, which angebot_lesen returns: text lines count none.
+    // The reference angebot_lesen returns: the printed number of a priced line, „1.t1“ of a text line.
     const [section = ''] = entry.nummer.split('.');
     const positions = stored[Number(section) - 1]?.positions ?? [];
-    const place = positionNumbers(section, positions).indexOf(entry.nummer);
-    const kept = positions[place];
+    const kept = positions[offerLineReferences(section, positions).indexOf(entry.nummer)];
     if (!kept) return refuseDraft(`Die Position ${entry.nummer} gibt es nicht.`);
     // An existing Position keeps its price, cost and source; only a priced one takes a new quantity.
     return { ...kept, key, ...(quantity !== undefined && kept.kind === 'free' ? { quantity } : {}) };
@@ -185,21 +185,29 @@ function savedValue(sections: readonly OfferSection[], contentVersion: number): 
   return { gespeichert: true, inhaltsversion: contentVersion, positionen: positions.length, preisFehlt };
 }
 
+/** The turn a tool call's row belongs to: its key up to `:tool:` (lib/ai/tools/tool-calls.ts). */
+const turnOf = (callKey: string): string => callKey.slice(0, callKey.lastIndexOf(':tool:'));
+
 /**
  * The content version a draft writes onto. The page holds its refresh while
- * the panel is open, so a second message names the version the editor loaded
- * before this thread's first draft: the offer at this thread's own newer draft
- * is the base then. A save by a person since still refuses.
+ * the panel is open, so a later message names the version the editor loaded
+ * before this thread's first draft: the offer at this thread's own newer
+ * draft from an earlier message is the base then. A save by a person since, or
+ * another draft of the same message, which the model wrote against the older
+ * content, still refuses.
  */
 async function draftBaseVersion(
   ctx: ActionContext,
-  threadId: string,
+  run: { threadId: string; callKey: string },
   offer: { id: string; contentVersion: number },
   loaded: number,
 ): Promise<number> {
-  const threadDraft = await readThreadDraftVersion(ctx.orgId, threadId, 'offer', offer.id);
-  return threadDraft !== null && threadDraft > loaded && offer.contentVersion === threadDraft
-    ? threadDraft
+  const threadDraft = await readThreadDraft(ctx.orgId, run.threadId, 'offer', offer.id);
+  return threadDraft !== null &&
+    threadDraft.version > loaded &&
+    offer.contentVersion === threadDraft.version &&
+    turnOf(threadDraft.itemKey) !== turnOf(run.callKey)
+    ? threadDraft.version
     : loaded;
 }
 
@@ -237,7 +245,7 @@ export const positionenEntwerfen = defineTool({
     const page = await readOfferWithRevisions(ctx.orgId, subject.id);
     if (!page) return refuseDraft('Dieses Angebot gibt es nicht.');
     const { offer } = page;
-    const draftBase = await draftBaseVersion(ctx, run.threadId, offer, subject.version);
+    const draftBase = await draftBaseVersion(ctx, run, offer, subject.version);
     if (offer.status !== 'entwurf') return refuseDraft('Nur ein Angebot im Entwurf lässt sich ändern.');
     // A discount, a surcharge or an alternative is the office's: a draft would drop or move it.
     const officeOnly = offer.sections.some((section) =>
