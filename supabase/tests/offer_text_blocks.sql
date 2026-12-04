@@ -43,14 +43,17 @@ end;
 $$;
 grant execute on function pg_temp.expect_refusal(text, text, text) to service_role, authenticated;
 
--- Grants: no client role reads or writes a Textbaustein or runs its functions; the server never deletes one.
+-- Grants: no client role writes a Textbaustein or runs its functions, anon reads none, and the server never
+-- deletes one. A signed-in session reads only through the managers' policy below.
 do $$
 declare
   v_role text;
 begin
+  if has_table_privilege('anon', 'public.offer_text_blocks', 'SELECT') then
+    raise exception 'anon can read offer_text_blocks';
+  end if;
   foreach v_role in array array['anon', 'authenticated'] loop
-    if has_table_privilege(v_role, 'public.offer_text_blocks', 'SELECT')
-      or has_table_privilege(v_role, 'public.offer_text_blocks', 'INSERT')
+    if has_table_privilege(v_role, 'public.offer_text_blocks', 'INSERT')
       or has_table_privilege(v_role, 'public.offer_text_blocks', 'UPDATE')
       or has_table_privilege(v_role, 'public.offer_text_blocks', 'DELETE') then
       raise exception '% holds a privilege on offer_text_blocks', v_role;
@@ -192,11 +195,31 @@ select pg_temp.expect_refusal('a delete past the grants',
     and organization_id = '38880000-0000-4000-8000-000000000010'$sql$, (select block from ids)),
   'offer_text_block_is_archived_not_deleted');
 
--- No signed-in role reads a Textbaustein row, not even the organization's admin.
-set local role authenticated;
-select set_config('request.jwt.claims', '{"sub":"38880000-0000-4000-8000-000000000001","role":"authenticated"}', true);
-select pg_temp.expect_refusal('an admin''s Data API read of a Textbaustein',
-  'select count(*) from public.offer_text_blocks', '42501');
+-- A manager's session reads its organization's rows, to hear of a change; a field worker and another
+-- organization's admin read none.
+create function pg_temp.rows_read_by(p_user uuid) returns bigint language plpgsql as $$
+declare
+  v_count bigint;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', p_user, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  select count(*) into v_count from public.offer_text_blocks;
+  execute 'reset role';
+  return v_count;
+end;
+$$;
+do $$
+begin
+  if pg_temp.rows_read_by('38880000-0000-4000-8000-000000000001') <> 1
+    or pg_temp.rows_read_by('38880000-0000-4000-8000-000000000002') <> 1 then
+    raise exception 'Admin or Büro does not read its organization''s Textbaustein';
+  end if;
+  if pg_temp.rows_read_by('38880000-0000-4000-8000-000000000003') <> 0
+    or pg_temp.rows_read_by('38880000-0000-4000-8000-000000000004') <> 0 then
+    raise exception 'a field worker or another organization read a Textbaustein';
+  end if;
+end;
+$$;
 
 -- Deleting an organization removes its Textbausteine (legitimate teardown).
 reset role;

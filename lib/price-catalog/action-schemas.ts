@@ -91,6 +91,8 @@ export const readOfferPackageSchema = z.object({ offerId: uuidSchema, packageId:
 /** A new Textbaustein, or the next version of one at the version its form was filled from. */
 export const saveTextBlockSchema = z
   .object({
+    /** The organization that rendered the form: another active one meanwhile refuses the save. */
+    organizationId: uuidSchema,
     textBlockId: uuidSchema.nullable(),
     expectedVersion: z.number().int().min(0),
     /** One key per text: a press repeated after a lost answer answers the first save. */

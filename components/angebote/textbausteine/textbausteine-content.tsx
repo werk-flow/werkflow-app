@@ -13,10 +13,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
+import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@/lib/action-messages';
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
-import type { SaveTextBlockInput } from '@/lib/price-catalog/action-schemas';
 import {
   leistungListViewSchema,
   type LeistungListView,
@@ -31,7 +31,7 @@ import {
   type TextBlockKind,
   type TextBlockListEntry,
 } from '@/lib/price-catalog/text-blocks';
-import { TextBlockDialog } from './textbaustein-dialog';
+import { TextBlockDialog, type TextBlockSave } from './textbaustein-dialog';
 import { TextBlocksCards, TextBlocksTable, type TextBlockRowActions } from './textbausteine-table';
 
 const ALL_KINDS = 'alle';
@@ -98,44 +98,75 @@ function TextBlocksToolbar({
   );
 }
 
+/** Whether a new Textbaustein belongs in the list as the URL filters it, so its pending row shows there. */
+function belongsInList(input: TextBlockSave, query: TextBlockListQuery): boolean {
+  if (query.view !== 'aktiv' || query.page !== 1) return false;
+  if (query.kind && query.kind !== input.kind) return false;
+  const search = query.search.toLowerCase();
+  return !search || `${input.name} ${input.body}`.toLowerCase().includes(search);
+}
+
 /**
- * The writes of the list: a changed row shows its new text at once and stays
- * marked until the route's new page lands; a refused write takes it back.
+ * The writes of the list: a new or changed row shows at once and stays marked
+ * until the route's new page lands; a refused write takes it back. Each save
+ * names the organization that rendered the page.
  */
-function useTextBlockWrites(entries: readonly TextBlockListEntry[], view: LeistungListView) {
+function useTextBlockWrites(
+  entries: readonly TextBlockListEntry[],
+  query: TextBlockListQuery,
+  organizationId: string,
+) {
   const { showBanner } = useBanner();
   const settle = useSettleOnChange(entries);
-  const list = useOptimisticList({ items: entries, getId: (entry) => entry.id });
+  const list = useOptimisticList({
+    items: entries,
+    getId: (entry) => entry.id,
+    compare: (a, b) => a.name.localeCompare(b.name, 'de'),
+  });
   const { run: runBusy, isBusy } = useBusyIds();
 
-  const save = async (input: SaveTextBlockInput): Promise<ActionResult> => {
-    const since = settle.markChange();
+  /** The row the save shows before its answer: the changed one, or a pending new one; null for none. */
+  const project = (input: TextBlockSave): string | null => {
+    const draft = { kind: input.kind, name: input.name.trim(), body: input.body.trim() };
     const previous = entries.find((entry) => entry.id === input.textBlockId);
     if (previous) {
-      list.update(previous.id, {
-        ...previous,
-        kind: input.kind,
-        name: input.name.trim(),
-        body: input.body.trim(),
-        version: input.expectedVersion + 1,
-      });
+      list.update(previous.id, { ...previous, ...draft, version: input.expectedVersion + 1 });
+      return previous.id;
     }
-    const result = await saveTextBlock(input).catch(
+    if (!belongsInList(input, query)) return null;
+    const tempId = `neu-${input.attemptKey}`;
+    list.insert(tempId, { id: tempId, ...draft, version: 1, archived: false });
+    return tempId;
+  };
+
+  const save = async (input: TextBlockSave): Promise<ActionResult> => {
+    const since = settle.markChange();
+    const shown = project(input);
+    const result = await saveTextBlock({ ...input, organizationId }).catch(
       (): ActionFailure<'save_failed'> => ({ success: false, error: 'save_failed' }),
     );
     if (!result.success) {
-      if (previous) list.rollback(previous.id);
+      if (shown) list.rollback(shown);
       return result;
     }
-    if (previous) {
-      list.settle(previous.id);
-      void runBusy(previous.id, async () => {
-        await settle(since);
+    if (shown && !input.textBlockId) {
+      list.commit(shown, {
+        id: result.textBlockId,
+        kind: input.kind,
+        name: input.name.trim(),
+        body: input.body.trim(),
+        version: result.version,
+        archived: false,
       });
+    } else if (shown) {
+      list.settle(shown);
     }
+    void runBusy(result.textBlockId, async () => {
+      await settle(since);
+    });
     showBanner({
       variant: 'success',
-      message: previous
+      message: input.textBlockId
         ? `Textbaustein „${input.name.trim()}“ gespeichert.`
         : `Textbaustein „${input.name.trim()}“ angelegt.`,
     });
@@ -145,7 +176,7 @@ function useTextBlockWrites(entries: readonly TextBlockListEntry[], view: Leistu
   const setArchived = (entry: TextBlockListEntry, archived: boolean): void => {
     void runBusy(entry.id, async () => {
       const since = settle.markChange();
-      if (archived === (view === 'archiviert')) list.insert(entry.id, { ...entry, archived });
+      if (archived === (query.view === 'archiviert')) list.insert(entry.id, { ...entry, archived });
       else list.remove(entry.id);
       const result = await setTextBlockArchived({ textBlockId: entry.id, archived }).catch(() => null);
       if (!result?.success) {
@@ -180,13 +211,16 @@ export function TextBlocksContent({
   total,
   hasAnyTextBlock,
   query,
-}: TextBlockPage & { query: TextBlockListQuery }) {
+  organizationId,
+}: TextBlockPage & { query: TextBlockListQuery; organizationId: string }) {
+  // Another session's save or archive reaches this list through the route's new render.
+  useRealtimeRouterRefresh({ tables: ['offer_text_blocks'] });
   const navigation = useListNavigation();
   // The typed text and the chosen switches stay ahead of the URL while the read is under way.
   const [filters, setFilters] = useState<Filters>(query);
   const shown: Filters = navigation.busy ? filters : query;
   const [editingId, setEditingId] = useState<string | null>(null);
-  const writes = useTextBlockWrites(entries, query.view);
+  const writes = useTextBlockWrites(entries, query, organizationId);
   const visibleEntries = writes.list.items.map(({ item }) => item);
   const shownTotal = total + visibleEntries.length - entries.length;
   const actions: TextBlockRowActions = {
@@ -263,7 +297,7 @@ function TextBlockDialogs({
   editingId: string | null;
   newKind: TextBlockKind;
   onCloseEdit: () => void;
-  onSave: (input: SaveTextBlockInput) => Promise<ActionResult>;
+  onSave: (input: TextBlockSave) => Promise<ActionResult>;
 }) {
   const createDialog = usePageAction();
   const editing = entries.find((entry) => entry.id === editingId);

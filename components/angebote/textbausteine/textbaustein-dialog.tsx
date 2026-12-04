@@ -38,6 +38,9 @@ import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
 const SAVE_FAILED = TEXT_BLOCK_FAILURE_MESSAGES.save_failed ?? '';
 
+/** What the dialog saves; the list adds the organization that rendered it. */
+export type TextBlockSave = Omit<SaveTextBlockInput, 'organizationId'>;
+
 /**
  * The dialog's text and its save. A press with a field at fault marks the
  * fields and focuses the first; a refused save keeps the text and names why.
@@ -47,7 +50,7 @@ const SAVE_FAILED = TEXT_BLOCK_FAILURE_MESSAGES.save_failed ?? '';
 function useTextBlockSubmit(
   entry: TextBlockListEntry | null,
   kind: TextBlockKind,
-  onSave: (input: SaveTextBlockInput) => Promise<ActionResult>,
+  onSave: (input: TextBlockSave) => Promise<ActionResult>,
   onClose: () => void,
 ) {
   const [form, setFormText] = useState<TextBlockForm>(() => textBlockFormOf(entry, kind));
@@ -101,7 +104,7 @@ export function TextBlockDialog({
   /** What a new one is for: the list's chosen kind, else the opening. */
   kind: TextBlockKind;
   onClose: () => void;
-  onSave: (input: SaveTextBlockInput) => Promise<ActionResult>;
+  onSave: (input: TextBlockSave) => Promise<ActionResult>;
 }) {
   const { form, setForm, errors, error, pending, submit } = useTextBlockSubmit(entry, kind, onSave, onClose);
   return (

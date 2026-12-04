@@ -11,13 +11,13 @@
 -- 3. list_offer_text_block_page and search_offer_text_block_options: the list
 --    and the editor's pickers.
 --
--- The table is server-only: no client role holds a grant, so a field worker
--- reads no row. The server reads it with the service role after the manager
--- check (lib/price-catalog/).
+-- A manager's session reads the rows only to hear of another session's change
+-- (Realtime, as offers); a field worker reads no row. The server reads and
+-- writes them with the service role after the manager check (lib/price-catalog/).
 --
 -- Expand-only: one new table and three new functions.
 --
--- Prevention: Tier 1 (the checks, RLS and the grants), Tier 2
+-- Prevention: Tier 1 (the checks, RLS, the policy and the grants), Tier 2
 -- supabase/tests/offer_text_blocks.sql.
 
 create table public.offer_text_blocks (
@@ -70,10 +70,22 @@ create trigger offer_text_blocks_keep
 before delete on public.offer_text_blocks
 for each row execute function app_private.keep_offer_text_blocks();
 
--- RLS without a policy: client roles see no row even if a grant appeared later.
+-- A manager's session reads the rows only to hear of a change; the server reads and writes them.
 alter table public.offer_text_blocks enable row level security;
+create policy "Managers can view offer text blocks in their orgs" on public.offer_text_blocks
+  for select to authenticated
+  using (organization_id in (select app_private.get_user_admin_or_manager_org_ids((select auth.uid()))));
 revoke all on table public.offer_text_blocks from public, anon, authenticated, service_role;
+grant select on table public.offer_text_blocks to authenticated;
 grant select, insert, update on table public.offer_text_blocks to service_role;
+
+alter table public.offer_text_blocks replica identity using index offer_text_blocks_id_organization_key;
+alter publication supabase_realtime add table public.offer_text_blocks;
+create trigger emit_realtime_deletion after delete on public.offer_text_blocks
+  for each row
+  when (not coalesce(old.organization_id::text = any (pg_catalog.string_to_array(
+    pg_catalog.current_setting('app.deleting_organization_ids', true), ',')), false))
+  execute function app_private.emit_realtime_deletion();
 
 -- 2. A new Textbaustein (p_text_block_id null, p_expected_version 0), or the
 -- next version of one of the organization at the version the form was filled

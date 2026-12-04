@@ -246,3 +246,19 @@ export async function setPackageArchived(input: unknown) {
   const refusal = await holdWrite('archive-package', input);
   return refusal ? { success: false, error: refusal } : { success: true };
 }
+
+/** A Textbaustein save waits until the spec answers it; a new one answers the fixture's id. */
+export async function saveTextBlock(input: import('@/lib/price-catalog/action-schemas').SaveTextBlockInput) {
+  const refusal = await holdWrite('save-text-block', input);
+  return refusal
+    ? { success: false, error: refusal }
+    : {
+        success: true,
+        textBlockId: input.textBlockId ?? '38880000-0000-4000-8000-000000000102',
+        version: input.expectedVersion + 1,
+      };
+}
+export async function setTextBlockArchived(input: unknown) {
+  const refusal = await holdWrite('archive-text-block', input);
+  return refusal ? { success: false, error: refusal } : { success: true };
+}

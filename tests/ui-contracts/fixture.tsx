@@ -1,4 +1,5 @@
 import { PackagesContractFixture } from './leistungen-packages-boundaries';
+import { TextBlocksContractFixture } from './textbausteine-boundaries';
 import { PlanningOptionContractFixture } from './planning-option-boundaries';
 import { RouteRefreshFixture } from './route-refresh-boundaries';
 import { PresentationFixture } from './presentation-fixture';
@@ -671,6 +672,10 @@ createRoot(root).render(
   ) : window.uiContractFixture === 'leistungen-packages' ? (
     <BannerProvider>
       <PackagesContractFixture />
+    </BannerProvider>
+  ) : window.uiContractFixture === 'textbausteine' ? (
+    <BannerProvider>
+      <TextBlocksContractFixture />
     </BannerProvider>
   ) : window.uiContractFixture === 'leistungen' ? (
     <LeistungenContractFixture />

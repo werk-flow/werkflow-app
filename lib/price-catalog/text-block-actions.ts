@@ -46,6 +46,8 @@ export async function saveTextBlock(
     const caller = await resolveManagerContext();
     if (!caller.success) return caller;
     const { orgId, userId } = caller.context;
+    // Another tab may have switched the active organization since the form was rendered.
+    if (orgId !== input.organizationId) return { success: false, error: 'organization_changed' };
     const { data, error } = await createSupabaseAdminClient().rpc(
       'save_offer_text_block',
       rpcArgs('save_offer_text_block', {

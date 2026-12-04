@@ -38,7 +38,7 @@ async function TextBlocksData({
       </>
     );
   }
-  return <TextBlocksContent {...page} query={query} />;
+  return <TextBlocksContent {...page} query={query} organizationId={organizationId} />;
 }
 
 export default async function TextbausteinePage({

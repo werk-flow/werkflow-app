@@ -86,6 +86,7 @@ declare global {
       | 'inventory-movements'
       | 'leistungen'
       | 'leistungen-packages'
+      | 'textbausteine'
       | 'customer-conditions'
       | 'customer-conditions-section'
       | 'customer-payment-terms'

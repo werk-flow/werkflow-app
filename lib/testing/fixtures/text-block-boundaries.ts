@@ -41,6 +41,7 @@ mock.module('next/cache', () => ({
 const { saveTextBlock, setTextBlockArchived } = await import('@/lib/price-catalog/text-block-actions');
 
 const saveInput = {
+  organizationId: ORGANIZATION_A,
   textBlockId: ownId,
   expectedVersion: 1,
   attemptKey: '99b00000-0000-4000-8000-000000000001',
@@ -86,6 +87,19 @@ await assertRefused(
   world,
   [['setTextBlockArchived foreign', () => setTextBlockArchived({ textBlockId: foreignId, archived: true })]],
   { success: false, error: 'text_block_not_found' },
+  'reads',
+);
+
+// A form rendered for another organization than the active one is refused before any write.
+await assertRefused(
+  world,
+  [
+    [
+      'saveTextBlock other organization',
+      () => saveTextBlock({ ...saveInput, organizationId: ORGANIZATION_B }),
+    ],
+  ],
+  { success: false, error: 'organization_changed' },
   'reads',
 );
 

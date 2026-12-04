@@ -75,4 +75,5 @@ export const TEXT_BLOCK_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   text_block_changed:
     'Jemand hat den Textbaustein gerade geändert. Schließe den Dialog und öffne ihn neu, deine Eingaben gehen dabei verloren.',
   text_block_not_found: 'Den Textbaustein gibt es nicht mehr.',
+  organization_changed: 'Inzwischen ist eine andere Organisation aktiv. Lade die Seite neu.',
 };
