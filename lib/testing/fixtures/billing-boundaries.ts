@@ -7,6 +7,7 @@
 // article prices; the reader for invoice drafts carries no cost.
 // supabase/tests/billing_steps.sql proves the functions' refusals, grants and bounds.
 import assert from 'node:assert/strict';
+import { mock } from 'bun:test';
 import {
   CALLER_ID,
   ORGANIZATION_A,
@@ -110,6 +111,13 @@ const world = installActionWorld({
     },
   ],
 });
+
+const revalidated: string[] = [];
+mock.module('next/cache', () => ({
+  updateTag: () => {},
+  revalidatePath: (path: string) => revalidated.push(path),
+  revalidateTag: () => {},
+}));
 
 const { saveBillingStep } = await import('@/lib/orders/billing-actions');
 const { readBillingReview, readReviewedPositions } = await import('@/lib/orders/billing-reads');
@@ -579,11 +587,19 @@ const disputedStep = (attemptKey: string) =>
       },
     ],
   });
+revalidated.length = 0;
 assert.deepEqual(await disputedStep(savedAttempt), { success: true, stepId, number: 1 });
+assert.deepEqual(
+  revalidated,
+  [`/auftraege/abrechnung/auftrag/${ownJob}`],
+  'a replayed save revalidates the billing review',
+);
+revalidated.length = 0;
 assert.deepEqual(await disputedStep('96300000-0000-4000-8000-000000000112'), {
   success: false,
   error: 'source_not_found',
 });
+assert.deepEqual(revalidated, [], 'a refused save does not revalidate the billing review');
 assert.equal(world.rpcCalls.filter((call) => call.name === 'save_billing_step').length, 0);
 
 // A new material position carries the office's price and no cost: the database keeps its line's

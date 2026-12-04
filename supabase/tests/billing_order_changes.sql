@@ -233,6 +233,15 @@ begin
 end;
 $$;
 
+-- Another organization reads no change while the same-organization review above lists it.
+do $$
+begin
+  if pg_temp.review('39900000-0000-4000-8000-000000000011') -> 'changes' is distinct from '[]'::jsonb then
+    raise exception 'another organization reads the job''s changes';
+  end if;
+end;
+$$;
+
 -- A step hands on the change's lines at their own prices; each is billable once.
 do $$
 declare
@@ -339,15 +348,6 @@ begin
   end if;
   perform pg_temp.expect_refusal('a step names a withdrawn Nachtrag''s line',
     $q$select pg_temp.save(jsonb_build_array(pg_temp.changed('1.2', '0.5')), 3)$q$, 'source_not_found');
-end;
-$$;
-
--- Another organization reads no change of the job.
-do $$
-begin
-  if pg_temp.review('39900000-0000-4000-8000-000000000011') -> 'changes' is distinct from '[]'::jsonb then
-    raise exception 'another organization reads the job''s changes';
-  end if;
 end;
 $$;
 

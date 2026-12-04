@@ -212,30 +212,34 @@ async function freezeStep(
   review: BillingReview,
 ): Promise<ActionResult<{ stepId: string; number: number }>> {
   const positions = positionsOf(review, input);
+  let result: ActionResult<{ stepId: string; number: number }>;
   // A press retried after a lost answer may name a source the review no longer lists, such as a
   // Nachtrag disputed since: the step it saved answers it.
-  if ('success' in positions)
-    return (await stepOfAttempt(context, input.work, input.attemptKey)) ?? positions;
-  const withTime = input.positions.some((position) => isTimeKind(position.sourceKind));
-  const { data, error } = await createSupabaseAdminClient().rpc(
-    'save_billing_step',
-    rpcArgs('save_billing_step', {
-      p_actor_id: context.userId,
-      p_organization_id: context.orgId,
-      p_kind: input.work.targetType,
-      p_work_id: input.work.targetId,
-      p_expected_steps: input.expectedSteps,
-      p_attempt_key: input.attemptKey,
-      p_corrects_step_id: input.correction?.stepId ?? null,
-      p_positions: positions,
-      ...(withTime ? { p_time_revision: review.timeRevision } : {}),
-    }),
-  );
-  const saved = savedSchema.safeParse(data);
-  if (error || !saved.success)
-    return refusal(error, 'save_failed', 'saveBillingStep: save_billing_step failed');
-  revalidatePath(billingReviewHref(input.work));
-  return { success: true, ...saved.data };
+  if ('success' in positions) {
+    result = (await stepOfAttempt(context, input.work, input.attemptKey)) ?? positions;
+  } else {
+    const withTime = input.positions.some((position) => isTimeKind(position.sourceKind));
+    const { data, error } = await createSupabaseAdminClient().rpc(
+      'save_billing_step',
+      rpcArgs('save_billing_step', {
+        p_actor_id: context.userId,
+        p_organization_id: context.orgId,
+        p_kind: input.work.targetType,
+        p_work_id: input.work.targetId,
+        p_expected_steps: input.expectedSteps,
+        p_attempt_key: input.attemptKey,
+        p_corrects_step_id: input.correction?.stepId ?? null,
+        p_positions: positions,
+        ...(withTime ? { p_time_revision: review.timeRevision } : {}),
+      }),
+    );
+    const saved = savedSchema.safeParse(data);
+    if (error || !saved.success)
+      return refusal(error, 'save_failed', 'saveBillingStep: save_billing_step failed');
+    result = { success: true, ...saved.data };
+  }
+  if (result.success) revalidatePath(billingReviewHref(input.work));
+  return result;
 }
 
 /** Freezes one billing step of a job or project with an order: new decisions, or a correction of a step. */
