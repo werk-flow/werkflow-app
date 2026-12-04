@@ -9,7 +9,7 @@ import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { createPurchaseOrderInputSchema, type CreatePurchaseOrderInput } from './order-schemas';
-import { INVENTORY_UNITS } from './units';
+import { INVENTORY_UNITS, isInventoryUnitCode } from './units';
 
 // Admin and Büro record and cancel orders from a wholesaler (migration
 // 20271020140001). The database functions recheck the role and find the
@@ -57,6 +57,9 @@ export async function createPurchaseOrder(
   const auth = await resolveManagerContext();
   if (!auth.success) return auth;
   const input = parsed.data;
+  // An article with a unit outside the list („Einheit prüfen“) is ordered once its unit is fixed.
+  if (input.lines.some((line) => !isInventoryUnitCode(line.unit)))
+    return { success: false, error: 'unit_unknown' };
   const admin = createSupabaseAdminClient();
 
   // Each line counts in the unit the dialog showed; the database refuses an article whose unit changed since.

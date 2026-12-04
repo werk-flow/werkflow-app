@@ -27,6 +27,7 @@ import { describeFailure } from '@/lib/action-messages';
 import { createPurchaseOrder } from '@/lib/inventory/order-actions';
 import { PURCHASE_ORDER_LINE_LIMIT, type PurchaseOrderTarget } from '@/lib/inventory/order-schemas';
 import { getInventoryUnitLabel } from '@/lib/inventory/types';
+import { isInventoryUnitCode } from '@/lib/inventory/units';
 import { parseBoundedDecimalInput } from '@/lib/ui/decimal';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
@@ -38,11 +39,14 @@ const MESSAGES = {
   work_changed: 'Der Auftrag wurde inzwischen in ein anderes Projekt verschoben. Versuche es noch einmal.',
   work_cancelled: 'Diese Arbeit ist abgebrochen. Für sie lässt sich nichts mehr bestellen.',
   item_not_found: 'Ein Artikel ist archiviert oder gelöscht. Entferne ihn aus der Bestellung.',
+  unit_unknown: UNIT_UNKNOWN,
   unit_changed:
     'Die Einheit eines Artikels wurde inzwischen geändert. Entferne ihn und füge ihn neu hinzu, damit die Menge in der richtigen Einheit zählt.',
   purchase_order_idempotency_conflict:
     'Diese Bestellung wurde schon mit anderen Angaben gespeichert. Schließe das Formular und prüfe die Bestellungen.',
 };
+const UNIT_UNKNOWN =
+  'Dieser Artikel hat eine Einheit außerhalb der Liste („Einheit prüfen“). Wähle im Inventar beim Artikel eine Einheit aus der Liste, dann bestelle ihn.';
 const FAILED = 'Die Bestellung konnte nicht gespeichert werden. Versuche es mit denselben Angaben erneut.';
 
 const TARGET_KINDS: Record<PurchaseOrderTarget['kind'], string> = {
@@ -375,9 +379,13 @@ function TargetPicker({
 function OrderLines({ form }: { form: OrderForm }) {
   const { lines, setLines, isPending: disabled, attempted, errors } = form;
   const articles = useJobEntityOptions({ kind: 'inventory-items' }, []);
+  const [pickError, setPickError] = useState<string | null>(null);
   const add = (itemId: string) => {
     const option = articles.options.find((candidate) => candidate.value === itemId);
     if (!option || lines.some((line) => line.itemId === itemId)) return;
+    // The order counts in the article's unit; one outside the list would be refused on saving.
+    setPickError(isInventoryUnitCode(option.unit ?? '') ? null : UNIT_UNKNOWN);
+    if (!isInventoryUnitCode(option.unit ?? '')) return;
     setLines((current) => [
       ...current,
       { itemId, name: option.label, unit: option.unit ?? '', quantity: '1' },
@@ -389,7 +397,7 @@ function OrderLines({ form }: { form: OrderForm }) {
         label="Artikel hinzufügen"
         htmlFor="order-article"
         required
-        error={attempted ? errors['order-article'] : undefined}
+        error={pickError ?? (attempted ? errors['order-article'] : undefined)}
         description={`Eigene Artikel in ihrer Lagereinheit, höchstens ${PURCHASE_ORDER_LINE_LIMIT}.`}
       >
         <SearchableSelect

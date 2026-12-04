@@ -77,6 +77,14 @@ await assertRefused(
   'one-call',
 );
 
+// An article with a unit outside the list is refused before any database call.
+await assertRefused(
+  world,
+  [['legacy unit', () => createPurchaseOrder({ ...input, lines: [{ itemId, quantity: 5, unit: 'Stk.' }] })]],
+  { success: false, error: 'unit_unknown' },
+  'none',
+);
+
 // The office's order names its organization, actor, target and the unit the dialog showed.
 refuseForeignIds(world, new Map(), orderId);
 assert.deepEqual(await createPurchaseOrder(input), { success: true, orderId });
