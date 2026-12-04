@@ -174,6 +174,31 @@ ${source}`,
   expect(select('app/page.tsx')).toEqual([]);
 });
 
+test('a glob created in a scanner helper declares the inputs its importing test inherits', () => {
+  const scanner = 'lib/conventions/custom-scanner.test.ts';
+  const helper = 'lib/conventions/order-files.ts';
+  const constructor = "import { Glob as FileGlob } from 'bun'; export const files = new FileGlob('*.ts');";
+  const sources = new Map<string, string>([
+    [scanner, "import { files } from './order-files'; for await (const file of files.scan('lib/orders')) {}"],
+    [helper, constructor],
+  ]);
+  const select = (): string[] => changedCheckPlan(['lib/orders/reads.ts'], () => false, sources).unitTests;
+  expect(select).toThrow('Declare its inputs');
+  sources.set(helper, `// check:changed scans lib/orders/*.ts\n${constructor}`);
+  expect(select()).toEqual([`./${scanner}`]);
+});
+
+test('the scanner guard allows a lexical scan and a glob used for a single match', () => {
+  const scanner = 'lib/conventions/lexer.test.ts';
+  const sources = new Map([
+    [
+      scanner,
+      "// Unlike Bun.Glob, this only reads text.\nconst scanner = ts.createScanner(version); scanner.scan();\nnew Bun.Glob('*.sql').match(file);",
+    ],
+  ]);
+  expect(changedCheckPlan(['supabase/tests/orders.sql'], () => false, sources).unitTests).toEqual([]);
+});
+
 test('a change to the assertion ratchet selects the test of its recorded counts', () => {
   const plan = changedCheckPlan(['eslint-rules/type-assertion-ratchet.json'], () => true, conventionSources);
   expect(plan.unitTests).toContain('./lib/conventions/type-assertions.test.ts');

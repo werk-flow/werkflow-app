@@ -29,6 +29,31 @@ function productRootsAt(identifier: ts.Identifier): readonly string[] {
   return roots;
 }
 
+function globConstructors(source: ts.SourceFile): Set<string> {
+  const constructors = new Set<string>();
+  for (const statement of source.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    if (statement.moduleSpecifier.text !== 'bun') continue;
+    const bindings = statement.importClause?.namedBindings;
+    if (!bindings || !ts.isNamedImports(bindings)) continue;
+    for (const binding of bindings.elements)
+      if ((binding.propertyName ?? binding.name).text === 'Glob') constructors.add(binding.name.text);
+  }
+  return constructors;
+}
+
+/** A glob passed around may enumerate files. An immediate match only checks a supplied path. */
+function createsScannerGlob(node: ts.NewExpression, constructors: ReadonlySet<string>): boolean {
+  const { expression, parent } = node;
+  const isGlob =
+    (ts.isIdentifier(expression) && constructors.has(expression.text)) ||
+    (ts.isPropertyAccessExpression(expression) &&
+      ts.isIdentifier(expression.expression) &&
+      expression.expression.text === 'Bun' &&
+      expression.name.text === 'Glob');
+  return isGlob && !(ts.isPropertyAccessExpression(parent) && parent.name.text === 'match');
+}
+
 function scanOf(file: string, text: string): Scan {
   const globs = [...text.matchAll(/^\/\/ check:changed scans (.+)$/gm)].flatMap((match) =>
     (match[1] ?? '')
@@ -38,18 +63,20 @@ function scanOf(file: string, text: string): Scan {
       .map((pattern) => new Bun.Glob(pattern)),
   );
   const roots = new Set<string>();
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const constructors = globConstructors(source);
   let walksTree = false;
-  const mentionsGlob = /\bGlob\b/.test(text);
   function visit(node: ts.Node): void {
     if (ts.isIdentifier(node)) {
-      if (TREE_READER.test(node.text) || (mentionsGlob && node.text === 'scan')) walksTree = true;
+      if (TREE_READER.test(node.text)) walksTree = true;
       if (node.text === 'listProductSources') for (const root of productRootsAt(node)) roots.add(root);
     }
+    if (ts.isNewExpression(node) && createsScannerGlob(node, constructors)) walksTree = true;
     if (ts.isStringLiteral(node) && node.text === 'ls-files') walksTree = true;
     ts.forEachChild(node, visit);
   }
   if (file !== `${DIRECTORY}/product-sources.ts`) {
-    visit(ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true));
+    visit(source);
     if (walksTree && globs.length === 0)
       throw new Error(
         `${file} walks repository files. Declare its inputs with // check:changed scans <globs>.`,
