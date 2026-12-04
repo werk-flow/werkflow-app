@@ -3,8 +3,9 @@
 // carries the caller's organization and person with the tiers, another
 // organization's offer is refused by the one function it calls; the reader
 // asks for the work in the caller's organization only, answers another
-// organization's work as no work, takes an order's tiers before an
-// Abrechnungsgrundlage's, and never answers tiers it cannot trust.
+// organization's work as no work, takes the tier an order's Annahme ticked,
+// else its tiers, before an Abrechnungsgrundlage's, and never answers tiers
+// it cannot trust.
 // supabase/tests/offer_skonto_tiers.sql proves the functions' shape check, freeze, grants and history.
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
@@ -111,7 +112,7 @@ for (const role of ['admin', 'buero'] as const) {
 
   // The reader asks in the caller's organization only: another organization's job is no work there.
   const answers = new Map<string, unknown>([
-    [ownJob, { orders: [{ tiers: willert }], chargingBasis: null }],
+    [ownJob, { orders: [{ tiers: willert, chosenTier: null }], chargingBasis: null }],
     [foreignJob, null],
   ]);
   world.rpc = ({ name, args }) =>
@@ -143,12 +144,28 @@ for (const role of ['admin', 'buero'] as const) {
 
   // Work without an order or an Abrechnungsgrundlage has no terms; orders that agreed different tiers
   // are a conflict, never a pick.
-  const order = (tiers: unknown) => ({ tiers });
+  const order = (tiers: unknown, chosenTier: unknown = null) => ({ tiers, chosenTier });
   answers.set(ownJob, { orders: [], chargingBasis: null });
   assert.deepEqual(await readWorkSkontoTerms(jobTarget), { success: true, tiers: [], source: null });
   answers.set(ownJob, { orders: [order([]), order([])], chargingBasis: null });
   assert.deepEqual(await readWorkSkontoTerms(jobTarget), { success: true, tiers: [], source: 'angebot' });
   answers.set(ownJob, { orders: [order(willert), order([])], chargingBasis: null });
+  assert.deepEqual(await readWorkSkontoTerms(jobTarget), { success: false, error: 'skonto_terms_conflict' });
+
+  // The tier the customer ticked at the Annahme is the work's one tier; orders agree on it or conflict,
+  // also with an order whose Annahme ticked none.
+  const [twenty, fifty] = willert;
+  answers.set(ownJob, { orders: [order(willert, fifty), order(willert, fifty)], chargingBasis: null });
+  assert.deepEqual(await readWorkSkontoTerms(jobTarget), {
+    success: true,
+    tiers: [fifty],
+    source: 'auftrag',
+  });
+  answers.set(ownJob, { orders: [order(willert, fifty), order(willert, twenty)], chargingBasis: null });
+  assert.deepEqual(await readWorkSkontoTerms(jobTarget), { success: false, error: 'skonto_terms_conflict' });
+  answers.set(ownJob, { orders: [order(willert, fifty), order(willert)], chargingBasis: null });
+  assert.deepEqual(await readWorkSkontoTerms(jobTarget), { success: false, error: 'skonto_terms_conflict' });
+  answers.set(ownJob, { orders: [order([fifty], fifty), order([fifty])], chargingBasis: null });
   assert.deepEqual(await readWorkSkontoTerms(jobTarget), { success: false, error: 'skonto_terms_conflict' });
 
   // Work without an order answers its Abrechnungsgrundlage's newest tiers, none included; an order's
@@ -170,6 +187,8 @@ for (const role of ['admin', 'buero'] as const) {
 
   // Tiers of another shape, or a failed read, are a load failure, never terms.
   answers.set(ownJob, { orders: [order(willert.toReversed())], chargingBasis: null });
+  assert.deepEqual(await readWorkSkontoTerms(jobTarget), { success: false, error: 'load_failed' });
+  answers.set(ownJob, { orders: [order(willert, { ...fifty, skontoBasisPoints: 0 })], chargingBasis: null });
   assert.deepEqual(await readWorkSkontoTerms(jobTarget), { success: false, error: 'load_failed' });
   answers.set(ownJob, { orders: [], chargingBasis: { tiers: willert.toReversed() } });
   assert.deepEqual(await readWorkSkontoTerms(jobTarget), { success: false, error: 'load_failed' });

@@ -437,7 +437,7 @@ begin
     if has_table_privilege(v_role, 'public.offer_acceptances', 'SELECT')
       or has_table_privilege(v_role, 'public.offer_acceptance_withdrawals', 'SELECT')
       or has_function_privilege(v_role,
-        'public.accept_offer(uuid,uuid,uuid,integer,uuid,integer,text,date,text,text,text[],jsonb)', 'EXECUTE')
+        'public.accept_offer(uuid,uuid,uuid,integer,uuid,integer,text,date,text,text,text[],jsonb,jsonb)', 'EXECUTE')
       or has_function_privilege(v_role,
         'public.withdraw_offer_acceptance(uuid,uuid,uuid,integer,uuid,text)', 'EXECUTE')
       or has_function_privilege(v_role, 'public.close_offer(uuid,uuid,uuid,integer,uuid,text,text)', 'EXECUTE')

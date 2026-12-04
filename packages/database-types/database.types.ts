@@ -7802,6 +7802,7 @@ export type Database = {
           recorded_by: string | null;
           revision: number;
           scope: Json;
+          skonto_tier: Json | null;
           tax_cents: number;
         };
         Insert: {
@@ -7819,6 +7820,7 @@ export type Database = {
           recorded_by?: string | null;
           revision: number;
           scope: Json;
+          skonto_tier?: Json | null;
           tax_cents: number;
         };
         Update: {
@@ -7836,6 +7838,7 @@ export type Database = {
           recorded_by?: string | null;
           revision?: number;
           scope?: Json;
+          skonto_tier?: Json | null;
           tax_cents?: number;
         };
         Relationships: [
@@ -19283,6 +19286,7 @@ export type Database = {
           p_offer_id: string;
           p_organization_id: string;
           p_revision: number;
+          p_skonto_choice?: Json;
           p_totals: Json;
         };
         Returns: Json;
@@ -19301,6 +19305,7 @@ export type Database = {
           p_offer_id: string;
           p_organization_id: string;
           p_revision: number;
+          p_skonto_choice?: Json;
           p_totals: Json;
         };
         Returns: Json;

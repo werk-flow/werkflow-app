@@ -8,8 +8,9 @@ import { parsePercentHundredths } from './content-form';
 // points (hundredths of a percent). The sent revision freezes them, and the
 // accepted revision's are the work's Skonto terms
 // (supabase/migrations/20271001140000_agree_skonto_for_anzahlung_on_offer_terms.sql,
-// whose app_private.skonto_tiers_are_valid holds the same shape). WerkFlow
-// picks no tier here and deducts nothing: the Schlussrechnung does.
+// whose app_private.skonto_tiers_are_valid holds the same shape). The Annahme
+// records the tier the customer ticked (20271020220000). WerkFlow deducts
+// nothing here: the Schlussrechnung does.
 
 /** At most this many tiers per offer. */
 export const MAX_SKONTO_TIERS = 5;
@@ -19,11 +20,15 @@ export type SkontoTier = { prepaymentShareBasisPoints: number; skontoBasisPoints
 
 const basisPointsSchema = z.number().int().min(1).max(10_000);
 
+/** One tier, as the Annahme records the one the customer ticked. */
+export const skontoTierSchema = z.strictObject({
+  prepaymentShareBasisPoints: basisPointsSchema,
+  skontoBasisPoints: basisPointsSchema,
+});
+
 /** The tiers as stored and saved: ordered by share, each share once. */
 export const skontoTiersSchema = z
-  .array(
-    z.strictObject({ prepaymentShareBasisPoints: basisPointsSchema, skontoBasisPoints: basisPointsSchema }),
-  )
+  .array(skontoTierSchema)
   .max(MAX_SKONTO_TIERS)
   .refine((tiers) =>
     tiers.every(

@@ -288,7 +288,7 @@ begin
     raise exception 'the employee on the customer''s job may access the attached document';
   end if;
   foreach v_role in array array['anon', 'authenticated'] loop
-    if has_function_privilege(v_role, 'public.accept_offer_with_document(uuid,uuid,uuid,integer,uuid,integer,text,date,text,text,text[],jsonb,jsonb)', 'EXECUTE')
+    if has_function_privilege(v_role, 'public.accept_offer_with_document(uuid,uuid,uuid,integer,uuid,integer,text,date,text,text,text[],jsonb,jsonb,jsonb)', 'EXECUTE')
       or has_table_privilege(v_role, 'public.offer_acceptance_documents', 'SELECT') then
       raise exception '% reaches the Annahme''s documents', v_role;
     end if;

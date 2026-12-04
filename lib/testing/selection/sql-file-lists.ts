@@ -34,6 +34,7 @@ export const OFFER_SQL_FILES: readonly string[] = [
   'offer_skonto_tiers.sql',
   'offer_acceptance.sql',
   'offer_acceptance_document.sql',
+  'offer_acceptance_skonto_tier.sql',
   'offer_conversion.sql',
   'offer_conversion_concurrency.sql',
   'billing_steps.sql',

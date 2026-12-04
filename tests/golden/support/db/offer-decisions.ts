@@ -78,6 +78,8 @@ export async function seedDecidedOffer(
   title: string,
   stage: OfferDecisionStage,
   skontoTiers: readonly SkontoTier[] = [],
+  /** The tier the customer ticked at the Annahme; left out, none is recorded, as the previous build did. */
+  skontoTier?: SkontoTier,
 ): Promise<string> {
   const admin = createAdminClient();
   const organization = { p_actor_id: world.users.buero.id, p_organization_id: world.orgId };
@@ -159,6 +161,7 @@ export async function seedDecidedOffer(
         p_note: 'Unterschriebenes Angebot per Post zurück.',
         p_chosen_options: ['1.2', '1.3'],
         p_totals: ACCEPTED_TOTALS,
+        ...(skontoTier ? { p_skonto_choice: { tier: skontoTier } } : {}),
       })
       .throwOnError();
   }

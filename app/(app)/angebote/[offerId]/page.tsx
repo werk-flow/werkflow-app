@@ -21,8 +21,8 @@ import { RouteRedirect } from '@/components/shared/route-redirect';
 import { SubpageHeader } from '@/components/shared/subpage-header';
 import { logError } from '@/lib/logging';
 import { getManagerAssigneeOptions } from '@/lib/members/profile-name';
-import type { RevisionContent } from '@/lib/offers/accepted-scope';
-import { readRevisionContent } from '@/lib/offers/decision-reads';
+import type { SentRevision } from '@/lib/offers/accepted-scope';
+import { readSentRevision } from '@/lib/offers/decision-reads';
 import { readOfferWithRevisions } from '@/lib/offers/reads';
 import type { OfferRevision, OfferWithCosts } from '@/lib/offers/types';
 import { readOfferExtra, readOfferWork } from '@/lib/orders/reads';
@@ -66,11 +66,11 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
       ? await getManagerAssigneeOptions(createSupabaseAdminClient(), membership.orgId)
       : null;
   // A sent offer, or the draft of its next revision, awaits the customer's decision on the newest
-  // sent revision, whose frozen content the Annahme offers options from.
+  // sent revision, whose frozen content and tiers the Annahme offers options and tiers from.
   const [newest] = revisions;
   const [awaited, work, extra] = await Promise.all([
     newest && (offer.status === 'gesendet' || offer.status === 'entwurf')
-      ? readRevisionContent(membership.orgId, offer.id, newest.revision).catch((error: unknown) => {
+      ? readSentRevision(membership.orgId, offer.id, newest.revision).catch((error: unknown) => {
           logError('angebot.revision_read_failed', error);
           return 'failed' as const;
         })
@@ -96,7 +96,7 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
           offer={offer}
           owners={owners}
           revisions={revisions}
-          content={awaited === 'failed' ? null : awaited}
+          sent={awaited === 'failed' ? null : awaited}
           work={work}
           extra={extra}
         />
@@ -153,15 +153,15 @@ function OfferPageHeader({
   offer,
   owners,
   revisions,
-  content,
+  sent,
   work,
   extra,
 }: {
   offer: OfferWithCosts;
   owners: Awaited<ReturnType<typeof getManagerAssigneeOptions>> | null;
   revisions: OfferRevision[];
-  /** The newest sent revision's content while the customer's decision is open; null while it cannot be read. */
-  content: RevisionContent | null;
+  /** The newest sent revision while the customer's decision is open; null while it cannot be read. */
+  sent: SentRevision | null;
   /** The work an accepted offer became; `failed` while that cannot be read, so neither step is offered. */
   work: OfferWork | 'failed' | null;
   /** The Nachtrag a Nachtragsangebot prices; `failed` while that cannot be read, so neither step is offered. */
@@ -200,7 +200,7 @@ function OfferPageHeader({
                 startable={offer.status === 'gesendet'}
               />
             )}
-            {revisions[0] && <AcceptOfferButton offer={offer} revision={revisions[0]} content={content} />}
+            {revisions[0] && <AcceptOfferButton offer={offer} revision={revisions[0]} sent={sent} />}
             {sentRevision > 0 && (offer.status === 'gesendet' || offer.status === 'entwurf') && (
               <>
                 <OfferReasonButton offer={offer} step="abgelehnt" />
