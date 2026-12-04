@@ -15,6 +15,9 @@ import type { BillingWork } from '@/lib/orders/billing-types';
 
 const CREATE_FAILED = 'Die Rechnung konnte nicht erstellt werden. Versuche es erneut.';
 
+// The write may have committed before its response failed.
+const AMBIGUOUS_DRAFT_FAILURES: ReadonlySet<string> = new Set(['unexpected_error', 'save_failed']);
+
 /** The German sentence of each refusal of saveRemainingBillingStep. */
 const FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   nothing_to_bill:
@@ -38,7 +41,8 @@ const FAILURE_MESSAGES: Readonly<Record<string, string>> = {
  */
 function draftFailed(stepNumber: number, error: string | null): string {
   const saved = `Abrechnungsschritt ${stepNumber} ist gespeichert.`;
-  if (error === null) return `${saved} Ob die Rechnung angelegt wurde, ist unklar. Versuche es erneut.`;
+  if (error === null || AMBIGUOUS_DRAFT_FAILURES.has(error))
+    return `${saved} Ob die Rechnung angelegt wurde, ist unklar. Versuche es erneut.`;
   const reasons: Readonly<Record<string, string>> = {
     work_without_client:
       'Der Auftrag hat keinen Kunden. Trag zuerst einen Kunden ein, dann versuche es erneut.',

@@ -76,25 +76,28 @@ test('a refused step names its reason and asks for no draft', async ({ page }) =
   expect((await writes(page)).map((call) => call.kind)).toEqual(['saveRemainingBillingStep']);
 });
 
-test('a lost draft answer leaves it open whether the draft exists, and the same press asks again', async ({
-  page,
-}) => {
-  await openContractFixture(page, 'work-invoice-from-remaining');
-  await button(page).click();
-  await expectOpenWrite(page, 1, 'saveRemainingBillingStep');
-  await answerHeldWrite(page, null);
-  await expectOpenWrite(page, 2, 'createInvoiceDraftFromStep');
-  await answerHeldWrite(page, 'lost');
-  await expect(
-    visibleText(
-      page,
-      'Abrechnungsschritt 2 ist gespeichert. Ob die Rechnung angelegt wurde, ist unklar. Versuche es erneut.',
-    ),
-  ).toBeVisible();
-  await button(page).click();
-  await expectOpenWrite(page, 3, 'saveRemainingBillingStep');
-  await answerHeldWrite(page, null);
-  await expectOpenWrite(page, 4, 'createInvoiceDraftFromStep');
-  const [, firstDraft, , secondDraft] = await writes(page);
-  expect(secondDraft?.input).toEqual(firstDraft?.input);
-});
+for (const failure of ['lost', 'unexpected_error', 'save_failed']) {
+  test(`an ambiguous draft outcome (${failure}) keeps both keys when the same press asks again`, async ({
+    page,
+  }) => {
+    await openContractFixture(page, 'work-invoice-from-remaining');
+    await button(page).click();
+    await expectOpenWrite(page, 1, 'saveRemainingBillingStep');
+    await answerHeldWrite(page, null);
+    await expectOpenWrite(page, 2, 'createInvoiceDraftFromStep');
+    await answerHeldWrite(page, failure);
+    await expect(
+      visibleText(
+        page,
+        'Abrechnungsschritt 2 ist gespeichert. Ob die Rechnung angelegt wurde, ist unklar. Versuche es erneut.',
+      ),
+    ).toBeVisible();
+    await button(page).click();
+    await expectOpenWrite(page, 3, 'saveRemainingBillingStep');
+    await answerHeldWrite(page, null);
+    await expectOpenWrite(page, 4, 'createInvoiceDraftFromStep');
+    const [firstStep, firstDraft, secondStep, secondDraft] = await writes(page);
+    expect(secondStep?.input).toEqual(firstStep?.input);
+    expect(secondDraft?.input).toEqual(firstDraft?.input);
+  });
+}
