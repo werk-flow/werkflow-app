@@ -169,6 +169,9 @@ test('successive refunds cancel the standing amounts exactly and preserve the fi
           for (const field of ['lineNetCents', 'taxCents', 'grossCents'] as const) {
             expect(cancelled.totals[field] + standing.totals[field]).toBe(0);
           }
+          expect(cancelled.lines.map((line) => line.netCents)).toEqual(
+            standing.lines.map((line) => 0 - line.netCents),
+          );
           expect(cancelled.lines.map((line) => line.netCents)).toEqual([
             ...stripe.lines.map((line) => 0 - line.amountCents),
             ...earlier.map((entry) => entry.totalCents),
