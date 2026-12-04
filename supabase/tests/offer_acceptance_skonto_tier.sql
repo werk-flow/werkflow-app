@@ -2,7 +2,7 @@
 -- required when the accepted revision has tiers, refused when it has none,
 -- frozen with the Annahme and its history, and read as the work's terms; the
 -- previous build's Annahme records none
--- (migration 20271020220000_record_the_skonto_tier_with_the_annahme.sql).
+-- (migration 20271105130000_record_the_skonto_tier_with_the_annahme.sql).
 begin;
 
 -- Every later migration must replace the recorders, preserving named calls from older builds.
