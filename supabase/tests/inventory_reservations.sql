@@ -56,18 +56,19 @@ values ('c1800000-0000-4000-8000-0000000000a1', 'c1800000-0000-4000-8000-0000000
   ('c1800000-0000-4000-8000-0000000000d1', 'c1800000-0000-4000-8000-000000000010',
   'c1800000-0000-4000-8000-000000000053', null, 'c1800000-0000-4000-8000-000000000021', 5);
 
-create function pg_temp.refusal(command text) returns text language plpgsql as $$
-begin execute command; return 'booked'; exception when others then return sqlerrm; end $$;
-create function pg_temp.reserved(line uuid, place uuid) returns numeric language sql as $$
-  select coalesce((select quantity from public.inventory_reservations
-    where job_material_line_id = line and location_id = place), 0) $$;
-
 -- This assertion goes red on main before the migration exists.
 do $$ begin
   if to_regprocedure('public.set_job_material_reservation(uuid,uuid,uuid,uuid,uuid,numeric)') is null then
     raise exception 'planned job material must be reservable through one database function';
   end if;
 end $$;
+
+create function pg_temp.refusal(command text) returns text language plpgsql as $$
+begin execute command; return 'booked'; exception when others then return sqlerrm; end $$;
+create function pg_temp.reserved(line uuid, place uuid) returns numeric language sql as $$
+  select coalesce((select quantity from public.inventory_reservations
+    where job_material_line_id = line and location_id = place), 0) $$;
+
 
 -- Competing reservations never exceed stock; the second sees what is left.
 do $$
@@ -108,10 +109,17 @@ begin
   if (select sum(quantity) from public.inventory_reservations where location_id = lager) is distinct from 6 then
     raise exception 'the reservations of a Lager must add up to at most its stock';
   end if;
-  if pg_temp.refusal(format('select public.set_job_material_reservation(%L, %L, %L, %L, %L, 7)',
-      org, admin, line_b, fitting, 'c1800000-0000-4000-8000-000000000031')) is distinct from 'reservation_exceeds_plan' then
-    raise exception 'a line must not reserve more than its open planned quantity';
-  end if;
+  -- Line B plans 6 and holds 2 at the Hauptlager: 5 more at the van fit the plan alone, but only 4 remain.
+  perform public.record_inventory_movement(org, admin, fitting, 'c1800000-0000-4000-8000-000000000031', 'stock_in', 5);
+  begin
+    perform public.set_job_material_reservation(org, admin, line_b, fitting, 'c1800000-0000-4000-8000-000000000031', 5);
+    raise exception 'a line must not hold more than its open planned quantity across Lager';
+  exception when others then
+    get stacked diagnostics detail = pg_exception_detail;
+    if sqlerrm is distinct from 'reservation_exceeds_plan' or detail::numeric is distinct from 4 then
+      raise exception 'the plan cap must count the line''s holds elsewhere: % %', sqlerrm, detail;
+    end if;
+  end;
   if pg_temp.refusal(format('select public.set_job_material_reservation(%L, %L, %L, %L, %L, 1)',
       org, employee, line_b, fitting, lager)) is distinct from 'not_authorized' then
     raise exception 'an employee must not reserve stock';
@@ -347,6 +355,35 @@ begin
     or not exists (select 1 from public.inventory_reservation_events where job_material_line_id = line_c
       and kind = 'released' and location_id = lager and movement_id = take_id) then
     raise exception 'a take must release what its line no longer needs elsewhere, linked to the take';
+  end if;
+end $$;
+
+-- The previous release cancels a line with a take directly: that releases its hold.
+-- An archived article's hold can still be lowered and released, never raised.
+do $$
+declare
+  org constant uuid := 'c1800000-0000-4000-8000-000000000010';
+  admin constant uuid := 'c1800000-0000-4000-8000-000000000001';
+  fitting constant uuid := 'c1800000-0000-4000-8000-000000000020';
+  lager constant uuid := 'c1800000-0000-4000-8000-000000000030';
+  line_e constant uuid := 'c1800000-0000-4000-8000-0000000000e1';
+begin
+  insert into public.job_material_lines (id, organization_id, job_id, item_id, planned_quantity)
+  values (line_e, org, 'c1800000-0000-4000-8000-000000000052', fitting, 4);
+  perform public.record_inventory_movement(org, admin, fitting, lager, 'job_take', -1,
+    'c1800000-0000-4000-8000-000000000052', null, line_e);
+  perform public.set_job_material_reservation(org, admin, line_e, fitting, lager, 2);
+  update public.inventory_items set is_active = false where id = fitting;
+  if public.set_job_material_reservation(org, admin, line_e, fitting, lager, 1) is distinct from 1
+    or pg_temp.refusal(format('select public.set_job_material_reservation(%L, %L, %L, %L, %L, 2)',
+      org, admin, line_e, fitting, lager)) is distinct from 'item_not_found' then
+    raise exception 'an archived article must lower its hold but never raise it';
+  end if;
+  update public.job_material_lines set status = 'cancelled' where id = line_e;
+  if pg_temp.reserved(line_e, lager) is distinct from 0
+    or not exists (select 1 from public.inventory_reservation_events where job_material_line_id = line_e
+      and kind = 'line_removed' and quantity_delta = -1 and actor_id is null) then
+    raise exception 'cancelling a reserved line directly must release its hold in the same statement';
   end if;
 end $$;
 

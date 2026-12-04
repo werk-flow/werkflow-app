@@ -77,7 +77,7 @@ export function InventoryItemCardBody({
           {' '}
           · Bestand {formatInventoryQuantity(item.totalOnHand, item.unit)}
           {item.reservedQuantity > 0 &&
-            ` · Reserviert ${formatInventoryQuantity(item.reservedQuantity, item.unit)}`}{' '}
+            ` · Reserviert ${formatInventoryQuantity(item.reservedQuantity, item.unit, 3)}`}{' '}
           · Offen geplant {formatInventoryQuantity(item.plannedQuantity, item.unit)}
         </span>
       </p>
@@ -146,7 +146,7 @@ export function InventoryItemCells({
         {formatInventoryQuantity(item.totalOnHand, item.unit)}
       </TableCell>
       <TableCell className="text-right tabular-nums text-muted-foreground">
-        {formatInventoryQuantity(item.reservedQuantity, item.unit)}
+        {formatInventoryQuantity(item.reservedQuantity, item.unit, 3)}
       </TableCell>
       <TableCell className="text-right tabular-nums text-muted-foreground">
         {formatInventoryQuantity(item.plannedQuantity, item.unit)}

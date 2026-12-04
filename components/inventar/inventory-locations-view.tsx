@@ -154,7 +154,7 @@ function LocationCard({
                 className="flex flex-wrap items-center justify-between gap-3 px-3 py-2 text-sm"
               >
                 <span className="min-w-0 truncate font-medium">{item.name}</span>
-                <span className="shrink-0 tabular-nums text-muted-foreground">
+                <span className="min-w-0 tabular-nums text-muted-foreground wrap-anywhere">
                   {placeStockText(stock, item.unit)}
                 </span>
                 {item.isActive && item.trackQuantity && location.isActive && (

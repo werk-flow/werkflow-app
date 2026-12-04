@@ -66,11 +66,12 @@ create table public.inventory_reservation_events (
   -- Attribution without a foreign key, as the time ledger keeps it: a person
   -- who only reserved can still delete their account.
   actor_id uuid,
-  -- Two events of one call keep their order: the line's latest event decides „Reservierung gekürzt“.
-  created_at timestamptz not null default clock_timestamp()
+  created_at timestamptz not null default clock_timestamp(),
+  -- Insertion order, which decides a line's latest event whatever the clock does; created_at is for display.
+  sequence bigint generated always as identity
 );
 create index inventory_reservation_events_line_idx
-  on public.inventory_reservation_events (job_material_line_id, created_at desc);
+  on public.inventory_reservation_events (job_material_line_id, sequence desc);
 create index inventory_reservation_events_org_idx on public.inventory_reservation_events (organization_id);
 create index inventory_reservation_events_item_idx on public.inventory_reservation_events (item_id);
 create index inventory_reservation_events_location_idx on public.inventory_reservation_events (location_id);
@@ -130,24 +131,40 @@ before update of quantity_on_hand on public.inventory_stock_levels
 for each row when (new.quantity_on_hand < old.quantity_on_hand)
 execute function app_private.refuse_stock_below_reservations();
 
--- A reserved line keeps its article, stays open and plans at least what it holds.
+-- A reserved line keeps its article and plans at least what it holds. A
+-- cancelling update releases what the line holds in the same statement
+-- (line_removed, no actor known), as the previous release cancels a line with
+-- a take directly; remove_job_material_line releases first and leaves nothing.
 create function app_private.guard_reserved_job_material_line()
 returns trigger
 language plpgsql
-security invoker
+security definer
 set search_path = ''
 as $$
 declare
   v_reserved numeric(12,3);
+  v_reservation public.inventory_reservations;
 begin
   select sum(reservation.quantity) into v_reserved
   from public.inventory_reservations reservation
   where reservation.job_material_line_id = old.id;
-  if v_reserved is not null and (
-    new.item_id <> old.item_id
-    or new.status = 'cancelled'
+  if v_reserved is null then return new; end if;
+  if new.status = 'cancelled' and old.status is distinct from 'cancelled' then
+    perform app_private.lock_item_reservations(old.organization_id, old.item_id);
+    for v_reservation in
+      select * from public.inventory_reservations reservation
+      where reservation.job_material_line_id = old.id
+      order by reservation.location_id
+      for update
+    loop
+      perform app_private.lower_inventory_reservation(v_reservation, v_reservation.quantity,
+        'line_removed', null, null);
+    end loop;
+    return new;
+  end if;
+  if new.item_id <> old.item_id
     or v_reserved > greatest(0, new.planned_quantity - new.taken_quantity)
-  ) then
+  then
     raise exception 'material_line_reserved' using detail = v_reserved::text;
   end if;
   return new;
@@ -212,6 +229,7 @@ declare
   v_reservation public.inventory_reservations;
   v_left numeric(12,3);
   v_excess numeric(12,3);
+  v_cut numeric(12,3);
 begin
   if not exists (
     select 1 from public.inventory_reservations reservation
@@ -238,12 +256,13 @@ begin
     end loop;
   end if;
 
-  -- Stock that still covers the reservations shortens nothing.
-  if (select coalesce(sum(reservation.quantity), 0) from public.inventory_reservations reservation
-      where reservation.organization_id = p_organization_id
-        and reservation.item_id = p_item_id and reservation.location_id = p_location_id) <= p_stock_after then
-    return;
-  end if;
+  -- The place's deficit once, after the taken line is fitted; each shortening
+  -- lowers it by what it took, newest hold first, until none is left.
+  select coalesce(sum(reservation.quantity), 0) - p_stock_after into v_excess
+  from public.inventory_reservations reservation
+  where reservation.organization_id = p_organization_id
+    and reservation.item_id = p_item_id and reservation.location_id = p_location_id;
+  if v_excess <= 0 then return; end if;
   for v_reservation in
     select * from public.inventory_reservations reservation
     where reservation.organization_id = p_organization_id
@@ -251,13 +270,13 @@ begin
     order by reservation.reserved_at desc, reservation.id desc
     for update
   loop
-    select sum(other.quantity) - p_stock_after into v_excess
-    from public.inventory_reservations other
-    where other.organization_id = p_organization_id
-      and other.item_id = p_item_id and other.location_id = p_location_id;
-    exit when coalesce(v_excess, 0) <= 0;
-    perform app_private.lower_inventory_reservation(v_reservation, least(v_reservation.quantity, v_excess),
-      'shortened', p_actor_id, p_movement_id);
+    v_cut := least(v_reservation.quantity, v_excess);
+    -- The take changes this Lager's published stock row in the same transaction:
+    -- that is the shortened line's signal. Touching its line here could wait for
+    -- a reservation of that line, which waits for this article's lock.
+    perform app_private.lower_inventory_reservation(v_reservation, v_cut, 'shortened', p_actor_id, p_movement_id);
+    v_excess := v_excess - v_cut;
+    exit when v_excess <= 0;
   end loop;
 end;
 $$;
@@ -292,6 +311,8 @@ declare
   v_line_elsewhere numeric(12,3);
   v_place_others numeric(12,3);
   v_open numeric(12,3);
+  v_item_usable boolean;
+  v_location_usable boolean;
 begin
   perform 1 from public.organization_members member
     where member.organization_id = p_organization_id and member.user_id = p_actor_id
@@ -318,12 +339,12 @@ begin
     perform 1 from public.projects project
     where project.id = v_line.project_id and project.organization_id = p_organization_id for share;
   end if;
-  perform 1 from public.inventory_items item where item.organization_id = p_organization_id
-    and item.id = v_item and item.is_active and item.track_quantity for share;
-  if not found then raise exception 'item_not_found'; end if;
-  perform 1 from public.inventory_locations location where location.organization_id = p_organization_id
-    and location.id = p_location_id and location.is_active for share;
-  if not found then raise exception 'location_not_found'; end if;
+  -- An archived article or Lager can still lower and release a hold; only raising one needs them active.
+  select item.is_active and item.track_quantity into v_item_usable from public.inventory_items item
+  where item.organization_id = p_organization_id and item.id = v_item;
+  select location.is_active into v_location_usable from public.inventory_locations location
+  where location.organization_id = p_organization_id and location.id = p_location_id;
+  if v_location_usable is null then raise exception 'location_not_found'; end if;
 
   -- Stock row, then line, then the article's reservations: the order of record_inventory_movement.
   select stock.quantity_on_hand into v_on_hand from public.inventory_stock_levels stock
@@ -351,6 +372,8 @@ begin
   if coalesce(v_current.quantity, 0) = v_quantity then return v_quantity; end if;
 
   if v_quantity > coalesce(v_current.quantity, 0) then
+    if not coalesce(v_item_usable, false) then raise exception 'item_not_found'; end if;
+    if not v_location_usable then raise exception 'location_not_found'; end if;
     v_open := greatest(0, v_line.planned_quantity - v_line.taken_quantity);
     select coalesce(sum(reservation.quantity), 0) into v_line_elsewhere
     from public.inventory_reservations reservation
@@ -567,7 +590,7 @@ as $$
       and event.kind in ('reserved', 'released', 'shortened', 'line_removed', 'work_cancelled')
       -- A release by a take on the line itself acknowledges nothing.
       and not (event.kind = 'released' and event.movement_id is not null)
-    order by event.job_material_line_id, event.created_at desc, event.id desc
+    order by event.job_material_line_id, event.sequence desc
   ) latest
   where latest.kind = 'shortened';
 $$;

@@ -22,7 +22,7 @@ import {
 } from '../../../golden/support/steps/inventory';
 import { confirmed, openMenuItem } from '../../../golden/support/steps/shared';
 import { createAdminClient } from '../../../golden/support/db/shared';
-import { seedJob } from '../../../golden/support/db/work';
+import { seedProject } from '../../../golden/support/db/work';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { seedLeistung } from '../../../golden/support/db/price-catalog';
 import {
@@ -334,22 +334,22 @@ export const INVENTORY_OPENERS = {
   },
   'inventory.job-material-reservation': {
     trigger: async ({ page, world }) => {
-      // A job of its own with one planned line, so no other audit's job page gains a line.
-      const jobNumber = await surfaceFixture(world, 'inventory.reservation-job', async () => {
+      // A project of its own with one planned line of its own, so no other audit's page gains a line.
+      const projectNumber = await surfaceFixture(world, 'inventory.reservation-project', async () => {
         const number = `RES-${world.runId}`;
-        const jobId = await seedJob({
+        const projectId = await seedProject({
           orgId: world.orgId,
           actorId: world.users.admin.id,
-          jobNumber: number,
-          title: worldName('Bad Reservierung', world.runId),
+          projectNumber: number,
+          name: worldName('Neubau Reservierung', world.runId),
         });
         const { error } = await createAdminClient().rpc(
           'plan_job_material',
           rpcArgs('plan_job_material', {
             p_organization_id: world.orgId,
             p_actor_id: world.users.admin.id,
-            p_job_id: jobId,
-            p_project_id: null,
+            p_job_id: null,
+            p_project_id: projectId,
             p_item_id: world.inventory.itemId,
             p_planned_quantity: 2,
             p_preferred_location_id: world.inventory.locationId,
@@ -361,7 +361,7 @@ export const INVENTORY_OPENERS = {
         if (error) throw new Error(`Failed to plan the reservation line: ${error.message}`);
         return number;
       });
-      await page.goto(`/auftraege/${jobNumber}`);
+      await page.goto(`/auftraege/projekt/${projectNumber}`);
       return page.getByRole('button', { name: 'Reservieren', exact: true }).first();
     },
     layer: (page) => page.getByRole('dialog', { name: 'Material reservieren', exact: true }),

@@ -474,6 +474,7 @@ export const COLUMN_LABELS: Record<LabeledColumn, string> = {
   month_day: 'Tag im Monat',
   movement_id: 'Bewegungs-ID',
   reserved_at: 'Reserviert seit',
+  sequence: 'Reihenfolge',
   movement_type: 'Bewegungsart',
   mutation_scope: 'Änderungsumfang',
   transfer_id: 'Umlagerung',

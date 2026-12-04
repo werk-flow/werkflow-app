@@ -673,7 +673,11 @@ export const DIALOG_INVENTORY = {
   'components/inventar/job-material-reservation-dialog.tsx#JobMaterialReservationDialog|Material reservieren':
     {
       audits: [
-        { route: '/auftraege/[jobNumber]', role: 'admin', opener: 'inventory.job-material-reservation' },
+        {
+          route: '/auftraege/projekt/[projectNumber]',
+          role: 'admin',
+          opener: 'inventory.job-material-reservation',
+        },
       ],
     },
 } as const satisfies Readonly<Record<string, DialogInventoryEntry>>;

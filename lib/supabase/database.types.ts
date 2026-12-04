@@ -4292,6 +4292,7 @@ export type Database = {
           organization_id: string;
           quantity_after: number;
           quantity_delta: number;
+          sequence: number;
         };
         Insert: {
           actor_id?: string | null;
@@ -4305,6 +4306,7 @@ export type Database = {
           organization_id: string;
           quantity_after: number;
           quantity_delta: number;
+          sequence?: never;
         };
         Update: {
           actor_id?: string | null;
@@ -4318,6 +4320,7 @@ export type Database = {
           organization_id?: string;
           quantity_after?: number;
           quantity_delta?: number;
+          sequence?: never;
         };
         Relationships: [
           {
