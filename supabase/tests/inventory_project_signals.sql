@@ -1,0 +1,123 @@
+\connect postgres supabase_admin
+begin;
+set local search_path = public, extensions, pg_temp;
+create extension if not exists dblink with schema extensions;
+select dblink_connect('project_signal_setup', 'dbname=postgres user=postgres');
+
+create function pg_temp.cleanup_project_signals() returns void language plpgsql as $$
+begin
+  perform dblink_exec('project_signal_setup', $cleanup$
+    delete from public.organizations where id = 'c2400000-0000-4000-8000-000000000010';
+    delete from auth.users where id = 'c2400000-0000-4000-8000-000000000001';
+  $cleanup$);
+end $$;
+select pg_temp.cleanup_project_signals();
+
+-- Committed preconditions keep their initial membership out of each tested transaction.
+select dblink_exec('project_signal_setup', $setup$
+  insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+    raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+  values ('c2400000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000',
+    'authenticated', 'authenticated', 'project-signals@example.test', '', now(), '{}', '{}', now(), now());
+  insert into public.organizations (id, name, admin_id, unique_code)
+  values ('c2400000-0000-4000-8000-000000000010', 'Haustechnik Sonnenberg Projektbedarf',
+    'c2400000-0000-4000-8000-000000000001', 'C24SIGNAL');
+  insert into public.projects (id, organization_id, name, created_by, execution_state_override)
+  values
+    ('c2400000-0000-4000-8000-000000000040', 'c2400000-0000-4000-8000-000000000010', 'Storniert', 'c2400000-0000-4000-8000-000000000001', null),
+    ('c2400000-0000-4000-8000-000000000041', 'c2400000-0000-4000-8000-000000000010', 'Auch storniert', 'c2400000-0000-4000-8000-000000000001', null),
+    ('c2400000-0000-4000-8000-000000000042', 'c2400000-0000-4000-8000-000000000010', 'Gemischt', 'c2400000-0000-4000-8000-000000000001', null),
+    ('c2400000-0000-4000-8000-000000000043', 'c2400000-0000-4000-8000-000000000010', 'Übersteuert', 'c2400000-0000-4000-8000-000000000001', 'in_progress');
+  insert into public.jobs (id, organization_id, title, created_by, project_id, execution_state)
+  values
+    ('c2400000-0000-4000-8000-000000000050', 'c2400000-0000-4000-8000-000000000010', 'Storniert', 'c2400000-0000-4000-8000-000000000001', 'c2400000-0000-4000-8000-000000000040', 'cancelled'),
+    ('c2400000-0000-4000-8000-000000000051', 'c2400000-0000-4000-8000-000000000010', 'Auch storniert', 'c2400000-0000-4000-8000-000000000001', 'c2400000-0000-4000-8000-000000000041', 'cancelled'),
+    ('c2400000-0000-4000-8000-000000000052', 'c2400000-0000-4000-8000-000000000010', 'Stornierter Teil', 'c2400000-0000-4000-8000-000000000001', 'c2400000-0000-4000-8000-000000000042', 'cancelled'),
+    ('c2400000-0000-4000-8000-000000000053', 'c2400000-0000-4000-8000-000000000010', 'Offener Teil', 'c2400000-0000-4000-8000-000000000001', 'c2400000-0000-4000-8000-000000000042', 'not_started'),
+    ('c2400000-0000-4000-8000-000000000054', 'c2400000-0000-4000-8000-000000000010', 'Übersteuerter Teil', 'c2400000-0000-4000-8000-000000000001', 'c2400000-0000-4000-8000-000000000043', 'cancelled');
+  insert into public.inventory_page_signals (organization_id)
+    values ('c2400000-0000-4000-8000-000000000010') on conflict do nothing;
+$setup$);
+
+select dblink_connect('project_signal_test', 'dbname=postgres user=postgres');
+select dblink_exec('project_signal_test', $helper$
+  create temporary table signal_writes (organization_id uuid);
+  create function pg_temp.observe_project_signal() returns trigger language plpgsql as $$
+  begin insert into pg_temp.signal_writes values (new.organization_id); return new; end $$;
+  create function pg_temp.check_project_signal(command text, expected integer) returns void language plpgsql as $$
+  begin
+    update public.inventory_page_signals set updated_at = '2000-01-01'
+      where organization_id = 'c2400000-0000-4000-8000-000000000010';
+    truncate pg_temp.signal_writes;
+    execute command;
+    if exists (select 1 from pg_temp.signal_writes) then
+      raise exception 'membership must not lock the signal before deferred triggers run';
+    end if;
+    set constraints all immediate;
+    if (select count(*) from pg_temp.signal_writes) is distinct from expected::bigint
+      or exists (select 1 from pg_temp.signal_writes where organization_id <> 'c2400000-0000-4000-8000-000000000010') then
+      raise exception 'expected % signal writes, got %', expected, (select count(*) from pg_temp.signal_writes);
+    end if;
+  end $$;
+$helper$);
+
+-- Each case has a new transaction, restoring fixtures and transaction-local state.
+-- No metadata/material write may provide the missing membership invalidation.
+do $tests$
+declare
+  scenario record;
+  message text;
+begin
+  for scenario in select * from (values
+    ('inserting two active jobs into cancelled projects signals once',
+      $case$insert into public.jobs (organization_id, title, created_by, project_id) values
+        ('c2400000-0000-4000-8000-000000000010', 'Neuer Auftrag', 'c2400000-0000-4000-8000-000000000001', 'c2400000-0000-4000-8000-000000000040'),
+        ('c2400000-0000-4000-8000-000000000010', 'Weiterer Auftrag', 'c2400000-0000-4000-8000-000000000001', 'c2400000-0000-4000-8000-000000000041')$case$, 1),
+    ('moving the only active job cancels its source and reopens its target once',
+      $case$update public.jobs set project_id = 'c2400000-0000-4000-8000-000000000040' where id = 'c2400000-0000-4000-8000-000000000053'$case$, 1),
+    ('detaching the only active job cancels its source once',
+      $case$update public.jobs set project_id = null where id = 'c2400000-0000-4000-8000-000000000053'$case$, 1),
+    ('deleting the only active job cancels its project once',
+      $case$delete from public.jobs where id = 'c2400000-0000-4000-8000-000000000053'$case$, 1),
+    ('deleting the last cancelled job returns its project to the empty fallback once',
+      $case$delete from public.jobs where id = 'c2400000-0000-4000-8000-000000000050'$case$, 1),
+    ('ordinary title schedule and legacy status edits do not signal',
+      $case$update public.jobs set title = 'Neuer Titel', planned_date = current_date, status = 'in_bearbeitung' where id = 'c2400000-0000-4000-8000-000000000053'$case$, 0),
+    ('an unchanged project id does not signal',
+      $case$update public.jobs set project_id = project_id where id = 'c2400000-0000-4000-8000-000000000053'$case$, 0),
+    ('moving a cancelled job between nonempty cancelled projects does not signal',
+      $case$update public.jobs set project_id = 'c2400000-0000-4000-8000-000000000041' where id = 'c2400000-0000-4000-8000-000000000052'$case$, 0),
+    ('a project override keeps membership changes silent',
+      $case$delete from public.jobs where id = 'c2400000-0000-4000-8000-000000000054'$case$, 0),
+    ('a move and its reversal leave cancellation unchanged and do not signal',
+      $case$update public.jobs set project_id = 'c2400000-0000-4000-8000-000000000040' where id = 'c2400000-0000-4000-8000-000000000053';
+        update public.jobs set project_id = 'c2400000-0000-4000-8000-000000000042' where id = 'c2400000-0000-4000-8000-000000000053'$case$, 0),
+    ('standalone job creation does not signal project demand',
+      $case$insert into public.jobs (organization_id, title, created_by) values ('c2400000-0000-4000-8000-000000000010', 'Einzelauftrag', 'c2400000-0000-4000-8000-000000000001')$case$, 0)
+  ) cases(invariant, command, expected) loop
+    perform dblink_exec('project_signal_test', 'begin');
+    perform dblink_exec('project_signal_test', $observer$
+      create trigger c24_observe_signal after insert or update on public.inventory_page_signals
+        for each row execute function pg_temp.observe_project_signal();
+    $observer$);
+    perform * from dblink('project_signal_test', format('select pg_temp.check_project_signal(%L, %s)',
+      scenario.command, scenario.expected)) as checked(result text);
+    perform dblink_exec('project_signal_test', 'rollback');
+  end loop;
+exception when others then
+  get stacked diagnostics message = message_text;
+  begin
+    if dblink_is_busy('project_signal_test') = 1 then perform dblink_cancel_query('project_signal_test'); end if;
+    perform dblink_disconnect('project_signal_test');
+    perform pg_temp.cleanup_project_signals();
+    perform dblink_disconnect('project_signal_setup');
+  exception when others then
+    raise exception '%', message using detail = 'Fixture cleanup also failed: ' || sqlerrm;
+  end;
+  raise exception '%: %', scenario.invariant, message;
+end $tests$;
+
+select dblink_disconnect('project_signal_test');
+select pg_temp.cleanup_project_signals();
+select dblink_disconnect('project_signal_setup');
+rollback;
