@@ -318,10 +318,9 @@ describe('test-hygiene/no-unpinned-clock', () => {
     expect(await reported('no-unpinned-clock', source, 'lib/probe/probe.test.tsx')).toHaveLength(5);
   });
 
-  test('a fixed instant and a pinned system time pass; an unpinned browser read fails', async () => {
+  test('fixed instants and derived dates pass; an unpinned browser read fails', async () => {
     const source = [
       "const NOW = new Date('2026-10-14T10:00:00.000Z');",
-      'setSystemTime(NOW);',
       'const later = new Date(NOW.getTime() + 60_000);',
       'const origin = performance.timeOrigin;',
     ].join('\n');

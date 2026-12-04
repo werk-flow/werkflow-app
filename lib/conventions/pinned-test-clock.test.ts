@@ -125,4 +125,110 @@ describe('test-hygiene/no-unpinned-clock scope', () => {
     ).toEqual([]);
     expect(await clockLines('test("date", async ({ businessDate }) => Date.now());', spec)).toEqual([1]);
   });
+
+  test('suite setup runs before per-test setup, including hooks declared after a test', async () => {
+    expect(
+      await clockLines(
+        [
+          imports,
+          'beforeEach(() => setSystemTime());',
+          'beforeAll(() => setSystemTime(0));',
+          'test("reads", () => Date.now());',
+        ].join('\n'),
+      ),
+    ).toEqual([4]);
+    expect(
+      await clockLines(
+        [
+          imports,
+          'beforeAll(() => setSystemTime(0));',
+          'test("reads", () => Date.now());',
+          'beforeEach(() => setSystemTime());',
+        ].join('\n'),
+      ),
+    ).toEqual([3]);
+    expect(
+      await clockLines(
+        [
+          imports,
+          'describe("outer", () => {',
+          'beforeEach(() => setSystemTime());',
+          'describe("inner", () => {',
+          'beforeAll(() => setSystemTime(0));',
+          'test("reads", () => Date.now());',
+          '}); });',
+        ].join('\n'),
+      ),
+    ).toEqual([6]);
+    expect(
+      await clockLines(
+        [imports, 'test("reads", () => Date.now());', 'beforeEach(() => setSystemTime(0));'].join('\n'),
+      ),
+    ).toEqual([]);
+  });
+
+  test('page receiver bindings cannot collide with the process or a shadowed page', async () => {
+    expect(
+      await clockLines(
+        [
+          'test("clock", async ({ page: process }) => {',
+          'await process.clock.setFixedTime(0);',
+          'Date.now();',
+          '});',
+        ].join('\n'),
+        spec,
+      ),
+    ).toEqual([3]);
+    expect(
+      await clockLines(
+        [
+          'test("clock", async ({ page, browser }) => {',
+          'await page.clock.setFixedTime(0);',
+          'await page.evaluate(() => Date.now());',
+          '{',
+          'const page = await browser.newPage();',
+          'await page.evaluate(() => Date.now());',
+          '}',
+          '});',
+        ].join('\n'),
+        spec,
+      ),
+    ).toEqual([6]);
+  });
+
+  test('standard global qualifiers cannot hide a direct clock read', async () => {
+    expect(
+      await clockLines('page.evaluate(() => [window.Date.now(), new globalThis.Date(), self.Date()]);', spec),
+    ).toEqual([1, 1, 1]);
+    expect(await clockLines('global.Date.now(); new globalThis.Date(); window["Date"]["now"]();')).toEqual([
+      1, 1, 1,
+    ]);
+    expect(await clockLines(`${imports}\n${pin}\nglobalThis.Date.now();`)).toEqual([]);
+  });
+
+  test('an awaited fixed pauseAt pins its page, but an unfinished install does not', async () => {
+    expect(
+      await clockLines(
+        [
+          'test("clock", async ({ page }) => {',
+          'await page.clock.install();',
+          "await page.clock.pauseAt(new Date('2100-01-01T10:00:00Z'));",
+          'await page.evaluate(() => Date.now());',
+          '});',
+        ].join('\n'),
+        spec,
+      ),
+    ).toEqual([]);
+    expect(
+      await clockLines(
+        [
+          'test("clock", async ({ page }) => {',
+          'page.clock.install({ time: 0 });',
+          'await page.evaluate(() => Date.now());',
+          '});',
+        ].join('\n'),
+        spec,
+      ),
+    ).toEqual([3]);
+  });
 });

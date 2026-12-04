@@ -27,7 +27,7 @@ const QUARANTINE_REFUSED_PATHS = [
 const BOUNDARY_FIXTURE_REFERENCE = 'testing/fixtures/';
 
 const TEST_ROOTS = new Set(['test', 'it', 'describe']);
-const GLOBAL_OBJECTS = new Set(['window', 'globalThis', 'self']);
+const GLOBAL_OBJECTS = new Set(['window', 'globalThis', 'self', 'global']);
 const FUNCTION_TYPES = new Set(['ArrowFunctionExpression', 'FunctionExpression', 'FunctionDeclaration']);
 const LOOP_TYPES = new Set([
   'ForStatement',
@@ -123,13 +123,16 @@ function visitEager(root, visit, stop = () => false) {
   }
 }
 
+/** Standard global qualifiers do not change which clock a call reads. */
+function clockPath(callee) {
+  const path = calleePath(callee);
+  return (path && GLOBAL_OBJECTS.has(path[0]) ? path.slice(1) : path)?.join('.');
+}
+
 function isClockRead(node) {
-  if (node.type === 'NewExpression')
-    return node.callee.type === 'Identifier' && node.callee.name === 'Date' && !node.arguments.length;
-  if (node.type !== 'CallExpression') return false;
-  const path = calleePath(node.callee);
-  if (!path) return false;
-  const name = path.join('.');
+  if (node.type !== 'NewExpression' && node.type !== 'CallExpression') return false;
+  const name = clockPath(node.callee);
+  if (node.type === 'NewExpression') return name === 'Date' && !node.arguments.length;
   return name === 'Date.now' || name === 'performance.now' || name === 'Date';
 }
 
@@ -389,7 +392,7 @@ function fixedClockValue(node, sourceCode, seen = new Set()) {
   if (!node || seen.has(node)) return false;
   seen.add(node);
   if (node.type === 'Literal') return typeof node.value === 'number' || typeof node.value === 'string';
-  if (node.type === 'NewExpression' && calleePath(node.callee)?.join('.') === 'Date')
+  if (node.type === 'NewExpression' && clockPath(node.callee) === 'Date')
     return node.arguments.length > 0 && node.arguments.every((arg) => fixedClockValue(arg, sourceCode, seen));
   if (node.type === 'Identifier') {
     const definition = definitionOf(node, sourceCode);
@@ -413,6 +416,21 @@ function importedClockName(node, sourceCode) {
   return null;
 }
 
+const PROCESS_CLOCK = Symbol('process clock');
+
+/** A receiver's lexical binding and member path, so shadowed page names stay separate. */
+function clockReceiver(node, sourceCode) {
+  const path = calleePath(node);
+  if (!path) return null;
+  let root = node;
+  while (root.type === 'MemberExpression') root = root.object;
+  if (root.type !== 'Identifier') return null;
+  return {
+    binding: definitionOf(root, sourceCode) ?? sourceCode.scopeManager.globalScope,
+    path: path.join('.'),
+  };
+}
+
 /** A direct pin or reset. A pin inside a conditional or another test cannot establish this clock. */
 function clockChange(statement, domain, sourceCode) {
   if (statement.type !== 'ExpressionStatement') {
@@ -434,11 +452,14 @@ function clockChange(statement, domain, sourceCode) {
   const path = calleePath(call.callee);
   const processPin = importedClockName(call.callee, sourceCode) === 'setSystemTime';
   const pagePin =
-    path?.at(-2) === 'clock' && ['install', 'setFixedTime', 'setSystemTime'].includes(path.at(-1));
-  if (processPin && domain === 'process') return fixedClockValue(call.arguments[0], sourceCode);
-  if (!pagePin || call.callee.type !== 'MemberExpression') return null;
+    path?.at(-2) === 'clock' && ['install', 'setFixedTime', 'setSystemTime', 'pauseAt'].includes(path.at(-1));
+  if (processPin && domain === PROCESS_CLOCK) return fixedClockValue(call.arguments[0], sourceCode);
+  if (!pagePin || !domain || domain === PROCESS_CLOCK || call.callee.type !== 'MemberExpression') return null;
   const clock = call.callee.object;
-  if (clock.type !== 'MemberExpression' || sourceCode.getText(clock.object) !== domain) return null;
+  if (clock.type !== 'MemberExpression') return null;
+  const receiver = clockReceiver(clock.object, sourceCode);
+  if (!receiver || receiver.binding !== domain.binding || receiver.path !== domain.path) return null;
+  if (statement.expression.type !== 'AwaitExpression') return false;
   const value =
     path.at(-1) === 'install'
       ? call.arguments[0]?.properties?.find((property) => keyName(property) === 'time')?.value
@@ -446,45 +467,52 @@ function clockChange(statement, domain, sourceCode) {
   return fixedClockValue(value, sourceCode);
 }
 
-/** Earlier direct statements and enclosing setup hooks establish a pin. Teardown hooks do not. */
+/** Registration statements run first, then all suite hooks, then per-test hooks and the test body. */
 function hasPinnedClock(node, sourceCode) {
   const browserCall = browserCallbackCall(node);
   const domain = !browserCall
-    ? 'process'
+    ? PROCESS_CLOCK
     : browserCall.callee.type === 'MemberExpression'
-      ? sourceCode.getText(browserCall.callee.object)
+      ? clockReceiver(browserCall.callee.object, sourceCode)
       : null;
   const scopes = [];
-  let inTest = false;
+  let testFunction = null;
   for (let ancestor = node.parent; ancestor; ancestor = ancestor.parent) {
     if (ancestor.type === 'Program' || ancestor.type === 'BlockStatement') scopes.unshift(ancestor);
     const path = calleePath(ancestor.parent?.callee ?? {});
-    if (FUNCTION_TYPES.has(ancestor.type) && isRegistration(path) && !path.includes('describe'))
-      inTest = true;
+    if (
+      !testFunction &&
+      FUNCTION_TYPES.has(ancestor.type) &&
+      isRegistration(path) &&
+      !path.includes('describe')
+    )
+      testFunction = ancestor;
   }
+  const registration = scopes.filter((scope) => testFunction && scope.range[0] < testFunction.range[0]);
   let pinned = false;
-  for (const scope of scopes) {
-    for (const statement of scope.body) {
-      if (statement.range[1] > node.range[0]) break;
+  const apply = (statements) => {
+    for (const statement of statements) {
       const change = clockChange(statement, domain, sourceCode);
       if (change !== null) pinned = change;
-      const call = statement.type === 'ExpressionStatement' ? statement.expression : null;
-      if (
-        call?.type !== 'CallExpression' ||
-        !['beforeEach', 'beforeAll'].includes(calleePath(call.callee)?.at(-1))
-      )
-        continue;
-      // A setup hook does not run before a module-level read or describe registration.
-      if (!inTest) continue;
-      const body = call.arguments.find((arg) => FUNCTION_TYPES.has(arg.type))?.body;
-      if (!body) continue;
-      const setups =
-        body.type === 'BlockStatement' ? body.body : [{ type: 'ExpressionStatement', expression: body }];
-      for (const setup of setups) {
-        const setupChange = clockChange(setup, domain, sourceCode);
-        if (setupChange !== null) pinned = setupChange;
+    }
+  };
+  for (const scope of registration) apply(scope.body);
+  for (const hook of ['beforeAll', 'beforeEach']) {
+    for (const scope of registration) {
+      for (const statement of scope.body) {
+        const call = statement.type === 'ExpressionStatement' ? statement.expression : null;
+        if (call?.type !== 'CallExpression' || calleePath(call.callee)?.at(-1) !== hook) continue;
+        const body = call.arguments.find((arg) => FUNCTION_TYPES.has(arg.type))?.body;
+        if (body)
+          apply(
+            body.type === 'BlockStatement' ? body.body : [{ type: 'ExpressionStatement', expression: body }],
+          );
       }
     }
+  }
+  for (const scope of scopes) {
+    if (!registration.includes(scope))
+      apply(scope.body.filter((statement) => statement.range[1] <= node.range[0]));
   }
   return pinned;
 }
@@ -514,7 +542,7 @@ const noUnpinnedClockRule = {
       )
         return;
       // Keep the existing unit-test ban on monotonic timers. Browser measurements belong to no-fixed-time-limit.
-      if (calleePath(node.callee)?.join('.') === 'performance.now') {
+      if (clockPath(node.callee) === 'performance.now') {
         if (/\.test\./.test(relativePath(context))) reads.push(node);
       } else if (!hasPinnedClock(node, sourceCode)) reads.push(node);
     };
