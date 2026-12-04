@@ -176,7 +176,11 @@ const versions: Record<string, unknown[]> = {
     }),
   ],
   [supersededJob]: [
-    version(festpreisV2, 1, { kind: 'festpreis', fixedPriceCents: 48000, fixedPriceText: 'Spülkasten tauschen' }),
+    version(festpreisV2, 1, {
+      kind: 'festpreis',
+      fixedPriceCents: 48000,
+      fixedPriceText: 'Spülkasten tauschen',
+    }),
   ],
   [aufwandJob]: [
     version(aufwandV1, 1, {
@@ -410,7 +414,10 @@ for (const role of ['admin', 'buero'] as const) {
   );
   assert.ok(!world.rpcCalls.some((call) => call.name === 'get_work_charging_bases'));
   assert.deepEqual(await part(supersededJob), { success: false, error: 'source_not_found' });
-  assert.ok(!world.rpcCalls.some((call) => call.name === 'save_billing_step'), `${role}: a superseded part was saved`);
+  assert.ok(
+    !world.rpcCalls.some((call) => call.name === 'save_billing_step'),
+    `${role}: a superseded part was saved`,
+  );
 
   // A part of 120 €: one Pauschale at its amount, named by version 2, as the caller of the own organization.
   world.rpcCalls.length = 0;

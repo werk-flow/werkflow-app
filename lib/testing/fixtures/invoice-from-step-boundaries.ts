@@ -162,7 +162,10 @@ world.rpc = ({ name, args }) => {
           },
           error: null,
         }
-      : { data: { projectOrdered: false, orders: [], material: [], timeJobs: [], time: [], steps: [] }, error: null };
+      : {
+          data: { projectOrdered: false, orders: [], material: [], timeJobs: [], time: [], steps: [] },
+          error: null,
+        };
   if (name === 'get_work_invoiced_billing_positions')
     return {
       data:

@@ -165,7 +165,10 @@ world.rpc = ({ name, args }) => {
   if (name === 'get_offer_price_condition') return { data: { condition: null }, error: null };
   if (name === 'get_billing_review') {
     if (args.p_organization_id !== ORGANIZATION_A || args.p_work_id !== ownJob)
-      return { data: { projectOrdered: false, orders: [], material: [], timeJobs: [], time: [], steps: [] }, error: null };
+      return {
+        data: { projectOrdered: false, orders: [], material: [], timeJobs: [], time: [], steps: [] },
+        error: null,
+      };
     return { data: structuredClone(reviewAnswer), error: null };
   }
   if (name === 'save_billing_step') return { data: { stepId, number: 2, replay: false }, error: null };
