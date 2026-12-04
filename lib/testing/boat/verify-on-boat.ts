@@ -264,6 +264,7 @@ export function evidenceFiles(repository: string): string[] {
     try {
       target = runTargetSchema.parse(JSON.parse(readFileSync(manifest, 'utf8'))).target;
     } catch {
+      // -- An invalid local manifest contributes no run files to the upload; verification still runs on Boat.
       return [];
     }
     if (target !== 'local') return [];

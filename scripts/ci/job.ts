@@ -331,6 +331,7 @@ function commitOf(revision: string | undefined): string | undefined {
   try {
     return git('rev-parse', '--verify', '--quiet', `${revision}^{commit}`);
   } catch {
+    // -- Undefined denotes an unresolved commit; the planner cannot reuse evidence for it.
     return undefined;
   }
 }
@@ -611,6 +612,7 @@ function fullRunMisses(results: readonly (CiResult | { unreadable: string })[]):
     const landed = treesSinceFullRun(history, fullRunsInLedger(ledger, new Date()));
     return unselectedFailures(failed, landedSelections(ledger, landed));
   } catch (error) {
+    // -- This optional measurement is explicitly unknown; job success is decided independently.
     console.info(
       `::warning title=Measurement::The full run's unselected failures cannot be counted (${JSON.stringify(error instanceof Error ? error.message : String(error))}), so the result records them as unknown.`,
     );
@@ -691,6 +693,7 @@ try {
   }
   passed = await bodies[ci.job]();
 } catch (error) {
+  // -- passed remains false on rejection; the result written below fails the job.
   console.error(`::error title=${ci.job}::${error instanceof Error ? error.message : String(error)}`);
 }
 // Before a result is published, the checkout must still hold the tree it names. If not, the job

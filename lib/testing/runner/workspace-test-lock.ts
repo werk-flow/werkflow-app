@@ -126,7 +126,7 @@ export async function withWorkspaceTestLock<T>(
           `[werkflow-test] Workspace lock release also failed: ${error instanceof Error ? error.message : String(error)}`,
         );
       } catch {
-        /* Preserve the original operation failure if diagnostic output is unavailable. */
+        // -- The primary operation already failed and still propagates if secondary logging fails.
       }
     }
   }

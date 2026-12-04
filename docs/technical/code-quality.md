@@ -69,7 +69,7 @@ Wrong turn: consecutive writes with a compensating delete on failure. The delete
 
 ### Show every failure
 
-A failed Supabase read becomes a failure the page shows with a retry (`SectionError`, `RegionLoadError`), never `[]`, `{}` or a missing row. A `loggedRead` site maps its error to `load_failed` before any missing-row guard, so „nicht gefunden“ means absence only. A `catch` that only logs names its best-effort reason.
+A failed Supabase read becomes a failure the page shows with a retry (`SectionError`, `RegionLoadError`), never `[]`, `{}` or a missing row. A `loggedRead` site maps its error to `load_failed` before any missing-row guard, so „nicht gefunden“ means absence only. A tooling catch that returns success or only logs fails `tooling/no-fail-open-catch` in `eslint-rules/tooling-catch-rules.mjs`. Rethrow, return failure or exit nonzero; a safe fallback carries a `-- reason` comment inside its handler.
 
 ### Finish the change
 

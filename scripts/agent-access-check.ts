@@ -180,7 +180,7 @@ function readKeys(): StagingAgentKeys | undefined {
   try {
     return readStagingAgentKeys(home);
   } catch {
-    // The reader's error names only the file; the verdict says `failed`.
+    // -- Undefined produces a failed credential verdict, never an access-check pass.
     return undefined;
   }
 }

@@ -38,6 +38,7 @@ function publishNotes(notes: readonly string[]): void {
     const items = notes.map((note) => `- ${note}\n`).join('');
     appendFileSync(summary, `### Dependency exceptions to clean up\n\n${items}\n`);
   } catch {
+    // -- The optional job-summary write cannot alter dependency validation or its exit code.
     console.error('[security:dependencies] the job summary could not take the notes');
   }
 }

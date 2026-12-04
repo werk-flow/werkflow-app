@@ -111,6 +111,7 @@ function parsedRoom(text: string): WatchAnswer | undefined {
   try {
     answer = JSON.parse(text);
   } catch {
+    // -- Unreadable readings are marked unwatched; heavy runners still enforce kernel slot limits.
     return undefined;
   }
   if (!answer || typeof answer !== 'object') return undefined;
@@ -140,6 +141,7 @@ function normalLoadPerCore(script: string): number | undefined {
   try {
     text = readFileSync(script, 'utf8');
   } catch {
+    // -- The caller retains measured memory pressure and treats the optional load ceiling as unknown.
     return undefined;
   }
   const perCore = /^CLEAR_LOAD_PER_CORE = (\d+(?:\.\d+)?)\s*(?:#.*)?$/m.exec(text)?.[1];

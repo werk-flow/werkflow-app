@@ -188,6 +188,7 @@ export function openPullRequestMigrations(repositoryRoot: string): OpenMigration
     }
     return result.filter((migration) => migrationVersionFromFileName(migration.name) !== null);
   } catch {
+    // -- Null means open migrations could not be established; the caller refuses the migration plan.
     return null;
   }
 }

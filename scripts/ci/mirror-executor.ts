@@ -162,6 +162,7 @@ export function mirrorExecutors(setup: ExecutorSetup, options: MirrorOptions): E
       for (const branch of stale) await api.deleteBranch(branch);
       if (stale.length) log(`[mirror] swept ${stale.length} branches older than a day`);
     } catch (error) {
+      // -- Old-branch cleanup is optional and cannot change the outcome of the current mirrored job.
       log(`[mirror] the sweep of old branches failed: ${message(error)}`);
     }
   }
@@ -188,7 +189,7 @@ export function mirrorExecutors(setup: ExecutorSetup, options: MirrorOptions): E
           at: 'at' in parsed && typeof parsed.at === 'number' ? parsed.at : options.now(),
         };
     } catch {
-      // Logged by the caller.
+      // -- The next return marks the record unreadable and the caller refuses reuse.
     }
     return 'unreadable';
   }
@@ -399,7 +400,10 @@ export function mirrorExecutors(setup: ExecutorSetup, options: MirrorOptions): E
       renameSync(`${held.record}.tmp`, held.record);
       // A job GitHub queues past the cutoff is not deferred: a fleet executor must check at its own start.
       const push = pushes.then(() => options.push(built.commit, branch));
-      pushes = push.catch(() => undefined);
+      pushes = push.catch(
+        () =>
+          /* -- The queue tail absorbs rejection for subsequent pushes; awaiting push below still receives the failure. */ undefined,
+      );
       await push;
       // The mirror holds exactly the transformed tree this run pushed.
       const head = await api.branchHead(branch);

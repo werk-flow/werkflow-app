@@ -105,7 +105,12 @@ const conflictSchema = z.object({
 /** Stops on a refusal: its code, and for a triage conflict the current state; never another word of the answer. */
 async function refuse(response: Response): Promise<never> {
   if (response.status === 503) throw new Stop('off: the hand-out answers 503', EXIT.off);
-  const body: unknown = await response.json().catch(() => null);
+  const body: unknown = await response
+    .json()
+    .catch(
+      () =>
+        /* -- This refusal path always throws Stop even when its optional error body is unreadable. */ null,
+    );
   const conflict = conflictSchema.safeParse(body);
   if (conflict.success) {
     const { status, bucket, hasAnswer } = conflict.data.current;
@@ -120,7 +125,11 @@ const copySchema = z.looseObject({ reportId: z.string(), description: z.string()
 async function handOut(handout: Handout, reportId: string): Promise<string> {
   const response = await post(handout, `${reportId}/hand-out`);
   if (!response.ok) return refuse(response);
-  const copy = copySchema.safeParse(await response.json().catch(() => null));
+  const copy = copySchema.safeParse(
+    await response
+      .json()
+      .catch(() => /* -- The next schema parse refuses null and stops the hand-out. */ null),
+  );
   if (!copy.success || copy.data.reportId !== reportId) {
     throw new Stop('the hand-out answered a copy of an unknown shape', EXIT.failed);
   }
@@ -146,6 +155,7 @@ async function writeBack(handout: Handout, reportId: string): Promise<string> {
     try {
       return JSON.parse(input);
     } catch {
+      // -- The next schema parse refuses null and stops write-back.
       return null;
     }
   })();

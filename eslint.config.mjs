@@ -14,6 +14,7 @@ import { fieldSyncRules } from './eslint-rules/field-sync-rules.mjs';
 import { packageRules } from './eslint-rules/package-rules.mjs';
 import { qualityRules } from './eslint-rules/quality-rules.mjs';
 import { realtimeRules } from './eslint-rules/realtime-rules.mjs';
+import { toolingCatchRules } from './eslint-rules/tooling-catch-rules.mjs';
 import { testHygieneRules } from './eslint-rules/test-hygiene-rules.mjs';
 import { uiRules } from './eslint-rules/ui-rules.mjs';
 import {
@@ -1404,6 +1405,16 @@ const eslintConfig = defineConfig([
     rules: {
       'test-hygiene/no-unpinned-clock': 'error',
     },
+  },
+  {
+    files: [
+      'scripts/**/*.{ts,tsx,js,mjs,cjs}',
+      'lib/testing/**/*.{ts,tsx,js,mjs,cjs}',
+      'ci/**/*.{ts,tsx,js,mjs,cjs}',
+      '.claude/hooks/**/*.{ts,tsx,js,mjs,cjs}',
+    ],
+    plugins: { tooling: toolingCatchRules },
+    rules: { 'tooling/no-fail-open-catch': 'error' },
   },
   // The runners and their configs set no retry and pass no repeat flag.
   {

@@ -44,6 +44,7 @@ function changedSince(
         : [],
     };
   } catch (error) {
+    // -- Undefined selects the conservative full plan rather than omitting unknown changes.
     console.warn(
       `[ci-plan] Cannot diff against ${JSON.stringify(base)}: ${JSON.stringify(error instanceof Error ? error.message : String(error))}`,
     );
@@ -54,12 +55,8 @@ function changedSince(
 const patchManifest = z.object({ patchedDependencies: z.record(z.string(), z.string()).optional() });
 
 function patchPaths(git: GitRead, commit: string): string[] {
-  try {
-    const { patchedDependencies } = patchManifest.parse(JSON.parse(git('show', `${commit}:package.json`)));
-    return Object.values(patchedDependencies ?? {}).map((path) => path.replace(/^\.\//, ''));
-  } catch {
-    return [];
-  }
+  const { patchedDependencies } = patchManifest.parse(JSON.parse(git('show', `${commit}:package.json`)));
+  return Object.values(patchedDependencies ?? {}).map((path) => path.replace(/^\.\//, ''));
 }
 
 /** A dependency file that is new or gone at either end cannot be read, so it runs every group. */

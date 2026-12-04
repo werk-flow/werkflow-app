@@ -55,11 +55,13 @@ function takeIdleRecord(path: string): string | undefined {
   try {
     renameSync(path, taken);
   } catch {
+    // -- An unclaimed idle record grants no reuse; the caller provisions a machine instead.
     return undefined;
   }
   try {
     return recordSchema.parse(JSON.parse(readFileSync(taken, 'utf8'))).id;
   } catch {
+    // -- An invalid idle record grants no reuse; the caller provisions a machine instead.
     return undefined;
   } finally {
     rmSync(taken, { force: true });
@@ -75,6 +77,7 @@ function takeIdleRecords(folder: string, chosen: (name: string, ageMs: number) =
   try {
     names = readdirSync(folder);
   } catch {
+    // -- No readable idle directory means no reusable machines, never a successful verification.
     return [];
   }
   return names
@@ -84,6 +87,7 @@ function takeIdleRecords(folder: string, chosen: (name: string, ageMs: number) =
           ? [{ name, ageMs: Date.now() - statSync(join(folder, name)).mtimeMs }]
           : [];
       } catch {
+        // -- A vanished idle record offers no machine for reuse.
         return [];
       }
     })
