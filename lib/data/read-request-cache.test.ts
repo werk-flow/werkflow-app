@@ -6,6 +6,11 @@ import ts from 'typescript';
 // Security Tier 2: widening an authorization snapshot's lifetime needs review.
 const root = resolve(import.meta.dir, '../..');
 
+function bindingNames(name: ts.BindingName): string[] {
+  if (ts.isIdentifier(name)) return [name.text];
+  return name.elements.flatMap((element) => (ts.isBindingElement(element) ? bindingNames(element.name) : []));
+}
+
 function expectReviewedGetScope(source: string): void {
   const file = ts.createSourceFile('route.ts', source, ts.ScriptTarget.Latest, true);
   const getters = file.statements
@@ -42,7 +47,7 @@ function expectReviewedGetScope(source: string): void {
       return [];
     if (ts.isFunctionDeclaration(node)) return node.name ? [node.name.text] : [];
     if (ts.isVariableStatement(node))
-      return node.declarationList.declarations.map((declaration) => declaration.name.getText(file));
+      return node.declarationList.declarations.flatMap((declaration) => bindingNames(declaration.name));
     return [];
   });
   expect(exportedNames.filter((name) => ['POST', 'PUT', 'PATCH', 'DELETE'].includes(name))).toEqual([]);
@@ -114,6 +119,8 @@ test('read scopes accept only a required request: Request and optional route-con
   ).toThrow();
   expect(() => expectReviewedGetScope(get + 'const write = () => null; export { write as POST };')).toThrow();
   expect(() => expectReviewedGetScope(get + 'export const PATCH = () => null;')).toThrow();
+  for (const binding of ['{ write: POST }', '{ nested: { write: PUT } }', '[PATCH]', '{ ...DELETE }'])
+    expect(() => expectReviewedGetScope(get + `export const ${binding} = handlers;`)).toThrow();
   expect(() => expectReviewedGetScope(get.replace('request: Request', 'caller: Request'))).toThrow();
   expect(() => expectReviewedGetScope(get.replace('request: Request', 'request: OtherRequest'))).toThrow();
   expect(() => expectReviewedGetScope(dynamicGet.replace('route: {', 'extra: string, route: {'))).toThrow();
