@@ -65,7 +65,10 @@ export async function readWorkLifecycleSnapshot(
     );
     return {
       success: false,
-      error: mapWorkError(snapshotResult.error ?? resolvedBlockersResult.error),
+      error:
+        readinessContext && snapshotResult.error?.message.includes('work_snapshot_not_authorized')
+          ? 'not_authorized'
+          : mapWorkError(snapshotResult.error ?? resolvedBlockersResult.error),
     };
   }
   const parsedSnapshot = parseWorkLifecycleSnapshot(snapshotResult.data);

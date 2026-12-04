@@ -168,6 +168,18 @@ assert.equal(response.headers.get('cache-control'), 'private, no-store');
 const etag = response.headers.get('etag');
 assert.ok(etag);
 assert.equal((await read(jobId, etag)).status, 304);
+const allowedRpc = world.rpc;
+world.rpc = (call) =>
+  call.name === 'get_work_lifecycle_snapshot'
+    ? { data: null, error: { message: 'work_snapshot_not_authorized' } }
+    : allowedRpc(call);
+for (const requestEtag of [undefined, etag]) {
+  const refusedSnapshot = await read(jobId, requestEtag);
+  assert.equal(refusedSnapshot.status, 403, 'a lifecycle RPC authorization refusal stays forbidden');
+  assert.deepEqual(await refusedSnapshot.json(), { outcome: 'rejected', code: 'forbidden' });
+  assert.equal(refusedSnapshot.headers.get('cache-control'), 'private, no-store');
+}
+world.rpc = allowedRpc;
 for (const field of [
   'purchasePriceCents',
   'salePriceCents',
