@@ -21,7 +21,7 @@ import {
 } from './order-schemas';
 import { toNumber } from './types';
 
-// The reads of orders from a wholesaler (migration 20271020130001). Both
+// The reads of orders from a wholesaler (migration 20271020140001). Both
 // tables are server-only; every reader here is for Admin and Büro, and keeps
 // the organization filter as the tenant boundary.
 
@@ -107,7 +107,8 @@ export async function readPurchaseOrderPage(
     .range(from, from + LIST_PAGE_SIZE - 1);
   if (error?.code === RANGE_NOT_SATISFIABLE) {
     const counted = await orderListQuery(
-      admin.from('inventory_purchase_orders').select('id', { count: 'exact', head: true }),
+      // One row at most: only the count is read.
+      admin.from('inventory_purchase_orders').select('id', { count: 'exact', head: true }).limit(1),
       auth.context.orgId,
       filter,
     );

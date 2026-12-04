@@ -1,7 +1,7 @@
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 
-// Orders from a wholesaler (migration 20271020130001): the states, the input
+// Orders from a wholesaler (migration 20271020140001): the states, the input
 // of a manual order and the shape the order readers answer. Shared by the
 // server and the office's screens; employees never reach them.
 

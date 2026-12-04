@@ -362,7 +362,7 @@ export async function updateJobMaterialLine(
     // The line holds more than the edit leaves open, or a new article: release it first.
     if (error.message === 'material_line_reserved')
       return { success: false, error: 'material_line_reserved' };
-    // A line planned from a wholesaler order keeps its article (migration 20271020130001).
+    // A line planned from a wholesaler order keeps its article (migration 20271020140001).
     if (error.message === 'material_line_ordered') return { success: false, error: 'material_line_ordered' };
     logError('Error updating job material line:', error);
     return { success: false, error: 'update_failed' };

@@ -14,7 +14,7 @@ import { createPurchaseOrderInputSchema, type CreatePurchaseOrderInput } from '.
 import { INVENTORY_UNITS } from './units';
 
 // Admin and Büro record and cancel orders from a wholesaler (migration
-// 20271020130001). The database functions recheck the role and find the
+// 20271020140001). The database functions recheck the role and find the
 // supplier, target and articles only inside the caller's organization.
 
 const createRefusal = writeRefusalFor(
