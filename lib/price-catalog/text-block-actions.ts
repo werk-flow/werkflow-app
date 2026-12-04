@@ -20,7 +20,7 @@ import {
 // Admin and Büro keep the Textbausteine. Every action resolves the caller's
 // organization and manager role on the server and passes only those; the
 // database function checks the actor again and refuses every id outside the
-// organization (supabase/migrations/20271020110001_keep_textbausteine_for_offers.sql).
+// organization (supabase/migrations/20271020190000_keep_textbausteine_for_offers.sql).
 // Inserting one into an offer copies its text in the editor; no action writes an offer.
 
 const TEXT_BLOCKS_PATH = '/angebote/textbausteine';

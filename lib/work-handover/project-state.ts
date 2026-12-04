@@ -1,4 +1,4 @@
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import type { WorkExecutionState } from '@/lib/work-lifecycle/types';
 
 type ProjectChildState = {

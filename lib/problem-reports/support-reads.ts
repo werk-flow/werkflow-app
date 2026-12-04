@@ -7,7 +7,7 @@ import { formatProfileName } from '@/lib/members/profile-name';
 import { createSignedDownloadUrl } from '@/lib/storage/r2';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
-import type { Json } from '@/lib/supabase/database.types';
+import type { Json } from '@werkflow/database-types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { otherSupportUserIds, supportUserIds } from '@/lib/support/allowlist';
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';

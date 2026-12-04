@@ -1,7 +1,7 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
 # dependencies
-/node_modules
+node_modules/
 /.pnp
 .pnp.*
 .yarn/*
@@ -63,3 +63,7 @@ tests/canary/.report/
 
 # The wholesaler-file reader or its stand-in, written by `bun install` (scripts/fetch-wholesaler-reader.ts)
 /vendor/
+
+# Backups left by patch(1) and merge tools
+*.orig
+*.rej

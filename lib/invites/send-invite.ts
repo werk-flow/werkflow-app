@@ -8,7 +8,7 @@ import { getSiteUrl, getSupabaseSecretKey } from '@/lib/env/server';
 import { logError } from '@/lib/logging';
 import { consumeRateLimit } from '@/lib/security/rate-limit';
 import type { AdminClient } from '@/lib/supabase/admin';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import type { InviteRole } from './actions';
 

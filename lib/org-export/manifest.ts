@@ -3,7 +3,7 @@ import {
   DOCUMENT_RETENTION_CLASS_LABELS,
   toDocumentCategory,
 } from '@/lib/documents/types';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 import { getFolderPath } from '@/lib/documents/folder-tree';
 import type { DocumentArchiveRows } from './documents';
 

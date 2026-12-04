@@ -2,7 +2,7 @@ import type { SaveTextBlockInput } from './action-schemas';
 
 // A Textbaustein: a named text for an offer's opening („einleitung“), its
 // closing („schluss“) or a Position's description („position“)
-// (supabase/migrations/20271020110001_keep_textbausteine_for_offers.sql).
+// (supabase/migrations/20271020190000_keep_textbausteine_for_offers.sql).
 // Inserting copies the text, so a later change leaves every offer as it is.
 
 export const TEXT_BLOCK_KINDS = ['einleitung', 'schluss', 'position'] as const;

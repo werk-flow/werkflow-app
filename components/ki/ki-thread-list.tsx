@@ -5,13 +5,9 @@ import { useEffect, useRef } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import type { AiThreadSummary } from '@/lib/ai/thread-types';
+import { type AiThreadSummary, kiThreadHref } from '@/lib/ai/thread-types';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { cn } from '@/lib/utils';
-
-export function kiThreadHref(threadId: string | null): string {
-  return threadId ? `/ki?chat=${threadId}` : '/ki';
-}
 
 /** A plain press opens in place; one that asks for a new tab or window keeps the browser's default. */
 function opensInPlace(event: React.MouseEvent): boolean {

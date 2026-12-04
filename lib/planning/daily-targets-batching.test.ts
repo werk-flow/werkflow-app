@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'bun:test';
 import { createClient } from '@supabase/supabase-js';
 import type { AdminClient } from '@/lib/supabase/admin';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { ID_BATCH_SIZE } from '@/lib/supabase/query-batches';
 
 // The board passes every employee record of the organization to this loader.

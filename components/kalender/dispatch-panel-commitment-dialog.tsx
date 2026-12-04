@@ -19,7 +19,7 @@ import { Field } from '@/components/ui/field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { TimeInput } from '@/components/ui/time-input';
 import type { DispatchOverviewOccurrence } from '@/lib/dispatch/types';
-import { Constants } from '@/lib/supabase/database.types';
+import { Constants } from '@werkflow/database-types';
 import { recordCustomerCommitment } from '@/lib/commitments/actions';
 import {
   COMMITMENT_SOURCE_LABELS,

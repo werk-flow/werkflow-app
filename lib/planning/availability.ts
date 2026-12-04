@@ -4,7 +4,7 @@
 // as missing a person, so all of them read one rule.
 
 import { formatBerlinLocalDate } from '@/lib/date-time/berlin';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 import { formatGermanDate } from '@/lib/utils';
 
 type AccessLifecycleFacts = Pick<

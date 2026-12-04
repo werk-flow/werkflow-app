@@ -117,6 +117,7 @@ test('a browser proof covers its spec, the test support it imports and the depen
     'supabase/migrations/20261001000000_people.sql': 'select 1;',
     'package.json': '{}',
     'bun.lock': '{}',
+    'bunfig.toml': '[install]\nlinker = "hoisted"\n',
   };
   for (const [file, contents] of Object.entries(sources)) {
     mkdirSync(dirname(join(root, file)), { recursive: true });
@@ -130,6 +131,7 @@ test('a browser proof covers its spec, the test support it imports and the depen
   const original = createGroupQualification(root, groups, snapshot).qualify(groups[0]);
   expect(original.inputs).toEqual([
     'bun.lock',
+    'bunfig.toml',
     'lib/testing/people-fixture.ts',
     'package.json',
     'tests/people.spec.ts',
@@ -163,6 +165,8 @@ test('a browser proof covers its spec, the test support it imports and the depen
     'lib/testing/people-fixture.ts',
     'package.json',
     'bun.lock',
+    // Its install section decides the installed layout.
+    'bunfig.toml',
   ]) {
     expect([file, fingerprintAfter(file) === original.fingerprint]).toEqual([file, false]);
   }
@@ -324,9 +328,10 @@ test('suite configuration, the component runner and lint rule modules qualify on
     'tests/ui-contracts/run.ts',
     'lib/testing/runner/workspace-test-lock.ts',
     'eslint-rules/ui-rules.mjs',
-    'bunfig.toml',
   ])
     expect(golden).not.toContain(file);
+  // bunfig.toml configures the unit runner and the install: its install section decides the layout a browser proof runs on.
+  expect(golden).toContain('bunfig.toml');
   expect(qualification.qualify(audit).inputs).toContain('playwright.audit.config.ts');
   expect(qualification.qualify(audit).inputs).not.toContain('playwright.config.ts');
   const component = qualification.qualify(ui).inputs;
