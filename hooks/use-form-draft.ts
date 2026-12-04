@@ -18,8 +18,8 @@ type DraftState<Fields extends FormFields> = { draft: Fields; saved: Fields };
  * ```
  *
  * `saved(sent, next)` gives every field still at its sent value the value
- * `next` names (the cleared field of a create form; by default the sent value
- * itself) and makes `next` the saved state, so a field edited meanwhile keeps
+ * `next` names (the cleared field of a create form, or the value the server
+ * stored) and makes `next` the saved state, so a field edited meanwhile keeps
  * the newer value and stays `edited`. `ui/save-answer-keeps-newer-edits`
  * refuses a form state that an answer replaces by hand.
  */
@@ -30,9 +30,9 @@ export function useFormDraft<Fields extends FormFields>(
   /** Whether a field differs from the last saved or initial value. */
   edited: boolean;
   /** A user's change of one or more fields. */
-  edit: (change: Partial<Fields> | ((draft: Fields) => Partial<Fields>)) => void;
+  edit: (change: Partial<Fields>) => void;
   /** The save of `sent` was accepted; fields unchanged since take `next`. */
-  saved: (sent: Fields, next?: Fields) => void;
+  saved: (sent: Fields, next: Fields) => void;
 } {
   const [state, setState] = useState<DraftState<Fields>>(() => {
     const draft = initial();
@@ -41,12 +41,8 @@ export function useFormDraft<Fields extends FormFields>(
   return {
     draft: state.draft,
     edited: hasEdits(state.draft, state.saved),
-    edit: (change) =>
-      setState((current) => ({
-        ...current,
-        draft: { ...current.draft, ...(typeof change === 'function' ? change(current.draft) : change) },
-      })),
-    saved: (sent, next = sent) =>
+    edit: (change) => setState((current) => ({ ...current, draft: { ...current.draft, ...change } })),
+    saved: (sent, next) =>
       setState((current) => ({ draft: keepNewerEdits(current.draft, sent, next), saved: next })),
   };
 }

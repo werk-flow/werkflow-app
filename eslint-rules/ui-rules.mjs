@@ -4,6 +4,8 @@
 
 import { relative, resolve } from 'node:path';
 
+import { variableOf } from './bindings.mjs';
+
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '..');
 
 const SPACED_CONTAINER_CLASS = /(?:^|\s)(?:gap-|space-y-|space-x-|items-center|flex-row|sr-only)/;
@@ -846,36 +848,50 @@ const pendingResetOnFailureRule = {
 // handlers, and a setter handed to a child form section (`setForm={setForm}`).
 const EDIT_PROP = /^(?:onChange|onValueChange|onCheckedChange|onInput|set[A-Z]\w*)$/;
 
-/** Setter name to state name of every `const [state, setState] = useState(…)` in the file. */
-function stateSettersOf(program, visitorKeys) {
+/** The setter variable and state name of every `const [state, setState] = useState(…)` in the file. */
+function stateSettersOf(program, sourceCode) {
   const setters = new Map();
-  walk(program, visitorKeys, (node) => {
+  walk(program, sourceCode.visitorKeys, (node) => {
     if (node.type !== 'VariableDeclarator' || node.id.type !== 'ArrayPattern') return;
     const callee = node.init?.type === 'CallExpression' ? node.init.callee : null;
     const name = callee?.type === 'MemberExpression' ? callee.property.name : callee?.name;
     const [state, setter] = node.id.elements;
     if (name === 'useState' && state?.type === 'Identifier' && setter?.type === 'Identifier')
-      setters.set(setter.name, state.name);
+      setters.set(variableOf(setter, sourceCode), state.name);
   });
   return setters;
 }
 
-/** Names referenced inside the props whose name matches `pattern`. */
-function namesInProps(program, visitorKeys, pattern) {
-  const names = new Set();
+/** The identifiers a prop whose name matches `pattern` reads, property names excluded. */
+function identifiersInProps(program, visitorKeys, pattern) {
+  const identifiers = [];
   walk(program, visitorKeys, (node) => {
     if (node.type !== 'JSXAttribute' || node.name.type !== 'JSXIdentifier') return;
     if (!pattern.test(node.name.name) || node.value?.type !== 'JSXExpressionContainer') return;
-    walk(node.value, visitorKeys, (inner) => inner.type === 'Identifier' && names.add(inner.name));
+    walk(node.value, visitorKeys, (inner) => {
+      const parent = inner.parent;
+      const propertyName =
+        parent?.type === 'MemberExpression' && parent.property === inner && !parent.computed;
+      if (inner.type === 'Identifier' && !propertyName) identifiers.push(inner);
+    });
   });
-  return names;
+  return identifiers;
 }
 
-/** Setters of the states a user types into: shown as a control's value and set by its change handler. */
-function fieldSettersOf(program, visitorKeys) {
-  const setters = stateSettersOf(program, visitorKeys);
-  const changed = namesInProps(program, visitorKeys, EDIT_PROP);
-  const shown = namesInProps(program, visitorKeys, /^(?:value|checked|values)$/);
+/**
+ * Setters of the states a user types into: a change handler or a handed-down
+ * setter prop reads the setter's own binding, and a control shows the state's
+ * name as its value (a child form section receives it as a prop of that name).
+ */
+function fieldSettersOf(program, sourceCode) {
+  const { visitorKeys } = sourceCode;
+  const setters = stateSettersOf(program, sourceCode);
+  const changed = new Set(
+    identifiersInProps(program, visitorKeys, EDIT_PROP).map((node) => variableOf(node, sourceCode)),
+  );
+  const shown = new Set(
+    identifiersInProps(program, visitorKeys, /^(?:value|checked|values)$/).map(({ name }) => name),
+  );
   return new Map([...setters].filter(([setter, state]) => changed.has(setter) && shown.has(state)));
 }
 
@@ -936,7 +952,8 @@ const saveAnswerKeepsNewerEditsRule = {
     },
   },
   create(context) {
-    const { visitorKeys } = context.sourceCode;
+    const { sourceCode } = context;
+    const { visitorKeys } = sourceCode;
     let fields = new Map();
     function check(fn) {
       const whole = isAnswerCallback(fn);
@@ -945,16 +962,20 @@ const saveAnswerKeepsNewerEditsRule = {
       const awaits = nodes.filter((node) => node.type === 'AwaitExpression');
       for (const call of nodes) {
         if (call.type !== 'CallExpression' || call.callee.type !== 'Identifier') continue;
-        const setter = call.callee.name;
+        const setter = variableOf(call.callee, sourceCode);
         if (!fields.has(setter) || call.arguments.length !== 1) continue;
         const afterAnswer = whole || awaits.some((node) => node.range[0] < call.range[1]);
         if (!afterAnswer || readsCurrentValue(call.arguments[0], visitorKeys)) continue;
-        context.report({ node: call, messageId: 'overwrite', data: { setter, state: fields.get(setter) } });
+        context.report({
+          node: call,
+          messageId: 'overwrite',
+          data: { setter: call.callee.name, state: fields.get(setter) },
+        });
       }
     }
     return {
       Program(program) {
-        fields = fieldSettersOf(program, visitorKeys);
+        fields = fieldSettersOf(program, sourceCode);
       },
       FunctionDeclaration: check,
       FunctionExpression: check,

@@ -26,16 +26,17 @@ export function MaintenanceLookaheadCard({ organizationId, days }: { organizatio
   const { value } = form.draft;
   const [fieldError, setFieldError] = useState<string>();
   const [saveError, setSaveError] = useState<string>();
-  // Another session's value replaces the field only while it holds no own edit.
+  const { showBanner } = useBanner();
+  const { run, isPending } = useServerAction(updateMaintenanceLookahead);
+  // Another session's value replaces the field only while it holds no own edit and no save runs:
+  // the save's answer settles the field against what it sent.
   if (receivedDays !== days) {
     setReceivedDays(days);
-    if (!form.edited) {
+    if (!form.edited && !isPending) {
       form.saved(form.draft, { value: String(days) });
       setFieldError(undefined);
     }
   }
-  const { showBanner } = useBanner();
-  const { run, isPending } = useServerAction(updateMaintenanceLookahead);
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();

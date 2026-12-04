@@ -69,7 +69,6 @@ function useCreateSiteForm(
         return;
       }
       onCreatedRef.current(result.site);
-      // Text typed while the site was created stays for the next one.
       saved(sent, FIRST_SITE);
       onOpenChange(false);
       showBanner({ variant: 'success', message: 'Einsatzort angelegt.' });
@@ -148,18 +147,21 @@ export function CreateSiteDialog({
           noValidate
           className="flex min-h-0 flex-1 flex-col"
         >
-          <DialogBody className="grid gap-4 py-1">
-            <Field label="Bezeichnung" htmlFor="create-site-name" required error={nameError}>
-              <Input
-                value={draft.name}
-                onChange={(event) => {
-                  edit({ name: event.target.value });
-                  setNameError(null);
-                }}
-                placeholder="z. B. Hauptgebäude, Wohnung 3. OG"
-              />
-            </Field>
-            <SiteAddressFields draft={draft} edit={edit} />
+          <DialogBody>
+            {/* The dialog and its opener leave with the created site, so an edit made meanwhile would have nowhere to go. */}
+            <fieldset disabled={isPending} className="grid gap-4 py-1">
+              <Field label="Bezeichnung" htmlFor="create-site-name" required error={nameError}>
+                <Input
+                  value={draft.name}
+                  onChange={(event) => {
+                    edit({ name: event.target.value });
+                    setNameError(null);
+                  }}
+                  placeholder="z. B. Hauptgebäude, Wohnung 3. OG"
+                />
+              </Field>
+              <SiteAddressFields draft={draft} edit={edit} />
+            </fieldset>
             <ErrorText>{error}</ErrorText>
           </DialogBody>
           <DialogFooter>
