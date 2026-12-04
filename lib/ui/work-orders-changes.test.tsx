@@ -62,7 +62,9 @@ test('the office reads the order, each change with its state and the sum with th
     changes: [change('ANG-2026-012', 'released'), change('ANG-2026-013', 'open')],
     totalsWithChanges: { netCents: 125000, taxCents: 23750, grossCents: 148750 },
   };
-  const markup = renderToStaticMarkup(<WorkOrdersSection orders={[order]} extras={null} />);
+  const markup = renderToStaticMarkup(
+    <WorkOrdersSection orders={[order]} extras={null} skontoTerms={null} />,
+  );
   for (const text of [
     'Aus Nachtragsangebot ',
     'ANG-2026-012',
