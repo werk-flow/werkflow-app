@@ -16,7 +16,12 @@ export default function appConfig({ config }: ConfigContext): ExpoConfig {
     userInterfaceStyle: 'automatic',
     ios: { bundleIdentifier: applicationId, supportsTablet: false },
     android: { package: applicationId },
-    plugins: ['expo-router'],
+    plugins: [
+      'expo-router',
+      // Without its generated `exp+<slug>` scheme the development client opens through each
+      // variant's own scheme, so two installed variants never answer the same link.
+      ['expo-dev-client', { addGeneratedScheme: false }],
+    ],
     experiments: { typedRoutes: true },
     // Over-the-air updates arrive with the release lanes (werk-flow/werkflow-planning#705).
     updates: { enabled: false },
