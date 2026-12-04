@@ -60,10 +60,22 @@ describe('closedPulls', () => {
     expect(await readerOver(() => []).reader.closedPulls(SINCE, UNTIL)).toEqual([]);
   });
 
+  test('starts again when a PR moves to page 1 between two pages', async () => {
+    const answers: unknown[][] = [
+      [closed(5, '2026-11-20T00:00:00Z', '2026-12-02T00:00:00Z'), closed(4, null, '2026-12-01T00:00:00Z')],
+      [closed(4, null, '2026-12-01T00:00:00Z'), closed(2, '2026-10-01T00:00:00Z', '2026-11-01T00:00:00Z')],
+      [
+        closed(3, '2026-11-10T00:00:00Z', '2026-12-03T00:00:00Z'),
+        closed(5, '2026-11-20T00:00:00Z', '2026-12-02T00:00:00Z'),
+      ],
+      [closed(4, null, '2026-12-01T00:00:00Z'), closed(2, '2026-10-01T00:00:00Z', '2026-11-01T00:00:00Z')],
+    ];
+    const reader = ghReader('owner/name', () => Promise.resolve(answers.shift() ?? []));
+    expect((await reader.closedPulls(SINCE, UNTIL)).map((pull) => pull.number)).toEqual([3, 5]);
+  });
+
   test('fails at the page cap instead of returning what it read', async () => {
-    const page = [closed(9, '2026-11-20T00:00:00Z', '2026-12-01T00:00:00Z')];
-    await expect(readerOver(() => page).reader.closedPulls(SINCE, UNTIL)).rejects.toThrow(
-      'shorten the window',
-    );
+    const { reader } = readerOver((page) => [closed(page, '2026-11-20T00:00:00Z', '2026-12-01T00:00:00Z')]);
+    await expect(reader.closedPulls(SINCE, UNTIL)).rejects.toThrow('shorten the window');
   });
 });

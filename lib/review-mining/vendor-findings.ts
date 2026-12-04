@@ -89,10 +89,13 @@ export function inlineVendorFindings(
   return rows;
 }
 
-// A file heading in a review body: `<summary>lib/a.ts-64-64: 1</summary>` or `<summary>lib/a.ts (2)</summary>`.
-const FILE_SUMMARY = /<summary>\s*([\w./@-]+?\.[\w]+)(?:-\d+-\d+)?(?::\s*\d+|\s*\(\d+\))\s*<\/summary>/;
-// A finding's start in a review body: `` `64-64`: **…** ``.
+// CodeRabbit's file heading, `<summary>app/(app)/a.tsx-64-64: 1</summary>` or `<summary>lib/a.ts (2)</summary>`,
+// and its finding start, `` `64-64`: **…** ``. Greptile's finding: "1. `lib/a.ts`, line 43-55 ([link](…))".
+const FILE_SUMMARY = /<summary>\s*([^\s<>:]+?\.\w+)(?:-\d+-\d+)?(?::\s*\d+|\s*\(\d+\))\s*<\/summary>/;
 const BODY_FINDING = /^\s*`(\d+)(?:-\d+)?`:\s*(.*)$/;
+const NUMBERED_FINDING = /^\s*\d+\.\s+`([^`]+)`,\s*lines?\s+(\d+)/;
+// The count a body announces: "Additional comments: 2", "Additional Comments (2)", "Nitpick comments (3)".
+const ANNOUNCED = /(?:additional|nitpick|outside diff range) comments\s*(?::\s*|\()(\d+)/gi;
 
 type BodyChunk = { file: string; line: number; text: string };
 
@@ -101,20 +104,37 @@ function bodyChunks(body: string): BodyChunk[] {
   let file: string | null = null;
   let current: BodyChunk | null = null;
   for (const line of body.split('\n')) {
-    const heading = FILE_SUMMARY.exec(line);
-    if (heading) {
-      file = heading[1] ?? null;
+    if (line.includes('<summary>')) {
+      file = FILE_SUMMARY.exec(line)?.[1] ?? null;
       current = null;
       continue;
     }
+    const numbered = NUMBERED_FINDING.exec(line);
     const start = BODY_FINDING.exec(line);
-    if (start && file) {
-      current = { file, line: Number(start[1]), text: start[2] ?? '' };
-      chunks.push(current);
-    } else if (current && /<\/blockquote>|<\/details>/.test(line)) current = null;
-    else if (current) current.text += `\n${line}`;
+    if (numbered) current = { file: numbered[1] ?? '', line: Number(numbered[2]), text: '' };
+    else if (start && file) current = { file, line: Number(start[1]), text: start[2] ?? '' };
+    else {
+      if (current && /<\/blockquote>|<\/details>/.test(line)) current = null;
+      else if (current) current.text += `\n${line}`;
+      continue;
+    }
+    chunks.push(current);
   }
   return chunks;
+}
+
+/** Vendor reviews whose body announces more findings than the parser reads: the miner reads them by hand. */
+export function unreadVendorBodies(reviews: readonly ReviewBody[]): string[] {
+  return reviews
+    .filter((review) => vendorOf(review.author))
+    .filter((review) => {
+      const announced = [...review.body.matchAll(ANNOUNCED)].reduce(
+        (sum, match) => sum + Number(match[1]),
+        0,
+      );
+      return announced > bodyChunks(review.body).length;
+    })
+    .map((review) => review.url);
 }
 
 /** Findings a vendor review holds only in its body. No thread answers them, so they read `unknown`. */

@@ -8,7 +8,6 @@ import type { ReviewBody, ReviewComment } from './vendor-findings';
 export type ClosedPull = {
   number: number;
   state: 'merged' | 'closed';
-  closedAt: string;
   body: string;
   url: string;
 };
@@ -115,33 +114,39 @@ async function allPages<Item>(run: GhRunner, path: string, item: z.ZodType<Item>
 /**
  * The PRs closed inside the window, from the closed list sorted by last update. A PR closed inside
  * the window was updated inside it or later, so the first page that ends before the window is the
- * last one read. Fails past the page cap instead of returning a partial list.
+ * last one read. A PR updated during the scan moves to page 1 and shifts the rest, so a number read
+ * twice means a skipped one: the scan starts again. Fails past the page cap or the third shift.
  */
 async function readClosedPulls(
   fetchPage: (page: number) => Promise<unknown>,
   since: Date,
   until: Date,
 ): Promise<ClosedPull[]> {
-  const pulls: ClosedPull[] = [];
-  for (let page = 1; page <= PULL_PAGE_CAP; page += 1) {
-    const items = z.array(pullSchema).parse(await fetchPage(page));
-    for (const pull of items) {
-      const closedAt = pull.closed_at ? new Date(pull.closed_at) : null;
-      if (!closedAt || closedAt < since || closedAt >= until) continue;
-      pulls.push({
-        number: pull.number,
-        state: pull.merged_at ? 'merged' : 'closed',
-        closedAt: closedAt.toISOString(),
-        body: pull.body ?? '',
-        url: pull.html_url,
-      });
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    const seen = new Map<number, ClosedPull | null>();
+    let shifted = false;
+    for (let page = 1; page <= PULL_PAGE_CAP && !shifted; page += 1) {
+      const items = z.array(pullSchema).parse(await fetchPage(page));
+      shifted = items.some((pull) => seen.has(pull.number));
+      for (const pull of items) {
+        const closedAt = pull.closed_at ? new Date(pull.closed_at) : null;
+        const inside = closedAt !== null && closedAt >= since && closedAt < until;
+        const state = pull.merged_at ? 'merged' : 'closed';
+        seen.set(
+          pull.number,
+          inside ? { number: pull.number, state, body: pull.body ?? '', url: pull.html_url } : null,
+        );
+      }
+      const last = items.at(-1);
+      if (!shifted && (!last || new Date(last.updated_at) < since))
+        return [...seen.values()].filter((pull) => pull !== null);
     }
-    const last = items.at(-1);
-    if (!last || new Date(last.updated_at) < since) return pulls;
+    if (!shifted)
+      throw new GitHubReadError(
+        `More than ${PULL_PAGE_CAP * 100} closed PRs were updated since ${since.toISOString()}; shorten the window`,
+      );
   }
-  throw new GitHubReadError(
-    `More than ${PULL_PAGE_CAP * 100} closed PRs were updated since ${since.toISOString()}; shorten the window`,
-  );
+  throw new GitHubReadError('The closed PR list moved during three scans; run again');
 }
 
 /** A reader of one repository, `owner/name`, through `gh api`; a test passes its own runner. */

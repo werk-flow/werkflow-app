@@ -15,8 +15,10 @@ Every review finding the author kept is a mistake that reached a PR. When the sa
 ## 1. Collect
 
 ```bash
-bun scripts/review-mining/collect.ts --days 30 --until <today, YYYY-MM-DD>
+bun scripts/review-mining/collect.ts --days <days since the previous run's until> --until <today, YYYY-MM-DD>
 ```
+
+The windows abut: read `until` on the previous run's issue (step 5). The first run took 30 days.
 
 It reads every PR closed in the window, writes `findings.jsonl` and `summary.json` to `~/scratch/review-mining/<until>/`, and prints the summary. It never writes to GitHub.
 
@@ -31,10 +33,10 @@ Only kept findings count: disposition `fixed` or `accepted`. `declined` findings
 
 The collector reads dispositions by fixed rules, so two kinds need your judgment:
 
-- Rows with `unknown`: read the finding at its `url` and its answer, then decide kept or declined. A vendor's review-body finding has no thread; it is kept when a later commit or the PR body shows the change.
-- PRs in `solLedgersUnread`: their body names sol-loop rounds in prose the rules do not read. Read the PR's Review section and add each Sol finding by hand.
+- Rows with `unknown` or `open`: read the finding at its `url`, its answer and the commits after it. It is kept when a later commit or the PR body shows the change, declined when the answer refutes it. An `open` finding nobody answered and nothing changed stays unsettled.
+- PRs in `solLedgersUnread` name Sol findings the rules did not read, and reviews in `vendorBodiesUnread` announce more findings than were read. Add each missing finding by hand.
 
-Done when every finding is kept or declined, and the declined count per source is noted.
+Done when every finding is kept, declined or unsettled, and the report has each count per source.
 
 ## 3. Group into classes
 
@@ -42,7 +44,7 @@ A class is one wrong turn: the same mistake in reasoning, whatever the file. "A 
 
 1. Name each class by its wrong turn, in one line a later agent recognizes in a diff.
 2. Count occurrences: distinct defects. The same defect raised by Sol and CodeRabbit on one PR counts once; two places in one PR count twice.
-3. Read the previous run's issue (step 6). A class it listed once that appears again now counts both occurrences.
+3. Read the previous run's issue (step 5). A class it listed once that appears again now counts both occurrences; a finding it already counted (the same link) counts once.
 4. Search for an existing mechanism: `git grep` the rule's owner doc, `eslint-rules/`, `lib/conventions/` and the [enforcement-ladder backlog](../../../docs/technical/enforcement-ladder-backlog.md). When a check exists and the mistake still got through, the class's prevention widens that check.
 
 Done when every kept finding sits in exactly one class.
@@ -64,19 +66,14 @@ A class seen once gets no prevention. List it for the next run.
 
 File one issue per run in `werk-flow/werkflow-planning`, labelled `infra`, titled `Mistake mining <YYYY-MM>`, and link it in a comment on werk-flow/werkflow-planning#790. Its body:
 
-- The window, the PRs read, and per source: findings, kept, declined, still unknown.
-- The class table, most occurrences first:
-
-  | Class | Count | Evidence | Tier | Mechanism | PR |
-  | --- | --- | --- | --- | --- | --- |
-  | The wrong turn | 3 | links to each finding | Tier 2 | One line: the check and what it refuses | `werk-flow/werkflow-app#<n>`, empty until opened |
-
+- The window with its `until`, the PRs read, and per source: findings, kept, declined, unsettled.
+- The class table, most occurrences first, with the columns Class (the wrong turn), Count, Evidence (a link to each finding), Tier, Mechanism (one line: the check and what it refuses) and PR (empty until opened).
 - The classes seen once, one line each.
 
 Done when the issue exists, #790 links it, and every class seen at least twice has a tier and a mechanism.
 
 ## 6. Build
 
-One small PR per class, each at its own review level ([choose the review level](../../../docs/technical/coderabbit.md#choose-the-review-level)), through the `file-pr` and `sol-loop` skills. With several classes, lead the run's issue as an epic with the `run-epic` skill, one child per class. A prevention whose home is `AGENTS.md` waits for the owner's merge: put it in the Owner queue and build the rest.
+One small PR per class, each at its own review level ([choose the review level](../../../docs/technical/coderabbit.md#choose-the-review-level)), through the `file-pr` and `sol-loop` skills. With several classes, lead the run's issue as an epic with the `run-epic` skill, one child per class. The owner approved this monthly program on werk-flow/werkflow-planning#790, so skip run-epic's "Approve once" step: record that approval on the run's issue and start the children. Only decisions of the kinds in [Decide or ask](../../../AGENTS.md#decide-or-ask) go to the Owner queue, among them a prevention whose home is `AGENTS.md`, which waits for the owner's merge; build the rest meanwhile.
 
 Fill the PR column as each PR opens. The run is done when every class seen at least twice has a merged PR, or a written reason on the issue why it has none.

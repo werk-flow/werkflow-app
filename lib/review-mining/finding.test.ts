@@ -12,6 +12,7 @@ describe('dispositionOf', () => {
     ['S3 [nit], declined: the path never takes a query.', 'declined'],
     ['Declined, with a reason. The table is small.', 'declined'],
     ['Not a bug: the lock is taken by the caller.', 'declined'],
+    ['Not accepted: this is a false positive.', 'declined'],
     ['S2 and S4 resolved at Tier 2.', 'accepted'],
     ['partly: the cap stays with the lead', 'accepted'],
     ['blocker: fixed in 1a2b3c4d5 with a boundary test', 'fixed'],
@@ -23,6 +24,7 @@ describe('dispositionOf', () => {
 
   test('an answer without an outcome word reads as nothing', () => {
     expect(dispositionOf('The message now says to recount.')).toBeNull();
+    expect(dispositionOf('Still open: the fixed column defaults to null.')).toBeNull();
   });
 });
 

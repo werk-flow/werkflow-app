@@ -30,7 +30,7 @@ export type FindingRow = {
 export const KEPT_DISPOSITIONS: readonly Disposition[] = ['fixed', 'accepted'];
 
 const DECLINED =
-  /^(declin|dismiss|disagree|disput|reject|refus|not (a bug|an issue|fixed|changed|applicable|needed|done)|no change|won'?t|false|kept as is|left as is|leave as is|out of scope|intentional|by design|deliberate|wontfix|n\/a)/;
+  /^(declin|dismiss|disagree|disput|reject|refus|not (a bug|an issue|fixed|changed|applicable|needed|done|accepted|valid)|no change|won'?t|false|kept as is|left as is|leave as is|out of scope|intentional|by design|deliberate|wontfix|n\/a)/;
 const FIXED =
   /^(fixed|repaired|fix landed|addressed|done|applied|changed|updated|added|removed|implemented|restored|moved|renamed|replaced|rewritten|tightened|narrowed|split)/;
 const ACCEPTED =
@@ -51,16 +51,17 @@ function answerHead(text: string): string {
 
 // An outcome after a label, as "blocker: fixed in …" or "hidden values: fixed with …"; the first wins.
 const OUTCOME_WORD =
-  /\b(not (?:yet )?fixed|unfixed|declined|dismissed|disagreed?|disputed|rejected|fixed|repaired|resolved|accepted)\b/;
+  /\b(not (?:yet )?(?:fixed|accepted|resolved)|unfixed|still open|declined|dismissed|disagreed?|disputed|rejected|fixed|repaired|resolved|accepted)\b/;
 
 /** Reads a reply or a ledger outcome by its opening words, else by its first outcome word; null when neither reads. */
 export function dispositionOf(text: string): Disposition | null {
   const head = answerHead(text);
+  if (/^(still open|open\b|unresolved|not (yet )?(addressed|resolved))/.test(head)) return null;
   if (DECLINED.test(head)) return 'declined';
   if (FIXED.test(head)) return 'fixed';
   if (ACCEPTED.test(head)) return 'accepted';
   const word = OUTCOME_WORD.exec(head)?.[1];
-  if (!word) return null;
+  if (!word || word === 'still open') return null;
   if (/^(fixed|repaired)$/.test(word)) return 'fixed';
   return /^(resolved|accepted)$/.test(word) ? 'accepted' : 'declined';
 }
@@ -74,17 +75,15 @@ export function commitNamedIn(text: string): string | null {
   return null;
 }
 
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', '#39': "'", quot: '"' };
+
 /** Plain text of a review comment: no HTML comments, tags or collapsed sections. */
 function plainText(markdown: string): string {
   return markdown
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<details>[\s\S]*?<\/details>/g, '')
     .replace(/<[^>]+>/g, '')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&#39;/g, "'")
-    .replace(/&quot;/g, '"');
+    .replace(/&(amp|lt|gt|#39|quot);/g, (_, name: string) => ENTITIES[name] ?? '');
 }
 
 const SEVERITY = /\b(Critical|Major|Minor|Trivial|Nitpick|P0|P1|P2|P3)\b/;

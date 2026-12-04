@@ -1,11 +1,6 @@
-// Collects every review finding of the pull requests closed in a window into a JSON Lines file
-// outside the repository, for the mistake-mining skill (.claude/skills/mistake-mining/SKILL.md).
-//
-//   bun scripts/review-mining/collect.ts [--days 30] [--until YYYY-MM-DD] [--repo owner/name] [--out <folder>]
-//
-// The window is the `--days` days before `--until` (default: today, UTC). The output folder
-// defaults to ~/scratch/review-mining/<until>/ and receives findings.jsonl and summary.json.
-// Reads GitHub only; the repository is public, so the output never goes into it.
+// Collects the review findings of the PRs closed in the `--days` days before `--until` (UTC) into
+// findings.jsonl and summary.json under ~/scratch/review-mining/<until>/, for the mistake-mining
+// skill (.claude/skills/mistake-mining/SKILL.md). The repository is public: the output stays out.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';

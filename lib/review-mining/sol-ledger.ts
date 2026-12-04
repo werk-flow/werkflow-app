@@ -12,6 +12,8 @@ type LedgerEntry = {
   fromTable: boolean;
 };
 
+// A place a claim names, as "lib/a.ts:42".
+const PLACE = /([\w./()[\]@-]+\.\w+):(\d+)/;
 const SOL_ID = /^\**(S\d+)\**(?:[:.]\s*|\s+|$)(.*)$/;
 const SEVERITY_WORD = /\b(blocker|should|nit)\b/i;
 
@@ -107,7 +109,7 @@ function listEntries(lines: readonly string[]): LedgerEntry[] {
   return entries;
 }
 
-/** A table row wins over a list line, a known outcome over an unknown one, an earlier entry over a later one. */
+/** For the outcome, a table row wins over a list line, a known outcome over an unknown one, an earlier entry over a later one. */
 function rank(entry: LedgerEntry): number {
   return (entry.fromTable ? 2 : 0) + (dispositionOf(entry.outcome) ? 1 : 0);
 }
@@ -122,8 +124,13 @@ export function solFindings(context: PullContext, url: string, texts: readonly s
     const lines = text.split('\n');
     for (const entry of [...tableEntries(lines), ...listEntries(lines)]) {
       const held = best.get(entry.id);
-      if (!held || rank(entry) > rank(held)) best.set(entry.id, entry);
-      else if (!held.severity && entry.severity) held.severity = entry.severity;
+      const outcome = held && rank(held) >= rank(entry) ? held : entry;
+      // The first entry names the finding; a later one may only settle it.
+      best.set(entry.id, {
+        ...outcome,
+        claim: held?.claim || entry.claim,
+        severity: held?.severity ?? entry.severity,
+      });
     }
   }
   return [...best.values()]
@@ -133,8 +140,8 @@ export function solFindings(context: PullContext, url: string, texts: readonly s
       source: 'sol',
       findingId: entry.id,
       severity: entry.severity,
-      file: null,
-      line: null,
+      file: PLACE.exec(entry.claim)?.[1] ?? null,
+      line: Number(PLACE.exec(entry.claim)?.[2]) || null,
       claim: entry.claim.slice(0, 400),
       disposition: dispositionOf(entry.outcome) ?? 'unknown',
       threadResolved: null,
@@ -144,14 +151,15 @@ export function solFindings(context: PullContext, url: string, texts: readonly s
 }
 
 /**
- * Whether the body names sol-loop rounds that found something: an `S<n>` id, or a count of
- * blockers, nits or findings in prose ("Round 1 found two nits"). "Approved (no findings)" is not.
+ * Whether the body names Sol findings that no rule read: sol-loop rounds with an `S<n>` id the
+ * parser missed, or with findings only in prose ("Round 1 found two nits"). "Approved (no
+ * findings)" is no finding.
  */
-export function namesSolFindings(body: string): boolean {
-  return (
-    /Reviewed with sol-loop:\s*[1-9]/i.test(body) &&
-    /\bS\d+\b|\b(blockers?|nits?)\b|\b(one|two|three|four|five|six|seven|eight|nine|\d+) (findings?|shoulds?)\b/i.test(
-      body,
-    )
-  );
+export function solLedgerUnread(body: string, readIds: ReadonlySet<string>): boolean {
+  if (!/Reviewed with sol-loop:\s*[1-9]/i.test(body)) return false;
+  const named = body.match(/\bS\d+\b/g) ?? [];
+  if (named.some((id) => !readIds.has(id))) return true;
+  const prose =
+    /\b(blockers?|nits?)\b|\b(one|two|three|four|five|six|seven|eight|nine|\d+) (findings?|shoulds?)\b/i;
+  return readIds.size === 0 && prose.test(body);
 }

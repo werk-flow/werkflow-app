@@ -12,24 +12,14 @@ function pull(number: number, body: string): ClosedPull {
   return {
     number,
     state: 'merged',
-    closedAt: '2026-11-20T00:00:00.000Z',
     body,
     url: `https://example.test/pull/${number}`,
   };
 }
 
 function comment(id: number, inReplyToId: number | null, author: string, body: string): ReviewComment {
-  const url = `https://example.test/c/${id}`;
-  return {
-    id,
-    inReplyToId,
-    author,
-    body,
-    path: 'lib/a.ts',
-    line: 3,
-    url,
-    createdAt: `2026-11-19T00:00:${id}Z`,
-  };
+  const createdAt = `2026-11-19T00:00:${id}Z`;
+  return { id, inReplyToId, author, body, path: 'lib/a.ts', line: 3, url: `c/${id}`, createdAt };
 }
 
 function fakeReader(pulls: ClosedPull[], remaining = 5000): ReviewSourceReader & { threadReads: number[] } {
@@ -54,7 +44,7 @@ function fakeReader(pulls: ClosedPull[], remaining = 5000): ReviewSourceReader &
               { author: 'someone', body: 'S2 [nit] fixed: renamed.', createdAt: '2026-11-19T00:00:00Z' },
               {
                 author: 'github-actions[bot]',
-                body: 'S3 [nit] fixed: a bot line.',
+                body: 'S3 [nit] fixed: bot.',
                 createdAt: '2026-11-19T00:00:00Z',
               },
             ]
@@ -101,6 +91,7 @@ describe('collectFindings', () => {
       findings: 3,
       kept: 2,
       solLedgersUnread: [3],
+      vendorBodiesUnread: [],
       bySource: { coderabbit: { declined: 1 }, sol: { fixed: 2 } },
     });
     expect(reader.threadReads).toEqual([1]);

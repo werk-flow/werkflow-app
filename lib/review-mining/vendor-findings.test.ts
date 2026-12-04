@@ -2,106 +2,68 @@
 // (lib/review-mining/vendor-findings.ts). Every text here is made up.
 import { describe, expect, test } from 'bun:test';
 
-import { bodyVendorFindings, inlineVendorFindings, type ReviewComment, vendorOf } from './vendor-findings';
+import type { FindingRow } from './finding';
+import * as vendor from './vendor-findings';
 
 const CONTEXT = { pr: 7, prState: 'merged' } as const;
 const RABBIT = 'coderabbitai[bot]';
+const finding = (headline: string): string => `**Minor** · **Correctness**\n\n**${headline}**\n\nWhy.`;
+/** A row as one line: every field but the PR context. */
+const asLine = (row: FindingRow): string =>
+  `${row.source} ${row.findingId} ${row.severity} ${row.file}:${row.line} ${row.disposition} ` +
+  `${row.threadResolved} ${row.fixCommit} ${row.url} | ${row.claim}`;
 
 function comment(
-  fields: Partial<ReviewComment> & Pick<ReviewComment, 'id' | 'author' | 'body'>,
-): ReviewComment {
-  return {
-    inReplyToId: null,
-    path: 'lib/a.ts',
-    line: 12,
-    url: `https://example.test/c/${fields.id}`,
-    createdAt: `2026-11-20T10:00:${String(fields.id).padStart(2, '0')}Z`,
-    ...fields,
-  };
+  id: number,
+  author: string,
+  body: string,
+  inReplyToId: number | null = null,
+): vendor.ReviewComment {
+  const createdAt = `2026-11-20T10:00:${String(id).padStart(2, '0')}Z`;
+  return { id, inReplyToId, author, body, path: 'lib/a.ts', line: 12, url: `c/${id}`, createdAt };
 }
 
-const finding = (headline: string): string =>
-  `**Minor** · **Correctness**\n\n**${headline}**\n\nWhy it matters.`;
+const inline = (comments: vendor.ReviewComment[], resolved: Array<[number, boolean]>): string[] =>
+  vendor.inlineVendorFindings(CONTEXT, comments, new Map(resolved)).map(asLine);
 
 describe('vendorOf', () => {
   test('names the two review vendors and nobody else', () => {
-    expect(vendorOf(RABBIT)).toBe('coderabbit');
-    expect(vendorOf('greptile-apps[bot]')).toBe('greptile');
-    expect(vendorOf('github-actions[bot]')).toBeNull();
-    expect(vendorOf('someone')).toBeNull();
+    const accounts = ['coderabbitai[bot]', 'greptile-apps[bot]', 'github-actions[bot]', 'someone'];
+    expect(accounts.map(vendor.vendorOf)).toEqual(['coderabbit', 'greptile', null, null]);
   });
 });
 
 describe('inlineVendorFindings', () => {
   test('takes the last answer that reads, with the commit it names', () => {
-    const rows = inlineVendorFindings(
-      CONTEXT,
-      [
-        comment({ id: 1, author: RABBIT, body: finding('The save drops the revision.') }),
-        comment({ id: 2, author: 'someone', inReplyToId: 1, body: 'Fixed in 1a2b3c4d5.' }),
-        comment({ id: 3, author: RABBIT, inReplyToId: 1, body: 'Declined? No, thanks for the fix.' }),
-        comment({ id: 4, author: 'someone', inReplyToId: 1, body: 'Thanks, the PR body lists the test.' }),
-      ],
-      new Map([[1, true]]),
-    );
-    expect(rows).toEqual([
-      {
-        ...CONTEXT,
-        source: 'coderabbit',
-        findingId: 'coderabbit-1',
-        severity: 'minor',
-        file: 'lib/a.ts',
-        line: 12,
-        claim: 'The save drops the revision.',
-        disposition: 'fixed',
-        threadResolved: true,
-        fixCommit: '1a2b3c4d5',
-        url: 'https://example.test/c/1',
-      },
+    const thread = [
+      comment(1, RABBIT, finding('The save drops the revision.')),
+      comment(2, 'someone', 'Fixed in 1a2b3c4d5.', 1),
+      comment(3, RABBIT, 'Declined? No, thanks for the fix.', 1),
+      comment(4, 'someone', 'Thanks, the PR body lists the test.', 1),
+    ];
+    expect(inline(thread, [[1, true]])).toEqual([
+      'coderabbit coderabbit-1 minor lib/a.ts:12 fixed true 1a2b3c4d5 c/1 | The save drops the revision.',
     ]);
   });
 
   test('reads the vendor mark when no person answered', () => {
-    const [row] = inlineVendorFindings(
-      CONTEXT,
-      [
-        comment({
-          id: 5,
-          author: RABBIT,
-          body: `${finding('X.')}\n\n✅ Addressed in commits 9f8e7d6c5 to 1a2b3c4d5`,
-        }),
-      ],
-      new Map([[5, true]]),
-    );
-    expect(row).toMatchObject({ disposition: 'fixed', fixCommit: '9f8e7d6c5' });
+    const marked = comment(5, RABBIT, `${finding('X.')}\n\n✅ Addressed in commits 9f8e7d6c5 to 1a2b3c4d5`);
+    const [line] = inline([marked], [[5, true]]);
+    expect(line).toBe('coderabbit coderabbit-5 minor lib/a.ts:12 fixed true 9f8e7d6c5 c/5 | X.');
   });
 
-  test('an unanswered thread is open while unresolved and unknown once resolved', () => {
+  test('an unanswered thread is open while unresolved, unknown once resolved; people and other bots start none', () => {
     const comments = [
-      comment({ id: 6, author: RABBIT, body: finding('A.') }),
-      comment({ id: 7, author: RABBIT, body: finding('B.') }),
+      comment(6, RABBIT, finding('A.')),
+      comment(7, RABBIT, finding('B.')),
+      comment(8, 'someone', 'A note.'),
+      comment(9, 'github-actions[bot]', 'x'),
     ];
-    const rows = inlineVendorFindings(
-      CONTEXT,
-      comments,
-      new Map([
-        [6, false],
-        [7, true],
-      ]),
-    );
-    expect(rows.map((row) => row.disposition)).toEqual(['open', 'unknown']);
-  });
-
-  test('skips threads a person or another bot started', () => {
-    const rows = inlineVendorFindings(
-      CONTEXT,
-      [
-        comment({ id: 8, author: 'someone', body: 'A note.' }),
-        comment({ id: 9, author: 'github-actions[bot]', body: 'x' }),
-      ],
-      new Map(),
-    );
-    expect(rows).toEqual([]);
+    const lines = inline(comments, [
+      [6, false],
+      [7, true],
+    ]);
+    expect(lines.map((line) => line.split(' ')[4])).toEqual(['open', 'unknown']);
   });
 });
 
@@ -112,7 +74,7 @@ describe('bodyVendorFindings', () => {
     '<details>',
     '<summary>Additional comments: 2</summary><blockquote>',
     '<details>',
-    '<summary>components/b.tsx-64-64: 1</summary><blockquote>',
+    '<summary>app/(app)/jobs/[id]/b.tsx-64-64: 1</summary><blockquote>',
     '',
     '`64-64`: **Minor** · **Accessibility**',
     '',
@@ -128,20 +90,36 @@ describe('bodyVendorFindings', () => {
     '- Line 73: a prompt line that is no finding',
   ].join('\n');
 
-  test('reads each body finding with its file and first line, once across reviews', () => {
-    const review = { id: 40, author: RABBIT, body, url: 'https://example.test/r/40' };
-    const rows = bodyVendorFindings(CONTEXT, [review, { ...review, id: 41 }]);
-    expect(
-      rows.map(
-        (row) => `${row.findingId} ${row.file}:${row.line} ${row.severity} ${row.disposition} ${row.claim}`,
-      ),
-    ).toEqual([
-      'coderabbit-review-40-1 components/b.tsx:64 minor unknown The field is not marked required.',
-      'coderabbit-review-40-2 lib/c.ts:10 trivial unknown Name the constant.',
+  test('reads each body finding with its file and first line, once across reviews; a person writes none', () => {
+    const review = { id: 40, author: RABBIT, body, url: 'r/40' };
+    const rows = vendor.bodyVendorFindings(CONTEXT, [review, { ...review, id: 41 }]);
+    expect(rows.map(asLine)).toEqual([
+      'coderabbit coderabbit-review-40-1 minor app/(app)/jobs/[id]/b.tsx:64 unknown null null r/40 | The field is not marked required.',
+      'coderabbit coderabbit-review-40-2 trivial lib/c.ts:10 unknown null null r/40 | Name the constant.',
     ]);
+    expect(vendor.unreadVendorBodies([review])).toEqual([]);
+    expect(vendor.bodyVendorFindings(CONTEXT, [{ ...review, author: 'someone' }])).toEqual([]);
   });
 
-  test("ignores a person's review body", () => {
-    expect(bodyVendorFindings(CONTEXT, [{ id: 1, author: 'someone', body, url: 'u' }])).toEqual([]);
+  test("reads Greptile's numbered findings and flags a body that announces more", () => {
+    const greptile = [
+      '<details open><summary><h3>Additional Comments (2)</h3></summary>',
+      '',
+      '1. `lib/a.ts`, line 43-55 ([link](/blob/lib/a.ts#L43))',
+      '',
+      '   **logic:** the loop skips the last page',
+      '',
+      '2. `lib/b.ts`, line 7 ([link](/blob/lib/b.ts#L7))',
+      '   **style:** trailing blank lines',
+      '</details>',
+    ].join('\n');
+    const review = { id: 50, author: 'greptile-apps[bot]', body: greptile, url: 'r' };
+    const rows = vendor.bodyVendorFindings(CONTEXT, [review]);
+    expect(rows.map((row) => `${row.file}:${row.line} ${row.claim}`)).toEqual([
+      'lib/a.ts:43 logic: the loop skips the last page',
+      'lib/b.ts:7 style: trailing blank lines',
+    ]);
+    const announcesThree = { ...review, body: greptile.replace('(2)', '(3)'), url: 'r2' };
+    expect(vendor.unreadVendorBodies([review, announcesThree])).toEqual(['r2']);
   });
 });
