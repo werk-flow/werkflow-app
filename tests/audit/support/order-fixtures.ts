@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { getInventoryUnitLabel } from '../../../lib/inventory/types';
 import { rpcArgs } from '../../../lib/supabase/rpc-args';
-import { getPurchaseOrderByNumber } from '../../golden/support/db/inventory';
+import { getPurchaseOrderByNumber } from '../../golden/support/db/inventory-orders';
 import { createAdminClient, type Persisted } from '../../golden/support/db/shared';
 import type { TestWorld } from '../../golden/support/world';
 
