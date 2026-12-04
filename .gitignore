@@ -63,3 +63,7 @@ tests/canary/.report/
 
 # The wholesaler-file reader or its stand-in, written by `bun install` (scripts/fetch-wholesaler-reader.ts)
 /vendor/
+
+# Backups left by patch(1) and merge tools
+*.orig
+*.rej

@@ -1,8 +1,9 @@
 import { formatInventoryQuantity, type InventoryStockStatus } from './types';
 
 // `list_inventory_page` computes the same status in SQL for the filter and the
-// summary counts; both must change together. Reservations never change the
-// status: unreserved demand above `Verfügbar` is open demand above the stock.
+// summary counts; both must change together. Open demand comes from
+// `read_inventory_open_material_demand`, which excludes cancelled work and
+// subtracts only reservations on eligible lines. Every hold still reduces stock.
 
 type StockFacts = {
   /** On hand minus reserved. */
@@ -23,12 +24,12 @@ type StockFacts = {
 export function inventoryStockFacts(
   item: { trackQuantity: boolean; globalMinimumStock: number },
   totalOnHand: number,
-  openPlannedQuantity: number,
+  unreservedPlannedQuantity: number,
   reservedQuantity: number,
 ): StockFacts {
   const onHand = toStoredQuantity(totalOnHand);
   const reserved = toStoredQuantity(reservedQuantity);
-  const plannedQuantity = toStoredQuantity(Math.max(0, openPlannedQuantity - reserved));
+  const plannedQuantity = toStoredQuantity(Math.max(0, unreservedPlannedQuantity));
   const availableQuantity = Math.max(0, toStoredQuantity(onHand - reserved));
   const shortfallQuantity = item.trackQuantity
     ? Math.max(0, toStoredQuantity(plannedQuantity - availableQuantity))

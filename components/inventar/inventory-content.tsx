@@ -79,7 +79,7 @@ const OFFICE_INVENTORY_TABLES: readonly RealtimeTable[] = [
   'job_material_lines',
   'inventory_movements',
   'inventory_asset_instances',
-  // Orders are server-only; their writes touch the organization's signal row.
+  // Orders are server-only; their writes and work cancellations (#849) touch the organization's signal row.
   'inventory_page_signals',
 ];
 

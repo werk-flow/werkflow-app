@@ -28,6 +28,7 @@ const scopeSchema = z.array(
     offerNumber: z.string(),
     workKind: z.enum(['job', 'project']),
     change: z.literal(true).optional(),
+    timeAndMaterial: z.literal(true).optional(),
     sections: z.array(z.object({ number: z.string(), title: z.string(), lines: z.array(lineSchema) })),
   }),
 );
@@ -40,20 +41,24 @@ const scopeSchema = z.array(
 const PRICE_TEXT =
   /€|\beuro?\b|\d\s*euro?\b|\beuro?\s*\d|\d\s*,[-–]|preis|rabatt|nachlass|skonto|zahlung|zahlbar|netto|brutto|mwst|umsatzsteuer|\bkosten|kosten\b|betrag|zuschlag|stundensatz|stundenlohn|verrechnungssatz/i;
 
-// A flat rate („45,00 pauschal“) names a price, never a measurement.
-const MEASUREMENT_UNITS = new Set<string>(
-  INVENTORY_UNITS.filter((unit) => unit.code !== 'flat_rate').flatMap((unit) => [
+// A flat rate („45,00 pauschal“) names a price, never a measurement. Beside the
+// inventory's units, a Nachweis names the settings a fitter reads on site
+// („Vordruck auf 1,50 bar“, „Vorlauf 55,00 °C“).
+const MEASUREMENT_UNITS = new Set<string>([
+  ...INVENTORY_UNITS.filter((unit) => unit.code !== 'flat_rate').flatMap((unit) => [
     unit.code,
     unit.label.toLowerCase(),
     unit.shortLabel.toLowerCase(),
   ]),
-);
+  ...['bar', 'mbar', 'pa', 'hpa', 'kpa', 'mm', 'cm', 'kw', 'kwh', 'w', 'v', 'hz', 'grad', '°c', 'k', 'min'],
+]);
 
 function hasPriceText(text: string): boolean {
   if (PRICE_TEXT.test(text)) return true;
   return [...text.matchAll(/\d+,\d{2}(?!\d)/g)].some((amount) => {
     const following = text.slice(amount.index + amount[0].length);
-    const unit = /^\s*([\p{L}\p{N}_]+)/u.exec(following)?.[1];
+    // The unit stands on the amount's own line: a word on the next line is no unit.
+    const unit = /^[ \t\u00a0\u202f]*([\p{L}\p{N}_°]+)/u.exec(following)?.[1];
     return unit === undefined || !MEASUREMENT_UNITS.has(unit.toLowerCase());
   });
 }
@@ -85,6 +90,7 @@ export function fieldScopeFrom(data: unknown): FieldScopeOrder[] {
     offerNumber: order.offerNumber,
     workKind: order.workKind,
     change: order.change === true,
+    timeAndMaterial: order.timeAndMaterial === true,
     sections: order.sections
       .map((section) => ({
         number: section.number,

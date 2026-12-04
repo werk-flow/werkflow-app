@@ -3,7 +3,9 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { AUTHORIZATION_STATE_LABELS } from '../../../../components/auftraege/artifacts/work-artifact-content';
 import {
   EXTRA_AUTHORIZATION_CHANNEL_LABELS,
+  EXTRA_PRICE_BASIS_LABELS,
   type ExtraAuthorizationChannel,
+  type ExtraPriceBasis,
 } from '../../../../lib/orders/extra-types';
 import {
   CUSTOMER_DECISION_LABELS,
@@ -405,6 +407,19 @@ export async function fillWorkArtifactAuthorizationFacts(
     EXTRA_AUTHORIZATION_CHANNEL_LABELS[facts.channel],
   );
   await typeIntoDatePickerById(dialog, 'artifact-authorized-on', facts.on);
+}
+
+/** Chooses how the Regie- oder Änderungsnachweis will be charged: „Nach Aufwand“ or „Preis vereinbart“. */
+export async function selectWorkArtifactPriceBasis(
+  page: Page,
+  dialog: Locator,
+  basis: ExtraPriceBasis,
+): Promise<void> {
+  await selectWorkArtifactOption(
+    page,
+    dialog.locator('#artifact-price-basis'),
+    EXTRA_PRICE_BASIS_LABELS[basis],
+  );
 }
 
 export async function makeWorkArtifactCustomerFacing(page: Page, dialog: Locator): Promise<void> {

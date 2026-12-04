@@ -62,6 +62,36 @@ test('the office reads the order, each change with its state and the sum with th
     scope: scope('Montagepauschale', 80000),
     totals: { netCents: 80000, taxCents: 15200, grossCents: 95200 },
     changes: [change('ANG-2026-012', 'released'), change('ANG-2026-013', 'open')],
+    rateChanges: [
+      {
+        agreementId: 'agreement-1',
+        priceDay: '2026-12-04',
+        agreedAt: '2026-12-04T09:00:00.000Z',
+        agreedBy: 'Max Muster',
+        pricing: {
+          condition: null,
+          materialDiscountTenths: 0,
+          rates: [
+            {
+              leistungId: '95300000-0000-4000-8000-000000000301',
+              kind: 'arbeit',
+              number: 'L-1',
+              name: 'Monteurstunde',
+              unit: 'hour',
+              unitLabel: 'Std',
+              taxRateBasisPoints: 1900,
+              priceVersionId: '95300000-0000-4000-8000-000000000302',
+              listPriceCents: 7183,
+              priceCents: 7183,
+              source: 'listenpreis',
+            },
+          ],
+        },
+        extraTitle: 'Absperrung Heizkreis 2',
+        decision: 'released',
+        priceStatus: 'agreed',
+      },
+    ],
     totalsWithChanges: { netCents: 125000, taxCents: 23750, grossCents: 148750 },
   };
   const markup = renderToStaticMarkup(
@@ -78,10 +108,17 @@ test('the office reads the order, each change with its state and the sum with th
     'Mit dem Kunden vereinbart',
     'Mit freigegebenen Nachträgen',
     '1.487,50',
+    'Nachtrag: Absperrung Heizkreis 2',
+    'Nach Aufwand vereinbart am 04.12.2026 von Max Muster',
+    '71,83',
   ]) {
     expect(markup).toContain(text);
   }
   expect(markup.indexOf('Montagepauschale')).toBeLessThan(markup.indexOf('ANG-2026-012'));
+  // A change „nach Aufwand“ counts in no sum: the sum with the released changes stays the Nachtragsangebot's.
+  expect(markup.indexOf('Absperrung Heizkreis 2')).toBeLessThan(
+    markup.indexOf('Mit freigegebenen Nachträgen'),
+  );
 });
 
 test('the field reads a released change after the order, with no amount', () => {
@@ -92,6 +129,7 @@ test('the field reads a released change after the order, with no amount', () => 
           offerNumber: 'ANG-2026-012',
           workKind: 'job',
           change: true,
+          timeAndMaterial: false,
           sections: [
             {
               number: '1',
@@ -114,5 +152,31 @@ test('the field reads a released change after the order, with no amount', () => 
   );
   expect(markup).toContain('Nachtrag ANG-2026-012 · freigegeben');
   expect(markup).toContain('Heizkörper 600 x 1000');
+  expect(markup).not.toContain('€');
+});
+
+test('the field reads a released change „nach Aufwand“ as text, without the order’s number or a rate', () => {
+  const markup = renderToStaticMarkup(
+    <FieldScopeSection
+      scope={[
+        {
+          offerNumber: 'ANG-2026-001',
+          workKind: 'job',
+          change: true,
+          timeAndMaterial: true,
+          sections: [
+            {
+              number: '1',
+              title: 'Absperrung Heizkreis 2',
+              lines: [{ kind: 'text', name: 'Zweiten Heizkreis absperren', description: '' }],
+            },
+          ],
+        },
+      ]}
+    />,
+  );
+  expect(markup).toContain('Nachtrag nach Aufwand · freigegeben');
+  expect(markup).toContain('Zweiten Heizkreis absperren');
+  expect(markup).not.toContain('ANG-2026-001');
   expect(markup).not.toContain('€');
 });
