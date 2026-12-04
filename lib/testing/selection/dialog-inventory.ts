@@ -113,6 +113,10 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/angebote/leistungen', role: 'admin', opener: 'commercial.leistung' }],
     },
+  "components/angebote/leistungspakete/leistungspaket-dialog.tsx#PackageDialog|{entry ? 'Leistungspaket bearbeiten' : 'Leistungspaket anlegen'}":
+    {
+      audits: [{ route: '/angebote/leistungspakete', role: 'admin', opener: 'commercial.leistungspaket' }],
+    },
   'components/angebote/leistungen/leistung-price-dialog.tsx#LeistungPriceDialog|Preise von „ {entry.name} “':
     {
       audits: [{ route: '/angebote/leistungen', role: 'admin', opener: 'commercial.leistung-prices' }],

@@ -163,10 +163,17 @@ export async function readOffer(organizationId: string, offerId: string): Promis
   return offerDetailOf(selected.data);
 }
 
+const packageSourceSchema = z.object({
+  packageId: uuidSchema,
+  versionId: uuidSchema,
+  version: z.number().int().positive(),
+  name: z.string(),
+});
 const offerWithCostsSchema = z.object({
   offer: z.unknown(),
   costs: z.array(z.array(positionCostSchema.nullable())),
   priceSources: z.array(z.array(priceSourceSchema.nullable())),
+  packageSources: z.array(z.array(packageSourceSchema.nullable())),
 });
 
 /**
@@ -198,7 +205,7 @@ function offerWithCostsOf(data: unknown, scope: { organizationId: string; offerI
   const parsed = offerWithCostsSchema.safeParse(data);
   if (!parsed.success) throw new Error('offer_read_failed');
   const offer = offerDetailOf(parsed.data.offer);
-  const { costs, priceSources } = parsed.data;
+  const { costs, priceSources, packageSources } = parsed.data;
   return {
     ...offer,
     sections: offer.sections.map((section, sectionIndex) => ({
@@ -207,12 +214,16 @@ function offerWithCostsOf(data: unknown, scope: { organizationId: string; offerI
         if (position.kind !== 'free') return position;
         const cost = costs[sectionIndex]?.[positionIndex];
         const priceSource = priceSources[sectionIndex]?.[positionIndex];
+        const packageSource = packageSources[sectionIndex]?.[positionIndex];
         // The answers come from one statement: a missing entry is a broken read, never a cost of zero.
-        if (cost === undefined || priceSource === undefined) throw new Error('offer_read_failed');
+        if (cost === undefined || priceSource === undefined || packageSource === undefined) {
+          throw new Error('offer_read_failed');
+        }
         return {
           ...position,
           cost,
           priceSource: priceSourceOf(priceSource, position, scope),
+          packageSource,
         };
       }),
     })),

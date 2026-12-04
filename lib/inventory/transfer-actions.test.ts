@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 
-test('office transfers refuse employees and foreign ids and pass server-resolved scope to one booking', async () => {
+test('employee transfers refuse foreign ids and pass server-resolved scope to one booking', async () => {
   const child = Bun.spawn(
     [process.execPath, resolve(import.meta.dir, '../testing/fixtures/inventory-transfer-boundaries.ts')],
     { stdout: 'pipe', stderr: 'pipe' },

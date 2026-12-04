@@ -78,7 +78,6 @@ const navItems: NavItem[] = [
     href: '/inventar',
     label: 'Inventar',
     icon: Boxes,
-    managerOrAbove: true,
   },
   {
     href: '/angebote',

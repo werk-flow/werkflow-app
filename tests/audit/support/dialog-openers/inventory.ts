@@ -25,6 +25,8 @@ import { createAdminClient } from '../../../golden/support/db/shared';
 import { seedLeistung } from '../../../golden/support/db/price-catalog';
 import {
   createLeistungButton,
+  createPackageButton,
+  packageDialogLayer,
   leistungDialogLayer,
   leistungPriceDialogLayer,
   leistungRow,
@@ -524,6 +526,10 @@ export const COMMERCIAL_OPENERS = {
   'commercial.leistung': {
     trigger: async ({ page }) => createLeistungButton(page),
     layer: (page) => leistungDialogLayer(page, 'create'),
+  },
+  'commercial.leistungspaket': {
+    trigger: async ({ page }) => createPackageButton(page),
+    layer: (page) => packageDialogLayer(page, 'create'),
   },
   'commercial.leistung-prices': {
     trigger: async (context) => {

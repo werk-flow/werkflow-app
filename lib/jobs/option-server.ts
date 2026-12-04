@@ -16,6 +16,7 @@ import {
   loadCoverageOptions,
   loadInventoryItemOptions,
   loadLeistungOptions,
+  loadPackageOptions,
   loadProjectOptions,
   loadServiceCaseOptions,
 } from './option-records';
@@ -96,6 +97,7 @@ export async function loadJobEntityOptions(context: AuthContext, input: Request)
     if (input.kind === 'projects') return loadProjectOptions(admin, context, input);
     if (input.kind === 'inventory-items') return loadInventoryItemOptions(admin, context, input);
     if (input.kind === 'leistungen') return loadLeistungOptions(admin, context, input);
+    if (input.kind === 'offer-packages') return loadPackageOptions(admin, context, input);
     if (input.kind === 'service-cases') return loadServiceCaseOptions(admin, context, input);
     if (input.kind === 'coverages') return loadCoverageOptions(admin, context, input);
     if (input.kind === 'equipment') return loadEquipmentOptions(admin, context, input);
