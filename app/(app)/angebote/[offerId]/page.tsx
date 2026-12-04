@@ -39,9 +39,10 @@ import { uuidSchema } from '@/lib/validation/uuid';
 
 /**
  * „KI-Entwurf“ of a draft's content: its note, null when none shows, `failed`
- * while it cannot be read. Read after the offer, in the wave that always
- * follows it, so the draft's version is never older than the content it labels:
- * a draft commits its content and its version together.
+ * while it cannot be read. It is the latest draft at or below the version the
+ * page shows, read in the wave that always follows the offer: a draft commits
+ * its content and its version together, so one committed after the offer read
+ * never labels, or hides the label of, the content shown.
  */
 async function readOfferAiDraft(
   organizationId: string,
@@ -49,7 +50,10 @@ async function readOfferAiDraft(
 ): Promise<OfferAiDraftNote | null | 'failed'> {
   if (offer.status !== 'entwurf') return null;
   try {
-    return offerAiDraftNote(offer, await readLatestAiDraftVersion(organizationId, 'offer', offer.id));
+    return offerAiDraftNote(
+      offer,
+      await readLatestAiDraftVersion(organizationId, 'offer', offer.id, offer.contentVersion),
+    );
   } catch (error) {
     logError('angebot.ai_draft_read_failed', error);
     return 'failed';

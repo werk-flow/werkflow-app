@@ -31,13 +31,16 @@ export async function readAiDraftOfCall(
 type AiDraftObject = 'offer';
 
 /**
- * The version of the record WerkFlow KI's latest draft wrote, or null when no
- * draft ever did. A failed read throws; it never becomes „no draft“.
+ * The version of the record WerkFlow KI's latest draft at or below `shown`
+ * wrote, or null when none did: the draft that wrote what a page shows, not
+ * one that committed after the page read the record. A failed read throws; it
+ * never becomes „no draft“.
  */
 export async function readLatestAiDraftVersion(
   organizationId: string,
   objectType: AiDraftObject,
   objectId: string,
+  shown: number,
 ): Promise<number | null> {
   const { data, error } = await createSupabaseAdminClient()
     .from('ai_drafts')
@@ -45,6 +48,7 @@ export async function readLatestAiDraftVersion(
     .eq('organization_id', organizationId)
     .eq('object_type', objectType)
     .eq('object_id', objectId)
+    .lte('object_version', shown)
     .order('object_version', { ascending: false })
     .limit(1)
     .maybeSingle();

@@ -15,14 +15,15 @@ type LabelPosition =
 /** What the label names: the free Positionen at 0 €, as „1.3 Montage“. */
 export type OfferAiDraftNote = { unpriced: string[] };
 
-/** The label of an offer whose latest WerkFlow KI draft wrote `draftVersion`; null when none shows. */
+/**
+ * The label of an offer whose latest WerkFlow KI draft at or below its content
+ * version wrote `draftVersion`; null when none shows.
+ */
 export function offerAiDraftNote(
   content: { contentVersion: number; sections: readonly { positions: readonly LabelPosition[] }[] },
   draftVersion: number | null,
 ): OfferAiDraftNote | null {
-  // A draft newer than the content shown committed after the content was read: the content is older office
-  // content, and the draft's own refresh shows it with its label.
-  if (draftVersion === null || draftVersion > content.contentVersion) return null;
+  if (draftVersion === null) return null;
   const unpriced = content.sections.flatMap((section, sectionIndex) => {
     // Numbered as the editor and the PDF print them: a text line counts no number.
     const numbers = positionNumbers(String(sectionIndex + 1), section.positions);

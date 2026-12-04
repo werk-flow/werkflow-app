@@ -503,3 +503,48 @@ function directRun(gate: { admit?: boolean; roomBytes?: number } = {}) {
   );
   assert.equal(shows(offerRow()?.saved_sections, '"name":"Hinweis"'), true, 'the text line must stay');
 }
+
+// The page labels the draft that wrote what it shows: the latest draft at or below the version it read. An
+// office snapshot from before the first draft reads none; an AI draft shown while a refinement commits reads
+// its own version, not the refinement's.
+{
+  seedOfferTables(world);
+  const { readLatestAiDraftVersion } = await import('@/lib/ai/drafts');
+  const row = (version: number) => ({
+    organization_id: ORGANIZATION_A,
+    object_type: 'offer',
+    object_id: OFFER_IDS.offer,
+    object_version: version,
+  });
+  // Newest first, as the read orders them: the in-memory client keeps table order.
+  tableRows(world, 'ai_drafts').push(row(5), row(2));
+  const read = (shown: number) => readLatestAiDraftVersion(ORGANIZATION_A, 'offer', OFFER_IDS.offer, shown);
+  assert.equal(await read(1), null, 'an office snapshot before the first draft must read no draft');
+  assert.equal(await read(4), 2, 'content shown while a refinement commits must read its own draft');
+  assert.equal(await read(5), 5);
+}
+
+// An offer written for an Anfrage names it in `bezug`, as labelled record text, so the model can read it.
+{
+  seedOfferTables(world);
+  seedRequestTables(world);
+  Object.assign(offerRow() ?? {}, {
+    work: {
+      kind: 'request',
+      id: OFFER_IDS.request,
+      number: REQUEST_NUMBER,
+      title: 'Zwei Heizkörper tauschen',
+    },
+  });
+  signInAs(world, 'buero');
+  const { output } = await callTool(world, 'angebot_lesen', { nummer: OFFER_IDS.offer }, subject(1));
+  assert.equal(
+    shows(
+      output,
+      `"bezug":{"source":"record_text","text":"Anfrage ${REQUEST_NUMBER} · Zwei Heizkörper tauschen"}`,
+    ),
+    true,
+    `the offer must name its Anfrage in bezug: ${JSON.stringify(output)}`,
+  );
+  world.tables.client_requests = [];
+}
