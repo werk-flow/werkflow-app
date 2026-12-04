@@ -187,11 +187,16 @@ export async function readPurchaseOrder(
   if (!row) return { success: false, error: 'order_not_found' };
   const state = toState(row.state);
   const target = toTarget(row);
-  const names = await readProfileNamesById(
-    [row.created_by, row.cancelled_by].flatMap((id) => (id ? [id] : [])),
-  );
-  if (!state || !target || !row.supplier || !names) {
-    logError('readPurchaseOrder: unexpected order shape or names read failed');
+  const [names, hasRecordedUse] = await Promise.all([
+    readProfileNamesById([row.created_by, row.cancelled_by].flatMap((id) => (id ? [id] : []))),
+    readRecordedUse(
+      admin,
+      orgId,
+      linesRead.data.map((line) => line.id),
+    ),
+  ]);
+  if (!state || !target || !row.supplier || !names || hasRecordedUse === null) {
+    logError('readPurchaseOrder: unexpected order shape, or names or use read failed');
     return { success: false, error: 'load_failed' };
   }
   return {
@@ -207,6 +212,7 @@ export async function readPurchaseOrder(
       createdByName: names.get(row.created_by) ?? 'Ehemaliges Mitglied',
       cancelledAt: row.cancelled_at,
       cancelledByName: row.cancelled_by ? (names.get(row.cancelled_by) ?? 'Ehemaliges Mitglied') : null,
+      hasRecordedUse,
       lines: linesRead.data.map((line) => ({
         id: line.id,
         position: line.position,
@@ -222,6 +228,32 @@ export async function readPurchaseOrder(
       })),
     },
   };
+}
+
+/**
+ * Whether material the order's lines planned was used on its job, also when a
+ * correction brought it back to 0: the line then stays, so the order cannot be
+ * cancelled (remove_job_material_line). Null when the read fails.
+ */
+async function readRecordedUse(
+  admin: AdminClient,
+  orgId: string,
+  orderLineIds: string[],
+): Promise<boolean | null> {
+  const { data, error } = await readInBatches(orderLineIds, (batch) =>
+    admin
+      .from('job_material_lines')
+      .select('used_quantity, uses:job_material_use_events(count)')
+      .eq('organization_id', orgId)
+      .eq('source_kind', 'purchase_order_line')
+      .in('source_id', [...batch])
+      .neq('status', 'cancelled'),
+  );
+  if (error) {
+    logError('readRecordedUse: read failed', error);
+    return null;
+  }
+  return data.some((line) => toNumber(line.used_quantity) > 0 || (line.uses[0]?.count ?? 0) > 0);
 }
 
 /**

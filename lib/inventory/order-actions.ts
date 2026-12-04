@@ -29,7 +29,13 @@ const createRefusal = writeRefusalFor(
   ]),
 );
 const cancelRefusal = writeRefusalFor(
-  new Set(['not_authorized', 'order_not_found', 'order_not_cancellable', 'material_use_recorded']),
+  new Set([
+    'not_authorized',
+    'order_not_found',
+    'order_not_cancellable',
+    'work_changed',
+    'material_use_recorded',
+  ]),
 );
 
 function revalidateOrderViews(): void {

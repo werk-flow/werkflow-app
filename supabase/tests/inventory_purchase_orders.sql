@@ -198,6 +198,27 @@ begin
   end if;
 end $$;
 
+-- A project whose job has an open order keeps the job's planned material: its delete is refused.
+do $$
+declare
+  org constant uuid := 'c1900000-0000-4000-8000-000000000010';
+  admin constant uuid := 'c1900000-0000-4000-8000-000000000001';
+  project_job constant uuid := 'c1900000-0000-4000-8000-000000000052';
+begin
+  insert into public.jobs (id, organization_id, title, created_by, project_id)
+  values (project_job, org, 'Heizung Neubau', admin, 'c1900000-0000-4000-8000-000000000040');
+  perform public.create_purchase_order(org, admin, 'c1900000-0000-4000-8000-0000000000f4',
+    'c1900000-0000-4000-8000-000000000060', project_job, null, null, 'bestellt', null, null,
+    jsonb_build_array(jsonb_build_object('itemId', 'c1900000-0000-4000-8000-000000000020', 'quantity', 4,
+      'unitText', 'Stück', 'unit', 'piece')));
+  if pg_temp.refusal('delete from public.projects where id = ''c1900000-0000-4000-8000-000000000040''')
+      is distinct from 'work_with_history_cannot_be_deleted'
+    or not exists (select 1 from public.job_material_lines
+      where job_id = project_job and source_kind = 'purchase_order_line') then
+    raise exception 'a project whose job has an open order must keep the job and its planned material';
+  end if;
+end $$;
+
 -- A repeat with other values is refused, never answered with the first order.
 do $$ begin
   if pg_temp.refusal(format('select public.create_purchase_order(%L, %L, %L, %L, %L, null, null, %L, %L, %L, %L)',

@@ -12,6 +12,7 @@ import { TextLink } from '@/components/ui/text-link';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import type { useListNavigation } from '@/hooks/use-list-navigation';
+import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import {
   PURCHASE_ORDER_STATE_LABELS,
   PURCHASE_ORDER_STATES,
@@ -48,6 +49,8 @@ export function PurchaseOrderListView({
   navigation: ReturnType<typeof useListNavigation>;
   onCreate: () => void;
 }) {
+  // A renamed job or project changes the „Für“ column; the orders themselves refresh with the page's signal.
+  useRealtimeRouterRefresh({ tables: ['jobs', 'projects'] });
   const filtered = filter.orderState !== ALL_VALUE || filter.supplier !== ALL_VALUE;
   return (
     <div className="space-y-4">

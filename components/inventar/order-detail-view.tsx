@@ -27,6 +27,8 @@ const CANCEL_MESSAGES = {
   order_not_found: 'Diese Bestellung gibt es nicht mehr.',
   order_not_cancellable:
     'Für diese Bestellung ist schon Ware eingegangen. Sie lässt sich nicht mehr stornieren.',
+  work_changed:
+    'Der Auftrag wurde inzwischen in ein anderes Projekt verschoben. Lade die Seite neu und versuche es noch einmal.',
   material_use_recorded:
     'Auf dem Auftrag wurde schon Material dieser Bestellung als verbraucht erfasst. Die Bestellung lässt sich deshalb nicht stornieren.',
 };
@@ -57,14 +59,21 @@ function baseLabel(line: PurchaseOrderLine): string {
 
 /** An order with its facts and lines; „Stornieren“ while nothing has arrived. */
 export function PurchaseOrderDetailView({ order }: { order: PurchaseOrderDetail }) {
-  useRealtimeRouterRefresh({ tables: ['inventory_page_signals'] });
+  // The order through the inventory signal; the job's or project's name through its own table.
+  useRealtimeRouterRefresh({ tables: ['inventory_page_signals', 'jobs', 'projects'] });
   return (
     <div className="space-y-6">
       <section className="space-y-3" aria-label="Angaben zur Bestellung">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <PurchaseOrderStateBadge state={order.state} />
-          {canCancelPurchaseOrder(order.state) && <CancelOrder order={order} />}
+          {canCancelPurchaseOrder(order.state) && !order.hasRecordedUse && <CancelOrder order={order} />}
         </div>
+        {canCancelPurchaseOrder(order.state) && order.hasRecordedUse && (
+          <p className="text-sm text-muted-foreground">
+            Auf dem Auftrag wurde schon Material dieser Bestellung als verbraucht erfasst. Deshalb lässt sie
+            sich nicht mehr stornieren.
+          </p>
+        )}
         <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)]">
           <dt className="text-muted-foreground">Großhändler</dt>
           <dd className="wrap-anywhere">{order.supplierName}</dd>

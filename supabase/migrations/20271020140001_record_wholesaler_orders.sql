@@ -33,7 +33,9 @@
 -- 4. cancel_purchase_order ends a warenkorb or bestellt order and removes the
 --    lines it planned through remove_job_material_line, which releases their
 --    reservations and keeps a line with movements as cancelled.
--- 5. A line planned from an order keeps its article (keep_ordered_material_article).
+-- 5. A line planned from an order keeps its article (keep_ordered_material_article),
+--    and a project whose job has an open order is not deleted, which would take
+--    the job's planned lines (keep_projects_with_ordered_job_material).
 -- 6. Both tables are server-only: RLS on, no client grant, service_role
 --    reads; the definer functions below are the only writers. Each write
 --    touches the organization's inventory_page_signals row, so other office
@@ -261,6 +263,17 @@ begin
     where jsonb_typeof(line) = 'object' and line ->> 'catalogArticleId' is not null)
   order by catalog.id
   for update;
+  -- Adoption claims each EAN as a barcode of the organization; claims in EAN order keep two
+  -- orders that adopt rows with the same EANs from waiting on each other in a cycle.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+    p_organization_id::text || ':barcode:' || claim.ean, 0))
+  from (
+    select distinct catalog.ean from public.inventory_supplier_catalog_articles catalog
+    where catalog.organization_id = p_organization_id and catalog.ean is not null and catalog.id in (
+      select (line ->> 'catalogArticleId')::uuid from jsonb_array_elements(p_lines) line
+      where jsonb_typeof(line) = 'object' and line ->> 'catalogArticleId' is not null)
+    order by catalog.ean
+  ) claim;
 
   for v_line in select value from jsonb_array_elements(p_lines) loop
     v_position := v_position + 1;
@@ -384,9 +397,40 @@ create trigger keep_ordered_material_article
 before update of item_id on public.job_material_lines
 for each row execute function app_private.keep_ordered_material_article();
 
+-- Deleting a project detaches its jobs and takes their material lines. A job
+-- with an open order keeps the lines the order planned, so the project stays;
+-- an organization's teardown passes.
+create function app_private.keep_projects_with_ordered_job_material()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if old.organization_id::text = any (
+    pg_catalog.string_to_array(pg_catalog.current_setting('app.deleting_organization_ids', true), ',')
+  ) then return old; end if;
+  if exists (
+    select 1 from public.inventory_purchase_orders purchase_order
+    join public.jobs job on job.id = purchase_order.job_id
+    where job.project_id = old.id and purchase_order.organization_id = old.organization_id
+      and purchase_order.state <> 'storniert'
+  ) then
+    raise exception 'work_with_history_cannot_be_deleted';
+  end if;
+  return old;
+end;
+$$;
+revoke all on function app_private.keep_projects_with_ordered_job_material()
+  from public, anon, authenticated, service_role;
+create trigger keep_projects_with_ordered_job_material
+before delete on public.projects
+for each row execute function app_private.keep_projects_with_ordered_job_material();
+
 -- Ends a warenkorb or bestellt order and removes the lines it planned; a
 -- cancelled order again changes nothing. Refusals: not_authorized,
--- order_not_found, order_not_cancellable, and remove_job_material_line's
+-- order_not_found, order_not_cancellable, work_changed (the job moved to
+-- another project meanwhile), and remove_job_material_line's
 -- material_use_recorded when material of a planned line was used.
 create function public.cancel_purchase_order(
   p_organization_id uuid,
@@ -400,6 +444,7 @@ as $$
 declare
   v_order public.inventory_purchase_orders;
   v_line_id uuid;
+  v_project_id uuid;
 begin
   perform 1 from public.organization_members member
     where member.organization_id = p_organization_id and member.user_id = p_actor_id
@@ -414,15 +459,21 @@ begin
   if v_order.state = 'storniert' then return v_order.state; end if;
   if v_order.state not in ('warenkorb', 'bestellt') then raise exception 'order_not_cancellable'; end if;
 
-  -- The work, then every planned line, before any article lock: a reservation that holds one of
-  -- the lines then waits here instead of for an article lock this cancellation already holds.
-  perform 1 from public.jobs job
-  where job.id = v_order.job_id and job.organization_id = p_organization_id for key share;
-  -- A job's project too, as remove_job_material_line locks it before the line.
+  -- The project, then the job, then every planned line, before any article lock: the order a
+  -- project's deletion takes, and a reservation holding one of the lines waits here instead of
+  -- for an article lock this cancellation already holds. A job moved meanwhile is refused.
+  v_project_id := coalesce(v_order.project_id,
+    (select job.project_id from public.jobs job where job.id = v_order.job_id));
   perform 1 from public.projects project
-  where project.organization_id = p_organization_id and project.id = coalesce(v_order.project_id,
-    (select job.project_id from public.jobs job where job.id = v_order.job_id))
+  where project.organization_id = p_organization_id and project.id = v_project_id
   for key share;
+  if v_order.job_id is not null then
+    perform 1 from public.jobs job
+    where job.id = v_order.job_id and job.organization_id = p_organization_id
+      and job.project_id is not distinct from v_project_id
+    for share;
+    if not found then raise exception 'work_changed'; end if;
+  end if;
   perform 1 from public.job_material_lines material
   where material.organization_id = p_organization_id and material.source_kind = 'purchase_order_line'
     and material.source_id in (

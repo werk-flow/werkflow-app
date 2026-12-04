@@ -117,6 +117,8 @@ export type PurchaseOrderDetail = {
   createdByName: string;
   cancelledAt: string | null;
   cancelledByName: string | null;
+  /** Material the order planned was used on its job: „Stornieren“ would be refused. */
+  hasRecordedUse: boolean;
   lines: PurchaseOrderLine[];
 };
 
