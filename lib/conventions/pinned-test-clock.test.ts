@@ -293,4 +293,43 @@ describe('test-hygiene/no-unpinned-clock scope', () => {
       ).toEqual([]);
     }
   });
+
+  test('expression-bodied registrations and module reads preserve registration order', async () => {
+    expect(
+      await clockLines(
+        [
+          imports,
+          'setSystemTime(0);',
+          'describe("reset", () => setSystemTime());',
+          'test("reads", () => Date.now());',
+        ].join('\n'),
+      ),
+    ).toEqual([4]);
+    expect(
+      await clockLines(
+        [imports, 'setSystemTime(0);', 'describe("reset", () => { setSystemTime(); });', 'Date.now();'].join(
+          '\n',
+        ),
+      ),
+    ).toEqual([4]);
+  });
+
+  test('constant resolution allows repeated arguments but refuses destructured and cyclic bindings', async () => {
+    expect(
+      await clockLines(
+        [imports, 'const day = 1;', 'setSystemTime(new Date(2026, day, day));', 'Date.now();'].join('\n'),
+      ),
+    ).toEqual([]);
+    expect(
+      await clockLines(
+        [imports, 'const { missing } = 42;', 'setSystemTime(missing);', 'Date.now();'].join('\n'),
+        'lib/probe/clock.test.mjs',
+      ),
+    ).toEqual([4]);
+    expect(
+      await clockLines(
+        `${imports}\nconst first = second; const second = first;\nsetSystemTime(first);\nDate.now();`,
+      ),
+    ).toEqual([4]);
+  });
 });

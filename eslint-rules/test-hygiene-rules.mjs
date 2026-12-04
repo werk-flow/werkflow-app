@@ -390,21 +390,23 @@ function definitionOf(node, sourceCode) {
 /** Resolve only literal values, constant bindings and explicit Date constructors. */
 function constantClockValue(node, sourceCode, seen = new Set()) {
   if (!node || seen.has(node)) return null;
-  seen.add(node);
+  const path = new Set([...seen, node]);
   if (node.type === 'Literal')
     return typeof node.value === 'number' || typeof node.value === 'string' ? node.value : null;
   if (node.type === 'NewExpression' && clockPath(node.callee) === 'Date' && node.arguments.length) {
-    const values = node.arguments.map((arg) => constantClockValue(arg, sourceCode, seen));
+    const values = node.arguments.map((arg) => constantClockValue(arg, sourceCode, path));
     return values.includes(null) ? null : new Date(...values);
   }
   if (node.type === 'UnaryExpression' && ['+', '-'].includes(node.operator)) {
-    const value = constantClockValue(node.argument, sourceCode, seen);
+    const value = constantClockValue(node.argument, sourceCode, path);
     return typeof value === 'number' ? (node.operator === '-' ? -value : value) : null;
   }
   if (node.type === 'Identifier') {
     const definition = definitionOf(node, sourceCode);
-    return definition?.parent?.kind === 'const'
-      ? constantClockValue(definition.node.init, sourceCode, seen)
+    return definition?.parent?.kind === 'const' &&
+      definition.node.type === 'VariableDeclarator' &&
+      definition.node.id.type === 'Identifier'
+      ? constantClockValue(definition.node.init, sourceCode, path)
       : null;
   }
   return null;
@@ -522,7 +524,10 @@ function hasPinnedClock(node, sourceCode) {
       const path = calleePath(call.callee);
       if (!isRegistration(path) || !path.includes('describe')) continue;
       const body = call.arguments.find((arg) => FUNCTION_TYPES.has(arg.type))?.body;
-      if (body?.type === 'BlockStatement') register(body.body);
+      if (body)
+        register(
+          body.type === 'BlockStatement' ? body.body : [{ type: 'ExpressionStatement', expression: body }],
+        );
     }
   };
   if (registration[0]) register(registration[0].body);
@@ -541,7 +546,7 @@ function hasPinnedClock(node, sourceCode) {
   }
   for (const scope of scopes) {
     if (!registration.includes(scope))
-      apply(scope.body.filter((statement) => statement.range[1] <= node.range[0]));
+      register(scope.body.filter((statement) => statement.range[1] <= node.range[0]));
   }
   return pinned;
 }
@@ -553,7 +558,7 @@ const noUnpinnedClockRule = {
     schema: [],
     messages: {
       clock:
-        'A test reads an unpinned clock. Use a fixed instant, setSystemTime from bun:test before the read, or page.clock for a browser callback. Derive browser fixture dates from businessDate or berlinDateAtOffset instead.',
+        'A test reads an unpinned clock. Use a fixed instant, setSystemTime from bun:test before the read, or page.clock for a browser callback. Derive browser fixture dates from businessDate or berlinDateAtOffset instead (docs/technical/testing.md, Never).',
       stale:
         'Unpinned clock reads decreased to {{actual}}. Lower or remove this file in eslint-rules/unpinned-clock-ratchet.json; the list only shrinks.',
     },
