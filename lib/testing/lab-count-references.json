@@ -44,8 +44,8 @@
         },
         "document:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 17380, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 108969, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 17655, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 110500, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": { "reference": 1, "tolerance": 0 }
         },
         "font": {
@@ -466,6 +466,24 @@
           "to": { "reference": 66, "tolerance": 1 },
           "runKeys": ["2026-11-27T080322134Z-244985"],
           "reason": "The clock state reads the day's approved time corrections (read_time_correction_applications), so today's totals count the same records as the week (werk-flow/werkflow-planning#594): one database request per clock-state read."
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "document:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 17380, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 108969, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 1, "tolerance": 0 }
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 17655, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 110500, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 1, "tolerance": 0 }
+          },
+          "runKeys": ["2026-12-03T161514078Z-78bc99"],
+          "reason": "Employees get the Inventar sidebar entry (werk-flow/werkflow-planning#647): one link and the Boxes icon in every page's document"
         }
       ]
     },
@@ -2059,8 +2077,8 @@
         },
         "route:/auftraege/[jobNumber]": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 1220, "tolerance": { "relative": 1, "absolute": 512 } },
-          "decodedBytes": { "reference": 15161, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 6529, "tolerance": { "relative": 1, "absolute": 512 } },
+          "decodedBytes": { "reference": 15727, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {
@@ -2292,6 +2310,24 @@
           },
           "runKeys": ["2026-11-21T055139544Z-a5f23c"],
           "reason": "Owner-approved one-time exception 2026-11-20 (werk-flow/werkflow-planning#29), #560: the office UI the layout preloaded (date picker, select, popover, tabs, documents layout) now loads with the job page that uses it, on its first open; start-up 66 KB gzip lighter for every role"
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "route:/auftraege/[jobNumber]",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 1220, "tolerance": { "relative": 1, "absolute": 512 } },
+            "decodedBytes": { "reference": 15161, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 6529, "tolerance": { "relative": 1, "absolute": 512 } },
+            "decodedBytes": { "reference": 15727, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-03T092104169Z-02b0ce"],
+          "reason": "werk-flow/werkflow-planning#389: the office job page renders the new Abrechnungsgrundlage section, a client component whose reference and props (target, versions, order state) cross the server boundary; its versions are read only for a job that has one, so the request counts stay at the reference"
         }
       ]
     },

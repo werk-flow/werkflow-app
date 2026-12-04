@@ -2,6 +2,7 @@ Menü öffnen
 Angebote
 Angebote
 Leistungen
+Leistungspakete
 Angebote
 Jedes Angebot mit Kunde, Rechnungsempfänger und Gültigkeit.
 Angebot anlegen

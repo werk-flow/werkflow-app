@@ -1,6 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { INVENTORY_MOVEMENT_TYPE_LABELS } from '../../../../lib/inventory/types';
-import { inventoryRow } from './inventory';
 import { expectBannerAfter, listEntry } from './shared';
 
 export const TRANSFER_TOTAL_UNCHANGED = 'Der Gesamtbestand bleibt gleich.';
@@ -12,7 +11,10 @@ export function transferField(dialog: Locator, field: 'from' | 'to' | 'quantity'
 
 /** Opens the transfer on a stock row, with its source place already selected. */
 export async function openStockTransfer(page: Page, itemName: string): Promise<Locator> {
-  await inventoryRow(page, itemName).getByRole('button', { name: 'Umlagern', exact: true }).first().click();
+  await listEntry(page, { hasText: itemName })
+    .getByRole('button', { name: 'Umlagern', exact: true })
+    .first()
+    .click();
   const dialog = page.getByRole('dialog', { name: 'Bestand umlagern', exact: true });
   await expect(dialog).toBeVisible();
   return dialog;

@@ -58,6 +58,8 @@ const idle: LiveClockState = {
   recoveryReason: null,
   legacyOpen: false,
   standbyMinutes: 0,
+  uncountedStandbyMinutes: 0,
+  standbyCountsAsWorkingTime: true,
   travelMinutes: 0,
   calloutMinutes: 0,
   internalMinutes: 0,
@@ -121,7 +123,12 @@ function renderWeek({ isStale, targetsStale }: { isStale: boolean; targetsStale:
   return renderToStaticMarkup(
     <ZeiterfassungDashboardStatusCard
       effectiveState={idle}
-      weekData={buildWeeklyTimeData([], monday, { ...breakPolicy, breakPolicyHistory: [] }, weekTargets)}
+      weekData={buildWeeklyTimeData(
+        [],
+        monday,
+        { ...breakPolicy, breakPolicyHistory: [], standbyRules: [] },
+        weekTargets,
+      )}
       weekTargets={weekTargets}
       targetsStale={targetsStale}
       todayIndex={todayIndex}

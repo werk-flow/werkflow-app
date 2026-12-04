@@ -23,6 +23,9 @@ import { getWorkRequestEntries } from '@/lib/requests/work-attach-server';
 import { jobDetailHref } from '@/lib/jobs/routes';
 import { workLeadPanelFrom } from '@/lib/projects/work-lead-reads';
 import { readJobOrders } from '@/lib/orders/reads';
+import type { JobOrderPresence } from '@/lib/orders/types';
+import { readJobChargingBases } from '@/lib/orders/charging-basis-reads';
+import { WorkChargingBasisSection } from '@/components/auftraege/job-detail/work-charging-basis-section';
 import JobDetailLoading from './loading';
 
 interface JobDetailPageProps {
@@ -106,11 +109,37 @@ function loadJobDetailReads(
     workLeadPromise,
     // The accepted offers the job was converted from, with their prices; a job without one reads none.
     jobResultPromise.then((result) => (result.success ? readJobOrders(result.job.id, result.orders) : null)),
+    // The Abrechnungsgrundlage of work without an accepted offer.
+    jobResultPromise.then((result) =>
+      result.success ? readJobChargingBases(result.job.id, result.hasChargingBasis) : null,
+    ),
   ]);
 }
 
 type JobDetailReads = Awaited<ReturnType<typeof loadJobDetailReads>>;
 type OriginRequestRead = JobDetailReads[10];
+
+/** The office's „Auftragsumfang“ with its Nachträge, and the Abrechnungsgrundlage of work without an order. */
+function jobOrdersSection(
+  jobId: string,
+  presence: JobOrderPresence | undefined,
+  ordersResult: JobDetailReads[13],
+  chargingResult: JobDetailReads[14],
+) {
+  return (
+    <>
+      <WorkOrdersSection
+        orders={ordersResult?.success ? ordersResult.orders : 'failed'}
+        extras={ordersResult?.success ? ordersResult.extras : 'failed'}
+      />
+      <WorkChargingBasisSection
+        target={{ targetType: 'job', targetId: jobId }}
+        bases={chargingResult?.success ? { versions: chargingResult.versions } : 'failed'}
+        order={presence?.job || presence?.project ? 'present' : 'none'}
+      />
+    </>
+  );
+}
 
 /** Only a holder of the handover review may read the workspace; for everyone else the summary stays hidden. */
 function handoverWorkspaceFrom(handoverWorkspaceResult: JobDetailReads[9]) {
@@ -184,6 +213,7 @@ async function JobDetailData({ jobNumber }: { jobNumber: string }) {
     requestEntriesResult,
     workLeadResult,
     ordersResult,
+    chargingResult,
   ] = await loadJobDetailReads(supabase, { jobNumber, activeOrgId, userId: user.id });
 
   if (!result.success) return jobReadRefusal(result.error);
@@ -230,12 +260,7 @@ async function JobDetailData({ jobNumber }: { jobNumber: string }) {
       billingParties={result.billingParties}
       lifecycleSnapshot={lifecycleResult?.success ? lifecycleResult.snapshot : null}
       handoverWorkspace={handoverWorkspace}
-      ordersSection={
-        <WorkOrdersSection
-          orders={ordersResult?.success ? ordersResult.orders : 'failed'}
-          extras={ordersResult?.success ? ordersResult.extras : 'failed'}
-        />
-      }
+      ordersSection={jobOrdersSection(job.id, result.orders, ordersResult, chargingResult)}
       {...(workLeadResult ? { workLeadPanel: workLeadResult.success ? workLeadResult.panel : 'failed' } : {})}
     />
   );

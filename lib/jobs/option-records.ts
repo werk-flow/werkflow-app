@@ -226,6 +226,50 @@ export async function loadLeistungOptions(
   };
 }
 
+const packageRow = z.object({ id: uuidSchema, name: z.string() });
+
+function packageOption(row: z.output<typeof packageRow>): JobEntityOption {
+  return { value: row.id, label: row.name, name: row.name };
+}
+
+/** Active Leistungspakete by name. */
+export async function loadPackageOptions(
+  admin: Admin,
+  context: AuthContext,
+  input: Request,
+): Promise<JobOptionResult> {
+  const [page, selected] = await Promise.all([
+    admin.rpc('search_offer_package_options', {
+      p_organization_id: context.orgId,
+      p_search: input.query,
+      p_offset: input.offset,
+    }),
+    readInBatches(input.selectedIds, (ids) =>
+      admin
+        .from('offer_packages')
+        .select('id,name')
+        .eq('organization_id', context.orgId)
+        .in('id', [...ids]),
+    ),
+  ]);
+  const parsed = pageSchema(packageRow).safeParse(page.data);
+  if (page.error || selected.error || !parsed.success) {
+    logReadErrors(
+      'loadPackageOptions: read failed',
+      page.error,
+      selected.error,
+      parsed.success ? null : { code: 'malformed_result' },
+    );
+    return FAILED;
+  }
+  return {
+    success: true,
+    options: parsed.data.options.map(packageOption),
+    selected: selected.data.map(packageOption),
+    hasMore: parsed.data.hasMore,
+  };
+}
+
 function serviceCaseOption(row: z.output<typeof serviceCaseRow>): JobEntityOption {
   return {
     value: row.id,

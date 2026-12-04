@@ -226,6 +226,13 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     heading: 'Angebote',
   },
   {
+    id: 'angebote-leistungspakete',
+    role: 'admin',
+    covers: ['/angebote/leistungspakete'],
+    route: fixed('/angebote/leistungspakete'),
+    heading: 'Angebote',
+  },
+  {
     id: 'qualifikationen',
     role: 'admin',
     covers: ['/qualifikationen'],
@@ -391,6 +398,13 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     covers: ['/dashboard'],
     route: fixed('/dashboard'),
     heading: 'Dashboard',
+  },
+  {
+    id: 'handwerker-inventar',
+    role: 'employee',
+    covers: ['/inventar'],
+    route: fixed('/inventar'),
+    heading: 'Inventar',
   },
   {
     id: 'handwerker-auftrag',

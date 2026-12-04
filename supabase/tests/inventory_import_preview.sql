@@ -656,7 +656,10 @@ begin
 end;
 $$;
 -- Disabled, not dropped: a DROP TRIGGER takes stack-wide locks (sql-test-stack-locks.test.ts).
+-- Trigger DDL needs the fixture's queued metadata invalidations flushed first.
+set constraints inventory_items_signal_page immediate;
 alter table public.inventory_items disable trigger test_raise_deadlock_for_probe;
+set constraints inventory_items_signal_page deferred;
 
 -- 6. Only the service role executes the functions; nobody executes the steps.
 do $$

@@ -1,3 +1,4 @@
+import type { StandbyRuleVersion } from '@/lib/time-tracking/standby-rule';
 import type {
   TimeSegmentKind,
   TimeStandbyContext,
@@ -119,6 +120,8 @@ export type EmployeePeriodCalculationInput = {
   previousBalanceMinutes: number;
   policy: TimeAccountPolicy;
   policyByDate?: ReadonlyMap<string, TimeAccountPolicy>;
+  /** The organization's standby rule (`standby-rule.ts`): it credits standby, not the policy. */
+  standbyRules: readonly StandbyRuleVersion[];
   activityIntervals: readonly TimeActivityInterval[];
   dailyTargets: readonly DailyTargetInput[];
   accountEvents: readonly AccountEventInput[];

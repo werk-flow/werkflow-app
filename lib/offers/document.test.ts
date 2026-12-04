@@ -25,7 +25,7 @@ const costed: OfferCostedSection[] = [
   {
     title: 'Wartung',
     positions: [
-      { kind: 'free', ...values, source: null, cost, priceSource },
+      { kind: 'free', ...values, source: null, cost, priceSource, packageSource: null },
       {
         kind: 'free',
         ...values,
@@ -38,6 +38,7 @@ const costed: OfferCostedSection[] = [
         },
         cost,
         priceSource,
+        packageSource: null,
       },
       { kind: 'text', name: 'Hinweis', description: 'Nach Absprache.' },
       {
@@ -46,6 +47,7 @@ const costed: OfferCostedSection[] = [
         source: { kind: 'article', id: crypto.randomUUID(), number: 'A-7', name: 'Wartung', archived: true },
         cost,
         priceSource,
+        packageSource: null,
       },
     ],
   },
@@ -74,7 +76,15 @@ test('a Bedarfsposition prints in parentheses and an Alternativposition names it
     {
       title: 'Heizung',
       positions: [
-        { kind: 'free', ...values, unitPriceCents: 489_000, source: null, cost, priceSource },
+        {
+          kind: 'free',
+          ...values,
+          unitPriceCents: 489_000,
+          source: null,
+          cost,
+          priceSource,
+          packageSource: null,
+        },
         { kind: 'text', name: 'Hinweis', description: '' },
         {
           kind: 'free',
@@ -84,6 +94,7 @@ test('a Bedarfsposition prints in parentheses and an Alternativposition names it
           source: null,
           cost,
           priceSource,
+          packageSource: null,
         },
         {
           kind: 'free',
@@ -93,6 +104,7 @@ test('a Bedarfsposition prints in parentheses and an Alternativposition names it
           source: null,
           cost,
           priceSource,
+          packageSource: null,
         },
       ],
     },
@@ -139,7 +151,15 @@ test('a Nachlass prints its amount in the sum, what it is of and its parts by ra
     {
       title: 'Heizung',
       positions: [
-        { kind: 'free', ...values, unitPriceCents: 425_000, source: null, cost, priceSource },
+        {
+          kind: 'free',
+          ...values,
+          unitPriceCents: 425_000,
+          source: null,
+          cost,
+          priceSource,
+          packageSource: null,
+        },
         {
           kind: 'free',
           ...values,
@@ -148,6 +168,7 @@ test('a Nachlass prints its amount in the sum, what it is of and its parts by ra
           source: null,
           cost,
           priceSource,
+          packageSource: null,
         },
         nachlass,
         {
@@ -161,7 +182,15 @@ test('a Nachlass prints its amount in the sum, what it is of and its parts by ra
     {
       title: 'Bad',
       positions: [
-        { kind: 'free', ...values, unitPriceCents: 10_000, source: null, cost, priceSource },
+        {
+          kind: 'free',
+          ...values,
+          unitPriceCents: 10_000,
+          source: null,
+          cost,
+          priceSource,
+          packageSource: null,
+        },
         {
           ...nachlass,
           adjustment: { ...nachlass.adjustment, scope: 'angebot' as const, percentHundredths: 250 },
