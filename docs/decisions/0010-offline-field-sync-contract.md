@@ -420,3 +420,9 @@ Decided for werk-flow/werkflow-planning#693, so the native app ([decision 0013](
 
 - **Where the contract lives.** `@werkflow/contracts` (`packages/contracts/`) owns the operation envelope, the operations address, the v1 kinds, the outcome classes and codes, and the today snapshot's JSON shape (`packages/contracts/src/today.ts`, formerly `lib/field-sync/today-snapshot.ts`). The route handlers and the web device code import them from there.
 - **Still in the web app.** The payload schemas of `time.transition` and `work_artifact.draft` stay beside their replay modules under `lib/field-sync/` until the time and Arbeitsnachweis types they build on are in packages.
+
+## Amendment 2026-12-04: an operation waits for its recorded person
+
+The v1 envelope accepts an optional UUID `actorUserId`, the person who recorded the operation. For every named kind, the server compares it with the authenticated cookie or bearer caller before running the kind. A mismatch writes nothing and answers `retry` with `unauthenticated`, as the report draft's author check does. The device keeps the work for its person. An omitted hint preserves earlier clients' behavior.
+
+The web time outbox and report draft sender name their stored holder in this field. It is a server safety net beneath the device's binding of each send to its person, organization and session generation ([0013, a shared phone](0013-native-mobile-app.md#a-shared-phone-each-send-is-bound-to-its-person)). It grants no permission and changes no payload or idempotency hash. Identity and attribution still come from the authenticated caller. The route boundary and sender tests enforce this at Tier 2.

@@ -44,6 +44,20 @@ import { TODAY_DATABASE } from './today-wipe';
 beforeEach(resetDevice);
 
 describe('sending the chain', () => {
+  test('each time envelope names the person who recorded the event', async () => {
+    await capture(WORKER, command('start'));
+    const { options } = accepting();
+    const bodies: unknown[] = [];
+    await sendTimeOutbox(WORKER, {
+      ...options,
+      fetch: (url, init) => {
+        bodies.push(JSON.parse(String(init.body)));
+        return options.fetch(url, init);
+      },
+    });
+    expect(bodies).toMatchObject([{ operations: [{ actorUserId: WORKER.userId }] }]);
+  });
+
   test('events are sent in the order they were captured, one request each, and the outbox is empty after the answers', async () => {
     const start = command('start');
     const pause = command('switch', { selection: createActivitySelection('break') });

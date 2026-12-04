@@ -140,6 +140,7 @@ const sentOperationSchema = z.object({
   capturedAt: z.string(),
   sentAt: z.string(),
   organizationId: z.string(),
+  actorUserId: z.string().optional(),
   payload: z.object({
     artifactId: z.string(),
     revisionId: z.string(),
@@ -532,6 +533,7 @@ describe('the draft belongs to its author and its sending', () => {
     handlerAnswers = [results('accepted', 'accepted')];
     expect(await sendDraft(holder, DRAFT_ID)).toBe('sent');
     expect(sent[0]?.payload.authorId).toBe(holder.userId);
+    expect(sent[0]?.actorUserId).toBe(holder.userId);
   });
 
   test('an upload that ends after another tab sealed the draft never changes what was sealed', async () => {

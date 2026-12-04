@@ -147,6 +147,39 @@ assert.equal(
   }),
 );
 
+// A queued event waits for its recorded person under both cookie and bearer auth.
+world.rpcCalls.length = 0;
+const held = operation({ actorUserId: CALLER_ID });
+world.accessTokens = { [accessToken]: otherUserId };
+world.callerId = otherUserId;
+assert.deepEqual(
+  await replayBoth(held),
+  {
+    operationId: held.operationId,
+    outcome: 'retry',
+    code: 'unauthenticated',
+  },
+  "another person's token must leave the recorded person's time pending",
+);
+assert.equal(world.rpcCalls.length, 0, 'an actor mismatch reached the time writer');
+// The envelope check precedes the payload rules of every named kind.
+const heldDraft = operation({ actorUserId: CALLER_ID, kind: 'work_artifact.draft', payload: {} });
+assert.deepEqual(await replayBoth(heldDraft), {
+  operationId: heldDraft.operationId,
+  outcome: 'retry',
+  code: 'unauthenticated',
+});
+assert.equal(world.rpcCalls.length, 0, 'an actor mismatch reached a writer');
+world.accessTokens = { [accessToken]: CALLER_ID };
+signInAs(world, 'employee');
+assert.deepEqual(await replayBoth(held), {
+  operationId: held.operationId,
+  outcome: 'accepted',
+  code: 'accepted',
+  state: { sessionId: ownSessionId, segmentId: null, version: 3 },
+});
+assert.ok(world.rpcCalls.every((call) => call.args.p_actor_id === CALLER_ID));
+
 // A replay with a foreign organization's id, also one the caller belongs to
 // but is not active in, another person's session (an employee cannot act for
 // anyone else) or after the membership was revoked is refused before the
