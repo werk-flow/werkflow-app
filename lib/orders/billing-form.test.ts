@@ -29,7 +29,7 @@ const pipe: BillingSource = {
   heldAtPrices: [],
   taxRateBasisPoints: 1900,
   cost: null,
-  inOrder: true,
+  includedIn: 'auftragsumfang',
   notBillable: false,
 };
 const montage: BillingSource = {
@@ -42,7 +42,7 @@ const montage: BillingSource = {
   unitLabel: 'Std',
   available: 14_500,
   handedOn: { billable: 8_000, excluded: 0 },
-  inOrder: true,
+  includedIn: null,
 };
 
 test('a material line the office excluded in full takes no part in the next step', () => {
@@ -91,7 +91,7 @@ test('the shown total leaves out a quantity beyond what remains, as the save ref
 // A use correction lowered the used pipe to 11,5 m after a step handed on 12,5 m: a new step cannot
 // hand the meter back, only a correction of that step can.
 test('material used less than reviewed takes no part in a new step and asks for a correction', () => {
-  const lowered = { ...pipe, available: 11_500, handedOn: { billable: 12_500, excluded: 0 }, inOrder: false };
+  const lowered = { ...pipe, available: 11_500, handedOn: { billable: 12_500, excluded: 0 }, includedIn: null };
   expect(overReviewed(lowered)).toBe(true);
   expect(initialRowForm(lowered)).toMatchObject({ choice: 'skip', reason: '' });
   const form = { choice: 'billable' as const, quantity: '-1', price: '15,00', reason: '' };
@@ -120,7 +120,7 @@ const lena: BillingSource = {
   handedOn: { billable: 4_500, excluded: 0 },
   price: { unitPriceCents: 6800, priceQuantity: 1, taxRateBasisPoints: 1900 },
   heldAtPrices: [{ unitPriceCents: 6800, priceQuantity: 1, taxRateBasisPoints: 1900, thousandths: 4_500 }],
-  inOrder: false,
+  includedIn: null,
 };
 
 test('approved time a Zeitkorrektur lowered after a step is prefilled as its credit at the billed price', () => {
@@ -341,7 +341,7 @@ const seals: BillingSource = {
   handedOn: { billable: 0, excluded: 0 },
   price: { unitPriceCents: 1200, priceQuantity: 100, taxRateBasisPoints: 700 },
   taxRateBasisPoints: 700,
-  inOrder: false,
+  includedIn: null,
 };
 const travel: BillingSource = {
   ...pipe,
@@ -354,7 +354,7 @@ const travel: BillingSource = {
   handedOn: { billable: 0, excluded: 0 },
   price: { unitPriceCents: 6500, priceQuantity: 1, taxRateBasisPoints: 1900 },
   rateLeistungId: '95400000-0000-4000-8000-000000000006',
-  inOrder: false,
+  includedIn: null,
 };
 
 test('Alles Offene abrechnen hands on everything that remains, billable where the page leaves the choice, excluded where it prefills an exclusion', () => {

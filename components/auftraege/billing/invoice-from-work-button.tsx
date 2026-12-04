@@ -29,7 +29,7 @@ const FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   time_changed: 'Gerade wurde Zeit erfasst oder korrigiert. Versuche es erneut.',
   quantity_exceeds_remaining: 'Inzwischen hat sich geändert, was offen ist. Versuche es erneut.',
   source_not_found: 'Inzwischen hat sich geändert, was offen ist. Versuche es erneut.',
-  work_without_order: 'Diese Arbeit hat keinen Auftragsumfang.',
+  work_without_order: 'Diese Arbeit hat weder einen Auftragsumfang noch eine Abrechnungsgrundlage.',
   work_not_found: 'Diese Arbeit gibt es nicht mehr.',
   save_failed: CREATE_FAILED,
 };

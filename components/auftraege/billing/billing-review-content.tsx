@@ -18,7 +18,11 @@ import { describeFailure } from '@/lib/action-messages';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import { saveBillingStep } from '@/lib/orders/billing-actions';
 import {
+  festpreisAmountCents,
+  festpreisKey,
+  festpreisOpenCents,
   heldBalance,
+  initialFestpreisForm,
   initialRowForm,
   openOf,
   overReviewed,
@@ -36,6 +40,7 @@ import type {
   BillingReview,
   BillingSource,
   BillingStep,
+  FestpreisSource,
   SaveBillingStepInput,
 } from '@/lib/orders/billing-types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
@@ -50,7 +55,7 @@ const SAVE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   source_not_found: 'Eine Position gibt es so nicht mehr. Lade die Seite neu.',
   step_not_found: 'Den Schritt, den du korrigierst, gibt es nicht. Lade die Seite neu.',
   step_is_correction: 'Eine Korrektur lässt sich nicht korrigieren. Korrigiere den ursprünglichen Schritt.',
-  work_without_order: 'Diese Arbeit hat keinen Auftragsumfang.',
+  work_without_order: 'Diese Arbeit hat weder einen Auftragsumfang noch eine Abrechnungsgrundlage.',
   work_not_found: 'Diese Arbeit gibt es nicht mehr.',
 };
 
@@ -182,24 +187,115 @@ function SourceControls({ source, form, errors, disabled, onChange }: RowProps) 
           />
         </Field>
       )}
-      {form.choice === 'excluded' && (
-        <Field
-          label="Grund"
-          htmlFor={rowFieldId(key, 'reason')}
-          required
-          error={errors[rowFieldId(key, 'reason')]}
-        >
-          <Input
-            id={rowFieldId(key, 'reason')}
-            value={form.reason}
-            maxLength={500}
-            placeholder="z. B. Gewährleistung"
+      <ReasonField id={rowFieldId(key, 'reason')} form={form} errors={errors} disabled={disabled} onChange={onChange} />
+    </div>
+  );
+}
+
+/** An exclusion's reason, while the row excludes. */
+function ReasonField({ id, form, errors, disabled, onChange }: Omit<RowProps, 'source'> & { id: string }) {
+  if (form.choice !== 'excluded') return null;
+  return (
+    <Field label="Grund" htmlFor={id} required error={errors[id]}>
+      <Input
+        id={id}
+        value={form.reason}
+        maxLength={500}
+        placeholder="z. B. Gewährleistung"
+        disabled={disabled}
+        onChange={(event) => onChange({ ...form, reason: event.target.value })}
+      />
+    </Field>
+  );
+}
+
+/**
+ * The Festpreis of work without an order: what was agreed and what steps
+ * handed on of it, and a part of what remains by its amount, billed at most
+ * once in total.
+ */
+function FestpreisRow({
+  festpreis,
+  form,
+  errors,
+  disabled,
+  onChange,
+}: Omit<RowProps, 'source'> & { festpreis: FestpreisSource }) {
+  const key = festpreisKey(festpreis);
+  const open = festpreisOpenCents(festpreis);
+  const { billable, excluded } = festpreis.handedOn;
+  const over = billable + excluded > festpreis.fixedPriceCents;
+  return (
+    <div
+      role="group"
+      aria-label={`Festpreis: ${festpreis.name}`}
+      className="space-y-3 rounded-lg border bg-card p-4 text-sm shadow-xs"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <p className="font-medium whitespace-pre-line wrap-anywhere">{festpreis.name}</p>
+        <Badge variant={over ? 'warning' : open === 0 ? 'success' : 'secondary'}>
+          {over ? 'Mehr geprüft als vereinbart' : open === 0 ? 'Vollständig geprüft' : `Offen ${formatEuroCents(open)}`}
+        </Badge>
+      </div>
+      <p className="text-muted-foreground">
+        {[
+          `Festpreis ${formatEuroCents(festpreis.fixedPriceCents)} netto, Fassung ${festpreis.version}`,
+          `davon abrechenbar ${formatEuroCents(billable)}`,
+          `ausgeschlossen ${formatEuroCents(excluded)}`,
+        ].join(' · ')}
+      </p>
+      {over && (
+        <p>
+          Der Festpreis ist jetzt niedriger, als die Schritte schon geprüft haben. Korrigiere unten den passenden
+          Schritt.
+        </p>
+      )}
+      {open > 0 && (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <ChoiceField
+            id={rowFieldId(key, 'choice')}
+            form={form}
+            errors={errors}
             disabled={disabled}
-            onChange={(event) => onChange({ ...form, reason: event.target.value })}
+            onChange={onChange}
           />
-        </Field>
+          {form.choice !== 'skip' && (
+            <Field
+              label="Betrag netto"
+              htmlFor={rowFieldId(key, 'price')}
+              required
+              error={errors[rowFieldId(key, 'price')]}
+            >
+              <Input
+                id={rowFieldId(key, 'price')}
+                inputMode="decimal"
+                value={form.price}
+                disabled={disabled}
+                onChange={(event) => onChange({ ...form, price: event.target.value })}
+              />
+            </Field>
+          )}
+          <ReasonField
+            id={rowFieldId(key, 'reason')}
+            form={form}
+            errors={errors}
+            disabled={disabled}
+            onChange={onChange}
+          />
+        </div>
       )}
     </div>
+  );
+}
+
+/** How the work without an order is reviewed, by its newest Abrechnungsgrundlage version. */
+function ChargingBasisNote({ basis }: { basis: NonNullable<BillingReview['chargingBasis']> }) {
+  return (
+    <p className="text-sm text-muted-foreground">
+      {basis.kind === 'festpreis'
+        ? `Abrechnungsgrundlage, Fassung ${basis.version}: Festpreis. Arbeitszeit, Fahrtzeit und Material sind als „Im Festpreis enthalten“ vorbelegt. Du kannst sie auch abrechnen.`
+        : `Abrechnungsgrundlage, Fassung ${basis.version}: nach Aufwand. Arbeitszeit, Fahrtzeit und Material sind zu den vereinbarten Sätzen vorbelegt.`}
+    </p>
   );
 }
 
@@ -270,25 +366,36 @@ function SourceRow({ source, form, errors, disabled, onChange }: RowProps) {
 
 function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepSave }) {
   const sources = [...review.orders.flatMap((order) => order.sources), ...review.material, ...review.time];
+  const { festpreis } = review;
   const [edited, setEdited] = useState<Record<string, RowForm>>({});
   // What each row shows, adds to the total and saves: its edit, or its default, also for a source a
   // refresh added.
   const forms: Record<string, RowForm> = Object.fromEntries(
     sources.map((source) => [sourceKey(source), edited[sourceKey(source)] ?? initialRowForm(source)]),
   );
+  if (festpreis)
+    forms[festpreisKey(festpreis)] = edited[festpreisKey(festpreis)] ?? initialFestpreisForm(festpreis);
+  const festpreisForm = festpreis && forms[festpreisKey(festpreis)];
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { save, isPending, error, setError } = stepSave;
-  const netCents = sources.reduce((sum, source) => {
-    const form = forms[sourceKey(source)];
-    return sum + ((form && rowAmountCents(source, form, review.steps)) ?? 0);
-  }, 0);
+  const netCents = sources.reduce(
+    (sum, source) => {
+      const form = forms[sourceKey(source)];
+      return sum + ((form && rowAmountCents(source, form, review.steps)) ?? 0);
+    },
+    (festpreis && festpreisForm && festpreisAmountCents(festpreis, festpreisForm)) ?? 0,
+  );
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    const parsed = parseStepForm(sources, forms);
-    const open = sources.find((source) => openOf(source) !== 0);
+    const parsed = parseStepForm(sources, forms, festpreis);
+    const openSource = sources.find((source) => openOf(source) !== 0);
+    const openKey =
+      festpreis && festpreisOpenCents(festpreis) > 0
+        ? festpreisKey(festpreis)
+        : openSource && sourceKey(openSource);
     const nothing: Record<string, string> =
-      parsed.ok && parsed.value.length === 0 && open
-        ? { [rowFieldId(sourceKey(open), 'choice')]: 'Wähle mindestens eine Position.' }
+      parsed.ok && parsed.value.length === 0 && openKey
+        ? { [rowFieldId(openKey, 'choice')]: 'Wähle mindestens eine Position.' }
         : {};
     const fieldErrors = parsed.ok ? nothing : parsed.errors;
     setErrors(fieldErrors);
@@ -311,6 +418,19 @@ function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepS
   );
   return (
     <form onSubmit={submit} noValidate className="space-y-6">
+      {review.chargingBasis && <ChargingBasisNote basis={review.chargingBasis} />}
+      {festpreis && festpreisForm && (
+        <section aria-labelledby="billing-festpreis-title" className="space-y-3">
+          <SectionTitle id="billing-festpreis-title">Festpreis</SectionTitle>
+          <FestpreisRow
+            festpreis={festpreis}
+            form={festpreisForm}
+            errors={errors}
+            disabled={isPending}
+            onChange={(form) => setEdited((current) => ({ ...current, [festpreisKey(festpreis)]: form }))}
+          />
+        </section>
+      )}
       {review.orders.map((order) => (
         <section key={order.id} aria-label={`Auftragsumfang aus ${order.offerNumber}`} className="space-y-3">
           <SectionTitle>{`Auftragsumfang aus ${order.offerNumber}`}</SectionTitle>
@@ -431,7 +551,8 @@ function CorrectionForm({
 }
 
 /**
- * „Abrechnung prüfen“ of a job or project with an order: the next step's
+ * „Abrechnung prüfen“ of a job or project with an order or an
+ * Abrechnungsgrundlage: the next step's
  * form, or a correction of a saved step, and every saved step with its
  * positions and kept costs.
  */

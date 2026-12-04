@@ -20,7 +20,10 @@ const REVIEW_ABSENT_CODES: ReadonlySet<string> = new Set([
   'no_active_org',
 ]);
 
-/** „Abrechnung prüfen“ of a job or project: the review, the note for work without an order, or the failed read. */
+/**
+ * „Abrechnung prüfen“ of a job or project: the review, the note for work with
+ * neither an order nor an Abrechnungsgrundlage, or the failed read.
+ */
 export function BillingReviewPage({
   result,
 }: {
@@ -47,12 +50,12 @@ export function BillingReviewPage({
         subtitle={review.work.number ? `Abrechnung prüfen · ${review.work.number}` : 'Abrechnung prüfen'}
       />
       <PageBody maxWidth="wide">
-        {review.orders.length ? (
+        {review.orders.length || review.chargingBasis ? (
           <BillingReviewContent review={review} />
         ) : (
           <EmptyState
             title="Noch kein Auftragsumfang"
-            description="Abgerechnet wird, was aus einem angenommenen Angebot in Arbeit übernommen ist."
+            description="Abgerechnet wird, was aus einem angenommenen Angebot übernommen oder als Abrechnungsgrundlage erfasst ist."
             action={<TextLink href={review.work.href}>Zurück zur Arbeit</TextLink>}
           />
         )}

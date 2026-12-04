@@ -26,7 +26,7 @@ const montage: BillingSource = {
   heldAtPrices: [],
   taxRateBasisPoints: 1900,
   cost: null,
-  inOrder: true,
+  includedIn: null,
   notBillable: false,
 };
 
@@ -45,7 +45,7 @@ const pipe: BillingSource = {
   heldAtPrices: [],
   taxRateBasisPoints: 1900,
   cost: { amountCents: 800, priceQuantity: 1 },
-  inOrder: false,
+  includedIn: null,
   notBillable: false,
 };
 
@@ -57,7 +57,7 @@ const fitting: BillingSource = {
   unit: 'piece',
   unitLabel: 'Stk.',
   available: 4_000,
-  inOrder: true,
+  includedIn: 'auftragsumfang',
 };
 
 /** Lena's approved time after a Zeitkorrektur lowered it below the 4,5 h a step billed at 72 €. */
@@ -76,7 +76,7 @@ const lenaTime: BillingSource = {
   heldAtPrices: [{ unitPriceCents: 7200, priceQuantity: 1, taxRateBasisPoints: 1900, thousandths: 4_500 }],
   taxRateBasisPoints: 1900,
   cost: { amountCents: 4200, priceQuantity: 1 },
-  inOrder: false,
+  includedIn: null,
   notBillable: false,
 };
 
@@ -123,6 +123,8 @@ const initial: BillingReview = {
     href: '/auftraege/AUF-2026-031',
   },
   orders: [{ ...order, sources: [montage] }],
+  chargingBasis: null,
+  festpreis: null,
   material: [pipe],
   time: [],
   timeRevision: 7,

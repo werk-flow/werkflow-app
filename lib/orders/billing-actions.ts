@@ -41,8 +41,10 @@ import {
 // remains under the organization's lock, refuses hours that changed since the
 // read, and under the same lock keeps a new position's cost basis: a material
 // line's newest use's, a time rate's Leistung's. No cost amount is stored: the
-// reads value it (`positionCostsCents`).
-// Migrations 20271001090000 and 20271001190000.
+// reads value it (`positionCostsCents`). Work without an order steps on its
+// newest Abrechnungsgrundlage version: a Festpreis part is one Pauschale at
+// the amount the office named, which the database holds to what remains.
+// Migrations 20271001090000, 20271001190000 and 20271020210000.
 
 const savedSchema = z.object({ stepId: uuidSchema, number: z.number().int().positive() });
 
@@ -104,6 +106,26 @@ function newStepPositions(review: BillingReview, input: Input) {
   );
   const positions = [];
   for (const position of input.positions) {
+    if (position.sourceKind === 'festpreis') {
+      // A part of the work's Festpreis: one Pauschale at the amount the office named.
+      const { festpreis } = review;
+      if (!festpreis || festpreis.id !== position.sourceId || position.quantity !== '1') return null;
+      const price: BillingPrice = {
+        unitPriceCents: position.unitPriceCents,
+        priceQuantity: 1,
+        taxRateBasisPoints: festpreis.taxRateBasisPoints,
+      };
+      const { sourceKind, sourceId, quantity, decision, reason } = position;
+      positions.push(
+        stepPosition(
+          { sourceKind, sourceId, quantity, decision, reason: decision === 'excluded' ? reason : null },
+          price,
+          saleAmountCents(1000, price),
+          festpreis.unitLabel,
+        ),
+      );
+      continue;
+    }
     const source = sources.get(`${position.sourceKind}:${position.sourceId}`);
     const thousandths = parseQuantityInput(position.quantity);
     if (!source || thousandths === null) return null;
@@ -235,7 +257,10 @@ async function freezeStep(
   return { success: true, ...saved.data };
 }
 
-/** Freezes one billing step of a job or project with an order: new decisions, or a correction of a step. */
+/**
+ * Freezes one billing step of a job or project with an order or an
+ * Abrechnungsgrundlage: new decisions, or a correction of a step.
+ */
 export async function saveBillingStep(
   rawInput: SaveBillingStepInput,
 ): Promise<ActionResult<{ stepId: string; number: number }>> {
@@ -296,7 +321,8 @@ async function stepOfAttempt(
 }
 
 /**
- * „Alles Offene abrechnen“ on a job or project with an order: one billing step
+ * „Alles Offene abrechnen“ on a job or project with an order or an
+ * Abrechnungsgrundlage: one billing step
  * of everything that remains, as the review page prefills it, through the same
  * save. The press then asks E2c's createInvoiceDraftFromStep for the step's
  * draft, a second call, so a failed draft leaves the step. Admin and Büro only.
@@ -315,12 +341,11 @@ export async function saveRemainingBillingStep(
     if (earlier) return earlier;
     const read = await readBillingReview(work);
     if (!read.success) return read;
-    const { orders, material, time, steps } = read.review;
-    const remaining = remainingStepPositions([
-      ...orders.flatMap((order) => order.sources),
-      ...material,
-      ...time,
-    ]);
+    const { orders, festpreis, material, time, steps } = read.review;
+    const remaining = remainingStepPositions(
+      [...orders.flatMap((order) => order.sources), ...material, ...time],
+      festpreis,
+    );
     if (remaining.ok && remaining.value.some((position) => position.decision === 'billable'))
       return await freezeStep(
         caller.context,

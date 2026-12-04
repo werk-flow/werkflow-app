@@ -7,6 +7,7 @@ import { PRICE_QUANTITIES } from '@/lib/inventory/article-price-terms';
 import { readArticlePrices, type ArticlePrice } from '@/lib/inventory/article-prices';
 import { readJobMaterialConsumption } from '@/lib/inventory/material-line-reads';
 import type { MaterialConsumptionLine } from '@/lib/inventory/types';
+import { unitShortLabelOrStored } from '@/lib/inventory/article-terms-format';
 import { INVENTORY_UNITS } from '@/lib/inventory/units';
 import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
 import { formatProfileName } from '@/lib/members/profile-name';
@@ -25,27 +26,40 @@ import {
   usedThousandths,
 } from './billing-quantities';
 import { timeSourceId } from './billing-time';
-import { readProfileNamesById, readPriceCondition, readWorkTime, type WorkTime } from './billing-time-reads';
+import {
+  readProfileNamesById,
+  readPriceCondition,
+  readWorkTime,
+  type TimePricing,
+  type WorkTime,
+} from './billing-time-reads';
 import {
   BILLING_DECISIONS,
   BILLING_SOURCE_KINDS,
+  FESTPREIS_TAX_RATE_BASIS_POINTS,
+  FESTPREIS_UNIT,
   TIME_SOURCE_KINDS,
   billingSourceIdSchema,
   isTimeKind,
+  type BillingDecision,
   type BillingReview,
   type BillingSource,
   type BillingWork,
+  type FestpreisSource,
   type ReviewedPosition,
   type TimeSourceKind,
 } from './billing-types';
+import type { ChargingBasisVersion } from './charging-basis';
+import { readWorkChargingBases } from './charging-basis-reads';
 import { personSchema } from './reads';
 
-// The reads of the billing review (get_billing_review in
-// supabase/migrations/20271001090000_review_billable_work_per_billing_step.sql).
+// The reads of the billing review (get_billing_review, newest in
+// supabase/migrations/20271020210000_bill_work_by_its_charging_basis.sql).
 // Only Admin and Büro read them. The office's review carries the kept costs,
 // valued here from each position's frozen cost basis by E1's line rule; the
 // reader for invoice drafts carries none. Approved time and travel come
-// through lib/orders/billing-time-reads.ts.
+// through lib/orders/billing-time-reads.ts. Work without an order is reviewed
+// by its newest Abrechnungsgrundlage version, through K13's one reader.
 
 const handedOnSchema = { billable: z.string(), excluded: z.string() };
 
@@ -216,12 +230,39 @@ function handedOnOf(row: { billable: string; excluded: string }) {
   return { billable: thousandthsOf(row.billable), excluded: thousandthsOf(row.excluded) };
 }
 
+/**
+ * What prices the review's material and time: the order's offer by the
+ * customer's condition of today, or the newest Abrechnungsgrundlage version of
+ * work without an order.
+ */
+type Baseline = { kind: 'order'; offerId: string } | { kind: 'basis'; version: ChargingBasisVersion };
+
+/** The price that already covers time and material of the baseline: a Festpreis does. */
+function includedInOf(baseline: Baseline): BillingSource['includedIn'] {
+  return baseline.kind === 'basis' && baseline.version.basis.kind === 'festpreis' ? 'festpreis' : null;
+}
+
+/**
+ * The condition a version „nach Aufwand“ froze for material, as a customer's
+ * condition prices it: its discount off the list price. Null for a Festpreis
+ * and for a version without a condition, which prices material at the list price.
+ */
+function frozenMaterialCondition({ basis }: ChargingBasisVersion): DayCondition | null {
+  if (basis.kind === 'festpreis' || !basis.pricing.condition) return null;
+  return {
+    ...basis.pricing.condition,
+    discountTenths: { material: basis.pricing.materialDiscountTenths, arbeit: 0, anfahrt: 0 },
+    ownPriceCents: null,
+  };
+}
+
 /** A material line as a source, priced by the article's list price and the customer's condition. */
 function materialSource(
   line: MaterialConsumptionLine,
   totals: ReviewRow['material'][number] | undefined,
   articlePrice: ArticlePrice | undefined,
   condition: DayCondition | null,
+  baseline: Baseline,
 ): BillingSource {
   const taxRateBasisPoints = articlePrice?.taxRateBasisPoints ?? 1900;
   // Material counts in the unit its uses were recorded in; a list price in another unit prefills nothing.
@@ -250,16 +291,17 @@ function materialSource(
     heldAtPrices: [],
     taxRateBasisPoints,
     cost: newestCostBasis(line.events),
-    inOrder: totals?.fromOrder ?? false,
+    includedIn: totals?.fromOrder ? 'auftragsumfang' : includedInOf(baseline),
     notBillable: totals ? !totals.articleBillable : false,
   };
 }
 
-/** The material of the work with uses or with what steps handed on, priced for today. */
+/** The material of the work with uses or with what steps handed on, priced for today by its baseline. */
 async function readMaterialSources(
   context: ActionContext,
   work: BillingWork,
   row: ReviewRow,
+  baseline: Baseline,
 ): Promise<BillingSource[] | null> {
   const consumption = await readJobMaterialConsumption(
     work.targetType === 'job' ? { jobId: work.targetId } : { projectId: work.targetId },
@@ -272,15 +314,16 @@ async function readMaterialSources(
   });
   if (lines.length === 0) return [];
   const today = getBusinessTodayIso();
-  const firstOrder = row.orders[0];
   const [prices, condition] = await Promise.all([
     readArticlePrices([...new Set(lines.map((line) => line.itemId))], today),
-    firstOrder ? readPriceCondition(context.orgId, firstOrder.offerId, today, null) : null,
+    baseline.kind === 'order'
+      ? readPriceCondition(context.orgId, baseline.offerId, today, null)
+      : frozenMaterialCondition(baseline.version),
   ]);
   if (!prices.success || condition === 'load_failed') return null;
   const pricesByArticle = new Map(prices.prices.map((price) => [price.articleId, price]));
   return lines.map((line) =>
-    materialSource(line, totals.get(line.lineId), pricesByArticle.get(line.itemId), condition),
+    materialSource(line, totals.get(line.lineId), pricesByArticle.get(line.itemId), condition, baseline),
   );
 }
 
@@ -318,8 +361,7 @@ function heldTimePrices(
 function timeSources(
   work: BillingWork,
   row: ReviewRow,
-  workTime: WorkTime,
-  names: ReadonlyMap<string, string>,
+  { workTime, names, includedIn }: WorkTimeSources,
 ): BillingSource[] {
   const jobs = row.timeJobs.map((job) => job.id);
   const sources = new Map<
@@ -379,26 +421,41 @@ function timeSources(
           heldAtPrices: heldTimePrices(row, kind, timeSourceId(jobId, userId)),
           taxRateBasisPoints: price?.taxRateBasisPoints ?? 1900,
           cost: rate?.cost ?? null,
-          inOrder: false,
+          includedIn,
           notBillable: false,
         };
       })
   );
 }
 
-/** The approved time of the work's jobs and its rates, priced for today; null when a read fails. */
+type WorkTimeSources = {
+  workTime: WorkTime;
+  names: Map<string, string>;
+  includedIn: BillingSource['includedIn'];
+};
+
+/**
+ * What prices time by the baseline: the order's offer, a version's frozen
+ * rates „nach Aufwand“, or for a Festpreis the list price.
+ */
+function timePricingOf(baseline: Baseline): TimePricing {
+  if (baseline.kind === 'order') return { offerId: baseline.offerId };
+  const { basis } = baseline.version;
+  return basis.kind === 'nach_aufwand' ? { frozen: basis.pricing } : { offerId: null };
+}
+
+/** The approved time of the work's jobs and its rates, priced for today by its baseline; null when a read fails. */
 async function readTimeSources(
   orgId: string,
   work: BillingWork,
   row: ReviewRow,
-): Promise<{ workTime: WorkTime; names: Map<string, string> } | null> {
-  const firstOrder = row.orders[0];
-  if (!firstOrder) return null;
+  baseline: Baseline,
+): Promise<WorkTimeSources | null> {
   const workTime = await readWorkTime(
     orgId,
     work,
     row.timeJobs.map((job) => job.id),
-    firstOrder.offerId,
+    timePricingOf(baseline),
     getBusinessTodayIso(),
   );
   if (!workTime) return null;
@@ -410,7 +467,7 @@ async function readTimeSources(
       isTimeKind(position.sourceKind) ? [personOf(position.sourceId)] : [],
     ),
   ]);
-  return names && { workTime, names };
+  return names && { workTime, names, includedIn: includedInOf(baseline) };
 }
 
 /** The person of a time source's `jobId:userId`. */
@@ -442,19 +499,59 @@ function orderSources(order: ReviewRow['orders'][number]): BillingReview['orders
       heldAtPrices: [],
       taxRateBasisPoints: line.taxRateBasisPoints,
       cost: null,
-      inOrder: true,
+      includedIn: null,
       notBillable: false,
     })),
   };
 }
 
 /**
- * The billing review of a job or project for Admin and Büro: its orders' lines
- * and its used material with what earlier steps handed on, and its steps with
- * their positions and kept costs, and each person's approved time and travel.
- * Without `material`, the used material and today's article prices stay
- * unread; without `time`, the approved time, its revision and the rates: a
- * correction or a step of order lines needs neither.
+ * A Festpreis version as the review's source: what every step handed on of
+ * the work's Festpreis, of every version, by decision, in cents.
+ */
+function festpreisSource(
+  version: ChargingBasisVersion,
+  steps: ReviewRow['steps'],
+): FestpreisSource | null {
+  const { basis } = version;
+  if (basis.kind !== 'festpreis') return null;
+  const parts = steps.flatMap((step) => step.positions).filter((part) => part.sourceKind === 'festpreis');
+  const handedOn = (decision: BillingDecision) =>
+    parts.filter((part) => part.decision === decision).reduce((sum, part) => sum + part.amountCents, 0);
+  return {
+    id: version.id,
+    version: version.version,
+    name: basis.fixedPriceText,
+    fixedPriceCents: basis.fixedPriceCents,
+    handedOn: { billable: handedOn('billable'), excluded: handedOn('excluded') },
+    taxRateBasisPoints: FESTPREIS_TAX_RATE_BASIS_POINTS,
+    unitLabel: unitShortLabelOrStored(FESTPREIS_UNIT),
+  };
+}
+
+/**
+ * The baseline of a work: its first order's offer, else the newest
+ * Abrechnungsgrundlage version; null for neither, `load_failed` when the
+ * versions' read fails.
+ */
+async function readBaseline(work: BillingWork, row: ReviewRow): Promise<Baseline | null | 'load_failed'> {
+  const [firstOrder] = row.orders;
+  if (firstOrder) return { kind: 'order', offerId: firstOrder.offerId };
+  const bases = await readWorkChargingBases(work);
+  if (!bases.success) return 'load_failed';
+  const [newest] = bases.versions;
+  return newest ? { kind: 'basis', version: newest } : null;
+}
+
+/**
+ * The billing review of a job or project for Admin and Büro: its orders' lines,
+ * or for work without an order the Festpreis of its newest
+ * Abrechnungsgrundlage version, and its used material with what earlier steps
+ * handed on, and its steps with their positions and kept costs, and each
+ * person's approved time and travel, priced by the order's customer or the
+ * version's frozen rates. Without `material`, the used material and today's
+ * article prices stay unread; without `time`, the approved time, its revision
+ * and the rates: a correction or a step of order lines needs neither.
  */
 export async function readBillingReview(
   rawWork: BillingWork,
@@ -470,11 +567,14 @@ export async function readBillingReview(
   ]);
   if (header === 'load_failed' || !row) return { success: false, error: 'load_failed' };
   if (!header) return { success: false, error: 'work_not_found' };
+  const baseline = await readBaseline(work.data, row);
+  if (baseline === 'load_failed') return { success: false, error: 'load_failed' };
   const [material, time] = await Promise.all([
-    row.orders.length && withMaterial ? readMaterialSources(caller.context, work.data, row) : [],
-    row.orders.length && withTime ? readTimeSources(caller.context.orgId, work.data, row) : null,
+    baseline && withMaterial ? readMaterialSources(caller.context, work.data, row, baseline) : [],
+    baseline && withTime ? readTimeSources(caller.context.orgId, work.data, row, baseline) : null,
   ]);
-  if (!material || (row.orders.length && withTime && !time)) return { success: false, error: 'load_failed' };
+  if (!material || (baseline && withTime && !time)) return { success: false, error: 'load_failed' };
+  const basis = baseline?.kind === 'basis' ? baseline.version : null;
   const steps = row.steps.map(({ positions, ...step }) => ({
     ...step,
     positions: positions.map(({ costAmountCents, costPriceQuantity, ...position }) => ({
@@ -491,8 +591,10 @@ export async function readBillingReview(
     review: {
       work: { ...work.data, ...header },
       orders: row.orders.map(orderSources),
+      chargingBasis: basis && { kind: basis.basis.kind, version: basis.version },
+      festpreis: basis && festpreisSource(basis, row.steps),
       material,
-      time: time ? timeSources(work.data, row, time.workTime, time.names) : [],
+      time: time ? timeSources(work.data, row, time) : [],
       timeRevision: time?.workTime.revision ?? null,
       steps: steps.map(({ createdBy, positions, ...step }) => ({
         ...step,
