@@ -428,3 +428,13 @@ Decided for werk-flow/werkflow-planning#693, so the native app ([decision 0013](
 Every list has an explicit bound and an overflow flag. A source that cannot be read completely fails the request, never becoming an empty list. `confirmedAt` is the server's read time. `validUntil` is the next Berlin midnight, except while the caller has an open time session on that job: then it is the later of midnight and the session start plus 24 hours. This is the one exception to the day rule, as accepted in decision 0013.
 
 The response is private with `no-store`. Its content version is its ETag; unchanged content answers `304`, after authorization. Read time does not change that version. A read has no operation id or replay outcome.
+
+## Amendment 2026-12-04: reading the caller's own time
+
+`GET /api/field-sync/v1/time?from=&to=` reads the caller's own time entries for a range of Berlin dates and their own Zeitkonto, as the employee's `Verlauf` and `Zeitkonto` pages show them, through the same readers. Admin and Büro also read only their own time here. The shape lives in `@werkflow/contracts/own-time`.
+
+- **Range.** `from` and `to` are Berlin dates in order, at most 62 days with both ends included. Any other range answers `rejected` with `invalid`. No other query value widens the read.
+- **Entries.** Each entry has its approval `status`, the open `Zeitkorrektur` that would change it, and `inClosedPeriod` when a closed period holds its day. The device never computes a Berlin date for that.
+- **Zeitkonto.** The balance, the newest 24 months and the newest 50 account events, each list with a flag for older items, as on the page.
+- **Freshness.** A source that cannot be read completely fails the request with `retry` and `unavailable`, never as an empty list. The response is private and `no-store`. Its content version is its weak ETag, and unchanged content answers `304` after authorization. Read time does not change that version. A read has no operation id or replay outcome.
+- **Device.** The read adds no exception to [device data](#device-data).

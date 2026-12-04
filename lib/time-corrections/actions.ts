@@ -8,10 +8,7 @@ import { revalidatePath } from 'next/cache';
 import { getAuthenticatedUser } from '@/lib/data/cached';
 import { resolveActionContextFor } from '@/lib/org/action-context';
 import { logReadFailure, loggedRead } from '@/lib/data/read-request-cache';
-import {
-  authorizeResponsibilityForTarget,
-  getEffectiveResponsibilityHolderForActor,
-} from '@/lib/responsibilities/server';
+import { authorizeResponsibilityForTarget } from '@/lib/responsibilities/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { isJsonRecord } from '@/lib/supabase/json';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
@@ -23,14 +20,11 @@ import {
 } from './timeline-server';
 import { readInBatches } from '@/lib/supabase/query-batches';
 import { Constants, type Json, type Tables } from '@werkflow/database-types';
-import type { TimeEntry } from '@/lib/time-tracking/types';
-import {
-  createPendingProjectionPort,
-  loadPendingCorrectionProjection,
-  type PendingCorrectionRequest,
-} from './pending-projection';
 import { loadEmployeeIdentities } from './source-context';
-import { isEffectiveFact, readRecordByUser } from './person-corrections';
+import {
+  readProvisionalTimeCorrectionProjection,
+  type ProvisionalTimeCorrectionProjection,
+} from './provisional-projection-read';
 import {
   loadSubmissionContexts,
   proposeSubmission,
@@ -39,13 +33,7 @@ import {
   submissionSourceInputs,
 } from './submission';
 
-import {
-  correctionSourceId,
-  namesAnotherPerson,
-  type TimeCorrectionRequest,
-  type TimeCorrectionResult,
-  type TimeCorrectionSource,
-} from './types';
+import { correctionSourceId, namesAnotherPerson, type TimeCorrectionResult } from './types';
 import {
   reviewTimeCorrectionSchema,
   submitTimeCorrectionSchema,
@@ -494,59 +482,6 @@ export async function reviewTimeCorrectionsBatch(rawInput: {
   return { success: true };
 }
 
-export type ProvisionalTimeCorrectionProjection = {
-  entries: TimeEntry[];
-  sources: Array<{
-    requestId: string;
-    kind: TimeCorrectionRequest['kind'];
-    sourceKind: TimeCorrectionSource['kind'];
-    sourceId: string;
-  }>;
-};
-
-/** The proposed facts of the pending requests as provisional entries inside the window. */
-function provisionalEntries(
-  pending: PendingCorrectionRequest[],
-  window: { organizationId: string; from: string; to: string; userId?: string | undefined },
-  recordByUser: ReadonlyMap<string, string>,
-): TimeEntry[] {
-  const from = Date.parse(window.from);
-  const to = Date.parse(window.to);
-  return pending.flatMap((request) =>
-    request.proposedSnapshot.facts.flatMap((fact) => {
-      const timestamp = Date.parse(fact.timestamp);
-      if (
-        timestamp < from ||
-        timestamp > to ||
-        (window.userId && fact.userId !== window.userId) ||
-        !isEffectiveFact(fact, recordByUser)
-      ) {
-        return [];
-      }
-      return [
-        {
-          id: `proposal:${request.id}:${request.currentRevision}:${fact.factId}`,
-          userId: fact.userId,
-          organizationId: window.organizationId,
-          entryType: fact.entryType,
-          timestamp: fact.timestamp,
-          isManual: true,
-          jobId: fact.jobId,
-          status: 'pending' as const,
-          reviewedBy: null,
-          reviewedAt: null,
-          createdAt: request.updatedAt,
-          updatedAt: request.updatedAt,
-          activityKind: fact.activityKind ?? undefined,
-          pendingCorrectionRequestId: request.id,
-          pendingCorrectionKind: request.kind,
-          isProvisionalCorrection: true,
-        },
-      ];
-    }),
-  );
-}
-
 export async function getProvisionalTimeCorrectionProjection(rawInput: {
   organizationId: string;
   from: string;
@@ -562,55 +497,5 @@ export async function getProvisionalTimeCorrectionProjection(rawInput: {
   if (!user) return { entries: [], sources: [] };
   const caller = await resolveActionContextFor(input.organizationId);
   if (!caller.success) return { entries: [], sources: [] };
-  const callerRole = caller.context.role;
-  // Managers can view every pending request; an employee's own-subject
-  // projection needs no delegated approval scope. Resolve it only for the
-  // unfiltered employee view that may include another person's requests.
-  const holder =
-    callerRole === 'employee' && input.userId === undefined
-      ? await getEffectiveResponsibilityHolderForActor({
-          organizationId: input.organizationId,
-          responsibility: 'time_approval',
-          actorUserId: user.id,
-        })
-      : null;
-  const admin = createSupabaseAdminClient();
-  const projection = await loadPendingCorrectionProjection(createPendingProjectionPort(admin), {
-    organizationId: input.organizationId,
-    subjectUserId: input.userId,
-    caller: { userId: user.id, role: callerRole, holder },
-  });
-  if (!projection) throw new Error('Pending time corrections could not be read completely.');
-  if (projection.requests.length === 0) return { entries: [], sources: [] };
-  // Only the requests filed on the record their subject holds now, and only
-  // the facts of each person's effective record, show (`isEffectiveFact`).
-  const people = new Set(
-    projection.requests.flatMap((request) => [
-      request.subjectUserId,
-      ...request.proposedSnapshot.facts.map((fact) => fact.userId),
-    ]),
-  );
-  const recordByUser = await readRecordByUser(admin, input.organizationId, [...people]);
-  const pending = projection.requests.filter((request) =>
-    isEffectiveFact(
-      { userId: request.subjectUserId, employeeRecordId: request.subjectEmployeeRecordId },
-      recordByUser,
-    ),
-  );
-  const requestById = new Map(pending.map((request) => [request.id, request]));
-  const sources = projection.sources.flatMap((source) => {
-    const sourceId = correctionSourceId(source);
-    const request = requestById.get(source.request_id);
-    return sourceId && request && source.revision === request.currentRevision
-      ? [
-          {
-            requestId: request.id,
-            kind: request.kind,
-            sourceKind: source.source_kind,
-            sourceId,
-          },
-        ]
-      : [];
-  });
-  return { entries: provisionalEntries(pending, input, recordByUser), sources };
+  return readProvisionalTimeCorrectionProjection(caller.context, input);
 }
