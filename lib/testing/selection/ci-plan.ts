@@ -185,19 +185,24 @@ export function scriptsCiRuns(
  * it, the runner integration pilots run, and the SQL and static jobs take every registered group.
  * What a diff misses runs in main's full run within hours. Every other statement of these modules
  * stays runner logic. As runner logic, rows ran every browser group for 13 of 45 merged PRs
- * (werk-flow/werkflow-planning#294).
+ * (werk-flow/werkflow-planning#294), and again when rows moved to modules of their own that were
+ * not listed here (werk-flow/werkflow-app#863).
+ *
+ * `EVERY_DECLARATION` marks a module that holds nothing but rows: each top-level declaration is
+ * one, so a new list there is a row too, and only its imports and types are logic.
+ * A unit test fails for a data-only module of the runner folders missing here (registry-rows.test.ts).
  */
-export const REGISTRY_ROWS: Readonly<Record<string, readonly string[]>> = {
+export const EVERY_DECLARATION = 'every declaration';
+export const REGISTRY_ROWS: Readonly<Record<string, readonly string[] | typeof EVERY_DECLARATION>> = {
   'lib/testing/selection/test-groups.ts': ['TEST_SCOPE_PREFIXES', 'auditDefinitions', 'sqlDefinitions'],
+  'lib/testing/selection/sql-file-lists.ts': EVERY_DECLARATION,
   'lib/testing/selection/component-areas.ts': ['COMPONENT_AREAS'],
   'lib/testing/selection/dialog-inventory.ts': ['DIALOG_INVENTORY'],
-  'lib/testing/selection/mobile-route-inventory.ts': [
-    'MANAGER_PHONE_ROUTES',
-    'DYNAMIC_PHONE_ROUTES',
-    'PHONE_REDIRECTS',
-    'EMPLOYEE_PHONE_ROUTES',
-    'EMPLOYEE_WORK_PACKS',
-  ],
+  'lib/testing/selection/service-dialog-inventory.ts': EVERY_DECLARATION,
+  'lib/testing/selection/page-tab-inventory.ts': EVERY_DECLARATION,
+  'lib/testing/selection/mobile-route-inventory.ts': EVERY_DECLARATION,
+  'lib/testing/selection/surface-groups.ts': ['MANAGER_GROUPS', 'PART_GROUPS', 'FIELD_GROUPS'],
+  'lib/testing/selection/unit-script-inputs.ts': EVERY_DECLARATION,
 };
 
 /** Whether a registry's two versions differ only inside its `REGISTRY_ROWS`; comments do not count. */
@@ -206,16 +211,15 @@ export function changesOnlyRows(file: string, before: string, after: string): bo
   if (!rows) return false;
   const logic = (source: string): string[] => {
     const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
-    return tree.statements.map((statement) => {
+    return tree.statements.flatMap((statement) => {
       const [declaration, ...more] = ts.isVariableStatement(statement)
         ? statement.declarationList.declarations
         : [];
-      return declaration &&
-        !more.length &&
-        ts.isIdentifier(declaration.name) &&
-        rows.includes(declaration.name.text)
-        ? `rows ${declaration.name.text}: ${declaration.type?.getText(tree) ?? ''}`
-        : statement.getText(tree);
+      if (!declaration || more.length || !ts.isIdentifier(declaration.name)) return [statement.getText(tree)];
+      if (rows === EVERY_DECLARATION) return [];
+      return rows.includes(declaration.name.text)
+        ? [`rows ${declaration.name.text}: ${declaration.type?.getText(tree) ?? ''}`]
+        : [statement.getText(tree)];
     });
   };
   return JSON.stringify(logic(before)) === JSON.stringify(logic(after));
