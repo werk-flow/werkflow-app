@@ -91,7 +91,7 @@ function SupplierField({
     return (
       <div className="grid gap-2 sm:col-span-2">
         <p className="text-sm font-medium">Lieferant</p>
-        <p className="text-sm text-muted-foreground">{wholesaler.connection.supplierName}</p>
+        <p className="text-sm text-muted-foreground wrap-anywhere">{wholesaler.connection.supplierName}</p>
       </div>
     );
   }

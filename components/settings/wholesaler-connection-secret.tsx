@@ -106,11 +106,11 @@ function StoredSecretRow({
 }: SecretFieldProps & { stored: StoredSecret; onReplace: () => void }) {
   const removing = draft.kind === 'remove';
   return (
-    <div className="grid gap-2" role="group" aria-labelledby={`${id}-label`}>
+    <div className="grid min-w-0 gap-2" role="group" aria-labelledby={`${id}-label`}>
       <p id={`${id}-label`} className="text-sm font-medium">
         {label}
       </p>
-      <p className="text-sm text-muted-foreground">
+      <p className="text-sm text-muted-foreground wrap-anywhere">
         {removing
           ? 'Wird beim Speichern entfernt.'
           : `Gespeichert am ${formatGermanDate(stored.setAt)} von ${stored.setByName}`}

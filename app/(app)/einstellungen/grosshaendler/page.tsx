@@ -22,13 +22,12 @@ export default async function GrosshaendlerSettingsPage() {
     isManagerOrAbove: isManagerRole(membership.role),
   };
   // A save or removal in another session reads the route again; the signal carries no login data.
-  const live = <LiveRouteRefresh tables={['inventory_supplier_connection_signals']} />;
   if (membership.role !== 'admin') {
     const flags = await readWholesalerAccessFlags(context).catch(() => null);
     if (!flags) return <LoadError />;
     return (
       <>
-        {live}
+        <LiveRouteRefresh tables={['inventory_supplier_connection_signals']} />
         <WholesalerAccessFlags flags={flags} />
       </>
     );
@@ -37,7 +36,8 @@ export default async function GrosshaendlerSettingsPage() {
   if (!settings) return <LoadError />;
   return (
     <>
-      {live}
+      {/* The supplier choice follows suppliers created elsewhere, such as in Inventar. */}
+      <LiveRouteRefresh tables={['inventory_supplier_connection_signals', 'inventory_suppliers']} />
       <WholesalerConnectionList
         key={membership.orgId}
         organizationId={membership.orgId}
