@@ -1,0 +1,94 @@
+import { execFileSync } from 'node:child_process';
+import { lstatSync, unlinkSync } from 'node:fs';
+import { join } from 'node:path';
+
+import type { Outcome } from './staging-agent-keys';
+
+// No agent machine keeps the PROD key file: it lives in the owner's password
+// manager and enters a checkout only for the owner's production session
+// (docs/technical/environments.md, "Work on production"). This module finds the
+// file, or a link by its name, in every worktree of the repository, and removes
+// the links. It looks with lstat alone and unlinks only links, so it never opens
+// the file or follows a link to its target. Only Node built-ins: setup-worktree
+// imports it before the install.
+
+/** The file that holds PROD keys for the owner's production session (`bun run env:prod`). */
+export const PROD_KEY_FILE = '.env.live-backup';
+
+/** The links and the other entries by the PROD key file's name; `failed` when the scan cannot tell. */
+export type ProdKeyEntries = { links: string[]; files: string[] } | { failed: string };
+
+/** Each worktree git lists for the repository of `checkout`, the main checkout first. */
+function repositoryWorktrees(checkout: string): string[] {
+  const porcelain = execFileSync('git', ['worktree', 'list', '--porcelain', '-z'], {
+    cwd: checkout,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  return porcelain
+    .split('\0')
+    .filter((field) => field.startsWith('worktree '))
+    .map((field) => field.slice('worktree '.length));
+}
+
+/** A worktree whose folder is gone or is no folder holds nothing; any other lstat error leaves the scan unable to tell. */
+const ABSENT = new Set(['ENOENT', 'ENOTDIR']);
+
+/**
+ * Every entry named PROD_KEY_FILE in the worktrees of `checkout`'s repository. A link counts
+ * whether or not its target exists: a dangling one comes alive when the file returns. A
+ * worktree git cannot list, or one lstat cannot reach, fails the scan rather than pass it.
+ */
+export function prodKeyEntries(checkout: string): ProdKeyEntries {
+  let worktrees: string[];
+  try {
+    worktrees = repositoryWorktrees(checkout);
+  } catch {
+    return { failed: `git could not list the worktrees of ${checkout}` };
+  }
+  if (worktrees.length === 0) return { failed: `git listed no worktree for ${checkout}` };
+  const links: string[] = [];
+  const files: string[] = [];
+  for (const worktree of worktrees) {
+    const path = join(worktree, PROD_KEY_FILE);
+    try {
+      const entry = lstatSync(path, { throwIfNoEntry: false });
+      if (entry) (entry.isSymbolicLink() ? links : files).push(path);
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && ABSENT.has(String(error.code))) continue;
+      return { failed: `lstat could not tell whether ${path} exists` };
+    }
+  }
+  return { links, files };
+}
+
+/** The machine check's verdict: no file and no link by the PROD key file's name, and what to do otherwise. */
+export function prodKeyOutcome(entries: ProdKeyEntries): Outcome {
+  if ('failed' in entries)
+    return { verdict: 'failed', reason: `${entries.failed}, so it cannot rule out PROD keys` };
+  const { links, files } = entries;
+  if (links.length === 0 && files.length === 0) return { verdict: 'ok' };
+  const reasons = [];
+  if (links.length)
+    reasons.push(
+      `${links.length} link(s) by its name; \`bun run prod-key:unlink\` removes them without reading them`,
+    );
+  if (files.length)
+    reasons.push(
+      `PROD keys at ${files.join(', ')}; the owner deletes the file after the production session ` +
+        '(docs/technical/environments.md, "Work on production")',
+    );
+  return { verdict: 'failed', reason: reasons.join('. ') };
+}
+
+/**
+ * Removes each path that is still a link. Unlinking removes the link, never its target, and a
+ * path that became anything else since the scan stays. Answers the paths it removed.
+ */
+export function unlinkProdKeyLinks(links: readonly string[]): string[] {
+  return links.filter((path) => {
+    if (!lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) return false;
+    unlinkSync(path);
+    return true;
+  });
+}
