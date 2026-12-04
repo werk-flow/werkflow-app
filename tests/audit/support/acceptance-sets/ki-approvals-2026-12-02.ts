@@ -26,6 +26,15 @@ async function expectWaitingTask(section: Locator): Promise<void> {
     .toContain(waitingThread);
 }
 
+/** Seeds a waiting card, keeps its thread for the task's link, and opens `route`. */
+const waitingCardOn = (route: string) => async (world: TestWorld) => {
+  waitingThread = (await kiThreadWithApproval(world, 'pending')).route;
+  return { route };
+};
+
+const expectStartTask = async (scope: Locator) =>
+  expectWaitingTask(scope.getByTestId('office-start-attention-ki-approval-tasks'));
+
 const both = { widths: [1280, 375], schemes: ['light', 'dark'] } as const;
 const base = {
   role: 'buero',
@@ -85,18 +94,24 @@ acceptanceSet({
         await expectWaitingTask(scope.getByTestId('attention-ki-approval-tasks'));
       },
     },
+    // The office start shows the Aufgaben sections, the waiting change among them: beside the
+    // calendar from 1280 px, and on its „Aufgaben“ pane below.
     {
       ...base,
       id: 'buero-start-ki',
       route: '/dashboard',
-      // The office start shows the Aufgaben sections, the waiting change among them.
-      destination: async (world: TestWorld) => {
-        waitingThread = (await kiThreadWithApproval(world, 'pending')).route;
-        return { route: '/dashboard' };
-      },
-      act: async (scope: Locator) => {
-        await expectWaitingTask(scope.getByTestId('office-start-attention-ki-approval-tasks'));
-      },
+      widths: [1280],
+      destination: waitingCardOn('/dashboard'),
+      act: expectStartTask,
+    },
+    {
+      ...base,
+      id: 'buero-start-ki-aufgaben',
+      route: '/dashboard',
+      view: { kind: 'tab', value: 'tasks' },
+      widths: [375],
+      destination: waitingCardOn('/dashboard'),
+      act: expectStartTask,
     },
     {
       ...base,
