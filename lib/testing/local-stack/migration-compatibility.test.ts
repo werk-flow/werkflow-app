@@ -1,7 +1,4 @@
-// check:changed scans lib/testing/local-stack/fixtures/*.sql
 import { describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { latestDatabaseFunctions } from '../../conventions/database-functions';
 import { newMigrationCompatibilityProblems } from './migration-compatibility';
 
@@ -16,7 +13,10 @@ describe('new migration compatibility', () => {
   ]);
 
   test('a foreign key from an offending migration fails even with its release marker', () => {
-    const fixture = readFileSync(join(import.meta.dir, 'fixtures/migration-foreign-key.sql'), 'utf8');
+    const fixture = String.raw`-- @destructive: after release 55088f06f04b5edcc58f8853de54cb4f2251ae0f: that release has no offer content table yet; the rule binds only the new column, which older code never writes
+alter table public.offer_positions add constraint offer_positions_price_condition_fk
+  foreign key (price_condition_id, organization_id)
+  references public.client_price_conditions (id, organization_id);`;
     const problems = newMigrationCompatibilityProblems(fixture, []);
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain('Add CHECK and foreign-key constraints on existing tables NOT VALID');
