@@ -98,13 +98,15 @@ export async function readPurchaseOrderPage(
   const admin = createSupabaseAdminClient();
   const from = (page - 1) * LIST_PAGE_SIZE;
   const { data, error, count } = await orderListQuery(
-    admin.from('inventory_purchase_orders').select(ORDER_LIST_COLUMNS, { count: 'exact' }),
+    admin
+      .from('inventory_purchase_orders')
+      .select(ORDER_LIST_COLUMNS, { count: 'exact' })
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(from, from + LIST_PAGE_SIZE - 1),
     auth.context.orgId,
     filter,
-  )
-    .order('created_at', { ascending: false })
-    .order('id', { ascending: false })
-    .range(from, from + LIST_PAGE_SIZE - 1);
+  );
   if (error?.code === RANGE_NOT_SATISFIABLE) {
     const counted = await orderListQuery(
       // One row at most: only the count is read.
