@@ -451,6 +451,9 @@ declare
   v_project uuid;
   v_artifact uuid := gen_random_uuid();
   v_extra uuid;
+  v_change_offer uuid;
+  v_change_number text;
+  v_change jsonb;
 begin
   perform pg_temp.send_and_accept(v_offer, jsonb_build_array(jsonb_build_object('title', 'Sanierung', 'netCents', 80000,
       'positions', jsonb_build_array(pg_temp.priced('Sanierungspauschale', '1', 'piece', 80000, 80000, 1900, null)))),
@@ -467,16 +470,24 @@ begin
     null, null, true, gen_random_uuid(), null);
   select id into v_extra from public.order_extras
   where organization_id = '39500000-0000-4000-8000-000000000010' and work_artifact_id = v_artifact;
-  perform pg_temp.send_and_accept(pg_temp.extra_offer(v_extra), pg_temp.change_content(),
+  v_change_offer := pg_temp.extra_offer(v_extra);
+  select offer_number into v_change_number from public.offers where id = v_change_offer;
+  v_change := jsonb_build_array(jsonb_build_object('change', true, 'offerNumber', v_change_number));
+  perform pg_temp.send_and_accept(v_change_offer, pg_temp.change_content(),
     '{"netCents": 48125, "taxCents": 8769, "grossCents": 56894}', gen_random_uuid());
   perform pg_temp.decide(v_extra, 'released');
   if jsonb_array_length(public.get_work_scope('39500000-0000-4000-8000-000000000010', 'job',
       '39500000-0000-4000-8000-000000000060')) is distinct from 2
     or jsonb_array_length(public.get_work_scope('39500000-0000-4000-8000-000000000010', 'project', v_project))
       is distinct from 2
+    or (public.get_work_scope('39500000-0000-4000-8000-000000000010', 'job',
+      '39500000-0000-4000-8000-000000000060') @> v_change) is not true
+    or (public.get_work_scope('39500000-0000-4000-8000-000000000010', 'project', v_project) @> v_change) is not true
   then raise exception 'the job and the project read the released change of the project''s order'; end if;
   if jsonb_array_length(public.get_work_scope('39500000-0000-4000-8000-000000000010', 'job',
       '39500000-0000-4000-8000-000000000061')) is distinct from 1
+    or (public.get_work_scope('39500000-0000-4000-8000-000000000010', 'job',
+      '39500000-0000-4000-8000-000000000061') @> v_change) is distinct from false
   then raise exception 'another job of the project reads no change from this job''s Nachweis'; end if;
 end;
 $$;

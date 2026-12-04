@@ -96,14 +96,24 @@ for (const role of ['admin', 'buero'] as const) {
   );
   world.rpcCalls.length = 0;
   assert.deepEqual(await offerFor(ownExtra), { success: true, offerId: newOffer });
+  assert.deepEqual(await offerFor(ownExtra), { success: true, offerId: newOffer });
   assert.deepEqual(
     world.rpcCalls.map((call) => [
       call.name,
       call.args.p_organization_id,
       call.args.p_actor_id,
       call.args.p_extra_id,
+      call.args.p_expected_version,
+      call.args.p_attempt_key,
     ]),
-    [['create_extra_offer', ORGANIZATION_A, CALLER_ID, ownExtra]],
+    Array.from({ length: 2 }, () => [
+      'create_extra_offer',
+      ORGANIZATION_A,
+      CALLER_ID,
+      ownExtra,
+      2,
+      '97100000-0000-4000-8000-000000000202',
+    ]),
   );
 }
 await assertRefused(
