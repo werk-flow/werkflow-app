@@ -55,7 +55,7 @@ const UNSETTLED = /^(still open|open\b|unresolved|not (yet )?(addressed|resolved
 const OUTCOME_WORD =
   /\b(not (?:yet )?(?:addressed|resolved)|still open|unresolved|not (?:yet )?(?:fixed|accepted)|unfixed|declined|dismissed|disagreed?|disputed|rejected|fixed|repaired|resolved|accepted)\b/;
 
-function opening(head: string): Disposition | 'unsettled' | null {
+function openingOutcome(head: string): Disposition | 'unsettled' | null {
   if (UNSETTLED.test(head)) return 'unsettled';
   if (DECLINED.test(head)) return 'declined';
   if (FIXED.test(head)) return 'fixed';
@@ -76,7 +76,8 @@ function outcomeWord(head: string): Disposition | 'unsettled' | null {
  */
 export function dispositionOf(text: string): Disposition | null {
   const head = answerHead(text);
-  const found = opening(head) ?? opening(head.replace(/^[^:]{1,40}:\s*/, '')) ?? outcomeWord(head);
+  const found =
+    openingOutcome(head) ?? openingOutcome(head.replace(/^[^:]{1,40}:\s*/, '')) ?? outcomeWord(head);
   return found === 'unsettled' ? null : found;
 }
 
