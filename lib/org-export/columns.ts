@@ -204,6 +204,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   order_change_lines: 'Nachtragsumfänge_Zeilen',
   order_extra_events: 'Nachträge_Verlauf',
   order_extra_offers: 'Nachtragsangebote',
+  order_extra_rate_agreements: 'Nachträge_nach_Aufwand',
   order_extras: 'Nachträge',
   order_lines: 'Auftragsumfänge_Zeilen',
   orders: 'Auftragsumfänge',

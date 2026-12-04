@@ -83,6 +83,32 @@ const scopeAnswer = [
       },
     ],
   },
+  // A released change agreed „nach Aufwand“, with stray rates the projection must not pass on.
+  {
+    offerNumber: 'ANG-2026-014',
+    workKind: 'job',
+    change: true,
+    timeAndMaterial: true,
+    pricing: { rates: [{ name: 'Monteurstunde', priceCents: 6840 }] },
+    sections: [
+      {
+        number: '1',
+        title: 'Absperrung Heizkreis 2',
+        priceCents: 6840,
+        lines: [
+          {
+            number: null,
+            kind: 'text',
+            name: 'Zweiten Heizkreis absperren',
+            description: '',
+            quantity: null,
+            unitLabel: null,
+            rates: [6840],
+          },
+        ],
+      },
+    ],
+  },
 ];
 
 const world = installActionWorld({
@@ -219,6 +245,7 @@ const expectedScope = {
       offerNumber: 'ANG-2026-014',
       workKind: 'job',
       change: false,
+      timeAndMaterial: false,
       sections: [
         {
           number: '1',
@@ -240,6 +267,7 @@ const expectedScope = {
       offerNumber: 'ANG-2026-021',
       workKind: 'job',
       change: true,
+      timeAndMaterial: false,
       sections: [
         {
           number: '1',
@@ -254,6 +282,19 @@ const expectedScope = {
               unitLabel: 'Stk.',
             },
           ],
+        },
+      ],
+    },
+    {
+      offerNumber: 'ANG-2026-014',
+      workKind: 'job',
+      change: true,
+      timeAndMaterial: true,
+      sections: [
+        {
+          number: '1',
+          title: 'Absperrung Heizkreis 2',
+          lines: [{ kind: 'text', name: 'Zweiten Heizkreis absperren', description: '' }],
         },
       ],
     },

@@ -195,11 +195,33 @@ export type OfficeExtraStepInput = DecideExtraInput extends infer Input
     : never
   : never;
 
-export const createExtraOfferSchema = z.object({
+/** A press on a Nachtrag that takes no input: „Nachtragsangebot erstellen“ and „Nach Aufwand vereinbaren“. */
+export const extraPressSchema = z.object({
   extraId: uuidSchema,
-  /** The version the office saw: a new Nachweis revision since then refuses the offer. */
+  /** The version the office saw: a step another session took since then refuses the press. */
   expectedVersion: z.number().int().positive(),
-  /** One key per press: a retried press answers its offer. */
+  /** One key per press: a retried press answers its first result. */
   attemptKey: uuidSchema,
 });
-export type CreateExtraOfferInput = z.input<typeof createExtraOfferSchema>;
+export type ExtraPressInput = z.input<typeof extraPressSchema>;
+
+/**
+ * Whether the Nachtrag is agreed „nach Aufwand“ now: „Mit dem Kunden
+ * vereinbart“ without an amount, which the database writes only with the
+ * rates it froze (agree_order_extra_time_and_material).
+ */
+export function agreedTimeAndMaterial(extra: Pick<OfficeOrderExtra, 'priceStatus' | 'amountCents'>): boolean {
+  return extra.priceStatus === 'agreed' && extra.amountCents === null;
+}
+
+/**
+ * Whether the revision the Nachtrag reports froze its rates „nach Aufwand“: its
+ * history holds that agreement, an agreed step without an amount. A later
+ * price step keeps the rates, and the revision takes no Nachtragsangebot.
+ */
+export function ratesFrozen(extra: Pick<OfficeOrderExtra, 'events' | 'revisionNumber'>): boolean {
+  return extra.events.some(
+    (event) =>
+      event.type === 'agreed' && event.amountCents === null && event.revisionNumber === extra.revisionNumber,
+  );
+}

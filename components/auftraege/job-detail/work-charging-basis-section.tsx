@@ -163,14 +163,14 @@ function ChargingBasisVersionView({ version }: { version: ChargingBasisVersion }
   );
 }
 
-/** The frozen rates and the material discount, each with where its price came from. */
-function ChargingRates({ pricing }: { pricing: ChargingPricing }) {
+/** The frozen rates and the material discount, each with where its price came from; also a Nachtrag's „nach Aufwand“. */
+export function ChargingRates({ pricing }: { pricing: ChargingPricing }) {
   const { condition } = pricing;
   return (
     <div className="space-y-1">
       {pricing.rates.length === 0 ? (
         <p className="text-muted-foreground">
-          Für den Auftragstag war keine Leistung der Art Arbeit oder Anfahrt mit Preis im Katalog.
+          Du hast keine Sätze für Arbeit oder Anfahrt aus dem Katalog vereinbart.
         </p>
       ) : (
         <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">

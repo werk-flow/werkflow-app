@@ -1,6 +1,11 @@
 import { expect, type Locator } from '@playwright/test';
 import { seedConvertedOffer } from '../../../golden/support/db/offer-conversions';
-import { convertedJobNumber, seedExtraOffer, seedOrderExtra } from '../../../golden/support/db/order-extras';
+import {
+  convertedJobNumber,
+  seedExtraOffer,
+  seedOrderExtra,
+  seedTimeAndMaterialExtra,
+} from '../../../golden/support/db/order-extras';
 import {
   openWorkArtifact,
   workArtifactDialog,
@@ -17,6 +22,7 @@ const REPORTED = 'Nachtrag Ebereschenweg';
 const EMPTY = 'Auftrag Ebereschenweg ohne Nachtrag';
 const OFFERED = 'Nachtragsangebot Ebereschenweg';
 const RELEASED = 'Nachtrag Ebereschenweg freigegeben';
+const TIME_AND_MATERIAL = 'Nachtrag Ebereschenweg nach Aufwand';
 
 /** The job whose Nachtrag's Nachtragsangebot was accepted and released. */
 async function releasedJobPage(world: TestWorld) {
@@ -25,6 +31,24 @@ async function releasedJobPage(world: TestWorld) {
     return seeded.jobNumber;
   });
   return { route: `/auftraege/${encodeURIComponent(jobNumber)}`, heading: `${RELEASED} ${world.runId}` };
+}
+
+/** The job whose Nachtrag was agreed „nach Aufwand“ and released (werk-flow/werkflow-planning#755). */
+async function timeAndMaterialJobPage(world: TestWorld) {
+  const jobNumber = await surfaceFixture(world, 'acceptance.order-extras.nach-aufwand', () =>
+    seedTimeAndMaterialExtra(world, TIME_AND_MATERIAL),
+  );
+  return {
+    route: `/auftraege/${encodeURIComponent(jobNumber)}`,
+    heading: `${TIME_AND_MATERIAL} ${world.runId}`,
+  };
+}
+
+/** Brings the office's change „nach Aufwand“ with its frozen rates into view. */
+async function showRates(scope: Locator): Promise<void> {
+  const rates = scope.getByText(/^Sätze vom /).first();
+  await rates.scrollIntoViewIfNeeded();
+  await expect(rates).toBeVisible();
 }
 
 /** The draft Nachtragsangebot, priced in the offer editor. */
@@ -112,6 +136,15 @@ function officeCaptures(role: 'admin' | 'buero'): SetCapture[] {
       act: showChange,
     },
     {
+      id: `${role}-auftragsumfang-nach-aufwand`,
+      role,
+      route: jobRoute,
+      view: { kind: 'page' },
+      ...both,
+      destination: timeAndMaterialJobPage,
+      act: showRates,
+    },
+    {
       id: `${role}-aufgaben-nachtrag`,
       role,
       route: '/aufgaben',
@@ -142,6 +175,15 @@ acceptanceSet({
       view: { kind: 'page' },
       ...both,
       destination: releasedJobPage,
+      act: showChange,
+    },
+    {
+      id: 'employee-auftragsumfang-nach-aufwand',
+      role: 'employee',
+      route: jobRoute,
+      view: { kind: 'page' },
+      ...both,
+      destination: timeAndMaterialJobPage,
       act: showChange,
     },
     {
