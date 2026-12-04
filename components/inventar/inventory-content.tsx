@@ -99,6 +99,8 @@ export function InventoryContent({ overview, history, orders }: InventoryContent
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [wholesalerImportOpen, setWholesalerImportOpen] = useState(false);
   const [orderDialogOpen, setOrderDialogOpen] = useState(false);
+  // The dialog's module downloads on the first open; its button shows it is pending meanwhile.
+  const orderDialogWaiting = PurchaseOrderCreateDialog.useWaiting(orderDialogOpen);
 
   useRealtimeRouterRefresh({ tables: OFFICE_INVENTORY_TABLES });
 
@@ -135,6 +137,7 @@ export function InventoryContent({ overview, history, orders }: InventoryContent
           history={history}
           orders={orders}
           onCreateOrder={() => setOrderDialogOpen(true)}
+          createOrderPending={orderDialogWaiting}
           navigation={navigation}
           filters={filters}
           editing={editing}
@@ -210,6 +213,7 @@ function InventoryTabs({
   history,
   orders,
   onCreateOrder,
+  createOrderPending,
   navigation,
   filters,
   editing,
@@ -220,6 +224,7 @@ function InventoryTabs({
   history: InventoryMovementPage | null;
   orders: PurchaseOrderPage | null;
   onCreateOrder: () => void;
+  createOrderPending: boolean;
   navigation: ReturnType<typeof useListNavigation>;
   filters: ReturnType<typeof useInventoryFilters>;
   editing: ReturnType<typeof useInventoryEditing>;
@@ -267,7 +272,13 @@ function InventoryTabs({
 
       <TabsContent value="orders" className="mt-4">
         {orders && (
-          <OrdersTab orders={orders} overview={overview} navigation={navigation} onCreate={onCreateOrder} />
+          <OrdersTab
+            orders={orders}
+            overview={overview}
+            navigation={navigation}
+            onCreate={onCreateOrder}
+            createPending={createOrderPending}
+          />
         )}
       </TabsContent>
 
@@ -319,11 +330,13 @@ function OrdersTab({
   overview,
   navigation,
   onCreate,
+  createPending,
 }: {
   orders: PurchaseOrderPage;
   overview: InventoryOverview;
   navigation: ReturnType<typeof useListNavigation>;
   onCreate: () => void;
+  createPending: boolean;
 }) {
   return (
     <PurchaseOrderListView
@@ -333,6 +346,7 @@ function OrdersTab({
       page={overview.page.query.page}
       navigation={navigation}
       onCreate={onCreate}
+      createPending={createPending}
     />
   );
 }

@@ -154,7 +154,7 @@ function LineCards({ lines }: { lines: PurchaseOrderLine[] }) {
               {line.supplierArticleNumber && (
                 <p className="text-xs text-muted-foreground">Art.-Nr. {line.supplierArticleNumber}</p>
               )}
-              <p className="text-xs text-muted-foreground">Im Lager: {baseLabel(line)}</p>
+              <p className="text-xs text-muted-foreground">In Basiseinheit: {baseLabel(line)}</p>
               {line.priceCents !== null && (
                 <p className="text-xs text-muted-foreground">Netto-Preis: {orderLinePriceLabel(line)}</p>
               )}

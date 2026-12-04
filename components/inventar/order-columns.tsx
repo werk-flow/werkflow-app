@@ -29,7 +29,7 @@ export const PURCHASE_ORDER_LINE_COLUMNS: readonly SkeletonColumn[] = [
   },
   {
     id: 'base',
-    header: 'Im Lager',
+    header: 'In Basiseinheit',
     className: 'text-right',
     skeleton: <Skeleton className="ml-auto h-4 w-16" />,
   },

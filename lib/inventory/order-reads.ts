@@ -166,7 +166,7 @@ export async function readPurchaseOrder(
         admin
           .from('inventory_purchase_order_lines')
           .select(
-            'id, position, supplier_article_number, short_text, item_id, quantity, unit_text, base_quantity, base_unit, price_cents, price_quantity',
+            'id, position, supplier_article_number, short_text, item_id, quantity, unit_text, quantity_in_base_unit, base_unit, price_cents, price_quantity',
           )
           .eq('organization_id', orgId)
           .eq('order_id', orderId.data)
@@ -217,7 +217,7 @@ export async function readPurchaseOrder(
         itemId: line.item_id,
         quantity: toNumber(line.quantity),
         unitText: line.unit_text,
-        baseQuantity: line.base_quantity === null ? null : toNumber(line.base_quantity),
+        baseQuantity: line.quantity_in_base_unit === null ? null : toNumber(line.quantity_in_base_unit),
         baseUnit: line.base_unit,
         priceCents: line.price_cents,
         priceQuantity: line.price_quantity,

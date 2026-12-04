@@ -100,7 +100,7 @@ begin
     or (select count(*) from public.inventory_purchase_order_lines where order_id = new_order) <> 4 then
     raise exception 'an order must keep its state and every line as stated';
   end if;
-  if (select base_quantity from public.inventory_purchase_order_lines where order_id = new_order and position = 2)
+  if (select quantity_in_base_unit from public.inventory_purchase_order_lines where order_id = new_order and position = 2)
     is distinct from 100.000
     or (select item_id from public.inventory_purchase_order_lines where order_id = new_order and position = 2)
       is distinct from 'c1900000-0000-4000-8000-000000000021'::uuid then
@@ -119,7 +119,7 @@ begin
   end if;
   if (select item_id from public.inventory_purchase_order_lines where order_id = new_order and position = 4) is not null
     or (select unit from public.inventory_purchase_order_lines where order_id = new_order and position = 4) is not null
-    or (select base_quantity from public.inventory_purchase_order_lines where order_id = new_order and position = 4)
+    or (select quantity_in_base_unit from public.inventory_purchase_order_lines where order_id = new_order and position = 4)
       is not null then
     raise exception 'a line without an article or a unit from the list must stay unmapped, never Stück';
   end if;
@@ -138,9 +138,11 @@ begin
     or (select count(*) from public.job_material_lines where job_id = job) <> 3 then
     raise exception 'a repeated order must answer the first order and create nothing';
   end if;
-  if pg_temp.refusal(format('select public.create_purchase_order(%L, %L, %L, %L, null, null, %L, %L, null, null, %L)',
+  -- Only the target differs from the first call.
+  if pg_temp.refusal(format('select public.create_purchase_order(%L, %L, %L, %L, null, null, %L, %L, %L, %L, %L)',
       org, admin, operation, 'c1900000-0000-4000-8000-000000000060',
-      'c1900000-0000-4000-8000-000000000030', 'bestellt', lines)) is distinct from 'purchase_order_idempotency_conflict' then
+      'c1900000-0000-4000-8000-000000000030', 'bestellt', '4711-AB', 'Bad EG Lindenweg', lines))
+      is distinct from 'purchase_order_idempotency_conflict' then
     raise exception 'a repeat with another target must be refused';
   end if;
 end $$;
@@ -175,8 +177,15 @@ begin
     'c1900000-0000-4000-8000-000000000060', null, null, 'c1900000-0000-4000-8000-000000000030', 'bestellt',
     null, null, jsonb_build_array(
       jsonb_build_object('supplierArticleNumber', 'NR-CU15-K', 'quantity', 2, 'unitText', 'Ring', 'unit', 'coil')));
-  if (select base_quantity from public.inventory_purchase_order_lines where order_id = new_order) is distinct from 50.000 then
+  if (select quantity_in_base_unit from public.inventory_purchase_order_lines where order_id = new_order) is distinct from 50.000 then
     raise exception 'a line must convert through the reference whose article number it names';
+  end if;
+  -- 20 000 000 rings of 50 m exceed what a line keeps in base units: refused by name, not by overflow.
+  if pg_temp.refusal(format('select public.create_purchase_order(%L, %L, gen_random_uuid(), %L, null, null, %L, %L, null, null, %L)',
+      org, admin, 'c1900000-0000-4000-8000-000000000060', 'c1900000-0000-4000-8000-000000000030', 'bestellt',
+      jsonb_build_array(jsonb_build_object('supplierArticleNumber', 'NR-CU15', 'quantity', 20000000,
+        'unitText', 'Ring', 'unit', 'coil')))) is distinct from 'order_line_quantity_too_large' then
+    raise exception 'a converted quantity past the column''s range must be refused by name';
   end if;
   new_order := public.create_purchase_order(org, admin, 'c1900000-0000-4000-8000-0000000000f5',
     'c1900000-0000-4000-8000-000000000060', null, null, 'c1900000-0000-4000-8000-000000000030', 'warenkorb',
@@ -223,6 +232,13 @@ begin
     or not exists (select 1 from public.job_material_lines
       where job_id = project_job and source_kind = 'purchase_order_line') then
     raise exception 'a project whose job has an open order must keep the job and its planned material';
+  end if;
+  -- Also once the office removed the line the order planned: the open order keeps the job in its project.
+  perform public.remove_job_material_line(org, admin, (select id from public.job_material_lines
+    where job_id = project_job and source_kind = 'purchase_order_line'));
+  if pg_temp.refusal('delete from public.projects where id = ''c1900000-0000-4000-8000-000000000040''')
+      is distinct from 'work_with_history_cannot_be_deleted' then
+    raise exception 'a project whose job has an open order must stay, also without planned lines';
   end if;
 end $$;
 

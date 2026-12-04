@@ -17,7 +17,7 @@
 --    (unit_text) and its code from the unit list (unit; null when the text
 --    names no unit, which blocks the line and never becomes Stück), and the
 --    net price in cents per price quantity. item_id is the own article the line
---    maps to, or null until the office picks one. base_quantity is the
+--    maps to, or null until the office picks one. quantity_in_base_unit is the
 --    quantity in that article's base unit: the quantity itself in the base
 --    unit, or converted through the supplier reference's purchase unit
 --    („1 Rolle = 50 m“); null when the unit converts neither way.
@@ -102,16 +102,16 @@ create table public.inventory_purchase_order_lines (
   quantity numeric(12,3) not null check (quantity > 0),
   unit_text text not null check (unit_text = btrim(unit_text) and length(unit_text) between 1 and 40),
   unit text check (unit is null or unit ~ '^[a-z_]{1,40}$'),
-  base_quantity numeric(12,3) check (base_quantity is null or base_quantity > 0),
+  quantity_in_base_unit numeric(12,3) check (quantity_in_base_unit is null or quantity_in_base_unit > 0),
   -- The article's base unit when the line was recorded: an unused article's unit can change later.
   base_unit text check (base_unit is null or base_unit ~ '^[a-z_]{1,40}$'),
   price_cents bigint check (price_cents is null or price_cents >= 0),
   price_quantity integer not null default 1 check (price_quantity in (1, 10, 100, 1000)),
   created_at timestamptz not null default now(),
   constraint inventory_purchase_order_lines_base_needs_article check (
-    base_quantity is null or (item_id is not null and unit is not null)
+    quantity_in_base_unit is null or (item_id is not null and unit is not null)
   ),
-  constraint inventory_purchase_order_lines_base_unit check ((base_quantity is null) = (base_unit is null)),
+  constraint inventory_purchase_order_lines_base_unit check ((quantity_in_base_unit is null) = (base_unit is null)),
   unique (order_id, position),
   foreign key (order_id, organization_id) references public.inventory_purchase_orders (id, organization_id),
   foreign key (item_id, organization_id) references public.inventory_items (id, organization_id)
@@ -150,7 +150,9 @@ revoke all on function app_private.signal_inventory_orders(uuid) from public, an
 -- catalog_article_not_found, item_archived (an adopted article is archived),
 -- work_changed (the job moved to another project meanwhile),
 -- unit_changed (a chosen article no longer counts in the line's unit; detail:
--- the position), purchase_order_idempotency_conflict.
+-- the position), order_line_quantity_too_large (the quantity in base units
+-- exceeds what a line keeps; detail: the position),
+-- purchase_order_idempotency_conflict.
 create function public.create_purchase_order(
   p_organization_id uuid,
   p_actor_id uuid,
@@ -185,7 +187,8 @@ declare
   v_locked_project uuid;
   v_unit_text text;
   v_unit text;
-  v_base numeric(12,3);
+  -- Unconstrained, so a conversion past the column's range is refused by name, not by overflow.
+  v_base numeric;
   v_reference public.inventory_item_suppliers;
   v_price_cents bigint;
   v_price_quantity integer;
@@ -340,12 +343,16 @@ begin
         select reference.* into v_reference from public.inventory_item_suppliers reference
         where reference.organization_id = p_organization_id and reference.item_id = v_item.id
           and reference.supplier_id = p_supplier_id and reference.supplier_article_number = v_article_number;
-      elsif (select count(*) from public.inventory_item_suppliers reference
-          where reference.organization_id = p_organization_id and reference.item_id = v_item.id
-            and reference.supplier_id = p_supplier_id) = 1 then
+      else
+        -- One statement, one snapshot: the reference only when it is the supplier's only one.
         select reference.* into v_reference from public.inventory_item_suppliers reference
         where reference.organization_id = p_organization_id and reference.item_id = v_item.id
-          and reference.supplier_id = p_supplier_id;
+          and reference.supplier_id = p_supplier_id
+          and not exists (
+            select 1 from public.inventory_item_suppliers other
+            where other.organization_id = p_organization_id and other.item_id = v_item.id
+              and other.supplier_id = p_supplier_id and other.id <> reference.id)
+        for share of reference;
       end if;
       v_article_number := coalesce(v_article_number, v_reference.supplier_article_number);
       if v_unit is not null and v_unit = v_item.unit then
@@ -353,6 +360,9 @@ begin
       elsif v_unit is not null and v_reference.purchase_unit = v_unit then
         v_base := round(v_quantity * v_reference.base_quantity / v_reference.pack_quantity, 3);
         if v_base <= 0 then v_base := null; end if;
+      end if;
+      if v_base >= 1000000000 then
+        raise exception 'order_line_quantity_too_large' using detail = v_position::text;
       end if;
     end if;
     if v_short_text is null then raise exception 'invalid_input'; end if;
@@ -368,7 +378,7 @@ begin
     if v_base is null then v_unit := null; end if;
 
     insert into public.inventory_purchase_order_lines (organization_id, order_id, position,
-      supplier_article_number, item_id, short_text, quantity, unit_text, unit, base_quantity, base_unit,
+      supplier_article_number, item_id, short_text, quantity, unit_text, unit, quantity_in_base_unit, base_unit,
       price_cents, price_quantity)
     values (p_organization_id, v_order_id, v_position, v_article_number, v_item.id,
       left(v_short_text, 500), v_quantity, v_unit_text, v_unit, v_base,
@@ -412,8 +422,9 @@ before update of item_id on public.job_material_lines
 for each row execute function app_private.keep_ordered_material_article();
 
 -- Deleting a project detaches its jobs and takes their material lines. A job
--- with an open order keeps the lines the order planned, so the project stays;
--- an organization's teardown passes.
+-- with an open order keeps its project and the lines the order planned, also
+-- once the office removed them, so the project stays; an organization's
+-- teardown passes.
 create function app_private.keep_projects_with_ordered_job_material()
 returns trigger
 language plpgsql
@@ -427,11 +438,8 @@ begin
   if exists (
     select 1 from public.inventory_purchase_orders purchase_order
     join public.jobs job on job.id = purchase_order.job_id
-    join public.inventory_purchase_order_lines line on line.order_id = purchase_order.id
-    join public.job_material_lines material on material.organization_id = line.organization_id
-      and material.source_kind = 'purchase_order_line' and material.source_id = line.id
     where job.project_id = old.id and purchase_order.organization_id = old.organization_id
-      and purchase_order.state <> 'storniert' and material.status <> 'cancelled'
+      and purchase_order.state <> 'storniert'
   ) then
     raise exception 'work_with_history_cannot_be_deleted';
   end if;

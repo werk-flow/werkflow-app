@@ -41,6 +41,7 @@ export function PurchaseOrderListView({
   page,
   navigation,
   onCreate,
+  createPending,
 }: {
   orders: PurchaseOrderPage;
   filter: PurchaseOrderFilter;
@@ -48,13 +49,21 @@ export function PurchaseOrderListView({
   page: number;
   navigation: ReturnType<typeof useListNavigation>;
   onCreate: () => void;
+  /** The create dialog's module is still downloading. */
+  createPending: boolean;
 }) {
   // A renamed job or project changes the „Für“ column; the orders themselves refresh with the page's signal.
   useRealtimeRouterRefresh({ tables: ['jobs', 'projects'] });
   const filtered = filter.orderState !== ALL_VALUE || filter.supplier !== ALL_VALUE;
   return (
     <div className="space-y-4">
-      <OrderFilterBar filter={filter} suppliers={suppliers} navigation={navigation} onCreate={onCreate} />
+      <OrderFilterBar
+        filter={filter}
+        suppliers={suppliers}
+        navigation={navigation}
+        onCreate={onCreate}
+        createPending={createPending}
+      />
       {orders.status === 'failed' ? (
         <RegionLoadError title="Bestellungen nicht geladen">
           Die Bestellungen konnten nicht geladen werden. Versuche es noch einmal.
@@ -62,7 +71,12 @@ export function PurchaseOrderListView({
       ) : (
         <div className="space-y-4" aria-busy={navigation.busy} inert={navigation.busy}>
           {orders.rows.length === 0 ? (
-            <OrdersEmptyState filtered={filtered} navigation={navigation} onCreate={onCreate} />
+            <OrdersEmptyState
+              filtered={filtered}
+              navigation={navigation}
+              onCreate={onCreate}
+              createPending={createPending}
+            />
           ) : (
             <>
               <OrderCards rows={orders.rows} />
@@ -88,11 +102,14 @@ function OrderFilterBar({
   suppliers,
   navigation,
   onCreate,
+  createPending,
 }: {
   filter: PurchaseOrderFilter;
   suppliers: ReadonlyArray<{ id: string; name: string }>;
   navigation: ReturnType<typeof useListNavigation>;
   onCreate: () => void;
+  /** The create dialog's module is still downloading. */
+  createPending: boolean;
 }) {
   return (
     <div className="grid grid-cols-2 gap-2 lg:flex lg:flex-wrap lg:items-center">
@@ -127,7 +144,7 @@ function OrderFilterBar({
           emptyMessage="Kein Großhändler gefunden"
         />
       </div>
-      <Button className="col-span-2 ml-auto" onClick={onCreate}>
+      <Button className="col-span-2 ml-auto" onClick={onCreate} pending={createPending}>
         <Plus className="size-4" />
         Bestellung anlegen
       </Button>
@@ -139,10 +156,13 @@ function OrdersEmptyState({
   filtered,
   navigation,
   onCreate,
+  createPending,
 }: {
   filtered: boolean;
   navigation: ReturnType<typeof useListNavigation>;
   onCreate: () => void;
+  /** The create dialog's module is still downloading. */
+  createPending: boolean;
 }) {
   return filtered ? (
     <EmptyState
@@ -163,7 +183,11 @@ function OrdersEmptyState({
       icon={ShoppingCart}
       title="Noch keine Bestellungen"
       description="Halte fest, was du beim Großhandel bestellt hast, für einen Auftrag, ein Projekt oder ein Lager."
-      action={<Button onClick={onCreate}>Bestellung anlegen</Button>}
+      action={
+        <Button onClick={onCreate} pending={createPending}>
+          Bestellung anlegen
+        </Button>
+      }
     />
   );
 }

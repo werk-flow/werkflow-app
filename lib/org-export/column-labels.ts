@@ -93,6 +93,7 @@ export const COLUMN_LABELS: Record<LabeledColumn, string> = {
   billing_position_id: 'Abrechnungsposition (ID)',
   evidence_revision_id: 'Arbeitsnachweis-Fassung des Nachtrags (ID)',
   base_unit: 'Basiseinheit',
+  quantity_in_base_unit: 'Menge in Basiseinheit',
   kommission: 'Kommission',
   request: 'Übermittelte Bestellung',
   lead_state: 'Stand Projektleitung',

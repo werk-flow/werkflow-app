@@ -4307,7 +4307,6 @@ export type Database = {
       };
       inventory_purchase_order_lines: {
         Row: {
-          base_quantity: number | null;
           base_unit: string | null;
           created_at: string;
           id: string;
@@ -4318,13 +4317,13 @@ export type Database = {
           price_cents: number | null;
           price_quantity: number;
           quantity: number;
+          quantity_in_base_unit: number | null;
           short_text: string;
           supplier_article_number: string | null;
           unit: string | null;
           unit_text: string;
         };
         Insert: {
-          base_quantity?: number | null;
           base_unit?: string | null;
           created_at?: string;
           id?: string;
@@ -4335,13 +4334,13 @@ export type Database = {
           price_cents?: number | null;
           price_quantity?: number;
           quantity: number;
+          quantity_in_base_unit?: number | null;
           short_text: string;
           supplier_article_number?: string | null;
           unit?: string | null;
           unit_text: string;
         };
         Update: {
-          base_quantity?: number | null;
           base_unit?: string | null;
           created_at?: string;
           id?: string;
@@ -4352,6 +4351,7 @@ export type Database = {
           price_cents?: number | null;
           price_quantity?: number;
           quantity?: number;
+          quantity_in_base_unit?: number | null;
           short_text?: string;
           supplier_article_number?: string | null;
           unit?: string | null;
