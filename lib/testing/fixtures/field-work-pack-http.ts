@@ -146,7 +146,7 @@ world.rpc = ({ name }) =>
         },
       }
     : { data: [], error: null };
-const { GET } = await import('@/app/api/field-sync/v1/jobs/[jobId]/route');
+const { GET, HEAD } = await import('@/app/api/field-sync/v1/jobs/[jobId]/route');
 function read(id = jobId, etag?: string) {
   return GET(
     new Request(`http://localhost/api/field-sync/v1/jobs/${id}`, {
@@ -167,13 +167,29 @@ assert.equal(pack.validUntil, '2026-12-04T23:00:00.000Z');
 assert.equal(response.headers.get('cache-control'), 'private, no-store');
 const etag = response.headers.get('etag');
 assert.ok(etag);
+assert.equal(etag, `W/"${pack.version}"`);
+const head = await HEAD();
+assert.equal(head.status, 405);
+assert.equal(head.headers.get('allow'), 'GET');
+assert.equal(head.headers.get('cache-control'), 'private, no-store');
+assert.equal(await head.text(), '');
+for (const condition of [`"${pack.version}"`, `"other,tag", ${etag}`, '*']) {
+  const conditional = await read(jobId, condition);
+  assert.equal(conditional.status, 304);
+  assert.equal(await conditional.text(), '');
+}
+setSystemTime(new Date('2026-12-04T22:31:00.000Z'));
+const refreshed = fieldWorkPackSchema.parse(await (await read()).json());
+assert.equal(refreshed.version, pack.version);
+assert.notEqual(refreshed.confirmedAt, pack.confirmedAt);
+setSystemTime(new Date(now));
 assert.equal((await read(jobId, etag)).status, 304);
 const allowedRpc = world.rpc;
 world.rpc = (call) =>
   call.name === 'get_work_lifecycle_snapshot'
     ? { data: null, error: { message: 'work_snapshot_not_authorized' } }
     : allowedRpc(call);
-for (const requestEtag of [undefined, etag]) {
+for (const requestEtag of [undefined, etag, '*']) {
   const refusedSnapshot = await read(jobId, requestEtag);
   assert.equal(refusedSnapshot.status, 403, 'a lifecycle RPC authorization refusal stays forbidden');
   assert.deepEqual(await refusedSnapshot.json(), { outcome: 'rejected', code: 'forbidden' });
@@ -209,7 +225,7 @@ assert.equal(revokedDuringRead.status, 403, 'an assignment refusal during the re
 assert.deepEqual(await revokedDuringRead.json(), { outcome: 'rejected', code: 'forbidden' });
 Object.defineProperty(world.tables, 'profiles', { configurable: true, writable: true, value: profileRows });
 world.tables.job_assignments = assignmentRows;
-assert.equal((await read(foreignId)).status, 403, 'foreign job is forbidden');
+assert.equal((await read(foreignId, '*')).status, 403, 'foreign job is forbidden before wildcard evaluation');
 world.tables.job_assignments = [];
 assert.equal((await read()).status, 403, 'unassigned employee is forbidden');
 signInAs(world, null);
@@ -241,6 +257,51 @@ assert.equal(overflow.status, 200, await overflow.clone().text());
 const large = fieldWorkPackSchema.parse(await overflow.json());
 assert.equal(large.instructions.overflow, true, 'a list over its bound reports overflow');
 assert.equal(large.instructions.items.length, FIELD_WORK_PACK_LIST_LIMIT);
+const originalLines = world.tables.job_material_lines ?? [];
+const originalMovements = world.tables.inventory_movements ?? [];
+const originalUses = world.tables.job_material_use_events ?? [];
+world.tables.job_material_lines = Array.from({ length: FIELD_WORK_PACK_LIST_LIMIT + 1 }, (_, index) => ({
+  ...originalLines[0],
+  id: `line-${String(index).padStart(4, '0')}`,
+}));
+world.tables.inventory_movements = [0, 1, 500].flatMap((index) =>
+  [-3, -4, 2].map((quantity, booking) => ({
+    id: `${index}-${booking}`,
+    organization_id: ORGANIZATION_A,
+    job_id: jobId,
+    job_material_line_id: `line-${String(index).padStart(4, '0')}`,
+    actor_id: CALLER_ID,
+    movement_type: quantity < 0 ? 'job_take' : 'job_return',
+    quantity_delta: quantity,
+  })),
+);
+world.tables.job_material_use_events = [0, 1, 500].flatMap((index) =>
+  [1, 3].map((quantity, booking) => ({
+    id: `${index}-${booking}`,
+    organization_id: ORGANIZATION_A,
+    job_id: jobId,
+    job_material_line_id: `line-${String(index).padStart(4, '0')}`,
+    actor_id: CALLER_ID,
+    quantity,
+  })),
+);
+const materials = fieldWorkPackSchema.parse(await (await read()).json()).materialLines;
+assert.equal(materials.overflow, true);
+assert.equal(materials.items.length, FIELD_WORK_PACK_LIST_LIMIT);
+for (const id of ['line-0000', 'line-0001', 'line-0002']) {
+  const line = materials.items.find((item) => item.id === id);
+  assert.ok(line);
+  const booked = id !== 'line-0002';
+  assert.equal(line.takenQuantity, booked ? 7 : 0);
+  assert.equal(line.usedQuantity, booked ? 4 : 0);
+  assert.equal(line.returnedQuantity, booked ? 2 : 0);
+  assert.equal(line.plannedQuantity, 10);
+  assert.equal(line.name, 'Rohr');
+}
+assert.ok(!materials.items.some((item) => item.id === 'line-0500'));
+world.tables.job_material_lines = originalLines;
+world.tables.inventory_movements = originalMovements;
+world.tables.job_material_use_events = originalUses;
 world.tables.time_sessions = [
   { id: 'session', organization_id: ORGANIZATION_A, user_id: CALLER_ID, status: 'open', started_at: now },
 ];
@@ -262,9 +323,17 @@ assert.equal(
   '2026-12-05T22:30:00.000Z',
   'an own open session extends the pack past midnight to start plus 24 hours',
 );
-world.failingTables.add('ordinary_documents');
-world.failingTables.add('job_instruction_items');
-assert.equal((await read()).status, 503, 'a failed source never masquerades as an empty list');
+world.tables.document_links = [
+  { id: 'link', organization_id: ORGANIZATION_A, job_id: jobId, document_id: 'document' },
+];
+for (const table of ['ordinary_documents', 'job_instruction_items']) {
+  world.failingTables.add(table);
+  const failed = await read();
+  assert.equal(failed.status, 503, `${table} failure never masquerades as an empty list`);
+  assert.deepEqual(await failed.json(), { outcome: 'retry', code: 'unavailable' });
+  world.failingTables.delete(table);
+  assert.equal((await read()).status, 200, `${table} failure is cleared before the next case`);
+}
 const { getTimeEntriesForJob } = await import('@/lib/time-tracking/entry-read-actions');
 assert.deepEqual(await getTimeEntriesForJob('invalid'), { success: false, error: 'invalid_input' });
 world.callerId = null;
@@ -275,5 +344,6 @@ world.tables.job_assignments = [];
 assert.deepEqual(await getTimeEntriesForJob(jobId), { success: false, error: 'not_authorized' });
 world.failingTables.add('jobs');
 assert.deepEqual(await getTimeEntriesForJob(jobId), { success: false, error: 'fetch_failed' });
+world.failingTables.delete('jobs');
 setSystemTime();
 console.info('work pack invariants passed');

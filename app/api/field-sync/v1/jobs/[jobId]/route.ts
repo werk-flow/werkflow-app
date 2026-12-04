@@ -1,6 +1,7 @@
 import { withReadRequest } from '@/lib/data/read-request-cache';
 import { fieldWorkPackSchema } from '@werkflow/contracts/work-pack';
 import { AuthUnavailableError } from '@/lib/auth/identity-errors';
+import { matchesIfNoneMatch } from '@/lib/field-sync/if-none-match';
 import { resolveFieldSyncContext } from '@/lib/field-sync/caller';
 import { readFieldWorkPack } from '@/lib/jobs/field-work-pack-read';
 import { logError } from '@/lib/logging';
@@ -29,8 +30,8 @@ export async function GET(
           ? refuse(403, { outcome: 'rejected', code: 'forbidden' })
           : refuse(503, { outcome: 'retry', code: 'unavailable' });
       const pack = fieldWorkPackSchema.parse(read.pack);
-      const headers = { ...PRIVATE_HEADERS, ETag: `"${pack.version}"` };
-      if (request.headers.get('if-none-match') === headers.ETag)
+      const headers = { ...PRIVATE_HEADERS, ETag: `W/"${pack.version}"` };
+      if (matchesIfNoneMatch(request.headers.get('if-none-match'), headers.ETag))
         return new NextResponse(null, { status: 304, headers });
       return NextResponse.json(pack, { headers });
     } catch (error) {
@@ -38,4 +39,8 @@ export async function GET(
       return refuse(503, { outcome: 'retry', code: 'unavailable' });
     }
   });
+}
+
+export async function HEAD(): Promise<NextResponse> {
+  return new NextResponse(null, { status: 405, headers: { ...PRIVATE_HEADERS, Allow: 'GET' } });
 }

@@ -147,24 +147,35 @@ function projectOwnWorkPackMaterial(
   bookings: Awaited<ReturnType<typeof readOwnWorkPackMaterial>>,
 ): FieldWorkPack['materialLines'] {
   const { takes, uses } = bookings;
-  return workPackList(
-    material.lines.map((line) => ({
+  const quantities = new Map<string, { taken: number; used: number; returned: number }>();
+  function forLine(id: string) {
+    let total = quantities.get(id);
+    if (!total) {
+      total = { taken: 0, used: 0, returned: 0 };
+      quantities.set(id, total);
+    }
+    return total;
+  }
+  for (const event of takes.data) {
+    if (event.job_material_line_id === null) continue;
+    const total = forLine(event.job_material_line_id);
+    if (event.movement_type === 'job_take') total.taken -= event.quantity_delta;
+    if (event.movement_type === 'job_return') total.returned += event.quantity_delta;
+  }
+  for (const event of uses.data) forLine(event.job_material_line_id).used += event.quantity;
+  return {
+    items: material.lines.slice(0, FIELD_WORK_PACK_LIST_LIMIT).map((line) => ({
       id: line.id,
       itemId: line.itemId,
       name: line.itemName,
       unit: line.unit,
       plannedQuantity: line.plannedQuantity,
-      takenQuantity: takes.data
-        .filter((event) => event.job_material_line_id === line.id && event.movement_type === 'job_take')
-        .reduce((total, event) => total - event.quantity_delta, 0),
-      usedQuantity: uses.data
-        .filter((event) => event.job_material_line_id === line.id)
-        .reduce((total, event) => total + event.quantity, 0),
-      returnedQuantity: takes.data
-        .filter((event) => event.job_material_line_id === line.id && event.movement_type === 'job_return')
-        .reduce((total, event) => total + event.quantity_delta, 0),
+      takenQuantity: quantities.get(line.id)?.taken ?? 0,
+      usedQuantity: quantities.get(line.id)?.used ?? 0,
+      returnedQuantity: quantities.get(line.id)?.returned ?? 0,
     })),
-  );
+    overflow: material.lines.length > FIELD_WORK_PACK_LIST_LIMIT,
+  };
 }
 
 type CompleteWorkPackSources = {

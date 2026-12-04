@@ -32,7 +32,20 @@ function expectReviewedGetScope(source: string): void {
     expect(parameter.initializer).toBeUndefined();
     expect(parameter.type).toBeDefined();
   }
-  expect(source).not.toMatch(/export async function (POST|PUT|PATCH|DELETE)/);
+  const exportedNames = file.statements.flatMap((node) => {
+    if (ts.isExportDeclaration(node) && node.exportClause && ts.isNamedExports(node.exportClause))
+      return node.exportClause.elements.map((element) => element.name.text);
+    if (
+      !ts.canHaveModifiers(node) ||
+      !ts.getModifiers(node)?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
+    )
+      return [];
+    if (ts.isFunctionDeclaration(node)) return node.name ? [node.name.text] : [];
+    if (ts.isVariableStatement(node))
+      return node.declarationList.declarations.map((declaration) => declaration.name.getText(file));
+    return [];
+  });
+  expect(exportedNames.filter((name) => ['POST', 'PUT', 'PATCH', 'DELETE'].includes(name))).toEqual([]);
 }
 
 test('read-request scopes stay confined to the reviewed GET handlers and identity readers', () => {
@@ -99,6 +112,8 @@ test('read scopes accept only a required request: Request and optional route-con
         'export async function POST(request: Request) { return withReadRequest(request, async () => null); }',
     ),
   ).toThrow();
+  expect(() => expectReviewedGetScope(get + 'const write = () => null; export { write as POST };')).toThrow();
+  expect(() => expectReviewedGetScope(get + 'export const PATCH = () => null;')).toThrow();
   expect(() => expectReviewedGetScope(get.replace('request: Request', 'caller: Request'))).toThrow();
   expect(() => expectReviewedGetScope(get.replace('request: Request', 'request: OtherRequest'))).toThrow();
   expect(() => expectReviewedGetScope(dynamicGet.replace('route: {', 'extra: string, route: {'))).toThrow();
