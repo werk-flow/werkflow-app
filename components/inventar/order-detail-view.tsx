@@ -159,7 +159,7 @@ function LineCards({ lines }: { lines: PurchaseOrderLine[] }) {
 function LinesDesktopTable({ lines }: { lines: PurchaseOrderLine[] }) {
   return (
     <div className="hidden overflow-hidden rounded-lg border bg-card md:block">
-      <Table scrollLabel="Positionen">
+      <Table scrollLabel="Tabelle der Positionen">
         <TableHeader>
           <TableRow>
             {PURCHASE_ORDER_LINE_COLUMNS.map((column) => (
