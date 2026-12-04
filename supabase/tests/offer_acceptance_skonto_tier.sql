@@ -8,16 +8,18 @@ begin;
 -- Every later migration must replace the recorders, preserving named calls from older builds.
 do $$
 declare
+  v_name text;
   v_count bigint;
   v_signatures text;
 begin
-  select count(*), string_agg(oid::regprocedure::text, ', ' order by pronargs)
-    into v_count, v_signatures from pg_catalog.pg_proc
-  where proname in ('accept_offer', 'accept_offer_with_document') and pronamespace = 'public'::regnamespace;
-  if v_count is distinct from 2::bigint then
-    raise exception 'accept_offer and accept_offer_with_document must have one public signature each, found %: %',
-      v_count, v_signatures;
-  end if;
+  foreach v_name in array array['accept_offer', 'accept_offer_with_document'] loop
+    select count(*), string_agg(oid::regprocedure::text, ', ')
+      into v_count, v_signatures from pg_catalog.pg_proc
+    where proname = v_name and pronamespace = 'public'::regnamespace;
+    if v_count is distinct from 1::bigint then
+      raise exception '% must have exactly one public signature, found %: %', v_name, v_count, v_signatures;
+    end if;
+  end loop;
 end;
 $$;
 
