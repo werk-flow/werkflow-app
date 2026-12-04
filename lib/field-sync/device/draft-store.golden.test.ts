@@ -1,6 +1,6 @@
-import 'fake-indexeddb/auto';
-
-import { afterEach, describe, expect, test } from 'bun:test';
+import { beforeAll, afterAll, afterEach, describe, expect, test } from 'bun:test';
+import { preserveTestProperties } from '@/lib/testing/test-properties';
+import { installFakeIndexedDB } from '@/lib/testing/fixtures/fake-indexed-db';
 
 import { isJsonRecord } from '@/lib/supabase/json';
 import { DRAFT_NO_ACCESS_KEPT_MS } from '@werkflow/domain/draft-limits';
@@ -118,6 +118,7 @@ const cases = {
   },
 } satisfies Record<string, StoredDraft>;
 
+installFakeIndexedDB();
 const NOW = new Date('2026-11-10T08:00:00.000Z');
 
 const NEVER_EDIT =
@@ -232,12 +233,15 @@ describe('a stored draft of every version stays readable', () => {
 
 describe('a record this version cannot read stays on the device and shows to its person', () => {
   const storage = new Map<string, string>();
-  Object.assign(globalThis, {
-    localStorage: {
-      getItem: (key: string) => storage.get(key) ?? null,
-      setItem: (key: string, value: string) => void storage.set(key, value),
-      removeItem: (key: string) => void storage.delete(key),
-    },
+  afterAll(preserveTestProperties(globalThis, 'localStorage'));
+  beforeAll(() => {
+    Object.assign(globalThis, {
+      localStorage: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => void storage.set(key, value),
+        removeItem: (key: string) => void storage.delete(key),
+      },
+    });
   });
   const otherPerson: DraftHolder = { ...holder, userId: '9c000000-0000-4000-8000-000000000002' };
   // A lost-access draft past its seven days, of a later version: a sweep would delete it if it read it.

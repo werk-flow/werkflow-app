@@ -7,6 +7,7 @@ import {
   capture,
   command,
   resetDevice,
+  installTimeOutboxStorage,
 } from '@/lib/testing/fixtures/time-outbox';
 import { readTimeOutbox, readWholeTimeOutbox } from './time-outbox-store';
 
@@ -14,6 +15,7 @@ import { readTimeOutbox, readWholeTimeOutbox } from './time-outbox-store';
 // invariant 5) fails closed for that person only: another person on the same phone keeps
 // working and signs out.
 
+installTimeOutboxStorage();
 beforeEach(resetDevice);
 
 /** Puts a record a newer version wrote for the colleague, which this version cannot read. */
