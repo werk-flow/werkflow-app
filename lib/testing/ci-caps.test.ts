@@ -55,6 +55,20 @@ test('a scheduled nightly skips only on a successful decision that found a green
   );
 });
 
+// Rule test: deeper properties run even when the full suite is reused, and their failure reaches Alert.
+test('nightly properties fail the existing alert dependency without adding a job or timeout', () => {
+  const nightly = readWorkflow('nightly.yml');
+  expect(nightly.step('quarantine', 'Deeper property tests')).toEqual({
+    name: 'Deeper property tests',
+    env: { WERKFLOW_PROPERTY_RUNS: '500' },
+    run: 'bun run test:properties',
+  });
+  expect(nightly.text('jobs', 'quarantine', 'if')).toBe('${{ !inputs.alert_proof }}');
+  expect(nightly.at('jobs', 'quarantine', 'continue-on-error')).toBeUndefined();
+  expect(nightly.at('jobs', 'quarantine', 'timeout-minutes')).toBe(10);
+  expect(nightly.at('jobs', 'alert', 'needs')).toContain('quarantine');
+});
+
 test('every job of every workflow (.yml or .yaml) that runs on a runner has its own timeout, so a hung job never runs for 6 hours unnoticed', () => {
   const folder = resolve(import.meta.dir, '../..', workflowsFolder());
   const files = readdirSync(folder).filter((file) => /\.ya?ml$/.test(file));
