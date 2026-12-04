@@ -6,7 +6,7 @@ import 'server-only';
 
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import type { ActionContext } from '@/lib/org/action-context';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { readPendingDispatchRecipients } from '@/lib/attention/pending-sets';
 import { logError } from '@/lib/logging';

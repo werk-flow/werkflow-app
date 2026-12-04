@@ -1,4 +1,4 @@
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import type { JobMaterialLineOrder } from './order-schemas';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 import type { InventoryMovementPageRow, InventoryPageQuery } from './list-page';

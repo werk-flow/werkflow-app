@@ -1,7 +1,9 @@
 import { config } from 'zod';
 
-// The Zod members the product uses, as named imports. lib/zod.ts turns this
-// module into the namespace `z`. The bundler can drop whatever is not named
+// The Zod members the product uses, as named imports. zod.ts beside it and
+// lib/zod.ts turn this module into the namespace `z`; no other module imports
+// it. It is the package's one module with a side effect (package.json
+// `sideEffects`). The bundler can drop whatever is not named
 // here, while a re-export of Zod's own `z` namespace keeps all of it: 63 locales
 // and the JSON Schema conversion rode in the shell chunk of every cold start.
 // A schema that needs another member adds it to this list. English stays the

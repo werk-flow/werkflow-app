@@ -2,7 +2,7 @@ import { expect, mock, test } from 'bun:test';
 import { createClient } from '@supabase/supabase-js';
 import type { ApprovedAbsenceSpan } from '@/lib/personnel/targets';
 import type { AdminClient } from '@/lib/supabase/admin';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import type { TimeAccountPolicy } from './types';
 
 // The period review's Berufsschule minutes (werk-flow/werkflow-planning#165)

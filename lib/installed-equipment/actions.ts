@@ -11,7 +11,7 @@ import { readJobAssignmentOfUser, readOrganizationJob } from '@/lib/jobs/job-acc
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { toJson } from '@/lib/supabase/json';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { loadEquipmentEvents, loadPredecessorHistory, readEquipmentEventLinkRows } from './history-reads';
 import { loadReplacementPlans } from './replacement-plan-reads';

@@ -12,7 +12,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { isJsonRecord, toJson } from '@/lib/supabase/json';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { captureUsage } from '@/lib/usage-statistics/capture';
-import type { Database, Json } from '@/lib/supabase/database.types';
+import type { Database, Json } from '@werkflow/database-types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { discardStorageObjects, putStorageObject } from '@/lib/storage/r2';
 import { logError } from '@/lib/logging';

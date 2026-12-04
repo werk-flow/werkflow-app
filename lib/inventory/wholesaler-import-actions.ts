@@ -5,7 +5,7 @@ import { logError } from '@/lib/logging';
 import { formatProfileName } from '@/lib/members/profile-name';
 import { resolveManagerContext } from '@/lib/org/manager-context';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
-import type { Json } from '@/lib/supabase/database.types';
+import type { Json } from '@werkflow/database-types';
 import { ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';

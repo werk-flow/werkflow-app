@@ -1,5 +1,5 @@
 import type { ActionFailure } from '@/lib/action-result';
-import type { Database, Json } from '@/lib/supabase/database.types';
+import type { Database, Json } from '@werkflow/database-types';
 import { isJsonRecord } from '@/lib/supabase/json';
 import { timeActivitySelectionSchema } from '@/lib/time-tracking/activity-selection-schema';
 import type {

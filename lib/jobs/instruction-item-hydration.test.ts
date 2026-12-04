@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'bun:test';
 import { createClient } from '@supabase/supabase-js';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import type { JobInstructionItemRow } from './types';
 
 // A manager can grow one instruction list to a thousand items. Hydration gave

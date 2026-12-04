@@ -1,4 +1,4 @@
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 
 type LegacyActivity = Pick<
   Database['public']['Tables']['time_entries']['Row'],

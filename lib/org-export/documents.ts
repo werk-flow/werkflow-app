@@ -3,7 +3,7 @@ import 'server-only';
 import { getFolderPath } from '@/lib/documents/folder-tree';
 import { toDocumentFolder, type DocumentFolder } from '@/lib/documents/types';
 import type { AdminClient } from '@/lib/supabase/admin';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 import { readCompleteRows } from '@/lib/supabase/query-batches';
 import type { ExportSourceFile } from './plan';
 

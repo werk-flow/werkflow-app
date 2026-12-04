@@ -8,7 +8,7 @@ import {
 } from '@/lib/clients/types';
 import type { ServiceCaseEquipment } from '@/lib/service-cases/types';
 import type { PlanningWarningFailure } from '@/lib/planning/conflict-acknowledgement';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { jsonRecordOrEmpty } from '@/lib/supabase/json';
 import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
 import { z } from '@/lib/zod';

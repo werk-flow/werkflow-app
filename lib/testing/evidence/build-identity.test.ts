@@ -1,5 +1,13 @@
 import { expect, test } from 'bun:test';
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import ts from 'typescript';
 import { assertBuildIdentity, calculateBuildInputs, type BuildReceipt } from './build-identity';
@@ -92,6 +100,25 @@ test('app edits invalidate builds while docs and test-only edits do not', () => 
   writeFileSync(join(root, 'lib/docs/check.ts'), 'docs tooling change');
   expect(calculateBuildInputs(root, {})).toEqual(before);
   writeFileSync(join(root, 'app/page.tsx'), 'changed product');
+  expect(calculateBuildInputs(root, {}).sourceDigest).not.toBe(before.sourceDigest);
+});
+
+test('a workspace package edit invalidates builds; its linked dependencies are no source', () => {
+  const root = fixture();
+  mkdirSync(join(root, 'packages/contracts/src'), { recursive: true });
+  mkdirSync(join(root, 'packages/contracts/node_modules'));
+  writeFileSync(join(root, 'packages/contracts/src/today.ts'), 'export const today = 1;');
+  symlinkSync(join(root, 'lib'), join(root, 'packages/contracts/node_modules/zod'));
+  const before = calculateBuildInputs(root, {});
+  writeFileSync(join(root, 'packages/contracts/src/today.ts'), 'export const today = 2;');
+  expect(calculateBuildInputs(root, {}).sourceDigest).not.toBe(before.sourceDigest);
+});
+
+test('a changed install section of bunfig.toml invalidates builds', () => {
+  const root = fixture();
+  writeFileSync(join(root, 'bunfig.toml'), '[install]\nlinker = "hoisted"\n');
+  const before = calculateBuildInputs(root, {});
+  writeFileSync(join(root, 'bunfig.toml'), '[install]\nlinker = "isolated"\n');
   expect(calculateBuildInputs(root, {}).sourceDigest).not.toBe(before.sourceDigest);
 });
 
