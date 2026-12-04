@@ -141,8 +141,8 @@ select public.save_invoice_draft('38300000-0000-4000-8000-000000000002', '383000
 from (values
   ('anzahlung', jsonb_build_array(pg_temp.line(20000, 1900)),
     '{"lineNetCents":20000,"taxCents":3800,"grossCents":23800}'::jsonb),
-  ('abschlag', jsonb_build_array(pg_temp.line(30000, 1900), pg_temp.line(5000, 700)),
-    '{"lineNetCents":35000,"taxCents":6050,"grossCents":41050}'::jsonb),
+  ('abschlag', jsonb_build_array(pg_temp.line(35000, 1900), pg_temp.line(5000, 700)),
+    '{"lineNetCents":40000,"taxCents":7000,"grossCents":47000}'::jsonb),
   -- An Anzahlung still a draft: with it the share would reach the 50 % tier.
   ('drafted', jsonb_build_array(pg_temp.line(50000, 1900)),
     '{"lineNetCents":50000,"taxCents":9500,"grossCents":59500}'::jsonb),
@@ -179,7 +179,7 @@ create function pg_temp.deductions() returns jsonb language sql as $$
     jsonb_build_object('invoiceId', pg_temp.id('anzahlung'), 'taxCategory', 'S', 'taxRateBasisPoints', 1900,
       'netCents', 20000, 'taxCents', 3800),
     jsonb_build_object('invoiceId', pg_temp.id('abschlag'), 'taxCategory', 'S', 'taxRateBasisPoints', 1900,
-      'netCents', 30000, 'taxCents', 5700),
+      'netCents', 35000, 'taxCents', 6650),
     jsonb_build_object('invoiceId', pg_temp.id('abschlag'), 'taxCategory', 'S', 'taxRateBasisPoints', 700,
       'netCents', 5000, 'taxCents', 350))
 $$;
@@ -193,7 +193,7 @@ create function pg_temp.skonto() returns jsonb language sql as $$
   select jsonb_build_array(pg_temp.allowance(1900, 200, 100000, 2000), pg_temp.allowance(700, 200, 20000, 400))
 $$;
 create function pg_temp.left_over() returns jsonb language sql as $$
-  select '{"lineNetCents":62600,"taxCents":10142,"grossCents":72742}'::jsonb
+  select '{"lineNetCents":57600,"taxCents":9192,"grossCents":66792}'::jsonb
 $$;
 create function pg_temp.issue_final(
   p_allowances jsonb, p_totals jsonb, p_version integer,
@@ -219,24 +219,24 @@ $$;
 select pg_temp.expect_refusal(label, format('select pg_temp.issue_final(%L, %L, 2)', allowances, totals), refusal)
 from (values
   ('an amount a cent above the rule', jsonb_build_array(pg_temp.allowance(1900, 200, 100000, 2001),
-    pg_temp.allowance(700, 200, 20000, 400)), '{"lineNetCents":62599,"taxCents":10142,"grossCents":72741}'::jsonb,
+    pg_temp.allowance(700, 200, 20000, 400)), '{"lineNetCents":57599,"taxCents":9192,"grossCents":66791}'::jsonb,
     'invoice_skonto_moved'),
   ('a base that is not the rate''s whole work', jsonb_build_array(pg_temp.allowance(1900, 200, 80000, 1600),
-    pg_temp.allowance(700, 200, 20000, 400)), '{"lineNetCents":63000,"taxCents":10218,"grossCents":73218}',
+    pg_temp.allowance(700, 200, 20000, 400)), '{"lineNetCents":58000,"taxCents":9268,"grossCents":67268}',
     'invoice_skonto_moved'),
   ('a rate left out', jsonb_build_array(pg_temp.allowance(1900, 200, 100000, 2000)),
-    '{"lineNetCents":63000,"taxCents":10170,"grossCents":73170}', 'invoice_skonto_moved'),
+    '{"lineNetCents":58000,"taxCents":9220,"grossCents":67220}', 'invoice_skonto_moved'),
   ('two percentages', jsonb_build_array(pg_temp.allowance(1900, 200, 100000, 2000),
-    pg_temp.allowance(700, 500, 20000, 1000)), '{"lineNetCents":62000,"taxCents":10100,"grossCents":72100}',
+    pg_temp.allowance(700, 500, 20000, 1000)), '{"lineNetCents":57000,"taxCents":9150,"grossCents":66150}',
     'invoice_skonto_moved'),
   ('a rate the work does not bill', pg_temp.skonto() || jsonb_build_array(jsonb_build_object('taxCategory', 'Z',
     'taxRateBasisPoints', 0, 'percentBasisPoints', 200, 'basisCents', 1000, 'amountCents', 20, 'reasonCode', '95',
-    'reason', 'Skonto für Anzahlung')), '{"lineNetCents":62580,"taxCents":10142,"grossCents":72722}',
+    'reason', 'Skonto für Anzahlung')), '{"lineNetCents":57580,"taxCents":9192,"grossCents":66772}',
     'invoice_skonto_moved'),
   ('VAT computed before the Skonto', pg_temp.skonto(),
-    '{"lineNetCents":62600,"taxCents":10550,"grossCents":73150}', 'invoice_deductions_moved'),
+    '{"lineNetCents":57600,"taxCents":9600,"grossCents":67200}', 'invoice_deductions_moved'),
   ('totals that ignore the Skonto', pg_temp.skonto(),
-    '{"lineNetCents":65000,"taxCents":10550,"grossCents":75550}', 'invoice_deductions_moved'),
+    '{"lineNetCents":60000,"taxCents":9600,"grossCents":69600}', 'invoice_deductions_moved'),
   ('another reason', jsonb_build_array(pg_temp.allowance(1900, 200, 100000, 2000) || '{"reason":"Rabatt"}',
     pg_temp.allowance(700, 200, 20000, 400)), pg_temp.left_over(), '23514')
 ) as cases(label, allowances, totals, refusal);
@@ -280,13 +280,14 @@ from (values
   ('a removed Skonto issued', pg_temp.skonto(), pg_temp.left_over(), true)
 ) as cases(label, allowances, totals, removed);
 select pg_temp.set_skonto('final', false);
--- The percentage the tiers give, and none other: 20.000 € prepaid of 120.000 € reach 10 %, so 2 %.
+-- Only the 20000 net Anzahlung counts: 16.67 % reaches the 10 % threshold and earns 2 %.
+-- Counting the 40000 net Abschlag too would reach 50 % and wrongly earn 5 %.
 select pg_temp.expect_refusal(label, format('select pg_temp.issue_final(%L, %L, 2)', allowances, totals),
   'invoice_skonto_moved')
 from (values
   ('the 50 % tier''s Skonto', jsonb_build_array(pg_temp.allowance(1900, 500, 100000, 5000),
-    pg_temp.allowance(700, 500, 20000, 1000)), '{"lineNetCents":59000,"taxCents":9530,"grossCents":68530}'::jsonb),
-  ('no Skonto where a tier is reached', '[]'::jsonb, '{"lineNetCents":65000,"taxCents":10550,"grossCents":75550}')
+    pg_temp.allowance(700, 500, 20000, 1000)), '{"lineNetCents":54000,"taxCents":8580,"grossCents":62580}'::jsonb),
+  ('no Skonto where a tier is reached', '[]'::jsonb, '{"lineNetCents":60000,"taxCents":9600,"grossCents":69600}')
 ) as cases(label, allowances, totals);
 -- A draft Anzahlung named among the deductions earns no tier: the copy never takes it.
 select pg_temp.expect_refusal('the 50 % tier through a draft Anzahlung', format(
@@ -296,7 +297,7 @@ select pg_temp.expect_refusal('the 50 % tier through a draft Anzahlung', format(
   jsonb_build_array(jsonb_build_object('invoiceId', pg_temp.id('drafted'), 'taxCategory', 'S',
     'taxRateBasisPoints', 1900, 'netCents', 50000, 'taxCents', 9500)),
   -- 5 % off: 19 % of 950,00 € and 7 % of 190,00 €, less the instalments' VAT; the guard alone would take it.
-  '{"lineNetCents":59000,"taxCents":9530,"grossCents":68530}',
+  '{"lineNetCents":54000,"taxCents":8580,"grossCents":62580}',
   jsonb_build_array(pg_temp.allowance(1900, 500, 100000, 5000), pg_temp.allowance(700, 500, 20000, 1000))),
   'invoice_skonto_moved');
 -- Prepared from tiers the work no longer has, as when an order was converted into it meanwhile: refused.
@@ -310,7 +311,7 @@ from (values
 -- Prepared while it was removed, issued after another session took it back: refused, not issued without it.
 select pg_temp.expect_refusal('an issue prepared without the Skonto it has again', format(
   'select pg_temp.issue_final(%L, %L, 2, %L, %L, true)', '[]',
-  '{"lineNetCents":65000,"taxCents":10550,"grossCents":75550}', '38300000-0000-4000-8000-000000000002',
+  '{"lineNetCents":60000,"taxCents":9600,"grossCents":69600}', '38300000-0000-4000-8000-000000000002',
   '38300000-0000-4000-8000-000000000010'), 'invoice_skonto_moved');
 
 do $$
@@ -318,7 +319,7 @@ declare
   v_answer jsonb := pg_temp.issue_final(pg_temp.skonto(), pg_temp.left_over(), 2);
 begin
   if (select (status, line_net_cents, tax_cents, gross_cents)::text from public.invoices
-      where id = pg_temp.id('final')) is distinct from '(ausgestellt,62600,10142,72742)' then
+      where id = pg_temp.id('final')) is distinct from '(ausgestellt,57600,9192,66792)' then
     raise exception 'the Schlussrechnung was issued as % (answer %)',
       (select to_jsonb(invoice) from public.invoices invoice where invoice.id = pg_temp.id('final')), v_answer;
   end if;

@@ -1,12 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
 import { calculateInvoice } from '@/lib/invoicing/calculate';
-import {
-  ISSUE_SNAPSHOT,
-  draftLineValuesArbitrary,
-  invoiceLineSourceArbitrary,
-  invoiceTermsArbitrary,
-} from '@/lib/testing/invoice-arbitraries';
+import { ISSUE_SNAPSHOT } from '@/lib/testing/invoice-arbitraries';
+import { issuedInvoiceArbitrary } from '@/lib/testing/issued-invoice-arbitraries';
 import { stornoOf } from './cancel-model';
 import { invoiceDraftOf } from './issue-model';
 
@@ -19,47 +15,11 @@ import { invoiceDraftOf } from './issue-model';
 const ISSUE = { number: 'RE-2037-001', issueDate: '2037-11-20' };
 const STORNO_ISSUE = { number: 'RE-2037-002', issueDate: '2037-11-21' };
 
-/** Lines of up to 500 pieces, which keep a 40-line invoice inside the core's exact range. */
-const lineArbitrary = fc
-  .tuple(
-    draftLineValuesArbitrary(fc.bigInt({ min: BigInt(-50_000), max: BigInt(500_000) })),
-    invoiceLineSourceArbitrary,
-  )
-  .map(([line, source]) => ({ ...line, netCents: 0, source }));
-
-/** An issued invoice: drawn terms and lines with the amounts the invoice core computed at its issue. */
-const issuedArbitrary = fc
-  .tuple(
-    invoiceTermsArbitrary.filter((terms) => terms.serviceStart !== null),
-    fc.array(lineArbitrary, { minLength: 1, maxLength: 40 }),
-  )
-  .map(([terms, drawn]) => {
-    const stored = {
-      ...terms,
-      kind: 'rechnung' as const,
-      lines: drawn,
-      cancels: null,
-      cancellationReason: null,
-      deductions: [],
-      allowances: [],
-    };
-    const draft = invoiceDraftOf(stored, ISSUE_SNAPSHOT, ISSUE);
-    if (!draft) throw new Error('an invoice with a Leistungsdatum has no draft');
-    const calculated = calculateInvoice(draft);
-    return {
-      invoice: {
-        ...stored,
-        id: '98300000-0000-4000-8000-000000000001',
-        invoiceNumber: ISSUE.number,
-        issueDate: ISSUE.issueDate,
-        lines: drawn.map((line, index) => ({ ...line, netCents: calculated.lines[index]?.netCents ?? 0 })),
-        lineNetCents: calculated.totals.lineNetCents,
-        taxCents: calculated.totals.taxCents,
-        grossCents: calculated.totals.grossCents,
-      },
-      calculated,
-    };
-  });
+const issuedArbitrary = issuedInvoiceArbitrary.map((invoice) => {
+  const draft = invoiceDraftOf(invoice, ISSUE_SNAPSHOT, ISSUE);
+  if (!draft) throw new Error('an issued invoice has a Leistungsdatum');
+  return { invoice, calculated: calculateInvoice(draft) };
+});
 
 /** The negated amount, as a Stornorechnung owes it: zero stays 0, never -0. */
 const negated = (cents: number): number => (cents === 0 ? 0 : -cents);
@@ -68,6 +28,7 @@ describe('A Stornorechnung', () => {
   test('negates every line amount, the VAT per rate and the totals of its original, never -0', () => {
     fc.assert(
       fc.property(issuedArbitrary, ({ invoice, calculated: original }) => {
+        const frozen = structuredClone(invoice);
         const storno = stornoOf(invoice, 'Falscher Rechnungsempfänger');
         const draft = invoiceDraftOf(storno, ISSUE_SNAPSHOT, STORNO_ISSUE);
         if (!draft) throw new Error('a Stornorechnung of an issued invoice has no draft');
@@ -95,13 +56,15 @@ describe('A Stornorechnung', () => {
         });
         // What the Stornorechnung stores is what the core computes from it.
         expect(storno.lines.map((line) => line.netCents)).toEqual(
-          calculated.lines.map((line) => line.netCents),
+          calculated.lines.slice(0, invoice.lines.length).map((line) => line.netCents),
         );
         expect({
           lineNetCents: storno.lineNetCents,
           taxCents: storno.taxCents,
           grossCents: storno.grossCents,
         }).toEqual(totals);
+        expect(invoice).toEqual(frozen);
+        expect(storno.deductions).toEqual(frozen.deductions);
       }),
     );
   });
