@@ -152,7 +152,12 @@ export async function reservePayrollExport(
 export async function buildReservedPayrollExportPackage(
   admin: AdminClient,
   context: PayrollExportContext,
-  reservation: PayrollExportReservation,
+  reservation: PayrollExportRows &
+    Pick<PayrollExportReservation, 'exportId' | 'supersedesExportId'> & {
+      period: Pick<Tables<'time_periods'>, 'period_start_date' | 'period_end_date'>;
+      closeVersion: Pick<PayrollExportSources['closeVersion'], 'id' | 'version' | 'closed_at'>;
+      mappingVersion: Pick<PayrollExportSources['mappingVersion'], 'version'>;
+    },
 ): Promise<ReturnType<typeof buildPayrollExportPackage>> {
   const { exportId, supersedesExportId, period, closeVersion, mappingVersion } = reservation;
   const { data: exportRow, error: exportRowError } = await admin
