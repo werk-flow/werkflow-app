@@ -199,7 +199,8 @@ export const positionenEntwerfen = defineTool({
       return refused('Das Angebot hat ungespeicherte Änderungen. Speichere sie zuerst.');
     // A repeat of this call answers its first save, before today's prices or content could differ.
     const drafted = await readAiDraftOfCall(ctx.orgId, run.threadId, run.callKey);
-    if (drafted !== null) return { status: 'ok', value: { gespeichert: true, inhaltsversion: drafted } };
+    if (drafted && drafted.objectId !== subject.id) return { status: 'failed' };
+    if (drafted) return { status: 'ok', value: { gespeichert: true, inhaltsversion: drafted.version } };
     const page = await readOfferWithRevisions(ctx.orgId, subject.id);
     if (!page) return refused('Dieses Angebot gibt es nicht.');
     const { offer } = page;

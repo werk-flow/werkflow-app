@@ -7,21 +7,22 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 // B19 and B20 of werk-flow/werkflow-planning#20).
 
 /**
- * The version a tool call's draft wrote, by the call's row in its thread, or
- * null when the call saved none. A failed read throws; it never becomes „none“.
+ * What a tool call drafted before, by the call's row in its thread: the
+ * object and the version it wrote, or null when the call saved none. A failed
+ * read throws; it never becomes „none“.
  */
 export async function readAiDraftOfCall(
   organizationId: string,
   threadId: string,
   itemKey: string,
-): Promise<number | null> {
+): Promise<{ objectId: string; version: number } | null> {
   const { data, error } = await createSupabaseAdminClient()
     .from('ai_drafts')
-    .select('object_version')
+    .select('object_id, object_version')
     .eq('organization_id', organizationId)
     .eq('thread_id', threadId)
     .eq('item_key', itemKey)
     .maybeSingle();
   if (error) throw new Error('ai_draft_read_failed');
-  return data?.object_version ?? null;
+  return data && { objectId: data.object_id, version: data.object_version };
 }

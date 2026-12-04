@@ -161,6 +161,12 @@ function directRun(gate: { admit?: boolean; roomBytes?: number } = {}) {
   world.tables.leistungen = [];
   const repeat = await positionenEntwerfen.execute(DRAFT, ctx, run);
   assert.deepEqual(repeat, { status: 'ok', value: { gespeichert: true, inhaltsversion: 2 } });
+  // The same call key under another offer's subject answers nothing saved and saves nothing.
+  const elsewhere = await positionenEntwerfen.execute(DRAFT, ctx, {
+    ...run,
+    subject: { kind: 'angebot', id: OFFER_IDS.foreignOffer, version: 1 },
+  });
+  assert.deepEqual(elsewhere, { status: 'failed' }, "a call's draft must never answer for another offer");
   assert.equal(offerRow()?.contentVersion, 2, 'a repeated call must not save a second version');
   assert.equal(tableRows(world, 'ai_drafts').length, 1, 'a repeated call must not record a second draft');
 }

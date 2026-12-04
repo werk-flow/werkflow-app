@@ -291,6 +291,25 @@ export function offerAnswer(
     const row = offerOf(world, args);
     return { data: row ? offerWithCosts(row) : { offer: null, revisions: [], decisions: null }, error: null };
   }
+  // The article picker's search: active articles of the organization, as search_inventory_item_options.
+  if (name === 'search_inventory_item_options') {
+    const search = String(args.p_search).toLowerCase();
+    const options = tableRows(world, 'inventory_items')
+      .filter(
+        (row) =>
+          row.organization_id === args.p_organization_id &&
+          row.is_active === true &&
+          String(row.name).toLowerCase().includes(search),
+      )
+      .map((row) => ({
+        id: row.id,
+        name: row.name,
+        unit: row.unit,
+        internalSku: row.internal_sku,
+        isBillable: row.is_billable,
+      }));
+    return { data: { options, hasMore: false }, error: null };
+  }
   if (name === 'list_leistung_page') return { data: leistungPage(world, args), error: null };
   if (name === 'leistung_prices_on_day') return { data: leistungPrices(world, args), error: null };
   // No customer of the world has a condition: the list price applies.

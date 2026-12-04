@@ -5,10 +5,9 @@ import { defineTool } from '@/lib/ai/tools/define-tool';
 import { getBusinessTodayIso } from '@/lib/date-time/berlin';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import { readArticlePricesAs } from '@/lib/inventory/article-prices';
-import { inventoryPageQuerySchema } from '@/lib/inventory/list-page';
-import { readInventoryOverview } from '@/lib/inventory/overview-read';
+import { loadJobEntityOptions } from '@/lib/jobs/option-server';
+import { jobOptionRequestSchema } from '@/lib/jobs/option-types';
 import { readLeistungPage } from '@/lib/price-catalog/reads';
-import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { z } from '@/lib/zod';
 
 /** The Leistungen and the articles one call returns at most, each of its page's first. */
@@ -20,8 +19,8 @@ function priceText(amount: { amountCents: number; priceQuantity: number } | null
 }
 
 /**
- * Today's net list prices of Leistungen and articles through the readers of
- * `/angebote/leistungen` and `/inventar` and the price reader of offers, with
+ * Today's net list prices of Leistungen and articles through the reader of
+ * `/angebote/leistungen`, the offer editor's article picker and the price reader of offers, with
  * the ids positionen_entwerfen takes. A Position's price comes from the same
  * reader, with the offer customer's conditions. `defineTool` refuses every
  * role but Admin and Büro first, as both pages do.
@@ -42,20 +41,23 @@ export const preiseLesen = defineTool({
   writesMemory: false,
   async execute(input, ctx) {
     const today = getBusinessTodayIso();
-    const [leistungen, inventory] = await Promise.all([
+    // Articles as the offer editor's article picker finds them: active ones only, searched in the database.
+    const [leistungen, articles] = await Promise.all([
       readLeistungPage(ctx.orgId, { view: 'aktiv', search: input.suche, page: 1 }, today),
-      readInventoryOverview(
-        createSupabaseAdminClient(),
-        ctx.orgId,
-        inventoryPageQuerySchema.parse({ search: input.suche }),
+      loadJobEntityOptions(
+        ctx,
+        jobOptionRequestSchema.parse({
+          organizationId: ctx.orgId,
+          kind: 'inventory-items',
+          query: input.suche,
+        }),
       ),
     ]);
-    if (inventory === 'inventory_failed') return { status: 'failed' };
-    // An archived article takes no new Position, so only active ones are offered.
-    const items = inventory.items.filter((item) => item.isActive).slice(0, RESULT_LIMIT);
+    if (!articles.success) return { status: articles.error === 'not_authorized' ? 'refused' : 'failed' };
+    const items = articles.options.slice(0, RESULT_LIMIT);
     const prices = await readArticlePricesAs(
       ctx,
-      items.map((item) => item.id),
+      items.map((item) => item.value),
       today,
     );
     if (!prices.success) return { status: prices.error === 'not_authorized' ? 'refused' : 'failed' };
@@ -75,11 +77,11 @@ export const preiseLesen = defineTool({
           };
         }),
         artikel: items.map((item) => ({
-          id: item.id,
-          nummer: recordText(item.internalSku),
-          name: recordText(item.name),
-          einheit: recordText(item.unit),
-          preis: priceText(salePrices.get(item.id)),
+          id: item.value,
+          nummer: recordText(item.description ?? null),
+          name: recordText(item.label),
+          einheit: recordText(item.unit ?? null),
+          preis: priceText(salePrices.get(item.value)),
         })),
       },
     };
