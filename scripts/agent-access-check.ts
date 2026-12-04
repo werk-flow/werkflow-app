@@ -338,8 +338,9 @@ function unlinkProdKey(): boolean {
     console.error(`[agent-access] ${entries.failed}. Nothing was removed.`);
     return false;
   }
-  const removed = unlinkProdKeyLinks(entries.links);
+  const { removed, failed } = unlinkProdKeyLinks(entries.links);
   console.log(`[agent-access] removed ${removed.length} link(s) by the PROD key file's name.`);
+  for (const path of failed) console.error(`[agent-access] could not remove ${path}.`);
   const outcome = prodKeyOutcome(prodKeyEntries(checkout));
   if (outcome.verdict === 'failed') console.error(`[agent-access] still failed: ${outcome.reason}`);
   return outcome.verdict === 'ok';

@@ -113,12 +113,12 @@ function link(path: string, kind: 'file' | 'directory'): void {
 for (const file of ['.env.local-stack-backup', '.env.dev-backup']) link(file, 'file');
 // No worktree links the PROD key file (lib/security/prod-key-file.ts); older setups did, in every worktree.
 // A failure leaves the links for `bun run agent-access:check` to report, and never fails the setup.
-try {
-  const entries = prodKeyEntries(worktree);
-  if (!('failed' in entries)) unlinkProdKeyLinks(entries.links);
-} catch {
-  process.stderr.write('Could not remove the links to the PROD key file; run `bun run prod-key:unlink`.\n');
-}
+const prodKeys = prodKeyEntries(worktree);
+const unlinkFailed = 'failed' in prodKeys ? [prodKeys.failed] : unlinkProdKeyLinks(prodKeys.links).failed;
+if (unlinkFailed.length)
+  process.stderr.write(
+    `Links to the PROD key file may remain (${unlinkFailed.join(', ')}); run \`bun run prod-key:unlink\`.\n`,
+  );
 // The Supabase CLI keeps the linked DEV project there.
 link('supabase/.temp', 'directory');
 

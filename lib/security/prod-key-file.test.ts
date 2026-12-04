@@ -55,7 +55,10 @@ test('the machine check passes only while no worktree holds the PROD key file or
     expect(reason).toContain(`PROD keys at ${join(main, PROD_KEY_FILE)};`);
 
     // The links go; the file stays for the owner, and the check still fails on it.
-    expect(unlinkProdKeyLinks('links' in entries ? entries.links : [])).toEqual([join(one, PROD_KEY_FILE)]);
+    expect(unlinkProdKeyLinks('links' in entries ? entries.links : [])).toEqual({
+      removed: [join(one, PROD_KEY_FILE)],
+      failed: [],
+    });
     expect(prodKeyEntries(two)).toEqual({ links: [], files: [join(main, PROD_KEY_FILE)] });
     rmSync(join(main, PROD_KEY_FILE));
     expect(prodKeyOutcome(prodKeyEntries(two))).toEqual({ verdict: 'ok' });
@@ -78,13 +81,28 @@ test('removing a link never reads its target, and a path that is no longer a lin
     mkdirSync(join(root, 'file'));
     writeFileSync(file, 'MADE_UP=1\n');
 
-    expect(unlinkProdKeyLinks([link, file, join(root, 'missing')])).toEqual([link]);
+    // A link in a folder that refuses the unlink is answered, and the links after it still go.
+    const locked = join(root, 'locked');
+    mkdirSync(locked);
+    symlinkSync(join(root, 'nowhere'), join(locked, PROD_KEY_FILE));
+    chmodSync(locked, 0o500);
+    const later = join(root, 'later', PROD_KEY_FILE);
+    mkdirSync(join(root, 'later'));
+    symlinkSync(join(root, 'nowhere'), later);
+
+    expect(
+      unlinkProdKeyLinks([link, file, join(root, 'missing'), join(locked, PROD_KEY_FILE), later]),
+    ).toEqual({
+      removed: [link, later],
+      failed: [join(locked, PROD_KEY_FILE)],
+    });
     expect(lstatSync(link, { throwIfNoEntry: false })).toBeUndefined();
     expect(existsSync(file)).toBe(true);
     chmodSync(vault, 0o700);
     expect(readFileSync(join(vault, 'keys'), 'utf8')).toBe('MADE_UP=1\n');
   } finally {
     chmodSync(vault, 0o700);
+    if (existsSync(join(root, 'locked'))) chmodSync(join(root, 'locked'), 0o700);
     rmSync(root, { recursive: true, force: true });
   }
 });
@@ -94,10 +112,11 @@ test('a scan that cannot tell fails the check instead of passing it', () => {
   try {
     // No repository: git cannot list worktrees.
     const outside = prodKeyEntries(root);
-    expect(outside).toEqual({ failed: `git could not list the worktrees of ${root}` });
+    const untold = `git could not list the worktrees of ${root} as UTF-8 paths`;
+    expect(outside).toEqual({ failed: untold });
     expect(prodKeyOutcome(outside)).toEqual({
       verdict: 'failed',
-      reason: `git could not list the worktrees of ${root}, so it cannot rule out PROD keys`,
+      reason: `${untold}, so it cannot rule out PROD keys`,
     });
     // A worktree lstat cannot reach.
     const { two, one } = repository(root);
@@ -109,6 +128,18 @@ test('a scan that cannot tell fails the check instead of passing it', () => {
     } finally {
       chmodSync(one, 0o700);
     }
+    // A worktree whose path is no UTF-8 would decode to another path; its folder is gone, git still lists it.
+    execFileSync(
+      'sh',
+      ['-c', `git worktree add -q --detach "$(printf '../bad\\377')" && rm -rf "$(printf '../bad\\377')"`],
+      {
+        cwd: join(root, 'main'),
+        stdio: 'ignore',
+      },
+    );
+    expect(prodKeyEntries(two)).toEqual({
+      failed: `git could not list the worktrees of ${two} as UTF-8 paths`,
+    });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -116,6 +147,8 @@ test('a scan that cannot tell fails the check instead of passing it', () => {
 
 test('setup-worktree links no PROD key file into a new worktree', () => {
   const setup = readFileSync(join(import.meta.dir, '../../scripts/setup-worktree.ts'), 'utf8');
+  // Neither the file's name nor its constant: setup links only the local and DEV backups.
   expect(setup).not.toContain(PROD_KEY_FILE);
-  expect(setup).toContain('unlinkProdKeyLinks(entries.links)');
+  expect(setup).not.toContain('PROD_KEY_FILE');
+  expect(setup).toContain('unlinkProdKeyLinks(prodKeys.links)');
 });

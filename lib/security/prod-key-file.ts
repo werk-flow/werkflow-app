@@ -18,13 +18,17 @@ export const PROD_KEY_FILE = '.env.live-backup';
 /** The links and the other entries by the PROD key file's name; `failed` when the scan cannot tell. */
 export type ProdKeyEntries = { links: string[]; files: string[] } | { failed: string };
 
-/** Each worktree git lists for the repository of `checkout`, the main checkout first. */
+/**
+ * Each worktree git lists for the repository of `checkout`, the main checkout first. A path that is
+ * no valid UTF-8 would decode to another path, which lstat would check instead, so it throws.
+ */
 function repositoryWorktrees(checkout: string): string[] {
-  const porcelain = execFileSync('git', ['worktree', 'list', '--porcelain', '-z'], {
-    cwd: checkout,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'ignore'],
-  });
+  const porcelain = new TextDecoder('utf-8', { fatal: true }).decode(
+    execFileSync('git', ['worktree', 'list', '--porcelain', '-z'], {
+      cwd: checkout,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }),
+  );
   return porcelain
     .split('\0')
     .filter((field) => field.startsWith('worktree '))
@@ -44,7 +48,7 @@ export function prodKeyEntries(checkout: string): ProdKeyEntries {
   try {
     worktrees = repositoryWorktrees(checkout);
   } catch {
-    return { failed: `git could not list the worktrees of ${checkout}` };
+    return { failed: `git could not list the worktrees of ${checkout} as UTF-8 paths` };
   }
   if (worktrees.length === 0) return { failed: `git listed no worktree for ${checkout}` };
   const links: string[] = [];
@@ -83,12 +87,19 @@ export function prodKeyOutcome(entries: ProdKeyEntries): Outcome {
 
 /**
  * Removes each path that is still a link. Unlinking removes the link, never its target, and a
- * path that became anything else since the scan stays. Answers the paths it removed.
+ * path that became anything else since the scan stays. A link gone meanwhile counts as neither;
+ * any other failure is answered and the remaining links are still removed.
  */
-export function unlinkProdKeyLinks(links: readonly string[]): string[] {
-  return links.filter((path) => {
-    if (!lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) return false;
-    unlinkSync(path);
-    return true;
-  });
+export function unlinkProdKeyLinks(links: readonly string[]): { removed: string[]; failed: string[] } {
+  const removed: string[] = [];
+  const failed: string[] = [];
+  for (const path of links)
+    try {
+      if (!lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) continue;
+      unlinkSync(path);
+      removed.push(path);
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) failed.push(path);
+    }
+  return { removed, failed };
 }
