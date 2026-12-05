@@ -73,6 +73,11 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     file: 'lib/security/boundary-coverage-exceptions.json',
     extract: { kind: 'json', path: ['missing'] },
   },
+  variable(
+    'client refresh visibility breaches',
+    'lib/conventions/read-error-visibility.test.ts',
+    'EXISTING_CLIENT_VISIBILITY_BREACHES',
+  ),
   variable('reviewed unpaged reads', 'lib/conventions/unpaged-reads.test.ts', 'REVIEWED_UNPAGED_READS'),
   variable(
     'reviewed unpaged function reads',

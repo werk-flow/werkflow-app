@@ -418,7 +418,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ['inventory-ledger', sql.INVENTORY_LEDGER_SQL_FILES, ['inventory']],
   [
     'leistung-prices',
-    ['leistung_prices.sql', 'client_price_conditions.sql', 'offer_packages.sql'],
+    ['leistung_prices.sql', 'client_price_conditions.sql', 'offer_packages.sql', 'offer_text_blocks.sql'],
     ['commercial', 'customers'],
   ],
   ['offers', sql.OFFER_SQL_FILES, ['commercial', 'customers']],
