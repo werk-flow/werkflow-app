@@ -2,7 +2,7 @@ import { InvoiceNumberSeriesSettings } from '@/components/settings/invoice-numbe
 import { InvoiceReleaseSetting } from '@/components/settings/invoice-release-setting';
 import { InvoiceSettingsForm } from '@/components/settings/invoice-settings-form';
 import { RegionLoadError } from '@/components/shared/region-load-error';
-import { readInvoiceNumbering, readInvoiceSettings } from '@/lib/invoices/settings-reads';
+import { readInvoiceSettings } from '@/lib/invoices/settings-reads';
 import { logError } from '@/lib/logging';
 import { readSettingsSectionMembership } from '@/lib/settings/section-access';
 
@@ -10,10 +10,7 @@ import { readSettingsSectionMembership } from '@/lib/settings/section-access';
 // profile (lib/settings/sections.ts). The actions check the role again.
 export default async function RechnungenSettingsPage() {
   const { membership } = await readSettingsSectionMembership('rechnungen');
-  const read = await Promise.all([
-    readInvoiceSettings(membership.orgId),
-    readInvoiceNumbering(membership.orgId),
-  ]).catch((error: unknown) => {
+  const read = await readInvoiceSettings(membership.orgId).catch((error: unknown) => {
     logError('settings.rechnungen.read_failed', error);
     return null;
   });
@@ -24,7 +21,7 @@ export default async function RechnungenSettingsPage() {
       </RegionLoadError>
     );
   }
-  const [settings, numbering] = read;
+  const { numbering, ...settings } = read;
   const canEdit = membership.role === 'admin';
   return (
     <div className="space-y-6">

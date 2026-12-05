@@ -29,11 +29,11 @@
 --    that series. get_invoice_next_number answers the number an invoice's
 --    issue or Storno would take now, which the server checks it under.
 -- 6. The Admin keeps the series (save_ and delete_invoice_number_series) and
---    the kinds (set_invoice_kind_series); get_invoice_number_series reads
---    both. get_invoice_settings and save_invoice_settings read and write the
---    series a plain Rechnung takes, so they answer as before for an
---    organization with one series, and a rollback's settings page and issue
---    of a Rechnung keep working.
+--    the kinds (set_invoice_kind_series). get_invoice_settings includes both
+--    through get_invoice_number_series in the same read as the terms and
+--    release setting. Its legacy number fields and save_invoice_settings use
+--    the series a plain Rechnung takes, so a rollback's settings page and
+--    issue of a Rechnung keep working.
 --
 -- Expand-only: two new tables, a nullable column with its key, new functions
 -- and triggers, issue_invoice, cancel_invoice,
@@ -1033,6 +1033,7 @@ revoke all on function public.set_invoice_kind_series(uuid, uuid, jsonb) from pu
 grant execute on function public.set_invoice_kind_series(uuid, uuid, jsonb) to service_role;
 
 -- As in 20270902090000_require_an_admin_release_for_invoices.sql, with the series a plain Rechnung takes.
+-- Includes all own series and kind choices, so the settings page needs only this read.
 create or replace function public.get_invoice_settings(p_organization_id uuid)
 returns jsonb
 language plpgsql
@@ -1074,7 +1075,8 @@ begin
     'paymentDueDays', v_settings.payment_due_days,
     'discountDays', v_settings.discount_days,
     'discountBasisPoints', v_settings.discount_basis_points,
-    'releaseRequired', coalesce(v_settings.release_required, false)
+    'releaseRequired', coalesce(v_settings.release_required, false),
+    'numbering', public.get_invoice_number_series(p_organization_id)
   );
 end;
 $$;

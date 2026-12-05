@@ -10,26 +10,20 @@ import {
   type NextInvoiceNumber,
 } from './settings';
 
+const settingsReadSchema = invoiceSettingsSchema.extend({ numbering: invoiceNumberingSchema });
+
 // The page and the issue and cancel actions authorize Admin or Büro and resolve the organization first.
 // A failed read throws.
 
-/** The organization's default terms and release setting. */
-export async function readInvoiceSettings(organizationId: string): Promise<InvoiceSettings> {
+/** The organization's terms, release setting, number series and kind choices in one read. */
+export async function readInvoiceSettings(
+  organizationId: string,
+): Promise<InvoiceSettings & { numbering: InvoiceNumbering }> {
   const selected = await createSupabaseAdminClient().rpc('get_invoice_settings', {
     p_organization_id: organizationId,
   });
-  const parsed = invoiceSettingsSchema.safeParse(selected.data);
+  const parsed = settingsReadSchema.safeParse(selected.data);
   if (selected.error || !parsed.success) throw new Error('invoice_settings_read_failed');
-  return parsed.data;
-}
-
-/** The organization's number series and the series of each kind. */
-export async function readInvoiceNumbering(organizationId: string): Promise<InvoiceNumbering> {
-  const selected = await createSupabaseAdminClient().rpc('get_invoice_number_series', {
-    p_organization_id: organizationId,
-  });
-  const parsed = invoiceNumberingSchema.safeParse(selected.data);
-  if (selected.error || !parsed.success) throw new Error('invoice_numbering_read_failed');
   return parsed.data;
 }
 

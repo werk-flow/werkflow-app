@@ -74,6 +74,7 @@ begin
       end if;
     end loop;
     if has_function_privilege(v_role, 'public.get_invoice_next_number(uuid,uuid)', 'EXECUTE')
+      or has_function_privilege(v_role, 'public.get_invoice_settings(uuid)', 'EXECUTE')
       or has_function_privilege(v_role, 'public.get_invoice_number_series(uuid)', 'EXECUTE')
       or has_function_privilege(v_role, 'public.save_invoice_number_series(uuid,uuid,uuid,integer,jsonb)', 'EXECUTE')
       or has_function_privilege(v_role, 'public.delete_invoice_number_series(uuid,uuid,uuid,integer)', 'EXECUTE')
@@ -222,6 +223,33 @@ grant select on legacy_form to service_role;
 -- Plain Rechnungen take „Kundendienst“, the instalment kinds stay with „Standard“.
 select public.set_invoice_kind_series('38110000-0000-4000-8000-000000000001', '38110000-0000-4000-8000-000000000010',
   pg_temp.kinds('kundendienst', 'standard'));
+
+-- One settings read includes every own series, even inactive ones, and the complete kind mapping.
+-- Foreign series never enter the answer. Legacy fields still describe a plain Rechnung's series.
+do $$
+declare
+  v_settings jsonb := public.get_invoice_settings('38110000-0000-4000-8000-000000000010');
+  v_year integer := extract(year from (now() at time zone 'Europe/Berlin'))::integer;
+begin
+  if v_settings #> '{numbering,kinds}' is distinct from pg_temp.kinds('kundendienst', 'standard')
+    or (v_settings #>> '{numbering,numberYear}')::integer is distinct from v_year
+    or v_settings ->> 'nextInvoiceNumber' is distinct from 'KD-0501'
+    or (select jsonb_agg(series order by series ->> 'name')
+        from jsonb_array_elements(v_settings #> '{numbering,series}') series)
+      is distinct from jsonb_build_array(
+        pg_temp.series('Altsystem', '', 5, 26001) - 'numberYear' || jsonb_build_object(
+          'id', pg_temp.id('altsystem'), 'active', false, 'version', 2,
+          'nextInvoiceNumber', '26001', 'numbersFixed', false),
+        pg_temp.series('Kundendienst', 'KD-', 4, 501) - 'numberYear' || jsonb_build_object(
+          'id', pg_temp.id('kundendienst'), 'version', 1,
+          'nextInvoiceNumber', 'KD-0501', 'numbersFixed', false),
+        pg_temp.series('Standard', 'RE-', 3, 1) - 'numberYear' || jsonb_build_object(
+          'id', pg_temp.id('standard'), 'version', 2,
+          'nextInvoiceNumber', 'RE-001', 'numbersFixed', false)) then
+    raise exception 'the combined settings read lost terms, own series or kind choices, or exposed a foreign series';
+  end if;
+end;
+$$;
 select pg_temp.expect_refusal('remove an unused series a kind names', format(
   'select public.delete_invoice_number_series(%L, %L, %L, 1)', '38110000-0000-4000-8000-000000000001',
   '38110000-0000-4000-8000-000000000010', pg_temp.id('kundendienst')), 'invoice_series_in_use');
@@ -450,9 +478,9 @@ begin
     or (select array_agg((series.name, series.next_number)::text order by series.name)
       from public.invoice_number_series series where series.organization_id = '38110000-0000-4000-8000-000000000010')
       is distinct from array[('Kundendienst bis Umstellung', 505)::text, ('Standard', 3)::text]
-    or jsonb_array_length(public.get_invoice_number_series('38110000-0000-4000-8000-000000000010') -> 'series')
+    or jsonb_array_length(public.get_invoice_settings('38110000-0000-4000-8000-000000000010') #> '{numbering,series}')
       is distinct from 2
-    or public.get_invoice_number_series('38110000-0000-4000-8000-000000000010') -> 'kinds'
+    or public.get_invoice_settings('38110000-0000-4000-8000-000000000010') #> '{numbering,kinds}'
       is distinct from pg_temp.kinds('standard', 'standard') then
     raise exception 'a series lost or shared a number';
   end if;
