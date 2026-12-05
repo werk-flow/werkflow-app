@@ -6,7 +6,8 @@ import { useState } from 'react';
 
 import { DeliveryEntryList } from '@/components/delivery/delivery-entry-list';
 import { SectionTitle } from '@/components/shared/section-title';
-import { ErrorText } from '@/components/ui/error-text';
+import { SectionError } from '@/components/ui/section-error';
+import { useClientRead } from '@/hooks/use-client-read';
 import { Button } from '@/components/ui/button';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { useServerAction } from '@/hooks/use-server-action';
@@ -49,7 +50,7 @@ export function InvoiceDeliveries({
   useRealtimeRouterRefresh({ tables: ['document_deliveries', 'clients'] });
   const router = useRouter();
   const retry = useServerAction(retryInvoiceDelivery);
-  const { proposed, loadError, open, setOpen, prepareSend, proposal } = useInvoiceSendProposal(invoiceId);
+  const { proposed, read, open, setOpen, prepareSend } = useInvoiceSendProposal(invoiceId);
   return (
     <section aria-labelledby="invoice-delivery-title" className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -61,17 +62,17 @@ export function InvoiceDeliveries({
             <Button
               type="button"
               variant="outline"
-              pending={proposal.isPending}
-              disabled={proposal.isPending}
-              onClick={() => void prepareSend(true)}
+              pending={read.loading}
+              disabled={read.loading}
+              onClick={() => setOpen('manual')}
             >
               <Stamp className="size-4" />
               Als manuell versendet markieren
             </Button>
             <Button
               type="button"
-              pending={proposal.isPending}
-              disabled={proposal.isPending}
+              pending={read.loading}
+              disabled={read.loading}
               onClick={() => void prepareSend()}
             >
               <Mail className="size-4" />
@@ -80,7 +81,7 @@ export function InvoiceDeliveries({
           </>
         )}
       </div>
-      <ErrorText>{loadError}</ErrorText>
+      {read.failure && <SectionError failure={read.failure} />}
       <DeliveryEntryList
         list={list}
         empty={defaults ? EMPTY_SENDS.open : EMPTY_SENDS.cancelled}
@@ -105,7 +106,10 @@ export function InvoiceDeliveries({
         <ManualDeliveryDialog
           invoiceId={invoiceId}
           onClose={() => setOpen(null)}
-          onEmail={() => setOpen('email')}
+          onEmail={() => {
+            setOpen(null);
+            prepareSend(true);
+          }}
         />
       )}
     </section>
@@ -113,19 +117,23 @@ export function InvoiceDeliveries({
 }
 
 function useInvoiceSendProposal(invoiceId: string) {
-  const proposal = useServerAction(getInvoiceDeliveryDefaults);
   const [proposed, setProposed] = useState<DeliveryMailDefaults | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [requested, setRequested] = useState<'preferred' | 'email' | null>(null);
   const [open, setOpen] = useState<'email' | 'manual' | null>(null);
-  const prepareSend = async (manual = false) => {
-    setLoadError(null);
-    const result = await proposal.run(invoiceId).catch(() => null);
-    if (!result?.success) {
-      setLoadError('Die Versandvorschläge konnten nicht geladen werden. Bitte versuche es erneut.');
-      return;
-    }
-    setProposed(result.defaults);
-    setOpen(manual || result.defaults.preferPost ? 'manual' : 'email');
+  const read = useClientRead({
+    read: () => getInvoiceDeliveryDefaults(invoiceId),
+    deps: [invoiceId],
+    enabled: requested !== null,
+    failureMessage: 'Die Versandvorschläge konnten nicht geladen werden.',
+  });
+  if (requested && !read.loading && read.data) {
+    setProposed(read.data.defaults);
+    setOpen(requested === 'email' ? 'email' : read.data.defaults.preferPost ? 'manual' : 'email');
+    setRequested(null);
+  }
+  const prepareSend = (email = false) => {
+    if (requested) read.reload();
+    setRequested(email ? 'email' : 'preferred');
   };
-  return { proposed, loadError, open, setOpen, prepareSend, proposal };
+  return { proposed, read, open, setOpen, prepareSend };
 }

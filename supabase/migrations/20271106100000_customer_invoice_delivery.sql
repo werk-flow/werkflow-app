@@ -4,6 +4,7 @@ alter table public.clients
   add column invoice_email text,
   add column invoice_delivery text not null default 'email';
 
+-- @destructive: after release 19dbd4c341634ec1e68a59f0a0fca6bb7725081b: checks cover only new columns; that build omits them and receives null/email defaults.
 alter table public.clients
   add constraint clients_invoice_email_check check (
     invoice_email is null or (
@@ -83,39 +84,6 @@ $$;
 
 -- 5. A role between two customers links both: the holder and the customer
 -- the Objekt is filed under. A customer's role on its own Objekt is no link.
-create or replace function app_private.client_links(p_organization_id uuid, p_client_id uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path to ''
-as $$
-  select jsonb_strip_nulls(jsonb_build_object(
-    'jobs', nullif((select count(*) from public.jobs link
-      where link.organization_id = p_organization_id and link.client_id = p_client_id), 0),
-    'projects', nullif((select count(*) from public.projects link
-      where link.organization_id = p_organization_id and link.client_id = p_client_id), 0),
-    'requests', nullif((select count(*) from public.client_requests link
-      where link.organization_id = p_organization_id and link.client_id = p_client_id), 0),
-    'service_cases', nullif((select count(*) from public.service_cases link
-      where link.organization_id = p_organization_id and link.client_id = p_client_id), 0),
-    'equipment', nullif((select count(*) from public.installed_equipment link
-      where link.organization_id = p_organization_id and link.client_id = p_client_id), 0),
-    'maintenance', nullif((select count(*) from public.maintenance_coverages link
-      where link.organization_id = p_organization_id and link.client_id = p_client_id)
-      + (select count(*) from public.maintenance_plans link
-      where link.organization_id = p_organization_id and link.client_id = p_client_id), 0),
-    'documents', nullif((select count(*) from public.document_links link
-      where link.organization_id = p_organization_id and link.client_id = p_client_id), 0),
-    'follow_ups', nullif((select count(*) from public.client_follow_ups link
-      where link.organization_id = p_organization_id and link.client_id = p_client_id), 0),
-    'site_roles', nullif((select count(*) from public.client_site_roles link
-      where link.organization_id = p_organization_id and link.holder_client_id <> link.client_id
-        and (link.client_id = p_client_id or link.holder_client_id = p_client_id)), 0)
-  ));
-$$;
-
--- The write functions of 20261130090001 take the new fields.
 create or replace function public.update_client_master(
   p_actor_id uuid,
   p_organization_id uuid,
@@ -242,3 +210,78 @@ create or replace function public.list_customer_page(
   );
 $$;
 
+-- Keep the previous build's strict export dictionary working through rollback.
+create function app_private.read_organization_export_page(
+  p_organization_id uuid,
+  p_table text,
+  p_after jsonb,
+  p_limit integer,
+  p_invoice_delivery boolean
+)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path to ''
+as $$
+declare
+  v_relation regclass := to_regclass(format('public.%I', p_table));
+  v_keys text[];
+  v_order text;
+  v_page_order text;
+  v_after text := '';
+  v_rows jsonb;
+  v_excluded text[] := case when p_table = 'clients' and not p_invoice_delivery
+    then array['invoice_email', 'invoice_delivery'] else array[]::text[] end;
+begin
+  if v_relation is null or not exists (
+    select 1 from pg_catalog.pg_attribute attribute
+    where attribute.attrelid = v_relation and attribute.attname = 'organization_id' and not attribute.attisdropped
+  ) then
+    raise exception 'export_table_unknown';
+  end if;
+  select array_agg(attribute.attname::text order by key.ordinality) into v_keys
+  from pg_catalog.pg_index index_row
+  cross join lateral unnest(index_row.indkey) with ordinality as key(attnum, ordinality)
+  join pg_catalog.pg_attribute attribute
+    on attribute.attrelid = index_row.indrelid and attribute.attnum = key.attnum
+  where index_row.indrelid = v_relation and index_row.indisprimary;
+  if v_keys is null then raise exception 'export_table_without_key'; end if;
+
+  select string_agg(format('source.%I', key_name), ', '), string_agg(format('page.%I', key_name), ', ')
+  into v_order, v_page_order from unnest(v_keys) key_name;
+  if p_after is not null then
+    select format('and (%s) > (select %s from jsonb_populate_record(null::%s, $2) after_row)',
+      v_order, string_agg(format('after_row.%I', key_name), ', '), v_relation)
+    into v_after from unnest(v_keys) key_name;
+  end if;
+  execute format(
+    'select coalesce(jsonb_agg(to_jsonb(page) - $4 order by %s), ''[]''::jsonb)
+     from (select source.* from %s source where source.organization_id = $1 %s order by %s limit $3) page',
+    v_page_order, v_relation, v_after, v_order
+  ) into v_rows using p_organization_id, p_after, greatest(least(p_limit, 5000), 1), v_excluded;
+  return jsonb_build_object(
+    'columns', (
+      select jsonb_agg(attribute.attname order by attribute.attnum)
+      from pg_catalog.pg_attribute attribute
+      where attribute.attrelid = v_relation and attribute.attnum > 0 and not attribute.attisdropped
+        and not (attribute.attname = any(v_excluded))
+    ),
+    'rows', v_rows
+  );
+end;
+$$;
+create or replace function public.read_organization_export_page(
+  p_organization_id uuid, p_table text, p_after jsonb, p_limit integer
+) returns jsonb language sql stable security invoker set search_path = '' as $$
+  select app_private.read_organization_export_page(p_organization_id, p_table, p_after, p_limit, false);
+$$;
+create function public.read_organization_export_page_with_invoice_delivery(
+  p_organization_id uuid, p_table text, p_after jsonb, p_limit integer
+) returns jsonb language sql stable security invoker set search_path = '' as $$
+  select app_private.read_organization_export_page(p_organization_id, p_table, p_after, p_limit, true);
+$$;
+revoke all on function app_private.read_organization_export_page(uuid,text,jsonb,integer,boolean) from public, anon, authenticated;
+grant execute on function app_private.read_organization_export_page(uuid,text,jsonb,integer,boolean) to service_role;
+revoke all on function public.read_organization_export_page_with_invoice_delivery(uuid,text,jsonb,integer) from public, anon, authenticated;
+grant execute on function public.read_organization_export_page_with_invoice_delivery(uuid,text,jsonb,integer) to service_role;

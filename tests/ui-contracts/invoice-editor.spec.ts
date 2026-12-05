@@ -156,6 +156,8 @@ test('a post preference opens the manual record and still allows email', async (
   await answerHeldWrite(page, 'post');
   await expect(page.getByRole('heading', { name: 'Als manuell versendet markieren' })).toBeVisible();
   await page.getByRole('button', { name: 'Per E-Mail senden', exact: true }).click();
+  await expectHeldWrite(page, 'getInvoiceDeliveryDefaults');
+  await answerHeldWrite(page, 'post');
   await expect(page.getByRole('heading', { name: 'Rechnung per E-Mail senden' })).toBeVisible();
   await expect(page.getByLabel('Empfänger')).toHaveValue('rechnung@lindenhof.example');
 });
@@ -170,4 +172,11 @@ test('a failed delivery proposal offers another press and sends nothing', async 
   await expectHeldWrite(page, 'getInvoiceDeliveryDefaults');
   await answerHeldWrite(page, null);
   await expect(page.getByRole('heading', { name: 'Rechnung per E-Mail senden' })).toBeVisible();
+});
+
+test('the explicit manual record opens without reading mail defaults', async ({ page }) => {
+  await openContractFixture(page, 'invoice-deliveries-issued');
+  await page.getByRole('button', { name: 'Als manuell versendet markieren', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Als manuell versendet markieren' })).toBeVisible();
+  expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(0);
 });

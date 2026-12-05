@@ -104,7 +104,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               path: join(import.meta.dir, 'customer-service-boundaries.ts'),
             }));
             builder.onResolve({ filter: /^next\/navigation$/ }, (args) => {
-              if (args.importer.endsWith('create-client-dialog.tsx'))
+              if (
+                args.importer.endsWith('create-client-dialog.tsx') ||
+                args.importer.endsWith('edit-client-dialog.tsx')
+              )
                 return { path: join(import.meta.dir, 'customer-service-boundaries.ts') };
             });
             // The capture dialog saves and navigates through the request contract's stand-ins.

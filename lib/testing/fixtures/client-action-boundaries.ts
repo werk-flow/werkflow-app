@@ -210,6 +210,7 @@ for (const invoiceEmail of [
   'kein Postfach',
   'a@example.com,b@example.com',
   'a'.repeat(250) + '@example.com',
+  'a'.repeat(65) + '@example.com',
 ]) {
   assert.deepEqual(
     await createClient({ name: 'Invoice address', clientType: 'privat', invoiceEmail }, true),

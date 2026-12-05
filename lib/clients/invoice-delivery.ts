@@ -1,7 +1,9 @@
 import { contactEmailSchema } from './contact-email';
 
 /** One mailbox or blank, with the same bound as the document sender. */
-export const invoiceEmailSchema = contactEmailSchema.refine((value) => value == null || value.length <= 254);
+export const invoiceEmailSchema = contactEmailSchema.refine(
+  (value) => value == null || (value.length <= 254 && (value.split('@')[0]?.length ?? 0) <= 64),
+);
 
 /** The customer form's invoice email error, before any write. */
 export function invoiceEmailError(value: string): string | undefined {

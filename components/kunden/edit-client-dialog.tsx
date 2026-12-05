@@ -40,21 +40,15 @@ interface EditClientDialogProps {
   onSaved?: () => void;
 }
 
-function clientEditInput({
-  name,
-  clientType,
-  email,
-  phone,
-  address,
-  notes,
-  invoiceEmail,
-  invoiceDelivery,
-}: ClientFormValues): UpdateClientInput {
+function clientEditInput(
+  { name, clientType, email, phone, address, notes, invoiceEmail, invoiceDelivery }: ClientFormValues,
+  original: ClientFormValues,
+): UpdateClientInput {
   return {
     name: name.trim(),
     clientType,
-    invoiceEmail: invoiceEmail.trim(),
-    invoiceDelivery,
+    ...(invoiceEmail.trim() !== original.invoiceEmail.trim() ? { invoiceEmail: invoiceEmail.trim() } : {}),
+    ...(invoiceDelivery !== original.invoiceDelivery ? { invoiceDelivery } : {}),
     ...(email.trim() ? { email: email.trim() } : {}),
     ...(phone.trim() ? { phone: phone.trim() } : {}),
     ...(address.trim() ? { address: address.trim() } : {}),
@@ -62,16 +56,26 @@ function clientEditInput({
   };
 }
 
-/** The edit form's state, refilled on every opening, and its submit. */
+function clientEditDraft(client: Client): { values: ClientFormValues; original: ClientFormValues } {
+  const values: ClientFormValues = {
+    name: client.name,
+    clientType: client.clientType,
+    email: client.email ?? '',
+    phone: client.phone ?? '',
+    address: client.address ?? '',
+    notes: client.notes ?? '',
+    invoiceEmail: client.invoiceEmail ?? '',
+    invoiceDelivery: client.invoiceDelivery,
+  };
+  return { values, original: values };
+}
+
+/** The edit form keeps its opening snapshot when another session refreshes the client. */
 function useEditClientForm({ client, open, onOpenChange, onSaved }: EditClientDialogProps) {
-  const [name, setName] = useState(client.name);
-  const [clientType, setClientType] = useState<ClientType>(client.clientType);
-  const [email, setEmail] = useState(client.email ?? '');
-  const [phone, setPhone] = useState(client.phone ?? '');
-  const [address, setAddress] = useState(client.address ?? '');
-  const [notes, setNotes] = useState(client.notes ?? '');
-  const [invoiceEmail, setInvoiceEmail] = useState(client.invoiceEmail ?? '');
-  const [invoiceDelivery, setInvoiceDelivery] = useState<InvoiceDelivery>(client.invoiceDelivery);
+  const [draft, setDraft] = useState(() => clientEditDraft(client));
+  const { values, original } = draft;
+  const change = <Field extends keyof ClientFormValues>(field: Field, value: ClientFormValues[Field]) =>
+    setDraft({ ...draft, values: { ...values, [field]: value } });
   const { run: runUpdate, isPending: isLoading } = useServerAction(updateClient);
   const [error, setError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
@@ -85,36 +89,27 @@ function useEditClientForm({ client, open, onOpenChange, onSaved }: EditClientDi
   if (open !== resetFor.open || client.id !== resetFor.clientId) {
     setResetFor({ open, clientId: client.id });
     if (open) {
-      setName(client.name);
-      setClientType(client.clientType);
-      setEmail(client.email ?? '');
-      setPhone(client.phone ?? '');
-      setAddress(client.address ?? '');
-      setNotes(client.notes ?? '');
-      setInvoiceEmail(client.invoiceEmail ?? '');
-      setInvoiceDelivery(client.invoiceDelivery);
+      setDraft(clientEditDraft(client));
       setError(null);
       setNameError(null);
       setHasAttemptedSubmit(false);
     }
   }
 
-  const values = { name, clientType, email, phone, address, notes, invoiceEmail, invoiceDelivery };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setHasAttemptedSubmit(true);
     setError(null);
-    const nextNameError = name.trim() ? undefined : 'Bitte gib einen Namen ein.';
+    const nextNameError = values.name.trim() ? undefined : 'Bitte gib einen Namen ein.';
     setNameError(nextNameError ?? null);
     const errors = {
       'edit-client-name': nextNameError,
-      'edit-client-invoice-email': invoiceEmailError(invoiceEmail),
+      'edit-client-invoice-email': invoiceEmailError(values.invoiceEmail),
     };
     if (focusFirstInvalidField(errors)) return;
 
     try {
-      const input = clientEditInput(values);
+      const input = clientEditInput(values, original);
 
       const result = await runUpdate(client.id, input);
 
@@ -134,20 +129,20 @@ function useEditClientForm({ client, open, onOpenChange, onSaved }: EditClientDi
   return {
     values,
     setters: {
-      setName,
-      setClientType,
-      setEmail,
-      setPhone,
-      setAddress,
-      setNotes,
-      setInvoiceEmail,
-      setInvoiceDelivery,
+      setName: (value: string) => change('name', value),
+      setClientType: (value: ClientType) => change('clientType', value),
+      setEmail: (value: string) => change('email', value),
+      setPhone: (value: string) => change('phone', value),
+      setAddress: (value: string) => change('address', value),
+      setNotes: (value: string) => change('notes', value),
+      setInvoiceEmail: (value: string) => change('invoiceEmail', value),
+      setInvoiceDelivery: (value: InvoiceDelivery) => change('invoiceDelivery', value),
     },
     isLoading,
     error,
     nameError,
     setNameError,
-    invoiceEmailError: hasAttemptedSubmit ? invoiceEmailError(invoiceEmail) : undefined,
+    invoiceEmailError: hasAttemptedSubmit ? invoiceEmailError(values.invoiceEmail) : undefined,
     showNameError: hasAttemptedSubmit && nameError,
     handleSubmit,
   };

@@ -449,6 +449,24 @@ begin
     '44000000-0000-0000-0000-000000000010', 'Erika Musterfrau', 1, 50, false) -> 'clients') client
     where client ->> 'invoiceEmail' = 'rechnung@lindenhof.example' and client ->> 'invoiceDelivery' = 'post')
   then raise exception 'list editing lost the invoice delivery details'; end if;
+  if public.read_organization_export_page('44000000-0000-0000-0000-000000000010', 'clients', null, 50)
+      -> 'columns' ?| array['invoice_email', 'invoice_delivery']
+    or exists (select 1 from jsonb_array_elements(public.read_organization_export_page(
+      '44000000-0000-0000-0000-000000000010', 'clients', null, 50) -> 'rows') row
+      where row ?| array['invoice_email', 'invoice_delivery'])
+  then raise exception 'the previous build receives invoice columns its export dictionary does not know'; end if;
+  if not (public.read_organization_export_page_with_invoice_delivery(
+    '44000000-0000-0000-0000-000000000010', 'clients', null, 50) -> 'columns' ?& array['invoice_email', 'invoice_delivery'])
+    or not exists (select 1 from jsonb_array_elements(public.read_organization_export_page_with_invoice_delivery(
+      '44000000-0000-0000-0000-000000000010', 'clients', null, 50) -> 'rows') row
+      where row ->> 'invoice_email' = 'rechnung@lindenhof.example' and row ->> 'invoice_delivery' = 'post')
+  then raise exception 'the current build loses customer invoice delivery data in its export'; end if;
+  if public.read_organization_export_page('44000000-0000-0000-0000-000000000099', 'clients', null, 50)
+      -> 'columns' ?| array['invoice_email', 'invoice_delivery']
+  then raise exception 'an empty customer export breaks the previous build'; end if;
+  if has_function_privilege('authenticated', 'public.read_organization_export_page_with_invoice_delivery(uuid,text,jsonb,integer)', 'execute')
+    or has_function_privilege('anon', 'public.read_organization_export_page_with_invoice_delivery(uuid,text,jsonb,integer)', 'execute')
+  then raise exception 'the invoice delivery export widened execution grants'; end if;
   if (select count(*) from public.client_master_events where client_id = '44000000-0000-0000-0000-000000000025'
     and event_payload ->> 'field' in ('invoice_email', 'invoice_delivery')
     and actor_id = '44000000-0000-0000-0000-000000000002') <> 2

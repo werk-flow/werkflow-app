@@ -1,4 +1,4 @@
-import type { CreateClientInput } from '@/lib/clients/actions';
+import type { UpdateClientInput, CreateClientInput } from '@/lib/clients/actions';
 import type { CreateClientResult } from '@/lib/jobs/types';
 import { holdWrite, unexpectedWrite } from './held-write-boundary';
 import {
@@ -56,8 +56,9 @@ export async function createClient(
 export function useRouter(): { refresh: () => void } {
   return { refresh: () => undefined };
 }
-export async function updateClient(): Promise<never> {
-  throw new Error('Unexpected customer mutation in read contract');
+export async function updateClient(clientId: string, input: UpdateClientInput) {
+  const refusal = await holdWrite('updateClient', { clientId, input });
+  return { success: false as const, error: refusal ?? 'update_failed' };
 }
 export async function deleteClient(): Promise<never> {
   throw new Error('Unexpected customer mutation in read contract');

@@ -1731,6 +1731,8 @@ export type Database = {
           customer_number: string | null;
           email: string | null;
           id: string;
+          invoice_delivery: string;
+          invoice_email: string | null;
           name: string;
           notes: string | null;
           organization_id: string;
@@ -1746,6 +1748,8 @@ export type Database = {
           customer_number?: string | null;
           email?: string | null;
           id?: string;
+          invoice_delivery?: string;
+          invoice_email?: string | null;
           name: string;
           notes?: string | null;
           organization_id: string;
@@ -1761,6 +1765,8 @@ export type Database = {
           customer_number?: string | null;
           email?: string | null;
           id?: string;
+          invoice_delivery?: string;
+          invoice_email?: string | null;
           name?: string;
           notes?: string | null;
           organization_id?: string;
@@ -25334,6 +25340,8 @@ export type Database = {
           customer_number: string | null;
           email: string | null;
           id: string;
+          invoice_delivery: string;
+          invoice_email: string | null;
           name: string;
           notes: string | null;
           organization_id: string;
@@ -26575,6 +26583,8 @@ export type Database = {
           customer_number: string | null;
           email: string | null;
           id: string;
+          invoice_delivery: string;
+          invoice_email: string | null;
           name: string;
           notes: string | null;
           organization_id: string;
