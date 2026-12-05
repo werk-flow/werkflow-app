@@ -169,3 +169,13 @@ export function readingBoatBudget(
 
 /** The budget every run asks, in this process. */
 export const boatBudget: BoatBudget = readingBoatBudget();
+
+/**
+ * The budget's line when the counter deleted every machine at its kill line, for a run whose machine
+ * went; undefined for any other end, and once the run is interrupted.
+ */
+export function killedLine(signal: AbortSignal, budget: BoatBudget = boatBudget): string | undefined {
+  if (signal.aborted) return undefined;
+  const verdict = budget();
+  return verdict.killed ? verdict.line : undefined;
+}

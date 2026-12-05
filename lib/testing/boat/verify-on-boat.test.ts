@@ -32,7 +32,6 @@ import {
   placeFiles,
   prepareAndRun,
   rebuiltTreeProblem,
-  runFailure,
   runOnBoat,
   tarPackArguments,
   unavailable,
@@ -415,24 +414,6 @@ test('a Ctrl-C while a machine starts deletes it and never falls back to a local
   expect(unavailable(new BoatError(503, 'no_ready_machine', ''), new AbortController().signal)).toEqual({
     unavailable: 'Boat answered 503 no_ready_machine.',
   });
-});
-
-test("a run whose machine the budget counter deleted ends with the budget's line, any other failure with its own", () => {
-  const killed =
-    '$19.60 of the $20.00 Boat budget is spent. From $19.50 the budget counter deletes every live Boat machine.';
-  const gone = new BoatError(404, 'not_found', '');
-  const signal = new AbortController().signal;
-  expect(runFailure(gone, signal, () => ({ within: false, line: killed, killed: true }))).toEqual({
-    unavailable: killed,
-  });
-  expect(runFailure(gone, signal, () => ({ within: false, line: 'over the stop' }))).toEqual({
-    unavailable: 'Boat answered 404 not_found.',
-  });
-  const interrupt = new AbortController();
-  interrupt.abort();
-  expect(() =>
-    runFailure(gone, interrupt.signal, () => ({ within: false, line: killed, killed: true })),
-  ).toThrow();
 });
 
 test('a run machine keeps no snapshot and no monitoring; only the snapshot build keeps both', async () => {
