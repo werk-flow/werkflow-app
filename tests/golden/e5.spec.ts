@@ -1,18 +1,25 @@
 import { expect, test } from './support/fixtures';
-import { kiJobFor, kiOrganizationFor } from './support/db/ki';
+import { kiJobFor, kiOfferFor, kiOrganizationFor } from './support/db/ki';
+import { changeOfferPrice, offerEditor, saveOfferContent } from './support/steps/angebote';
 import { dismissDialog, pressKey } from './support/steps/interaction';
 import { openPage, openRolePage } from './support/streamed-content';
 import {
   KI_REPLAY,
   askKi,
   askKiPanel,
+  draftOfferWithKi,
   kiComposer,
+  kiDraftLabel,
+  kiDraftMissingPrices,
   kiFirstContact,
   kiLastMessage,
   kiMessages,
   kiPanel,
+  kiPanelAnswers,
   kiSidebarLink,
   kiThreadLink,
+  reopenKiPanel,
+  sendInKiPanel,
   sendKi,
 } from './support/steps/ki';
 
@@ -179,6 +186,60 @@ test.describe('E5 WerkFlow KI @E5', () => {
         await pressKey(page, 'Enter', { into: button });
         await expect(panel.getByText(KI_REPLAY.panelAnswer)).toBeVisible();
         await expect(panel.getByRole('button', { name: KI_REPLAY.panelTask, exact: true })).toHaveCount(0);
+      });
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('Das Büro lässt ein Angebot von WerkFlow KI entwerfen, verfeinert es und stellt es nach einem Abbruch von Hand fertig', async ({
+    browser,
+    world,
+  }) => {
+    const ki = await kiOrganizationFor(world);
+    const offer = await kiOfferFor(ki, 'journey');
+    const { context, page } = await openRolePage({
+      browser,
+      world,
+      role: 'buero',
+      account: { user: ki.users.buero, organizationId: ki.organizationId },
+    });
+    const label = kiDraftLabel(page);
+    const missing = kiDraftMissingPrices(page);
+    try {
+      await test.step('„Mit KI erstellen“ entwirft, und eine zweite Nachricht im offenen Panel verfeinert den Entwurf', async () => {
+        await page.goto(offer.route);
+        await draftOfferWithKi(page);
+        await expect(kiPanel(page).getByText(KI_REPLAY.offerTool)).toBeVisible();
+        expect(new URL(page.url()).pathname, 'the offer page keeps its address').toBe(offer.route);
+        // The page holds its refresh while the panel is open: the refinement names the version from before the
+        // chat's first draft, and drafts onto that draft.
+        await sendInKiPanel(page, KI_REPLAY.offerRefine);
+        await expect(kiPanelAnswers(page, KI_REPLAY.offerAnswer)).toHaveCount(2);
+        await dismissDialog(kiPanel(page));
+        await expect(label).toBeVisible();
+        await expect(missing).toContainText(KI_REPLAY.missingAfterDraft);
+        await expect(missing).toContainText(KI_REPLAY.missingAfterRefine);
+      });
+
+      await test.step('Ein Abbruch sagt es im Panel und lässt das Angebot bearbeitbar', async () => {
+        await reopenKiPanel(page, KI_REPLAY.offerButton);
+        await sendInKiPanel(page, KI_REPLAY.offerFailing);
+        await expect(kiPanel(page).getByText(KI_REPLAY.offerFailure)).toBeVisible();
+        await dismissDialog(kiPanel(page));
+        await expect(label, 'the failed run leaves the draft as it was').toBeVisible();
+      });
+
+      await test.step('Von Hand eingetragene Preise beenden den KI-Entwurf', async () => {
+        await expect(offerEditor(page)).toBeVisible();
+        await changeOfferPrice(page, '1.2', '60,00');
+        await saveOfferContent(page);
+        await expect(missing, 'a free Position still at 0 € keeps the label').toHaveText(
+          KI_REPLAY.missingAfterOnePrice,
+        );
+        await changeOfferPrice(page, '1.3', '45,00');
+        await saveOfferContent(page);
+        await expect(label, 'a person who saved every price ends the draft').toBeHidden();
       });
     } finally {
       await context.close();

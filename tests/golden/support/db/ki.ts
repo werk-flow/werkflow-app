@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import type { AiChatFile } from '../../../../lib/ai/thread-types';
+import { offerContentArgument } from '../../../../lib/offers/amounts';
+import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { testAiOrganizationId } from '../../../../lib/testing/ai-test-organization';
 import {
   createOrganizationWithSettings,
@@ -328,4 +330,81 @@ export async function kiCapturedAnfrage(world: TestWorld): Promise<{ route: stri
   const { requestId } = await seedKiApproval(await kiOrganizationFor(world), 'executed');
   if (!requestId) throw new Error('The approved KI change captured no Anfrage.');
   return { route: `/anfragen/${requestId}` };
+}
+
+/** The offer's one priced Position before a draft: two radiators at 450 € each, which a draft keeps as 1.1. */
+const KI_OFFER_POSITION = {
+  kind: 'free',
+  name: 'Heizkörper tauschen',
+  description: 'Zwei Plattenheizkörper Typ 22 im Wohnzimmer',
+  positionType: { kind: 'normal' },
+  quantity: '2',
+  unit: 'piece',
+  unitPriceCents: 45_000,
+  priceQuantity: 1,
+  taxRateBasisPoints: 1900,
+  source: null,
+  cost: null,
+  priceSource: { kind: 'manuell' },
+  packageSource: null,
+} as const;
+
+/**
+ * An offer in „Entwurf“ of the KI organization's customer with one priced
+ * Position, made once per `purpose` and run through the offer write
+ * functions, so each journey or capture drafts into its own offer.
+ */
+export async function kiOfferFor(
+  ki: KiOrganization,
+  purpose: string,
+): Promise<{ id: string; route: string }> {
+  const admin = createAdminClient();
+  const clientId = seededUuid(`${ki.organizationId}:ki-offer-client`);
+  await admin
+    .from('clients')
+    .upsert(
+      { id: clientId, organization_id: ki.organizationId, name: 'Familie Berger', client_type: 'privat' },
+      { onConflict: 'id', ignoreDuplicates: true },
+    )
+    .throwOnError();
+  const { data: offerId } = await admin
+    .rpc(
+      'create_offer',
+      rpcArgs('create_offer', {
+        p_actor_id: ki.users.buero.id,
+        p_organization_id: ki.organizationId,
+        p_attempt_key: seededUuid(`${ki.organizationId}:ki-offer:${purpose}`),
+        p_title: 'Heizkörper im Wohnzimmer tauschen',
+        p_client_id: clientId,
+        p_site_id: null,
+        p_contact_id: null,
+        p_work_kind: null,
+        p_work_id: null,
+      }),
+    )
+    .throwOnError();
+  if (!offerId) throw new Error('The KI offer was not created.');
+  const content = offerContentArgument([{ title: 'Heizung', positions: [KI_OFFER_POSITION] }]);
+  if (!content) throw new Error('The KI offer content does not compute.');
+  // As writeOfferContent sends it: the cost goes as purchaseCost.
+  const sections = content.sections.map((section) => ({
+    ...section,
+    positions: section.positions.map((position) => {
+      if (position.kind !== 'free') return position;
+      const { cost, ...values } = position;
+      return { ...values, purchaseCost: cost };
+    }),
+  }));
+  await admin
+    .rpc('save_offer_content', {
+      p_actor_id: ki.users.buero.id,
+      p_organization_id: ki.organizationId,
+      p_offer_id: offerId,
+      p_expected_content_version: 1,
+      p_attempt_key: seededUuid(`${ki.organizationId}:ki-offer-content:${purpose}`),
+      p_sections: sections,
+      p_totals: { ...content.totals, positionTypes: true, adjustments: true, packages: true },
+    })
+    .throwOnError();
+  return { id: offerId, route: `/angebote/${offerId}` };
 }

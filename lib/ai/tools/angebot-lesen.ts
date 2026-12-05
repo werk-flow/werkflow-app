@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { type ToolValue, recordText, toolResultBytes } from '@/lib/ai/context';
+import { offerLineReferences } from '@/lib/ai/offer-references';
 import { defineTool } from '@/lib/ai/tools/define-tool';
 import { formatEuroCents, formatQuantity } from '@/lib/document-rendering/format';
 import { INVENTORY_UNITS } from '@/lib/inventory/units';
@@ -38,7 +39,7 @@ async function namedOffer(
 const unitLabel = (code: string): string =>
   INVENTORY_UNITS.find((unit) => unit.code === code)?.shortLabel ?? code;
 
-/** One Position as the model reads it, numbered „Titel.Position“ as positionen_entwerfen keeps it. */
+/** One line as the model reads it, under the reference positionen_entwerfen keeps it by (offerLineReferences). */
 function positionValue(
   position: OfferDetail['sections'][number]['positions'][number],
   nummer: string,
@@ -91,6 +92,8 @@ export const angebotLesen = defineTool({
       status: OFFER_STATUS_LABELS[offer.status],
       kunde: recordText(offer.client.name),
       gueltigBis: offer.validUntil,
+      // The work it was written for, such as „Anfrage A-12 · Heizung“: anfrage_lesen reads an Anfrage by that number.
+      bezug: recordText(offer.work?.label ?? null),
     };
     const cap = Math.min(LIMITS.answerBytes, run.remainingResultBytes());
     const answer = (inhalt: readonly ToolValue[], gekuerzt: boolean) => ({
@@ -111,8 +114,9 @@ export const angebotLesen = defineTool({
       const titel = { nummer: sectionIndex + 1, titel: recordText(section.title), positionen };
       if (!fits(titel, inhalt.length === 0)) break;
       inhalt.push(titel);
+      const references = offerLineReferences(String(sectionIndex + 1), section.positions);
       for (const [positionIndex, position] of section.positions.entries()) {
-        const value = positionValue(position, `${sectionIndex + 1}.${positionIndex + 1}`);
+        const value = positionValue(position, references[positionIndex] ?? '');
         if (!fits(value, positionen.length === 0)) break;
         positionen.push(value);
       }
