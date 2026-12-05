@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 
 import { AuthUnavailableError } from '@/lib/auth/identity-errors';
+import { matchesIfNoneMatch } from '@/lib/field-sync/if-none-match';
 import { resolveFieldSyncContext } from '@/lib/field-sync/caller';
 import type { FieldSyncVerdict } from '@werkflow/contracts/outcomes';
 import { readFieldSyncToday } from '@/lib/field-sync/today';
@@ -39,7 +40,7 @@ export async function GET(request: Request): Promise<NextResponse> {
     if (!read.success) return refuse(503, { outcome: 'retry', code: 'unavailable' });
     const etag = `"${read.today.version}"`;
     const headers = { ...PRIVATE_HEADERS, ETag: etag };
-    if (request.headers.get('if-none-match') === etag)
+    if (matchesIfNoneMatch(request.headers.get('if-none-match'), etag))
       return new NextResponse(null, { status: 304, headers });
     return NextResponse.json(read.today, { headers });
   } catch (error) {

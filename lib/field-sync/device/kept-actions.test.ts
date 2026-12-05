@@ -7,6 +7,7 @@ import {
   installTabLocks,
   resetDevice,
   storage,
+  installTimeOutboxStorage,
 } from '@/lib/testing/fixtures/time-outbox';
 import { takeInKeptClockActions, untilOwnCallAnswers, type ClockActionToKeep } from './kept-clock-actions';
 import { beginSessionEnd, endSessionEnd, mayKeepUnder, renewSessionEnd } from './today-wipe';
@@ -16,6 +17,7 @@ import { callWhileKept, clockCallLock, keptActionsWait } from './unsent-mark';
 // invariants): an online call's action stays on the device until the server answered, a take-in
 // that waits behind an open call still sees what it cannot read, and a discard waits for that call.
 
+installTimeOutboxStorage();
 installTabLocks();
 beforeEach(resetDevice);
 

@@ -22,6 +22,7 @@ import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useBanner } from '@/components/ui/banner';
+import { useFormDraft } from '@/hooks/use-form-draft';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { useServerAction } from '@/hooks/use-server-action';
 import type { PersonnelOnboardingTemplateSummary } from '@/lib/personnel/lifecycle-rows';
@@ -40,6 +41,22 @@ const REQUIREMENT_OPTIONS: Array<{ value: PersonnelRequirementType; label: strin
   { value: 'manual', label: 'Manueller Punkt' },
 ];
 
+type TemplateDraft = {
+  name: string;
+  itemTitle: string;
+  requirementType: PersonnelRequirementType;
+  required: boolean;
+  blocksAccess: boolean;
+};
+
+const FIRST_TEMPLATE: TemplateDraft = {
+  name: '',
+  itemTitle: '',
+  requirementType: 'manual',
+  required: true,
+  blocksAccess: false,
+};
+
 type TemplateFieldErrors = {
   name?: string | undefined;
   itemTitle?: string | undefined;
@@ -56,11 +73,8 @@ function templateFieldErrors(name: string, itemTitle: string): TemplateFieldErro
 function useOnboardingTemplateForm() {
   const { showBanner } = useBanner();
   const [open, setOpen] = useState(false);
-  const [name, setName] = useState('');
-  const [itemTitle, setItemTitle] = useState('');
-  const [requirementType, setRequirementType] = useState<PersonnelRequirementType>('manual');
-  const [required, setRequired] = useState(true);
-  const [blocksAccess, setBlocksAccess] = useState(false);
+  const { draft, edit, saved } = useFormDraft<TemplateDraft>(() => FIRST_TEMPLATE);
+  const { name, itemTitle, requirementType, required, blocksAccess } = draft;
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<TemplateFieldErrors>({});
   const { run, isPending } = useServerAction(publishPersonnelOnboardingTemplate);
@@ -71,19 +85,20 @@ function useOnboardingTemplateForm() {
     setFieldErrors(errors);
     const templateErrors = { 'template-name': errors.name, 'template-item-title': errors.itemTitle };
     if (focusFirstInvalidField(templateErrors)) return;
+    const sent = draft;
     try {
       const result = await run({
         templateId: null,
         expectedVersion: 0,
-        name,
+        name: sent.name,
         description: null,
         items: [
           {
-            requirementType,
-            title: itemTitle,
+            requirementType: sent.requirementType,
+            title: sent.itemTitle,
             description: null,
-            isRequired: required,
-            blocksAccess,
+            isRequired: sent.required,
+            blocksAccess: sent.blocksAccess,
             dueOffsetDays: null,
           },
         ],
@@ -98,8 +113,8 @@ function useOnboardingTemplateForm() {
         return;
       }
       setOpen(false);
-      setName('');
-      setItemTitle('');
+      // The next template starts with this one's kind and flags; text typed while it was published stays.
+      saved(sent, { ...sent, name: '', itemTitle: '' });
       showBanner({ variant: 'success', message: 'Onboardingvorlage wurde veröffentlicht.' });
     } catch {
       setError('Die Vorlage konnte nicht veröffentlicht werden.');
@@ -114,22 +129,22 @@ function useOnboardingTemplateForm() {
 
   function changeRequirementType(value: string): void {
     const option = REQUIREMENT_OPTIONS.find((candidate) => candidate.value === value);
-    if (option) setRequirementType(option.value);
+    if (option) edit({ requirementType: option.value });
   }
 
   return {
     open,
     setOpen,
     name,
-    setName,
+    setName: (next: string) => edit({ name: next }),
     itemTitle,
-    setItemTitle,
+    setItemTitle: (next: string) => edit({ itemTitle: next }),
     requirementType,
     changeRequirementType,
     required,
-    setRequired,
+    setRequired: (next: boolean) => edit({ required: next }),
     blocksAccess,
-    setBlocksAccess,
+    setBlocksAccess: (next: boolean) => edit({ blocksAccess: next }),
     error,
     fieldErrors,
     isPending,

@@ -96,6 +96,7 @@ const SINGLE_COLUMN_DETAILS: Readonly<Partial<Record<(typeof DYNAMIC_PHONE_ROUTE
   '/auftraege/abrechnung/[targetType]/[targetId]': 'the billing review is one form of sources and its steps',
   '/zeiterfassung/perioden/[periodId]': 'the period result is one column of cards and lists',
   '/inventar/zaehlung/[countId]': 'a count is one list of articles, built for a phone at the shelf',
+  '/inventar/bestellungen/[orderId]': 'an order is its facts above one list of lines',
 };
 
 /** The `DetailColumns` layouts a source renders, in order. */

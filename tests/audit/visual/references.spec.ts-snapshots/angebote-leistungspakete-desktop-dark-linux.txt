@@ -25,6 +25,7 @@ Angebote
 Angebote
 Leistungen
 Leistungspakete
+Textbausteine
 Leistungspakete
 Leistungen, Artikel und freie Positionen mit Mengen, die du mit einem Klick in einen Titel eines Angebots übernimmst.
 Leistungspaket anlegen

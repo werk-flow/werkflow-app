@@ -1,3 +1,4 @@
+import { readLimitedBytes, readLimitedJson } from '../lib/http/response-body';
 import { chmodSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -105,7 +106,7 @@ const conflictSchema = z.object({
 /** Stops on a refusal: its code, and for a triage conflict the current state; never another word of the answer. */
 async function refuse(response: Response): Promise<never> {
   if (response.status === 503) throw new Stop('off: the hand-out answers 503', EXIT.off);
-  const body: unknown = await response.json().catch(() => null);
+  const body: unknown = await readLimitedJson(response, 4 * 1024 * 1024).catch(() => null);
   const conflict = conflictSchema.safeParse(body);
   if (conflict.success) {
     const { status, bucket, hasAnswer } = conflict.data.current;
@@ -120,7 +121,7 @@ const copySchema = z.looseObject({ reportId: z.string(), description: z.string()
 async function handOut(handout: Handout, reportId: string): Promise<string> {
   const response = await post(handout, `${reportId}/hand-out`);
   if (!response.ok) return refuse(response);
-  const copy = copySchema.safeParse(await response.json().catch(() => null));
+  const copy = copySchema.safeParse(await readLimitedJson(response, 4 * 1024 * 1024).catch(() => null));
   if (!copy.success || copy.data.reportId !== reportId) {
     throw new Stop('the hand-out answered a copy of an unknown shape', EXIT.failed);
   }
@@ -135,7 +136,7 @@ async function screenshot(handout: Handout, reportId: string): Promise<string> {
   // Outside every checkout, so no commit can take it along.
   const folder = mkdtempSync(join(tmpdir(), 'report-screenshot-'));
   const file = join(folder, `screenshot.${extension}`);
-  writeFileSync(file, new Uint8Array(await response.arrayBuffer()));
+  writeFileSync(file, await readLimitedBytes(response, 10 * 1024 * 1024));
   chmodSync(file, 0o600);
   return file;
 }

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 
-test('provisional action resolves approval scope only when employee visibility needs it', async () => {
+test('the provisional projection resolves approval scope only when employee visibility needs it', async () => {
   const child = Bun.spawn(
     [
       process.execPath,
