@@ -1,3 +1,5 @@
+import { INVOICE_CHECK_UNAVAILABLE_MESSAGE } from '@/lib/invoices/types';
+
 // The German sentence of each refusal the invoice actions answer
 // (lib/invoices/actions.ts, issue-actions.ts, cancel-actions.ts, release-actions.ts). Shared codes take their sentence from
 // lib/action-messages.ts.
@@ -24,6 +26,7 @@ export const INVOICE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   invoice_not_issued: 'Die Rechnung ist noch ein Entwurf.',
   billing_position_invoiced:
     'Eine Position dieser Rechnung steht schon auf einer anderen ausgestellten Rechnung. Entferne sie hier oder storniere die andere Rechnung zuerst.',
+  invoice_check_unavailable: INVOICE_CHECK_UNAVAILABLE_MESSAGE,
   issue_failed: 'Die Rechnung konnte nicht ausgestellt werden. Bitte versuche es erneut.',
   invoice_cancelled: 'Die Rechnung ist bereits storniert.',
   invoice_is_storno: 'Eine Stornorechnung lässt sich nicht stornieren.',
