@@ -253,6 +253,7 @@ assert.equal((await GET(foreignInvoiceId)).status, 404);
 // A missing rule report is retryable and reaches neither storage nor the issuing transaction.
 const { default: SaxonJS } = await import('saxon-js');
 const missingReport = spyOn(SaxonJS, 'transform').mockResolvedValue({ principalResult: undefined });
+const checkLog = spyOn(console, 'error').mockImplementation(() => {});
 try {
   world.rpcCalls.length = 0;
   assert.deepEqual(await issueInvoice(issueInput), { success: false, error: 'invoice_check_unavailable' });
@@ -262,8 +263,25 @@ try {
     'an unchecked invoice reached a write',
   );
   assert.equal(stored.length, 0, 'an unchecked invoice left a PDF behind');
+  checkLog.mockClear();
+  missingReport.mockRejectedValueOnce({
+    name: 'XError',
+    code: 'XPDY0002',
+    message: 'private invoice XML',
+    body: 'private invoice XML',
+  });
+  assert.deepEqual(await issueInvoice(issueInput), { success: false, error: 'invoice_check_unavailable' });
+  assert.deepEqual(
+    checkLog.mock.calls.find(([label]) => label === 'issueInvoice: rule check unavailable')?.[1],
+    {
+      name: 'XError',
+      code: 'XPDY0002',
+    },
+    'the redacted check log must retain the engine code without its body',
+  );
 } finally {
   missingReport.mockRestore();
+  checkLog.mockRestore();
   checkedNumbers.length = 0;
 }
 world.rpcCalls.length = 0;

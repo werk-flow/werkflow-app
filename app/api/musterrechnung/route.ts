@@ -45,7 +45,7 @@ export async function GET(request: Request): Promise<Response> {
     return await withReadRequest(request, sampleInvoiceResponse);
   } catch (error) {
     if (error instanceof En16931CheckError) {
-      logError('sampleInvoicePdf: rule check unavailable', error);
+      logError('sampleInvoicePdf: rule check unavailable', error.cause);
       return new Response(INVOICE_CHECK_UNAVAILABLE_MESSAGE, {
         status: 503,
         headers: { ...privateHeaders, 'Content-Type': 'text/plain; charset=utf-8' },

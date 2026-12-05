@@ -91,7 +91,7 @@ export async function submitInvoiceForRelease(
     return { success: true, version: version.data };
   } catch (error) {
     if (error instanceof En16931CheckError) {
-      logError('submitInvoiceForRelease: rule check unavailable', error);
+      logError('submitInvoiceForRelease: rule check unavailable', error.cause);
       return { success: false, error: 'invoice_check_unavailable' };
     }
     logError('submitInvoiceForRelease: unexpected error', error);

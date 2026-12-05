@@ -248,6 +248,7 @@ world.rpc = ({ name }) => {
 // A missing rule report is retryable and reaches neither storage nor the issuing transaction.
 const { default: SaxonJS } = await import('saxon-js');
 const missingReport = spyOn(SaxonJS, 'transform').mockResolvedValue({ principalResult: undefined });
+const checkLog = spyOn(console, 'error').mockImplementation(() => {});
 try {
   world.rpcCalls.length = 0;
   assert.deepEqual(await cancelInvoice(input), { success: false, error: 'invoice_check_unavailable' });
@@ -257,8 +258,25 @@ try {
     'an unchecked invoice reached a write',
   );
   assert.equal(stored.length, 0, 'an unchecked invoice left a PDF behind');
+  checkLog.mockClear();
+  missingReport.mockRejectedValueOnce({
+    name: 'XError',
+    code: 'XPDY0002',
+    message: 'private invoice XML',
+    body: 'private invoice XML',
+  });
+  assert.deepEqual(await cancelInvoice(input), { success: false, error: 'invoice_check_unavailable' });
+  assert.deepEqual(
+    checkLog.mock.calls.find(([label]) => label === 'cancelInvoice: rule check unavailable')?.[1],
+    {
+      name: 'XError',
+      code: 'XPDY0002',
+    },
+    'the redacted check log must retain the engine code without its body',
+  );
 } finally {
   missingReport.mockRestore();
+  checkLog.mockRestore();
 }
 world.rpcCalls.length = 0;
 const refused = await cancelInvoice(input);

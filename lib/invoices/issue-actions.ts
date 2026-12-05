@@ -149,7 +149,7 @@ export async function issueInvoice(rawInput: IssueInvoiceInput): Promise<IssueIn
     );
   } catch (error) {
     if (error instanceof En16931CheckError) {
-      logError('issueInvoice: rule check unavailable', error);
+      logError('issueInvoice: rule check unavailable', error.cause);
       return { success: false, error: 'invoice_check_unavailable' };
     }
     logError('issueInvoice: unexpected error', error);
@@ -236,7 +236,7 @@ export async function fileInvoiceOriginal(rawInput: FileInvoiceOriginalInput): P
       : { success: false, error: 'original_failed' };
   } catch (error) {
     if (error instanceof En16931CheckError) {
-      logError('fileInvoiceOriginal: rule check unavailable', error);
+      logError('fileInvoiceOriginal: rule check unavailable', error.cause);
       return { success: false, error: 'invoice_check_unavailable' };
     }
     logError('fileInvoiceOriginal: unexpected error', error);

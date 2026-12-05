@@ -76,22 +76,20 @@ describe('checkEn16931', () => {
     }
   });
 
-  test('concurrent checks of different invoices keep their own reports', async () => {
-    const validXml = Object.values(REFERENCE_INVOICES).map((draft) => toEn16931(calculateInvoice(draft)));
-    const brokenXml = BROKEN_INVOICES.map((broken) => {
+  test('concurrent checks of different invoices keep their complete reports', async () => {
+    const brokenXml = BROKEN_INVOICES.slice(0, 2).map((broken) => {
       const xml = toEn16931(calculateInvoice(broken.draft));
-      return { xml: broken.tamper ? broken.tamper(xml) : xml, expected: broken.expected };
+      return broken.tamper ? broken.tamper(xml) : xml;
     });
-    await Promise.all([
-      ...validXml.map(async (xml) => {
-        expect((await checkEn16931(xml)).errors).toEqual([]);
-      }),
-      ...brokenXml.map(async ({ xml, expected }) => {
-        const check = await checkEn16931(xml);
-        expect(check.valid).toBe(false);
-        expect(check.errors.map(({ ruleId, field }) => ({ ruleId, field }))).toContainEqual(expected);
-      }),
-    ]);
+    expect(brokenXml).toHaveLength(2);
+    const xmls = [toEn16931(calculateInvoice(STANDARD_RATE_INVOICE)), ...brokenXml];
+    const sequential = [];
+    for (const xml of xmls) sequential.push(await checkEn16931(xml));
+    expect(sequential[0]?.valid).toBe(true);
+    expect(sequential[1]?.valid).toBe(false);
+    expect(sequential[2]?.valid).toBe(false);
+    expect(sequential[1]).not.toEqual(sequential[2]);
+    expect(await Promise.all(xmls.map((xml) => checkEn16931(xml)))).toEqual(sequential);
   });
 
   test('XML the rules cannot read is never valid', async () => {

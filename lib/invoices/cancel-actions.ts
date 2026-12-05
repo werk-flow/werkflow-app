@@ -162,7 +162,7 @@ export async function cancelInvoice(rawInput: CancelInvoiceInput): Promise<Cance
     return result;
   } catch (error) {
     if (error instanceof En16931CheckError) {
-      logError('cancelInvoice: rule check unavailable', error);
+      logError('cancelInvoice: rule check unavailable', error.cause);
       return { success: false, error: 'invoice_check_unavailable' };
     }
     logError('cancelInvoice: unexpected error', error);
