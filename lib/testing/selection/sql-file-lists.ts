@@ -84,6 +84,7 @@ export const RATE_LIMIT_SQL_FILES: readonly string[] = [
 /** Stock, its movements and counts, article prices, the supplier catalog and job material (`sql:inventory-ledger`). */
 export const INVENTORY_LEDGER_SQL_FILES: readonly string[] = [
   'inventory_ledger.sql',
+  'inventory_project_signals.sql',
   'inventory_transfers.sql',
   'inventory_transfers_concurrency.sql',
   'inventory_reservations.sql',
