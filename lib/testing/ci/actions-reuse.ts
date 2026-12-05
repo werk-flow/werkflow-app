@@ -30,7 +30,7 @@ export function actionsPassedTree(
   try {
     raw = JSON.parse(body);
   } catch {
-    // Invalid evidence grants no reuse; the push runs its jobs.
+    // -- Invalid evidence grants no reuse; the push runs its jobs.
     return undefined;
   }
   const pages = runPages.safeParse(raw);

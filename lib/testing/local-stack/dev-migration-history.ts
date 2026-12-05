@@ -21,6 +21,7 @@ function readLinkedProjectRef(repositoryRoot: string): string | null {
   try {
     return readFileSync(resolve(repositoryRoot, 'supabase/.temp/project-ref'), 'utf8').trim();
   } catch (error) {
+    // -- An absent local CLI link is safe because migration history queries DEV directly; other read errors propagate.
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
       return null;
     }

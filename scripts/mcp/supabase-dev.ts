@@ -22,7 +22,7 @@ function agentToken(): string | undefined {
     const keys = readStagingAgentKeys();
     return keys.file === 'present' ? keys.values.get('SUPABASE_DEV_ACCESS_TOKEN') : undefined;
   } catch {
-    // The reader's error names only the file; the refusal says what to run.
+    // -- Undefined triggers the missing-key refusal before starting the MCP server.
     return undefined;
   }
 }
@@ -31,6 +31,7 @@ function projectRefs(): ReturnType<typeof supabaseProjectRefs> {
   try {
     return supabaseProjectRefs(checkout);
   } catch {
+    // -- Undefined triggers the unresolved-project refusal before starting the MCP server.
     return undefined;
   }
 }
