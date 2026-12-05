@@ -1,0 +1,67 @@
+import { uuidSchema } from '@/lib/validation/uuid';
+import { z } from '@/lib/zod';
+import type { IssueFinding } from './issue-model';
+import { MAX_DEDUCTED_INSTALMENTS, type InvoiceKind } from './types';
+import type { UnusualReason } from './unusual';
+
+// „Alle unauffälligen freigeben“: the Admin releases every submitted draft
+// without an unusual fact (unusual.ts) with one press. Each issues through
+// the single release, „Freigeben“ (issue-actions.ts), in submission order.
+// Unit-tested in batch-release.test.ts; the action's boundaries in
+// lib/testing/fixtures/invoice-batch-release-boundaries.ts.
+
+/**
+ * The most drafts one press releases. Each renders, checks and files its
+ * original, so a longer press would outrun the page's time limit; the
+ * oldest ones go first and the next press takes the rest.
+ */
+const BATCH_RELEASE_MAX = 20;
+
+/** A submitted draft as the release list shows it. */
+export type ReleaseQueueEntry = {
+  id: string;
+  version: number;
+  submittedAt: string;
+  submittedByName: string | null;
+  kind: InvoiceKind;
+  clientName: string;
+  /** The Rechnungsempfänger when it is not the customer. */
+  recipientName: string | null;
+  /** The gross total it would issue with, a Schlussrechnung's after its deductions. */
+  grossCents: number;
+  /** A Schlussrechnung's instalments it deducts now; empty for any other kind. */
+  deductedInvoiceIds: string[];
+  /** Why it stands out; empty when it is unremarkable. */
+  reasons: UnusualReason[];
+};
+
+/** The drafts one press releases: the oldest unremarkable ones, at most BATCH_RELEASE_MAX. */
+export function batchOf(queue: readonly ReleaseQueueEntry[]): ReleaseQueueEntry[] {
+  return queue.filter((entry) => entry.reasons.length === 0).slice(0, BATCH_RELEASE_MAX);
+}
+
+export const batchReleaseSchema = z.object({
+  /** The drafts the Admin saw in the batch, each with its own attempt key from the confirmation. */
+  invoices: z
+    .array(
+      z.object({
+        invoiceId: uuidSchema,
+        expectedVersion: z.number().int().min(1),
+        attemptKey: uuidSchema,
+        deductedInvoiceIds: z.array(uuidSchema).max(MAX_DEDUCTED_INSTALMENTS),
+      }),
+    )
+    .min(1)
+    .max(BATCH_RELEASE_MAX)
+    .refine((invoices) => new Set(invoices.map((entry) => entry.invoiceId)).size === invoices.length),
+});
+export type BatchReleaseInput = z.input<typeof batchReleaseSchema>;
+
+/** One draft the batch did not issue: it stays submitted, with the refusal or the rules' findings. */
+export type BatchReleaseFailure = { invoiceId: string; error: string; findings: IssueFinding[] };
+
+export type BatchReleaseOutcome = {
+  /** Each issued draft; `originalFiled` false asks for „Beleg erstellen“ on its page. */
+  released: Array<{ invoiceId: string; invoiceNumber: string; originalFiled: boolean }>;
+  failed: BatchReleaseFailure[];
+};

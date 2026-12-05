@@ -250,6 +250,13 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     heading: 'Rechnungsentwurf',
   },
   {
+    id: 'rechnungen-freigabe',
+    role: 'admin',
+    covers: ['/rechnungen/freigabe'],
+    route: fixed('/rechnungen/freigabe'),
+    heading: 'Freigabe',
+  },
+  {
     id: 'angebote-leistungen',
     role: 'admin',
     covers: ['/angebote/leistungen'],

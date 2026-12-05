@@ -111,6 +111,10 @@ export const DIALOG_INVENTORY = {
   'components/rechnungen/invoice-release.tsx#ReturnInvoiceDialog|Rechnung zurückgeben?': {
     audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-return' }],
   },
+  "components/rechnungen/release-queue.tsx#BatchReleaseButton|{batch.length === 1 ? 'Eine Rechnung freigeben?' : `${batch.length} Rechnungen freigeben?`}":
+    {
+      audits: [{ route: '/rechnungen/freigabe', role: 'admin', opener: 'commercial.invoice-batch-release' }],
+    },
   "components/angebote/leistungen/leistung-dialog.tsx#LeistungDialog|{entry ? 'Leistung bearbeiten' : 'Leistung anlegen'}":
     {
       audits: [{ route: '/angebote/leistungen', role: 'admin', opener: 'commercial.leistung' }],
