@@ -64,7 +64,8 @@ async function recordAuditOrder(world: TestWorld): Promise<void> {
 
 async function auditSupplierId(world: TestWorld): Promise<string> {
   const admin = createAdminClient();
-  const name = 'Großhandel Nordrohr';
+  // Not „Großhandel Nordrohr“: the Großhändler settings reference shows that wholesaler with no supplier of its name yet.
+  const name = 'Rohrhandel Weserland';
   const { data: existing, error: readError } = await admin
     .from('inventory_suppliers')
     .select('id')
