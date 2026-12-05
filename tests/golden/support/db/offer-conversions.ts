@@ -29,7 +29,7 @@ export async function seedConvertedOffer(
       p_actor_id: world.users.buero.id,
       p_organization_id: world.orgId,
       p_offer_id: offerId,
-      p_expected_version: 3,
+      p_expected_version: skontoTiers.length ? 4 : 3,
       p_attempt_key: randomUUID(),
       p_target: 'job',
       p_title: `${title} ${world.runId}`,

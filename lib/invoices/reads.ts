@@ -2,14 +2,16 @@ import 'server-only';
 
 import { isInventoryUnitCode } from '@/lib/inventory/units';
 import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
+import { readWorkSkontoTerms } from '@/lib/offers/reads';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
-import { deductionEntriesOf } from './amounts';
+import { deductionEntriesOf, draftAmountsOrNull } from './amounts';
 import { issueSnapshotSchema, type IssueSnapshot } from './issue-model';
 import { draftLineSourceSchema } from './line-sources';
+import { prepaymentSkontoOf, skontoBasisPointsOf } from './prepayment-skonto';
 import type { InvoiceListQuery, InvoicePage } from './list-page';
 import {
   INSTALMENT_KINDS,
@@ -21,7 +23,9 @@ import {
   ISSUED_STATUSES,
   MAX_DEDUCTED_INSTALMENTS,
   invoiceWorkKindSchema,
+  type InvoiceDeductionEntry,
   type InvoiceDetail,
+  type InvoiceLineValues,
   type InvoiceWorkKind,
 } from './types';
 
@@ -184,6 +188,19 @@ const invoiceSchema = z.object({
       }),
     )
     .max(MAX_DEDUCTED_INSTALMENTS),
+  // The office removed the Skonto für Anzahlung from this Schlussrechnung draft.
+  prepaymentSkontoRemoved: z.boolean(),
+  // A Schlussrechnung's frozen Skonto für Anzahlung per rate; a Stornorechnung's, of the invoice it cancels.
+  allowances: z
+    .array(
+      z.object({
+        taxRateBasisPoints: z.literal(INVOICE_TAX_RATES),
+        percentBasisPoints: z.number().int().min(1).max(10_000),
+        basisCents: z.number().int(),
+        amountCents: z.number().int(),
+      }),
+    )
+    .max(INVOICE_TAX_RATES.length),
 });
 
 /** The invoice with each line's catalog source beside the line's values. */
@@ -201,6 +218,37 @@ function workHref(work: WorkRow): string {
   if (work.kind === 'job') return jobDetailHref({ id: work.id, jobNumber: work.number });
   if (work.kind === 'project') return projectDetailHref({ id: work.id, projectNumber: work.number });
   return `/service/faelle/${encodeURIComponent(work.number ?? work.id)}`;
+}
+
+/**
+ * A Schlussrechnung draft's Skonto für Anzahlung now: the work's tiers from
+ * its order (E2a), the tier the deducted Anzahlungsrechnungen reach, and what
+ * it takes off per rate. Different tiers on the work's orders take nothing
+ * off; so does a deleted work.
+ */
+async function draftPrepaymentSkonto(
+  work: WorkRow | null,
+  draft: { lines: InvoiceLineValues[]; deductions: InvoiceDeductionEntry[]; removed: boolean },
+): Promise<Pick<InvoiceDetail, 'prepaymentSkonto' | 'allowances'>> {
+  const terms =
+    work && work.kind !== 'service_case'
+      ? await readWorkSkontoTerms({ targetType: work.kind, targetId: work.id })
+      : { success: true as const, tiers: [], source: null };
+  if (!terms.success && terms.error !== 'skonto_terms_conflict' && terms.error !== 'work_not_found') {
+    throw new Error('invoice_read_failed');
+  }
+  const prepaymentSkonto = prepaymentSkontoOf({
+    // Charging-basis tiers are recorded on the work, but issue_final_invoice accepts offer tiers only.
+    tiers: terms.success && terms.source === 'angebot' ? terms.tiers : [],
+    conflict: !terms.success && terms.error === 'skonto_terms_conflict',
+    removed: draft.removed,
+    deductions: draft.deductions,
+    workNetCents: draftAmountsOrNull(draft.lines)?.undeducted.lineNetCents ?? 0,
+  });
+  const percent = skontoBasisPointsOf(prepaymentSkonto);
+  const allowances =
+    percent === null ? [] : (draftAmountsOrNull(draft.lines, draft.deductions, percent)?.allowances ?? []);
+  return { prepaymentSkonto, allowances };
 }
 
 /** The issue facts an issued invoice keeps: number, Rechnungsdatum and the snapshot it was checked with. */
@@ -224,20 +272,42 @@ export async function readIssuedInvoice(
   if (selected.data === null) return null;
   const parsed = invoiceWithLineSourcesSchema.safeParse(selected.data);
   if (!parsed.success) throw new Error('invoice_read_failed');
-  const { work, issueSnapshot, chain, deductible, deductions, ...invoice } = parsed.data;
+  const {
+    work,
+    issueSnapshot,
+    chain,
+    deductible,
+    deductions,
+    prepaymentSkontoRemoved,
+    allowances,
+    ...invoice
+  } = parsed.data;
   let issue: IssueFacts | null = null;
   if (invoice.invoiceNumber !== null && invoice.issueDate !== null) {
     const snapshot = issueSnapshotSchema.safeParse(issueSnapshot);
     if (!snapshot.success) throw new Error('invoice_read_failed');
     issue = { invoiceNumber: invoice.invoiceNumber, issueDate: invoice.issueDate, snapshot: snapshot.data };
   }
+  const status = constrainedValue(INVOICE_STATUSES, invoice.status, 'invoices.status');
+  const kind = constrainedValue(INVOICE_KINDS, invoice.kind, 'invoices.kind');
+  // A draft deducts what the work's instalments give now; an issued one what it froze.
+  const deducted = status === 'entwurf' ? deductionEntriesOf(deductible) : deductions;
+  // So with its Skonto für Anzahlung; only a Schlussrechnung draft reads the work's tiers.
+  const skonto =
+    status === 'entwurf' && kind === 'schlussrechnung' && !invoice.cancels
+      ? await draftPrepaymentSkonto(work, {
+          lines: invoice.lines,
+          deductions: deducted,
+          removed: prepaymentSkontoRemoved,
+        })
+      : { prepaymentSkonto: null, allowances };
   return {
     ...invoice,
+    ...skonto,
     issue,
-    status: constrainedValue(INVOICE_STATUSES, invoice.status, 'invoices.status'),
-    kind: constrainedValue(INVOICE_KINDS, invoice.kind, 'invoices.kind'),
-    // A draft deducts what the work's instalments give now; an issued one what it froze.
-    deductions: invoice.status === 'entwurf' ? deductionEntriesOf(deductible) : deductions,
+    status,
+    kind,
+    deductions: deducted,
     instalments: invoice.instalments.map((entry) => ({
       ...entry,
       kind: constrainedValue(INSTALMENT_KINDS, entry.kind, 'invoices.kind'),

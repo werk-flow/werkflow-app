@@ -25,6 +25,7 @@ import {
 } from './original';
 import { readIssuedInvoice } from './reads';
 import { draftAmounts } from './amounts';
+import { allowancePercentOf, storedAllowances } from './prepayment-skonto';
 import type { InvoiceDetail } from './types';
 
 // „Ausstellen“ (supabase/migrations/20270205090000_issue_invoices_with_gapless_numbers.sql).
@@ -50,6 +51,7 @@ const refusal = writeRefusalFor(
     'invoice_numbers_exhausted',
     'invoice_final_issued',
     'invoice_deductions_moved',
+    'invoice_skonto_moved',
     'invoice_final_negative',
     'invoice_deductions_exceeded',
     'invoice_release_required',
@@ -70,12 +72,18 @@ function sameInstalments(ids: readonly string[] | null, deductions: InvoiceDetai
 }
 
 /**
- * What a Schlussrechnung's issue copies besides the number: each deduction as
- * the server computed it, and the totals left after them; null for any other kind.
+ * What a Schlussrechnung's issue copies besides the number: its Skonto für
+ * Anzahlung and each deduction as the server computed them, and the totals
+ * left after them; null for any other kind.
  */
 function finalIssueOf(invoice: InvoiceDetail) {
   if (invoice.kind !== 'schlussrechnung') return null;
   return {
+    p_allowances: toJson(storedAllowances(invoice.allowances)),
+    // The removal they were computed under; another session's change since then is refused.
+    p_prepayment_skonto_removed: invoice.prepaymentSkonto?.removed ?? false,
+    // And the work's tiers they came from, null when its orders disagree; an order converted since is refused.
+    p_skonto_tiers: invoice.prepaymentSkonto?.conflict ? null : toJson(invoice.prepaymentSkonto?.tiers ?? []),
     p_deductions: toJson(
       invoice.deductions.map(({ invoiceId, taxRateBasisPoints, netCents, taxCents }) => ({
         invoiceId,
@@ -85,7 +93,9 @@ function finalIssueOf(invoice: InvoiceDetail) {
         taxCents,
       })),
     ),
-    p_totals: toJson(draftAmounts(invoice.lines, invoice.deductions).totals),
+    p_totals: toJson(
+      draftAmounts(invoice.lines, invoice.deductions, allowancePercentOf(invoice.allowances)).totals,
+    ),
   };
 }
 
@@ -137,6 +147,13 @@ export async function issueInvoice(rawInput: IssueInvoiceInput): Promise<IssueIn
       !sameInstalments(input.deductedInvoiceIds ?? null, invoice.deductions)
     ) {
       return { success: false, error: 'invoice_deductions_moved' };
+    }
+    // And the Skonto für Anzahlung it saw: a tier reached or lost since, or the office's removal, asks for a reload.
+    if (
+      invoice.kind === 'schlussrechnung' &&
+      allowancePercentOf(invoice.allowances) !== (input.expectedSkontoBasisPoints ?? null)
+    ) {
+      return { success: false, error: 'invoice_skonto_moved' };
     }
     const missing = completenessFindings(invoice);
     if (missing.length > 0) return { success: false, error: 'invoice_check_failed', findings: missing };

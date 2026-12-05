@@ -135,6 +135,8 @@ const draft = {
   nonDeductibleCount: 0,
   deductibleCount: 0,
   deductible: [],
+  prepaymentSkontoRemoved: false,
+  allowances: [],
   // The line came from a Leistung: get_invoice_with_billing_positions names it beside the line.
   lineSources: [
     {
