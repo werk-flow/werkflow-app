@@ -76,7 +76,8 @@ export function OfferPackagePicker({
       setNotice(null);
       setRetryId(null);
       const result = await readOfferPackage({ offerId, packageId }).catch(() => null);
-      setPicked('');
+      // A pick made while this one was read stays picked.
+      setPicked((current) => (current === packageId ? '' : current));
       if (!result?.success) {
         release();
         setError(result ? describeFailure(result.error, MESSAGES, FAILED) : FAILED);

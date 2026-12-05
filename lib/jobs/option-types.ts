@@ -20,6 +20,7 @@ export const jobOptionRequestSchema = z.object({
     'coverages',
     'leistungen',
     'offer-packages',
+    'offer-text-blocks',
   ]),
   query: z.string().trim().max(120).default(''),
   offset: z.number().int().min(0).max(1_000_000).default(0),
@@ -47,6 +48,10 @@ export const jobOptionRequestSchema = z.object({
       'customer-work',
       // Jobs an invoice may bill: the chosen customer's only.
       'invoice-work',
+      // Textbausteine of one kind: an offer's opening, its closing or a Position's description.
+      'text-einleitung',
+      'text-schluss',
+      'text-position',
     ])
     .default('filter'),
 });
