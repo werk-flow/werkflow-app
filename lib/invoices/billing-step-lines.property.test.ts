@@ -104,7 +104,7 @@ describe('the positions a draft takes', () => {
         fc.constantFrom('rechnung' as const, 'abschlagsrechnung' as const, 'schlussrechnung' as const),
         (shapes, held: HeldBillingPosition[], kind) => {
           const positions = shapes.map((shape) => ({ ...positionFixture, ...shape }));
-          const taken = positionsToDraft(positions, held, STEP, kind);
+          const taken = positionsToDraft(positions, held, STEP, kind, []);
           if (typeof taken === 'string') return;
           for (const position of taken) {
             expect(position.decision).toBe('billable');

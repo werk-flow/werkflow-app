@@ -180,7 +180,7 @@ describe('a draft takes each billable position no other invoice bills', () => {
       'nothing_billable',
     ],
   ] as const)('%s', (_label, taken, stepId, kind, expected) => {
-    expect(ids(positionsToDraft(positions, taken, stepId, kind))).toEqual(
+    expect(ids(positionsToDraft(positions, taken, stepId, kind, []))).toEqual(
       typeof expected === 'string' ? expected : [...expected],
     );
   });

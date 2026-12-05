@@ -3,6 +3,10 @@
 -- time positions from two people on one job must not be matched by their redacted source id.
 -- Prevention: Tier 1 quantity check under save_billing_step's lock; Tier 2 correction tests.
 -- Expand-only: a server-only read and a replacement with the same create signature.
+-- Accepted rollback behavior: the previous app sends unnetted quantities. After a hand-back
+-- the database refuses that unsafe draft, taking no number and writing no invoice. Keeping
+-- an unguarded old RPC would preserve the billing defect. Its signature and return type stay
+-- unchanged; work without hand-backs remains compatible.
 create function public.get_work_billing_position_corrections(
   p_organization_id uuid, p_work_kind text, p_work_id uuid
 )

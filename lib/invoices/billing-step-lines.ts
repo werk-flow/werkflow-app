@@ -61,7 +61,7 @@ export function positionsToDraft(
   held: readonly HeldBillingPosition[],
   stepId: string,
   kind: StepInvoiceKind,
-  corrections: readonly BillingPositionCorrection[] = [],
+  corrections: readonly BillingPositionCorrection[],
 ): ReviewedPosition[] | 'nothing_billable' | 'all_held' {
   const taken = new Set(
     held.filter((entry) => billingConflict(kind, entry.kind)).map((entry) => entry.positionId),
