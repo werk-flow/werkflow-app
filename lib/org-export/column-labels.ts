@@ -138,6 +138,7 @@ export const COLUMN_LABELS: Record<LabeledColumn, string> = {
   change_type: 'Änderungstyp',
   channel: 'Kanal',
   charge_context: 'Abrechnungskontext',
+  charging_basis_id: 'Abrechnungsgrundlage (ID)',
   child_handover_release_id: 'Nachfolgende Übergabefreigabe (ID)',
   chosen_options: 'Gewählte Optionen',
   city: 'Ort',
