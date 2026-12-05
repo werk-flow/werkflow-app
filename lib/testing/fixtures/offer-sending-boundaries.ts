@@ -92,6 +92,11 @@ const world = installActionWorld({
     companyProfileRow(ORGANIZATION_A, 'Haustechnik Sonnenberg GmbH', 'DE00 1111 1111 1111 1111 11'),
     companyProfileRow(ORGANIZATION_B, 'Fremde Haustechnik GmbH', 'DE00 2222 2222 2222 2222 22'),
   ],
+  // The offer's customer, and a customer of organization B under the same id, whose Kunden-Nr. never prints.
+  clients: [
+    { id: clientId, organization_id: ORGANIZATION_A, name: 'WEG Lindenstraße 5', customer_number: '10042' },
+    { id: clientId, organization_id: ORGANIZATION_B, name: 'Fremde WEG', customer_number: '99999' },
+  ],
   // The sent PDF, linked to its offer and its customer only, as send_offer links it.
   documents: [sentDocument],
   ordinary_documents: [sentDocument],
@@ -293,6 +298,8 @@ assert.equal(shown.headers.get('Cache-Control'), 'private, no-store');
 const previewBytes = new Uint8Array(await shown.arrayBuffer());
 const previewText = await textOf(previewBytes);
 assert.ok(previewText.includes('ANG-2037-001, Revision 1'), previewText);
+// The customer's Kunden-Nr. from the caller's own organization.
+assert.ok(previewText.includes('Kunden-Nr. 10042') && !previewText.includes('99999'), previewText);
 // Addressed to the Rechnungsempfänger, with the customer beside it.
 assert.ok(
   previewText.includes('Hausverwaltung Lindenhof GmbH') && previewText.includes('WEG Lindenstraße 5'),
@@ -337,6 +344,7 @@ assert.equal(sendCall?.args.p_recipient_address, 'Hofweg 1, 10117 Berlin');
 const snapshot = JSON.stringify(sendCall?.args.p_snapshot);
 for (const printed of [
   '"clientName":"WEG Lindenstraße 5"',
+  '"customerNumber":"10042"',
   '"openingText":"Sehr geehrte Damen und Herren,"',
   '"closingText":"Mit freundlichen Grüßen"',
   '"companyName":"Haustechnik Sonnenberg GmbH"',

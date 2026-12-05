@@ -22,6 +22,9 @@ import type { OfferAdjustmentPosition, OfferDetail } from './types';
 // the difference. A Nachlass or Zuschlag prints its amount in the sum and
 // what it is a percentage of, with its parts by VAT rate when it has several.
 // „Skonto für Anzahlung“ prints as one plain term before the closing text.
+// Every page names the number, the Kunden-Nr. and the date; a page break in
+// the table carries the running sum, and the Titel sums recap before the
+// totals.
 
 type Letterhead = Pick<BusinessDocument, 'sender' | 'footerColumns' | 'stationery'>;
 
@@ -37,7 +40,11 @@ export type PrintedOffer = Pick<
   | 'client'
   | 'site'
   | 'sections'
-> & { recipient: { id: string; name: string; address: string | null } };
+> & {
+  recipient: { id: string; name: string; address: string | null };
+  /** The customer's Kunden-Nr., null when it has none. */
+  customerNumber: string | null;
+};
 
 /** The lines of an address text, such as „Hofweg 1, 10117 Berlin“, also written over several lines. */
 function addressTextLines(address: string | null): string[] {
@@ -54,11 +61,19 @@ function priced(amountCents: number | null | undefined): number {
   return amountCents;
 }
 
-/** Number and revision, date, validity, the customer when someone else receives it, and the Einsatzort. */
-function offerMetaRows(offer: PrintedOffer, sending: { issuedOn: string; revision: number }) {
+/** Number and revision, the Kunden-Nr. and the date: the head of every page. */
+function offerHeadRows(offer: PrintedOffer, sending: { issuedOn: string; revision: number }) {
   return [
     { label: 'Angebot', value: `${offer.offerNumber}, Revision ${sending.revision}` },
+    ...(offer.customerNumber ? [{ label: 'Kunden-Nr.', value: offer.customerNumber }] : []),
     { label: 'Datum', value: formatGermanDate(sending.issuedOn) },
+  ];
+}
+
+/** The head rows, validity, the customer when someone else receives it, and the Einsatzort. */
+function offerMetaRows(offer: PrintedOffer, sending: { issuedOn: string; revision: number }) {
+  return [
+    ...offerHeadRows(offer, sending),
     { label: 'Gültig bis', value: formatGermanDate(offer.validUntil) },
     ...(offer.recipient.id === offer.client.id ? [] : [{ label: 'Kunde', value: offer.client.name }]),
     ...(offer.site ? [{ label: 'Objekt', value: offer.site.address || offer.site.name }] : []),
@@ -112,6 +127,8 @@ export function offerDocument(
     recipientLines: [offer.recipient.name, ...addressTextLines(offer.recipient.address)],
     title: `Angebot: ${offer.title}`,
     metaRows: offerMetaRows(offer, sending),
+    followingPageHead: offerHeadRows(offer, sending),
+    runningSums: true,
     openingText: offer.openingText,
     sections: offer.sections.map((section, sectionIndex) => {
       const number = String(sectionIndex + 1);

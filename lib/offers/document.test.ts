@@ -63,6 +63,7 @@ const offer: PrintedOffer = {
   client: { id: 'client', name: 'WEG Lindenstraße 5' },
   site: null,
   recipient: { id: 'client', name: 'WEG Lindenstraße 5', address: 'Hofweg 1, 10117 Berlin' },
+  customerNumber: null,
   sections: costed,
 };
 const letterhead = {
@@ -269,6 +270,23 @@ test('a Position from a Leistung or an article prints as one typed by hand, and 
   // Built from the editor's costed content, the model still names no cost, margin or source.
   expect(keysOf(document).filter((key) => /cost|margin|source/i.test(key))).toEqual([]);
   expect(JSON.stringify(document)).not.toContain(String(cost.amountCents));
+});
+
+test('every page of the offer heads with its number, the Kunden-Nr. and the date, and the offer prints running sums', () => {
+  const sending = { issuedOn: '2037-11-20', revision: 2 };
+  const withNumber = offerDocument({ ...offer, customerNumber: '10042' }, letterhead, sending);
+  const head = [
+    { label: 'Angebot', value: 'ANG-2037-001, Revision 2' },
+    { label: 'Kunden-Nr.', value: '10042' },
+    { label: 'Datum', value: '20.11.2037' },
+  ];
+  expect(withNumber.followingPageHead).toEqual(head);
+  expect(withNumber.metaRows.slice(0, 3)).toEqual(head);
+  expect(withNumber.runningSums).toBe(true);
+  // A customer without a Kunden-Nr. prints none, nowhere an empty label.
+  const without = offerDocument(offer, letterhead, sending);
+  expect(without.followingPageHead?.map((row) => row.label)).toEqual(['Angebot', 'Datum']);
+  expect(without.metaRows.map((row) => row.label)).not.toContain('Kunden-Nr.');
 });
 
 // The tiers print as one plain term, never as a legal clause, before the office's closing text.

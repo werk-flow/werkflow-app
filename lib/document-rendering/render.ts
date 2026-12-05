@@ -3,8 +3,25 @@ import 'server-only';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import fontkit from '@pdf-lib/fontkit';
-import { PDFDocument, rgb, type PDFEmbeddedPage, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
+import { PDFDocument, type PDFEmbeddedPage, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
 
+import {
+  BODY_LEADING,
+  BODY_SIZE,
+  columnsOf,
+  DESCRIPTION_LEADING,
+  DESCRIPTION_SIZE,
+  drawLeft,
+  drawRight,
+  drawRule,
+  MUTED,
+  SECTION_LABEL_EXTRA,
+  SMALL_LEADING,
+  SMALL_SIZE,
+  wrap,
+  type FlowItem,
+  type Fonts,
+} from './flow';
 import { formatAlternativeMark, formatEuroCents, formatQuantity, formatTaxRate } from './format';
 import type {
   BusinessDocument,
@@ -26,6 +43,15 @@ import {
   pageGeometry,
   type Box,
 } from './page-geometry';
+import {
+  CARRY_OVER_HEIGHT,
+  carryOverCents,
+  drawCarryOver,
+  drawPageHead,
+  pageHeadLayout,
+  recapFlow,
+  type CarryOver,
+} from './running-sums';
 
 // The one renderer of generated business documents
 // (docs/technical/document-storage-and-access.md). It lays out the plain
@@ -37,36 +63,13 @@ const PLAIN_FOOTER_HEIGHT_MM = 17;
 const RETURN_ADDRESS_TOP_MM = 47;
 const LOGO_MAX_WIDTH_MM = 55;
 
-const INK = rgb(0.11, 0.11, 0.13);
-const MUTED = rgb(0.38, 0.38, 0.42);
-const RULE = rgb(0.72, 0.72, 0.76);
-
-const BODY_SIZE = 9.5;
-const BODY_LEADING = 13;
-const DESCRIPTION_SIZE = 8.5;
-const DESCRIPTION_LEADING = 11.5;
-const SMALL_SIZE = 7;
-const SMALL_LEADING = 9;
-
-type Fonts = { regular: PDFFont; bold: PDFFont };
-/** A page's content area in points, measured from the top left corner. */
-
-/** One unbreakable slice of the flow. `keepWithNext` keeps it on the page of the item after it. */
-type FlowItem = {
-  height: number;
-  keepWithNext: boolean;
-  /**
-   * Stronger than `keepWithNext`: a chain longer than a page breaks only where
-   * this is unset, so a section heading, a position's text lines and its first
-   * description line part only when they alone exceed a page.
-   */
-  bindsNext?: boolean;
-  /** A table row: a page that holds one starts its table part with the column header. */
-  inTable: boolean;
-  draw: (page: PDFPage, top: number, box: Box) => void;
+type PlacedPage = {
+  header: number | null;
+  /** The running sum below the header of a page the table continues on, and at the foot of one it continues from. */
+  carryIn: CarryOver | null;
+  carryOut: CarryOver | null;
+  items: Array<{ item: FlowItem; top: number }>;
 };
-
-type PlacedPage = { header: number | null; items: Array<{ item: FlowItem; top: number }> };
 
 // Read once per server instance, by a path from the app root. In a Server Action, Turbopack's
 // production build turns `new URL(…, import.meta.url)` into an object readFile refuses
@@ -82,99 +85,6 @@ function loadFontBytes(): Promise<[Uint8Array, Uint8Array]> {
     throw error;
   });
   return fontBytes;
-}
-
-const pdfY = (top: number, size: number) => PAGE_HEIGHT - top - size;
-
-function drawLeft(
-  page: PDFPage,
-  text: string,
-  x: number,
-  top: number,
-  font: PDFFont,
-  size: number,
-  color = INK,
-) {
-  page.drawText(text, { x, y: pdfY(top, size), size, font, color });
-}
-
-function drawRight(page: PDFPage, text: string, right: number, top: number, font: PDFFont, size: number) {
-  drawLeft(page, text, right - font.widthOfTextAtSize(text, size), top, font, size);
-}
-
-function drawRule(page: PDFPage, left: number, right: number, top: number) {
-  page.drawLine({
-    start: { x: left, y: PAGE_HEIGHT - top },
-    end: { x: right, y: PAGE_HEIGHT - top },
-    thickness: 0.5,
-    color: RULE,
-  });
-}
-
-// Measuring with the font's layout is slow; a line's width is the sum of its
-// words' widths and spaces, each word measured once per font and size.
-const wordWidths = new WeakMap<PDFFont, Map<string, number>>();
-
-function wordWidth(font: PDFFont, size: number, word: string): number {
-  let widths = wordWidths.get(font);
-  if (!widths) {
-    widths = new Map();
-    wordWidths.set(font, widths);
-  }
-  const key = `${size}:${word}`;
-  let width = widths.get(key);
-  if (width === undefined) {
-    width = font.widthOfTextAtSize(word, size);
-    widths.set(key, width);
-  }
-  return width;
-}
-
-/** Breaks text into lines no wider than `width`; a line break starts a paragraph, a word too long for a line is cut. */
-function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
-  const space = wordWidth(font, size, ' ');
-  return text.split(/\r?\n/).flatMap((paragraph) => {
-    const lines: string[] = [];
-    let line = '';
-    let lineWidth = 0;
-    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
-      const wordSize = wordWidth(font, size, word);
-      if (line && lineWidth + space + wordSize <= width) {
-        line = `${line} ${word}`;
-        lineWidth += space + wordSize;
-        continue;
-      }
-      if (line) lines.push(line);
-      let rest = word;
-      // Each cut takes at least one character, so a width narrower than a glyph still ends.
-      while (rest.length > 1 && font.widthOfTextAtSize(rest, size) > width) {
-        let cut = rest.length - 1;
-        while (cut > 1 && font.widthOfTextAtSize(rest.slice(0, cut), size) > width) cut -= 1;
-        lines.push(rest.slice(0, cut));
-        rest = rest.slice(cut);
-      }
-      line = rest;
-      lineWidth = wordWidth(font, size, rest);
-    }
-    lines.push(line);
-    return lines;
-  });
-}
-
-/** The table's columns for a content box: number, text, quantity, unit price and amount, the last three right-aligned. */
-function columnsOf(box: Box) {
-  const amountRight = box.right;
-  const priceRight = amountRight - 76;
-  const quantityRight = priceRight - 72;
-  const textLeft = box.left + 34;
-  return {
-    numberLeft: box.left,
-    textLeft,
-    textWidth: quantityRight - 70 - textLeft,
-    quantityRight,
-    priceRight,
-    amountRight,
-  };
 }
 
 const POSITION_MARKS: Record<DocumentPosition['kind'], string | null> = {
@@ -245,15 +155,18 @@ function positionFlow(
     draw,
   });
   const head = [
-    tableLine(4 + BODY_LEADING, (page, top, box) => {
-      const columns = columnsOf(box);
-      const line = top + 4;
-      if (position.kind !== 'text') {
-        drawLeft(page, position.number, columns.numberLeft, line, fonts.regular, BODY_SIZE);
-      }
-      drawLeft(page, firstLine, columns.textLeft, line, fonts.regular, BODY_SIZE);
-      if (position.kind !== 'text') drawPriceColumns(page, position, columns, line, fonts.regular);
-    }),
+    {
+      ...tableLine(4 + BODY_LEADING, (page, top, box) => {
+        const columns = columnsOf(box);
+        const line = top + 4;
+        if (position.kind !== 'text') {
+          drawLeft(page, position.number, columns.numberLeft, line, fonts.regular, BODY_SIZE);
+        }
+        drawLeft(page, firstLine, columns.textLeft, line, fonts.regular, BODY_SIZE);
+        if (position.kind !== 'text') drawPriceColumns(page, position, columns, line, fonts.regular);
+      }),
+      line: position,
+    },
     ...moreLines.map((text) =>
       tableLine(BODY_LEADING, (page, top, box) =>
         drawLeft(page, text, columnsOf(box).textLeft, top, fonts.regular, BODY_SIZE),
@@ -283,9 +196,6 @@ function positionFlow(
   );
   return [...head, ...description];
 }
-
-/** The quantity and unit price columns beside the text, less room for an amount: where a label may run. */
-const SECTION_LABEL_EXTRA = 70 + 72 - 4;
 
 /** The flow of a section: its heading, its positions and its subtotal. */
 function sectionFlow(section: DocumentSection, fonts: Fonts, textWidth: number): FlowItem[] {
@@ -411,7 +321,12 @@ function totalsFlow(totals: DocumentTotals, fonts: Fonts): FlowItem[] {
   });
 }
 
-function paginate(items: FlowItem[], boxOf: (pageIndex: number) => Box): PlacedPage[] {
+function paginate(items: FlowItem[], boxOf: (pageIndex: number) => Box, runningSums: boolean): PlacedPage[] {
+  // A break between two table items carries the running sum, at the page's foot and the next page's head.
+  const carriesAt = (index: number) =>
+    runningSums && Boolean(items[index - 1]?.inTable && items[index]?.inTable);
+  const carryBefore = (index: number) =>
+    carryOverCents(items.slice(0, index).flatMap((item) => (item.line ? [item.line] : [])));
   const pages: PlacedPage[] = [];
   let start = 0;
   while (start < items.length) {
@@ -422,8 +337,11 @@ function paginate(items: FlowItem[], boxOf: (pageIndex: number) => Box): PlacedP
     for (; end < items.length; end += 1) {
       const item = items[end];
       if (!item) break;
-      const headerHeight = item.inTable && header === null ? TABLE_HEADER_HEIGHT : 0;
-      if (end > start && top + headerHeight + item.height > box.bottom) break;
+      const carryIn = end === start && carriesAt(start) ? CARRY_OVER_HEIGHT : 0;
+      const headerHeight = item.inTable && header === null ? TABLE_HEADER_HEIGHT + carryIn : 0;
+      // Room for the foot's carry-over, should the page end after this item.
+      const carryOut = carriesAt(end + 1) ? CARRY_OVER_HEIGHT : 0;
+      if (end > start && top + headerHeight + item.height + carryOut > box.bottom) break;
       if (headerHeight) {
         header = top;
         top += headerHeight;
@@ -448,23 +366,37 @@ function paginate(items: FlowItem[], boxOf: (pageIndex: number) => Box): PlacedP
         }
       }
     }
-    pages.push(placeItems(items.slice(start, cut), box.top));
+    pages.push(
+      placeItems(items.slice(start, cut), box.top, {
+        in: carriesAt(start) ? carryBefore(start) : null,
+        out: cut < items.length && carriesAt(cut) ? carryBefore(cut) : null,
+      }),
+    );
     start = cut;
   }
   return pages;
 }
 
-function placeItems(items: FlowItem[], top: number): PlacedPage {
-  const page: PlacedPage = { header: null, items: [] };
+function placeItems(
+  items: FlowItem[],
+  top: number,
+  carry: { in: number | null; out: number | null },
+): PlacedPage {
+  const page: PlacedPage = { header: null, carryIn: null, carryOut: null, items: [] };
   let cursor = top;
   for (const item of items) {
     if (item.inTable && page.header === null) {
       page.header = cursor;
       cursor += TABLE_HEADER_HEIGHT;
+      if (carry.in !== null) {
+        page.carryIn = { top: cursor, cents: carry.in };
+        cursor += CARRY_OVER_HEIGHT;
+      }
     }
     page.items.push({ item, top: cursor });
     cursor += item.height;
   }
+  if (carry.out !== null) page.carryOut = { top: cursor, cents: carry.out };
   return page;
 }
 
@@ -692,6 +624,9 @@ function documentFlow(
     ...paragraphFlow(document.openingText, fonts.regular, width, 0),
     { height: 10, keepWithNext: true, bindsNext: true, inTable: false, draw: () => undefined },
     ...document.sections.flatMap((section) => sectionFlow(section, fonts, textWidth)),
+    ...(document.runningSums && document.totals && document.sections.length > 1
+      ? recapFlow(document.sections, fonts, textWidth)
+      : []),
     ...(document.totals ? totalsFlow(document.totals, fonts) : []),
     ...paragraphFlow(document.closingText, fonts.regular, width, 18),
   ];
@@ -726,7 +661,7 @@ export async function drawBusinessDocument(document: BusinessDocument): Promise<
   const footer = footerLayout(stationery ? [] : document.footerColumns, fonts);
   const {
     firstBox: plannedFirstBox,
-    followingBox,
+    followingBox: plannedFollowingBox,
     addressShift,
   } = pageGeometry(
     stationery && {
@@ -742,6 +677,13 @@ export async function drawBusinessDocument(document: BusinessDocument): Promise<
   // The head is drawn on the first page only; one that leaves too little room is refused, never clipped.
   if (firstBox.bottom - firstBox.top < MIN_FIRST_PAGE_CONTENT_MM * MM)
     throw new RangeError('The document head leaves no room for its content.');
+  // The following pages' head takes the top of their content box.
+  const pageHead = pageHeadLayout(
+    document.followingPageHead,
+    fonts,
+    plannedFollowingBox.right - plannedFollowingBox.left,
+  );
+  const followingBox = { ...plannedFollowingBox, top: plannedFollowingBox.top + pageHead.height };
   const boxOf = (pageIndex: number) => (pageIndex === 0 ? firstBox : followingBox);
   const firstUnderlay = stationery ? await embedStationery(pdf, stationery.firstPage.file) : null;
   const followingUnderlay = stationery?.followingPages
@@ -749,7 +691,8 @@ export async function drawBusinessDocument(document: BusinessDocument): Promise<
     : null;
   const logo = !stationery && document.sender.logo ? await embedImage(pdf, document.sender.logo) : null;
 
-  const pages = paginate(documentFlow(document, fonts, firstBox, followingBox), boxOf);
+  const flow = documentFlow(document, fonts, firstBox, followingBox);
+  const pages = paginate(flow, boxOf, document.runningSums === true);
   pages.forEach((placed, pageIndex) => {
     const page = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
     const box = boxOf(pageIndex);
@@ -758,9 +701,13 @@ export async function drawBusinessDocument(document: BusinessDocument): Promise<
     if (pageIndex === 0) {
       if (!stationery) drawLetterhead(page, document, fonts, logo, box);
       drawAddressAndInfo(page, document, fonts, box, addressShift);
+    } else if (pageHead.lines.length) {
+      drawPageHead(page, pageHead.lines, plannedFollowingBox, fonts);
     }
     if (placed.header !== null) drawTableHeader(page, placed.header, box, fonts);
+    if (placed.carryIn) drawCarryOver(page, placed.carryIn, 'head', box, fonts);
     for (const { item, top } of placed.items) item.draw(page, top, box);
+    if (placed.carryOut) drawCarryOver(page, placed.carryOut, 'foot', box, fonts);
     if (footer.columns.length) drawFooter(page, footer, fonts, box);
     // At the top of the space below the content, clear of the footer's rule.
     const pageNumber = `Seite ${pageIndex + 1} von ${pages.length}`;
