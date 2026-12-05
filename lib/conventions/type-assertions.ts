@@ -1,5 +1,4 @@
-import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ts from 'typescript';
 import { z } from '@/lib/zod';
@@ -30,18 +29,6 @@ export function countTypeAssertions(file: string, text: string): number {
   };
   visit(parseProductSource(file, text));
   return count;
-}
-
-/** Every TypeScript file ESLint lints: tracked or new, not ignored by git, still on disk. */
-export function listLintedTypeScriptFiles(): string[] {
-  const listed = execFileSync(
-    'git',
-    ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', '*.ts', '*.tsx'],
-    { cwd: repositoryRoot, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
-  );
-  return [...new Set(listed.split('\0'))]
-    .filter((file) => file && file !== 'next-env.d.ts' && existsSync(resolve(repositoryRoot, file)))
-    .sort();
 }
 
 const ratchetSchema = z.record(z.string().min(1), z.number().int().positive());

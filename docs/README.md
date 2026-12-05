@@ -71,7 +71,7 @@ This section owns virtue 6.
 
 A doc holds intent and behavior per role, decisions and their reasons, rules with the path of their mechanism, procedures with exact commands, and limits the owner accepted.
 
-It holds no schema, no list of files, handlers, functions or tests, no count or value a constant holds, no report id, build id or commit hash, and no dated narrative. The code, `lib/supabase/database.types.ts` and live Supabase inspection answer those; point at them.
+It holds no schema, no list of files, handlers, functions or tests, no count or value a constant holds, no report id, build id or commit hash, and no dated narrative. The code, `packages/database-types/database.types.ts` and live Supabase inspection answer those; point at them.
 
 ### Add, change and remove docs
 

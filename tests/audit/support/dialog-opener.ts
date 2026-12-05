@@ -21,6 +21,9 @@ export type DialogOpener = {
   /**
    * Brings the open layer into the audited state with the choices a user
    * makes first, such as a picked outcome that reveals its fields; nothing is saved.
+   * It also waits for content that loads without a busy signal, such as the
+   * viewer's decoded image: a capture never waits for the page's network idle
+   * with a dialog open (acceptance-settle-plan.ts).
    */
   prepareLayer?: (layer: Locator, page: Page) => Promise<void>;
   /** Where focus returns after Escape when it is not the trigger, such as a row menu's button. */

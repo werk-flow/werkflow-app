@@ -4,7 +4,7 @@ import { DateTimeField } from '@/components/ui/date-time-field';
 import { Field } from '@/components/ui/field';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Constants } from '@/lib/supabase/database.types';
+import { Constants } from '@werkflow/database-types';
 import {
   WORK_ARTIFACT_KIND_LABELS,
   WORK_ARTIFACT_KINDS,

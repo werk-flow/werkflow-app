@@ -8,7 +8,7 @@ import { logError } from '@/lib/logging';
 import { resolveActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { getLocalDayEnd, getLocalDayStart } from '@/lib/date-time/berlin';
 import { getEffectiveTimeEntries } from '@/lib/time-tracking/effective-entries';
@@ -22,7 +22,7 @@ import {
   parseBreakPolicyHistory,
   sameBreakPolicy,
   type BreakPolicyValues,
-  type OrganizationTimeTrackingSettings,
+  type BreakRule,
 } from '@/lib/time-tracking/settings';
 import {
   breakPolicyValuesOf,
@@ -140,10 +140,7 @@ type StoredSettingsRow = Pick<
 >;
 
 /** The organization's stored settings, or the defaults when it has no settings row yet. */
-function storedTimeTrackingSettings(
-  organizationId: string,
-  row: StoredSettingsRow | null,
-): OrganizationTimeTrackingSettings {
+function storedTimeTrackingSettings(organizationId: string, row: StoredSettingsRow | null): BreakRule {
   return row
     ? normalizeTimeTrackingSettings({
         organizationId,

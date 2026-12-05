@@ -1,4 +1,6 @@
-import 'fake-indexeddb/auto';
+import { beforeAll, afterAll } from 'bun:test';
+import { installFakeIndexedDB } from './fake-indexed-db';
+import { preserveTestProperties } from '../test-properties';
 
 import { createActivitySelection } from '@/lib/time-tracking/segments';
 import type { LiveClockState } from '@/lib/time-tracking/types';
@@ -23,7 +25,15 @@ const deviceStorage: Storage = {
   removeItem: (key) => void storage.delete(key),
   setItem: (key, value) => void storage.set(key, value),
 };
-globalThis.localStorage = deviceStorage;
+/** Installs the device storage for the calling file, with an empty outbox. */
+export function installTimeOutboxStorage(): void {
+  installFakeIndexedDB();
+  afterAll(preserveTestProperties(globalThis, 'localStorage'));
+  beforeAll(() => {
+    storage.clear();
+    globalThis.localStorage = deviceStorage;
+  });
+}
 
 /** The database of time-outbox-store.ts, and the 7 days an unsent event counts as waiting (time-outbox.ts). */
 export const TIME_OUTBOX_DATABASE = 'werkflow-time-outbox';
@@ -74,6 +84,8 @@ export const CLOCKED_OUT: LiveClockState = {
   recoveryReason: null,
   legacyOpen: false,
   standbyMinutes: 0,
+  uncountedStandbyMinutes: 0,
+  standbyCountsAsWorkingTime: true,
   travelMinutes: 0,
   calloutMinutes: 0,
   internalMinutes: 0,
@@ -223,8 +235,6 @@ export async function deleteDatabase(name: string): Promise<void> {
 
 /** A device without unsent work: run before each test. */
 export async function resetDevice(): Promise<void> {
-  // Another test file of the same run may have put its own localStorage in place.
-  globalThis.localStorage = deviceStorage;
   storage.clear();
   await deleteDatabase(TIME_OUTBOX_DATABASE);
 }
@@ -239,33 +249,36 @@ export function installTabLocks(): void {
   const holding = new Map<string, number>();
   type LockWork = (lock: object | null) => Promise<unknown> | unknown;
   type LockOptions = { ifAvailable?: boolean; mode?: 'shared' | 'exclusive' };
-  Object.defineProperty(globalThis.navigator, 'locks', {
-    configurable: true,
-    value: {
-      request: (name: string, options: LockOptions | LockWork, given?: LockWork) => {
-        const work = typeof options === 'function' ? options : given;
-        if (!work) throw new Error('a lock request needs its work');
-        const { ifAvailable = false, mode = 'exclusive' } = typeof options === 'function' ? {} : options;
-        if (ifAvailable && (holding.get(name) ?? 0) > 0) return Promise.resolve(work(null));
-        const hold = async (): Promise<unknown> => {
-          holding.set(name, (holding.get(name) ?? 0) + 1);
-          try {
-            return await work({});
-          } finally {
-            holding.set(name, (holding.get(name) ?? 1) - 1);
-          }
-        };
-        const tail = tails.get(name) ?? { all: Promise.resolve(), exclusive: Promise.resolve() };
-        const run = (mode === 'shared' ? tail.exclusive : tail.all).then(hold, hold);
-        // The next holder waits for this one either way; the failure reaches the caller through `run`.
-        const settled = run.then(
-          () => undefined,
-          () => undefined,
-        );
-        const all = Promise.all([tail.all, settled]);
-        tails.set(name, mode === 'shared' ? { all, exclusive: tail.exclusive } : { all, exclusive: all });
-        return run;
+  afterAll(preserveTestProperties(globalThis.navigator, 'locks'));
+  beforeAll(() => {
+    Object.defineProperty(globalThis.navigator, 'locks', {
+      configurable: true,
+      value: {
+        request: (name: string, options: LockOptions | LockWork, given?: LockWork) => {
+          const work = typeof options === 'function' ? options : given;
+          if (!work) throw new Error('a lock request needs its work');
+          const { ifAvailable = false, mode = 'exclusive' } = typeof options === 'function' ? {} : options;
+          if (ifAvailable && (holding.get(name) ?? 0) > 0) return Promise.resolve(work(null));
+          const hold = async (): Promise<unknown> => {
+            holding.set(name, (holding.get(name) ?? 0) + 1);
+            try {
+              return await work({});
+            } finally {
+              holding.set(name, (holding.get(name) ?? 1) - 1);
+            }
+          };
+          const tail = tails.get(name) ?? { all: Promise.resolve(), exclusive: Promise.resolve() };
+          const run = (mode === 'shared' ? tail.exclusive : tail.all).then(hold, hold);
+          // The next holder waits for this one either way; the failure reaches the caller through `run`.
+          const settled = run.then(
+            () => undefined,
+            () => undefined,
+          );
+          const all = Promise.all([tail.all, settled]);
+          tails.set(name, mode === 'shared' ? { all, exclusive: tail.exclusive } : { all, exclusive: all });
+          return run;
+        },
       },
-    },
+    });
   });
 }

@@ -48,7 +48,8 @@ Artikel
 Typ
 Lager
 Bestand
-Geplant
+Reserviert
+Offen geplant
 Verfügbar
 Status
 Aktionen
@@ -57,6 +58,7 @@ Material
 Hauptlager
 20 Stück
 20 Stück
+0 Stück
 0 Stück
 20 Stück
 Auf Lager

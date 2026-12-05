@@ -15,8 +15,19 @@ function checkout(): string {
   writeFileSync(join(root, 'bun.lock'), '{ "lockfileVersion": 1, "packages": {} }\n');
   mkdirSync(join(root, 'lib', 'inventory'), { recursive: true });
   writeFileSync(join(root, PIN), `{ "commit": "${'a'.repeat(40)}" }\n`);
+  writeFileSync(join(root, 'bunfig.toml'), '[install]\nlinker = "hoisted"\n');
   return root;
 }
+
+test('a changed install section of bunfig.toml stops the check with the command, and the install clears it', () => {
+  const root = checkout();
+  writeDependencyStamp(root);
+  // The linker decides the layout node_modules was installed in.
+  writeFileSync(join(root, 'bunfig.toml'), '[install]\nlinker = "isolated"\n');
+  expect(dependencyStampProblem(root)).toContain(INSTALL);
+  writeDependencyStamp(root);
+  expect(dependencyStampProblem(root)).toBeUndefined();
+});
 
 test('a lockfile that changed after the install stops the check with the command, and the install clears it', () => {
   const root = checkout();

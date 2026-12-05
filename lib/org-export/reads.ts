@@ -4,7 +4,7 @@ import { loggedRead } from '@/lib/data/read-request-cache';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { ActionResult } from '@/lib/action-result';
 import type { AdminClient } from '@/lib/supabase/admin';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import type { OrganizationExportView, PartState } from './view';
 

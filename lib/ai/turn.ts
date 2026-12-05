@@ -23,6 +23,7 @@ import { AI_PROMPT_VERSION } from '@/lib/ai/prompt/system-prompt';
 import { isAiReleasedFor } from '@/lib/ai/release-gate';
 import { readAiOrganizationSwitch } from '@/lib/ai/settings';
 import { rowFromItem } from '@/lib/ai/thread-rows';
+import type { AiSubject } from '@/lib/ai/subject';
 import type { AiThreadRow } from '@/lib/ai/thread-types';
 import { toToolSet } from '@/lib/ai/tools/define-tool';
 import { aiToolsFor } from '@/lib/ai/tools/registry';
@@ -66,6 +67,8 @@ export type AiTurnCommand = {
   text: string;
   /** The person's uploads this message attaches; the model reads one only through a tool's extractor. */
   fileIds?: readonly string[];
+  /** The page object the message names (B8): the model reads its id in a note and loads it through a tool. */
+  subject?: AiSubject;
 };
 
 /** Why a turn did not start. Every code is stable; the client shows its own German text. */
@@ -384,6 +387,7 @@ async function runTurn(context: TurnContext): Promise<AiTurnEnd> {
       const modelContext = await buildAiContext({
         tools: aiToolsFor(command.role),
         thread: [...history, { role: 'user', text: command.text }],
+        subject: command.subject,
         // The thread leaves room for the turn's tool results, which share their own cap, and their framing.
         inputTokenCap: limits.maxInputTokens - limits.maxToolResultBytes - limits.toolFramingBytes,
       });

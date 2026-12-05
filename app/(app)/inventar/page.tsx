@@ -1,5 +1,13 @@
 import { redirect } from 'next/navigation';
 
+import { EmployeeInventoryContent } from '@/components/inventar/employee-inventory-content';
+import { RegionLoadError } from '@/components/shared/region-load-error';
+import { PageHeader } from '@/components/shared/page-header';
+import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { resolveActionContext } from '@/lib/org/action-context';
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { readEmployeeInventoryStock } from '@/lib/inventory/employee-stock-read';
+
 import { InventoryContent } from '@/components/inventar/inventory-content';
 import { getInventoryMovementHistory, getInventoryOverview } from '@/lib/inventory/catalog-actions';
 import { inventoryPageQuerySchema } from '@/lib/inventory/list-page';
@@ -10,6 +18,31 @@ export default async function InventoryPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const auth = await resolveActionContext();
+  if (!auth.success) {
+    if (auth.error === 'not_authenticated' || auth.error === 'no_active_org') redirect('/login');
+    throw new Error('Failed to establish inventory access');
+  }
+  if (!auth.context.isManagerOrAbove) {
+    const result = await readEmployeeInventoryStock(
+      createSupabaseAdminClient(),
+      auth.context.orgId,
+      await searchParams,
+    );
+    if (result.success) return <EmployeeInventoryContent stock={result.stock} />;
+    return (
+      <PageShell>
+        <PageHeader title="Inventar" />
+        <PageBody>
+          <RegionLoadError>
+            {result.error === 'row_overflow'
+              ? 'Es gibt zu viele aktive Lager. Bitte das Büro, die Lager zu prüfen, und lade die Seite danach neu.'
+              : 'Die Bestände konnten nicht geladen werden. Versuche es erneut.'}
+          </RegionLoadError>
+        </PageBody>
+      </PageShell>
+    );
+  }
   const params = await searchParams;
   // The movement history is read only for its own tab, beside the overview.
   const showsHistory = inventoryPageQuerySchema.safeParse(params).data?.tab === 'movements';

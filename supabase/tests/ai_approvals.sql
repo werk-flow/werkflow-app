@@ -14,7 +14,8 @@ begin
   foreach signature in array array[
     'public.record_ai_approval(uuid, uuid, uuid, text, text, text, jsonb, jsonb, text, text, text, text)',
     'public.read_ai_card(uuid, uuid, uuid, uuid[])',
-    'public.decide_ai_card(uuid, uuid, uuid, text, jsonb)'
+    'public.decide_ai_card(uuid, uuid, uuid, text, jsonb)',
+    'public.read_office_attention_sets(uuid, uuid, integer)'
   ] loop
     if has_function_privilege('anon', signature, 'execute')
       or has_function_privilege('authenticated', signature, 'execute') then
@@ -449,6 +450,29 @@ begin
   if v_first is distinct from 'ai_approval_expired' or v_second is distinct from 'expired' then
     raise exception 'An expired approval ran or did not close as expired';
   end if;
+  -- The author's Aufgaben hold exactly their open, unexpired approvals, each with its card's title;
+  -- another person of the organization, its admin too, gets none of them.
+  if jsonb_array_length(public.read_office_attention_sets(v_org, v_author, 50) -> 'ai_approvals')
+      is distinct from (select count(*)::integer from public.ai_approvals
+        where organization_id = v_org and user_id = v_author and status = 'pending' and expires_at > now())
+    or (select count(*) from public.ai_approvals
+        where organization_id = v_org and user_id = v_author and status = 'pending' and expires_at > now()) = 0
+    or jsonb_array_length(public.read_office_attention_sets(v_org, 'ae600000-0000-4000-8000-000000000001', 50)
+        -> 'ai_approvals') is distinct from 0 then
+    raise exception 'Aufgaben do not hold exactly the author''s open approvals';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(public.read_office_attention_sets(v_org, v_author, 50) -> 'ai_approvals') entry
+    where entry ->> 'title' is distinct from 'Neue Anfrage'
+  ) then
+    raise exception 'An Aufgaben entry lost its card title';
+  end if;
+  -- While WerkFlow KI is switched off, no card can be decided, so none is a task.
+  perform public.set_ai_organization_enabled(v_org, 'ae600000-0000-4000-8000-000000000001', false);
+  if jsonb_array_length(public.read_office_attention_sets(v_org, v_author, 50) -> 'ai_approvals') is distinct from 0 then
+    raise exception 'A switched-off organization kept WerkFlow KI tasks';
+  end if;
+  perform public.set_ai_organization_enabled(v_org, 'ae600000-0000-4000-8000-000000000001', true);
   -- An expired change no longer waits: the card's other change is decided without it.
   if pg_temp.card_verdict(v_author, array['aged:1']) is distinct from 'ok' then
     raise exception 'An expired change kept its card from being decided';

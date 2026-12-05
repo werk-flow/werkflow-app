@@ -19,7 +19,7 @@ import {
 import type { AssignmentEvaluation } from '@/lib/qualifications/types';
 import { loadActiveSicknessSpansByRecord } from '@/lib/sickness/server';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
-import type { Database, Json, Tables } from '@/lib/supabase/database.types';
+import type { Database, Json, Tables } from '@werkflow/database-types';
 import { toJson } from '@/lib/supabase/json';
 import { loadApprovedVacationSpansByRecord } from '@/lib/vacation/server';
 import { loadSchoolDaySpansByRecord } from '@/lib/personnel/school-day-server';

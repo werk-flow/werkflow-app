@@ -2,11 +2,14 @@ import type { Page } from '@playwright/test';
 
 import { expect, test } from '../support/fixtures';
 import { standaloneScreen } from '../../../lib/testing/selection/standalone-route-inventory';
-import { settleLiveShell } from '../support/performance-steps';
+import { shellSettlePlan } from '../support/acceptance-settle-plan';
+import { settleShell } from '../support/settle-shell';
+import { documentViewerFrame } from '../../golden/support/steps/documents';
 import { openStandaloneScreen } from '../support/standalone-sessions';
 import {
   APP_FAMILY_RUN_ORDER,
   STANDALONE_FAMILIES,
+  stepCalendarToNextWeek,
   type AppFamily,
   type StandaloneFamily,
 } from '../support/visual-families';
@@ -65,12 +68,16 @@ async function expectAppFamily(
     await expect(main.getByRole('heading', { level: 1, name: family.heading, exact: true })).toBeVisible();
     if (family.title)
       await expect(main.getByRole('heading', { level: 2, name: family.title, exact: true })).toBeVisible();
+    if (family.embeddedCalendar) await stepCalendarToNextWeek(page);
     // The shell's live reads land after the page body, some without a skeleton (the nav's badge counts).
-    await settleLiveShell(page);
+    const framedPage = route === '/einstellungen/dokumente';
+    // The sample PDF frame replaces its skeleton on this page, with no dialog trigger to settle before.
+    if (framedPage) await expect(documentViewerFrame(main, 'Musterangebot')).toBeVisible();
+    await settleShell(page, shellSettlePlan(framedPage ? 'framed-page' : 'page').whenReady);
     await settlePage(page, pageBody(main));
   };
   await expectFamilyReferences(page, family.id, open, replacements, {
-    calendarWeek: family.calendarWeek ?? false,
+    calendarWeek: Boolean(family.calendarWeek ?? family.embeddedCalendar),
   });
 }
 

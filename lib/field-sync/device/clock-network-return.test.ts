@@ -1,6 +1,5 @@
-import 'fake-indexeddb/auto';
-
-import { beforeEach, expect, mock, setSystemTime, test } from 'bun:test';
+import { afterAll, beforeEach, expect, mock, setSystemTime, test } from 'bun:test';
+import { preserveTestProperties } from '@/lib/testing/test-properties';
 
 import {
   WORKER,
@@ -10,6 +9,7 @@ import {
   keptIds,
   resetDevice,
   sentBodySchema,
+  installTimeOutboxStorage,
 } from '@/lib/testing/fixtures/time-outbox';
 
 // The network's return and a send in flight (decision record 0010, the amendment "the network's
@@ -38,12 +38,15 @@ else
   });
 
 async function isolatedTests(): Promise<void> {
+  afterAll(() => setSystemTime());
+  installTimeOutboxStorage();
   /** The operation id of each request the server got, or that left without reaching it. */
   const sent: string[] = [];
   /** While set, a request never answers, as in a dead spot; like a browser's, it fails once aborted. */
   let deadSpot = false;
   const onlineListeners: (() => void)[] = [];
 
+  afterAll(preserveTestProperties(globalThis, 'window', 'fetch'));
   Object.assign(globalThis, {
     window: {
       addEventListener: (type: string, listener: () => void) => {

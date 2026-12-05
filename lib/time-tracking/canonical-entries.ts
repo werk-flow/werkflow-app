@@ -4,7 +4,7 @@ import { readCompleteRows, readInBatches, LIST_ROW_CAP } from '@/lib/supabase/qu
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
 import type { ActionResult } from '@/lib/action-result';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 import {
   projectTimeSegmentsToLegacyTransitions,
   splitSegmentAtLocalDayBoundaries,
@@ -166,6 +166,7 @@ export function projectedTransitionEntries(
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       activityKind: segment.kind,
+      ...(segment.kind === 'standby' ? { standbyContext: segment.standbyContext } : {}),
       canonicalSegmentId: segment.id,
       sourceKind: 'canonical_segment',
       sourceVersion: row.updated_at,
@@ -206,6 +207,7 @@ function jobSliceEntries(
         createdAt: row.created_at,
         updatedAt: row.updated_at,
         activityKind: segment.kind,
+        ...(segment.kind === 'standby' ? { standbyContext: segment.standbyContext } : {}),
         canonicalSegmentId: segment.id,
         sourceKind: 'canonical_segment' as const,
         sourceVersion: row.updated_at,

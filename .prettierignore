@@ -7,7 +7,7 @@
 *.yml
 
 # Generated, vendored or byte-compared content
-lib/supabase/database.types.ts
+packages/database-types/database.types.ts
 lib/testing/selection/coverage-map.json
 lib/testing/performance-baselines.json
 lib/testing/workload-archive/

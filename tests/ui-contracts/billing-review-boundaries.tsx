@@ -5,7 +5,8 @@ import type { BillingReview, BillingSource, BillingStep } from '@/lib/orders/bil
 
 // „Abrechnung prüfen“ of a made-up job (docs/features/jobs-and-projects.md):
 // one ordered Montage, used pipe, and one saved step; a refresh brings
-// Lena's approved time after a Zeitkorrektur lowered it. The save answers
+// Lena's approved time after a Zeitkorrektur lowered it, another a released
+// Nachtrag's radiator. The save answers
 // through the write gate (billing-review-service-boundaries.ts); the page's
 // refreshes are held until the spec lets them land: one that adds a used
 // fitting without a step, one with a step another person saved, and the one
@@ -80,6 +81,29 @@ const lenaTime: BillingSource = {
   notBillable: false,
 };
 
+/** A line of a released change from an accepted Nachtragsangebot, at its own price. */
+const radiator: BillingSource = {
+  ...montage,
+  kind: 'nachtrag',
+  id: '95500000-0000-4000-8000-000000000911',
+  number: '1.1',
+  name: 'Heizkörper 600 x 1000',
+  unit: 'piece',
+  unitLabel: 'Stk.',
+  available: 2_000,
+  price: { unitPriceCents: 45000, priceQuantity: 1, taxRateBasisPoints: 1900 },
+};
+
+/** A credit line of the same change: open, negative, and no Zeitkorrektur. */
+const radiatorCredit: BillingSource = {
+  ...radiator,
+  id: '95500000-0000-4000-8000-000000000912',
+  number: '1.2',
+  name: 'Gutschrift Altgerät',
+  available: -1_000,
+  price: { unitPriceCents: 5000, priceQuantity: 1, taxRateBasisPoints: 1900 },
+};
+
 function step(id: string, number: number, createdBy: string): BillingStep {
   return {
     id,
@@ -123,6 +147,7 @@ const initial: BillingReview = {
     href: '/auftraege/AUF-2026-031',
   },
   orders: [{ ...order, sources: [montage] }],
+  changes: [],
   material: [pipe],
   time: [],
   timeRevision: 7,
@@ -134,6 +159,17 @@ const handedOnOne = { ...montage, handedOn: { billable: 2_000, excluded: 0 } };
 const refreshes: Record<string, (review: BillingReview) => BillingReview> = {
   'Verbrauch aktualisieren': (review) => ({ ...review, material: [...review.material, fitting] }),
   'Zeitkorrektur laden': (review) => ({ ...review, time: [lenaTime] }),
+  'Nachtrag freigeben': (review) => ({
+    ...review,
+    changes: [
+      {
+        id: '95500000-0000-4000-8000-000000000901',
+        offerNumber: 'ANG-2026-022',
+        title: 'Zusätzlicher Heizkörper Bad',
+        sources: [radiator, radiatorCredit],
+      },
+    ],
+  }),
   'Fremden Schritt laden': (review) => ({
     ...review,
     orders: [{ ...order, sources: [handedOnOne] }],

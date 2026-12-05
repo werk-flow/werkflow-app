@@ -2,6 +2,7 @@ Menü öffnen
 Einstellungen
 Dokumente & Briefpapier
 Rechnungen
+Großhändler
 Kalender
 Kalender
 Legt fest, wie Termine, Einsätze und Planungsansichten funktionieren.

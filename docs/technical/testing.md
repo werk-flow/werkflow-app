@@ -17,7 +17,9 @@ Write each test at its boundary while building the behavior.
 7. Probe a lint rule with `createProbeLinter()` from `eslint-rules/probe-linter.mjs`, never `new ESLint()`.
 8. Script secrets: `curl_headers` or `PGPASSWORD`, never arguments (`lib/conventions/script-secrets-off-argv.test.ts`).
 
-A useful test survives an equivalent implementation. Check a regression test against the broken case. Keep catalog-clause coverage when moving an assertion. A runner test that enforces an author rule opens with `// Rule test:`.
+Keep assertions valid across equivalent implementations. Prove a regression test fails on the broken case. Preserve catalog coverage. An author-rule test opens with `// Rule test:`.
+
+The [unit preload](../../scripts/unit-test-preload.ts) fails a file that leaves a global double installed.
 
 ### Property tests
 
@@ -37,10 +39,12 @@ Money, time and date rules get property tests of their spec's invariants.
 
 ### Run checks while you work
 
-1. After each edit: `bun run test:unit <path>`, `bun run test:ui <spec>`, or `bun run test:verify --group <id>` for one SQL or browser group.
-2. Before you push: `bun run check:changed`, for every file changed since the merge base, committed or not.
-3. Before you finish: `bun run test:plan`, and read why each group is selected.
-4. At the end: `bun run test:verify` for the whole plan ([on Boat](boat-verification.md) with a key).
+1. After each edit, run `bun run test:unit <path>`, `bun run test:ui <spec>`, or `bun run test:verify --group <id>`.
+2. Before pushing, run `bun run check:changed` on your changes since the merge base, including uncommitted files. After merging `main`, run `bun run test:unit`.
+3. `bun run test:plan` shows why each group runs.
+4. Run the plan with `bun run test:verify` ([on Boat](boat-verification.md) with a key).
+
+Declare custom convention scan inputs with repository-relative globs in `// check:changed scans <globs>`.
 
 ### Wait for a long run
 
@@ -100,9 +104,9 @@ After a failed release run, pass every failed group with `--group` before the ne
 `.github/workflows/ci.yml` runs on new PR heads, queue entries and pushes; `Check` is its required check ([decision 0012](../decisions/0012-pull-requests-ci-and-releases.md#ci)). Jobs: `lib/testing/ci/dag.ts`, `scripts/ci/job.ts`.
 
 - **Tiers.** A PR's run is the fast tier: Fast, SQL and E-invoices, skipped on empty selections. Integration adds Component contracts and browser shards.
-- **Selection.** `lib/testing/selection/ci-plan.ts` picks browser groups by change-mode rules against the run's base. Every group runs on an unreadable diff, a full run or an every-group input (`toolingClass`); tooling changes run a sample.
+- **Selection and cost.** Tier 2: Plan checks each PR against the [measured integration limit](../../lib/testing/selection/ci-cost-limit.json). Above it, require a verified integration input, an unreadable Git diff, an open `ci-alert` reference, or a `CI cost: <reason>` line with the owner's `approved: ci cost` label. `lib/testing/ci/cost-guard.ts` enforces the rule before reuse. Add the reason before the label. CI cost label changes rerun Plan.
 - **Reuse and Check.** A push of an integration-tested landing skips jobs; a CI runner's pass stands for its job on an identical tree and base (`lib/testing/ci/reuse.ts`). `Check` fails closed (`lib/testing/ci/check.ts`).
-- **Full run and release gate.** A full run (`ci.yml` with `full`) runs nightly, in the release, and on `main` when `bun scripts/ci/full-run.ts due` says so. `release.yml` ships a commit only after its newest `Full run / Check` passed, or runs one.
+- **Full run and release gate.** A full run (`ci.yml` with `full`) runs [nightly](recovery-and-incidents.md#monitoring), at release, and by day when `bun scripts/ci/full-run.ts due` finds work. `release.yml` ships a commit only after its newest `Full run / Check` passed, or runs one.
 - **Date look-ahead.** The [monitoring cadence](recovery-and-incidents.md#monitoring) keeps each date's first and last window check with fewer repeats.
 - **Caps.** Target 9,000 job-minutes daily; `lib/testing/ci-caps.test.ts` checks PR cancelling, `max-parallel`, nightly skips, timeouts.
 - **Stand-in.** `scripts/ci/run-commit.ts` runs a commit (mirror: `CI_EXECUTOR=mirror`), `scripts/ci/queue.ts` the queue.
@@ -188,13 +192,13 @@ Classes:
 
 Only `environment` allows one retry on unchanged inputs: a browser group's after a passing diagnostic and the cleanup, any other group's at once. The diagnostic replays the failed test on its retained world (`--reuse-run`), or on a fresh one (`--fresh-for`) when the test wrote to it or ran on Boat. A second failure on those inputs needs a change.
 
-A preflight failure that creates no run, or a heavy group held back [without Boat](boat-verification.md#fallback), is blocked verification, not a product failure. If the host kills a run, confirm the lock owner is gone, then run `bun run test:runs recover-interrupted <run-key> "<observed interruption>"`.
+A failed preflight or a group held back [without Boat](boat-verification.md#fallback) blocks verification. After a host kill, confirm the lock owner is gone. Then run `bun run test:runs recover-interrupted <run-key> "<observed interruption>"`.
 
 ## Recurring traps
 
 Check these first.
 
-- **The tree's own migration.** The shared stack holds only `main`'s migrations. `test:verify` names the drift and [sends a cheap plan to Boat](boat-verification.md#how-a-run-picks-boat). A local failure on an object the stack lacks is `environment`.
+- **The shared stack.** `test:verify` names migration drift and [sends cheap plans to Boat](boat-verification.md#how-a-run-picks-boat). If Docker cannot reach the SQL target, the group fails and logs the connection error. Classify that failure as `environment`. Classify a missing object as `environment` only if stack drift explains its absence.
 - **Stale fakes.** When a read changes its `select` shape, update every unit-test fake of that table. Embedded relations come back as arrays.
 - **The agent's tool killed the run.** A background limit or session end (SIGTERM, exit 137) is `environment`; [start it notified](#wait-for-a-long-run) next time.
 - **Host network.** `net::ERR_NETWORK_CHANGED`, or a Realtime socket that reconnects every few seconds, is `environment`. Run no heavy load beside a browser or measured group.

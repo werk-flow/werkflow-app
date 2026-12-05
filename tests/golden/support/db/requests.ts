@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Database } from '../../../../lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { createAdminClient, persisted, type Persisted } from './shared';
 
 type RequestEnums = Database['public']['Enums'];

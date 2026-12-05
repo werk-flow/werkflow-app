@@ -11,7 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { TIME_CORRECTION_KIND_LABELS, type TimeCorrectionKind } from '@/lib/time-corrections/types';
 import type { TimeEntry, TimeSegmentKind } from '@/lib/time-tracking/types';
-import { Constants } from '@/lib/supabase/database.types';
+import { Constants } from '@werkflow/database-types';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 import { isManagerRole } from '@/lib/roles';
 import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';

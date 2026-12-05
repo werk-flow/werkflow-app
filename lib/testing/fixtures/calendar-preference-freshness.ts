@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
-import type { Json } from '@/lib/supabase/database.types';
+import type { Json } from '@werkflow/database-types';
 
 // Isolate module mocks from the unit process. Exercise the actual server reader.
 mock.module('server-only', () => ({}));

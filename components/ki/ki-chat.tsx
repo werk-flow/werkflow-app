@@ -28,7 +28,7 @@ import {
 } from './use-ki-chat';
 
 /** First contact says that this is AI (B20). */
-function KiIntro(): React.JSX.Element {
+export function KiIntro(): React.JSX.Element {
   'use memo';
   return (
     <div className="space-y-2">
@@ -62,7 +62,7 @@ function eachFileOnce(messages: readonly TimelineEntry[]): readonly TimelineEntr
 }
 
 /** The thread's saved entries with the running turn's messages in place of their saved copies. */
-function shownMessages(view: ThreadView | undefined, live: LiveTurn | null): readonly TimelineEntry[] {
+export function shownMessages(view: ThreadView | undefined, live: LiveTurn | null): readonly TimelineEntry[] {
   const saved: readonly TimelineEntry[] = view?.window?.messages ?? [];
   if (!live) return eachFileOnce(saved);
   const turn = live.started ? [...live.files, live.user, answerMessage(live)] : [...live.files, live.user];
@@ -101,7 +101,7 @@ function KiThreads({
   );
 }
 
-function KiThread({
+export function KiThread({
   organizationId,
   threadId,
   view,
@@ -115,7 +115,8 @@ function KiThread({
   threadId: string;
   view: ThreadView | undefined;
   live: LiveTurn | null;
-  onBack: () => void;
+  /** „Alle Chats“ on a phone; a panel has none. */
+  onBack?: () => void;
   onRetry: (threadId: string) => void;
   onLoadOlder: (threadId: string, beforeSequence?: number) => Promise<unknown>;
   onAnswer: (text: string) => void;
@@ -138,10 +139,12 @@ function KiThread({
     view?.window?.hasOlder === true && !view.failed && !older.isPending && asked !== oldest;
   return (
     <>
-      <Button variant="link" className="md:hidden" onClick={onBack}>
-        <ArrowLeft />
-        Alle Chats
-      </Button>
+      {onBack && (
+        <Button variant="link" className="md:hidden" onClick={onBack}>
+          <ArrowLeft />
+          Alle Chats
+        </Button>
+      )}
       {view?.failed && (
         <SectionError title="Der Chat konnte nicht geladen werden" onRetry={() => onRetry(threadId)}>
           Prüf deine Verbindung und lade ihn noch einmal.
@@ -174,7 +177,7 @@ function without<Entry>(all: Readonly<Record<string, Entry>>, threadId: string):
  * meanwhile, busy through a switch to another chat and back, and its failure
  * stays visible: on the card while it waits, else above the composer.
  */
-function KiInput({
+export function KiInput({
   organizationId,
   threadId,
   entries,

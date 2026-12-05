@@ -50,6 +50,9 @@ const storedClockFactsSchema = z.object({
   // A clock stored before the tracked break has none: its break is the tracked one wherever a manual rule reads it.
   trackedBreakMinutes: minutes.optional(),
   standbyMinutes: minutes,
+  // A clock stored before the standby rule has neither: all its standby counts, as it did.
+  uncountedStandbyMinutes: minutes.optional(),
+  standbyCountsAsWorkingTime: z.boolean().optional(),
   travelMinutes: minutes,
   calloutMinutes: minutes,
   internalMinutes: minutes,
@@ -72,10 +75,17 @@ const storedClockFactsSchema = z.object({
 export type StoredClockFacts = z.infer<typeof storedClockFactsSchema>;
 
 /** The stored clock as the live clock the outbox applies its events to; names stay empty until the server's next read. */
-function liveClockOf({ trackedBreakMinutes, ...stored }: StoredClockFacts): LiveClockState {
+function liveClockOf({
+  trackedBreakMinutes,
+  uncountedStandbyMinutes,
+  standbyCountsAsWorkingTime,
+  ...stored
+}: StoredClockFacts): LiveClockState {
   return {
     ...stored,
     trackedBreakMinutes: trackedBreakMinutes ?? stored.breakMinutes,
+    uncountedStandbyMinutes: uncountedStandbyMinutes ?? 0,
+    standbyCountsAsWorkingTime: standbyCountsAsWorkingTime ?? true,
     activeJobInfo: null,
     resumeJobInfo: null,
   };

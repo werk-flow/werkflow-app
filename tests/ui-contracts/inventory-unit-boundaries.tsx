@@ -49,8 +49,12 @@ function overviewItem(id: string, name: string, unit: string): InventoryOverview
     totalOnHand: 4,
     plannedQuantity: 0,
     availableQuantity: 4,
+    reservedQuantity: 0,
+    shortfallQuantity: 0,
     stockStatus: 'in_stock',
-    stockByLocation: [{ locationId: 'lager', locationName: 'Hauptlager', quantityOnHand: 4 }],
+    stockByLocation: [
+      { locationId: 'lager', locationName: 'Hauptlager', quantityOnHand: 4, reservedQuantity: 0 },
+    ],
     assetInstanceCount: 0,
   };
 }

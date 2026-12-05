@@ -109,7 +109,10 @@ async function recordAnswers(page: Page, origins: readonly string[]): Promise<()
 
 /** The tables and views of the public schema with their columns, as the generated types name them. */
 function publicRelations(): Map<string, string[]> {
-  const types = readFileSync(resolve(__dirname, '../../../lib/supabase/database.types.ts'), 'utf8');
+  const types = readFileSync(
+    resolve(__dirname, '../../../packages/database-types/database.types.ts'),
+    'utf8',
+  );
   const start = types.indexOf('\n  public: {\n    Tables: {\n');
   const end = types.indexOf('\n    Functions: {\n', start);
   if (start < 0 || end < 0) throw new Error('The public schema was not found in the generated types.');

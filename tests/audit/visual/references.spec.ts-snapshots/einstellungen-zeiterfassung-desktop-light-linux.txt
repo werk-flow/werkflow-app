@@ -40,6 +40,8 @@ Dokumente & Briefpapier
 Angebote als PDF
 Rechnungen
 Nummernkreis und Zahlungsziel
+Großhändler
+Zugänge für Shop und Preise
 Kalender
 Kalenderansichten und Regeln
 Zeiterfassung
@@ -47,8 +49,6 @@ Arbeitszeiten und Freigaben
 Mitarbeiter
 Freigaben und Vertretungen
 Kunden
-Kundenverwaltung und Defaults
-Datenexport
 Zeiterfassung
 Definiert Regeln für Zeitbuchungen, Pausen und Freigabeprozesse.
 Gilt für Haustechnik Krämer GmbH
@@ -75,6 +75,6 @@ Die gesamte Pause des Tages, nicht zusätzlich zur ersten Stufe.
 Die automatische Pause ist eine Rechenhilfe, kein Nachweis, dass die Pausen nach dem Arbeitszeitgesetz eingehalten wurden.
 Neue Regeln gelten sofort für offene und kommende Zeiterfassungen. Bereits abgeschlossene Historie wird nicht rückwirkend umgeschrieben.
 Zeiterfassung speichern
-Feiertagskalender
-Wähle das Bundesland, dessen gesetzliche Feiertage für die Sollarbeitszeit gelten. An Feiertagen ist die Sollzeit 0.
+Bereitschaft ohne Einsatz
+Rufbereitschaft, also Bereitschaft von zu Hause oder ohne festen Ort: Zählt sie als Arbeitszeit, auch wenn kein Einsatz kommt? Das gilt für Tag, Woche und Überstunden
 Nicht eingestempelt

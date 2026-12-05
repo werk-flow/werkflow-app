@@ -12,6 +12,7 @@ import {
   type BreakPolicyValues,
   type TimeBreakdown,
 } from './settings';
+import { standbyCountsOn, startsUncountedStandby, uncountedStandbySessionMinutes } from './standby-rule';
 import type { TimeEntry, WorkSession } from './types';
 import { dayBreakPolicy } from './weekly';
 
@@ -31,6 +32,10 @@ export type MemberStatus = {
   standbyMinutes: number;
   /** Whether the running activity is standby: its minutes grow the standby too. Never during a break. */
   isOnStandby: boolean;
+  /** Today's closed standby that is no working time (`standby-rule.ts`); part of `standbyMinutes`. */
+  uncountedStandbyMinutes: number;
+  /** Whether the running standby is no working time: its minutes grow the uncounted standby too. */
+  isOnUncountedStandby: boolean;
   /** Today's closed tracked break, part of `todayMinutes`; only a manual rule deducts it. */
   trackedBreakMinutes: number;
   /** The rule the day counts by (`dayBreakPolicy`): the current one while the clock runs. */
@@ -51,8 +56,15 @@ function latestClockInEntry(memberEntries: TimeEntry[]): TimeEntry | undefined {
 /** A member without a status has recorded nothing today. */
 const NO_TIME: TimeBreakdown = { workMinutes: 0, breakMinutes: 0, overtimeMinutes: 0 };
 
-/** One member's status today, from that member's entries of the day. */
-export function memberStatusOf(memberEntries: TimeEntry[], settings: BreakPolicy): MemberStatus {
+/**
+ * One member's status on a Berlin day (`localDate`), from that member's
+ * entries of the day; the day's standby counts by that day's rule.
+ */
+export function memberStatusOf(
+  memberEntries: TimeEntry[],
+  settings: BreakPolicy,
+  localDate: string,
+): MemberStatus {
   const currentState = deriveCurrentClockState(memberEntries);
   const breakPolicy = dayBreakPolicy(settings, memberEntries, currentState.isClockedIn);
   const workSessions = calculateWorkSessions(memberEntries);
@@ -64,6 +76,8 @@ export function memberStatusOf(memberEntries: TimeEntry[], settings: BreakPolicy
   const todayMinutes = trackedWorkMinutes + trackedBreakMinutes;
   // The latest open session is the running one; an earlier unpaired start does not run.
   const runningSession = workSessions.findLast((session) => session.clockOut === null && !session.isOrphan);
+  const runningActivity = currentState.status === 'working' ? runningSession : undefined;
+  const ruleCountsStandby = standbyCountsOn(settings.standbyRules, localDate);
 
   // If clocked in, find the last clock_in timestamp and check if it's pending
   let clockInTime: string | null = null;
@@ -84,8 +98,10 @@ export function memberStatusOf(memberEntries: TimeEntry[], settings: BreakPolicy
     statusStartedAt: currentState.statusStartedAt,
     todayMinutes,
     standbyMinutes,
-    isOnStandby:
-      currentState.status === 'working' && runningSession !== undefined && isStandby(runningSession),
+    isOnStandby: runningActivity !== undefined && isStandby(runningActivity),
+    uncountedStandbyMinutes: uncountedStandbySessionMinutes(workSessions, ruleCountsStandby),
+    isOnUncountedStandby:
+      runningActivity !== undefined && startsUncountedStandby(runningActivity.clockIn, ruleCountsStandby),
     trackedBreakMinutes,
     breakPolicy,
   };
@@ -113,6 +129,11 @@ export function memberLiveDay(
     {
       presenceMinutes,
       standbyMinutes: liveMinutes(status.standbyMinutes, runningAs(status.isOnStandby), atMs),
+      uncountedStandbyMinutes: liveMinutes(
+        status.uncountedStandbyMinutes,
+        runningAs(status.isOnUncountedStandby),
+        atMs,
+      ),
       trackedBreakMinutes: liveMinutes(
         status.trackedBreakMinutes,
         runningAs(status.status === 'on_break'),

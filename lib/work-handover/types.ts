@@ -1,4 +1,4 @@
-import type { Database, Json } from '@/lib/supabase/database.types';
+import type { Database, Json } from '@werkflow/database-types';
 import type { WorkExecutionState, WorkTargetType } from '@/lib/work-lifecycle/types';
 export type WorkHandoverDraftItem = Database['public']['Tables']['work_handover_draft_items']['Row'];
 type WorkHandoverRelease = Database['public']['Tables']['work_handover_releases']['Row'];

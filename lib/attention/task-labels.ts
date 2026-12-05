@@ -1,7 +1,7 @@
 // The labels and links that several attention task derivations share.
 
 import { formatProfileName } from '@/lib/members/profile-name';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 
 type WorkTargetJob = Pick<Tables<'jobs'>, 'title' | 'description' | 'job_number'>;
 type WorkTargetProject = Pick<Tables<'projects'>, 'name' | 'description' | 'project_number'>;

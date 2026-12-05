@@ -7,8 +7,11 @@
 import { useEffect, useState } from 'react';
 
 import { KiChat } from '@/components/ki/ki-chat';
+import { KiPanel, type KiPanelKept } from '@/components/ki/ki-panel';
 import { describeTurnRefusal, type TurnEvent, type TurnOutcome } from '@/components/ki/turn-client';
 import { BannerProvider } from '@/components/ui/banner';
+import { Button } from '@/components/ui/button';
+import { PANEL_THREAD } from './ki-panel-thread';
 import type { KiLiveEvent } from '@/lib/ai/live/events';
 import type { AiThreadSummary, AiThreadWindow } from '@/lib/ai/thread-types';
 
@@ -179,6 +182,32 @@ export function KiChatContractFixture(): React.JSX.Element {
             initialWindow={null}
           />
         )}
+      </main>
+    </BannerProvider>
+  );
+}
+
+/** A job page's WerkFlow KI panel (components/ki/ki-panel.tsx) that kept a thread, opened by the spec. */
+export function KiPanelContractFixture(): React.JSX.Element {
+  const [open, setOpen] = useState(false);
+  const [kept, setKept] = useState<KiPanelKept | null>({
+    threadId: PANEL_THREAD,
+    window: { messages: [], hasOlder: false },
+  });
+  return (
+    <BannerProvider>
+      <main>
+        <h1>Komponentenverträge</h1>
+        <Button onClick={() => setOpen(true)}>Panel öffnen</Button>
+        <KiPanel
+          open={open}
+          onOpenChange={setOpen}
+          organizationId="00000000-0000-4000-8000-0000000000a1"
+          userId="00000000-0000-4000-8000-0000000000b1"
+          subject={{ kind: 'auftrag', id: '00000000-0000-4000-8000-0000000000f1' }}
+          kept={kept}
+          onKeep={setKept}
+        />
       </main>
     </BannerProvider>
   );

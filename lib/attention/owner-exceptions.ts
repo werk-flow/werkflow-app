@@ -73,6 +73,9 @@ function isOwnerException(task: AttentionTask, businessDate: string): boolean {
     case 'planning_visit_replan':
     case 'site_access_proposal':
     case 'job_past_last_visit':
+    // Only its author can confirm a WerkFlow KI change.
+    case 'ki_approval':
+    case 'order_extra_open':
       return false;
   }
 }

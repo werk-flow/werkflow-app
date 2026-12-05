@@ -7,7 +7,7 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "550ec4c31d4864dcee725c5e6a22fac305c7ecbffdb192c66b5d0a3779687e3f",
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 375, "height": 812 },
@@ -44,8 +44,8 @@
         },
         "document:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 17380, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 108969, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 17655, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 110500, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": { "reference": 1, "tolerance": 0 }
         },
         "font": {
@@ -80,8 +80,8 @@
         },
         "stylesheet": {
           "requests": { "reference": 2, "tolerance": 0 },
-          "encodedBytes": { "reference": 21991, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 119049, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 22141, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 120255, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         }
       },
@@ -466,6 +466,48 @@
           "to": { "reference": 66, "tolerance": 1 },
           "runKeys": ["2026-11-27T080322134Z-244985"],
           "reason": "The clock state reads the day's approved time corrections (read_time_correction_applications), so today's totals count the same records as the week (werk-flow/werkflow-planning#594): one database request per clock-state read."
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "document:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 17380, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 108969, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 1, "tolerance": 0 }
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 17655, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 110500, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 1, "tolerance": 0 }
+          },
+          "runKeys": ["2026-12-03T161514078Z-78bc99"],
+          "reason": "Employees get the Inventar sidebar entry (werk-flow/werkflow-planning#647): one link and the Boxes icon in every page's document"
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "stylesheet",
+          "from": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 21991, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 119049, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 22141, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 120255, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-04T031836345Z-aa1dee"],
+          "reason": "The new maintenance contract page and its matching skeleton add lg:col-span-3 for full-width description and internal note in the three-column desktop grid. Compiled Tailwind CSS compared at main c44fc1fb and merged head 809746369 is 116776 versus 116818 bytes, +42 bytes, with that single new selector. Main has grown another 1164 bytes since the stylesheet reference accepted in #659. Inspected emitted CSS: 116646 application bytes plus 3609 font bytes equals this run's 120255 decoded bytes, +1206 from 119049; both stylesheet requests remain. No equivalent existing utility preserves the layout. Keep the legitimate feature CSS; tolerance is unchanged."
+        },
+        {
+          "kind": "workload-carry-over",
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
         }
       ]
     },
@@ -475,7 +517,7 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "a85a5531c186713490c285d344aa6640fcea14033c031ea7f203d388984768a2",
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 375, "height": 812 },
@@ -677,6 +719,12 @@
           "to": { "reference": 550, "tolerance": 10 },
           "runKeys": ["2026-11-26T033159528Z-b2a91b"],
           "reason": null
+        },
+        {
+          "kind": "workload-carry-over",
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
         }
       ]
     },
@@ -686,7 +734,7 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "aae44ad46c9b694f007e5f09e05a706b81166d6f6af848a00737d325d6caaad2",
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 375, "height": 812 },
@@ -847,6 +895,12 @@
           "to": { "reference": 459, "tolerance": 9 },
           "runKeys": ["2026-11-26T033159528Z-b2a91b"],
           "reason": null
+        },
+        {
+          "kind": "workload-carry-over",
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
         }
       ]
     },
@@ -856,7 +910,7 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "0d5f0a916673aea8009551d6fdd6c146222f3f7954fc94e69318371b82747ab6",
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 375, "height": 812 },
@@ -979,6 +1033,12 @@
           },
           "runKeys": ["2026-11-21T055139543Z-159aab"],
           "reason": "#560: area skeletons load lazily, so the layout carries no office UI and this payload is smaller; nothing is missing"
+        },
+        {
+          "kind": "workload-carry-over",
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
         }
       ]
     },
@@ -988,7 +1048,7 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "3fcf7815e92f90b025a46697601384c7ee0d62dca9cc9552581b8c3bdca9c7bd",
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 375, "height": 812 },
@@ -1227,6 +1287,12 @@
           "to": { "reference": 24, "tolerance": 1 },
           "runKeys": ["2026-11-27T080322134Z-244985"],
           "reason": "The clock state reads the day's approved time corrections (read_time_correction_applications), so today's totals count the same records as the week (werk-flow/werkflow-planning#594): one database request per clock-state read."
+        },
+        {
+          "kind": "workload-carry-over",
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
         }
       ]
     },
@@ -1236,7 +1302,7 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "44e1ce072b2d29e951a061c44c7b3ec7cbaccec0e6428b59feee794bc4cee214",
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 375, "height": 812 },
@@ -1317,6 +1383,12 @@
           "fromDigest": "caedeec9a74c6fbf6237fed97e3018910554d62fde5058a92e281fb0b387c310",
           "toDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
           "reason": "#151 typed tests/audit/support/performance-profile.ts without changing the seeded workload: that file at its parent plus a run's archived counts reproduces the old digest exactly, so the edit alone moved it. The counts stay as reviewed."
+        },
+        {
+          "kind": "workload-carry-over",
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
         }
       ]
     },
@@ -1326,7 +1398,7 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "6bfa1480d7d32a5684360ee2f450592781f5752a71db05e9caf1832e7feeb73c",
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 375, "height": 812 },
@@ -1588,6 +1660,12 @@
           },
           "runKeys": ["2026-11-21T090946906Z-ec017e"],
           "reason": "#553's worker start leaves the organization card out of the employee's /dashboard render, on top of #485 (werk-flow/werkflow-planning#23)"
+        },
+        {
+          "kind": "workload-carry-over",
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
         }
       ]
     },
@@ -1597,7 +1675,7 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "dd194789800d44dda412501de7c97e8186f3ae066fb0ff7c37a0492d02332c1c",
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
@@ -1665,8 +1743,8 @@
         },
         "stylesheet": {
           "requests": { "reference": 2, "tolerance": 0 },
-          "encodedBytes": { "reference": 21991, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 119049, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 22141, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 120255, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         }
       },
@@ -2006,6 +2084,30 @@
           "to": { "reference": 92, "tolerance": 1 },
           "runKeys": ["2026-11-27T081200854Z-05f1fa"],
           "reason": "The clock state reads the day's approved time corrections (read_time_correction_applications), so today's totals count the same records as the week (werk-flow/werkflow-planning#594): one database request per clock-state read."
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "stylesheet",
+          "from": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 21991, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 119049, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 22141, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 120255, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-04T031836345Z-6b6e33"],
+          "reason": "The new maintenance contract page and its matching skeleton add lg:col-span-3 for full-width description and internal note in the three-column desktop grid. Compiled Tailwind CSS compared at main c44fc1fb and merged head 809746369 is 116776 versus 116818 bytes, +42 bytes, with that single new selector. Main has grown another 1164 bytes since the stylesheet reference accepted in #659. Inspected emitted CSS: 116646 application bytes plus 3609 font bytes equals this run's 120255 decoded bytes, +1206 from 119049; both stylesheet requests remain. No equivalent existing utility preserves the layout. Keep the legitimate feature CSS; tolerance is unchanged."
+        },
+        {
+          "kind": "workload-carry-over",
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
         }
       ]
     },
@@ -2015,7 +2117,7 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "6c03d2ad1f413ee819bdbd1208f6f4944ebfeea262a42bb4fed9a218ec7dd565",
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
@@ -2059,8 +2161,8 @@
         },
         "route:/auftraege/[jobNumber]": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 1220, "tolerance": { "relative": 1, "absolute": 512 } },
-          "decodedBytes": { "reference": 15161, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 6529, "tolerance": { "relative": 1, "absolute": 512 } },
+          "decodedBytes": { "reference": 15727, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {
@@ -2292,6 +2394,30 @@
           },
           "runKeys": ["2026-11-21T055139544Z-a5f23c"],
           "reason": "Owner-approved one-time exception 2026-11-20 (werk-flow/werkflow-planning#29), #560: the office UI the layout preloaded (date picker, select, popover, tabs, documents layout) now loads with the job page that uses it, on its first open; start-up 66 KB gzip lighter for every role"
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "route:/auftraege/[jobNumber]",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 1220, "tolerance": { "relative": 1, "absolute": 512 } },
+            "decodedBytes": { "reference": 15161, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 6529, "tolerance": { "relative": 1, "absolute": 512 } },
+            "decodedBytes": { "reference": 15727, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-03T092104169Z-02b0ce"],
+          "reason": "werk-flow/werkflow-planning#389: the office job page renders the new Abrechnungsgrundlage section, a client component whose reference and props (target, versions, order state) cross the server boundary; its versions are read only for a job that has one, so the request counts stay at the reference"
+        },
+        {
+          "kind": "workload-carry-over",
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
         }
       ]
     },
@@ -2301,7 +2427,7 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "4a5fcc50e80d21f56d8caa548a6c61e69df0782327326c54948d9ed960d86960",
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
@@ -2414,6 +2540,12 @@
           "to": { "reference": 745, "tolerance": 15 },
           "runKeys": ["2026-11-19T155027767Z-db164d"],
           "reason": null
+        },
+        {
+          "kind": "workload-carry-over",
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
         }
       ]
     },
@@ -2423,7 +2555,7 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "bbc6e784a88c05c49b3cf2643ec127bdda49defba3bc9240a9044bbb0f8e63b7",
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
@@ -2526,6 +2658,12 @@
           "to": { "reference": 4822, "tolerance": 114 },
           "runKeys": ["2026-11-09T194256952Z-696650"],
           "reason": null
+        },
+        {
+          "kind": "workload-carry-over",
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
         }
       ]
     },
@@ -2535,7 +2673,7 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "e7647ca92db8a09218bb8f699b6ad7b9436121be30e426b6b81f91f8be4edc4c",
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
@@ -2688,6 +2826,12 @@
           },
           "runKeys": ["2026-11-21T055139544Z-a5f23c"],
           "reason": "#560: area skeletons load lazily, so the layout carries no office UI and this payload is smaller; nothing is missing"
+        },
+        {
+          "kind": "workload-carry-over",
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
         }
       ]
     },
@@ -2697,7 +2841,7 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "b1e85967ef6758faa27e51adc5544e2cabcad65217bd4e67993a4def6f2cca37",
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
@@ -2778,6 +2922,12 @@
           "fromDigest": "caedeec9a74c6fbf6237fed97e3018910554d62fde5058a92e281fb0b387c310",
           "toDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
           "reason": "#151 typed tests/audit/support/performance-profile.ts without changing the seeded workload: that file at its parent plus a run's archived counts reproduces the old digest exactly, so the edit alone moved it. The counts stay as reviewed."
+        },
+        {
+          "kind": "workload-carry-over",
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
         }
       ]
     },
@@ -2787,7 +2937,7 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "d13e2461644951959461393f140ce8bc87326c4bb0afba845ef15cf4a34334a0",
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
@@ -2936,6 +3086,12 @@
           "fromDigest": "caedeec9a74c6fbf6237fed97e3018910554d62fde5058a92e281fb0b387c310",
           "toDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
           "reason": "#151 typed tests/audit/support/performance-profile.ts without changing the seeded workload: that file at its parent plus a run's archived counts reproduces the old digest exactly, so the edit alone moved it. The counts stay as reviewed."
+        },
+        {
+          "kind": "workload-carry-over",
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
         }
       ]
     },
@@ -2945,7 +3101,7 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "0b4fd73b80bf55727cf956371965fe08a888fef934c2581a6540fe07e141fcce",
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
@@ -3091,6 +3247,12 @@
           "to": null,
           "runKeys": ["2026-11-06T040531584Z-1a8d88", "2026-11-06T040730589Z-90bc16"],
           "reason": "On 2026-11-01 CI read this count as 906 (run 41303379980) and 1042 (run 41309276961) among 17 readings of 1035, so it does not repeat on this step (performance.md). The debt lead asked for the ungate on werk-flow/werkflow-planning#94; it was not an owner decision. The two runs named here are Linux PC runs that held 1035."
+        },
+        {
+          "kind": "workload-carry-over",
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
         }
       ]
     },
@@ -3100,7 +3262,7 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "49d2d86e7c4c64d85742c7cd519ef2a63676cc69a3f17c24a95cdf9e3b28cf92",
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
@@ -3501,6 +3663,12 @@
           "to": { "reference": 9, "tolerance": 0 },
           "runKeys": ["2026-11-26T082411972Z-d22cd4"],
           "reason": null
+        },
+        {
+          "kind": "workload-carry-over",
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
         }
       ]
     },
@@ -3510,7 +3678,7 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "85883b81346c248c99d89df77bd0708278889d41821a3a9f4e7928c30b144845",
-        "workloadDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
@@ -3535,8 +3703,8 @@
           "rows": null
         },
         "script": {
-          "requests": { "reference": 2, "tolerance": 0 },
-          "encodedBytes": { "reference": 17948, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "requests": { "reference": 3, "tolerance": 0 },
+          "encodedBytes": { "reference": 20802, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "decodedBytes": null,
           "rows": null
         }
@@ -3729,6 +3897,46 @@
           },
           "runKeys": ["2026-12-03T134852630Z-41ccc2"],
           "reason": "The employee-settings journey loads one route and two scripts instead of three (4 to 3 total requests). Its fresh route render and the same 11 backend calls return every expected row, with no prefetch or background reads; route and component renders stay at 1 and 465. Only a script request fell, which supports a bundle-layout change. The lab group retains no trace to identify the reused bundle. The lead accepted this freshness evidence."
+        },
+        {
+          "kind": "raise",
+          "target": "requests",
+          "from": { "reference": 3, "tolerance": 0 },
+          "to": { "reference": 4, "tolerance": 0 },
+          "runKeys": ["2026-12-03T175832003Z-b0fc65"],
+          "reason": "Turbopack chunk regrouping: the settings page's own 250-byte delegation-dialog loader is displaced into its own chunk by KI-14's lazy panel chunk on the job page; no read or behavior changed; owner accepted 2026-12-03 (werk-flow/werkflow-planning#20, decision 45)"
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "script",
+          "from": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 17948, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 3, "tolerance": 0 },
+            "encodedBytes": { "reference": 20802, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "runKeys": ["2026-12-03T175832003Z-b0fc65"],
+          "reason": "Turbopack chunk regrouping: the settings page's own 250-byte delegation-dialog loader is displaced into its own chunk by KI-14's lazy panel chunk on the job page; no read or behavior changed; owner accepted 2026-12-03 (werk-flow/werkflow-planning#20, decision 45)"
+        },
+        {
+          "kind": "ratchet",
+          "target": "requests",
+          "from": { "reference": 4, "tolerance": 0 },
+          "to": { "reference": 3, "tolerance": 0 },
+          "runKeys": ["2026-12-04T104652722Z-929c1d"],
+          "reason": null
+        },
+        {
+          "kind": "workload-carry-over",
+          "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
+          "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
+          "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
         }
       ]
     }

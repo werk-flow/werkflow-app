@@ -186,6 +186,8 @@ export function getInventoryActionErrorMessage(error: string): string {
     quantity_required: 'Bitte gib eine Menge größer als 0 ein.',
     stock_would_go_negative:
       'Der Bestand in diesem Lager reicht nicht aus. Wähle eine kleinere Menge oder ein anderes Lager.',
+    stock_reserved:
+      'In diesem Lager ist der Bestand für geplante Aufträge reserviert. Gib zuerst die Reservierung im Auftrag frei oder entnimm weniger.',
     save_failed: 'Der Artikel konnte nicht gespeichert werden.',
     create_failed: 'Das Lager konnte nicht gespeichert werden.',
   };

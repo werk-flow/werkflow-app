@@ -24,6 +24,7 @@ const timeEntry = z.object({
   updatedAt: text,
   activityKind: z.enum(['work', 'travel', 'break', 'standby', 'callout', 'internal_activity']).optional(),
   activitySelection: timeActivitySelectionSchema.optional(),
+  standbyContext: z.enum(['on_site', 'remote', 'unspecified']).optional(),
   canonicalSegmentId: text.optional(),
   sourceKind: z.enum(['legacy_entry', 'canonical_segment', 'correction_application']).optional(),
   sourceVersion: text.optional(),

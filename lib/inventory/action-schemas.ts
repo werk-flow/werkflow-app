@@ -113,7 +113,6 @@ export const updateJobMaterialLineSchema = z.object({
   itemId: uuidSchema.optional(),
   preferredLocationId: optionalId,
   plannedQuantity: amount.optional(),
-  isBillable: z.boolean().optional(),
   notes: nullableBoundedText(2000),
 });
 

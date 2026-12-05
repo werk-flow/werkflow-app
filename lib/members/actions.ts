@@ -12,7 +12,7 @@ import { memberRemovalFailure, memberTargetRefusal, strandedRemovalRefusal } fro
 import { z } from '@/lib/zod';
 import { logError } from '@/lib/logging';
 import { uuidSchema } from '@/lib/validation/uuid';
-import { Constants } from '@/lib/supabase/database.types';
+import { Constants } from '@werkflow/database-types';
 import { bueroMayManage, type OrgRole } from '@/lib/roles';
 import type { OrganizationResponsibility } from '@/lib/responsibilities/types';
 
