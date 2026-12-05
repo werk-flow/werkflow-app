@@ -465,6 +465,13 @@ const CASES = {
         version: 1,
       });
       assert.equal(shows(foreign.output, 'Dieses Angebot gibt es nicht.'), true);
+      const unsaved = (target: string) =>
+        assert.equal(
+          readerCalls('save_ai_offer_draft').length,
+          0,
+          `${target}: a refused draft must not reach the save`,
+        );
+      unsaved('a foreign offer');
       const foreignLeistung = await call(
         'positionen_entwerfen',
         {
@@ -477,6 +484,7 @@ const CASES = {
         },
         OFFER_SUBJECT,
       );
+      unsaved('a foreign Leistung');
       const foreignArticle = await call(
         'positionen_entwerfen',
         { titel: [{ titel: 'Material', positionen: [{ art: 'artikel', id: IDS.foreignItem, menge: '1' }] }] },
@@ -492,7 +500,7 @@ const CASES = {
         true,
         "another organization's Leistung is refused",
       );
-      assert.equal(readerCalls('save_ai_offer_draft').length, 0, 'a refused draft must not reach the save');
+      unsaved('a foreign article');
       assert.deepEqual(tableRows(world, 'ai_drafts'), [], 'no draft may be recorded');
       const own = await call('positionen_entwerfen', OWN_DRAFT, OFFER_SUBJECT);
       assert.equal(

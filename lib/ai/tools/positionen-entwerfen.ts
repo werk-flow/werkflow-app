@@ -159,7 +159,11 @@ async function positionForm(
     return { ...kept, key, ...(quantity !== undefined && kept.kind === 'free' ? { quantity } : {}) };
   }
   if (entry.art === 'frei') return freeForm(entry, key, quantity ?? '1');
-  const ref: InvoiceLineSourceRef = { kind: entry.art === 'leistung' ? 'leistung' : 'article', id: entry.id };
+  // The readers answer ids in lower case; a model may write one in upper case.
+  const ref: InvoiceLineSourceRef = {
+    kind: entry.art === 'leistung' ? 'leistung' : 'article',
+    id: entry.id.toLowerCase(),
+  };
   return catalogForm(ctx, offerId, ref, key, quantity ?? '1');
 }
 
@@ -170,19 +174,25 @@ async function positionForm(
  */
 const RECEIPT_BYTES = 2_000;
 
-/** What the model reads of a saved draft: its version and the free Positionen still at 0 €. */
-function savedValue(sections: readonly OfferSection[], contentVersion: number): ToolValue {
-  const positions = sections.flatMap((section, sectionIndex) => {
-    const numbers = positionNumbers(String(sectionIndex + 1), section.positions);
-    return section.positions.map((entry, positionIndex) => ({
-      entry,
-      nummer: numbers[positionIndex] ?? null,
-    }));
+/**
+ * What the model reads of a saved draft: its version and the free Positionen
+ * it added, which went in at 0 €, numbered as the editor prints them. A kept
+ * line keeps the office's price, 0 € too.
+ */
+function savedValue(
+  sections: readonly OfferSection[],
+  drafted: z.infer<typeof input>['titel'],
+  contentVersion: number,
+): ToolValue {
+  // The saved Titel hold the draft's lines one for one, in its order.
+  const preisFehlt = drafted.flatMap((section, sectionIndex) => {
+    const numbers = positionNumbers(String(sectionIndex + 1), sections[sectionIndex]?.positions ?? []);
+    return section.positionen.flatMap((entry, positionIndex) =>
+      entry.art === 'frei' ? [numbers[positionIndex] ?? ''] : [],
+    );
   });
-  const preisFehlt = positions.flatMap(({ entry, nummer }) =>
-    entry.kind === 'free' && !entry.source && entry.unitPriceCents === 0 ? [nummer] : [],
-  );
-  return { gespeichert: true, inhaltsversion: contentVersion, positionen: positions.length, preisFehlt };
+  const positionen = sections.reduce((sum, section) => sum + section.positions.length, 0);
+  return { gespeichert: true, inhaltsversion: contentVersion, positionen, preisFehlt };
 }
 
 /** The turn a tool call's row belongs to: its key up to `:tool:` (lib/ai/tools/tool-calls.ts). */
@@ -309,6 +319,6 @@ export const positionenEntwerfen = defineTool({
       { threadId: run.threadId, itemKey: run.callKey },
     );
     if (!saved.success) return saveRefusal(saved.error);
-    return { status: 'ok', value: savedValue(parsed.sections, saved.contentVersion) };
+    return { status: 'ok', value: savedValue(parsed.sections, values.titel, saved.contentVersion) };
   },
 });

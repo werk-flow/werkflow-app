@@ -86,6 +86,10 @@ revoke all on function app_private.ai_draft_of_call(uuid, uuid, uuid, text, uuid
 grant execute on function app_private.ai_draft_of_call(uuid, uuid, uuid, text, uuid) to service_role;
 
 -- Records the offer version a call's save wrote, beside it in its transaction.
+-- It checks what it records itself, whoever calls it: the actor is an Admin
+-- or Büro member with effective access, the offer is the organization's at
+-- that content version, and the thread is the actor's own there. Refusals:
+-- not_authorized, offer_not_found, offer_changed, ai_thread_not_found.
 create function app_private.record_ai_offer_draft(
   p_organization_id uuid,
   p_actor_id uuid,
@@ -95,15 +99,38 @@ create function app_private.record_ai_offer_draft(
   p_item_key text
 )
 returns void
-language sql
+language plpgsql
 security definer
 set search_path to ''
 as $$
+declare
+  v_content_version integer;
+begin
+  if not exists (
+    select 1 from public.organization_members member
+    where member.organization_id = p_organization_id and member.user_id = p_actor_id
+      and member.role = any (array['admin'::public.org_role, 'buero'::public.org_role])
+      and app_private.p1_24_has_effective_access(member.organization_id, member.user_id)
+  ) then
+    raise exception 'not_authorized';
+  end if;
+  select offer.content_version into v_content_version from public.offers offer
+  where offer.organization_id = p_organization_id and offer.id = p_offer_id;
+  if not found then raise exception 'offer_not_found'; end if;
+  if v_content_version is distinct from p_content_version then raise exception 'offer_changed'; end if;
+  if not exists (
+    select 1 from public.ai_threads thread
+    where thread.id = p_thread_id and thread.organization_id = p_organization_id
+      and thread.user_id = p_actor_id
+  ) then
+    raise exception 'ai_thread_not_found';
+  end if;
   insert into public.ai_drafts (
     organization_id, object_type, object_id, object_version, user_id, thread_id, item_key
   ) values (
     p_organization_id, 'offer', p_offer_id, p_content_version, p_actor_id, p_thread_id, p_item_key
   );
+end;
 $$;
 revoke all on function app_private.record_ai_offer_draft(uuid, uuid, uuid, integer, uuid, text)
   from public, anon, authenticated;

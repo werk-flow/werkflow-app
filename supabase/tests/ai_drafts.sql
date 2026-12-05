@@ -59,7 +59,9 @@ insert into public.organization_members (organization_id, user_id, role) values
 ('ae700000-0000-4000-8000-000000000010', 'ae700000-0000-4000-8000-000000000002', 'buero');
 insert into public.clients (id, organization_id, name, client_type, address) values
 ('ae700000-0000-4000-8000-000000000020', 'ae700000-0000-4000-8000-000000000010',
- 'Hausverwaltung Lindenhof GmbH', 'gewerblich', 'Hofweg 1, 10117 Berlin');
+ 'Hausverwaltung Lindenhof GmbH', 'gewerblich', 'Hofweg 1, 10117 Berlin'),
+('ae700000-0000-4000-8000-000000000021', 'ae700000-0000-4000-8000-000000000011',
+ 'Fremde Hausverwaltung GmbH', 'gewerblich', 'Fremdweg 1, 10117 Berlin');
 -- 30: the Büro member's thread, 31: the admin's.
 insert into public.ai_threads (id, organization_id, user_id) values
 ('ae700000-0000-4000-8000-000000000030', 'ae700000-0000-4000-8000-000000000010',
@@ -99,6 +101,13 @@ language sql as $$
     (select id from public.offers where organization_id = 'ae700000-0000-4000-8000-000000000010'),
     p_version, p_key, pg_temp.sections(), pg_temp.totals(), p_thread, 'turn-1:tool:1');
 $$;
+-- The save's recorder called directly, as service_role may.
+create function pg_temp.record(p_actor uuid, p_offer uuid, p_version integer, p_thread uuid) returns void
+language sql as $$
+  select app_private.record_ai_offer_draft('ae700000-0000-4000-8000-000000000010', p_actor, p_offer, p_version,
+    p_thread, 'turn-9:tool:1');
+$$;
+grant execute on function pg_temp.record(uuid, uuid, integer, uuid) to service_role;
 grant execute on function pg_temp.expect_refusal(text, text, text), pg_temp.draft(uuid, uuid, integer, uuid),
   pg_temp.sections(), pg_temp.totals() to service_role;
 
@@ -159,6 +168,39 @@ begin
   if (select content_version from public.offers where organization_id = 'ae700000-0000-4000-8000-000000000010')
     is distinct from 3 then
     raise exception 'the repeat saved a second version';
+  end if;
+end;
+$$;
+
+-- The recorder checks what it records itself, though only the save calls it: another organization's offer,
+-- another person's thread, a member of another organization and a version the offer is not at record nothing.
+select public.create_offer('ae700000-0000-4000-8000-000000000003', 'ae700000-0000-4000-8000-000000000011',
+  'ae700000-0000-4000-8000-000000000041', 'Fremdes Angebot', 'ae700000-0000-4000-8000-000000000021',
+  null, null, null, null);
+select pg_temp.expect_refusal('a draft row for another organization''s offer',
+  format($sql$select pg_temp.record('ae700000-0000-4000-8000-000000000002', %L, 1,
+    'ae700000-0000-4000-8000-000000000030')$sql$,
+    (select id from public.offers where organization_id = 'ae700000-0000-4000-8000-000000000011')),
+  'offer_not_found');
+select pg_temp.expect_refusal('a draft row in another person''s thread',
+  format($sql$select pg_temp.record('ae700000-0000-4000-8000-000000000002', %L, 3,
+    'ae700000-0000-4000-8000-000000000031')$sql$,
+    (select id from public.offers where organization_id = 'ae700000-0000-4000-8000-000000000010')),
+  'ai_thread_not_found');
+select pg_temp.expect_refusal('a draft row for a member of another organization',
+  format($sql$select pg_temp.record('ae700000-0000-4000-8000-000000000003', %L, 3,
+    'ae700000-0000-4000-8000-000000000030')$sql$,
+    (select id from public.offers where organization_id = 'ae700000-0000-4000-8000-000000000010')),
+  'not_authorized');
+select pg_temp.expect_refusal('a draft row for a version the offer is not at',
+  format($sql$select pg_temp.record('ae700000-0000-4000-8000-000000000002', %L, 2,
+    'ae700000-0000-4000-8000-000000000030')$sql$,
+    (select id from public.offers where organization_id = 'ae700000-0000-4000-8000-000000000010')),
+  'offer_changed');
+do $$
+begin
+  if (select count(*) from public.ai_drafts where organization_id = 'ae700000-0000-4000-8000-000000000010') <> 1 then
+    raise exception 'a refused recorder call left a draft row';
   end if;
 end;
 $$;
