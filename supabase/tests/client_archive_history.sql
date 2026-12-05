@@ -423,6 +423,95 @@ begin
 end;
 $$;
 
+-- Invoice preferences use the customer's existing grants and manager-only policy.
+insert into public.clients (id, organization_id, name) values
+('44000000-0000-0000-0000-000000000025', '44000000-0000-0000-0000-000000000010', 'Erika Musterfrau');
+do $$
+begin
+  if not exists (select 1 from public.clients where id = '44000000-0000-0000-0000-000000000025'
+    and invoice_email is null and invoice_delivery = 'email')
+  then raise exception 'an existing-style customer has no email delivery default'; end if;
+  if has_column_privilege('anon', 'public.clients', 'invoice_email', 'SELECT')
+    or has_column_privilege('authenticated', 'public.clients', 'invoice_email', 'UPDATE')
+  then raise exception 'invoice contact data widened client privileges'; end if;
+end;
+$$;
+set local role service_role;
+select public.update_client_master(
+  '44000000-0000-0000-0000-000000000002', '44000000-0000-0000-0000-000000000010',
+  '44000000-0000-0000-0000-000000000025', '{"invoice_email":" rechnung@lindenhof.example ","invoice_delivery":"post"}');
+do $$
+begin
+  if not exists (select 1 from public.clients where id = '44000000-0000-0000-0000-000000000025'
+    and invoice_email = 'rechnung@lindenhof.example' and invoice_delivery = 'post')
+  then raise exception 'invoice preferences were not saved and trimmed together'; end if;
+  if not exists (select 1 from jsonb_array_elements(public.list_customer_page(
+    '44000000-0000-0000-0000-000000000010', 'Erika Musterfrau', 1, 50, false) -> 'clients') client
+    where client ->> 'invoiceEmail' = 'rechnung@lindenhof.example' and client ->> 'invoiceDelivery' = 'post')
+  then raise exception 'list editing lost the invoice delivery details'; end if;
+  if (select count(*) from public.client_master_events where client_id = '44000000-0000-0000-0000-000000000025'
+    and event_payload ->> 'field' in ('invoice_email', 'invoice_delivery')
+    and actor_id = '44000000-0000-0000-0000-000000000002') <> 2
+  then raise exception 'invoice preferences lost their master-data history'; end if;
+  begin
+    update public.clients set invoice_email = 'not an address' where id = '44000000-0000-0000-0000-000000000025';
+    raise exception 'an invalid invoice email was accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    update public.clients set invoice_email = repeat('a', 250) || '@example.com' where id = '44000000-0000-0000-0000-000000000025';
+    raise exception 'an oversized invoice email was accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    update public.clients set invoice_delivery = 'fax' where id = '44000000-0000-0000-0000-000000000025';
+    raise exception 'an unknown delivery channel was accepted';
+  exception when check_violation then null;
+  end;
+end;
+$$;
+select pg_temp.expect_refusal('foreign invoice preferences',
+  $q$select public.update_client_master('44000000-0000-0000-0000-000000000001',
+    '44000000-0000-0000-0000-000000000010', '44000000-0000-0000-0000-000000000029',
+    '{"invoice_email":"foreign@lindenhof.example"}')$q$, 'client_not_found');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '44000000-0000-0000-0000-000000000003', true);
+do $$
+begin
+  if exists (select invoice_email, invoice_delivery from public.clients)
+  then raise exception 'an employee reads customer invoice preferences'; end if;
+end;
+$$;
+select set_config('request.jwt.claim.sub', '44000000-0000-0000-0000-000000000004', true);
+do $$
+begin
+  if exists (select invoice_email, invoice_delivery from public.clients
+    where organization_id = '44000000-0000-0000-0000-000000000010')
+  then raise exception 'a foreign manager reads customer invoice preferences'; end if;
+end;
+$$;
+select set_config('request.jwt.claim.sub', '44000000-0000-0000-0000-000000000002', true);
+do $$
+begin
+  if not exists (select invoice_email, invoice_delivery from public.clients
+    where id = '44000000-0000-0000-0000-000000000025' and invoice_delivery = 'post')
+  then raise exception 'Büro cannot read its own customer invoice preferences'; end if;
+end;
+$$;
+reset role;
+set local role service_role;
+select public.delete_unlinked_client('44000000-0000-0000-0000-000000000001',
+  '44000000-0000-0000-0000-000000000010', '44000000-0000-0000-0000-000000000025');
+do $$
+begin
+  if exists (select 1 from public.clients where id = '44000000-0000-0000-0000-000000000025')
+    or exists (select 1 from public.client_master_events where client_id = '44000000-0000-0000-0000-000000000025')
+  then raise exception 'customer deletion left invoice delivery personal data'; end if;
+end;
+$$;
+reset role;
+
 -- Organization teardown still removes linked customers and their history.
 delete from public.organizations where id = '44000000-0000-0000-0000-000000000011';
 delete from public.organizations where id = '44000000-0000-0000-0000-000000000010';

@@ -6,12 +6,14 @@ import { useState } from 'react';
 
 import { DeliveryEntryList } from '@/components/delivery/delivery-entry-list';
 import { SectionTitle } from '@/components/shared/section-title';
+import { ErrorText } from '@/components/ui/error-text';
 import { Button } from '@/components/ui/button';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { useServerAction } from '@/hooks/use-server-action';
 import type { DeliveryList, DeliveryMailDefaults } from '@/lib/delivery/delivery-types';
+import type { InvoiceMailDefaults } from '@/lib/invoices/delivery-defaults';
 import { priorEmailAdvice } from '@/lib/delivery/failure-advice';
-import { retryInvoiceDelivery } from '@/lib/invoices/delivery-actions';
+import { getInvoiceDeliveryDefaults, retryInvoiceDelivery } from '@/lib/invoices/delivery-actions';
 import { ManualDeliveryDialog, SendInvoiceEmailDialog } from './invoice-delivery-dialogs';
 import { DELIVERY_FAILURE_MESSAGES } from './invoice-delivery-messages';
 
@@ -31,12 +33,12 @@ export function InvoiceDeliveries({
   invoiceNumber: string;
   list: DeliveryList;
   /** What the email form proposes; null for a cancelled invoice, which takes no further send. */
-  defaults: DeliveryMailDefaults | null;
+  defaults: InvoiceMailDefaults | null;
 }) {
-  useRealtimeRouterRefresh({ tables: ['document_deliveries'] });
+  useRealtimeRouterRefresh({ tables: ['document_deliveries', 'clients'] });
   const router = useRouter();
   const retry = useServerAction(retryInvoiceDelivery);
-  const [open, setOpen] = useState<'email' | 'manual' | null>(null);
+  const { proposed, proposalError, open, setOpen, prepareSend, proposal } = useInvoiceSendProposal(invoiceId);
   return (
     <section aria-labelledby="invoice-delivery-title" className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -45,17 +47,29 @@ export function InvoiceDeliveries({
         </SectionTitle>
         {defaults && (
           <>
-            <Button type="button" variant="outline" onClick={() => setOpen('manual')}>
+            <Button
+              type="button"
+              variant="outline"
+              pending={proposal.isPending}
+              disabled={proposal.isPending}
+              onClick={() => void prepareSend(true)}
+            >
               <Stamp className="size-4" />
               Als manuell versendet markieren
             </Button>
-            <Button type="button" onClick={() => setOpen('email')}>
+            <Button
+              type="button"
+              pending={proposal.isPending}
+              disabled={proposal.isPending}
+              onClick={() => void prepareSend()}
+            >
               <Mail className="size-4" />
-              Per E-Mail senden
+              {defaults.preferPost ? 'Versand vorbereiten' : 'Per E-Mail senden'}
             </Button>
           </>
         )}
       </div>
+      <ErrorText>{proposalError}</ErrorText>
       <DeliveryEntryList
         list={list}
         empty={
@@ -81,14 +95,36 @@ export function InvoiceDeliveries({
         <SendInvoiceEmailDialog
           invoiceId={invoiceId}
           invoiceNumber={invoiceNumber}
-          defaults={defaults}
+          defaults={proposed ?? defaults}
           sentBefore={priorEmailAdvice(list.entries)}
           onClose={() => setOpen(null)}
         />
       )}
       {defaults && open === 'manual' && (
-        <ManualDeliveryDialog invoiceId={invoiceId} onClose={() => setOpen(null)} />
+        <ManualDeliveryDialog
+          invoiceId={invoiceId}
+          onClose={() => setOpen(null)}
+          onEmail={() => setOpen('email')}
+        />
       )}
     </section>
   );
+}
+
+function useInvoiceSendProposal(invoiceId: string) {
+  const proposal = useServerAction(getInvoiceDeliveryDefaults);
+  const [proposed, setProposed] = useState<DeliveryMailDefaults | null>(null);
+  const [proposalError, setProposalError] = useState<string | null>(null);
+  const [open, setOpen] = useState<'email' | 'manual' | null>(null);
+  const prepareSend = async (manual = false) => {
+    setProposalError(null);
+    const result = await proposal.run(invoiceId).catch(() => null);
+    if (!result?.success) {
+      setProposalError('Die Versandvorschläge konnten nicht geladen werden. Bitte versuche es erneut.');
+      return;
+    }
+    setProposed(result.defaults);
+    setOpen(manual || result.defaults.preferPost ? 'manual' : 'email');
+  };
+  return { proposed, proposalError, open, setOpen, prepareSend, proposal };
 }

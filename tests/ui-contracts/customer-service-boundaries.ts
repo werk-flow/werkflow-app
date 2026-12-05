@@ -40,6 +40,8 @@ export async function createClient(
       name: input.name,
       clientType: input.clientType,
       customerNumber: null,
+      invoiceEmail: null,
+      invoiceDelivery: 'email',
       email: input.email ?? null,
       phone: input.phone ?? null,
       address: input.address ?? null,

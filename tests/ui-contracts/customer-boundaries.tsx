@@ -16,6 +16,8 @@ export function customerContractRow(name: string): Client {
     name,
     clientType: 'privat',
     customerNumber: null,
+    invoiceEmail: null,
+    invoiceDelivery: 'email',
     email: null,
     phone: null,
     address: null,
