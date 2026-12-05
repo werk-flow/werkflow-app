@@ -26,7 +26,7 @@ The [unit preload](../../scripts/unit-test-preload.ts) fails a file that leaves 
 Money, time and date rules get property tests of their spec's invariants.
 
 1. List the module in `lib/testing/property-test-areas/`; write `<module>.property.test.ts` (`lib/conventions/property-tests.test.ts`).
-2. Set no seed or run count. `bun run test:properties` draws a fresh seed; `WERKFLOW_PROPERTY_SEED=<seed>` replays one. Keep counterexamples in `examples`.
+2. Set no seed or run count; nightly `test:properties` draws fresh seeds and logs the replay command. Keep counterexamples in `examples`.
 3. Found bugs' counterexamples stay `test.failing` cases, no `fc.assert`, under `// known bug: werk-flow/werkflow-planning#<n> <why>`.
 
 ### Write a spec that stands alone
