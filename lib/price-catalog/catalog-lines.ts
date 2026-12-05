@@ -2,12 +2,13 @@ import 'server-only';
 
 import type { ActionResult } from '@/lib/action-result';
 import { getBusinessTodayIso } from '@/lib/date-time/berlin';
-import { readArticlePrices } from '@/lib/inventory/article-prices';
+import { readArticlePrices, readArticlePricesAs } from '@/lib/inventory/article-prices';
 import type { PriceQuantity } from '@/lib/inventory/line-amount';
 import type { InventoryUnitCode } from '@/lib/inventory/units';
 import type { InvoiceLineSourceRef, OfferCatalogLine } from '@/lib/invoices/line-sources';
 import { INVOICE_TAX_RATES, type InvoiceTaxRate } from '@/lib/invoices/types';
 import { logError } from '@/lib/logging';
+import type { ActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 import {
@@ -17,7 +18,7 @@ import {
   type DayCondition,
 } from './customer-conditions';
 import { readOfferConditionOnDay } from './customer-prices';
-import { readLeistungPrices } from './leistung-prices';
+import { readLeistungPrices, readLeistungPricesAs } from './leistung-prices';
 import { signPriceSource } from './price-source-proof';
 import { LEISTUNG_KINDS, type LeistungKind } from './types';
 
@@ -138,15 +139,27 @@ async function articleFacts(organizationId: string, id: string): Promise<SourceF
     : null;
 }
 
+/** The readers that price a source on a day: the session's, or a named caller's. */
+type PriceReaders = {
+  leistungen: typeof readLeistungPrices;
+  articles: typeof readArticlePrices;
+};
+
+const SESSION_READERS: PriceReaders = { leistungen: readLeistungPrices, articles: readArticlePrices };
+
 /** Today's price of the source, through its domain's reader; null when the reader left it out. */
-async function sourcePrice(ref: InvoiceLineSourceRef, today: string): Promise<SourcePrice | null | 'failed'> {
+async function sourcePrice(
+  ref: InvoiceLineSourceRef,
+  today: string,
+  readers: PriceReaders,
+): Promise<SourcePrice | null | 'failed'> {
   if (ref.kind === 'leistung') {
-    const read = await readLeistungPrices([ref.id], today);
+    const read = await readers.leistungen([ref.id], today);
     if (!read.success) return 'failed';
     const price = read.prices.find((entry) => entry.leistungId === ref.id);
     return price ? { ...price, cost: price.costRate } : null;
   }
-  const read = await readArticlePrices([ref.id], today);
+  const read = await readers.articles([ref.id], today);
   if (!read.success) return 'failed';
   const price = read.prices.find((entry) => entry.articleId === ref.id);
   return price ? { ...price, cost: price.purchaseCost } : null;
@@ -163,10 +176,40 @@ export async function readOrganizationCatalogLine(
   action: string,
   offerId: string | null,
 ): Promise<ActionResult<{ line: CatalogLine }>> {
+  return readCatalogLineWith(SESSION_READERS, organizationId, ref, unitOutsideList, action, offerId);
+}
+
+/**
+ * `readOrganizationCatalogLine` for a caller the server established without
+ * the session's active organization, such as a WerkFlow KI turn's: its
+ * organization and role price the line.
+ */
+export async function readCatalogLineAs(
+  caller: ActionContext,
+  ref: InvoiceLineSourceRef,
+  unitOutsideList: UnitOutsideList,
+  action: string,
+  offerId: string | null,
+): Promise<ActionResult<{ line: CatalogLine }>> {
+  const readers: PriceReaders = {
+    leistungen: (ids, onDate) => readLeistungPricesAs(caller, ids, onDate),
+    articles: (ids, onDate) => readArticlePricesAs(caller, ids, onDate),
+  };
+  return readCatalogLineWith(readers, caller.orgId, ref, unitOutsideList, action, offerId);
+}
+
+async function readCatalogLineWith(
+  readers: PriceReaders,
+  organizationId: string,
+  ref: InvoiceLineSourceRef,
+  unitOutsideList: UnitOutsideList,
+  action: string,
+  offerId: string | null,
+): Promise<ActionResult<{ line: CatalogLine }>> {
   const today = getBusinessTodayIso();
   const [facts, price, customer] = await Promise.all([
     ref.kind === 'leistung' ? leistungFacts(organizationId, ref.id) : articleFacts(organizationId, ref.id),
-    sourcePrice(ref, today),
+    sourcePrice(ref, today, readers),
     offerId
       ? readOfferConditionOnDay(
           organizationId,

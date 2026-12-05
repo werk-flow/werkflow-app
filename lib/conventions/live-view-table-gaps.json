@@ -410,7 +410,8 @@
     "personnel_onboarding_requirements",
     "profiles",
     "projects",
-    "service_cases"
+    "service_cases",
+    "offer_text_blocks"
   ],
   "app/(app)/anfragen/[requestId]/page.tsx": [
     "client_contacts",
@@ -993,5 +994,11 @@
     "personnel_access_lifecycles",
     "personnel_onboarding_requirements",
     "profiles"
+  ],
+  "app/(app)/angebote/textbausteine/page.tsx": [
+    "employee_records",
+    "organization_members",
+    "personnel_access_lifecycles",
+    "personnel_onboarding_requirements"
   ]
 }
