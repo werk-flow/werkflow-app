@@ -109,6 +109,16 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
       "verified identity from an Authorization bearer token or, after the same-origin JSON guard, the cookie session; an identity check that cannot complete answers retry; the active organization from the current memberships, selected by the X-WerkFlow-Organization hint only among them, an organization hint naming another refused; reads only the caller's own scheduled visits on the Berlin day of jobs the caller is assigned to, with named field columns, every read scoped to that organization; private no-store responses",
     mustCall: ['resolveFieldSyncContext', 'readFieldSyncToday'],
   },
+  'app/api/field-sync/v1/uploads/route.ts': {
+    authorization:
+      "verified identity from an Authorization bearer token or, after the same-origin JSON guard, the cookie session; an identity check that cannot complete answers retry; the active organization and role from the current memberships, selected by the X-WerkFlow-Organization hint only among them; the shared upload core checks the job in that organization and a field worker's assignment; a document id registered or staged by another person gets no ticket; the key comes from the organization, the id and the caller, never from input; validated body with image content types, private no-store responses",
+    mustCall: ['resolveFieldSyncContext', 'jobPhotoUploadTicketRequestSchema', 'reserveJobPhotoUpload'],
+  },
+  'app/api/field-sync/v1/uploads/[documentId]/route.ts': {
+    authorization:
+      "verified bearer identity or same-origin JSON cookie session; current operational membership selects the organization; reads only the caller's own upload of the id, from storage under the caller's key and the upload's audit event in that organization; another person's registered or staged id answers forbidden; private no-store responses",
+    mustCall: ['resolveFieldSyncContext', 'readJobPhotoUploadState', 'uploadStateSchema', 'withReadRequest'],
+  },
   'app/sw.js/route.ts': {
     authorization:
       'unauthenticated by design: serves the service worker script the build composed, the same bytes for everyone; reads no request, cookie or session, writes nothing, and proxy.ts does not run on it',

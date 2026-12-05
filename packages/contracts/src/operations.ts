@@ -13,6 +13,8 @@ export const FIELD_SYNC_OPERATIONS_PATH = '/api/field-sync/v1/operations';
 export const TIME_TRANSITION_KIND = 'time.transition';
 /** A new Arbeitsnachweis draft on a job with its photos. */
 export const WORK_ARTIFACT_DRAFT_KIND = 'work_artifact.draft';
+/** A job photo the person uploaded, registered as a document of the job once. */
+export const DOCUMENT_REGISTER_KIND = 'document.register';
 
 /** The most operations one request carries; a device sends a longer queue in several requests. */
 const FIELD_SYNC_BATCH_LIMIT = 50;

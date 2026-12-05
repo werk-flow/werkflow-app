@@ -4,7 +4,12 @@ import { revalidatePath } from 'next/cache';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { logError } from '@/lib/logging';
-import { discardStorageObjects, promoteUploadedObject, uploadStagingPath } from '@/lib/storage/r2';
+import {
+  discardStorageObjects,
+  promoteUploadedObject,
+  uploadStagingPath,
+  type PromotedUpload,
+} from '@/lib/storage/r2';
 import { readCompleteRows, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import type { AuthorizedDocumentContext } from './access';
 import { firstAvailableName } from './names';
@@ -115,14 +120,21 @@ export async function acceptUploadedObject({
   organizationId,
   storagePath,
   failureLabel,
+  keepStaging,
 }: {
   organizationId: string;
   storagePath: string;
   failureLabel: string;
+  /**
+   * Copies without removing the staging object (`copyStagedUpload`): the
+   * caller removes it once the registration settled, so a retry after an
+   * unknown outcome copies it again instead of needing a new upload.
+   */
+  keepStaging?: ((scope: { organizationId: string; path: string }) => Promise<PromotedUpload>) | undefined;
 }): Promise<ActionResult<{ storagePath: string; sizeBytes: number; contentType: string }>> {
   let head;
   try {
-    head = await promoteUploadedObject({ organizationId, path: storagePath });
+    head = await (keepStaging ?? promoteUploadedObject)({ organizationId, path: storagePath });
   } catch (error) {
     logError(failureLabel, error);
     return { success: false, error: 'upload_failed' };
