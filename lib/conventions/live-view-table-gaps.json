@@ -66,7 +66,8 @@
     "jobs",
     "organization_members",
     "personnel_access_lifecycles",
-    "personnel_onboarding_requirements"
+    "personnel_onboarding_requirements",
+    "inventory_suppliers"
   ],
   "components/auftraege/job-detail/job-qualification-section.tsx::JobQualificationSection::view": [
     "employee_records",
@@ -111,7 +112,8 @@
     "profiles",
     "school_days",
     "work_artifacts",
-    "work_handover_packages"
+    "work_handover_packages",
+    "inventory_suppliers"
   ],
   "components/auftraege/shared/work-request-entries-section.tsx::useWorkRequestEntries::read": [
     "client_requests",
@@ -777,12 +779,10 @@
   ],
   "app/(app)/inventar/page.tsx": [
     "employee_records",
-    "jobs",
     "organization_members",
     "personnel_access_lifecycles",
     "personnel_onboarding_requirements",
-    "profiles",
-    "projects"
+    "profiles"
   ],
   "app/(app)/inventar/zaehlung/[countId]/page.tsx": [
     "employee_records",
@@ -984,5 +984,14 @@
     "personnel_onboarding_requirements"
   ],
   "app/(support)/support/meldungen/[reportId]/page.tsx": ["profiles"],
-  "app/(support)/support/page.tsx": ["profiles"]
+  "app/(support)/support/page.tsx": ["profiles"],
+  "app/(app)/inventar/bestellungen/[orderId]/page.tsx": [
+    "employee_records",
+    "inventory_locations",
+    "inventory_suppliers",
+    "organization_members",
+    "personnel_access_lifecycles",
+    "personnel_onboarding_requirements",
+    "profiles"
+  ]
 }
