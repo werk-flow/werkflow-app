@@ -9,7 +9,7 @@ export type DatabaseFunction = {
   signature: string;
   /** `schema.name`. */
   name: string;
-  /** Parameter names, lower case, in order. */
+  /** Input parameter names, lower case, in order; INOUT counts, OUT does not. */
   parameters: readonly string[];
   /** A trigger function acts on the row its statement changes and takes no parameters. */
   isTrigger: boolean;
@@ -160,7 +160,11 @@ export function latestDatabaseFunctions(migrations: readonly Migration[]): Datab
       const name = qualified(unqualified);
       const start = match.index + whole.length;
       const list = open ? insideParentheses(sql, start) : '';
-      const declarations = open ? splitTopLevel(list).map(parameter) : null;
+      const declarations = open
+        ? splitTopLevel(list)
+            .filter((declaration) => !/^out\s/.test(declaration))
+            .map(parameter)
+        : null;
       const signature = `${name}(${(declarations ?? []).map((item) => item.type).join(', ')})`;
       if (verb.startsWith('alter')) {
         const rest = sql.slice(start + list.length + 1);
