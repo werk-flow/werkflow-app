@@ -47,6 +47,8 @@ type ExcludedTable =
   | 'problem_report_signals'
   // A person's live signal that their target inputs changed: ids and a timestamp, no record.
   | 'employment_target_signals'
+  // The assignee's live equipment signal: ids and a timestamp, no business record.
+  | 'job_equipment_signals'
   // Inventory view invalidation: organization id and timestamp, no business record.
   | 'inventory_page_signals'
   // The read index of each approved correction: the span of each person's
@@ -153,6 +155,8 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   inventory_items: 'Lager_Artikel',
   inventory_locations: 'Lager_Lagerorte',
   inventory_movements: 'Lager_Bewegungen',
+  inventory_purchase_order_lines: 'Lager_Bestellpositionen',
+  inventory_purchase_orders: 'Lager_Bestellungen',
   inventory_reservation_events: 'Lager_Reservierungsverlauf',
   inventory_reservations: 'Lager_Reservierungen',
   inventory_stock_count_lines: 'Lager_Zählpositionen',

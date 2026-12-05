@@ -490,6 +490,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
       'security_boundaries.sql',
       'client_read_boundaries.sql',
       'equipment_field_documents.sql',
+      'equipment_signal_concurrency.sql',
       'email_change_boundaries.sql',
       'event_ledger_boundaries.sql',
       'realtime_deletions.sql',
@@ -549,7 +550,11 @@ export function getTestGroups(repositoryRoot: string): TestGroup[] {
     {
       id: 'unit:all',
       kind: 'unit',
-      files: listTestFiles(repositoryRoot, 'lib', /\.test\.(?:ts|tsx|mjs)$/),
+      files: [
+        ...listTestFiles(repositoryRoot, 'lib', /\.test\.(?:ts|tsx|mjs)$/),
+        // The phone app's pure modules (docs/technical/architecture.md, "Phone app").
+        ...listTestFiles(repositoryRoot, 'apps/mobile/src', /\.test\.(?:ts|tsx)$/),
+      ],
       scopes: ['*'],
       isolation: 'process',
       timing: untimed,

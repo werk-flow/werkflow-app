@@ -1,4 +1,5 @@
 import type { Database } from '@werkflow/database-types';
+import type { JobMaterialLineOrder } from './order-schemas';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 import type { InventoryMovementPageRow, InventoryPageQuery } from './list-page';
 import { INVENTORY_UNITS } from './units';
@@ -219,6 +220,8 @@ export type JobMaterialLine = {
   reservationShortened: boolean;
   /** The article's stock per Lager and what other lines hold there. Office only. */
   stockByPlace: Array<{ locationId: string; onHand: number; reservedByOthers: number }>;
+  /** The wholesaler order this line was planned from. Office only; absent on a line not read yet. */
+  order?: JobMaterialLineOrder | null;
 };
 
 export type ProjectMaterialSummary = {

@@ -1,6 +1,7 @@
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
+import { purchaseOrderFilterSchema } from './order-schemas';
 import { INVENTORY_HISTORY_KINDS } from './types';
 
 /** A Berlin calendar day of the movement date range; anything else means no bound. */
@@ -9,7 +10,7 @@ const dateBoundSchema = z.union([z.literal(''), z.string().date()]).catch('');
 /**
  * The URL state of `/inventar`. Search and Lager apply to the item views and
  * the movement history alike; kind, person and the date range only to the
- * history.
+ * history; order state and supplier only to the orders.
  */
 export const inventoryPageQuerySchema = z.object({
   page: z.coerce.number().int().min(1).max(100000).catch(1),
@@ -17,11 +18,12 @@ export const inventoryPageQuerySchema = z.object({
   type: z.enum(['all', 'material', 'consumable', 'tool', 'asset']).catch('all'),
   stock: z.enum(['all', 'in_stock', 'shortfall', 'low_stock', 'out_of_stock']).catch('all'),
   location: z.union([z.literal('all'), uuidSchema]).catch('all'),
-  tab: z.enum(['all', 'planned', 'locations', 'movements']).catch('all'),
+  tab: z.enum(['all', 'planned', 'locations', 'movements', 'orders']).catch('all'),
   kind: z.enum(['all', 'transfer', ...INVENTORY_HISTORY_KINDS]).catch('all'),
   person: z.union([z.literal('all'), uuidSchema]).catch('all'),
   from: dateBoundSchema,
   to: dateBoundSchema,
+  ...purchaseOrderFilterSchema.shape,
 });
 export type InventoryPageQuery = z.infer<typeof inventoryPageQuerySchema>;
 export const inventoryPageResultSchema = z.object({

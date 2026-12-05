@@ -26,7 +26,7 @@ A reviewer told to find problems always finds some, so more rounds never mean a 
 1. Run `git status --short`. Leave unrelated changes out. If they do not separate cleanly, ask.
 2. Run `git fetch origin`. The base is `git merge-base HEAD origin/main`.
 3. Commit locally. Sol's worktree starts from your last commit.
-4. Run `bun run check:changed` and the focused tests. Note any failure in the brief.
+4. Run `bun run check:changed` and the focused tests; for a PR that fixes a defect, `bun run test:fails-first` too. Note any failure in the brief.
 5. Before round 1, push and open the PR as a draft (the `file-pr` skill). Never push while a round runs.
 
 ## 2. Start a round
@@ -57,16 +57,21 @@ Intent: <intent> Out of scope: <scope> Checks run: <command: result, one per lin
 Diff: git diff <base>..<head> [-- <paths>]
 Read AGENTS.md first. Judge against it and these owner docs: <docs the diff touches>.
 Find bugs, broken callers, rule violations and mismatches with the intent. Skip style unless it hides a bug.
+For a changed signature, shared helper behavior or export, use git grep to check every caller, including files outside the diff.
 Flag code, tests or guards the intent does not need.
 blocker = the intended case is wrong or a hard rule breaks. should = a real bug callers will hit. nit = the rest.
+Name the concrete input or state and wrong outcome. Without a concrete failing case, report no finding, except for the security exception below.
+A blocker or should counts only with a command and its output, or a failing test, that demonstrates the failure. Otherwise downgrade it to nit.
+If a security failure cannot be demonstrated quickly, keep its severity with unproven: <reason> and investigate it.
 Reply:
 VERDICT: APPROVE or CHANGES
-S1 [blocker|should|nit] <file>:<line> <claim>. Fix: <suggestion>   (stable ids across rounds)
+S1 [blocker|should|nit] <file>:<line> <input or state> -> <wrong outcome>. Fix: <suggestion>   (stable ids across rounds)
+Proof: <command and output, or failing test and failure output; for unproven security: unproven: reason>
 ```
 
 ## 3. Answer findings
 
-Check each finding against the source. Another path, a rare case or a small cost is a nit, whatever its label.
+Check each finding against the source and [round 1's proof requirement](#2-start-a-round) before recording its severity in the ledger. For non-security findings, another path, a rare case or a small cost is a nit, whatever its label.
 
 - **Agree:** make the smallest fix. Prefer deleting or narrowing code to a new lock, cache, helper or option.
 - **Disagree:** give evidence: `file:line`, a test, command output.

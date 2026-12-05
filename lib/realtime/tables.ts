@@ -68,6 +68,7 @@ export const REALTIME_TABLES = [
   'maintenance_due_work',
   'on_call_shifts',
   'installed_equipment',
+  'job_equipment_signals',
   'service_cases',
   'jobs',
   'projects',
@@ -136,6 +137,7 @@ export const UNFILTERED_REALTIME_TABLES: readonly RealtimeTable[] = ['profiles']
 export const OWN_USER_REALTIME_TABLES: readonly RealtimeTable[] = [
   'problem_report_signals',
   'employment_target_signals',
+  'job_equipment_signals',
   'ai_memories',
 ];
 
