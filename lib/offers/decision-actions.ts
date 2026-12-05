@@ -84,23 +84,26 @@ export async function acceptOffer(rawInput: AcceptOfferInput): Promise<DecisionR
     if (!totals) return { success: false, error: 'invalid_input' };
     const copied = sent ? await prepareAcceptanceDocument(caller.context, input) : null;
     if (copied && !copied.success) return copied;
-    const { data, error } = await createSupabaseAdminClient().rpc('accept_offer_with_document', {
-      p_actor_id: userId,
-      p_organization_id: orgId,
-      p_offer_id: input.offerId,
-      p_expected_version: input.expectedVersion,
-      p_attempt_key: input.attemptKey,
-      p_revision: input.revision,
-      p_accepted_by_name: input.acceptedByName,
-      p_accepted_on: input.acceptedOn,
-      p_channel: input.channel,
-      p_note: input.note,
-      p_chosen_options: input.chosenOptions,
-      p_totals: toJson(totals),
-      p_document: copied ? toJson(copied.document) : null,
-      // The database refuses a revision with tiers without one of them, and one without tiers with any.
-      p_skonto_choice: toJson({ tier: input.skontoTier }),
-    });
+    const { data, error } = await createSupabaseAdminClient().rpc(
+      'accept_offer_with_document_and_skonto_choice',
+      {
+        p_actor_id: userId,
+        p_organization_id: orgId,
+        p_offer_id: input.offerId,
+        p_expected_version: input.expectedVersion,
+        p_attempt_key: input.attemptKey,
+        p_revision: input.revision,
+        p_accepted_by_name: input.acceptedByName,
+        p_accepted_on: input.acceptedOn,
+        p_channel: input.channel,
+        p_note: input.note,
+        p_chosen_options: input.chosenOptions,
+        p_totals: toJson(totals),
+        p_document: copied ? toJson(copied.document) : null,
+        // The database refuses a revision with tiers without one of them, and one without tiers with any.
+        p_skonto_choice: toJson({ tier: input.skontoTier }),
+      },
+    );
     const answer = acceptedSchema.safeParse(data);
     // After an unknown outcome copy and upload stay: the Annahme may still commit, and a retry copies again.
     if (copied && (answer.success || isConfirmedWriteRefusal(error))) {
@@ -110,7 +113,12 @@ export async function acceptOffer(rawInput: AcceptOfferInput): Promise<DecisionR
       logError('acceptOffer: document registration outcome unknown', error);
       return { success: false, error: 'save_outcome_unknown' };
     }
-    return decided(input.offerId, data, error, 'acceptOffer: accept_offer_with_document failed');
+    return decided(
+      input.offerId,
+      data,
+      error,
+      'acceptOffer: accept_offer_with_document_and_skonto_choice failed',
+    );
   } catch (error) {
     logError('acceptOffer: unexpected error', error);
     return { success: false, error: 'unexpected_error' };

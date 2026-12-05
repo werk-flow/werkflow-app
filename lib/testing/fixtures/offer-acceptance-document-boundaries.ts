@@ -222,7 +222,7 @@ assert.deepEqual(await accept('92200000-0000-4000-8000-000000000011'), {
   updatedAt: now,
 });
 const [call] = world.rpcCalls;
-assert.equal(call?.name, 'accept_offer_with_document');
+assert.equal(call?.name, 'accept_offer_with_document_and_skonto_choice');
 const document = call?.args.p_document;
 assert.ok(typeof document === 'object' && document !== null && 'storagePath' in document);
 assert.deepEqual(

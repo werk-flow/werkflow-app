@@ -6,16 +6,21 @@
 --    customer ticked, {prepaymentShareBasisPoints, skontoBasisPoints}; null
 --    when the revision has none, and for an Annahme the previous build
 --    recorded. The ledger guard of 20270701120000 freezes it with the row.
--- 2. accept_offer as in 20270701120000, plus p_skonto_choice last:
---    {"tier": <tier> | null}. A revision with tiers refuses an Annahme
---    without one of them; a revision without refuses any tier. The history
---    entry names the tier. Null is the previous build's call, which offered
---    no choice: its Annahme records none, so the work keeps K17's terms (all
---    the revision's tiers, and the Schlussrechnung picks the reached one).
--- 3. accept_offer_with_document as in 20271001100000, passing p_skonto_choice
---    on.
--- 4. get_offer_decisions as in 20271001100000, with each Annahme's tier.
--- 5. get_work_skonto_terms as in 20271020140000: an order's tiers are the
+-- 2. accept_offer_with_skonto_choice: accept_offer of 20270701120000 under a
+--    new name, plus p_skonto_choice: {"tier": <tier> | null}. A revision
+--    with tiers refuses an Annahme without one of them; a revision without
+--    refuses any tier. The history entry names the tier. SQL null is an
+--    older caller's Annahme, which offered no choice: it records none, so
+--    the work keeps K17's terms (all the revision's tiers, and the
+--    Schlussrechnung picks the reached one).
+-- 3. accept_offer keeps its signature and calls item 2 with null.
+-- 4. accept_offer_with_document_and_skonto_choice:
+--    accept_offer_with_document of 20271001100000 under a new name, passing
+--    p_skonto_choice to item 2. lib/offers/decision-actions.ts calls it.
+-- 5. accept_offer_with_document keeps its signature for the previous build
+--    and calls item 4 with null.
+-- 6. get_offer_decisions as in 20271001100000, with each Annahme's tier.
+-- 7. get_work_skonto_terms as in 20271020140000: an order's tiers are the
 --    one its Annahme recorded as ticked, else its revision's. The tiers keep
 --    their shape, so readWorkSkontoTerms (lib/offers/reads.ts) and the
 --    Schlussrechnung's check of the tiers read the ticked tier unchanged, and
@@ -27,11 +32,12 @@
 -- A correction is a new Annahme after the withdrawal of the mistaken one;
 -- nothing edits a recorded tier. The tables keep no client grant, and every
 -- function grants to service_role only. lib/offers/ establishes identity, the
--- manager role and the organization; accept_offer checks the actor again.
+-- manager role and the organization; accept_offer_with_skonto_choice checks
+-- the actor again.
 --
--- Expand-only: a nullable column, a NOT VALID check, two functions replaced
--- by the same signature plus a defaulted argument, and two reads whose
--- answers gain a key an older build ignores.
+-- Expand-only: a nullable column, a NOT VALID check, two new functions, two
+-- functions that keep their signatures and parameter names and answer as
+-- before, and two reads whose answers gain a key an older build ignores.
 --
 -- Prevention: Tier 1 (the check, the ledger guard, the refusals under the
 -- row lock, no client grant), Tier 2
@@ -45,12 +51,11 @@ alter table public.offer_acceptances add constraint offer_acceptances_skonto_tie
 comment on column public.offer_acceptances.skonto_tier is
   '„Skonto für Anzahlung“ the customer ticked: {prepaymentShareBasisPoints, skontoBasisPoints}, one of the revision''s tiers; null without tiers or from an older build.';
 
--- 2. As in 20270701120000, plus p_skonto_choice: {"tier": <tier> | null},
--- the tier the customer ticked, null for a revision without tiers. Null is
--- the previous build's call, which records no tier.
--- @destructive: after release 19dbd4c341634ec1e68a59f0a0fca6bb7725081b: a build that calls accept_offer without p_skonto_choice resolves to the new signature, which keeps every argument and adds a defaulted one
-drop function public.accept_offer(uuid, uuid, uuid, integer, uuid, integer, text, date, text, text, text[], jsonb);
-create function public.accept_offer(
+-- 2. accept_offer of 20270701120000 under a new name, plus p_skonto_choice:
+-- {"tier": <tier> | null}, the tier the customer ticked, null for a revision
+-- without tiers. SQL null is accept_offer's delegated call, which records no
+-- tier.
+create function public.accept_offer_with_skonto_choice(
   p_actor_id uuid,
   p_organization_id uuid,
   p_offer_id uuid,
@@ -63,7 +68,7 @@ create function public.accept_offer(
   p_note text,
   p_chosen_options text[],
   p_totals jsonb,
-  p_skonto_choice jsonb default null
+  p_skonto_choice jsonb
 )
 returns jsonb
 language plpgsql
@@ -223,17 +228,40 @@ begin
     'updatedAt', v_updated_at, 'replay', false);
 end;
 $$;
-revoke all on function public.accept_offer(uuid, uuid, uuid, integer, uuid, integer, text, date, text, text,
-  text[], jsonb, jsonb) from public, anon, authenticated;
-grant execute on function public.accept_offer(uuid, uuid, uuid, integer, uuid, integer, text, date, text, text,
-  text[], jsonb, jsonb) to service_role;
+revoke all on function public.accept_offer_with_skonto_choice(uuid, uuid, uuid, integer, uuid, integer, text,
+  date, text, text, text[], jsonb, jsonb) from public, anon, authenticated;
+grant execute on function public.accept_offer_with_skonto_choice(uuid, uuid, uuid, integer, uuid, integer, text,
+  date, text, text, text[], jsonb, jsonb) to service_role;
 
--- 3. As in 20271001100000, plus p_skonto_choice, which accept_offer takes.
--- @destructive: after release 19dbd4c341634ec1e68a59f0a0fca6bb7725081b: a build that calls accept_offer_with_document by name without p_skonto_choice resolves to the new signature, which keeps every argument and adds a defaulted one
-drop function public.accept_offer_with_document(
-  uuid, uuid, uuid, integer, uuid, integer, text, date, text, text, text[], jsonb, jsonb
-);
-create function public.accept_offer_with_document(
+-- 3. accept_offer keeps its signature, parameter names and grants for older
+-- callers, and records an Annahme without a tier through the one body above.
+create or replace function public.accept_offer(
+  p_actor_id uuid,
+  p_organization_id uuid,
+  p_offer_id uuid,
+  p_expected_version integer,
+  p_attempt_key uuid,
+  p_revision integer,
+  p_accepted_by_name text,
+  p_accepted_on date,
+  p_channel text,
+  p_note text,
+  p_chosen_options text[],
+  p_totals jsonb
+)
+returns jsonb
+language sql
+security invoker
+set search_path to ''
+as $$
+  select public.accept_offer_with_skonto_choice(p_actor_id, p_organization_id, p_offer_id, p_expected_version,
+    p_attempt_key, p_revision, p_accepted_by_name, p_accepted_on, p_channel, p_note, p_chosen_options, p_totals,
+    null);
+$$;
+
+-- 4. accept_offer_with_document of 20271001100000 under a new name, plus
+-- p_skonto_choice, which accept_offer_with_skonto_choice takes.
+create function public.accept_offer_with_document_and_skonto_choice(
   p_actor_id uuid,
   p_organization_id uuid,
   p_offer_id uuid,
@@ -247,7 +275,7 @@ create function public.accept_offer_with_document(
   p_chosen_options text[],
   p_totals jsonb,
   p_document jsonb,
-  p_skonto_choice jsonb default null
+  p_skonto_choice jsonb
 )
 returns jsonb
 language plpgsql
@@ -274,9 +302,9 @@ begin
   ) then
     raise exception 'invalid_input';
   end if;
-  v_answer := public.accept_offer(p_actor_id, p_organization_id, p_offer_id, p_expected_version,
-    p_attempt_key, p_revision, p_accepted_by_name, p_accepted_on, p_channel, p_note, p_chosen_options,
-    p_totals, p_skonto_choice);
+  v_answer := public.accept_offer_with_skonto_choice(p_actor_id, p_organization_id, p_offer_id,
+    p_expected_version, p_attempt_key, p_revision, p_accepted_by_name, p_accepted_on, p_channel, p_note,
+    p_chosen_options, p_totals, p_skonto_choice);
   if p_document is null or (v_answer ->> 'replay')::boolean then
     return v_answer;
   end if;
@@ -340,14 +368,41 @@ begin
   return v_answer;
 end;
 $$;
-revoke all on function public.accept_offer_with_document(
+revoke all on function public.accept_offer_with_document_and_skonto_choice(
   uuid, uuid, uuid, integer, uuid, integer, text, date, text, text, text[], jsonb, jsonb, jsonb
 ) from public, anon, authenticated;
-grant execute on function public.accept_offer_with_document(
+grant execute on function public.accept_offer_with_document_and_skonto_choice(
   uuid, uuid, uuid, integer, uuid, integer, text, date, text, text, text[], jsonb, jsonb, jsonb
 ) to service_role;
 
--- 4. As in 20271001100000, and each Annahme's ticked tier.
+-- 5. accept_offer_with_document keeps its signature, parameter names and
+-- grants for the previous build, whose Annahme records no tier.
+create or replace function public.accept_offer_with_document(
+  p_actor_id uuid,
+  p_organization_id uuid,
+  p_offer_id uuid,
+  p_expected_version integer,
+  p_attempt_key uuid,
+  p_revision integer,
+  p_accepted_by_name text,
+  p_accepted_on date,
+  p_channel text,
+  p_note text,
+  p_chosen_options text[],
+  p_totals jsonb,
+  p_document jsonb
+)
+returns jsonb
+language sql
+security invoker
+set search_path to ''
+as $$
+  select public.accept_offer_with_document_and_skonto_choice(p_actor_id, p_organization_id, p_offer_id,
+    p_expected_version, p_attempt_key, p_revision, p_accepted_by_name, p_accepted_on, p_channel, p_note,
+    p_chosen_options, p_totals, p_document, null);
+$$;
+
+-- 6. As in 20271001100000, and each Annahme's ticked tier.
 create or replace function public.get_offer_decisions(p_organization_id uuid, p_offer_id uuid)
 returns jsonb language sql stable security invoker set search_path = '' as $$
   select jsonb_build_object(
@@ -406,7 +461,7 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
     ));
 $$;
 
--- 5. As in 20271020140000: {orders: [{tiers, chosenTier}], chargingBasis: {tiers} | null}. An
+-- 7. As in 20271020140000: {orders: [{tiers, chosenTier}], chargingBasis: {tiers} | null}. An
 -- order's tiers are the one its Annahme recorded as ticked, else its accepted revision's;
 -- chosenTier is the ticked tier, null when none was ticked.
 create or replace function public.get_work_skonto_terms(p_organization_id uuid, p_kind text, p_work_id uuid)

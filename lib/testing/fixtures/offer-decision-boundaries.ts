@@ -152,7 +152,7 @@ assert.deepEqual(
   ]),
   [
     [
-      'accept_offer_with_document',
+      'accept_offer_with_document_and_skonto_choice',
       ORGANIZATION_A,
       CALLER_ID,
       ['1.2'],
@@ -160,7 +160,7 @@ assert.deepEqual(
       { tier: fifty },
     ],
     [
-      'accept_offer_with_document',
+      'accept_offer_with_document_and_skonto_choice',
       ORGANIZATION_A,
       CALLER_ID,
       ['1.2'],

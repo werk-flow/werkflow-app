@@ -1,8 +1,8 @@
 -- The Annahme records the „Skonto für Anzahlung“ tier the customer ticked:
 -- required when the accepted revision has tiers, refused when it has none,
 -- frozen with the Annahme and its history, and read as the work's terms; the
--- previous build's Annahme records none
--- (migration 20271105130000_record_the_skonto_tier_with_the_annahme.sql).
+-- previous build's Annahme, through the functions it calls, records none
+-- (migration 20271105150000_record_the_skonto_tier_with_the_annahme.sql).
 begin;
 
 -- Every later migration must replace the recorders, preserving named calls from older builds.
@@ -12,7 +12,8 @@ declare
   v_count bigint;
   v_signatures text;
 begin
-  foreach v_name in array array['accept_offer', 'accept_offer_with_document'] loop
+  foreach v_name in array array['accept_offer', 'accept_offer_with_document', 'accept_offer_with_skonto_choice',
+    'accept_offer_with_document_and_skonto_choice'] loop
     select count(*), string_agg(oid::regprocedure::text, ', ')
       into v_count, v_signatures from pg_catalog.pg_proc
     where proname = v_name and pronamespace = 'public'::regnamespace;
@@ -131,20 +132,31 @@ grant execute on function pg_temp.sent_offer(text, jsonb) to service_role;
 create function pg_temp.accept(p_offer uuid, p_choice jsonb,
   p_actor uuid default '82100000-0000-4000-8000-000000000002',
   p_organization uuid default '82100000-0000-4000-8000-000000000010') returns jsonb language sql as $$
-  select public.accept_offer_with_document(p_actor, p_organization, p_offer, pg_temp.version(p_offer),
-    gen_random_uuid(), 1, 'Erika Musterfrau', (now() at time zone 'Europe/Berlin')::date, 'unterschrift', '',
-    '{}', '{"netCents": 100000, "taxCents": 19000, "grossCents": 119000}', null, p_choice);
+  select public.accept_offer_with_document_and_skonto_choice(p_actor, p_organization, p_offer,
+    pg_temp.version(p_offer), gen_random_uuid(), 1, 'Erika Musterfrau', (now() at time zone 'Europe/Berlin')::date,
+    'unterschrift', '', '{}', '{"netCents": 100000, "taxCents": 19000, "grossCents": 119000}', null, p_choice);
 $$;
 grant execute on function pg_temp.accept(uuid, jsonb, uuid, uuid) to service_role;
 
--- The previous build's Annahme, which names no choice.
+-- The previous build's Annahme, by name through its unchanged function, which takes no choice.
 create function pg_temp.older_accept(p_offer uuid) returns jsonb language sql as $$
-  select public.accept_offer_with_document('82100000-0000-4000-8000-000000000002',
-    '82100000-0000-4000-8000-000000000010', p_offer, pg_temp.version(p_offer), gen_random_uuid(), 1,
-    'Erika Musterfrau', (now() at time zone 'Europe/Berlin')::date, 'unterschrift', '', '{}',
-    '{"netCents": 100000, "taxCents": 19000, "grossCents": 119000}', null);
+  select public.accept_offer_with_document(p_actor_id => '82100000-0000-4000-8000-000000000002',
+    p_organization_id => '82100000-0000-4000-8000-000000000010', p_offer_id => p_offer,
+    p_expected_version => pg_temp.version(p_offer), p_attempt_key => gen_random_uuid(), p_revision => 1,
+    p_accepted_by_name => 'Erika Musterfrau', p_accepted_on => (now() at time zone 'Europe/Berlin')::date,
+    p_channel => 'unterschrift', p_note => '', p_chosen_options => '{}',
+    p_totals => '{"netCents": 100000, "taxCents": 19000, "grossCents": 119000}', p_document => null);
 $$;
 grant execute on function pg_temp.older_accept(uuid) to service_role;
+
+-- An older caller of accept_offer itself, which takes no choice either.
+create function pg_temp.oldest_accept(p_offer uuid) returns jsonb language sql as $$
+  select public.accept_offer('82100000-0000-4000-8000-000000000002', '82100000-0000-4000-8000-000000000010',
+    p_offer, pg_temp.version(p_offer), gen_random_uuid(), 1, 'Erika Musterfrau',
+    (now() at time zone 'Europe/Berlin')::date, 'unterschrift', '', '{}',
+    '{"netCents": 100000, "taxCents": 19000, "grossCents": 119000}');
+$$;
+grant execute on function pg_temp.oldest_accept(uuid) to service_role;
 
 create function pg_temp.recorded_tier(p_offer uuid) returns jsonb language sql as $$
   select skonto_tier from public.offer_acceptances where offer_id = p_offer order by created_at desc limit 1;
@@ -168,6 +180,7 @@ set local role service_role;
 select pg_temp.sent_offer('tiered', pg_temp.tiers());
 select pg_temp.sent_offer('plain', '[]');
 select pg_temp.sent_offer('older', pg_temp.tiers());
+select pg_temp.sent_offer('oldest', pg_temp.tiers());
 select pg_temp.sent_offer('corrected', pg_temp.tiers());
 
 -- A revision with tiers refuses an Annahme without one, a tier it does not offer, and a choice of
@@ -237,15 +250,23 @@ begin
 end;
 $$;
 
--- The previous build's Annahme, which offered no choice, records none, also for a revision with tiers.
+-- The previous build's Annahme, which offered no choice, records none, also for a revision with tiers,
+-- through accept_offer_with_document and through accept_offer alike.
 do $$
+declare
+  v_offer text;
 begin
   perform pg_temp.older_accept(pg_temp.id('older'));
-  if (select status from public.offers where id = pg_temp.id('older')) is distinct from 'angenommen'
-    or (select count(*) from public.offer_acceptances where offer_id = pg_temp.id('older')) is distinct from 1::bigint
-    or pg_temp.recorded_tier(pg_temp.id('older')) is not null then
-    raise exception 'the previous build''s Annahme recorded the tier %', pg_temp.recorded_tier(pg_temp.id('older'));
-  end if;
+  perform pg_temp.oldest_accept(pg_temp.id('oldest'));
+  foreach v_offer in array array['older', 'oldest'] loop
+    if (select status from public.offers where id = pg_temp.id(v_offer)) is distinct from 'angenommen'
+      or (select count(*) from public.offer_acceptances where offer_id = pg_temp.id(v_offer))
+        is distinct from 1::bigint
+      or pg_temp.recorded_tier(pg_temp.id(v_offer)) is not null then
+      raise exception 'the previous build''s Annahme of % recorded the tier %', v_offer,
+        pg_temp.recorded_tier(pg_temp.id(v_offer));
+    end if;
+  end loop;
 end;
 $$;
 
@@ -318,7 +339,7 @@ set local role authenticated;
 select pg_temp.expect_refusal('the employee''s Annahme read', 'select skonto_tier from public.offer_acceptances',
   '42501');
 select pg_temp.expect_refusal('the employee''s Annahme',
-  format($statement$select public.accept_offer('82100000-0000-4000-8000-000000000003',
+  format($statement$select public.accept_offer_with_skonto_choice('82100000-0000-4000-8000-000000000003',
     '82100000-0000-4000-8000-000000000010', %L, 1, gen_random_uuid(), 1, 'Erika Musterfrau', current_date,
     'unterschrift', '', '{}', '{"netCents": 100000, "taxCents": 19000, "grossCents": 119000}',
     '{"tier": null}')$statement$, pg_temp.id('corrected')), '42501');
@@ -330,9 +351,15 @@ begin
   foreach v_role in array array['anon', 'authenticated'] loop
     if has_column_privilege(v_role, 'public.offer_acceptances', 'skonto_tier', 'SELECT')
       or has_function_privilege(v_role,
-        'public.accept_offer(uuid,uuid,uuid,integer,uuid,integer,text,date,text,text,text[],jsonb,jsonb)', 'EXECUTE')
+        'public.accept_offer(uuid,uuid,uuid,integer,uuid,integer,text,date,text,text,text[],jsonb)', 'EXECUTE')
       or has_function_privilege(v_role,
-        'public.accept_offer_with_document(uuid,uuid,uuid,integer,uuid,integer,text,date,text,text,text[],jsonb,jsonb,jsonb)',
+        'public.accept_offer_with_skonto_choice(uuid,uuid,uuid,integer,uuid,integer,text,date,text,text,text[],jsonb,jsonb)',
+        'EXECUTE')
+      or has_function_privilege(v_role,
+        'public.accept_offer_with_document(uuid,uuid,uuid,integer,uuid,integer,text,date,text,text,text[],jsonb,jsonb)',
+        'EXECUTE')
+      or has_function_privilege(v_role,
+        'public.accept_offer_with_document_and_skonto_choice(uuid,uuid,uuid,integer,uuid,integer,text,date,text,text,text[],jsonb,jsonb,jsonb)',
         'EXECUTE')
       or has_function_privilege(v_role, 'public.get_work_skonto_terms(uuid,text,uuid)', 'EXECUTE') then
       raise exception '% reads a ticked tier or runs its functions', v_role;
