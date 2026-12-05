@@ -105,7 +105,7 @@ async function settleRegistration(caller: ActionContext, documentId: string): Pr
   try {
     await claimPartOnce(caller, documentId, 'registered', '');
   } catch (error) {
-    // The documents row still answers the next resend `replayed`.
+    // best-effort: the database confirmed the registration; its documents row still answers a resend `replayed`.
     logError('jobPhotoUpload: registered mark failed', error);
   }
   await discardStagedUpload(caller.orgId, photoUploadPath(caller, documentId));
