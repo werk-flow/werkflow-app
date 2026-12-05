@@ -169,10 +169,14 @@ async function runFixture(): Promise<void> {
       assert.equal(answer.body, malformedToken.body);
     }
     assert.equal(malformedToken.status, 410);
-    // A lost access answers as an unknown token too.
-    store = { data: { outcome: 'fehlgeschlagen', basketId: 'b1' }, error: null };
-    const lostAccess = await send(standInBasketRequest(hookUrl(token), 'three-lines'), token);
-    assert.equal(lostAccess.body, malformedToken.body);
+    // A lost access answers as an unknown token too, also for an empty basket.
+    store = { data: { outcome: 'fehlgeschlagen', basketId: 'b1', failure: 'kein_zugriff' }, error: null };
+    for (const scenario of ['three-lines', 'empty', 'external-entity'] as const) {
+      const lostAccess = await send(standInBasketRequest(hookUrl(token), scenario), token);
+      assert.equal(lostAccess.status, malformedToken.status, scenario);
+      assert.equal(lostAccess.body, malformedToken.body, scenario);
+    }
+    store = { data: { outcome: 'fehlgeschlagen', basketId: 'b1', failure: 'leer' }, error: null };
     const empty = await send(standInBasketRequest(hookUrl(token), 'empty'), token);
     assert.match(empty.body, /Der Warenkorb war leer/);
   }
@@ -186,6 +190,7 @@ async function runFixture(): Promise<void> {
     ['no-warenkorb-field', 'unlesbar', 400],
   ] as const) {
     reset();
+    store = { data: { outcome: 'fehlgeschlagen', basketId: 'b1', failure }, error: null };
     const token = freshToken();
     const answer = await send(standInBasketRequest(hookUrl(token), scenario), token);
     assert.equal(answer.status, status, scenario);
@@ -205,6 +210,7 @@ async function runFixture(): Promise<void> {
   }
   {
     reset();
+    store = { data: { outcome: 'fehlgeschlagen', basketId: 'b1', failure: 'zu_gross' }, error: null };
     const token = freshToken();
     const declared = await send(
       new Request(hookUrl(token), {
@@ -220,6 +226,7 @@ async function runFixture(): Promise<void> {
     assert.equal(declared.status, 413);
     assert.equal(receiveCalls()[0]?.args.p_failure, 'zu_gross');
     reset();
+    store = { data: { outcome: 'fehlgeschlagen', basketId: 'b1', failure: 'unlesbar' }, error: null };
     const shiftJis = await send(
       new Request(hookUrl(token), {
         method: 'POST',

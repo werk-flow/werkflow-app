@@ -160,11 +160,11 @@ declare
   v_basket public.inventory_ids_baskets%rowtype;
 begin
   v_result := public.receive_ids_basket(pg_temp.hash('unknown-token'), 'warenkorb', false, v_header, v_lines, null);
-  if v_result is distinct from '{"outcome":"unbekannt","basketId":null}'::jsonb then
+  if v_result is distinct from '{"outcome":"unbekannt","basketId":null,"failure":null}'::jsonb then
     raise exception 'an unknown token answered %', v_result;
   end if;
   v_result := public.receive_ids_basket(pg_temp.hash('expired-token'), 'warenkorb', false, v_header, v_lines, null);
-  if v_result is distinct from '{"outcome":"unbekannt","basketId":null}'::jsonb
+  if v_result is distinct from '{"outcome":"unbekannt","basketId":null,"failure":null}'::jsonb
     or (select state from public.inventory_ids_baskets where token_hash = pg_temp.hash('expired-token')) is distinct from 'offen' then
     raise exception 'an expired token stored a basket: %', v_result;
   end if;
@@ -234,7 +234,7 @@ begin
   end if;
 
   v_result := public.receive_ids_basket(pg_temp.hash('lager-token'), 'warenkorb', false, '{}', '[]', null);
-  if v_result->>'outcome' is distinct from 'fehlgeschlagen'
+  if v_result->>'outcome' is distinct from 'fehlgeschlagen' or v_result->>'failure' is distinct from 'leer'
     or (select (failure, lines) from public.inventory_ids_baskets where token_hash = pg_temp.hash('lager-token'))
       is distinct from ('leer'::text, null::jsonb) then
     raise exception 'an empty basket must be stored as fehlgeschlagen, leer';
@@ -273,7 +273,7 @@ begin
   foreach v_token in array array['demoted-token', 'suspended-token'] loop
     v_result := public.receive_ids_basket(pg_temp.hash(v_token), 'warenkorb', false,
       '{"kommission":"Baustelle"}', '[{"articleNumber":"NR-1","quantity":"1","unitCode":"PCE"}]', null);
-    if v_result->>'outcome' is distinct from 'fehlgeschlagen'
+    if v_result->>'outcome' is distinct from 'fehlgeschlagen' or v_result->>'failure' is distinct from 'kein_zugriff'
       or (select (state, failure, header, lines) from public.inventory_ids_baskets where token_hash = pg_temp.hash(v_token))
         is distinct from ('fehlgeschlagen'::text, 'kein_zugriff'::text, null::jsonb, null::jsonb) then
       raise exception 'a basket was stored for an opener who lost their role or access (%)', v_token;

@@ -94,8 +94,9 @@ grant select on table public.inventory_ids_baskets to service_role;
 -- and unexpired, so a second post, also a concurrent one, matches nothing.
 -- Before it, the opening user must still be Admin or Büro with effective
 -- access; otherwise the row is used up as kein_zugriff and stores no content.
--- Answers {outcome, basketId}: outcome unbekannt (unknown, used or expired,
--- alike) with no id, or empfangen or fehlgeschlagen with the basket's id.
+-- Answers {outcome, basketId, failure}: outcome unbekannt (unknown, used or
+-- expired, alike) with neither, or empfangen or fehlgeschlagen with the
+-- basket's id and, for fehlgeschlagen, the failure code.
 create function public.receive_ids_basket(
   p_token_hash text,
   p_return_kind text,
@@ -134,7 +135,7 @@ begin
   from public.inventory_ids_baskets basket
   where basket.token_hash = p_token_hash and basket.state = 'offen' and basket.expires_at > now();
   if not found then
-    return jsonb_build_object('outcome', 'unbekannt', 'basketId', null);
+    return jsonb_build_object('outcome', 'unbekannt', 'basketId', null, 'failure', null);
   end if;
 
   -- The opening user's role and access, held until commit as an Admin's login
@@ -167,10 +168,13 @@ begin
     header = case when v_failure is null then p_header end,
     lines = case when v_failure is null then p_lines end,
     line_count = case when v_failure is null then jsonb_array_length(p_lines) end
-  where basket.token_hash = p_token_hash and basket.state = 'offen' and basket.expires_at > now()
+  -- The wall clock, not the transaction's start: a post that waited on the
+  -- access lock past the expiry claims nothing.
+  where basket.token_hash = p_token_hash and basket.state = 'offen'
+    and basket.expires_at > pg_catalog.clock_timestamp()
   returning basket.id into v_basket_id;
   if not found then
-    return jsonb_build_object('outcome', 'unbekannt', 'basketId', null);
+    return jsonb_build_object('outcome', 'unbekannt', 'basketId', null, 'failure', null);
   end if;
 
   if v_state = 'empfangen' then
@@ -178,7 +182,7 @@ begin
     values (v_organization_id)
     on conflict (organization_id) do update set updated_at = now();
   end if;
-  return jsonb_build_object('outcome', v_state, 'basketId', v_basket_id);
+  return jsonb_build_object('outcome', v_state, 'basketId', v_basket_id, 'failure', v_failure);
 end;
 $$;
 

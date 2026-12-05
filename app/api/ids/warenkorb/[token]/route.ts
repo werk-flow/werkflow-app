@@ -24,11 +24,14 @@ type Content = {
   p_lines: Json;
 };
 
-/** Stores the post's result under the token: its content, or a failure that still uses the token up. */
+/**
+ * Stores the post's result under the token: its content, or a failure that still uses the token up.
+ * A token whose opener lost their role or access answers like an unknown one.
+ */
 async function receive(
   tokenHash: string,
   content: Content | { failure: 'unlesbar' | 'zu_gross' },
-): Promise<'empfangen' | 'fehlgeschlagen' | 'unbekannt' | 'store_failed'> {
+): Promise<'empfangen' | 'leer' | 'abgelehnt' | 'unbekannt' | 'store_failed'> {
   const args =
     'failure' in content
       ? {
@@ -49,9 +52,13 @@ async function receive(
       logError('idsHook: store failed', error);
       return 'store_failed';
     }
-    const outcome =
-      typeof data === 'object' && data !== null && !Array.isArray(data) ? data.outcome : undefined;
-    if (outcome === 'empfangen' || outcome === 'fehlgeschlagen' || outcome === 'unbekannt') return outcome;
+    const result = typeof data === 'object' && data !== null && !Array.isArray(data) ? data : {};
+    if (result.outcome === 'empfangen' || result.outcome === 'unbekannt') return result.outcome;
+    if (result.outcome === 'fehlgeschlagen') {
+      if (result.failure === 'leer') return 'leer';
+      if (result.failure === 'kein_zugriff') return 'unbekannt';
+      if (result.failure === 'unlesbar' || result.failure === 'zu_gross') return 'abgelehnt';
+    }
     logError('idsHook: unexpected store result', 'invalid_result');
     return 'store_failed';
   } catch (error) {
@@ -63,9 +70,8 @@ async function receive(
 /** A refused post uses the token up; an unknown, used or expired token still gets the one answer for all three. */
 async function refuse(tokenHash: string, failure: 'unlesbar' | 'zu_gross'): Promise<Response> {
   const stored = await receive(tokenHash, { failure });
-  if (stored === 'unbekannt') return hookPage('gone');
-  if (stored === 'store_failed') return hookPage('unavailable');
-  return hookPage(failure === 'zu_gross' ? 'too_large' : 'unreadable');
+  if (stored === 'abgelehnt') return hookPage(failure === 'zu_gross' ? 'too_large' : 'unreadable');
+  return hookPage(stored === 'unbekannt' ? 'gone' : 'unavailable');
 }
 
 const XML_FAILURE: Record<BasketRefusal, 'unlesbar' | 'zu_gross'> = {
@@ -119,9 +125,10 @@ export async function POST(
   });
   const answers: Record<typeof stored, HookAnswer> = {
     empfangen: 'received',
-    // Content was sent, so the one failure the database adds besides access is an empty basket.
-    fehlgeschlagen: basket.lines.length === 0 ? 'empty' : 'gone',
+    leer: 'empty',
     unbekannt: 'gone',
+    // A post with content is never refused by the database; it answers like a failed store.
+    abgelehnt: 'unavailable',
     store_failed: 'unavailable',
   };
   return hookPage(answers[stored]);
