@@ -4,7 +4,7 @@
 // check:changed scans **/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,sh,py,yml,yaml}
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { repositoryRoot } from './product-sources';
@@ -18,7 +18,11 @@ test("only boat-api.ts names Boat's API", () => {
     maxBuffer: 64 * 1024 * 1024,
   })
     .split('\0')
-    .filter((file) => SOURCE.test(file) && !/\.test\.[cm]?[jt]sx?$/.test(file));
+    // A tracked file deleted in the working tree names nothing.
+    .filter(
+      (file) =>
+        SOURCE.test(file) && !/\.test\.[cm]?[jt]sx?$/.test(file) && existsSync(join(repositoryRoot, file)),
+    );
   const naming = files.filter((file) =>
     readFileSync(join(repositoryRoot, file), 'utf8').includes('boat.dev/api'),
   );

@@ -201,6 +201,31 @@ test('over the budget a run takes no kept machine and starts none; the kept one 
   expect(lines).toEqual(['$1.00 of the $20.00 Boat budget is spent.']);
 });
 
+test('a budget that runs out while a run checks its kept machine hands it over to no run and deletes it', async () => {
+  const records = temporaryDirectory('boat-idle-');
+  const boat = fakeBoat({ bx_kept0001: { lifeMs: 120 * MINUTE } });
+  await keepMachine(
+    { id: 'bx_kept0001', client: boat.client, log: () => undefined },
+    { repository, form: 'linked', signal: new AbortController().signal, records, wipeScript },
+    () => undefined,
+  );
+  const spent = 'the Boat budget was last read at 2026-11-09 11:39 UTC, not within the last 20 minutes.';
+  let asks = 0;
+  const aging = {
+    ...boat.client,
+    withinBudget: () => {
+      asks += 1;
+      if (asks > 1) throw new BoatBudgetRefusal(spent);
+      return 'room left';
+    },
+  };
+  await expect(acquire(aging, records)).rejects.toEqual(new BoatBudgetRefusal(spent));
+  expect(asks).toBe(2);
+  expect(boat.calls).toContain('DELETE /sandboxes/bx_kept0001');
+  expect(boat.calls).not.toContain('POST /sandboxes');
+  expect(readdirSync(records)).toEqual([]);
+});
+
 test('a kept machine nobody takes is deleted by its reaper', async () => {
   const records = temporaryDirectory('boat-idle-');
   const boat = fakeBoat({ bx_kept0001: { lifeMs: 120 * MINUTE } });

@@ -196,6 +196,8 @@ export async function acquireMachine(
     // A refused listing throws, as any Boat failure before the run does: the run falls back.
     for (const { id } of await client.list({ purpose: 'werkflow-verify', checkout }))
       if (id !== kept?.id) await deleteLeftover(client, id, input.log);
+    // Asked again after those calls: a reading that aged out meanwhile hands over no machine.
+    if (kept) client.withinBudget();
   } catch (error) {
     // The records are taken, so no reaper deletes these machines any more: this run does.
     for (const id of taken) await deleteLeftover(client, id, input.log);

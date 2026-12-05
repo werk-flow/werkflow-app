@@ -17,11 +17,13 @@ const START = /^POST \/api\/v1\/sandboxes(?:\/[^/]+\/(?:fork|resume))?$/;
 /** A client whose every request is recorded and answered with an empty success. */
 function recordingClient(budget: BoatBudget) {
   const requests: string[] = [];
+  const bodies: unknown[] = [];
   const client = boatClient('boat_secret', budget, async (url, init) => {
     requests.push(`${init?.method ?? 'GET'} ${new URL(url).pathname}`);
+    if (typeof init?.body === 'string') bodies.push(JSON.parse(init.body));
     return new Response('{}', { status: 200 });
   });
-  return { client, requests };
+  return { client, requests, bodies };
 }
 
 test('over the budget, no method of the client sends a start, and a create says why', async () => {
@@ -63,11 +65,12 @@ test('over the budget, no method of the client sends a start, and a create says 
   });
 });
 
-test('within the budget, a create reaches Boat', async () => {
-  const { client, requests } = recordingClient(withinBudget);
+test("within the budget, a create reaches Boat and bills the budget's organization", async () => {
+  const { client, requests, bodies } = recordingClient(withinBudget);
   // The empty answer holds no sandbox, so the create fails after its request went out.
   const created = await client.create({ type: 'large' }, 'idempotency').catch(() => null);
   expect(created).toBeNull();
   expect(requests).toEqual(['POST /api/v1/sandboxes']);
+  expect(bodies).toEqual([{ type: 'large', org: 'WerkFlow' }]);
   expect(client.withinBudget()).toBe('room left');
 });

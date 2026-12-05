@@ -128,6 +128,12 @@ async function signedUrl(
   return url;
 }
 
+/**
+ * The organization whose wallet the budget governs (docs/technical/boat-budget.md). Every create
+ * names it, as the counter's limits read does, so neither falls to the account's active wallet.
+ */
+const BOAT_ORG = 'WerkFlow';
+
 /** The budget's line when Boat may start or reuse a machine; else it throws BoatBudgetRefusal. */
 function lineWithinBudget(budget: BoatBudget): string {
   const { within, line } = budget();
@@ -158,7 +164,8 @@ export function boatClient(key: string, budget: BoatBudget, fetchImpl: Fetch = f
      */
     async create(request: Record<string, unknown>, idempotencyKey: string): Promise<string> {
       withinBudget();
-      const created = await call('POST', '/sandboxes', createdSchema, request, {
+      const body = { ...request, org: BOAT_ORG };
+      const created = await call('POST', '/sandboxes', createdSchema, body, {
         'idempotency-key': idempotencyKey,
       });
       return created.sandbox.id;
