@@ -160,9 +160,6 @@ function useProviderChannel(
           });
           return channel;
         },
-        disconnectIfIdle: () => {
-          if (supabase.getChannels().length === 0) supabase.realtime.disconnect();
-        },
         registry,
         dataset: document.documentElement.dataset,
       });
