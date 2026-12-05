@@ -19,7 +19,7 @@ const priceSourceSchema = z.object({ kind: z.enum(['manuell', 'listenpreis']) })
 export const OFFER_IDS = {
   offer: '38000000-0000-4000-8000-000000000001',
   foreignOffer: '38000000-0000-4000-8000-000000000002',
-  leistung: '38100000-0000-4000-8000-000000000001',
+  leistung: '38100000-0000-4000-8000-0000000000ab',
   foreignLeistung: '38100000-0000-4000-8000-000000000002',
   client: '34000000-0000-4000-8000-000000000001',
 } as const;

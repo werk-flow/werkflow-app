@@ -288,3 +288,33 @@ function directRun(gate: { admit?: boolean; roomBytes?: number } = {}) {
   const few = await callTool(world, 'preise_lesen', { suche: 'Kupferrohr' });
   assert.equal(shows(few.output, '"weitereArtikel":false'), true, 'a search within ten reports no more');
 }
+
+// „Preis fehlt“ names the free Positionen the draft added, never a kept line the office priced at 0 €; a
+// Leistung named by its id in upper case is priced by the reader like one in lower case.
+{
+  seedOfferTables(world);
+  const [heizung] = z
+    .array(z.object({ positions: z.array(z.record(z.string(), z.unknown())) }))
+    .parse(offerRow()?.sections);
+  const [kept] = heizung?.positions ?? [];
+  Object.assign(offerRow() ?? {}, {
+    sections: [
+      { title: 'Heizung', positions: [{ ...kept, source: null, unitPriceCents: 0, name: 'Kulanz' }] },
+    ],
+  });
+  const leistung = { art: 'leistung', id: OFFER_IDS.leistung.toUpperCase(), menge: '1' };
+  const { output } = await draft(
+    { titel: [{ titel: 'Heizung', positionen: [{ art: 'bestehend', nummer: '1.1' }, leistung] }] },
+    1,
+  );
+  assert.equal(
+    shows(output, '"preisFehlt":[]'),
+    true,
+    `a kept 0 € line must not read as missing: ${JSON.stringify(output)}`,
+  );
+  assert.equal(
+    shows(offerRow()?.saved_sections, `"unitPriceCents":${LEISTUNG_PRICE_CENTS}`),
+    true,
+    'an upper-case Leistung id must be priced by the reader',
+  );
+}

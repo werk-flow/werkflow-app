@@ -155,7 +155,11 @@ async function positionForm(
     return { ...kept, key, ...(quantity !== undefined && kept.kind === 'free' ? { quantity } : {}) };
   }
   if (entry.art === 'frei') return freeForm(entry, key, quantity ?? '1');
-  const ref: InvoiceLineSourceRef = { kind: entry.art === 'leistung' ? 'leistung' : 'article', id: entry.id };
+  // The readers answer ids in lower case; a model may write one in upper case.
+  const ref: InvoiceLineSourceRef = {
+    kind: entry.art === 'leistung' ? 'leistung' : 'article',
+    id: entry.id.toLowerCase(),
+  };
   return catalogForm(ctx, offerId, ref, key, quantity ?? '1');
 }
 
@@ -166,18 +170,22 @@ async function positionForm(
  */
 const RECEIPT_BYTES = 2_000;
 
-/** What the model reads of a saved draft: its version and the free Positionen still at 0 €. */
-function savedValue(sections: readonly OfferSection[], contentVersion: number): ToolValue {
-  const positions = sections.flatMap((section, sectionIndex) =>
-    section.positions.map((entry, positionIndex) => ({
-      entry,
-      nummer: `${sectionIndex + 1}.${positionIndex + 1}`,
-    })),
+/**
+ * What the model reads of a saved draft: its version and the free Positionen
+ * it added, which went in at 0 €. A kept line keeps the office's price, 0 € too.
+ */
+function savedValue(
+  sections: readonly OfferSection[],
+  drafted: z.infer<typeof input>['titel'],
+  contentVersion: number,
+): ToolValue {
+  const preisFehlt = drafted.flatMap((section, sectionIndex) =>
+    section.positionen.flatMap((entry, positionIndex) =>
+      entry.art === 'frei' ? [`${sectionIndex + 1}.${positionIndex + 1}`] : [],
+    ),
   );
-  const preisFehlt = positions.flatMap(({ entry, nummer }) =>
-    entry.kind === 'free' && !entry.source && entry.unitPriceCents === 0 ? [nummer] : [],
-  );
-  return { gespeichert: true, inhaltsversion: contentVersion, positionen: positions.length, preisFehlt };
+  const positionen = sections.reduce((sum, section) => sum + section.positions.length, 0);
+  return { gespeichert: true, inhaltsversion: contentVersion, positionen, preisFehlt };
 }
 
 export const positionenEntwerfen = defineTool({
@@ -275,6 +283,6 @@ export const positionenEntwerfen = defineTool({
         return refuseDraft('Eine Position lässt sich so nicht speichern. Prüfe Mengen und Einheiten.');
       return { status: saved.error === 'not_authorized' ? 'refused' : 'failed' };
     }
-    return { status: 'ok', value: savedValue(parsed.sections, saved.contentVersion) };
+    return { status: 'ok', value: savedValue(parsed.sections, values.titel, saved.contentVersion) };
   },
 });
