@@ -1,14 +1,11 @@
 // Rule test: no Boat machine starts past the budget. Every method of the client runs here over the
-// budget, so a new start method (a create, a fork, a resume) that skips the budget fails this test,
-// and no other module talks to Boat's API (owner decision 2026-12-04, "Cap at $20 a month").
+// budget and names each request it sent, so a new method, or a new request of an old one, fails
+// this test until its author shows it starts no machine past the budget (owner decision 2026-12-04,
+// "Cap at $20 a month"). lib/conventions/boat-api-client.test.ts keeps every request in this client.
 import { expect, test } from 'bun:test';
-import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
 
 import { boatClient } from './boat-api';
 import { type BoatBudget, BoatBudgetRefusal } from './boat-budget';
-import { gitEnvironment } from './git-environment';
 
 const OVER = '$19.40 of the $20.00 Boat budget is spent this billing period.';
 const overBudget: BoatBudget = () => ({ within: false, line: OVER });
@@ -29,10 +26,9 @@ function recordingClient(budget: BoatBudget) {
 
 test('over the budget, no method of the client sends a start, and a create says why', async () => {
   const { client, requests } = recordingClient(overBudget);
-  const methods = Object.entries(client);
-  expect(methods.length).toBeGreaterThan(10);
-  for (const [name, method] of methods) {
-    if (typeof method !== 'function') continue;
+  const sent: Record<string, string[]> = {};
+  for (const [name, method] of Object.entries(client)) {
+    const before = requests.length;
     // Arguments of every shape a method takes; a schema refusal of the empty answer is fine here.
     await Promise.resolve()
       .then(() =>
@@ -46,9 +42,25 @@ test('over the budget, no method of the client sends a start, and a create says 
       .catch((error: unknown) => {
         if (name === 'create' || name === 'withinBudget') expect(error).toEqual(new BoatBudgetRefusal(OVER));
       });
+    sent[name] = requests.slice(before);
   }
   expect(requests.filter((request) => START.test(request))).toEqual([]);
-  expect(requests.length).toBeGreaterThan(5);
+  // A command runs on a machine the run already holds: acquireMachine asks the budget before reuse.
+  expect(sent).toEqual({
+    withinBudget: [],
+    create: [],
+    sandbox: ['GET /api/v1/sandboxes/bx_00000000'],
+    list: ['GET /api/v1/sandboxes'],
+    start: ['POST /api/v1/sandboxes/bx_00000000/commands'],
+    status: ['GET /api/v1/sandboxes/bx_00000000/commands/bx_00000000'],
+    stop: ['DELETE /api/v1/sandboxes/bx_00000000/commands/bx_00000000'],
+    upload: ['POST /api/v1/sandboxes/bx_00000000/files/upload-url'],
+    download: [],
+    usage: ['GET /api/v1/sandboxes/bx_00000000/usage'],
+    delete: ['DELETE /api/v1/sandboxes/bx_00000000'],
+    saveSnapshot: ['POST /api/v1/saved-snapshots'],
+    snapshotStatus: ['GET /api/v1/saved-snapshots/bx_00000000'],
+  });
 });
 
 test('within the budget, a create reaches Boat', async () => {
@@ -58,17 +70,4 @@ test('within the budget, a create reaches Boat', async () => {
   expect(created).toBeNull();
   expect(requests).toEqual(['POST /api/v1/sandboxes']);
   expect(client.withinBudget()).toBe('room left');
-});
-
-test("only boat-api.ts names Boat's API, so every request goes through the budgeted client", () => {
-  const root = join(import.meta.dir, '../../..');
-  const files = execFileSync('git', ['ls-files', '-z'], {
-    cwd: root,
-    env: gitEnvironment(),
-    encoding: 'utf8',
-  })
-    .split('\0')
-    .filter((file) => /\.(?:[cm]?[jt]sx?|sh|py)$/.test(file) && !/\.test\.ts$/.test(file));
-  const naming = files.filter((file) => readFileSync(join(root, file), 'utf8').includes('boat.dev/api'));
-  expect(naming).toEqual([relative(root, join(import.meta.dir, 'boat-api.ts'))]);
 });

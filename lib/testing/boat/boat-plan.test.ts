@@ -130,8 +130,9 @@ function refusingRepository(firstOnly: string) {
       `if (reads === 1) console.log(${JSON.stringify(firstOnly)});`,
     ].join('\n'),
   );
-  // Committed, with the plan's counter ignored, so only what a test adds differs from HEAD.
-  writeFileSync(join(repository, '.git', 'info', 'exclude'), 'reads\n');
+  // Committed, with the plan's counter and the workspace lock ignored as in the repository, so only
+  // what a test adds differs from HEAD.
+  writeFileSync(join(repository, '.git', 'info', 'exclude'), 'reads\n.agent-logs/\n');
   git('add', 'scripts');
   git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'plan');
   return { repository, reads: () => Number(readFileSync(join(repository, 'reads'), 'utf8')) };

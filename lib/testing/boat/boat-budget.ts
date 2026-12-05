@@ -19,8 +19,10 @@ const LEASE_REMOTE = 'https://github.com/werk-flow/werkflow-planning.git';
 const LEASE_REF = 'refs/leases/boat-starts';
 /** Two of the counter's writes, which come every 10 minutes (ops/boat-starts.py, WRITE_EVERY). */
 const FRESH_MS = 20 * 60_000;
-/** How long one process trusts its reading: a run reads it before reuse and again before a start. */
+/** How long one process keeps a fetched lease: a run reads it before reuse and again before a start. */
 const REUSE_MS = 60_000;
+/** How far a reading may lie ahead of this machine's clock. */
+const SKEW_MS = 2 * 60_000;
 /** A fetch that takes longer counts as a budget it cannot read. */
 const FETCH_MS = 20_000;
 
@@ -72,10 +74,15 @@ export function budgetVerdict(lease: unknown, now: Date): BudgetVerdict {
   }
   const { spent, cap, stop_at: stopAt, period_end: periodEnd, read_at: readAt, error } = reading.data;
   const ageMs = now.getTime() - Date.parse(readAt);
-  if (!(ageMs <= FRESH_MS))
+  if (!(ageMs <= FRESH_MS && ageMs >= -SKEW_MS))
     return {
       within: false,
-      line: `the Boat budget was last read at ${utc(readAt)}, over ${FRESH_MS / 60_000} minutes ago${error ? ` (${error})` : ''}; ${UNREADABLE} of ${dollars(cap)}.`,
+      line: `the Boat budget was last read at ${utc(readAt)}, not within the last ${FRESH_MS / 60_000} minutes, when ${dollars(spent)} of ${dollars(cap)} was spent${error ? ` (${error})` : ''}; ${UNREADABLE}.`,
+    };
+  if (now.getTime() >= Date.parse(periodEnd))
+    return {
+      within: false,
+      line: `the Boat billing period the budget names ended on ${utc(periodEnd)}, and the next one's spend is not read yet; ${UNREADABLE}.`,
     };
   const spend = `${dollars(spent)} of the ${dollars(cap)} Boat budget is spent this billing period, which ends on ${utc(periodEnd)}`;
   if (spent >= Math.min(stopAt, cap))
@@ -108,31 +115,34 @@ export function fetchBudgetLease(remote = LEASE_REMOTE): unknown {
   }
 }
 
+const UNFETCHED: BudgetVerdict = {
+  within: false,
+  line: `the Boat budget could not be read from werkflow-planning's ${LEASE_REF}; ${UNREADABLE}.`,
+};
+
 /**
- * A budget that reads the published lease at most once a minute: a run asks before it reuses a
- * machine and again before it starts one. A lease it cannot fetch is a budget it cannot read.
+ * A budget that fetches the published lease at most once a minute (a run asks before it reuses a
+ * machine and again before it starts one) and judges it at the time of each ask. A lease it cannot
+ * fetch is a budget it cannot read.
  * @internal `fetchLease` and `now` are a test's stand-ins; runs use `boatBudget`.
  */
 export function readingBoatBudget(
   fetchLease: () => unknown = fetchBudgetLease,
   now: () => Date = () => new Date(),
 ): BoatBudget {
-  let remembered: { at: number; verdict: BudgetVerdict } | undefined;
+  let fetched: { at: number; lease: { read: unknown } | null } | undefined;
   return () => {
-    const at = now();
-    if (remembered && at.getTime() - remembered.at < REUSE_MS) return remembered.verdict;
-    let verdict: BudgetVerdict;
-    try {
-      verdict = budgetVerdict(fetchLease(), at);
-    } catch {
-      // git's message names the remote and its own failure; neither belongs in a run's one line.
-      verdict = {
-        within: false,
-        line: `the Boat budget could not be read from werkflow-planning's ${LEASE_REF}; ${UNREADABLE}.`,
-      };
+    if (!fetched || now().getTime() - fetched.at >= REUSE_MS) {
+      let lease: { read: unknown } | null;
+      try {
+        lease = { read: fetchLease() };
+      } catch {
+        // git's message names the remote and its own failure; neither belongs in a run's one line.
+        lease = null;
+      }
+      fetched = { at: now().getTime(), lease };
     }
-    remembered = { at: at.getTime(), verdict };
-    return verdict;
+    return fetched.lease ? budgetVerdict(fetched.lease.read, now()) : UNFETCHED;
   };
 }
 

@@ -476,16 +476,17 @@ export async function prepareAndRun(
     say(`Running locally: ${planned}`);
     return undefined;
   }
-  let uncommitted: string | undefined;
-  try {
-    uncommitted = uncommittedReason(changedSinceHead(repository));
-  } catch (error) {
-    return unavailable(error, signal);
-  }
-  if (uncommitted) return { unavailable: uncommitted };
-  return withRunFolder(repository, signal, 'verification on Boat', (folder) =>
-    runOnBoat({ args, repository, folder, key, signal }),
-  );
+  // Under the workspace lock, so the edit guard keeps the tree it checks until the run is packed.
+  return withRunFolder(repository, signal, 'verification on Boat', async (folder) => {
+    let uncommitted: string | undefined;
+    try {
+      uncommitted = uncommittedReason(changedSinceHead(repository));
+    } catch (error) {
+      return unavailable(error, signal);
+    }
+    if (uncommitted) return { unavailable: uncommitted };
+    return runOnBoat({ args, repository, folder, key, signal });
+  });
 }
 
 /**

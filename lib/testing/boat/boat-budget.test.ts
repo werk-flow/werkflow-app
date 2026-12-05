@@ -39,7 +39,7 @@ test('at the stop, Boat starts nothing, and the line names the budget, the spend
   expect(budgetVerdict(lease({ ...reading(20), stop_at: 25 }), NOW).within).toBe(false);
 });
 
-test('a spend read over 20 minutes ago counts as over the budget, with the last read failure', () => {
+test('a spend read over 20 minutes ago counts as over the budget, with the last spend and read failure', () => {
   expect(budgetVerdict(lease(reading(1, '2026-12-05T09:40:00Z')), NOW).within).toBe(true);
   expect(
     budgetVerdict(
@@ -48,8 +48,19 @@ test('a spend read over 20 minutes ago counts as over the budget, with the last 
     ),
   ).toEqual({
     within: false,
-    line: 'the Boat budget was last read at 2026-12-05 09:39 UTC, over 20 minutes ago (Boat answered 403 to the limits read); a spend this run cannot read counts as over the budget of $20.00.',
+    line: 'the Boat budget was last read at 2026-12-05 09:39 UTC, not within the last 20 minutes, when $1.00 of $20.00 was spent (Boat answered 403 to the limits read); a spend this run cannot read counts as over the budget.',
   });
+});
+
+test('a reading from beyond the clock or from an ended billing period counts as over the budget', () => {
+  expect(budgetVerdict(lease(reading(1, '2026-12-05T10:02:00Z')), NOW).within).toBe(true);
+  expect(budgetVerdict(lease(reading(1, '2026-12-05T10:02:01Z')), NOW).within).toBe(false);
+  const ended = { ...reading(1), period_end: '2026-12-05T10:00:00Z' };
+  expect(budgetVerdict(lease(ended), NOW)).toEqual({
+    within: false,
+    line: "the Boat billing period the budget names ended on 2026-12-05 10:00 UTC, and the next one's spend is not read yet; a spend this run cannot read counts as over the budget.",
+  });
+  expect(budgetVerdict(lease(ended), new Date(NOW.getTime() - 1)).within).toBe(true);
 });
 
 test('a budget never read, or a lease without one, counts as over the budget', () => {
@@ -121,6 +132,22 @@ test('a lease it cannot fetch is a budget it cannot read, and one process reads 
   now = new Date(NOW.getTime() + 60_000);
   expect(budget().within).toBe(true);
   expect(fetches).toBe(2);
+});
+
+test('a fetched lease is judged at each ask, so a reading turns stale inside the minute it is kept', () => {
+  let now = NOW;
+  let fetches = 0;
+  const budget = readingBoatBudget(
+    () => {
+      fetches += 1;
+      return lease(reading(2, '2026-12-05T09:40:30Z'));
+    },
+    () => now,
+  );
+  expect(budget().within).toBe(true);
+  now = new Date(NOW.getTime() + 31_000);
+  expect(budget().within).toBe(false);
+  expect(fetches).toBe(1);
 });
 
 test('a repository the remote reads as JSON it cannot parse is no budget', () => {
