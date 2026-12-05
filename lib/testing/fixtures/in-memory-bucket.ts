@@ -8,6 +8,7 @@ import {
   DeleteObjectsCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
   S3ServiceException,
@@ -20,6 +21,15 @@ const BUCKET_NAME = 'synthetic-bucket';
 
 function notFound(): S3ServiceException {
   return new S3ServiceException({ name: 'NoSuchKey', $fault: 'client', $metadata: { httpStatusCode: 404 } });
+}
+
+/** What S3 and R2 answer a conditional put whose `If-None-Match: *` finds the key taken. */
+function preconditionFailed(): S3ServiceException {
+  return new S3ServiceException({
+    name: 'PreconditionFailed',
+    $fault: 'client',
+    $metadata: { httpStatusCode: 412 },
+  });
 }
 
 function bodyText(body: unknown): string {
@@ -48,6 +58,8 @@ export function installInMemoryBucket(writes?: string[]): Map<string, StoredObje
       return {};
     }
     if (command instanceof PutObjectCommand) {
+      if (command.input.IfNoneMatch === '*' && bucket.has(String(command.input.Key)))
+        throw preconditionFailed();
       writes?.push(`put ${String(command.input.Key)}`);
       bucket.set(String(command.input.Key), {
         body: bodyText(command.input.Body),
@@ -61,6 +73,11 @@ export function installInMemoryBucket(writes?: string[]): Map<string, StoredObje
         bucket.delete(String(object.Key));
       }
       return {};
+    }
+    if (command instanceof ListObjectsV2Command) {
+      const prefix = String(command.input.Prefix);
+      const keys = [...bucket.keys()].filter((key) => key.startsWith(prefix)).sort();
+      return { Contents: keys.map((Key) => ({ Key })), IsTruncated: false };
     }
     if (command instanceof GetObjectCommand) {
       const object = bucket.get(String(command.input.Key));

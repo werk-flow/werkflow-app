@@ -13,6 +13,7 @@
     "./uuid": "./src/uuid.ts",
     "./zod": "./src/zod.ts",
     "./zod-members": "./src/zod-members.ts",
+    "./uploads": "./src/uploads.ts",
     "./work-pack": "./src/work-pack.ts"
   },
   "dependencies": {

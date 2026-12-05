@@ -3,18 +3,14 @@
 import { randomUUID } from 'crypto';
 import { loggedRead } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
-import { createSignedUploadUrl, discardStorageObjects } from '@/lib/storage/r2';
-import { isConfirmedWriteRefusal } from '@/lib/supabase/write-refusal';
-import { rpcArgs } from '@/lib/supabase/rpc-args';
+import { createSignedUploadUrl } from '@/lib/storage/r2';
 import {
-  authorizeDocumentUploadTarget,
   getAuthorizedDocumentContext,
   getManageableDocument,
   getVersionableDocument,
   normalizeUploadTarget,
   refuseNewVersion,
   type AuthorizedDocumentContext,
-  type NormalizedUploadTarget,
 } from './access';
 import {
   createDocumentUploadTicketInputSchema,
@@ -28,12 +24,8 @@ import {
   type FinalizeDocumentUploadInput,
   type FinalizeDocumentVersionUploadInput,
 } from './action-schemas';
-import { inferDocumentCategory } from './category-inference';
-import { hydrateWrittenDocument } from './hydration';
-import { readDocumentStoragePath } from './reads';
 import {
   bindUploadPathToCreator,
-  buildDocumentStoragePath,
   buildDocumentVersionStoragePath,
   buildDocumentVersionUploadFolder,
 } from './storage-path';
@@ -49,9 +41,9 @@ import {
   type DocumentVersionUploadTicketResult,
   type VersionResult,
 } from './types';
+import { discardRefusedCopy, issueDocumentUploadTicket, registerDocumentUpload } from './upload-core';
 import {
   documentWriteFailure,
-  getAvailableDisplayName,
   revalidateDocuments,
   acceptUploadedObject,
   discardStagedUpload,
@@ -62,54 +54,7 @@ function parseDocumentCategory(value: string | null): DocumentCategory | null {
   return value === null ? null : toDocumentCategory(value);
 }
 
-/**
- * Removes a finalize's own copy after the database refused its registration.
- * After an unknown outcome the copy stays: the registration may still commit.
- */
-async function discardRefusedCopy(
-  organizationId: string,
-  storagePath: string,
-  error: { code?: string } | null,
-): Promise<void> {
-  if (isConfirmedWriteRefusal(error)) await discardStorageObjects({ organizationId, paths: [storagePath] });
-}
-
-const UPLOAD_LINK_KINDS = [
-  ['job', 'jobId'],
-  ['project', 'projectId'],
-  ['client', 'clientId'],
-  ['employee', 'employeeId'],
-  ['request', 'requestId'],
-  ['equipment', 'equipmentId'],
-  ['service_case', 'serviceCaseId'],
-  ['maintenance_coverage', 'maintenanceCoverageId'],
-] as const;
-
-/** The one record an upload links to, or null for a library upload. */
-function uploadLinkTarget(target: NormalizedUploadTarget): { kind: string; id: string } | null {
-  for (const [kind, key] of UPLOAD_LINK_KINDS) {
-    const id = target[key];
-    if (id) return { kind, id };
-  }
-  return null;
-}
-
-/**
- * The key of a document upload ticket, bound to the session's organization and
- * person. Ticket and finalize both build it from the session, never from input.
- */
-function documentUploadPath(
-  context: AuthorizedDocumentContext,
-  documentId: string,
-  fileName: string,
-): string {
-  return bindUploadPathToCreator(
-    buildDocumentStoragePath({ organizationId: context.orgId, documentId, fileName }),
-    context.userId,
-  );
-}
-
-/** The key of a version upload ticket, bound like `documentUploadPath`, inside the upload's own folder. */
+/** The key of a version upload ticket, bound like a document's (`documentUploadPath`), inside the upload's own folder. */
 function documentVersionUploadPath(
   context: AuthorizedDocumentContext,
   upload: { documentId: string; uploadId: string; versionNumber: number; fileName: string },
@@ -128,34 +73,13 @@ export async function createDocumentUploadTicket(
   const auth = await getAuthorizedDocumentContext();
   if (!auth.success) return auth;
 
-  if (input.fileSizeBytes <= 0) {
-    return { success: false, error: 'file_empty' };
-  }
-
-  if (input.fileSizeBytes > DOCUMENT_MAX_FILE_SIZE_BYTES) {
-    return { success: false, error: 'file_too_large' };
-  }
-
-  const target = normalizeUploadTarget(input);
-  const access = await authorizeDocumentUploadTarget(auth.context, target);
-  if (!access.success) return access;
-
-  const originalFileName = input.fileName.trim() || 'Dokument';
-  const documentId = randomUUID();
-  const storagePath = documentUploadPath(auth.context, documentId, originalFileName);
-
-  try {
-    const uploadUrl = await createSignedUploadUrl({
-      path: storagePath,
-      organizationId: auth.context.orgId,
-      contentType: input.mimeType || 'application/octet-stream',
-    });
-
-    return { success: true, ticket: { documentId, storagePath, uploadUrl } };
-  } catch (error) {
-    logError('Failed to create document upload ticket', error);
-    return { success: false, error: 'ticket_failed' };
-  }
+  return issueDocumentUploadTicket(auth.context, {
+    documentId: randomUUID(),
+    target: normalizeUploadTarget(input),
+    keyFileName: input.fileName.trim() || 'Dokument',
+    mimeType: input.mimeType || 'application/octet-stream',
+    fileSizeBytes: input.fileSizeBytes,
+  });
 }
 
 export async function finalizeDocumentUpload(rawInput: FinalizeDocumentUploadInput): Promise<DocumentResult> {
@@ -164,93 +88,15 @@ export async function finalizeDocumentUpload(rawInput: FinalizeDocumentUploadInp
   const auth = await getAuthorizedDocumentContext();
   if (!auth.success) return auth;
 
-  // Identity stays with the session: the expected uploader only refuses, early and readably. A
-  // phone that started the upload for one person must not register it under another person who
-  // signed in meanwhile. The staging object stays where the browser put it, for the author's next
-  // try under the author's own session. Without the id the recomputed key binds the same way.
-  if (input.expectedUploaderId !== undefined && input.expectedUploaderId !== auth.context.userId) {
-    return { success: false, error: 'uploader_changed' };
-  }
-
   const originalFileName = input.fileName.trim() || 'Dokument';
-  // The upload's path is recomputed server-side from the session's organization
-  // and person and the document id, so a client can never register a foreign
-  // object key, nor the staged upload of another person's ticket.
-  const uploadPath = documentUploadPath(auth.context, input.documentId, originalFileName);
-
-  // Only a completed read proves the upload unregistered. A finalize that read
-  // before a concurrent one committed still copies only to a key of its own.
-  const registeredPath = await readDocumentStoragePath(auth.context, input.documentId);
-  if (registeredPath === undefined) return { success: false, error: 'load_failed' };
-  if (registeredPath) return { success: false, error: 'already_finalized' };
-
-  const target = normalizeUploadTarget(input);
-  const access = await authorizeDocumentUploadTarget(auth.context, target);
-  if (!access.success) {
-    await discardStagedUpload(auth.context.orgId, uploadPath);
-    return access;
-  }
-
-  const head = await acceptUploadedObject({
-    organizationId: auth.context.orgId,
-    storagePath: uploadPath,
-    failureLabel: 'Failed to verify uploaded document object',
+  return registerDocumentUpload(auth.context, {
+    documentId: input.documentId,
+    target: normalizeUploadTarget(input),
+    keyFileName: originalFileName,
+    originalFileName,
+    category: parseDocumentCategory(input.category ?? null),
+    expectedUploaderId: input.expectedUploaderId,
   });
-  if (!head.success) return head;
-  const { contentType, storagePath } = head;
-  const category =
-    parseDocumentCategory(input.category ?? null) ??
-    inferDocumentCategory({
-      fileName: originalFileName,
-      mimeType: contentType,
-    });
-  const displayName = await getAvailableDisplayName({
-    admin: auth.context.admin,
-    orgId: auth.context.orgId,
-    folderId: target.folderId,
-    preferredName: originalFileName,
-  });
-
-  // One transaction writes the document, its link and their audit events.
-  const linkTarget = uploadLinkTarget(target);
-  const { data: documentRow, error } = await auth.context.admin.rpc(
-    'finalize_document_upload',
-    rpcArgs('finalize_document_upload', {
-      p_actor_id: auth.context.userId,
-      p_organization_id: auth.context.orgId,
-      p_document_id: input.documentId,
-      p_folder_id: target.folderId,
-      p_storage_path: storagePath,
-      p_original_file_name: originalFileName,
-      p_display_name: displayName,
-      p_category: category,
-      p_mime_type: contentType,
-      p_size_bytes: head.sizeBytes,
-      p_link_kind: linkTarget?.kind ?? null,
-      p_link_target_id: linkTarget?.id ?? null,
-    }),
-  );
-  if (error || !documentRow) {
-    const failure = documentWriteFailure(
-      'Failed to finalize document upload',
-      error,
-      [
-        'already_finalized',
-        'link_failed',
-        'folder_not_found',
-        'invalid_target',
-        'not_a_member',
-        'not_authorized',
-      ],
-      'create_failed',
-    );
-    // Only this finalize wrote its copy; a concurrent one that committed registered its own.
-    await discardRefusedCopy(auth.context.orgId, storagePath, error);
-    return failure;
-  }
-
-  revalidateDocuments();
-  return hydrateWrittenDocument(auth.context, documentRow);
 }
 
 export async function createDocumentVersionUploadTicket(
