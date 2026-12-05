@@ -11,7 +11,7 @@ import { copyStagedUpload, discardStorageObjects, uploadStagingPath } from '@/li
 /** The signed copy or email the browser uploaded under a library ticket (`createDocumentUploadTicket`). */
 type AcceptanceUpload = { documentId: string; fileName: string };
 
-/** The server's own copy of the upload, as accept_offer_with_document registers it. */
+/** The server's own copy of the upload, as accept_offer_with_document_and_skonto_choice registers it. */
 type AcceptanceDocument = {
   documentId: string;
   storagePath: string;
