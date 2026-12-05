@@ -1,8 +1,9 @@
 import { type Dirent, readdirSync } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-import { globReaches, globRoot, within } from './path-reach';
-import { listerNamesFolder, listsRecursively } from './recursive-listers';
+import { innerCommand, plainName } from './launched-command';
+import { globReaches, globRoot, linuxPath, within } from './path-reach';
+import { listerNamesFolder, listsRecursively, powerShellBound, powerShellListing } from './recursive-listers';
 import { type ShellWord, SCRIPT_FLAG, SHELLS, program, readShell } from './shell-words';
 
 // Only the process that uses a workstation secret reads it
@@ -228,22 +229,16 @@ const COPIERS: ReadonlyMap<string, RegExp | undefined> = new Map([
 ]);
 /** `find` reads file contents only through a command it runs. */
 const FIND_RUNS = new Set(['-exec', '-execdir', '-ok', '-okdir']);
-/** Programs that run the command in their arguments, with the options to skip before it. */
-const LAUNCHERS: ReadonlyMap<string, { valueFlags: ReadonlySet<string>; positionals: number }> = new Map([
-  [
-    'env',
-    { valueFlags: new Set(['-u', '--unset', '-C', '--chdir', '-S', '--split-string']), positionals: 0 },
-  ],
-  ['nice', { valueFlags: new Set(['-n', '--adjustment']), positionals: 0 }],
-  ['nohup', { valueFlags: new Set(), positionals: 0 }],
-  ['timeout', { valueFlags: new Set(['-s', '--signal', '-k', '--kill-after']), positionals: 1 }],
-  ['command', { valueFlags: new Set(), positionals: 0 }],
-  ['exec', { valueFlags: new Set(['-a']), positionals: 0 }],
-  ['stdbuf', { valueFlags: new Set(['-i', '-o', '-e']), positionals: 0 }],
-  ['ionice', { valueFlags: new Set(['-c', '-n', '-t']), positionals: 0 }],
-  ['xargs', { valueFlags: new Set(['-n', '-I', '-P', '-d', '-L', '-s', '-E', '-a']), positionals: 0 }],
-]);
-const ASSIGNMENT = /^[A-Za-z_]\w*=/;
+/** Commands that change the folder a line runs in: the shell's, and PowerShell's with their aliases. */
+const LOCATION_COMMANDS = new Set(['cd', 'pushd', 'chdir', 'set-location', 'sl', 'push-location']);
+/** The folder a location command goes to, else home: PowerShell binds `-Path` and its common parameters. */
+function locationOperand(args: readonly ShellWord[], powerShell: boolean): string {
+  const folder = powerShell
+    ? powerShellBound(args, ['-passthru', '-verbose', '-debug']).folders[0]
+    : args.find((arg) => !arg.text.startsWith('-'))?.text;
+  return folder ?? '~';
+}
+
 /** The most folders one line may run in that the guard follows. */
 const MAX_FOLDERS = 256;
 
@@ -257,8 +252,9 @@ const MAX_FOLDERS = 256;
 export function shellFolder(input: unknown, context: Context): string {
   const workdir: unknown =
     typeof input === 'object' && input !== null ? Reflect.get(input, 'workdir') : undefined;
-  if (typeof workdir !== 'string' || !workdir) return context.cwd;
-  return resolve(context.cwd, expandedPath(workdir, context.home) ?? workdir);
+  const cwd = linuxPath(context.cwd);
+  if (typeof workdir !== 'string' || !workdir) return cwd;
+  return resolve(cwd, expandedPath(workdir, context.home) ?? workdir);
 }
 
 type Context = {
@@ -322,7 +318,7 @@ export function liveBackupsOnDisk(folder: string, depth: number): string[] | und
 
 /** A word's path with a leading `~`, `$HOME` or `${HOME}` expanded, or undefined when another expansion remains. */
 function expandedPath(text: string, home: string): string | undefined {
-  const path = text.replace(/^(?:~|\$HOME\b|\$\{HOME\})(?=\/|$)/, home);
+  const path = linuxPath(text).replace(/^(?:~|\$HOME\b|\$\{HOME\})(?=\/|$)/, home);
   return /[$`]/.test(path) ? undefined : path;
 }
 
@@ -399,38 +395,6 @@ function skipsLiveBackup(name: string, args: readonly ShellWord[]): boolean {
   });
 }
 
-/** The program a simple command runs and its arguments, through launchers such as `env` and `timeout`. */
-function innerCommand(
-  words: ShellWord[],
-): { name: string; args: ShellWord[]; viaXargs: boolean; chdir: string[] } | undefined {
-  let run = program(words);
-  let viaXargs = false;
-  const chdir: string[] = [];
-  for (let depth = 0; run && depth < 4; depth++) {
-    const launcher = LAUNCHERS.get(run.name);
-    if (!launcher) return { ...run, viaXargs, chdir };
-    viaXargs ||= run.name === 'xargs';
-    let index = 0;
-    let positionals = launcher.positionals;
-    while (index < run.args.length) {
-      const text = run.args[index]?.text ?? '';
-      if (launcher.valueFlags.has(text)) {
-        if (run.name === 'env' && (text === '-C' || text === '--chdir'))
-          chdir.push(run.args[index + 1]?.text ?? '');
-        index += 2;
-      } else if (text.startsWith('-') || (run.name === 'env' && ASSIGNMENT.test(text))) {
-        if (run.name === 'env' && text.startsWith('--chdir=')) chdir.push(text.slice('--chdir='.length));
-        index++;
-      } else if (positionals > 0) {
-        positionals--;
-        index++;
-      } else break;
-    }
-    run = program(run.args.slice(index));
-  }
-  return run && { ...run, viaXargs, chdir };
-}
-
 /**
  * The paths a word may name: itself without a redirection operator, and the value of an attached
  * option (`--file=x`, `-ex`), against each folder the line may run in.
@@ -442,6 +406,9 @@ function pathsOf(text: string, folders: readonly string[], home: string): string
     : /^-[a-zA-Z]./.test(word)
       ? [word.slice(2)]
       : [];
+  // PowerShell attaches a parameter's value after a colon: `-LiteralPath:folder`.
+  const colonValue = /^-[a-zA-Z][\w-]*:(.+)$/.exec(word)?.[1];
+  if (colonValue !== undefined) attached.push(colonValue);
   // A file named inside a value: curl's `-F name=@file;type=x`, `-d @file` and
   // `--data-urlencode name@file`, dd's `if=file`.
   const inValue = [
@@ -449,7 +416,9 @@ function pathsOf(text: string, folders: readonly string[], home: string): string
     /^[@<]([^;]+)/.exec(word)?.[1],
     /^[\w.-]+@([^;]+)/.exec(word)?.[1],
   ].filter((value): value is string => value !== undefined);
-  return [word, ...attached, ...inValue].flatMap((candidate) => {
+  // PowerShell reads a comma list as several paths (`willert,code`); each member is a candidate too.
+  const members = [word, ...attached].flatMap((text) => (text.includes(',') ? text.split(',') : []));
+  return [word, ...attached, ...inValue, ...members].flatMap((candidate) => {
     const path = expandedPath(candidate, home);
     if (path === undefined || path === '') return [];
     return isAbsolute(path) ? [resolve(path)] : folders.map((folder) => resolve(folder, path));
@@ -486,6 +455,37 @@ function withLinkTargets(folders: readonly string[], context: Context): string[]
   return [...new Set(folders.flatMap((folder) => [folder, context.realPathOf?.(folder) ?? folder]))];
 }
 
+/**
+ * Whether a program lists every file name below a folder, and the folders it walks with their
+ * link targets: a lister given its own folders walks only those, also when a pipe or -exec makes
+ * it a reader; any other program walks where it runs and its operands. On a PowerShell line,
+ * Get-ChildItem binds its own words.
+ */
+function walkedFolders(
+  run: { name: string; args: readonly ShellWord[] },
+  operands: readonly string[],
+  folders: readonly string[],
+  context: Context,
+  powerShell: boolean,
+): { listing: boolean; walked: string[] } {
+  const shell = powerShell ? powerShellListing(run.name, run.args) : undefined;
+  const listed = shell
+    ? shell.folders.flatMap((text) =>
+        pathsOf(text, folders, context.home).map((path) => (/[*?[]/.test(text) ? globRoot(path) : path)),
+      )
+    : operands;
+  const listing = shell ? shell.recursive : listsRecursively(run.name, run.args);
+  const ownFolders = shell
+    ? shell.folders.length > 0
+    : run.name === 'find'
+      ? !readsWorkingFolder(run.name, run.args)
+      : listerNamesFolder(run.name, run.args);
+  return {
+    listing,
+    walked: withLinkTargets(listing && ownFolders ? listed : [...folders, ...listed], context),
+  };
+}
+
 /** The refusals for a recursive listing of each folder that holds a secret whose file names are private. */
 function listingRefusals(
   name: string,
@@ -520,13 +520,14 @@ function lineFolders(
   commands: readonly ShellWord[][],
   folders: readonly string[],
   home: string,
+  powerShell: boolean,
 ): string[] | undefined {
   const reached = new Set(folders);
   for (const words of commands) {
     const run = program(words);
     const targets =
-      run?.name === 'cd' || run?.name === 'pushd'
-        ? [run.args.find((arg) => !arg.text.startsWith('-'))?.text ?? '~']
+      run && LOCATION_COMMANDS.has(plainName(run.name))
+        ? [locationOperand(run.args, powerShell)]
         : (innerCommand(words)?.chdir ?? []);
     for (const target of targets) {
       const path = expandedPath(target, home);
@@ -545,7 +546,10 @@ function lineRefusal(
   start: readonly string[],
   context: Context,
   depth: number,
+  powerShell = false,
 ): Refusal | undefined {
+  // PowerShell expands a wildcard in a quoted path too; a shell only an unquoted one.
+  const globs = (word: ShellWord) => word.globs || (powerShell && /[*?[]/.test(word.text));
   const { home } = context;
   const secrets = secretFiles(home, context);
   // Refusals for trees too large to tell whether they hold `.env.live-backup`.
@@ -557,7 +561,7 @@ function lineRefusal(
       ? { why: 'the guard cannot read this command, and it names a config folder.', secrets: [] }
       : undefined;
   const commands = reading.commands;
-  const folders = lineFolders(commands, start, home);
+  const folders = lineFolders(commands, start, home, powerShell);
   if (!folders)
     return { why: 'the guard cannot follow this many folder changes in one command.', secrets: [] };
   // A `find` whose file list another command may consume: through xargs, a pipe, or a command
@@ -575,10 +579,10 @@ function lineRefusal(
       if (patterns.includes(word)) continue;
       for (const path of pathsOf(word.text, folders, home)) {
         // A glob reads below its literal folder, which may be a link into a guarded folder.
-        const named = secretReached(secrets, word.globs ? globRoot(path) : path, context);
+        const named = secretReached(secrets, globs(word) ? globRoot(path) : path, context);
         if (named)
           refusals.push({ why: `the command names a file that holds ${named.holds}.`, secrets: [named] });
-        const matched = word.globs
+        const matched = globs(word)
           ? [
               ...new Set(
                 [...secrets, ...liveBackups(globRoot(path), globDepth(path))]
@@ -593,22 +597,17 @@ function lineRefusal(
     }
     const run = innerCommand(words);
     if (!run) continue;
-    if (SHELLS.has(run.name)) {
-      const flag = run.args.findIndex((arg) => SCRIPT_FLAG.test(arg.text));
-      const script = flag === -1 ? undefined : run.args[flag + 1]?.text;
-      const inner =
-        script !== undefined && depth < 4 ? lineRefusal(script, folders, context, depth + 1) : undefined;
+    const flag = SHELLS.has(run.name) ? run.args.findIndex((arg) => SCRIPT_FLAG.test(arg.text)) : -1;
+    const shellScript = flag === -1 ? undefined : run.args[flag + 1]?.text;
+    for (const script of [...run.scripts, ...(shellScript === undefined ? [] : [shellScript])]) {
+      const inner = depth < 4 ? lineRefusal(script, folders, context, depth + 1) : undefined;
       if (inner) refusals.push(inner);
     }
     // Any word may be a folder operand, and a reader given none reads where it runs.
     const operands = run.args.flatMap((arg) =>
-      pathsOf(arg.text, folders, home).map((path) => (arg.globs ? globRoot(path) : path)),
+      pathsOf(arg.text, folders, home).map((path) => (globs(arg) ? globRoot(path) : path)),
     );
-    // A lister given its own folders walks only those, also when a pipe or -exec makes it a reader.
-    const listing = listsRecursively(run.name, run.args);
-    const ownFolders =
-      run.name === 'find' ? !readsWorkingFolder(run.name, run.args) : listerNamesFolder(run.name, run.args);
-    const walked = withLinkTargets(listing && ownFolders ? operands : [...folders, ...operands], context);
+    const { listing, walked } = walkedFolders(run, operands, folders, context, powerShell && !run.viaWsl);
     if (listing) refusals.push(...listingRefusals(run.name, walked, secrets, home));
     if (!readsRecursively(run.name, run.args, run.viaXargs || viaXargs)) continue;
     const liveRoots = liveBackupRoots(run, operands, folders);
@@ -677,18 +676,29 @@ function merged(refusals: readonly Refusal[]): Refusal | undefined {
  * undefined when it may. It refuses a command whose text names a secret file in
  * any spelling, an operand or glob that resolves to one, and a recursive read
  * of a folder that holds one, through launchers and `bash -c` scripts. A
- * command it cannot read refuses when it names a config folder.
+ * command it cannot read refuses when it names a config folder. A PowerShell
+ * line is read as a shell line whose backslashes are slashes: PowerShell reads
+ * a backslash as a path separator, never as an escape.
  */
-export function boatKeyCommandRefusal(command: string, context: Context): string | undefined {
+export function boatKeyCommandRefusal(
+  command: string,
+  context: Context,
+  syntax: 'bash' | 'powershell' = 'bash',
+): string | undefined {
+  // PowerShell continues a line after a backtick at its end, and Windows ends a line with CRLF.
+  const read =
+    syntax === 'powershell'
+      ? command.replace(/\r\n?/g, '\n').replace(/`\n/g, ' ').replaceAll('\\', '/')
+      : command;
   // A search pattern that names a secret file reads nothing; it leaves the text only when it occurs
   // once, so the same spelling elsewhere in the line still counts.
-  const patterns = (readShell(command)?.commands ?? []).flatMap(searchPatterns).map((word) => word.raw);
+  const patterns = (readShell(read)?.commands ?? []).flatMap(searchPatterns).map((word) => word.raw);
   const text = patterns.reduce(
     (rest, raw) => (rest.split(raw).length === 2 ? rest.replace(raw, '') : rest),
     command,
   );
   const mentioned = GUARDED_SECRETS.filter((secret) => secret.mention.test(text));
-  const line = lineRefusal(command, [context.cwd], context, 0);
+  const line = lineRefusal(read, [linuxPath(context.cwd)], context, 0, syntax === 'powershell');
   const refusal = merged([
     ...(mentioned.length ? [{ why: `the command names ${holding(mentioned)}.`, secrets: mentioned }] : []),
     ...(line ? [line] : []),
@@ -704,11 +714,16 @@ export function boatKeyToolRefusal(
   call: { tool_name: unknown; tool_input: unknown },
   context: Context,
 ): string | undefined {
-  const { cwd, home } = context;
+  const { home } = context;
+  const cwd = linuxPath(context.cwd);
   const input = typeof call.tool_input === 'object' && call.tool_input !== null ? call.tool_input : {};
+  // A session on Windows names a file in WSL by its share path, and a relative one with backslashes.
+  const windows = cwd !== context.cwd || /^[a-z]:[\\/]/i.test(context.cwd);
+  const fromHome = (value: string) =>
+    (windows ? linuxPath(value).replaceAll('\\', '/') : linuxPath(value)).replace(/^~(?=\/|$)/, home);
   const field = (name: string): string | undefined => {
     const value: unknown = Reflect.get(input, name);
-    return typeof value === 'string' ? resolve(cwd, value.replace(/^~(?=\/|$)/, home)) : undefined;
+    return typeof value === 'string' ? resolve(cwd, fromHome(value)) : undefined;
   };
   const secrets = secretFiles(home, context);
   // Codex's view_image reads an image's bytes from `path` without the shell.
@@ -749,7 +764,7 @@ export function boatKeyToolRefusal(
     // folder lies in such a folder, or that may reach below it from its literal folder, lists them.
     const path = field('path') ?? cwd;
     const raw: unknown = Reflect.get(input, 'pattern');
-    const pattern = typeof raw === 'string' ? resolve(path, raw.replace(/^~(?=\/|$)/, home)) : undefined;
+    const pattern = typeof raw === 'string' ? resolve(path, fromHome(raw)) : undefined;
     const literal = pattern === undefined ? path : /[*?[]/.test(pattern) ? globRoot(pattern) : pattern;
     // A link into a guarded folder lists its names too.
     const base = context.realPathOf?.(literal) ?? literal;
