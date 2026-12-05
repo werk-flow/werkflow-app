@@ -1,0 +1,85 @@
+import ts from 'typescript';
+import type { DatabaseFunction } from './database-functions';
+import { LiveReadDependencies } from './live-read-dependencies';
+import { liveRouteRoot, routeSubscriptions } from './live-route-subscriptions';
+import { liveSubscriptionAt, liveSubscriptionSite } from './live-subscriptions';
+import { liveViewProgram } from './live-view-program';
+import type { SourceHost } from './module-imports';
+
+type LiveTableFinding = { file: string; line: number; hook: string; missing: string[]; site: string };
+
+/** Tier 2 dependency probe. It reads source only, never the database. */
+export function liveTableProbe(input: {
+  files: readonly string[];
+  host: SourceHost;
+  published: readonly string[];
+  functions: readonly DatabaseFunction[];
+}): {
+  scan: (file: string) => LiveTableFinding[];
+  scanRoutes: () => LiveTableFinding[];
+  scanAll: () => LiveTableFinding[];
+} {
+  const program = liveViewProgram(
+    input.files.filter(
+      (file) => /^(?:app|components|hooks)\//.test(file) || file === 'lib/data/background-reads.ts',
+    ),
+    input.host,
+  );
+  const readers = new LiveReadDependencies(
+    program.getTypeChecker(),
+    program,
+    program.getSourceFile('lib/data/background-reads.ts'),
+    input.published,
+    input.functions,
+  );
+  function scan(file: string): LiveTableFinding[] {
+    const source = program.getSourceFile(file);
+    if (!source) throw new Error(`Missing live view source: ${file}`);
+    const findings: LiveTableFinding[] = [];
+    const sites = new Set<string>();
+    source.forEachChild(function visit(node) {
+      const view = liveSubscriptionAt(program.getTypeChecker(), node);
+      if (view?.hook === 'useLiveView') {
+        const site = liveSubscriptionSite(node);
+        if (sites.has(site)) throw new Error(`${site}: give each live view a distinct variable binding`);
+        sites.add(site);
+        if (!view.read) throw new Error(`${file}: give useLiveView a statically traceable read`);
+        const missing = [...readers.tables(view.read)].filter((table) => !view.tables.has(table)).sort();
+        if (missing.length)
+          findings.push({
+            file,
+            site,
+            line: source.getLineAndCharacterOfPosition(node.getStart()).line + 1,
+            hook: view.hook,
+            missing,
+          });
+      }
+      ts.forEachChild(node, visit);
+    });
+    return findings;
+  }
+  function scanRoutes(): LiveTableFinding[] {
+    const findings: LiveTableFinding[] = [];
+    for (const source of program.getSourceFiles()) {
+      if (!/\/page\.tsx$/.test(source.fileName)) continue;
+      const root = liveRouteRoot(source);
+      if (!root) continue;
+      const coverage = routeSubscriptions(program, root);
+      if (!coverage.refreshes) continue;
+      const missing = [...readers.tables(root, true)].filter((table) => !coverage.tables.has(table)).sort();
+      if (missing.length)
+        findings.push({ file: source.fileName, line: 1, hook: 'route', site: source.fileName, missing });
+    }
+    return findings;
+  }
+  return {
+    scan,
+    scanRoutes,
+    scanAll: () =>
+      program
+        .getSourceFiles()
+        .filter((source) => /^(?:app|components|hooks)\//.test(source.fileName))
+        .flatMap((source) => scan(source.fileName))
+        .concat(scanRoutes()),
+  };
+}
