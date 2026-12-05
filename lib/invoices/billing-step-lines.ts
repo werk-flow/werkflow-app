@@ -1,4 +1,6 @@
 import { isInventoryUnitCode } from '@/lib/inventory/units';
+import { positionAmountCents, quantityText, thousandthsOf } from '@/lib/orders/billing-quantities';
+import { uuidSchema } from '@/lib/validation/uuid';
 import type { ReviewedPosition } from '@/lib/orders/billing-types';
 import { z } from '@/lib/zod';
 import type { InvoiceDraftLine } from './line-sources';
@@ -36,6 +38,18 @@ export type HeldBillingPosition = {
   status: 'entwurf' | 'ausgestellt';
 };
 
+/** Correction links keep time sources private while matching each original position exactly. */
+export const billingPositionCorrectionsSchema = z
+  .array(
+    z.object({
+      positionId: uuidSchema,
+      correctsPositionId: uuidSchema,
+      quantity: z.string().regex(/^-?\d{1,9}(\.\d{1,3})?$/),
+    }),
+  )
+  .max(100_000);
+type BillingPositionCorrection = z.infer<typeof billingPositionCorrectionsSchema>[number];
+
 /**
  * The billable positions a draft of `kind` takes, in step order: the step's
  * own, or for a Schlussrechnung every step's of the work, without those an
@@ -47,11 +61,37 @@ export function positionsToDraft(
   held: readonly HeldBillingPosition[],
   stepId: string,
   kind: StepInvoiceKind,
+  corrections: readonly BillingPositionCorrection[] = [],
 ): ReviewedPosition[] | 'nothing_billable' | 'all_held' {
   const taken = new Set(
     held.filter((entry) => billingConflict(kind, entry.kind)).map((entry) => entry.positionId),
   );
-  const billable = positions.filter(
+  const handedBack = new Map<string, number>();
+  const correctionIds = new Set(corrections.map((correction) => correction.positionId));
+  for (const correction of corrections) {
+    handedBack.set(
+      correction.correctsPositionId,
+      (handedBack.get(correction.correctsPositionId) ?? 0) + thousandthsOf(correction.quantity),
+    );
+  }
+  const netPositions = positions.flatMap((position) => {
+    if (correctionIds.has(position.id)) return [];
+    const returned = handedBack.get(position.id);
+    if (returned === undefined) return [position];
+    const remaining = thousandthsOf(position.quantity) + returned;
+    if (remaining === 0) return [];
+    return [
+      {
+        ...position,
+        quantity: quantityText(remaining),
+        amountCents: positionAmountCents(remaining, {
+          amountCents: position.unitPriceCents,
+          priceQuantity: position.priceQuantity,
+        }),
+      },
+    ];
+  });
+  const billable = netPositions.filter(
     (position) =>
       position.decision === 'billable' && (kind === 'schlussrechnung' || position.stepId === stepId),
   );

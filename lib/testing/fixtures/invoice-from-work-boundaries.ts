@@ -195,6 +195,7 @@ let draftRefusal: string | null = null;
 /** A first press of this key that commits while a retry reads the review. */
 let committingFirstPress: string | null = null;
 world.rpc = ({ name, args }) => {
+  if (name === 'get_work_billing_position_corrections') return { data: [], error: null };
   if (name === 'get_billing_review') {
     if (committingFirstPress) {
       commitStep(committingFirstPress, [

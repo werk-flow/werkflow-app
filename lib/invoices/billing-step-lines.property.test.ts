@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
 import { lineAmountCents } from '@/lib/inventory/line-amount';
-import type { ReviewedPosition } from '@/lib/orders/billing-types';
+import { BILLING_SOURCE_KINDS, type ReviewedPosition } from '@/lib/orders/billing-types';
 import {
   priceCentsArbitrary,
   priceQuantityArbitrary,
@@ -136,3 +136,46 @@ const positionFixture: ReviewedPosition = {
   taxRateBasisPoints: 1900,
   amountCents: 80000,
 };
+
+test('corrections never leave a draft billing more than the net quantity at the frozen price', () => {
+  fc.assert(
+    fc.property(
+      fc.integer({ min: 1, max: 999_999_999 }),
+      fc.array(fc.nat({ max: 999_999_999 }), { maxLength: 8 }),
+      fc.boolean(),
+      fc.constantFrom(...BILLING_SOURCE_KINDS),
+      priceCentsArbitrary,
+      priceQuantityArbitrary,
+      (original, returns, negative, sourceKind, unitPriceCents, priceQuantity) => {
+        const sign = negative ? -1 : 1;
+        let remaining = original;
+        const corrections = returns.map((amount, index) => {
+          const returned = Math.min(amount, remaining);
+          remaining -= returned;
+          return {
+            positionId: `correction-${index}`,
+            correctsPositionId: positionFixture.id,
+            quantity: quantityText(BigInt(-sign * returned)),
+          };
+        });
+        const position = {
+          ...positionFixture,
+          sourceKind,
+          quantity: quantityText(BigInt(sign * original)),
+          unitPriceCents,
+          priceQuantity,
+        };
+        const result = positionsToDraft([position], [], STEP, 'rechnung', corrections);
+        if (remaining === 0) expect(result).toBe('nothing_billable');
+        else {
+          expect(typeof result).not.toBe('string');
+          if (typeof result === 'string') return;
+          expect(result).toHaveLength(1);
+          expect(result[0]?.quantity).toBe(quantityText(BigInt(sign * remaining)));
+          expect(result[0]?.unitPriceCents).toBe(unitPriceCents);
+          expect(result[0]?.priceQuantity).toBe(priceQuantity);
+        }
+      },
+    ),
+  );
+});

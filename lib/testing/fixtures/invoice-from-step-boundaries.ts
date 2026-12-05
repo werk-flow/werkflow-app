@@ -149,6 +149,7 @@ const held = [
   },
 ];
 world.rpc = ({ name, args }) => {
+  if (name === 'get_work_billing_position_corrections') return { data: [], error: null };
   if (name === 'get_billing_review')
     return args.p_organization_id === ORGANIZATION_A && args.p_work_id === ownJob
       ? {
@@ -287,6 +288,48 @@ for (const role of ['admin', 'buero'] as const) {
   world.rpcCalls.length = 0;
   assert.deepEqual(await fromStep(secondStep), { success: false, error: 'billing_position_invoiced' });
   assert.equal(createCalls().length, 0);
+
+  // The product caller nets corrections by exact position id, keeps the original price,
+  // and refuses a failed correction read rather than drafting the uncorrected quantity.
+  const beforeCorrections = world.rpc;
+  world.rpc = (call) =>
+    call.name === 'get_work_billing_position_corrections'
+      ? {
+          data: [
+            {
+              positionId: '96200000-0000-4000-8000-000000000088',
+              correctsPositionId: pipe,
+              quantity: '-0.875',
+            },
+          ],
+          error: null,
+        }
+      : beforeCorrections(call);
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await fromStep(ownStep), { success: true, invoiceId: draftId });
+  assert.deepEqual(createCalls()[0]?.args.p_lines, [
+    {
+      name: 'Kupferrohr 15 mm',
+      description: '',
+      quantity: '1.625',
+      unit: 'meter',
+      unitPriceCents: 1250,
+      priceQuantity: 1,
+      taxRateBasisPoints: 1900,
+      source: { kind: 'billing_position', id: pipe },
+      taxCategory: 'S',
+      netCents: 2031,
+    },
+  ]);
+  assert.deepEqual(createCalls()[0]?.args.p_totals, { lineNetCents: 2031, taxCents: 386, grossCents: 2417 });
+  world.rpc = (call) =>
+    call.name === 'get_work_billing_position_corrections'
+      ? { data: null, error: { code: '08006' } }
+      : beforeCorrections(call);
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await fromStep(ownStep), { success: false, error: 'load_failed' });
+  assert.equal(createCalls().length, 0);
+  world.rpc = beforeCorrections;
 
   // The billed reader lists the issued Rechnung only, for the caller's organization.
   world.rpcCalls.length = 0;
