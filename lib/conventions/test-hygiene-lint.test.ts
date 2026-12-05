@@ -311,15 +311,14 @@ describe('test-hygiene/no-unpinned-clock', () => {
     expect(await reported('no-unpinned-clock', source, 'lib/probe/probe.test.tsx')).toHaveLength(5);
   });
 
-  test('a fixed instant and a pinned system time pass; a browser spec takes its date from the run', async () => {
+  test('fixed instants and derived dates pass; an unpinned browser read fails', async () => {
     const source = [
       "const NOW = new Date('2026-10-14T10:00:00.000Z');",
-      'setSystemTime(NOW);',
       'const later = new Date(NOW.getTime() + 60_000);',
       'const origin = performance.timeOrigin;',
     ].join('\n');
     expect(await reported('no-unpinned-clock', source, UNIT)).toEqual([]);
-    expect(await reported('no-unpinned-clock', 'const started = Date.now();', SPEC)).toEqual([]);
+    expect(await reported('no-unpinned-clock', 'const started = Date.now();', SPEC)).toEqual([1]);
   });
 });
 
@@ -408,7 +407,7 @@ describe('quarantine list', () => {
 });
 
 describe('test-hygiene scope', () => {
-  test('every test family carries the rules, and only unit tests the clock rule', async () => {
+  test('every test family carries the rules, and support modules keep their clock owner', async () => {
     const shared = [
       'no-wall-clock-wait',
       'no-polling-loop',
@@ -428,7 +427,7 @@ describe('test-hygiene scope', () => {
       const rules = effectiveLintRules(await eslint.calculateConfigForFile(file));
       for (const rule of [...shared, 'no-fixed-time-limit'])
         expect(rules[`test-hygiene/${rule}`]?.[0], `${file} ${rule}`).toBe(2);
-      expect(rules['test-hygiene/no-unpinned-clock']?.[0] === 2, file).toBe(file.startsWith('lib/'));
+      expect(rules['test-hygiene/no-unpinned-clock']?.[0] === 2, file).toBe(/\.(?:test|spec)\./.test(file));
     }
     for (const file of [
       'scripts/run-unit-tests.ts',
