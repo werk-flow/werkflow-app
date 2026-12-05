@@ -403,6 +403,17 @@ export const INVENTORY_OPENERS = {
     layer: (page) => inventoryDialogLayer(page, 'adjustStock'),
     returnFocus: seededItemActionsButton,
   },
+  'inventory.order-create': {
+    trigger: async ({ page }) => {
+      await page.goto('/inventar?tab=orders');
+      return page.getByRole('button', { name: 'Bestellung anlegen', exact: true }).first();
+    },
+    layer: (page) => page.getByRole('dialog', { name: 'Bestellung anlegen', exact: true }),
+  },
+  'inventory.order-cancel': {
+    trigger: async ({ page }) => page.getByRole('button', { name: 'Stornieren', exact: true }),
+    layer: (page) => page.getByRole('alertdialog', { name: /^Bestellung „.+“ stornieren\?$/ }),
+  },
   'inventory.stock-count-discard': {
     trigger: async ({ page }) => page.getByRole('button', { name: 'Zählung verwerfen', exact: true }),
     layer: (page) => page.getByRole('alertdialog', { name: 'Zählung verwerfen?', exact: true }),

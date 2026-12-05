@@ -56,6 +56,8 @@ const PAIRS = [
     'components/inventar/inventory-movements-view.tsx',
     'components/loading-states/inventar-page-skeleton.tsx',
   ],
+  ['components/inventar/order-list-view.tsx', 'components/inventar/order-list-skeleton.tsx'],
+  ['components/inventar/order-detail-view.tsx', 'components/loading-states/purchase-order-page-skeleton.tsx'],
   ['components/kunden/clients-table.tsx', 'components/kunden/clients-table-frame.tsx'],
   ['components/mitarbeiter/members-table.tsx', 'components/mitarbeiter/members-table-columns.tsx'],
   [

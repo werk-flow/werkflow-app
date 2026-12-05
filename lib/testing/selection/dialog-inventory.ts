@@ -294,6 +294,12 @@ export const DIALOG_INVENTORY = {
       { route: '/inventar/zaehlung/[countId]', role: 'admin', opener: 'inventory.stock-count-discard' },
     ],
   },
+  'components/inventar/order-create-dialog.tsx#PurchaseOrderCreateDialog|': {
+    audits: [{ route: '/inventar', role: 'admin', opener: 'inventory.order-create' }],
+  },
+  'components/inventar/order-detail-view.tsx#CancelOrder|{`Bestellung „${orderTitle(order)}“ stornieren?`}': {
+    audits: [{ route: '/inventar/bestellungen/[orderId]', role: 'admin', opener: 'inventory.order-cancel' }],
+  },
   'components/inventar/inventory-stock-adjustment-dialog.tsx#StockAdjustmentDialog|Bestand ändern': {
     audits: [{ route: '/inventar', role: 'admin', opener: 'inventory.stock-adjustment' }],
   },
