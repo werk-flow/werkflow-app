@@ -8,27 +8,8 @@ import type {
   JobWithDetails,
 } from '@/lib/jobs/types';
 import { isTerminalWorkExecutionState, type WorkExecutionState } from '@/lib/work-lifecycle/types';
-
-export type FieldWorkPackJob = {
-  id: string;
-  jobNumber: string | null;
-  sourceNumber?: string;
-  title: string;
-  requestedOutcome: string | null;
-  priority: JobWithDetails['priority'];
-  plannedDate: string | null;
-  plannedTime: string | null;
-  plannedWorkingMinutes: number | null;
-  customerName: string | null;
-  customerPhone: string | null;
-  siteName: string | null;
-  siteAddress: string | null;
-  accessNotes: string | null;
-  contactName: string | null;
-  contactRole: string | null;
-  contactPhone: string | null;
-  project: { id: string; name: string; projectNumber: string } | null;
-};
+import type { FieldWorkPack } from '@werkflow/contracts/work-pack';
+export type FieldWorkPackJob = FieldWorkPack['job'];
 
 function fieldActor(actor: JobInstructionActor | null): JobInstructionActor | null {
   if (!actor) return null;
