@@ -23,6 +23,6 @@ const problems = migrationOrderProblems({ repositoryRoot, mainRef, openPullReque
 for (const problem of problems) console.error(problem);
 if (!problems.length)
   console.info(
-    `[migrations:order] No added migration repeats a version or changes what a newer migration on ${mainRef} changes.`,
+    `[migrations:order] Added migrations pass the version and compatibility checks against ${mainRef}.`,
   );
 process.exitCode = problems.length ? 1 : 0;

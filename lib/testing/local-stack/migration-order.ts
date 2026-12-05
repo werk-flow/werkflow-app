@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { latestDatabaseFunctions } from '../../conventions/database-functions';
+import { newMigrationCompatibilityProblems } from './migration-compatibility';
 import { migrationVersionFromFileName } from './migration-history';
 import { type MigrationChanges, migrationChanges, sharedChanges } from './migration-targets';
 
@@ -47,13 +49,41 @@ const withVersion = (name: string): Migration[] => {
   return version === null ? [] : [{ name, version }];
 };
 
+/** Check only added files; the base catalog supplies the function signatures old callers use. */
+function addedMigrationCompatibility(
+  root: string,
+  base: string,
+  added: readonly Migration[],
+  head: string | undefined,
+): string[] {
+  const previous = added.length
+    ? latestDatabaseFunctions(
+        migrationsAt(root, base)
+          .sort()
+          .map((name) => ({
+            file: `${MIGRATIONS}/${name}`,
+            sql: git(root, ['show', `${base}:${MIGRATIONS}/${name}`]),
+          })),
+      )
+    : [];
+  return added.flatMap(({ name }) =>
+    newMigrationCompatibilityProblems(
+      head
+        ? git(root, ['show', `${head}:${MIGRATIONS}/${name}`])
+        : readFileSync(join(root, MIGRATIONS, name), 'utf8'),
+      previous,
+    ).map((problem) => `${MIGRATIONS}/${name}:${problem}`),
+  );
+}
+
 /**
  * One problem per migration the working tree, or the commit `head`, adds since its merge base with
  * `mainRef` that shares its version with another migration on `mainRef` or in an open pull
  * request, or changes an object a migration on `mainRef` with a higher version also changes. Each
  * names the lowest free version that clears both. `openPullRequests` is null when GitHub could not
  * be read. The merge queue passes `head` to check a batch prefix against its parent without a
- * checkout (lib/testing/ci/queue.ts).
+ * checkout (lib/testing/ci/queue.ts). Also refuses incompatible statements and function inputs in
+ * added files, with the release marker or NOT VALID fix each requires.
  */
 export function migrationOrderProblems(input: {
   repositoryRoot: string;
@@ -98,7 +128,8 @@ export function migrationOrderProblems(input: {
         const shared = sharedChanges(mine, changesOnMain(other.name));
         return shared.length ? [{ ...other, shared }] : [];
       });
-  return added.flatMap(({ name, version }) => {
+  const compatibility = addedMigrationCompatibility(root, base, added, head);
+  const order = added.flatMap(({ name, version }) => {
     const mine = migrationChanges(
       head
         ? git(root, ['show', `${head}:${MIGRATIONS}/${name}`])
@@ -125,6 +156,7 @@ export function migrationOrderProblems(input: {
       `${MIGRATIONS}/${name} changes what a migration with a higher version on ${input.mainRef} also changes: ${named}. DEV and PROD applied that one first and a fresh database applies it after, so their schemas could differ. ${rename}`,
     ];
   });
+  return [...order, ...compatibility];
 }
 
 /**
@@ -188,6 +220,7 @@ export function openPullRequestMigrations(repositoryRoot: string): OpenMigration
     }
     return result.filter((migration) => migrationVersionFromFileName(migration.name) !== null);
   } catch {
+    // -- Null means open migrations could not be established; the caller refuses the migration plan.
     return null;
   }
 }

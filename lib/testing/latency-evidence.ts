@@ -227,6 +227,7 @@ function readArchiveLines(directory: string, name: string, problems: string[]): 
     const contents = existsSync(path) ? readFileSync(path, 'utf8') : '';
     return contents.split(/\r?\n/).filter((line) => line.trim());
   } catch {
+    // -- The recorded problem fails evidence validation; undefined is not a passing measurement.
     problems.push(`${name}: evidence could not be read.`);
     return undefined;
   }
@@ -298,6 +299,7 @@ function checkScenarioLine(input: {
   try {
     observation = scenarioObservationSchema.parse(JSON.parse(line));
   } catch {
+    // -- The recorded malformed-evidence problem fails validation before this return.
     result.problems.push(`${reference}: malformed scenario evidence.`);
     return;
   }

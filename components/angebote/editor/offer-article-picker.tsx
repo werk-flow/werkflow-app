@@ -103,7 +103,8 @@ export function OfferCatalogPicker({
           ? readOfferLeistungLine({ offerId, leistungId: entryId })
           : readOfferArticleLine({ offerId, articleId: entryId })
       ).catch(() => null);
-      setPicked('');
+      // A pick made while this one was read stays picked.
+      setPicked((current) => (current === entryId ? '' : current));
       if (!result?.success) {
         // Nothing was added: the editor has no change of this pick to save.
         release();

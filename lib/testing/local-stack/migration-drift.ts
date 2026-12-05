@@ -254,6 +254,7 @@ export function readMigrationDrift(repository: string): MigrationDrift | undefin
     );
     return migrationDrift(tree, ledgerSchema.parse(JSON.parse(raw)));
   } catch {
+    // -- This optional drift notice grants no test pass; the selected groups still execute against the stack.
     return undefined;
   }
 }
