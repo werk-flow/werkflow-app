@@ -343,7 +343,7 @@ for (const role of ['admin', 'buero'] as const) {
   assert.deepEqual(createCalls()[0]?.args.p_totals, { lineNetCents: 2031, taxCents: 386, grossCents: 2417 });
   world.rpc = (call) =>
     call.name === 'get_work_billing_position_corrections'
-      ? { data: null, error: { code: '08006' } }
+      ? { data: null, error: { code: '08006', message: 'connection_failed' } }
       : beforeCorrections(call);
   world.rpcCalls.length = 0;
   assert.deepEqual(await fromStep(ownStep), { success: false, error: 'load_failed' });
