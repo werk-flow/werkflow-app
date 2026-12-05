@@ -90,10 +90,12 @@ export type ExportTable = Exclude<TableName, ExcludedTable>;
 type ColumnOf<Table extends ExportTable> = keyof PublicTables[Table]['Row'] & string;
 type ExportColumn = { [Table in ExportTable]: ColumnOf<Table> }[ExportTable];
 
-/** Capability secrets: a join code or an invite code admits a person to the organization. */
+/** Capability secrets: a join code or an invite code admits a person to the organization, a hook token returns a basket. */
 const SECRET_COLUMNS = {
   organizations: ['unique_code'],
   organization_invites: ['invite_code'],
+  // The SHA-256 of a shop's one-time return address; useless once used or expired, kept out anyway.
+  inventory_ids_baskets: ['token_hash'],
 } satisfies { [Table in ExportTable]?: readonly ColumnOf<Table>[] };
 type SecretColumn = (typeof SECRET_COLUMNS)[keyof typeof SECRET_COLUMNS][number];
 /** Every column the export writes: each column of an exported table but the secrets. */
@@ -142,6 +144,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   inventory_asset_instances: 'Lager_Einzelstücke',
   inventory_audit_events: 'Lager_Protokoll',
   inventory_categories: 'Lager_Kategorien',
+  inventory_ids_baskets: 'Lager_Shop_Warenkörbe',
   inventory_import_batches: 'Lager_Importe',
   inventory_item_barcodes: 'Lager_Barcodes',
   inventory_item_prices: 'Lager_Artikelpreise',
