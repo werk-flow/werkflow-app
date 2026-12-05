@@ -103,7 +103,7 @@ bun run review -- findings                              # replay the stored find
 
 ## Review quality
 
-- A useful finding names the behavior, the evidence and the consequence. Prefer bugs, data loss, privacy leaks, security issues and role confusion over style.
+- Answer a CodeRabbit or Greptile finding as a nit unless a command with its output, a failing test, or a concrete failing case you can reproduce shows the failure. Investigate unproven security findings at their reported severity, never dismiss them for lack of proof. Use [sol-loop's proof format](../../.claude/skills/sol-loop/SKILL.md#2-start-a-round).
 - Zero findings certify nothing. A failed review stays missing; never present a manual review as a CodeRabbit review.
 - Batch related corrections into one push. Stop an unproductive loop.
 - A CodeRabbit Deep Scan is a separately billed whole-repository scan, not part of any required review. Get the owner's approval for the cost first. Its settings live in the dashboard, not in `.coderabbit.yaml`: it skips `tests/**`, `docs/**` and `.agents/**`, and it has a short repository context.

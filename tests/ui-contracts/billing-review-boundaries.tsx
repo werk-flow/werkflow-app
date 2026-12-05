@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { BillingReviewContent } from '@/components/auftraege/billing/billing-review-content';
+import { BillingReviewPage } from '@/components/auftraege/billing/billing-review-page';
 import { Button } from '@/components/ui/button';
 import type { BillingReview, BillingSource, BillingStep } from '@/lib/orders/billing-types';
 
@@ -27,7 +28,7 @@ const montage: BillingSource = {
   heldAtPrices: [],
   taxRateBasisPoints: 1900,
   cost: null,
-  inOrder: true,
+  includedIn: null,
   notBillable: false,
 };
 
@@ -46,7 +47,7 @@ const pipe: BillingSource = {
   heldAtPrices: [],
   taxRateBasisPoints: 1900,
   cost: { amountCents: 800, priceQuantity: 1 },
-  inOrder: false,
+  includedIn: null,
   notBillable: false,
 };
 
@@ -58,7 +59,7 @@ const fitting: BillingSource = {
   unit: 'piece',
   unitLabel: 'Stk.',
   available: 4_000,
-  inOrder: true,
+  includedIn: 'auftragsumfang',
 };
 
 /** Lena's approved time after a Zeitkorrektur lowered it below the 4,5 h a step billed at 72 €. */
@@ -77,7 +78,7 @@ const lenaTime: BillingSource = {
   heldAtPrices: [{ unitPriceCents: 7200, priceQuantity: 1, taxRateBasisPoints: 1900, thousandths: 4_500 }],
   taxRateBasisPoints: 1900,
   cost: { amountCents: 4200, priceQuantity: 1 },
-  inOrder: false,
+  includedIn: null,
   notBillable: false,
 };
 
@@ -147,6 +148,9 @@ const initial: BillingReview = {
     href: '/auftraege/AUF-2026-031',
   },
   orders: [{ ...order, sources: [montage] }],
+  chargingBasis: null,
+  projectOrdered: false,
+  festpreis: null,
   changes: [],
   material: [pipe],
   time: [],
@@ -157,6 +161,20 @@ const initial: BillingReview = {
 const handedOnOne = { ...montage, handedOn: { billable: 2_000, excluded: 0 } };
 
 const refreshes: Record<string, (review: BillingReview) => BillingReview> = {
+  'Projektauftrag laden': (review) => ({
+    ...review,
+    orders: [],
+    chargingBasis: null,
+    projectOrdered: true,
+    steps: [],
+  }),
+  'Grundlage aktualisieren': (review) => ({
+    ...review,
+    chargingBasis: { kind: 'nach_aufwand', version: 2 },
+    material: [
+      { ...pipe, price: { ...pipe.price, unitPriceCents: 1600, priceQuantity: 1, taxRateBasisPoints: 1900 } },
+    ],
+  }),
   'Verbrauch aktualisieren': (review) => ({ ...review, material: [...review.material, fitting] }),
   'Zeitkorrektur laden': (review) => ({ ...review, time: [lenaTime] }),
   'Nachtrag freigeben': (review) => ({
@@ -186,15 +204,28 @@ const refreshes: Record<string, (review: BillingReview) => BillingReview> = {
 
 export function BillingReviewContractFixture(): React.JSX.Element {
   const [review, setReview] = useState(initial);
+  const [basisMode, setBasisMode] = useState(false);
   return (
     <main className="space-y-4 p-4">
       <h1>Komponentenverträge</h1>
+      <Button
+        onClick={() => {
+          setBasisMode(true);
+          setReview({ ...initial, orders: [], chargingBasis: { kind: 'nach_aufwand', version: 1 } });
+        }}
+      >
+        Grundlage öffnen
+      </Button>
       {Object.entries(refreshes).map(([label, refresh]) => (
         <Button key={label} variant="outline" onClick={() => setReview(refresh)}>
           {label}
         </Button>
       ))}
-      <BillingReviewContent review={review} />
+      {review.projectOrdered ? (
+        <BillingReviewPage result={{ success: true, review }} />
+      ) : (
+        <BillingReviewContent key={basisMode ? 'basis' : 'order'} review={review} />
+      )}
     </main>
   );
 }

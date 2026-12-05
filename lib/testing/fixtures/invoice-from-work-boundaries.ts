@@ -107,6 +107,7 @@ const line = (id: string, values: Record<string, unknown>) => ({
   ...values,
 });
 const review = () => ({
+  projectOrdered: false,
   orders: [
     {
       id: '96400000-0000-4000-8000-000000000101',
@@ -206,7 +207,18 @@ world.rpc = ({ name, args }) => {
     }
     return args.p_organization_id === ORGANIZATION_A && args.p_work_id === ownJob
       ? { data: review(), error: null }
-      : { data: { orders: [], changes: [], material: [], timeJobs: [], time: [], steps: [] }, error: null };
+      : {
+          data: {
+            projectOrdered: false,
+            orders: [],
+            changes: [],
+            material: [],
+            timeJobs: [],
+            time: [],
+            steps: [],
+          },
+          error: null,
+        };
   }
   if (name === 'get_offer_price_condition') return { data: { condition: null }, error: null };
   if (name === 'read_inventory_item_prices_on_day') return { data: [], error: null };
