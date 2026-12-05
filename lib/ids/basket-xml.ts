@@ -173,7 +173,7 @@ function keepHeaderValue(raw: string, rule: TextRule | 'week' | 'year' | 'date')
   if (text === null) return null;
   const valid =
     rule === 'date'
-      ? /^\d{4}-\d{2}-\d{2}$/.test(text)
+      ? /^\d{4}-\d{2}-\d{2}(?:Z|[+-]\d{2}:\d{2})?$/.test(text) // xs:date, with an optional time zone
       : rule === 'week'
         ? /^\d{1,2}$/.test(text) && Number(text) >= 1 && Number(text) <= 53
         : /^\d{4}$/.test(text);

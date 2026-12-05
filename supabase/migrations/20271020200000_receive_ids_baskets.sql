@@ -150,7 +150,10 @@ begin
   where member.organization_id = v_organization_id and member.user_id = v_opened_by
     and member.role in ('admin', 'buero')
   for share;
-  v_allowed := found and app_private.p1_24_has_effective_access(v_organization_id, v_opened_by);
+  -- At the wall clock, after the locks: a suspension that took effect while
+  -- this post waited counts.
+  v_allowed := found
+    and app_private.p1_24_has_effective_access(v_organization_id, v_opened_by, pg_catalog.clock_timestamp());
 
   v_failure := case
     when not v_allowed then 'kein_zugriff'

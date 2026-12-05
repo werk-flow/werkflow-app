@@ -150,6 +150,18 @@ describe('A received basket', () => {
     expect(emoji.ok && emoji.basket.lines[0]?.shortText).toBe('a'.repeat(499));
   });
 
+  test('reads a delivery date with or without the time zone xs:date allows', () => {
+    for (const date of ['2026-12-08', '2026-12-08Z', '2026-12-08+01:00']) {
+      const read = readBasketXml(
+        basket(item(LINE), `<OrderInfo><DeliveryDate>${date}</DeliveryDate></OrderInfo>`),
+      );
+      expect(read.ok && read.basket.header.deliveryDate, date).toBe(date);
+    }
+    expect(
+      refusal(basket(item(LINE), '<OrderInfo><DeliveryDate>08.12.2026</DeliveryDate></OrderInfo>')),
+    ).toBe('invalid_line');
+  });
+
   test('keeps only the text of a field itself, never an element nested in it', () => {
     const read = readBasketXml(
       basket(item(`${LINE}<Kurztext>Rohr<Langtext>Ausführlich</Langtext> 15 mm</Kurztext>`)),
