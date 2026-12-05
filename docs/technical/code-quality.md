@@ -26,6 +26,8 @@ Wrong turn: a package module that imports an app module for one type. The phone 
 
 ### Reuse before you write
 
+Before writing code, decide whether it needs to exist. If so, first reuse repo code as the surrounding code does. Next try the platform or standard library, then an installed dependency. Only then write the minimum new code.
+
 | Need | Home |
 | --- | --- |
 | Validate an id | `uuidSchema` or `isUuid` from `lib/validation/uuid.ts`, in a package from `@werkflow/contracts/uuid`. `z.uuid()` rejects real production ids. |
