@@ -37,6 +37,16 @@ export type En16931Check = {
   rulesRelease: string;
 };
 
+/** The rule engine could not establish a checked invoice, so the caller may retry. */
+export class En16931CheckError extends Error {
+  readonly code = 'en16931_check_unavailable';
+
+  constructor(cause: unknown) {
+    super('The EN 16931 check could not complete.', { cause });
+    this.name = 'En16931CheckError';
+  }
+}
+
 const SVRL = 'http://purl.oclc.org/dsdl/svrl';
 
 const failedAssertsSchema = z.array(
@@ -221,37 +231,43 @@ function fieldOf(ruleId: string, location: string, message: string): string {
 
 /** Runs the CEN EN 16931 rules on CII XML; throws when the check itself cannot run. */
 export async function checkEn16931(xml: string): Promise<En16931Check> {
-  const stylesheetInternal = await rules();
-  const report = await SaxonJS.transform(
-    { stylesheetInternal, sourceText: xml, destination: 'document' },
-    'async',
-  );
-  // The invoice-level rules fire only on a CII invoice root; a fragment or another document fires none.
-  const rootRules = SaxonJS.XPath.evaluate(
-    "count(//svrl:fired-rule[@context = '/rsm:CrossIndustryInvoice'])",
-    report.principalResult,
-    { namespaceContext: { svrl: SVRL } },
-  );
-  if (typeof rootRules !== 'number' || rootRules === 0) {
-    throw new Error('The EN 16931 rules found no CII invoice in this XML.');
-  }
-  const failed = failedAssertsSchema.parse(
-    SaxonJS.XPath.evaluate(
-      "array { //svrl:failed-assert ! map { 'id': string(@id), 'flag': string(@flag), 'location': string(@location), 'text': normalize-space(svrl:text) } }",
+  try {
+    if (xml.trim().length === 0) throw new Error('The EN 16931 source is empty.');
+    const stylesheetInternal = await rules();
+    const report = await SaxonJS.transform(
+      { stylesheetInternal, sourceText: xml, destination: 'document' },
+      'async',
+    );
+    if (report.principalResult == null) throw new Error('The EN 16931 check returned no report.');
+    // The invoice-level rules fire only on a CII invoice root; a fragment or another document fires none.
+    const rootRules = SaxonJS.XPath.evaluate(
+      "count(//svrl:fired-rule[@context = '/rsm:CrossIndustryInvoice'])",
       report.principalResult,
       { namespaceContext: { svrl: SVRL } },
-    ),
-  );
-  const errors: En16931Finding[] = [];
-  const warnings: En16931Finding[] = [];
-  for (const assert of failed) {
-    const finding = {
-      ruleId: assert.id,
-      field: fieldOf(assert.id, assert.location, assert.text),
-      message: assert.text,
-    };
-    // Only an explicit warning passes; an unknown flag counts as fatal.
-    (assert.flag === 'warning' ? warnings : errors).push(finding);
+    );
+    if (typeof rootRules !== 'number' || rootRules === 0) {
+      throw new Error('The EN 16931 rules found no CII invoice in this XML.');
+    }
+    const failed = failedAssertsSchema.parse(
+      SaxonJS.XPath.evaluate(
+        "array { //svrl:failed-assert ! map { 'id': string(@id), 'flag': string(@flag), 'location': string(@location), 'text': normalize-space(svrl:text) } }",
+        report.principalResult,
+        { namespaceContext: { svrl: SVRL } },
+      ),
+    );
+    const errors: En16931Finding[] = [];
+    const warnings: En16931Finding[] = [];
+    for (const assert of failed) {
+      const finding = {
+        ruleId: assert.id,
+        field: fieldOf(assert.id, assert.location, assert.text),
+        message: assert.text,
+      };
+      // Only an explicit warning passes; an unknown flag counts as fatal.
+      (assert.flag === 'warning' ? warnings : errors).push(finding);
+    }
+    return { valid: errors.length === 0, errors, warnings, rulesRelease: EN16931_CII_RULES.release };
+  } catch (error) {
+    throw new En16931CheckError(error);
   }
-  return { valid: errors.length === 0, errors, warnings, rulesRelease: EN16931_CII_RULES.release };
 }
