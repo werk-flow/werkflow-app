@@ -38,6 +38,17 @@ describe('A basket post body', () => {
     expect(body.ok && body.xml.includes('<ArtNo>NR-1001</ArtNo>')).toBe(true);
   });
 
+  test('reads a boundary-like text inside a value as content, and an unquoted field name', async () => {
+    const xml = '<Warenkorb><Kurztext>Rohr --example 15 mm</Kurztext></Warenkorb>';
+    const form = (disposition: string) =>
+      post(
+        `--example\r\nContent-Disposition: form-data; ${disposition}\r\n\r\n${xml}\r\n--example--\r\n`,
+        'multipart/form-data; boundary=example',
+      );
+    expect(await readHookBody(form('name="warenkorb"'))).toEqual({ ok: true, xml });
+    expect(await readHookBody(form('name=warenkorb'))).toEqual({ ok: true, xml });
+  });
+
   test('reads an urlencoded form, or the only field that starts with <', async () => {
     const named = await readHookBody(
       post(`version=2.5&warenkorb=${encodeURIComponent(XML)}`, 'application/x-www-form-urlencoded'),

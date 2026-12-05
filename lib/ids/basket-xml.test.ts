@@ -143,9 +143,18 @@ describe('A received basket', () => {
     });
   });
 
-  test('cuts a short text to 500 characters', () => {
+  test('cuts a short text to 500 characters, never inside a character', () => {
     const read = readBasketXml(basket(item(`${LINE}<Kurztext>${'a'.repeat(700)}</Kurztext>`)));
     expect(read.ok && read.basket.lines[0]?.shortText?.length).toBe(500);
+    const emoji = readBasketXml(basket(item(`${LINE}<Kurztext>${'a'.repeat(499)}😀</Kurztext>`)));
+    expect(emoji.ok && emoji.basket.lines[0]?.shortText).toBe('a'.repeat(499));
+  });
+
+  test('keeps only the text of a field itself, never an element nested in it', () => {
+    const read = readBasketXml(
+      basket(item(`${LINE}<Kurztext>Rohr<Langtext>Ausführlich</Langtext> 15 mm</Kurztext>`)),
+    );
+    expect(read.ok && read.basket.lines[0]?.shortText).toBe('Rohr 15 mm');
   });
 });
 

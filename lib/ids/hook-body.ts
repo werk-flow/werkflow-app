@@ -116,26 +116,44 @@ function percentDecode(text: string): Uint8Array | null {
   return Uint8Array.from(out);
 }
 
+// A delimiter is `--boundary` at the start of the body or of a line, followed by
+// a line break, `--` or transport padding; the same text inside a value is content.
+function indexOfDelimiter(bytes: Uint8Array, delimiter: Uint8Array, from: number): number {
+  for (
+    let index = indexOf(bytes, delimiter, from);
+    index !== -1;
+    index = indexOf(bytes, delimiter, index + 1)
+  ) {
+    const after = bytes[index + delimiter.length];
+    const atLineStart = index === 0 || bytes[index - 1] === LF;
+    if (atLineStart && (after === CR || after === LF || after === 0x2d || after === 0x20 || after === 0x09))
+      return index;
+  }
+  return -1;
+}
+
 function readMultipart(bytes: Uint8Array, boundary: string): FormField[] | null {
   const delimiter = Uint8Array.from(Array.from(`--${boundary}`, (character) => character.charCodeAt(0)));
-  let position = indexOf(bytes, delimiter, 0);
+  let position = indexOfDelimiter(bytes, delimiter, 0);
   if (position === -1) return null;
   const fields: FormField[] = [];
   for (;;) {
     position += delimiter.length;
     if (bytes[position] === 0x2d && bytes[position + 1] === 0x2d) return fields;
+    while (bytes[position] === 0x20 || bytes[position] === 0x09) position += 1;
     position = skipLineBreak(bytes, position);
     if (position === -1 || fields.length >= MAX_PARTS) return null;
     const headerEnd = indexOfBlankLine(bytes, position);
     if (headerEnd === null) return null;
     const headers = LATIN1.decode(bytes.subarray(position, headerEnd.start));
-    const next = indexOf(bytes, delimiter, headerEnd.end);
+    const next = indexOfDelimiter(bytes, delimiter, headerEnd.end);
     if (next === -1) return null;
     // The line break before the delimiter belongs to the delimiter.
     let end = next;
     if (end > headerEnd.end && bytes[end - 1] === LF) end -= 1;
     if (end > headerEnd.end && bytes[end - 1] === CR) end -= 1;
-    const name = /^content-disposition:[^\r\n]*?;\s*name="([^"]*)"/im.exec(headers)?.[1];
+    const disposition = /^content-disposition:[^\r\n]*?;\s*name=(?:"([^"]*)"|([^;\s"]+))/im.exec(headers);
+    const name = disposition?.[1] ?? disposition?.[2];
     if (name === undefined) return null;
     fields.push({ name, value: bytes.subarray(headerEnd.end, end) });
     position = next;

@@ -151,7 +151,9 @@ function keepText(raw: string, rule: TextRule): string | null {
   const text = normalizeText(raw);
   if (text === null || text.length <= rule.maxLength) return text;
   if (rule.overflow === 'refuse') throw new Refused('invalid_line');
-  return text.slice(0, rule.maxLength).trimEnd();
+  // Never cut a character in half: a lone surrogate is no valid JSON text for the database.
+  const cut = text.slice(0, rule.maxLength);
+  return (/[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut).trimEnd();
 }
 
 function keepDecimal(raw: string, rule: DecimalRule): string | null {
@@ -343,8 +345,9 @@ export function readBasketXml(
     orders: 0,
     capture: null,
   };
+  // Only a field's own text counts: an element nested in it, such as a Langtext, is dropped.
   const collect = (text: string) => {
-    if (state.capture !== null) state.capture.text += text;
+    if (state.capture !== null && state.capture.depth === state.stack.length) state.capture.text += text;
   };
 
   const parser = new SaxesParser({ xmlns: false });
