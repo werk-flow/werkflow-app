@@ -170,7 +170,7 @@ The contract is the behavior of the two live-view hooks. A surface does not re-i
 
 An `eventFilter` that inspects payload columns treats a missing column as relevant, because a deletion notification carries only `id` and `organization_id`. Synthetic catch-up events bypass every filter.
 
-Connection catch-up runs after database readiness, not after channel join: the database listener can start after the `SUBSCRIBED` callback, and a read at join cannot cover a write in that gap. The provider dispatches synthetic invalidations when the `system` message reports `postgres_changes` ready. A read counts as recovery only when it has the same scope and window and started after that invalidation. A view that subscribes after readiness gets its catch-up then (`lib/realtime/listener-registry.ts`).
+The provider catches up after database readiness to cover writes between join and confirmation. A confirmation timeout or database subscription error triggers one fallback catch-up per interruption and replaces the channel. The replacement catches up when ready. Failed reads follow rule 5. A recovery read starts after the invalidation and covers the same scope and window. Views that subscribe after readiness catch up then (`lib/realtime/listener-registry.ts`).
 
 ## Latency targets
 

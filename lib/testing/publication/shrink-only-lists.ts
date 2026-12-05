@@ -54,6 +54,11 @@ const variable = (id: string, file: string, name: string): ShrinkOnlyList => ({
 
 export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
   {
+    id: 'unpinned test clocks',
+    file: 'eslint-rules/unpinned-clock-ratchet.json',
+    extract: { kind: 'json', path: [] },
+  },
+  {
     id: 'type assertion ratchet',
     file: 'eslint-rules/type-assertion-ratchet.json',
     extract: { kind: 'json', path: [] },

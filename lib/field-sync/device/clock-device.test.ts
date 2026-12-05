@@ -1,6 +1,5 @@
-import 'fake-indexeddb/auto';
-
-import { beforeEach, describe, expect, mock, setSystemTime, spyOn, test } from 'bun:test';
+import { afterAll, beforeEach, describe, expect, mock, setSystemTime, spyOn, test } from 'bun:test';
+import { preserveTestProperties } from '@/lib/testing/test-properties';
 
 import { z } from '@/lib/zod';
 import type { ClockDeviceView } from './time-outbox';
@@ -11,6 +10,8 @@ import {
   OTHER_COMPANY,
   WORKER,
   installTabLocks,
+  installTimeOutboxStorage,
+  storage,
 } from '@/lib/testing/fixtures/time-outbox';
 import { TODAY_WIPE_KEY } from './today-wipe';
 
@@ -40,7 +41,8 @@ else
   });
 
 async function isolatedTests(): Promise<void> {
-  const storage = new Map<string, string>();
+  afterAll(() => setSystemTime());
+  installTimeOutboxStorage();
   const storageListeners: ((event: { key: string | null }) => void)[] = [];
   let sessionUserId: string | null = null;
   /** The browser cannot read its session, as with an expired token and no network. */
@@ -51,17 +53,8 @@ async function isolatedTests(): Promise<void> {
   /** The server's verdict on each send; without one it asks to retry later. */
   let verdict: Record<string, unknown> | null = null;
 
+  afterAll(preserveTestProperties(globalThis, 'window', 'fetch'));
   Object.assign(globalThis, {
-    localStorage: {
-      get length() {
-        return storage.size;
-      },
-      clear: () => storage.clear(),
-      getItem: (key: string) => storage.get(key) ?? null,
-      key: (index: number) => [...storage.keys()][index] ?? null,
-      removeItem: (key: string) => void storage.delete(key),
-      setItem: (key: string, value: string) => void storage.set(key, value),
-    },
     window: {
       addEventListener: (type: string, listener: (event: { key: string | null }) => void) => {
         if (type === 'storage') storageListeners.push(listener);
@@ -79,6 +72,7 @@ async function isolatedTests(): Promise<void> {
         : Response.json({ outcome: 'retry', code: 'unavailable' }, { status: 503 });
     },
   });
+  afterAll(preserveTestProperties(globalThis.navigator, 'onLine'));
   Object.defineProperty(globalThis.navigator, 'onLine', { value: false, configurable: true });
   installTabLocks();
 
