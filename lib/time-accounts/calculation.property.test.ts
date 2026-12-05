@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
+import { addLocalDays } from '@/lib/date-time/berlin';
 import { berlinMidnightMs, berlinOffsetMinutes } from '@/lib/testing/berlin-arbitraries';
 import {
   activityIntervalsAround,
@@ -124,16 +125,25 @@ const allSupplements = (policy: TimeAccountPolicy): TimeAccountPolicy => ({
 const targetsArbitrary = (months: readonly BerlinMonth[]): fc.Arbitrary<DailyTargetInput[]> => {
   const dates = months.flatMap((month) => datesFrom(month.start, month.end));
   // One target per weekday position keeps the draw small; a month still mixes them.
-  return fc.array(fc.integer({ min: 0, max: 600 }), { minLength: 7, maxLength: 7 }).map((minutes) =>
-    dates.map((localDate, index) => ({
-      localDate,
-      targetMinutes: minutes[index % 7] ?? 0,
-      source: 'schedule' as const,
-      vacationMinutes: 0,
-      sicknessMinutes: 0,
-      schoolMinutes: 0,
-    })),
-  );
+  return fc
+    .array(
+      fc.record({
+        target: fc.integer({ min: 0, max: 600 }),
+        vacation: fc.integer({ min: 0, max: 600 }),
+        sickness: fc.integer({ min: 0, max: 600 }),
+      }),
+      { minLength: 7, maxLength: 7 },
+    )
+    .map((minutes) =>
+      dates.map((localDate, index) => ({
+        localDate,
+        targetMinutes: minutes[index % 7]?.target ?? 0,
+        source: 'schedule' as const,
+        vacationMinutes: minutes[index % 7]?.vacation ?? 0,
+        sicknessMinutes: minutes[index % 7]?.sickness ?? 0,
+        schoolMinutes: 0,
+      })),
+    );
 };
 
 const accountEventsArbitrary = (months: readonly BerlinMonth[]) => {
@@ -199,6 +209,97 @@ describe('A period calculation', () => {
         expect(months.flatMap(({ result }) => result.activityBuckets)).toEqual([...both.activityBuckets]);
         expect(months.flatMap(({ result }) => result.supplementBuckets)).toEqual([...both.supplementBuckets]);
       }),
+    );
+  });
+
+  test('keeps rounded minutes when a month is split at any Berlin day, including subminute sources', () => {
+    fc.assert(
+      fc.property(
+        yearMonthArbitrary,
+        policyArbitrary,
+        fc.nat({ max: 30 }),
+        fc.array(fc.integer({ min: 1, max: 119 }), { minLength: 2, maxLength: 6 }),
+        ({ year, month }, policy, splitDay, seconds) => {
+          const period = berlinMonth(year, month);
+          const dates = datesFrom(period.start, period.end);
+          const split = dates[1 + (splitDay % (dates.length - 1))];
+          if (!split) throw new Error('split day lies inside the month');
+          // Repeated work sources on both sides force rounding after grouping by day,
+          // not once per source or once over the whole requested range.
+          const intervals = [0, 1].flatMap((side) =>
+            seconds.map((duration, index) => {
+              const start = berlinMidnightMs(split) + (side === 0 ? -1 : 1) * (index + 1) * 180_000;
+              return {
+                sourceId: `${side}-${index}`,
+                activityKind: 'work' as const,
+                allocationKind: 'unallocated' as const,
+                startedAt: new Date(start).toISOString(),
+                endedAt: new Date(start + duration * SECOND_MS).toISOString(),
+              };
+            }),
+          );
+          intervals.push({
+            sourceId: 'over-midnight',
+            activityKind: 'work',
+            allocationKind: 'unallocated',
+            startedAt: new Date(berlinMidnightMs(split) - 29_000).toISOString(),
+            endedAt: new Date(berlinMidnightMs(split) + 29_000).toISOString(),
+          });
+          // Supplement partitioning is covered above. This property isolates the
+          // recorded and credited minute rounding from those classifications.
+          const calculate = (start: string, end: string) =>
+            calculateEmployeePeriod(
+              input(
+                { start, end },
+                {
+                  policy: creditOnly(policy),
+                  activityIntervals: intervals,
+                },
+              ),
+            );
+          const whole = calculate(period.start, period.end);
+          const parts = [calculate(period.start, addLocalDays(split, -1)), calculate(split, period.end)];
+          for (const key of ['sourceMinutes', 'creditedMinutes', 'periodDeltaMinutes'] as const)
+            expect(parts.reduce((sum, part) => sum + part[key], 0)).toBe(whole[key]);
+          expect(parts.flatMap((part) => part.activityBuckets)).toEqual([...whole.activityBuckets]);
+          const sourceSeconds = seconds.reduce((sum, value) => sum + value, 29);
+          const percentage = policy.creditRules.find((rule) => rule.activityKind === 'work')?.percentage;
+          if (percentage === undefined) throw new Error('work has a credit rule');
+          const expectedSource = Math.floor(sourceSeconds / 60 + 0.5);
+          const expectedCredit = Math.floor((sourceSeconds * percentage) / 6_000 + 0.5);
+          expect(whole.sourceMinutes).toBe(2 * expectedSource);
+          expect(whole.creditedMinutes).toBe(2 * expectedCredit);
+          for (const [index, date] of [addLocalDays(split, -1), split].entries()) {
+            expect(parts[index]?.activityBuckets).toMatchObject([
+              {
+                localDate: date,
+                sourceMinutes: expectedSource,
+                creditedMinutes: expectedCredit,
+              },
+            ]);
+          }
+        },
+      ),
+      {
+        examples: [
+          [
+            { year: 2026, month: 3 },
+            {
+              id: 'half-work',
+              version: 1,
+              effectiveFrom: '2000-01-01',
+              creditRules: [{ activityKind: 'work', percentage: 50 }],
+              supplementRules: [],
+              nightWindow: null,
+              vacationTreatment: 'paid',
+              sicknessTreatment: 'paid',
+              warningRules: [],
+            },
+            0,
+            [1, 30],
+          ],
+        ],
+      },
     );
   });
 
@@ -318,6 +419,19 @@ describe('The Zeitkonto balance of a period', () => {
             .filter((event) => inMonth(event.effectiveDate))
             .reduce((sum, event) => sum + event.minutes, 0);
           const credited = result.activityBuckets.reduce((sum, bucket) => sum + bucket.creditedMinutes, 0);
+          expect(result.sourceMinutes).toBe(
+            result.activityBuckets.reduce((sum, bucket) => sum + bucket.sourceMinutes, 0),
+          );
+          expect(result.vacationMinutes).toBe(
+            targets
+              .filter((day) => inMonth(day.localDate))
+              .reduce((sum, day) => sum + day.vacationMinutes, 0),
+          );
+          expect(result.sicknessMinutes).toBe(
+            targets
+              .filter((day) => inMonth(day.localDate))
+              .reduce((sum, day) => sum + day.sicknessMinutes, 0),
+          );
           expect(result.targetMinutes).toBe(target);
           expect(result.creditedMinutes).toBe(credited);
           // The period stores the opening, the events and the month's change beside the balance.
@@ -367,6 +481,46 @@ describe('The Zeitkonto balance of a period', () => {
             closingBalanceMinutes: result.closingBalanceMinutes,
           });
           expect(balance(withSupplements)).toEqual(balance(without));
+        },
+      ),
+    );
+  });
+
+  test('keeps every earlier day and balance unchanged when later time, targets and events arrive', () => {
+    fc.assert(
+      fc.property(
+        balanceArbitrary,
+        ({ drawn: { first, second, intervals, policy }, targets, events, opening, holidays }) => {
+          const initial = input(first, {
+            policy,
+            previousBalanceMinutes: opening,
+            activityIntervals: intervals,
+            dailyTargets: targets,
+            accountEvents: events,
+            publicHolidayDates: new Set(holidays),
+          });
+          const future = berlinMidnightMs(second.end);
+          const later = calculateEmployeePeriod({
+            ...initial,
+            activityIntervals: [
+              ...intervals,
+              {
+                sourceId: 'later',
+                activityKind: 'work',
+                allocationKind: 'unallocated',
+                startedAt: new Date(future).toISOString(),
+                endedAt: new Date(future + 119_000).toISOString(),
+              },
+            ],
+            dailyTargets: targets.map((day) =>
+              day.localDate === second.end ? { ...day, targetMinutes: 480 } : day,
+            ),
+            accountEvents: [
+              ...events,
+              { id: 'later', kind: 'manual_adjustment', effectiveDate: second.end, minutes: opening },
+            ],
+          });
+          expect(later).toEqual(calculateEmployeePeriod(initial));
         },
       ),
     );

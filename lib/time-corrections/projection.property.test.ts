@@ -5,7 +5,11 @@ import {
   correctionFact,
   correctionStartArbitrary,
   recordedEntry,
+  oracleBerlinDate,
 } from '@/lib/testing/time-correction-arbitraries';
+import { policyArbitrary } from '@/lib/testing/time-account-arbitraries';
+import { calculateEmployeePeriod } from '@/lib/time-accounts/calculation';
+import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
 import type { TimeEntry, TimeEntryType } from '@/lib/time-tracking/types';
 import { applyApprovedTimeCorrections } from './projection';
 import type { TimeCorrectionApplicationProjection, TimeCorrectionFact } from './types';
@@ -126,26 +130,68 @@ describe('Approved corrections over recorded time', () => {
     );
   });
 
-  test('followed by a correction back to the recorded times leave the recorded time unchanged', () => {
+  test('followed by a reversal restore recorded time and each person’s Zeitkonto balance', () => {
     fc.assert(
-      fc.property(correctionArbitrary, ({ sessions, corrected, startShift, minutes }) => {
-        const entries = sessions.flatMap(entriesOf);
-        const correction = correctionOf(corrected, startShift, minutes);
-        const inverse = application(
-          'inverse',
-          [
-            {
-              kind: 'correction_application',
-              id: correction.applicationId,
-              version: correction.sourceFingerprint,
-            },
-          ],
-          factsOf(corrected, corrected.start, corrected.end, 'restored'),
-        );
-        expect(timeOf(applyApprovedTimeCorrections(entries, [correction, inverse], 'org'))).toEqual(
-          timeOf(entries),
-        );
-      }),
+      fc.property(
+        correctionArbitrary,
+        policyArbitrary,
+        fc.integer({ min: -60_000, max: 60_000 }),
+        ({ sessions, corrected, startShift, minutes }, policy, opening) => {
+          const entries = sessions.flatMap(entriesOf);
+          const correction = correctionOf(corrected, startShift, minutes);
+          const inverse = application(
+            'inverse',
+            [
+              {
+                kind: 'correction_application',
+                id: correction.applicationId,
+                version: correction.sourceFingerprint,
+              },
+            ],
+            factsOf(corrected, corrected.start, corrected.end, 'restored'),
+          );
+          const restored = applyApprovedTimeCorrections(entries, [correction, inverse], 'org');
+          expect(timeOf(restored)).toEqual(timeOf(entries));
+          const instants = entries.map((item) => Date.parse(item.timestamp));
+          const periodStart = oracleBerlinDate(Math.min(...instants));
+          const periodEnd = oracleBerlinDate(Math.max(...instants));
+          for (const userId of new Set(entries.map((item) => item.userId))) {
+            const account = (effective: TimeEntry[]) => {
+              const result = calculateEmployeePeriod({
+                employeeRecordId: userId,
+                periodStart,
+                periodEnd,
+                policy,
+                previousBalanceMinutes: opening,
+                activityIntervals: buildLegacyIntervals(
+                  effective.filter((item) => item.userId === userId),
+                  userId,
+                ),
+                dailyTargets: [
+                  {
+                    localDate: periodStart,
+                    targetMinutes: 480,
+                    source: 'schedule',
+                    vacationMinutes: 0,
+                    sicknessMinutes: 0,
+                    schoolMinutes: 0,
+                  },
+                ],
+                accountEvents: [],
+                publicHolidayDates: new Set(),
+                standbyRules: [],
+              });
+              // A reversal has new audit source ids but must restore every day's monetary values.
+              return {
+                ...result,
+                activityBuckets: result.activityBuckets.map((bucket) => ({ ...bucket, sourceIds: [] })),
+                supplementBuckets: result.supplementBuckets.map((bucket) => ({ ...bucket, sourceIds: [] })),
+              };
+            };
+            expect(account(restored)).toEqual(account(entries));
+          }
+        },
+      ),
     );
   });
 });

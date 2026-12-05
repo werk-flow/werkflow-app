@@ -519,13 +519,11 @@
     "employee_records",
     "inventory_items",
     "job_assignments",
-    "jobs",
     "offers",
     "organization_members",
     "personnel_access_lifecycles",
     "personnel_onboarding_requirements",
-    "profiles",
-    "projects"
+    "profiles"
   ],
   "app/(app)/auftraege/page.tsx": [
     "clients",

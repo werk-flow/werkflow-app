@@ -130,3 +130,49 @@ test("a batch prefix's commit is checked against its parent without a checkout: 
     migrationOrderProblems({ repositoryRoot: root, mainRef: base, head: second, openPullRequests: [] }),
   ).toEqual([]);
 });
+
+// Rule test: compatibility enforcement uses added file names, never a timestamp cutoff.
+test('new files are checked even at older versions; applied history is left unchanged', () => {
+  const root = repository();
+  git(root, 'checkout', '--quiet', 'main');
+  addMigration(root, '20261027100000_history.sql', 'drop table public.retired;', true);
+  expect(problems(root)).toEqual([]);
+  addMigration(
+    root,
+    '20000101000000_foreign_key.sql',
+    'alter table public.legacy add foreign key (job_id) references public.jobs(id);',
+    false,
+  );
+  expect(problems(root)).toEqual([
+    expect.stringContaining(
+      'supabase/migrations/20000101000000_foreign_key.sql:1: alter table public.legacy add foreign key (job_id) references public.jobs(id). Expand only:',
+    ),
+    expect.stringContaining('Add CHECK and foreign-key constraints on existing tables NOT VALID'),
+  ]);
+});
+
+test('the gate compares new function declarations with the base catalog in working-tree and commit modes', () => {
+  const root = repository();
+  git(root, 'checkout', '--quiet', 'main');
+  addMigration(
+    root,
+    '20261027100000_save_job.sql',
+    'create function public.save_job(p_id uuid) returns void language sql as $$ select 1 $$;',
+    true,
+  );
+  git(root, 'checkout', '--quiet', '-b', 'contract');
+  addMigration(
+    root,
+    '20261028100000_changed.sql',
+    'create or replace function public.save_job(p_job_id uuid) returns void language sql as $$ select 2 $$;',
+    true,
+  );
+  expect(problems(root)).toEqual([
+    expect.stringContaining('Keep the previous function signature and parameter names'),
+  ]);
+  const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+  git(root, 'checkout', '--quiet', 'main');
+  expect(
+    migrationOrderProblems({ repositoryRoot: root, mainRef: 'main', head, openPullRequests: [] }),
+  ).toEqual([expect.stringContaining('Keep the previous function signature and parameter names')]);
+});

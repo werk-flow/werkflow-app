@@ -59,6 +59,11 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     extract: { kind: 'json', path: [] },
   },
   {
+    id: 'unpinned test clocks',
+    file: 'eslint-rules/unpinned-clock-ratchet.json',
+    extract: { kind: 'json', path: [] },
+  },
+  {
     id: 'type assertion ratchet',
     file: 'eslint-rules/type-assertion-ratchet.json',
     extract: { kind: 'json', path: [] },
@@ -88,6 +93,11 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     'live views without dependent actions',
     'lib/conventions/live-view-stale.test.ts',
     'NO_DEPENDENT_ACTIONS',
+  ),
+  variable(
+    'legacy SQL business dates',
+    'lib/conventions/database-business-dates.test.ts',
+    'LEGACY_BUSINESS_DATES',
   ),
   variable('unscoped functions', 'lib/conventions/tenant-scope.test.ts', 'UNSCOPED_FUNCTIONS'),
   variable('reviewed separate writes', 'lib/conventions/related-writes.test.ts', 'ALLOWED_SEPARATE_WRITES'),

@@ -48,11 +48,36 @@ Phone work that starts without signal syncs through versioned JSON route handler
 
 ### How to work
 
-Keep field-sync handlers as adapters: parse the request, resolve the caller, call a domain core and map its result. The web Server Action calls the same core. Tier 2: `field-sync/core-only` in `eslint-rules/field-sync-rules.mjs` rejects imports from `lib/supabase/`, `@supabase/*` and modules with a top-level `'use server'` directive anywhere under `app/api/field-sync/`. It checks static imports, re-exports and literal dynamic imports or `require` calls, resolving local aliases and relative paths.
+Keep field-sync handlers as adapters: parse the request, resolve the caller, call a domain core and map its result. The web page and Server Action call the same cores as the v1 handler. Tier 2: `field-sync/core-only` in `eslint-rules/field-sync-rules.mjs` rejects imports from `lib/supabase/`, `@supabase/*` and modules with a top-level `'use server'` directive anywhere under `app/api/field-sync/`. It checks static imports, re-exports and literal dynamic imports or `require` calls, resolving local aliases and relative paths.
 
 ### Never
 
 Do not put database access or domain rules in a field-sync handler.
+
+## Phone app
+
+The field app is an Expo app in `apps/mobile`, a Bun workspace beside the web app at the root and the shared `packages/*` ([decision 0013](../decisions/0013-native-mobile-app.md#monorepo)). It imports shared code only from a package.
+
+- **One React.** The Expo SDK pins React, and the web app follows that version. `lib/conventions/one-react.test.ts` fails on another version or a second installed copy, so an SDK upgrade raises React in both apps in one change.
+- **Native configuration** lives in `apps/mobile/app.config.ts` and config plugins. `expo prebuild` generates `android/` and `ios/`, which git ignores.
+- **Variants.** `APP_VARIANT` picks `development` (the default), `staging` or `production`. `apps/mobile/src/variant.ts` gives each its application id, name and backend; only `production` reaches PROD. Every value the app ships is public.
+- **Routes.** Expo Router with typed routes under `apps/mobile/src/app/`: the root destinations Heute, Zeit and Mehr, each with its own stack. `bun run mobile:typecheck` generates the route types, then type-checks; `bun run typecheck` runs it too.
+
+### Make a development build
+
+A development build is a debug build with Expo's development client that loads its JavaScript from Metro.
+
+- **Android**, on Linux or macOS with the Android SDK, JDK 17 and an emulator, which needs hardware virtualization (`/dev/kvm` on Linux): `bun run mobile:android`. It runs `expo prebuild`, builds with Gradle inside the workspace lock, installs the app and starts Metro.
+- **iOS**, on macOS with Xcode: `bun run mobile:ios`. A simulator build needs no signing and no Apple account; a build for your own iPhone signs with a free Apple ID in Xcode.
+- `bun run mobile:start` serves JavaScript to a development build that is already installed. Start it with the `APP_VARIANT` the build has.
+- A build keeps the variant it was generated with. After you change `APP_VARIANT`, `scripts/mobile-run.ts` refuses the build and names the clean prebuild that fixes it.
+
+netcup has no `/dev/kvm` and is no Mac, so it runs neither emulator. There, run `mobile:typecheck`, `mobile:test` and lint, and prove a device change on a Linux runner with KVM (Boat or GitHub) and on GitHub's macOS runners.
+
+### Never
+
+- Edit or commit `android/` or `ios/`. Change `app.config.ts` or a config plugin.
+- Put a secret into the app's configuration or an `EXPO_PUBLIC_*` value.
 
 ## Authentication and organization context
 

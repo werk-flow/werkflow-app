@@ -1,6 +1,5 @@
-import 'fake-indexeddb/auto';
-
-import { beforeEach, expect, mock, setSystemTime, test } from 'bun:test';
+import { afterAll, beforeEach, expect, mock, setSystemTime, test } from 'bun:test';
+import { preserveTestProperties } from '@/lib/testing/test-properties';
 
 import { z } from '@/lib/zod';
 import {
@@ -11,6 +10,7 @@ import {
   installTabLocks,
   keptIds,
   resetDevice,
+  installTimeOutboxStorage,
 } from '@/lib/testing/fixtures/time-outbox';
 import type { StoredDraft } from './draft-store';
 
@@ -40,6 +40,8 @@ else
   });
 
 async function isolatedTests(): Promise<void> {
+  afterAll(() => setSystemTime());
+  installTimeOutboxStorage();
   /** The operation id of each request by kind, also of one that left without reaching the server. */
   const sent: { kind: string; operationId: string }[] = [];
   /** How many photo uploads began, and whether each one's signal was aborted once it ended. */
@@ -61,6 +63,7 @@ async function isolatedTests(): Promise<void> {
     operations: z.array(z.object({ operationId: z.string(), kind: z.string() })).length(1),
   });
 
+  afterAll(preserveTestProperties(globalThis, 'window', 'fetch'));
   Object.assign(globalThis, {
     window: {
       addEventListener: (type: string, listener: () => void) => {
