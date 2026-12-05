@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, rmSync, symlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { fixtureFiles, spawnedFixtures } from './runner/changed-check';
 
 // The fails-first check (safety net, enforcement ladder): a pull request that fixes a defect proves
 // that its regression tests fail without the fix. It runs the PR's new or changed unit tests once in
@@ -14,7 +15,6 @@ const TEST_SIDE = [/\.test\.(?:ts|tsx|mjs)$/, /^lib\/testing\/fixtures\//, /^tes
 const NOT_SOURCE = [/^docs\//, /\.md$/];
 /** The files `bun run test:unit` runs (scripts/run-unit-tests.ts). */
 const UNIT_TEST = /^(?:lib|apps\/mobile\/src)\/.+\.test\.(?:ts|tsx|mjs)$/;
-const FIXTURE = /^lib\/testing\/fixtures\/(.+)(\.tsx?)$/;
 const PATHS_PER_GIT_CALL = 200;
 
 type Change = { status: string; path: string };
@@ -54,38 +54,41 @@ function changedFiles(repositoryRoot: string, base: string, head: string): Chang
   return changes;
 }
 
-/** The changed unit test files, and those that import a changed boundary fixture. */
+/**
+ * The changed unit test files, and those that import or spawn a changed boundary fixture. A spawned
+ * fixture is found as `check:changed` finds it (lib/testing/runner/changed-check.ts).
+ */
 function selectTests(repositoryRoot: string, head: string, changes: Change[]): string[] {
   const present = changes.filter((change) => change.status !== 'D').map((change) => change.path);
   const tests = new Set(present.filter((path) => UNIT_TEST.test(path)));
-  for (const path of present) {
-    const [, stem, extension] = FIXTURE.exec(path) ?? [];
-    if (stem === undefined || extension === undefined) continue;
-    const grep = spawnSync(
-      'git',
-      // An import (`fixtures/x'`), a spawned file (`fixtures/x.ts'`) or a `runFixture('x')` name.
-      [
-        'grep',
-        '-l',
-        '-F',
-        ...[`fixtures/${stem}'`, `fixtures/${stem}${extension}'`, `'${stem}'`].flatMap((pattern) => [
-          '-e',
-          pattern,
-        ]),
-        head,
-        '--',
-        '*.test.ts',
-        '*.test.tsx',
-      ],
-      { cwd: repositoryRoot, encoding: 'utf8' },
-    );
-    // git grep exits 1 when nothing matches; any other non-zero code is a failure.
-    if (grep.status !== 0 && grep.status !== 1)
-      throw new Error(`git grep for the importers of ${path} failed: ${grep.stderr.trim()}`);
-    for (const line of grep.stdout.split('\n').filter(Boolean)) {
-      const importer = line.slice(head.length + 1);
-      if (UNIT_TEST.test(importer)) tests.add(importer);
-    }
+  const changedFixtures = present.filter((path) => path.startsWith('lib/testing/fixtures/'));
+  if (changedFixtures.length === 0) return [...tests].sort();
+  const fixtures = fixtureFiles(
+    git(repositoryRoot, ['ls-tree', '-r', '--name-only', head, '--', 'lib/testing/fixtures/']).split('\n'),
+  );
+  const imports = changedFixtures.map(
+    (path) => `fixtures/${path.slice('lib/testing/fixtures/'.length).replace(/\.tsx?$/, '')}'`,
+  );
+  const grep = spawnSync(
+    'git',
+    ['grep', '-l', '-F', '-e', 'testing/fixtures', head, '--', '*.test.ts', '*.test.tsx'],
+    {
+      cwd: repositoryRoot,
+      encoding: 'utf8',
+    },
+  );
+  // git grep exits 1 when nothing matches; any other non-zero code is a failure.
+  if (grep.status !== 0 && grep.status !== 1)
+    throw new Error(`git grep for the tests that run a fixture failed: ${grep.stderr.trim()}`);
+  for (const line of grep.stdout.split('\n').filter(Boolean)) {
+    const test = line.slice(head.length + 1);
+    if (!UNIT_TEST.test(test) || tests.has(test)) continue;
+    const source = git(repositoryRoot, ['show', `${head}:${test}`]);
+    if (
+      imports.some((name) => source.includes(name)) ||
+      spawnedFixtures(source, fixtures).some((fixture) => changedFixtures.includes(fixture))
+    )
+      tests.add(test);
   }
   return [...tests].sort();
 }
@@ -95,19 +98,24 @@ function selectTests(repositoryRoot: string, head: string, changes: Change[]): s
  * that does not load (its import exists only with the fix) proves no assertion, and a run without
  * the summary is unknown; neither is ever a pass.
  */
-export function readVerdict(output: string): FileVerdict {
+export function readVerdict(colored: string): FileVerdict {
+  const output = colored.replaceAll(/\u001b\[[\d;]*m/g, '');
   const failCount = Number(/^\s*(\d+) fail$/m.exec(output)?.[1] ?? Number.NaN);
   const passCount = Number(/^\s*(\d+) pass$/m.exec(output)?.[1] ?? Number.NaN);
-  const ran = /^Ran \d+ tests? across/m.test(output);
-  // Bun counts a file that throws outside a test as an error, apart from failing tests.
-  const loadFailed =
-    Number(/^\s*(\d+) errors?$/m.exec(output)?.[1] ?? 0) > 0 ||
-    output.includes('# Unhandled error between tests');
-  const loadError = loadFailed ? (/^error: .*$/m.exec(output)?.[0] ?? 'the file did not load') : undefined;
+  const ran = /^Ran \d+ tests? across \d+ files?\. \[/m.test(output);
+  // Bun counts a file that throws outside a test as an error, apart from failing tests; a fixture a
+  // test spawns prints its loader's message.
+  const loadError =
+    /^.*(?:Cannot find (?:module|package)|Export named .* not found|Could not resolve).*$/m.exec(
+      output,
+    )?.[0] ??
+    (Number(/^\s*(\d+) errors?$/m.exec(output)?.[1] ?? 0) > 0 ||
+    output.includes('# Unhandled error between tests')
+      ? (/^error: .*$/m.exec(output)?.[0] ?? 'the file did not load')
+      : undefined);
   const failedTest = /^\(fail\) (.+?)(?: \[[\d.]+m?s\])?$/m.exec(output)?.[1];
-  if (ran && failCount > 0 && failedTest !== undefined && loadError === undefined)
-    return { kind: 'fails', firstFailure: failedTest };
-  if (ran && failCount > 0 && loadError !== undefined) return { kind: 'unloadable', error: loadError };
+  if (ran && failCount > 0 && loadError !== undefined) return { kind: 'unloadable', error: loadError.trim() };
+  if (ran && failCount > 0 && failedTest !== undefined) return { kind: 'fails', firstFailure: failedTest };
   if (ran && failCount === 0 && passCount > 0) return { kind: 'passes' };
   return { kind: 'unknown', tail: output.trim().split('\n').slice(-5).join('\n') };
 }
@@ -140,7 +148,8 @@ function testEnvironment(): NodeJS.ProcessEnv {
   const environment = { ...process.env };
   // The checkout's runner takes its own workspace lock and progress file.
   for (const name of Object.keys(environment)) if (name.startsWith('WERKFLOW_')) delete environment[name];
-  return environment;
+  delete environment.FORCE_COLOR;
+  return { ...environment, NO_COLOR: '1' };
 }
 
 export function runFailsFirst(input: {
