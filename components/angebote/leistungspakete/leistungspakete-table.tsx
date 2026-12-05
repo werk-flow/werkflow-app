@@ -1,12 +1,8 @@
 'use client';
 
-import { Archive, ArchiveRestore, Pencil } from 'lucide-react';
-
+import { ArchivableRowMenu, RowNameButton } from '@/components/shared/archivable-row';
 import { Badge } from '@/components/ui/badge';
-import { InlinePending } from '@/components/ui/inline-pending';
 import { ListRow, ListRowActions } from '@/components/ui/list-row';
-import { PlainButton } from '@/components/ui/plain-button';
-import { RowActionsMenu, type RowActionMenuItem } from '@/components/ui/row-actions-menu';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { quantityInput } from '@/lib/invoices/draft-form';
@@ -49,44 +45,15 @@ function PackageLineSummary({ entry }: { entry: PackageListEntry }) {
   );
 }
 
-/** The row's menu with its pending marker: edit, and archive or restore. */
+/** The row's menu with its pending marker. */
 function PackageRowMenu({ entry, actions }: { entry: PackageListEntry; actions: PackageRowActions }) {
-  const busy = actions.isBusy(entry.id);
-  const items: RowActionMenuItem[] = [
-    { label: 'Bearbeiten', icon: <Pencil className="size-4" />, onSelect: () => actions.onEdit(entry) },
-    entry.archived
-      ? {
-          label: 'Wiederherstellen',
-          icon: <ArchiveRestore className="size-4" />,
-          onSelect: () => actions.onSetArchived(entry, false),
-        }
-      : {
-          label: 'Archivieren',
-          icon: <Archive className="size-4" />,
-          onSelect: () => actions.onSetArchived(entry, true),
-          separatorBefore: true,
-        },
-  ];
   return (
-    <div className="flex items-center justify-end gap-1">
-      <InlinePending active={busy} />
-      <RowActionsMenu actions={items} disabled={busy} />
-    </div>
-  );
-}
-
-/** The name, which opens the Paket. */
-function PackageName({ entry, actions }: { entry: PackageListEntry; actions: PackageRowActions }) {
-  return (
-    <PlainButton
-      className="block max-w-full truncate rounded-sm text-left text-sm font-medium"
-      onClick={(event) => {
-        event.stopPropagation();
-        actions.onEdit(entry);
-      }}
-    >
-      {entry.name}
-    </PlainButton>
+    <ArchivableRowMenu
+      busy={actions.isBusy(entry.id)}
+      archived={entry.archived}
+      onEdit={() => actions.onEdit(entry)}
+      onSetArchived={(archived) => actions.onSetArchived(entry, archived)}
+    />
   );
 }
 
@@ -106,7 +73,7 @@ export function PackagesTable({ entries, actions, isOptimistic }: PackageListPro
               onClick={() => actions.onEdit(entry)}
             >
               <TableCell className="max-w-0">
-                <PackageName entry={entry} actions={actions} />
+                <RowNameButton name={entry.name} onOpen={() => actions.onEdit(entry)} />
               </TableCell>
               <TableCell className="max-w-0">
                 <PackageLineSummary entry={entry} />
@@ -136,7 +103,7 @@ export function PackagesCards({ entries, actions, isOptimistic }: PackageListPro
           onClick={() => actions.onEdit(entry)}
         >
           <div className="min-w-0 flex-1 space-y-1">
-            <PackageName entry={entry} actions={actions} />
+            <RowNameButton name={entry.name} onOpen={() => actions.onEdit(entry)} />
             <PackageLineSummary entry={entry} />
             <p className="text-xs text-muted-foreground">Fassung {entry.version}</p>
             {entry.archived && <Badge variant="outline">Archiviert</Badge>}

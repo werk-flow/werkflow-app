@@ -42,7 +42,7 @@ Done when the loop goes red on the symptom, or you can name exactly what blocks 
 
 ## 4. Repair and prevent
 
-1. Fix the smallest confirmed cause. Keep the promised behavior.
+1. Find every caller of the broken code. Fix the smallest confirmed cause once in shared code, keeping the promised behavior. Do not patch individual callers.
 2. Make the regression check cross the real boundary and go red without the fix. Retained failure evidence counts as red.
 3. Land prevention at the highest tier ([decision 0005](../../../docs/decisions/0005-enforcement-ladder.md)): a type or shared API, then a check, then a written rule. State the tier.
 4. A harness failure class seen twice in one change gets a fixture, a convention test or a runner rule, not a second local fix.

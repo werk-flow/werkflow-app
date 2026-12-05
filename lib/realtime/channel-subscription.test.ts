@@ -46,7 +46,6 @@ function mountSubscription() {
   const stop = startRealtimeSubscription({
     topicPrefix: 'org-example',
     open,
-    disconnectIfIdle: () => {},
     registry,
     dataset,
   });

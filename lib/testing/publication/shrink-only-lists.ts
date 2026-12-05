@@ -54,6 +54,11 @@ const variable = (id: string, file: string, name: string): ShrinkOnlyList => ({
 
 export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
   {
+    id: 'unpinned test clocks',
+    file: 'eslint-rules/unpinned-clock-ratchet.json',
+    extract: { kind: 'json', path: [] },
+  },
+  {
     id: 'type assertion ratchet',
     file: 'eslint-rules/type-assertion-ratchet.json',
     extract: { kind: 'json', path: [] },
@@ -68,6 +73,11 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     file: 'lib/security/boundary-coverage-exceptions.json',
     extract: { kind: 'json', path: ['missing'] },
   },
+  variable(
+    'client refresh visibility breaches',
+    'lib/conventions/read-error-visibility.test.ts',
+    'EXISTING_CLIENT_VISIBILITY_BREACHES',
+  ),
   variable('reviewed unpaged reads', 'lib/conventions/unpaged-reads.test.ts', 'REVIEWED_UNPAGED_READS'),
   variable(
     'reviewed unpaged function reads',
@@ -83,6 +93,11 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     'live views without dependent actions',
     'lib/conventions/live-view-stale.test.ts',
     'NO_DEPENDENT_ACTIONS',
+  ),
+  variable(
+    'legacy SQL business dates',
+    'lib/conventions/database-business-dates.test.ts',
+    'LEGACY_BUSINESS_DATES',
   ),
   variable('unscoped functions', 'lib/conventions/tenant-scope.test.ts', 'UNSCOPED_FUNCTIONS'),
   variable('reviewed separate writes', 'lib/conventions/related-writes.test.ts', 'ALLOWED_SEPARATE_WRITES'),

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { visibleText } from '../golden/support/steps/shared';
+import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // „Abrechnung prüfen“ (docs/features/jobs-and-projects.md): the step form
@@ -16,6 +16,48 @@ async function decide(page: Page, title: string, choice: string) {
 
 const writes = (page: Page) => page.evaluate(() => window.uiContractWrites.calls);
 const save = (page: Page) => page.getByRole('button', { name: 'Schritt speichern', exact: true });
+
+test('a project order superseding an empty job review shows where du record new steps', async ({ page }) => {
+  await openContractFixture(page, 'billing-review');
+  await page.getByRole('button', { name: 'Projektauftrag laden', exact: true }).click();
+  await expect(visibleText(page, 'Neue Schritte erfasst du im Projekt')).toBeVisible();
+  await expect(textInDom(page, 'Noch kein Auftragsumfang')).toHaveCount(0);
+  await expect(save(page)).toHaveCount(0);
+});
+
+test('a pristine billing form adopts the refreshed basis version and price before the first edit', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'billing-review');
+  await page.getByRole('button', { name: 'Grundlage öffnen', exact: true }).click();
+  await page.getByRole('button', { name: 'Grundlage aktualisieren', exact: true }).click();
+  await decide(page, 'Kupferrohr 15 mm', 'Abrechenbar');
+  await save(page).click();
+  await expectHeldWrite(page, 'saveBillingStep');
+  expect((await writes(page))[0]?.input).toMatchObject({
+    expectedBasisVersion: 2,
+    positions: [{ sourceKind: 'material', unitPriceCents: 1600 }],
+  });
+});
+
+test('an edited billing form keeps its reviewed version and the existing refusal after a refresh', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'billing-review');
+  await page.getByRole('button', { name: 'Grundlage öffnen', exact: true }).click();
+  await decide(page, 'Kupferrohr 15 mm', 'Abrechenbar');
+  await page.getByRole('button', { name: 'Grundlage aktualisieren', exact: true }).click();
+  await save(page).click();
+  await expectHeldWrite(page, 'saveBillingStep');
+  expect((await writes(page))[0]?.input).toMatchObject({
+    expectedBasisVersion: 1,
+    positions: [{ sourceKind: 'material', unitPriceCents: 1500 }],
+  });
+  await answerHeldWrite(page, 'basis_changed');
+  await expect(
+    visibleText(page, 'Inzwischen wurde die Abrechnungsgrundlage geändert. Lade die Seite neu.'),
+  ).toBeVisible();
+});
 
 test('a used fitting a refresh adds saves as the exclusion its row shows', async ({ page }) => {
   await openContractFixture(page, 'billing-review');
