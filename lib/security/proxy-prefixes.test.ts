@@ -1,3 +1,4 @@
+// check:changed scans app/(app)/** app/onboarding/** app/upgrade/** app/(support)/support/** proxy.ts
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

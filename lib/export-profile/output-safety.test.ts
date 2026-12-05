@@ -1,3 +1,4 @@
+// check:changed scans lib/export-profile/*.ts scripts/migration/profile-export.ts
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

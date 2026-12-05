@@ -2,6 +2,7 @@
 // source, the CI run itself or named as no CI work, every group kind has a job, every piece of
 // work the conductor starts is an item, each schedule's trigger is the one that dispatches it, and
 // each health check says whether it needs a credential.
+// check:changed scans .github/{workflows,held-workflows}/*.yml
 import { expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

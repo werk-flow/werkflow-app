@@ -1,4 +1,5 @@
 // Rule test: a browser step that plans a job with a person answers its planning warning.
+// check:changed scans tests/**/*.ts
 import { describe, expect, test } from 'bun:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';

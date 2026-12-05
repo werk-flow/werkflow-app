@@ -1,12 +1,20 @@
 import ts from 'typescript';
 import { resolveSpecifier } from '../../conventions/action-prechecks-scan';
 import { PRODUCT_ROOTS, productSourceRoot } from '../../conventions/product-sources';
+import { listsRepositoryFiles } from './repository-walks';
 
 const DIRECTORY = 'lib/conventions';
 const EXTENSIONS = ['.ts', '.tsx', '.mjs', '/index.ts', '/index.tsx', '/index.mjs'];
 const SOURCE = /\.(?:ts|tsx|mjs)$/;
 const TEST = /\.test\.(?:ts|tsx|mjs)$/;
-const TREE_READER = /^(?:readdir(?:Sync)?|glob(?:Sync)?|scanSync)$/;
+/** A unit test `check:changed` can select. */
+export const UNIT_TEST = /^(?:lib|apps\/mobile\/src)\/.+\.test\.(?:ts|tsx|mjs)$/;
+/** A call to one of these lists files by a pattern. */
+const TREE_READER = /^(?:glob(?:Sync)?|scanSync)$/;
+const LISTER = /readdir|opendir|ls-files|trackedFiles/;
+/** Text any file that walks the tree or imports a scanner helper contains; the rest need no parse. */
+const MAY_SCAN =
+  /readdir|opendir|ls-files|trackedFiles|Glob\b|\bglob(?:Sync)?\b|scanSync|listProductSources|conventions\/|check:changed scans/;
 
 type Scan = {
   roots: ReadonlySet<string>;
@@ -78,16 +86,19 @@ function scanOf(file: string, text: string): Scan {
   const imported = globConstructors(source);
   let walksTree = false;
   function visit(node: ts.Node): void {
-    if (ts.isIdentifier(node)) {
-      if (TREE_READER.test(node.text)) walksTree = true;
-      if (node.text === 'listProductSources') for (const root of productRootsAt(node)) roots.add(root);
+    if (ts.isIdentifier(node) && node.text === 'listProductSources')
+      for (const root of productRootsAt(node)) roots.add(root);
+    if (ts.isCallExpression(node)) {
+      const { expression } = node;
+      const name = ts.isPropertyAccessExpression(expression) ? expression.name : expression;
+      if (ts.isIdentifier(name) && TREE_READER.test(name.text)) walksTree = true;
     }
     if (ts.isNewExpression(node) && createsScannerGlob(node, imported)) walksTree = true;
-    if (ts.isStringLiteral(node) && node.text === 'ls-files') walksTree = true;
     ts.forEachChild(node, visit);
   }
   if (file !== `${DIRECTORY}/product-sources.ts`) {
     visit(source);
+    if (!walksTree && globs.length === 0 && LISTER.test(text)) walksTree = listsRepositoryFiles(source);
     if (walksTree && globs.length === 0)
       throw new Error(
         `${file} walks repository files. Declare its inputs with // check:changed scans <globs>.`,
@@ -102,14 +113,17 @@ function scanOf(file: string, text: string): Scan {
   return { roots, globs, imports };
 }
 
-export function conventionTestsFor(
-  changed: readonly string[],
-  sources: ReadonlyMap<string, string>,
-): string[] {
+/**
+ * The unit tests that scan a changed file: by a `// check:changed scans <globs>` declaration, or by
+ * the product roots they pass to `listProductSources`, in the test or a lib/conventions helper it
+ * imports. Throws for a test or helper that walks repository files without declaring them.
+ */
+export function scannerTestsFor(changed: readonly string[], sources: ReadonlyMap<string, string>): string[] {
   if (changed.length === 0) return [];
   const scans = new Map<string, Scan>();
   for (const [file, source] of sources)
-    if (file.startsWith(`${DIRECTORY}/`)) scans.set(file, scanOf(file, source));
+    if (file.startsWith(`${DIRECTORY}/`) || (UNIT_TEST.test(file) && MAY_SCAN.test(source)))
+      scans.set(file, scanOf(file, source));
   const affected = new Set<string>();
   const changedRoots = changed.map(productSourceRoot).filter((root) => root !== undefined);
   for (const [file, { roots, globs }] of scans) {

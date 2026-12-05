@@ -62,7 +62,7 @@ const importGraph = changed.some((file) => file.startsWith('packages/'))
       selectionSources,
     )
   : new Map<string, string[]>();
-const plan = changedCheckPlan(changed, present, selectionSources, repositoryRoot, importGraph);
+const plan = changedCheckPlan(changed, present, selectionSources, importGraph);
 
 console.info(
   `[check:changed] ${changed.length} changed files since ${base.slice(0, 12)} (merge base with ${CHANGED_CHECK_BASE}); ${plan.unitTests.length} unit test files.`,

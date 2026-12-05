@@ -1,4 +1,5 @@
 // Rule test: a file named like a test sits where a runner executes it; a unit test outside lib/ never runs.
+// check:changed scans **/*[._]{test,spec}.{,c,m}{j,t}s{,x} **/.gitignore
 import { describe, expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';

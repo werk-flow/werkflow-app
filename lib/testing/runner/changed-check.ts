@@ -1,16 +1,14 @@
 import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { UNKNOWN_IMPORT_DEPENDENCY, sourceImportGraph } from '../evidence/group-evidence';
-import { conventionTestsFor } from './convention-test-inputs';
+import { UNIT_TEST, scannerTestsFor } from './convention-test-inputs';
 import { errorCode } from './error-code';
-import { unitScanMatches } from './unit-scan-paths';
 
 /** The branch `check:changed` compares with: the merge base of HEAD and this ref. */
 export const CHANGED_CHECK_BASE = 'origin/main';
 
 const FORMATTED = /\.(?:ts|tsx|mts|cts|mjs|js|jsx|cjs|json|jsonc|css)$/;
 const LINTED = /\.(?:ts|tsx|mts|cts|mjs|js|jsx|cjs)$/;
-const UNIT_TEST = /^(?:lib|apps\/mobile\/src)\/.+\.test\.(?:ts|tsx|mjs)$/;
 const SOURCE = /^((?:lib|apps\/mobile\/src)\/.+)\.(?:ts|tsx|mjs)$/;
 const WORKSPACE_PACKAGE_FILE = /^packages\//;
 /** A fixture a unit test runs by its path (`Bun.spawn`), never by an import. */
@@ -23,9 +21,9 @@ export type ChangedCheckPlan = {
   formatted: string[];
   linted: string[];
   /**
-   * Changed tests, tests beside changed modules, tests that name changed files by glob or by
-   * path outside lib/, and tests that reach a changed workspace package file, in the runner's
-   * sorted order.
+   * Changed tests, tests beside changed modules, tests that declare a scan of changed files or name
+   * one by path outside lib/, and tests that reach a changed workspace package file, in the
+   * runner's sorted order.
    */
   unitTests: string[];
 };
@@ -153,7 +151,6 @@ export function changedCheckPlan(
   changed: readonly string[],
   exists: (file: string) => boolean,
   selectionSources: ReadonlyMap<string, string> = new Map(),
-  repositoryRoot = process.cwd(),
   importGraph: ReadonlyMap<string, readonly string[]> = new Map(),
 ): ChangedCheckPlan {
   const unitTests = new Set<string>(unitTestsReaching(changed, selectionSources, importGraph));
@@ -169,17 +166,11 @@ export function changedCheckPlan(
       if (exists(candidate)) unitTests.add(candidate);
     }
   }
-  // Convention tests can read files or scan whole folders at runtime.
+  // A test can read a file outside lib/ by its path; one that scans folders declares them.
   const outsideLib = changed.filter((file) => !file.startsWith('lib/'));
-  if (changed.length)
-    for (const [test, source] of selectionSources)
-      if (
-        UNIT_TEST.test(test) &&
-        (outsideLib.some((file) => namesPath(source, file)) ||
-          unitScanMatches({ test, source, files: changed, repositoryRoot }))
-      )
-        unitTests.add(test);
-  for (const test of conventionTestsFor(changed, selectionSources)) unitTests.add(test);
+  for (const [test, source] of selectionSources)
+    if (UNIT_TEST.test(test) && outsideLib.some((file) => namesPath(source, file))) unitTests.add(test);
+  for (const test of scannerTestsFor(changed, selectionSources)) unitTests.add(test);
   const present = changed.filter(exists);
   return {
     formatted: present.filter((file) => FORMATTED.test(file)),

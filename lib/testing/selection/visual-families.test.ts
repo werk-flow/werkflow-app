@@ -1,4 +1,5 @@
 // Rule test: every page of the inventories has a visual family, and every family has its desktop and phone references in both themes.
+// check:changed scans tests/audit/visual/references.spec.ts-snapshots/*
 import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test } from 'bun:test';

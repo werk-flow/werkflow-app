@@ -44,7 +44,7 @@ Money, time and date rules get property tests of their spec's invariants.
 3. `bun run test:plan` shows why each group runs.
 4. Run the plan with `bun run test:verify` ([on Boat](boat-verification.md) with a key).
 
-Declare custom convention scan inputs with repository-relative globs in `// check:changed scans <globs>`.
+A unit test listing repository files declares them: `// check:changed scans <globs>` (Tier 2, `lib/testing/runner/repository-walks.ts`).
 
 ### Wait for a long run
 

@@ -1,4 +1,5 @@
-// Rule test: convention scans declare inputs when the selector cannot infer them.
+// Rule test: a unit test that scans repository files declares its inputs, as the selector cannot infer them.
+// check:changed scans lib/conventions/**/*.{ts,tsx,mjs} lib/{field-sync,inventory,ai,jobs}/**/*.{ts,tsx} packages/contracts/**
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -38,13 +39,13 @@ test('formats and lints changed sources and runs the unit tests beside changed m
 test('a file outside lib/ runs the unit tests that name it or its folder by path', () => {
   const sources = new Map([
     ['lib/conventions/scripts.test.ts', "readRepositoryFile('package.json')"],
-    ['lib/testing/specs.test.ts', "readdirSync(join(root, 'tests/audit'))"],
+    ['lib/testing/specs.test.ts', "readFileSync(join(root, 'tests/audit', name))"],
     ['lib/testing/unrelated.test.ts', "const name = 'tests';"],
   ]);
   const plan = (changed: string[]): string[] => changedCheckPlan(changed, () => false, sources).unitTests;
   // #386: a preload in a package script broke a convention test that check:changed never ran.
   expect(plan(['package.json'])).toEqual(['./lib/conventions/scripts.test.ts']);
-  // #366: a new audit spec broke a convention test that scans tests/audit.
+  // #366: a new audit spec broke a convention test that reads tests/audit.
   expect(plan(['tests/audit/visual/acceptance-pages.spec.ts'])).toEqual(['./lib/testing/specs.test.ts']);
   expect(plan(['tests/golden/p1-01.spec.ts', 'docs/README.md'])).toEqual([]);
 });
@@ -73,7 +74,7 @@ test('a directory replacing a tracked test is omitted from source reads and comm
     readFileSync(join(root, file), 'utf8'),
   );
   expect([...sources.keys()]).toEqual([kept]);
-  expect(changedCheckPlan([removed, kept], isFile, sources, root)).toEqual({
+  expect(changedCheckPlan([removed, kept], isFile, sources)).toEqual({
     formatted: [kept],
     linted: [kept],
     unitTests: [`./${kept}`],
@@ -103,18 +104,6 @@ test('a changed offer component selects the EmptyState copy test that scans its 
     sources,
   );
   expect(deleted).toEqual({ formatted: [], linted: [], unitTests: [`./${cacheTest}`, `./${copyTest}`] });
-});
-
-test('a glob selects files relative to its literal cwd, and an unknown cwd selects none', () => {
-  const sources = new Map([
-    ['lib/scoped.test.ts', "new Bun.Glob('**/*.tsx').scanSync({cwd: 'components/angebote'})"],
-    ['lib/default.test.ts', "new Bun.Glob('app/**/*.tsx').scanSync()"],
-    ['lib/dynamic.test.ts', "new Bun.Glob('**/*.tsx').scanSync({cwd: fixturesDir()})"],
-  ]);
-  const selected = (path: string): string[] => changedCheckPlan([path], () => true, sources).unitTests;
-  expect(selected('components/angebote/offer-header-dialog.tsx')).toEqual(['./lib/scoped.test.ts']);
-  expect(selected('app/(app)/angebote/page.tsx')).toEqual(['./lib/default.test.ts']);
-  expect(selected('components/anfragen/request-customer-card.tsx')).toEqual([]);
 });
 
 test('a change without sources runs no unit test', () => {
@@ -180,6 +169,20 @@ ${source}`,
   expect(select('app/page.tsx')).toEqual([]);
 });
 
+test('a unit test outside lib/conventions that walks the repository needs an input glob', () => {
+  // #912: a Server Action without a boundary fixture passed check:changed, as nothing selected the
+  // boundary coverage test that walks the product folders.
+  const walker = 'lib/security/boundary-coverage.test.ts';
+  const walk = `const repositoryRoot = resolve(import.meta.dir, '../..');
+for (const entry of readdirSync(resolve(repositoryRoot, 'lib'), { withFileTypes: true })) {}`;
+  const sources = new Map([[walker, walk]]);
+  const select = (file: string): string[] => changedCheckPlan([file], () => false, sources).unitTests;
+  expect(() => select('lib/inventory/actions.ts')).toThrow('Declare its inputs');
+  sources.set(walker, `// check:changed scans lib/**/*.ts\n${walk}`);
+  expect(select('lib/inventory/actions.ts')).toEqual([`./${walker}`]);
+  expect(select('docs/README.md')).toEqual([]);
+});
+
 test('a glob created in a scanner helper declares the inputs its importing test inherits', () => {
   const scanner = 'lib/conventions/custom-scanner.test.ts';
   const helper = 'lib/conventions/order-files.ts';
@@ -203,12 +206,12 @@ test.each([
   expect(() => changedCheckPlan(['lib/orders/reads.ts'], () => false, sources)).toThrow('Declare its inputs');
 });
 
-test('the scanner guard allows a lexical scan and a glob used for a single match', () => {
+test('the scanner guard allows a lexical scan, a glob used for a single match and a value named glob', () => {
   const scanner = 'lib/conventions/lexer.test.ts';
   const sources = new Map([
     [
       scanner,
-      "// Unlike Bun.Glob, this only reads text.\nconst scanner = ts.createScanner(version); scanner.scan();\nnew Bun.Glob('*.sql').match(file);",
+      "// Unlike Bun.Glob, this only reads text.\nconst scanner = ts.createScanner(version); scanner.scan();\nnew Bun.Glob('*.sql').match(file);\nconst grep = (glob) => search({ glob });",
     ],
   ]);
   expect(changedCheckPlan(['supabase/tests/orders.sql'], () => false, sources).unitTests).toEqual([]);
@@ -252,7 +255,7 @@ test('a change in a workspace package runs the unit tests that reach it, through
     .filter(Boolean);
   const graph = unitTestImportGraph(root, listed, sources);
   const plan = (changed: string[]): string[] =>
-    changedCheckPlan(changed, () => false, sources, root, graph).unitTests;
+    changedCheckPlan(changed, () => false, sources, graph).unitTests;
   expect(plan(['packages/contracts/src/operations.ts'])).toEqual([
     './lib/field-sync/operations-http.test.ts',
     './lib/field-sync/work-artifact-draft-http.test.ts',
@@ -285,7 +288,7 @@ test('a test that reaches a package through an export the graph cannot follow ru
     ['lib/c/other.test.ts', ['<unknown-import-dependency>']],
   ]);
   const sources = new Map([...graph.keys()].map((test) => [test, '']));
-  expect(
-    changedCheckPlan(['packages/contracts/src/zod.ts'], () => false, sources, '.', graph).unitTests,
-  ).toEqual(['./lib/a/conditional.test.ts']);
+  expect(changedCheckPlan(['packages/contracts/src/zod.ts'], () => false, sources, graph).unitTests).toEqual([
+    './lib/a/conditional.test.ts',
+  ]);
 });

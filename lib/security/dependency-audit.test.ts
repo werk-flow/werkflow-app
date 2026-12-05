@@ -1,3 +1,4 @@
+// check:changed scans {app,components,hooks,lib}/**/*.{js,jsx,ts,tsx,cjs,mjs,cts,mts} supabase/functions/**/*.{js,jsx,ts,tsx,cjs,mjs,cts,mts} lib/security/dependency-exceptions.json
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import ts from 'typescript';

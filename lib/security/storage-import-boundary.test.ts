@@ -1,3 +1,4 @@
+// check:changed scans {app,components,hooks,lib,vendor}/**/*.{js,jsx,ts,tsx,cjs,mjs,cts,mts}
 import { expect, test } from 'bun:test';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
