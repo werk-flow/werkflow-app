@@ -1,12 +1,13 @@
 'use client';
 
 import { useState } from 'react';
+import dynamic from 'next/dynamic';
 
 import { Badge } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { KindSeriesCard } from './invoice-kind-series';
+import { SettingsCardSkeleton } from '@/components/loading-states/settings-card-skeleton';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
@@ -20,6 +21,13 @@ import { INVOICE_KIND_LABELS, INVOICE_KINDS, type InvoiceKind } from '@/lib/invo
 import { NOTHING_TO_SAVE } from '@/lib/settings/save-answers';
 import { parseWholeNumberInput } from '@/lib/ui/decimal';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+
+// The kind card's SearchableSelect loads in its own chunk group. Imported
+// statically, it made Turbopack regroup the chunks the Mitarbeiter settings and
+// the Inventar page share: one script more on each (audit:lab:office).
+const KindSeriesCard = dynamic(() => import('./invoice-kind-series').then((mod) => mod.KindSeriesCard), {
+  loading: () => <SettingsCardSkeleton fieldCount={4} footer />,
+});
 
 const MESSAGES: Readonly<Record<string, string>> = {
   organization_changed:
