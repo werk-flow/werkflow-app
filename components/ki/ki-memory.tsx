@@ -203,30 +203,50 @@ export function KiMemory({
   const [shown, setShown] = useState(note);
   if (note && note !== shown) setShown(note);
   const { refresh } = useRouterRefresh();
-  if (!shown)
-    return (
-      <RegionLoadError title="Die Notiz konnte nicht geladen werden">
-        Sie ist gerade nicht erreichbar. Versuch es in einem Moment noch einmal.
-      </RegionLoadError>
-    );
+  // The listener stays outside the branch: a later save reads a failed region again.
   return (
     <div className="space-y-6">
       <LiveRouteRefresh tables={['ai_memories']} />
+      {shown ? (
+        <MemoryContent organizationId={organizationId} note={shown} stale={note === null} onRetry={refresh} />
+      ) : (
+        <RegionLoadError title="Die Notiz konnte nicht geladen werden">
+          Sie ist gerade nicht erreichbar. Versuch es in einem Moment noch einmal.
+        </RegionLoadError>
+      )}
+    </div>
+  );
+}
+
+/** The loaded note: the intro, its editor and its versions, marked stale after a failed read. */
+function MemoryContent({
+  organizationId,
+  note,
+  stale,
+  onRetry,
+}: {
+  organizationId: string;
+  note: Note;
+  stale: boolean;
+  onRetry: () => void;
+}): React.JSX.Element {
+  return (
+    <>
       <p className="text-sm text-muted-foreground">
         Das merkt sich {AI_PRODUCT_NAME} über dich und deine Arbeit, nur für diesen Betrieb. Nur du siehst es.{' '}
         {AI_PRODUCT_NAME} ändert die Notiz erst, wenn du es im Chat bestätigst.
       </p>
-      <StaleRegion stale={note === null} onRetry={async () => refresh()} className="space-y-6">
-        {shown.versions.length === 0 && (
+      <StaleRegion stale={stale} onRetry={async () => onRetry()} className="space-y-6">
+        {note.versions.length === 0 && (
           <EmptyState
             icon={BookmarkCheck}
             title="Noch keine Notiz"
             description="Sag im Chat zum Beispiel: „Merk dir, dass ich Angebote immer mit Skonto schreibe.“ Oder schreib die Notiz hier selbst."
           />
         )}
-        <NoteEditor organizationId={organizationId} note={shown} />
-        {shown.versions.length > 0 && <NoteVersions organizationId={organizationId} note={shown} />}
+        <NoteEditor organizationId={organizationId} note={note} />
+        {note.versions.length > 0 && <NoteVersions organizationId={organizationId} note={note} />}
       </StaleRegion>
-    </div>
+    </>
   );
 }
