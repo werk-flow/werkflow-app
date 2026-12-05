@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test';
-import { writeFileSync } from 'node:fs';
+import { utimesSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import {
   type Admission,
   admission,
+  heavyStarts,
   isStartKind,
   processTable,
   readMachineRoom,
@@ -438,6 +439,11 @@ test('a running heavy command is the whole process tree of the pid its slot file
   ];
   expect(runningHeavyCommands(directory, processes)).toEqual([3000 * 1024 ** 2]);
   expect(runningHeavyCommands(join(directory, 'absent'), processes)).toEqual([]);
+  // A slot started when its file was written, and only a live owner's start counts.
+  const taken = new Date(Date.UTC(2026, 11, 4, 20, 10, 31));
+  utimesSync(join(directory, 'slot-0'), taken, taken);
+  expect(heavyStarts(directory, processes)).toEqual(new Map([[0, taken.getTime()]]));
+  expect(heavyStarts(join(directory, 'absent'), processes)).toEqual(new Map());
 });
 
 test('a start is one of the four kinds', () => {

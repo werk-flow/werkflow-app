@@ -17,7 +17,9 @@ import { parseQuantityInput, positionAmountCents, quantityText } from './billing
 import { readBillingReview } from './billing-reads';
 import {
   billingReviewHref,
+  hasFixedPrice,
   isTimeKind,
+  reviewSources,
   saveBillingStepSchema,
   type BillingPrice,
   type BillingReview,
@@ -31,8 +33,9 @@ import {
 // supabase/migrations/20271001090000_review_billable_work_per_billing_step.sql).
 // The action resolves the caller's organization and manager role, reads the
 // work's sources again, and computes each position's amount by E1's line
-// rule: an order line at its own price, material, time and travel at the
-// price the office confirmed, a correction at the frozen price of the position
+// rule: an order or released change line at its own price, material, time
+// and travel at the price the office confirmed, a correction at the frozen
+// price of the position
 // it hands back, naming that position's frozen cost basis. Only a new material
 // position needs today's article prices, and only a new time or travel
 // position the approved time: it carries the approved hours of its source and
@@ -42,7 +45,7 @@ import {
 // read, and under the same lock keeps a new position's cost basis: a material
 // line's newest use's, a time rate's Leistung's. No cost amount is stored: the
 // reads value it (`positionCostsCents`).
-// Migrations 20271001090000 and 20271001190000.
+// Migrations 20271001090000, 20271001190000 and 20271105100001.
 
 const savedSchema = z.object({ stepId: uuidSchema, number: z.number().int().positive() });
 
@@ -91,16 +94,13 @@ function saleAmountCents(thousandths: number, price: BillingPrice): number {
 }
 
 /**
- * A new step's positions from the work's sources: an order line at its own
- * price, material, time and travel at the confirmed one. Time and travel also
+ * A new step's positions from the work's sources: an order or change line at
+ * its own price, material, time and travel at the confirmed one. Time and travel also
  * carry their name, their approved hours and the Leistung of their rate.
  */
 function newStepPositions(review: BillingReview, input: Input) {
   const sources = new Map<string, BillingSource>(
-    [...review.orders.flatMap((order) => order.sources), ...review.material, ...review.time].map((source) => [
-      `${source.kind}:${source.id}`,
-      source,
-    ]),
+    reviewSources(review).map((source) => [`${source.kind}:${source.id}`, source]),
   );
   const positions = [];
   for (const position of input.positions) {
@@ -108,7 +108,7 @@ function newStepPositions(review: BillingReview, input: Input) {
     const thousandths = parseQuantityInput(position.quantity);
     if (!source || thousandths === null) return null;
     const price =
-      source.kind === 'auftragsumfang' && source.price
+      hasFixedPrice(source.kind) && source.price
         ? source.price
         : {
             unitPriceCents: position.unitPriceCents,
@@ -212,27 +212,34 @@ async function freezeStep(
   review: BillingReview,
 ): Promise<ActionResult<{ stepId: string; number: number }>> {
   const positions = positionsOf(review, input);
-  if ('success' in positions) return positions;
-  const withTime = input.positions.some((position) => isTimeKind(position.sourceKind));
-  const { data, error } = await createSupabaseAdminClient().rpc(
-    'save_billing_step',
-    rpcArgs('save_billing_step', {
-      p_actor_id: context.userId,
-      p_organization_id: context.orgId,
-      p_kind: input.work.targetType,
-      p_work_id: input.work.targetId,
-      p_expected_steps: input.expectedSteps,
-      p_attempt_key: input.attemptKey,
-      p_corrects_step_id: input.correction?.stepId ?? null,
-      p_positions: positions,
-      ...(withTime ? { p_time_revision: review.timeRevision } : {}),
-    }),
-  );
-  const saved = savedSchema.safeParse(data);
-  if (error || !saved.success)
-    return refusal(error, 'save_failed', 'saveBillingStep: save_billing_step failed');
-  revalidatePath(billingReviewHref(input.work));
-  return { success: true, ...saved.data };
+  let result: ActionResult<{ stepId: string; number: number }>;
+  // A press retried after a lost answer may name a source the review no longer lists, such as a
+  // Nachtrag disputed since: the step it saved answers it.
+  if ('success' in positions) {
+    result = (await stepOfAttempt(context, input.work, input.attemptKey)) ?? positions;
+  } else {
+    const withTime = input.positions.some((position) => isTimeKind(position.sourceKind));
+    const { data, error } = await createSupabaseAdminClient().rpc(
+      'save_billing_step',
+      rpcArgs('save_billing_step', {
+        p_actor_id: context.userId,
+        p_organization_id: context.orgId,
+        p_kind: input.work.targetType,
+        p_work_id: input.work.targetId,
+        p_expected_steps: input.expectedSteps,
+        p_attempt_key: input.attemptKey,
+        p_corrects_step_id: input.correction?.stepId ?? null,
+        p_positions: positions,
+        ...(withTime ? { p_time_revision: review.timeRevision } : {}),
+      }),
+    );
+    const saved = savedSchema.safeParse(data);
+    if (error || !saved.success)
+      return refusal(error, 'save_failed', 'saveBillingStep: save_billing_step failed');
+    result = { success: true, ...saved.data };
+  }
+  if (result.success) revalidatePath(billingReviewHref(input.work));
+  return result;
 }
 
 /** Freezes one billing step of a job or project with an order: new decisions, or a correction of a step. */
@@ -278,7 +285,7 @@ async function stepOfAttempt(
   attemptKey: string,
 ): Promise<ActionResult<{ stepId: string; number: number }> | null> {
   const { data, error } = await loggedRead(
-    'saveRemainingBillingStep: billing_steps read failed',
+    'billing step of an attempt: billing_steps read failed',
     createSupabaseAdminClient()
       .from('billing_steps')
       .select('id, number, job_id, project_id')
@@ -315,16 +322,17 @@ export async function saveRemainingBillingStep(
     if (earlier) return earlier;
     const read = await readBillingReview(work);
     if (!read.success) return read;
-    const { orders, material, time, steps } = read.review;
-    const remaining = remainingStepPositions([
-      ...orders.flatMap((order) => order.sources),
-      ...material,
-      ...time,
-    ]);
+    const remaining = remainingStepPositions(reviewSources(read.review));
     if (remaining.ok && remaining.value.some((position) => position.decision === 'billable'))
       return await freezeStep(
         caller.context,
-        { work, expectedSteps: steps.length, attemptKey, positions: remaining.value, correction: null },
+        {
+          work,
+          expectedSteps: read.review.steps.length,
+          attemptKey,
+          positions: remaining.value,
+          correction: null,
+        },
         read.review,
       );
     // A first press of this key may have committed after the lookup above and used up what remained.

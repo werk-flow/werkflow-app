@@ -68,6 +68,7 @@ import type {
 } from './types';
 import { documentDateRange, isDocumentDateInRange } from './retention';
 import { documentWriteFailure, revalidateDocuments } from './write-support';
+import { readJobDocuments } from './job-read';
 
 // Types the in-app viewer actually previews. Everything else is delivered as a
 // download so uploader-controlled active content (HTML, SVG) can never render
@@ -175,10 +176,7 @@ export async function getJobDocuments(rawJobId: string): Promise<DocumentListRes
   const auth = await getAuthorizedDocumentContext();
   if (!auth.success) return auth;
 
-  const access = await ensureJobAccess(auth.context, jobId);
-  if (!access.success) return access;
-
-  return readLinkedDocuments(auth.context, 'job_id', jobId);
+  return readJobDocuments(auth.context, jobId);
 }
 
 // Attachments of one request (Anfrage); manager-only like the request surface.
