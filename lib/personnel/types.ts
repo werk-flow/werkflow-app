@@ -1,4 +1,4 @@
-import { addLocalDays, formatBerlinLocalDate } from '@/lib/date-time/berlin';
+import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import type { Database } from '@werkflow/database-types';
 import { jsonRecordOrEmpty } from '@/lib/supabase/json';
 import { constrainedValue } from '@/lib/validation/constrained-value';

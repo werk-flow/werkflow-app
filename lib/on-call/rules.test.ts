@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { parseBerlinDateTimeInput, resolveBerlinWallTime } from '@/lib/date-time/berlin';
+import { parseBerlinDateTimeInput, resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { nextShiftChange, onCallWeek, isOnCallAt, shiftPhase, startToSave } from './rules';
 
 /** The instant of a Berlin wall time; the first one of an ambiguous autumn hour. */

@@ -11,7 +11,7 @@ import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
 
 import { fingerprintSnapshot } from '@/lib/planning/capacity';
-import { formatBerlinLocalDateTime, getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDateTime, getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { assessPlanningOccurrences } from '@/lib/planning/server';
 import type { MaterializedOccurrence, PlanningAssignmentDraft, PlanningConflict } from '@/lib/planning/types';
 import type { AdminClient } from '@/lib/supabase/admin';

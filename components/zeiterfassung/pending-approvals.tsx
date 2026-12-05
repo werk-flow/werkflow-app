@@ -11,7 +11,7 @@ import type { PendingSession, ChangeRequestWithDetails } from '@/lib/time-tracki
 import type { OrgRole } from '@/lib/roles';
 import { useBanner } from '@/components/ui/banner';
 import type { ActionResult } from '@/lib/action-result';
-import { describeBatchRefusal, describeFailure } from '@/lib/action-messages';
+import { describeBatchRefusal, describeFailure } from '@werkflow/copy/action-messages';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { useLiveView, type LiveViewResult, type LiveViewState } from '@/hooks/use-live-view';
 import { PendingApprovalsHeader, type ConfirmedSessions } from './pending-approvals-header';

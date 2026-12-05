@@ -3,7 +3,7 @@
 // reports through.
 
 import type { useBanner } from '@/components/ui/banner';
-import { describeBatchRefusal } from '@/lib/action-messages';
+import { describeBatchRefusal } from '@werkflow/copy/action-messages';
 import { deleteEntriesBatch, deleteEntry, updateEntry } from '@/lib/time-tracking/entry-write-actions';
 import { reviewEntries } from '@/lib/time-tracking/review-actions';
 import type { TimeEntry } from '@/lib/time-tracking/types';

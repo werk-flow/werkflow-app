@@ -551,7 +551,9 @@ export function getTestGroups(repositoryRoot: string): TestGroup[] {
       id: 'unit:all',
       kind: 'unit',
       files: [
-        ...listTestFiles(repositoryRoot, 'lib', /\.test\.(?:ts|tsx|mjs)$/),
+        ...['lib', 'packages'].flatMap((root) =>
+          listTestFiles(repositoryRoot, root, /\.test\.(?:ts|tsx|mjs)$/),
+        ),
         // The phone app's pure modules (docs/technical/architecture.md, "Phone app").
         ...listTestFiles(repositoryRoot, 'apps/mobile/src', /\.test\.(?:ts|tsx)$/),
       ],

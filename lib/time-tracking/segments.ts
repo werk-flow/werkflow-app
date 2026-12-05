@@ -8,7 +8,7 @@ import type {
   TimeTravelRole,
   TimeTravelRoute,
 } from './types';
-import { formatBerlinLocalDate, getLocalDayEnd } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate, getLocalDayEnd } from '@werkflow/domain/berlin';
 
 /**
  * A session open longer than this is unusually long: live capture asks for its

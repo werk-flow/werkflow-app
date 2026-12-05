@@ -4,7 +4,7 @@
 // (lib/personnel/targets.ts), which credits a school day with the day's
 // normal target. Full days only: there is no half school day.
 
-import { addLocalDays } from '@/lib/date-time/berlin';
+import { addLocalDays } from '@werkflow/domain/berlin';
 import type { Tables } from '@werkflow/database-types';
 import { formatGermanDate, formatGermanDateRange } from '@/lib/utils';
 import { constrainedValue } from '@/lib/validation/constrained-value';

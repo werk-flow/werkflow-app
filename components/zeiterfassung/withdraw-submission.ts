@@ -1,4 +1,4 @@
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import type { WithdrawSubmissionResult } from '@/lib/time-tracking/types';
 
 // What „Zurückziehen“ reports: the success banner, or the sentence of a

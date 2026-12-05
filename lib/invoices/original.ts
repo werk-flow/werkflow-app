@@ -6,7 +6,7 @@ import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { offerLetterhead, type LetterheadFiles } from '@/lib/company-profile/letterhead';
 import { COMPANY_FILE_KINDS } from '@/lib/company-profile/profile';
 import { readCompanyFile } from '@/lib/company-profile/reads';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { renderEInvoicePdf } from '@/lib/document-rendering/e-invoice';
 import { invoiceDocument } from '@/lib/document-rendering/invoice-layout';
 import type { BusinessDocument } from '@/lib/document-rendering/model';

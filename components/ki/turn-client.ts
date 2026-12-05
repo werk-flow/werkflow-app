@@ -1,4 +1,4 @@
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import { aiThreadRowSchema } from '@/lib/ai/thread-rows';
 import type { AiSubject } from '@/lib/ai/subject';

@@ -15,7 +15,7 @@ import { CalendarReadError } from '@/components/kalender/calendar-read-error';
 import { OfficeStartPageSkeleton } from '@/components/loading-states/office-start-page-skeleton';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { isManagerRole, type OrgRole } from '@/lib/roles';
 
 async function DashboardData({ activeOrgId }: { activeOrgId: string | null }) {

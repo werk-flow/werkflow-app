@@ -27,8 +27,8 @@ import { useHydrated } from '@/hooks/use-hydrated';
 import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
-import { describeFailure } from '@/lib/action-messages';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { describeFailure } from '@werkflow/copy/action-messages';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { formatAlternativeMark, formatEuroCents } from '@/lib/document-rendering/format';
 import { stageDocumentUpload, type UploadFailureReason } from '@/lib/documents/upload-client';
 import {

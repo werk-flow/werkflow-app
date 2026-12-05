@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useBanner } from '@/components/ui/banner';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { saveWholesalerConnection } from '@/lib/wholesaler-access/connection-actions';
 import type { SupplierOption, WholesalerConnectionView } from '@/lib/wholesaler-access/connection-input';
 import { WHOLESALER_CONNECTION_MESSAGES } from '@/lib/wholesaler-access/connection-messages';

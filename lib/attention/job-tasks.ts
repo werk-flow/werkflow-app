@@ -3,7 +3,7 @@
 // candidates with the office's other pending sets (`./manager-sets`); the
 // Berlin-day rule is here.
 
-import { addLocalDays, formatBerlinLocalDate, getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { addLocalDays, formatBerlinLocalDate, getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { jobDetailHref } from '@/lib/jobs/routes';
 import type { ActionContext } from '@/lib/org/action-context';
 import { LIST_ROW_CAP } from '@/lib/supabase/query-batches';

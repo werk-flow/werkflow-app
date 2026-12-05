@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
-import { addLocalDays } from '@/lib/date-time/berlin';
+import { addLocalDays } from '@werkflow/domain/berlin';
 import {
   berlinDateArbitrary,
   berlinMidnightMs,
   berlinMinuteInstantMsArbitrary,
   berlinOffsetMinutes,
-} from '@/lib/testing/berlin-arbitraries';
+} from '@werkflow/domain/fixtures/berlin-arbitraries';
 import {
   type ClosedTimePeriod,
   closedPeriodsToHide,

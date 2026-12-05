@@ -7,7 +7,7 @@ import { MetadataSection, type MetadataField } from '@/components/shared/metadat
 import { updatePersonnelMasterData, type PersonnelMasterDataPatch } from '@/lib/personnel/actions';
 import type { EmployeeRecord } from '@/lib/personnel/types';
 import { ErrorText } from '@/components/ui/error-text';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { formatGermanDate } from '@/lib/utils';
 
 const SAVE_ERROR_MESSAGES: Readonly<Record<string, string>> = {

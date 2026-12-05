@@ -1,6 +1,6 @@
 'use client';
 
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 
@@ -17,7 +17,7 @@ import { useServerAction } from '@/hooks/use-server-action';
 import { addClosureDay, removeClosureDay } from '@/lib/org/calendar-actions';
 import type { ClosureDay } from '@/lib/personnel/targets';
 import { formatBerlin, toLocalDateString } from '@/lib/utils';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
 const CLOSURE_ERROR_MESSAGES = {

@@ -11,7 +11,7 @@ import { Field } from '@/components/ui/field';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { Input } from '@/components/ui/input';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { parseDays, parsePercentBasisPoints, percentInput } from '@/lib/invoices/draft-form';
 import type { InvoiceSettings, InvoiceSettingsValues } from '@/lib/invoices/settings';
 import { saveInvoiceSettings } from '@/lib/invoices/settings-actions';

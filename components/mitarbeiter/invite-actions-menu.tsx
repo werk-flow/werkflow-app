@@ -12,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useBanner } from '@/components/ui/banner';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { cancelInvite } from '@/lib/invites/cancel-action';
 import { deleteInvite } from '@/lib/invites/delete-action';
 import { InviteCancelConfirmDialog, InviteDeleteConfirmDialog } from './invite-actions-menu-dialogs';

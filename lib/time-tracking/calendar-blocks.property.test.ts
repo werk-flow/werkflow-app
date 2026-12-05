@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
 import fc from 'fast-check';
-import { addLocalDays, getLocalWeekday } from '@/lib/date-time/berlin';
-import { berlinMidnightMs } from '@/lib/testing/berlin-arbitraries';
+import { addLocalDays, getLocalWeekday } from '@werkflow/domain/berlin';
+import { berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import { automaticBreakRuleArbitrary } from '@/lib/testing/break-rule-arbitraries';
 import { RECORDED_DAY_CLOCK, recordedDayArbitrary } from '@/lib/testing/time-entry-arbitraries';
 import { calculateCalendarWorkBlocks, getCalendarBlockDisplaySegments } from './calendar-blocks';

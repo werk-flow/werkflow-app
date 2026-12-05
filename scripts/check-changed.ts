@@ -45,6 +45,9 @@ const selectionSources = testSelectionSourcesOf(
     'lib/*.test.ts',
     'lib/*.test.tsx',
     'lib/*.test.mjs',
+    'packages/*.test.ts',
+    'packages/*.test.tsx',
+    'packages/*.test.mjs',
     'apps/mobile/src/*.test.ts',
     'apps/mobile/src/*.test.tsx',
     'lib/conventions/*.ts',
@@ -54,7 +57,7 @@ const selectionSources = testSelectionSourcesOf(
   present,
   (file) => readFileSync(resolve(repositoryRoot, file), 'utf8'),
 );
-// A workspace package has no tests beside its files: its importers' tests prove it.
+// Select package tests and the app tests that reach their changed modules.
 const importGraph = changed.some((file) => file.startsWith('packages/'))
   ? unitTestImportGraph(
       repositoryRoot,

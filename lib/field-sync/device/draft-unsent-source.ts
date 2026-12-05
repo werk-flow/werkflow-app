@@ -10,7 +10,8 @@ import {
   type StoredDraft,
   type HeldUnreadableDraft,
 } from './draft-store';
-import { deleteShownDrafts, isPastUnsentLimit, pageHolder, sendDraftsBeforeSessionEnd } from './draft-sync';
+import { deleteShownDrafts, pageHolder, sendDraftsBeforeSessionEnd } from './draft-sync';
+import { isPastUnsentLimit } from '@werkflow/domain/draft-limits';
 import { readTodayOnDevice } from './today-store';
 import {
   UnsentWorkBusyError,

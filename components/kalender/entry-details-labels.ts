@@ -1,6 +1,6 @@
 // German labels and formatters of the calendar entry details dialog.
 
-import type { FailureFacts } from '@/lib/action-messages';
+import type { FailureFacts } from '@werkflow/copy/action-messages';
 import { calendarRefusalMessage } from '@/lib/calendar/messages';
 import { formatDuration } from '@/lib/time-tracking/helpers';
 import type { TimeEntry, WorkSession } from '@/lib/time-tracking/types';

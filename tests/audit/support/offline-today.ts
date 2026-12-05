@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-import { formatBerlinLocalDate, getLocalDayStart } from '../../../lib/date-time/berlin';
+import { formatBerlinLocalDate, getLocalDayStart } from '@werkflow/domain/berlin';
 import { createAdminClient } from '../../golden/support/db/shared';
 import {
   getJobIdByNumber,

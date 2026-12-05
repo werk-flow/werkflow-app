@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { useBusinessDayRefresh } from '@/hooks/use-business-day-refresh';
 import { getCapabilityKindLabel, type OwnQualificationProfile } from '@/lib/qualifications/types';
 import { formatGermanDate } from '@/lib/utils';
