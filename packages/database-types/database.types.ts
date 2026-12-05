@@ -22930,6 +22930,17 @@ export type Database = {
         Args: { p_organization_id: string; p_query?: Json };
         Returns: Json;
       };
+      list_invoice_issue_attempts: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_keys: string[];
+          p_organization_id: string;
+        };
+        Returns: {
+          attempt_key: string;
+          invoice_id: string;
+        }[];
+      };
       list_invoice_page: {
         Args: {
           p_organization_id: string;
@@ -23108,6 +23119,15 @@ export type Database = {
       list_shortened_material_lines: {
         Args: { p_line_ids: string[]; p_organization_id: string };
         Returns: string[];
+      };
+      list_submitted_invoices: {
+        Args: { p_organization_id: string };
+        Returns: {
+          id: string;
+          submitted_at: string;
+          submitted_by_name: string;
+          version: number;
+        }[];
       };
       list_time_correction_history_page: {
         Args: {
