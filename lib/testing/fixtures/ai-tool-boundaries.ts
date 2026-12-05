@@ -27,6 +27,7 @@ import {
   toolResults,
 } from './ai-tool-world';
 import { attachFile, chatRequests, extractionRequests, lieferscheinPdf } from './lieferscheine';
+import { LEISTUNG_PRICE_CENTS, OFFER_IDS, OFFER_NUMBER, seedOfferTables } from './ai-offer-world';
 
 type Input = Record<string, unknown>;
 type AiToolName = (typeof RegisteredTools)[number]['name'];
@@ -63,17 +64,17 @@ function assertReadAsCaller(reader: string): void {
   );
 }
 
-async function call(tool: AiToolName, input: Input) {
+async function call(tool: AiToolName, input: Input, subject?: Input) {
   world.rpcCalls.length = 0;
-  return callTool(world, tool, input);
+  return callTool(world, tool, input, subject);
 }
 
 /** A suspended member's turn is refused at the route: no tool runs and no table or reader is read. */
-async function suspendedMember(tool: AiToolName, input: Input): Promise<void> {
+async function suspendedMember(tool: AiToolName, input: Input, subject?: Input): Promise<void> {
   signInAs(world, 'admin');
   world.memberships = [{ orgId: ORGANIZATION_A, role: 'admin', accessState: 'suspended' }];
   world.rowsRead = 0;
-  const { status } = await call(tool, input);
+  const { status } = await call(tool, input, subject);
   assert.equal(status, 403, `${tool}: a suspended member's turn must be refused`);
   assert.deepEqual(world.rpcCalls, [], `${tool}: no reader may run for a suspended member`);
   assert.equal(world.rowsRead, 0, `${tool}: no row may be read for a suspended member`);
@@ -81,9 +82,9 @@ async function suspendedMember(tool: AiToolName, input: Input): Promise<void> {
 }
 
 /** A tool the role does not have is neither offered nor run, and its call is ledgered as not run. */
-async function notOfferedTo(tool: AiToolName, input: Input, reader: string): Promise<void> {
+async function notOfferedTo(tool: AiToolName, input: Input, reader: string, subject?: Input): Promise<void> {
   signInAs(world, 'employee');
-  const { status, output } = await call(tool, input);
+  const { status, output } = await call(tool, input, subject);
   assert.equal(status, 200);
   assert.equal(
     offeredTools(world.streamRequests[0]).includes(tool),
@@ -233,6 +234,20 @@ function noteChangeProposed(): void {
     assert.equal(shows(row?.body, shown), true, `the card must show the diff: ${shown}`);
 }
 
+/** The panel of A's offer at the version its editor loaded. */
+const OFFER_SUBJECT = { kind: 'angebot', id: OFFER_IDS.offer, version: 1 };
+/** A draft with a Leistung and a free Position, which goes in at 0 €. */
+const OWN_DRAFT = {
+  titel: [
+    {
+      titel: 'Heizkörper',
+      positionen: [
+        { art: 'leistung', id: OFFER_IDS.leistung, menge: '2' },
+        { art: 'frei', name: 'Entsorgung', menge: '1', einheit: 'flat_rate' },
+      ],
+    },
+  ],
+};
 const QUESTION = { frage: 'Welchen Kunden meinst du?', optionen: ['Müller Haustechnik', 'Müller Bau'] };
 const PLAN = { schritte: [{ text: 'Aufträge suchen', erledigt: false }] };
 
@@ -437,6 +452,130 @@ const CASES = {
       world.tables.ai_memories = [];
     },
     suspendedMember: () => suspendedMember('merken', SKONTO_WEG),
+  },
+  angebot_lesen: {
+    // B's offer under the same number, or named by its id from the panel, is never read.
+    async foreignOrganization() {
+      signInAs(world, 'buero');
+      // The number as a person types it, in lower case: B's offer under the same number stays hidden.
+      const { output } = await call('angebot_lesen', { nummer: OFFER_NUMBER.toLowerCase() });
+      assertReadAsCaller('get_offer');
+      assert.equal(shows(output, 'Heizung erneuern'), true);
+      assert.equal(shows(output, 'Fremdes Angebot'), false, "another organization's offer must stay hidden");
+      const named = await call(
+        'angebot_lesen',
+        { nummer: OFFER_IDS.foreignOffer },
+        { kind: 'angebot', id: OFFER_IDS.foreignOffer, version: 1 },
+      );
+      assert.deepEqual(named.output, { type: 'json', value: { angebot: null } });
+    },
+    lowerRole: () => notOfferedTo('angebot_lesen', { nummer: OFFER_NUMBER }, 'get_offer'),
+    suspendedMember: () => suspendedMember('angebot_lesen', { nummer: OFFER_NUMBER }),
+  },
+  preise_lesen: {
+    // A's Leistung with its price today; B's Leistung and article stay hidden.
+    async foreignOrganization() {
+      signInAs(world, 'admin');
+      const { output } = await call('preise_lesen', { suche: 'Heizkörper' });
+      assertReadAsCaller('list_leistung_page');
+      assert.equal(shows(output, 'Heizkörper tauschen'), true);
+      assert.equal(shows(output, '68,50 €'), true, "the Leistung's price today reaches the model");
+      assert.equal(shows(output, 'Fremdfirma'), false, "another organization's Leistung must stay hidden");
+      const articles = await call('preise_lesen', { suche: 'Kupferrohr' });
+      assert.equal(shows(articles.output, 'Kupferrohr 15 mm'), true);
+      assert.equal(
+        shows(articles.output, 'Kupferrohr 18 mm'),
+        false,
+        "another organization's article must stay hidden",
+      );
+    },
+    lowerRole: () => notOfferedTo('preise_lesen', { suche: 'Heizkörper' }, 'list_leistung_page'),
+    suspendedMember: () => suspendedMember('preise_lesen', { suche: 'Heizkörper' }),
+  },
+  positionen_entwerfen: {
+    // B's offer named by the panel, or B's Leistung in A's offer, writes nothing; A's own draft is
+    // priced by the reader and records its author.
+    async foreignOrganization() {
+      signInAs(world, 'buero');
+      seedOfferTables(world);
+      const foreign = await call('positionen_entwerfen', OWN_DRAFT, {
+        kind: 'angebot',
+        id: OFFER_IDS.foreignOffer,
+        version: 1,
+      });
+      assert.equal(shows(foreign.output, 'Dieses Angebot gibt es nicht.'), true);
+      const unsaved = (target: string) =>
+        assert.equal(
+          readerCalls('save_ai_offer_draft').length,
+          0,
+          `${target}: a refused draft must not reach the save`,
+        );
+      unsaved('a foreign offer');
+      const foreignLeistung = await call(
+        'positionen_entwerfen',
+        {
+          titel: [
+            {
+              titel: 'Heizung',
+              positionen: [{ art: 'leistung', id: OFFER_IDS.foreignLeistung, menge: '1' }],
+            },
+          ],
+        },
+        OFFER_SUBJECT,
+      );
+      unsaved('a foreign Leistung');
+      const foreignArticle = await call(
+        'positionen_entwerfen',
+        { titel: [{ titel: 'Material', positionen: [{ art: 'artikel', id: IDS.foreignItem, menge: '1' }] }] },
+        OFFER_SUBJECT,
+      );
+      assert.equal(
+        shows(foreignArticle.output, 'gibt es nicht'),
+        true,
+        "another organization's article is refused",
+      );
+      assert.equal(
+        shows(foreignLeistung.output, 'gibt es nicht'),
+        true,
+        "another organization's Leistung is refused",
+      );
+      unsaved('a foreign article');
+      assert.deepEqual(tableRows(world, 'ai_drafts'), [], 'no draft may be recorded');
+      const own = await call('positionen_entwerfen', OWN_DRAFT, OFFER_SUBJECT);
+      assert.equal(
+        shows(own.output, '"gespeichert":true'),
+        true,
+        `the own draft must save: ${JSON.stringify(own.output)}`,
+      );
+      assertReadAsCaller('save_ai_offer_draft');
+      const saved = tableRows(world, 'offers').find((row) => row.id === OFFER_IDS.offer);
+      assert.equal(
+        shows(saved?.sections, `"unitPriceCents":${LEISTUNG_PRICE_CENTS}`),
+        true,
+        'the reader prices the Leistung',
+      );
+      assert.deepEqual(
+        tableRows(world, 'ai_drafts').map((row) => [
+          row.organization_id,
+          row.object_id,
+          row.user_id,
+          row.object_version,
+        ]),
+        [[ORGANIZATION_A, OFFER_IDS.offer, CALLER_ID, 2]],
+        "the draft must be recorded once, in the caller's organization, for its author",
+      );
+      assert.equal(
+        tableRows(world, 'offers').find((row) => row.id === OFFER_IDS.foreignOffer)?.contentVersion,
+        1,
+        "another organization's offer must stay unchanged",
+      );
+    },
+    async lowerRole() {
+      seedOfferTables(world);
+      await notOfferedTo('positionen_entwerfen', OWN_DRAFT, 'save_ai_offer_draft', OFFER_SUBJECT);
+      assert.deepEqual(tableRows(world, 'ai_drafts'), [], 'an employee must write no draft');
+    },
+    suspendedMember: () => suspendedMember('positionen_entwerfen', OWN_DRAFT, OFFER_SUBJECT),
   },
   frage_stellen: {
     foreignOrganization: () => ownThreadOnly('frage_stellen', QUESTION, 'question', 'admin'),

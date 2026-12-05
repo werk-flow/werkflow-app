@@ -67,6 +67,7 @@ const ROLE_TOOLS = {
   employee: ['auftraege_finden', 'auftrag_lesen', 'frage_stellen', 'merken', 'plan_zeigen'],
   admin: [
     'anfrage_anlegen',
+    'angebot_lesen',
     'artikel_finden',
     'auftraege_finden',
     'auftrag_lesen',
@@ -75,6 +76,8 @@ const ROLE_TOOLS = {
     'lieferschein_lesen',
     'merken',
     'plan_zeigen',
+    'positionen_entwerfen',
+    'preise_lesen',
   ],
 } as const;
 for (const role of ['employee', 'admin'] as const) {

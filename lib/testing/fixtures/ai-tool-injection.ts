@@ -52,6 +52,7 @@ const systemOf = (request: (typeof world.streamRequests)[number] | undefined) =>
     offeredTools(second),
     [
       'anfrage_anlegen',
+      'angebot_lesen',
       'artikel_finden',
       'auftraege_finden',
       'auftrag_lesen',
@@ -59,8 +60,10 @@ const systemOf = (request: (typeof world.streamRequests)[number] | undefined) =>
       'kunden_finden',
       'lieferschein_lesen',
       'plan_zeigen',
+      'positionen_entwerfen',
+      'preise_lesen',
     ],
-    'a turn that read untrusted text must offer no memory write (B10); a change still waits for its card (B7)',
+    'a turn that read untrusted text must offer no memory write (B10); a change still waits for its card (B7) or lands as a labelled draft (B20)',
   );
   const asked = toolResults(third).slice(1);
   assert.deepEqual(

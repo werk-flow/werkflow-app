@@ -17,6 +17,8 @@ type ExcludedTable =
   // another person's (werk-flow/werkflow-planning#527). Runs, their cost
   // ledger and the switch are WerkFlow's own usage state, not records. An
   // approval belongs to its author's thread; the change it ran is the record.
+  // A draft's provenance points into its author's thread; the offer's
+  // content and history are the record.
   | 'ai_threads'
   | 'ai_thread_items'
   | 'ai_runs'
@@ -24,6 +26,7 @@ type ExcludedTable =
   | 'ai_organization_settings'
   | 'ai_thread_files'
   | 'ai_approvals'
+  | 'ai_drafts'
   // A person's note is private to them like their threads (werk-flow/werkflow-planning#538); the
   // organization layer's documents share the tables and join the export with their writers (#539).
   | 'ai_memories'
