@@ -20,8 +20,10 @@ select dblink_connect('receipt_second', 'dbname=postgres user=postgres');
 
 create temporary table receipt_race_cleanup (statement text) on commit drop;
 insert into receipt_race_cleanup values
-  ('select set_config(''app.deleting_organization_ids'', ''c19b1000-0000-4000-8000-000000000010'', false)'),
-  ('delete from public.organizations where id = ''c19b1000-0000-4000-8000-000000000010'''),
+  ($cleanup$do $$ begin
+    perform set_config('app.deleting_organization_ids', 'c19b1000-0000-4000-8000-000000000010', true);
+    delete from public.organizations where id = 'c19b1000-0000-4000-8000-000000000010';
+  end $$;$cleanup$),
   ('delete from auth.users where id = ''c19b1000-0000-4000-8000-000000000001''');
 select dblink_exec('receipt_setup', statement) from receipt_race_cleanup;
 

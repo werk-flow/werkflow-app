@@ -3788,7 +3788,7 @@ export type Database = {
         };
         Relationships: [
           {
-            foreignKeyName: "inventory_goods_receipt_lines_job_material_line_id_organization_id_fkey";
+            foreignKeyName: "inventory_goods_receipt_lines_job_material_line_id_organiz_fkey";
             columns: ["job_material_line_id", "organization_id"];
             isOneToOne: false;
             referencedRelation: "job_material_lines";
