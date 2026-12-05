@@ -326,7 +326,11 @@ export async function deleteJob(rawJobId: string): Promise<DeleteJobResult> {
       if (isMaterialHistoryRefusal(error)) return { success: false, error: MATERIAL_HISTORY_EXISTS };
       // Lifecycle events, blockers, dependencies, Arbeitsnachweise, requests or a Projektleitung
       // (app_private.prevent_historic_work_delete): the history stays, so the job does.
-      if (error.message === 'work_with_history_cannot_be_deleted') {
+      // A wholesaler order names the work and keeps it (migration 20271020140001).
+      if (
+        error.message === 'work_with_history_cannot_be_deleted' ||
+        (error.code === '23503' && error.message.includes('inventory_purchase_orders'))
+      ) {
         return { success: false, error: 'work_history_exists' };
       }
       // Deleting a job clears time_entries.job_id; a closed period refuses that write.
