@@ -26,10 +26,7 @@ const FAILURE_CODE = /^[a-z][a-z0-9_]*$/;
  * Reviewed Server Actions outside the shape, by `file#name`. Shrink-only: the
  * test fails on an entry that no longer exists or now conforms.
  */
-const REVIEWED_RESULT_EXCEPTIONS: Readonly<Record<string, string>> = {
-  'lib/time-corrections/actions.ts#getProvisionalTimeCorrectionProjection':
-    'A server-side projection the time-tracking entry reads merge in; it answers an empty projection to a caller without access. Converting it changes those readers, which the time-tracking split moves in the same package.',
-};
+const REVIEWED_RESULT_EXCEPTIONS: Readonly<Record<string, string>> = {};
 
 type Finding = { file: string; line: number; text: string };
 

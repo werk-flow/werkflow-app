@@ -64,6 +64,25 @@ async function answerSave(page: Page, answered: number, saved = true): Promise<v
   await expect.poll(() => page.evaluate(() => window.organizationContract.answeredSaves)).toBe(answered);
 }
 
+test('a late clock echo from the historical shell offence cannot overwrite the next organization', async ({
+  page,
+}) => {
+  await expect(page.getByLabel('Uhrorganisation')).toHaveText('organization-one');
+  await page.getByRole('button', { name: 'Zeit wechseln', exact: true }).click();
+  await page.getByRole('button', { name: 'Organisation wechseln', exact: true }).click();
+  await finishCookieWrite(page, 1, true);
+  await page.getByRole('button', { name: 'Serverdaten übernehmen' }).click();
+  await expect(page.getByLabel('Uhrorganisation')).toHaveText('organization-two');
+  await answerSave(page, 1);
+  await expect(page.getByLabel('Uhrorganisation')).toHaveText('organization-two');
+});
+
+test('server props for the same organization preserve the current draft', async ({ page }) => {
+  await page.getByLabel('Entwurf').fill('Meine Notiz');
+  await page.getByRole('button', { name: 'Serverdaten übernehmen' }).click();
+  await expect(page.getByLabel('Entwurf')).toHaveValue('Meine Notiz');
+});
+
 /** Records the text of every banner that renders from now on, also one that is replaced at once. */
 async function recordBanners(page: Page): Promise<() => Promise<string[]>> {
   await page.evaluate(() => {

@@ -89,6 +89,11 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     'lib/conventions/live-view-stale.test.ts',
     'NO_DEPENDENT_ACTIONS',
   ),
+  variable(
+    'legacy SQL business dates',
+    'lib/conventions/database-business-dates.test.ts',
+    'LEGACY_BUSINESS_DATES',
+  ),
   variable('unscoped functions', 'lib/conventions/tenant-scope.test.ts', 'UNSCOPED_FUNCTIONS'),
   variable('reviewed separate writes', 'lib/conventions/related-writes.test.ts', 'ALLOWED_SEPARATE_WRITES'),
   variable('known duplicate helpers', 'lib/conventions/duplicate-helpers.test.ts', 'KNOWN_DUPLICATE_HELPERS'),

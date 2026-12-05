@@ -17,7 +17,7 @@ Write each test at its boundary while building the behavior.
 7. Probe a lint rule with `createProbeLinter()` from `eslint-rules/probe-linter.mjs`, never `new ESLint()`.
 8. Script secrets: `curl_headers` or `PGPASSWORD`, never arguments (`lib/conventions/script-secrets-off-argv.test.ts`).
 
-Keep assertions valid across equivalent implementations. Prove a regression test fails on the broken case. Preserve catalog coverage. An author-rule test opens with `// Rule test:`.
+Keep assertions valid across equivalent implementations. Prove regression tests fail without the fix: `bun run test:fails-first`. Preserve catalog coverage. An author-rule test opens with `// Rule test:`.
 
 The [unit preload](../../scripts/unit-test-preload.ts) fails a file that leaves a global double installed.
 
@@ -39,8 +39,8 @@ Money, time and date rules get property tests of their spec's invariants.
 
 ### Run checks while you work
 
-1. After each edit, run `bun run test:unit <path>`, `bun run test:ui <spec>`, or `bun run test:verify --group <sql-group>`; [CI runs browser groups](boat-budget.md#spend-less).
-2. Before pushing, run `bun run check:changed` on all changes since the merge base. After merging `main`, run `bun run test:unit`.
+1. After each edit, run `bun run test:unit <path>`, `bun run test:ui <spec>`, or `bun run test:verify --group <id>`; [CI runs browser groups](boat-budget.md#spend-less).
+2. Before pushing, run `bun run check:changed` on your changes since the merge base, uncommitted too. After merging `main`, run `bun run test:unit`.
 3. `bun run test:plan` shows why each group runs.
 4. Once, committed, before `gh pr ready`: `bun run test:verify` ([on Boat](boat-verification.md)).
 

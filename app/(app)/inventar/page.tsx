@@ -11,6 +11,8 @@ import { readEmployeeInventoryStock } from '@/lib/inventory/employee-stock-read'
 import { InventoryContent } from '@/components/inventar/inventory-content';
 import { getInventoryMovementHistory, getInventoryOverview } from '@/lib/inventory/catalog-actions';
 import { inventoryPageQuerySchema } from '@/lib/inventory/list-page';
+import { readPurchaseOrderPage } from '@/lib/inventory/order-reads';
+import type { PurchaseOrderPage } from '@/lib/inventory/order-schemas';
 import type { InventoryMovementPage } from '@/lib/inventory/types';
 
 export default async function InventoryPage({
@@ -44,11 +46,12 @@ export default async function InventoryPage({
     );
   }
   const params = await searchParams;
-  // The movement history is read only for its own tab, beside the overview.
-  const showsHistory = inventoryPageQuerySchema.safeParse(params).data?.tab === 'movements';
-  const [result, historyResult] = await Promise.all([
+  // The movement history and the orders are read only for their own tab, beside the overview.
+  const query = inventoryPageQuerySchema.parse(params);
+  const [result, historyResult, ordersResult] = await Promise.all([
     getInventoryOverview(params),
-    showsHistory ? getInventoryMovementHistory(params) : null,
+    query.tab === 'movements' ? getInventoryMovementHistory(params) : null,
+    query.tab === 'orders' ? readPurchaseOrderPage(query, query.page) : null,
   ]);
 
   if (!result.success) {
@@ -75,5 +78,12 @@ export default async function InventoryPage({
       : { status: 'failed' }
     : null;
 
-  return <InventoryContent overview={result.overview} history={history} />;
+  // A failed read of the orders fails their tab alone.
+  const orders: PurchaseOrderPage | null = ordersResult
+    ? ordersResult.success
+      ? ordersResult.orders
+      : { status: 'failed' }
+    : null;
+
+  return <InventoryContent overview={result.overview} history={history} orders={orders} />;
 }
