@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import type { AiChatFile } from '../../../../lib/ai/thread-types';
+import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { testAiOrganizationId } from '../../../../lib/testing/ai-test-organization';
 import {
   createOrganizationWithSettings,
@@ -328,4 +329,116 @@ export async function kiCapturedAnfrage(world: TestWorld): Promise<{ route: stri
   const { requestId } = await seedKiApproval(await kiOrganizationFor(world), 'executed');
   if (!requestId) throw new Error('The approved KI change captured no Anfrage.');
   return { route: `/anfragen/${requestId}` };
+}
+
+const SKONTO = 'Ich schreibe Angebote immer mit 2 % Skonto.';
+const NOTE_VERSIONS = [
+  SKONTO,
+  `${SKONTO}\nIch arbeite meist in Stuttgart-Vaihingen.`,
+  `${SKONTO}\nKurze Antworten, bitte.`,
+];
+
+/**
+ * The person's note on „Was WerkFlow KI sich merkt“ (werk-flow/werkflow-planning#538):
+ * none for the employee, three saved versions for Büro, and for the admin the
+ * same three taken back to the first. A repeat writes only what an earlier run left out.
+ */
+export async function kiMemoryPage(world: TestWorld, role: KiRole): Promise<{ route: string }> {
+  const ki = await kiOrganizationFor(world);
+  const admin = createAdminClient();
+  const member = { p_organization_id: ki.organizationId, p_user_id: ki.users[role].id };
+  const { data } = await admin
+    .from('ai_memories')
+    .select('version')
+    .eq('organization_id', ki.organizationId)
+    .eq('user_id', ki.users[role].id)
+    .maybeSingle()
+    .throwOnError();
+  const writes = role === 'employee' ? [] : [...NOTE_VERSIONS, ...(role === 'admin' ? [1] : [])];
+  // Each write is the note's next version, so a seed cut short goes on from the version it reached.
+  const done = data?.version ?? 0;
+  for (const [index, write] of writes.slice(done).entries())
+    await admin
+      .rpc(
+        'save_person_memory',
+        rpcArgs('save_person_memory', {
+          ...member,
+          p_expected_version: done + index,
+          p_content: typeof write === 'string' ? write : null,
+          p_restore_version: typeof write === 'number' ? write : null,
+        }),
+      )
+      .throwOnError();
+  return { route: '/ki/gedaechtnis' };
+}
+
+/**
+ * The Büro member's turn in which WerkFlow KI proposed to change their note, still
+ * waiting for them: the card shows the removed and the added line. A repeat finds it.
+ */
+export async function kiThreadWithMemoryCard(world: TestWorld): Promise<{ route: string }> {
+  const ki = await kiOrganizationFor(world);
+  await kiMemoryPage(world, 'buero');
+  const admin = createAdminClient();
+  const author = { p_organization_id: ki.organizationId, p_user_id: ki.users.buero.id };
+  const threadId = seededUuid(`${ki.users.buero.id}:memory-card`);
+  const command = seededUuid(`${threadId}:command`);
+  const { data } = await admin
+    .rpc('start_ai_turn', {
+      ...author,
+      p_thread_id: threadId,
+      p_title: 'Skonto',
+      p_command_id: command,
+      p_text: 'Merk dir: Angebote ab jetzt mit 3 % Skonto.',
+      p_reserve_micro_usd: 1000,
+    })
+    .single()
+    .throwOnError();
+  if (data.verdict === 'started' && data.run_id && data.answer_item_id) {
+    const change = { aktion: 'ersetzen', alt: SKONTO, neu: 'Ich schreibe Angebote immer mit 3 % Skonto.' };
+    await admin
+      .rpc('record_ai_approval', {
+        ...author,
+        p_run_id: data.run_id,
+        p_item_key: `${command}:tool:1`,
+        p_tool_call_id: 'toolu_memory',
+        p_tool_name: 'merken',
+        p_arguments: change,
+        p_body: {
+          revision: 2,
+          label: 'Merken',
+          control: 'confirm',
+          outcome: 'ok',
+          approval: {
+            title: 'Was WerkFlow KI sich merkt',
+            kind: 'memory',
+            fields: [
+              { label: 'Entfällt', value: change.alt, change: 'removed' },
+              { label: 'Neu', value: change.neu, change: 'added' },
+            ],
+          },
+        },
+        p_ledger_key: `${command}:tool:1`,
+        p_model_id: 'seed',
+        p_prompt_version: 'seed',
+        p_outcome: 'tool_call_merken_ok',
+      })
+      .throwOnError();
+    await admin
+      .rpc('update_ai_thread_item', {
+        ...author,
+        p_item_id: data.answer_item_id,
+        p_status: 'complete',
+        p_body: { text: 'Ich ändere deine Notiz, sobald du bestätigst.' },
+      })
+      .throwOnError();
+    await admin
+      .rpc('settle_ai_run', {
+        p_organization_id: ki.organizationId,
+        p_run_id: data.run_id,
+        p_status: 'succeeded',
+      })
+      .throwOnError();
+  }
+  return { route: `/ki?chat=${threadId}` };
 }
