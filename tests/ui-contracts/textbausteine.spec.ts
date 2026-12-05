@@ -24,6 +24,23 @@ function newRow(page: Page) {
 }
 
 for (const width of [375, 1280]) {
+  test(`a Textbaustein appears once when its page read lands before the save answer at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await createTextBlock(page);
+    await expect(newRow(page)).toHaveCount(1);
+    const surface = page.getByRole('main', { includeHidden: true });
+    // Deliver the authoritative read while the pending dialog still blocks pointer input.
+    await surface.getByText('Gespeicherten Stand lesen', { exact: true }).dispatchEvent('click');
+    await expect(surface.getByText('3 Textbausteine', { exact: true })).toBeVisible();
+    await expectHeldWrite(page, 'save-text-block');
+    await answerHeldWrite(page, null);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(newRow(page)).toHaveCount(1);
+    await expect(surface.getByText('2 Textbausteine', { exact: true })).toBeVisible();
+  });
+
   test(`a new Textbaustein shows a pending row before the answer and confirms on the next read at ${width}px`, async ({
     page,
   }) => {

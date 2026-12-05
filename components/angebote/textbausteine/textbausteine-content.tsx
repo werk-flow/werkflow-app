@@ -157,8 +157,18 @@ function useTextBlockWrites(
       if (shown) list.rollback(shown);
       return result;
     }
-    // The row leaves with the next read of the page, whether that page carries it or it sorts onto another.
-    if (shown) list.settle(shown);
+    if (shown && !input.textBlockId) {
+      list.commit(shown, {
+        id: result.textBlockId,
+        kind: input.kind,
+        name: input.name.trim(),
+        body: input.body.trim(),
+        version: result.version,
+        archived: false,
+      });
+    } else if (shown) {
+      list.settle(shown);
+    }
     void runBusy(result.textBlockId, async () => {
       await settle(since);
     });
