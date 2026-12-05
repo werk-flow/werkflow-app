@@ -22643,6 +22643,14 @@ export type Database = {
         Args: { p_kind: string; p_organization_id: string; p_work_id: string };
         Returns: Json;
       };
+      get_work_billing_position_corrections: {
+        Args: {
+          p_organization_id: string;
+          p_work_id: string;
+          p_work_kind: string;
+        };
+        Returns: Json;
+      };
       get_work_charging_bases: {
         Args: { p_kind: string; p_organization_id: string; p_work_id: string };
         Returns: Json;

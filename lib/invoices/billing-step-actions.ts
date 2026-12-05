@@ -13,14 +13,19 @@ import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import { draftAmountsOrNull, storedDraftLines } from './amounts';
 import { readHeldBillingPositions } from './billing-position-reads';
-import { invoiceLineOfPosition, positionsToDraft, stepInvoiceKindSchema } from './billing-step-lines';
+import {
+  billingPositionCorrectionsSchema,
+  invoiceLineOfPosition,
+  positionsToDraft,
+  stepInvoiceKindSchema,
+} from './billing-step-lines';
 
 // „Rechnung erstellen“ on a frozen billing step: the server reads the step's
 // work, its reviewed positions through E2a's reader and the invoices that hold them,
 // maps the step's free billable positions to lines, computes every amount
 // with the invoice core, and create_invoice_from_billing_step creates the
 // draft with its lines in one call. The database checks each position again
-// under the organization's lock, so two presses or two tabs never draft one
+// under the billing-step and organization locks, so two presses or two tabs never draft one
 // position twice in a role, and refuses a Schlussrechnung with billing_changed
 // when the work holds another number of steps than were read here.
 
@@ -61,6 +66,24 @@ async function readStepWork(orgId: string, stepId: string): Promise<BillingWork 
   if (data?.job_id) return { targetType: 'job', targetId: data.job_id };
   if (data?.project_id) return { targetType: 'project', targetId: data.project_id };
   return null;
+}
+
+/** Position-only correction links: the database matches private source keys without returning them. */
+async function readPositionCorrections(orgId: string, work: BillingWork) {
+  const { data, error } = await createSupabaseAdminClient().rpc('get_work_billing_position_corrections', {
+    p_organization_id: orgId,
+    p_work_kind: work.targetType,
+    p_work_id: work.targetId,
+  });
+  const parsed = billingPositionCorrectionsSchema.safeParse(data);
+  if (error || !parsed.success) {
+    logError(
+      'createInvoiceDraftFromStep: correction links read failed',
+      error ?? { code: 'malformed_result' },
+    );
+    return null;
+  }
+  return parsed.data;
 }
 
 const loadFailed: ActionFailure = { success: false, error: 'load_failed' };
@@ -105,15 +128,16 @@ export async function createInvoiceDraftFromStep(
     const work = await readStepWork(orgId, input.stepId);
     if (work === 'load_failed') return { success: false, error: 'load_failed' };
     if (!work) return { success: false, error: 'billing_step_not_found' };
-    const [reviewed, held] = await Promise.all([
+    const [reviewed, held, corrections] = await Promise.all([
       readReviewedPositions(work),
       readHeldBillingPositions(orgId, work),
+      readPositionCorrections(orgId, work),
     ]);
     if (!reviewed.success) return reviewed;
-    if (!held) return { success: false, error: 'load_failed' };
+    if (!held || !corrections) return { success: false, error: 'load_failed' };
     if (!reviewed.positions.some((position) => position.stepId === input.stepId))
       return { success: false, error: 'billing_step_not_found' };
-    const positions = positionsToDraft(reviewed.positions, held, input.stepId, input.kind);
+    const positions = positionsToDraft(reviewed.positions, held, input.stepId, input.kind, corrections);
     if (positions === 'nothing_billable') return { success: false, error: 'billing_step_not_billable' };
     if (positions === 'all_held') {
       // The first press of an overlapping retry may have committed after the lookup above.
