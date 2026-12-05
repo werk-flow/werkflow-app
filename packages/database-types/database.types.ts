@@ -5956,6 +5956,45 @@ export type Database = {
           },
         ];
       };
+      job_equipment_signals: {
+        Row: {
+          assignment_id: string;
+          id: string;
+          organization_id: string;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          assignment_id: string;
+          id?: string;
+          organization_id: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          assignment_id?: string;
+          id?: string;
+          organization_id?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "job_equipment_signals_assignment_id_organization_id_fkey";
+            columns: ["assignment_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "job_assignments";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "job_equipment_signals_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       job_instruction_item_dependencies: {
         Row: {
           created_at: string;
