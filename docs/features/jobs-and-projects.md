@@ -33,6 +33,8 @@ Admin and Büro create and steer jobs and projects from request handoff through 
 - **Time, documents and material.** Time references one job or stays unallocated, and projects sum their jobs. `Dokumente & Bilder` links work to the central documents. Assigned employees upload and view on their jobs, and view a project's own documents when they have a job in it. `Material & Inventar` follows the [inventory baseline](inventory.md#current-product-baseline).
 - **Usage statistics.** For WerkFlow alone, never as a view for the customer or a savings metric, WerkFlow's server counts per organization how often a workflow is started, completed or abandoned: Arbeitsnachweis (first save, submit, void), own time (clock-in, clock-out, ending a session left open), Rückruf (created, done, cancelled), `Anfrage` (captured, converted into a job, project or Servicefall, closed), Übergabe (first draft, release), Wartungsbesuch (visit created, due work completed) and Blocker (reported, resolved). Nothing names a person, a record or content, and nothing runs in the browser or on the phone. An organization is counted only after it signed its AVV's usage-statistics clause; [security](../technical/security.md#mail-and-providers) owns the rule.
 
+The phone can read an assigned job's field work pack through field-sync v1 with the same field readers as the web page. Lists report overflow. The server confirms when the pack was read and when it expires, normally at the next Berlin midnight. An own open session on the job extends this until at most its start plus 24 hours. Documents carry names only and open online. Material shows the planned lines and the caller's own takes, use, and returns.
+
 ### Current limits
 
 - A request cannot update existing work.

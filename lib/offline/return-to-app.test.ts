@@ -1,4 +1,5 @@
 import { afterEach, expect, setSystemTime, test } from 'bun:test';
+import { preserveTestProperties } from '@/lib/testing/test-properties';
 
 import { returnsOnStart } from '@/app/offline/return-to-app';
 
@@ -30,11 +31,10 @@ function onPhone(storage: Storage): void {
   Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true });
 }
 
-const original = { sessionStorage: globalThis.sessionStorage, navigator: globalThis.navigator };
+const restorePhone = preserveTestProperties(globalThis, 'sessionStorage', 'navigator');
 afterEach(() => {
   setSystemTime();
-  Object.defineProperty(globalThis, 'sessionStorage', { value: original.sessionStorage, configurable: true });
-  Object.defineProperty(globalThis, 'navigator', { value: original.navigator, configurable: true });
+  restorePhone();
 });
 
 test('a start with a writable guard and no recent reload tries the way back', () => {

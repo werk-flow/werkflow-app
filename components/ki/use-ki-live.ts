@@ -83,7 +83,8 @@ export function useKiLive(input: {
       const current = channel;
       channel = null;
       joinedAt = null;
-      if (current) void supabase.removeChannel(current);
+      // The browser client owns the socket shared with the organization provider.
+      if (current) void current.unsubscribe();
     };
 
     const join = (): void => {

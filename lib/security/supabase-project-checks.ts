@@ -118,6 +118,8 @@ const ACCEPTED_SECURITY_INFO_LINTS: Record<string, string> = {
 export const ADVISOR_EXCEPTIONS: Record<string, string> = {
   multiple_permissive_policies_public_inventory_movements_authenticated_SELECT:
     'Two access paths: the assigned field worker and the inventory manager. Merging them into one policy rewrites the RLS of a table that stays small per organization.',
+  multiple_permissive_policies_public_inventory_stock_levels_authenticated_SELECT:
+    "The members' read (inventory_stock_members_select) already covers every inventory manager, so the managers' policy is redundant. Dropping it is a contract step: its migration removes this entry in the same PR.",
   multiple_permissive_policies_public_job_material_lines_authenticated_SELECT:
     'Two access paths: the assigned field worker and the inventory manager, as for inventory_movements.',
   multiple_permissive_policies_public_organization_join_requests_authenticated_SELECT:
@@ -126,6 +128,8 @@ export const ADVISOR_EXCEPTIONS: Record<string, string> = {
     'Two access paths: a user reads their own profile before any membership exists, members read co-member profiles.',
   multiple_permissive_policies_public_school_days_authenticated_SELECT:
     "Two access paths: managers read the organization's school days, an apprentice reads their own, as for profiles and organization_join_requests.",
+  multiple_permissive_policies_public_work_artifacts_authenticated_SELECT:
+    'Two access paths: managers and the workers assigned to the job or project read through can_access_work_artifact, and a lead reads the Regie- und Änderungsnachweise of their work that are not a draft.',
 };
 
 function needsReview(lint: AdvisorLint): boolean {

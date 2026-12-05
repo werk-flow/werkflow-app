@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
 import { randomBytes } from 'node:crypto';
 import Stripe from 'stripe';
+import { importLoadingSaxon } from '@/lib/invoicing/fixtures/saxon-import';
 
 // Signing and Stripe's verification both read the clock; a fixed instant keeps them in step.
 beforeAll(() => setSystemTime(new Date('2026-03-02T08:00:00Z')));
@@ -8,7 +9,7 @@ afterAll(() => setSystemTime());
 const { resolveStripeGateway } = await import('./stripe');
 const { failedPaymentMethodType } = await import('./payment-method');
 const { createFakeStripeGateway } = await import('@/lib/testing/fixtures/fake-stripe-gateway');
-const { signalFamilyFor } = await import('./signals/dispatch');
+const { signalFamilyFor } = await importLoadingSaxon(() => import('./signals/dispatch'));
 const { SEPA_INVOICE_ANSWERS, SEPA_PAYMENT_METHOD, STRIPE_INVOICE } = await import(
   '@/lib/testing/fixtures/stripe-invoices'
 );

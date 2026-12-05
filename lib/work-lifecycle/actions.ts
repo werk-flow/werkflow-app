@@ -15,19 +15,12 @@ import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { captureUsage } from '@/lib/usage-statistics/capture';
 import type { Database } from '@werkflow/database-types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
-import { composeReadinessForTarget } from '@/lib/dispatch/readiness-target';
 import { formatBerlin } from '@/lib/utils';
 
-import {
-  loadEntityOptions,
-  loadOwnOwnerOption,
-  predecessorOptionsSchema,
-  toPredecessorOption,
-} from './options';
+import { predecessorOptionsSchema, toPredecessorOption } from './options';
 import { prepareUnparkIntoSchedule, unparkScheduleInputSchema } from './unpark-schedule-preparation';
 
 import {
-  parseWorkLifecycleSnapshot,
   WORK_BLOCKER_REASONS,
   WORK_DECLARED_DEPENDENCY_KINDS,
   WORK_DEPENDENCY_EFFECTS,
@@ -40,6 +33,8 @@ import {
   type WorkLifecycleSnapshot,
   type WorkTargetType,
 } from './types';
+import { mapWorkError } from './read-errors';
+import { readWorkLifecycleSnapshot } from './snapshot-read';
 
 const targetSchema = z.object({
   targetType: z.enum(['job', 'project']),
@@ -141,32 +136,6 @@ function revalidateWork(): void {
   revalidatePath('/mitarbeiter', 'layout');
 }
 
-function mapWorkError(error: { message: string } | null): string {
-  const known = [
-    'work_transition_stale_version',
-    'work_transition_not_allowed',
-    'work_transition_not_authorized',
-    'work_transition_reason_required',
-    'work_transition_start_blocked',
-    'work_transition_completion_blocked',
-    'work_transition_handover_requires_override',
-    'work_blocker_stale_version',
-    'work_blocker_not_authorized',
-    'work_blocker_invalid_input',
-    'work_dependency_stale_version',
-    'work_dependency_cycle',
-    'work_dependency_self',
-    'work_dependency_not_authorized',
-    'work_dependency_approval_not_found',
-    'work_dependency_approval_action_invalid',
-    'work_dependency_approval_target_mismatch',
-    'instruction_predecessor_incomplete',
-    'instruction_item_stale_version',
-    'work_with_history_cannot_be_deleted',
-  ].find((code) => error?.message.includes(code));
-  return known ?? 'work_action_failed';
-}
-
 export async function getWorkLifecycleSnapshot(input: {
   targetType: WorkTargetType;
   targetId: string;
@@ -175,74 +144,7 @@ export async function getWorkLifecycleSnapshot(input: {
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const auth = await authenticateAndAuthorize();
   if (!auth.success) return auth;
-  const admin = createSupabaseAdminClient();
-  const targetColumn = parsed.data.targetType === 'job' ? 'job_id' : 'project_id';
-  let loadErrorCode = 'work_snapshot_load_failed';
-  const results = await Promise.all([
-    admin.rpc('get_work_lifecycle_snapshot', {
-      p_organization_id: auth.context.orgId,
-      p_actor_id: auth.context.userId,
-      p_target_type: parsed.data.targetType,
-      p_target_id: parsed.data.targetId,
-    }),
-    auth.context.isManagerOrAbove
-      ? loadEntityOptions(auth.context.orgId, auth.context.userId)
-      : loadOwnOwnerOption(auth.context.orgId, auth.context.userId),
-    parsed.data.targetType === 'job'
-      ? composeReadinessForTarget({
-          admin,
-          orgId: auth.context.orgId,
-          occurrenceId: null,
-          jobId: parsed.data.targetId,
-          assessPeople: auth.context.isManagerOrAbove,
-        })
-      : Promise.resolve(null),
-    admin
-      .from('work_blockers')
-      .select('*')
-      .eq('organization_id', auth.context.orgId)
-      .eq(targetColumn, parsed.data.targetId)
-      .eq('state', 'resolved')
-      .order('resolved_at', { ascending: false })
-      .limit(10),
-  ]).catch((error: unknown) => {
-    loadErrorCode =
-      error instanceof Error && error.message === 'work_options_load_failed'
-        ? error.message
-        : 'work_snapshot_load_failed';
-    logError('Failed to load work lifecycle options', loadErrorCode);
-    return null;
-  });
-  if (!results) {
-    return { success: false, error: loadErrorCode };
-  }
-  const [snapshotResult, options, readinessResult, resolvedBlockersResult] = results;
-  if (snapshotResult.error || !snapshotResult.data || resolvedBlockersResult.error) {
-    logReadErrors(
-      'getWorkLifecycleSnapshot: read failed',
-      snapshotResult.error,
-      resolvedBlockersResult.error,
-    );
-    return {
-      success: false,
-      error: mapWorkError(snapshotResult.error ?? resolvedBlockersResult.error),
-    };
-  }
-  const parsedSnapshot = parseWorkLifecycleSnapshot(snapshotResult.data);
-  if (!parsedSnapshot.success) {
-    logError('Failed to parse work lifecycle snapshot', parsedSnapshot.error);
-    return parsedSnapshot;
-  }
-  return {
-    success: true,
-    snapshot: {
-      ...parsedSnapshot.snapshot,
-      ...options,
-      resolvedBlockers: resolvedBlockersResult.data ?? [],
-      readiness: readinessResult?.success ? readinessResult.readiness : null,
-      readinessLoadFailed: readinessResult !== null && !readinessResult.success,
-    },
-  };
+  return readWorkLifecycleSnapshot(auth.context, parsed.data);
 }
 
 export async function searchWorkPredecessors(input: {
