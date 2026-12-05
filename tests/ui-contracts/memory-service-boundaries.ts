@@ -12,12 +12,15 @@ declare global {
     /** When set, a save answers first and its route render waits until the spec calls the release. */
     uiContractMemoryRefreshLate: boolean;
     uiContractMemoryReleaseRefresh: (() => void) | null;
+    /** When set, the route's read of the note fails, as readOwnPersonMemory's load_failed does. */
+    uiContractMemoryReadFails: boolean;
   }
 }
 
 const FIRST = 'Kurze Antworten, bitte.';
 window.uiContractMemoryRefreshLate = false;
 window.uiContractMemoryReleaseRefresh = null;
+window.uiContractMemoryReadFails = false;
 window.uiContractMemory = {
   content: FIRST,
   version: 1,
@@ -31,10 +34,12 @@ export async function savePersonMemory(input: Parameters<typeof save>[0]): Promi
   if (refusal !== null) throw new Error(`Unknown refusal ${refusal}`);
   const stored = window.uiContractMemory;
   if (input.expectedVersion !== stored.version) return { success: false, error: 'memory_changed' };
+  // A version the retention job removed refuses as save_person_memory does; an empty one restores.
   const content =
     'content' in input
       ? input.content
-      : (stored.versions.find((kept) => kept.version === input.restoreVersion)?.content ?? '');
+      : stored.versions.find((kept) => kept.version === input.restoreVersion)?.content;
+  if (content === undefined) return { success: false, error: 'memory_version_gone' };
   const version = stored.version + 1;
   const createdAt = `2026-12-04T10:00:${String(version).padStart(2, '0')}.000Z`;
   const source = 'content' in input ? 'person' : 'revert';

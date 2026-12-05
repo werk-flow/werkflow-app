@@ -86,7 +86,7 @@ const readClientSiteRoles = () => window.uiContractClientSiteRoles;
 const readQualifications = () => structuredClone(window.uiContractQualifications);
 const readTimeAccounts = () => structuredClone(window.uiContractTimeAccounts);
 const readAiSwitch = () => structuredClone(window.uiContractAiSwitch);
-const readMemory = () => structuredClone(window.uiContractMemory);
+const readMemory = () => (window.uiContractMemoryReadFails ? null : structuredClone(window.uiContractMemory));
 
 function AiSettingsHost(): React.JSX.Element {
   const state = useRouteProps(readAiSwitch);

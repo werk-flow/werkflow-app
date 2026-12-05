@@ -96,7 +96,9 @@ alter publication supabase_realtime add table public.ai_memories;
 
 -- The member's note, created empty on first use and locked for the write
 -- that follows; their membership is locked first, the order of its removal.
--- Refuses ai_actor_without_access when the member has no effective access.
+-- Refuses ai_actor_without_access when the member has no effective access,
+-- read after the note's lock: a suspension that committed while this call
+-- waited for another write of the note is seen.
 create function app_private.lock_person_memory(p_organization_id uuid, p_user_id uuid)
 returns public.ai_memories language plpgsql security definer set search_path = '' as $$
 declare
@@ -105,9 +107,7 @@ begin
   perform 1 from public.organization_members member
   where member.organization_id = p_organization_id and member.user_id = p_user_id
   for share;
-  if not found or not app_private.p1_24_has_effective_access(p_organization_id, p_user_id) then
-    raise exception 'ai_actor_without_access';
-  end if;
+  if not found then raise exception 'ai_actor_without_access'; end if;
   insert into public.ai_memories (organization_id, document, user_id)
   values (p_organization_id, 'person', p_user_id)
   on conflict (organization_id, document, user_id) do nothing;
@@ -115,6 +115,9 @@ begin
   where memory.organization_id = p_organization_id and memory.document = 'person'
     and memory.user_id = p_user_id
   for update;
+  if not app_private.p1_24_has_effective_access(p_organization_id, p_user_id) then
+    raise exception 'ai_actor_without_access';
+  end if;
   return v_memory;
 end;
 $$;
@@ -243,6 +246,8 @@ begin
   v_approval := app_private.lock_ai_approval(p_organization_id, p_actor_id, p_approval_id, 'merken', p_arguments);
   if v_approval.status = 'executed' then return false; end if;
   v_memory := app_private.lock_person_memory(p_organization_id, p_actor_id);
+  -- The note's lock may have waited: the approval must still be valid on the wall clock now.
+  if v_approval.expires_at <= pg_catalog.clock_timestamp() then raise exception 'ai_approval_expired'; end if;
   perform app_private.write_ai_memory(p_organization_id, v_memory.id, v_memory.version,
     app_private.changed_person_memory(v_memory.content, p_arguments), 'ki', pg_catalog.jsonb_build_object(
       'agent', 'werkflow_ki', 'threadId', v_approval.thread_id, 'toolCallId', v_approval.tool_call_id,

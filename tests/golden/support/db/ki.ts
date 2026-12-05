@@ -341,7 +341,7 @@ const NOTE_VERSIONS = [
 /**
  * The person's note on „Was WerkFlow KI sich merkt“ (werk-flow/werkflow-planning#538):
  * none for the employee, three saved versions for Büro, and for the admin the
- * same three taken back to the first. A repeat finds the note written.
+ * same three taken back to the first. A repeat writes only what an earlier run left out.
  */
 export async function kiMemoryPage(world: TestWorld, role: KiRole): Promise<{ route: string }> {
   const ki = await kiOrganizationFor(world);
@@ -354,14 +354,16 @@ export async function kiMemoryPage(world: TestWorld, role: KiRole): Promise<{ ro
     .eq('user_id', ki.users[role].id)
     .maybeSingle()
     .throwOnError();
-  const writes = role === 'employee' || data ? [] : [...NOTE_VERSIONS, ...(role === 'admin' ? [1] : [])];
-  for (const [version, write] of writes.entries())
+  const writes = role === 'employee' ? [] : [...NOTE_VERSIONS, ...(role === 'admin' ? [1] : [])];
+  // Each write is the note's next version, so a seed cut short goes on from the version it reached.
+  const done = data?.version ?? 0;
+  for (const [index, write] of writes.slice(done).entries())
     await admin
       .rpc(
         'save_person_memory',
         rpcArgs('save_person_memory', {
           ...member,
-          p_expected_version: version,
+          p_expected_version: done + index,
           p_content: typeof write === 'string' ? write : null,
           p_restore_version: typeof write === 'number' ? write : null,
         }),

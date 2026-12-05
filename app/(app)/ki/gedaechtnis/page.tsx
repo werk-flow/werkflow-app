@@ -29,8 +29,8 @@ async function KiMemoryData() {
       </p>
     );
   const note = await readOwnPersonMemory(auth.context);
-  if (note === 'load_failed') return loadError;
-  return <KiMemory organizationId={auth.context.orgId} note={note} />;
+  // A failed read still renders the editor's host, so a refresh that fails keeps the person's draft.
+  return <KiMemory organizationId={auth.context.orgId} note={note === 'load_failed' ? null : note} />;
 }
 
 export default function KiMemoryPage() {

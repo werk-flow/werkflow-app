@@ -4,11 +4,14 @@ import { BookmarkCheck } from 'lucide-react';
 import { useState } from 'react';
 
 import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
+import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
+import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { Textarea } from '@/components/ui/textarea';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useServerAction } from '@/hooks/use-server-action';
@@ -60,11 +63,14 @@ function NoteEditor({ organizationId, note }: { organizationId: string; note: No
   });
   const [base, setBase] = useState({ content: note.content, version: note.version });
   const [draft, setDraft] = useState(note.content);
+  // Whether the person typed since the draft last matched a saved note: only an untouched draft
+  // follows a note saved elsewhere, whatever its text, and a refused save keeps the typing.
+  const [edited, setEdited] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   // Only a newer note counts: an older render landing after the own save's answer changes nothing.
   const newer = note.version > base.version;
-  // While the own save runs, its answer decides the base: a draft typed back to the old text is an edit.
-  if (newer && !save.isPending && draft === base.content) {
+  // While the own save runs, its answer decides the base.
+  if (newer && !save.isPending && !edited) {
     setBase({ content: note.content, version: note.version });
     setDraft(note.content);
   }
@@ -75,8 +81,11 @@ function NoteEditor({ organizationId, note }: { organizationId: string; note: No
     event.preventDefault();
     if (focusFirstInvalidField({ [FIELD_ID]: tooLong })) return;
     const content = draft;
+    // Typing during the save is an edit of the saved text; a refused save leaves the draft edited.
+    setEdited(false);
     const result = await save.run({ organizationId, expectedVersion: base.version, content });
     if (result.success) setBase({ content, version: result.version });
+    else setEdited(true);
     setFailure(result.success ? null : describeFailure(result.error, SAVE_FAILURES, SAVE_FAILED));
   }
 
@@ -88,17 +97,27 @@ function NoteEditor({ organizationId, note }: { organizationId: string; note: No
         description={`Eine Sache pro Zeile. Zu ${used} % voll.`}
         error={tooLong}
       >
-        <Textarea id={FIELD_ID} value={draft} rows={8} onChange={(event) => setDraft(event.target.value)} />
+        <Textarea
+          id={FIELD_ID}
+          value={draft}
+          rows={8}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            setEdited(true);
+          }}
+        />
       </Field>
       {newer && !save.isPending && (
         <div className="flex flex-wrap items-center gap-2 text-sm text-warning-text">
           <p>Die Notiz wurde inzwischen anders gespeichert.</p>
           <Button
+            type="button"
             variant="outline"
             size="sm"
             onClick={() => {
               setBase({ content: note.content, version: note.version });
               setDraft(note.content);
+              setEdited(false);
             }}
           >
             Gespeicherte Fassung laden
@@ -169,13 +188,27 @@ function NoteVersions({ organizationId, note }: { organizationId: string; note: 
   );
 }
 
+/**
+ * The page's content. `note` is null when the route's read failed: before any
+ * note loaded that is the region's load error; after one, the last note and
+ * the draft stay, marked as possibly outdated, until a read succeeds again.
+ */
 export function KiMemory({
   organizationId,
   note,
 }: {
   organizationId: string;
-  note: Note;
+  note: Note | null;
 }): React.JSX.Element {
+  const [shown, setShown] = useState(note);
+  if (note && note !== shown) setShown(note);
+  const { refresh } = useRouterRefresh();
+  if (!shown)
+    return (
+      <RegionLoadError title="Die Notiz konnte nicht geladen werden">
+        Sie ist gerade nicht erreichbar. Versuch es in einem Moment noch einmal.
+      </RegionLoadError>
+    );
   return (
     <div className="space-y-6">
       <LiveRouteRefresh tables={['ai_memories']} />
@@ -183,15 +216,17 @@ export function KiMemory({
         Das merkt sich {AI_PRODUCT_NAME} über dich und deine Arbeit, nur für diesen Betrieb. Nur du siehst es.{' '}
         {AI_PRODUCT_NAME} ändert die Notiz erst, wenn du es im Chat bestätigst.
       </p>
-      {note.versions.length === 0 && (
-        <EmptyState
-          icon={BookmarkCheck}
-          title="Noch keine Notiz"
-          description="Sag im Chat zum Beispiel: „Merk dir, dass ich Angebote immer mit Skonto schreibe.“ Oder schreib die Notiz hier selbst."
-        />
-      )}
-      <NoteEditor organizationId={organizationId} note={note} />
-      {note.versions.length > 0 && <NoteVersions organizationId={organizationId} note={note} />}
+      <StaleRegion stale={note === null} onRetry={async () => refresh()} className="space-y-6">
+        {shown.versions.length === 0 && (
+          <EmptyState
+            icon={BookmarkCheck}
+            title="Noch keine Notiz"
+            description="Sag im Chat zum Beispiel: „Merk dir, dass ich Angebote immer mit Skonto schreibe.“ Oder schreib die Notiz hier selbst."
+          />
+        )}
+        <NoteEditor organizationId={organizationId} note={shown} />
+        {shown.versions.length > 0 && <NoteVersions organizationId={organizationId} note={shown} />}
+      </StaleRegion>
     </div>
   );
 }
