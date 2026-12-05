@@ -85,8 +85,8 @@ async function runFixture(): Promise<void> {
         ),
       ),
   }));
-  mock.module('@/lib/time-corrections/actions', () => ({
-    getProvisionalTimeCorrectionProjection: async () => ({ entries: [], sources: [] }),
+  mock.module('@/lib/time-corrections/provisional-projection-read', () => ({
+    readProvisionalTimeCorrectionProjection: async () => ({ entries: [], sources: [] }),
   }));
   const { getTimeEntries } = await import('./entry-read-actions');
   const { buildWeeklyTimeData } = await import('./weekly');

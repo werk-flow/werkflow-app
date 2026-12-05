@@ -1,3 +1,4 @@
+import { readLimitedBytes, readLimitedJson } from '../../lib/http/response-body';
 // The CI mirror's GitHub REST API as scripts/ci/mirror-executor.ts uses it, with the mirror's one
 // fine-grained token (Contents, Workflows and Actions read and write, Metadata read). A failed call
 // throws with its method, path and status, never the response body. Every list reads all its pages
@@ -89,7 +90,8 @@ export function githubMirrorApi(input: {
     }
     return response;
   }
-  const json = async (path: string): Promise<unknown> => (await call('GET', path)).json();
+  const json = async (path: string): Promise<unknown> =>
+    readLimitedJson(await call('GET', path), 4 * 1024 * 1024);
 
   /** Every item of a paged list whose page holds `total_count` and the items under `key`. */
   async function every<T>(path: string, key: string, item: z.ZodType<T>): Promise<T[]> {
@@ -121,7 +123,9 @@ export function githubMirrorApi(input: {
       await response.body?.cancel();
       return undefined;
     }
-    return z.object({ object: z.object({ sha: z.string() }) }).parse(await response.json()).object.sha;
+    return z
+      .object({ object: z.object({ sha: z.string() }) })
+      .parse(await readLimitedJson(response, 4 * 1024 * 1024)).object.sha;
   }
 
   return {
@@ -156,25 +160,7 @@ export function githubMirrorApi(input: {
         await archive.body?.cancel();
         throw new Error(`The artifact archive answered ${archive.status}.`);
       }
-      // Read up to the limit and no further: a larger archive is no result.
-      const chunks: Uint8Array[] = [];
-      let size = 0;
-      const reader = archive.body.getReader();
-      for (let read = await reader.read(); !read.done; read = await reader.read()) {
-        size += read.value.byteLength;
-        if (size > ARCHIVE_LIMIT) {
-          await reader.cancel();
-          throw new Error('The artifact archive is larger than a result.');
-        }
-        chunks.push(read.value);
-      }
-      const bytes = new Uint8Array(size);
-      let offset = 0;
-      for (const chunk of chunks) {
-        bytes.set(chunk, offset);
-        offset += chunk.byteLength;
-      }
-      return bytes;
+      return readLimitedBytes(archive, ARCHIVE_LIMIT);
     },
     async cancel(runId) {
       // 409: the run ended already.
