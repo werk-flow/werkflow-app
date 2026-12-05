@@ -222,7 +222,7 @@ async function draftBaseVersion(
 }
 
 /** What the model reads when the save refused the draft. */
-function saveRefusal(error: string): AiToolResult {
+function draftSaveRefusal(error: string): AiToolResult {
   if (error === 'offer_changed')
     return refuseDraft('Das Angebot wurde inzwischen geändert. Lade es neu und frag noch einmal.');
   if (error === 'offer_not_editable') return refuseDraft('Nur ein Angebot im Entwurf lässt sich ändern.');
@@ -318,7 +318,7 @@ export const positionenEntwerfen = defineTool({
       },
       { threadId: run.threadId, itemKey: run.callKey },
     );
-    if (!saved.success) return saveRefusal(saved.error);
+    if (!saved.success) return draftSaveRefusal(saved.error);
     return { status: 'ok', value: savedValue(parsed.sections, values.titel, saved.contentVersion) };
   },
 });
