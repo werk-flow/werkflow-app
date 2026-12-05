@@ -80,7 +80,7 @@ export const SCHEDULES = {
     },
   },
   'nightly-quarantine': {
-    runs: "The list of quarantined tests in the nightly's summary (scripts/list-quarantines.ts).",
+    runs: 'Deeper property tests and the quarantine summary (scripts/run-property-tests.ts, scripts/list-quarantines.ts).',
     sources: ['nightly.yml#quarantine'],
     trigger: { on: 'time', dispatch: true },
   },

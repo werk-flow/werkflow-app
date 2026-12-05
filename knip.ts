@@ -51,6 +51,8 @@ const config: KnipConfig = {
         'lib/testing/fixtures/*.{ts,tsx}',
         'scripts/*.ts!',
         'scripts/migration/*.ts!',
+        // The review-finding collector, run by the mistake-mining skill.
+        'scripts/review-mining/*.ts!',
         // The staging journeys and their cleanup, run by package scripts (scripts/staging/kit.ts).
         'scripts/staging/{smoke,invoice,cleanup}.ts!',
         // MCP servers Claude Code and Codex start by path (docs/technical/machine-setup.md, step 4).
