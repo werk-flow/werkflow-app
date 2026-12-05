@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { packageUnconfirmedRows } from './leistungspakete-markers';
+import { catalogRow, packageUnconfirmedLayer, packageUnconfirmedRows } from './leistungspakete-markers';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // „Textbaustein anlegen“ (docs/features/commercial-and-finance.md): the new
@@ -39,6 +39,11 @@ for (const width of [375, 1280]) {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(newRow(page)).toHaveCount(1);
     await expect(surface.getByText('2 Textbausteine', { exact: true })).toBeVisible();
+    await expect(packageUnconfirmedRows(page)).toHaveCount(0);
+    await expect(packageUnconfirmedLayer(page)).not.toHaveAttribute('data-unconfirmed-layer');
+    await expect(
+      catalogRow(page, 'Einleitung Wartung').getByRole('button', { name: 'Aktionen öffnen', exact: true }),
+    ).toBeEnabled();
   });
 
   test(`a new Textbaustein shows a pending row before the answer and confirms on the next read at ${width}px`, async ({
@@ -51,9 +56,14 @@ for (const width of [375, 1280]) {
     await answerHeldWrite(page, null);
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(packageUnconfirmedRows(page).filter({ visible: true })).toHaveCount(1);
-    await page.getByRole('button', { name: 'Gespeicherten Stand lesen' }).click();
+    await expect(newRow(page)).toHaveCount(1);
+    await expect(packageUnconfirmedLayer(page)).toHaveAttribute('data-unconfirmed-layer');
+    // Simulate the incoming read even while the success banner covers the fixture control.
+    await page.getByRole('button', { name: 'Gespeicherten Stand lesen' }).dispatchEvent('click');
     await expect(newRow(page)).toBeVisible();
     await expect(packageUnconfirmedRows(page)).toHaveCount(0);
+    await expect(newRow(page)).toHaveCount(1);
+    await expect(packageUnconfirmedLayer(page)).not.toHaveAttribute('data-unconfirmed-layer');
   });
 
   test(`a refused new Textbaustein takes its pending row back and keeps the typed text at ${width}px`, async ({

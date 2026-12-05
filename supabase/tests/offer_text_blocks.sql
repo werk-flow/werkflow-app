@@ -1,6 +1,6 @@
 -- Textbausteine: Admin and Büro keep them at a version with a retry key, an
 -- archived one is never deleted, and no client role and no other organization
--- reads one (migration 20271020190001_keep_textbausteine_for_offers.sql).
+-- reads one (migration 20271105110000_keep_textbausteine_for_offers.sql).
 begin;
 
 insert into auth.users (

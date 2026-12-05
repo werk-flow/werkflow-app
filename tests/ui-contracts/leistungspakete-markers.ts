@@ -9,3 +9,11 @@ export function packageUnconfirmedLayer(page: Page) {
 export function packageUnconfirmedRows(page: Page) {
   return page.locator('[data-row-id][data-unconfirmed]');
 }
+
+/** The visible catalog row containing the named record. */
+export function catalogRow(page: Page, name: string) {
+  return page
+    .locator('[data-row-id]')
+    .filter({ has: page.getByRole('button', { name, exact: true }) })
+    .filter({ visible: true });
+}
