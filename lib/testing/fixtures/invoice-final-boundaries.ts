@@ -101,7 +101,7 @@ world.rpc = ({ name, args }) => {
       error: null,
     };
   }
-  if (name === 'get_invoice_settings') {
+  if (name === 'get_invoice_next_number') {
     return {
       data: {
         version: 1,

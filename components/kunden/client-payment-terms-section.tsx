@@ -113,7 +113,11 @@ function OwnTermsFields({
           onChange={(event) => onChange({ ...form, discountPercent: event.target.value })}
         />
       </Field>
-      <Field label="innerhalb Tagen" htmlFor={FIELD_IDS.discountDays} error={errors[FIELD_IDS.discountDays]}>
+      <Field
+        label="Skontofrist in Tagen"
+        htmlFor={FIELD_IDS.discountDays}
+        error={errors[FIELD_IDS.discountDays]}
+      >
         <Input
           inputMode="numeric"
           autoComplete="off"
