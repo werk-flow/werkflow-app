@@ -1,5 +1,5 @@
 -- The previous release's issue and Storno on the schema with several number series
--- (migration 20271020180001_issue_each_invoice_kind_from_its_number_series.sql): that build checks
+-- (migration 20271105100002_issue_each_invoice_kind_from_its_number_series.sql): that build checks
 -- every issue and Storno under the number get_invoice_settings answers, the next number of the series a
 -- plain Rechnung takes. While that series serves the invoice, issue and Storno work as before. Where
 -- another series serves it, the database refuses invoice_number_moved and takes no number in any series

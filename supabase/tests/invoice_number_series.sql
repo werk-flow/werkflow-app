@@ -1,6 +1,6 @@
 -- Several number series per organization, each invoice kind issued from the
 -- series the Admin chose for it
--- (migration 20271020180001_issue_each_invoice_kind_from_its_number_series.sql):
+-- (migration 20271105100002_issue_each_invoice_kind_from_its_number_series.sql):
 -- R4's series becomes „Standard“ unchanged; each series numbers on its own and
 -- without a gap; a Stornorechnung takes its original's series; no prefix could
 -- print another series' number; a series with an issued invoice keeps its
