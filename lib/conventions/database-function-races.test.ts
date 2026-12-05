@@ -6,6 +6,7 @@ import {
   type Migration,
   outsideQuotes,
 } from './database-functions';
+import unclaimedRetryKeys from './unclaimed-retry-keys.json';
 
 // Tier 2 for "the function locks the rows, repeats the state checks"
 // (docs/technical/code-quality.md, "Write related rows"). A database function
@@ -26,6 +27,17 @@ import {
 // 3. A job's project copied into another row (`select … project_id … into …
 //    from public.jobs`) is read with a lock a project move waits for (`for
 //    share` or stronger), so the copy cannot miss the move.
+// 4. A public function that takes a retry key (`p_…attempt_key`,
+//    `p_idempotency_key`, `p_operation_id`) claims it with
+//    `app_private.claim_write_attempt(organization, actor, key, '<its name>',
+//    request)` after an earlier statement guards that actor, and before any
+//    `return`. A guard refuses on its own: `perform` of a guard named to raise
+//    (`lock_…actor…`, `assert_…`, `require_…`), or `if not <predicate>(…)
+//    then raise`. Guard and claim run on every path: outside an `if` or a
+//    loop, and the claim as its own statement (`perform …` or `v := …`). The claim refuses the key's reuse with a changed request, another
+//    operation or another actor; claimed before the check, it would answer a
+//    caller the check refuses, and a repeat answered before the claim
+//    compares nothing.
 //
 // A semantic race (a reviewed value overwritten, a preview booked against a
 // changed article) stays a review point.
@@ -130,6 +142,82 @@ function unlockedJobProjectCopies(functions: readonly DatabaseFunction[]): strin
   );
 }
 
+/** Reviewed public functions that take a retry key and need no claim, by signature, with the reason. */
+const RETRY_KEY_EXEMPTIONS: Readonly<Record<string, string>> = {
+  'public.get_invoice_created_by_attempt(uuid, uuid, uuid)':
+    'a read: it names the invoice an earlier attempt created and writes nothing',
+};
+
+const RETRY_KEY = /^p_(?:[a-z_0-9]*attempt_key|idempotency_key|operation_id)$/;
+const CLAIM =
+  /\bapp_private\.claim_write_attempt\s*\(\s*([a-z_0-9]+)\s*,\s*([a-z_0-9]+)\s*,\s*([a-z_0-9]+)\s*,\s*'([^']*)'/g;
+
+// A guard named to raise when the actor may not act. A predicate answers whether; `perform` would
+// discard its answer, so it guards only as `if not <predicate>(…) then raise`.
+const GUARD = String.raw`(?:lock_[a-z_0-9]*actor[a-z_0-9]*|assert_[a-z_0-9]+|require_[a-z_0-9]+)`;
+const PREDICATE = String.raw`(?:[a-z_0-9]*_)?(?:is|has|can)_[a-z_0-9]+`;
+const CALLEE = String.raw`(?:app_private|public)\.`;
+
+// What may precede the claim in its statement: it runs whenever the statement does.
+const STANDALONE_CLAIM = /^\s*(?:begin\s+)?(?:perform\s+|[a-z_][a-z_0-9]*\s*:=\s*)$/;
+
+/** The `if` and loop blocks still open at the end of `code`: a statement inside one may not run. */
+function openBlocks(code: string): number {
+  const count = (pattern: RegExp): number => code.match(pattern)?.length ?? 0;
+  // `end if` and `end loop` each hold the word they close.
+  return count(/\bif\b/g) - 2 * count(/\bend\s+if\b/g) + count(/\bloop\b/g) - 2 * count(/\bend\s+loop\b/g);
+}
+
+/** Whether a statement before `index`, on every path, guards `actor`: a raising guard, or a predicate whose false raises. */
+function actorCheckedBefore(code: string, index: number, actor: string): boolean {
+  const call = String.raw`\s*\([^;]*\b${actor}\b`;
+  const raising = new RegExp(String.raw`^\s*(?:begin\s+)?perform\s+${CALLEE}${GUARD}${call}`);
+  const refusedPredicate = new RegExp(
+    String.raw`^\s*(?:begin\s+)?if\s+not\s+${CALLEE}${PREDICATE}${call}[^;]*\bthen\s+raise\b`,
+  );
+  let start = 0;
+  for (const statement of code.slice(0, index).split(';')) {
+    const guards = raising.test(statement) || refusedPredicate.test(statement);
+    if (guards && openBlocks(code.slice(0, start)) === 0) return true;
+    start += statement.length + 1;
+  }
+  return false;
+}
+
+/** Public functions whose retry key no claim guards, keyed by signature, with what is missing. */
+function unclaimedAttempts(functions: readonly DatabaseFunction[]): Map<string, string> {
+  const problems = new Map<string, string>();
+  for (const fn of functions) {
+    const key = fn.parameters.find((name) => RETRY_KEY.test(name));
+    if (!fn.name.startsWith('public.') || !key) continue;
+    const operation = fn.name.slice('public.'.length);
+    const code = outsideQuotes(fn.body);
+    // A call spelled inside a string or an EXECUTE claims nothing.
+    const claim = [...fn.body.matchAll(CLAIM)].find((match) => code.startsWith('app_private', match.index));
+    if (!claim) {
+      problems.set(fn.signature, `${fn.file}: takes ${key} and claims no attempt`);
+      continue;
+    }
+    const [, , actor = '', claimedKey, claimedOperation] = claim;
+    if (claimedKey !== key || claimedOperation !== operation) {
+      problems.set(
+        fn.signature,
+        `${fn.file}: claims ${claimedKey} as '${claimedOperation}', not ${key} as '${operation}'`,
+      );
+    } else if (!actorCheckedBefore(code, claim.index, actor)) {
+      problems.set(fn.signature, `${fn.file}: claims its attempt before it checks ${actor}`);
+    } else if (/\breturn\b/.test(code.slice(0, claim.index))) {
+      problems.set(fn.signature, `${fn.file}: returns before it claims its attempt`);
+    } else if (
+      openBlocks(code.slice(0, claim.index)) !== 0 ||
+      !STANDALONE_CLAIM.test(code.slice(code.lastIndexOf(';', claim.index) + 1, claim.index))
+    ) {
+      problems.set(fn.signature, `${fn.file}: claims its attempt on one branch only`);
+    }
+  }
+  return problems;
+}
+
 const planted = (sql: string): DatabaseFunction[] => latestDatabaseFunctions([{ file: 'planted.sql', sql }]);
 const committed = latestDatabaseFunctions(committedMigrations());
 
@@ -151,6 +239,24 @@ describe('database functions lock what they decide on', () => {
 
   test("a job's project is copied with the job locked", () => {
     expect(unlockedJobProjectCopies(committed)).toEqual([]);
+  });
+
+  test('a retry key is claimed after the actor check', () => {
+    const problems = unclaimedAttempts(committed);
+    const waiting = new Set<string>(unclaimedRetryKeys);
+    const unexplained = [...problems].filter(
+      ([signature]) => !waiting.has(signature) && !(signature in RETRY_KEY_EXEMPTIONS),
+    );
+    expect(
+      unexplained.map(([name, problem]) => `${name}: ${problem}`),
+      'After the actor check, call app_private.claim_write_attempt(p_organization_id, p_actor_id, <the key>, \'<the function name>\', <the request as jsonb>) (docs/technical/code-quality.md, "Write related rows")',
+    ).toEqual([]);
+    const stale = [...waiting, ...Object.keys(RETRY_KEY_EXEMPTIONS)].filter(
+      (signature) => !problems.has(signature),
+    );
+    expect(stale, 'A function now claims its retry key: delete it from unclaimed-retry-keys.json').toEqual(
+      [],
+    );
   });
 });
 
@@ -244,6 +350,93 @@ describe('the probes catch the flagged code', () => {
     expect(
       unlockedClockEvents(planted([...flagged.slice(0, 2), ...lock, ...flagged.slice(2)].join('\n'))),
     ).toEqual([]);
+  });
+
+  test('app#673: a repeat that compares only the customer fails; a claim after the actor check passes', () => {
+    // The replay of record_client_price_condition the review flagged (migration 20270601100000).
+    const guard = '  perform app_private.lock_office_actor(p_organization_id, p_actor_id);';
+    type Slots = { beforeCheck?: string; check?: string; afterCheck?: string; afterReplay?: string };
+    const sql = ({ beforeCheck = '', check = guard, afterCheck = '', afterReplay = '' }: Slots): string =>
+      [
+        'create function public.record_client_price_condition(p_actor_id uuid, p_organization_id uuid,',
+        '  p_client_id uuid, p_attempt_key uuid, p_material_discount_tenths integer)',
+        'returns jsonb language plpgsql as $$ declare v_earlier public.client_price_conditions; begin',
+        beforeCheck,
+        check,
+        afterCheck,
+        '  select * into v_earlier from public.client_price_conditions condition',
+        '  where condition.organization_id = p_organization_id and condition.attempt_key = p_attempt_key;',
+        '  if found then',
+        "    if v_earlier.client_id <> p_client_id then raise exception 'invalid_input'; end if;",
+        "    return jsonb_build_object('conditionId', v_earlier.id);",
+        '  end if;',
+        afterReplay,
+        '  return null; end $$;',
+      ].join('\n');
+    const claim = (operation = 'record_client_price_condition'): string =>
+      `  perform app_private.claim_write_attempt(p_organization_id, p_actor_id, p_attempt_key, '${operation}',
+    jsonb_build_object('clientId', p_client_id, 'material', p_material_discount_tenths));`;
+    const problem = (slots: Slots): string | undefined =>
+      unclaimedAttempts(planted(sql(slots))).get(
+        'public.record_client_price_condition(uuid, uuid, uuid, uuid, integer)',
+      );
+
+    expect(problem({})).toBe('planted.sql: takes p_attempt_key and claims no attempt');
+    expect(problem({ afterCheck: claim() })).toBeUndefined();
+    expect(problem({ beforeCheck: claim() })).toBe(
+      'planted.sql: claims its attempt before it checks p_actor_id',
+    );
+    // A member read or a predicate whose answer decides nothing is no actor check.
+    for (const check of [
+      '  perform 1 from public.organization_members member where member.user_id = p_actor_id;',
+      '  perform app_private.p1_24_has_effective_access(p_organization_id, p_actor_id);',
+      '  if app_private.is_org_admin(p_organization_id, p_actor_id) then null; end if;',
+      '  perform app_private.get_user_admin_or_manager_org_ids(p_actor_id);',
+      '  if p_material_discount_tenths = 0 then perform app_private.lock_office_actor(p_organization_id, p_actor_id); end if;',
+    ]) {
+      expect(problem({ check, afterCheck: claim() }), check).toBe(
+        'planted.sql: claims its attempt before it checks p_actor_id',
+      );
+    }
+    expect(
+      problem({
+        check:
+          "  if not app_private.is_org_admin(p_organization_id, p_actor_id) then raise exception 'not_authorized'",
+        afterCheck: `; end if;\n${claim()}`,
+      }),
+    ).toBeUndefined();
+    // A claim on one branch leaves the other one unclaimed.
+    expect(problem({ afterCheck: `  if p_material_discount_tenths = 0 then\n${claim()}\n  end if;` })).toBe(
+      'planted.sql: claims its attempt on one branch only',
+    );
+    // A claim inside an expression may be skipped as well.
+    expect(
+      problem({
+        afterCheck: claim()
+          .replace('perform ', 'v_earlier := case when p_material_discount_tenths = 0 then ')
+          .replace(/;$/, ' else null end;'),
+      }),
+    ).toBe('planted.sql: claims its attempt on one branch only');
+    // A repeat answered before the claim compares nothing.
+    expect(problem({ afterReplay: claim() })).toBe('planted.sql: returns before it claims its attempt');
+    expect(problem({ afterCheck: claim('save_offer_content') })).toBe(
+      "planted.sql: claims p_attempt_key as 'save_offer_content', not p_attempt_key as 'record_client_price_condition'",
+    );
+    expect(problem({ afterCheck: `  raise notice '${claim().replaceAll("'", "''")}';` })).toBe(
+      'planted.sql: takes p_attempt_key and claims no attempt',
+    );
+  });
+
+  test('a retry key in an app_private step, or a key under another name, needs no claim', () => {
+    const sql = [
+      'create function app_private.invoice_attempt(p_organization_id uuid, p_attempt_key uuid) returns uuid',
+      'language sql as $$ select null::uuid $$;',
+      'create function public.create(p_organization_id uuid, p_request_id uuid) returns void',
+      'language sql as $$ select 1 $$;',
+      'create function public.reserve(p_organization_id uuid, p_idempotency_key uuid) returns void',
+      'language sql as $$ select 1 $$;',
+    ].join('\n');
+    expect([...unclaimedAttempts(planted(sql)).keys()]).toEqual(['public.reserve(uuid, uuid)']);
   });
 
   test("finding 182: a job's project copied without a lock fails, and `for share` passes", () => {
