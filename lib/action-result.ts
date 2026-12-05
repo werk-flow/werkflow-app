@@ -16,6 +16,7 @@ export type SharedFailureCode =
   | 'period_closed'
   | 'load_failed'
   | 'responsibility_load_failed'
+  | 'invoice_check_unavailable'
   | 'unexpected_error';
 
 /**

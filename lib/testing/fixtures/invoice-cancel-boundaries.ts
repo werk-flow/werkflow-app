@@ -13,7 +13,7 @@
 // nothing.
 // supabase/tests/invoice_cancel.sql proves the function.
 import assert from 'node:assert/strict';
-import { mock, setSystemTime } from 'bun:test';
+import { mock, setSystemTime, spyOn } from 'bun:test';
 import { extractText, getDocumentProxy } from 'unpdf';
 import { EMPTY_COMPANY_PROFILE_DETAILS } from '@/lib/company-profile/profile';
 import { readEmbeddedInvoiceXml } from '@/lib/invoicing/embedded-xml';
@@ -245,6 +245,21 @@ world.rpc = ({ name }) => {
     return { data: { ...original, issueSnapshot: snapshot('') }, error: null };
   return { data: name === 'get_invoice_settings' ? settings : null, error: null };
 };
+// A missing rule report is retryable and reaches neither storage nor the issuing transaction.
+const { default: SaxonJS } = await import('saxon-js');
+const missingReport = spyOn(SaxonJS, 'transform').mockResolvedValue({ principalResult: undefined });
+try {
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await cancelInvoice(input), { success: false, error: 'invoice_check_unavailable' });
+  assert.deepEqual(
+    world.rpcCalls.map((call) => call.name),
+    ['get_invoice_with_billing_positions', 'get_invoice_settings'],
+    'an unchecked invoice reached a write',
+  );
+  assert.equal(stored.length, 0, 'an unchecked invoice left a PDF behind');
+} finally {
+  missingReport.mockRestore();
+}
 world.rpcCalls.length = 0;
 const refused = await cancelInvoice(input);
 assert.ok(

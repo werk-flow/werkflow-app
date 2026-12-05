@@ -1,6 +1,7 @@
 'use server';
 
 import type { ActionResult } from '@/lib/action-result';
+import { En16931CheckError } from '@/lib/invoicing/check-en16931';
 import { logError } from '@/lib/logging';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { toJson } from '@/lib/supabase/json';
@@ -147,6 +148,10 @@ export async function issueInvoice(rawInput: IssueInvoiceInput): Promise<IssueIn
       issueChecked(admin, context, input, { snapshot, final }, next, stored),
     );
   } catch (error) {
+    if (error instanceof En16931CheckError) {
+      logError('issueInvoice: rule check unavailable', error);
+      return { success: false, error: 'invoice_check_unavailable' };
+    }
     logError('issueInvoice: unexpected error', error);
     return { success: false, error: 'unexpected_error' };
   }
@@ -210,6 +215,7 @@ async function fileOriginal(
     if (!issued?.issue) return false;
     return await fileInvoiceOriginalFor(createSupabaseAdminClient(), context, { ...issued, ...issued.issue });
   } catch (error) {
+    if (error instanceof En16931CheckError) throw error;
     logError('fileInvoiceOriginal: original not filed', error);
     return false;
   }
@@ -229,6 +235,10 @@ export async function fileInvoiceOriginal(rawInput: FileInvoiceOriginalInput): P
       ? { success: true }
       : { success: false, error: 'original_failed' };
   } catch (error) {
+    if (error instanceof En16931CheckError) {
+      logError('fileInvoiceOriginal: rule check unavailable', error);
+      return { success: false, error: 'invoice_check_unavailable' };
+    }
     logError('fileInvoiceOriginal: unexpected error', error);
     return { success: false, error: 'unexpected_error' };
   }

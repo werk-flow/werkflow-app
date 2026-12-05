@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 
 import type { ActionResult } from '@/lib/action-result';
+import { En16931CheckError } from '@/lib/invoicing/check-en16931';
 import { logError } from '@/lib/logging';
 import { resolveActionContext } from '@/lib/org/action-context';
 import { resolveManagerContext } from '@/lib/org/manager-context';
@@ -89,6 +90,10 @@ export async function submitInvoiceForRelease(
     }
     return { success: true, version: version.data };
   } catch (error) {
+    if (error instanceof En16931CheckError) {
+      logError('submitInvoiceForRelease: rule check unavailable', error);
+      return { success: false, error: 'invoice_check_unavailable' };
+    }
     logError('submitInvoiceForRelease: unexpected error', error);
     return { success: false, error: 'unexpected_error' };
   }
