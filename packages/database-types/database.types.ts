@@ -23655,6 +23655,15 @@ export type Database = {
         };
         Returns: Json;
       };
+      read_organization_export_page_with_invoice_delivery: {
+        Args: {
+          p_after: Json;
+          p_limit: number;
+          p_organization_id: string;
+          p_table: string;
+        };
+        Returns: Json;
+      };
       read_time_correction_applications: {
         Args: {
           p_from?: string;
