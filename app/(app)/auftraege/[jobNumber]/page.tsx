@@ -149,7 +149,7 @@ function jobOrdersSection(
       <WorkChargingBasisSection
         target={{ targetType: 'job', targetId: jobId }}
         bases={chargingResult?.success ? { versions: chargingResult.versions } : 'failed'}
-        order={presence?.job || presence?.project ? 'present' : 'none'}
+        order={presence?.job ? 'present' : presence?.project ? 'project' : 'none'}
       />
     </>
   );

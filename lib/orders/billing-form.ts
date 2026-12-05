@@ -1,5 +1,5 @@
-import { formatQuantity } from '@/lib/document-rendering/format';
-import { centsToEuroInput, parseEuroCents } from '@/lib/price-catalog/money';
+import { formatEuroCents, formatQuantity } from '@/lib/document-rendering/format';
+import { centsToEuroInput, MAX_PRICE_CENTS, parseEuroCents } from '@/lib/price-catalog/money';
 import {
   fitsRemaining,
   openThousandths,
@@ -16,12 +16,14 @@ import {
   type BillingSource,
   type BillingStep,
   type BillingStepPosition,
+  type FestpreisSource,
   type SaveBillingStepInput,
 } from './billing-types';
 
 // The form of one billing step: per source what the office hands on now, how
-// much of what remains, and for material, time and travel at which price. A
-// correction step hands back parts of the positions of the step it names.
+// much of what remains, and for material, time and travel at which price; of
+// a Festpreis a part by its amount. A correction step hands back parts of the
+// positions of the step it names.
 
 type StepPositionInput = SaveBillingStepInput['positions'][number];
 
@@ -30,7 +32,10 @@ export type RowChoice = 'skip' | BillingDecision;
 
 export type RowForm = { choice: RowChoice; quantity: string; price: string; reason: string };
 
-const IN_ORDER_REASON = 'Im Auftragsumfang enthalten';
+const INCLUDED_REASONS = {
+  auftragsumfang: 'Im Auftragsumfang enthalten',
+  festpreis: 'Im Festpreis enthalten',
+} as const;
 const NOT_BILLABLE_REASON = 'Artikel nicht abrechenbar';
 const TIME_CORRECTION_REASON = 'Zeitkorrektur';
 
@@ -105,19 +110,25 @@ function creditForm(
 }
 
 /**
- * What remains prefilled; material in the order's price or of an unbillable
- * article prefilled as excluded, time a Zeitkorrektur lowered as its credit. A
- * source with nothing open takes no part.
+ * What remains prefilled; material in the order's price, time and material in
+ * a Festpreis, and material of an unbillable article prefilled as excluded,
+ * time a Zeitkorrektur lowered as its credit. A source with nothing open
+ * takes no part.
  */
 export function initialRowForm(source: BillingSource): RowForm {
   const remaining = openOf(source);
-  const price = source.price ? centsToEuroInput(source.price.unitPriceCents) : '';
+  // Time and material a Festpreis includes are excluded at 0 € when no list price prefills them.
+  const price = source.price
+    ? centsToEuroInput(source.price.unitPriceCents)
+    : source.includedIn === 'festpreis'
+      ? centsToEuroInput(0)
+      : '';
   if (remaining < 0 && isTimeKind(source.kind)) return { ...creditForm(source, remaining), price };
   const reason =
     remaining === 0
       ? ''
-      : source.kind === 'material' && source.inOrder
-        ? IN_ORDER_REASON
+      : source.includedIn
+        ? INCLUDED_REASONS[source.includedIn]
         : source.notBillable
           ? NOT_BILLABLE_REASON
           : '';
@@ -167,13 +178,94 @@ export function rowAmountCents(
   return positionAmountCents(quantity, { amountCents: price, priceQuantity });
 }
 
-/** The step's positions, or each field's sentence. */
+/** What remains of the Festpreis for a new step, in cents: 0 also once steps handed on more than a lowered price. */
+export function festpreisOpenCents(festpreis: FestpreisSource): number {
+  const { billable, excluded } = festpreis.handedOn;
+  return Math.max(festpreis.fixedPriceCents - billable - excluded, 0);
+}
+
+/** The Festpreis's key in the form. */
+export function festpreisKey(festpreis: FestpreisSource): string {
+  return sourceKey({ kind: 'festpreis', id: festpreis.id });
+}
+
+/** What remains of the Festpreis prefilled as one part, which the office may lower. */
+function initialFestpreisForm(festpreis: FestpreisSource): RowForm {
+  return {
+    choice: 'skip',
+    quantity: '1',
+    price: centsToEuroInput(festpreisOpenCents(festpreis)),
+    reason: '',
+  };
+}
+
+/** The part a billable Festpreis row adds to the step, in cents; null while the save would refuse it. */
+export function festpreisAmountCents(festpreis: FestpreisSource, form: RowForm): number | null {
+  const cents = parseEuroCents(form.price);
+  return form.choice === 'billable' &&
+    typeof cents === 'number' &&
+    cents > 0 &&
+    cents <= festpreisOpenCents(festpreis)
+    ? cents
+    : null;
+}
+
+/**
+ * The Festpreis's part of a step: one Pauschale at the amount the office
+ * names, more than 0 and at most what remains, so it is billed at most once in
+ * total; null while the row takes no part.
+ */
+function festpreisPosition(
+  festpreis: FestpreisSource,
+  form: RowForm,
+  errors: Record<string, string>,
+): StepPositionInput | null {
+  const open = festpreisOpenCents(festpreis);
+  if (form.choice === 'skip' || open === 0) return null;
+  const key = festpreisKey(festpreis);
+  const cents = parseEuroCents(form.price);
+  if (typeof cents !== 'number' || cents === 0 || cents > open)
+    errors[rowFieldId(key, 'price')] =
+      `Gib einen Betrag bis ${formatEuroCents(Math.min(open, MAX_PRICE_CENTS))} an.`;
+  if (form.choice === 'excluded' && !form.reason.trim())
+    errors[rowFieldId(key, 'reason')] = 'Gib einen Grund an.';
+  if (typeof cents !== 'number') return null;
+  return {
+    sourceKind: 'festpreis',
+    sourceId: festpreis.id,
+    quantity: '1',
+    decision: form.choice,
+    reason: form.choice === 'excluded' ? form.reason.trim() : null,
+    unitPriceCents: cents,
+    priceQuantity: 1,
+  };
+}
+
+/** Each row's edit or current default, including sources a refresh added. */
+export function stepForms(
+  sources: readonly BillingSource[],
+  festpreis: FestpreisSource | null,
+  edited: Readonly<Record<string, RowForm>>,
+): Record<string, RowForm> {
+  const forms: Record<string, RowForm> = Object.fromEntries(
+    sources.map((source) => [sourceKey(source), edited[sourceKey(source)] ?? initialRowForm(source)]),
+  );
+  if (festpreis)
+    forms[festpreisKey(festpreis)] = edited[festpreisKey(festpreis)] ?? initialFestpreisForm(festpreis);
+  return forms;
+}
+
+/** The step's positions, the Festpreis's part first, or each field's sentence. */
 export function parseStepForm(
   sources: readonly BillingSource[],
   forms: Readonly<Record<string, RowForm>>,
+  festpreis: FestpreisSource | null = null,
 ): Parsed<StepPositionInput[]> {
   const errors: Record<string, string> = {};
   const positions: StepPositionInput[] = [];
+  const festpreisForm = festpreis && forms[festpreisKey(festpreis)];
+  const part = festpreis && festpreisForm && festpreisPosition(festpreis, festpreisForm, errors);
+  if (part) positions.push(part);
   for (const source of sources) {
     const key = sourceKey(source);
     const form = forms[key];
@@ -186,7 +278,11 @@ export function parseStepForm(
       errors[rowFieldId(key, 'quantity')] =
         `Gib eine Menge bis ${quantityLabel(remaining, source.unitLabel)} an.`;
     }
-    if (price === null || price === undefined) errors[rowFieldId(key, 'price')] = 'Gib einen Preis an.';
+    // A row billed beyond the Festpreis needs its own price, never that 0 € prefill.
+    const unpricedBeyondFestpreis =
+      form.choice === 'billable' && price === 0 && !source.price && source.includedIn === 'festpreis';
+    if (price === null || price === undefined || unpricedBeyondFestpreis)
+      errors[rowFieldId(key, 'price')] = 'Gib einen Preis an.';
     if (
       form.choice === 'billable' &&
       quantity !== null &&
@@ -216,11 +312,13 @@ export function parseStepForm(
  * „Alles Offene abrechnen“ on a work: a new step of everything that remains,
  * each source as the review page prefills it, and a source the page leaves to
  * the office („Nicht in diesem Schritt“) handed on as billable at its
- * prefilled price. Refused where the page would refuse the prefill: for a
- * missing price, or for another field the office has to settle there.
+ * prefilled price; what remains of a Festpreis as one billable part. Refused
+ * where the page would refuse the prefill: for a missing price, or for
+ * another field the office has to settle there.
  */
 export function remainingStepPositions(
   sources: readonly BillingSource[],
+  festpreis: FestpreisSource | null = null,
 ):
   | { ok: true; value: StepPositionInput[] }
   | { ok: false; reason: 'billing_price_missing' | 'billing_needs_review' } {
@@ -229,7 +327,8 @@ export function remainingStepPositions(
     const form = initialRowForm(source);
     forms[sourceKey(source)] = form.choice === 'skip' ? { ...form, choice: 'billable' } : form;
   }
-  const parsed = parseStepForm(sources, forms);
+  if (festpreis) forms[festpreisKey(festpreis)] = { ...initialFestpreisForm(festpreis), choice: 'billable' };
+  const parsed = parseStepForm(sources, forms, festpreis);
   if (parsed.ok) return parsed;
   const priceMissing = sources.some((source) =>
     Boolean(parsed.errors[rowFieldId(sourceKey(source), 'price')]),
@@ -309,6 +408,12 @@ export function parseCorrectionForm(
     if (quantity === null || !fitsRemaining(quantity, held)) {
       errors[rowFieldId(position.id, 'quantity')] =
         `Gib eine Menge bis ${quantityLabel(held, position.unitLabel)} an.`;
+      continue;
+    }
+    // A Festpreis part is one Pauschale at its amount: it goes back whole, and its amount is open again.
+    if (position.sourceKind === 'festpreis' && quantity !== held) {
+      errors[rowFieldId(position.id, 'quantity')] =
+        `Nimm den Teil ganz zurück: ${quantityLabel(held, position.unitLabel)}.`;
       continue;
     }
     parsed.push({ positionId: position.id, quantity: quantityText(-quantity) });

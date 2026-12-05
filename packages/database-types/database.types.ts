@@ -499,6 +499,7 @@ export type Database = {
         Row: {
           amount_cents: number;
           change_line_id: string | null;
+          charging_basis_id: string | null;
           cost_amount_cents: number | null;
           cost_price_quantity: number | null;
           decision: string;
@@ -524,6 +525,7 @@ export type Database = {
         Insert: {
           amount_cents: number;
           change_line_id?: string | null;
+          charging_basis_id?: string | null;
           cost_amount_cents?: number | null;
           cost_price_quantity?: number | null;
           decision: string;
@@ -549,6 +551,7 @@ export type Database = {
         Update: {
           amount_cents?: number;
           change_line_id?: string | null;
+          charging_basis_id?: string | null;
           cost_amount_cents?: number | null;
           cost_price_quantity?: number | null;
           decision?: string;
@@ -577,6 +580,13 @@ export type Database = {
             columns: ["change_line_id", "organization_id"];
             isOneToOne: false;
             referencedRelation: "order_change_lines";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "billing_step_positions_charging_basis_fk";
+            columns: ["charging_basis_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "work_charging_bases";
             referencedColumns: ["id", "organization_id"];
           },
           {

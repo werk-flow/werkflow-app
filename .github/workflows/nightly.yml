@@ -95,7 +95,7 @@ jobs:
   quarantine:
     # A skipped test carries a quarantine comment that names its planning
     # issue (test-hygiene/no-excluded-test); the nightly summary lists them all.
-    name: Quarantined tests
+    name: Properties and quarantines
     if: ${{ !inputs.alert_proof }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -103,6 +103,10 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: ./.github/actions/setup
       - run: bun scripts/list-quarantines.ts | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Deeper property tests
+        env:
+          WERKFLOW_PROPERTY_RUNS: '500'
+        run: bun run test:properties
 
   proof:
     name: Alert proof
@@ -143,7 +147,8 @@ jobs:
           RESULTS: ${{ join(needs.*.result, ' ') }}
           SKIPPED_FULL_RUN: ${{ needs.decide.result == 'success' && needs.decide.outputs.head_has_full_run == 'true' }}
         # A night that skipped the full run speaks only for a failed job of its own (the quarantine
-        # list): a green one would close an alert that a full run opened, without running one.
+        # list and deeper properties): a green one would close an alert that a full run opened,
+        # without running one.
         run: |
           if test "$SKIPPED_FULL_RUN" = true && ! grep -qE 'failure|cancelled' <<< "$RESULTS"; then
             echo "The head's full run is green and this night ran none; the alert stays as it is."
