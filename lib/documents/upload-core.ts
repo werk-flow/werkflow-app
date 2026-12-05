@@ -137,10 +137,10 @@ type DocumentUploadRegistration = {
   /** The person the upload is for: only refuses, never authorizes. */
   expectedUploaderId?: string | undefined;
   /**
-   * Keeps the staging object until the registration settles (`copyStagedUpload`,
-   * passed in by the caller): the caller removes it after a success, a confirmed
-   * refusal removes it here, and after an unknown outcome it stays, so the next
-   * try copies it again without a new upload.
+   * Keeps the staging object after the copy (`copyStagedUpload`, passed in by
+   * the caller), which removes it once the registration settled: a retry after
+   * a refusal the device may resend, or an unknown outcome, copies it again
+   * without a new upload. A refusal of the target still removes it here.
    */
   keepStaging?: (scope: { organizationId: string; path: string }) => Promise<PromotedUpload>;
 };
@@ -231,8 +231,6 @@ export async function registerDocumentUpload(
     );
     // Only this registration wrote its copy; a concurrent one that committed registered its own.
     await discardRefusedCopy(caller.orgId, storagePath, error);
-    if (registration.keepStaging && isConfirmedWriteRefusal(error))
-      await discardStagedUpload(caller.orgId, uploadPath);
     return failure;
   }
 

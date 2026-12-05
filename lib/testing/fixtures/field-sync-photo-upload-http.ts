@@ -12,7 +12,7 @@
 // document was deleted.
 import assert from 'node:assert/strict';
 import { S3Client, S3ServiceException } from '@aws-sdk/client-s3';
-import { spyOn } from 'bun:test';
+import { setSystemTime, spyOn } from 'bun:test';
 import { z } from '@/lib/zod';
 import {
   CALLER_ID,
@@ -24,6 +24,7 @@ import {
 } from './action-boundary-world';
 import { installInMemoryBucket } from './in-memory-bucket';
 
+setSystemTime(new Date('2026-12-05T07:45:00.000Z'));
 const bucket = installInMemoryBucket();
 const COWORKER_ID = '3d000000-0000-4000-8000-000000000002';
 const assignedJobId = '3d000000-0000-4000-8000-000000000020';
@@ -247,7 +248,7 @@ assert.equal(issued.contentType, 'image/jpeg');
 const signed = new URL(issued.uploadUrl);
 assert.equal(decodeURIComponent(signed.pathname), `/synthetic-bucket/${ownKey}`, 'the URL signs another key');
 assert.match(signed.searchParams.get('X-Amz-SignedHeaders') ?? '', /content-type/);
-assert.ok(Date.parse(issued.expiresAt) > Date.now(), 'the ticket expired at issue');
+assert.equal(issued.expiresAt, '2026-12-05T08:15:00.000Z', 'the signed PUT is not valid for 30 minutes');
 assert.deepEqual(Object.keys(ticketSchema.strict().parse(firstTicket.body)).sort(), [
   'contentType',
   'documentId',
@@ -365,17 +366,28 @@ for (const [jobId, expected] of [
 }
 assert.equal(registrations().length, 0, 'a refused registration reached the database function');
 
-// A registration whose outcome stays unknown keeps the staged bytes: the resend registers them
-// without a new transfer.
+// A registration whose outcome stays unknown, or that the database refused for a reason the device
+// may resend, keeps the staged bytes: the resend registers them without a new transfer.
 const realRpc = world.rpc;
-world.rpc = () => {
-  world.rpc = realRpc;
-  return { data: null, error: { message: 'synthetic connection reset' } };
-};
+/** The next registration call answers `error`; with `commit`, after the database wrote it. */
+function nextRegistrationFails(error: { code?: string; message: string }, commit = false): void {
+  world.rpc = async (call) => {
+    if (call.name !== 'finalize_document_upload') return realRpc(call);
+    world.rpc = realRpc;
+    if (commit) await realRpc(call);
+    return { data: null, error };
+  };
+}
 const accepted = register({ documentId });
-assert.deepEqual(await send(accepted), { operationId: accepted.operationId, ...unavailable });
-assert.deepEqual(bucket.get(ownKey), photoBytes, 'an unknown outcome removed the staged bytes');
-assert.deepEqual(await state(documentId), { status: 200, body: { documentId, state: 'uploaded' } });
+for (const error of [
+  { message: 'synthetic connection reset' },
+  { code: 'P0001', message: 'synthetic_retryable_refusal' },
+]) {
+  nextRegistrationFails(error);
+  assert.deepEqual(await send(accepted), { operationId: accepted.operationId, ...unavailable });
+  assert.deepEqual(bucket.get(ownKey), photoBytes, `${error.message} removed the staged bytes`);
+  assert.deepEqual(await state(documentId), { status: 200, body: { documentId, state: 'uploaded' } });
+}
 
 // The resend registers once, under the server's organization, person, job and a key of its own
 // beside the staged one, never the staging key. The staged bytes go once the database confirmed it.
@@ -384,8 +396,8 @@ assert.deepEqual(await send(accepted), {
   outcome: 'accepted',
   code: 'accepted',
 });
-assert.equal(registrations().length, 2);
-const registration = registrations()[1];
+assert.equal(registrations().length, 3);
+const registration = registrations()[2];
 assert.ok(registration);
 assert.equal(registration.args.p_actor_id, CALLER_ID);
 assert.equal(registration.args.p_organization_id, ORGANIZATION_A);
@@ -430,7 +442,7 @@ for (const payload of [
     code: 'idempotency_conflict',
   });
 }
-assert.equal(registrations().length, 2, 'a resend registered the photo again');
+assert.equal(registrations().length, 3, 'a resend registered the photo again');
 // A registered id takes no new bytes.
 assert.deepEqual(await ticket(first), {
   status: 409,
@@ -460,7 +472,7 @@ assert.deepEqual(await send(accepted), {
   outcome: 'replayed',
   code: 'replayed',
 });
-assert.equal(registrations().length, 2, 'a resend after the deletion registered the photo again');
+assert.equal(registrations().length, 3, 'a resend after the deletion registered the photo again');
 assert.deepEqual(await state(documentId), { status: 200, body: { documentId, state: 'registered' } });
 
 // An id another organization's document holds (ids are unique across organizations) ends in a
@@ -474,6 +486,89 @@ assert.deepEqual(await send(elsewhere), {
   code: 'idempotency_conflict',
 });
 assert.equal(bucket.has(stagingKey(CALLER_ID, takenElsewhere)), false);
+
+// An id a coworker's document of the same organization holds is no registration of this claim:
+// a conflict, never replayed, and the state never reads registered.
+const takenHere = await stagedPhoto();
+tableOf('documents').push({
+  id: takenHere,
+  organization_id: ORGANIZATION_A,
+  folder_id: null,
+  storage_path: `${ORGANIZATION_A}/${takenHere}/${COWORKER_ID}/${id()}-~foto`,
+  original_file_name: 'Zähler.jpg',
+  display_name: 'Zähler.jpg',
+  current_version_number: 1,
+  uploaded_by: COWORKER_ID,
+  deleted_at: null,
+});
+const collision = register({ documentId: takenHere });
+assert.deepEqual(await send(collision), {
+  operationId: collision.operationId,
+  outcome: 'rejected',
+  code: 'idempotency_conflict',
+});
+assert.equal(bucket.has(stagingKey(CALLER_ID, takenHere)), false);
+assert.deepEqual(await state(takenHere), { status: 200, body: { documentId: takenHere, state: 'reserved' } });
+
+// A registration that committed while its answer got lost leaves no mark on the claim. Its first
+// version's key still proves it after the office saved a new version, and the deletion's audit event
+// after a permanent deletion, so the resend answers replayed and a deleted photo never comes back.
+const lostAnswer = await stagedPhoto();
+nextRegistrationFails({ message: 'synthetic connection reset' }, true);
+const lostRegistration = register({ documentId: lostAnswer });
+assert.deepEqual(await send(lostRegistration), { operationId: lostRegistration.operationId, ...unavailable });
+const committed = tableOf('documents').find((row) => row.id === lostAnswer);
+assert.ok(committed, 'the lost registration did not commit');
+const firstVersionPath = String(committed.storage_path);
+const secondVersionPath = `${ORGANIZATION_A}/${lostAnswer}/versions/${id()}/2-Heizraum.jpg`;
+tableOf('document_versions').push({
+  id: id(),
+  organization_id: ORGANIZATION_A,
+  document_id: lostAnswer,
+  version_number: 1,
+  storage_path: firstVersionPath,
+});
+Object.assign(committed, { storage_path: secondVersionPath, current_version_number: 2 });
+assert.deepEqual(await state(lostAnswer), {
+  status: 200,
+  body: { documentId: lostAnswer, state: 'registered' },
+});
+for (const table of ['documents', 'document_links', 'document_versions']) {
+  const rows = tableOf(table);
+  rows.splice(
+    0,
+    rows.length,
+    ...rows.filter((row) => row.id !== lostAnswer && row.document_id !== lostAnswer),
+  );
+}
+tableOf('document_audit_events').push({
+  id: id(),
+  organization_id: ORGANIZATION_A,
+  document_id: null,
+  actor_id: CALLER_ID,
+  event_type: 'permanently_deleted',
+  created_at: '2026-12-05T08:00:00.000Z',
+  event_payload: {
+    documentId: lostAnswer,
+    displayName: 'Heizraum.jpg',
+    storagePaths: [secondVersionPath, firstVersionPath],
+  },
+});
+const registeredBefore = registrations().length;
+world.failingTables.add('document_audit_events');
+assert.deepEqual(await send(lostRegistration), { operationId: lostRegistration.operationId, ...unavailable });
+world.failingTables.delete('document_audit_events');
+assert.deepEqual(await send(lostRegistration), {
+  operationId: lostRegistration.operationId,
+  outcome: 'replayed',
+  code: 'replayed',
+});
+assert.equal(registrations().length, registeredBefore, 'a resend registered a deleted photo again');
+assert.equal(bucket.has(stagingKey(CALLER_ID, lostAnswer)), false, 'a replay kept the staged bytes');
+assert.deepEqual(await state(lostAnswer), {
+  status: 200,
+  body: { documentId: lostAnswer, state: 'registered' },
+});
 
 // The office needs no assignment: Büro claims a photo on any job of its organization.
 signInAs(world, 'buero');
@@ -497,8 +592,8 @@ const takeover = register({ documentId: coworkerDocumentId });
 assert.deepEqual(await send(takeover), { operationId: takeover.operationId, ...forbidden });
 assert.deepEqual(await state(coworkerDocumentId), { status: 403, body: forbidden });
 assert.deepEqual(await ticket({ ...coworkerPhoto }), { status: 403, body: forbidden });
-// The unknown outcome, the registration, the id taken elsewhere and the coworker's.
-assert.equal(registrations().length, 4);
+// Two retryable answers, the registration, the id taken elsewhere, the lost answer and the coworker's.
+assert.equal(registrations().length, 6);
 
 // A read that cannot complete is a retry, never a state or a refusal, and the staged bytes wait.
 failStorage(2);
