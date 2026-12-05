@@ -185,20 +185,78 @@ export function scriptsCiRuns(
  * it, the runner integration pilots run, and the SQL and static jobs take every registered group.
  * What a diff misses runs in main's full run within hours. Every other statement of these modules
  * stays runner logic. As runner logic, rows ran every browser group for 13 of 45 merged PRs
- * (werk-flow/werkflow-planning#294).
+ * (werk-flow/werkflow-planning#294), and again when rows moved to modules of their own that were
+ * not listed here (werk-flow/werkflow-app#863).
+ *
+ * A row is a top-level `const` of data (`isRowDeclaration`); one whose value runs code is logic.
+ * `EVERY_DECLARATION` marks a module that holds nothing but rows: each such `const` is one, so a new list there is a row too; its imports, types and any
+ * other statement stay logic.
+ * A unit test fails for a data-only module of the runner folders missing here (registry-rows.test.ts).
  */
-export const REGISTRY_ROWS: Readonly<Record<string, readonly string[]>> = {
+export const EVERY_DECLARATION = 'every declaration';
+export const REGISTRY_ROWS: Readonly<Record<string, readonly string[] | typeof EVERY_DECLARATION>> = {
   'lib/testing/selection/test-groups.ts': ['TEST_SCOPE_PREFIXES', 'auditDefinitions', 'sqlDefinitions'],
+  'lib/testing/selection/sql-file-lists.ts': EVERY_DECLARATION,
   'lib/testing/selection/component-areas.ts': ['COMPONENT_AREAS'],
   'lib/testing/selection/dialog-inventory.ts': ['DIALOG_INVENTORY'],
-  'lib/testing/selection/mobile-route-inventory.ts': [
-    'MANAGER_PHONE_ROUTES',
-    'DYNAMIC_PHONE_ROUTES',
-    'PHONE_REDIRECTS',
-    'EMPLOYEE_PHONE_ROUTES',
-    'EMPLOYEE_WORK_PACKS',
-  ],
+  'lib/testing/selection/service-dialog-inventory.ts': EVERY_DECLARATION,
+  'lib/testing/selection/page-tab-inventory.ts': EVERY_DECLARATION,
+  'lib/testing/selection/mobile-route-inventory.ts': EVERY_DECLARATION,
+  'lib/testing/selection/surface-groups.ts': ['MANAGER_GROUPS', 'PART_GROUPS', 'FIELD_GROUPS'],
+  'lib/testing/selection/unit-script-inputs.ts': EVERY_DECLARATION,
 };
+
+/**
+ * Whether an expression is data: strings, numbers, booleans, arrays and objects of them, and
+ * references to other data (`sql.OFFER_SQL_FILES`, `...SERVICE_DIALOG_INVENTORY`). A call, a
+ * function or any other expression runs code while the planner loads the module.
+ */
+function isData(node: ts.Expression): boolean {
+  if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isParenthesizedExpression(node))
+    return isData(node.expression);
+  if (ts.isArrayLiteralExpression(node))
+    return node.elements.every((element) =>
+      isData(ts.isSpreadElement(element) ? element.expression : element),
+    );
+  if (ts.isObjectLiteralExpression(node))
+    return node.properties.every((property) =>
+      ts.isSpreadAssignment(property)
+        ? isData(property.expression)
+        : (ts.isShorthandPropertyAssignment(property) && !property.objectAssignmentInitializer) ||
+          (ts.isPropertyAssignment(property) &&
+            !ts.isComputedPropertyName(property.name) &&
+            isData(property.initializer)),
+    );
+  if (ts.isPropertyAccessExpression(node)) return isData(node.expression);
+  if (ts.isPrefixUnaryExpression(node)) return ts.isNumericLiteral(node.operand);
+  return (
+    ts.isIdentifier(node) ||
+    ts.isStringLiteral(node) ||
+    ts.isNoSubstitutionTemplateLiteral(node) ||
+    ts.isNumericLiteral(node) ||
+    node.kind === ts.SyntaxKind.TrueKeyword ||
+    node.kind === ts.SyntaxKind.FalseKeyword ||
+    node.kind === ts.SyntaxKind.NullKeyword
+  );
+}
+
+/** A top-level `const` of data alone, named by `rows` or any one with `EVERY_DECLARATION`. */
+export function isRowDeclaration(
+  statement: ts.Statement,
+  rows: readonly string[] | typeof EVERY_DECLARATION = EVERY_DECLARATION,
+): statement is ts.VariableStatement {
+  if (!ts.isVariableStatement(statement)) return false;
+  const [declaration, ...more] = statement.declarationList.declarations;
+  return (
+    declaration !== undefined &&
+    !more.length &&
+    ts.isIdentifier(declaration.name) &&
+    (rows === EVERY_DECLARATION || rows.includes(declaration.name.text)) &&
+    (statement.declarationList.flags & ts.NodeFlags.BlockScoped) === ts.NodeFlags.Const &&
+    declaration.initializer !== undefined &&
+    isData(declaration.initializer)
+  );
+}
 
 /** Whether a registry's two versions differ only inside its `REGISTRY_ROWS`; comments do not count. */
 export function changesOnlyRows(file: string, before: string, after: string): boolean {
@@ -206,16 +264,11 @@ export function changesOnlyRows(file: string, before: string, after: string): bo
   if (!rows) return false;
   const logic = (source: string): string[] => {
     const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
-    return tree.statements.map((statement) => {
-      const [declaration, ...more] = ts.isVariableStatement(statement)
-        ? statement.declarationList.declarations
-        : [];
-      return declaration &&
-        !more.length &&
-        ts.isIdentifier(declaration.name) &&
-        rows.includes(declaration.name.text)
-        ? `rows ${declaration.name.text}: ${declaration.type?.getText(tree) ?? ''}`
-        : statement.getText(tree);
+    return tree.statements.flatMap((statement) => {
+      if (!isRowDeclaration(statement, rows)) return [statement.getText(tree)];
+      if (rows === EVERY_DECLARATION) return [];
+      const [declaration] = statement.declarationList.declarations;
+      return [`rows ${declaration?.name.getText(tree)}: ${declaration?.type?.getText(tree) ?? ''}`];
     });
   };
   return JSON.stringify(logic(before)) === JSON.stringify(logic(after));

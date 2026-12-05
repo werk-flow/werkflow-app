@@ -19,12 +19,14 @@ Write each test at its boundary while building the behavior.
 
 Keep assertions valid across equivalent implementations. Prove a regression test fails on the broken case. Preserve catalog coverage. An author-rule test opens with `// Rule test:`.
 
+The [unit preload](../../scripts/unit-test-preload.ts) fails a file that leaves a global double installed.
+
 ### Property tests
 
 Money, time and date rules get property tests of their spec's invariants.
 
 1. List the module in `lib/testing/property-test-areas/`; write `<module>.property.test.ts` (`lib/conventions/property-tests.test.ts`).
-2. Set no seed or run count. `bun run test:properties` draws a fresh seed; `WERKFLOW_PROPERTY_SEED=<seed>` replays one. Keep counterexamples in `examples`.
+2. Set no seed or run count; nightly `test:properties` draws fresh seeds and logs the replay command. Keep counterexamples in `examples`.
 3. Found bugs' counterexamples stay `test.failing` cases, no `fc.assert`, under `// known bug: werk-flow/werkflow-planning#<n> <why>`.
 
 ### Write a spec that stands alone
@@ -38,8 +40,8 @@ Money, time and date rules get property tests of their spec's invariants.
 ### Run checks while you work
 
 1. After each edit, run `bun run test:unit <path>`, `bun run test:ui <spec>`, or `bun run test:verify --group <id>`.
-2. Before pushing, run `bun run check:changed` on your changes since the merge base, including uncommitted files. After merging `main`, run `bun run test:unit` to cover interactions with incoming changes.
-3. Use `bun run test:plan` to see why each group runs.
+2. Before pushing, run `bun run check:changed` on your changes since the merge base, including uncommitted files. After merging `main`, run `bun run test:unit`.
+3. `bun run test:plan` shows why each group runs.
 4. Run the plan with `bun run test:verify` ([on Boat](boat-verification.md) with a key).
 
 Declare custom convention scan inputs with repository-relative globs in `// check:changed scans <globs>`.
@@ -215,7 +217,7 @@ Check these first.
 - Commit `.only`, or a skip without `// quarantine: werk-flow/werkflow-planning#<n> <why>` above it. Never quarantine a security, SQL or action-boundary test.
 - Wait on the clock (a sleep, `waitForTimeout`, a deadline loop). Wait on the fact.
 - Set a per-test timeout or a non-zero retry.
-- Read the wall clock in a unit test. Pin it with `setSystemTime` or an injected clock.
+- Read an unpinned clock in a test or fixture; pin it (`eslint-rules/test-hygiene-rules.mjs` names how).
 - Mint a golden cleanup marker outside the seed module.
 - Locate a control in a spec by its copy, a parent hop, a CSS class, an id or an attribute.
 - Compare `count()` reads taken once. Poll them together with `expect.poll`.

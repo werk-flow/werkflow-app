@@ -15,10 +15,17 @@ export default async function BillingReviewRoute({
   const result = await readBillingReview({ targetType: kind, targetId });
   return (
     <>
-      {/* A use, a return, a step with material elsewhere, recorded time or a decided Zeitkorrektur reads the review
-          again, also after a failed read. */}
+      {/* Material, time, Nachträge, charging bases and offer conversions refresh the review. */}
       <LiveRouteRefresh
-        tables={['job_material_lines', 'time_entries', 'time_segments', 'time_correction_requests']}
+        tables={[
+          'job_material_lines',
+          'time_entries',
+          'time_segments',
+          'time_correction_requests',
+          'jobs',
+          'projects',
+          'work_artifacts',
+        ]}
       />
       <BillingReviewPage result={result} />
     </>

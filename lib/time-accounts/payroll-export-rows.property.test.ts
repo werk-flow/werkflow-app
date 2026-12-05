@@ -404,6 +404,64 @@ describe('The rows of a payroll export', () => {
     );
   });
 
+  test('keep each employee’s allocated minutes with their source owner', () => {
+    fc.assert(
+      fc.property(exportArbitrary, (drawn) => {
+        const { allocationRows } = buildPayrollExportRows(sourcesOf(drawn), periodOf(drawn));
+        for (const employee of EMPLOYEES) {
+          const allocated = allocationRows
+            .filter((row) => row.employeeRecordId === employee)
+            .reduce((total, row) => total + row.creditedMinutes, 0);
+          const withSources = drawn.dailies.filter(
+            (day) => day.employee === employee && day.sources.some((seconds) => seconds > 0),
+          );
+          expect(allocated).toBe(withSources.reduce((total, day) => total + day.creditedMinutes, 0));
+        }
+      }),
+    );
+  });
+
+  test('reconcile each employee’s exported closing balance with credit, target, opening and events', () => {
+    fc.assert(
+      fc.property(exportArbitrary, (drawn) => {
+        const sources = sourcesOf(drawn);
+        // Draw a consistent closed result. Other properties deliberately draw fields
+        // independently to prove the export carries them without silently recalculating.
+        sources.employeeResults = sources.employeeResults.map((result) => {
+          const credited = sources.dailyResults
+            .filter((day) => day.employee_record_id === result.employee_record_id)
+            .reduce((sum, day) => sum + day.credited_minutes, 0);
+          const events = sources.accountEvents
+            .filter((event) => event.employee_record_id === result.employee_record_id)
+            .reduce((sum, event) => sum + event.minutes, 0);
+          const delta = credited - result.target_minutes + events;
+          return {
+            ...result,
+            credited_minutes: credited,
+            account_event_minutes: events,
+            period_delta_minutes: delta,
+            closing_balance_minutes: result.previous_balance_minutes + delta,
+          };
+        });
+        const { valueRows } = buildPayrollExportRows(sources, periodOf(drawn));
+        for (const employee of EMPLOYEES) {
+          const sum = (kind: string) =>
+            valueRows
+              .filter((row) => row.employeeRecordId === employee && row.valueKind === kind)
+              .reduce((total, row) => total + row.minutes, 0);
+          expect(sum('closing_balance')).toBe(
+            sum('opening_balance') +
+              sum('effective_attendance') -
+              sum('target') +
+              sum('manual_adjustment') +
+              sum('expiry') +
+              sum('payout'),
+          );
+        }
+      }),
+    );
+  });
+
   test('carry a correction exactly when it moved time between the month’s Berlin midnights', () => {
     fc.assert(
       fc.property(exportArbitrary, (drawn) => {
