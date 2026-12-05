@@ -1,3 +1,4 @@
+import { readLimitedText } from '../../lib/http/response-body';
 import { randomBytes } from 'node:crypto';
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -141,7 +142,7 @@ async function json(response: Response, step: string): Promise<unknown> {
     await response.body?.cancel();
     throw new StagingFailure(`${step} answered ${response.status}.`);
   }
-  const text = await response.text();
+  const text = await readLimitedText(response, 4 * 1024 * 1024);
   try {
     return JSON.parse(text);
   } catch {

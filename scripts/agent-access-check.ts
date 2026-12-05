@@ -1,3 +1,4 @@
+import { readLimitedJson } from '../lib/http/response-body';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -86,7 +87,7 @@ async function readOnlyModeOff(token: string, ref: string): Promise<Outcome> {
       await response.body?.cancel();
       return readOnlyModeOffOutcome(response.status, undefined);
     }
-    return readOnlyModeOffOutcome(200, await response.json());
+    return readOnlyModeOffOutcome(200, await readLimitedJson(response, 4 * 1024 * 1024));
   } catch {
     return { verdict: 'failed', reason: "DEV's read-only state could not be read" };
   }
@@ -107,7 +108,8 @@ async function writeRefused(token: string): Promise<Outcome> {
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ query: 'create temporary table agent_access_write_probe (id int)' }),
     });
-    if (response.status === 400) return [400, queryErrorSqlState(await response.json())];
+    if (response.status === 400)
+      return [400, queryErrorSqlState(await readLimitedJson(response, 4 * 1024 * 1024))];
     await response.body?.cancel();
     return [response.status, undefined];
   };
@@ -141,7 +143,7 @@ async function sandboxOnly(key: string): Promise<Verdict> {
       headers: { Authorization: `Bearer ${key}` },
     });
     if (!response.ok) return statusVerdict(response, () => 'failed');
-    return sandboxVerdict(await response.json());
+    return sandboxVerdict(await readLimitedJson(response, 4 * 1024 * 1024));
   });
 }
 

@@ -1,3 +1,4 @@
+import { readLimitedText } from '../lib/http/response-body';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -548,7 +549,7 @@ async function main(): Promise<void> {
               { expiresIn: 60 },
             );
             const download = await fetch(signed, { redirect: 'error', signal: AbortSignal.timeout(10_000) });
-            if (!download.ok || (await download.text()) !== first.content)
+            if (!download.ok || (await readLimitedText(download, 1024)) !== first.content)
               throw new Error('Restored signed capability failed.');
             const unsigned = new URL(signed);
             unsigned.search = '';
