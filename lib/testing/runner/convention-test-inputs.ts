@@ -1,7 +1,13 @@
 import ts from 'typescript';
 import { resolveSpecifier } from '../../conventions/action-prechecks-scan';
 import { PRODUCT_ROOTS, productSourceRoot } from '../../conventions/product-sources';
-import { listsRepositoryFiles } from './repository-walks';
+import {
+  NAMES_LISTER,
+  NO_LISTING,
+  repositoryListing,
+  type ImportedListing,
+  type Listing,
+} from './repository-walks';
 
 const DIRECTORY = 'lib/conventions';
 const EXTENSIONS = ['.ts', '.tsx', '.mjs', '/index.ts', '/index.tsx', '/index.mjs'];
@@ -11,10 +17,11 @@ const TEST = /\.test\.(?:ts|tsx|mjs)$/;
 export const UNIT_TEST = /^(?:lib|apps\/mobile\/src)\/.+\.test\.(?:ts|tsx|mjs)$/;
 /** A call to one of these lists files by a pattern. */
 const TREE_READER = /^(?:glob(?:Sync)?|scanSync)$/;
-const LISTER = /readdir|opendir|ls-files|trackedFiles/;
-/** Text any file that walks the tree or imports a scanner helper contains; the rest need no parse. */
+/** Text any file that scans the tree or imports a scanner helper contains, besides calls to listers. */
 const MAY_SCAN =
-  /readdir|opendir|ls-files|trackedFiles|Glob\b|\bglob(?:Sync)?\b|scanSync|listProductSources|conventions\/|check:changed scans/;
+  /readdir|opendir|ls-files|ls-tree|\bgrep\b|Glob\b|\bglob(?:Sync)?\b|scanSync|listProductSources|conventions\/|check:changed scans/;
+const DECLARATION = /^\/\/ check:changed scans (.+)$/gm;
+const DECLARES = /^\/\/ check:changed scans /m;
 
 type Scan = {
   roots: ReadonlySet<string>;
@@ -73,8 +80,79 @@ function createsScannerGlob(
   return isGlob && !(ts.isPropertyAccessExpression(parent) && parent.name.text === 'match');
 }
 
-function scanOf(file: string, text: string): Scan {
-  const globs = [...text.matchAll(/^\/\/ check:changed scans (.+)$/gm)].flatMap((match) =>
+function listsForImporters(listing: Listing): boolean {
+  return listing.module || listing.functions.size > 0 || listing.parameters.size > 0;
+}
+
+/**
+ * A module specifier after `from`, `import` or `require(`. Text that only looks like one, in a string
+ * or a comment, adds an import, which selects more, never less; and it reads far faster than a parse.
+ */
+const SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)['"]([^'"\n]+)['"]/g;
+
+/** The repository files an import of `file` can name. */
+function importedFiles(file: string, text: string): string[] {
+  return [...text.matchAll(SPECIFIER)].flatMap(([, specifier]) => {
+    const path = specifier === undefined ? undefined : resolveSpecifier(file, specifier);
+    if (!path?.startsWith('lib/')) return [];
+    return SOURCE.test(path) ? [path] : EXTENSIONS.map((extension) => path + extension);
+  });
+}
+
+type SourceIndex = {
+  parsed: (file: string, text: string) => ts.SourceFile;
+  importsOf: (file: string, text: string) => string[];
+  /** The listing of a lib module for its importers. */
+  listingOf: (file: string) => Listing;
+  importedListing: (file: string) => ImportedListing;
+};
+
+/**
+ * The parses, imports and listings of the files in `sources`, each made once. A module that
+ * declares its inputs lists nothing for its importers, who inherit its declaration; so does the
+ * product source walker, whose callers are selected by the roots they pass. A module in an import
+ * cycle sees the modules still being read as listing nothing.
+ */
+function indexOf(sources: ReadonlyMap<string, string>): SourceIndex {
+  const parses = new Map<string, ts.SourceFile>();
+  const imports = new Map<string, string[]>();
+  const listings = new Map<string, Listing>();
+  const parsed = (file: string, text: string): ts.SourceFile => {
+    const known = parses.get(file) ?? ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+    parses.set(file, known);
+    return known;
+  };
+  const importsOf = (file: string, text: string): string[] => {
+    const known = imports.get(file) ?? importedFiles(file, text);
+    imports.set(file, known);
+    return known;
+  };
+  const listingOf = (file: string): Listing => {
+    const known = listings.get(file);
+    if (known) return known;
+    listings.set(file, NO_LISTING);
+    const text = sources.get(file);
+    if (text === undefined || file === `${DIRECTORY}/product-sources.ts` || DECLARES.test(text))
+      return NO_LISTING;
+    if (!NAMES_LISTER.test(text) && !importsOf(file, text).some((path) => listsForImporters(listingOf(path))))
+      return NO_LISTING;
+    const listing = repositoryListing(parsed(file, text), importedListing(file));
+    listings.set(file, listing);
+    return listing;
+  };
+  const importedListing =
+    (file: string): ImportedListing =>
+    (specifier) => {
+      const path = resolveSpecifier(file, specifier);
+      if (!path) return NO_LISTING;
+      const candidates = SOURCE.test(path) ? [path] : EXTENSIONS.map((extension) => path + extension);
+      return candidates.map(listingOf).find(listsForImporters) ?? NO_LISTING;
+    };
+  return { parsed, importsOf, listingOf, importedListing };
+}
+
+function scanOf(file: string, text: string, index: SourceIndex): Scan {
+  const globs = [...text.matchAll(DECLARATION)].flatMap((match) =>
     (match[1] ?? '')
       .trim()
       .split(/\s+/)
@@ -82,7 +160,7 @@ function scanOf(file: string, text: string): Scan {
       .map((pattern) => new Bun.Glob(pattern)),
   );
   const roots = new Set<string>();
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const source = index.parsed(file, text);
   const imported = globConstructors(source);
   let walksTree = false;
   function visit(node: ts.Node): void {
@@ -98,32 +176,36 @@ function scanOf(file: string, text: string): Scan {
   }
   if (file !== `${DIRECTORY}/product-sources.ts`) {
     visit(source);
-    if (!walksTree && globs.length === 0 && LISTER.test(text)) walksTree = listsRepositoryFiles(source);
+    if (!walksTree && globs.length === 0)
+      walksTree = repositoryListing(source, index.importedListing(file)).repository;
     if (walksTree && globs.length === 0)
       throw new Error(
         `${file} walks repository files. Declare its inputs with // check:changed scans <globs>.`,
       );
   }
 
-  const imports = ts.preProcessFile(text).importedFiles.flatMap(({ fileName }) => {
-    const path = resolveSpecifier(file, fileName);
-    if (!path?.startsWith(`${DIRECTORY}/`)) return [];
-    return SOURCE.test(path) ? [path] : EXTENSIONS.map((extension) => path + extension);
-  });
-  return { roots, globs, imports };
+  return { roots, globs, imports: index.importsOf(file, text) };
 }
 
 /**
  * The unit tests that scan a changed file: by a `// check:changed scans <globs>` declaration, or by
- * the product roots they pass to `listProductSources`, in the test or a lib/conventions helper it
- * imports. Throws for a test or helper that walks repository files without declaring them.
+ * the product roots they pass to `listProductSources`, in the test or a lib helper it imports.
+ * Throws for a unit test or lib/conventions helper that walks repository files without declaring
+ * them. `sources` holds the unit tests and the lib modules they may import.
  */
 export function scannerTestsFor(changed: readonly string[], sources: ReadonlyMap<string, string>): string[] {
   if (changed.length === 0) return [];
+  const index = indexOf(sources);
+  const callsLister = (file: string, source: string): boolean =>
+    index.importsOf(file, source).some((path) => listsForImporters(index.listingOf(path)));
   const scans = new Map<string, Scan>();
   for (const [file, source] of sources)
-    if (file.startsWith(`${DIRECTORY}/`) || (UNIT_TEST.test(file) && MAY_SCAN.test(source)))
-      scans.set(file, scanOf(file, source));
+    if (
+      file.startsWith(`${DIRECTORY}/`) ||
+      DECLARES.test(source) ||
+      (UNIT_TEST.test(file) && (MAY_SCAN.test(source) || callsLister(file, source)))
+    )
+      scans.set(file, scanOf(file, source, index));
   const affected = new Set<string>();
   const changedRoots = changed.map(productSourceRoot).filter((root) => root !== undefined);
   for (const [file, { roots, globs }] of scans) {

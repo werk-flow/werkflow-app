@@ -1,4 +1,5 @@
 // Rule test: no browser permission test loses its trigger in a change plan.
+// check:changed scans tests/{ui-contracts,golden}/**/*.spec.ts lib/**/*.test.{ts,tsx,mjs} apps/mobile/src/**/*.test.{ts,tsx}
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

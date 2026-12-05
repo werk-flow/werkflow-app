@@ -183,6 +183,36 @@ for (const entry of readdirSync(resolve(repositoryRoot, 'lib'), { withFileTypes:
   expect(select('docs/README.md')).toEqual([]);
 });
 
+test('a unit test that walks the repository through a lib helper needs an input glob', () => {
+  const sources = new Map([
+    [
+      'lib/orders/walk.ts',
+      "import { readdirSync } from 'node:fs'; export function files() { return readdirSync('app'); }",
+    ],
+    [
+      'lib/orders/list.ts',
+      "import { readdirSync } from 'node:fs'; export function list(root) { return readdirSync(root); }",
+    ],
+  ]);
+  const select = (test: string, source: string): string[] => {
+    sources.set(test, source);
+    return changedCheckPlan(['lib/orders/reads.ts'], () => false, sources).unitTests;
+  };
+  expect(() => select('lib/orders/files.test.ts', "import { files } from './walk'; files();")).toThrow(
+    'lib/orders/files.test.ts walks repository files',
+  );
+  sources.delete('lib/orders/files.test.ts');
+  expect(() =>
+    select(
+      'lib/orders/list.test.ts',
+      "import { list } from './list'; list(resolve(import.meta.dir, '../..'));",
+    ),
+  ).toThrow('lib/orders/list.test.ts walks repository files');
+  expect(
+    select('lib/orders/list.test.ts', "import { list } from './list'; list(temporaryDirectory('x'));"),
+  ).toEqual([]);
+});
+
 test('a glob created in a scanner helper declares the inputs its importing test inherits', () => {
   const scanner = 'lib/conventions/custom-scanner.test.ts';
   const helper = 'lib/conventions/order-files.ts';

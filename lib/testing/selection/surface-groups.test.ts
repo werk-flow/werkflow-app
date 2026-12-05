@@ -1,4 +1,5 @@
 // Rule test: every surface group is a registered audit group, and every page, tab and dialog of the inventories runs in exactly one surface test.
+// check:changed scans tests/{ui-contracts,golden}/**/*.spec.ts lib/**/*.test.{ts,tsx,mjs} apps/mobile/src/**/*.test.{ts,tsx}
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 

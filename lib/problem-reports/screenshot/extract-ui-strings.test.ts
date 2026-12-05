@@ -1,3 +1,4 @@
+// check:changed scans {app,components,lib}/**/*.{ts,tsx}
 import { describe, expect, test } from 'bun:test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';

@@ -1,4 +1,5 @@
 // Rule test: a tab set without TabsContent panels declares panels={false}, so its tabs point at no missing panel.
+// check:changed scans {app,components}/**/*.{ts,tsx}
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 import ts from 'typescript';

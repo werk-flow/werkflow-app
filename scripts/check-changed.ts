@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   CHANGED_CHECK_BASE,
+  SELECTION_SOURCES,
   changedCheckPlan,
   isChangedCheckFile,
   testSelectionSourcesOf,
@@ -36,21 +37,7 @@ const changed = [
   ]),
 ];
 const selectionSources = testSelectionSourcesOf(
-  git(
-    'ls-files',
-    '--cached',
-    '--others',
-    '--exclude-standard',
-    '-z',
-    'lib/*.test.ts',
-    'lib/*.test.tsx',
-    'lib/*.test.mjs',
-    'apps/mobile/src/*.test.ts',
-    'apps/mobile/src/*.test.tsx',
-    'lib/conventions/*.ts',
-    'lib/conventions/*.tsx',
-    'lib/conventions/*.mjs',
-  ),
+  git('ls-files', '--cached', '--others', '--exclude-standard', '-z', ...SELECTION_SOURCES),
   present,
   (file) => readFileSync(resolve(repositoryRoot, file), 'utf8'),
 );
