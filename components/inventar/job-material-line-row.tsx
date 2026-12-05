@@ -5,6 +5,8 @@ import { CheckCircle2, Hammer, PackageCheck, Pencil, RotateCcw, Trash2 } from 'l
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
+import { TextLink } from '@/components/ui/text-link';
+import { PURCHASE_ORDER_STATE_LABELS } from '@/lib/inventory/order-schemas';
 import type { InventoryLocation, JobMaterialLine } from '@/lib/inventory/types';
 import {
   formatInventoryQuantity,
@@ -138,6 +140,12 @@ function MaterialLineSummary({
       <p className="mt-2 text-xs text-muted-foreground">
         Lager: {line.preferredLocationName ?? 'Nicht festgelegt'}
       </p>
+      {line.order && (
+        <p className="mt-1 text-xs text-muted-foreground">
+          {`Bestellt bei ${line.order.supplierName} · ${PURCHASE_ORDER_STATE_LABELS[line.order.state]} · `}
+          <TextLink href={`/inventar/bestellungen/${line.order.orderId}`}>Bestellung öffnen</TextLink>
+        </p>
+      )}
       {line.reservations.length > 0 && (
         <p className="mt-1 text-xs text-muted-foreground">
           Reserviert:{' '}

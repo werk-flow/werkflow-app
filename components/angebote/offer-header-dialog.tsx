@@ -45,6 +45,7 @@ import {
   offerTitleError,
 } from './offer-customer-fields';
 import { OfferSkontoTierFields } from './offer-skonto-tier-fields';
+import { TextBlockPicker } from './textbausteine/text-block-picker';
 
 const VALID_UNTIL_FIELD = 'offer-valid-until';
 const OWNER_FIELD = 'offer-owner';
@@ -334,6 +335,14 @@ function OfferTextFields({
           disabled={pending}
         />
       </Field>
+      <TextBlockPicker
+        kind="einleitung"
+        id="offer-opening-text-block"
+        label="Textbaustein in die Einleitung einfügen"
+        current={form.openingText}
+        onInsert={(openingText) => setForm({ ...form, openingText })}
+        disabled={pending}
+      />
       <Field label="Schluss" htmlFor="offer-closing-text">
         <Textarea
           value={form.closingText}
@@ -343,6 +352,14 @@ function OfferTextFields({
           disabled={pending}
         />
       </Field>
+      <TextBlockPicker
+        kind="schluss"
+        id="offer-closing-text-block"
+        label="Textbaustein in den Schluss einfügen"
+        current={form.closingText}
+        onInsert={(closingText) => setForm({ ...form, closingText })}
+        disabled={pending}
+      />
     </section>
   );
 }

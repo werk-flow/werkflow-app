@@ -82,7 +82,8 @@ export function InvoiceCatalogLine({
     void run(async () => {
       setError(null);
       const result = await readInvoiceLineSource({ kind, id }).catch(() => null);
-      setPicked('');
+      // A pick made while this one was read stays picked.
+      setPicked((current) => (current === id ? '' : current));
       if (!result?.success) {
         setError(result ? describeFailure(result.error, CATALOG_FAILURE_MESSAGES, ADD_FAILED) : ADD_FAILED);
         return;

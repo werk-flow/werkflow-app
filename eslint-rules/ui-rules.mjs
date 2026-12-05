@@ -4,6 +4,8 @@
 
 import { relative, resolve } from 'node:path';
 
+import { variableOf } from './bindings.mjs';
+
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '..');
 
 const SPACED_CONTAINER_CLASS = /(?:^|\s)(?:gap-|space-y-|space-x-|items-center|flex-row|sr-only)/;
@@ -842,6 +844,183 @@ const pendingResetOnFailureRule = {
   },
 };
 
+// Control props through which a user edits a state: the registry's change
+// handlers, and a setter handed to a child form section (`setForm={setForm}`).
+const EDIT_PROP = /^(?:onChange|onValueChange|onCheckedChange|onInput|set[A-Z]\w*)$/;
+
+/** Each `const [state, setState] = useState(…)` of the file: setter variable to state variable and name. */
+function stateSettersOf(program, sourceCode) {
+  const setters = new Map();
+  walk(program, sourceCode.visitorKeys, (node) => {
+    if (node.type !== 'VariableDeclarator' || node.id.type !== 'ArrayPattern') return;
+    const callee = node.init?.type === 'CallExpression' ? node.init.callee : null;
+    const name = callee?.type === 'MemberExpression' ? callee.property.name : callee?.name;
+    const [state, setter] = node.id.elements;
+    if (name !== 'useState' || state?.type !== 'Identifier' || setter?.type !== 'Identifier') return;
+    setters.set(variableOf(setter, sourceCode), {
+      variable: variableOf(state, sourceCode),
+      name: state.name,
+    });
+  });
+  return setters;
+}
+
+/** The identifiers `node` reads, property names excluded. */
+function identifiersIn(node, visitorKeys) {
+  const identifiers = [];
+  walk(node, visitorKeys, (inner) => {
+    const parent = inner.parent;
+    const propertyName = parent?.type === 'MemberExpression' && parent.property === inner && !parent.computed;
+    if (inner.type === 'Identifier' && !propertyName) identifiers.push(inner);
+  });
+  return identifiers;
+}
+
+/** The values of the props whose name matches `pattern`. */
+function propValues(program, visitorKeys, pattern) {
+  const values = [];
+  walk(program, visitorKeys, (node) => {
+    if (node.type !== 'JSXAttribute' || node.name.type !== 'JSXIdentifier') return;
+    if (pattern.test(node.name.name) && node.value?.type === 'JSXExpressionContainer')
+      values.push(node.value);
+  });
+  return values;
+}
+
+// The function a local name holds (`const changeName = (event) => …`), whose body a prop then runs.
+function localFunctionOf(variable) {
+  const definition = variable?.defs[0]?.node;
+  if (definition?.type === 'FunctionDeclaration') return definition;
+  const init = definition?.type === 'VariableDeclarator' ? definition.init : null;
+  return init?.type === 'ArrowFunctionExpression' || init?.type === 'FunctionExpression' ? init : null;
+}
+
+/**
+ * Setters of the states a user types into. A change handler, the local
+ * function it names, or a handed-down setter prop reads the setter's binding;
+ * and a control shows the state as its value: by binding, or by name through
+ * the parameter of a child form section that receives it.
+ */
+function fieldSettersOf(program, sourceCode) {
+  const { visitorKeys } = sourceCode;
+  const changed = new Set();
+  for (const value of propValues(program, visitorKeys, EDIT_PROP)) {
+    for (const identifier of identifiersIn(value, visitorKeys)) {
+      const variable = variableOf(identifier, sourceCode);
+      changed.add(variable);
+      const handler = localFunctionOf(variable);
+      if (handler)
+        identifiersIn(handler.body, visitorKeys).forEach((inner) =>
+          changed.add(variableOf(inner, sourceCode)),
+        );
+    }
+  }
+  const shownVariables = new Set();
+  const shownParameters = new Set();
+  for (const value of propValues(program, visitorKeys, /^(?:value|checked|values)$/)) {
+    for (const identifier of identifiersIn(value, visitorKeys)) {
+      const variable = variableOf(identifier, sourceCode);
+      if (variable?.defs[0]?.type === 'Parameter') shownParameters.add(identifier.name);
+      else shownVariables.add(variable);
+    }
+  }
+  const fields = new Map();
+  for (const [setter, state] of stateSettersOf(program, sourceCode)) {
+    const shown = shownVariables.has(state.variable) || shownParameters.has(state.name);
+    if (changed.has(setter) && shown) fields.set(setter, state.name);
+  }
+  return fields;
+}
+
+function walk(node, visitorKeys, visit) {
+  if (!node || typeof node.type !== 'string') return;
+  visit(node);
+  for (const key of visitorKeys[node.type] ?? []) {
+    const child = node[key];
+    if (Array.isArray(child)) child.forEach((item) => walk(item, visitorKeys, visit));
+    else walk(child, visitorKeys, visit);
+  }
+}
+
+// A callback of `.then`, `.catch` or `.finally` runs after the answer as a whole.
+function isAnswerCallback(fn) {
+  const call = fn.parent;
+  return (
+    call?.type === 'CallExpression' &&
+    call.arguments.includes(fn) &&
+    call.callee.type === 'MemberExpression' &&
+    call.callee.property.type === 'Identifier' &&
+    ['then', 'catch', 'finally'].includes(call.callee.property.name)
+  );
+}
+
+// An updater that reads the current value decides per edit; one that ignores it overwrites.
+function readsCurrentValue(argument, visitorKeys) {
+  if (argument.type !== 'ArrowFunctionExpression' && argument.type !== 'FunctionExpression') return false;
+  const [param] = argument.params;
+  if (param?.type !== 'Identifier') return param !== undefined;
+  let read = false;
+  walk(argument.body, visitorKeys, (node) => {
+    if (node.type === 'Identifier' && node.name === param.name) read = true;
+  });
+  return read;
+}
+
+/**
+ * A save's answer that sets a form field by hand overwrites what the user
+ * typed while the save ran: the fields stay editable, and the success or
+ * failure handler lands later (the article price form, the offer editor and
+ * the KI composer: werk-flow/werkflow-planning#811). The shared form path
+ * `useFormDraft` (`hooks/use-form-draft.ts`) applies an answer only to a
+ * draft unchanged since the send. Reported: after an await, or in a `.then`,
+ * `.catch` or `.finally` callback, the setter of a field given a value or an
+ * updater that ignores the current value. A field is a state a control shows
+ * as its `value` or `checked` and a change handler sets. Out of sight: a form
+ * kept in a `.ts` hook, and a field reset inside an updater that also reads
+ * the current value.
+ */
+const saveAnswerKeepsNewerEditsRule = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      overwrite:
+        '`{{setter}}` sets the edited field `{{state}}` after the save answers, so it overwrites what the user typed meanwhile. Keep the form in `useFormDraft` (hooks/use-form-draft.ts) and call `saved(sent, next)`, which leaves a draft changed since the send as it is.',
+    },
+  },
+  create(context) {
+    const { sourceCode } = context;
+    const { visitorKeys } = sourceCode;
+    let fields = new Map();
+    function check(fn) {
+      const whole = isAnswerCallback(fn);
+      if (!fn.async && !whole) return;
+      const nodes = ownNodes(fn, visitorKeys);
+      const awaits = nodes.filter((node) => node.type === 'AwaitExpression');
+      for (const call of nodes) {
+        if (call.type !== 'CallExpression' || call.callee.type !== 'Identifier') continue;
+        const setter = variableOf(call.callee, sourceCode);
+        if (!fields.has(setter) || call.arguments.length !== 1) continue;
+        const afterAnswer = whole || awaits.some((node) => node.range[0] < call.range[1]);
+        if (!afterAnswer || readsCurrentValue(call.arguments[0], visitorKeys)) continue;
+        context.report({
+          node: call,
+          messageId: 'overwrite',
+          data: { setter: call.callee.name, state: fields.get(setter) },
+        });
+      }
+    }
+    return {
+      Program(program) {
+        fields = fieldSettersOf(program, sourceCode);
+      },
+      FunctionDeclaration: check,
+      FunctionExpression: check,
+      ArrowFunctionExpression: check,
+    };
+  },
+};
+
 function isCaptureOption(node) {
   if (!node) return false;
   if (node.type === 'Literal') return node.value === true;
@@ -1604,6 +1783,7 @@ export const uiRules = {
     'no-raw-controls': noRawControlsRule,
     'no-block-in-paragraph': noBlockInParagraphRule,
     'pending-reset-on-failure': pendingResetOnFailureRule,
+    'save-answer-keeps-newer-edits': saveAnswerKeepsNewerEditsRule,
     'global-key-handler-respects-consumed': globalKeyHandlerRespectsConsumedRule,
     'dialog-pending-while-waiting': dialogPendingWhileWaitingRule,
     'no-derived-state-effect': noDerivedStateEffectRule,

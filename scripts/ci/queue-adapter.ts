@@ -272,7 +272,9 @@ export function createQueueAdapter(options: {
     });
   let nameWithOwner: string[] | undefined;
   const repositoryName = (): string[] =>
-    (nameWithOwner ??= gh('api', 'repos/{owner}/{repo}', '--jq', '.full_name').trim().split('/'));
+    (nameWithOwner ??= gh('api', '--paginate', 'repos/{owner}/{repo}', '--jq', '.full_name')
+      .trim()
+      .split('/'));
   const { appId } = options;
   /** A queued PR's `Check` from the App's check runs on its head; other PRs keep GitHub's status. */
   const withAppCheck = (pull: QueuedPull): QueuedPull =>

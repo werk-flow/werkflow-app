@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { RegionLoadError } from '@/components/shared/region-load-error';
+import { useFormDraft } from '@/hooks/use-form-draft';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useReportPending } from '@/hooks/use-report-pending';
 import { describeFailure } from '@werkflow/copy/action-messages';
@@ -38,6 +39,7 @@ import {
 } from '@/lib/inventory/article-terms-format';
 
 type PriceForm = { kind: ArticlePriceKind; amount: string; priceQuantity: PriceQuantity; validFrom: string };
+type EditPriceForm = (change: Partial<PriceForm>) => void;
 
 const emptyPriceForm = (priceDate: string): PriceForm => ({
   kind: 'purchase',
@@ -80,7 +82,7 @@ export function ArticlePricesPanel({
   onClose: () => void;
   onPendingChange: (pending: boolean) => void;
 }) {
-  const [form, setForm] = useState(() => emptyPriceForm(priceDate));
+  const { draft: form, edit, saved } = useFormDraft(() => emptyPriceForm(priceDate));
   const [attempted, setAttempted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { run, isPending } = usePendingTask();
@@ -93,16 +95,16 @@ export function ArticlePricesPanel({
     setAttempted(true);
     const amountCents = parseEuroCents(form.amount);
     if (focusFirstInvalidField(errors) || amountCents === null || amountCents === undefined) return;
-    const submitted = form;
+    const sent = form;
     void run(async () => {
       setError(null);
       const result = await onAdd({
         itemId,
         unit: baseUnit,
-        kind: form.kind,
+        kind: sent.kind,
         amountCents,
-        priceQuantity: form.priceQuantity,
-        validFrom: form.validFrom,
+        priceQuantity: sent.priceQuantity,
+        validFrom: sent.validFrom,
       }).catch(() => null);
       if (!result?.success) {
         setError(
@@ -115,8 +117,7 @@ export function ArticlePricesPanel({
         return;
       }
       setAttempted(false);
-      // An edit made while the write ran stays: only the saved draft is cleared.
-      setForm((current) => (current === submitted ? emptyPriceForm(priceDate) : current));
+      saved(sent, emptyPriceForm(priceDate));
     });
   };
 
@@ -124,13 +125,7 @@ export function ArticlePricesPanel({
     <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
       <DialogBody className="space-y-6 py-1">
         <RecordedPrices prices={prices} priceDate={priceDate} />
-        <ArticleNewPriceSection
-          form={form}
-          setForm={setForm}
-          errors={shown}
-          error={error}
-          baseUnit={baseUnit}
-        />
+        <ArticleNewPriceSection form={form} edit={edit} errors={shown} error={error} baseUnit={baseUnit} />
       </DialogBody>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
@@ -144,13 +139,13 @@ export function ArticlePricesPanel({
   );
 }
 
-function PriceKindField({ form, setForm }: { form: PriceForm; setForm: (form: PriceForm) => void }) {
+function PriceKindField({ form, edit }: { form: PriceForm; edit: EditPriceForm }) {
   return (
     <Field label="Art" htmlFor="article-price-kind">
       <Select
         value={form.kind}
         onValueChange={(value) => {
-          if (value === 'purchase' || value === 'sale') setForm({ ...form, kind: value });
+          if (value === 'purchase' || value === 'sale') edit({ kind: value });
         }}
       >
         <SelectTrigger>
@@ -168,11 +163,11 @@ function PriceKindField({ form, setForm }: { form: PriceForm; setForm: (form: Pr
 /** The base units one price is stated for: 1, 10, 100 or 1000. */
 function PriceQuantityField({
   form,
-  setForm,
+  edit,
   baseUnit,
 }: {
   form: PriceForm;
-  setForm: (form: PriceForm) => void;
+  edit: EditPriceForm;
   baseUnit: string;
 }) {
   return (
@@ -185,7 +180,7 @@ function PriceQuantityField({
         value={String(form.priceQuantity)}
         onValueChange={(value) => {
           const quantity = PRICE_QUANTITIES.find((candidate) => String(candidate) === value);
-          if (quantity) setForm({ ...form, priceQuantity: quantity });
+          if (quantity) edit({ priceQuantity: quantity });
         }}
       >
         <SelectTrigger>
@@ -206,13 +201,13 @@ function PriceQuantityField({
 /** The form section of the next price: kind, first day, amount and price quantity. */
 function ArticleNewPriceSection({
   form,
-  setForm,
+  edit,
   errors,
   error,
   baseUnit,
 }: {
   form: PriceForm;
-  setForm: (form: PriceForm) => void;
+  edit: EditPriceForm;
   errors: Partial<ReturnType<typeof priceFormErrors>>;
   error: string | null;
   baseUnit: string;
@@ -225,7 +220,7 @@ function ArticleNewPriceSection({
         behält seinen Einkaufspreis.
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
-        <PriceKindField form={form} setForm={setForm} />
+        <PriceKindField form={form} edit={edit} />
         <Field
           label="Gültig ab"
           htmlFor="article-price-valid-from"
@@ -236,7 +231,7 @@ function ArticleNewPriceSection({
             id="article-price-valid-from"
             ariaLabel="Gültig ab"
             value={parseIsoLocalDate(form.validFrom)}
-            onChange={(date) => setForm({ ...form, validFrom: date ? toLocalDateString(date) : '' })}
+            onChange={(date) => edit({ validFrom: date ? toLocalDateString(date) : '' })}
           />
         </Field>
         <Field
@@ -250,10 +245,10 @@ function ArticleNewPriceSection({
             autoComplete="off"
             placeholder="0,00"
             value={form.amount}
-            onChange={(event) => setForm({ ...form, amount: event.target.value })}
+            onChange={(event) => edit({ amount: event.target.value })}
           />
         </Field>
-        <PriceQuantityField form={form} setForm={setForm} baseUnit={baseUnit} />
+        <PriceQuantityField form={form} edit={edit} baseUnit={baseUnit} />
       </div>
       <ErrorText>{error}</ErrorText>
     </section>
