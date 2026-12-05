@@ -3743,6 +3743,108 @@ export type Database = {
           },
         ];
       };
+      inventory_ids_baskets: {
+        Row: {
+          expires_at: string;
+          failure: string | null;
+          header: Json | null;
+          id: string;
+          job_id: string | null;
+          line_count: number | null;
+          lines: Json | null;
+          location_id: string | null;
+          opened_at: string;
+          opened_by: string;
+          organization_id: string;
+          project_id: string | null;
+          received_at: string | null;
+          return_flag_missing: boolean | null;
+          return_kind: string | null;
+          state: string;
+          supplier_id: string;
+          token_hash: string;
+          wholesaler_key: string;
+        };
+        Insert: {
+          expires_at: string;
+          failure?: string | null;
+          header?: Json | null;
+          id?: string;
+          job_id?: string | null;
+          line_count?: number | null;
+          lines?: Json | null;
+          location_id?: string | null;
+          opened_at?: string;
+          opened_by: string;
+          organization_id: string;
+          project_id?: string | null;
+          received_at?: string | null;
+          return_flag_missing?: boolean | null;
+          return_kind?: string | null;
+          state?: string;
+          supplier_id: string;
+          token_hash: string;
+          wholesaler_key: string;
+        };
+        Update: {
+          expires_at?: string;
+          failure?: string | null;
+          header?: Json | null;
+          id?: string;
+          job_id?: string | null;
+          line_count?: number | null;
+          lines?: Json | null;
+          location_id?: string | null;
+          opened_at?: string;
+          opened_by?: string;
+          organization_id?: string;
+          project_id?: string | null;
+          received_at?: string | null;
+          return_flag_missing?: boolean | null;
+          return_kind?: string | null;
+          state?: string;
+          supplier_id?: string;
+          token_hash?: string;
+          wholesaler_key?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "inventory_ids_baskets_job_id_organization_id_fkey";
+            columns: ["job_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "jobs";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "inventory_ids_baskets_location_id_organization_id_fkey";
+            columns: ["location_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_locations";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "inventory_ids_baskets_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "inventory_ids_baskets_project_id_organization_id_fkey";
+            columns: ["project_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "inventory_ids_baskets_supplier_id_organization_id_fkey";
+            columns: ["supplier_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_suppliers";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
       inventory_import_batches: {
         Row: {
           booked_by: string | null;
@@ -23880,6 +23982,17 @@ export type Database = {
       };
       read_work_lead_scope: {
         Args: { p_organization_id: string; p_user_id: string };
+        Returns: Json;
+      };
+      receive_ids_basket: {
+        Args: {
+          p_failure: string;
+          p_header: Json;
+          p_lines: Json;
+          p_return_flag_missing: boolean;
+          p_return_kind: string;
+          p_token_hash: string;
+        };
         Returns: Json;
       };
       record_ai_approval: {

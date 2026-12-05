@@ -57,7 +57,7 @@ Offline, the owner runs `bun scripts/migration/profile-export.ts <export-folder>
 ### Requests
 
 - **Server Actions.** Every exported action and [agent tool](../features/ai-automations.md#add-an-agent-tool) has a boundary test for a foreign id or a lower role, unless it is self-scoped and takes no id.
-- **Route handlers.** Each handler or its action authenticates the caller; field sync also takes bearer tokens, Stripe's and Resend's webhooks only signatures. No response or redirect carries an error's message or details.
+- **Route handlers.** Each handler or its action authenticates the caller; field sync also takes bearer tokens, Stripe's and Resend's webhooks only signatures. The cross-site IDS basket return (`/api/ids/warenkorb/<token>`) takes only its one-time token, never a cookie. No response or redirect carries an error's message or details.
 - **Auth links.** No browser client reads a URL session (`auth-url-session.spec.ts`). A GET redeems an invite only after a code exchange in that request; a reset hash waits in an httpOnly cookie for the reset page's click (`lib/auth/recovery-link.ts`).
 - **Email in URLs.** No URL carries a provider message or email address. The next step reads the address from an httpOnly cookie scoped to its page (`lib/auth/address-cookies.ts`), the invite row, or the session.
 - **Page routing.** `proxy.ts` sends a sessionless visitor away from every authenticated area; route a new one there. `app/(app)/layout.tsx` checks the session again and is the authority.
@@ -66,7 +66,7 @@ Offline, the owner runs `bun scripts/migration/profile-export.ts <export-folder>
 - **Organization.** The cookie and `X-WerkFlow-Organization` are hints; the server selects only a current membership ([0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-03-selecting-an-organization-with-a-request-header)).
 - **Joining.** Join codes are cryptographically random. A code creates a join request, never a membership; only an Admin or Büro approval in that organization creates it, in one database function. A signed-in user gets limited join attempts per hour.
 - **Cross-organization writes.** A write naming another record checks it belongs to the caller's organization and, where applicable, the same person.
-- **Abuse limits.** Invite mail, document mail, invite redemption, join codes, email-change codes, the simulated payment, WerkFlow KI turns and health checks pass a limit per subject. A limiter that cannot decide refuses; the health check proceeds. A subject reaches the database only as a keyed hash.
+- **Abuse limits.** Each action of `lib/security/rate-limit.ts` passes a limit per subject. A limiter that cannot decide refuses; the health check proceeds. A subject reaches the database only as a keyed hash.
 
 ### Database
 

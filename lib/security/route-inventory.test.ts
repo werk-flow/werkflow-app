@@ -165,6 +165,11 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
       "verified cookie identity; reads only the caller's own open reservation and re-reads its customer's newest subscription from Stripe, recorded as its signal would; takes nothing from the query string; redirects only to fixed paths, private no-store",
     mustCall: ['getAuthenticatedUser', 'readOpenReservation', 'readNewestSubscription', 'recordSubscription'],
   },
+  'app/api/ids/warenkorb/[token]/route.ts': {
+    authorization:
+      "no session: the wholesaler shop's cross-site basket post is authorized only by the one-time token in its path, checked for shape, then claimed by its SHA-256 in one database call that takes organization, user, wholesaler, supplier and target from the token's row and rechecks the opening user's role and access; a per-address limit before any read, a 2 MiB counted body, a parser that refuses any DTD; reads and sets no cookie (proxy.ts skips the path); unknown, used and expired tokens get one fixed page; logs carry fixed labels only",
+    mustCall: ['isHookTokenShape', 'consumeRateLimit', 'readHookBody', 'readBasketXml', 'hashHookToken'],
+  },
   'app/api/csp-report/route.ts': {
     authorization:
       'unauthenticated by design: receives the browser reports of the enforced script policy, reads and writes nothing, bounds the body, and logs a redacted summary without script samples or query strings',
