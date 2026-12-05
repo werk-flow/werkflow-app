@@ -26,7 +26,7 @@ A reviewer told to find problems always finds some, so more rounds never mean a 
 1. Run `git status --short`. Leave unrelated changes out. If they do not separate cleanly, ask.
 2. Run `git fetch origin`. The base is `git merge-base HEAD origin/main`.
 3. Commit locally. Sol's worktree starts from your last commit.
-4. Run `bun run check:changed` and the focused tests. Note any failure in the brief.
+4. Run `bun run check:changed` and the focused tests; for a PR that fixes a defect, `bun run test:fails-first` too. Note any failure in the brief.
 5. Before round 1, push and open the PR as a draft (the `file-pr` skill). Never push while a round runs.
 
 ## 2. Start a round
