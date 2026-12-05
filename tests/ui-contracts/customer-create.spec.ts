@@ -79,3 +79,35 @@ test('a draft with a match lists it with its reasons and saves only on the secon
   await answerHeldWrite(page, null);
   await expect(page.getByRole('alert').filter({ hasText: 'Kunde erfolgreich erstellt!' })).toBeVisible();
 });
+
+// Invoice email validates before the server sees any personal data.
+test('an invalid invoice email marks and focuses its field without saving', async ({ page }) => {
+  await page.getByLabel('Name', { exact: true }).fill('Erika Musterfrau');
+  await page.getByLabel('Rechnungs-E-Mail').fill('kein Postfach');
+  await page.getByRole('button', { name: 'Kunde erstellen' }).click();
+  await expect(page.getByLabel('Rechnungs-E-Mail')).toBeFocused();
+  await expect(page.getByLabel('Rechnungs-E-Mail')).toHaveAttribute('aria-invalid', 'true');
+  expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(0);
+});
+
+test('customer creation keeps an invoice mailbox independently of the post preference', async ({ page }) => {
+  await page.getByLabel('Name', { exact: true }).fill('Erika Musterfrau');
+  await page.getByLabel('Rechnungs-E-Mail').fill('rechnung@lindenhof.example');
+  await page.getByRole('combobox', { name: 'Rechnungen', exact: true }).click();
+  await page.getByRole('option', { name: 'Per Post', exact: true }).click();
+  await page.getByRole('button', { name: 'Kunde erstellen' }).click();
+  await expectSaves(page, [
+    [
+      'createClient',
+      {
+        name: 'Erika Musterfrau',
+        clientType: 'privat',
+        invoiceEmail: 'rechnung@lindenhof.example',
+        invoiceDelivery: 'post',
+      },
+    ],
+  ]);
+  await answerHeldWrite(page, 'create_failed');
+  await expect(page.getByLabel('Rechnungs-E-Mail')).toHaveValue('rechnung@lindenhof.example');
+  await expect(page.getByRole('combobox', { name: 'Rechnungen', exact: true })).toContainText('Per Post');
+});

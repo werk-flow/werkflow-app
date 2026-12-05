@@ -24,6 +24,7 @@ import { readOnCallOverviewContract } from './worker-start-service-boundaries';
 import { readKiThreadWindowContract, readKiToolDetailContract } from './ki-chat-boundaries';
 import { readKiFileUrlContract } from './ki-files-boundaries';
 import { readServiceReportDeliveryContract } from './service-report-delivery-boundaries';
+import { getInvoiceDeliveryDefaults } from './invoice-editor-service-boundaries';
 import { readOfferRevisionDeliveryContract } from './offer-delivery-boundaries';
 import { readSiteBillingRecipientContract } from './billing-parties-service-boundaries';
 import { absenceAffectedVisitsInputSchema } from '@/lib/calendar/absence-visits-types';
@@ -65,6 +66,8 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'ki-file-url') return readKiFileUrlContract(input);
   if (kind === 'on-call-overview') return readOnCallOverviewContract();
   if (kind === 'service-report-delivery') return readServiceReportDeliveryContract();
+  if (kind === 'invoice-delivery-defaults' && input && typeof input === 'object' && 'invoiceId' in input)
+    return getInvoiceDeliveryDefaults(String(input.invoiceId));
   if (kind === 'offer-revision-delivery') return readOfferRevisionDeliveryContract(input);
   if (kind === 'site-billing-recipient') return readSiteBillingRecipientContract();
   if (kind === 'personnel-lifecycle' && input && typeof input === 'object' && 'employeeRecordId' in input)

@@ -160,3 +160,7 @@ export function formatSiteAddress(site: Pick<ClientSite, 'street' | 'postalCode'
   const cityLine = [site.postalCode, site.city].filter(Boolean).join(' ');
   return [site.street, cityLine].filter(Boolean).join(', ');
 }
+
+/** A customer's delivery proposal, which the office may override per invoice. */
+export const INVOICE_DELIVERY_OPTIONS = ['email', 'post'] as const;
+export type InvoiceDelivery = (typeof INVOICE_DELIVERY_OPTIONS)[number];

@@ -231,7 +231,10 @@ const columns: Record<string, string[]> = {
 };
 world.rpc = ({ name, args }) => {
   assert.equal(args.p_actor_id ?? CALLER_ID, CALLER_ID, `${name} named another actor`);
-  if (name === 'read_organization_export_page')
+  if (
+    name === 'read_organization_export_page' ||
+    name === 'read_organization_export_page_with_invoice_delivery'
+  )
     return {
       data: {
         columns: columns[String(args.p_table)] ?? ['id', 'organization_id'],
