@@ -1,8 +1,22 @@
 import { describe, expect, test } from 'bun:test';
-import { deflateSync } from 'node:zlib';
-import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { PDFDocument } from 'pdf-lib';
 import { getDocumentProxy } from 'unpdf';
 
+import {
+  baseDocument,
+  expectPageFrame,
+  FILLER,
+  firstStationery,
+  followingStationery,
+  MM,
+  PAGE_HEIGHT,
+  pageOf,
+  position,
+  readPages,
+  stationeryPng,
+  TABLE_HEADER,
+  type TextLine,
+} from '@/lib/testing/fixtures/rendered-pages';
 import type { BusinessDocument, DocumentImage, DocumentPosition, DocumentSection } from './model';
 
 type StationeryPage = NonNullable<BusinessDocument['stationery']>['firstPage'];
@@ -15,94 +29,6 @@ const { EMPTY_COMPANY_PROFILE_DETAILS } = await import('@/lib/company-profile/pr
 /** The Musterangebot of an organization that has saved no profile yet. */
 const plainSample = (organizationName: string) =>
   sampleOffer(offerLetterhead(EMPTY_COMPANY_PROFILE_DETAILS, {}, organizationName), '2026-11-12');
-
-const MM = 72 / 25.4;
-const PAGE_HEIGHT = 297 * MM;
-const TABLE_HEADER = 'Pos. Bezeichnung Menge Einzelpreis Gesamt';
-
-type TextLine = { text: string; top: number; left: number };
-
-/** Each page's text as lines from top to bottom, with each line's distance from the top edge in points. */
-async function readPages(bytes: Uint8Array): Promise<TextLine[][]> {
-  const pdf = await getDocumentProxy(bytes.slice());
-  const pages: TextLine[][] = [];
-  for (let number = 1; number <= pdf.numPages; number += 1) {
-    const content = await (await pdf.getPage(number)).getTextContent();
-    const rows = new Map<number, Array<{ x: number; text: string }>>();
-    for (const item of content.items) {
-      if (!('str' in item) || !item.str.trim()) continue;
-      const x = Number(item.transform[4]);
-      const y = Number(item.transform[5]);
-      const key = Math.round(y);
-      rows.set(key, [...(rows.get(key) ?? []), { x, text: item.str }]);
-    }
-    pages.push(
-      [...rows.entries()]
-        .sort(([a], [b]) => b - a)
-        .map(([y, parts]) => ({
-          top: PAGE_HEIGHT - y,
-          left: Math.min(...parts.map((part) => part.x)),
-          text: parts
-            .sort((a, b) => a.x - b.x)
-            .map((part) => part.text)
-            .join(' '),
-        })),
-    );
-  }
-  return pages;
-}
-
-const pageOf = (pages: TextLine[][], startsWith: string) =>
-  pages.findIndex((lines) => lines.some((line) => line.text.startsWith(startsWith)));
-
-const position = (number: string, details: Partial<DocumentPosition> = {}): DocumentPosition => ({
-  number,
-  text: `Leistung ${number}`,
-  description: '',
-  quantity: '1',
-  unitLabel: 'Stk.',
-  unitPriceCents: 10000,
-  amountCents: 10000,
-  kind: 'standard',
-  ...details,
-});
-
-const baseDocument = (sections: DocumentSection[]): BusinessDocument => ({
-  issuedOn: '2026-11-12',
-  sender: {
-    name: 'Haustechnik Sonnenberg GmbH',
-    addressLines: ['Am Werkhof 3', '54321 Sonnenberg'],
-    logo: null,
-  },
-  recipientLines: [
-    'Hausverwaltung Lindenhof GmbH',
-    'Erika Musterfrau',
-    'Lindenstraße 12',
-    '12345 Musterstadt',
-  ],
-  title: 'Angebot ANG-2026-17',
-  metaRows: [
-    { label: 'Angebot', value: 'ANG-2026-17' },
-    { label: 'Datum', value: '12.11.2026' },
-  ],
-  openingText: 'Sehr geehrte Frau Musterfrau,\nwir bieten Ihnen an:',
-  sections,
-  totals: {
-    byRate: [
-      { rateBasisPoints: 1900, netCents: 100000, vatCents: 19000, grossCents: 119000 },
-      { rateBasisPoints: 700, netCents: 10000, vatCents: 700, grossCents: 10700 },
-    ],
-    netCents: 110000,
-    vatCents: 19700,
-    grossCents: 129700,
-  },
-  closingText: 'Mit freundlichen Grüßen\nHaustechnik Sonnenberg GmbH',
-  footerColumns: [
-    ['Haustechnik Sonnenberg GmbH', 'Am Werkhof 3, 54321 Sonnenberg'],
-    ['Musterbank', 'IBAN DE00 0000 0000 0000 0000 00'],
-  ],
-  stationery: null,
-});
 
 const serviceOffer = baseDocument([
   {
@@ -133,9 +59,6 @@ const serviceOffer = baseDocument([
   },
 ]);
 
-const FILLER =
-  'Liefern und montieren nach Herstellervorgabe, inklusive Befestigungsmaterial, Dichtungen und Kleinteilen, Anschluss an die vorhandenen Leitungen, Druckprobe, Spülung und Dokumentation im Arbeitsnachweis.';
-
 const installationSections: DocumentSection[] = Array.from({ length: 5 }, (_, sectionIndex) => {
   const number = String(sectionIndex + 1);
   return {
@@ -153,74 +76,12 @@ const installationSections: DocumentSection[] = Array.from({ length: 5 }, (_, se
 });
 const installationOffer = baseDocument(installationSections);
 
-/** A one-page PDF stationery with a text mark, for the first page. */
-async function stationeryPdf(): Promise<Uint8Array> {
-  const pdf = await PDFDocument.create({ updateMetadata: false });
-  const page = pdf.addPage([210 * MM, PAGE_HEIGHT]);
-  page.drawText('BRIEFPAPIER ERSTE SEITE', {
-    x: 25 * MM,
-    y: PAGE_HEIGHT - 20 * MM,
-    size: 12,
-    font: await pdf.embedFont(StandardFonts.Helvetica),
-  });
-  return pdf.save();
-}
-
-/** A one-pixel grey PNG, for the following pages. */
-function stationeryPng(): Uint8Array {
-  const crcTable = Array.from({ length: 256 }, (_, n) => {
-    let c = n;
-    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    return c >>> 0;
-  });
-  const crc32 = (bytes: Buffer) => {
-    let c = 0xffffffff;
-    for (const byte of bytes) c = (crcTable[(c ^ byte) & 0xff] ?? 0) ^ (c >>> 8);
-    return (c ^ 0xffffffff) >>> 0;
-  };
-  const chunk = (type: string, data: Buffer) => {
-    const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
-    const length = Buffer.alloc(4);
-    length.writeUInt32BE(data.length);
-    const crc = Buffer.alloc(4);
-    crc.writeUInt32BE(crc32(body));
-    return Buffer.concat([length, body, crc]);
-  };
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(1, 0);
-  header.writeUInt32BE(1, 4);
-  header.set([8, 0, 0, 0, 0], 8);
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk('IHDR', header),
-    chunk('IDAT', deflateSync(Buffer.from([0, 0xf0]))),
-    chunk('IEND', Buffer.alloc(0)),
-  ]);
-}
-
 const logoPng: DocumentImage = { format: 'png', bytes: stationeryPng() };
 
-const firstStationery: StationeryPage = {
-  file: { format: 'pdf', bytes: await stationeryPdf() },
-  margins: { topMm: 60, rightMm: 30, bottomMm: 40, leftMm: 40 },
-};
-const followingStationery: StationeryPage = {
-  file: { format: 'png', bytes: stationeryPng() },
-  margins: { topMm: 45, rightMm: 30, bottomMm: 40, leftMm: 30 },
-};
 const stationeryOffer: BusinessDocument = {
   ...installationOffer,
   stationery: { firstPage: firstStationery, followingPages: followingStationery },
 };
-
-/** Every page's page number, and the table header on each page that holds a table row. */
-function expectPageFrame(pages: TextLine[][]) {
-  pages.forEach((lines, index) => {
-    expect(lines.map((line) => line.text)).toContain(`Seite ${index + 1} von ${pages.length}`);
-    const holdsTableRow = lines.some((line) => /^(\d+\.\d+ |Summe \d)/.test(line.text));
-    if (holdsTableRow) expect(lines.map((line) => line.text)).toContain(TABLE_HEADER);
-  });
-}
 
 /** A position's first line stays with its description's first line, and a subtotal with its section's last position. */
 function expectKeepTogether(pages: TextLine[][], sections: DocumentSection[]) {
@@ -462,7 +323,8 @@ describe('the business document renderer', () => {
   });
 
   test('a Bedarfs- or Alternativposition prints its amount in parentheses, with its mark below the text', async () => {
-    const lines = (await readPages(await renderBusinessDocument(plainSample('Muster GmbH'))))[0] ?? [];
+    // A head and its mark are bound to one page, so their lines compare across the pages too.
+    const lines = (await readPages(await renderBusinessDocument(plainSample('Muster GmbH')))).flat();
     const head = (start: string) => lines.find((line) => line.text.startsWith(start));
     expect(head('2.1 ')?.text).toEndWith(' 4.890,00 €');
     expect(head('2.4 ')?.text).toEndWith(' 185,00 € (185,00 €)');
@@ -489,7 +351,7 @@ describe('the business document renderer', () => {
         ),
       })),
     };
-    const lines = (await readPages(await renderBusinessDocument(document)))[0] ?? [];
+    const lines = (await readPages(await renderBusinessDocument(document))).flat();
     const head = lines.find((line) => line.text.startsWith('2.5 '));
     const markLine = lines.find((line) => line.text === 'Alternativposition zu 2.1, Minderpreis 370,00 €');
     expect(markLine?.top ?? 0).toBeGreaterThan(head?.top ?? PAGE_HEIGHT);
@@ -670,7 +532,8 @@ describe('the business document renderer', () => {
       'c4353c4489b186f1f8631c2256b2ddafb751a2c110efdc4888b45dcad84b0b97',
       'a2dc3ed2b3ff7f4bf61e5007ff6a3b9c3f2ae416bed40e56c4eee79fdc014eda',
       'e6131873ef15b6fad0a1f042a0797f23bd7c46504a6310439c21c9abc2c4b621',
-      '77d414205cb765a4c44754f95a75cbf22ad013cde2fcb5cd9d75272b8211e812',
+      // The Musterangebot prints the Kunden-Nr., the page head and the running sums (werk-flow/werkflow-planning#822).
+      'a0e6bf6983ac22af5c26661defd9e16b13cba97454052c597a246e52c82fa815',
     ]);
   });
 
