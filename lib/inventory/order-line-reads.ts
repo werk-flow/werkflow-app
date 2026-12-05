@@ -4,6 +4,7 @@ import { logError } from '@/lib/logging';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { readInBatches } from '@/lib/supabase/query-batches';
 import { toPurchaseOrderState, type JobMaterialLineOrder } from './order-schemas';
+import { toNumber } from './types';
 
 // The wholesaler order behind a planned job line, for the office's job and
 // project material (migration 20271020140001). Kept apart from ./order-reads,
@@ -30,7 +31,9 @@ export async function readJobMaterialLineOrders(
   const { data, error } = await readInBatches([...bySource.keys()], (batch) =>
     admin
       .from('inventory_purchase_order_lines')
-      .select('id, order:inventory_purchase_orders(id, state, supplier:inventory_suppliers(name))')
+      .select(
+        'id, quantity_in_base_unit, received_quantity_in_base_unit, order:inventory_purchase_orders(id, state, supplier:inventory_suppliers(name))',
+      )
       .eq('organization_id', orgId)
       .in('id', [...batch]),
   );
@@ -43,7 +46,13 @@ export async function readJobMaterialLineOrders(
     const lineId = bySource.get(row.id);
     const state = row.order ? toPurchaseOrderState(row.order.state) : null;
     if (!lineId || !row.order?.supplier || !state) continue;
-    orders.set(lineId, { orderId: row.order.id, supplierName: row.order.supplier.name, state });
+    orders.set(lineId, {
+      orderId: row.order.id,
+      supplierName: row.order.supplier.name,
+      state,
+      orderedQuantity: row.quantity_in_base_unit === null ? null : toNumber(row.quantity_in_base_unit),
+      receivedQuantity: toNumber(row.received_quantity_in_base_unit),
+    });
   }
   return orders;
 }

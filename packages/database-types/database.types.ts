@@ -3743,6 +3743,154 @@ export type Database = {
           },
         ];
       };
+      inventory_goods_receipt_lines: {
+        Row: {
+          id: string;
+          job_material_line_id: string | null;
+          location_id: string | null;
+          movement_id: string | null;
+          order_line_id: string;
+          organization_id: string;
+          position: number;
+          quantity: number;
+          quantity_in_base_unit: number;
+          receipt_id: string;
+          unit: string;
+          unit_text: string | null;
+        };
+        Insert: {
+          id?: string;
+          job_material_line_id?: string | null;
+          location_id?: string | null;
+          movement_id?: string | null;
+          order_line_id: string;
+          organization_id: string;
+          position: number;
+          quantity: number;
+          quantity_in_base_unit: number;
+          receipt_id: string;
+          unit: string;
+          unit_text?: string | null;
+        };
+        Update: {
+          id?: string;
+          job_material_line_id?: string | null;
+          location_id?: string | null;
+          movement_id?: string | null;
+          order_line_id?: string;
+          organization_id?: string;
+          position?: number;
+          quantity?: number;
+          quantity_in_base_unit?: number;
+          receipt_id?: string;
+          unit?: string;
+          unit_text?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "inventory_goods_receipt_lines_job_material_line_id_organiz_fkey";
+            columns: ["job_material_line_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "job_material_lines";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "inventory_goods_receipt_lines_location_id_organization_id_fkey";
+            columns: ["location_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_locations";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "inventory_goods_receipt_lines_movement_id_organization_id_fkey";
+            columns: ["movement_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_movements";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "inventory_goods_receipt_lines_order_line_id_fkey";
+            columns: ["order_line_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_purchase_order_lines";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "inventory_goods_receipt_lines_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "inventory_goods_receipt_lines_receipt_id_organization_id_fkey";
+            columns: ["receipt_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_goods_receipts";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
+      inventory_goods_receipts: {
+        Row: {
+          created_at: string;
+          created_by: string;
+          delivered_at: string;
+          delivery_note_number: string | null;
+          id: string;
+          kommission: string | null;
+          operation_id: string;
+          order_id: string;
+          organization_id: string;
+          request: Json;
+          source_id: string | null;
+          source_kind: string | null;
+        };
+        Insert: {
+          created_at?: string;
+          created_by: string;
+          delivered_at: string;
+          delivery_note_number?: string | null;
+          id?: string;
+          kommission?: string | null;
+          operation_id: string;
+          order_id: string;
+          organization_id: string;
+          request: Json;
+          source_id?: string | null;
+          source_kind?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string;
+          delivered_at?: string;
+          delivery_note_number?: string | null;
+          id?: string;
+          kommission?: string | null;
+          operation_id?: string;
+          order_id?: string;
+          organization_id?: string;
+          request?: Json;
+          source_id?: string | null;
+          source_kind?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "inventory_goods_receipts_order_id_organization_id_fkey";
+            columns: ["order_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_purchase_orders";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "inventory_goods_receipts_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       inventory_import_batches: {
         Row: {
           booked_by: string | null;
@@ -4338,6 +4486,7 @@ export type Database = {
           price_quantity: number;
           quantity: number;
           quantity_in_base_unit: number | null;
+          received_quantity_in_base_unit: number;
           short_text: string;
           supplier_article_number: string | null;
           unit: string | null;
@@ -4355,6 +4504,7 @@ export type Database = {
           price_quantity?: number;
           quantity: number;
           quantity_in_base_unit?: number | null;
+          received_quantity_in_base_unit?: number;
           short_text: string;
           supplier_article_number?: string | null;
           unit?: string | null;
@@ -4372,6 +4522,7 @@ export type Database = {
           price_quantity?: number;
           quantity?: number;
           quantity_in_base_unit?: number | null;
+          received_quantity_in_base_unit?: number;
           short_text?: string;
           supplier_article_number?: string | null;
           unit?: string | null;
@@ -19868,6 +20019,21 @@ export type Database = {
         Returns: Record<string, unknown>;
       };
       berlin_day_end_or_now: { Args: { p_day: string }; Returns: string };
+      book_goods_receipt: {
+        Args: {
+          p_actor_id: string;
+          p_delivered_at?: string;
+          p_delivery_note_number?: string;
+          p_kommission?: string;
+          p_lines: Json;
+          p_operation_id: string;
+          p_order_id: string;
+          p_organization_id: string;
+          p_source_id?: string;
+          p_source_kind?: string;
+        };
+        Returns: string;
+      };
       book_inventory_import: {
         Args: {
           p_actor_id: string;

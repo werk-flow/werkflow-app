@@ -1,5 +1,6 @@
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
+import type { GoodsReceipt } from './goods-receipt-schemas';
 
 // Orders from a wholesaler (migration 20271020140001): the states, the input
 // of a manual order and the shape the order readers answer. Shared by the
@@ -30,6 +31,11 @@ export function toPurchaseOrderState(value: string): PurchaseOrderState | null {
 /** The states an order can still be cancelled in: nothing has arrived yet. */
 export function canCancelPurchaseOrder(state: PurchaseOrderState): boolean {
   return state === 'warenkorb' || state === 'bestellt';
+}
+
+/** The states an order takes a goods receipt in: ordered, and not everything has arrived. */
+export function canReceivePurchaseOrder(state: PurchaseOrderState): boolean {
+  return state === 'bestellt' || state === 'teilweise_geliefert';
 }
 
 /** Where the ordered material goes: one job, one project or one Lager. */
@@ -107,6 +113,8 @@ export type PurchaseOrderLine = {
   /** The quantity in the article's base unit; null when the line does not map or convert. */
   baseQuantity: number | null;
   baseUnit: string | null;
+  /** What arrived so far, in the base unit. */
+  receivedBaseQuantity: number;
   priceCents: number | null;
   priceQuantity: number;
 };
@@ -125,6 +133,10 @@ export type PurchaseOrderDetail = {
   /** Material the order planned was used on its job: „Stornieren“ would be refused. */
   hasRecordedUse: boolean;
   lines: PurchaseOrderLine[];
+  /** What arrived, oldest first. */
+  receipts: GoodsReceipt[];
+  /** The organization's active Lager a receipt can go to. */
+  locations: Array<{ id: string; name: string }>;
 };
 
 /** The order a planned job line came from, as the office sees it on the job. */
@@ -132,4 +144,7 @@ export type JobMaterialLineOrder = {
   orderId: string;
   supplierName: string;
   state: PurchaseOrderState;
+  /** Ordered and arrived so far, in the line's base unit; ordered is null for a line that does not convert. */
+  orderedQuantity: number | null;
+  receivedQuantity: number;
 };
