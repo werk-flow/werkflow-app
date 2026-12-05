@@ -30,7 +30,7 @@ import {
 import { withWorkspaceTestLock } from '../runner/workspace-test-lock';
 import { pruneRunArchive } from '../runs/run-retention';
 import { type BoatClient, BoatError, boatClient } from './boat-api';
-import { boatBudget, killedLine } from './boat-budget';
+import { type BoatBudget, boatBudget } from './boat-budget';
 import { type BoatKeyReading, RENEW_ADVICE, readBoatKey, withBoatKey } from './boat-key';
 import { type BoatUnavailable, retryingStart } from './boat-unavailable';
 import { type TransferContext, type TransferPolicy, transfer } from './boat-transfer';
@@ -435,6 +435,20 @@ export function unavailable(error: unknown, signal: AbortSignal): BoatUnavailabl
   return { unavailable: boatFailure(error) };
 }
 
+/**
+ * Why a run that held a machine ended without its results: the budget's line when the counter
+ * deleted every machine at its kill line, else the failure itself.
+ * @internal `budget` is a test's stand-in.
+ */
+export function runFailure(
+  error: unknown,
+  signal: AbortSignal,
+  budget: BoatBudget = boatBudget,
+): BoatUnavailable {
+  const verdict = signal.aborted ? undefined : budget();
+  return verdict?.killed ? { unavailable: verdict.line } : unavailable(error, signal);
+}
+
 /** A Boat refusal in one line, with the renewal advice when Boat rejected the key itself. */
 export function boatFailure(error: unknown): string {
   if (error instanceof BoatError && (error.status === 401 || error.code.startsWith('api_key_')))
@@ -783,8 +797,7 @@ export async function runOnBoat(input: {
         }
         return code;
       } catch (error) {
-        const killed = killedLine(signal);
-        return killed ? { unavailable: killed } : unavailable(error, signal);
+        return runFailure(error, signal);
       }
     },
     keep,

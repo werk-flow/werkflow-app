@@ -4,7 +4,7 @@
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 
-import { budgetVerdict, fetchBudgetLease, killedLine, readingBoatBudget } from './boat-budget';
+import { budgetVerdict, fetchBudgetLease, readingBoatBudget } from './boat-budget';
 import { gitEnvironment } from './git-environment';
 import { temporaryDirectory } from '../temporary-directory';
 
@@ -51,17 +51,6 @@ test('at the kill line the line says the counter deletes every live machine', ()
   expect(
     budgetVerdict(lease({ ...reading(19.9, '2026-12-05T09:30:00Z'), kill_at: 19.5 }), NOW).killed,
   ).toBeUndefined();
-});
-
-test("a run whose machine the counter deleted ends with the budget's line, any other end with its own", () => {
-  const killed =
-    '$19.60 of the $20.00 Boat budget is spent. From $19.50 the budget counter deletes every live Boat machine.';
-  const signal = new AbortController().signal;
-  expect(killedLine(signal, () => ({ within: false, line: killed, killed: true }))).toBe(killed);
-  expect(killedLine(signal, () => ({ within: false, line: 'over the stop' }))).toBeUndefined();
-  const interrupt = new AbortController();
-  interrupt.abort();
-  expect(killedLine(interrupt.signal, () => ({ within: false, line: killed, killed: true }))).toBeUndefined();
 });
 
 test('a spend read over 20 minutes ago counts as over the budget, with the last spend and read failure', () => {
