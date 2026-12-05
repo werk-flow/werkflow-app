@@ -24,6 +24,7 @@ import {
   type FinalizeDocumentUploadInput,
   type FinalizeDocumentVersionUploadInput,
 } from './action-schemas';
+import { hydrateWrittenDocument } from './hydration';
 import {
   bindUploadPathToCreator,
   buildDocumentVersionStoragePath,
@@ -41,7 +42,12 @@ import {
   type DocumentVersionUploadTicketResult,
   type VersionResult,
 } from './types';
-import { discardRefusedCopy, issueDocumentUploadTicket, registerDocumentUpload } from './upload-core';
+import {
+  discardRefusedCopy,
+  documentUploadPath,
+  issueDocumentUploadTicket,
+  registerDocumentUpload,
+} from './upload-core';
 import {
   documentWriteFailure,
   revalidateDocuments,
@@ -73,10 +79,11 @@ export async function createDocumentUploadTicket(
   const auth = await getAuthorizedDocumentContext();
   if (!auth.success) return auth;
 
+  const documentId = randomUUID();
   return issueDocumentUploadTicket(auth.context, {
-    documentId: randomUUID(),
+    documentId,
     target: normalizeUploadTarget(input),
-    keyFileName: input.fileName.trim() || 'Dokument',
+    uploadPath: documentUploadPath(auth.context, documentId, input.fileName.trim() || 'Dokument'),
     mimeType: input.mimeType || 'application/octet-stream',
     fileSizeBytes: input.fileSizeBytes,
   });
@@ -89,14 +96,16 @@ export async function finalizeDocumentUpload(rawInput: FinalizeDocumentUploadInp
   if (!auth.success) return auth;
 
   const originalFileName = input.fileName.trim() || 'Dokument';
-  return registerDocumentUpload(auth.context, {
+  const registered = await registerDocumentUpload(auth.context, {
     documentId: input.documentId,
     target: normalizeUploadTarget(input),
-    keyFileName: originalFileName,
+    uploadPath: documentUploadPath(auth.context, input.documentId, originalFileName),
     originalFileName,
     category: parseDocumentCategory(input.category ?? null),
     expectedUploaderId: input.expectedUploaderId,
   });
+  if (!registered.success) return registered;
+  return hydrateWrittenDocument(auth.context, registered.documentRow);
 }
 
 export async function createDocumentVersionUploadTicket(

@@ -3,12 +3,16 @@
 // adapter: the ticket (POST /api/field-sync/v1/uploads), the upload state
 // (GET /api/field-sync/v1/uploads/{documentId}) and the `document.register`
 // operation (POST /api/field-sync/v1/operations). The device creates the
-// document id; the server derives its one key. A renewed ticket signs the same
-// key and never replaces the bytes; a ticket and a state read for another
-// person's id, a foreign job or after a revoked membership are refused; a
-// registration before the upload writes nothing; a document id registers once
-// and a resend answers replayed.
+// document id; the first ticket claims it for one person and the server
+// derives its one key. A renewed ticket signs the same key and never replaces
+// the bytes; a ticket and a state read for another person's id, a foreign job
+// or after a revoked membership are refused; a registration before the upload
+// writes nothing; the staged bytes stay until the database answered; a
+// document id registers once and a resend answers replayed, also after the
+// document was deleted.
 import assert from 'node:assert/strict';
+import { S3Client, S3ServiceException } from '@aws-sdk/client-s3';
+import { spyOn } from 'bun:test';
 import { z } from '@/lib/zod';
 import {
   CALLER_ID,
@@ -105,6 +109,8 @@ world.rpc = ({ name, args }) => {
 const { POST: postTicket } = await import('@/app/api/field-sync/v1/uploads/route');
 const { GET: getState, HEAD: headState } = await import('@/app/api/field-sync/v1/uploads/[documentId]/route');
 const { POST: postOperations } = await import('@/app/api/field-sync/v1/operations/route');
+const { createDocumentUploadTicket, finalizeDocumentUpload } = await import('@/lib/documents/upload-actions');
+const { uploadStagingPath } = await import('@/lib/storage/r2');
 
 let nextId = 0;
 function id(): string {
@@ -194,7 +200,9 @@ async function send(operation: Record<string, unknown>): Promise<unknown> {
 }
 
 const stagingKey = (userId: string, documentId: string) =>
-  `${ORGANIZATION_A}/staging/${documentId}/${userId}/foto`;
+  `${ORGANIZATION_A}/staging/${documentId}/${userId}/~foto`;
+const claimKey = (documentId: string, part: 'owner' | 'request' | 'registered') =>
+  `${ORGANIZATION_A}/upload-claims/${documentId}/${part}`;
 const photoBytes = { body: 'jpeg-data', contentType: 'image/jpeg' };
 const ticketSchema = z.object({
   documentId: z.string(),
@@ -205,9 +213,28 @@ const ticketSchema = z.object({
 const registrations = () => world.rpcCalls.filter((call) => call.name === 'finalize_document_upload');
 const forbidden = { outcome: 'rejected', code: 'forbidden' };
 const invalid = { outcome: 'rejected', code: 'invalid' };
+const unavailable = { outcome: 'retry', code: 'unavailable' };
+const storageSend = spyOn(S3Client.prototype, 'send');
 
-// An assigned field worker's first ticket reserves the id's one key: the URL signs a PUT of exactly
-// that staging key with the content type pinned, and an empty placeholder marks the reservation.
+/** The next `count` storage requests fail as a network error would, before reaching the bucket. */
+function failStorage(count: number): void {
+  for (let index = 0; index < count; index += 1)
+    storageSend.mockImplementationOnce(async () => {
+      throw new Error('synthetic storage outage');
+    });
+}
+
+/** A ticketed photo of the person on the assigned job, with its bytes in the staging key. */
+async function stagedPhoto(): Promise<string> {
+  const request = photoRequest();
+  assert.equal((await ticket(request)).status, 200);
+  const photoId = String(request.documentId);
+  bucket.set(stagingKey(String(world.callerId), photoId), photoBytes);
+  return photoId;
+}
+
+// An assigned field worker's first ticket claims the id for that person: the URL signs a PUT of
+// exactly the id's staging key with the content type pinned, and the claim names the person.
 signInAsPerson(CALLER_ID, 'employee');
 const first = photoRequest();
 const documentId = String(first.documentId);
@@ -227,8 +254,8 @@ assert.deepEqual(Object.keys(ticketSchema.strict().parse(firstTicket.body)).sort
   'expiresAt',
   'uploadUrl',
 ]);
-assert.deepEqual([...bucket.keys()], [ownKey], 'a ticket wrote outside its own staging key');
-assert.equal(bucket.get(ownKey)?.body, '', 'the placeholder holds bytes');
+assert.deepEqual([...bucket.keys()], [claimKey(documentId, 'owner')], 'a ticket wrote outside its claim');
+assert.equal(bucket.get(claimKey(documentId, 'owner'))?.body, CALLER_ID);
 assert.deepEqual(await state(documentId), { status: 200, body: { documentId, state: 'reserved' } });
 
 // The device puts its bytes. A renewed ticket signs the same key again and never replaces them.
@@ -241,10 +268,14 @@ assert.equal(
   signed.pathname,
 );
 assert.deepEqual(bucket.get(ownKey), photoBytes, 'a renewed ticket replaced the uploaded bytes');
-assert.deepEqual([...bucket.keys()], [ownKey], 'a renewed ticket issued a second key');
+assert.deepEqual(
+  [...bucket.keys()],
+  [claimKey(documentId, 'owner'), ownKey],
+  'a renewed ticket issued a second key',
+);
 
 // A job the person is not assigned to, a foreign organization's job and a file no phone photo is
-// get no ticket, and write nothing.
+// get no ticket, and claim nothing.
 for (const [request, expected] of [
   [photoRequest({ jobId: unassignedJobId }), { status: 403, body: forbidden }],
   [photoRequest({ jobId: foreignJobId }), { status: 404, body: { outcome: 'rejected', code: 'not_found' } }],
@@ -255,9 +286,13 @@ for (const [request, expected] of [
 ] as const) {
   assert.deepEqual(await ticket(request), expected);
 }
-assert.deepEqual([...bucket.keys()], [ownKey], 'a refused ticket wrote a placeholder');
+assert.deepEqual(
+  [...bucket.keys()],
+  [claimKey(documentId, 'owner'), ownKey],
+  'a refused ticket claimed an id',
+);
 
-// A coworker's id: the coworker's ticket reserves it; the person's ticket and state read are refused.
+// A coworker's id: the coworker's ticket claims it; the person's ticket and state read are refused.
 signInAsPerson(COWORKER_ID, 'employee');
 const coworkerPhoto = photoRequest();
 const coworkerDocumentId = String(coworkerPhoto.documentId);
@@ -265,11 +300,18 @@ assert.equal((await ticket(coworkerPhoto)).status, 200);
 signInAsPerson(CALLER_ID, 'employee');
 assert.deepEqual(await ticket(coworkerPhoto), { status: 403, body: forbidden });
 assert.deepEqual(await state(coworkerDocumentId), { status: 403, body: forbidden });
-assert.equal(
-  bucket.has(stagingKey(CALLER_ID, coworkerDocumentId)),
-  false,
-  "a ticket for another person's id wrote a key",
-);
+assert.equal(bucket.get(claimKey(coworkerDocumentId, 'owner'))?.body, COWORKER_ID);
+
+// Two people racing for a new id: the person's claim read comes before the coworker's claim lands,
+// so only the conditional write decides. The coworker keeps the id and the person gets no ticket.
+const raced = photoRequest();
+const racedId = String(raced.documentId);
+bucket.set(claimKey(racedId, 'owner'), { body: COWORKER_ID, contentType: 'text/plain' });
+storageSend.mockImplementationOnce(async () => {
+  throw new S3ServiceException({ name: 'NoSuchKey', $fault: 'client', $metadata: { httpStatusCode: 404 } });
+});
+assert.deepEqual(await ticket(raced), { status: 403, body: forbidden });
+assert.equal(bucket.get(claimKey(racedId, 'owner'))?.body, COWORKER_ID, 'a racing ticket took the claim');
 
 // A revoked membership refuses the ticket and the state read as a whole.
 world.memberships = [];
@@ -282,8 +324,8 @@ const unused = id();
 assert.deepEqual(await state(unused), { status: 200, body: { documentId: unused, state: 'none' } });
 assert.equal((await headState()).status, 405);
 
-// A registration before the upload writes nothing: with only the ticket's placeholder, or with no
-// ticket at all, the device learns that storage holds no bytes and keeps the photo.
+// A registration before the upload writes nothing: with only the ticket, or with no ticket at
+// all, the device learns that storage holds no bytes and keeps the photo.
 const unsent = photoRequest();
 assert.equal((await ticket(unsent)).status, 200);
 for (const payload of [{ documentId: unsent.documentId }, { documentId: id() }]) {
@@ -305,27 +347,45 @@ assert.deepEqual(await send(othersSession), {
   code: 'unauthenticated',
 });
 assert.deepEqual(bucket.get(ownKey), photoBytes, "another person's session touched the staged bytes");
+// The coworker's own session cannot register the person's id either.
+const coworkersTakeover = register({ documentId, uploaderId: COWORKER_ID });
+assert.deepEqual(await send(coworkersTakeover), { operationId: coworkersTakeover.operationId, ...forbidden });
 signInAsPerson(CALLER_ID, 'employee');
 
-// A foreign organization's job and a job the person is not assigned to are refused, each by its code.
+// A foreign organization's job and a job the person is not assigned to are refused, each by its
+// code, and the refused photo's staged bytes go.
 for (const [jobId, expected] of [
   [foreignJobId, { outcome: 'rejected', code: 'not_found' }],
   [unassignedJobId, forbidden],
 ] as const) {
-  const refused = register({ documentId: id(), jobId });
+  const photoId = await stagedPhoto();
+  const refused = register({ documentId: photoId, jobId });
   assert.deepEqual(await send(refused), { operationId: refused.operationId, ...expected });
+  assert.equal(bucket.has(stagingKey(CALLER_ID, photoId)), false, 'a refused photo kept its staged bytes');
 }
 assert.equal(registrations().length, 0, 'a refused registration reached the database function');
 
-// The uploaded photo registers once, under the server's organization, person, job and a key of its
-// own beside the staged one, never the staging key.
+// A registration whose outcome stays unknown keeps the staged bytes: the resend registers them
+// without a new transfer.
+const realRpc = world.rpc;
+world.rpc = () => {
+  world.rpc = realRpc;
+  return { data: null, error: { message: 'synthetic connection reset' } };
+};
 const accepted = register({ documentId });
+assert.deepEqual(await send(accepted), { operationId: accepted.operationId, ...unavailable });
+assert.deepEqual(bucket.get(ownKey), photoBytes, 'an unknown outcome removed the staged bytes');
+assert.deepEqual(await state(documentId), { status: 200, body: { documentId, state: 'uploaded' } });
+
+// The resend registers once, under the server's organization, person, job and a key of its own
+// beside the staged one, never the staging key. The staged bytes go once the database confirmed it.
 assert.deepEqual(await send(accepted), {
   operationId: accepted.operationId,
   outcome: 'accepted',
   code: 'accepted',
 });
-const [registration] = registrations();
+assert.equal(registrations().length, 2);
+const registration = registrations()[1];
 assert.ok(registration);
 assert.equal(registration.args.p_actor_id, CALLER_ID);
 assert.equal(registration.args.p_organization_id, ORGANIZATION_A);
@@ -337,26 +397,20 @@ assert.equal(registration.args.p_category, 'photo');
 assert.equal(registration.args.p_original_file_name, 'Heizraum.jpg');
 assert.match(
   String(registration.args.p_storage_path),
-  new RegExp(`^${ORGANIZATION_A}/${documentId}/${CALLER_ID}/[0-9a-f-]{36}-foto$`),
+  new RegExp(`^${ORGANIZATION_A}/${documentId}/${CALLER_ID}/[0-9a-f-]{36}-~foto$`),
 );
 assert.equal(bucket.has(ownKey), false, 'the staged upload outlived its registration');
 assert.deepEqual(await state(documentId), { status: 200, body: { documentId, state: 'registered' } });
 
 // A resend answers replayed, also after the office took the job from the person; the same id with
 // another job or file name is an idempotency conflict. None reaches the function again.
-assert.deepEqual(await send(accepted), {
-  operationId: accepted.operationId,
-  outcome: 'replayed',
-  code: 'replayed',
-});
 const resentUnderNewId = register({ documentId });
 assert.deepEqual(await send(resentUnderNewId), {
   operationId: resentUnderNewId.operationId,
   outcome: 'replayed',
   code: 'replayed',
 });
-const afterLoss = photoRequest();
-assert.equal((await ticket(afterLoss)).status, 200);
+const afterLoss = await stagedPhoto();
 const assignments = tableOf('job_assignments');
 const ownAssignment = assignments.findIndex((row) => row.user_id === CALLER_ID);
 const [removedAssignment] = assignments.splice(ownAssignment, 1);
@@ -376,7 +430,7 @@ for (const payload of [
     code: 'idempotency_conflict',
   });
 }
-assert.equal(registrations().length, 1, 'a resend registered the photo again');
+assert.equal(registrations().length, 2, 'a resend registered the photo again');
 // A registered id takes no new bytes.
 assert.deepEqual(await ticket(first), {
   status: 409,
@@ -385,14 +439,43 @@ assert.deepEqual(await ticket(first), {
 
 // Without the assignment, a photo the person uploaded on an earlier ticket is refused, and its
 // staged bytes go (the upload flow's rule for a registration refused before the copy).
-bucket.set(stagingKey(CALLER_ID, String(afterLoss.documentId)), photoBytes);
-const lost = register({ documentId: afterLoss.documentId });
+const lost = register({ documentId: afterLoss });
 assert.deepEqual(await send(lost), { operationId: lost.operationId, ...forbidden });
-assert.equal(bucket.has(stagingKey(CALLER_ID, String(afterLoss.documentId))), false);
+assert.equal(bucket.has(stagingKey(CALLER_ID, afterLoss)), false);
 assert.ok(removedAssignment);
 assignments.push(removedAssignment);
 
-// The office needs no assignment: Büro reserves a photo on any job of its organization.
+// A permanently deleted photo stays registered for its id: a late resend answers replayed and
+// never registers the photo again.
+for (const table of ['documents', 'document_links']) {
+  const rows = tableOf(table);
+  rows.splice(
+    0,
+    rows.length,
+    ...rows.filter((row) => row.id !== documentId && row.document_id !== documentId),
+  );
+}
+assert.deepEqual(await send(accepted), {
+  operationId: accepted.operationId,
+  outcome: 'replayed',
+  code: 'replayed',
+});
+assert.equal(registrations().length, 2, 'a resend after the deletion registered the photo again');
+assert.deepEqual(await state(documentId), { status: 200, body: { documentId, state: 'registered' } });
+
+// An id another organization's document holds (ids are unique across organizations) ends in a
+// conflict the device stops resending, and its staged bytes go.
+const takenElsewhere = await stagedPhoto();
+tableOf('documents').push({ id: takenElsewhere, organization_id: ORGANIZATION_B, storage_path: 'x' });
+const elsewhere = register({ documentId: takenElsewhere });
+assert.deepEqual(await send(elsewhere), {
+  operationId: elsewhere.operationId,
+  outcome: 'rejected',
+  code: 'idempotency_conflict',
+});
+assert.equal(bucket.has(stagingKey(CALLER_ID, takenElsewhere)), false);
+
+// The office needs no assignment: Büro claims a photo on any job of its organization.
 signInAs(world, 'buero');
 assert.equal((await ticket(photoRequest({ jobId: unassignedJobId }))).status, 200);
 assert.deepEqual(await ticket(photoRequest({ jobId: foreignJobId })), {
@@ -414,21 +497,40 @@ const takeover = register({ documentId: coworkerDocumentId });
 assert.deepEqual(await send(takeover), { operationId: takeover.operationId, ...forbidden });
 assert.deepEqual(await state(coworkerDocumentId), { status: 403, body: forbidden });
 assert.deepEqual(await ticket({ ...coworkerPhoto }), { status: 403, body: forbidden });
-assert.equal(registrations().length, 2);
+// The unknown outcome, the registration, the id taken elsewhere and the coworker's.
+assert.equal(registrations().length, 4);
 
-// A read that cannot complete is a retry, never a state or a refusal.
-world.failingTables.add('document_audit_events');
-assert.deepEqual(await state(documentId), { status: 503, body: { outcome: 'retry', code: 'unavailable' } });
-assert.deepEqual(await ticket(photoRequest()), {
-  status: 503,
-  body: { outcome: 'retry', code: 'unavailable' },
+// A read that cannot complete is a retry, never a state or a refusal, and the staged bytes wait.
+failStorage(2);
+assert.deepEqual(await state(documentId), { status: 503, body: unavailable });
+failStorage(2);
+assert.deepEqual(await ticket(photoRequest()), { status: 503, body: unavailable });
+const waiting = await stagedPhoto();
+for (const table of ['documents', 'job_assignments']) {
+  world.failingTables.add(table);
+  const unread = register({ documentId: waiting });
+  assert.deepEqual(await send(unread), { operationId: unread.operationId, ...unavailable });
+  world.failingTables.delete(table);
+  assert.deepEqual(bucket.get(stagingKey(CALLER_ID, waiting)), photoBytes, 'a failed read removed the bytes');
+}
+
+// The web's upload keeps its flow: its finalize still removes the staging object it promoted.
+const webTicket = await createDocumentUploadTicket({
+  kind: 'job',
+  jobId: assignedJobId,
+  fileName: 'Zähler.jpg',
+  fileSizeBytes: 9,
+  mimeType: 'image/jpeg',
 });
-world.failingTables.delete('document_audit_events');
-world.failingTables.add('documents');
-const unread = register({ documentId });
-assert.deepEqual(await send(unread), {
-  operationId: unread.operationId,
-  outcome: 'retry',
-  code: 'unavailable',
+assert.ok(webTicket.success, JSON.stringify(webTicket));
+const webStaging = uploadStagingPath(ORGANIZATION_A, webTicket.ticket.storagePath);
+bucket.set(webStaging, photoBytes);
+const webFinalize = await finalizeDocumentUpload({
+  kind: 'job',
+  jobId: assignedJobId,
+  documentId: webTicket.ticket.documentId,
+  fileName: 'Zähler.jpg',
+  category: 'photo',
 });
-world.failingTables.delete('documents');
+assert.equal(webFinalize.success, true, JSON.stringify(webFinalize));
+assert.equal(bucket.has(webStaging), false, "the web's finalize kept its staging object");

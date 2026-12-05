@@ -8,7 +8,6 @@ import {
   DeleteObjectsCommand,
   GetObjectCommand,
   HeadObjectCommand,
-  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
   S3ServiceException,
@@ -73,11 +72,6 @@ export function installInMemoryBucket(writes?: string[]): Map<string, StoredObje
         bucket.delete(String(object.Key));
       }
       return {};
-    }
-    if (command instanceof ListObjectsV2Command) {
-      const prefix = String(command.input.Prefix);
-      const keys = [...bucket.keys()].filter((key) => key.startsWith(prefix)).sort();
-      return { Contents: keys.map((Key) => ({ Key })), IsTruncated: false };
     }
     if (command instanceof GetObjectCommand) {
       const object = bucket.get(String(command.input.Key));

@@ -2,23 +2,23 @@ import 'server-only';
 
 import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
-import { createSignedUploadUrl, discardStorageObjects } from '@/lib/storage/r2';
+import { createSignedUploadUrl, discardStorageObjects, type PromotedUpload } from '@/lib/storage/r2';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { isConfirmedWriteRefusal } from '@/lib/supabase/write-refusal';
+import type { ActionResult } from '@/lib/action-result';
 import {
   authorizeDocumentUploadTarget,
   type AuthorizedDocumentContext,
   type NormalizedUploadTarget,
 } from './access';
 import { inferDocumentCategory } from './category-inference';
-import { hydrateWrittenDocument } from './hydration';
 import { readDocumentStoragePath } from './reads';
 import { bindUploadPathToCreator, buildDocumentStoragePath } from './storage-path';
 import {
   DOCUMENT_MAX_FILE_SIZE_BYTES,
   type DocumentCategory,
-  type DocumentResult,
+  type DocumentRow,
   type DocumentUploadTicketResult,
 } from './types';
 import {
@@ -91,8 +91,8 @@ function uploadLinkTarget(target: NormalizedUploadTarget): { kind: string; id: s
 type DocumentUploadTicketRequest = {
   documentId: string;
   target: NormalizedUploadTarget;
-  /** The file name inside the key. */
-  keyFileName: string;
+  /** The upload key, built on the server from the caller (`documentUploadPath`). */
+  uploadPath: string;
   mimeType: string;
   fileSizeBytes: number;
   expiresInSeconds?: number;
@@ -111,7 +111,7 @@ export async function issueDocumentUploadTicket(
   const access = await authorizeDocumentUploadTarget(context, request.target);
   if (!access.success) return access;
 
-  const storagePath = documentUploadPath(caller, request.documentId, request.keyFileName);
+  const storagePath = request.uploadPath;
   try {
     const uploadUrl = await createSignedUploadUrl({
       path: storagePath,
@@ -129,24 +129,32 @@ export async function issueDocumentUploadTicket(
 type DocumentUploadRegistration = {
   documentId: string;
   target: NormalizedUploadTarget;
-  /** The file name inside the key the ticket signed. */
-  keyFileName: string;
+  /** The key the ticket signed, built again from the caller. */
+  uploadPath: string;
   originalFileName: string;
   /** null infers the category from the file. */
   category: DocumentCategory | null;
   /** The person the upload is for: only refuses, never authorizes. */
   expectedUploaderId?: string | undefined;
+  /**
+   * Keeps the staging object until the registration settles (`copyStagedUpload`,
+   * passed in by the caller): the caller removes it after a success, a confirmed
+   * refusal removes it here, and after an unknown outcome it stays, so the next
+   * try copies it again without a new upload.
+   */
+  keepStaging?: (scope: { organizationId: string; path: string }) => Promise<PromotedUpload>;
 };
 
 /**
  * Registers an uploaded document once: authorizes the target again, copies the
  * staged object to a key of its own, checks the copy and writes the document,
- * its link and their audit events in one database function call.
+ * its link and their audit events in one database function call. Answers the
+ * written row.
  */
 export async function registerDocumentUpload(
   caller: ActionContext,
   registration: DocumentUploadRegistration,
-): Promise<DocumentResult> {
+): Promise<ActionResult<{ documentRow: DocumentRow }>> {
   // Identity stays with the session: the expected uploader only refuses, early and readably. A
   // phone that started the upload for one person must not register it under another person who
   // signed in meanwhile. The staging object stays where the device put it, for the author's next
@@ -156,8 +164,7 @@ export async function registerDocumentUpload(
   }
 
   const context = documentContextOf(caller);
-  const { documentId, target, originalFileName } = registration;
-  const uploadPath = documentUploadPath(caller, documentId, registration.keyFileName);
+  const { documentId, target, originalFileName, uploadPath } = registration;
 
   // Only a completed read proves the upload unregistered. A registration that
   // read before a concurrent one committed still copies only to a key of its own.
@@ -167,7 +174,8 @@ export async function registerDocumentUpload(
 
   const access = await authorizeDocumentUploadTarget(context, target);
   if (!access.success) {
-    await discardStagedUpload(caller.orgId, uploadPath);
+    // A refusal ends the upload; a read that failed says nothing about it, and the bytes wait.
+    if (access.error !== 'load_failed') await discardStagedUpload(caller.orgId, uploadPath);
     return access;
   }
 
@@ -175,6 +183,7 @@ export async function registerDocumentUpload(
     organizationId: caller.orgId,
     storagePath: uploadPath,
     failureLabel: 'Failed to verify uploaded document object',
+    keepStaging: registration.keepStaging,
   });
   if (!head.success) return head;
   const { contentType, storagePath } = head;
@@ -222,9 +231,11 @@ export async function registerDocumentUpload(
     );
     // Only this registration wrote its copy; a concurrent one that committed registered its own.
     await discardRefusedCopy(caller.orgId, storagePath, error);
+    if (registration.keepStaging && isConfirmedWriteRefusal(error))
+      await discardStagedUpload(caller.orgId, uploadPath);
     return failure;
   }
 
   revalidateDocuments();
-  return hydrateWrittenDocument(context, documentRow);
+  return { success: true, documentRow };
 }

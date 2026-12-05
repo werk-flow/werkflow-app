@@ -1,94 +1,120 @@
 import 'server-only';
 
+import { createHash } from 'node:crypto';
 import type { ActionResult } from '@/lib/action-result';
-import { loggedRead } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
 import {
+  copyStagedUpload,
   headStorageObject,
-  listStorageObjectPaths,
   putStorageObject,
+  readStorageObject,
   uploadStagingPath,
 } from '@/lib/storage/r2';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { z } from '@/lib/zod';
 import type { UploadState } from '@werkflow/contracts/uploads';
 import { normalizeUploadTarget } from './access';
-import { documentUploadPath, issueDocumentUploadTicket, registerDocumentUpload } from './upload-core';
+import { readDocumentStoragePath } from './reads';
+import { bindUploadPathToCreator } from './storage-path';
+import { issueDocumentUploadTicket, registerDocumentUpload } from './upload-core';
+import { discardStagedUpload } from './write-support';
 
 // A job photo a phone uploads (decision record 0010, the photo upload
-// amendment). The device creates the document id once. The server derives the
-// one key of that id from the organization, the id and the caller, so a
-// renewed ticket signs the same key and never a second one. The ticket stores
-// an empty placeholder at the staging key, only where no object is: the upload
-// state tells `reserved` from `uploaded` by the size storage reports for that
-// key, never by what the device declared. Registration goes through the same
-// core as the web's upload, and a document id registers once.
+// amendment). The device creates the document id once. The first ticket claims
+// the id for the caller in storage, written only where no claim is, so exactly
+// one person ever holds an id. The server derives the one key of the id from
+// the organization, the id and the caller, so a renewed ticket signs the same
+// key. The registration records its job and file name in the claim, again only
+// once, and marks the claim registered when the database confirmed it. The
+// claim outlives the document, so a resend after a deletion stays `replayed`.
 
-/** The file name inside every photo key: the device's name is the document's name, never part of a key. */
-const JOB_PHOTO_KEY_NAME = 'foto';
+/**
+ * The file name inside every photo key. The web's key names come from its
+ * sanitizer, which never starts a name with `~`, so no web upload shares it.
+ */
+const JOB_PHOTO_KEY_NAME = '~foto';
 
 /** How long a photo's signed PUT stays valid; a later upload asks for a new ticket for the same key. */
 const JOB_PHOTO_UPLOAD_URL_SECONDS = 30 * 60;
 
-const EMPTY_PLACEHOLDER = new Uint8Array(0);
+const CLAIM_CONTENT_TYPE = 'text/plain';
 
 function jobTarget(jobId: string) {
   return normalizeUploadTarget({ kind: 'job', jobId });
 }
 
-/** The staging key the caller's upload of `documentId` writes, and the folder of every person's upload of that id. */
-function stagedKeys(caller: ActionContext, documentId: string): { own: string; idFolder: string } {
-  const own = uploadStagingPath(caller.orgId, documentUploadPath(caller, documentId, JOB_PHOTO_KEY_NAME));
-  const personFolder = own.slice(0, own.lastIndexOf('/') + 1);
-  return { own, idFolder: personFolder.slice(0, personFolder.length - caller.userId.length - 1) };
+/** The caller's upload key of the id; the ticket signs its staging key. */
+function photoUploadPath(caller: ActionContext, documentId: string): string {
+  return bindUploadPathToCreator(`${caller.orgId}/${documentId}/${JOB_PHOTO_KEY_NAME}`, caller.userId);
 }
 
-/** Whether another person staged an upload under the document id; null when storage could not tell (logged). */
-async function stagedByAnotherPerson(caller: ActionContext, documentId: string): Promise<boolean | null> {
-  const { own, idFolder } = stagedKeys(caller, documentId);
-  const ownFolder = own.slice(0, own.lastIndexOf('/') + 1);
+type ClaimPart = 'owner' | 'request' | 'registered';
+
+/** The claim of a document id: who holds it, what registers it, and whether the database confirmed that. */
+function claimKey(caller: ActionContext, documentId: string, part: ClaimPart): string {
+  return `${caller.orgId}/upload-claims/${documentId}/${part}`;
+}
+
+/** The text of a claim part, or null when it was never written. A failed read throws. */
+async function readClaimPart(caller: ActionContext, documentId: string, part: ClaimPart) {
   try {
-    const keys = await listStorageObjectPaths({ organizationId: caller.orgId, prefix: idFolder });
-    return keys.some((key) => !key.startsWith(ownFolder));
+    const bytes = await readStorageObject({
+      organizationId: caller.orgId,
+      path: claimKey(caller, documentId, part),
+    });
+    return new TextDecoder().decode(bytes);
   } catch (error) {
-    logError('jobPhotoUpload: staged uploads listing failed', error);
-    return null;
+    if (error instanceof Error && error.message === 'storage_object_missing') return null;
+    throw error;
   }
 }
-
-const uploadedEventSchema = z.object({ jobId: z.string().nullable(), originalFileName: z.string() });
-
-type Registration = { uploadedBy: string | null; jobId: string | null; originalFileName: string };
 
 /**
- * What registered the document id: its uploader, job and file name, from the
- * upload's audit event, which the registration writes in its transaction and
- * no later change of the document rewrites. null when the id is unregistered,
- * undefined when the read failed (logged).
+ * Writes a claim part only where none is, and answers the part the id holds
+ * afterwards: this write's text, or the text of the write that came first.
  */
-async function readRegistration(
+async function claimPartOnce(
   caller: ActionContext,
   documentId: string,
-): Promise<Registration | null | undefined> {
-  const { data, error } = await loggedRead(
-    'jobPhotoUpload: upload event read failed',
-    createSupabaseAdminClient()
-      .from('document_audit_events')
-      .select('actor_id, event_payload')
-      .eq('organization_id', caller.orgId)
-      .eq('document_id', documentId)
-      .eq('event_type', 'uploaded')
-      .maybeSingle(),
-  );
-  if (error) return undefined;
-  if (!data) return null;
-  const payload = uploadedEventSchema.safeParse(data.event_payload);
-  if (!payload.success) {
-    logError('jobPhotoUpload: upload event unreadable', payload.error);
-    return undefined;
+  part: ClaimPart,
+  text: string,
+): Promise<string | null> {
+  const stored = await putStorageObject({
+    organizationId: caller.orgId,
+    path: claimKey(caller, documentId, part),
+    body: new TextEncoder().encode(text),
+    contentType: CLAIM_CONTENT_TYPE,
+    ifAbsent: true,
+  });
+  return stored.created ? text : readClaimPart(caller, documentId, part);
+}
+
+/** A registration's content, without the file name in clear: the claim outlives the document. */
+function registrationDigest(photo: { jobId: string; fileName: string }): string {
+  return createHash('sha256')
+    .update(JSON.stringify([photo.jobId, photo.fileName]))
+    .digest('hex');
+}
+
+async function isRegistered(caller: ActionContext, documentId: string): Promise<boolean> {
+  return (await readClaimPart(caller, documentId, 'registered')) !== null;
+}
+
+/** Marks the claim registered and removes the staged bytes: the document holds its own copy. */
+async function settleRegistration(caller: ActionContext, documentId: string): Promise<void> {
+  try {
+    await claimPartOnce(caller, documentId, 'registered', '');
+  } catch (error) {
+    // The documents row still answers the next resend `replayed`.
+    logError('jobPhotoUpload: registered mark failed', error);
   }
-  return { uploadedBy: data.actor_id, ...payload.data };
+  await discardStagedUpload(caller.orgId, photoUploadPath(caller, documentId));
+}
+
+/** Whether the organization holds a document with the id; undefined when the read failed (logged). */
+async function documentExists(caller: ActionContext, documentId: string): Promise<boolean | undefined> {
+  const path = await readDocumentStoragePath({ ...caller, admin: createSupabaseAdminClient() }, documentId);
+  return path === undefined ? undefined : path !== null;
 }
 
 export type JobPhotoTicketError =
@@ -115,80 +141,76 @@ const TICKET_ERRORS: Partial<Record<string, JobPhotoTicketError>> = {
 
 /**
  * A signed PUT for the caller's photo of a job they may document. The first
- * ticket of an id reserves its key; a later one renews the URL for that key.
- * A registered id, or one another person staged, gets no ticket.
+ * ticket of an id claims it; a later one renews the URL for the same key. A
+ * registered id, or one another person claimed, gets no ticket.
  */
 export async function reserveJobPhotoUpload(
   caller: ActionContext,
   request: { documentId: string; jobId: string; contentType: string; sizeBytes: number },
 ): Promise<JobPhotoUploadTicketResult> {
-  const registration = await readRegistration(caller, request.documentId);
-  if (registration === undefined) return { success: false, error: 'load_failed' };
-  if (registration)
-    return {
-      success: false,
-      error: registration.uploadedBy === caller.userId ? 'already_registered' : 'not_authorized',
-    };
-  const foreign = await stagedByAnotherPerson(caller, request.documentId);
-  if (foreign === null) return { success: false, error: 'load_failed' };
-  if (foreign) return { success: false, error: 'not_authorized' };
+  const { documentId } = request;
+  try {
+    const owner = await readClaimPart(caller, documentId, 'owner');
+    if (owner !== null && owner !== caller.userId) return { success: false, error: 'not_authorized' };
+    if (owner !== null && (await isRegistered(caller, documentId)))
+      return { success: false, error: 'already_registered' };
+  } catch (error) {
+    logError('jobPhotoUpload: claim read failed', error);
+    return { success: false, error: 'load_failed' };
+  }
 
   const expiresAt = new Date(Date.now() + JOB_PHOTO_UPLOAD_URL_SECONDS * 1000).toISOString();
   const ticket = await issueDocumentUploadTicket(caller, {
-    documentId: request.documentId,
+    documentId,
     target: jobTarget(request.jobId),
-    keyFileName: JOB_PHOTO_KEY_NAME,
+    uploadPath: photoUploadPath(caller, documentId),
     mimeType: request.contentType,
     fileSizeBytes: request.sizeBytes,
     expiresInSeconds: JOB_PHOTO_UPLOAD_URL_SECONDS,
   });
   if (!ticket.success) return { success: false, error: TICKET_ERRORS[ticket.error] ?? 'ticket_failed' };
 
-  // The placeholder marks the reservation. Written only where no object is, it never replaces bytes
-  // the device already put there.
+  // Claimed only after the job check, and only where no claim is: of two people racing for a new id,
+  // one holds it, and the other's signed URL leads to a key no registration of theirs can use.
   try {
-    await putStorageObject({
-      organizationId: caller.orgId,
-      path: uploadStagingPath(caller.orgId, ticket.ticket.storagePath),
-      body: EMPTY_PLACEHOLDER,
-      contentType: request.contentType,
-      ifAbsent: true,
-    });
+    const owner = await claimPartOnce(caller, documentId, 'owner', caller.userId);
+    if (owner !== caller.userId) return { success: false, error: 'not_authorized' };
   } catch (error) {
-    logError('jobPhotoUpload: placeholder write failed', error);
+    logError('jobPhotoUpload: claim write failed', error);
     return { success: false, error: 'ticket_failed' };
   }
-  return {
-    success: true,
-    ticket: { documentId: request.documentId, uploadUrl: ticket.ticket.uploadUrl, expiresAt },
-  };
+  return { success: true, ticket: { documentId, uploadUrl: ticket.ticket.uploadUrl, expiresAt } };
 }
 
 type JobPhotoUploadStateResult = ActionResult<{ state: UploadState }, 'not_authorized' | 'load_failed'>;
 
-/** Where the caller's upload of the document id stands. Another person's id is `not_authorized`. */
+/**
+ * Where the caller's upload of the document id stands. The claim says whether
+ * the caller holds the id and whether it registered; storage's head of the
+ * staging key says whether bytes arrived. Another person's id is `not_authorized`.
+ */
 export async function readJobPhotoUploadState(
   caller: ActionContext,
   documentId: string,
 ): Promise<JobPhotoUploadStateResult> {
-  const registration = await readRegistration(caller, documentId);
-  if (registration === undefined) return { success: false, error: 'load_failed' };
-  if (registration)
-    return registration.uploadedBy === caller.userId
-      ? { success: true, state: 'registered' }
-      : { success: false, error: 'not_authorized' };
-  const foreign = await stagedByAnotherPerson(caller, documentId);
-  if (foreign === null) return { success: false, error: 'load_failed' };
-  if (foreign) return { success: false, error: 'not_authorized' };
   try {
+    const owner = await readClaimPart(caller, documentId, 'owner');
+    if (owner === null) return { success: true, state: 'none' };
+    if (owner !== caller.userId) return { success: false, error: 'not_authorized' };
+    if (await isRegistered(caller, documentId)) return { success: true, state: 'registered' };
+    // A registration that committed but could not mark the claim still left its row.
+    if ((await readClaimPart(caller, documentId, 'request')) !== null) {
+      const exists = await documentExists(caller, documentId);
+      if (exists === undefined) return { success: false, error: 'load_failed' };
+      if (exists) return { success: true, state: 'registered' };
+    }
     const head = await headStorageObject({
       organizationId: caller.orgId,
-      path: stagedKeys(caller, documentId).own,
+      path: uploadStagingPath(caller.orgId, photoUploadPath(caller, documentId)),
     });
-    if (!head.exists) return { success: true, state: 'none' };
-    return { success: true, state: head.sizeBytes ? 'uploaded' : 'reserved' };
+    return { success: true, state: head.exists && head.sizeBytes ? 'uploaded' : 'reserved' };
   } catch (error) {
-    logError('jobPhotoUpload: staged upload read failed', error);
+    logError('jobPhotoUpload: upload state read failed', error);
     return { success: false, error: 'load_failed' };
   }
 }
@@ -211,7 +233,7 @@ const REGISTER_ERRORS: Partial<Record<string, JobPhotoRegisterError>> = {
   not_authorized: 'not_authorized',
   not_a_member: 'not_authorized',
   job_not_found: 'job_not_found',
-  // Nothing was put to the key, or only the ticket's empty placeholder.
+  // Nothing was put to the key yet, or an empty body.
   file_missing: 'upload_missing',
   file_empty: 'upload_missing',
   file_too_large: 'invalid_file',
@@ -220,30 +242,57 @@ const REGISTER_ERRORS: Partial<Record<string, JobPhotoRegisterError>> = {
 
 /**
  * Registers the caller's uploaded photo as a document of the job, once per
- * document id. A registered id of the caller with the same job and file name
- * answers `replayed`, also after the job or its assignment went; with another
- * job or file name it is an `idempotency_conflict`; another person's is `not_authorized`.
+ * document id. The first registration fixes the id's job and file name; a
+ * resend with them answers `replayed`, also after the job, its assignment or
+ * the document went; with another job or file name it is an
+ * `idempotency_conflict`. Another person's id is `not_authorized`.
  */
 export async function registerJobPhoto(
   caller: ActionContext,
   photo: { documentId: string; jobId: string; uploaderId: string; fileName: string },
 ): Promise<JobPhotoRegisterResult> {
+  if (photo.uploaderId !== caller.userId) return { success: false, error: 'uploader_changed' };
+  const { documentId } = photo;
+  try {
+    const owner = await readClaimPart(caller, documentId, 'owner');
+    if (owner === null) return { success: false, error: 'upload_missing' };
+    if (owner !== caller.userId) return { success: false, error: 'not_authorized' };
+    const digest = registrationDigest(photo);
+    if ((await claimPartOnce(caller, documentId, 'request', digest)) !== digest)
+      return { success: false, error: 'idempotency_conflict' };
+    if (await isRegistered(caller, documentId)) return { success: true, replayed: true };
+  } catch (error) {
+    logError('jobPhotoUpload: claim read failed', error);
+    return { success: false, error: 'load_failed' };
+  }
+
+  // The staged bytes stay until the database answered: an unknown outcome copies them again on resend.
   const result = await registerDocumentUpload(caller, {
-    documentId: photo.documentId,
+    documentId,
     target: jobTarget(photo.jobId),
-    keyFileName: JOB_PHOTO_KEY_NAME,
+    uploadPath: photoUploadPath(caller, documentId),
     originalFileName: photo.fileName,
     category: 'photo',
     expectedUploaderId: photo.uploaderId,
+    keepStaging: copyStagedUpload,
   });
-  if (result.success) return { success: true, replayed: false };
-  if (result.error !== 'already_finalized')
-    return { success: false, error: REGISTER_ERRORS[result.error] ?? 'register_failed' };
+  if (result.success) {
+    await settleRegistration(caller, documentId);
+    return { success: true, replayed: false };
+  }
+  if (result.error !== 'already_finalized') {
+    const error = REGISTER_ERRORS[result.error] ?? 'register_failed';
+    // Bytes over the limit never register; the device needs a new photo, not a resend.
+    if (error === 'invalid_file')
+      await discardStagedUpload(caller.orgId, photoUploadPath(caller, documentId));
+    return { success: false, error };
+  }
 
-  const registration = await readRegistration(caller, photo.documentId);
-  if (!registration) return { success: false, error: 'load_failed' };
-  if (registration.uploadedBy !== caller.userId) return { success: false, error: 'not_authorized' };
-  return registration.jobId === photo.jobId && registration.originalFileName === photo.fileName
-    ? { success: true, replayed: true }
-    : { success: false, error: 'idempotency_conflict' };
+  // The id is registered. In the caller's organization it is this claim's earlier registration;
+  // anywhere else (document ids are unique across organizations) the id is taken for good.
+  const exists = await documentExists(caller, documentId);
+  if (exists === undefined) return { success: false, error: 'load_failed' };
+  if (!exists) return { success: false, error: 'idempotency_conflict' };
+  await settleRegistration(caller, documentId);
+  return { success: true, replayed: true };
 }
