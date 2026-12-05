@@ -70,6 +70,7 @@ create function pg_temp.open_basket(
   values ('c20a0000-0000-4000-8000-000000000010', 'nordrohr', 'c20a0000-0000-4000-8000-000000000030',
     job, project, location, opener, opened, pg_temp.hash(token), opened + interval '2 hours');
 $$;
+grant execute on function pg_temp.refusal(text), pg_temp.hash(text) to service_role;
 
 -- RLS is on with no policy; client roles hold no privilege on the table or the function.
 do $$
