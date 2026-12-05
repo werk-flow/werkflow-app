@@ -48,7 +48,7 @@ Phone work that starts without signal syncs through versioned JSON route handler
 
 ### How to work
 
-Keep field-sync handlers as adapters: parse the request, resolve the caller, call a domain core and map its result. The web Server Action calls the same core. Tier 2: `field-sync/core-only` in `eslint-rules/field-sync-rules.mjs` rejects imports from `lib/supabase/`, `@supabase/*` and modules with a top-level `'use server'` directive anywhere under `app/api/field-sync/`. It checks static imports, re-exports and literal dynamic imports or `require` calls, resolving local aliases and relative paths.
+Keep field-sync handlers as adapters: parse the request, resolve the caller, call a domain core and map its result. The web page and Server Action call the same cores as the v1 handler. Tier 2: `field-sync/core-only` in `eslint-rules/field-sync-rules.mjs` rejects imports from `lib/supabase/`, `@supabase/*` and modules with a top-level `'use server'` directive anywhere under `app/api/field-sync/`. It checks static imports, re-exports and literal dynamic imports or `require` calls, resolving local aliases and relative paths.
 
 ### Never
 

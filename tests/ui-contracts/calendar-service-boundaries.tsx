@@ -38,7 +38,7 @@ type Channel = {
   listeners: Array<{ table: string; callback: (payload: unknown) => void }>;
 };
 const reads: PendingRead[] = [];
-const channels: Channel[] = [];
+const channels = new Set<Channel>();
 declare global {
   interface Window {
     calendarContract: {
@@ -87,7 +87,7 @@ window.calendarContract = {
     for (const channel of channels) channel.system?.(payload);
   },
   captureLateDelivery() {
-    const channel = channels.at(-1);
+    const channel = [...channels].at(-1);
     if (!channel) throw new Error('Missing channel');
     const callbacks = channel.listeners.filter((listener) =>
       ['jobs', 'clients', 'realtime_deletions'].includes(listener.table),
@@ -147,10 +147,11 @@ export function createSupabaseBrowserClient() {
       getSession: async () => ({ data: { session: { access_token: 'contract-token' } } }),
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
     },
-    realtime: { setAuth() {} },
+    realtime: { setAuth() {}, disconnect() {} },
+    getChannels: () => [...channels],
     channel() {
       const channel: Channel = { listeners: [] };
-      channels.push(channel);
+      channels.add(channel);
       const adapter = {
         on(kind: string, filter: { table: string }, callback: (payload: unknown) => void) {
           if (kind === 'system') channel.system = callback;
@@ -161,16 +162,13 @@ export function createSupabaseBrowserClient() {
           channel.status = callback;
           return adapter;
         },
-        dispose() {
-          channel.status = undefined;
-          channel.system = undefined;
-          channel.listeners = [];
+        async unsubscribe() {
+          channels.delete(channel);
+          channel.status?.('CLOSED');
+          return 'ok';
         },
       };
       return adapter;
-    },
-    removeChannel(channel: { dispose: () => void }) {
-      channel.dispose();
     },
   };
 }

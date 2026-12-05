@@ -1,0 +1,349 @@
+import assert from 'node:assert/strict';
+import { setSystemTime } from 'bun:test';
+import {
+  CALLER_ID,
+  ORGANIZATION_A,
+  ORGANIZATION_B,
+  installActionWorld,
+  signInAs,
+} from './action-boundary-world';
+import { FIELD_WORK_PACK_LIST_LIMIT, fieldWorkPackSchema } from '@werkflow/contracts/work-pack';
+
+const jobId = '82000000-0000-4000-8000-000000000001';
+const foreignId = '82000000-0000-4000-8000-000000000002';
+const otherUser = '82000000-0000-4000-8000-000000000003';
+const now = '2026-12-04T22:30:00.000Z';
+setSystemTime(new Date(now));
+const world = installActionWorld({
+  jobs: [jobId, foreignId].map((id) => ({
+    id,
+    organization_id: id === jobId ? ORGANIZATION_A : ORGANIZATION_B,
+    title: 'Heizung prüfen',
+    job_number: 'A-TEST',
+    description: 'Störung beheben',
+    priority: 'mittel',
+    project_id: null,
+    client_id: null,
+    site_id: null,
+    contact_id: null,
+    planned_date: null,
+    planned_time: null,
+    planned_working_minutes: 60,
+    location: null,
+    created_at: now,
+    updated_at: now,
+  })),
+  job_assignments: [{ id: 'assignment', organization_id: ORGANIZATION_A, job_id: jobId, user_id: CALLER_ID }],
+  inventory_items: [
+    {
+      id: 'item',
+      organization_id: ORGANIZATION_A,
+      item_type: 'material',
+      name: 'Rohr',
+      unit: 'm',
+      category_id: null,
+      purchase_price_cents: 987654,
+      sale_price_cents: 1234567,
+    },
+  ],
+  job_material_lines: [
+    {
+      id: 'line',
+      organization_id: ORGANIZATION_A,
+      job_id: jobId,
+      item_id: 'item',
+      status: 'planned',
+      planned_quantity: 10,
+      taken_quantity: 99,
+      used_quantity: 88,
+      billable_quantity: 77,
+    },
+  ],
+  inventory_movements: [
+    {
+      id: 'take',
+      organization_id: ORGANIZATION_A,
+      job_id: jobId,
+      job_material_line_id: 'line',
+      actor_id: CALLER_ID,
+      movement_type: 'job_take',
+      quantity_delta: -3,
+    },
+    {
+      id: 'other-take',
+      organization_id: ORGANIZATION_A,
+      job_id: jobId,
+      job_material_line_id: 'line',
+      actor_id: otherUser,
+      movement_type: 'job_take',
+      quantity_delta: -96,
+    },
+  ],
+  job_material_use_events: [
+    {
+      id: 'use',
+      organization_id: ORGANIZATION_A,
+      job_id: jobId,
+      job_material_line_id: 'line',
+      actor_id: CALLER_ID,
+      quantity: 2,
+      cost_amount_cents: 987654,
+    },
+  ],
+  profiles: [{ id: CALLER_ID, first_name: 'Kim', last_name: 'Test' }],
+  work_artifacts: [
+    {
+      id: 'artifact',
+      organization_id: ORGANIZATION_A,
+      job_id: jobId,
+      kind: 'work_report',
+      status: 'draft',
+      current_revision_id: 'revision',
+    },
+  ],
+  work_artifact_revisions: [
+    {
+      id: 'revision',
+      organization_id: ORGANIZATION_A,
+      created_by: otherUser,
+      visibility: 'internal_only',
+      title: 'COWORKER-DRAFT',
+    },
+  ],
+});
+world.accessTokens.token = CALLER_ID;
+world.rpc = ({ name }) =>
+  name === 'get_work_lifecycle_snapshot'
+    ? {
+        error: null,
+        data: {
+          targetType: 'job',
+          targetId: jobId,
+          executionState: 'not_started',
+          executionVersion: 0,
+          isLegacy: false,
+          isPlanned: false,
+          blockers: [],
+          dependencies: [],
+          history: [],
+          gates: {
+            incompleteRequiredInstructions: 0,
+            reopenedInstructionPredecessors: 0,
+            incompleteInstructionEvidence: 0,
+            openBlockers: 0,
+            openStartDependencies: 0,
+            openCompletionDependencies: 0,
+            activeJobClocks: 0,
+            incompleteProjectChildren: 0,
+            measurementArtifacts: 0,
+            openDefects: 0,
+            pendingFormalApprovals: 0,
+            requiredCustomerDecisions: 0,
+            requiredSignatures: 0,
+            artifactFacts: [],
+            notAssessable: [],
+          },
+        },
+      }
+    : { data: [], error: null };
+const { GET, HEAD } = await import('@/app/api/field-sync/v1/jobs/[jobId]/route');
+function read(id = jobId, etag?: string) {
+  return GET(
+    new Request(`http://localhost/api/field-sync/v1/jobs/${id}`, {
+      headers: { authorization: 'Bearer token', ...(etag ? { 'if-none-match': etag } : {}) },
+    }),
+    { params: Promise.resolve({ jobId: id }) },
+  );
+}
+signInAs(world, 'employee');
+world.callerId = null; // Only the bearer token establishes identity.
+const response = await read();
+assert.equal(response.status, 200, await response.clone().text());
+const rawPack = await response.clone().text();
+const pack = fieldWorkPackSchema.parse(await response.json());
+assert.equal(pack.job.title, 'Heizung prüfen');
+assert.equal(pack.confirmedAt, now);
+assert.equal(pack.validUntil, '2026-12-04T23:00:00.000Z');
+assert.equal(response.headers.get('cache-control'), 'private, no-store');
+const etag = response.headers.get('etag');
+assert.ok(etag);
+assert.equal(etag, `W/"${pack.version}"`);
+const head = await HEAD();
+assert.equal(head.status, 405);
+assert.equal(head.headers.get('allow'), 'GET');
+assert.equal(head.headers.get('cache-control'), 'private, no-store');
+assert.equal(await head.text(), '');
+for (const condition of [`"${pack.version}"`, `"other,tag", ${etag}`, '*']) {
+  const conditional = await read(jobId, condition);
+  assert.equal(conditional.status, 304);
+  assert.equal(await conditional.text(), '');
+}
+setSystemTime(new Date('2026-12-04T22:31:00.000Z'));
+const refreshed = fieldWorkPackSchema.parse(await (await read()).json());
+assert.equal(refreshed.version, pack.version);
+assert.notEqual(refreshed.confirmedAt, pack.confirmedAt);
+setSystemTime(new Date(now));
+assert.equal((await read(jobId, etag)).status, 304);
+const allowedRpc = world.rpc;
+world.rpc = (call) =>
+  call.name === 'get_work_lifecycle_snapshot'
+    ? { data: null, error: { message: 'work_snapshot_not_authorized' } }
+    : allowedRpc(call);
+for (const requestEtag of [undefined, etag, '*']) {
+  const refusedSnapshot = await read(jobId, requestEtag);
+  assert.equal(refusedSnapshot.status, 403, 'a lifecycle RPC authorization refusal stays forbidden');
+  assert.deepEqual(await refusedSnapshot.json(), { outcome: 'rejected', code: 'forbidden' });
+  assert.equal(refusedSnapshot.headers.get('cache-control'), 'private, no-store');
+}
+world.rpc = allowedRpc;
+for (const field of [
+  'purchasePriceCents',
+  'salePriceCents',
+  'billableQuantity',
+  'cost_amount_cents',
+  'storagePath',
+  'url',
+  'COWORKER-DRAFT',
+])
+  assert.ok(!rawPack.includes(field), `field pack refuses ${field}`);
+assert.equal(pack.materialLines.items[0]?.takenQuantity, 3, 'taken quantities belong to the caller');
+assert.equal(pack.materialLines.items[0]?.usedQuantity, 2, 'used quantities belong to the caller');
+assert.ok(!rawPack.includes('987654'), 'purchase costs never reach the phone');
+assert.equal(pack.evidence.items.length, 0, 'coworker internal draft is withheld');
+const profileRows = world.tables.profiles ?? [];
+const assignmentRows = world.tables.job_assignments ?? [];
+// The office removes the assignment after the detail read authorized it, before the sources authorize it.
+Object.defineProperty(world.tables, 'profiles', {
+  configurable: true,
+  get: () => {
+    world.tables.job_assignments = [];
+    return profileRows;
+  },
+});
+const revokedDuringRead = await read();
+assert.equal(revokedDuringRead.status, 403, 'an assignment refusal during the read stays forbidden');
+assert.deepEqual(await revokedDuringRead.json(), { outcome: 'rejected', code: 'forbidden' });
+Object.defineProperty(world.tables, 'profiles', { configurable: true, writable: true, value: profileRows });
+world.tables.job_assignments = assignmentRows;
+assert.equal((await read(foreignId, '*')).status, 403, 'foreign job is forbidden before wildcard evaluation');
+world.tables.job_assignments = [];
+assert.equal((await read()).status, 403, 'unassigned employee is forbidden');
+signInAs(world, null);
+assert.deepEqual(
+  await (await read()).json(),
+  { outcome: 'rejected', code: 'forbidden' },
+  'revoked membership is rejected',
+);
+signInAs(world, 'employee');
+world.tables.job_assignments = [
+  { id: 'assignment', organization_id: ORGANIZATION_A, job_id: jobId, user_id: CALLER_ID },
+];
+world.tables.job_instruction_items = Array.from({ length: FIELD_WORK_PACK_LIST_LIMIT + 1 }, (_, index) => ({
+  id: `item-${index}`,
+  organization_id: ORGANIZATION_A,
+  job_id: jobId,
+  content: 'Prüfen',
+  group_label: null,
+  notes: null,
+  item_kind: 'task',
+  sort_order: index,
+  requirement_state: 'optional',
+  is_completed: false,
+  completion_version: 0,
+  created_at: now,
+}));
+const overflow = await read();
+assert.equal(overflow.status, 200, await overflow.clone().text());
+const large = fieldWorkPackSchema.parse(await overflow.json());
+assert.equal(large.instructions.overflow, true, 'a list over its bound reports overflow');
+assert.equal(large.instructions.items.length, FIELD_WORK_PACK_LIST_LIMIT);
+const originalLines = world.tables.job_material_lines ?? [];
+const originalMovements = world.tables.inventory_movements ?? [];
+const originalUses = world.tables.job_material_use_events ?? [];
+world.tables.job_material_lines = Array.from({ length: FIELD_WORK_PACK_LIST_LIMIT + 1 }, (_, index) => ({
+  ...originalLines[0],
+  id: `line-${String(index).padStart(4, '0')}`,
+}));
+world.tables.inventory_movements = [0, 1, 500].flatMap((index) =>
+  [-3, -4, 2].map((quantity, booking) => ({
+    id: `${index}-${booking}`,
+    organization_id: ORGANIZATION_A,
+    job_id: jobId,
+    job_material_line_id: `line-${String(index).padStart(4, '0')}`,
+    actor_id: CALLER_ID,
+    movement_type: quantity < 0 ? 'job_take' : 'job_return',
+    quantity_delta: quantity,
+  })),
+);
+world.tables.job_material_use_events = [0, 1, 500].flatMap((index) =>
+  [1, 3].map((quantity, booking) => ({
+    id: `${index}-${booking}`,
+    organization_id: ORGANIZATION_A,
+    job_id: jobId,
+    job_material_line_id: `line-${String(index).padStart(4, '0')}`,
+    actor_id: CALLER_ID,
+    quantity,
+  })),
+);
+const materials = fieldWorkPackSchema.parse(await (await read()).json()).materialLines;
+assert.equal(materials.overflow, true);
+assert.equal(materials.items.length, FIELD_WORK_PACK_LIST_LIMIT);
+for (const id of ['line-0000', 'line-0001', 'line-0002']) {
+  const line = materials.items.find((item) => item.id === id);
+  assert.ok(line);
+  const booked = id !== 'line-0002';
+  assert.equal(line.takenQuantity, booked ? 7 : 0);
+  assert.equal(line.usedQuantity, booked ? 4 : 0);
+  assert.equal(line.returnedQuantity, booked ? 2 : 0);
+  assert.equal(line.plannedQuantity, 10);
+  assert.equal(line.name, 'Rohr');
+}
+assert.ok(!materials.items.some((item) => item.id === 'line-0500'));
+world.tables.job_material_lines = originalLines;
+world.tables.inventory_movements = originalMovements;
+world.tables.job_material_use_events = originalUses;
+world.tables.time_sessions = [
+  { id: 'session', organization_id: ORGANIZATION_A, user_id: CALLER_ID, status: 'open', started_at: now },
+];
+world.tables.time_segments = [
+  {
+    session_id: 'session',
+    id: 'open',
+    organization_id: ORGANIZATION_A,
+    job_id: jobId,
+    ended_at: null,
+    session: { started_at: now, user_id: CALLER_ID, status: 'open' },
+  },
+];
+const extended = await read();
+assert.equal(extended.status, 200, await extended.clone().text());
+const overnight = fieldWorkPackSchema.parse(await extended.json());
+assert.equal(
+  overnight.validUntil,
+  '2026-12-05T22:30:00.000Z',
+  'an own open session extends the pack past midnight to start plus 24 hours',
+);
+world.tables.document_links = [
+  { id: 'link', organization_id: ORGANIZATION_A, job_id: jobId, document_id: 'document' },
+];
+for (const table of ['ordinary_documents', 'job_instruction_items']) {
+  world.failingTables.add(table);
+  const failed = await read();
+  assert.equal(failed.status, 503, `${table} failure never masquerades as an empty list`);
+  assert.deepEqual(await failed.json(), { outcome: 'retry', code: 'unavailable' });
+  world.failingTables.delete(table);
+  assert.equal((await read()).status, 200, `${table} failure is cleared before the next case`);
+}
+const { getTimeEntriesForJob } = await import('@/lib/time-tracking/entry-read-actions');
+assert.deepEqual(await getTimeEntriesForJob('invalid'), { success: false, error: 'invalid_input' });
+world.callerId = null;
+assert.deepEqual(await getTimeEntriesForJob(jobId), { success: false, error: 'not_authenticated' });
+signInAs(world, 'employee');
+assert.deepEqual(await getTimeEntriesForJob(foreignId), { success: false, error: 'not_a_member' });
+world.tables.job_assignments = [];
+assert.deepEqual(await getTimeEntriesForJob(jobId), { success: false, error: 'not_authorized' });
+world.failingTables.add('jobs');
+assert.deepEqual(await getTimeEntriesForJob(jobId), { success: false, error: 'fetch_failed' });
+world.failingTables.delete('jobs');
+setSystemTime();
+console.info('work pack invariants passed');
