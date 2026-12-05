@@ -25,12 +25,6 @@ test('the area wording wins, then the shared sentence, then the fallback', () =>
   expect(describeFailure('toString', {}, 'Fehler.')).toBe('Fehler.');
 });
 
-test('an unavailable invoice check tells the office to retry in the existing feedback', () => {
-  expect(describeFailure('invoice_check_unavailable', {}, 'Ein unerwarteter Fehler.')).toBe(
-    'Die E-Rechnung konnte gerade nicht geprüft werden. Versuch es gleich noch einmal.',
-  );
-});
-
 test('an area sentence can name the facts a failure carries beside its code', () => {
   const areaMessages = {
     name_taken: (failure: FailureFacts) =>

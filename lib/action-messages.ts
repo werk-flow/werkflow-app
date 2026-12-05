@@ -14,8 +14,6 @@ export const SHARED_FAILURE_MESSAGES: Readonly<Record<SharedFailureCode, string>
   load_failed: 'Die Daten konnten gerade nicht geladen werden. Versuche es in einem Moment erneut.',
   responsibility_load_failed:
     'Deine Freigaberechte konnten gerade nicht geprüft werden. Versuche es in einem Moment erneut.',
-  invoice_check_unavailable:
-    'Die E-Rechnung konnte gerade nicht geprüft werden. Versuch es gleich noch einmal.',
   unexpected_error: 'Ein unerwarteter Fehler ist aufgetreten.',
 };
 

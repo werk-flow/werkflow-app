@@ -1,4 +1,4 @@
-import { SHARED_FAILURE_MESSAGES } from '@/lib/action-messages';
+import { INVOICE_CHECK_UNAVAILABLE_MESSAGE } from '@/lib/invoices/types';
 import type { CompanyDocumentProfile } from '@/lib/company-profile/profile';
 import { readCompanyProfile, readOfferLetterhead } from '@/lib/company-profile/reads';
 import { getBusinessTodayIso } from '@/lib/date-time/berlin';
@@ -46,7 +46,7 @@ export async function GET(request: Request): Promise<Response> {
   } catch (error) {
     if (error instanceof En16931CheckError) {
       logError('sampleInvoicePdf: rule check unavailable', error);
-      return new Response(SHARED_FAILURE_MESSAGES.invoice_check_unavailable, {
+      return new Response(INVOICE_CHECK_UNAVAILABLE_MESSAGE, {
         status: 503,
         headers: { ...privateHeaders, 'Content-Type': 'text/plain; charset=utf-8' },
       });

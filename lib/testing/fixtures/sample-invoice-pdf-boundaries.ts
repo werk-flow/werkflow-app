@@ -6,7 +6,7 @@
 // office reads the profile fields to fix instead.
 import assert from 'node:assert/strict';
 import { spyOn } from 'bun:test';
-import { SHARED_FAILURE_MESSAGES } from '@/lib/action-messages';
+import { INVOICE_CHECK_UNAVAILABLE_MESSAGE } from '@/lib/invoices/types';
 import { extractText, getDocumentProxy } from 'unpdf';
 import { readEmbeddedInvoiceXml } from '@/lib/invoicing/embedded-xml';
 import { ORGANIZATION_A, ORGANIZATION_B, installActionWorld, signInAs } from './action-boundary-world';
@@ -55,7 +55,7 @@ try {
   const response = await GET();
   assert.equal(response.status, 503);
   assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
-  assert.equal(await response.text(), SHARED_FAILURE_MESSAGES.invoice_check_unavailable);
+  assert.equal(await response.text(), INVOICE_CHECK_UNAVAILABLE_MESSAGE);
 } finally {
   missingReport.mockRestore();
 }
