@@ -200,6 +200,20 @@ for (const call of world.rpcCalls) {
   assert.equal(call.args.p_expected_session_id, null);
 }
 
+// UUID text casing cannot strand valid work from the authenticated person.
+world.accessTokens = { [accessToken]: otherUserId };
+world.callerId = otherUserId;
+const sameActor = operation({ actorUserId: otherUserId.toUpperCase(), payload: held.payload });
+assert.deepEqual(await replayBoth(sameActor), {
+  operationId: sameActor.operationId,
+  outcome: 'accepted',
+  code: 'accepted',
+  state: { sessionId: ownSessionId, segmentId: null, version: 3 },
+});
+assert.equal(world.rpcCalls.at(-1)?.args.p_actor_id, otherUserId);
+world.accessTokens = { [accessToken]: CALLER_ID };
+signInAs(world, 'employee');
+
 // A replay with a foreign organization's id, also one the caller belongs to
 // but is not active in, another person's session (an employee cannot act for
 // anyone else) or after the membership was revoked is refused before the
