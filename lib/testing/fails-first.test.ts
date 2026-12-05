@@ -106,6 +106,12 @@ test('only a complete summary with a named failure is proof; a file that does no
   expect(readVerdict(' 0 pass\n 0 fail\nRan 0 tests across 1 file.').kind).toBe('unknown');
   expect(readVerdict('(fail) a case\n 1 fail\n').kind).toBe('unknown');
   expect(readVerdict('(fail) a case\n 1 fail\nRan 1 test across').kind).toBe('unknown');
+  expect(readVerdict('(fail) a case\n 0 pass\n 1 fail\nRan 1 test across 1 file. [').kind).toBe('unknown');
+  expect(
+    readVerdict(
+      'error: Module not found "./lib/testing/fixtures/gone.ts"\n(fail) a boundary [5.00ms]\n 0 pass\n 1 fail\nRan 1 test across 1 file. [9.00ms]',
+    ).kind,
+  ).toBe('unloadable');
   expect(
     readVerdict(
       "error: Cannot find module '@/lib/x' from 'lib/testing/fixtures/x.ts'\n(fail) a boundary [5.00ms]\n 0 pass\n 1 fail\nRan 1 test across 1 file. [9.00ms]",

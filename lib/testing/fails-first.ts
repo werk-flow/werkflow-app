@@ -71,7 +71,20 @@ function selectTests(repositoryRoot: string, head: string, changes: Change[]): s
   );
   const grep = spawnSync(
     'git',
-    ['grep', '-l', '-F', '-e', 'testing/fixtures', head, '--', '*.test.ts', '*.test.tsx'],
+    [
+      'grep',
+      '-l',
+      '-F',
+      '-e',
+      'fixtures/',
+      '-e',
+      'testing/fixtures',
+      head,
+      '--',
+      '*.test.ts',
+      '*.test.tsx',
+      '*.test.mjs',
+    ],
     {
       cwd: repositoryRoot,
       encoding: 'utf8',
@@ -102,11 +115,11 @@ export function readVerdict(colored: string): FileVerdict {
   const output = colored.replaceAll(/\u001b\[[\d;]*m/g, '');
   const failCount = Number(/^\s*(\d+) fail$/m.exec(output)?.[1] ?? Number.NaN);
   const passCount = Number(/^\s*(\d+) pass$/m.exec(output)?.[1] ?? Number.NaN);
-  const ran = /^Ran \d+ tests? across \d+ files?\. \[/m.test(output);
+  const ran = /^Ran \d+ tests? across \d+ files?\. \[[\d.]+m?s\]$/m.test(output);
   // Bun counts a file that throws outside a test as an error, apart from failing tests; a fixture a
   // test spawns prints its loader's message.
   const loadError =
-    /^.*(?:Cannot find (?:module|package)|Export named .* not found|Could not resolve).*$/m.exec(
+    /^.*(?:Cannot find (?:module|package)|Module not found|Export named .* not found|Could not resolve).*$/m.exec(
       output,
     )?.[0] ??
     (Number(/^\s*(\d+) errors?$/m.exec(output)?.[1] ?? 0) > 0 ||
