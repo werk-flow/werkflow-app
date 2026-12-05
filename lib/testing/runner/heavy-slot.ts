@@ -6,6 +6,7 @@ import { groupGone, runSessionCommand, withTestSession } from '../local-stack/te
 import { errorCode } from './error-code';
 import {
   admission,
+  heavyStarts,
   heavySlotDirectory,
   processTable,
   readMachineRoom,
@@ -42,9 +43,20 @@ export function heavySlotCount(totalMemoryBytes: number): number {
 }
 
 /**
+ * How long a heavy command that just started keeps a further one waiting on a
+ * watched machine. The room and the 15-minute load are measured before a start
+ * shows in them: on 2026-12-04 the VM's load touched its normal line of 24 with
+ * 22.8 GB available, four waiting check:changed runs took slots within 4 s on
+ * that one reading, and the load reached 300 (werk-flow/werkflow-app#896). Two
+ * minutes later the load already stood at 28.7, above the line.
+ */
+export const HEAVY_START_SPACING = 2 * 60_000;
+
+/**
  * The slots a heavy command may try now, with the reason to print.
  * - A machine without the load watch offers every slot: the count is its only limit.
  * - A blocked machine, or one without room for a further command, offers none.
+ * - A further command waits until the newest running one is HEAVY_START_SPACING old.
  * - The only heavy command without measured room may take slot 0 alone. Two
  *   commands that start together then cannot both pass as "the only one".
  */
@@ -52,11 +64,38 @@ export function offeredHeavySlots(
   reading: RoomReading,
   heavy: readonly number[],
   count: number,
+  sinceNewestStart = Number.POSITIVE_INFINITY,
 ): Admission & { readonly slots: readonly number[] } {
   const verdict = admission('heavy', reading, heavy);
   const every = Array.from({ length: count }, (_, slot) => slot);
   if (!verdict.admitted) return { ...verdict, slots: [] };
+  if (!verdict.unwatched && heavy.length > 0 && sinceNewestStart < HEAVY_START_SPACING)
+    return {
+      admitted: false,
+      measured: false,
+      unwatched: false,
+      slots: [],
+      reason: `A heavy command started ${Math.round(sinceNewestStart / 1000)} s ago, and the machine's load and memory do not show it yet; a further one waits until it is ${HEAVY_START_SPACING / 60_000} minutes old.`,
+    };
   return { ...verdict, slots: verdict.unwatched || verdict.measured ? every : [0] };
+}
+
+/**
+ * Whether another running heavy command took its slot less than
+ * HEAVY_START_SPACING before or after `slot`. Commands that measured the same
+ * room before either took a slot see each other only now, and give their slot
+ * back. Both directions count: a slot file is emptied before its owner's pid is
+ * written, so a waiter can miss one taken just before its own, and the owner of
+ * that one then sees the newer start when it checks after its write. A slot
+ * missing from `starts` (the process table could not be read) counts as started
+ * together: a check that cannot complete admits nothing.
+ */
+export function startedTogether(starts: ReadonlyMap<number, number>, slot: number): boolean {
+  const own = starts.get(slot);
+  if (own === undefined) return true;
+  for (const [other, started] of starts)
+    if (other !== slot && Math.abs(own - started) < HEAVY_START_SPACING) return true;
+  return false;
 }
 
 /** Set in a slot's owner, so a heavy command it starts reuses that slot. */
@@ -185,8 +224,14 @@ export async function acquireHeavySlot(label: string, signal?: AbortSignal): Pro
   for (;;) {
     signal?.throwIfAborted();
     const reading = readMachineRoom();
-    const heavy = 'room' in reading ? runningHeavyCommands(directory, processTable()) : [];
-    const offer = offeredHeavySlots(reading, heavy, count);
+    const watched = 'room' in reading;
+    const processes = watched ? processTable() : [];
+    const heavy = watched ? runningHeavyCommands(directory, processes) : [];
+    // No running heavy command: Math.max of nothing is -Infinity, so the newest start is infinitely old.
+    const newest = watched
+      ? Math.max(...heavyStarts(directory, processes).values())
+      : Number.NEGATIVE_INFINITY;
+    const offer = offeredHeavySlots(reading, heavy, count, Date.now() - newest);
     if (offer.unwatched && !warned) {
       warned = true;
       console.warn(
@@ -195,6 +240,14 @@ export async function acquireHeavySlot(label: string, signal?: AbortSignal): Pro
     }
     for (const slot of offer.slots) {
       const held = await tryHeavySlot(directory, slot, process.pid);
+      if (held && !offer.unwatched && startedTogether(heavyStarts(directory, processTable()), slot)) {
+        held.release();
+        await held.released;
+        console.info(
+          `[heavy-slot] ${label} gave heavy slot ${slot} back: another heavy command took one at the same moment.`,
+        );
+        break;
+      }
       if (held) {
         process.env[HEAVY_SLOT_VARIABLE] = String(slot);
         if (announced) console.info(`[heavy-slot] ${label} took heavy slot ${slot}.`);

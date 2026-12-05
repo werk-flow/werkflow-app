@@ -20,12 +20,14 @@ import { UNIT_PROGRESS_DEADLINE_MS, UNIT_RUN_DEADLINE_MS, UNIT_TEST_TIMEOUT_MS }
 // (lib/testing/runner/run-temporary-folder.ts).
 const repositoryRoot = resolve(import.meta.dir, '..');
 // On the CI mirror Fast's two parts each run their own files (CI_PART, lib/testing/ci/dag.ts).
+// The phone app's unit tests sit beside its modules under apps/mobile/src.
+const testFilesUnder = (folder: string): string[] =>
+  readdirSync(resolve(repositoryRoot, folder), { recursive: true, encoding: 'utf8' })
+    .filter((name) => /\.test\.(?:ts|tsx|mjs)$/.test(name))
+    .map((name) => `./${folder}/${name}`);
 const sortedTestFiles = (): string[] =>
   partUnitFiles(
-    readdirSync(resolve(repositoryRoot, 'lib'), { recursive: true, encoding: 'utf8' })
-      .filter((name) => /\.test\.(?:ts|tsx|mjs)$/.test(name))
-      .map((name) => `./lib/${name}`)
-      .sort(),
+    [...testFilesUnder('lib'), ...testFilesUnder('apps/mobile/src')].sort(),
     partOf(process.env.CI_PART, 'fast'),
   );
 await withWorkspaceTestLock({ operation: 'unit suite' }, async () => {
