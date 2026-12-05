@@ -11,9 +11,23 @@ export const repositoryRoot = resolve(import.meta.dir, '../..');
 
 export type ProductRoot = 'app' | 'components' | 'hooks' | 'lib' | 'packages';
 
-const PRODUCT_ROOTS: readonly ProductRoot[] = ['app', 'components', 'hooks', 'lib', 'packages'];
+export const PRODUCT_ROOTS: readonly ProductRoot[] = ['app', 'components', 'hooks', 'lib', 'packages'];
 const EXCLUDED_DIRECTORY = 'lib/testing';
 const GENERATED_TYPES = 'packages/database-types/database.types.ts';
+
+/** The root of a path the product walker can return, including paths since deleted. */
+export function productSourceRoot(file: string): ProductRoot | undefined {
+  if (
+    !/\.tsx?$/.test(file) ||
+    /\.(?:test|spec)\.tsx?$/.test(file) ||
+    file.endsWith('.d.ts') ||
+    file === GENERATED_TYPES ||
+    file.startsWith(`${EXCLUDED_DIRECTORY}/`) ||
+    file.split('/').some((part) => part.startsWith('.') || part === 'node_modules')
+  )
+    return undefined;
+  return PRODUCT_ROOTS.find((root) => file.startsWith(`${root}/`));
+}
 
 /** Repository-relative product source paths with forward slashes, sorted. */
 export function listProductSources(roots: readonly ProductRoot[] = PRODUCT_ROOTS): string[] {
@@ -24,12 +38,7 @@ export function listProductSources(roots: readonly ProductRoot[] = PRODUCT_ROOTS
       const path = `${relative}/${entry.name}`;
       if (entry.isDirectory()) {
         if (path !== EXCLUDED_DIRECTORY) visit(path);
-      } else if (
-        /\.tsx?$/.test(entry.name) &&
-        !/\.(test|spec)\.tsx?$/.test(entry.name) &&
-        !entry.name.endsWith('.d.ts') &&
-        path !== GENERATED_TYPES
-      ) {
+      } else if (productSourceRoot(path)) {
         found.push(path);
       }
     }

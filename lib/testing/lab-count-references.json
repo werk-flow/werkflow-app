@@ -2131,7 +2131,7 @@
         "echoRenders": { "reference": 0, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
         "backgroundReads": { "reference": 3, "tolerance": 0 },
-        "backendRequests": { "reference": 87, "tolerance": 1 },
+        "backendRequests": { "reference": 88, "tolerance": 1 },
         "componentRenders": { "reference": 1501, "tolerance": 31 }
       },
       "payloads": {
@@ -2418,6 +2418,14 @@
           "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
           "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
           "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
+        },
+        {
+          "kind": "raise",
+          "target": "backendRequests",
+          "from": { "reference": 87, "tolerance": 1 },
+          "to": { "reference": 88, "tolerance": 1 },
+          "runKeys": ["2026-12-04T232056181Z-c9525a"],
+          "reason": "WerkFlow app PR #346 added one GET /rest/v1/work_request_entries to load „Hinzugefügte Anfragen“ on the first render of the office job page. CI measured 87 before #346 (run 43120291829) and 88 after it (run 43122061101). The fresh main run confirms 88 with one read of that path."
         }
       ]
     },
@@ -3687,7 +3695,7 @@
         "backend": "local"
       },
       "counts": {
-        "requests": { "reference": 4, "tolerance": 0 },
+        "requests": { "reference": 3, "tolerance": 0 },
         "routeRenders": { "reference": 1, "tolerance": 0 },
         "echoRenders": { "reference": 0, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
@@ -3923,6 +3931,14 @@
           },
           "runKeys": ["2026-12-03T175832003Z-b0fc65"],
           "reason": "Turbopack chunk regrouping: the settings page's own 250-byte delegation-dialog loader is displaced into its own chunk by KI-14's lazy panel chunk on the job page; no read or behavior changed; owner accepted 2026-12-03 (werk-flow/werkflow-planning#20, decision 45)"
+        },
+        {
+          "kind": "ratchet",
+          "target": "requests",
+          "from": { "reference": 4, "tolerance": 0 },
+          "to": { "reference": 3, "tolerance": 0 },
+          "runKeys": ["2026-12-04T104652722Z-929c1d"],
+          "reason": null
         },
         {
           "kind": "workload-carry-over",

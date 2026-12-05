@@ -115,6 +115,10 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/angebote/leistungen', role: 'admin', opener: 'commercial.leistung' }],
     },
+  "components/angebote/textbausteine/textbaustein-dialog.tsx#TextBlockDialog|{entry ? 'Textbaustein bearbeiten' : 'Textbaustein anlegen'}":
+    {
+      audits: [{ route: '/angebote/textbausteine', role: 'admin', opener: 'commercial.textbaustein' }],
+    },
   "components/angebote/leistungspakete/leistungspaket-dialog.tsx#PackageDialog|{entry ? 'Leistungspaket bearbeiten' : 'Leistungspaket anlegen'}":
     {
       audits: [{ route: '/angebote/leistungspakete', role: 'admin', opener: 'commercial.leistungspaket' }],
@@ -289,6 +293,12 @@ export const DIALOG_INVENTORY = {
     audits: [
       { route: '/inventar/zaehlung/[countId]', role: 'admin', opener: 'inventory.stock-count-discard' },
     ],
+  },
+  'components/inventar/order-create-dialog.tsx#PurchaseOrderCreateDialog|': {
+    audits: [{ route: '/inventar', role: 'admin', opener: 'inventory.order-create' }],
+  },
+  'components/inventar/order-detail-view.tsx#CancelOrder|{`Bestellung „${orderTitle(order)}“ stornieren?`}': {
+    audits: [{ route: '/inventar/bestellungen/[orderId]', role: 'admin', opener: 'inventory.order-cancel' }],
   },
   'components/inventar/inventory-stock-adjustment-dialog.tsx#StockAdjustmentDialog|Bestand ändern': {
     audits: [{ route: '/inventar', role: 'admin', opener: 'inventory.stock-adjustment' }],
@@ -530,6 +540,12 @@ export const DIALOG_INVENTORY = {
   'components/settings/responsibility-settings.tsx#ConfigurationDialog|{RESPONSIBILITY_LABELS[responsibility]} ändern':
     {
       audits: [{ route: '/einstellungen/mitarbeiter', role: 'admin', opener: 'settings.responsibility' }],
+    },
+  'components/settings/wholesaler-connection-card.tsx#RemoveConnectionButton|{`Zugang zu ${wholesaler.name} entfernen?`}':
+    {
+      audits: [
+        { route: '/einstellungen/grosshaendler', role: 'admin', opener: 'settings.wholesaler-remove' },
+      ],
     },
   'components/shared/metadata-section.tsx#MetadataSection|Ungespeicherte Änderungen verwerfen?': {
     audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'shared.metadata-discard' }],

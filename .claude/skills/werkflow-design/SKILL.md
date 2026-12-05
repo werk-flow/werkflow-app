@@ -37,7 +37,7 @@ Trap: a spinner or a generic skeleton as the loading state. The layout jumps whe
 1. Copy `components/auftraege/lifecycle/work-lifecycle-reason-dialog.tsx`: `DialogContent size`, a real `<form onSubmit>`, a `type="submit"` primary button.
 2. Wrap every control in `Field`. Take each control from the [registry](registry.md).
 3. On submit, pass the field errors to `Field` and call `focusFirstInvalidField`. The submit stays enabled.
-4. Bind pending state through `useServerAction` or `usePendingTask`, and pass `pending` to the dialog root. A submit that leaves the page ends its task with `untilPageLeaves()`.
+4. Bind pending state through `useServerAction` or `usePendingTask`, and pass `pending` to the dialog root. Keep the values in `useFormDraft`; its `saved` keeps edits typed while the save runs. A submit that leaves the page ends its task with `untilPageLeaves()`.
 5. On failure, keep the dialog open with its values and show the `describeFailure` sentence in `ErrorText`. On success, close it and confirm with `Banner`.
 6. Add the dialog to `lib/testing/selection/dialog-inventory.ts` and its opener to `tests/audit/support/dialog-openers/<area>.ts`.
 7. Run `bun run lint <files>`, `bun run test:unit lib/ui/dialog-contracts.test.ts lib/ui/field-contracts.test.tsx lib/testing/selection/dialog-inventory.test.ts lib/conventions/german-copy.test.ts`, then `bun run test:verify --group audit:layout:<area>`.

@@ -46,6 +46,8 @@ type ExcludedTable =
   | 'problem_report_signals'
   // A person's live signal that their target inputs changed: ids and a timestamp, no record.
   | 'employment_target_signals'
+  // The assignee's live equipment signal: ids and a timestamp, no business record.
+  | 'job_equipment_signals'
   // Inventory view invalidation: organization id and timestamp, no business record.
   | 'inventory_page_signals'
   // The read index of each approved correction: the span of each person's
@@ -64,6 +66,11 @@ type ExcludedTable =
   // The staged lines of a wholesaler delivery: a working copy of the files,
   // dropped once taken over; the catalog holds what was taken over.
   | 'inventory_supplier_catalog_import_lines'
+  // The organization's wholesaler logins: sealed credentials for WerkFlow's
+  // own calls, not a record; no copy leaves the server (werk-flow/werkflow-planning#756).
+  | 'inventory_supplier_connections'
+  // A timestamp that tells an open „Großhändler“ page to read again.
+  | 'inventory_supplier_connection_signals'
   // Delivery state of Stripe's signals to WerkFlow's own billing: event ids,
   // no record of the organization.
   | 'werkflow_billing_signals'
@@ -147,6 +154,8 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   inventory_items: 'Lager_Artikel',
   inventory_locations: 'Lager_Lagerorte',
   inventory_movements: 'Lager_Bewegungen',
+  inventory_purchase_order_lines: 'Lager_Bestellpositionen',
+  inventory_purchase_orders: 'Lager_Bestellungen',
   inventory_reservation_events: 'Lager_Reservierungsverlauf',
   inventory_reservations: 'Lager_Reservierungen',
   inventory_stock_count_lines: 'Lager_Zählpositionen',
@@ -200,6 +209,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   offer_positions: 'Angebote_Positionen',
   offer_revisions: 'Angebote_Revisionen',
   offer_sections: 'Angebote_Titel',
+  offer_text_blocks: 'Textbausteine',
   offers: 'Angebote',
   on_call_shift_events: 'Bereitschaften_Ereignisse',
   on_call_shift_members: 'Bereitschaften_Personen',

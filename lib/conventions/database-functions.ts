@@ -1,3 +1,4 @@
+// check:changed scans supabase/migrations/*.sql
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { repositoryRoot } from './product-sources';
@@ -8,12 +9,14 @@ export type DatabaseFunction = {
   signature: string;
   /** `schema.name`. */
   name: string;
-  /** Parameter names, lower case, in order. */
+  /** Input parameter names, lower case, in order; INOUT counts, OUT does not. */
   parameters: readonly string[];
   /** A trigger function acts on the row its statement changes and takes no parameters. */
   isTrigger: boolean;
-  /** The body between its dollar quotes, lower case, comments removed. */
+  /** The body between its dollar quotes, lower case, comments and simple identifier quotes removed. */
   body: string;
+  /** The same body with quoted identifiers preserved for keyword-sensitive checks. */
+  quotedBody: string;
   /** The migration file that defines it. */
   file: string;
 };
@@ -73,7 +76,7 @@ export function outsideQuotes(sql: string): string {
 }
 
 /** The text up to the parenthesis that closes the one before `start`; one inside quotes counts for nothing. */
-function insideParentheses(text: string, start: number): string {
+export function insideParentheses(text: string, start: number): string {
   const code = outsideQuotes(text);
   let depth = 1;
   for (let index = start; index < code.length; index += 1) {
@@ -147,14 +150,21 @@ export function latestDatabaseFunctions(migrations: readonly Migration[]): Datab
   for (const { file, sql: raw } of migrations) {
     const sql = withoutComments(raw)
       .toLowerCase()
-      .replace(/"([a-z_][a-z_0-9]*)"/g, '$1');
+      .replace(
+        /"([a-z_][a-z_0-9]*)"|'(?:[^']|'')*'|(\$(?:[a-z_][a-z0-9_]*)?\$)[\s\S]*?\2/g,
+        (quoted: string, identifier: string | undefined) => identifier ?? quoted,
+      );
     // A statement inside a literal or a body (a comment's text, an EXECUTE) is no definition.
     for (const match of outsideQuotes(sql).matchAll(EVENT)) {
       const [whole, verb = '', unqualified = '', open] = match;
       const name = qualified(unqualified);
       const start = match.index + whole.length;
       const list = open ? insideParentheses(sql, start) : '';
-      const declarations = open ? splitTopLevel(list).map(parameter) : null;
+      const declarations = open
+        ? splitTopLevel(list)
+            .filter((declaration) => !/^out\s/.test(declaration))
+            .map(parameter)
+        : null;
       const signature = `${name}(${(declarations ?? []).map((item) => item.type).join(', ')})`;
       if (verb.startsWith('alter')) {
         const rest = sql.slice(start + list.length + 1);
@@ -181,12 +191,14 @@ export function latestDatabaseFunctions(migrations: readonly Migration[]): Datab
       const tag = /\$(?:[a-z_][a-z0-9_]*)?\$/.exec(after);
       if (!tag) continue;
       const close = after.indexOf(tag[0], tag.index + tag[0].length);
+      const quotedBody = after.slice(tag.index + tag[0].length, close < 0 ? undefined : close);
       functions.set(signature, {
         signature,
         name,
         parameters: (declarations ?? []).flatMap((item) => (item.name ? [item.name] : [])),
         isTrigger: /\breturns\s+trigger\b/.test(after.slice(list.length, tag.index)),
-        body: after.slice(tag.index + tag[0].length, close < 0 ? undefined : close),
+        body: quotedBody.replace(/"([a-z_][a-z_0-9]*)"/g, '$1'),
+        quotedBody,
         file,
       });
     }

@@ -9,10 +9,12 @@
   "exports": {
     "./operations": "./src/operations.ts",
     "./outcomes": "./src/outcomes.ts",
+    "./own-time": "./src/own-time.ts",
     "./today": "./src/today.ts",
     "./uuid": "./src/uuid.ts",
     "./zod": "./src/zod.ts",
-    "./zod-members": "./src/zod-members.ts"
+    "./zod-members": "./src/zod-members.ts",
+    "./work-pack": "./src/work-pack.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"

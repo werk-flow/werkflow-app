@@ -141,13 +141,8 @@ const {
   getTimeCorrectionHistoryPage,
   getTimeCorrectionRequests,
 } = await import('@/lib/time-corrections/read-actions');
-const {
-  getProvisionalTimeCorrectionProjection,
-  resubmitTimeCorrection,
-  reviewTimeCorrectionsBatch,
-  submitTimeCorrection,
-  withdrawTimeCorrection,
-} = await import('@/lib/time-corrections/actions');
+const { resubmitTimeCorrection, reviewTimeCorrectionsBatch, submitTimeCorrection, withdrawTimeCorrection } =
+  await import('@/lib/time-corrections/actions');
 
 const initialDatabase = databaseSnapshot(world);
 const notAMember = { success: false, error: 'not_a_member' };
@@ -178,14 +173,6 @@ assert.deepEqual(await getTimeCorrectionFormOptions(ORGANIZATION_B), notAMember)
 assert.deepEqual(
   await getProvisionalTimeSummary({ organizationId: ORGANIZATION_B, userId: foreignUserId }),
   notAMember,
-);
-assert.deepEqual(
-  await getProvisionalTimeCorrectionProjection({
-    organizationId: ORGANIZATION_B,
-    from: '2026-10-01T00:00:00Z',
-    to: '2026-10-31T23:59:59Z',
-  }),
-  { entries: [], sources: [] },
 );
 
 // Another organization's employee record is no subject in the caller's organization.

@@ -5,7 +5,7 @@ import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
 
-import { logReadFailure, loggedRead } from '@/lib/data/read-request-cache';
+import { loggedRead } from '@/lib/data/read-request-cache';
 import { authenticateAndAuthorize, type AuthContext } from '@/lib/jobs/auth';
 import { authorizeResponsibilityForTarget } from '@/lib/responsibilities/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -13,7 +13,6 @@ import { isJsonRecord, toJson } from '@/lib/supabase/json';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { captureUsage } from '@/lib/usage-statistics/capture';
 import type { Database, Json } from '@werkflow/database-types';
-import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { discardStorageObjects, putStorageObject } from '@/lib/storage/r2';
 import { logError } from '@/lib/logging';
 import {
@@ -38,13 +37,12 @@ import {
   workArtifactExportStoragePath,
 } from './export-storage';
 import {
-  pageRevision,
   artifactTargetOf,
   readArtifactForDetail,
   refuseHiddenCoworkerDraft,
   toVisibleArtifactDetail,
 } from './detail';
-import { isExportableRevision, isHiddenCoworkerDraft } from './field-visibility';
+import { isExportableRevision } from './field-visibility';
 import {
   WORK_ARTIFACT_STATUSES,
   type SaveWorkArtifactInput,
@@ -57,6 +55,7 @@ import {
   type WorkArtifactSummary,
   type WorkArtifactTarget,
 } from './types';
+import { readWorkArtifacts } from './list-read';
 
 const workArtifactStatusSchema = z.enum(WORK_ARTIFACT_STATUSES);
 
@@ -70,53 +69,11 @@ function mutationStatus(data: Json | null): WorkArtifactStatus | null {
 export async function getWorkArtifacts(
   rawTarget: WorkArtifactTarget,
 ): Promise<{ success: true; artifacts: WorkArtifactSummary[] } | ActionFailure> {
-  const parsedTarget = workArtifactTargetSchema.safeParse(rawTarget);
-  if (!parsedTarget.success) return { success: false, error: 'invalid_input' };
-  const target = parsedTarget.data;
+  const parsed = workArtifactTargetSchema.safeParse(rawTarget);
+  if (!parsed.success) return { success: false, error: 'invalid_input' };
   const auth = await authenticateAndAuthorize();
   if (!auth.success) return auth;
-  const access = await authorizeWorkArtifactRead(auth.context, target);
-  if (!access.success) return access;
-  const admin = createSupabaseAdminClient();
-  const targetColumn = target.targetType === 'job' ? 'job_id' : 'project_id';
-  const { data: artifacts, error } = await readCompleteRows(
-    (from, to) =>
-      admin
-        .from('work_artifacts')
-        .select('*')
-        .eq('organization_id', auth.context.orgId)
-        .eq(targetColumn, target.targetId)
-        .order('updated_at', { ascending: false })
-        .order('id')
-        .range(from, to),
-    LIST_ROW_CAP,
-  );
-  const revisionIds = artifacts.flatMap((artifact) =>
-    artifact.current_revision_id ? [artifact.current_revision_id] : [],
-  );
-  const revisionsResult = await readInBatches(revisionIds, (batch) =>
-    admin
-      .from('work_artifact_revisions')
-      .select('*')
-      .eq('organization_id', auth.context.orgId)
-      .in('id', [...batch]),
-  );
-  const loadError = error ?? revisionsResult.error;
-  if (loadError) {
-    logReadFailure('getWorkArtifacts: artifact or revision read failed', { code: loadError.code });
-    return { success: false, error: 'work_artifacts_load_failed' };
-  }
-  const revisionById = new Map(revisionsResult.data.map((revision) => [revision.id, pageRevision(revision)]));
-  return {
-    success: true,
-    artifacts: artifacts.flatMap((artifact) => {
-      const revision = artifact.current_revision_id ? revisionById.get(artifact.current_revision_id) : null;
-      if (!revision) return [];
-      return isHiddenCoworkerDraft(auth.context, artifact, revision)
-        ? []
-        : [{ ...artifact, currentRevision: revision }];
-    }),
-  };
+  return readWorkArtifacts(auth.context, parsed.data);
 }
 
 /** What the viewer may do as the work's „Projektleitung“; null when the lead rule could not be read. */

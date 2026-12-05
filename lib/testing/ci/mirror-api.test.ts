@@ -87,7 +87,7 @@ test('an archive larger than a result is refused while it streams, never held wh
       : new Response(endless, { status: 200 }),
   );
   const api = githubMirrorApi({ repository: 'owner/mirror', token: 't', fetch: net.fetch });
-  await expect(api.download(1)).rejects.toThrow('larger than a result');
+  await expect(api.download(1)).rejects.toThrow('Response body exceeds its byte limit.');
   expect(sent).toBeLessThan(16 * 1024 * 1024);
 });
 

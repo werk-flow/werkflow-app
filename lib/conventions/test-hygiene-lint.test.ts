@@ -1,10 +1,11 @@
 // Rule test: the test-hygiene lint rules refuse wall-clock waits, polling loops, per-test timeouts, retries, unpinned clocks, fixed time limits and unquarantined skips, in every file family they own.
+// check:changed scans package.json bunfig.toml .github/**/* supabase/tests/**/*
 import { describe, expect, test } from 'bun:test';
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createProbeLinter } from '../../eslint-rules/probe-linter.mjs';
 import { formatQuarantines, quarantinesIn } from '../testing/quarantines';
+import { trackedFiles } from '../testing/runner/tracked-files';
 import { effectiveLintRules } from './effective-lint-rules';
 import { repositoryRoot } from './product-sources';
 
@@ -13,12 +14,6 @@ const UNIT = 'lib/probe/probe.test.ts';
 const SPEC = 'tests/golden/probe.spec.ts';
 const CONTRACT = 'tests/ui-contracts/probe.spec.ts';
 const SUPPORT = 'tests/golden/support/steps/probe.ts';
-
-function trackedFiles(...paths: string[]): string[] {
-  return execFileSync('git', ['ls-files', '-z', '--', ...paths], { cwd: repositoryRoot, encoding: 'utf8' })
-    .split('\0')
-    .filter(Boolean);
-}
 
 /** The lines one test-hygiene rule reports for a planted source; a parse error fails the probe. */
 async function reported(rule: string, source: string, filePath = UNIT): Promise<number[]> {
@@ -290,7 +285,7 @@ describe('test-hygiene/no-retries', () => {
 
   test('no package script, workflow or Bun config repeats or retries a test', () => {
     // ESLint reads none of these files, so this check owns them.
-    const repeats = trackedFiles('package.json', 'bunfig.toml', '.github').flatMap((file) =>
+    const repeats = trackedFiles(repositoryRoot, 'package.json', 'bunfig.toml', '.github').flatMap((file) =>
       readFileSync(resolve(repositoryRoot, file), 'utf8')
         .split('\n')
         .flatMap((line, index) =>
@@ -316,15 +311,14 @@ describe('test-hygiene/no-unpinned-clock', () => {
     expect(await reported('no-unpinned-clock', source, 'lib/probe/probe.test.tsx')).toHaveLength(5);
   });
 
-  test('a fixed instant and a pinned system time pass; a browser spec takes its date from the run', async () => {
+  test('fixed instants and derived dates pass; an unpinned browser read fails', async () => {
     const source = [
       "const NOW = new Date('2026-10-14T10:00:00.000Z');",
-      'setSystemTime(NOW);',
       'const later = new Date(NOW.getTime() + 60_000);',
       'const origin = performance.timeOrigin;',
     ].join('\n');
     expect(await reported('no-unpinned-clock', source, UNIT)).toEqual([]);
-    expect(await reported('no-unpinned-clock', 'const started = Date.now();', SPEC)).toEqual([]);
+    expect(await reported('no-unpinned-clock', 'const started = Date.now();', SPEC)).toEqual([1]);
   });
 });
 
@@ -385,7 +379,7 @@ describe('test-hygiene/no-excluded-test', () => {
 
   test('no SQL test carries a quarantine', () => {
     // ESLint reads no SQL, so this check owns the refusal for supabase/tests/.
-    const quarantined = trackedFiles('supabase/tests').filter((file) =>
+    const quarantined = trackedFiles(repositoryRoot, 'supabase/tests').filter((file) =>
       /quarantine:/i.test(readFileSync(resolve(repositoryRoot, file), 'utf8')),
     );
     expect(quarantined).toEqual([]);
@@ -413,7 +407,7 @@ describe('quarantine list', () => {
 });
 
 describe('test-hygiene scope', () => {
-  test('every test family carries the rules, and only unit tests the clock rule', async () => {
+  test('every test family carries the rules, and support modules keep their clock owner', async () => {
     const shared = [
       'no-wall-clock-wait',
       'no-polling-loop',
@@ -433,7 +427,7 @@ describe('test-hygiene scope', () => {
       const rules = effectiveLintRules(await eslint.calculateConfigForFile(file));
       for (const rule of [...shared, 'no-fixed-time-limit'])
         expect(rules[`test-hygiene/${rule}`]?.[0], `${file} ${rule}`).toBe(2);
-      expect(rules['test-hygiene/no-unpinned-clock']?.[0] === 2, file).toBe(file.startsWith('lib/'));
+      expect(rules['test-hygiene/no-unpinned-clock']?.[0] === 2, file).toBe(/\.(?:test|spec)\./.test(file));
     }
     for (const file of [
       'scripts/run-unit-tests.ts',

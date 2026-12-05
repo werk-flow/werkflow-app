@@ -21,10 +21,11 @@ import { createPerformancePage, settleLiveShell } from './performance-steps';
 
 // Records lab steps (docs/technical/performance.md). A step starts on a quiet
 // page whose live shell has joined, runs the real user action, waits for the
-// usable result, and ends when the page is quiet again: settled, no request
-// in flight, and none for QUIET_MS, so the Realtime echo of the step's own
-// write lands inside the window. One record per step goes to lab-counts.ndjson
-// in the run directory; the runner compares it with the reviewed references.
+// usable result, and ends when a loaded document's live shell has confirmed
+// and caught up and the page is quiet again: settled, no request in flight,
+// and none for QUIET_MS, so the Realtime echo of the step's own write lands
+// inside the window. One record per step goes to lab-counts.ndjson in the run
+// directory; the runner compares it with the reviewed references.
 
 const REPOSITORY_ROOT = resolve(__dirname, '../../..');
 /** Longer than the Realtime debounce plus the observed delivery of the actor's own echo. */
@@ -257,6 +258,12 @@ export async function recordLabStep(
   await options.trigger();
   await expect(options.usable).toBeVisible({ timeout: 30_000 });
   const wallClockMs = Date.now() - started;
+  // A loaded document's database listener can confirm up to
+  // POSTGRES_CONFIRMATION_TIMEOUT_MS (lib/realtime/channel-subscription.ts)
+  // after join, past QUIET_MS, and only then starts the join catch-up. Every
+  // lab route renders in the app shell, whose live shell the start of the
+  // next step settles too; a document without one fails this wait.
+  if (documents) await settleLiveShell(page);
   await untilQuiet(session);
   page.off('domcontentloaded', onDocument);
   // A dialog opened before the live shell settled holds the views' catch-up;

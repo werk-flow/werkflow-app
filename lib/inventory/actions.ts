@@ -3,7 +3,6 @@
 import { revalidatePath } from 'next/cache';
 
 import type { ActionResult } from '@/lib/action-result';
-import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
@@ -29,7 +28,7 @@ import type {
 import { INVENTORY_PICKER_PAGE_SIZE, toInventoryLocation, toNumber } from './types';
 import { loadInventoryPickerOptions } from './catalog-reads';
 import { getJobContext, getProjectContext } from './job-project-access';
-import { hydrateJobMaterialLines, readProjectMaterialSummary } from './material-line-reads';
+import { readProjectMaterialSummary } from './material-line-reads';
 import { materialLineChanges, planMaterialLine } from './material-line-writes';
 import {
   cleanText,
@@ -53,6 +52,7 @@ import {
   takeProjectMaterialSchema,
   updateJobMaterialLineSchema,
 } from './action-schemas';
+import { readJobMaterialLines } from './job-material-read';
 
 const lineRemovalRefusal = writeRefusalFor(
   new Set(['not_authorized', 'line_not_found', 'material_use_recorded']),
@@ -362,6 +362,8 @@ export async function updateJobMaterialLine(
     // The line holds more than the edit leaves open, or a new article: release it first.
     if (error.message === 'material_line_reserved')
       return { success: false, error: 'material_line_reserved' };
+    // A line planned from a wholesaler order keeps its article (migration 20271020140001).
+    if (error.message === 'material_line_ordered') return { success: false, error: 'material_line_ordered' };
     logError('Error updating job material line:', error);
     return { success: false, error: 'update_failed' };
   }
@@ -402,54 +404,11 @@ export async function deleteJobMaterialLine(lineIdInput: string): Promise<Action
 export async function getJobMaterialLines(
   jobIdInput: string,
 ): Promise<ActionResult<{ lines: JobMaterialLine[] }>> {
-  const parsedJobId = uuidSchema.safeParse(jobIdInput);
-  if (!parsedJobId.success) return { success: false, error: 'invalid_input' };
-  const jobId = parsedJobId.data;
+  const parsed = uuidSchema.safeParse(jobIdInput);
+  if (!parsed.success) return { success: false, error: 'invalid_input' };
   const auth = await getAuthContext();
   if (!auth.success) return auth;
-
-  const admin = createSupabaseAdminClient();
-  const jobContext = await getJobContext(auth.context, jobId);
-  if (!jobContext.success) return jobContext;
-
-  const { data, error } = await readCompleteRows(
-    (from, to) =>
-      admin
-        .from('job_material_lines')
-        .select('*')
-        .eq('organization_id', auth.context.orgId)
-        .eq('job_id', jobId)
-        .neq('status', 'cancelled')
-        .order('created_at', { ascending: true })
-        .order('id')
-        .range(from, to),
-    LIST_ROW_CAP,
-  );
-
-  if (error) {
-    logError('Error fetching job material lines:', error);
-    return { success: false, error: 'lines_failed' };
-  }
-
-  const hydrated = await hydrateJobMaterialLines(admin, auth.context.orgId, data, {
-    office: auth.context.isManagerOrAbove,
-  });
-  if (!hydrated.success) return hydrated;
-  const { lines } = hydrated;
-
-  return {
-    success: true,
-    lines: auth.context.isManagerOrAbove
-      ? lines
-      : lines.map((line) => ({
-          ...line,
-          billableQuantity: 0,
-          isBillable: false,
-          reservations: [],
-          reservationShortened: false,
-          stockByPlace: [],
-        })),
-  };
+  return readJobMaterialLines(auth.context, parsed.data);
 }
 
 export async function getProjectMaterialSummary(

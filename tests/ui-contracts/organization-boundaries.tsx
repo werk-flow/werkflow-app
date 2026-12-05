@@ -4,7 +4,7 @@ import {
   useOrganization,
   type UserOrg,
 } from '@/components/organization/organization-context';
-import { OrganizationPageScope } from '@/components/organization/organization-page-scope';
+import { OrganizationClientScope } from '@/components/organization/organization-client-scope';
 import { BannerProvider, useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -67,6 +67,27 @@ function ScopedDraft(): React.JSX.Element {
 }
 
 /**
+ * Reduced from app#382's pre-fix clock: the view resets for a new organization, but an
+ * awaited transition still echoes through the same setter. The shared boundary must retire it.
+ */
+function ClockOffence(): React.JSX.Element {
+  const { activeOrgId } = useOrganization();
+  const [clock, setData] = useState({ organizationId: activeOrgId, shown: activeOrgId });
+  if (clock.organizationId !== activeOrgId) setData({ organizationId: activeOrgId, shown: activeOrgId });
+  const transition = async (): Promise<void> => {
+    await new Promise<boolean>((resolve) => window.organizationContract.pendingSaves.push(resolve));
+    setData((previous) => ({ ...previous, shown: activeOrgId }));
+    recordAnsweredSave();
+  };
+  return (
+    <>
+      <output aria-label="Uhrorganisation">{clock.shown}</output>
+      <Button onClick={() => void transition()}>Zeit wechseln</Button>
+    </>
+  );
+}
+
+/**
  * Answers the held saves in the commit that replaced the page. Their code runs in a microtask,
  * before the passive effects of a commit that was not a discrete event.
  */
@@ -79,7 +100,11 @@ function AnswerOnCommit({ serverOrganization }: { serverOrganization: string }):
 }
 
 export function OrganizationContractFixture(): React.JSX.Element {
-  const [serverOrganization, setServerOrganization] = useState('organization-one');
+  const [{ organizationId: serverOrganization }, setServer] = useState({
+    organizationId: 'organization-one',
+  });
+  // Each response supplies new props, even when it resolves the same organization.
+  const adoptServer = () => setServer({ organizationId: window.organizationContract.cookie });
   return (
     <BannerProvider>
       <OrganizationProvider
@@ -87,17 +112,14 @@ export function OrganizationContractFixture(): React.JSX.Element {
         initialActiveOrgId={serverOrganization}
         initialActiveOrgCookieNeedsSync={false}
       >
-        <Consumer />
-        <OrganizationPageScope organizationId={serverOrganization}>
+        <OrganizationClientScope organizationId={serverOrganization}>
+          <Consumer />
+          <ClockOffence />
           <ScopedDraft />
-        </OrganizationPageScope>
-        <Button onClick={() => setServerOrganization(window.organizationContract.cookie)}>
-          Serverdaten übernehmen
-        </Button>
+        </OrganizationClientScope>
+        <Button onClick={adoptServer}>Serverdaten übernehmen</Button>
         {/* Off the click's discrete lane, so React schedules the passive effects for later. */}
-        <Button onClick={() => setTimeout(() => setServerOrganization(window.organizationContract.cookie))}>
-          Serverdaten später übernehmen
-        </Button>
+        <Button onClick={() => setTimeout(adoptServer)}>Serverdaten später übernehmen</Button>
         <AnswerOnCommit serverOrganization={serverOrganization} />
       </OrganizationProvider>
     </BannerProvider>

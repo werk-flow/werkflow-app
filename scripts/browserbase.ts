@@ -1,3 +1,4 @@
+import { readLimitedJson } from '../lib/http/response-body';
 import {
   closeSync,
   existsSync,
@@ -92,7 +93,7 @@ async function apiJson<T>(what: string, response: Response, schema: z.ZodType<T>
   }
   let body: unknown;
   try {
-    body = await response.json();
+    body = await readLimitedJson(response, 4 * 1024 * 1024);
   } catch {
     return refuse(`${what} answered no JSON.`);
   }

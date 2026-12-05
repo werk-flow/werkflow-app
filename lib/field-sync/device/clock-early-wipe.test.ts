@@ -1,6 +1,5 @@
-import 'fake-indexeddb/auto';
-
-import { expect, setSystemTime, test } from 'bun:test';
+import { afterAll, expect, setSystemTime, test } from 'bun:test';
+import { preserveTestProperties } from '@/lib/testing/test-properties';
 
 import type { ClockDeviceView } from './time-outbox';
 import {
@@ -10,6 +9,7 @@ import {
   installTabLocks,
   keptIds,
   storage,
+  installTimeOutboxStorage,
 } from '@/lib/testing/fixtures/time-outbox';
 import { TODAY_WIPE_KEY, sharedWipeGeneration } from './today-wipe';
 
@@ -38,6 +38,9 @@ else
   });
 
 async function isolatedTests(): Promise<void> {
+  afterAll(() => setSystemTime());
+  installTimeOutboxStorage();
+  afterAll(preserveTestProperties(globalThis, 'window'));
   Object.assign(globalThis, {
     window: { addEventListener: () => undefined, removeEventListener: () => undefined },
   });
