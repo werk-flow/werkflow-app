@@ -8,11 +8,13 @@ import { join, resolve } from 'node:path';
 // still passes there does not reach the behavior it names. `bun run test:fails-first` runs it;
 // `file-pr` and `sol-loop` call it only for a PR that names a fixed defect, so it costs no CI time.
 
-/** Kept at the head: test files and the test support they drive. Everything else is source. */
+/** Kept at the head: test files and the test support they drive. */
 const TEST_SIDE = [/\.test\.(?:ts|tsx|mjs)$/, /^lib\/testing\/fixtures\//, /^tests\//, /^supabase\/tests\//];
+/** Neither test nor source: a docs edit beside a new test is no fix to set back. */
+const NOT_SOURCE = [/^docs\//, /\.md$/];
 /** The files `bun run test:unit` runs (scripts/run-unit-tests.ts). */
 const UNIT_TEST = /^(?:lib|apps\/mobile\/src)\/.+\.test\.(?:ts|tsx|mjs)$/;
-const FIXTURE = /^lib\/testing\/fixtures\/(.+)\.tsx?$/;
+const FIXTURE = /^lib\/testing\/fixtures\/(.+)(\.tsx?)$/;
 const PATHS_PER_GIT_CALL = 200;
 
 type Change = { status: string; path: string };
@@ -20,6 +22,7 @@ type Change = { status: string; path: string };
 export type FileVerdict =
   | { kind: 'fails'; firstFailure: string }
   | { kind: 'passes' }
+  | { kind: 'unloadable'; error: string }
   | { kind: 'unknown'; tail: string };
 
 export type FailsFirstResult =
@@ -38,7 +41,8 @@ function git(cwd: string, args: string[]): string {
   return run.stdout;
 }
 
-const isTestSide = (path: string): boolean => TEST_SIDE.some((pattern) => pattern.test(path));
+const isSource = (path: string): boolean =>
+  ![...TEST_SIDE, ...NOT_SOURCE].some((pattern) => pattern.test(path));
 
 function changedFiles(repositoryRoot: string, base: string, head: string): Change[] {
   const fields = git(repositoryRoot, ['diff', '--name-status', '--no-renames', '-z', base, head])
@@ -55,8 +59,8 @@ function selectTests(repositoryRoot: string, head: string, changes: Change[]): s
   const present = changes.filter((change) => change.status !== 'D').map((change) => change.path);
   const tests = new Set(present.filter((path) => UNIT_TEST.test(path)));
   for (const path of present) {
-    const stem = FIXTURE.exec(path)?.[1];
-    if (stem === undefined) continue;
+    const [, stem, extension] = FIXTURE.exec(path) ?? [];
+    if (stem === undefined || extension === undefined) continue;
     const grep = spawnSync(
       'git',
       // An import (`fixtures/x'`), a spawned file (`fixtures/x.ts'`) or a `runFixture('x')` name.
@@ -64,7 +68,10 @@ function selectTests(repositoryRoot: string, head: string, changes: Change[]): s
         'grep',
         '-l',
         '-F',
-        ...[`fixtures/${stem}'`, `fixtures/${stem}.ts'`, `'${stem}'`].flatMap((pattern) => ['-e', pattern]),
+        ...[`fixtures/${stem}'`, `fixtures/${stem}${extension}'`, `'${stem}'`].flatMap((pattern) => [
+          '-e',
+          pattern,
+        ]),
         head,
         '--',
         '*.test.ts',
@@ -83,19 +90,25 @@ function selectTests(repositoryRoot: string, head: string, changes: Change[]): s
   return [...tests].sort();
 }
 
-/** Reads one `bun test` run's output. A run without Bun's summary is unknown, never a pass. */
+/**
+ * Reads one `bun test` run's output. Proof is Bun's full summary with a named failing test. A file
+ * that does not load (its import exists only with the fix) proves no assertion, and a run without
+ * the summary is unknown; neither is ever a pass.
+ */
 export function readVerdict(output: string): FileVerdict {
-  const failCount = /^\s*(\d+) fail$/m.exec(output)?.[1];
-  const passCount = /^\s*(\d+) pass$/m.exec(output)?.[1];
+  const failCount = Number(/^\s*(\d+) fail$/m.exec(output)?.[1] ?? Number.NaN);
+  const passCount = Number(/^\s*(\d+) pass$/m.exec(output)?.[1] ?? Number.NaN);
   const ran = /^Ran \d+ tests? across/m.test(output);
-  if (failCount !== undefined && Number(failCount) > 0) {
-    const firstFailure =
-      /^\(fail\) (.+?)(?: \[[\d.]+m?s\])?$/m.exec(output)?.[1] ??
-      /^error: .*$/m.exec(output)?.[0] ??
-      `${failCount} failed`;
-    return { kind: 'fails', firstFailure };
-  }
-  if (ran && failCount === '0' && passCount !== undefined && Number(passCount) > 0) return { kind: 'passes' };
+  // Bun counts a file that throws outside a test as an error, apart from failing tests.
+  const loadFailed =
+    Number(/^\s*(\d+) errors?$/m.exec(output)?.[1] ?? 0) > 0 ||
+    output.includes('# Unhandled error between tests');
+  const loadError = loadFailed ? (/^error: .*$/m.exec(output)?.[0] ?? 'the file did not load') : undefined;
+  const failedTest = /^\(fail\) (.+?)(?: \[[\d.]+m?s\])?$/m.exec(output)?.[1];
+  if (ran && failCount > 0 && failedTest !== undefined && loadError === undefined)
+    return { kind: 'fails', firstFailure: failedTest };
+  if (ran && failCount > 0 && loadError !== undefined) return { kind: 'unloadable', error: loadError };
+  if (ran && failCount === 0 && passCount > 0) return { kind: 'passes' };
   return { kind: 'unknown', tail: output.trim().split('\n').slice(-5).join('\n') };
 }
 
@@ -144,7 +157,7 @@ export function runFailsFirst(input: {
   const base = git(input.repositoryRoot, ['rev-parse', '--verify', `${input.base}^{commit}`]).trim();
   const head = git(input.repositoryRoot, ['rev-parse', '--verify', `${input.head}^{commit}`]).trim();
   const changes = changedFiles(input.repositoryRoot, base, head);
-  const source = changes.filter((change) => !isTestSide(change.path));
+  const source = changes.filter((change) => isSource(change.path));
   const tests = input.tests.length
     ? input.tests.map((path) => path.replace(/^\.\//, ''))
     : selectTests(input.repositoryRoot, head, changes);
@@ -212,13 +225,15 @@ export function formatFailsFirst(result: FailsFirstResult): string {
         ? `fails: ${verdict.firstFailure}`
         : verdict.kind === 'passes'
           ? '**passes**'
-          : `**did not run**: ${verdict.tail.replaceAll('\n', ' ')}`;
+          : verdict.kind === 'unloadable'
+            ? `**did not load**: ${verdict.error}`
+            : `**did not run**: ${verdict.tail.replaceAll('\n', ' ')}`;
     lines.push(`| \`${path}\` | ${cell.replaceAll('|', '\\|')} |`);
   }
   if (result.files.some(({ verdict }) => verdict.kind !== 'fails'))
     lines.push(
       '',
-      'A test file that passes without the fix does not prove it: make its test reach the trigger and inspect the outcome, then run `bun run test:fails-first` again. To check only the regression tests, name them: `bun run test:fails-first -- <test file>`.',
+      'A test file that passes without the fix does not prove it: make its test reach the trigger and inspect the outcome, then run `bun run test:fails-first` again. To check only the regression tests, name them: `bun run test:fails-first -- <test file>`. A file that does not load without the fix proves no assertion: import only what the base has, or record a failing run without the fix by hand.',
     );
   return lines.join('\n');
 }
