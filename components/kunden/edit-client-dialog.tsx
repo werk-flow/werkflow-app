@@ -99,31 +99,22 @@ function useEditClientForm({ client, open, onOpenChange, onSaved }: EditClientDi
     }
   }
 
+  const values = { name, clientType, email, phone, address, notes, invoiceEmail, invoiceDelivery };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setHasAttemptedSubmit(true);
     setError(null);
     const nextNameError = name.trim() ? undefined : 'Bitte gib einen Namen ein.';
     setNameError(nextNameError ?? null);
-    if (
-      focusFirstInvalidField({
-        'edit-client-name': nextNameError,
-        'edit-client-invoice-email': invoiceEmailError(invoiceEmail),
-      })
-    )
-      return;
+    const errors = {
+      'edit-client-name': nextNameError,
+      'edit-client-invoice-email': invoiceEmailError(invoiceEmail),
+    };
+    if (focusFirstInvalidField(errors)) return;
 
     try {
-      const input = clientEditInput({
-        name,
-        clientType,
-        email,
-        phone,
-        address,
-        notes,
-        invoiceEmail,
-        invoiceDelivery,
-      });
+      const input = clientEditInput(values);
 
       const result = await runUpdate(client.id, input);
 
@@ -141,7 +132,7 @@ function useEditClientForm({ client, open, onOpenChange, onSaved }: EditClientDi
   };
 
   return {
-    values: { name, clientType, email, phone, address, notes, invoiceEmail, invoiceDelivery },
+    values,
     setters: {
       setName,
       setClientType,

@@ -17,6 +17,17 @@ import { getInvoiceDeliveryDefaults, retryInvoiceDelivery } from '@/lib/invoices
 import { ManualDeliveryDialog, SendInvoiceEmailDialog } from './invoice-delivery-dialogs';
 import { DELIVERY_FAILURE_MESSAGES } from './invoice-delivery-messages';
 
+const EMPTY_SENDS = {
+  open: {
+    title: 'Noch kein Versand.',
+    description: 'Sende die Rechnung per E-Mail oder vermerke, dass sie per Post rausging.',
+  },
+  cancelled: {
+    title: 'Nicht versendet.',
+    description: 'Die Rechnung ist storniert und wird nicht mehr versendet.',
+  },
+};
+
 /**
  * „Versand“ of an issued invoice: send it by email, mark it as sent by post
  * or by hand, and every delivery with its state, a failed one with „Erneut
@@ -38,7 +49,7 @@ export function InvoiceDeliveries({
   useRealtimeRouterRefresh({ tables: ['document_deliveries', 'clients'] });
   const router = useRouter();
   const retry = useServerAction(retryInvoiceDelivery);
-  const { proposed, proposalError, open, setOpen, prepareSend, proposal } = useInvoiceSendProposal(invoiceId);
+  const { proposed, loadError, open, setOpen, prepareSend, proposal } = useInvoiceSendProposal(invoiceId);
   return (
     <section aria-labelledby="invoice-delivery-title" className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -69,20 +80,10 @@ export function InvoiceDeliveries({
           </>
         )}
       </div>
-      <ErrorText>{proposalError}</ErrorText>
+      <ErrorText>{loadError}</ErrorText>
       <DeliveryEntryList
         list={list}
-        empty={
-          defaults
-            ? {
-                title: 'Noch kein Versand.',
-                description: 'Sende die Rechnung per E-Mail oder vermerke, dass sie per Post rausging.',
-              }
-            : {
-                title: 'Nicht versendet.',
-                description: 'Die Rechnung ist storniert und wird nicht mehr versendet.',
-              }
-        }
+        empty={defaults ? EMPTY_SENDS.open : EMPTY_SENDS.cancelled}
         host={
           defaults && {
             retry: retry.run,
@@ -114,17 +115,17 @@ export function InvoiceDeliveries({
 function useInvoiceSendProposal(invoiceId: string) {
   const proposal = useServerAction(getInvoiceDeliveryDefaults);
   const [proposed, setProposed] = useState<DeliveryMailDefaults | null>(null);
-  const [proposalError, setProposalError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [open, setOpen] = useState<'email' | 'manual' | null>(null);
   const prepareSend = async (manual = false) => {
-    setProposalError(null);
+    setLoadError(null);
     const result = await proposal.run(invoiceId).catch(() => null);
     if (!result?.success) {
-      setProposalError('Die Versandvorschläge konnten nicht geladen werden. Bitte versuche es erneut.');
+      setLoadError('Die Versandvorschläge konnten nicht geladen werden. Bitte versuche es erneut.');
       return;
     }
     setProposed(result.defaults);
     setOpen(manual || result.defaults.preferPost ? 'manual' : 'email');
   };
-  return { proposed, proposalError, open, setOpen, prepareSend, proposal };
+  return { proposed, loadError, open, setOpen, prepareSend, proposal };
 }
