@@ -154,6 +154,7 @@ world.rpc = ({ name, args }) => {
     return args.p_organization_id === ORGANIZATION_A && args.p_work_id === ownJob
       ? {
           data: {
+            projectOrdered: false,
             orders: [],
             changes: [],
             material: [],
@@ -163,7 +164,18 @@ world.rpc = ({ name, args }) => {
           },
           error: null,
         }
-      : { data: { orders: [], changes: [], material: [], timeJobs: [], time: [], steps: [] }, error: null };
+      : {
+          data: {
+            projectOrdered: false,
+            orders: [],
+            changes: [],
+            material: [],
+            timeJobs: [],
+            time: [],
+            steps: [],
+          },
+          error: null,
+        };
   if (name === 'get_work_invoiced_billing_positions')
     return {
       data:

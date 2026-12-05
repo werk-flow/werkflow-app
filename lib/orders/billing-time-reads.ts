@@ -12,6 +12,7 @@ import { z } from '@/lib/zod';
 import type { CostBasis } from './billing-quantities';
 import { approvedTimeOfJob, type ApprovedTime } from './billing-time';
 import type { BillingPrice, BillingWork, TimeSourceKind } from './billing-types';
+import type { ChargingPricing } from './charging-basis';
 
 // The reads behind the time and travel sources of a billing review, for Admin
 // and Büro only: the organization's time revision, then the approved time of
@@ -117,13 +118,13 @@ const LEISTUNG_KIND_OF: Record<TimeSourceKind, 'arbeit' | 'anfahrt'> = { time: '
  * The first active Leistung by number of the kind's Arbeit or Anfahrt, in
  * hours, with a list price on `day`, priced for the customer of the order's
  * offer by K8's rule: the customer's own price of it, else its list price less
- * the customer's discount. Null without such a Leistung; `load_failed` when a
- * read fails.
+ * the customer's discount; without an offer at its list price. Null without
+ * such a Leistung; `load_failed` when a read fails.
  */
 async function readTimeRate(
   orgId: string,
   kind: TimeSourceKind,
-  offerId: string,
+  offerId: string | null,
   day: string,
 ): Promise<TimeRate | null | 'load_failed'> {
   const query = createSupabaseAdminClient()
@@ -152,7 +153,7 @@ async function readTimeRate(
     .find((price) => price?.salePrice);
   if (!listed) return null;
   const leistungId = listed.leistungId;
-  const condition = await readPriceCondition(orgId, offerId, day, leistungId);
+  const condition = offerId ? await readPriceCondition(orgId, offerId, day, leistungId) : null;
   if (condition === 'load_failed') return 'load_failed';
   const price = resolveCatalogPrice({
     listPrice: listed.salePrice,
@@ -169,6 +170,39 @@ async function readTimeRate(
     cost: listed.costRate,
   };
 }
+
+/**
+ * The first frozen rate by number of the kind's Arbeit or Anfahrt in hours of
+ * an Abrechnungsgrundlage version, at its agreed price, with its Leistung's
+ * cost rate of `day`, which the step keeps. Null without such a rate.
+ */
+async function readFrozenTimeRate(
+  kind: TimeSourceKind,
+  pricing: ChargingPricing,
+  day: string,
+): Promise<TimeRate | null | 'load_failed'> {
+  const [rate] = pricing.rates
+    .filter((candidate) => candidate.kind === LEISTUNG_KIND_OF[kind] && candidate.unit === 'hour')
+    .sort(
+      (left, right) =>
+        left.number.localeCompare(right.number) || left.leistungId.localeCompare(right.leistungId),
+    );
+  if (!rate) return null;
+  const prices = await readLeistungPrices([rate.leistungId], day);
+  if (!prices.success) return 'load_failed';
+  return {
+    leistungId: rate.leistungId,
+    price: { unitPriceCents: rate.priceCents, priceQuantity: 1, taxRateBasisPoints: rate.taxRateBasisPoints },
+    cost: prices.prices.find((price) => price.leistungId === rate.leistungId)?.costRate ?? null,
+  };
+}
+
+/**
+ * What prices time and travel: the customer's condition by an order's offer,
+ * the frozen rates of an Abrechnungsgrundlage version „nach Aufwand“, or the
+ * list price (`offerId` null).
+ */
+export type TimePricing = { offerId: string | null } | { frozen: ChargingPricing };
 
 /** The display names of the people by user id; null when the read fails. */
 export async function readProfileNamesById(userIds: readonly string[]): Promise<Map<string, string> | null> {
@@ -196,22 +230,26 @@ export type WorkTime = {
 
 /**
  * The approved time of the work's jobs at the revision read before it, and
- * the rates of `day` for the customer of the order's offer; null when a read
- * fails. The caller has checked Admin or Büro.
+ * the rates of `day` by `pricing`; null when a read fails. The caller has
+ * checked Admin or Büro.
  */
 export async function readWorkTime(
   orgId: string,
   work: BillingWork,
   jobIds: readonly string[],
-  offerId: string,
+  pricing: TimePricing,
   day: string,
 ): Promise<WorkTime | null> {
   const revision = await readTimeRevision(orgId);
   if (revision === null) return null;
+  const rateOf = (kind: TimeSourceKind) =>
+    'frozen' in pricing
+      ? readFrozenTimeRate(kind, pricing.frozen, day)
+      : readTimeRate(orgId, kind, pricing.offerId, day);
   const [approved, time, travel] = await Promise.all([
     readApprovedTime(orgId, work, jobIds),
-    readTimeRate(orgId, 'time', offerId, day),
-    readTimeRate(orgId, 'travel', offerId, day),
+    rateOf('time'),
+    rateOf('travel'),
   ]);
   if (!approved || time === 'load_failed' || travel === 'load_failed') return null;
   return { revision, approved, rates: { time, travel } };

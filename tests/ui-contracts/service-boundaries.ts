@@ -14,6 +14,7 @@ import type { InventoryLocation, InventoryLocationType } from '@/lib/inventory/t
 // Keep framework redirect/error classification real; only navigation and
 // external services are substituted by this fixture.
 export { unstable_rethrow } from 'next/dist/client/components/unstable-rethrow.browser';
+export { redirect } from 'next/dist/client/components/redirect';
 export type ServiceBoundaryState = {
   authFailure: FailureMode;
   paymentFailure: FailureMode;
