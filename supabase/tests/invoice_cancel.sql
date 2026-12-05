@@ -171,7 +171,7 @@ from (values
 -- series, so the seed passes its guard and puts it back.
 reset role;
 set local session_replication_role = replica;
-update public.invoice_settings set next_number = 999999999
+update public.invoice_number_series set next_number = 999999999
 where organization_id = '38080000-0000-4000-8000-000000000010';
 set local session_replication_role = origin;
 set local role service_role;
@@ -181,13 +181,13 @@ select pg_temp.expect_refusal('a used-up series', format('select public.cancel_i
   'invoice_numbers_exhausted');
 reset role;
 set local session_replication_role = replica;
-update public.invoice_settings set next_number = 4
+update public.invoice_number_series set next_number = 4
 where organization_id = '38080000-0000-4000-8000-000000000010';
 set local session_replication_role = origin;
 set local role service_role;
 do $$
 begin
-  if (select next_number from public.invoice_settings
+  if (select next_number from public.invoice_number_series
       where organization_id = '38080000-0000-4000-8000-000000000010') is distinct from 4
     or exists (select 1 from public.invoices where organization_id = '38080000-0000-4000-8000-000000000010'
       and (status = 'storniert' or cancels_invoice_id is not null)) then
@@ -440,7 +440,7 @@ select pg_temp.expect_refusal('a Stornorechnung draft with an original written u
 -- the same key with a fresh document id cancels under that same number (rolled back again here).
 do $$
 declare
-  v_next integer := (select next_number from public.invoice_settings
+  v_next integer := (select next_number from public.invoice_number_series
     where organization_id = '38080000-0000-4000-8000-000000000010');
   v_number text := public.get_invoice_settings('38080000-0000-4000-8000-000000000010') ->> 'nextInvoiceNumber';
   v_retry jsonb;
@@ -449,7 +449,7 @@ begin
     'select pg_temp.cancel(%L, %L, ''kept'', %L, ''Menge falsch'', true, %L)',
     '38080000-0000-4000-8000-000000000002', '38080000-0000-4000-8000-000000000010',
     '38080000-0000-4000-8000-000000000303', '38080000-0000-4000-8000-000000000401'), '23505');
-  if (select next_number from public.invoice_settings
+  if (select next_number from public.invoice_number_series
       where organization_id = '38080000-0000-4000-8000-000000000010') is distinct from v_next
     or (select status from public.invoices where id = pg_temp.id('kept')) is distinct from 'ausgestellt'
     or exists (select 1 from public.invoices where invoice_number = v_number
