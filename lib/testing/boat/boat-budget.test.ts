@@ -39,20 +39,6 @@ test('at the stop, Boat starts nothing, and the line names the budget, the spend
   expect(budgetVerdict(lease({ ...reading(20), stop_at: 25 }), NOW).within).toBe(false);
 });
 
-test('at the kill line the line says the counter deletes every live machine', () => {
-  const published = (spent: number) => lease({ ...reading(spent), kill_at: 19.5 });
-  expect(budgetVerdict(published(19.49), NOW).killed).toBeUndefined();
-  expect(budgetVerdict(published(19.5), NOW)).toEqual({
-    within: false,
-    line: "$19.50 of the $20.00 Boat budget is spent this billing period, which ends on 2026-12-17 00:00 UTC. From $19.50 the budget counter deletes every live Boat machine, this run's included.",
-    killed: true,
-  });
-  // A stale reading names no kill: the counter kills only on a fresh one.
-  expect(
-    budgetVerdict(lease({ ...reading(19.9, '2026-12-05T09:30:00Z'), kill_at: 19.5 }), NOW).killed,
-  ).toBeUndefined();
-});
-
 test('a spend read over 20 minutes ago counts as over the budget, with the last spend and read failure', () => {
   expect(budgetVerdict(lease(reading(1, '2026-12-05T09:40:00Z')), NOW).within).toBe(true);
   expect(

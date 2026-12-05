@@ -12,9 +12,7 @@ import { gitEnvironment } from './git-environment';
 // The machine that holds werkflow-planning's `boat-starts` lease reads the spend from Boat with its
 // own key and publishes it in that lease's state (ops/boat-starts.py). A run reads it from there,
 // without a key, before it starts or reuses a machine (boat-api.ts, machine-reuse.ts). A spend it
-// cannot read, or one older than FRESH_MS, counts as over the budget. At `kill_at` the lease's holder
-// deletes every live machine, runs already going and branches without this gate included, so the
-// cap holds; a run whose machine went says so (`killed`).
+// cannot read, or one older than FRESH_MS, counts as over the budget.
 
 /** The lease's repository; the workstation's git credentials read it, as ops/lease.py does. */
 const LEASE_REMOTE = 'https://github.com/werk-flow/werkflow-planning.git';
@@ -33,8 +31,6 @@ const budgetSchema = z.object({
   cap: z.number().positive(),
   /** Below the cap, so runs already going stay inside it. */
   stop_at: z.number().nonnegative(),
-  /** Where the holder deletes every live machine; absent in a lease the counter wrote before it. */
-  kill_at: z.number().nonnegative().optional(),
   period_end: z.string().datetime({ offset: true }),
   read_at: z.string().datetime({ offset: true }),
   /** Why the last read failed; the spend beside it is then the last good one. */
@@ -43,11 +39,8 @@ const budgetSchema = z.object({
 const leaseSchema = z.object({ state: z.object({ budget: z.unknown() }) });
 const failedReadSchema = z.object({ error: z.string() });
 
-/**
- * Whether Boat may start or reuse a machine now, and the line that says why; `killed` when the
- * counter deletes every live machine at this spend.
- */
-export type BudgetVerdict = { within: boolean; line: string; killed?: true };
+/** Whether Boat may start or reuse a machine now, and the line that says why. */
+export type BudgetVerdict = { within: boolean; line: string };
 
 /** Answers the budget's verdict now; a client asks it before every machine start (boat-api.ts). */
 export type BoatBudget = () => BudgetVerdict;
@@ -79,15 +72,7 @@ export function budgetVerdict(lease: unknown, now: Date): BudgetVerdict {
     const why = failed.success ? ` (${failed.data.error})` : '';
     return { within: false, line: `the Boat budget was never read${why}; ${UNREADABLE}.` };
   }
-  const {
-    spent,
-    cap,
-    stop_at: stopAt,
-    kill_at: killAt,
-    period_end: periodEnd,
-    read_at: readAt,
-    error,
-  } = reading.data;
+  const { spent, cap, stop_at: stopAt, period_end: periodEnd, read_at: readAt, error } = reading.data;
   const ageMs = now.getTime() - Date.parse(readAt);
   if (!(ageMs <= FRESH_MS && ageMs >= -SKEW_MS))
     return {
@@ -100,12 +85,6 @@ export function budgetVerdict(lease: unknown, now: Date): BudgetVerdict {
       line: `the Boat billing period the budget names ended on ${utc(periodEnd)}, and the next one's spend is not read yet; ${UNREADABLE}.`,
     };
   const spend = `${dollars(spent)} of the ${dollars(cap)} Boat budget is spent this billing period, which ends on ${utc(periodEnd)}`;
-  if (killAt !== undefined && spent >= killAt)
-    return {
-      within: false,
-      line: `${spend}. From ${dollars(killAt)} the budget counter deletes every live Boat machine, this run's included.`,
-      killed: true,
-    };
   if (spent >= Math.min(stopAt, cap))
     return {
       within: false,
