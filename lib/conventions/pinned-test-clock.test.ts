@@ -28,6 +28,14 @@ describe('test-hygiene/no-unpinned-clock scope', () => {
     expect(await clockLines([imports, pin, ...source].join('\n'), fixture)).toEqual([]);
   });
 
+  test('counts the business date read from its package as a clock read', async () => {
+    for (const from of ['@werkflow/domain/berlin']) {
+      const source = [`import { getBusinessTodayIso } from '${from}';`, 'const today = getBusinessTodayIso();'];
+      expect(await clockLines(source.join('\n'), fixture)).toEqual([2]);
+      expect(await clockLines([imports, pin, ...source].join('\n'), fixture)).toEqual([]);
+    }
+  });
+
   test('refuses direct reads across unit, package, browser and spawned-fixture paths', async () => {
     for (const file of [unit, 'packages/contracts/src/probe.test.ts', spec, fixture]) {
       expect(await clockLines('new Date(); Date.now();', file)).toEqual([1, 1]);
