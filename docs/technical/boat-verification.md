@@ -38,6 +38,8 @@ Boat is unavailable when one of these happens before the results are back:
 - The network to Boat fails.
 - The run cannot be packed for Boat: an untracked dotfile or a file that looks like a credential, a file git reads as unchanged although it differs, or an `.env.local` that points elsewhere than the local stack.
 - The machine fails its setup or runs out of memory.
+- The [budget](boat-budget.md) is spent, or its spend cannot be read.
+- A path differs from `HEAD`: Boat runs only [the final verify](boat-budget.md#spend-less).
 
 The run then plans locally and runs only what costs the workstation little: the SQL groups, `unit:all`, the static gates other than `static:lint`, and timed wall-clock groups. `static:lint`, `ui:contracts` and every other browser group are recorded `blocked` with the reason, as [blocked verification](testing.md#failures), not a product failure. A block after the plan names the reason, each held-back group with its usual local cost, and the command that runs them on the workstation deliberately: `WERKFLOW_VERIFY_LOCAL=1 bun run test:verify` with the same arguments. Such a run cannot pass: it exits 1, its report reads `failed`, and its last line starts `NOT A PASS`. The next run selects the blocked groups again. A test failure on Boat is a result, never unavailability. CI and the Boat machine never ask Boat and run their whole plan.
 
@@ -49,20 +51,18 @@ A failed browser group's world is cleaned on its machine before the machine goes
 
 ## Machine reuse
 
-Boat counts every create, fork and resume as a start; the plan includes 200 a day, and the wallet pays for more. So a checkout's consecutive runs share one machine (`lib/testing/boat/machine-reuse.ts`):
+Boat counts every create, fork and resume as a start; the plan includes 200 a day. So a checkout's consecutive runs share one machine (`lib/testing/boat/machine-reuse.ts`):
 
 - **Wipe.** After a run with an exit code, `scripts/boat/wipe-machine.sh` kills every earlier command's cgroup, then removes the stack's containers, volumes and network, the checkout and its clones, and every upload, result, log, temporary file and Boat command log. Before its first run, a fresh machine lists every path in the home folder, `/tmp`, `/var/tmp` and `/dev/shm`, copies `~/.supabase` and Next.js's `~/.config/nextjs-nodejs`, and marks the time. The wipe removes what the run added at the top of the home folder, every path added and file changed since the mark in the temporary folders, and restores both as recorded. It then checks that no path was added and no file changed since the mark in any of those places, outside the Bun package cache, Boat's machine agent, the seed clone and the desktop session's state, and that no container or volume remains. Only the X server's lock and socket folders and root's systemd folders at the top of `/tmp` are left alone. A check that fails or cannot complete deletes the machine.
 - **Main's script.** Every wipe and record runs `origin/main`'s copy, fetched first, whatever the branch, so it follows the snapshot and Boat's agent (`main-wipe-script.ts`). An unreadable copy refuses the start or deletes the machine.
 - **Agent folders and keyring.** Boat's machine agent writes a `boat` skill and a mode-600 config into each coding-agent CLI's folder (`~/.claude.json`, `~/.codex`, `~/.pi`, `~/.config/opencode` and others), and the desktop session creates an empty keyring (`~/.local/share/keyrings`). No agent file has a CLI's login-file name, and no run starts an agent or uses the keyring. `record` and every wipe remove them and check they are gone.
-- **Idle deadline.** The wiped machine waits 15 minutes for the checkout's next run, which finds it by a record in `~/.cache/werkflow-boat/idle-machines/` and the machine's `checkout` label, a digest of host and path. A detached reaper deletes it once that window passes; as a reaper can die, every run first deletes this workstation's machines whose window passed. Taking a record is a rename, so a run and the reaper never both get it, and the workspace lock keeps two runs of a checkout apart. The next run starts a fresh stack.
+- **Idle deadline.** The wiped machine waits 5 minutes for the checkout's next run, which finds it by a record in `~/.cache/werkflow-boat/idle-machines/` and the machine's `checkout` label, a digest of host and path. A detached reaper deletes it once that window passes; as a reaper can die, every run first deletes this workstation's machines whose window passed. Taking a record is a rename, so a run and the reaper never both get it, and the workspace lock keeps two runs of a checkout apart. The next run starts a fresh stack.
 - **Lifetime.** Boat stops and erases a run machine 3 hours after its creation, and the key may not move that deadline. So a machine takes a run only with an hour of life left.
 - **Deletion.** A run deletes its machine after a Ctrl-C, a command without an exit code, an out-of-memory kill, a failed wipe or under an hour of life left; a failed setup keeps it. A Boat refusal while a run looks for its kept machine makes Boat unavailable, and the run deletes the kept machines whose records it took. Each run deletes its checkout's other machines, such as a killed run's.
 
-A run that keeps its machine ends `… wiped and kept 15 min for this checkout's next run`; the next opens `… kept from this checkout's last run.` One that deletes it ends `… deleted: <reason>`.
+A run that keeps its machine ends `… wiped and kept 5 min for this checkout's next run`; the next opens `… kept from this checkout's last run.` One that deletes it ends `… deleted: <reason>`.
 
-Most follow-up runs start within 15 minutes of the last one's end. A full idle window costs about $0.02, less than one paid start.
-
-Idle machines count toward the 10 machines a member may run at once, which all workstations share, and toward the plan's limit. When Boat refuses a start at either limit (`429 member_limit_reached` or `limit_reached`), the run deletes this workstation's idle machines, oldest first, through the reaper's rename. Without one, it deletes one machine that another workstation, by its `workstation` label, kept idle for over 10 minutes (`lib/testing/boat/machine-eviction.ts`). A passed wipe leaves `/var/lib/werkflow-pristine/idle` on the machine; the owner's next run and an evicting run each rename it, and only one rename succeeds, so a machine a run uses is never deleted. The run then tries once more. Only a second refusal, or one with nothing to delete, makes Boat unavailable. `503 out_of_capacity` and `no_ready_machine` are Boat's own shortage and delete nothing.
+Idle machines count toward the 10 machines a member may run at once, which all workstations share, and toward the plan's limit. When Boat refuses a start at either limit (`429 member_limit_reached` or `limit_reached`), the run deletes this workstation's idle machines, oldest first, through the reaper's rename. Without one, it deletes one machine that another workstation, by its `workstation` label, kept idle for over 3 minutes (`lib/testing/boat/machine-eviction.ts`). A passed wipe leaves `/var/lib/werkflow-pristine/idle` on the machine; the owner's next run and an evicting run each rename it, and only one rename succeeds, so a machine a run uses is never deleted. The run then tries once more. Only a second refusal, or one with nothing to delete, makes Boat unavailable. `503 out_of_capacity` and `no_ready_machine` are Boat's own shortage and delete nothing.
 
 ## Focused runs on Boat
 
@@ -85,9 +85,9 @@ When Boat is [unavailable](#fallback), nothing runs: a block names the reason, w
 | Setting | Value |
 | --- | --- |
 | Name | `werkflow-pc` on the PC (WSL user), `werkflow-mac` on the Mac, `werkflow-vm` on the headless Linux host |
-| Organization | `WerkFlow`; it bills the plan's included $20 a month, then a $20 wallet reserve. Auto top-up stays off, so once both are spent a start fails and Boat is unavailable. |
+| Organization | `WerkFlow`; it bills the plan's included $20 a month. Runs stop at [the budget](boat-budget.md); auto top-up stays off. |
 | Expiry | 90 days |
-| Actions | Custom: exactly `sandbox.create`, `sandbox.read`, `sandbox.stop`, `sandbox.resume`, `sandbox.fork`, `sandbox.delete-own`, `exec`, `file.read`, `file.write`, `snapshot.read`, `snapshot.write`. No environment or sandbox restriction. |
+| Actions | Custom: exactly `sandbox.create`, `sandbox.read`, `sandbox.stop`, `sandbox.resume`, `sandbox.fork`, `sandbox.delete-own`, `exec`, `file.read`, `file.write`, `snapshot.read`, `snapshot.write`. The netcup VM's and the PC's keys add `account.read` for [the budget](boat-budget.md). No environment or sandbox restriction. |
 | File | `~/.config/werkflow/boat-api-key`, mode 600, folder mode 700, one line holding the key |
 | Expiry file | `~/.config/werkflow/boat-api-key.expires`, one ISO date |
 

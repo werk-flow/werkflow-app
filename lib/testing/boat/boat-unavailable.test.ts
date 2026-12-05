@@ -4,9 +4,13 @@
 import { expect, test } from 'bun:test';
 
 import { BoatError, boatClient } from './boat-api';
+import { type BoatBudget } from './boat-budget';
 import { createMachine } from './boat-machine';
 import { retryingStart, unavailableNotice } from './boat-unavailable';
 import { heldBackHere, unavailable, verifyOnBoat } from './verify-on-boat';
+
+/** A budget with room left: these tests start machines without asking werkflow-planning. */
+const withinBudget: BoatBudget = () => ({ within: true, line: '$1.00 of the $20.00 Boat budget is spent.' });
 
 /** Bun's fetch error for a refused or unroutable connection, as the 2026-11-09 run logged it. */
 const refused = () =>
@@ -17,7 +21,7 @@ const refused = () =>
 /** A Boat whose machine creation answers each POST with `answers`' next entry; reads say ready. */
 function boatAnswering(answers: (() => Response)[]) {
   const creations: (string | null)[] = [];
-  const client = boatClient('boat_secret', async (_url, init) => {
+  const client = boatClient('boat_secret', withinBudget, async (_url, init) => {
     if (init?.method === 'POST') {
       creations.push(new Headers(init.headers).get('idempotency-key'));
       const answer = answers.shift();

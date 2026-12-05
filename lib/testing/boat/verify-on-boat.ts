@@ -30,11 +30,13 @@ import {
 import { withWorkspaceTestLock } from '../runner/workspace-test-lock';
 import { pruneRunArchive } from '../runs/run-retention';
 import { type BoatClient, BoatError, boatClient } from './boat-api';
+import { boatBudget } from './boat-budget';
 import { type BoatKeyReading, RENEW_ADVICE, readBoatKey, withBoatKey } from './boat-key';
 import { type BoatUnavailable, retryingStart } from './boat-unavailable';
 import { type TransferContext, type TransferPolicy, transfer } from './boat-transfer';
 import { runScript, shellQuote, type Machine } from './boat-machine';
 import { testedCommit } from './boat-runs';
+import { gitEnvironment } from './git-environment';
 import { acquireMachine, keepMachine, withMachine } from './machine-reuse';
 
 // `bun run test:verify` runs on a short-lived Boat machine when this workstation has a Boat key
@@ -180,6 +182,17 @@ export function heldBackHere(id: string, untimed: boolean): boolean {
   return !CHEAP_HERE.test(id) && (untimed || !WALL_CLOCK_GROUP.test(id));
 }
 
+/**
+ * Why a run on this tree goes to no Boat machine: Boat runs only the final verify before
+ * `gh pr ready`, on a committed tree, so the $20 budget lasts the month (owner decision 2026-12-04).
+ * Iterations run the cheap groups here, and CI runs the heavy ones on every push. Undefined when
+ * no path differs from HEAD (`changedSinceHead`).
+ */
+export function uncommittedReason(changed: readonly string[]): string | undefined {
+  if (!changed.length) return undefined;
+  return `Boat runs only the final verify before \`gh pr ready\`, on a committed tree, and ${changed.length} paths differ from HEAD, such as ${changed[0]}. Commit, or leave the heavy groups to CI.`;
+}
+
 /** The first untracked file that may hold a credential or a local setting, which Boat never gets. */
 export function withheldFile(untracked: readonly string[]): string | undefined {
   return untracked.find((file) => SECRET_NAME.test(file));
@@ -202,35 +215,6 @@ function planReason(repository: string, args: readonly string[]): string | { ref
   const measured = args.includes('--untimed') ? undefined : wallClockGroup(plan.stdout);
   if (measured) return `the plan runs ${measured}, which measures this machine's wall clock.`;
   return cheapLocalReason(plan.stdout, () => readMigrationDrift(repository));
-}
-
-/**
- * The variables that point git at another repository (`git rev-parse --local-env-vars`): a git
- * child runs without them, so it reads the repository at its working folder.
- */
-const GIT_LOCATION = new Set([
-  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
-  'GIT_CONFIG',
-  'GIT_CONFIG_PARAMETERS',
-  'GIT_CONFIG_COUNT',
-  'GIT_OBJECT_DIRECTORY',
-  'GIT_DIR',
-  'GIT_WORK_TREE',
-  'GIT_IMPLICIT_WORK_TREE',
-  'GIT_GRAFT_FILE',
-  'GIT_INDEX_FILE',
-  'GIT_NO_REPLACE_OBJECTS',
-  'GIT_REPLACE_REF_BASE',
-  'GIT_PREFIX',
-  'GIT_SHALLOW_FILE',
-  'GIT_COMMON_DIR',
-]);
-
-/** The process environment without the variables in GIT_LOCATION, for a git child. */
-export function gitEnvironment(): NodeJS.ProcessEnv {
-  const env = { ...process.env };
-  for (const name of GIT_LOCATION) Reflect.deleteProperty(env, name);
-  return env;
 }
 
 function git(repository: string, args: readonly string[]): string {
@@ -492,9 +476,17 @@ export async function prepareAndRun(
     say(`Running locally: ${planned}`);
     return undefined;
   }
-  return withRunFolder(repository, signal, 'verification on Boat', (folder) =>
-    runOnBoat({ args, repository, folder, key, signal }),
-  );
+  // Under the workspace lock, so the edit guard keeps the tree it checks until the run is packed.
+  return withRunFolder(repository, signal, 'verification on Boat', async (folder) => {
+    let uncommitted: string | undefined;
+    try {
+      uncommitted = uncommittedReason(changedSinceHead(repository));
+    } catch (error) {
+      return unavailable(error, signal);
+    }
+    if (uncommitted) return { unavailable: uncommitted };
+    return runOnBoat({ args, repository, folder, key, signal });
+  });
 }
 
 /**
@@ -751,7 +743,7 @@ export async function runOnBoat(input: {
   if ('refused' in packed) return { unavailable: packed.refused };
   // packRun read the repository with git, so its .git entry exists.
   const form = lstatSync(join(repository, '.git')).isFile() ? 'linked' : 'main';
-  const client = retryingStart(boatClient(input.key), { signal, log: say });
+  const client = retryingStart(boatClient(input.key, boatBudget), { signal, log: say });
   const machine = await startMachine(client, repository, signal);
   if ('unavailable' in machine) return machine;
   // The wipe's own check deletes a machine it cannot restore.

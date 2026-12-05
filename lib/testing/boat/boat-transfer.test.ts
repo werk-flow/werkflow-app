@@ -7,10 +7,11 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, wr
 import { join } from 'node:path';
 
 import { boatClient } from './boat-api';
+import { type BoatBudget } from './boat-budget';
 import { transfer } from './boat-transfer';
+import { gitEnvironment } from './git-environment';
 import {
   changedSinceHead,
-  gitEnvironment,
   importResults,
   rebuiltTreeProblem,
   tarPackArguments,
@@ -18,6 +19,9 @@ import {
   unavailable,
 } from './verify-on-boat';
 import { temporaryDirectory } from '../temporary-directory';
+
+/** A budget with room left: these tests start machines without asking werkflow-planning. */
+const withinBudget: BoatBudget = () => ({ within: true, line: '$1.00 of the $20.00 Boat budget is spent.' });
 
 /** A results archive as remote-verify.sh packs it: one report under .agent-logs/. */
 function resultsArchive(): Uint8Array {
@@ -36,7 +40,7 @@ const reset = () =>
 /** A machine whose results download answers each signed-URL read with `answers`' next entry. */
 function machineAnswering(answers: (() => Response)[]) {
   const signedUrls: string[] = [];
-  const client = boatClient('boat_secret', async (url, init) => {
+  const client = boatClient('boat_secret', withinBudget, async (url, init) => {
     if (url.endsWith('/files/download-url')) {
       signedUrls.push(`https://box.example/results/${signedUrls.length}`);
       return Response.json({ url: signedUrls.at(-1) });
@@ -129,7 +133,7 @@ test('a refused signed URL is signed afresh, and the run keeps its results', asy
 
 test("a refusal of Boat's API, or an interruption, ends the download without a retry", async () => {
   let signings = 0;
-  const expired = boatClient('boat_secret', async () => {
+  const expired = boatClient('boat_secret', withinBudget, async () => {
     signings++;
     return Response.json({ error: { code: 'api_key_expired' } }, { status: 401 });
   });
@@ -169,7 +173,7 @@ test('a stalled upload gives way to one fresh request at its deadline, and a sec
   /** A machine whose upload PUTs stall until their signal aborts, `stalls` times, then succeed. */
   const stalling = (stalls: number) => {
     let puts = 0;
-    const client = boatClient('boat_secret', async (url, init) => {
+    const client = boatClient('boat_secret', withinBudget, async (url, init) => {
       if (url.endsWith('/files/upload-url')) return Response.json({ url: 'https://box.example/upload' });
       puts++;
       const signal = init?.signal;
@@ -294,7 +298,7 @@ test('a file git reads as unchanged although it differs from HEAD keeps the run 
 
 test('a stalled signing request ends at the attempt deadline and the interruption, not after 60 s', async () => {
   let signings = 0;
-  const client = boatClient('boat_secret', async (url, init) => {
+  const client = boatClient('boat_secret', withinBudget, async (url, init) => {
     if (!url.endsWith('/files/upload-url')) return new Response(null, { status: 200 });
     signings++;
     const signal = init?.signal;
@@ -312,7 +316,7 @@ test('a stalled signing request ends at the attempt deadline and the interruptio
   expect(lines).toEqual(['The upload of tree.tgz took longer than 0.1 s; attempt 2 of 2 in 2 s.']);
 
   // Ctrl-C while Boat has not answered the signing request ends the download at once.
-  const neverSigns = boatClient('boat_secret', async (_url, init) => {
+  const neverSigns = boatClient('boat_secret', withinBudget, async (_url, init) => {
     const signal = init?.signal;
     return new Promise<Response>((_, fail) => signal?.addEventListener('abort', () => fail(signal.reason)));
   });
