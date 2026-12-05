@@ -247,7 +247,8 @@ assert.equal(issued.documentId, documentId);
 assert.equal(issued.contentType, 'image/jpeg');
 const signed = new URL(issued.uploadUrl);
 assert.equal(decodeURIComponent(signed.pathname), `/synthetic-bucket/${ownKey}`, 'the URL signs another key');
-assert.match(signed.searchParams.get('X-Amz-SignedHeaders') ?? '', /content-type/);
+// The declared size is signed too: storage refuses a body of any other length.
+assert.equal(signed.searchParams.get('X-Amz-SignedHeaders'), 'content-length;content-type;host');
 assert.equal(issued.expiresAt, '2026-12-05T08:15:00.000Z', 'the signed PUT is not valid for 30 minutes');
 assert.deepEqual(Object.keys(ticketSchema.strict().parse(firstTicket.body)).sort(), [
   'contentType',
@@ -533,6 +534,11 @@ assert.deepEqual(await state(lostAnswer), {
   status: 200,
   body: { documentId: lostAnswer, state: 'registered' },
 });
+// The ticket reads the same proof: a registered photo takes no new upload.
+assert.deepEqual(await ticket(photoRequest({ documentId: lostAnswer })), {
+  status: 409,
+  body: { outcome: 'rejected', code: 'idempotency_conflict' },
+});
 for (const table of ['documents', 'document_links', 'document_versions']) {
   const rows = tableOf(table);
   rows.splice(
@@ -554,6 +560,14 @@ tableOf('document_audit_events').push({
     storagePaths: [secondVersionPath, firstVersionPath],
   },
 });
+// A read between the deletion's steps as the reader sees them: the document row still read at its
+// second version, its first version already gone. The deletion event still proves the photo.
+tableOf('documents').push(committed);
+assert.deepEqual(await state(lostAnswer), {
+  status: 200,
+  body: { documentId: lostAnswer, state: 'registered' },
+});
+tableOf('documents').splice(tableOf('documents').indexOf(committed), 1);
 const registeredBefore = registrations().length;
 world.failingTables.add('document_audit_events');
 assert.deepEqual(await send(lostRegistration), { operationId: lostRegistration.operationId, ...unavailable });

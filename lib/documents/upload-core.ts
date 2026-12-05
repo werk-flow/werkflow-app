@@ -95,6 +95,8 @@ type DocumentUploadTicketRequest = {
   uploadPath: string;
   mimeType: string;
   fileSizeBytes: number;
+  /** Signs the declared size, so storage refuses a body of any other length. */
+  pinLength?: boolean;
   expiresInSeconds?: number;
 };
 
@@ -117,6 +119,7 @@ export async function issueDocumentUploadTicket(
       path: storagePath,
       organizationId: caller.orgId,
       contentType: request.mimeType,
+      ...(request.pinLength ? { contentLength: request.fileSizeBytes } : {}),
       ...(request.expiresInSeconds === undefined ? {} : { expiresInSeconds: request.expiresInSeconds }),
     });
     return { success: true, ticket: { documentId: request.documentId, storagePath, uploadUrl } };

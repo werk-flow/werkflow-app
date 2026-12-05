@@ -184,8 +184,11 @@ async function readPhotoRegistration(
         .maybeSingle(),
     );
     if (versionError) return undefined;
-    return first && isThisPhoto(first.storage_path) ? 'this_photo' : 'other';
+    if (first) return isThisPhoto(first.storage_path) ? 'this_photo' : 'other';
+    // No first version: the document was deleted between the reads, and its deletion event answers.
   }
+  // The deletion removes the document and writes its event in one transaction, so a document read
+  // that found nothing is followed by an event read that finds the deletion, if there was one.
   // A document id is deleted at most once, since a registration of a used id is refused. The
   // organization's events since the first request are few, and their index serves the read.
   const since = new Date(Date.parse(requestedAt) - CLOCK_MARGIN_MS).toISOString();
@@ -209,6 +212,20 @@ async function readPhotoRegistration(
     return undefined;
   }
   return payload.data.storagePaths.some(isThisPhoto) ? 'this_photo' : 'other';
+}
+
+/**
+ * Whether the caller's claim of the id registered: its mark, or the evidence a
+ * registration that could not mark the claim left. Undefined when a database
+ * read failed (logged); a failed storage read throws.
+ */
+async function isClaimRegistered(caller: ActionContext, documentId: string): Promise<boolean | undefined> {
+  if (await isRegistered(caller, documentId)) return true;
+  const requested = await readClaimPart(caller, documentId, 'request');
+  const request = requested === null ? null : parseRequest(requested);
+  if (!request) return false;
+  const registration = await readPhotoRegistration(caller, documentId, request.requestedAt);
+  return registration === undefined ? undefined : registration === 'this_photo';
 }
 
 export type JobPhotoTicketError =
@@ -246,8 +263,11 @@ export async function reserveJobPhotoUpload(
   try {
     const owner = await readClaimPart(caller, documentId, 'owner');
     if (owner !== null && owner !== caller.userId) return { success: false, error: 'not_authorized' };
-    if (owner !== null && (await isRegistered(caller, documentId)))
-      return { success: false, error: 'already_registered' };
+    if (owner !== null) {
+      const registered = await isClaimRegistered(caller, documentId);
+      if (registered === undefined) return { success: false, error: 'load_failed' };
+      if (registered) return { success: false, error: 'already_registered' };
+    }
   } catch (error) {
     logError('jobPhotoUpload: claim read failed', error);
     return { success: false, error: 'load_failed' };
@@ -260,6 +280,7 @@ export async function reserveJobPhotoUpload(
     uploadPath: photoUploadPath(caller, documentId),
     mimeType: request.contentType,
     fileSizeBytes: request.sizeBytes,
+    pinLength: true,
     expiresInSeconds: JOB_PHOTO_UPLOAD_URL_SECONDS,
   });
   if (!ticket.success) return { success: false, error: TICKET_ERRORS[ticket.error] ?? 'ticket_failed' };
@@ -291,15 +312,9 @@ export async function readJobPhotoUploadState(
     const owner = await readClaimPart(caller, documentId, 'owner');
     if (owner === null) return { success: true, state: 'none' };
     if (owner !== caller.userId) return { success: false, error: 'not_authorized' };
-    if (await isRegistered(caller, documentId)) return { success: true, state: 'registered' };
-    // A registration that committed but could not mark the claim still left its evidence.
-    const requested = await readClaimPart(caller, documentId, 'request');
-    const request = requested === null ? null : parseRequest(requested);
-    if (request) {
-      const registration = await readPhotoRegistration(caller, documentId, request.requestedAt);
-      if (registration === undefined) return { success: false, error: 'load_failed' };
-      if (registration === 'this_photo') return { success: true, state: 'registered' };
-    }
+    const registered = await isClaimRegistered(caller, documentId);
+    if (registered === undefined) return { success: false, error: 'load_failed' };
+    if (registered) return { success: true, state: 'registered' };
     const head = await headStorageObject({
       organizationId: caller.orgId,
       path: uploadStagingPath(caller.orgId, photoUploadPath(caller, documentId)),
