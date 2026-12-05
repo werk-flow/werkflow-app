@@ -19,6 +19,8 @@ Write each test at its boundary while building the behavior.
 
 Keep assertions valid across equivalent implementations. Prove a regression test fails on the broken case. Preserve catalog coverage. An author-rule test opens with `// Rule test:`.
 
+The [unit preload](../../scripts/unit-test-preload.ts) fails a file that leaves a global double installed.
+
 ### Property tests
 
 Money, time and date rules get property tests of their spec's invariants.
@@ -37,10 +39,12 @@ Money, time and date rules get property tests of their spec's invariants.
 
 ### Run checks while you work
 
-1. After each edit: `bun run test:unit <path>`, `bun run test:ui <spec>`, or `bun run test:verify --group <id>` for one SQL or browser group.
-2. Before you push: `bun run check:changed`, for every file changed since the merge base, committed or not.
-3. Before you finish: `bun run test:plan`, and read why each group is selected.
-4. At the end: `bun run test:verify` for the whole plan ([on Boat](boat-verification.md) with a key).
+1. After each edit, run `bun run test:unit <path>`, `bun run test:ui <spec>`, or `bun run test:verify --group <id>`.
+2. Before pushing, run `bun run check:changed` on your changes since the merge base, including uncommitted files. After merging `main`, run `bun run test:unit`.
+3. `bun run test:plan` shows why each group runs.
+4. Run the plan with `bun run test:verify` ([on Boat](boat-verification.md) with a key).
+
+Declare custom convention scan inputs with repository-relative globs in `// check:changed scans <globs>`.
 
 ### Wait for a long run
 

@@ -1,24 +1,21 @@
 import { getJobDispatchCards } from '@/lib/dispatch/actions';
-import { getJobDocuments } from '@/lib/documents/actions';
 import { getJobMaterialLines } from '@/lib/inventory/actions';
 import {
   isFieldWorkPackReadOnly,
   projectFieldWorkPackJob,
   sanitizeFieldInstructionItems,
 } from '@/lib/jobs/field-work-pack';
-import { getJobInstructionItems } from '@/lib/jobs/instruction-items-actions';
 import type { JobInstructionActor, JobWithDetails } from '@/lib/jobs/types';
-import { getTimeEntriesForJob } from '@/lib/time-tracking/entry-read-actions';
 import type { TimeEntry } from '@/lib/time-tracking/types';
-import { getWorkArtifacts } from '@/lib/work-artifacts/actions';
 import { recordedVisitWindow } from '@/lib/work-artifacts/visit-window';
-import { getWorkLifecycleSnapshot } from '@/lib/work-lifecycle/actions';
 import { getWorkHandoverFieldStatus } from '@/lib/work-handover/actions';
 import { getAssignedEquipmentForJob } from '@/lib/installed-equipment/actions';
 import { getAssignedServiceContextForJob } from '@/lib/service-cases/actions';
 import { getAssignedMaintenanceContextForJob } from '@/lib/maintenance/actions';
 import { readJobSiteAccessProposal } from '@/lib/site-access-proposals/field-read';
 import { formatBerlinDateTime } from '@/lib/utils';
+import { authenticateAndAuthorize } from '@/lib/jobs/auth';
+import { readFieldWorkPackSources } from '@/lib/jobs/field-work-pack-read';
 
 type FieldWorkPackAssignment = JobWithDetails['assignments'][number];
 
@@ -64,13 +61,10 @@ export async function loadFieldWorkPackData(
   currentUserId: string,
   currentUserAssignment: FieldWorkPackAssignment,
 ) {
+  const auth = await authenticateAndAuthorize();
+  if (!auth.success) throw new Error(auth.error);
   const [
-    instructionItemsResult,
-    documentsResult,
-    materialLinesResult,
-    lifecycleResult,
-    artifactsResult,
-    timeResult,
+    sources,
     dispatchResult,
     handoverStatusResult,
     equipmentResult,
@@ -78,12 +72,7 @@ export async function loadFieldWorkPackData(
     maintenanceContextResult,
     siteAccessProposalRead,
   ] = await Promise.all([
-    getJobInstructionItems(job.id),
-    getJobDocuments(job.id),
-    getJobMaterialLines(job.id),
-    getWorkLifecycleSnapshot({ targetType: 'job', targetId: job.id }),
-    getWorkArtifacts({ targetType: 'job', targetId: job.id }),
-    getTimeEntriesForJob(job.id),
+    readFieldWorkPackSources(auth.context, job.id),
     getJobDispatchCards(job.id),
     getWorkHandoverFieldStatus(job.id),
     getAssignedEquipmentForJob(job.id),
@@ -92,6 +81,12 @@ export async function loadFieldWorkPackData(
     readJobSiteAccessProposal(job, currentUserId),
   ]);
 
+  const instructionItemsResult = sources.success ? sources.instructionItemsResult : sources;
+  const documentsResult = sources.success ? sources.documentsResult : sources;
+  const materialLinesResult = sources.success ? sources.materialLinesResult : sources;
+  const lifecycleResult = sources.success ? sources.lifecycleResult : sources;
+  const artifactsResult = sources.success ? sources.artifactsResult : sources;
+  const timeResult = sources.success ? sources.timeResult : sources;
   const fieldJob = projectFieldWorkPackJob(job);
   const instructionItems = instructionItemsResult.success
     ? sanitizeFieldInstructionItems(instructionItemsResult.items)

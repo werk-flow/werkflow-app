@@ -133,6 +133,7 @@ export const COLUMN_LABELS: Record<LabeledColumn, string> = {
   challenge_resolved_by: 'Geklärt von (ID)',
   change_description: 'Beschreibung der Änderung',
   change_kind: 'Art der Änderung',
+  change_line_id: 'Nachtragsposition (ID)',
   change_reason: 'Grund der Änderung',
   change_type: 'Änderungstyp',
   channel: 'Kanal',

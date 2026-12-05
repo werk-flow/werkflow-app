@@ -1,3 +1,4 @@
+// check:changed scans tests/**/*.{ts,tsx}
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';

@@ -1,11 +1,10 @@
 'use server';
 
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
-import { loggedRead, logReadFailure } from '@/lib/data/read-request-cache';
+import { loggedRead } from '@/lib/data/read-request-cache';
 import { revalidatePath } from 'next/cache';
 
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
-import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 
 import { authenticateAndAuthorize } from './auth';
@@ -25,6 +24,11 @@ import {
 import { logError } from '@/lib/logging';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
+import {
+  getHydratedInstructionItems,
+  readInstructionItemRows,
+  type InstructionListQuery,
+} from './instruction-list-read';
 
 // Boundary schemas: every argument is bounded before use. The detail limits
 // mirror update_instruction_item_details, which rejects longer values.
@@ -190,52 +194,13 @@ async function getAuthorizedItemContext(itemId: string): Promise<AuthorizedItemC
   };
 }
 
-/** The job or the project whose instruction list is read. */
-type InstructionListOwner = { column: 'job_id' | 'project_id'; id: string };
-
-/** The list rows in display order, or null when the read fails. */
-async function readInstructionItemRows(
-  admin: AdminClient,
-  orgId: string,
-  owner: InstructionListOwner,
-): Promise<JobInstructionItemRow[] | null> {
-  const { data: rows, error } = await readCompleteRows(
-    (from, to) =>
-      admin
-        .from('job_instruction_items')
-        .select('*')
-        .eq('organization_id', orgId)
-        .eq(owner.column, owner.id)
-        .order('sort_order', { ascending: true })
-        .order('created_at', { ascending: true })
-        .order('id')
-        .range(from, to),
-    LIST_ROW_CAP,
-  );
-  if (error) {
-    logReadFailure('readInstructionItemRows: job_instruction_items read failed', error);
-    return null;
-  }
-  return rows;
-}
-
 async function readInstructionItemIds(
   admin: AdminClient,
   orgId: string,
-  owner: InstructionListOwner,
+  owner: InstructionListQuery,
 ): Promise<string[] | null> {
   const rows = await readInstructionItemRows(admin, orgId, owner);
   return rows ? rows.map((row) => row.id) : null;
-}
-
-async function getHydratedInstructionItems(
-  admin: AdminClient,
-  orgId: string,
-  owner: InstructionListOwner,
-): Promise<GetJobInstructionItemsResult> {
-  const rows = await readInstructionItemRows(admin, orgId, owner);
-  const items = rows ? await hydrateInstructionItems(admin, orgId, rows) : null;
-  return items ? { success: true, items } : { success: false, error: 'fetch_failed' };
 }
 
 /** The saved item after a write; a failed read is `fetch_failed`, never `item_not_found`. */
@@ -268,7 +233,7 @@ async function getHydratedInstructionItemById(
 async function persistInstructionItemOrder(
   admin: AdminClient,
   orgId: string,
-  owner: InstructionListOwner,
+  owner: InstructionListQuery,
   orderedIds: string[],
 ): Promise<ActionResult> {
   const { error } = await admin.rpc(

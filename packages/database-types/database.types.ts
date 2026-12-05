@@ -498,6 +498,7 @@ export type Database = {
       billing_step_positions: {
         Row: {
           amount_cents: number;
+          change_line_id: string | null;
           cost_amount_cents: number | null;
           cost_price_quantity: number | null;
           decision: string;
@@ -522,6 +523,7 @@ export type Database = {
         };
         Insert: {
           amount_cents: number;
+          change_line_id?: string | null;
           cost_amount_cents?: number | null;
           cost_price_quantity?: number | null;
           decision: string;
@@ -546,6 +548,7 @@ export type Database = {
         };
         Update: {
           amount_cents?: number;
+          change_line_id?: string | null;
           cost_amount_cents?: number | null;
           cost_price_quantity?: number | null;
           decision?: string;
@@ -569,6 +572,13 @@ export type Database = {
           unit_price_cents?: number;
         };
         Relationships: [
+          {
+            foreignKeyName: "billing_step_positions_change_line_fk";
+            columns: ["change_line_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "order_change_lines";
+            referencedColumns: ["id", "organization_id"];
+          },
           {
             foreignKeyName: "billing_step_positions_material_line_id_fkey";
             columns: ["material_line_id"];
@@ -4875,6 +4885,104 @@ export type Database = {
           },
           {
             foreignKeyName: "inventory_supplier_catalog_imports_supplier_fk";
+            columns: ["supplier_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_suppliers";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
+      inventory_supplier_connection_signals: {
+        Row: {
+          id: string;
+          organization_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "inventory_supplier_connection_signals_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: true;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      inventory_supplier_connections: {
+        Row: {
+          client_secret_ciphertext: string | null;
+          client_secret_key_version: number | null;
+          client_secret_set_at: string | null;
+          client_secret_set_by: string | null;
+          created_at: string;
+          customer_number: string | null;
+          id: string;
+          organization_id: string;
+          password_ciphertext: string;
+          password_key_version: number;
+          password_set_at: string;
+          password_set_by: string | null;
+          supplier_id: string;
+          updated_at: string;
+          user_name: string;
+          wholesaler_key: string;
+        };
+        Insert: {
+          client_secret_ciphertext?: string | null;
+          client_secret_key_version?: number | null;
+          client_secret_set_at?: string | null;
+          client_secret_set_by?: string | null;
+          created_at?: string;
+          customer_number?: string | null;
+          id?: string;
+          organization_id: string;
+          password_ciphertext: string;
+          password_key_version: number;
+          password_set_at: string;
+          password_set_by?: string | null;
+          supplier_id: string;
+          updated_at?: string;
+          user_name: string;
+          wholesaler_key: string;
+        };
+        Update: {
+          client_secret_ciphertext?: string | null;
+          client_secret_key_version?: number | null;
+          client_secret_set_at?: string | null;
+          client_secret_set_by?: string | null;
+          created_at?: string;
+          customer_number?: string | null;
+          id?: string;
+          organization_id?: string;
+          password_ciphertext?: string;
+          password_key_version?: number;
+          password_set_at?: string;
+          password_set_by?: string | null;
+          supplier_id?: string;
+          updated_at?: string;
+          user_name?: string;
+          wholesaler_key?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "inventory_supplier_connections_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "inventory_supplier_connections_supplier_id_organization_id_fkey";
             columns: ["supplier_id", "organization_id"];
             isOneToOne: false;
             referencedRelation: "inventory_suppliers";
@@ -24935,6 +25043,25 @@ export type Database = {
           p_unit?: string;
         };
         Returns: number;
+      };
+      save_inventory_supplier_connection: {
+        Args: {
+          p_actor_id: string;
+          p_client_secret: string;
+          p_client_secret_ciphertext: string;
+          p_client_secret_key_version: number;
+          p_customer_number: string;
+          p_expected_connection_id: string;
+          p_expected_revision: string;
+          p_organization_id: string;
+          p_password_ciphertext: string;
+          p_password_key_version: number;
+          p_supplier_id: string;
+          p_supplier_name: string;
+          p_user_name: string;
+          p_wholesaler_key: string;
+        };
+        Returns: undefined;
       };
       save_invoice_draft: {
         Args: {
