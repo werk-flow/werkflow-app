@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { KundenContent } from '@/components/kunden/kunden-content';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { BannerProvider } from '@/components/ui/banner';
@@ -188,8 +188,17 @@ function InvoiceDeliveryEditFixture(): React.JSX.Element {
     invoiceDelivery: 'post',
   });
   const [open, setOpen] = useState(false);
-  window.uiContractClientDeliveryChangedElsewhere = () =>
-    setClient({ ...client, invoiceEmail: 'changed@lindenhof.example', invoiceDelivery: 'email' });
+  useEffect(() => {
+    window.uiContractClientDeliveryChangedElsewhere = () =>
+      setClient((current) => ({
+        ...current,
+        invoiceEmail: 'changed@lindenhof.example',
+        invoiceDelivery: 'email',
+      }));
+    return () => {
+      delete window.uiContractClientDeliveryChangedElsewhere;
+    };
+  }, []);
   return (
     <>
       <Button onClick={() => setOpen(true)}>Kundenbearbeitung öffnen</Button>

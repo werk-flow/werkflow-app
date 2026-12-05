@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { DeliveryEntryList } from '@/components/delivery/delivery-entry-list';
 import { SectionTitle } from '@/components/shared/section-title';
 import { SectionError } from '@/components/ui/section-error';
+import { readInBackground } from '@/lib/data/background-read-client';
 import { useClientRead } from '@/hooks/use-client-read';
 import { Button } from '@/components/ui/button';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
@@ -14,7 +15,7 @@ import { useServerAction } from '@/hooks/use-server-action';
 import type { DeliveryList, DeliveryMailDefaults } from '@/lib/delivery/delivery-types';
 import type { InvoiceMailDefaults } from '@/lib/invoices/delivery-defaults';
 import { priorEmailAdvice } from '@/lib/delivery/failure-advice';
-import { getInvoiceDeliveryDefaults, retryInvoiceDelivery } from '@/lib/invoices/delivery-actions';
+import { retryInvoiceDelivery } from '@/lib/invoices/delivery-actions';
 import { ManualDeliveryDialog, SendInvoiceEmailDialog } from './invoice-delivery-dialogs';
 import { DELIVERY_FAILURE_MESSAGES } from './invoice-delivery-messages';
 
@@ -121,7 +122,7 @@ function useInvoiceSendProposal(invoiceId: string) {
   const [requested, setRequested] = useState<'preferred' | 'email' | null>(null);
   const [open, setOpen] = useState<'email' | 'manual' | null>(null);
   const read = useClientRead({
-    read: () => getInvoiceDeliveryDefaults(invoiceId),
+    read: (signal) => readInBackground('invoice-delivery-defaults', { invoiceId }, signal),
     deps: [invoiceId],
     enabled: requested !== null,
     failureMessage: 'Die Versandvorschläge konnten nicht geladen werden.',
