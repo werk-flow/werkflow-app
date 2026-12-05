@@ -8,18 +8,20 @@ import { installPageWorld, refusal, renderTree } from './page-render';
 
 const world = await installPageWorld({ leistungen: [], leistung_price_versions: [] });
 world.rpc = ({ name }) =>
-  name === 'list_leistung_page' || name === 'list_offer_package_page'
+  name === 'list_leistung_page' || name === 'list_offer_package_page' || name === 'list_offer_text_block_page'
     ? { data: { total: 0, hasAny: false, rows: [] }, error: null }
     : { data: null, error: null };
 
 const { default: LeistungenPage } = await import('@/app/(app)/angebote/leistungen/page');
 const { default: LeistungspaketePage } = await import('@/app/(app)/angebote/leistungspakete/page');
+const { default: TextbausteinePage } = await import('@/app/(app)/angebote/textbausteine/page');
 const { navItemsFor } = await import('@/components/sidebar/sidebar-nav-items');
 const page = () => LeistungenPage({ searchParams: Promise.resolve({}) });
 const packagePage = () => LeistungspaketePage({ searchParams: Promise.resolve({}) });
+const textBlockPage = () => TextbausteinePage({ searchParams: Promise.resolve({ art: 'schluss' }) });
 
 signInAs(world, 'employee');
-for (const refused of [page, packagePage]) {
+for (const refused of [page, packagePage, textBlockPage]) {
   world.adminClientRequests = 0;
   assert.equal(await refusal(refused), 'redirect:/dashboard');
   assert.equal(world.adminClientRequests, 0, 'the refused page reached the database');
@@ -43,4 +45,11 @@ await renderTree(packagePage);
 assert.deepEqual(
   world.rpcCalls.map((call) => [call.name, call.args.p_organization_id]),
   [['list_offer_package_page', ORGANIZATION_A]],
+);
+
+world.rpcCalls.length = 0;
+await renderTree(textBlockPage);
+assert.deepEqual(
+  world.rpcCalls.map((call) => [call.name, call.args.p_organization_id, call.args.p_kind]),
+  [['list_offer_text_block_page', ORGANIZATION_A, 'schluss']],
 );

@@ -206,6 +206,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   offer_positions: 'Angebote_Positionen',
   offer_revisions: 'Angebote_Revisionen',
   offer_sections: 'Angebote_Titel',
+  offer_text_blocks: 'Textbausteine',
   offers: 'Angebote',
   on_call_shift_events: 'Bereitschaften_Ereignisse',
   on_call_shift_members: 'Bereitschaften_Personen',
