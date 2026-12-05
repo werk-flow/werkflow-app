@@ -13,11 +13,14 @@ import { describeFailure } from '@/lib/action-messages';
 import { cancelPurchaseOrder } from '@/lib/inventory/order-actions';
 import {
   canCancelPurchaseOrder,
+  canReceivePurchaseOrder,
   type PurchaseOrderDetail,
   type PurchaseOrderLine,
 } from '@/lib/inventory/order-schemas';
 import { formatInventoryQuantity } from '@/lib/inventory/types';
 import { formatBerlinDateTime } from '@/lib/utils';
+import { GoodsReceiptDialog } from './goods-receipt-dialog';
+import { GoodsReceiptHistory } from './goods-receipt-history';
 import { PURCHASE_ORDER_LINE_COLUMNS } from './order-columns';
 import { orderTitle, PurchaseOrderStateBadge } from './order-state-badge';
 
@@ -50,6 +53,15 @@ function orderLinePriceLabel(line: PurchaseOrderLine): string {
     : `${formatCents(line.priceCents)} je ${line.priceQuantity} ${line.unitText}`;
 }
 
+/** „40 von 100 Meter“, or „—“ for a line that does not count in base units. */
+function receivedLabel(line: PurchaseOrderLine): string {
+  if (line.baseQuantity === null || line.baseUnit === null) return NO_VALUE;
+  const received = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 3 }).format(
+    line.receivedBaseQuantity,
+  );
+  return `${received} von ${formatInventoryQuantity(line.baseQuantity, line.baseUnit, 3)}`;
+}
+
 /** What the line counts in the article's base unit, or why it does not count yet. */
 function baseLabel(line: PurchaseOrderLine): string {
   if (line.itemId === null) return 'Kein Artikel zugeordnet';
@@ -67,7 +79,10 @@ export function PurchaseOrderDetailView({ order }: { order: PurchaseOrderDetail 
       <section className="space-y-3" aria-label="Angaben zur Bestellung">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <PurchaseOrderStateBadge state={order.state} />
-          {canCancelPurchaseOrder(order.state) && !order.hasRecordedUse && <CancelOrder order={order} />}
+          <div className="flex flex-wrap gap-2">
+            {canCancelPurchaseOrder(order.state) && !order.hasRecordedUse && <CancelOrder order={order} />}
+            {canReceivePurchaseOrder(order.state) && <GoodsReceiptDialog order={order} />}
+          </div>
         </div>
         {canCancelPurchaseOrder(order.state) && order.hasRecordedUse && (
           <p className="text-sm text-muted-foreground">
@@ -107,6 +122,7 @@ export function PurchaseOrderDetailView({ order }: { order: PurchaseOrderDetail 
         <LineCards lines={order.lines} />
         <LinesDesktopTable lines={order.lines} />
       </section>
+      <GoodsReceiptHistory receipts={order.receipts} workLabel={order.target.label} />
     </div>
   );
 }
@@ -155,6 +171,7 @@ function LineCards({ lines }: { lines: PurchaseOrderLine[] }) {
                 <p className="text-xs text-muted-foreground">Art.-Nr. {line.supplierArticleNumber}</p>
               )}
               <p className="text-xs text-muted-foreground">In Basiseinheit: {baseLabel(line)}</p>
+              <p className="text-xs text-muted-foreground">Geliefert: {receivedLabel(line)}</p>
               {line.priceCents !== null && (
                 <p className="text-xs text-muted-foreground">Netto-Preis: {orderLinePriceLabel(line)}</p>
               )}
@@ -196,6 +213,7 @@ function LinesDesktopTable({ lines }: { lines: PurchaseOrderLine[] }) {
                 {formatInventoryQuantity(line.quantity, line.unitText, 3)}
               </TableCell>
               <TableCell className="text-right tabular-nums">{baseLabel(line)}</TableCell>
+              <TableCell className="text-right tabular-nums">{receivedLabel(line)}</TableCell>
               <TableCell className="text-right tabular-nums">{orderLinePriceLabel(line)}</TableCell>
             </TableRow>
           ))}
