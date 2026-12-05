@@ -222,8 +222,19 @@ for (const role of ['admin', 'buero'] as const) {
   assert.deepEqual(await readWorkSkontoTerms(jobTarget), { success: false, error: 'load_failed' });
   answers.set(ownJob, { orders: [], chargingBasis: { tiers: willert.toReversed() } });
   assert.deepEqual(await readWorkSkontoTerms(jobTarget), { success: false, error: 'load_failed' });
-  answers.set(ownJob, { orders: [{ tiers: [ticked] }], chargingBasis: null });
+  answers.set(ownJob, {
+    orders: [order([ticked], { ...ticked, skontoBasisPoints: 'zwei' })],
+    chargingBasis: null,
+  });
   assert.deepEqual(await readWorkSkontoTerms(jobTarget), { success: false, error: 'load_failed' });
+  // An order that names no chosenTier, as a stub written before it, chose none and keeps its terms.
+  answers.set(ownJob, { orders: [{ tiers: [ticked] }], chargingBasis: null });
+  assert.deepEqual(await readWorkSkontoTerms(jobTarget), {
+    success: true,
+    tiers: [ticked],
+    source: 'angebot',
+    chosenTier: null,
+  });
   world.rpc = () => ({ data: null, error: { code: '08006', message: 'connection_failure' } });
   assert.deepEqual(await readWorkSkontoTerms(jobTarget), { success: false, error: 'load_failed' });
 }

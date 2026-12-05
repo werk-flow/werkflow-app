@@ -333,7 +333,9 @@ type WorkSkontoTerms = {
 
 const workSkontoTermsSchema = z
   .object({
-    orders: z.array(z.object({ tiers: skontoTiersSchema, chosenTier: skontoTierSchema.nullable() })),
+    orders: z.array(
+      z.object({ tiers: skontoTiersSchema, chosenTier: skontoTierSchema.nullable().default(null) }),
+    ),
     /** Null without a version, or when an order superseded the charging basis. */
     chargingBasis: z.object({ tiers: skontoTiersSchema }).nullable(),
   })
