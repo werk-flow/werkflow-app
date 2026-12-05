@@ -45,6 +45,8 @@ const selectionSources = testSelectionSourcesOf(
     'lib/*.test.ts',
     'lib/*.test.tsx',
     'lib/*.test.mjs',
+    'apps/mobile/src/*.test.ts',
+    'apps/mobile/src/*.test.tsx',
     'lib/conventions/*.ts',
     'lib/conventions/*.tsx',
     'lib/conventions/*.mjs',

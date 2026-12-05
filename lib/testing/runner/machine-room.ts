@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { cpus, homedir, loadavg } from 'node:os';
 import { join } from 'node:path';
 
@@ -189,20 +189,41 @@ export function processTable(
   return rows;
 }
 
+type LiveSlot = { readonly slot: number; readonly owner: ProcessRow; readonly started: number };
+
+/**
+ * Every heavy slot whose file names a live pid, with that owner and the moment
+ * it took the slot: the file's modification time, written as the slot is taken.
+ * A dead owner's file counts for nothing.
+ */
+function liveHeavySlots(directory: string, processes: readonly ProcessRow[]): LiveSlot[] {
+  if (!existsSync(directory)) return [];
+  const live = new Map(processes.map((row) => [row.pid, row]));
+  const slots: LiveSlot[] = [];
+  for (const name of readdirSync(directory)) {
+    const slot = /^slot-(\d+)$/.exec(name)?.[1];
+    if (slot === undefined) continue;
+    const file = join(directory, name);
+    const owner = live.get(Number.parseInt(readFileSync(file, 'utf8'), 10));
+    if (owner) slots.push({ slot: Number(slot), owner, started: statSync(file).mtimeMs });
+  }
+  return slots;
+}
+
+/** When each running heavy command took its slot, by slot, in epoch milliseconds. */
+export function heavyStarts(directory: string, processes: readonly ProcessRow[]): Map<number, number> {
+  return new Map(liveHeavySlots(directory, processes).map(({ slot, started }) => [slot, started]));
+}
+
 /**
  * The resident bytes of each running heavy command: the process tree of every
- * live pid a slot file names. A dead owner's file counts for nothing.
+ * live pid a slot file names.
  */
 export function runningHeavyCommands(directory: string, processes: readonly ProcessRow[]): number[] {
-  if (!existsSync(directory)) return [];
   const children = new Map<number, ProcessRow[]>();
   for (const row of processes) children.set(row.parent, [...(children.get(row.parent) ?? []), row]);
-  const live = new Map(processes.map((row) => [row.pid, row]));
   const use: number[] = [];
-  for (const name of readdirSync(directory)) {
-    if (!/^slot-\d+$/.test(name)) continue;
-    const owner = live.get(Number.parseInt(readFileSync(join(directory, name), 'utf8'), 10));
-    if (!owner) continue;
+  for (const { owner } of liveHeavySlots(directory, processes)) {
     let resident = 0;
     const seen = new Set<number>();
     for (let queue = [owner]; queue.length > 0; ) {

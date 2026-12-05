@@ -191,7 +191,10 @@ export async function writeCapture(
  * The same below-fold target applies to ready, loading and failed captures. A
  * loading or failed state may hold the region that names the target, so a state
  * capture scrolls to it only while it is on screen and keeps the page as it is
- * otherwise; a ready capture always needs it.
+ * otherwise; a ready capture always needs it. A state capture checks and
+ * scrolls in one call that never waits: the page it navigates from can still
+ * show the target text when the check runs and be gone a moment later, and a
+ * waiting scroll then waits for text the held state never shows.
  */
 async function revealCapture(
   scope: Locator,
@@ -199,9 +202,12 @@ async function revealCapture(
   whenShown: 'always' | 'if-shown' = 'always',
 ): Promise<void> {
   if (!text) return;
-  const target = scope.getByText(text, { exact: true }).first();
-  if (whenShown === 'if-shown' && (await target.count()) === 0) return;
-  await target.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  const targets = scope.getByText(text, { exact: true });
+  if (whenShown === 'if-shown') {
+    await targets.evaluateAll((elements) => elements[0]?.scrollIntoView({ block: 'center' }));
+    return;
+  }
+  await targets.first().evaluate((element) => element.scrollIntoView({ block: 'center' }));
 }
 
 /**

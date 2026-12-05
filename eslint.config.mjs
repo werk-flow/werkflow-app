@@ -1090,6 +1090,12 @@ const eslintConfig = defineConfig([
     'tests/canary/.report/**',
     'tests/canary/.results/**',
     '.agent-logs/**',
+    // What Expo generates in the phone app: route types (`bun run mobile:typecheck`) and the
+    // native projects of `expo prebuild`, all git-ignored.
+    'apps/mobile/.expo/**',
+    'apps/mobile/expo-env.d.ts',
+    'apps/mobile/android/**',
+    'apps/mobile/ios/**',
   ]),
   // Everything (scripts and tests included): auth scope discipline.
   {
@@ -1386,7 +1392,7 @@ const eslintConfig = defineConfig([
   // component contract and browser spec waits on a fact instead of the clock,
   // holds no duration below a fixed number, runs once under its runner's shared
   // timeout, and is skipped only under a quarantine comment that names its
-  // planning issue. A unit test also reads no wall clock.
+  // planning issue. Clock reads need a pin in their execution scope.
   {
     files: ['lib/**/*.test.{ts,tsx,mjs}', 'tests/**/*.spec.ts', 'tests/**/support/**/*.ts'],
     plugins: { 'test-hygiene': testHygieneRules },
@@ -1400,7 +1406,7 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    files: ['lib/**/*.test.{ts,tsx,mjs}'],
+    files: ['**/*.test.{ts,tsx,mjs}', 'tests/**/*.spec.ts', 'lib/testing/fixtures/**/*.ts'],
     plugins: { 'test-hygiene': testHygieneRules },
     rules: {
       'test-hygiene/no-unpinned-clock': 'error',
