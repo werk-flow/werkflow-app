@@ -48,16 +48,39 @@ test('over the budget, no method of the client sends a start, and a create says 
     snapshotStatus: () => client.snapshotStatus('werkflow-verify'),
   };
   const sent: Record<string, string[]> = {};
+  const outcomes: Record<string, string> = {};
   for (const [name, call] of Object.entries(calls)) {
     const before = requests.length;
-    // A schema refusal of the empty answer is fine here: the request went out.
-    await Promise.resolve()
+    // Each outcome is asserted below: the refusal's line, or how the empty answer ended the call.
+    outcomes[name] = await Promise.resolve()
       .then(call)
-      .catch((error: unknown) => {
-        if (name === 'create' || name === 'withinBudget') expect(error).toEqual(new BoatBudgetRefusal(OVER));
-      });
+      .then(
+        () => 'answered',
+        (error: unknown) => {
+          if (error instanceof BoatBudgetRefusal) return `refused: ${error.message}`;
+          if (error instanceof Error && error.name === 'ZodError') return 'the empty answer fails its schema';
+          return `failed: ${String(error)}`;
+        },
+      );
     sent[name] = requests.slice(before);
   }
+  const refused = `refused: ${OVER}`;
+  const unreadable = 'the empty answer fails its schema';
+  expect(outcomes).toEqual({
+    withinBudget: refused,
+    create: refused,
+    sandbox: unreadable,
+    list: unreadable,
+    start: unreadable,
+    status: unreadable,
+    stop: 'answered',
+    upload: unreadable,
+    download: unreadable,
+    usage: unreadable,
+    delete: unreadable,
+    saveSnapshot: 'answered',
+    snapshotStatus: unreadable,
+  });
   expect(requests.filter((request) => START.test(request))).toEqual([]);
   // A command runs on a machine the run already holds: acquireMachine asks the budget before reuse.
   expect(sent).toEqual({
@@ -103,8 +126,7 @@ test('a retry of an accepted start learns its machine after the budget closed; a
 test("within the budget, a create reaches Boat and bills the budget's organization", async () => {
   const { client, requests, bodies } = recordingClient(withinBudget);
   // The empty answer holds no sandbox, so the create fails after its request went out.
-  const created = await client.create({ type: 'large' }, 'idempotency').catch(() => null);
-  expect(created).toBeNull();
+  await expect(client.create({ type: 'large' }, 'idempotency')).rejects.toThrow('sandbox');
   expect(requests).toEqual(['POST /api/v1/sandboxes']);
   expect(bodies).toEqual([{ type: 'large', org: 'WerkFlow' }]);
   expect(client.withinBudget()).toBe('room left');
