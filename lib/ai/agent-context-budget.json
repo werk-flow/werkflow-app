@@ -1,8 +1,8 @@
 {
   "systemPrompt": 1908,
   "toolDefinitions": {
-    "admin": 5072,
-    "buero": 5072,
+    "admin": 7614,
+    "buero": 7614,
     "employee": 2452
   }
 }

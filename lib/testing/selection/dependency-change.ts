@@ -120,6 +120,7 @@ export function packageJsonChange(before: string, after: string): DependencyChan
       const manifest = manifestSchema.safeParse(json.data);
       return json.success && manifest.success ? { json: json.data, manifest: manifest.data } : undefined;
     } catch {
+      // -- The caller treats undefined as unreadable and selects every group.
       return undefined;
     }
   };

@@ -25,6 +25,11 @@ const PAIRS = [
     'components/shared/searchable-list-skeleton.tsx',
   ],
   [
+    'components/angebote/textbausteine/textbausteine-table.tsx',
+    'components/angebote/textbausteine/textbausteine-skeleton.tsx',
+    'components/shared/searchable-list-skeleton.tsx',
+  ],
+  [
     'components/angebote/offers-list.tsx',
     'components/angebote/offers-skeleton.tsx',
     'components/shared/searchable-list-skeleton.tsx',

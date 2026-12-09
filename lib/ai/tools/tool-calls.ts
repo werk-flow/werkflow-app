@@ -262,7 +262,7 @@ export function toolRunFor(
     gate: () => Promise<boolean>;
     record: (key: string, usage: AiTokenUsage, outcome: string, promptVersion: string) => Promise<boolean>;
   },
-): AiToolRun {
+): Omit<AiToolRun, 'callKey'> {
   const { toolCalls } = context;
   const canCallModel = () =>
     toolCalls.modelCalls < AI_TURN_LIMITS[context.command.entryPoint].maxToolModelCalls;
@@ -393,7 +393,7 @@ export async function runTool(
   tool: AiTool,
   input: unknown,
   toolCallId: string,
-  run: AiToolRun,
+  run: Omit<AiToolRun, 'callKey'>,
 ): Promise<ToolResultPart['output']> {
   context.toolCalls.ran.add(toolCallId);
   if (context.toolCalls.unrecorded) return { type: 'json', value: { status: 'failed' } };
@@ -422,7 +422,7 @@ export async function runTool(
       : cardFull
         ? { status: 'refused', message: CARD_FULL }
         : caller
-          ? await tool.execute(input, caller, run)
+          ? await tool.execute(input, caller, { ...run, callKey: key })
           : { status: 'refused' };
   const result = withinResultCap(context, executed);
   if (result.status === 'ok' && carriesUntrustedText(result.value)) context.toolCalls.tainted = true;

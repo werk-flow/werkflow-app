@@ -96,6 +96,7 @@ function safeField(value: unknown, key: string): unknown {
   try {
     return Reflect.get(value, key);
   } catch {
+    // -- An unreadable diagnostic field is omitted; the original fetch rejection remains the outcome.
     return undefined;
   }
 }
@@ -138,7 +139,7 @@ function diagnosticFor(input: unknown, init: unknown, error: unknown): Transport
     const url = address === null ? null : new URL(address);
     if (url?.protocol === 'http:' || url?.protocol === 'https:') origin = url.origin;
   } catch {
-    // Invalid input remains the original fetch failure; never log its raw value.
+    // -- Invalid URL diagnostics omit the origin without replacing the fetch failure; never log raw input.
   }
   return {
     event: 'test-fetch-rejected',
@@ -206,10 +207,12 @@ export function createTransportDiagnosticFetch(
         let diagnostic: TransportDiagnostic | null = null;
         try {
           diagnostic = diagnosticFor(argumentsList[0], argumentsList[1], error);
-          // eslint-disable-next-line no-restricted-syntax -- async recorders are best-effort: neither slow I/O nor rejection delays the request failure
-          void Promise.resolve(record(diagnostic)).catch(() => undefined);
+          void Promise.resolve(record(diagnostic)).catch(() => {
+            // eslint-disable-next-line no-restricted-syntax -- Diagnostic recording cannot delay or replace the request rejection.
+            return;
+          });
         } catch {
-          // Diagnostic failure must never replace the request's original rejection.
+          // -- The original request error still propagates when diagnostic extraction fails.
         }
         if (!diagnostic || !retriesAsRead(diagnostic)) throw error;
         await new Promise((resolveDelay) => setTimeout(resolveDelay, READ_RETRY_DELAY_MS));

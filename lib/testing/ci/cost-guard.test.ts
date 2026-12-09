@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { changedSince } from '../../../scripts/ci/selection';
 import { queueCostNotices } from '../../../scripts/ci/cost-guard';
 import { temporaryDirectory } from '../temporary-directory';
 import { lockfileChange, packageJsonChange } from '../selection/dependency-change';
@@ -110,6 +111,30 @@ test.each([
     'limit 118.35',
   );
 });
+
+test.each(['malformed', 'unreadable'])(
+  'unavailable patch metadata (%s) preserves its readable diff without a cost exemption',
+  (failure) => {
+    const file = 'patches/unverified.patch';
+    const change = changedSince(
+      (...args) => {
+        if (args[0] === 'merge-base') return 'base';
+        if (args[0] === 'diff') return `${file}\0`;
+        if (args[0] === 'show' && failure === 'malformed') return '{invalid';
+        throw new Error('The manifest cannot be read.');
+      },
+      'base',
+      'head',
+    );
+    expect(change?.files).toEqual([file]);
+    expect(change?.installedPatches).toEqual([]);
+    const plan = replay(change?.files);
+    expect(plan.exemption).toBeUndefined();
+    expect(() => verifyIntegrationCost({ ...plan, repository, pull: () => 860, read: metadata('') })).toThrow(
+      'needs a CI cost',
+    );
+  },
+);
 
 test('an unreadable Git diff explains the full selection', () => {
   const plan = replay(undefined);

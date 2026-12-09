@@ -68,6 +68,7 @@ async function responseJson(response: Response): Promise<unknown> {
   try {
     return text ? JSON.parse(text) : {};
   } catch {
+    // -- HTTP refusals still throw; endpoints that require response data validate it with their schema.
     return {};
   }
 }

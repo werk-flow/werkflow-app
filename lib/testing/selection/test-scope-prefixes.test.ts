@@ -44,6 +44,8 @@ test('every hook is either registered under one feature scope or listed as share
     'use-business-day-refresh.ts',
     'use-busy-id.ts',
     'use-client-read.ts',
+    // The draft of forms that stay editable while they save: inventory, settings, job and personnel forms.
+    'use-form-draft.ts',
     'use-hydrated.ts',
     'use-list-navigation.ts',
     'use-live-view.ts',

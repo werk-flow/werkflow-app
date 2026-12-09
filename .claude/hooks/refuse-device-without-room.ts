@@ -13,6 +13,7 @@ let call: unknown;
 try {
   call = JSON.parse(await Bun.stdin.text());
 } catch {
+  // -- This habit guard accepts unreadable tool envelopes, as its threat model states.
   process.exit(0);
 }
 const input: unknown = call && typeof call === 'object' ? Reflect.get(call, 'tool_input') : undefined;
