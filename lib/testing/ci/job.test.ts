@@ -3,7 +3,7 @@
 // child process can write a receipt. Each case runs the real job.ts.
 import { expect, test } from 'bun:test';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   EMPTY_OUTPUTS,
@@ -674,5 +674,55 @@ test('off GitHub Actions the midnight job never sleeps: started before its hold 
         passes ? 'passed' : 'failed',
       ]);
     }
+  });
+});
+
+test("on GitHub Actions the midnight job ends its hold at once when the run's Fast failed", () => {
+  inFolder((folder) => {
+    const root = fixture(folder);
+    const run = join(folder, 'run');
+    writePlan(root, run, {
+      plan: {
+        jobs: ['plan', 'fast', 'midnight', 'browser', 'check'],
+        skips: {},
+        shards: [{ shard: 1, groups: 'golden:p1-24a' }],
+        outputs: { ...EMPTY_OUTPUTS, midnight_until: '2100-01-01T00:10:00.000Z' },
+      },
+    });
+    // The Actions API through a stub gh: the run attempt's jobs, with Fast failed.
+    const stub = join(folder, 'bin');
+    mkdirSync(stub);
+    writeFileSync(join(stub, 'gh'), '#!/bin/sh\necho "$*" >> "$STUB/gh.calls"\ncat "$STUB/jobs.json"\n');
+    chmodSync(join(stub, 'gh'), 0o755);
+    writeFileSync(
+      join(stub, 'jobs.json'),
+      JSON.stringify([{ jobs: [{ name: 'Fast', status: 'completed', conclusion: 'failure' }] }]),
+    );
+    // A hold that ignored the failed Fast would sleep until 2100; the bound turns that into a failure.
+    const job = spawnSync(process.execPath, ['scripts/ci/job.ts', 'midnight'], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 60_000,
+      env: {
+        NODE_ENV: 'test',
+        PATH: `${stub}:${process.env.PATH}`,
+        HOME: process.env.HOME,
+        STUB: stub,
+        CI_EVENT: 'integration',
+        CI_RESULTS_DIR: run,
+        CI_PRODUCER: 'github-actions',
+        CI_RUN_URL: RUN_URL,
+        GITHUB_ACTIONS: 'true',
+        GITHUB_REPOSITORY: 'o/r',
+        GITHUB_RUN_ID: '7',
+        GITHUB_RUN_ATTEMPT: '1',
+      },
+    });
+    const midnight = readResult(join(run, resultFileName('midnight', null)));
+    expect([job.status, 'status' in midnight && midnight.status]).toEqual([0, 'passed']);
+    expect(job.stdout).toContain('Fast ended failure, so no browser shard of this run can start.');
+    expect(readFileSync(join(stub, 'gh.calls'), 'utf8')).toBe(
+      'api --paginate --slurp repos/o/r/actions/runs/7/attempts/1/jobs?per_page=100\n',
+    );
   });
 });

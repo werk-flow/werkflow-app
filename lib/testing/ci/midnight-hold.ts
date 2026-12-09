@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CI_DAG } from './dag';
 
 const jobPages = z.array(
   z.object({
@@ -35,7 +36,8 @@ export function heldShardsUnreachable(
   const pages = jobPages.safeParse(raw);
   if (!pages.success) return undefined;
   const jobs = pages.data.flatMap((page) => page.jobs);
-  const matches = jobs.filter((job) => job.name === 'Fast' || job.name.endsWith(' / Fast'));
+  const { name } = CI_DAG.fast;
+  const matches = jobs.filter((job) => job.name === name || job.name.endsWith(` / ${name}`));
   const fast = matches.length === 1 ? matches[0] : undefined;
   return fast?.status === 'completed' && fast.conclusion !== null && fast.conclusion !== 'success'
     ? `${fast.name} ended ${fast.conclusion}, so no browser shard of this run can start.`
