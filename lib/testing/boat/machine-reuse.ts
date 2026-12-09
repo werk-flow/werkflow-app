@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { z } from '../../zod';
 
 import { type BoatClient, BoatError, READY_STATES, boatClient } from './boat-api';
+import { boatBudget } from './boat-budget';
 import { readBoatKey } from './boat-key';
 import {
   type Machine,
@@ -31,7 +32,7 @@ const MACHINE_TTL_SECONDS = 3 * 3_600;
 /** How long a run waits to see Boat drop a machine it deleted, after Boat accepted the deletion. */
 const RUN_DELETION_CONFIRM_MS = 15_000;
 /** How long a wiped machine waits for the next run in its checkout before it is deleted. */
-const IDLE_SECONDS = 15 * 60;
+const IDLE_SECONDS = 5 * 60;
 /** The life a kept machine needs left to take a run, so Boat's auto-stop never cuts one short. */
 const RUN_LIFE_SECONDS = 60 * 60;
 /** One file per kept machine, named by its checkout; only the workstation's own processes read it. */
@@ -161,8 +162,9 @@ async function runWipe(machine: Machine, command: string, signal: AbortSignal): 
  * and is deleted, as is any machine of this workstation whose idle window passed without its reaper.
  * A kept machine another workstation evicted meanwhile is not taken. A start refused at the machine
  * limit evicts this workstation's idle machines, or else one another workstation kept idle for over
- * 10 minutes (machine-eviction.ts), and is tried once more. A new machine first records what its
- * snapshot holds, which every later wipe restores.
+ * 3 minutes (machine-eviction.ts), and is tried once more. A new machine first records what its
+ * snapshot holds, which every later wipe restores. Over the Boat budget it takes and starts no
+ * machine and throws BoatBudgetRefusal; the kept ones wait for their reapers.
  */
 export async function acquireMachine(
   client: BoatClient,
@@ -182,6 +184,7 @@ export async function acquireMachine(
   // A reaper can die with its workstation process; the next run here deletes what it left.
   for (const id of takeIdleRecords(folder, (_name, ageMs) => ageMs > IDLE_SECONDS * 1_000))
     await deleteLeftover(client, id, input.log);
+  input.log(client.withinBudget());
   let kept: { id: string; life: number } | undefined;
   const taken = takeIdleRecords(folder, (name) => name.startsWith(`${checkout}--`));
   try {
@@ -196,6 +199,8 @@ export async function acquireMachine(
     // A refused listing throws, as any Boat failure before the run does: the run falls back.
     for (const { id } of await client.list({ purpose: 'werkflow-verify', checkout }))
       if (id !== kept?.id) await deleteLeftover(client, id, input.log);
+    // Asked again after those calls: a reading that aged out meanwhile hands over no machine.
+    if (kept) client.withinBudget();
   } catch (error) {
     // The records are taken, so no reaper deletes these machines any more: this run does.
     for (const id of taken) await deleteLeftover(client, id, input.log);
@@ -342,7 +347,7 @@ export async function reapIdleMachine(
   idleMs = IDLE_SECONDS * 1_000,
   client: () => BoatClient | undefined = () => {
     const key = readBoatKey();
-    return key.kind === 'usable' ? boatClient(key.key) : undefined;
+    return key.kind === 'usable' ? boatClient(key.key, boatBudget) : undefined;
   },
 ): Promise<void> {
   await sleep(idleMs);
