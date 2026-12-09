@@ -143,13 +143,16 @@ const SET_SCHEMA = /^\s*set\s+schema\s+([a-z_][a-z_0-9]*)/;
 
 /**
  * Where a definition's dollar-quoted body opens: the literal after `as`, past the
- * parameter list, so a parameter default is no body. Null for a `begin atomic`,
- * `return` or string body.
+ * parameter list and within the statement, so a parameter default or the next
+ * function's body is no body. Null for a `begin atomic`, `return` or string body.
  */
 export function bodyTag(definition: string, listEnd: number): { index: number; tag: string } | null {
   const found = /\bas\s*(\$(?:[a-z_][a-z0-9_]*)?\$)/i.exec(definition.slice(listEnd));
   const tag = found?.[1];
-  return found && tag ? { index: listEnd + found.index + found[0].length - tag.length, tag } : null;
+  // A `;` before it ends this statement, so the quote opens a later one's body.
+  if (!found || !tag || outsideQuotes(definition.slice(listEnd, listEnd + found.index)).includes(';'))
+    return null;
+  return { index: listEnd + found.index + found[0].length - tag.length, tag };
 }
 
 const qualified = (name: string): string => (name.includes('.') ? name : `public.${name}`);

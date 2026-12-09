@@ -26,9 +26,10 @@ import uncheckedMemberReads from './unchecked-member-reads.json';
 // - in a stable or immutable function, which may not lock, asks
 //   app_private.p1_24_has_effective_access or p1_24_effective_access_state.
 //
-// The predicate asks about the row read: its person is the row's user_id, or
-// a value the statement sets the row's user_id equal to. An actor's check
-// beside a count of other members' rows checks none of them. The scan reads
+// The predicate asks about the row read: its organization and person are the
+// row's, or values the row's query sets them equal to, and the call stands in
+// that query or one around it. An actor's check beside a count of other
+// members' rows, or in a sibling subquery, checks none of them. The scan reads
 // dollar-quoted bodies only, so a SQL-standard (BEGIN ATOMIC) body is refused.
 //
 // A guard that calls the predicate reads no membership itself, so it passes.
@@ -43,6 +44,8 @@ const MEMBER_READ_EXEMPTIONS: Readonly<Record<string, string>> = {
     'the access state the predicate asks; a missing membership row is what makes a removed member ended',
   'app_private.p1_24_has_prestart_access(uuid, uuid, timestamp with time zone)':
     'the prestart predicate: a person whose access has not started acts only on their own items (lib/org/self-service-context.ts)',
+  'app_private.work_handover_actor_can_review(uuid, uuid)':
+    "the actor's read asks the predicate; the delegator's read is checked by app_private.employee_record_has_effective_access on the delegator's employee record, which the scan cannot match to the row",
 };
 
 // Qualified, or bare under an older function's `search_path = public`, with its alias.
@@ -57,51 +60,70 @@ const READ_ONLY_PREDICATE =
 /** The text with whitespace removed around `.`, `=`, commas and parentheses. */
 const tight = (text: string): string => text.replace(/\s*([.=,()])\s*/g, '$1').trim();
 
-/** The organization and person arguments of each predicate call in the statement. */
-function askedMembers(statement: string, predicate: RegExp): { organization: string; person: string }[] {
-  return [...statement.matchAll(predicate)].flatMap((call) => {
-    const [organization, person] = splitTopLevel(insideParentheses(statement, call.index + call[0].length));
-    return organization && person ? [{ organization: tight(organization), person: tight(person) }] : [];
-  });
-}
+type Level = { start: number; end: number; parent: number; text: string };
 
-/**
- * The parenthesis levels of the text, each with its nested groups blanked, that
- * neither hold an `or` themselves nor sit inside a level that does. A subquery
- * filters its own rows, so an `or` around it does not reach its equalities.
- */
-function conjunctiveLevels(text: string): string[] {
+/** The parenthesis levels of the statement: where each spans, which encloses it, and its text with nested groups blanked. */
+function parenLevels(statement: string): Level[] {
+  const levels: Level[] = [{ start: 0, end: statement.length, parent: -1, text: '' }];
   const own: string[][] = [[]];
-  const parent: number[] = [-1];
   const open = [0];
   let from = 0;
-  for (let index = 0; index < text.length; index += 1) {
-    const char = text[index];
+  for (let index = 0; index < statement.length; index += 1) {
+    const char = statement[index];
     if (char !== '(' && char !== ')') continue;
-    own[open.at(-1) ?? 0]?.push(text.slice(from, index));
+    const current = open.at(-1) ?? 0;
+    own[current]?.push(statement.slice(from, index));
     if (char === '(') {
-      parent.push(open.at(-1) ?? 0);
+      levels.push({ start: index + 1, end: statement.length, parent: current, text: '' });
       open.push(own.push([]) - 1);
-    } else if (open.length > 1) open.pop();
+    } else if (open.length > 1) {
+      const closed = levels[current];
+      if (closed) closed.end = index;
+      open.pop();
+    }
     from = index + 1;
   }
-  own[open.at(-1) ?? 0]?.push(text.slice(from));
-  const texts = own.map((parts) => parts.join(' '));
-  const disjunctive = (level: number): boolean =>
-    level >= 0 &&
-    (/\bor\b/.test(texts[level] ?? '') ||
-      (!/^\s*(?:select|with)\b/.test(texts[level] ?? '') && disjunctive(parent[level] ?? -1)));
-  return texts.filter((_, level) => !disjunctive(level));
+  own[open.at(-1) ?? 0]?.push(statement.slice(from));
+  return levels.map((level, index) => ({ ...level, text: own[index]?.join(' ') ?? '' }));
+}
+
+const isSubquery = (level: Level | undefined): boolean => /^\s*(?:select|with)\b/.test(level?.text ?? '');
+
+/** Whether `level` is `scope` or nested in it. */
+function within(levels: readonly Level[], level: number, scope: number): boolean {
+  for (let current = level; current >= 0; current = levels[current]?.parent ?? -1)
+    if (current === scope) return true;
+  return false;
+}
+
+/** The query a position belongs to: its innermost enclosing subquery, or the statement. */
+function queryAt(levels: readonly Level[], position: number): number {
+  let level = 0;
+  levels.forEach((candidate, index) => {
+    if (candidate.start <= position && position < candidate.end && within(levels, index, level))
+      level = index;
+  });
+  while (level > 0 && !isSubquery(levels[level])) level = levels[level]?.parent ?? 0;
+  return level;
 }
 
 /**
- * The names an `a = b` in the statement makes equal to `name`, itself included.
- * An equality under an `or`, on its level or an enclosing one, may hold for some rows only, so it counts for none.
+ * Whether an equality on this level holds for every row of its query: neither
+ * it nor an enclosing level up to its subquery holds an `or`.
  */
-function equalTo(statement: string, name: string): Set<string> {
-  const pairs = conjunctiveLevels(statement).flatMap((level) => [
-    ...tight(level).matchAll(/(?<![\w.])([a-z_][\w.]*)=([a-z_][\w.]*)(?![\w.])/g),
-  ]);
+function conjunctive(levels: readonly Level[], level: number): boolean {
+  for (let current = level; current >= 0; current = levels[current]?.parent ?? -1) {
+    if (/\bor\b/.test(levels[current]?.text ?? '')) return false;
+    if (isSubquery(levels[current])) return true;
+  }
+  return true;
+}
+
+/** The names the query's own `a = b` equalities make equal to `name`, itself included. */
+function equalTo(levels: readonly Level[], query: number, name: string): Set<string> {
+  const pairs = levels
+    .filter((_, level) => within(levels, level, query) && conjunctive(levels, level))
+    .flatMap((level) => [...tight(level.text).matchAll(/(?<![\w.])([a-z_][\w.]*)=([a-z_][\w.]*)(?![\w.])/g)]);
   const equal = new Set([name]);
   for (let grown = true; grown; ) {
     grown = false;
@@ -120,15 +142,33 @@ function equalTo(statement: string, name: string): Set<string> {
   return equal;
 }
 
-/** Whether a predicate call in the statement asks about each membership row it reads: that row's organization and person. */
+/**
+ * Whether each membership row the statement reads is asked about by a
+ * predicate call in that row's query, nested in it or enclosing it: the
+ * call's organization and person equal the row's organization_id and user_id.
+ * A query keeps its own aliases, so a check in one subquery covers no row
+ * read in a sibling.
+ */
 function asksAboutEveryRow(statement: string, predicate: RegExp): boolean {
-  const asked = askedMembers(statement, predicate);
+  const levels = parenLevels(statement);
+  const calls = [...statement.matchAll(predicate)].flatMap((call) => {
+    const [organization, person] = splitTopLevel(insideParentheses(statement, call.index + call[0].length));
+    return organization && person
+      ? [{ level: queryAt(levels, call.index), organization: tight(organization), person: tight(person) }]
+      : [];
+  });
   return [...statement.matchAll(MEMBERSHIP_READ)].every((read) => {
+    const query = queryAt(levels, read.index);
     const alias = read[1] && !NOT_AN_ALIAS.test(read[1]) ? read[1] : null;
-    const column = (name: string): Set<string> => equalTo(statement, alias ? `${alias}.${name}` : name);
+    const column = (name: string): Set<string> => equalTo(levels, query, alias ? `${alias}.${name}` : name);
     const organizations = column('organization_id');
     const people = column('user_id');
-    return asked.some(({ organization, person }) => organizations.has(organization) && people.has(person));
+    return calls.some(
+      ({ level, organization, person }) =>
+        (within(levels, level, query) || within(levels, query, level)) &&
+        organizations.has(organization) &&
+        people.has(person),
+    );
   });
 }
 
@@ -335,6 +375,24 @@ describe('the probe catches the flagged code', () => {
         ),
       ).keys(),
     ]).toEqual([]);
+    // A check in one subquery covers no row read in a sibling that reuses its alias.
+    expect([
+      ...uncheckedReads(
+        planted(
+          [
+            'create function app_private.siblings(p_organization_id uuid, p_actor_id uuid) returns boolean',
+            "language sql stable security definer set search_path = '' as $$",
+            '  select exists (select 1 from public.organization_members member',
+            '    where member.organization_id = p_organization_id and member.user_id = p_actor_id',
+            '      and app_private.p1_24_has_effective_access(p_organization_id, p_actor_id))',
+            '  and exists (select 1 from public.employee_records delegator',
+            '    join public.organization_members member',
+            '      on member.organization_id = delegator.organization_id and member.user_id = delegator.user_id',
+            "    where member.role = 'admin') $$;",
+          ].join('\n'),
+        ),
+      ).keys(),
+    ]).toEqual(['app_private.siblings(uuid, uuid)']);
     // The access of the row's person in another organization says nothing of this one.
     expect([
       ...uncheckedReads(
@@ -371,6 +429,12 @@ describe('the probe catches the flagged code', () => {
     );
     expect(unreadableBodies([{ file: 'planted.sql', sql: defaulted }])).toEqual(['planted.sql']);
     expect(planted(defaulted)).toEqual([]);
+    // Nor is the next function's body.
+    expect(
+      planted(
+        `${returned}\ncreate function app_private.next() returns int language sql as $$ select 1 $$;`,
+      ).map((fn) => fn.name),
+    ).toEqual(['app_private.next']);
   });
 
   test('a stable reader passes with effective access, a bare table name counts, and a string reads nothing', () => {
