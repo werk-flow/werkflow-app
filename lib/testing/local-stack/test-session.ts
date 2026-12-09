@@ -16,6 +16,7 @@ export function groupExists(groupId: number): boolean {
     process.kill(-groupId, 0);
     return true;
   } catch (error) {
+    // -- EPERM conservatively treats the group as alive and keeps teardown waiting; other errors propagate.
     if (errorCode(error) === 'ESRCH') return false;
     // macOS reports EPERM for a group containing only unreaped zombies.
     // A permission denial still means the group exists; keep waiting for reaping.
@@ -35,7 +36,7 @@ async function terminateTree(child: ChildProcess): Promise<void> {
   try {
     process.kill(-groupId, 'SIGKILL');
   } catch (error) {
-    // ESRCH: the whole group already ended.
+    // -- ESRCH confirms the group is already gone; all other signal errors propagate.
     if (errorCode(error) === 'ESRCH') return;
     throw error;
   }
@@ -91,8 +92,10 @@ export async function runSessionCommand(
       return;
     }
     termination ??= terminateTree(child);
-    // eslint-disable-next-line no-restricted-syntax -- harness teardown on abort: the awaiting caller receives the same rejection
-    void termination.catch(() => undefined);
+    void termination.catch(() => {
+      // eslint-disable-next-line no-restricted-syntax -- The awaiting caller receives this same termination rejection.
+      return;
+    });
   };
   options.signal.addEventListener('abort', onAbort, { once: true });
   if (options.signal.aborted) onAbort();

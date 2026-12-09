@@ -334,6 +334,7 @@ async function part<T>(run: () => Promise<T>): Promise<T | null> {
   try {
     return await run();
   } catch (error) {
+    // -- The step failure is logged before returning null; the journey reports failure.
     failures += 1;
     kit.log('failed', {
       step: step.name,

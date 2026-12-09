@@ -25,6 +25,7 @@ export const fieldSyncEnvelopeSchema = z.strictObject({
   capturedAt: isoInstantSchema,
   sentAt: isoInstantSchema,
   organizationId: uuidSchema,
+  actorUserId: uuidSchema.optional(),
   payload: z.unknown(),
 });
 

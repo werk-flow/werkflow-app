@@ -490,6 +490,7 @@ async function main(): Promise<void> {
                 try {
                   return await get(target.backupBucket, path);
                 } catch (error) {
+                  // -- Only NoSuchKey yields a missing-object sentinel; recovery verifies missing objects and other errors propagate.
                   if (error instanceof Error && error.name === 'NoSuchKey') return undefined;
                   throw error;
                 }

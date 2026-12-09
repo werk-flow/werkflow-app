@@ -227,6 +227,7 @@ function readEntry(path: string): RunRecord | null {
   try {
     return readRecord(path);
   } catch {
+    // -- Null marks an unreadable run record; the supervisor reports that record instead of stopping unrelated runs.
     return null;
   }
 }

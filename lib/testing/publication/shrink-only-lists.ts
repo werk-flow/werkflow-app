@@ -54,6 +54,11 @@ const variable = (id: string, file: string, name: string): ShrinkOnlyList => ({
 
 export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
   {
+    id: 'live view table gaps',
+    file: 'lib/conventions/live-view-table-gaps.json',
+    extract: { kind: 'json', path: [] },
+  },
+  {
     id: 'unpinned test clocks',
     file: 'eslint-rules/unpinned-clock-ratchet.json',
     extract: { kind: 'json', path: [] },

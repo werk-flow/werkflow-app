@@ -55,6 +55,7 @@ export function readStackLockHolders(directory: string): StackLockHolder[] {
   try {
     names = readdirSync(directory);
   } catch (error) {
+    // -- Only an absent lock directory means no holders; every other read error propagates.
     if (errorCode(error) === 'ENOENT') return [];
     throw error;
   }
