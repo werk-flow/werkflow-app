@@ -40,7 +40,9 @@ begin
   from public.organization_members member
   where member.organization_id = p_organization_id
     and member.user_id = p_user_id
-    and app_private.p1_24_has_effective_access(member.organization_id, member.user_id)
+    -- The clock at the check, as a transition applies a due step: a step
+    -- that fell due after the transaction began is in effect.
+    and app_private.p1_24_has_effective_access(member.organization_id, member.user_id, clock_timestamp())
   for share;
   return v_role;
 end;

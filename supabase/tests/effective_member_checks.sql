@@ -24,7 +24,10 @@ insert into auth.users (
  '{"first_name":"Lukas","last_name":"Weber"}', now(), now()),
 ('e8130000-0000-4000-8000-000000000006', '00000000-0000-0000-0000-000000000000',
  'authenticated', 'authenticated', 'effective-member-other-owner@example.test', '', now(), '{}',
- '{"first_name":"Sabine","last_name":"Wagner"}', now(), now());
+ '{"first_name":"Sabine","last_name":"Wagner"}', now(), now()),
+('e8130000-0000-4000-8000-000000000007', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'effective-member-scheduled-office@example.test', '', now(), '{}',
+ '{"first_name":"Jonas","last_name":"Becker"}', now(), now());
 
 insert into public.organizations (id, name, admin_id, unique_code) values
 ('e8130000-0000-4000-8000-000000000010', 'Haustechnik Effektiv',
@@ -34,7 +37,8 @@ insert into public.organizations (id, name, admin_id, unique_code) values
 insert into public.organization_members (organization_id, user_id, role) values
 ('e8130000-0000-4000-8000-000000000010', 'e8130000-0000-4000-8000-000000000003', 'buero'),
 ('e8130000-0000-4000-8000-000000000010', 'e8130000-0000-4000-8000-000000000004', 'buero'),
-('e8130000-0000-4000-8000-000000000010', 'e8130000-0000-4000-8000-000000000005', 'employee');
+('e8130000-0000-4000-8000-000000000010', 'e8130000-0000-4000-8000-000000000005', 'employee'),
+('e8130000-0000-4000-8000-000000000010', 'e8130000-0000-4000-8000-000000000007', 'buero');
 
 -- One Büro member is suspended and keeps the membership row and its role.
 insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
@@ -42,6 +46,18 @@ select record.organization_id, record.id, 'suspended', now()
 from public.employee_records record
 where record.organization_id = 'e8130000-0000-4000-8000-000000000010'
   and record.user_id = 'e8130000-0000-4000-8000-000000000003';
+
+-- Another Büro member's suspension was scheduled for a moment after this
+-- transaction began and before the checks below: it is due when they run,
+-- although now(), the transaction's start, lies before it.
+insert into public.personnel_access_lifecycles (
+  organization_id, employee_record_id, state, state_effective_at, scheduled_state, scheduled_for
+)
+select record.organization_id, record.id, 'active', now() - interval '1 day', 'suspended',
+  now() + (clock_timestamp() - now()) / 2
+from public.employee_records record
+where record.organization_id = 'e8130000-0000-4000-8000-000000000010'
+  and record.user_id = 'e8130000-0000-4000-8000-000000000007';
 
 -- Runs one statement and requires the named refusal.
 create function pg_temp.expect_refusal(p_label text, p_statement text, p_refusal text) returns void
@@ -81,6 +97,20 @@ begin
   then
     raise exception 'the predicate names a suspended member''s role';
   end if;
+  if not exists (
+    select 1 from public.personnel_access_lifecycles lifecycle
+    join public.employee_records record on record.id = lifecycle.employee_record_id
+    where record.organization_id = 'e8130000-0000-4000-8000-000000000010'
+      and record.user_id = 'e8130000-0000-4000-8000-000000000007'
+      and lifecycle.scheduled_for > now() and lifecycle.scheduled_for <= clock_timestamp()
+  ) then
+    raise exception 'the fixture''s scheduled suspension is not due between the transaction start and now';
+  end if;
+  if app_private.effective_member_role('e8130000-0000-4000-8000-000000000010', 'e8130000-0000-4000-8000-000000000007')
+      is not null
+  then
+    raise exception 'the predicate names the role of a member whose suspension fell due during the transaction';
+  end if;
   if app_private.effective_member_role('e8130000-0000-4000-8000-000000000011', 'e8130000-0000-4000-8000-000000000004')
       is not null
   then
@@ -92,6 +122,9 @@ end $$;
 select pg_temp.expect_refusal('a suspended Büro member creating a team',
   $sql$select public.create_team('e8130000-0000-4000-8000-000000000003',
     'e8130000-0000-4000-8000-000000000010', 'K10 Team gesperrt', null)$sql$, 'not_authorized');
+select pg_temp.expect_refusal('a Büro member whose suspension fell due creating a team',
+  $sql$select public.create_team('e8130000-0000-4000-8000-000000000007',
+    'e8130000-0000-4000-8000-000000000010', 'K10 Team fällig', null)$sql$, 'not_authorized');
 select pg_temp.expect_refusal('a Büro member creating a team in another organization',
   $sql$select public.create_team('e8130000-0000-4000-8000-000000000004',
     'e8130000-0000-4000-8000-000000000011', 'K10 Team fremd', null)$sql$, 'not_authorized');

@@ -35,7 +35,8 @@ const MEMBER_READ_EXEMPTIONS: Readonly<Record<string, string>> = {
     'the prestart predicate: a person whose access has not started acts only on their own items (lib/org/self-service-context.ts)',
 };
 
-const MEMBERSHIP_READ = /\bpublic\.organization_members\b/;
+// Qualified, or bare under an older function's `search_path = public`.
+const MEMBERSHIP_READ = /(?:\bpublic\.|(?<![.\w]))organization_members\b/;
 const LOCKING_PREDICATE = /\bapp_private\.(?:effective_member_role|lock_member_actor)\s*\(/;
 const READ_ONLY_PREDICATE = /\bapp_private\.p1_24_(?:has_effective_access|effective_access_state)\s*\(/;
 
@@ -157,7 +158,7 @@ describe('the probe catches the flagged code', () => {
     expect([...uncheckedReads(planted(withdrawal)).keys()]).toEqual(['public.withdraw(uuid, uuid)']);
   });
 
-  test('a stable reader passes with effective access, and a mention in a string reads nothing', () => {
+  test('a stable reader passes with effective access, a bare table name counts, and a string reads nothing', () => {
     const sql = [
       'create function app_private.is_manager(p_organization_id uuid, p_user_id uuid) returns boolean',
       "language sql stable security definer set search_path = '' as $$",
@@ -168,9 +169,15 @@ describe('the probe catches the flagged code', () => {
       "language sql security definer set search_path = '' as $$",
       '  select exists (select 1 from public.organization_members member',
       '    where member.organization_id = p_organization_id and member.user_id = p_user_id) $$ stable;',
+      'create function app_private.bare(p_organization_id uuid, p_user_id uuid) returns void',
+      'language plpgsql security definer set search_path = public as $$ begin',
+      '  perform 1 from organization_members where organization_id = p_organization_id and user_id = p_user_id; end $$;',
       'create function public.note() returns void language plpgsql as $$ begin',
       "  raise notice 'select 1 from public.organization_members'; end $$;",
     ].join('\n');
-    expect([...uncheckedReads(planted(sql)).keys()]).toEqual(['app_private.is_member(uuid, uuid)']);
+    expect([...uncheckedReads(planted(sql)).keys()]).toEqual([
+      'app_private.is_member(uuid, uuid)',
+      'app_private.bare(uuid, uuid)',
+    ]);
   });
 });
