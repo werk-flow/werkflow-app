@@ -38,7 +38,7 @@ export function committedMigrations(): Migration[] {
 }
 
 /** The SQL without `--` and block comments; quoted identifiers, string literals and dollar-quoted bodies kept. */
-function withoutComments(sql: string): string {
+export function withoutComments(sql: string): string {
   let result = '';
   let index = 0;
   while (index < sql.length) {

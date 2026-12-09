@@ -7,6 +7,7 @@ import {
   type Migration,
   outsideQuotes,
   splitTopLevel,
+  withoutComments,
 } from './database-functions';
 import uncheckedMemberReads from './unchecked-member-reads.json';
 
@@ -55,17 +56,40 @@ const READ_ONLY_PREDICATE =
 /** The text with whitespace removed around `.`, `=`, commas and parentheses. */
 const tight = (text: string): string => text.replace(/\s*([.=,()])\s*/g, '$1').trim();
 
-/** The person argument of each predicate call in the statement. */
-function askedPeople(statement: string, predicate: RegExp): string[] {
+/** The organization and person arguments of each predicate call in the statement. */
+function askedMembers(statement: string, predicate: RegExp): { organization: string; person: string }[] {
   return [...statement.matchAll(predicate)].flatMap((call) => {
-    const person = splitTopLevel(insideParentheses(statement, call.index + call[0].length))[1];
-    return person ? [tight(person)] : [];
+    const [organization, person] = splitTopLevel(insideParentheses(statement, call.index + call[0].length));
+    return organization && person ? [{ organization: tight(organization), person: tight(person) }] : [];
   });
 }
 
-/** The names an `a = b` in the statement makes equal to `name`, itself included. */
+/** Each parenthesis level of the text, with the groups nested in it blanked. */
+function levels(text: string): string[] {
+  const found: string[] = [];
+  const open: { start: number; own: string[] }[] = [{ start: 0, own: [] }];
+  let from = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (char !== '(' && char !== ')') continue;
+    const current = open.at(-1);
+    current?.own.push(text.slice(from, index));
+    if (char === '(') open.push({ start: index, own: [] });
+    else if (open.length > 1) found.push(open.pop()?.own.join(' ') ?? '');
+    from = index + 1;
+  }
+  open.at(-1)?.own.push(text.slice(from));
+  return [...found, ...open.map((level) => level.own.join(' '))];
+}
+
+/**
+ * The names an `a = b` in the statement makes equal to `name`, itself included.
+ * An equality on a level that also holds an `or` may hold for some rows only, so it counts for none.
+ */
 function equalTo(statement: string, name: string): Set<string> {
-  const pairs = [...tight(statement).matchAll(/(?<![\w.])([a-z_][\w.]*)=([a-z_][\w.]*)(?![\w.(])/g)];
+  const pairs = levels(statement)
+    .filter((level) => !/\bor\b/.test(level))
+    .flatMap((level) => [...tight(level).matchAll(/(?<![\w.])([a-z_][\w.]*)=([a-z_][\w.]*)(?![\w.])/g)]);
   const equal = new Set([name]);
   for (let grown = true; grown; ) {
     grown = false;
@@ -84,13 +108,15 @@ function equalTo(statement: string, name: string): Set<string> {
   return equal;
 }
 
-/** Whether each membership row the statement reads is the person a predicate call asks about. */
+/** Whether a predicate call in the statement asks about each membership row it reads: that row's organization and person. */
 function asksAboutEveryRow(statement: string, predicate: RegExp): boolean {
-  const people = askedPeople(statement, predicate);
+  const asked = askedMembers(statement, predicate);
   return [...statement.matchAll(MEMBERSHIP_READ)].every((read) => {
     const alias = read[1] && !NOT_AN_ALIAS.test(read[1]) ? read[1] : null;
-    const user = equalTo(statement, alias ? `${alias}.user_id` : 'user_id');
-    return people.some((person) => user.has(person));
+    const column = (name: string): Set<string> => equalTo(statement, alias ? `${alias}.${name}` : name);
+    const organizations = column('organization_id');
+    const people = column('user_id');
+    return asked.some(({ organization, person }) => organizations.has(organization) && people.has(person));
   });
 }
 
@@ -113,10 +139,17 @@ function uncheckedReads(functions: readonly DatabaseFunction[]): Map<string, str
   return problems;
 }
 
-/** Migrations that define a function with a SQL-standard body, which the scan cannot read. */
+/** Migrations that define a function without a dollar-quoted body (BEGIN ATOMIC, RETURN, a string), which the scan cannot read. */
 function unreadableBodies(migrations: readonly Migration[]): string[] {
   return migrations
-    .filter(({ sql }) => /\bbegin\s+atomic\b/i.test(outsideQuotes(sql.replace(/--[^\n]*/g, ''))))
+    .filter(({ sql }) => {
+      const text = withoutComments(sql);
+      const code = outsideQuotes(text);
+      return [...code.matchAll(/\bcreate\s+(?:or\s+replace\s+)?function\b/gi)].some((create) => {
+        const end = code.indexOf(';', create.index);
+        return !/\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/.test(text.slice(create.index, end < 0 ? undefined : end));
+      });
+    })
     .map(({ file }) => file);
 }
 
@@ -253,9 +286,25 @@ describe('the probe catches the flagged code', () => {
         ),
       ).keys(),
     ]).toEqual([]);
+    // An equality beside an `or` constrains some rows only.
+    expect([
+      ...uncheckedReads(
+        planted(
+          count(
+            '(member.user_id = p_actor_id or app_private.p1_24_has_effective_access(p_organization_id, p_actor_id))',
+          ),
+        ),
+      ).keys(),
+    ]).toEqual(['app_private.holders(uuid, uuid)']);
+    // The access of the row's person in another organization says nothing of this one.
+    expect([
+      ...uncheckedReads(
+        planted(count('app_private.p1_24_has_effective_access(p_actor_id, member.user_id)')),
+      ).keys(),
+    ]).toEqual(['app_private.holders(uuid, uuid)']);
   });
 
-  test('a spaced schema name counts, and a SQL-standard body is refused', () => {
+  test('a spaced schema name counts, and a body that is not dollar-quoted is refused', () => {
     const spaced = [
       'create function app_private.spaced(p_organization_id uuid) returns bigint',
       "language sql stable set search_path = '' as $$",
@@ -269,6 +318,13 @@ describe('the probe catches the flagged code', () => {
     ].join('\n');
     expect(unreadableBodies([{ file: 'planted.sql', sql: atomic }])).toEqual(['planted.sql']);
     expect(unreadableBodies([{ file: 'planted.sql', sql: '-- begin atomic\nselect 1;' }])).toEqual([]);
+    const commented = atomic.replace('begin atomic', 'begin /* a comment */ atomic');
+    expect(unreadableBodies([{ file: 'planted.sql', sql: commented }])).toEqual(['planted.sql']);
+    const returned = [
+      'create function app_private.returned(p_organization_id uuid) returns bigint language sql stable',
+      'return (select count(*) from public.organization_members where organization_id = p_organization_id);',
+    ].join('\n');
+    expect(unreadableBodies([{ file: 'planted.sql', sql: returned }])).toEqual(['planted.sql']);
   });
 
   test('a stable reader passes with effective access, a bare table name counts, and a string reads nothing', () => {
