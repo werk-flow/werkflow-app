@@ -20,6 +20,7 @@ function attempt<T>(read: () => T): T | undefined {
   try {
     return read();
   } catch {
+    // -- Undefined marks unreadable configuration; productionMcpRefusal rejects an unresolved Supabase target.
     return undefined;
   }
 }

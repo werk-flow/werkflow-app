@@ -1,3 +1,4 @@
+import { readLimitedJson } from '../lib/http/response-body';
 import {
   closeSync,
   existsSync,
@@ -58,7 +59,7 @@ function apiKey(): string {
     const key = keys.file === 'present' ? keys.values.get('BROWSERBASE_API_KEY') : undefined;
     if (key) return key;
   } catch {
-    // The reader's error names only the file; the refusal says what to run.
+    // -- The next statement refuses the missing key; unreadable credentials cannot enable access.
   }
   return refuse('no BROWSERBASE_API_KEY in shape in the agent key file. Run `bun run agent-access:check`.');
 }
@@ -92,7 +93,7 @@ async function apiJson<T>(what: string, response: Response, schema: z.ZodType<T>
   }
   let body: unknown;
   try {
-    body = await response.json();
+    body = await readLimitedJson(response, 4 * 1024 * 1024);
   } catch {
     return refuse(`${what} answered no JSON.`);
   }
@@ -227,6 +228,7 @@ function chromePath(): string | undefined {
     const path = chromium.executablePath();
     return existsSync(path) ? path : undefined;
   } catch {
+    // -- No verified executable supplies no browser path; the driver handles its unavailable browser.
     return undefined;
   }
 }

@@ -16,6 +16,7 @@ import {
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { useFormDraft } from '@/hooks/use-form-draft';
 import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@/lib/action-messages';
 import { createClientSite } from '@/lib/clients/actions';
@@ -39,7 +40,7 @@ function useCreateSiteForm(
   onCreated: (site: ClientSite) => void,
 ) {
   const { showBanner } = useBanner();
-  const [draft, setDraft] = useState<SiteDraft>(FIRST_SITE);
+  const { draft, edit, saved } = useFormDraft<SiteDraft>(() => FIRST_SITE);
   const [error, setError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   // The save completes after later renders; the latest handler of the parent form receives the site.
@@ -54,8 +55,9 @@ function useCreateSiteForm(
     setNameError(nameMessage ?? null);
     if (focusFirstInvalidField({ 'create-site-name': nameMessage })) return;
     setError(null);
+    const sent = draft;
     void (async () => {
-      const result = await runCreateSite(clientId, { ...draft, isPrimary: true }).catch(() => null);
+      const result = await runCreateSite(clientId, { ...sent, isPrimary: true }).catch(() => null);
       if (!result?.success) {
         setError(
           describeFailure(
@@ -67,35 +69,38 @@ function useCreateSiteForm(
         return;
       }
       onCreatedRef.current(result.site);
-      setDraft(FIRST_SITE);
+      saved(sent, FIRST_SITE);
       onOpenChange(false);
       showBanner({ variant: 'success', message: 'Einsatzort angelegt.' });
     })();
   }
 
-  return { draft, setDraft, error, nameError, setNameError, isPending, handleSave };
+  return { draft, edit, error, nameError, setNameError, isPending, handleSave };
 }
 
 /** Street, postal code and city of the new site. */
-function SiteAddressFields({ draft, setDraft }: { draft: SiteDraft; setDraft: (draft: SiteDraft) => void }) {
+function SiteAddressFields({
+  draft,
+  edit,
+}: {
+  draft: SiteDraft;
+  edit: (change: Partial<SiteDraft>) => void;
+}) {
   return (
     <>
       <Field label="Straße und Hausnummer" htmlFor="create-site-street">
-        <Input
-          value={draft.street}
-          onChange={(event) => setDraft({ ...draft, street: event.target.value })}
-        />
+        <Input value={draft.street} onChange={(event) => edit({ street: event.target.value })} />
       </Field>
       <div className="grid gap-4 sm:grid-cols-[120px_1fr]">
         <Field label="PLZ" htmlFor="create-site-postal-code">
           <Input
             inputMode="numeric"
             value={draft.postalCode}
-            onChange={(event) => setDraft({ ...draft, postalCode: event.target.value })}
+            onChange={(event) => edit({ postalCode: event.target.value })}
           />
         </Field>
         <Field label="Ort" htmlFor="create-site-city">
-          <Input value={draft.city} onChange={(event) => setDraft({ ...draft, city: event.target.value })} />
+          <Input value={draft.city} onChange={(event) => edit({ city: event.target.value })} />
         </Field>
       </div>
     </>
@@ -118,7 +123,7 @@ export function CreateSiteDialog({
   onOpenChange: (open: boolean) => void;
   onCreated: (site: ClientSite) => void;
 }) {
-  const { draft, setDraft, error, nameError, setNameError, isPending, handleSave } = useCreateSiteForm(
+  const { draft, edit, error, nameError, setNameError, isPending, handleSave } = useCreateSiteForm(
     clientId,
     onOpenChange,
     onCreated,
@@ -142,18 +147,21 @@ export function CreateSiteDialog({
           noValidate
           className="flex min-h-0 flex-1 flex-col"
         >
-          <DialogBody className="grid gap-4 py-1">
-            <Field label="Bezeichnung" htmlFor="create-site-name" required error={nameError}>
-              <Input
-                value={draft.name}
-                onChange={(event) => {
-                  setDraft({ ...draft, name: event.target.value });
-                  setNameError(null);
-                }}
-                placeholder="z. B. Hauptgebäude, Wohnung 3. OG"
-              />
-            </Field>
-            <SiteAddressFields draft={draft} setDraft={setDraft} />
+          <DialogBody>
+            {/* The dialog and its opener leave with the created site, so an edit made meanwhile would have nowhere to go. */}
+            <fieldset disabled={isPending} className="grid gap-4 py-1">
+              <Field label="Bezeichnung" htmlFor="create-site-name" required error={nameError}>
+                <Input
+                  value={draft.name}
+                  onChange={(event) => {
+                    edit({ name: event.target.value });
+                    setNameError(null);
+                  }}
+                  placeholder="z. B. Hauptgebäude, Wohnung 3. OG"
+                />
+              </Field>
+              <SiteAddressFields draft={draft} edit={edit} />
+            </fieldset>
             <ErrorText>{error}</ErrorText>
           </DialogBody>
           <DialogFooter>

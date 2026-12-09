@@ -50,8 +50,14 @@ function schemaProblems(tool: string, value: unknown, path: string): string[] {
       problems.push(...schemaProblems(tool, property, `${path}.${key}`));
     }
   }
-  // A uuid has a fixed length; an enum lists its values.
-  if (type === 'string' && maxLength === undefined && !node.data.enum && node.data.format !== 'uuid')
+  // A uuid has a fixed length; an enum lists its values, and a constant is its one value.
+  if (
+    type === 'string' &&
+    maxLength === undefined &&
+    !node.data.enum &&
+    node.data.const === undefined &&
+    node.data.format !== 'uuid'
+  )
     problems.push(`${tool}: ${path} has no length cap`);
   if (type === 'array') {
     if (maxItems === undefined) problems.push(`${tool}: ${path} has no item cap`);

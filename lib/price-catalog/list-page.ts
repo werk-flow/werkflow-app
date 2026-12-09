@@ -1,5 +1,6 @@
 import { parseListPage } from '@/lib/ui/list-pagination';
 import { z } from '@/lib/zod';
+import { TEXT_BLOCK_KINDS, type TextBlockKind } from './text-blocks';
 import type { LeistungListEntry } from './types';
 
 const LEISTUNG_LIST_VIEWS = ['aktiv', 'archiviert'] as const;
@@ -34,5 +35,18 @@ export function parseLeistungListQuery(
     view: leistungListViewSchema.catch('aktiv').parse(single('ansicht')),
     search: (single('q') ?? '').trim().slice(0, 250),
     page: parseListPage(single('page')),
+  };
+}
+
+/** URL state of `/angebote/textbausteine`: the Leistungen's, and the kind (`art`), all kinds when absent or unknown. */
+export type TextBlockListQuery = LeistungListQuery & { kind: TextBlockKind | null };
+
+export function parseTextBlockListQuery(
+  params: Record<string, string | string[] | undefined>,
+): TextBlockListQuery {
+  const kind = params.art;
+  return {
+    ...parseLeistungListQuery(params),
+    kind: TEXT_BLOCK_KINDS.find((candidate) => candidate === kind) ?? null,
   };
 }

@@ -28,6 +28,8 @@ import { seedLeistung } from '../../../golden/support/db/price-catalog';
 import {
   createLeistungButton,
   createPackageButton,
+  createTextBlockButton,
+  textBlockDialogLayer,
   packageDialogLayer,
   leistungDialogLayer,
   leistungPriceDialogLayer,
@@ -577,6 +579,10 @@ export const COMMERCIAL_OPENERS = {
   'commercial.leistungspaket': {
     trigger: async ({ page }) => createPackageButton(page),
     layer: (page) => packageDialogLayer(page, 'create'),
+  },
+  'commercial.textbaustein': {
+    trigger: async ({ page }) => createTextBlockButton(page),
+    layer: (page) => textBlockDialogLayer(page),
   },
   'commercial.leistung-prices': {
     trigger: async (context) => {

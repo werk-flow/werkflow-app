@@ -93,6 +93,7 @@ export async function startVisualBrowser(repositoryRoot: string): Promise<{
     try {
       docker(['rm', '--force', containerId]);
     } catch (error) {
+      // -- Container teardown failure is reported after the browser operation; it grants no passing proof.
       console.error(
         `[werkflow-test] Could not remove the visual browser container ${containerId}: ${error instanceof Error ? error.message : String(error)}`,
       );

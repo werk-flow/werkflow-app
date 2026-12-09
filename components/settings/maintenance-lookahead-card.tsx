@@ -8,6 +8,7 @@ import { Field } from '@/components/ui/field';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { Input } from '@/components/ui/input';
 import { ErrorText } from '@/components/ui/error-text';
+import { useFormDraft } from '@/hooks/use-form-draft';
 import { useServerAction } from '@/hooks/use-server-action';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { describeFailure } from '@/lib/action-messages';
@@ -21,21 +22,18 @@ const SAVE_ERROR = 'Der Wartungsvorlauf konnte nicht gespeichert werden. Versuch
 export function MaintenanceLookaheadCard({ organizationId, days }: { organizationId: string; days: number }) {
   useRealtimeRouterRefresh({ tables: ['organization_settings'] });
   const [receivedDays, setReceivedDays] = useState(days);
-  const [savedDays, setSavedDays] = useState(days);
-  const [value, setValue] = useState(String(days));
-  const [dirty, setDirty] = useState(false);
+  const form = useFormDraft(() => ({ value: String(days) }));
+  const { value } = form.draft;
   const [fieldError, setFieldError] = useState<string>();
   const [saveError, setSaveError] = useState<string>();
-  if (receivedDays !== days) {
-    setReceivedDays(days);
-    setSavedDays(days);
-    if (!dirty) {
-      setValue(String(days));
-      setFieldError(undefined);
-    }
-  }
   const { showBanner } = useBanner();
   const { run, isPending } = useServerAction(updateMaintenanceLookahead);
+  // Another session's value: an untouched field shows it, an edited one keeps the edit.
+  if (receivedDays !== days) {
+    setReceivedDays(days);
+    if (!form.edited) setFieldError(undefined);
+    form.adopt({ value: String(days) });
+  }
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -48,15 +46,14 @@ export function MaintenanceLookaheadCard({ organizationId, days }: { organizatio
     }
     setFieldError(undefined);
     setSaveError(undefined);
+    const sent = form.draft;
     try {
       const result = await run({ organizationId, days: parsedDays });
       if (!result.success) {
         setSaveError(describeFailure(result.error, {}, SAVE_ERROR));
         return;
       }
-      setValue(String(result.days));
-      setSavedDays(result.days);
-      setDirty(false);
+      form.saved(sent, { value: String(result.days) });
       showBanner({ message: 'Der Wartungsvorlauf wurde gespeichert.', variant: 'success' });
     } catch {
       setSaveError(SAVE_ERROR);
@@ -78,11 +75,7 @@ export function MaintenanceLookaheadCard({ organizationId, days }: { organizatio
               id={FIELD_ID}
               inputMode="numeric"
               value={value}
-              onChange={(event) => {
-                setValue(event.target.value);
-                setDirty(event.target.value !== String(savedDays));
-              }}
-              disabled={isPending}
+              onChange={(event) => form.edit({ value: event.target.value })}
             />
           </Field>
           <ErrorText>{saveError}</ErrorText>
