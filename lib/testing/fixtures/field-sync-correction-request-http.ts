@@ -1,0 +1,402 @@
+// The actual field sync route handler (POST /api/field-sync/v1/operations)
+// with a `time.correction_request` operation over the in-memory database. The
+// phone files a Zeitkorrektur of the caller's own time only: another person's
+// record or entry, a reassignment (for every role), a foreign organization's
+// record or envelope and a revoked membership are refused before the database
+// function, as is a proposal into a closed period. The kind and the web's
+// Server Action file the same request for the same input through one core,
+// and a resend under the same operation id, from either, files nothing twice;
+// other content under that id answers idempotency_conflict. A failed read is a
+// retry, and the database function's refusals keep their outcome class.
+//
+// The database function's operation-id rule (supabase/tests/
+// time_correction_request_hash.sql) is modeled here: one actor and one hash
+// per operation id.
+import assert from 'node:assert/strict';
+import { mock } from 'bun:test';
+import { z } from '@/lib/zod';
+import {
+  CALLER_ID,
+  ORGANIZATION_A,
+  ORGANIZATION_B,
+  installActionWorld,
+  signInAs,
+  tableRows,
+} from './action-boundary-world';
+
+const ownRecordId = '71500000-0000-4000-8000-000000000001';
+const coworkerId = '71500000-0000-4000-8000-000000000002';
+const coworkerRecordId = '71500000-0000-4000-8000-000000000003';
+const foreignUserId = '71500000-0000-4000-8000-000000000004';
+const foreignRecordId = '71500000-0000-4000-8000-000000000005';
+const ownEntryId = '71500000-0000-4000-8000-000000000006';
+const coworkerEntryId = '71500000-0000-4000-8000-000000000007';
+const accessToken = 'fixture-access-token';
+
+const recordedEntry = (id: string, userId: string) => ({
+  id,
+  organization_id: ORGANIZATION_A,
+  user_id: userId,
+  entry_type: 'clock_in',
+  timestamp: '2026-10-20T05:00:00.000Z',
+  job_id: null,
+  is_manual: false,
+  status: 'approved',
+  reviewed_by: null,
+  reviewed_at: null,
+  created_at: '2026-10-20T05:00:00.000Z',
+  updated_at: '2026-10-20T05:00:00.000Z',
+});
+
+const world = installActionWorld({
+  employee_records: [
+    { id: ownRecordId, organization_id: ORGANIZATION_A, user_id: CALLER_ID },
+    { id: coworkerRecordId, organization_id: ORGANIZATION_A, user_id: coworkerId },
+    { id: foreignRecordId, organization_id: ORGANIZATION_B, user_id: foreignUserId },
+  ],
+  organization_members: [
+    { organization_id: ORGANIZATION_A, user_id: CALLER_ID, role: 'employee' },
+    { organization_id: ORGANIZATION_A, user_id: coworkerId, role: 'employee' },
+    { organization_id: ORGANIZATION_B, user_id: foreignUserId, role: 'employee' },
+  ],
+  time_entries: [recordedEntry(ownEntryId, CALLER_ID), recordedEntry(coworkerEntryId, coworkerId)],
+  time_periods: [
+    {
+      id: '71500000-0000-4000-8000-000000000008',
+      organization_id: ORGANIZATION_A,
+      state: 'closed',
+      period_start_date: '2026-09-01',
+      period_end_date: '2026-09-30',
+    },
+  ],
+  time_correction_events: [],
+});
+world.accessTokens = { [accessToken]: CALLER_ID };
+mock.module('@/lib/time-tracking/canonical-entries', () => ({
+  getCanonicalTimeEntries: async () => ({ success: true, entries: [] }),
+}));
+mock.module('@/lib/time-corrections/approved-projection', () => ({
+  loadApprovedCorrectionProjection: async () => [],
+}));
+
+const rpcArgsSchema = z.object({
+  p_operation_id: z.string(),
+  p_actor_id: z.string(),
+  p_organization_id: z.string(),
+  p_request_hash: z.string().optional(),
+});
+let rpcFailure: string | null = null;
+let filed = 0;
+world.rpc = ({ name, args }) => {
+  assert.equal(name, 'create_time_correction_request');
+  if (rpcFailure) return { data: null, error: { code: 'P0001', message: rpcFailure } };
+  const call = rpcArgsSchema.parse(args);
+  const events = tableRows(world, 'time_correction_events');
+  const existing = events.find((event) => event.operation_id === call.p_operation_id);
+  if (existing) {
+    if (existing.actor_id !== call.p_actor_id || existing.request_hash !== call.p_request_hash)
+      return { data: null, error: { code: 'P0001', message: 'time_correction_idempotency_conflict' } };
+    return { data: { requestId: existing.request_id, status: 'submitted', replayed: true }, error: null };
+  }
+  filed += 1;
+  const requestId = `71500000-0000-4000-8000-1000000000${String(filed).padStart(2, '0')}`;
+  events.push({
+    operation_id: call.p_operation_id,
+    organization_id: call.p_organization_id,
+    actor_id: call.p_actor_id,
+    request_id: requestId,
+    request_hash: call.p_request_hash,
+  });
+  return { data: { requestId, status: 'submitted', replayed: false }, error: null };
+};
+
+const { POST } = await import('@/app/api/field-sync/v1/operations/route');
+const { submitTimeCorrection } = await import('@/lib/time-corrections/actions');
+const { submitTimeCorrectionSchema } = await import('@/lib/time-corrections/validation');
+
+const capturedAt = '2026-10-21T07:00:00.000Z';
+const sentAt = '2026-10-21T08:00:00.000Z';
+let nextId = 0;
+function id(): string {
+  nextId += 1;
+  return `71500000-0000-4000-8000-2000000${String(nextId).padStart(5, '0')}`;
+}
+
+/** A forgotten day of the caller's own time: clocked in at 07:00 and out at 15:30 (Berlin). */
+function missedDay(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    subjectEmployeeRecordId: ownRecordId,
+    kind: 'missed_clock',
+    reason: 'Einstempeln vergessen',
+    source: null,
+    proposedFacts: [
+      {
+        factId: 'start',
+        employeeRecordId: ownRecordId,
+        entryType: 'clock_in',
+        timestamp: '2026-10-19T07:00:00+02:00',
+      },
+      {
+        factId: 'end',
+        employeeRecordId: ownRecordId,
+        entryType: 'clock_out',
+        timestamp: '2026-10-19T15:30:00+02:00',
+      },
+    ],
+    ...overrides,
+  };
+}
+
+function operation(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    operationId: id(),
+    kind: 'time.correction_request',
+    capturedAt,
+    sentAt,
+    organizationId: ORGANIZATION_A,
+    payload: missedDay(),
+    ...overrides,
+  };
+}
+
+function cookieRequest(body: unknown): Request {
+  return new Request('http://localhost/api/field-sync/v1/operations', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'sec-fetch-site': 'same-origin',
+      origin: 'http://localhost',
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+function bearerRequest(body: unknown): Request {
+  return new Request('http://localhost/api/field-sync/v1/operations', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+}
+
+const resultsSchema = z.object({ results: z.array(z.unknown()).length(1) });
+
+async function send(request: Request): Promise<unknown> {
+  const response = await POST(request);
+  assert.equal(response.status, 200);
+  return resultsSchema.parse(await response.json()).results[0];
+}
+
+/** The one result of a refused operation through both authentications; they must agree. */
+async function refusedBoth(op: Record<string, unknown>): Promise<unknown> {
+  const viaCookie = await send(cookieRequest({ operations: [op] }));
+  // The bearer request carries no session: a signed-out cookie must not matter.
+  const signedInAs = world.callerId;
+  world.callerId = null;
+  const viaBearer = await send(bearerRequest({ operations: [op] }));
+  world.callerId = signedInAs;
+  assert.deepEqual(viaBearer, viaCookie, 'bearer and cookie reach different results');
+  return viaCookie;
+}
+
+const forbidden = { outcome: 'rejected', code: 'forbidden' };
+const invalid = { outcome: 'rejected', code: 'invalid' };
+
+// The caller's own forgotten day is filed as a request: the function gets the
+// server's organization and user, the envelope's operation id and a hash of
+// the submitted content.
+signInAs(world, 'employee');
+const filedDay = operation();
+assert.deepEqual(await send(bearerRequest({ operations: [filedDay] })), {
+  operationId: filedDay.operationId,
+  outcome: 'accepted',
+  code: 'accepted',
+});
+const [firstCall] = world.rpcCalls;
+assert.ok(firstCall);
+assert.equal(firstCall.args.p_organization_id, ORGANIZATION_A);
+assert.equal(firstCall.args.p_actor_id, CALLER_ID);
+assert.equal(firstCall.args.p_operation_id, filedDay.operationId);
+assert.equal(firstCall.args.p_subject_employee_record_id, ownRecordId);
+assert.match(z.string().parse(firstCall.args.p_request_hash), /^[0-9a-f]{64}$/);
+
+// A resend after a lost answer is replayed, through either authentication and
+// whatever its send time; the same operation id with other content is no resend.
+assert.deepEqual(
+  await send(cookieRequest({ operations: [{ ...filedDay, sentAt: '2026-10-21T09:00:00.000Z' }] })),
+  {
+    operationId: filedDay.operationId,
+    outcome: 'replayed',
+    code: 'replayed',
+  },
+);
+assert.deepEqual(
+  await send(
+    bearerRequest({ operations: [{ ...filedDay, payload: missedDay({ reason: 'Ausstempeln vergessen' }) }] }),
+  ),
+  { operationId: filedDay.operationId, outcome: 'rejected', code: 'idempotency_conflict' },
+);
+assert.equal(filed, 1, 'a resend filed a second request');
+
+// The web's Server Action and the kind file the same request for the same
+// input: one core, so every argument but the operation id is the same. A web
+// retry of the phone's operation id files nothing twice.
+world.rpcCalls.length = 0;
+const webOperationId = id();
+assert.deepEqual(
+  await submitTimeCorrection(
+    submitTimeCorrectionSchema.parse({
+      ...missedDay(),
+      organizationId: ORGANIZATION_A,
+      operationId: webOperationId,
+    }),
+  ),
+  { success: true, requestId: '71500000-0000-4000-8000-100000000002', status: 'submitted', replayed: false },
+);
+const [webCall] = world.rpcCalls;
+assert.ok(webCall);
+assert.deepEqual(
+  { ...webCall.args, p_operation_id: filedDay.operationId },
+  firstCall.args,
+  'the web and the phone file different requests for the same input',
+);
+assert.deepEqual(
+  await submitTimeCorrection(
+    submitTimeCorrectionSchema.parse({
+      ...missedDay(),
+      organizationId: ORGANIZATION_A,
+      operationId: filedDay.operationId,
+    }),
+  ),
+  { success: true, requestId: '71500000-0000-4000-8000-100000000001', status: 'submitted', replayed: true },
+);
+assert.equal(filed, 2);
+
+// Only the caller's own time, whatever the role: another person's record, a
+// fact or entry of another person, a foreign organization's record and a
+// reassignment are refused before the database function. The web still lets
+// Admin and Büro file for others; the phone never does.
+world.rpcCalls.length = 0;
+const coworkerFact = {
+  factId: 'other',
+  employeeRecordId: coworkerRecordId,
+  entryType: 'clock_in',
+  timestamp: '2026-10-19T07:00:00+02:00',
+};
+for (const role of ['employee', 'buero', 'admin'] as const) {
+  signInAs(world, role);
+  for (const payload of [
+    missedDay({
+      subjectEmployeeRecordId: coworkerRecordId,
+      proposedFacts: [{ ...coworkerFact, factId: 'start' }],
+    }),
+    missedDay({
+      subjectEmployeeRecordId: foreignRecordId,
+      proposedFacts: [{ ...coworkerFact, employeeRecordId: foreignRecordId }],
+    }),
+    missedDay({
+      kind: 'reassign',
+      source: { kind: 'legacy_entry', id: ownEntryId },
+      proposedFacts: [coworkerFact],
+    }),
+    missedDay({ kind: 'delete', source: { kind: 'legacy_entry', id: coworkerEntryId }, proposedFacts: [] }),
+  ]) {
+    const refused = operation({ payload });
+    assert.deepEqual(await refusedBoth(refused), { operationId: refused.operationId, ...forbidden }, role);
+  }
+}
+// A fact for a coworker inside the caller's own request is a malformed proposal.
+signInAs(world, 'employee');
+const namesCoworker = operation({ payload: missedDay({ proposedFacts: [coworkerFact] }) });
+assert.deepEqual(await refusedBoth(namesCoworker), { operationId: namesCoworker.operationId, ...invalid });
+assert.equal(world.rpcCalls.length, 0, "another person's time reached the database function");
+
+// An envelope naming another organization is refused, never switched to.
+const foreignEnvelope = operation({ organizationId: ORGANIZATION_B });
+assert.deepEqual(await refusedBoth(foreignEnvelope), {
+  operationId: foreignEnvelope.operationId,
+  outcome: 'rejected',
+  code: 'organization_mismatch',
+});
+
+// A proposal into a closed month is refused before anything is written.
+const closedMonth = operation({
+  payload: missedDay({
+    proposedFacts: [
+      {
+        factId: 'start',
+        employeeRecordId: ownRecordId,
+        entryType: 'clock_in',
+        timestamp: '2026-09-15T07:00:00+02:00',
+      },
+      {
+        factId: 'end',
+        employeeRecordId: ownRecordId,
+        entryType: 'clock_out',
+        timestamp: '2026-09-15T15:30:00+02:00',
+      },
+    ],
+  }),
+});
+assert.deepEqual(await refusedBoth(closedMonth), {
+  operationId: closedMonth.operationId,
+  outcome: 'rejected',
+  code: 'closed_period',
+});
+assert.equal(world.rpcCalls.length, 0, 'a refused proposal reached the database function');
+
+// A payload that names its own organization or operation id, or breaks the
+// correction rules, is refused as invalid.
+for (const payload of [
+  { ...missedDay(), organizationId: ORGANIZATION_A },
+  { ...missedDay(), operationId: id() },
+  missedDay({ reason: '' }),
+  missedDay({ kind: 'edit' }),
+]) {
+  const refused = operation({ payload });
+  assert.deepEqual(await refusedBoth(refused), { operationId: refused.operationId, ...invalid });
+}
+
+// A revoked membership refuses the whole request.
+world.memberships = [];
+for (const request of [
+  cookieRequest({ operations: [operation()] }),
+  bearerRequest({ operations: [operation()] }),
+]) {
+  const revoked = await POST(request);
+  assert.equal(revoked.status, 403);
+  assert.deepEqual(await revoked.json(), forbidden);
+}
+signInAs(world, 'employee');
+assert.equal(world.rpcCalls.length, 0);
+
+// A read that cannot complete is a retry, never a refusal, and the rest of the batch waits.
+for (const table of ['time_periods', 'time_timeline_revisions']) {
+  world.failingTables.add(table);
+  const unread = operation();
+  const waiting = operation();
+  const response = await POST(cookieRequest({ operations: [unread, waiting] }));
+  assert.deepEqual(await response.json(), {
+    results: [
+      { operationId: unread.operationId, outcome: 'retry', code: 'unavailable' },
+      { operationId: waiting.operationId, outcome: 'retry', code: 'unavailable' },
+    ],
+  });
+  world.failingTables.delete(table);
+}
+assert.equal(world.rpcCalls.length, 0);
+
+// The database function's refusals keep their outcome class.
+for (const [message, expected] of [
+  ['period_closed', { outcome: 'rejected', code: 'closed_period' }],
+  ['time_correction_source_stale_or_wrong_subject', { outcome: 'conflict', code: 'version_conflict' }],
+  ['time_correction_timeline_changed', { outcome: 'conflict', code: 'version_conflict' }],
+  ['time_correction_idempotency_conflict', { outcome: 'rejected', code: 'idempotency_conflict' }],
+  ['time_correction_not_responsible', forbidden],
+  ['connection reset', { outcome: 'retry', code: 'unavailable' }],
+] as const) {
+  rpcFailure = message;
+  const refused = operation();
+  assert.deepEqual(await refusedBoth(refused), { operationId: refused.operationId, ...expected }, message);
+}
+rpcFailure = null;

@@ -36,5 +36,7 @@ export const TIME_CORRECTION_FAILURE_MESSAGES: Readonly<Partial<Record<string, s
   self_approval_not_allowed: 'Eigene Korrekturen müssen von einer zweiten Person freigegeben werden.',
   time_correction_self_approval_forbidden:
     'Diese Zuordnung betrifft deine eigene Zeit und benötigt eine andere freigabeberechtigte Person.',
+  time_correction_idempotency_conflict:
+    'Diese Korrektur wurde schon mit anderen Angaben gesendet. Die frühere Fassung gilt, deine Änderungen sind nicht gespeichert.',
   request_failed: 'Die Korrektur konnte nicht gespeichert werden.',
 };

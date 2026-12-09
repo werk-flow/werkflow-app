@@ -1,6 +1,7 @@
 import 'server-only';
 
 import {
+  TIME_CORRECTION_REQUEST_KIND,
   TIME_TRANSITION_KIND,
   WORK_ARTIFACT_DRAFT_KIND,
   fieldSyncEnvelopeSchema,
@@ -10,6 +11,7 @@ import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
+import { replayTimeCorrectionRequest } from './time-correction-request';
 import { replayTimeTransition, type TimeTransitionVerdict } from './time-transition';
 import { replayWorkArtifactDraft } from './work-artifact-draft';
 
@@ -32,7 +34,12 @@ async function runOperation(context: ActionContext, raw: unknown): Promise<TimeT
   if (!parsed.success) return INVALID;
   const envelope = parsed.data;
   // v1 names these kinds; any other is refused, never guessed.
-  if (envelope.kind !== TIME_TRANSITION_KIND && envelope.kind !== WORK_ARTIFACT_DRAFT_KIND) return INVALID;
+  if (
+    envelope.kind !== TIME_TRANSITION_KIND &&
+    envelope.kind !== WORK_ARTIFACT_DRAFT_KIND &&
+    envelope.kind !== TIME_CORRECTION_REQUEST_KIND
+  )
+    return INVALID;
   if (envelope.organizationId !== context.orgId)
     return { outcome: 'rejected', code: 'organization_mismatch' };
   if (
@@ -41,6 +48,7 @@ async function runOperation(context: ActionContext, raw: unknown): Promise<TimeT
   )
     return { outcome: 'retry', code: 'unauthenticated' };
   if (envelope.kind === WORK_ARTIFACT_DRAFT_KIND) return replayWorkArtifactDraft(context, envelope);
+  if (envelope.kind === TIME_CORRECTION_REQUEST_KIND) return replayTimeCorrectionRequest(context, envelope);
   return replayTimeTransition(
     { userId: context.userId, organizationId: context.orgId },
     {
