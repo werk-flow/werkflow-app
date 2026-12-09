@@ -238,7 +238,8 @@ async function draftPrepaymentSkonto(
     throw new Error('invoice_read_failed');
   }
   const prepaymentSkonto = prepaymentSkontoOf({
-    // Charging-basis tiers are recorded on the work, but issue_final_invoice accepts offer tiers only.
+    // Charging-basis tiers are recorded on the work, but issue_final_invoice_with_allowances accepts offer
+    // tiers only.
     tiers: terms.success && terms.source === 'angebot' ? terms.tiers : [],
     conflict: !terms.success && terms.error === 'skonto_terms_conflict',
     removed: draft.removed,

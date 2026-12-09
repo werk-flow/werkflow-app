@@ -12,7 +12,7 @@
 --    VAT rate: the percentage, the whole work's net of that rate before the
 --    instalments are deducted, the amount and the reason. The server picks
 --    the tier from E2a's terms (lib/offers/reads.ts) and computes every
---    amount with the invoice core; the new issue_final_invoice overload
+--    amount with the invoice core; issue_final_invoice_with_allowances
 --    copies them in the call that takes the number. They never change and
 --    stand only beside an issued invoice.
 -- 3. guard_final_invoice, as in 20270901100000, and with its allowances:
@@ -30,8 +30,9 @@
 -- pins that rule to the core.
 --
 -- Expand-only: a column with a constant default, a new table, new functions
--- and triggers, an overload of issue_final_invoice (the previous release
--- calls the old one, which issues without an allowance), guard_final_invoice
+-- and triggers, issue_final_invoice_with_allowances beside an unchanged
+-- issue_final_invoice (the previous release calls that one, which issues
+-- without an allowance), guard_final_invoice
 -- and get_invoice_with_billing_positions replaced with their signatures (the
 -- reader answers two keys more).
 -- Not rollback-safe for an issued Schlussrechnung with a Skonto (accepted
@@ -294,10 +295,11 @@ $$;
 -- share of the whole work's net the deducted Anzahlungsrechnungen reach, compared exactly
 -- (lib/invoices/prepayment-skonto.ts; prepayment-skonto.property.test.ts holds the rule), and none when the
 -- office removed it. The work is locked before the draft, in the order a deleted work clears a draft's
--- reference. Then it copies the deductions and issues through the overload of 20270901100000, all in one transaction;
--- guard_final_invoice refuses allowances that are not the work's. A retry of the same press: issue_invoice
--- answers it with its first issue. Refusals: invalid_input, those of issue_invoice and of guard_final_invoice.
-create function public.issue_final_invoice(
+-- reference. Then it copies the deductions and issues through issue_final_invoice of 20270901100000, all in
+-- one transaction; guard_final_invoice refuses allowances that are not the work's. A retry of the same
+-- press: issue_invoice answers it with its first issue. Refusals: invalid_input, those of issue_invoice and
+-- of guard_final_invoice.
+create function public.issue_final_invoice_with_allowances(
   p_actor_id uuid,
   p_organization_id uuid,
   p_invoice_id uuid,
@@ -402,11 +404,11 @@ begin
     p_original_content_hash);
 end;
 $$;
-revoke all on function public.issue_final_invoice(
+revoke all on function public.issue_final_invoice_with_allowances(
   uuid, uuid, uuid, integer, uuid, jsonb, text, date, jsonb, jsonb, jsonb, boolean, jsonb, uuid, text, text, bigint,
   text
 ) from public, anon, authenticated;
-grant execute on function public.issue_final_invoice(
+grant execute on function public.issue_final_invoice_with_allowances(
   uuid, uuid, uuid, integer, uuid, jsonb, text, date, jsonb, jsonb, jsonb, boolean, jsonb, uuid, text, text, bigint,
   text
 ) to service_role;

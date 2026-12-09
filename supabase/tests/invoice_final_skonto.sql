@@ -56,7 +56,7 @@ declare
 begin
   foreach v_role in array array['anon', 'authenticated'] loop
     if has_function_privilege(v_role,
-        'public.issue_final_invoice(uuid,uuid,uuid,integer,uuid,jsonb,text,date,jsonb,jsonb,jsonb,boolean,jsonb,uuid,text,text,bigint,text)',
+        'public.issue_final_invoice_with_allowances(uuid,uuid,uuid,integer,uuid,jsonb,text,date,jsonb,jsonb,jsonb,boolean,jsonb,uuid,text,text,bigint,text)',
         'EXECUTE')
       or has_function_privilege(v_role,
         'public.set_invoice_prepayment_skonto(uuid,uuid,uuid,uuid,boolean)', 'EXECUTE')
@@ -202,7 +202,7 @@ create function pg_temp.issue_final(
   p_removed boolean default false,
   p_tiers jsonb default pg_temp.tiers()
 ) returns jsonb language sql as $$
-  select public.issue_final_invoice(p_actor, p_organization, pg_temp.id('final'), p_version, gen_random_uuid(),
+  select public.issue_final_invoice_with_allowances(p_actor, p_organization, pg_temp.id('final'), p_version, gen_random_uuid(),
     pg_temp.snapshot(), pg_temp.next_number(), (now() at time zone 'Europe/Berlin')::date, pg_temp.deductions(),
     p_totals, p_allowances, p_removed, p_tiers)
 $$;
@@ -291,7 +291,7 @@ from (values
 ) as cases(label, allowances, totals);
 -- A draft Anzahlung named among the deductions earns no tier: the copy never takes it.
 select pg_temp.expect_refusal('the 50 % tier through a draft Anzahlung', format(
-  'select public.issue_final_invoice(%L, %L, %L, 2, gen_random_uuid(), pg_temp.snapshot(), pg_temp.next_number(),
+  'select public.issue_final_invoice_with_allowances(%L, %L, %L, 2, gen_random_uuid(), pg_temp.snapshot(), pg_temp.next_number(),
     (now() at time zone ''Europe/Berlin'')::date, pg_temp.deductions() || %L::jsonb, %L, %L, false, pg_temp.tiers())',
   '38300000-0000-4000-8000-000000000002', '38300000-0000-4000-8000-000000000010', pg_temp.id('final'),
   jsonb_build_array(jsonb_build_object('invoiceId', pg_temp.id('drafted'), 'taxCategory', 'S',

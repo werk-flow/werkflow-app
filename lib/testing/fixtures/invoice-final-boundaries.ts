@@ -150,7 +150,7 @@ world.rpc = ({ name, args }) => {
       ? { data: null, error: null }
       : { data: null, error: { code: 'P0001', message: 'invoice_not_found' } };
   }
-  if (name === 'issue_final_invoice') {
+  if (name === 'issue_final_invoice_with_allowances') {
     return {
       data: {
         invoiceNumber: args.p_expected_number,
@@ -217,7 +217,7 @@ assert.deepEqual(await issueInvoice({ ...issueInput, deductedInvoiceIds: [instal
   invoiceNumber: 'RE-2037-001',
   originalFiled: true,
 });
-const issued = world.rpcCalls.filter((call) => call.name === 'issue_final_invoice');
+const issued = world.rpcCalls.filter((call) => call.name === 'issue_final_invoice_with_allowances');
 assert.equal(issued.length, 1);
 assert.ok(
   !world.rpcCalls.some((call) => call.name === 'issue_invoice'),
@@ -271,7 +271,7 @@ assert.deepEqual(
   await issueInvoice({ ...issueInput, deductedInvoiceIds: [instalmentId], expectedSkontoBasisPoints: 200 }),
   { success: true, invoiceNumber: 'RE-2037-001', originalFiled: true },
 );
-const skontoCall = world.rpcCalls.find((entry) => entry.name === 'issue_final_invoice');
+const skontoCall = world.rpcCalls.find((entry) => entry.name === 'issue_final_invoice_with_allowances');
 // Computed while the Skonto stood: a removal since then is refused under the draft's lock.
 assert.equal(skontoCall?.args.p_prepayment_skonto_removed, false);
 // And the work's tiers it came from: an order converted since then is refused under the work's lock.
@@ -307,7 +307,7 @@ assert.ok(
   'findings' in credit && credit.findings.some((finding) => finding.label.startsWith('Skonto für Anzahlung')),
   JSON.stringify(credit),
 );
-assert.ok(!world.rpcCalls.some((entry) => entry.name === 'issue_final_invoice'));
+assert.ok(!world.rpcCalls.some((entry) => entry.name === 'issue_final_invoice_with_allowances'));
 
 // Removed by the office: nothing comes off, and the issue confirms none.
 draft = finalDraft(10000, 'anzahlungsrechnung', true);
@@ -322,7 +322,7 @@ assert.equal(
     .success,
   true,
 );
-const removedCall = world.rpcCalls.find((entry) => entry.name === 'issue_final_invoice');
+const removedCall = world.rpcCalls.find((entry) => entry.name === 'issue_final_invoice_with_allowances');
 assert.deepEqual([removedCall?.args.p_allowances, removedCall?.args.p_prepayment_skonto_removed], [[], true]);
 
 // Charging-basis tiers are recorded on work without an offer, but W1c issues with offer tiers only.
@@ -334,7 +334,9 @@ assert.deepEqual(
   await issueInvoice({ ...issueInput, deductedInvoiceIds: [instalmentId], expectedSkontoBasisPoints: null }),
   { success: true, invoiceNumber: 'RE-2037-001', originalFiled: true },
 );
-const chargingBasisCall = world.rpcCalls.find((entry) => entry.name === 'issue_final_invoice');
+const chargingBasisCall = world.rpcCalls.find(
+  (entry) => entry.name === 'issue_final_invoice_with_allowances',
+);
 assert.deepEqual(chargingBasisCall?.args.p_skonto_tiers, []);
 assert.deepEqual(chargingBasisCall?.args.p_allowances, []);
 skontoFromChargingBasis = false;

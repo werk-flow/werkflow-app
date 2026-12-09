@@ -201,7 +201,7 @@ async function issueChecked(
     }),
   };
   const { data, error } = issue.final
-    ? await admin.rpc('issue_final_invoice', { ...args, ...issue.final })
+    ? await admin.rpc('issue_final_invoice_with_allowances', { ...args, ...issue.final })
     : await admin.rpc('issue_invoice', args);
   const issued = issuedSchema.safeParse(data);
   const registeredOther = issued.success && issued.data.originalDocumentId !== stored?.documentId;

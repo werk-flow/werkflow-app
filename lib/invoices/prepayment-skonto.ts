@@ -90,7 +90,7 @@ export function allowancePercentOf(allowances: readonly InvoiceAllowanceEntry[])
   return allowances[0]?.percentBasisPoints ?? null;
 }
 
-/** The rows as issue_final_invoice copies them, each with its VAT category and reason. */
+/** The rows as issue_final_invoice_with_allowances copies them, each with its VAT category and reason. */
 export function storedAllowances(
   allowances: readonly InvoiceAllowanceEntry[],
 ): Array<InvoiceAllowanceEntry & { taxCategory: 'S' | 'Z'; reasonCode: string; reason: string }> {
