@@ -11,44 +11,16 @@ import {
 } from './database-functions';
 import unclaimedRetryKeys from './unclaimed-retry-keys.json';
 
-// Tier 2 for "the function locks the rows, repeats the state checks"
-// (docs/technical/code-quality.md, "Write related rows"). A database function
-// that decides on a row it did not lock decides on a state that a concurrent
-// call may change before the write commits. Each rule reads the latest
-// committed definition of every function in public and app_private:
-//
-// 1. A function that bumps a row's version (`update … set version = … + 1`)
-//    locks that table before it (`for update` or `for no key update` in an
-//    earlier statement), or filters the update on the expected version. It
-//    names what its caller saw or a retry key: a parameter `p_expected_…`,
-//    `p_…version…`, `p_…revision…`, `p_operation_id` or `p_…attempt_key`, or
-//    versions inside a JSON parameter (`->>'version'`). A trigger acts on the
-//    row its statement changed and needs no key.
-// 2. A clock event (`insert into public.time_entries`) is written with the
-//    person's clock locked as a clock transition locks it: their
-//    `employee_records` row, for update, in an earlier statement.
-// 3. A job's project copied into another row (`select … project_id … into …
-//    from public.jobs`) is read with a lock a project move waits for (`for
-//    share` or stronger), so the copy cannot miss the move.
-// 4. A public function that takes a retry key (`p_…attempt_key`,
-//    `p_idempotency_key`, `p_operation_id`) claims it with
-//    `app_private.claim_write_attempt(organization, actor, key, '<its name>',
-//    request)` after an earlier statement guards that actor, and before any
-//    `return`. A guard refuses on its own: `perform` of a guard named to raise
-//    (`lock_…actor…`, `assert_…`, `require_…`), or `if not <predicate>(…)
-//    then raise`. Guard and claim run on every path: outside an `if` or a
-//    loop, and the claim as its own statement (`perform …` or `v := …`). The claim refuses the key's reuse with a changed request, another
-//    operation or another actor; claimed before the check, it would answer a
-//    caller the check refuses, and a repeat answered before the claim
-//    compares nothing.
-//
-// 4. A state read into a scalar or record that gates a later write, or an EXISTS
-//    state predicate guarding a write, holds a share-or-stronger row lock before
-//    the decision, or the write compares the state read. Older reads and reviewed
-//    indirect locks live in unlocked-state-reads.json, which only shrinks.
-//
-// A semantic race (a reviewed value overwritten, a preview booked against a
-// changed article) stays a review point.
+// Tier 2 for row-lock and replay rules in docs/technical/code-quality.md, "Write related rows".
+// Scan the latest committed public and app_private definitions. Version bumps lock first or
+// compare the expected version, and take an expected-version or retry key (JSON versions count).
+// A trigger already acts on its statement's row and needs no key. Clock writes first lock the
+// employee record for update. Job-project copies hold for share or stronger against project moves.
+// Retry claims follow a raising actor guard, precede every return and run on every path as a
+// standalone perform or assignment. They bind the operation, actor and request to the key.
+// State decisions hold a share-or-stronger row lock or compare that same state on write.
+// unlocked-state-reads.json records older findings and reviewed indirect locks; it only shrinks.
+// Semantic races, such as a reviewed value overwritten or a changed preview booked, stay in review.
 
 /** Reviewed version bumps, keyed `function::table`, with the reason the rule does not fit. Shrink only. */
 const VERSION_BUMP_EXEMPTIONS: Readonly<Record<string, string>> = {
@@ -279,6 +251,33 @@ function selectedStates(
       : [];
   });
 }
+/** The outer predicate only. A subquery cannot supply the outer write's comparison. */
+function statePredicate(statement: string): string | undefined {
+  let depth = 0;
+  const outer = statement.replace(/\(|\)|[^()]+/g, (part) => {
+    if (part === '(') depth += 1;
+    if (part === ')') depth = Math.max(0, depth - 1);
+    return part === '(' || part === ')' || depth > 0 ? ' '.repeat(part.length) : part;
+  });
+  return outer
+    .split(/\bwhere\b/)[1]
+    ?.split(/\b(?:for|returning|order|group|limit|offset|then)\b/)[0]
+    ?.trim();
+}
+const STATE_SELECTOR = /^(?:id|organization_id)=[a-z_][a-z_0-9]*(?:\.[a-z_][a-z_0-9]*)?$/;
+/** Separate locks support plain id selectors, optionally narrowed by the same organization. */
+function stateRowsCovered(lock: string, read: string, table: string): boolean {
+  if (/\b(?:join|limit|offset|skip|union)\b/.test(lock)) return false;
+  const terms = (statement: string): string[] =>
+    (statePredicate(statement) ?? '')
+      .replace(new RegExp(String.raw`\b${stateReadAlias(statement, table)}\.`, 'g'), '')
+      .split(/\band\b/)
+      .map((term) => term.replace(/\s+/g, ''));
+  const held = terms(lock);
+  const decided = terms(read.slice(read.search(/\bselect\b/)));
+  const keyed = !/\bor\b/.test(read) && held.some((term) => term.startsWith('id='));
+  return keyed && held.every((term) => STATE_SELECTOR.test(term) && decided.includes(term));
+}
 /** A later same-table write compares the state with the exact value it read. */
 function stateComparedOnWrite(tail: string, table: string, reference: string, column: string): boolean {
   const write = new RegExp(String.raw`\b(?:update|delete\s+from)\s+(?:public\.)?${table}\b[^;]*`, 'g');
@@ -289,14 +288,14 @@ function stateComparedOnWrite(tail: string, table: string, reference: string, co
     writes.every((item) => {
       write.lastIndex = 0;
       const statement = write.exec(statementAt(tail, item.index))?.[0];
-      const where = statement?.split(/\bwhere\b/)[1];
+      const where = statement ? statePredicate(statement) : undefined;
       const target = new RegExp(
         String.raw`^(?:update|delete\s+from)\s+(?:public\.)?${table}\b(?:\s+(?:as\s+)?([a-z_][a-z_0-9]*))?`,
       ).exec(statement ?? '')?.[1];
       const alias = target && !NOT_AN_ALIAS.test(target) ? target : table;
       return (
         !!where &&
-        !/\bor\b/.test(where) &&
+        !/\b(?:or|case)\b/.test(where) &&
         new RegExp(
           String.raw`(?:^|\band)\s*(?:${alias}\.)?${column}\s*=\s*${reference}(?=\s*(?:and\b|returning\b|$))`,
         ).test(where)
@@ -306,7 +305,7 @@ function stateComparedOnWrite(tail: string, table: string, reference: string, co
 }
 const STATE_WRITE_GLOBAL = new RegExp(STATE_WRITE.source, 'g');
 /** A top-level lock before the read protects the state, even when that read has no lock clause. */
-function stateLockedBefore(code: string, index: number, table: string): boolean {
+function stateLockedBefore(code: string, index: number, table: string, read: string): boolean {
   let start = 0;
   return code
     .slice(0, index)
@@ -316,7 +315,7 @@ function stateLockedBefore(code: string, index: number, table: string): boolean 
         openBlocks(code.slice(0, start) + statement.slice(0, statement.search(/\b(?:select|perform)\b/))) ===
           0 &&
         locksTable(statement, table, SHARE_OR_STRONGER) &&
-        !/\b(?:[a-z_][a-z_0-9]*_)?(?:status|state)\b/.test(statement.split(/\bwhere\b/)[1] ?? '');
+        stateRowsCovered(statement, read, table);
       start += statement.length + 1;
       return locked;
     });
@@ -328,7 +327,10 @@ function unlockedStateDecisions(functions: readonly DatabaseFunction[]): Map<str
     const code = outsideQuotes(fn.body);
     for (const read of code.matchAll(SELECT_INTO)) {
       const [, selection = '', targets = '', table = ''] = read;
-      if (locksTable(read[0], table, SHARE_OR_STRONGER) || stateLockedBefore(code, read.index, table))
+      if (
+        locksTable(read[0], table, SHARE_OR_STRONGER) ||
+        stateLockedBefore(code, read.index, table, read[0])
+      )
         continue;
       const after = code.slice(read.index + read[0].length);
       if (!STATE_WRITE.test(after) && !fn.isTrigger) continue;
@@ -369,7 +371,7 @@ function unlockedStateDecisions(functions: readonly DatabaseFunction[]): Map<str
       )
         continue;
       if (!fn.isTrigger && !STATE_WRITE.test(code.slice(read.index + read[0].length))) continue;
-      if (stateLockedBefore(code, read.index, table)) continue;
+      if (stateLockedBefore(code, read.index, table, read[0])) continue;
       problems.set(
         `${fn.signature}::${table}`,
         `${fn.file}: checks ${table} state in EXISTS before its lock`,
@@ -480,12 +482,9 @@ describe('the probes catch the flagged code', () => {
   });
 
   test('SQL text inside a string or a dollar quote locks nothing', () => {
-    const sql = (lock: string): string =>
-      [
-        'create function public.quoted(p_id uuid, p_expected_version bigint) returns void language plpgsql as $$ begin',
-        `  ${lock};`,
-        '  update public.plans set version = version + 1 where id = p_id; end $$;',
-      ].join('\n');
+    const sql = (lock: string): string => `create function public.quoted(p_id uuid, p_expected_version bigint)
+      returns void language plpgsql as $$ begin ${lock};
+      update public.plans set version = version + 1 where id = p_id; end $$;`;
     expect([
       ...unguardedVersionBumps(planted(sql("raise notice 'select 1 from public.plans for update'"))).keys(),
     ]).toEqual(['public.quoted::plans']);
@@ -526,113 +525,122 @@ describe('the probes catch the flagged code', () => {
   });
 
   test('app#539: an invoice-line guard must lock the parent before its state predicate', () => {
-    const sql = (before: string, lock = ''): string =>
-      [
-        'create function app_private.guard_issued_invoice_lines() returns trigger language plpgsql as $$ begin',
-        before,
-        '  if exists (select 1 from public.invoices invoice',
-        "    where invoice.status <> 'entwurf' and invoice.id = old.invoice_id",
-        `    ${lock}) then raise exception 'invoice_issued'; end if;`,
-        "  return case when tg_op = 'DELETE' then old else new end; end $$;",
-      ].join('\n');
+    const sql = (
+      before: string,
+      lock = '',
+    ): string => `create function app_private.guard_issued_invoice_lines()
+      returns trigger language plpgsql as $$ begin ${before}
+      if exists (select 1 from public.invoices invoice
+        where invoice.status <> 'entwurf' and invoice.id = old.invoice_id ${lock})
+      then raise exception 'invoice_issued'; end if;
+      return case when tg_op = 'DELETE' then old else new end; end $$;`;
     const lock = 'perform 1 from public.invoices invoice where invoice.id = old.invoice_id for share;';
-    expect([...unlockedStateDecisions(planted(sql(''))).keys()]).toEqual([
-      'app_private.guard_issued_invoice_lines()::invoices',
-    ]);
+    const rejected = [
+      ...[
+        '',
+        lock.replace('old.invoice_id', 'new.invoice_id'),
+        lock.replace('for share', 'limit 1 for share'),
+        lock.replace('for share', 'for share skip locked'),
+        lock.replace('where invoice.id', "where invoice.status <> 'entwurf' and invoice.id"),
+        `if false then ${lock} end if;`,
+      ].map((before) => sql(before)),
+      sql('', 'for share'),
+      sql('').replace('if exists', 'if false then null; elsif exists'),
+      sql(lock).replace('and invoice.id = old.invoice_id', 'or invoice.id = new.invoice_id'),
+    ];
+    for (const source of rejected) {
+      expect([...unlockedStateDecisions(planted(source)).keys()], source).toEqual([
+        'app_private.guard_issued_invoice_lines()::invoices',
+      ]);
+    }
     expect(unlockedStateDecisions(planted(sql(lock))).size).toBe(0);
-    expect(
-      unlockedStateDecisions(
-        planted(sql(lock.replace('where invoice.id', "where invoice.status <> 'entwurf' and invoice.id"))),
-      ).size,
-    ).toBe(1);
-    expect(
-      unlockedStateDecisions(planted(sql('').replace('if exists', 'if false then null; elsif exists'))).size,
-    ).toBe(1);
-    // Locking only a matching row can miss an uncommitted transition into the refused state.
-    expect(unlockedStateDecisions(planted(sql('', 'for share'))).size).toBe(1);
-    expect(unlockedStateDecisions(planted(sql(`if false then ${lock} end if;`))).size).toBe(1);
   });
 
   test('state reads lock before the decision, or the write compares the state that was read', () => {
-    const sql = (
-      read: string,
+    const read = 'select job.status into v_status from public.jobs job where job.id = p_id';
+    const lock = 'perform 1 from public.jobs job where job.id = p_id for update;';
+    const compared = 'update public.jobs set status = p_status where id = p_id and status = v_status;';
+    type Slots = Partial<Record<'read' | 'before' | 'after' | 'write', string>>;
+    const sql = ({
+      read: source = `${read};`,
       before = '',
       after = '',
       write = 'update public.jobs set status = p_status where id = p_id;',
-    ): string => `create function public.state_write(p_id uuid, p_status text) returns void language plpgsql as $$
+    }: Slots = {}): string =>
+      `create function public.state_write(p_id uuid, p_status text) returns void language plpgsql as $$
       declare v_status text; v_job record; v_id uuid; begin
-      ${before} ${read}
+      ${before} ${source}
       if v_status = 'fertig' then raise exception 'terminal'; end if;
       ${after} ${write}
       end $$;`;
-    const read = 'select job.status into v_status from public.jobs job where job.id = p_id';
-    const lock = 'perform 1 from public.jobs job where job.id = p_id for update;';
-    const count = (source: string): number => unlockedStateDecisions(planted(source)).size;
-    const compared = 'update public.jobs set status = p_status where id = p_id and status = v_status;';
-    const first = 'update public.jobs set status = p_status where status = v_status and id = p_id;';
-    const aliased =
-      'update public.jobs job set status = p_status where job.status = v_status and job.id = p_id;';
     const rejected = [
-      sql(`${read};`),
-      sql(`${read} for key share;`),
-      sql(
-        'select job.status into v_status from public.jobs job join public.projects project on project.id = job.project_id where job.id = p_id for update of project;',
-      ),
-      sql(`${read};`, '', lock),
-      sql(`${read};`, `if p_status is null then ${lock} end if;`),
-      sql(`${read};`, `raise notice '${lock}';`),
-      sql(`${read};`, `execute $q$${lock}$q$;`),
-      sql(`${read};`, `-- ${lock}\n`),
+      sql(),
+      sql({ read: `${read} for key share;` }),
+      sql({
+        read: 'select job.status into v_status from public.jobs job join public.projects project on project.id = job.project_id where job.id = p_id for update of project;',
+      }),
+      sql({ after: lock }),
+      sql({ before: `if p_status is null then ${lock} end if;` }),
+      sql({ before: `raise notice '${lock}';` }),
+      sql({ before: `execute $q$${lock}$q$;` }),
+      sql({ before: `-- ${lock}\n` }),
       ...['not (status = v_status)', 'status = v_status is false', 'state = v_status'].map((term) =>
-        sql(`${read};`, '', '', compared.replace('status = v_status', term)),
+        sql({ write: compared.replace('status = v_status', term) }),
       ),
-      sql(`${read};`, '', '', compared.replace('and status', 'or status')),
-      sql(`${read};`, '', '', `${compared} insert into public.events (id) values (p_id);`),
-      sql(
-        `${read};`,
-        '',
-        '',
-        'update public.jobs job set status = p_status from public.projects project where job.id = p_id and project.status = v_status;',
-      ),
-      sql(`${read};`, '', `${read};`, compared),
-      sql(`${read};`, '', `if p_status is null then ${read}; end if;`, compared),
-      sql(`${read};`).replace(
-        "if v_status = 'fertig'",
-        "if p_id is null then null; elsif v_status = 'fertig'",
-      ),
-      sql(
-        'select job.id, job.status into v_id, v_status from public.jobs job; select id into v_id from public.projects;',
-      ),
-      sql(`${read}; if p_status is null then ${read} for update; end if;`),
-      sql(`${read};`).replace(
+      sql({ write: compared.replace('and status', 'or status') }),
+      sql({ write: `${compared} insert into public.events (id) values (p_id);` }),
+      sql({
+        write:
+          'update public.jobs job set status = p_status from public.projects project where job.id = p_id and project.status = v_status;',
+      }),
+      sql({
+        write:
+          'update public.jobs job set status = coalesce((select p_status where job.status = v_status and p_id is not null), p_status) where job.id = p_id;',
+      }),
+      sql({ after: `${read};`, write: compared }),
+      sql({ after: `if p_status is null then ${read}; end if;`, write: compared }),
+      sql().replace("if v_status = 'fertig'", "if p_id is null then null; elsif v_status = 'fertig'"),
+      sql({
+        read: 'select job.id, job.status into v_id, v_status from public.jobs job; select id into v_id from public.projects;',
+      }),
+      sql({ read: `${read}; if p_status is null then ${read} for update; end if;` }),
+      sql().replace(
         "if v_status = 'fertig' then raise exception 'terminal'; end if;",
         "case v_status when 'fertig' then raise exception 'terminal'; end case;",
       ),
-      sql('select job.id, job.status into v_id, v_status from public.jobs job where job.id = p_id;'),
-      sql('select job.* into strict v_job from public.jobs job where job.id = p_id;').replaceAll(
+      sql({
+        read: 'select job.id, job.status into v_id, v_status from public.jobs job where job.id = p_id;',
+      }),
+      sql({ read: 'select job.* into strict v_job from public.jobs job where job.id = p_id;' }).replaceAll(
         'if v_status',
         'if v_job.status',
       ),
-      sql(`${read};`).replaceAll('job.status', 'job.execution_state'),
+      sql().replaceAll('job.status', 'job.execution_state'),
     ];
     const accepted = [
       ...['for share', 'for update', 'for no key update', 'for update of job'].map((clause) =>
-        sql(`${read} ${clause};`),
+        sql({ read: `${read} ${clause};` }),
       ),
-      sql(`${read};`, lock),
-      sql(`${read};`, '', '', compared),
-      sql(`${read};`, '', '', first),
-      sql(`${read};`, '', '', aliased),
-      sql(`${read};`, '', '', 'return;'),
-      sql(`${read};`).replace("if v_status = 'fertig'", 'if p_id is null'),
-      sql(`${read}; ${read} for update;`),
-      sql('select * into v_job from public.jobs where id = p_id for share;').replaceAll(
+      sql({ before: lock }),
+      sql({ write: compared }),
+      sql({ write: 'update public.jobs set status = p_status where status = v_status and id = p_id;' }),
+      sql({
+        write: 'update public.jobs job set status = p_status where job.status = v_status and job.id = p_id;',
+      }),
+      sql({
+        write:
+          'update public.jobs job set status = coalesce((select p_status where p_id is not null), p_status) where job.status = v_status and job.id = p_id;',
+      }),
+      sql({ write: 'return;' }),
+      sql().replace("if v_status = 'fertig'", 'if p_id is null'),
+      sql({ read: `${read}; ${read} for update;` }),
+      sql({ read: 'select * into v_job from public.jobs where id = p_id for share;' }).replaceAll(
         'if v_status',
         'if v_job.status',
       ),
     ];
-    for (const source of rejected) expect(count(source), source).toBe(1);
-    for (const source of accepted) expect(count(source), source).toBe(0);
+    for (const source of rejected) expect(unlockedStateDecisions(planted(source)).size, source).toBe(1);
+    for (const source of accepted) expect(unlockedStateDecisions(planted(source)).size, source).toBe(0);
   });
 
   test('app#673: a repeat that compares only the customer fails; a claim after the actor check passes', () => {
@@ -640,22 +648,17 @@ describe('the probes catch the flagged code', () => {
     const guard = '  perform app_private.lock_office_actor(p_organization_id, p_actor_id);';
     type Slots = { beforeCheck?: string; check?: string; afterCheck?: string; afterReplay?: string };
     const sql = ({ beforeCheck = '', check = guard, afterCheck = '', afterReplay = '' }: Slots): string =>
-      [
-        'create function public.record_client_price_condition(p_actor_id uuid, p_organization_id uuid,',
-        '  p_client_id uuid, p_attempt_key uuid, p_material_discount_tenths integer)',
-        'returns jsonb language plpgsql as $$ declare v_earlier public.client_price_conditions; begin',
-        beforeCheck,
-        check,
-        afterCheck,
-        '  select * into v_earlier from public.client_price_conditions condition',
-        '  where condition.organization_id = p_organization_id and condition.attempt_key = p_attempt_key;',
-        '  if found then',
-        "    if v_earlier.client_id <> p_client_id then raise exception 'invalid_input'; end if;",
-        "    return jsonb_build_object('conditionId', v_earlier.id);",
-        '  end if;',
-        afterReplay,
-        '  return null; end $$;',
-      ].join('\n');
+      `create function public.record_client_price_condition(p_actor_id uuid, p_organization_id uuid,
+        p_client_id uuid, p_attempt_key uuid, p_material_discount_tenths integer)
+      returns jsonb language plpgsql as $$ declare v_earlier public.client_price_conditions; begin
+      ${beforeCheck} ${check} ${afterCheck}
+      select * into v_earlier from public.client_price_conditions condition
+      where condition.organization_id = p_organization_id and condition.attempt_key = p_attempt_key;
+      if found then
+        if v_earlier.client_id <> p_client_id then raise exception 'invalid_input'; end if;
+        return jsonb_build_object('conditionId', v_earlier.id);
+      end if;
+      ${afterReplay} return null; end $$;`;
     const claim = (operation = 'record_client_price_condition'): string =>
       `  perform app_private.claim_write_attempt(p_organization_id, p_actor_id, p_attempt_key, '${operation}',
     jsonb_build_object('clientId', p_client_id, 'material', p_material_discount_tenths));`;
@@ -745,15 +748,14 @@ describe('the probes catch the flagged code', () => {
   });
 
   test("finding 182: a job's project copied without a lock fails, and `for share` passes", () => {
-    const sql = (lock: string): string =>
-      [
-        'create function public.plan_job_material(p_organization_id uuid, p_job_id uuid)',
-        'returns uuid language plpgsql as $$ declare v_project_id uuid; begin',
-        '  select job.project_id into v_project_id from public.jobs job',
-        `  where job.id = p_job_id and job.organization_id = p_organization_id${lock};`,
-        '  insert into public.job_material_lines (job_id, project_id) values (p_job_id, v_project_id);',
-        '  return null; end $$;',
-      ].join('\n');
+    const sql = (
+      lock: string,
+    ): string => `create function public.plan_job_material(p_organization_id uuid, p_job_id uuid)
+      returns uuid language plpgsql as $$ declare v_project_id uuid; begin
+      select job.project_id into v_project_id from public.jobs job
+      where job.id = p_job_id and job.organization_id = p_organization_id${lock};
+      insert into public.job_material_lines (job_id, project_id) values (p_job_id, v_project_id);
+      return null; end $$;`;
     expect(unlockedJobProjectCopies(planted(sql('')))).toHaveLength(1);
     expect(unlockedJobProjectCopies(planted(sql('\n    for key share')))).toHaveLength(1);
     expect(unlockedJobProjectCopies(planted(sql('\n    for share')))).toEqual([]);
