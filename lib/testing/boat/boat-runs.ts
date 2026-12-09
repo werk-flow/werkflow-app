@@ -52,6 +52,7 @@ export function boatRunStart(repository: string, head: string | null): BoatRunSt
   try {
     return { startedAt: new Date().toISOString(), head, reports: reportFolders(repository) };
   } catch (error) {
+    // -- Cost reporting is optional; the verification result is recorded independently.
     console.warn(
       `[verify] The Boat run's cost is not recorded: ${error instanceof Error ? error.message : String(error)}`,
     );
@@ -90,6 +91,7 @@ export function recordBoatRun(
     mkdirSync(dirname(path), { recursive: true });
     appendFileSync(path, `${JSON.stringify(record)}\n`);
   } catch (error) {
+    // -- Cost reporting is optional; the verification result is recorded independently.
     console.warn(
       `[verify] The Boat run's cost record was not kept: ${error instanceof Error ? error.message : String(error)}`,
     );
