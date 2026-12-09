@@ -1,4 +1,107 @@
 {
   "reason": "A carry-over entry re-keys one lab reference to a new measurement digest when the measured code changed without changing what it counts; each entry names its own reason.",
-  "entries": []
+  "entries": [
+    {
+      "stepId": "lab.field.cold-start",
+      "fromDigest": "550ec4c31d4864dcee725c5e6a22fac305c7ecbffdb192c66b5d0a3779687e3f",
+      "toDigest": "5cb796d671998314326cecf17cf6ef9a8ba1e1102a2eefe241ea7ecbdbacde77",
+      "reason": "The recorder now awaits settleLiveShell after the usable result when the step loaded a document, before the final quiet wait. The reviewed reference counted the live shell's join catch-up (the route refresh and every subscribed read that the Postgres confirmation dispatches); the old recorder missed it only when that confirmation came more than QUIET_MS after the last request (werk-flow/werkflow-app#892 allows it 5 s). The counts the reference holds stay the same; the race that lowered them is gone."
+    },
+    {
+      "stepId": "lab.field.job-open",
+      "fromDigest": "a85a5531c186713490c285d344aa6640fcea14033c031ea7f203d388984768a2",
+      "toDigest": "e59e0a248fa1e4dbd09b94e61cdfdf1ea1929ea5c35485dd1c665100daed5891",
+      "reason": "This step's trigger loads no document (documents stays 0), so the recorder's added wait never runs and the step measures the same work."
+    },
+    {
+      "stepId": "lab.field.checklist-tick",
+      "fromDigest": "aae44ad46c9b694f007e5f09e05a706b81166d6f6af848a00737d325d6caaad2",
+      "toDigest": "3dc135b139617f8637dc56fe4d2717fc540f932725c10c3f1dae3edc00f4b13a",
+      "reason": "This step's trigger loads no document (documents stays 0), so the recorder's added wait never runs and the step measures the same work."
+    },
+    {
+      "stepId": "lab.field.evidence-add",
+      "fromDigest": "0d5f0a916673aea8009551d6fdd6c146222f3f7954fc94e69318371b82747ab6",
+      "toDigest": "80f1ad09944dd1621dcf9f85f0662737021f371e62a13951696e6dbee3316936",
+      "reason": "This step's trigger loads no document (documents stays 0), so the recorder's added wait never runs and the step measures the same work."
+    },
+    {
+      "stepId": "lab.field.clock-in",
+      "fromDigest": "3fcf7815e92f90b025a46697601384c7ee0d62dca9cc9552581b8c3bdca9c7bd",
+      "toDigest": "c325abbd57428815cf12565d656b53523e45bd994ae2d1e45302f7a5f46f2867",
+      "reason": "This step's trigger loads no document (documents stays 0), so the recorder's added wait never runs and the step measures the same work."
+    },
+    {
+      "stepId": "lab.field.idle-clocked-in",
+      "fromDigest": "44e1ce072b2d29e951a061c44c7b3ec7cbaccec0e6428b59feee794bc4cee214",
+      "toDigest": "61b53160f8c526870100a76ebc55e27efbb03d3184612d971c36a1f274d0ef3a",
+      "reason": "This step's trigger loads no document (documents stays 0), so the recorder's added wait never runs and the step measures the same work."
+    },
+    {
+      "stepId": "lab.field.clock-out",
+      "fromDigest": "6bfa1480d7d32a5684360ee2f450592781f5752a71db05e9caf1832e7feeb73c",
+      "toDigest": "9fa6f0628a2a8148c011fca9dcfbb12bbea38dbf3c5ecb0691d90494c7d450ea",
+      "reason": "This step's trigger loads no document (documents stays 0), so the recorder's added wait never runs and the step measures the same work."
+    },
+    {
+      "stepId": "lab.office.cold-start",
+      "fromDigest": "dd194789800d44dda412501de7c97e8186f3ae066fb0ff7c37a0492d02332c1c",
+      "toDigest": "18616583ce6702e8dc6bbcf6c2a7c79dd1c60e8632a77c2d5f5298e7ba45fd42",
+      "reason": "The recorder now awaits settleLiveShell after the usable result when the step loaded a document, before the final quiet wait. The reviewed reference counted the live shell's join catch-up (the route refresh and every subscribed read that the Postgres confirmation dispatches); the old recorder missed it only when that confirmation came more than QUIET_MS after the last request (werk-flow/werkflow-app#892 allows it 5 s). The counts the reference holds stay the same; the race that lowered them is gone."
+    },
+    {
+      "stepId": "lab.office.job-open",
+      "fromDigest": "6c03d2ad1f413ee819bdbd1208f6f4944ebfeea262a42bb4fed9a218ec7dd565",
+      "toDigest": "7b1b16f3f7f0796a1fc7d12882a775e2e0c58635e27699341e02c4944c5a3576",
+      "reason": "This step's trigger loads no document (documents stays 0), so the recorder's added wait never runs and the step measures the same work."
+    },
+    {
+      "stepId": "lab.office.job-back",
+      "fromDigest": "4a5fcc50e80d21f56d8caa548a6c61e69df0782327326c54948d9ed960d86960",
+      "toDigest": "23aad5453c86929e4497085566c816f5a6c2a08e03c0b9151e1aa9f1f5a889c9",
+      "reason": "This step's trigger loads no document (documents stays 0), so the recorder's added wait never runs and the step measures the same work."
+    },
+    {
+      "stepId": "lab.office.customer-find",
+      "fromDigest": "bbc6e784a88c05c49b3cf2643ec127bdda49defba3bc9240a9044bbb0f8e63b7",
+      "toDigest": "e051f1e08946524ce8ad848d7c392fab0c4a6a085ecef28c9a9886afab5276da",
+      "reason": "This step's trigger loads no document (documents stays 0), so the recorder's added wait never runs and the step measures the same work."
+    },
+    {
+      "stepId": "lab.office.job-create",
+      "fromDigest": "e7647ca92db8a09218bb8f699b6ad7b9436121be30e426b6b81f91f8be4edc4c",
+      "toDigest": "f094c914b12d2f863da0fde4303f54e4c16678cc54ea312f49638b1582ebffa3",
+      "reason": "This step's trigger loads no document (documents stays 0), so the recorder's added wait never runs and the step measures the same work."
+    },
+    {
+      "stepId": "lab.office.entry-open",
+      "fromDigest": "b1e85967ef6758faa27e51adc5544e2cabcad65217bd4e67993a4def6f2cca37",
+      "toDigest": "644248a19793e76db613c41c89bae0afd40ae6db4b4692b92ffaaada37be7b53",
+      "reason": "This step's trigger loads no document (documents stays 0), so the recorder's added wait never runs and the step measures the same work."
+    },
+    {
+      "stepId": "lab.office.visit-move",
+      "fromDigest": "d13e2461644951959461393f140ce8bc87326c4bb0afba845ef15cf4a34334a0",
+      "toDigest": "1f17535769f36341afde980c147cc0c289596e37d8f3aeda54f8b290dd6d6288",
+      "reason": "This step's trigger loads no document (documents stays 0), so the recorder's added wait never runs and the step measures the same work."
+    },
+    {
+      "stepId": "lab.office.time-approve",
+      "fromDigest": "0b4fd73b80bf55727cf956371965fe08a888fef934c2581a6540fe07e141fcce",
+      "toDigest": "12ac7b4248c568424d526d1028f0cb0df81ba8968933f68c1c01bc86cbedcb89",
+      "reason": "This step's trigger loads no document (documents stays 0), so the recorder's added wait never runs and the step measures the same work."
+    },
+    {
+      "stepId": "lab.admin.tasks-open",
+      "fromDigest": "49d2d86e7c4c64d85742c7cd519ef2a63676cc69a3f17c24a95cdf9e3b28cf92",
+      "toDigest": "6aa2bf3e781d0bacf6d124fe34b62f08d84dbd5ba825439bc5e0e12f1ef9a352",
+      "reason": "This step's trigger loads no document (documents stays 0), so the recorder's added wait never runs and the step measures the same work."
+    },
+    {
+      "stepId": "lab.admin.settings-open",
+      "fromDigest": "85883b81346c248c99d89df77bd0708278889d41821a3a9f4e7928c30b144845",
+      "toDigest": "5f9d333347e4c5bed120c6d6d20626ac9db951d300492a49580ed0a4beaed12d",
+      "reason": "This step's trigger loads no document (documents stays 0), so the recorder's added wait never runs and the step measures the same work."
+    }
+  ]
 }

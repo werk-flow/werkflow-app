@@ -3,7 +3,11 @@ import { resolve } from 'node:path';
 import { expectDefined } from '../../lib/testing/spec-support/expect-defined';
 import { expect, test } from './support/fixtures';
 import { seedCustomer } from './support/db/customers';
-import { getInstalledEquipmentState, seedInstalledEquipment } from './support/db/service';
+import {
+  getInstalledEquipmentState,
+  seedEquipmentJobLink,
+  seedInstalledEquipment,
+} from './support/db/service';
 import { seedJob, seedJobAssignment } from './support/db/work';
 import { ownedBerlinDateAtOffset } from './support/date-ownership';
 import { expectLiveWithin } from './support/live';
@@ -23,6 +27,7 @@ import {
   transitionInstalledEquipment,
   updateInstalledEquipmentModel,
 } from './support/steps/service';
+import { updateEquipmentFieldFacts } from './support/steps/equipment-field-facts';
 import { testData, textInDom, visibleText } from './support/steps/shared';
 import { openFieldWorkPack } from './support/steps/work';
 import { artifactsDirectory } from './support/world';
@@ -228,6 +233,64 @@ test.describe('P1-18 installed equipment vertical slice @P1-18', () => {
           'Typenschild für die Live-Aktualisierung berichtigt',
           beforeSubmit,
         ),
+    });
+  });
+
+  test('an office edit refreshes the Anlage in an assigned employee’s open work pack @P1-18-field-realtime @FRESHNESS', async ({
+    bueroPage,
+    employeePage,
+    world,
+  }) => {
+    const actor = { orgId: world.orgId, actorId: world.users.buero.id };
+    const siteName = `Heizraum Live ${world.runId}`;
+    const customer = await seedCustomer({
+      ...actor,
+      name: `Hausverwaltung Lindenhof ${world.runId}`,
+      sites: [{ name: siteName, isPrimary: true }],
+    });
+    const siteId = expectDefined(customer.siteIds.get(siteName), 'the field live site');
+    const jobNumber = `AUF-${world.runId}-ANL-LIVE`;
+    const jobId = await seedJob({
+      ...actor,
+      jobNumber,
+      title: 'Wärmepumpe prüfen',
+      clientId: customer.clientId,
+      siteId,
+    });
+    await seedJobAssignment({ ...actor, jobId, userId: world.users.employee.id });
+    const equipment = await seedInstalledEquipment({
+      ...actor,
+      clientId: customer.clientId,
+      siteId,
+      name: testData`Wärmepumpe vorher ${world.runId}`,
+    });
+    await seedEquipmentJobLink({ ...actor, jobId, equipment });
+    const pack = await openFieldWorkPack(employeePage, jobNumber);
+    await expect(pack).toContainText(testData`Wärmepumpe vorher ${world.runId}`);
+    await bueroPage.goto(`/service/anlagen/${equipment.equipmentNumber}`);
+    const facts = {
+      name: testData`Wärmepumpe berichtigt ${world.runId}`,
+      manufacturer: testData`Sonnenberg Technik`,
+      model: testData`WP 584`,
+      locationDetail: testData`Heizraum links`,
+      sourceNumber: testData`ALT-584`,
+    };
+    await expectLiveWithin(visibleText(employeePage, facts.name), {
+      label: 'P1-18 office equipment edit reaches the open assigned work pack',
+      actingPage: bueroPage,
+      mutation: (beforeSubmit) => updateEquipmentFieldFacts(bueroPage, facts, beforeSubmit),
+    });
+    await expect(pack).toContainText(facts.manufacturer);
+    await expect(pack).toContainText(facts.model);
+    await expect(pack).toContainText(facts.locationDetail);
+    await expect(pack).toContainText(facts.sourceNumber);
+    const saved = await getInstalledEquipmentState(world.orgId, equipment.equipmentNumber);
+    expect(saved.equipment).toMatchObject({
+      name: facts.name,
+      manufacturer: facts.manufacturer,
+      model: facts.model,
+      location_detail: facts.locationDetail,
+      source_number: facts.sourceNumber,
     });
   });
 });

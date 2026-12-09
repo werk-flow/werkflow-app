@@ -1,14 +1,18 @@
 import 'server-only';
 import type { ActionResult } from '@/lib/action-result';
+import type { ActionContext } from '@/lib/org/action-context';
 import type { AdminClient } from '@/lib/supabase/admin';
-import { getProvisionalTimeCorrectionProjection } from '@/lib/time-corrections/actions';
 import { loadApprovedCorrectionProjection } from '@/lib/time-corrections/approved-projection';
 import { keepEffectiveFacts } from '@/lib/time-corrections/person-corrections';
+import {
+  readProvisionalTimeCorrectionProjection,
+  type ProvisionalTimeCorrectionProjection,
+} from '@/lib/time-corrections/provisional-projection-read';
 import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
 import { getCanonicalTimeEntries } from './canonical-entries';
 import type { TimeEntry, TimeEntryStatus } from './types';
 
-// The projections getTimeEntries (entry-read-actions.ts) reads beside the
+// The projections the window read (entry-window-read.ts) reads beside the
 // legacy rows. The caller authorizes the organization and the subject first.
 
 /**
@@ -21,8 +25,8 @@ import type { TimeEntry, TimeEntryStatus } from './types';
  */
 export async function readWindowProjections(
   admin: AdminClient,
+  context: ActionContext,
   input: {
-    organizationId: string;
     from: string;
     to: string;
     /** Where segments and approved corrections are read to: the window's end, or the next midnight that closes its last day. */
@@ -35,10 +39,11 @@ export async function readWindowProjections(
   [
     ActionResult<{ entries: TimeEntry[] }, 'load_failed'>,
     TimeCorrectionApplicationProjection[],
-    Awaited<ReturnType<typeof getProvisionalTimeCorrectionProjection>>,
+    ProvisionalTimeCorrectionProjection,
   ]
 > {
-  const { organizationId, from, to, status, effectiveUserId } = input;
+  const organizationId = context.orgId;
+  const { from, to, status, effectiveUserId } = input;
   if (status && status !== 'approved') {
     return [{ success: true, entries: [] }, [], { entries: [], sources: [] }];
   }
@@ -52,7 +57,7 @@ export async function readWindowProjections(
     }),
     status
       ? Promise.resolve({ entries: [], sources: [] })
-      : getProvisionalTimeCorrectionProjection({ organizationId, from, to, userId: effectiveUserId }),
+      : readProvisionalTimeCorrectionProjection(context, { from, to, userId: effectiveUserId }),
   ]);
   return [
     canonical,

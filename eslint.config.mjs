@@ -14,6 +14,7 @@ import { fieldSyncRules } from './eslint-rules/field-sync-rules.mjs';
 import { packageRules } from './eslint-rules/package-rules.mjs';
 import { qualityRules } from './eslint-rules/quality-rules.mjs';
 import { realtimeRules } from './eslint-rules/realtime-rules.mjs';
+import { toolingCatchRules } from './eslint-rules/tooling-catch-rules.mjs';
 import { testHygieneRules } from './eslint-rules/test-hygiene-rules.mjs';
 import { uiRules } from './eslint-rules/ui-rules.mjs';
 import {
@@ -1089,6 +1090,12 @@ const eslintConfig = defineConfig([
     'tests/canary/.report/**',
     'tests/canary/.results/**',
     '.agent-logs/**',
+    // What Expo generates in the phone app: route types (`bun run mobile:typecheck`) and the
+    // native projects of `expo prebuild`, all git-ignored.
+    'apps/mobile/.expo/**',
+    'apps/mobile/expo-env.d.ts',
+    'apps/mobile/android/**',
+    'apps/mobile/ios/**',
   ]),
   // Everything (scripts and tests included): auth scope discipline.
   {
@@ -1385,7 +1392,7 @@ const eslintConfig = defineConfig([
   // component contract and browser spec waits on a fact instead of the clock,
   // holds no duration below a fixed number, runs once under its runner's shared
   // timeout, and is skipped only under a quarantine comment that names its
-  // planning issue. A unit test also reads no wall clock.
+  // planning issue. Clock reads need a pin in their execution scope.
   {
     files: ['lib/**/*.test.{ts,tsx,mjs}', 'tests/**/*.spec.ts', 'tests/**/support/**/*.ts'],
     plugins: { 'test-hygiene': testHygieneRules },
@@ -1399,11 +1406,21 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    files: ['lib/**/*.test.{ts,tsx,mjs}'],
+    files: ['**/*.test.{ts,tsx,mjs}', 'tests/**/*.spec.ts', 'lib/testing/fixtures/**/*.ts'],
     plugins: { 'test-hygiene': testHygieneRules },
     rules: {
       'test-hygiene/no-unpinned-clock': 'error',
     },
+  },
+  {
+    files: [
+      'scripts/**/*.{ts,tsx,js,mjs,cjs}',
+      'lib/testing/**/*.{ts,tsx,js,mjs,cjs}',
+      'ci/**/*.{ts,tsx,js,mjs,cjs}',
+      '.claude/hooks/**/*.{ts,tsx,js,mjs,cjs}',
+    ],
+    plugins: { tooling: toolingCatchRules },
+    rules: { 'tooling/no-fail-open-catch': 'error' },
   },
   // The runners and their configs set no retry and pass no repeat flag.
   {
@@ -1523,8 +1540,8 @@ const eslintConfig = defineConfig([
   },
   // Client state in components and hooks, registry included: a pending flag
   // is reset on the failure path too, a page-wide key listener skips a key
-  // that a dialog, menu or drag already consumed, and no effect only copies
-  // props or state into state.
+  // that a dialog, menu or drag already consumed, no effect only copies props
+  // or state into state, and a save's answer keeps the edits made meanwhile.
   {
     files: ['app/**/*.{ts,tsx}', 'components/**/*.{ts,tsx}', 'hooks/**/*.{ts,tsx}'],
     plugins: { ui: uiRules },
@@ -1532,6 +1549,7 @@ const eslintConfig = defineConfig([
       'ui/pending-reset-on-failure': 'error',
       'ui/global-key-handler-respects-consumed': 'error',
       'ui/no-derived-state-effect': ['error', { exceptions: derivedStateEffectExceptions }],
+      'ui/save-answer-keeps-newer-edits': 'error',
     },
   },
   // The page title's one home and the calendar header (it stays inside its

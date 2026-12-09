@@ -82,6 +82,7 @@ export function acknowledgedStart(path: string, commit: string): string | undefi
     const ack = startAckSchema.safeParse(JSON.parse(readFileSync(path, 'utf8')));
     return ack.success && ack.data.commit === commit ? ack.data.runUrl : undefined;
   } catch {
+    // -- Undefined means the start was not acknowledged, so the caller refuses it.
     return undefined;
   }
 }
@@ -417,7 +418,7 @@ async function planRun(
     try {
       record();
     } catch {
-      // Logged below.
+      // -- record stores start.failure before throwing; the next branch logs it and fails the run.
     }
   if (start.failure !== undefined) {
     deps.log(`[run] The run's start could not be recorded, so it does not start: ${start.failure}`);
@@ -469,6 +470,7 @@ async function startUnit(
   try {
     append?.(start);
   } catch (error) {
+    // -- The failed state is recorded before returning; the unit never counts as passed.
     deps.log(`[run] ${name}: not started, its start could not reach the ledger: ${message(error)}`);
     context.states.set(name, 'failed');
     return;
@@ -503,7 +505,7 @@ async function startUnit(
     try {
       append(end.receipt);
     } catch (error) {
-      // A receipt that cannot reach the ledger fails the job, as job.ts fails on it.
+      // -- The failed state is recorded before returning; the unit never counts as passed.
       deps.log(`[run] ${name}: its receipt could not reach the ledger: ${message(error)}`);
       context.states.set(name, 'failed');
       return;

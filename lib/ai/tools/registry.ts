@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { anfrageAnlegen } from '@/lib/ai/tools/anfrage-anlegen';
+import { angebotLesen } from '@/lib/ai/tools/angebot-lesen';
 import { artikelFinden } from '@/lib/ai/tools/artikel-finden';
 import { auftraegeFinden } from '@/lib/ai/tools/auftraege-finden';
 import { auftragLesen } from '@/lib/ai/tools/auftrag-lesen';
@@ -9,6 +10,8 @@ import { frageStellen } from '@/lib/ai/tools/frage-stellen';
 import { kundenFinden } from '@/lib/ai/tools/kunden-finden';
 import { lieferscheinLesen } from '@/lib/ai/tools/lieferschein-lesen';
 import { planZeigen } from '@/lib/ai/tools/plan-zeigen';
+import { positionenEntwerfen } from '@/lib/ai/tools/positionen-entwerfen';
+import { preiseLesen } from '@/lib/ai/tools/preise-lesen';
 import type { OrgRole } from '@/lib/roles';
 
 /** Every tool WerkFlow KI has. A tool ships here only with its boundary cases (B5). */
@@ -19,6 +22,9 @@ export const AI_TOOLS = [
   artikelFinden,
   lieferscheinLesen,
   anfrageAnlegen,
+  angebotLesen,
+  preiseLesen,
+  positionenEntwerfen,
   frageStellen,
   planZeigen,
 ] as const;
