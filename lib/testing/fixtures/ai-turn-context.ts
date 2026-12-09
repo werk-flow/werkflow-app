@@ -67,6 +67,7 @@ const ROLE_TOOLS = {
   employee: ['auftraege_finden', 'auftrag_lesen', 'frage_stellen', 'plan_zeigen'],
   admin: [
     'anfrage_anlegen',
+    'anfrage_lesen',
     'angebot_lesen',
     'artikel_finden',
     'auftraege_finden',

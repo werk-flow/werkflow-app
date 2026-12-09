@@ -83,6 +83,7 @@ const systemOf = (request: (typeof world.streamRequests)[number] | undefined) =>
     offeredTools(second),
     [
       'anfrage_anlegen',
+      'anfrage_lesen',
       'angebot_lesen',
       'artikel_finden',
       'auftraege_finden',

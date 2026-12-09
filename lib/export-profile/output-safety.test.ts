@@ -100,7 +100,9 @@ describe('output safety: the self-check', () => {
     const findings = selfCheckOutput([
       { file: 'profile.md', text: `# Export profile\n\n## Tables\n${line}` },
     ]);
-    expect(findings).toContainEqual({ file: 'profile.md', line: 4, kind, section: 'Tables' });
+    expect(findings).toContainEqual(
+      expect.objectContaining({ file: 'profile.md', line: 4, kind, section: 'Tables' }),
+    );
     expect(JSON.stringify(findings)).not.toContain(line);
   });
 

@@ -110,7 +110,8 @@ create function pg_temp.record(
     p_expected, p_key, p_valid_from, p_material, 50, 0, p_prices);
 $$;
 
--- Büro records the first version with its own price, and a repeat under the same key answers it.
+-- Büro records the first version with its own price, and a repeat of the same values under the same
+-- key answers it.
 do $$
 declare
   v_first jsonb;
@@ -139,12 +140,54 @@ begin
     raise exception 'the first version kept other own prices';
   end if;
   if pg_temp.record('38440000-0000-4000-8000-000000000002', '38440000-0000-4000-8000-000000000020', 0,
-      '38440000-0000-4000-8000-000000000101', '2037-01-02', 100, '[]') is distinct from v_first then
+      '38440000-0000-4000-8000-000000000101', '2037-01-02', 100,
+      '[{"leistungId": "38440000-0000-4000-8000-000000000080", "salePriceCents": 6800}]') is distinct from v_first then
     raise exception 'a repeat under the same key did not answer the first version';
   end if;
   if (select count(*) from public.client_price_conditions
       where client_id = '38440000-0000-4000-8000-000000000020') <> 1 then
     raise exception 'a repeat recorded a second version';
+  end if;
+end;
+$$;
+
+-- The same key with changed values is refused: answering the first version would report values
+-- as saved that it never stored (werk-flow/werkflow-app#673).
+select pg_temp.expect_refusal('a repeat with other own prices', $sql$
+  select pg_temp.record('38440000-0000-4000-8000-000000000002', '38440000-0000-4000-8000-000000000020', 0,
+    '38440000-0000-4000-8000-000000000101', '2037-01-02', 100, '[]')
+$sql$, 'attempt_changed');
+select pg_temp.expect_refusal('a repeat with another discount', $sql$
+  select pg_temp.record('38440000-0000-4000-8000-000000000002', '38440000-0000-4000-8000-000000000020', 0,
+    '38440000-0000-4000-8000-000000000101', '2037-01-02', 120,
+    '[{"leistungId": "38440000-0000-4000-8000-000000000080", "salePriceCents": 6800}]')
+$sql$, 'attempt_changed');
+
+-- A version saved before claims existed has no claim: its stored values decide. A changed repeat is
+-- refused; the unchanged one answers that version.
+reset role;
+insert into public.clients (id, organization_id, name, client_type, address) values
+('38440000-0000-4000-8000-000000000024', '38440000-0000-4000-8000-000000000010',
+ 'Bestandskundin Weber', 'privat', 'Ahornweg 3, 10115 Berlin');
+insert into public.client_price_conditions (
+  organization_id, client_id, version, valid_from, material_discount_tenths, arbeit_discount_tenths,
+  anfahrt_discount_tenths, attempt_key, created_by
+) values (
+  '38440000-0000-4000-8000-000000000010', '38440000-0000-4000-8000-000000000024', 1, '2037-01-02', 100, 50, 0,
+  '38440000-0000-4000-8000-000000000109', '38440000-0000-4000-8000-000000000002'
+);
+set local role service_role;
+select pg_temp.expect_refusal('a repeat of a version saved before claims', $sql$
+  select pg_temp.record('38440000-0000-4000-8000-000000000002', '38440000-0000-4000-8000-000000000024', 0,
+    '38440000-0000-4000-8000-000000000109', '2037-01-02', 120, '[]')
+$sql$, 'attempt_changed');
+do $$
+begin
+  if (pg_temp.record('38440000-0000-4000-8000-000000000002', '38440000-0000-4000-8000-000000000024', 0,
+      '38440000-0000-4000-8000-000000000109', '2037-01-02', 100, '[]') ->> 'version')::integer is distinct from 1
+    or (select count(*) from public.client_price_conditions
+      where client_id = '38440000-0000-4000-8000-000000000024') <> 1 then
+    raise exception 'an unchanged repeat of a version saved before claims did not answer it';
   end if;
 end;
 $$;
@@ -164,7 +207,7 @@ end;
 $$;
 
 -- Another organization's customer and Leistung, a field worker, an outsider and an archived
--- customer are refused; a key reused for another customer is no repeat.
+-- customer are refused; a key reused for another customer is a changed request.
 select pg_temp.expect_refusal('a foreign customer', $sql$
   select pg_temp.record('38440000-0000-4000-8000-000000000002', '38440000-0000-4000-8000-000000000029', 0,
     gen_random_uuid(), '2037-01-02', 100, '[]')
@@ -189,7 +232,7 @@ $sql$, 'client_archived');
 select pg_temp.expect_refusal('a key of another customer', $sql$
   select pg_temp.record('38440000-0000-4000-8000-000000000002', '38440000-0000-4000-8000-000000000021', 0,
     '38440000-0000-4000-8000-000000000101', '2037-01-02', 100, '[]')
-$sql$, 'invalid_input');
+$sql$, 'attempt_changed');
 select pg_temp.expect_refusal('one Leistung twice', $sql$
   select pg_temp.record('38440000-0000-4000-8000-000000000002', '38440000-0000-4000-8000-000000000021', 0,
     gen_random_uuid(), '2037-01-02', 100,

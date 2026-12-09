@@ -494,6 +494,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
       'email_change_boundaries.sql',
       'event_ledger_boundaries.sql',
       'realtime_deletions.sql',
+      'write_attempts.sql',
     ],
     ['*'],
   ],
