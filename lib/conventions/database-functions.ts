@@ -13,6 +13,8 @@ export type DatabaseFunction = {
   parameters: readonly string[];
   /** A trigger function acts on the row its statement changes and takes no parameters. */
   isTrigger: boolean;
+  /** Declared `stable` or `immutable`: it may read, but neither write nor lock a row. */
+  isReadOnly: boolean;
   /** The body between its dollar quotes, lower case, comments and simple identifier quotes removed. */
   body: string;
   /** The same body with quoted identifiers preserved for keyword-sensitive checks. */
@@ -192,11 +194,14 @@ export function latestDatabaseFunctions(migrations: readonly Migration[]): Datab
       if (!tag) continue;
       const close = after.indexOf(tag[0], tag.index + tag[0].length);
       const quotedBody = after.slice(tag.index + tag[0].length, close < 0 ? undefined : close);
+      // The attributes stand before the body, or after it in the same statement.
+      const attributes = `${after.slice(list.length, tag.index)} ${after.slice(close < 0 ? after.length : close).split(';')[0] ?? ''}`;
       functions.set(signature, {
         signature,
         name,
         parameters: (declarations ?? []).flatMap((item) => (item.name ? [item.name] : [])),
         isTrigger: /\breturns\s+trigger\b/.test(after.slice(list.length, tag.index)),
+        isReadOnly: /(?<![.\w])(?:stable|immutable)\b/.test(outsideQuotes(attributes)),
         body: quotedBody.replace(/"([a-z_][a-z_0-9]*)"/g, '$1'),
         quotedBody,
         file,
