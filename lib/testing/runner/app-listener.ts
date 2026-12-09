@@ -60,7 +60,7 @@ function workingDirectoryOf(processId: string): string | undefined {
   try {
     return readlinkSync(`/proc/${processId}/cwd`);
   } catch {
-    // The process ended during the inspection; the caller reports it as gone.
+    // -- No readable process directory supplies no listener identity, so the caller cannot claim ownership.
     return undefined;
   }
 }
@@ -109,6 +109,7 @@ function processIdentity(processId: number): { groupId: number; start: string } 
   try {
     stat = readFileSync(`/proc/${processId}/stat`, 'utf8');
   } catch {
+    // -- An unreadable process identity cannot authorize signalling that process group.
     return undefined;
   }
   // The fields after the command name in parentheses start at field 3: pgrp is field 5, starttime 22.

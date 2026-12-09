@@ -10,7 +10,6 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
@@ -18,6 +17,9 @@ import { describeFailure } from '@/lib/action-messages';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import { saveBillingStep } from '@/lib/orders/billing-actions';
 import {
+  festpreisAmountCents,
+  festpreisKey,
+  festpreisOpenCents,
   heldBalance,
   initialRowForm,
   openOf,
@@ -28,7 +30,7 @@ import {
   rowAmountCents,
   rowFieldId,
   sourceKey,
-  type RowChoice,
+  stepForms,
   type RowForm,
 } from '@/lib/orders/billing-form';
 import {
@@ -39,10 +41,13 @@ import {
   type BillingReview,
   type BillingSource,
   type BillingStep,
+  type FestpreisSource,
   type SaveBillingStepInput,
 } from '@/lib/orders/billing-types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { ChoiceField, ReasonField, type RowFieldProps } from './billing-row-fields';
 import { StepHistory } from './billing-step-history';
+import { ChargingBasisNote, FestpreisRow } from './festpreis-row';
 
 const SAVE_FAILED = 'Der Schritt konnte nicht gespeichert werden. Versuche es erneut.';
 const SAVE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
@@ -53,17 +58,10 @@ const SAVE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   source_not_found: 'Eine Position gibt es so nicht mehr. Lade die Seite neu.',
   step_not_found: 'Den Schritt, den du korrigierst, gibt es nicht. Lade die Seite neu.',
   step_is_correction: 'Eine Korrektur lässt sich nicht korrigieren. Korrigiere den ursprünglichen Schritt.',
-  work_without_order: 'Diese Arbeit hat keinen Auftragsumfang.',
+  work_without_order: 'Diese Arbeit hat weder einen Auftragsumfang noch eine Abrechnungsgrundlage.',
+  basis_changed: 'Inzwischen wurde die Abrechnungsgrundlage geändert. Lade die Seite neu.',
   work_not_found: 'Diese Arbeit gibt es nicht mehr.',
 };
-
-const CHOICE_LABELS: Record<RowChoice, string> = {
-  skip: 'Nicht in diesem Schritt',
-  billable: 'Abrechenbar',
-  excluded: 'Ausschließen',
-};
-
-const CHOICES = Object.keys(CHOICE_LABELS).filter((choice): choice is RowChoice => choice in CHOICE_LABELS);
 
 function priceLabel(price: Pick<BillingPrice, 'priceQuantity'> & { amountCents: number }, unitLabel: string) {
   return `${formatEuroCents(price.amountCents)} je ${price.priceQuantity === 1 ? '' : `${price.priceQuantity} `}${unitLabel}`;
@@ -82,7 +80,7 @@ function useStepSave(review: BillingReview, onSaved: () => void) {
   const { run, isPending } = usePendingTask();
   const settle = useSettleOnChange(review.steps.length);
   const [error, setError] = useState<string | null>(null);
-  const save = (step: Pick<SaveBillingStepInput, 'positions' | 'correction'>) =>
+  const save = (step: Pick<SaveBillingStepInput, 'positions' | 'correction' | 'expectedBasisVersion'>) =>
     run(async () => {
       setError(null);
       const since = settle.markChange();
@@ -106,40 +104,7 @@ function useStepSave(review: BillingReview, onSaved: () => void) {
   return { save, isPending, error, setError };
 }
 
-type RowProps = {
-  source: BillingSource;
-  form: RowForm;
-  errors: Readonly<Record<string, string>>;
-  disabled: boolean;
-  onChange: (form: RowForm) => void;
-};
-
-/** „Nicht in diesem Schritt“, „Abrechenbar“ or „Ausschließen“. */
-function ChoiceField({ id, form, errors, disabled, onChange }: Omit<RowProps, 'source'> & { id: string }) {
-  return (
-    <Field label="Entscheidung" htmlFor={id} error={errors[id]}>
-      <Select
-        value={form.choice}
-        disabled={disabled}
-        onValueChange={(value) => {
-          const choice = CHOICES.find((candidate) => candidate === value);
-          if (choice) onChange({ ...form, choice });
-        }}
-      >
-        <SelectTrigger id={id} className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {CHOICES.map((choice) => (
-            <SelectItem key={choice} value={choice}>
-              {CHOICE_LABELS[choice]}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </Field>
-  );
-}
+type RowProps = RowFieldProps & { source: BillingSource };
 
 /** A source's decision, quantity, price (but an order line's, which is fixed) and exclusion reason. */
 function SourceControls({ source, form, errors, disabled, onChange }: RowProps) {
@@ -185,23 +150,13 @@ function SourceControls({ source, form, errors, disabled, onChange }: RowProps) 
           />
         </Field>
       )}
-      {form.choice === 'excluded' && (
-        <Field
-          label="Grund"
-          htmlFor={rowFieldId(key, 'reason')}
-          required
-          error={errors[rowFieldId(key, 'reason')]}
-        >
-          <Input
-            id={rowFieldId(key, 'reason')}
-            value={form.reason}
-            maxLength={500}
-            placeholder="z. B. Gewährleistung"
-            disabled={disabled}
-            onChange={(event) => onChange({ ...form, reason: event.target.value })}
-          />
-        </Field>
-      )}
+      <ReasonField
+        id={rowFieldId(key, 'reason')}
+        form={form}
+        errors={errors}
+        disabled={disabled}
+        onChange={onChange}
+      />
     </div>
   );
 }
@@ -272,7 +227,37 @@ function SourceRow({ source, form, errors, disabled, onChange }: RowProps) {
   );
 }
 
-/** The review's sources in sections: each order, each released change, material, time and travel. */
+/** The net amount the step's billable rows add up to, as the save would value them. */
+function stepNetCents(
+  review: BillingReview,
+  sources: readonly BillingSource[],
+  forms: Readonly<Record<string, RowForm>>,
+): number {
+  const { festpreis } = review;
+  const festpreisForm = festpreis && forms[festpreisKey(festpreis)];
+  return sources.reduce(
+    (sum, source) => {
+      const form = forms[sourceKey(source)];
+      return sum + ((form && rowAmountCents(source, form, review.steps)) ?? 0);
+    },
+    (festpreis && festpreisForm && festpreisAmountCents(festpreis, festpreisForm)) ?? 0,
+  );
+}
+
+/** The first open row's decision, marked when the office chose nothing: the Festpreis's first. */
+function nothingChosen(
+  sources: readonly BillingSource[],
+  festpreis: FestpreisSource | null,
+): Record<string, string> {
+  const openSource = sources.find((source) => openOf(source) !== 0);
+  const openKey =
+    festpreis && festpreisOpenCents(festpreis) > 0
+      ? festpreisKey(festpreis)
+      : openSource && sourceKey(openSource);
+  return openKey ? { [rowFieldId(openKey, 'choice')]: 'Wähle mindestens eine Position.' } : {};
+}
+
+/** The order lines per order, the used material, and the approved time and travel. */
 function SourceSections({
   review,
   row,
@@ -324,26 +309,25 @@ function SourceSections({
 
 function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepSave }) {
   const sources = reviewSources(review);
-  const [edited, setEdited] = useState<Record<string, RowForm>>({});
-  // What each row shows, adds to the total and saves: its edit, or its default, also for a source a
-  // refresh added.
-  const forms: Record<string, RowForm> = Object.fromEntries(
-    sources.map((source) => [sourceKey(source), edited[sourceKey(source)] ?? initialRowForm(source)]),
+  const { festpreis } = review;
+  const [draft, setDraft] = useState<{ rows: Record<string, RowForm>; basisVersion: number | null } | null>(
+    null,
   );
+  // Capture the version with the first edit. Until then, defaults follow the latest review.
+  const reviewedBasisVersion = draft ? draft.basisVersion : (review.chargingBasis?.version ?? null);
+  const edit = (key: string, form: RowForm) =>
+    setDraft((current) => ({
+      rows: { ...current?.rows, [key]: form },
+      basisVersion: current ? current.basisVersion : (review.chargingBasis?.version ?? null),
+    }));
+  const forms = stepForms(sources, festpreis, draft?.rows ?? {});
+  const festpreisForm = festpreis && forms[festpreisKey(festpreis)];
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { save, isPending, error, setError } = stepSave;
-  const netCents = sources.reduce((sum, source) => {
-    const form = forms[sourceKey(source)];
-    return sum + ((form && rowAmountCents(source, form, review.steps)) ?? 0);
-  }, 0);
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    const parsed = parseStepForm(sources, forms);
-    const open = sources.find((source) => openOf(source) !== 0);
-    const nothing: Record<string, string> =
-      parsed.ok && parsed.value.length === 0 && open
-        ? { [rowFieldId(sourceKey(open), 'choice')]: 'Wähle mindestens eine Position.' }
-        : {};
+    const parsed = parseStepForm(sources, forms, festpreis);
+    const nothing = parsed.ok && parsed.value.length === 0 ? nothingChosen(sources, festpreis) : {};
     const fieldErrors = parsed.ok ? nothing : parsed.errors;
     setErrors(fieldErrors);
     if (focusFirstInvalidField(fieldErrors) || !parsed.ok) return;
@@ -351,7 +335,7 @@ function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepS
       setError('Es ist nichts mehr offen.');
       return;
     }
-    void save({ positions: parsed.value, correction: null });
+    void save({ positions: parsed.value, correction: null, expectedBasisVersion: reviewedBasisVersion });
   };
   const row = (source: BillingSource) => (
     <SourceRow
@@ -360,16 +344,31 @@ function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepS
       form={forms[sourceKey(source)] ?? initialRowForm(source)}
       errors={errors}
       disabled={isPending}
-      onChange={(form) => setEdited((current) => ({ ...current, [sourceKey(source)]: form }))}
+      onChange={(form) => edit(sourceKey(source), form)}
     />
   );
   return (
     <form onSubmit={submit} noValidate className="space-y-6">
+      {review.chargingBasis && <ChargingBasisNote basis={review.chargingBasis} />}
+      {festpreis && festpreisForm && (
+        <section aria-labelledby="billing-festpreis-title" className="space-y-3">
+          <SectionTitle id="billing-festpreis-title">Festpreis</SectionTitle>
+          <FestpreisRow
+            festpreis={festpreis}
+            form={festpreisForm}
+            errors={errors}
+            disabled={isPending}
+            onChange={(form) => edit(festpreisKey(festpreis), form)}
+          />
+        </section>
+      )}
       <SourceSections review={review} row={row} />
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4 shadow-xs">
         <p className="text-sm">
           Netto abrechenbar in diesem Schritt:{' '}
-          <span className="font-medium tabular-nums">{formatEuroCents(netCents)}</span>
+          <span className="font-medium tabular-nums">
+            {formatEuroCents(stepNetCents(review, sources, forms))}
+          </span>
         </p>
         <Button type="submit" pending={isPending} disabled={isPending}>
           Schritt speichern
@@ -459,11 +458,7 @@ function CorrectionForm({
   );
 }
 
-/**
- * „Abrechnung prüfen“ of a job or project with an order: the next step's
- * form, or a correction of a saved step, and every saved step with its
- * positions and kept costs.
- */
+/** „Abrechnung prüfen“: a new step or correction, and the saved steps with their kept costs. */
 export function BillingReviewContent({ review }: { review: BillingReview }) {
   const [correcting, setCorrecting] = useState<BillingStep | null>(null);
   // The step form starts afresh after its own accepted save only: a step another person saved keeps
@@ -482,8 +477,14 @@ export function BillingReviewContent({ review }: { review: BillingReview }) {
           stepSave={stepSave}
           onClose={() => setCorrecting(null)}
         />
-      ) : (
+      ) : review.orders.length || review.chargingBasis ? (
         <StepForm key={savedSteps} review={review} stepSave={stepSave} />
+      ) : (
+        // Only a job whose project's order superseded its Abrechnungsgrundlage holds steps without either.
+        <p className="text-sm text-muted-foreground">
+          Der Auftragsumfang des Projekts hat die Abrechnungsgrundlage dieses Auftrags abgelöst. Neue Schritte
+          erfasst du im Projekt; die bisherigen Schritte kannst du hier korrigieren.
+        </p>
       )}
       <StepHistory
         steps={review.steps}

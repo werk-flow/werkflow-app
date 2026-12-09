@@ -12,7 +12,7 @@ Adapted for WerkFlow from t3dotgg/tstack (MIT, [license](../LICENSE-tstack)).
 3. Write the title. It becomes the squash commit: plain English, what changes for the user or developer, no type prefix. Copy the style of `git log --oneline origin/main`.
 4. Write the body in the sections of `.github/pull_request_template.md`:
    - **Problem:** what was wrong or missing, and for whom, in the owner's terms. Then how the change solves it. Never open with a file inventory.
-   - **Verification:** one line on how you proved it, then what you ran and saw.
+   - **Verification:** one line on how you proved it, then what you ran and saw. A PR that fixes a defect pastes the output of `bun run test:fails-first`: its regression tests must fail on the base's source. Name only the regression tests when other changed tests are guards (`bun run test:fails-first -- <test file>`). For an SQL or browser test, record the command and its failure without the fix.
    - **Review:** the [review level](../../../docs/technical/coderabbit.md#choose-the-review-level) with its reason, and the sol-loop line for level 1 and 2.
    - End with the model and harness that did the work, as the template shows.
 5. Check the title, body and attachments for secrets and personal data.

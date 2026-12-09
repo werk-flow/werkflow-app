@@ -2,7 +2,7 @@ import 'server-only';
 
 import type { ActionResult } from '@/lib/action-result';
 import { logReadFailure } from '@/lib/data/read-request-cache';
-import { resolveActionContextFor } from '@/lib/org/action-context';
+import { type ActionContext, resolveActionContextFor } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import { uuidSchema } from '@/lib/validation/uuid';
@@ -21,12 +21,17 @@ export async function getClosedTimePeriods(organizationId: string): Promise<Clos
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const caller = await resolveActionContextFor(parsed.data);
   if (!caller.success) return caller;
+  return readClosedTimePeriods(caller.context);
+}
+
+/** The closed periods of the caller's organization; the caller's membership is established. */
+export async function readClosedTimePeriods(context: ActionContext): Promise<ClosedTimePeriodsResult> {
   const { data, error } = await readCompleteRows(
     (from, to) =>
       createSupabaseAdminClient()
         .from('time_periods')
         .select('period_start_date, period_end_date')
-        .eq('organization_id', parsed.data)
+        .eq('organization_id', context.orgId)
         .eq('state', 'closed')
         .order('period_start_date')
         .order('id')

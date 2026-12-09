@@ -5,6 +5,7 @@ import { z } from '@/lib/zod';
 import { MAX_CONDITION_LEISTUNG_PRICES, MAX_DISCOUNT_TENTHS } from './customer-conditions';
 import { MAX_PRICE_CENTS } from './money';
 import { MAX_PACKAGE_LINES } from './packages';
+import { MAX_TEXT_BLOCK_CHARACTERS, TEXT_BLOCK_KINDS } from './text-blocks';
 import { LEISTUNG_TAX_RATES, leistungKindSchema } from './types';
 
 // The inputs of the Leistung actions. The forms check the same limits before
@@ -87,6 +88,22 @@ export const setPackageArchivedSchema = z.object({ packageId: uuidSchema, archiv
 /** A Paket to insert into an offer, priced for the offer's customer. */
 export const readOfferPackageSchema = z.object({ offerId: uuidSchema, packageId: uuidSchema });
 
+/** A new Textbaustein, or the next version of one at the version its form was filled from. */
+export const saveTextBlockSchema = z
+  .object({
+    /** The organization that rendered the form: another active one meanwhile refuses the save. */
+    organizationId: uuidSchema,
+    textBlockId: uuidSchema.nullable(),
+    expectedVersion: z.number().int().min(0),
+    /** One key per text: a press repeated after a lost answer answers the first save. */
+    attemptKey: uuidSchema,
+    kind: z.enum(TEXT_BLOCK_KINDS),
+    name: z.string().trim().min(1).max(200),
+    body: z.string().trim().min(1).max(MAX_TEXT_BLOCK_CHARACTERS),
+  })
+  .refine((input) => (input.textBlockId === null) === (input.expectedVersion === 0));
+export const setTextBlockArchivedSchema = z.object({ textBlockId: uuidSchema, archived: z.boolean() });
+
 export type LeistungFieldsInput = z.input<typeof leistungFieldsSchema>;
 export type CreateLeistungInput = z.input<typeof createLeistungSchema>;
 export type UpdateLeistungInput = z.input<typeof updateLeistungSchema>;
@@ -97,3 +114,5 @@ export type SavePackageInput = z.input<typeof savePackageSchema>;
 export type PackageLineInput = z.input<typeof packageLineSchema>;
 export type SetPackageArchivedInput = z.input<typeof setPackageArchivedSchema>;
 export type ReadOfferPackageInput = z.input<typeof readOfferPackageSchema>;
+export type SaveTextBlockInput = z.input<typeof saveTextBlockSchema>;
+export type SetTextBlockArchivedInput = z.input<typeof setTextBlockArchivedSchema>;

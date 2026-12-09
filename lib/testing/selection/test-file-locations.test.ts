@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 
 // bunfig.toml roots Bun's test discovery at lib/, and group unit:all
-// (test-groups.ts) lists lib/**/*.test.{ts,tsx,mjs}. Playwright and
+// (test-groups.ts) lists lib/**/*.test.{ts,tsx,mjs} and the phone app's
+// apps/mobile/src/**/*.test.{ts,tsx}, which scripts/run-unit-tests.ts names. Playwright and
 // tests/ui-contracts/run.ts read tests/**/*.spec.ts, and the group inventory of
 // `bun run test:coverage` checks that each spec belongs to a group. A file named
 // like a test anywhere else runs under no runner and passes by never failing.
@@ -13,6 +14,7 @@ import { resolve } from 'node:path';
 const TEST_NAME = /[._](?:test|spec)\.[cm]?[jt]sx?$/;
 const RUNNER_LOCATIONS: ReadonlyArray<{ pattern: RegExp; runner: string }> = [
   { pattern: /^lib\/.+\.test\.(?:ts|tsx|mjs)$/, runner: 'bun run test:unit, group unit:all' },
+  { pattern: /^apps\/mobile\/src\/.+\.test\.(?:ts|tsx)$/, runner: 'bun run test:unit, group unit:all' },
   {
     pattern: /^tests\/.+\.spec\.ts$/,
     runner: 'Playwright and tests/ui-contracts/run.ts, groups in test-groups.ts',
@@ -39,7 +41,7 @@ describe('test files sit where a runner executes them', () => {
   test('no test-named file lies outside the runner locations', () => {
     expect(
       misplacedTestFiles(listRepositoryFiles()),
-      `Move a unit test to lib/**/*.test.{ts,tsx,mjs} and a browser spec to tests/**/*.spec.ts. Runners: ${RUNNER_LOCATIONS.map((location) => location.runner).join('; ')}.`,
+      `Move a unit test to lib/**/*.test.{ts,tsx,mjs} (the phone app's to apps/mobile/src/) and a browser spec to tests/**/*.spec.ts. Runners: ${RUNNER_LOCATIONS.map((location) => location.runner).join('; ')}.`,
     ).toEqual([]);
   });
 

@@ -1,6 +1,8 @@
+// Rule test: failed reads keep their failure, retry and open editor reachable.
 import { expect, test } from 'bun:test';
 import ts from 'typescript';
 import { listProductSources, parseProductSource } from './product-sources';
+import { clientReadVisibilityFindings } from './client-read-visibility';
 
 // Tier 2 for "a read error is a failure the caller shows" (AGENTS.md "4. Code
 // quality and maintainability"; docs/technical/code-quality.md). A reader that
@@ -373,5 +375,161 @@ test('a failed read is a failure the caller shows, never empty data', () => {
   expect(
     Object.keys(ALLOWED_BEST_EFFORT).filter((key) => !findings.includes(key)),
     'These allowlisted reads are no longer findings; remove them from ALLOWED_BEST_EFFORT.',
+  ).toEqual([]);
+});
+
+const EXISTING_CLIENT_VISIBILITY_BREACHES: Readonly<Record<string, string>> = {
+  'components/auftraege/project-detail/work-lead-section.tsx::WorkLeadSection::panel: failed refresh unmounts WorkLeadDialog':
+    'The work-lead editor needs an opening snapshot plus a rendered contract for panel/member failures and write settlement. Tracked in docs/technical/enforcement-ladder-backlog.md.',
+};
+
+test('a failed client refresh keeps the region retry and open dialogs mounted', () => {
+  const findings = listProductSources(['app', 'components', 'hooks']).flatMap((file) =>
+    clientReadVisibilityFindings(file),
+  );
+  expect(
+    findings.filter((finding) => !(finding in EXISTING_CLIENT_VISIBILITY_BREACHES)),
+    'Keep RegionLoadError/SectionError and its retry reachable after a failed read, with or without last data. Keep an open dialog mounted from its opening snapshot instead of gating it on refreshed data (docs/technical/code-quality.md, "Show every failure").',
+  ).toEqual([]);
+  expect(
+    Object.keys(EXISTING_CLIENT_VISIBILITY_BREACHES).filter((key) => !findings.includes(key)),
+    'Remove repaired entries from EXISTING_CLIENT_VISIBILITY_BREACHES.',
+  ).toEqual([]);
+});
+
+test('a nullable refreshed prop cannot decide the open dialog lifetime', () => {
+  // Reduced from the pre-fix customer payment-terms section. The error renders,
+  // but the same nullable prop also unmounts the editor and drops typed values.
+  const before = `function ClientPaymentTermsSection({ terms }) {
+    const [open, setOpen] = useState(false);
+    return <section>
+      {terms ? <p>{terms.own}</p> : <RegionLoadError>Lesen fehlgeschlagen.</RegionLoadError>}
+      {open && terms && <PaymentTermsDialog terms={terms} onClose={() => setOpen(false)} />}
+    </section>;
+  }`;
+  expect(clientReadVisibilityFindings('components/probe.tsx', before)).toEqual([
+    'components/probe.tsx::ClientPaymentTermsSection::terms: failed refresh unmounts PaymentTermsDialog',
+  ]);
+  const after = before
+    .replace('[open, setOpen] = useState(false)', '[openedWith, setOpenedWith] = useState(null)')
+    .replace('open && terms &&', 'openedWith &&')
+    .replace('terms={terms}', 'terms={terms ?? openedWith}')
+    .replace('setOpen(false)', 'setOpenedWith(null)');
+  expect(clientReadVisibilityFindings('components/probe.tsx', after)).toEqual([]);
+  for (const errorReturn of [
+    'if (!terms) return <RegionLoadError>Lesen fehlgeschlagen.</RegionLoadError>;',
+    'if (!terms) { return <RegionLoadError>Lesen fehlgeschlagen.</RegionLoadError>; }',
+  ]) {
+    const early = `function ClientPaymentTermsSection({ terms }) {
+      const [open] = useState(false);
+      ${errorReturn}
+      return open && <PaymentTermsDialog terms={terms} />;
+    }`;
+    expect(clientReadVisibilityFindings('components/probe.tsx', early)).toEqual([
+      'components/probe.tsx::ClientPaymentTermsSection::terms: failed refresh unmounts PaymentTermsDialog',
+    ]);
+  }
+  expect(
+    clientReadVisibilityFindings(
+      'app/probe.tsx',
+      `async function DialogData() {
+    const options = await readOptions();
+    if (!options.success) return <RegionLoadError>Lesen fehlgeschlagen.</RegionLoadError>;
+    return <CreateRequestDialog options={options.items} />;
+  }`,
+    ),
+  ).toEqual([]);
+});
+
+test('client read failures stay reachable on first failure, refresh and retry', () => {
+  const base = `function Options() {
+    const read = useClientRead({ read: load, deps: [] });
+    const data = read.data;
+    PLACEHOLDER
+    return <>{read.failure && <SectionError failure={read.failure} />}</>;
+  }`;
+  const scan = (source: string) => clientReadVisibilityFindings('components/probe.tsx', source);
+  expect(scan(base.replace('PLACEHOLDER', ''))).toEqual([]);
+  expect(scan(base.replace('PLACEHOLDER', 'if (!data) return null;'))).toEqual([
+    'components/probe.tsx::Options::read.data: failure/retry hidden without last data',
+    'components/probe.tsx::Options::read.data: failure/retry hidden without last data during retry',
+  ]);
+  expect(scan(base.replace('PLACEHOLDER', 'if (data) return <Rows data={data} />;'))).toEqual([
+    'components/probe.tsx::Options::read.data: failure/retry hidden with last data',
+    'components/probe.tsx::Options::read.data: failure/retry hidden with last data during retry',
+  ]);
+  expect(
+    scan(base.replace('PLACEHOLDER', '').replace('read.failure &&', 'data && read.failure &&')),
+  ).toHaveLength(2);
+  expect(
+    scan(base.replace('PLACEHOLDER', '').replace('read.failure &&', '!data && read.failure &&')),
+  ).toHaveLength(2);
+  expect(scan(base.replace('PLACEHOLDER', 'if (!data && !read.failure) return <Skeleton />;'))).toEqual([]);
+  expect(
+    scan(base.replace('PLACEHOLDER', 'if (read.loading && !read.failure) return <Skeleton />;')),
+  ).toEqual([]);
+  expect(scan(base.replace('PLACEHOLDER', 'if (read.loading) return <Skeleton />;'))).toEqual([
+    'components/probe.tsx::Options::read.data: failure/retry hidden without last data during retry',
+    'components/probe.tsx::Options::read.data: failure/retry hidden with last data during retry',
+  ]);
+  expect(scan(base.replace('PLACEHOLDER', 'if (!data && read.loading) return <Skeleton />;'))).toEqual([
+    'components/probe.tsx::Options::read.data: failure/retry hidden without last data during retry',
+  ]);
+});
+
+test('destructured reads and a second region cannot conceal a hidden retry', () => {
+  const source = `function Options() {
+    const { data: rows, failure: failed, loading: pending } = useClientRead({ read: load });
+    return <>
+      <SectionError failure={other.failure} />
+      {rows && failed && <SectionError failure={failed} />}
+    </>;
+  }`;
+  expect(clientReadVisibilityFindings('components/probe.tsx', source)).toEqual([
+    'components/probe.tsx::Options::rows: failure/retry hidden without last data',
+    'components/probe.tsx::Options::rows: failure/retry hidden without last data during retry',
+  ]);
+  expect(
+    clientReadVisibilityFindings('components/probe.tsx', source.replace('rows && failed', 'failed')),
+  ).toEqual([]);
+});
+
+test('removing the last error element cannot hide an explicit failed-read branch', () => {
+  const source = `function Qualifications() {
+    const planned = useClientRead({ read: load });
+    if (planned.failure) { return null; }
+    return <Rows data={planned.data} />;
+  }`;
+  expect(clientReadVisibilityFindings('components/probe.tsx', source)).toEqual([
+    'components/probe.tsx::Qualifications::planned.data: failure branch renders nothing',
+  ]);
+  expect(
+    clientReadVisibilityFindings(
+      'components/probe.tsx',
+      source.replace('return null;', 'return <SectionError failure={planned.failure} />;'),
+    ),
+  ).toEqual([]);
+  expect(
+    clientReadVisibilityFindings(
+      'components/probe.tsx',
+      source.replace('if (planned.failure)', 'if (!planned.failure)'),
+    ),
+  ).toEqual([]);
+});
+
+test('retrying a read keeps an open editor mounted beside its error', () => {
+  const source = `function Editor() {
+    const read = useClientRead({ read: load });
+    const [open] = useState(false);
+    return <>
+      {read.failure && <SectionError failure={read.failure} />}
+      {open && !read.loading && <EditDialog />}
+    </>;
+  }`;
+  expect(clientReadVisibilityFindings('components/probe.tsx', source)).toEqual([
+    'components/probe.tsx::Editor::read.data: failed refresh unmounts EditDialog',
+  ]);
+  expect(
+    clientReadVisibilityFindings('components/probe.tsx', source.replace('open && !read.loading', 'open')),
   ).toEqual([]);
 });
