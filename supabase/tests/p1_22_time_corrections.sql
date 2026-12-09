@@ -422,7 +422,7 @@ do $$
 begin
   if has_function_privilege(
     'authenticated',
-    'public.create_time_correction_request(uuid,uuid,uuid,uuid,text,text,text,text,jsonb,jsonb,jsonb,jsonb)',
+    'public.create_time_correction_request(uuid,uuid,uuid,uuid,text,text,text,text,jsonb,jsonb,jsonb,jsonb,text)',
     'EXECUTE'
   ) then raise exception 'authenticated can execute create RPC'; end if;
   if not has_function_privilege(

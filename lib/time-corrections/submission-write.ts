@@ -159,7 +159,7 @@ async function reachesClosedPeriod(organizationId: string, timestamps: string[])
 }
 
 /**
- * The checks of a first send, which a resend skips: no fact in a closed
+ * The checks of a first send: no fact in a closed
  * period, since its approval could never apply, and a recorded timeline the
  * proposal still fits. The timeline revision it fenced goes with the request.
  */
@@ -182,6 +182,49 @@ async function checkFirstSend(
   return timeline.success ? timeline : submissionRefusal(timeline.error);
 }
 
+/** What create_time_correction_request records: the proposal, its sources and its fence. */
+type RequestRecord = {
+  subjectEmployeeRecordId: string;
+  before: TimeCorrectionSnapshot;
+  proposed: TimeCorrectionSnapshot;
+  sources: TimeCorrectionSource[];
+  responsibilitySnapshot: { [key: string]: Json | undefined };
+};
+
+/** No proposal: a resend's record, which the database answers from the filed operation and never writes. */
+const RESEND_SNAPSHOT: TimeCorrectionSnapshot = { schemaVersion: 1, facts: [] };
+
+/** Calls the database function with the request's operation id and the hash of its content. */
+async function createRequest(
+  context: ActionContext,
+  input: SubmitTimeCorrectionInput,
+  record: RequestRecord,
+): Promise<TimeCorrectionSubmitResult> {
+  const { before, proposed, sources } = record;
+  const { data, error } = await createSupabaseAdminClient().rpc('create_time_correction_request', {
+    p_organization_id: context.orgId,
+    p_subject_employee_record_id: record.subjectEmployeeRecordId,
+    p_actor_id: context.userId,
+    p_operation_id: input.operationId,
+    p_kind: input.kind,
+    p_reason: input.reason,
+    p_source_scope_key: digest({
+      organizationId: context.orgId,
+      subjectEmployeeRecordId: record.subjectEmployeeRecordId,
+      sources,
+      proposedFacts: sources.length === 0 ? proposed.facts : undefined,
+    }),
+    p_source_fingerprint: digest({ sources, beforeSnapshot: before }),
+    p_before_snapshot: before,
+    p_proposed_snapshot: proposed,
+    p_sources: sources,
+    p_responsibility_snapshot: record.responsibilitySnapshot,
+    p_request_hash: requestHash(input),
+  });
+  if (error) return { success: false, error: timeCorrectionFailureCode(error.message) };
+  return toCorrectionResult(data);
+}
+
 /**
  * Whose time a submission may change: `own` only the caller's, as the phone
  * files it; `organization` whatever the caller's role and time-approval
@@ -193,9 +236,10 @@ type SubmissionScope = 'own' | 'organization';
  * Files one correction for an established caller in the input's
  * organization. Only Admin and Büro move time to another person, and never
  * in the `own` scope; a request for anyone but the caller rests on the
- * caller's time-approval responsibility. A resend of a filed operation
- * reaches the database function's idempotency check without the timeline and
- * closed-period checks, which judged the first send.
+ * caller's time-approval responsibility. A resend of an operation the caller
+ * filed goes from these checks straight to the database function's
+ * idempotency check: the recorded time it was judged against may have
+ * changed since, and the function answers from the filed operation.
  */
 export async function fileTimeCorrectionRequest(
   context: ActionContext,
@@ -219,9 +263,16 @@ export async function fileTimeCorrectionRequest(
 
   const responsibility = await submissionResponsibility(context.orgId, context.userId, subject);
   if (!responsibility.success) return submissionRefusal(responsibility.error);
-  let responsibilitySnapshot = responsibility.snapshot;
+  if (await correctionOperationExists(context.orgId, context.userId, input.operationId)) {
+    return createRequest(context, input, {
+      subjectEmployeeRecordId: subject.id,
+      before: RESEND_SNAPSHOT,
+      proposed: RESEND_SNAPSHOT,
+      sources: [],
+      responsibilitySnapshot: responsibility.snapshot,
+    });
+  }
 
-  const replaying = await correctionOperationExists(context.orgId, context.userId, input.operationId);
   const initialTimeline = await readCorrectionTimelineRevision(context.orgId);
   if (!initialTimeline.success) return submissionRefusal(initialTimeline.error);
   const sourceInputs = submissionSourceInputs(input);
@@ -240,37 +291,13 @@ export async function fileTimeCorrectionRequest(
     contexts: loaded.contexts,
   });
   if (!proposal.success) return submissionRefusal(proposal.error);
-  const { before: beforeSnapshot, proposed: effectiveProposedSnapshot, sources } = proposal;
-  if (!replaying) {
-    const fence = await checkFirstSend(context.orgId, proposal, initialTimeline.revision);
-    if (!fence.success) return fence;
-    responsibilitySnapshot = { ...responsibilitySnapshot, timelineRevision: fence.revision };
-  }
-  const sourceScopeKey = digest({
-    organizationId: context.orgId,
+  const fence = await checkFirstSend(context.orgId, proposal, initialTimeline.revision);
+  if (!fence.success) return fence;
+  return createRequest(context, input, {
     subjectEmployeeRecordId: subject.id,
-    sources,
-    proposedFacts: sources.length === 0 ? effectiveProposedSnapshot.facts : undefined,
+    before: proposal.before,
+    proposed: proposal.proposed,
+    sources: proposal.sources,
+    responsibilitySnapshot: { ...responsibility.snapshot, timelineRevision: fence.revision },
   });
-  const sourceFingerprint = digest({
-    sources,
-    beforeSnapshot,
-  });
-  const { data, error } = await createSupabaseAdminClient().rpc('create_time_correction_request', {
-    p_organization_id: context.orgId,
-    p_subject_employee_record_id: subject.id,
-    p_actor_id: context.userId,
-    p_operation_id: input.operationId,
-    p_kind: input.kind,
-    p_reason: input.reason,
-    p_source_scope_key: sourceScopeKey,
-    p_source_fingerprint: sourceFingerprint,
-    p_before_snapshot: beforeSnapshot,
-    p_proposed_snapshot: effectiveProposedSnapshot,
-    p_sources: sources,
-    p_responsibility_snapshot: responsibilitySnapshot,
-    p_request_hash: requestHash(input),
-  });
-  if (error) return { success: false, error: timeCorrectionFailureCode(error.message) };
-  return toCorrectionResult(data);
 }

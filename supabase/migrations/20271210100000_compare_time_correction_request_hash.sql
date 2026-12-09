@@ -64,6 +64,13 @@ begin
     or p_request_hash !~ '^[0-9a-f]{64}$'
   then raise exception 'time_correction_invalid_input'; end if;
 
+  -- One send of an operation id at a time: a concurrent send of the same id
+  -- waits here until the first commits, then meets its event and hash below
+  -- instead of the request function's own, unchecked replay answer.
+  perform pg_advisory_xact_lock(
+    hashtextextended('time_correction_operation:' || p_operation_id::text, 0)
+  );
+
   -- An operation id names one actor's one submission. Another actor or
   -- organization never learns that request's result, and other content is
   -- no resend of it.

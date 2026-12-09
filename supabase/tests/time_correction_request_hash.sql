@@ -96,9 +96,6 @@ begin
   if v_first ->> 'status' is distinct from 'submitted' or (v_first ->> 'replayed')::boolean then
     raise exception 'the first submission was not recorded';
   end if;
-  if (select request_hash from app_private.time_correction_request_hashes where operation_id = v_hashed)
-    is distinct from repeat('c', 64)
-  then raise exception 'the first submission kept no hash'; end if;
 
   -- The same operation id with the same hash is a resend: replayed, nothing new.
   v_result := pg_temp.file_request(v_employee, v_hashed, 'Einstempeln vergessen', repeat('c', 64));
@@ -139,9 +136,6 @@ begin
   if v_first ->> 'status' is distinct from 'submitted' then
     raise exception 'the 12-argument call filed no request';
   end if;
-  if exists (select 1 from app_private.time_correction_request_hashes where operation_id = v_unhashed) then
-    raise exception 'a call without a hash stored one';
-  end if;
 
   -- An operation filed without a hash, as every one before the hash, answers
   -- replayed to a resend with a hash and to one without.
@@ -169,6 +163,18 @@ end;
 $$;
 
 reset role;
+
+-- The hashes are read here as the test owner: the service role has no access to them.
+do $$
+begin
+  if (select request_hash from app_private.time_correction_request_hashes
+      where operation_id = '71500000-0000-4000-8000-000000000020') is distinct from repeat('c', 64)
+  then raise exception 'the first submission kept no hash'; end if;
+  if exists (select 1 from app_private.time_correction_request_hashes
+      where operation_id = '71500000-0000-4000-8000-000000000021')
+  then raise exception 'a call without a hash stored one'; end if;
+end;
+$$;
 
 -- Only the service role executes the wrapper, and nobody reads the hashes directly.
 do $$

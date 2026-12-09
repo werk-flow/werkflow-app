@@ -272,6 +272,32 @@ assert.deepEqual(
 );
 assert.equal(filed, 2);
 
+// A resend never rebuilds its proposal from recorded time that changed since
+// the first send: after the office removed the entry a filed deletion named,
+// the resend still answers replayed, and other content under its id still
+// answers idempotency_conflict.
+const deletion = operation({
+  payload: missedDay({ kind: 'delete', source: { kind: 'legacy_entry', id: ownEntryId }, proposedFacts: [] }),
+});
+assert.deepEqual(await send(bearerRequest({ operations: [deletion] })), {
+  operationId: deletion.operationId,
+  outcome: 'accepted',
+  code: 'accepted',
+});
+world.tables.time_entries = tableRows(world, 'time_entries').filter((entry) => entry.id !== ownEntryId);
+assert.deepEqual(await send(bearerRequest({ operations: [deletion] })), {
+  operationId: deletion.operationId,
+  outcome: 'replayed',
+  code: 'replayed',
+});
+assert.deepEqual(
+  await send(
+    bearerRequest({ operations: [{ ...deletion, payload: missedDay({ reason: 'Doppelt gestempelt' }) }] }),
+  ),
+  { operationId: deletion.operationId, outcome: 'rejected', code: 'idempotency_conflict' },
+);
+assert.equal(filed, 3);
+
 // Only the caller's own time, whatever the role: another person's record, a
 // fact or entry of another person, a foreign organization's record and a
 // reassignment are refused before the database function. The web still lets
