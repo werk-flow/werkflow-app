@@ -413,3 +413,34 @@ Field-sync v1 accepts `X-WerkFlow-Organization` with either authentication metho
 The header is a UUID hint, never permission. The server selects it only among the caller's current memberships, otherwise falls back to the first current membership. With no current membership, the request answers `403` with `rejected / forbidden`. An empty, malformed or repeated header answers `400` with `rejected / invalid`.
 
 The envelope's and `today` query's `organizationId` still only check the selected organization. A mismatch answers `rejected / organization_mismatch`; neither can switch it. No kind, outcome code or read shape changes.
+
+## Amendment 2026-12-03: the contract moves into a workspace package
+
+Decided for werk-flow/werkflow-planning#693, so the native app ([decision 0013](0013-native-mobile-app.md#monorepo)) reads the same contract as the web device code. It changes no field, kind, outcome or code.
+
+- **Where the contract lives.** `@werkflow/contracts` (`packages/contracts/`) owns the operation envelope, the operations address, the v1 kinds, the outcome classes and codes, and the today snapshot's JSON shape (`packages/contracts/src/today.ts`, formerly `lib/field-sync/today-snapshot.ts`). The route handlers and the web device code import them from there.
+- **Still in the web app.** The payload schemas of `time.transition` and `work_artifact.draft` stay beside their replay modules under `lib/field-sync/` until the time and Arbeitsnachweis types they build on are in packages.
+
+## Amendment 2026-12-04: reading a job's field work pack
+
+`GET /api/field-sync/v1/jobs/{jobId}` reads the assigned caller's field work pack through the web page's domain readers. Its shape lives in `@werkflow/contracts/work-pack`. It carries no prices, costs, coworker internal drafts, document bytes, storage paths, or URLs. Document names open online through a separate read.
+
+Every list has an explicit bound and an overflow flag. A source that cannot be read completely fails the request, never becoming an empty list. `confirmedAt` is the server's read time. `validUntil` is the next Berlin midnight, except while the caller has an open time session on that job: then it is the later of midnight and the session start plus 24 hours. This is the one exception to the day rule, as accepted in decision 0013.
+
+The response is private with `no-store`. Its content version is its ETag; unchanged content answers `304`, after authorization. Read time does not change that version. A read has no operation id or replay outcome.
+
+## Amendment 2026-12-04: reading the caller's own time
+
+`GET /api/field-sync/v1/time?from=&to=` reads the caller's own time entries for a range of Berlin dates and their own Zeitkonto, as the employee's `Verlauf` and `Zeitkonto` pages show them, through the same readers. Admin and Büro also read only their own time here. The shape lives in `@werkflow/contracts/own-time`.
+
+- **Range.** `from` and `to` are Berlin dates in order, at most 62 days with both ends included. Any other range answers `rejected` with `invalid`. No other query value widens the read.
+- **Entries.** Each entry has its approval `status`, the open `Zeitkorrektur` that would change it, and `inClosedPeriod` when a closed period holds its day. The device never computes a Berlin date for that.
+- **Zeitkonto.** As on the page: the balance, the caller's months among the organization's newest 24 calculated months with a flag when the organization has older ones, and the newest 50 account events with a flag for older events.
+- **Freshness.** A source that cannot be read completely fails the request with `retry` and `unavailable`, never as an empty list. The response is private and `no-store`. Its content version is its weak ETag, and unchanged content answers `304` after authorization. Read time does not change that version. A read has no operation id or replay outcome.
+- **Device.** The read adds no exception to [device data](#device-data).
+
+## Amendment 2026-12-04: an operation waits for its recorded person
+
+The v1 envelope accepts an optional UUID `actorUserId`, the person who recorded the operation. For every named kind, the server compares it with the authenticated cookie or bearer caller before running the kind. A mismatch writes nothing and answers `retry` with `unauthenticated`, as the report draft's author check does. The device keeps the work for its person. An omitted hint preserves earlier clients' behavior.
+
+The web time outbox and report draft sender name their stored holder in this field. It is a server safety net beneath the device's binding of each send to its person, organization and session generation ([0013, a shared phone](0013-native-mobile-app.md#a-shared-phone-each-send-is-bound-to-its-person)). It grants no permission and changes no payload or idempotency hash. Identity and attribution still come from the authenticated caller. The route boundary and sender tests enforce this at Tier 2.

@@ -23,7 +23,7 @@ import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
 import { isManagerRole } from '@/lib/roles';
 import type { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import type { Json } from '@/lib/supabase/database.types';
+import type { Json } from '@werkflow/database-types';
 import { z } from '@/lib/zod';
 
 // The tool calls of one WerkFlow KI turn (lib/ai/turn.ts): each runs as the
@@ -262,7 +262,7 @@ export function toolRunFor(
     gate: () => Promise<boolean>;
     record: (key: string, usage: AiTokenUsage, outcome: string, promptVersion: string) => Promise<boolean>;
   },
-): AiToolRun {
+): Omit<AiToolRun, 'callKey'> {
   const { toolCalls } = context;
   const canCallModel = () =>
     toolCalls.modelCalls < AI_TURN_LIMITS[context.command.entryPoint].maxToolModelCalls;
@@ -274,6 +274,7 @@ export function toolRunFor(
   };
   return {
     threadId: context.command.threadId,
+    subject: context.command.subject ?? null,
     beforeSequence: context.userItem.sequence,
     signal: hooks.signal,
     progress: hooks.progress,
@@ -392,7 +393,7 @@ export async function runTool(
   tool: AiTool,
   input: unknown,
   toolCallId: string,
-  run: AiToolRun,
+  run: Omit<AiToolRun, 'callKey'>,
 ): Promise<ToolResultPart['output']> {
   context.toolCalls.ran.add(toolCallId);
   if (context.toolCalls.unrecorded) return { type: 'json', value: { status: 'failed' } };
@@ -421,7 +422,7 @@ export async function runTool(
       : cardFull
         ? { status: 'refused', message: CARD_FULL }
         : caller
-          ? await tool.execute(input, caller, run)
+          ? await tool.execute(input, caller, { ...run, callKey: key })
           : { status: 'refused' };
   const result = withinResultCap(context, executed);
   if (result.status === 'ok' && carriesUntrustedText(result.value)) context.toolCalls.tainted = true;

@@ -1,12 +1,13 @@
 name: Nightly
+# ci-alert finds its dispatches by this name (werk-flow/werkflow-planning ops/ci-alert.py).
+run-name: ${{ github.ref == 'refs/heads/main' && inputs.scheduled && inputs.slot && inputs.token && !inputs.alert_proof && format('Scheduled {0} · {1}', inputs.slot, inputs.token) || 'Nightly' }}
 
 # Every browser group on main once a night, so a date- or data-dependent
 # failure surfaces without a change. The wall-clock `audit:performance:*` groups
 # run their steps without their timing gate, so a change that breaks a step
-# surfaces the next morning (lib/testing/selection/ci-plan.ts). GitHub starts this repository's scheduled runs up
-# to 10 hours late, least so in the evening: this cron line starts a run between about
-# 19:45 and 00:30 Berlin. One that meets the midnight window waits it out in ci.yml's
-# `midnight` job. The release at 03:30 reuses this run when it ended green on the commit it ships.
+# surfaces the next morning (lib/testing/selection/ci-plan.ts). The ci-alert timer dispatches
+# nightly at 17:00 Berlin with scheduled=true. ci.yml's midnight job holds browser work
+# if it reaches the midnight window. The release at 03:30 reuses a green run on its commit.
 # A scheduled run skips a head whose newest full run, by the release gate's own reader, is green
 # (owner decision 2026-11-21, docs/decisions/0009-pull-requests-and-ci.md): the same tree runs the
 # same groups again, and the date look-ahead covers the dates. Only a decision that succeeded and
@@ -15,15 +16,28 @@ name: Nightly
 # nightly"; the next green run closes it. A night that skipped the full run tested nothing new, so
 # it closes no alert, and only a failed job of its own opens or updates one.
 on:
-  schedule:
-    - cron: '0 17 * * *'
-      timezone: Europe/Berlin
   workflow_dispatch:
     inputs:
+      scheduled:
+        description: Use the nightly skip decision (the ci-alert timer's dispatch)
+        type: boolean
+        default: false
+      slot:
+        description: The workflow and date of the ci-alert timer's slot
+        type: string
+        default: ''
+      token:
+        description: The ci-alert timer's correlation token for this slot
+        type: string
+        default: ''
       alert_proof:
         description: 'Proof run only: failure or success. Skips the suite and reports on "CI alert: nightly (proof)"'
         type: string
         default: ''
+
+# ci-alert reads this window from main. The CI schedule test uses it with the nightly's job timeouts.
+env:
+  CI_ALERT_DISPATCH_WINDOW_MINUTES: '60'
 
 # The browser shards of ci.yml read the Build job's state.
 permissions:
@@ -36,7 +50,7 @@ jobs:
   # (.github/scripts/full-run-verdict.sh, the release gate's reader). Only a scheduled run asks.
   decide:
     name: Decide
-    if: github.event_name == 'schedule'
+    if: github.ref == 'refs/heads/main' && inputs.scheduled && !inputs.alert_proof
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -65,11 +79,14 @@ jobs:
     # Only a decision that succeeded and found a green full run skips it; a skipped (manual) or
     # failed one starts it.
     if: ${{ !cancelled() && !inputs.alert_proof && !(needs.decide.result == 'success' && needs.decide.outputs.head_has_full_run == 'true') }}
-    # A called workflow gets no permission its caller lacks: ci.yml's Unit job asks for pull-requests.
+    # A called workflow gets no permission its caller lacks, and GitHub refuses to start the run if a
+    # called job asks for more (lib/testing/workflow-call-permissions.test.ts): ci.yml's Unit job asks
+    # for pull-requests, its Plan job for issues (CI cost reads labels and alerts).
     permissions:
       contents: read
       actions: read
       pull-requests: read
+      issues: read
     uses: ./.github/workflows/ci.yml
     with:
       full: Nightly run
@@ -78,7 +95,7 @@ jobs:
   quarantine:
     # A skipped test carries a quarantine comment that names its planning
     # issue (test-hygiene/no-excluded-test); the nightly summary lists them all.
-    name: Quarantined tests
+    name: Properties and quarantines
     if: ${{ !inputs.alert_proof }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -86,6 +103,10 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: ./.github/actions/setup
       - run: bun scripts/list-quarantines.ts | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Deeper property tests
+        env:
+          WERKFLOW_PROPERTY_RUNS: '500'
+        run: bun run test:properties
 
   proof:
     name: Alert proof
@@ -126,7 +147,8 @@ jobs:
           RESULTS: ${{ join(needs.*.result, ' ') }}
           SKIPPED_FULL_RUN: ${{ needs.decide.result == 'success' && needs.decide.outputs.head_has_full_run == 'true' }}
         # A night that skipped the full run speaks only for a failed job of its own (the quarantine
-        # list): a green one would close an alert that a full run opened, without running one.
+        # list and deeper properties): a green one would close an alert that a full run opened,
+        # without running one.
         run: |
           if test "$SKIPPED_FULL_RUN" = true && ! grep -qE 'failure|cancelled' <<< "$RESULTS"; then
             echo "The head's full run is green and this night ran none; the alert stays as it is."

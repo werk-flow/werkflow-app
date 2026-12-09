@@ -1,14 +1,21 @@
 import { expect, test } from 'bun:test';
 import {
+  festpreisAmountCents,
+  festpreisKey,
+  festpreisOpenCents,
   initialRowForm,
   openOf,
   overReviewed,
+  parseCorrectionForm,
   parseStepForm,
+  remainingStepPositions,
   rowAmountCents,
+  rowFieldId,
   sourceKey,
+  stepForms,
   timePositionAmountCents,
 } from './billing-form';
-import type { BillingSource, BillingStep } from './billing-types';
+import { reviewSources, type BillingSource, type BillingStep, type FestpreisSource } from './billing-types';
 
 // The next step's form after a step: material in the Auftragsumfang is
 // prefilled as excluded only while something of it remains, and a source with
@@ -28,7 +35,7 @@ const pipe: BillingSource = {
   heldAtPrices: [],
   taxRateBasisPoints: 1900,
   cost: null,
-  inOrder: true,
+  includedIn: 'auftragsumfang',
   notBillable: false,
 };
 const montage: BillingSource = {
@@ -41,7 +48,7 @@ const montage: BillingSource = {
   unitLabel: 'Std',
   available: 14_500,
   handedOn: { billable: 8_000, excluded: 0 },
-  inOrder: true,
+  includedIn: null,
 };
 
 test('a material line the office excluded in full takes no part in the next step', () => {
@@ -90,7 +97,12 @@ test('the shown total leaves out a quantity beyond what remains, as the save ref
 // A use correction lowered the used pipe to 11,5 m after a step handed on 12,5 m: a new step cannot
 // hand the meter back, only a correction of that step can.
 test('material used less than reviewed takes no part in a new step and asks for a correction', () => {
-  const lowered = { ...pipe, available: 11_500, handedOn: { billable: 12_500, excluded: 0 }, inOrder: false };
+  const lowered = {
+    ...pipe,
+    available: 11_500,
+    handedOn: { billable: 12_500, excluded: 0 },
+    includedIn: null,
+  };
   expect(overReviewed(lowered)).toBe(true);
   expect(initialRowForm(lowered)).toMatchObject({ choice: 'skip', reason: '' });
   const form = { choice: 'billable' as const, quantity: '-1', price: '15,00', reason: '' };
@@ -119,7 +131,7 @@ const lena: BillingSource = {
   handedOn: { billable: 4_500, excluded: 0 },
   price: { unitPriceCents: 6800, priceQuantity: 1, taxRateBasisPoints: 1900 },
   heldAtPrices: [{ unitPriceCents: 6800, priceQuantity: 1, taxRateBasisPoints: 1900, thousandths: 4_500 }],
-  inOrder: false,
+  includedIn: null,
 };
 
 test('approved time a Zeitkorrektur lowered after a step is prefilled as its credit at the billed price', () => {
@@ -326,4 +338,321 @@ test('a correction between two credits keeps one balance per price, so no credit
   expect(timePositionAmountCents([first, second, corrected], key, -1, price)).toBeLessThanOrEqual(0);
   // Taking all of it back returns exactly the 5 ct billed.
   expect(timePositionAmountCents([first, second, corrected], key, -49, price)).toBe(-5);
+});
+
+// A released change's line is billed at its own frozen price, whatever the form's price field
+// holds: a credit line, three decimals, a price per 100 and two VAT rates, each rounded once.
+test.each([
+  { quantity: '-1', available: -1_000, cents: 5_000, per: 1, rate: 1900, amount: -5_000 },
+  { quantity: '2,125', available: 2_125, cents: 1_250, per: 1, rate: 700, amount: 2_656 },
+  { quantity: '150', available: 250_000, cents: 333, per: 100, rate: 1900, amount: 500 },
+  { quantity: '0,001', available: 1_000, cents: 45_000, per: 1, rate: 700, amount: 45 },
+] as const)(
+  'a change line of $quantity at $cents per $per keeps its own price: $amount',
+  ({ quantity, available, cents, per, rate, amount }) => {
+    const line: BillingSource = {
+      ...montage,
+      kind: 'nachtrag',
+      unit: 'piece',
+      unitLabel: 'Stk.',
+      available,
+      handedOn: { billable: 0, excluded: 0 },
+      price: { unitPriceCents: cents, priceQuantity: per, taxRateBasisPoints: rate },
+      taxRateBasisPoints: rate,
+    };
+    const form = { choice: 'billable' as const, quantity, price: '1,00', reason: '' };
+    expect(rowAmountCents(line, form)).toBe(amount);
+    expect(parseStepForm([line], { [sourceKey(line)]: form })).toMatchObject({
+      ok: true,
+      value: [{ sourceKind: 'nachtrag', unitPriceCents: cents, priceQuantity: per }],
+    });
+  },
+);
+
+// „Alles Offene abrechnen“ hands on everything that remains as the review page
+// prefills it: what the page leaves to the office as billable, at its price.
+const seals: BillingSource = {
+  ...pipe,
+  id: '95400000-0000-4000-8000-000000000003',
+  name: 'Dichtungen',
+  unit: 'piece',
+  unitLabel: 'Stk.',
+  available: 150_000,
+  handedOn: { billable: 0, excluded: 0 },
+  price: { unitPriceCents: 1200, priceQuantity: 100, taxRateBasisPoints: 700 },
+  taxRateBasisPoints: 700,
+  includedIn: null,
+};
+const travel: BillingSource = {
+  ...pipe,
+  kind: 'travel',
+  id: '95400000-0000-4000-8000-000000000004:95400000-0000-4000-8000-000000000005',
+  name: 'Fahrtzeit',
+  unit: 'hour',
+  unitLabel: 'Std',
+  available: 1_250,
+  handedOn: { billable: 0, excluded: 0 },
+  price: { unitPriceCents: 6500, priceQuantity: 1, taxRateBasisPoints: 1900 },
+  rateLeistungId: '95400000-0000-4000-8000-000000000006',
+  includedIn: null,
+};
+
+test('Alles Offene abrechnen hands on everything that remains, billable where the page leaves the choice, excluded where it prefills an exclusion', () => {
+  const credit = { unitPriceCents: 5800, priceQuantity: 1 as const, taxRateBasisPoints: 1900 };
+  const lowered: BillingSource = {
+    ...travel,
+    kind: 'time',
+    name: 'Arbeitszeit',
+    available: 1_500,
+    handedOn: { billable: 2_000, excluded: 0 },
+    price: credit,
+    heldAtPrices: [{ ...credit, thousandths: 2_000 }],
+  };
+  const inOrderPipe: BillingSource = { ...pipe, handedOn: { billable: 0, excluded: 10_000 } };
+  expect(remainingStepPositions([montage, inOrderPipe, seals, travel, lowered])).toEqual({
+    ok: true,
+    value: [
+      // 14,5 h ordered, 8 h billed: 6,5 h at the order line's own price.
+      { ...billable(montage, '6.5'), unitPriceCents: 1500, priceQuantity: 1 },
+      {
+        ...billable(inOrderPipe, '2.5'),
+        decision: 'excluded',
+        reason: 'Im Auftragsumfang enthalten',
+        unitPriceCents: 1500,
+        priceQuantity: 1,
+      },
+      // A price per 100 pieces stays per 100.
+      { ...billable(seals, '150'), unitPriceCents: 1200, priceQuantity: 100 },
+      // Three decimals of approved travel at its rate.
+      { ...billable(travel, '1.25'), unitPriceCents: 6500, priceQuantity: 1 },
+      // A Zeitkorrektur lowered billed time: its credit at the price it was billed at.
+      { ...billable(lowered, '-0.5'), unitPriceCents: 5800, priceQuantity: 1 },
+    ],
+  });
+});
+
+test('Alles Offene abrechnen hands on what remains of a released change at its own price, after the order', () => {
+  const radiator: BillingSource = {
+    ...montage,
+    kind: 'nachtrag',
+    id: '95400000-0000-4000-8000-000000000007',
+    number: '1.1',
+    name: 'Heizkörper 600 x 1000',
+    unit: 'piece',
+    unitLabel: 'Stk.',
+    available: 2_000,
+    handedOn: { billable: 1_000, excluded: 0 },
+    price: { unitPriceCents: 45000, priceQuantity: 1, taxRateBasisPoints: 1900 },
+  };
+  const sources = reviewSources({
+    orders: [{ id: '95400000-0000-4000-8000-000000000101', offerNumber: 'ANG-2026-014', sources: [montage] }],
+    changes: [
+      {
+        id: '95400000-0000-4000-8000-000000000201',
+        offerNumber: 'ANG-2026-022',
+        title: 'Bad',
+        sources: [radiator],
+      },
+    ],
+    material: [seals],
+    time: [],
+  });
+  expect(remainingStepPositions(sources)).toMatchObject({
+    ok: true,
+    value: [
+      { sourceKind: 'auftragsumfang', quantity: '6.5' },
+      { ...billable(radiator, '1'), unitPriceCents: 45000, priceQuantity: 1 },
+      { sourceKind: 'material', quantity: '150' },
+    ],
+  });
+});
+
+test('Alles Offene abrechnen finds nothing once a step handed on everything', () => {
+  const settled = [montage, seals, travel].map((source) => ({
+    ...source,
+    handedOn: { billable: source.available, excluded: 0 },
+  }));
+  expect(remainingStepPositions(settled)).toEqual({ ok: true, value: [] });
+});
+
+test('Alles Offene abrechnen refuses, as the page does, while a remaining source has no price', () => {
+  expect(remainingStepPositions([montage, { ...seals, price: null }])).toEqual({
+    ok: false,
+    reason: 'billing_price_missing',
+  });
+});
+
+function billable(source: BillingSource, quantity: string) {
+  return {
+    sourceKind: source.kind,
+    sourceId: source.id,
+    quantity,
+    decision: 'billable' as const,
+    reason: null,
+  };
+}
+
+test('Alles Offene abrechnen sends a credit the page cannot prefill to the review, not to a missing price', () => {
+  // A project's step billed this job's time; a Zeitkorrektur lowered it, and the job's own steps hold none of it.
+  const billedElsewhere: BillingSource = {
+    ...travel,
+    kind: 'time',
+    name: 'Arbeitszeit',
+    available: 1_500,
+    handedOn: { billable: 2_000, excluded: 0 },
+    heldAtPrices: [],
+  };
+  expect(remainingStepPositions([montage, billedElsewhere])).toEqual({
+    ok: false,
+    reason: 'billing_needs_review',
+  });
+});
+
+// The Festpreis of work without an order: 480 €, of which 150 € billable and 50 € excluded are handed on.
+const festpreis: FestpreisSource = {
+  id: '95400000-0000-4000-8000-000000000010',
+  version: 2,
+  name: 'Spülkasten tauschen',
+  fixedPriceCents: 48000,
+  handedOn: { billable: 15000, excluded: 5000 },
+  taxRateBasisPoints: 1900,
+  unitLabel: 'psch',
+};
+const festpreisPart = (
+  cents: number,
+  decision: 'billable' | 'excluded' = 'billable',
+  reason: string | null = null,
+) => ({
+  sourceKind: 'festpreis' as const,
+  sourceId: festpreis.id,
+  quantity: '1',
+  decision,
+  reason,
+  unitPriceCents: cents,
+  priceQuantity: 1 as const,
+});
+
+test('a Festpreis is prefilled with what remains of it over every step, as one part the office may lower', () => {
+  expect(festpreisOpenCents(festpreis)).toBe(28000);
+  expect(stepForms([], festpreis, {})[festpreisKey(festpreis)]).toEqual({
+    choice: 'skip',
+    quantity: '1',
+    price: '280,00',
+    reason: '',
+  });
+  const form = { choice: 'billable' as const, quantity: '1', price: '120,50', reason: '' };
+  expect(festpreisAmountCents(festpreis, form)).toBe(12050);
+  expect(parseStepForm([], { [festpreisKey(festpreis)]: form }, festpreis)).toEqual({
+    ok: true,
+    value: [festpreisPart(12050)],
+  });
+});
+
+test('a Festpreis part beyond what remains, or of nothing, is refused at its amount field, so it is billed at most once', () => {
+  const amountField = rowFieldId(festpreisKey(festpreis), 'price');
+  for (const price of ['280,01', '0', '', 'zwei']) {
+    const form = { choice: 'billable' as const, quantity: '1', price, reason: '' };
+    expect(festpreisAmountCents(festpreis, form)).toBeNull();
+    expect(parseStepForm([], { [festpreisKey(festpreis)]: form }, festpreis)).toEqual({
+      ok: false,
+      errors: { [amountField]: 'Gib einen Betrag bis 280,00 € an.' },
+    });
+  }
+  // An excluded part names its reason.
+  const excluded = { choice: 'excluded' as const, quantity: '1', price: '30,00', reason: ' ' };
+  expect(parseStepForm([], { [festpreisKey(festpreis)]: excluded }, festpreis)).toEqual({
+    ok: false,
+    errors: { [rowFieldId(festpreisKey(festpreis), 'reason')]: 'Gib einen Grund an.' },
+  });
+});
+
+test('a Festpreis lowered below what the steps hold takes no part in a new step', () => {
+  const lowered = { ...festpreis, fixedPriceCents: 18000 };
+  expect(festpreisOpenCents(lowered)).toBe(0);
+  const form = { choice: 'billable' as const, quantity: '1', price: '10,00', reason: '' };
+  expect(parseStepForm([], { [festpreisKey(lowered)]: form }, lowered)).toEqual({ ok: true, value: [] });
+});
+
+test('Alles Offene abrechnen bills what remains of the Festpreis and excludes the time and material it includes', () => {
+  const included: BillingSource = { ...travel, includedIn: 'festpreis' };
+  const usedPipe: BillingSource = { ...seals, includedIn: 'festpreis' };
+  expect(remainingStepPositions([usedPipe, included], festpreis)).toEqual({
+    ok: true,
+    value: [
+      festpreisPart(28000),
+      {
+        ...billable(usedPipe, '150'),
+        decision: 'excluded',
+        reason: 'Im Festpreis enthalten',
+        unitPriceCents: 1200,
+        priceQuantity: 100,
+      },
+      {
+        ...billable(included, '1.25'),
+        decision: 'excluded',
+        reason: 'Im Festpreis enthalten',
+        unitPriceCents: 6500,
+        priceQuantity: 1,
+      },
+    ],
+  });
+  expect(remainingStepPositions([], { ...festpreis, handedOn: { billable: 48000, excluded: 0 } })).toEqual({
+    ok: true,
+    value: [],
+  });
+});
+
+test('time a Festpreis includes is excluded at 0 € without a list price, and billed beyond it only at a price', () => {
+  const unpriced: BillingSource = { ...travel, includedIn: 'festpreis', price: null };
+  expect(initialRowForm(unpriced)).toMatchObject({ choice: 'excluded', price: '0,00' });
+  expect(remainingStepPositions([unpriced], festpreis)).toMatchObject({
+    ok: true,
+    value: [festpreisPart(28000), { sourceKind: 'travel', decision: 'excluded', unitPriceCents: 0 }],
+  });
+  const billed = { ...initialRowForm(unpriced), choice: 'billable' as const, reason: '' };
+  expect(parseStepForm([unpriced], { [sourceKey(unpriced)]: billed })).toEqual({
+    ok: false,
+    errors: { [rowFieldId(sourceKey(unpriced), 'price')]: 'Gib einen Preis an.' },
+  });
+  expect(parseStepForm([unpriced], { [sourceKey(unpriced)]: { ...billed, price: '65,00' } })).toMatchObject({
+    ok: true,
+    value: [{ decision: 'billable', unitPriceCents: 6500 }],
+  });
+});
+
+test('a correction hands a Festpreis part back whole, never a fraction of its Pauschale', () => {
+  const part = {
+    id: '95400000-0000-4000-8000-000000000011',
+    sourceKind: 'festpreis' as const,
+    sourceId: festpreis.id,
+    name: 'Spülkasten tauschen',
+    quantity: '1.000',
+    unit: 'flat_rate',
+    unitLabel: 'psch',
+    decision: 'billable' as const,
+    exclusionReason: null,
+    unitPriceCents: 15000,
+    priceQuantity: 1 as const,
+    taxRateBasisPoints: 1900,
+    amountCents: 15000,
+    detail: null,
+    costCents: null,
+    costBasis: null,
+  };
+  const step: BillingStep = {
+    id: '95400000-0000-4000-8000-000000000012',
+    number: 1,
+    correctsStepId: null,
+    createdAt: '2026-12-01T08:00:00+00:00',
+    createdBy: null,
+    positions: [part],
+  };
+  expect(parseCorrectionForm([step], step, { [part.id]: '0,5' })).toEqual({
+    ok: false,
+    errors: { [rowFieldId(part.id, 'quantity')]: 'Nimm den Teil ganz zurück: 1 psch.' },
+  });
+  expect(parseCorrectionForm([step], step, { [part.id]: '1' })).toEqual({
+    ok: true,
+    value: [{ positionId: part.id, quantity: '-1' }],
+  });
 });

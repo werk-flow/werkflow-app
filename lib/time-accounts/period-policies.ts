@@ -4,7 +4,7 @@ import 'server-only';
 // employee on each day of a period, with its credit, supplement and warning rules.
 
 import { type AdminClient, createSupabaseAdminClient } from '@/lib/supabase/admin';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
 import { readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import {
   getDateRange,

@@ -12,6 +12,13 @@ import { Skeleton } from '@/components/ui/skeleton';
 // grid, an optional footer with the save button). The skeletons below are
 // built from the same Card parts, so padding and gaps cannot drift.
 
+/** The field grid of a card: as many columns from `sm` on as its form shows. */
+const COLUMN_CLASSES = {
+  1: 'grid gap-4',
+  2: 'grid gap-4 sm:grid-cols-2',
+  3: 'grid gap-4 sm:grid-cols-3',
+} as const;
+
 function SettingsCardSkeleton({
   fieldCount = 0,
   columns = 2,
@@ -19,7 +26,7 @@ function SettingsCardSkeleton({
   children,
 }: {
   fieldCount?: number;
-  columns?: 1 | 2;
+  columns?: 1 | 2 | 3;
   footer?: boolean;
   children?: ReactNode;
 }): ReactElement {
@@ -29,7 +36,7 @@ function SettingsCardSkeleton({
         <Skeleton className="h-4 w-48 max-w-full" />
         <Skeleton className="h-4 w-full max-w-md" />
       </CardHeader>
-      <CardContent className={columns === 2 ? 'grid gap-4 sm:grid-cols-2' : 'grid gap-4'}>
+      <CardContent className={COLUMN_CLASSES[columns]}>
         {Array.from({ length: fieldCount }).map((_, index) => (
           <div key={index} className="grid gap-1.5">
             <Skeleton className="h-4 w-28" />
@@ -220,6 +227,13 @@ const SECTION_SKELETONS = {
       <TextLinesSkeleton lines={2} />
     </SettingsCardSkeleton>
   ),
+  // One card per offered wholesaler (components/settings/wholesaler-connection-list.tsx).
+  grosshaendler: (
+    <>
+      <SettingsCardSkeleton fieldCount={4} footer />
+      <SettingsCardSkeleton fieldCount={4} footer />
+    </>
+  ),
   mitarbeiter: (
     <>
       <div className="space-y-4 border-b pb-5">
@@ -273,6 +287,12 @@ const SECTION_SKELETONS = {
             <Skeleton className="h-9 w-full" />
           </div>
         ))}
+      </SettingsCardSkeleton>
+      <SettingsCardSkeleton fieldCount={2} footer>
+        <TextLinesSkeleton lines={2} />
+      </SettingsCardSkeleton>
+      <SettingsCardSkeleton fieldCount={3} columns={3} footer>
+        <TextLinesSkeleton lines={2} />
       </SettingsCardSkeleton>
       <SettingsCardSkeleton fieldCount={1} footer />
       <SettingsCardSkeleton>

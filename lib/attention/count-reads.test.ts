@@ -23,6 +23,10 @@ let overdueJobs: Record<string, unknown>[] = [];
 // The open due maintenance the same read returns.
 let dueMaintenance: Record<string, unknown>[] = [];
 let openRequests: Record<string, unknown>[] = [];
+// The open Nachträge the same read returns.
+let orderExtras: Record<string, unknown>[] = [];
+// What read_work_lead_scope answers: the work the viewer leads.
+let leadScope: { projectIds: string[]; jobIds: string[] } = { projectIds: [], jobIds: [] };
 let managerSetOrganizations: unknown[] = [];
 // Extra rows a case seeds, by table; the viewer's own one-row record read can come back empty.
 let seededRows: Record<string, Record<string, unknown>[]> = {};
@@ -94,8 +98,11 @@ function countingQuery(table: string) {
     // The read functions that answer an object: the open absences, here none.
     if (table === 'rpc read_open_absences')
       return Promise.resolve(resolve({ data: { vacations: [], leaverWindows: [] }, error: null, count: 0 }));
-    // The other one: the open requests, access proposals, overdue jobs and due maintenance of the office.
-    if (table === 'rpc read_manager_attention_sets')
+    if (table === 'rpc read_work_lead_scope')
+      return Promise.resolve(resolve({ data: leadScope, error: null, count: 0 }));
+    // The other one: the open requests, access proposals, overdue jobs, due maintenance and open
+    // Nachträge of the office, and the caller's own KI approvals.
+    if (table === 'rpc read_office_attention_sets')
       return Promise.resolve(
         resolve({
           data: {
@@ -103,6 +110,8 @@ function countingQuery(table: string) {
             access_proposals: [],
             overdue_jobs: overdueJobs,
             due_maintenance: dueMaintenance,
+            order_extras: orderExtras,
+            ai_approvals: [],
           },
           error: null,
           count: 0,
@@ -120,7 +129,7 @@ function countingQuery(table: string) {
 const client = {
   from: (table: string) => countingQuery(table),
   rpc: (name: string, args: Record<string, unknown>) => {
-    if (name === 'read_manager_attention_sets') managerSetOrganizations.push(args.p_organization_id);
+    if (name === 'read_office_attention_sets') managerSetOrganizations.push(args.p_organization_id);
     return countingQuery(`rpc ${name}`);
   },
   auth: { getUser: async () => ({ data: { user: { id: USER } }, error: null }) },
@@ -146,7 +155,7 @@ test.skipIf(ISOLATED)('the attention count read cases pass in an isolated proces
     `${stdout}
 ${stderr}`,
   ).toBe(0);
-  expect(stderr).toContain('9 pass');
+  expect(stderr).toContain('11 pass');
 });
 
 if (ISOLATED) {
@@ -188,7 +197,7 @@ if (ISOLATED) {
     'projects',
     'rpc list_handover_candidate_projects',
     'rpc list_pending_dispatch_recipients',
-    'rpc read_manager_attention_sets',
+    'rpc read_office_attention_sets',
     'rpc read_open_absences',
     'sickness_reports',
     'time_correction_requests',
@@ -282,6 +291,122 @@ if (ISOLATED) {
         expect(managerSetOrganizations).toEqual([ORG]);
       } finally {
         overdueJobs = [];
+      }
+    });
+
+    test("an open Nachtrag is a task of the session organization's Admin and Büro and adds no query, never an employee's", async () => {
+      orderExtras = [
+        {
+          id: '5d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6',
+          job_id: '6e2f3a4b-5c6d-4e7f-8091-a2b3c4d5e6f7',
+          project_id: null,
+          price_status: 'disputed',
+          created_at: '2025-01-02T08:00:00Z',
+          title: 'Zusätzlicher Heizkörper Bad',
+          job_number: 'A-1001',
+          job_title: 'Heizung',
+          project_number: null,
+          project_name: null,
+        },
+      ];
+      try {
+        // The overview's own vacation read wants no record; the derivation reads the counts' queries.
+        withOwnRecord = false;
+        const buero = await readAs('buero', getAttentionOverview);
+        withOwnRecord = true;
+        if (!buero.result.success) throw new Error('overview failed');
+        expect(buero.result.overview.tasks.filter((task) => task.sourceType === 'order_extra_open')).toEqual([
+          {
+            sourceType: 'order_extra_open',
+            sourceId: '5d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6',
+            title: 'Zusätzlicher Heizkörper Bad',
+            priceStatus: 'disputed',
+            targetLabel: 'Heizung',
+            targetHref: '/auftraege/A-1001',
+          },
+        ]);
+        expect((await readAs('buero', getAttentionCounts)).queries).toEqual(MANAGER_COUNT_QUERIES);
+        const employee = await readAs('employee', getAttentionCounts);
+        expect(employee.result).toMatchObject({ success: true, counts: { actionableCount: 0 } });
+      } finally {
+        orderExtras = [];
+        withOwnRecord = true;
+      }
+    });
+
+    test('the lead of a project reviews a submitted Regie- oder Änderungsnachweis of its job from the project page, the lead of a standalone job they are not assigned to gets no task, and the lead rule is read only while one waits', async () => {
+      const job = '7f3a4b5c-6d7e-4f80-91a2-b3c4d5e6f708';
+      seededRows = {
+        work_artifacts: [
+          {
+            id: '8a4b5c6d-7e8f-4a91-a2b3-c4d5e6f70819',
+            job_id: job,
+            project_id: null,
+            status: 'submitted',
+            kind: 'change_work',
+            current_revision_id: '9b5c6d7e-8f90-4ab2-b3c4-d5e6f708192a',
+            version: 2,
+          },
+        ],
+        work_artifact_revisions: [
+          {
+            id: '9b5c6d7e-8f90-4ab2-b3c4-d5e6f708192a',
+            title: 'Zusätzlicher Heizkörper Bad',
+            kind: 'change_work',
+            revision_number: 1,
+            created_by: OWN_RECORD,
+            visibility: 'customer_facing',
+          },
+        ],
+        jobs: [
+          {
+            id: job,
+            project_id: 'ac6d7e8f-90a1-4bc3-84d5-e6f708192a3b',
+            title: 'Heizung',
+            description: null,
+            job_number: 'P-7-1',
+            project: { project_number: 'P-7' },
+          },
+        ],
+      };
+      withOwnRecord = false;
+      try {
+        const reviewTasks = async () => {
+          const { result, queries: sent } = await readAs('employee', getAttentionOverview);
+          if (!result.success) throw new Error('overview failed');
+          return {
+            tasks: result.overview.tasks.filter((task) => task.sourceType === 'work_artifact_review'),
+            leadReads: sent.filter((query) => query === 'rpc read_work_lead_scope').length,
+          };
+        };
+        expect(await reviewTasks()).toEqual({ tasks: [], leadReads: 1 });
+        leadScope = { projectIds: ['ac6d7e8f-90a1-4bc3-84d5-e6f708192a3b'], jobIds: [job] };
+        expect(await reviewTasks()).toMatchObject({
+          tasks: [{ sourceId: '8a4b5c6d-7e8f-4a91-a2b3-c4d5e6f70819', targetHref: '/auftraege/projekt/P-7' }],
+          leadReads: 1,
+        });
+        // A lead of the job alone, not of its project, has no page to review it from.
+        leadScope = { projectIds: [], jobIds: [job] };
+        expect(await reviewTasks()).toEqual({ tasks: [], leadReads: 1 });
+        // A standalone job's page refuses a lead not assigned to it, so its review has no task.
+        seededRows = {
+          ...seededRows,
+          jobs: [
+            {
+              id: job,
+              project_id: null,
+              title: 'Heizung',
+              description: null,
+              job_number: 'A-7',
+              project: null,
+            },
+          ],
+        };
+        expect(await reviewTasks()).toEqual({ tasks: [], leadReads: 1 });
+      } finally {
+        seededRows = {};
+        leadScope = { projectIds: [], jobIds: [] };
+        withOwnRecord = true;
       }
     });
 

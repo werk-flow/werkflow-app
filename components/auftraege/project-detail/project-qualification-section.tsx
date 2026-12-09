@@ -15,6 +15,7 @@ import { SectionError } from '@/components/ui/section-error';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useClientRead } from '@/hooks/use-client-read';
+import { useFormDraft } from '@/hooks/use-form-draft';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { setProjectCapabilityRequirements } from '@/lib/qualifications/requirement-actions';
 import type { CapabilityDefinition } from '@/lib/qualifications/types';
@@ -82,10 +83,13 @@ function requirementSaver({
   };
 }
 
+type Addition = { selectedId: string; requireConfirmation: boolean };
+
+const NO_ADDITION: Addition = { selectedId: '', requireConfirmation: false };
+
 export function ProjectQualificationSection({ projectId }: { projectId: string }): ReactElement {
-  const [selectedId, setSelectedId] = useState('');
+  const addition = useFormDraft(() => NO_ADDITION);
   const [attempted, setAttempted] = useState(false);
-  const [requireConfirmation, setRequireConfirmation] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const { run: runSave, isBusy, anyBusy: saving } = useBusyIds();
   const planned = useClientRead({
@@ -93,7 +97,8 @@ export function ProjectQualificationSection({ projectId }: { projectId: string }
     deps: [projectId],
     failureMessage: 'Die Qualifikationen konnten nicht geladen werden.',
   });
-  // The next save sends the shown list as its expectation, so the controls wait for the reload too.
+  // The next save sends the shown list as its expectation, so the controls wait for the reload too:
+  // the picker's options come from that list, and a pick made meanwhile could name a just-added one.
   const anyBusy = saving || planned.loading;
   const capabilities = planned.data?.data.capabilities ?? NO_CAPABILITIES;
   const requirements = planned.data?.data.requirements ?? NO_REQUIREMENTS;
@@ -121,12 +126,11 @@ export function ProjectQualificationSection({ projectId }: { projectId: string }
       <ProjectQualificationAddRow
         capabilities={capabilities}
         requirements={requirements}
-        selectedId={selectedId}
-        setSelectedId={setSelectedId}
+        addition={addition.draft}
+        edit={addition.edit}
+        added={(sent) => addition.saved(sent, NO_ADDITION)}
         attempted={attempted}
         setAttempted={setAttempted}
-        requireConfirmation={requireConfirmation}
-        setRequireConfirmation={setRequireConfirmation}
         anyBusy={anyBusy}
         save={save}
       />
@@ -166,12 +170,12 @@ function ProjectQualificationSkeleton(): ReactElement {
 type ProjectQualificationAddRowProps = {
   capabilities: CapabilityDefinition[];
   requirements: Requirement[];
-  selectedId: string;
-  setSelectedId: (value: string) => void;
+  addition: Addition;
+  edit: (change: Partial<Addition>) => void;
+  /** The addition `sent` was saved: the row clears what was not changed since. */
+  added: (sent: Addition) => void;
   attempted: boolean;
   setAttempted: (value: boolean) => void;
-  requireConfirmation: boolean;
-  setRequireConfirmation: (value: boolean) => void;
   anyBusy: boolean;
   save: SaveRequirements;
 };
@@ -179,15 +183,15 @@ type ProjectQualificationAddRowProps = {
 function ProjectQualificationAddRow({
   capabilities,
   requirements,
-  selectedId,
-  setSelectedId,
+  addition,
+  edit,
+  added,
   attempted,
   setAttempted,
-  requireConfirmation,
-  setRequireConfirmation,
   anyBusy,
   save,
 }: ProjectQualificationAddRowProps): ReactElement {
+  const { selectedId, requireConfirmation } = addition;
   return (
     <div className="flex flex-wrap items-end gap-2">
       <Field
@@ -202,7 +206,7 @@ function ProjectQualificationAddRow({
             .filter((capability) => !requirements.some((item) => item.capability_id === capability.id))
             .map((capability) => ({ value: capability.id, label: capability.name }))}
           value={selectedId}
-          onChange={setSelectedId}
+          onChange={(value) => edit({ selectedId: value })}
           searchPlaceholder="Qualifikation suchen…"
           emptyMessage="Keine weitere Qualifikation"
           disabled={anyBusy}
@@ -212,7 +216,7 @@ function ProjectQualificationAddRow({
         <Checkbox
           checked={requireConfirmation}
           disabled={anyBusy}
-          onCheckedChange={(checked) => setRequireConfirmation(checked === true)}
+          onCheckedChange={(checked) => edit({ requireConfirmation: checked === true })}
         />
         Bestätigung nötig
       </label>
@@ -227,14 +231,14 @@ function ProjectQualificationAddRow({
             focusFirstInvalidField({ [CAPABILITY_FIELD_ID]: CAPABILITY_REQUIRED_MESSAGE });
             return;
           }
+          const sent = addition;
           const saved = await save(ADD_BUSY_ID, [
             ...requirements.map(toRequirementInput),
-            { capabilityId: selectedId, requireConfirmation },
+            { capabilityId: sent.selectedId, requireConfirmation: sent.requireConfirmation },
           ]);
           if (saved) {
             setAttempted(false);
-            setSelectedId('');
-            setRequireConfirmation(false);
+            added(sent);
           }
         }}
       >

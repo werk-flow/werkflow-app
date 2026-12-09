@@ -1,4 +1,5 @@
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
+import type { JobMaterialLineOrder } from './order-schemas';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 import type { InventoryMovementPageRow, InventoryPageQuery } from './list-page';
 import { INVENTORY_UNITS } from './units';
@@ -114,10 +115,16 @@ export type InventoryOverviewItem = InventoryItem & {
   primaryBarcode: string | null;
   barcodes: string[];
   totalOnHand: number;
+  /** Held for planned lines across all Lager. */
+  reservedQuantity: number;
+  /** Open planned demand that holds no reservation. */
   plannedQuantity: number;
+  /** On hand minus reserved. */
   availableQuantity: number;
+  /** Unreserved planned demand above `Verfügbar`; 0 when the stock covers it. */
+  shortfallQuantity: number;
   stockStatus: InventoryStockStatus;
-  stockByLocation: InventoryStockSlice[];
+  stockByLocation: Array<InventoryStockSlice & { reservedQuantity: number }>;
   assetInstanceCount: number;
 };
 
@@ -205,7 +212,16 @@ export type JobMaterialLine = {
   isUnplanned: boolean;
   status: JobMaterialStatus;
   notes: string | null;
+  /** The article's stock minus what other lines reserved. */
   availableQuantity: number;
+  /** What this line holds, per Lager. Office only: empty for employees. */
+  reservations: Array<{ locationId: string; quantity: number }>;
+  /** A take for other work shortened this line's reservation last. Office only. */
+  reservationShortened: boolean;
+  /** The article's stock per Lager and what other lines hold there. Office only. */
+  stockByPlace: Array<{ locationId: string; onHand: number; reservedByOthers: number }>;
+  /** The wholesaler order this line was planned from. Office only; absent on a line not read yet. */
+  order?: JobMaterialLineOrder | null;
 };
 
 export type ProjectMaterialSummary = {

@@ -260,13 +260,12 @@ export function evidenceFiles(repository: string): string[] {
     const run = `.agent-logs/playwright-runs/${key}`;
     const manifest = resolve(repository, run, 'manifest.json');
     if (!existsSync(manifest)) return [];
-    let target: string | undefined;
     try {
-      target = runTargetSchema.parse(JSON.parse(readFileSync(manifest, 'utf8'))).target;
+      if (runTargetSchema.parse(JSON.parse(readFileSync(manifest, 'utf8'))).target !== 'local') return [];
     } catch {
+      // -- An invalid local manifest contributes no run files to the upload; verification still runs on Boat.
       return [];
     }
-    if (target !== 'local') return [];
     return readdirSync(resolve(repository, run), { withFileTypes: true })
       .filter((entry) => entry.isFile() && RUN_FILE.test(entry.name))
       .map((entry) => `${run}/${entry.name}`);
@@ -726,6 +725,11 @@ async function startMachine(
   }
 }
 
+/** Why a machine is not kept, or undefined: a failed setup's exit code keeps it for the quick rerun. */
+export function keepRefusal(ended: Awaited<ReturnType<typeof runScript>> | undefined): string | undefined {
+  return !ended ? 'no exit code' : ended.oomKilled ? 'it ran out of memory' : undefined;
+}
+
 export async function runOnBoat(input: {
   args: readonly string[];
   repository: string;
@@ -749,9 +753,9 @@ export async function runOnBoat(input: {
   const client = retryingStart(boatClient(input.key), { signal, log: say });
   const machine = await startMachine(client, repository, signal);
   if ('unavailable' in machine) return machine;
-  // Only a run that returned its exit code leaves a machine worth wiping and keeping.
-  const keep = async (outcome: BoatOutcome) =>
-    typeof outcome === 'number' ? keepMachine(machine, { repository, form, signal }) : 'no exit code';
+  // The wipe's own check deletes a machine it cannot restore.
+  let ended: Parameters<typeof keepRefusal>[0];
+  const keep = async () => keepRefusal(ended) ?? keepMachine(machine, { repository, form, signal });
   return withMachine(
     machine,
     signal,
@@ -770,6 +774,7 @@ export async function runOnBoat(input: {
           { stdout: (text) => process.stdout.write(text), stderr: (text) => process.stderr.write(text) },
           signal,
         );
+        ended = result;
         if (result.exitCode === SETUP_FAILED || result.oomKilled)
           return {
             unavailable: `the Boat machine ${result.oomKilled ? 'ran out of memory' : 'failed to set up'}.`,

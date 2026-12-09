@@ -4,6 +4,7 @@ import { type ToolResultPart, type ToolSet, tool } from 'ai';
 
 import type { ToolValue } from '@/lib/ai/context';
 import type { AiTokenUsage } from '@/lib/ai/cost';
+import type { AiSubject } from '@/lib/ai/subject';
 import type { AiToolControl } from '@/lib/ai/thread-types';
 import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
@@ -59,6 +60,13 @@ export type AiToolRun = {
   /** The turn's thread, whose author is the caller. */
   threadId: string;
   /**
+   * The call's row in the thread, which is also its ledger key: a draft tool
+   * keys its write by it, so a repeat of the call answers the first write.
+   */
+  callKey: string;
+  /** The page object the turn's message names (B8), from the request, never from the model; or null. */
+  subject: AiSubject | null;
+  /**
    * The sequence of the person's message that started the turn: the tool reads
    * only what the thread held before it, never a later message's file.
    */
@@ -110,8 +118,11 @@ type AiToolSpec<Name extends string, Input> = {
   shows?: 'question' | 'todo_list';
   /** Where the call is recorded: a read writes only the run ledger's row; a change also its object's history (B19). */
   audit: 'ledger' | 'domain_history';
-  /** A read repeats safely; a confirmed change runs under its approval's id. */
-  idempotency: 'not_needed' | 'approval_key';
+  /**
+   * A read repeats safely; a confirmed change runs under its approval's id; a
+   * draft writes under its call's key (`callKey`).
+   */
+  idempotency: 'not_needed' | 'approval_key' | 'call_key';
   dataClasses: readonly AiToolDataClass[];
   /** A memory write is removed for the rest of a turn that read untrusted text (B10). */
   writesMemory: boolean;

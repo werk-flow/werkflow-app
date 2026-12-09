@@ -124,4 +124,206 @@ begin
  if not has_function_privilege('service_role','public.list_inventory_movement_page(uuid,jsonb)','execute') then raise exception 'movement server reader grant missing'; end if;
 end $$;
 
+-- Employee pages filter before counting and paging, even beyond the former 10,000-row cap.
+insert into public.inventory_locations(organization_id,name,location_type)
+values ('97000000-0000-4000-8000-000000000002','Location 14','vehicle'),
+  ('97000000-0000-4000-8000-000000000002','Location 15','vehicle');
+insert into public.inventory_stock_levels(organization_id,item_id,location_id,quantity_on_hand)
+select item.organization_id,item.id,location.id,3
+from public.inventory_items item join public.inventory_locations location
+  on location.organization_id=item.organization_id and (location.name between 'Location 02' and 'Location 10' or location.name='Location 14')
+where item.organization_id='97000000-0000-4000-8000-000000000002';
+update public.inventory_items set is_active=false where organization_id='97000000-0000-4000-8000-000000000002' and name='Item 0001';
+update public.inventory_items set track_quantity=false where organization_id='97000000-0000-4000-8000-000000000002' and name='Item 0002';
+update public.inventory_locations set is_active=false where organization_id='97000000-0000-4000-8000-000000000002' and name='Location 10';
+set local role service_role;
+do $$ declare
+ org constant uuid:='97000000-0000-4000-8000-000000000002';
+ place uuid; result jsonb; first_page jsonb; second_page jsonb; last_page jsonb; second_places jsonb;
+begin
+ select id into place from public.inventory_locations where organization_id=org and name='Location 01';
+ if (select count(*) from public.inventory_stock_levels where organization_id=org) <= 10000 then
+   raise exception 'employee paging fixture must exceed the former stock cap'; end if;
+ result:=public.list_employee_inventory_stock(org,'{}');
+ select value into first_page from jsonb_array_elements(result->'places') where (value->>'id')::uuid=place;
+ result:=public.list_employee_inventory_stock(org,jsonb_build_object(place::text,2));
+ select value into second_page from jsonb_array_elements(result->'places') where (value->>'id')::uuid=place;
+ result:=public.list_employee_inventory_stock(org,jsonb_build_object(place::text,23));
+ select value into last_page from jsonb_array_elements(result->'places') where (value->>'id')::uuid=place;
+ if (result->>'placeTotal')::int is distinct from 14
+   or (first_page->>'total')::int is distinct from 1103
+   or jsonb_array_length(first_page->'rows') is distinct from 50
+   or jsonb_array_length(second_page->'rows') is distinct from 50
+   or jsonb_array_length(last_page->'rows') is distinct from 3
+   or (last_page->>'page')::int is distinct from 23 then
+   raise exception 'employee stock must filter before returning a complete server page and total beyond 10,000 rows'; end if;
+ if (first_page#>>'{rows,0,item,name}') is distinct from 'Item 0003'
+   or (second_page#>>'{rows,0,item,name}') is distinct from 'Item 0053'
+   or exists(select 1 from jsonb_array_elements(first_page->'rows') a
+     join jsonb_array_elements(second_page->'rows') b on a.value->>'id'=b.value->>'id') then
+   raise exception 'employee stock pages must be deterministic and disjoint'; end if;
+ if jsonb_array_length(result->'places') is distinct from 12
+   or exists(select 1 from jsonb_array_elements(result->'places') location
+     where location->>'name' in ('Location 10','Foreign Lager')) then
+   raise exception 'employee pages expose an archived or foreign Lager'; end if;
+ if exists(select 1 from jsonb_array_elements(first_page->'rows') row
+   where array(select jsonb_object_keys(row) order by 1) <> array['id','item','quantity']
+     or array(select jsonb_object_keys(row->'item') order by 1) <> array['id','name','unit']) then
+   raise exception 'employee stock pages carry more than safe stock facts'; end if;
+ second_places:=public.list_employee_inventory_stock(org,'{}',2);
+ if (second_places->>'placePage')::int is distinct from 2
+   or (second_places->>'placeTotal')::int is distinct from 14
+   or jsonb_array_length(second_places->'places') is distinct from 2
+   or (select sum(jsonb_array_length(value->'rows')) from jsonb_array_elements(result->'places')) > 600
+   or jsonb_array_length(second_places#>'{places,0,rows}') is distinct from 50
+   or exists(select 1 from jsonb_array_elements(result->'places') a
+     join jsonb_array_elements(second_places->'places') b on a.value->>'id'=b.value->>'id') then
+   raise exception 'employee responses must bound stock to twelve disjoint places while later Lager stay reachable'; end if;
+ if (select prosecdef from pg_proc where oid='public.list_employee_inventory_stock(uuid,jsonb,integer)'::regprocedure) then
+   raise exception 'the service-role stock read needs no definer privileges'; end if;
+ result:=public.list_employee_inventory_stock('97000000-0000-4000-8000-000000000003',jsonb_build_object(place::text,2));
+ if jsonb_array_length(result->'places') is distinct from 1 then
+   raise exception 'a foreign place page parameter changed the organization scope'; end if;
+ if has_function_privilege('anon','public.list_employee_inventory_stock(uuid,jsonb,integer)','execute')
+   or has_function_privilege('authenticated','public.list_employee_inventory_stock(uuid,jsonb,integer)','execute')
+   or not has_function_privilege('service_role','public.list_employee_inventory_stock(uuid,jsonb,integer)','execute') then
+   raise exception 'employee stock paging is a service-only reader'; end if;
+end $$;
+reset role;
+
+-- One case table also drives stock-facts.test.ts. Work ownership is job-first:
+-- project overrides never cascade, but project-owned lines use the derived state.
+do $$
+declare
+  cases constant jsonb := $inventory_demand_cases$[
+    {"name":"legacy job","target":"job","jobState":null,"projectState":null,"childStates":[],"status":"planned","planned":5,"taken":1,"demand":4,"shortfall":1,"stockStatus":"shortfall"},
+    {"name":"active job","target":"job","jobState":"not_started","projectState":null,"childStates":[],"status":"planned","planned":5,"taken":1,"demand":4,"shortfall":1,"stockStatus":"shortfall"},
+    {"name":"cancelled job","target":"job","jobState":"cancelled","projectState":null,"childStates":[],"status":"planned","planned":5,"taken":1,"demand":0,"shortfall":0,"stockStatus":"in_stock"},
+    {"name":"completed job","target":"job","jobState":"execution_complete","projectState":null,"childStates":[],"status":"planned","planned":5,"taken":1,"demand":4,"shortfall":1,"stockStatus":"shortfall"},
+    {"name":"legacy project","target":"project","jobState":null,"projectState":null,"childStates":[],"status":"planned","planned":5,"taken":1,"demand":4,"shortfall":1,"stockStatus":"shortfall"},
+    {"name":"cancelled project override","target":"project","jobState":null,"projectState":"cancelled","childStates":["not_started"],"status":"planned","planned":5,"taken":1,"demand":0,"shortfall":0,"stockStatus":"in_stock"},
+    {"name":"derived cancelled project","target":"project","jobState":null,"projectState":null,"childStates":["cancelled","cancelled"],"status":"planned","planned":5,"taken":1,"demand":0,"shortfall":0,"stockStatus":"in_stock"},
+    {"name":"mixed project children","target":"project","jobState":null,"projectState":null,"childStates":["cancelled","not_started"],"status":"planned","planned":5,"taken":1,"demand":4,"shortfall":1,"stockStatus":"shortfall"},
+    {"name":"active project override wins","target":"project","jobState":null,"projectState":"not_started","childStates":["cancelled"],"status":"planned","planned":5,"taken":1,"demand":4,"shortfall":1,"stockStatus":"shortfall"},
+    {"name":"active child of cancelled project","target":"job","jobState":"not_started","projectState":"cancelled","childStates":[],"status":"planned","planned":5,"taken":1,"demand":4,"shortfall":1,"stockStatus":"shortfall"},
+    {"name":"cancelled material line","target":"job","jobState":"not_started","projectState":null,"childStates":[],"status":"cancelled","planned":5,"taken":1,"demand":0,"shortfall":0,"stockStatus":"in_stock"},
+    {"name":"reservation on active work","target":"job","jobState":"not_started","projectState":null,"childStates":[],"status":"planned","planned":5,"taken":1,"held":2,"plannedOpen":4,"demand":2,"shortfall":1,"stockStatus":"shortfall"},
+    {"name":"fully reserved active work","target":"job","jobState":"not_started","projectState":null,"childStates":[],"status":"planned","planned":5,"taken":1,"onHand":4,"held":4,"plannedOpen":4,"demand":0,"shortfall":0,"stockStatus":"in_stock"},
+    {"name":"retained reservation on derived cancelled project","target":"project","jobState":null,"projectState":null,"childStates":["not_started"],"status":"planned","planned":5,"taken":0,"onHand":5,"held":5,"otherPlanned":5,"demand":5,"shortfall":5,"stockStatus":"shortfall"},
+    {"name":"taken beyond plan","target":"job","jobState":"not_started","projectState":null,"childStates":[],"status":"planned","planned":1,"taken":5,"demand":0,"shortfall":0,"stockStatus":"in_stock"}
+  ]$inventory_demand_cases$::jsonb;
+  c jsonb;
+  org uuid;
+  project uuid;
+  job uuid;
+  item uuid;
+  location uuid;
+  result jsonb;
+  child_state text;
+  actor constant uuid := '97000000-0000-4000-8000-000000000001';
+begin
+  for c in select value from jsonb_array_elements(cases) loop
+    org := gen_random_uuid(); project := gen_random_uuid(); job := null;
+    item := gen_random_uuid(); location := gen_random_uuid();
+    insert into public.organizations(id,name,admin_id,unique_code)
+    values(org,'Haustechnik Sonnenberg GmbH ' || (c->>'name'),actor,org::text);
+    insert into public.projects(id,organization_id,name,execution_state_override,created_by)
+    values(project,org,'Heizungstausch',(c->>'projectState')::public.work_execution_state,actor);
+    if c->>'target' = 'job' then
+      job := gen_random_uuid();
+      insert into public.jobs(id,organization_id,project_id,title,execution_state,created_by)
+      values(job,org,project,'Heizung montieren',(c->>'jobState')::public.work_execution_state,actor);
+    end if;
+    for child_state in select jsonb_array_elements_text(c->'childStates') loop
+      insert into public.jobs(organization_id,project_id,title,execution_state,created_by)
+      values(org,project,'Heizung prüfen',child_state::public.work_execution_state,actor);
+    end loop;
+    insert into public.inventory_items(id,organization_id,name,item_type,unit)
+    values(item,org,'Pressfitting 15 mm','material','piece');
+    insert into public.inventory_locations(id,organization_id,name,location_type)
+    values(location,org,'Hauptlager','storage');
+    insert into public.inventory_stock_levels(organization_id,item_id,location_id,quantity_on_hand)
+    values(org,item,location,coalesce((c->>'onHand')::numeric,3));
+    insert into public.job_material_lines(organization_id,job_id,project_id,item_id,planned_quantity,taken_quantity,status)
+    values(org,job,project,item,(c->>'planned')::numeric,(c->>'taken')::numeric,c->>'status');
+
+    if c ? 'held' then
+      perform public.set_job_material_reservation(org,actor,
+        (select id from public.job_material_lines where organization_id = org and item_id = item),item,location,(c->>'held')::numeric);
+      if c ? 'otherPlanned' then
+      insert into public.jobs(organization_id,title,execution_state,created_by)
+      values(org,'Anderen Heizkörper montieren','not_started',actor) returning id into job;
+      insert into public.job_material_lines(organization_id,job_id,item_id,planned_quantity)
+      values(org,job,item,(c->>'otherPlanned')::numeric);
+      select id into job from public.jobs where organization_id = org and project_id = project;
+      perform public.transition_work_execution_p1_15(org,actor,'job',job,
+        (select execution_version from public.jobs where id = job),'cancelled','Kunde hat abgesagt');
+      end if;
+    end if;
+    if coalesce((select unreserved_quantity from public.read_inventory_open_material_demand(org,array[item])),0)
+        is distinct from (c->>'demand')::numeric
+      or exists(select 1 from public.read_inventory_open_material_demand(
+        '97000000-0000-4000-8000-000000000003',array[item]))
+      or exists(select 1 from public.read_inventory_open_material_demand(org,'{}'::uuid[])) then
+      raise exception 'the catalog demand reader must match lifecycle demand and keep the tenant and item boundaries: %',c->>'name';
+    end if;
+    result := public.list_inventory_page(org,'{}');
+    if (result#>>'{summary,plannedQuantity}')::numeric is distinct from coalesce((c->>'plannedOpen')::numeric,(c->>'demand')::numeric)
+      or (result#>>'{summary,shortfallItems}')::integer is distinct from (case when (c->>'shortfall')::numeric > 0 then 1 else 0 end) then
+      raise exception 'only non-cancelled work contributes open planned demand and shortfall: %',c->>'name';
+    end if;
+    result := public.list_inventory_page(org,'{"tab":"planned"}');
+    if (result->>'total')::integer is distinct from (case when coalesce((c->>'plannedOpen')::numeric,(c->>'demand')::numeric) > 0 then 1 else 0 end) then
+      raise exception 'the planned tab must agree with the work lifecycle: %',c->>'name';
+    end if;
+    result := public.list_inventory_page(org,jsonb_build_object('stock',c->>'stockStatus'));
+    if result->'ids' is distinct from jsonb_build_array(item) then
+      raise exception 'the stock status filter must agree with the work lifecycle: %',c->>'name';
+    end if;
+    if c->>'name' = 'legacy project' then
+      -- Flush metadata first, so only the execution event can supply the signal.
+      set constraints all immediate;
+      set constraints all deferred;
+      update public.inventory_page_signals set updated_at = '2000-01-01' where organization_id = org;
+      perform public.transition_work_execution_p1_15(org,actor,'project',project,
+        (select execution_version from public.projects where id = project),'in_progress','Büro beginnt das Projekt');
+      set constraints work_execution_inventory_signal immediate;
+      set constraints work_execution_inventory_signal deferred;
+      if (select updated_at from public.inventory_page_signals where organization_id = org) is distinct from now() then
+        raise exception 'every explicit project override set signals inventory without a child-state premise';
+      end if;
+      update public.inventory_page_signals set updated_at = '2000-01-01' where organization_id = org;
+      perform public.clear_project_execution_override(org,actor,project,
+        (select execution_version from public.projects where id = project),'Projekt folgt seinen Aufträgen');
+      set constraints work_execution_inventory_signal immediate;
+      set constraints work_execution_inventory_signal deferred;
+      if (select updated_at from public.inventory_page_signals where organization_id = org) is distinct from now() then
+        raise exception 'every explicit project override clear signals inventory without a child-state premise';
+      end if;
+    end if;
+    if c->>'name' = 'active job' then
+      perform public.set_job_material_reservation(org,actor,
+        (select id from public.job_material_lines where organization_id = org and item_id = item),item,location,2);
+      perform public.transition_work_execution_p1_15(org,actor,'job',job,
+        (select execution_version from public.jobs where id = job),'cancelled','Kunde hat abgesagt');
+      result := public.list_inventory_page(org,'{}');
+      if (result#>>'{summary,plannedQuantity}')::numeric is distinct from 0
+        or exists(select 1 from public.inventory_reservations where organization_id = org and quantity > 0) then
+        raise exception 'lifecycle cancellation removes open demand and releases reservations together';
+      end if;
+      perform public.transition_work_execution_p1_15(org,actor,'job',job,
+        (select execution_version from public.jobs where id = job),'not_started','Kunde hat erneut beauftragt');
+      result := public.list_inventory_page(org,'{}');
+      if (result#>>'{summary,plannedQuantity}')::numeric is distinct from 4 then
+        raise exception 'reopening a job restores its remaining open planned demand';
+      end if;
+    end if;
+  end loop;
+  if has_function_privilege('anon','public.read_inventory_open_material_demand(uuid,uuid[])','execute')
+    or has_function_privilege('authenticated','public.read_inventory_open_material_demand(uuid,uuid[])','execute')
+    or not has_function_privilege('service_role','public.read_inventory_open_material_demand(uuid,uuid[])','execute') then
+    raise exception 'the shared open demand reader is callable only by the server';
+  end if;
+end $$;
+
 rollback;

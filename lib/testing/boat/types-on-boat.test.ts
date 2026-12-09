@@ -59,7 +59,7 @@ test("CI's file is accepted only for the tree it was generated from", () => {
   write('.prettierrc.json', '{}\n');
   write('scripts/generate-supabase-types.ts', '// generator\n');
   write(
-    'lib/supabase/database.types.ts',
+    'packages/database-types/database.types.ts',
     'export type Database = {\n  // Allows to automatically instantiate createClient with right options\n  __InternalSupabase: {\n    PostgrestVersion: "13";\n  };\n  public: {};\n};\n',
   );
   writeFileSync(join(artifact, 'database.types.ts'), 'export type Database = { generated: true };\n');
@@ -85,11 +85,11 @@ test("CI's file is accepted only for the tree it was generated from", () => {
   write('bun.lock', '{}\n');
   // A generation rewrites the types below the header: the check that follows takes the same file.
   write(
-    'lib/supabase/database.types.ts',
+    'packages/database-types/database.types.ts',
     'export type Database = {\n  // Allows to automatically instantiate createClient with right options\n  __InternalSupabase: {\n    PostgrestVersion: "13";\n  };\n  public: { generated: true };\n};\n',
   );
   expect(typesInputDigest(repository)).toBe(before);
-  write('lib/supabase/database.types.ts', 'export type Database = { public: {} };\n');
+  write('packages/database-types/database.types.ts', 'export type Database = { public: {} };\n');
   expect(typesInputDigest(repository)).not.toBe(before);
 });
 
@@ -103,9 +103,9 @@ test('the notice says nothing was written and names the way through CI', () => {
 // The three places that name the file's way home agree: the machine's script, the module and CI.
 test('the machine and CI leave the generated file where the workstation reads it', () => {
   const read = (path: string) => readFileSync(resolve(repositoryRoot, path), 'utf8');
-  const remote = read('scripts/boat/remote-verify.sh');
+  const remote = readFileSync(resolve(repositoryRoot, 'scripts/boat/remote-verify.sh'), 'utf8');
   expect(remote).toContain('bun run types:generate -- --local && mkdir -p .agent-logs/types/generated');
-  expect(remote).toContain('cp lib/supabase/database.types.ts .agent-logs/types/generated/');
+  expect(remote).toContain('cp packages/database-types/database.types.ts .agent-logs/types/generated/');
   const ci = read(`${workflowsFolder()}/ci.yml`);
   expect(ci).toContain('WERKFLOW_TYPES_ARTIFACT: ${{ runner.temp }}/database-types/database.types.ts');
   expect(ci).toContain('name: database-types');

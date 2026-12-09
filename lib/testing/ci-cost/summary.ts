@@ -79,6 +79,7 @@ function plannedUnits(plan: CiResult['plan']): UnitKey[] {
       const shards = jobShards(job, plan);
       return shards ? shards.map((entry) => unitKey(job, entry.shard)) : [unitKey(job, null)];
     } catch {
+      // -- This historical cost report cannot approve CI; an unreadable job contributes no planned-unit estimate.
       return [];
     }
   });

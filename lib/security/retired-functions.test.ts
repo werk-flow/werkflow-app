@@ -38,6 +38,7 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
   finalize_work_artifact_export: 'export_work_artifact',
   'app_private.generate_due_work_for_active_plan': 'create_maintenance_plan_with_due_work',
   get_invoice: 'get_invoice_with_line_sources',
+  get_invoice_with_line_sources: 'get_invoice_with_billing_positions',
   get_offer_decisions: 'get_offer_with_revisions',
   get_offer_with_costs: 'get_offer_with_revisions',
   replace_job_assignments_with_assessment: 'replace_job_assignments_with_visit_assessment',
@@ -103,7 +104,7 @@ const migrations = readdirSync(migrationsDirectory)
   .map((file) => readFileSync(join(migrationsDirectory, file), 'utf8').replace(/--[^\n]*/g, ''));
 
 function publicFunctionNames(): string[] {
-  const types = readFileSync(join(repositoryRoot, 'lib/supabase/database.types.ts'), 'utf8');
+  const types = readFileSync(join(repositoryRoot, 'packages/database-types/database.types.ts'), 'utf8');
   const publicSchema = types.slice(types.indexOf('\n  public: {'));
   const block = publicSchema.slice(
     publicSchema.indexOf('\n    Functions: {'),

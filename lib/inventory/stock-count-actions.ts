@@ -36,6 +36,7 @@ const COUNT_REFUSALS = new Set([
   'location_not_found',
   'item_not_found',
   'unit_changed',
+  'stock_reserved',
 ]);
 
 const countRefusal = writeRefusalFor(COUNT_REFUSALS);

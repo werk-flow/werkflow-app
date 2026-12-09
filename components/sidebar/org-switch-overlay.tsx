@@ -1,5 +1,7 @@
 'use client';
 
+import { ANGEBOTE_NAV_ITEMS } from '@/components/angebote/angebote-navigation';
+
 import { useEffect, useState, type ComponentType, type ReactElement } from 'react';
 import { usePathname } from 'next/navigation';
 
@@ -196,6 +198,22 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
       ),
   ],
   [
+    '/angebote/textbausteine',
+    angebote(),
+    () =>
+      import('@/components/angebote/textbausteine/textbausteine-skeleton').then((m) =>
+        angebote(m.TextBlockPageSkeleton),
+      ),
+  ],
+  [
+    '/angebote/leistungspakete',
+    angebote(),
+    () =>
+      import('@/components/angebote/leistungspakete/leistungspakete-skeleton').then((m) =>
+        angebote(m.PackagePageSkeleton),
+      ),
+  ],
+  [
     '/angebote/leistungen',
     angebote(),
     () =>
@@ -257,7 +275,7 @@ function service(Content?: ComponentType): Shape {
 }
 
 function angebote(Content?: ComponentType): Shape {
-  return inArea('Angebote', 2, Content);
+  return inArea('Angebote', ANGEBOTE_NAV_ITEMS.length, Content);
 }
 
 function inPrefix(pathname: string, prefix: string): boolean {

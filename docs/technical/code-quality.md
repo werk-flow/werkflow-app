@@ -2,7 +2,7 @@
 
 This doc owns virtue 4 in `AGENTS.md`: how to reach good code, the deletion pass and the independent review. The `typescript-best-practices` skill owns the type patterns. Lint, the compiler and the tests under `lib/conventions/` enforce the mechanical rules; their messages name the fix.
 
-`bun run typecheck` and `check:changed` type-check with TypeScript 7 (the `typescript7` package). TypeScript 5 (`typescript`) stays for the tools that need its JavaScript API: typescript-eslint's typed rules, Next's build-time check and the source scanners under `lib/`.
+`typecheck` and `check:changed` use TypeScript 7. TypeScript 5 stays for tools that need its JavaScript API: typescript-eslint, Next and source scanners.
 
 ## How to work
 
@@ -14,18 +14,30 @@ This doc owns virtue 4 in `AGENTS.md`: how to reach good code, the deletion pass
 
 Wrong turn: a copy of a helper or a type in the file that needs it. The copies drift, and `lib/conventions/duplicate-helpers.test.ts` fails on a repeated name or a copied body.
 
+### Share code through a package
+
+A module the web app and the phone app both need lives in a workspace package, `packages/<name>/`, named `@werkflow/<name>` ([decision 0013](../decisions/0013-native-mobile-app.md#monorepo)). `@werkflow/contracts` holds the field sync contract, `@werkflow/database-types` the generated database types.
+
+1. Import a package by its name and an export its `package.json` names, such as `@werkflow/contracts/today`. Add the export when you add a module, and add the package to `transpilePackages` in `next.config.ts`. Its `package.json` declares `sideEffects`: `false`, or the modules whose body does more than define exports. Without it, the bundler keeps every package module a client chunk reaches and the cold start loads more scripts.
+2. Keep a package free of the apps. `package/boundary` (`eslint-rules/package-rules.mjs`) refuses an `@/` import, a path out of the package's folder, `server-only`, `next/*` and a Supabase client. Inside a package, import `{ z }` from `./zod` in `@werkflow/contracts`, or from `@werkflow/contracts/zod` in another package.
+3. Prove a package through the tests of the code that imports it. `check:changed` runs every unit test that reaches a changed package file, by import or through a fixture it spawns. Knip reports an export no app or package imports.
+
+Wrong turn: a package module that imports an app module for one type. The phone app cannot build that module; move the type into the package.
+
 ### Reuse before you write
+
+Before writing code, decide whether it needs to exist. If so, first reuse repo code as the surrounding code does. Next try the platform or standard library, then an installed dependency. Only then write the minimum new code.
 
 | Need | Home |
 | --- | --- |
-| Validate an id | `uuidSchema` or `isUuid` in `lib/validation/uuid.ts`. `z.uuid()` rejects real production ids. |
+| Validate an id | `uuidSchema` or `isUuid` from `lib/validation/uuid.ts`, in a package from `@werkflow/contracts/uuid`. `z.uuid()` rejects real production ids. |
 | Return a result | `ActionResult` or `ActionFailure` in `lib/action-result.ts`. A failure names a snake_case code; extra facts are typed fields beside it. |
 | Say a failure in German | `describeFailure` in `lib/action-messages.ts`. A shared code has its one sentence there; a surface lists only its own codes. A failure that names facts uses a `FailureSentence`, as `lib/time-tracking/validation-messages.ts` does. |
 | "Today", zone, date arithmetic | `lib/date-time/berlin.ts`; `getBusinessTodayIso` for a business decision. |
 | A date or time label | `formatBerlin` and its siblings in `lib/utils.ts`; `formatLocalCalendarDay` for a picker's local day. |
 | Running minutes, a render tick | `liveMinutes` in `lib/time-tracking/helpers.ts`; `useWallClockTick` in `hooks/use-wall-clock-tick.ts`. |
 | Pages and id lists | `lib/supabase/query-batches.ts`. |
-| Database shapes | `lib/supabase/database.types.ts`. |
+| Database shapes | `packages/database-types/database.types.ts`. |
 | A page's caller and role | `resolvePageMembership` in `lib/org/page-context.ts`; `OrgRole` in `lib/roles.ts`. |
 | A full document load | `loadDocument` in `lib/navigation/document-load.ts`, only after a session, account or organization change. Otherwise the router. |
 
@@ -59,7 +71,7 @@ Wrong turn: consecutive writes with a compensating delete on failure. The delete
 
 ### Show every failure
 
-A failed Supabase read becomes a failure the page shows with a retry (`SectionError`, `RegionLoadError`), never `[]`, `{}` or a missing row. A `loggedRead` site maps its error to `load_failed` before any missing-row guard, so „nicht gefunden“ means absence only. A `catch` that only logs names its best-effort reason.
+A failed read shows a retry (`SectionError`, `RegionLoadError`), never empty data. After mount, a failed refresh keeps the region, its retry and open editors mounted (`lib/conventions/read-error-visibility.test.ts`). A `loggedRead` site maps its error to `load_failed` before any missing-row guard, so „nicht gefunden“ means absence only. A `catch` that only logs names its best-effort reason. A tooling catch that returns success or only logs fails `tooling/no-fail-open-catch` in `eslint-rules/tooling-catch-rules.mjs`. Rethrow, return failure or exit nonzero; a safe fallback carries a `-- reason` comment inside its handler.
 
 ### Finish the change
 
@@ -73,15 +85,16 @@ Wrong turn: code kept for possible future scope. Every later agent reads, mainta
 
 - Use `any`, a non-null assertion `!`, or an `as` or `<T>` assertion (`as const` stays). Only casts the owner accepted as permanent stay, each with its reason beside it. `eslint-rules/type-assertion-ratchet.json` lists them by file and count, and `lib/conventions/type-assertions.test.ts` fails when a listed file holds another number. A typed variable that takes an `any` value asserts too, in tests and scripts as in product code: parse or narrow it (`no-unsafe-assignment`).
 - Pass `undefined` into an optional property, or silence a strict flag with a cast or `@ts-expect-error`.
-- Write a uuid regex outside `lib/validation/uuid.ts`.
+- Write a uuid regex outside `packages/contracts/src/uuid.ts`.
 - Write to `console` in product code. Log through `logError`; a component shows the failure.
 - Write related rows in consecutive statements, or repair a failed step with a compensating write.
 - Copy a helper or a type into a second file.
-- Read the runtime's local date for a business decision.
+- Read the runtime's local date for a business decision. SQL calendar decisions use `clock_timestamp()` in `Europe/Berlin`, after the decision's locks. `lib/conventions/database-business-dates.test.ts` refuses direct calendar conversions of session-local or transaction-start clocks.
 - Build a React `key` from a mapped or joined collection. A remount for fresh data uses a `resetKey`.
 - Exempt or suppress a size limit to fit new code. Split the function.
 - Suppress a rule without a `-- reason`.
 - Import from `components/` in `lib/`.
+- Import an app module, `server-only`, `next/*` or a Supabase client in a package.
 - Add a package that a decision or an owner doc bans.
 - Add an abstraction for possible future scope.
 - Remove authorization, validation, audit history or failure visibility to save lines.

@@ -3,10 +3,10 @@
 import { revalidatePath } from 'next/cache';
 
 import type { ActionResult } from '@/lib/action-result';
-import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
+import { writeRefusalFor } from '@/lib/supabase/write-refusal';
 import { loggedRead } from '@/lib/data/read-request-cache';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import type { AuthContext } from '@/lib/jobs/auth';
@@ -28,7 +28,7 @@ import type {
 import { INVENTORY_PICKER_PAGE_SIZE, toInventoryLocation, toNumber } from './types';
 import { loadInventoryPickerOptions } from './catalog-reads';
 import { getJobContext, getProjectContext } from './job-project-access';
-import { hydrateJobMaterialLines, readProjectMaterialSummary } from './material-line-reads';
+import { readProjectMaterialSummary } from './material-line-reads';
 import { materialLineChanges, planMaterialLine } from './material-line-writes';
 import {
   cleanText,
@@ -52,6 +52,11 @@ import {
   takeProjectMaterialSchema,
   updateJobMaterialLineSchema,
 } from './action-schemas';
+import { readJobMaterialLines } from './job-material-read';
+
+const lineRemovalRefusal = writeRefusalFor(
+  new Set(['not_authorized', 'line_not_found', 'material_use_recorded']),
+);
 
 async function getAuthContext(): Promise<ActionResult<{ context: AuthContext }>> {
   const auth = await authenticateAndAuthorize();
@@ -109,6 +114,10 @@ async function recordMovement(
     if (error.message === 'material_idempotency_conflict')
       return { success: false, error: 'material_idempotency_conflict' };
     if (error.message === 'material_line_item_changed') return { success: false, error: 'line_changed' };
+    // The office removed the line after the dialog opened.
+    if (error.message === 'material_line_cancelled') return { success: false, error: 'line_not_found' };
+    // A removal would leave less stock than planned lines hold there (migration 20271020100001).
+    if (error.message === 'stock_reserved') return { success: false, error: 'stock_reserved' };
     logError('Error recording inventory movement.', { code: error.code ?? 'unknown' });
     if (error.message?.includes('inventory stock cannot go below zero')) {
       return { success: false, error: 'stock_would_go_negative' };
@@ -350,6 +359,11 @@ export async function updateJobMaterialLine(
     .maybeSingle();
 
   if (error) {
+    // The line holds more than the edit leaves open, or a new article: release it first.
+    if (error.message === 'material_line_reserved')
+      return { success: false, error: 'material_line_reserved' };
+    // A line planned from a wholesaler order keeps its article (migration 20271020140001).
+    if (error.message === 'material_line_ordered') return { success: false, error: 'material_line_ordered' };
     logError('Error updating job material line:', error);
     return { success: false, error: 'update_failed' };
   }
@@ -370,66 +384,17 @@ export async function deleteJobMaterialLine(lineIdInput: string): Promise<Action
   const auth = await requireInventoryManager();
   if (!auth.success) return auth;
 
-  const admin = createSupabaseAdminClient();
-  const { data: existing, error: existingError } = await loggedRead(
-    'deleteJobMaterialLine: job_material_lines read failed',
-    admin
-      .from('job_material_lines')
-      .select('*')
-      .eq('id', lineId)
-      .eq('organization_id', auth.context.orgId)
-      .maybeSingle(),
+  // One call releases the line's reservations, then deletes it, or cancels it
+  // when movements or reservation history must keep it; used material refuses.
+  const { error } = await createSupabaseAdminClient().rpc(
+    'remove_job_material_line',
+    rpcArgs('remove_job_material_line', {
+      p_organization_id: auth.context.orgId,
+      p_actor_id: auth.context.userId,
+      p_line_id: lineId,
+    }),
   );
-  if (existingError) return { success: false, error: 'load_failed' };
-
-  const line = existing;
-  if (!line) return { success: false, error: 'line_not_found' };
-
-  // Used material is built in and stays on its line: the line cannot be removed.
-  if (toNumber(line.used_quantity) > 0) return { success: false, error: 'material_use_recorded' };
-  // A fully corrected use nets to 0 but stays history: the event ledger decides too.
-  const { data: useEvents, error: useEventsError } = await loggedRead(
-    'deleteJobMaterialLine: job_material_use_events read failed',
-    admin
-      .from('job_material_use_events')
-      .select('id')
-      .eq('organization_id', auth.context.orgId)
-      .eq('job_material_line_id', lineId)
-      .limit(1),
-  );
-  if (useEventsError) return { success: false, error: 'load_failed' };
-  if ((useEvents ?? []).length > 0) return { success: false, error: 'material_use_recorded' };
-
-  // A line with movements is cancelled so its ledger keeps the line; one without
-  // is deleted. The quantity filters refuse a movement or use booked after the check.
-  const hasMovement = toNumber(line.taken_quantity) > 0 || toNumber(line.returned_quantity) > 0;
-  const result = hasMovement
-    ? await admin
-        .from('job_material_lines')
-        .update({ status: 'cancelled' })
-        .eq('id', lineId)
-        .eq('organization_id', auth.context.orgId)
-        .eq('used_quantity', 0)
-        .or('taken_quantity.gt.0,returned_quantity.gt.0')
-        .select('id')
-    : await admin
-        .from('job_material_lines')
-        .delete()
-        .eq('id', lineId)
-        .eq('organization_id', auth.context.orgId)
-        .eq('used_quantity', 0)
-        .eq('taken_quantity', 0)
-        .eq('returned_quantity', 0)
-        .select('id');
-
-  if (result.error) {
-    // A use and its full correction committed after the check above: the line guard refuses.
-    if (result.error.message === 'material_use_recorded')
-      return { success: false, error: 'material_use_recorded' };
-    logError('Error deleting job material line:', result.error);
-    return { success: false, error: 'delete_failed' };
-  }
-  if (result.data.length !== 1) return { success: false, error: 'line_changed' };
+  if (error) return lineRemovalRefusal(error, 'delete_failed', 'deleteJobMaterialLine: removal failed');
 
   invalidateInventory();
   revalidatePath('/auftraege', 'layout');
@@ -439,45 +404,11 @@ export async function deleteJobMaterialLine(lineIdInput: string): Promise<Action
 export async function getJobMaterialLines(
   jobIdInput: string,
 ): Promise<ActionResult<{ lines: JobMaterialLine[] }>> {
-  const parsedJobId = uuidSchema.safeParse(jobIdInput);
-  if (!parsedJobId.success) return { success: false, error: 'invalid_input' };
-  const jobId = parsedJobId.data;
+  const parsed = uuidSchema.safeParse(jobIdInput);
+  if (!parsed.success) return { success: false, error: 'invalid_input' };
   const auth = await getAuthContext();
   if (!auth.success) return auth;
-
-  const admin = createSupabaseAdminClient();
-  const jobContext = await getJobContext(auth.context, jobId);
-  if (!jobContext.success) return jobContext;
-
-  const { data, error } = await readCompleteRows(
-    (from, to) =>
-      admin
-        .from('job_material_lines')
-        .select('*')
-        .eq('organization_id', auth.context.orgId)
-        .eq('job_id', jobId)
-        .neq('status', 'cancelled')
-        .order('created_at', { ascending: true })
-        .order('id')
-        .range(from, to),
-    LIST_ROW_CAP,
-  );
-
-  if (error) {
-    logError('Error fetching job material lines:', error);
-    return { success: false, error: 'lines_failed' };
-  }
-
-  const hydrated = await hydrateJobMaterialLines(admin, auth.context.orgId, data);
-  if (!hydrated.success) return hydrated;
-  const { lines } = hydrated;
-
-  return {
-    success: true,
-    lines: auth.context.isManagerOrAbove
-      ? lines
-      : lines.map((line) => ({ ...line, billableQuantity: 0, isBillable: false })),
-  };
+  return readJobMaterialLines(auth.context, parsed.data);
 }
 
 export async function getProjectMaterialSummary(

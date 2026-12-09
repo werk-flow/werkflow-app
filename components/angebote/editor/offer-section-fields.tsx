@@ -8,7 +8,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import type { InvoiceLineSourceKind } from '@/lib/invoices/line-sources';
 import type { OfferCalculation, PositionFigures } from '@/lib/offers/calculation';
@@ -25,14 +24,16 @@ import { positionNumbers } from '@/lib/offers/numbering';
 import type { OfferPosition } from '@/lib/offers/types';
 import { AdjustmentFields, PositionTaxField, PositionUnitField } from './offer-position-fields';
 import { OfferCatalogPicker } from './offer-article-picker';
+import { OfferPackagePicker } from './offer-package-picker';
 import { PositionCostFields } from './offer-position-cost-fields';
-import { PositionPriceSourceNote } from './offer-price-source-note';
+import { PositionPackageNote, PositionPriceSourceNote } from './offer-price-source-note';
 import { PositionTypeFields } from './offer-position-type-fields';
+import { PositionDescriptionField } from './offer-position-description';
 
 type Errors = Record<string, string | undefined>;
 
 /** Up, down and remove for a Titel or a position; the labels name which one. */
-function OrderButtons({
+export function OrderButtons({
   label,
   index,
   count,
@@ -96,8 +97,8 @@ type OfferSectionFieldsProps = {
   onRemove: () => void;
   /** Holds the editor's text while a picked article's or Leistung's price is read; answers its release. */
   onPickCatalog: () => () => void;
-  /** Appends a Position to this Titel as it is when the article's or Leistung's price arrives. */
-  onAddCatalog: (position: PositionForm) => void;
+  /** Appends Positionen to this Titel as it is when the article's, Leistung's or Paket's prices arrive. */
+  onAddCatalog: (positions: PositionForm[]) => void;
   newKey: () => string;
   errors: Errors;
   disabled: boolean;
@@ -235,7 +236,7 @@ function SectionFooter({
   netCents: number | null;
   onAdd: (kind: OfferPosition['kind']) => void;
   onPickCatalog: () => () => void;
-  onAddCatalog: (position: PositionForm) => void;
+  onAddCatalog: (positions: PositionForm[]) => void;
   disabled: boolean;
 }) {
   const picker = (kind: InvoiceLineSourceKind, label: string) => (
@@ -246,7 +247,7 @@ function SectionFooter({
       label={`${label} zu Titel ${number} hinzufügen`}
       onPick={onPickCatalog}
       // The answer arrives after other edits may have changed the Titel: the editor appends it to the current one.
-      onAdd={(line) => onAddCatalog(catalogPositionForm(`${kind}-${crypto.randomUUID()}`, line))}
+      onAdd={(line) => onAddCatalog([catalogPositionForm(`${kind}-${crypto.randomUUID()}`, line)])}
       disabled={disabled}
     />
   );
@@ -273,6 +274,14 @@ function SectionFooter({
         </Button>
         {picker('leistung', 'Leistung')}
         {picker('article', 'Artikel')}
+        <OfferPackagePicker
+          offerId={offerId}
+          id={`offer-section-${sectionIndex}-package`}
+          label={`Leistungspaket in Titel ${number} einfügen`}
+          onPick={onPickCatalog}
+          onAdd={onAddCatalog}
+          disabled={disabled}
+        />
       </div>
       <p className="text-sm font-medium tabular-nums">
         {`Summe Titel ${number}: `}
@@ -326,6 +335,9 @@ function PositionHead({
       </div>
       {position.kind === 'free' && position.source && <InvoiceLineSourceNote source={position.source} />}
       {position.kind === 'free' && <PositionPriceSourceNote priceSource={position.priceSource} />}
+      {position.kind === 'free' && position.packageSource && (
+        <PositionPackageNote packageSource={position.packageSource} />
+      )}
     </>
   );
 }
@@ -355,15 +367,13 @@ function PositionFields({
             disabled={disabled}
           />
         </Field>
-        <Field label="Beschreibung" htmlFor={`${fieldId('name')}-description`}>
-          <Textarea
-            value={position.description}
-            onChange={(event) => onChange({ ...position, description: event.target.value })}
-            maxLength={4000}
-            rows={2}
-            disabled={disabled}
-          />
-        </Field>
+        <PositionDescriptionField
+          id={`${fieldId('name')}-description`}
+          label={label}
+          position={position}
+          onChange={onChange}
+          disabled={disabled}
+        />
       </div>
       {position.kind === 'adjustment' && (
         <AdjustmentFields

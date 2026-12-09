@@ -103,6 +103,7 @@ function calculationFor(drawn: Drawn, intervals: readonly TimeActivityInterval[]
     activityIntervals: intervals,
     dailyTargets: targetsFor(drawn),
     accountEvents: [],
+    standbyRules: [],
     publicHolidayDates: new Set(),
   });
 }

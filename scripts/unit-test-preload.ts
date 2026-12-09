@@ -1,9 +1,10 @@
-import { beforeEach, mock, setDefaultTimeout } from 'bun:test';
+import { afterAll, beforeEach, mock, setDefaultTimeout } from 'bun:test';
 import fc from 'fast-check';
-import { openSync, writeSync } from 'node:fs';
+import { openSync, readFileSync, writeSync } from 'node:fs';
 import { PROPERTY_SEED_VARIABLE, propertyRunSettings } from '../lib/testing/property-runs';
 import { UNIT_PROGRESS_ENVIRONMENT } from '../lib/testing/runner/unit-run-watchdog';
 import { registerTemporaryDirectoryCleanup } from '../lib/testing/temporary-directory';
+import { restoreTestProperty } from '../lib/testing/test-properties';
 import { UNIT_TEST_TIMEOUT_MS } from './unit-test-timeout';
 
 // bunfig.toml preloads this module into every `bun test` process. A unit test
@@ -29,8 +30,12 @@ mock.module('server-only', () => ({}));
 // seed is printed up front, so a failure that fast-check reports by seed can be replayed.
 const propertyRuns = propertyRunSettings(process.env, () => Math.floor(Math.random() * 2 ** 31));
 fc.configureGlobal(propertyRuns);
-if (process.env[PROPERTY_SEED_VARIABLE] === 'random')
+if (process.env[PROPERTY_SEED_VARIABLE] === 'random') {
   console.info(`[properties] seed ${propertyRuns.seed}, ${propertyRuns.numRuns} runs per property`);
+  console.info(
+    `[properties] Replay: WERKFLOW_PROPERTY_RUNS=${propertyRuns.numRuns} WERKFLOW_PROPERTY_SEED=${propertyRuns.seed} bun run test:properties`,
+  );
+}
 
 // Under the runner, each test appends its file to the runner's progress file
 // before it starts. The write is synchronous, so it lands even when the test
@@ -48,3 +53,109 @@ if (progressFile) {
 // Removes each folder a test made with temporaryDirectory: one made during a
 // test after it, one made outside a test when the run ends.
 registerTemporaryDirectoryCleanup();
+
+const guardedGlobals: readonly PropertyKey[] = [
+  'fetch',
+  'Date',
+  'setTimeout',
+  'setInterval',
+  'clearTimeout',
+  'clearInterval',
+  'crypto',
+  'navigator',
+  'indexedDB',
+  'localStorage',
+  'sessionStorage',
+  'Response',
+  'Request',
+  'window',
+  'document',
+  'Function',
+  'IDBCursor',
+  'IDBCursorWithValue',
+  'IDBDatabase',
+  'IDBFactory',
+  'IDBIndex',
+  'IDBKeyRange',
+  'IDBObjectStore',
+  'IDBOpenDBRequest',
+  'IDBRecord',
+  'IDBRequest',
+  'IDBTransaction',
+  'IDBVersionChangeEvent',
+  Symbol.for('@vercel/rusty-runtime-ipc'),
+];
+
+function snapshotGlobalProperties(target: object, keys: readonly PropertyKey[], prefix = 'globalThis.') {
+  return keys.map((key) => ({
+    target,
+    key,
+    name: `${prefix}${String(key)}`,
+    descriptor: Object.getOwnPropertyDescriptor(target, key),
+  }));
+}
+
+function sameDescriptor(
+  first: PropertyDescriptor | undefined,
+  second: PropertyDescriptor | undefined,
+): boolean {
+  if (!first || !second) return first === second;
+  return (
+    first.configurable === second.configurable &&
+    first.enumerable === second.enumerable &&
+    first.writable === second.writable &&
+    first.get === second.get &&
+    first.set === second.set &&
+    Object.is(first.value, second.value)
+  );
+}
+
+function registerUnitGlobalGuard(): void {
+  // Every file starts from this baseline. Restore a leak before the next file can read it.
+  const originals = [
+    ...snapshotGlobalProperties(globalThis, guardedGlobals),
+    ...snapshotGlobalProperties(navigator, ['onLine', 'locks'], 'globalThis.navigator.'),
+  ];
+  let previousFile: string | undefined;
+  const failures: string[] = [];
+  function checkPreviousFile(): boolean {
+    if (previousFile === undefined) return true;
+    const leaked: string[] = [];
+    let restoredAll = true;
+    for (const { target, key, name, descriptor } of originals) {
+      if (sameDescriptor(descriptor, Object.getOwnPropertyDescriptor(target, key))) continue;
+      const restored = restoreTestProperty(target, key, descriptor);
+      restoredAll &&= restored;
+      leaked.push(restored ? name : `${name} (could not restore)`);
+    }
+    if (leaked.length)
+      failures.push(`[unit-globals] ${previousFile} left changed properties: ${leaked.join(', ')}`);
+    return restoredAll;
+  }
+
+  Bun.plugin({
+    name: 'unit-global-guard',
+    setup(build) {
+      // The next entry loads after the preceding file's hooks, even when its import or teardown
+      // threw. Restore the preceding file's globals before the new file or its imports can see them.
+      build.onLoad({ filter: /\.test\.(?:ts|tsx|mjs)$/ }, ({ path }) => {
+        if (path === Bun.main) {
+          if (!checkPreviousFile()) {
+            writeSync(process.stderr.fd, `${failures.join('\n')}\n`);
+            process.exit(1);
+          }
+          previousFile = path;
+        }
+        const loader = path.endsWith('.tsx') ? 'tsx' : path.endsWith('.mjs') ? 'js' : 'ts';
+        return { loader, contents: readFileSync(path, 'utf8') };
+      });
+    },
+  });
+  // Unlike file hooks, the preload hook runs once, after the last file.
+  afterAll(() => {
+    checkPreviousFile();
+    if (failures.length) throw new Error(failures.join('\n'));
+  });
+}
+
+registerUnitGlobalGuard();

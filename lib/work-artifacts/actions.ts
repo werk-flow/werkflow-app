@@ -5,15 +5,14 @@ import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
 
-import { logReadFailure, loggedRead } from '@/lib/data/read-request-cache';
+import { loggedRead } from '@/lib/data/read-request-cache';
 import { authenticateAndAuthorize, type AuthContext } from '@/lib/jobs/auth';
 import { authorizeResponsibilityForTarget } from '@/lib/responsibilities/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { isJsonRecord, toJson } from '@/lib/supabase/json';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { captureUsage } from '@/lib/usage-statistics/capture';
-import type { Database, Json } from '@/lib/supabase/database.types';
-import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
+import type { Database, Json } from '@werkflow/database-types';
 import { discardStorageObjects, putStorageObject } from '@/lib/storage/r2';
 import { logError } from '@/lib/logging';
 import {
@@ -30,6 +29,7 @@ import { buildWorkArtifactExport } from './export';
 import { mapArtifactError } from './errors';
 import { authorizeWorkArtifactRead, authorizeWorkArtifactTarget } from './target-access';
 import { isWorkLeadOf } from '@/lib/responsibilities/work-lead';
+import { readFieldArtifactExtra } from '@/lib/orders/extra-reads';
 import {
   readRenderedExport,
   refuseWorkArtifactExport,
@@ -37,13 +37,12 @@ import {
   workArtifactExportStoragePath,
 } from './export-storage';
 import {
-  pageRevision,
   artifactTargetOf,
   readArtifactForDetail,
   refuseHiddenCoworkerDraft,
   toVisibleArtifactDetail,
 } from './detail';
-import { isExportableRevision, isHiddenCoworkerDraft } from './field-visibility';
+import { isExportableRevision } from './field-visibility';
 import {
   WORK_ARTIFACT_STATUSES,
   type SaveWorkArtifactInput,
@@ -56,6 +55,7 @@ import {
   type WorkArtifactSummary,
   type WorkArtifactTarget,
 } from './types';
+import { readWorkArtifacts } from './list-read';
 
 const workArtifactStatusSchema = z.enum(WORK_ARTIFACT_STATUSES);
 
@@ -69,53 +69,11 @@ function mutationStatus(data: Json | null): WorkArtifactStatus | null {
 export async function getWorkArtifacts(
   rawTarget: WorkArtifactTarget,
 ): Promise<{ success: true; artifacts: WorkArtifactSummary[] } | ActionFailure> {
-  const parsedTarget = workArtifactTargetSchema.safeParse(rawTarget);
-  if (!parsedTarget.success) return { success: false, error: 'invalid_input' };
-  const target = parsedTarget.data;
+  const parsed = workArtifactTargetSchema.safeParse(rawTarget);
+  if (!parsed.success) return { success: false, error: 'invalid_input' };
   const auth = await authenticateAndAuthorize();
   if (!auth.success) return auth;
-  const access = await authorizeWorkArtifactRead(auth.context, target);
-  if (!access.success) return access;
-  const admin = createSupabaseAdminClient();
-  const targetColumn = target.targetType === 'job' ? 'job_id' : 'project_id';
-  const { data: artifacts, error } = await readCompleteRows(
-    (from, to) =>
-      admin
-        .from('work_artifacts')
-        .select('*')
-        .eq('organization_id', auth.context.orgId)
-        .eq(targetColumn, target.targetId)
-        .order('updated_at', { ascending: false })
-        .order('id')
-        .range(from, to),
-    LIST_ROW_CAP,
-  );
-  const revisionIds = artifacts.flatMap((artifact) =>
-    artifact.current_revision_id ? [artifact.current_revision_id] : [],
-  );
-  const revisionsResult = await readInBatches(revisionIds, (batch) =>
-    admin
-      .from('work_artifact_revisions')
-      .select('*')
-      .eq('organization_id', auth.context.orgId)
-      .in('id', [...batch]),
-  );
-  const loadError = error ?? revisionsResult.error;
-  if (loadError) {
-    logReadFailure('getWorkArtifacts: artifact or revision read failed', { code: loadError.code });
-    return { success: false, error: 'work_artifacts_load_failed' };
-  }
-  const revisionById = new Map(revisionsResult.data.map((revision) => [revision.id, pageRevision(revision)]));
-  return {
-    success: true,
-    artifacts: artifacts.flatMap((artifact) => {
-      const revision = artifact.current_revision_id ? revisionById.get(artifact.current_revision_id) : null;
-      if (!revision) return [];
-      return isHiddenCoworkerDraft(auth.context, artifact, revision)
-        ? []
-        : [{ ...artifact, currentRevision: revision }];
-    }),
-  };
+  return readWorkArtifacts(auth.context, parsed.data);
 }
 
 /** What the viewer may do as the work's „Projektleitung“; null when the lead rule could not be read. */
@@ -128,6 +86,20 @@ async function leadFlags(
   const lead = await isWorkLeadOf(context, opened.target);
   if (lead === 'load_failed') return null;
   return { canLeadReview: lead, leadReadOnly: via === 'lead' };
+}
+
+/** The lead flags and, for a Regie- oder Änderungsnachweis, its Nachtrag without price; null when a read failed. */
+async function viewerFacts(
+  context: AuthContext,
+  opened: { artifact: WorkArtifactRow; target: WorkArtifactTarget },
+  via: 'work' | 'lead',
+): Promise<Pick<WorkArtifactDetail, 'canLeadReview' | 'leadReadOnly' | 'extra'> | null> {
+  const [lead, extra] = await Promise.all([
+    leadFlags(context, opened, via),
+    opened.artifact.kind === 'change_work' ? readFieldArtifactExtra(context.orgId, opened.artifact.id) : null,
+  ]);
+  if (!lead || extra === 'load_failed') return null;
+  return extra ? { ...lead, extra } : lead;
 }
 
 export async function getWorkArtifactDetail(
@@ -191,12 +163,12 @@ export async function getWorkArtifactDetail(
   if ([revisions, actions, lines, defects, changes, documents, sources].some((result) => result.error)) {
     return { success: false, error: 'work_artifact_load_failed' };
   }
-  const lead = await leadFlags(auth.context, opened, access.via);
-  if (!lead) return { success: false, error: 'work_artifact_load_failed' };
+  const viewer = await viewerFacts(auth.context, opened, access.via);
+  if (!viewer) return { success: false, error: 'work_artifact_load_failed' };
   return {
     success: true,
     artifact: {
-      ...lead,
+      ...viewer,
       ...toVisibleArtifactDetail(auth.context, opened.artifact, {
         revisions: revisions.data ?? [],
         actions: actions.data ?? [],
@@ -338,6 +310,44 @@ async function authorizeReviewer(
   return { success: true, snapshot: { responsibility: 'work_lead', target: toJson(lead.target) } };
 }
 
+/**
+ * A saved draft sent to review keeps the submit's rule: a recorded answer of
+ * the customer names who gave it, how and when (Q13). The answer is read only
+ * for a caller who may write the Nachweis, of its current revision, so the
+ * refusal tells nobody else what a revision holds; the database keeps no such
+ * rule, so a previous build's submit still saves.
+ */
+async function refuseIncompleteAnswer(
+  context: AuthContext,
+  input: { artifactId: string; revisionId: string },
+): Promise<ActionFailure | null> {
+  const admin = createSupabaseAdminClient();
+  const opened = await readArtifactForDetail(admin, context.orgId, input.artifactId);
+  // A missing or foreign Nachweis is the database call's refusal, as for every other action.
+  if (!opened.success) return opened.error === 'work_artifact_not_found' ? null : opened;
+  if (opened.artifact.kind !== 'change_work') return null;
+  const access = await authorizeWorkArtifactTarget(context, opened.target);
+  if (!access.success) return access;
+  const hiddenDraft = await refuseHiddenCoworkerDraft(admin, context, opened.artifact);
+  if (hiddenDraft) return hiddenDraft;
+  // Another revision is refused by the database as not current.
+  if (opened.artifact.current_revision_id !== input.revisionId) return null;
+  const { data, error } = await loggedRead(
+    'recordWorkArtifactAction: work_artifact_change_details read failed',
+    admin
+      .from('work_artifact_change_details')
+      .select('authorization_state, authorized_by, authorization_channel, authorized_on')
+      .eq('organization_id', context.orgId)
+      .eq('revision_id', input.revisionId)
+      .maybeSingle(),
+  );
+  if (error) return { success: false, error: 'load_failed' };
+  const answered = data?.authorization_state === 'authorized' || data?.authorization_state === 'rejected';
+  return answered && !(data.authorized_by?.trim() && data.authorization_channel && data.authorized_on)
+    ? { success: false, error: 'authorization_facts_required' }
+    : null;
+}
+
 export async function recordWorkArtifactAction(
   input: WorkArtifactActionInput,
 ): Promise<WorkArtifactMutationResult> {
@@ -347,6 +357,10 @@ export async function recordWorkArtifactAction(
   const auth = await authenticateAndAuthorize();
   if (!auth.success) return auth;
   const admin = createSupabaseAdminClient();
+  if (parsed.data.actionType === 'review_requested') {
+    const answer = await refuseIncompleteAnswer(auth.context, parsed.data);
+    if (answer) return answer;
+  }
   let responsibilitySnapshot: Json | null = null;
   if (['internal_approved', 'internal_rejected', 'correction_requested'].includes(parsed.data.actionType)) {
     const reviewer = await authorizeReviewer(auth.context, parsed.data);

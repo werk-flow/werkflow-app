@@ -184,6 +184,7 @@ const organizationId = () => world.memberships[0]?.orgId ?? '';
   // Harness tools read nothing and call no model.
   const toolRun = {
     threadId: THREAD_ID,
+    subject: null,
     beforeSequence: 1,
     signal: new AbortController().signal,
     progress: () => undefined,

@@ -82,6 +82,7 @@ function createAdminStandIn(world: ActionWorld, database: () => { from: (table: 
       })();
       // A paged read (readCompleteRows) asks a set-returning function for one range of its rows.
       return Object.assign(outcome, {
+        order: () => outcome,
         range: async (from: number, to: number): Promise<RpcOutcome> => {
           const result = await outcome;
           return Array.isArray(result.data) ? { ...result, data: result.data.slice(from, to + 1) } : result;
@@ -252,6 +253,7 @@ function mockCachedReads(world: ActionWorld): void {
       world.prestartOrganizationIds.map((orgId) => asMembership({ orgId, role: 'employee' })),
     getCachedMemberCount: unusedRead('getCachedMemberCount'),
     getCachedOrganizationSettings: unusedRead('getCachedOrganizationSettings'),
+    getCachedOrganizationBreakRule: unusedRead('getCachedOrganizationBreakRule'),
     getCachedOrganizationCalendar: unusedRead('getCachedOrganizationCalendar'),
     getCachedOrganizationUserPreferences: unusedRead('getCachedOrganizationUserPreferences'),
     // A page reads the caller's column choice; the defaults stand in.

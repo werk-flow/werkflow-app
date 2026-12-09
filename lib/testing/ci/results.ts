@@ -103,6 +103,7 @@ const ciResultSchema = z.object({
   startedAt: z.string().datetime(),
   completedAt: z.string().datetime().nullable(),
   plan: runPlanSchema.optional(),
+  costDenial: z.string().min(1).optional(),
   /**
    * Check's own: when the Plan it verified the run by started. A push reuses the run only by that
    * Plan's receipt in the ledger (lib/testing/ci/reuse.ts). Absent on older Checks, which no push reuses.
@@ -139,6 +140,7 @@ export function parseResult(text: string): CiResult | undefined {
     const parsed = ciResultSchema.safeParse(JSON.parse(text));
     return parsed.success ? parsed.data : undefined;
   } catch {
+    // -- Undefined denotes an invalid receipt and cannot count as a passing result.
     return undefined;
   }
 }

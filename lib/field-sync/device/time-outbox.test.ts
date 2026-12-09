@@ -1,5 +1,3 @@
-import 'fake-indexeddb/auto';
-
 import { beforeEach, describe, expect, test } from 'bun:test';
 
 import { createActivitySelection } from '@/lib/time-tracking/segments';
@@ -30,6 +28,7 @@ import {
   server,
   storage,
   withoutSentAt,
+  installTimeOutboxStorage,
 } from '@/lib/testing/fixtures/time-outbox';
 import { sendTimeOutbox } from './time-outbox-send';
 import { readTimeOutbox, readWholeTimeOutbox } from './time-outbox-store';
@@ -41,9 +40,24 @@ import { TODAY_DATABASE } from './today-wipe';
 // another person and never dropped without the server's answer or the
 // person's own decision.
 
+installTimeOutboxStorage();
 beforeEach(resetDevice);
 
 describe('sending the chain', () => {
+  test('each time envelope names the person who recorded the event', async () => {
+    await capture(WORKER, command('start'));
+    const { options } = accepting();
+    const bodies: unknown[] = [];
+    await sendTimeOutbox(WORKER, {
+      ...options,
+      fetch: (url, init) => {
+        bodies.push(JSON.parse(String(init.body)));
+        return options.fetch(url, init);
+      },
+    });
+    expect(bodies).toMatchObject([{ operations: [{ actorUserId: WORKER.userId }] }]);
+  });
+
   test('events are sent in the order they were captured, one request each, and the outbox is empty after the answers', async () => {
     const start = command('start');
     const pause = command('switch', { selection: createActivitySelection('break') });

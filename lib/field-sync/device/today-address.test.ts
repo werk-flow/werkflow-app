@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import type { FieldSyncTodayAssignment } from '@/lib/field-sync/today-snapshot';
+import type { FieldSyncTodayAssignment } from '@werkflow/contracts/today';
 import { offlineViewAt } from './today-address';
 
 // Without signal a job page's address shows that job's pack and any other

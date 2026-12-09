@@ -320,10 +320,10 @@ declare
   v_terms jsonb := pg_temp.work_terms('job', pg_temp.id('job'));
 begin
   if v_terms is distinct from jsonb_build_object('orders',
-      jsonb_build_array(jsonb_build_object('tiers', pg_temp.tiers_a()))) then
+      jsonb_build_array(jsonb_build_object('tiers', pg_temp.tiers_a())), 'chargingBasis', null) then
     raise exception 'the work''s Skonto terms are %', v_terms;
   end if;
-  if pg_temp.work_terms('job', '67600000-0000-4000-8000-000000000050') is distinct from '{"orders": []}'::jsonb
+  if pg_temp.work_terms('job', '67600000-0000-4000-8000-000000000050') is distinct from '{"orders": [], "chargingBasis": null}'::jsonb
     or pg_temp.work_terms('job', pg_temp.id('job'), '67600000-0000-4000-8000-000000000011') is not null
     or pg_temp.work_terms('project', pg_temp.id('job')) is not null then
     raise exception 'work without an order or outside the organization reads terms';

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
 import { buildPayrollExportPackage, distributeCreditedMinutes } from './export';
 import type {
+  PayrollExportAllowanceRow,
   PayrollExportAllocationRow,
   PayrollExportCorrectionRow,
   PayrollExportInput,
@@ -104,6 +105,19 @@ const correctionRowArbitrary: fc.Arbitrary<Omit<PayrollExportCorrectionRow, 'row
   sourceFingerprint: textArbitrary,
 });
 
+const allowanceRowArbitrary: fc.Arbitrary<Omit<PayrollExportAllowanceRow, 'rowId'>> = fc.record({
+  employeeRecordId: idArbitrary,
+  externalEmployeeReference: textArbitrary,
+  localDate: dateArbitrary,
+  valueKind: fc.constant('standby_allowance' as const),
+  outputCode: textArbitrary,
+  unit: fc.constantFrom('week' as const, 'shift' as const),
+  count: fc.integer({ min: 1, max: 6 }),
+  amountPerUnitCents: fc.integer({ min: 1, max: 1_000_000 }),
+  amountCents: fc.integer({ min: 1, max: 6_000_000 }),
+  settingVersionId: idArbitrary,
+});
+
 /** Rows with unique ids, as the export rows give them. */
 function withRowIds<Row>(row: fc.Arbitrary<Row>): fc.Arbitrary<Array<Row & { rowId: string }>> {
   return fc
@@ -129,6 +143,7 @@ const exportInputArbitrary: fc.Arbitrary<PayrollExportInput> = fc.record({
   valueRows: withRowIds(valueRowArbitrary),
   allocationRows: withRowIds(allocationRowArbitrary),
   correctionRows: withRowIds(correctionRowArbitrary),
+  allowanceRows: withRowIds(allowanceRowArbitrary),
 });
 
 const decoder = new TextDecoder();
@@ -147,15 +162,19 @@ describe('The payroll export package', () => {
             corrections: fc.shuffledSubarray([...input.correctionRows], {
               minLength: input.correctionRows.length,
             }),
+            allowances: fc.shuffledSubarray([...input.allowanceRows], {
+              minLength: input.allowanceRows.length,
+            }),
           }),
         ),
-        ({ input, values, allocations, corrections }) => {
+        ({ input, values, allocations, corrections, allowances }) => {
           const first = buildPayrollExportPackage(input);
           const again = buildPayrollExportPackage({
             manifest: { ...input.manifest },
             valueRows: values,
             allocationRows: allocations,
             correctionRows: corrections,
+            allowanceRows: allowances,
           });
           expect(again.sha256).toBe(first.sha256);
           expect(again.bytes).toEqual(first.bytes);
@@ -180,6 +199,8 @@ describe('The payroll export package', () => {
           sum((row) => row.sourceSeconds),
           sum((row) => row.minutes),
           sum((row) => row.roundingDeltaSeconds),
+          input.allowanceRows.length,
+          input.allowanceRows.reduce((total, row) => total + row.amountCents, 0),
         ]);
       }),
     );

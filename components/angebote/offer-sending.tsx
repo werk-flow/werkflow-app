@@ -56,6 +56,8 @@ const SEND_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   offer_empty: 'Das Angebot hat noch keine Position. Füge mindestens eine hinzu und speichere.',
   offer_expired:
     'Das Angebot ist nur bis vor heute gültig. Verlängere zuerst „Gültig bis“ unter „Bearbeiten“.',
+  order_extra_changed:
+    'Der Nachweis zu diesem Nachtrag hat inzwischen eine neue Fassung. Erstelle beim Nachtrag ein neues Nachtragsangebot.',
 };
 
 const CHANNEL_FIELD_ID = 'offer-send-channel';

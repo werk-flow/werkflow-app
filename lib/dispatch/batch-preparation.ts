@@ -15,7 +15,7 @@ import { formatBerlinLocalDateTime, getBusinessTodayIso } from '@/lib/date-time/
 import { assessPlanningOccurrences } from '@/lib/planning/server';
 import type { MaterializedOccurrence, PlanningAssignmentDraft, PlanningConflict } from '@/lib/planning/types';
 import type { AdminClient } from '@/lib/supabase/admin';
-import type { Database, Json } from '@/lib/supabase/database.types';
+import type { Database, Json } from '@werkflow/database-types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { isCommitmentMismatch } from '@/lib/commitments/types';
 import { computeBatchShiftItems, type BatchShiftItem } from './batch';

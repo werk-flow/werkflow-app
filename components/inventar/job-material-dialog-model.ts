@@ -88,6 +88,10 @@ export function getActionErrorMessage(error: string, mode: MaterialDialogMode): 
       'Der Artikel kann nicht mehr geändert werden, weil für diese Position bereits Entnahmen oder Rückgaben gebucht wurden.',
     item_not_found: 'Der ausgewählte Artikel wurde nicht gefunden.',
     location_not_found: 'Das ausgewählte Lager wurde nicht gefunden.',
+    material_line_reserved:
+      'Für diese Position ist Material reserviert. Gib die Reservierung zuerst frei oder verringere sie, dann ändere Artikel oder Menge.',
+    material_line_ordered:
+      'Diese Position stammt aus einer Bestellung beim Großhändler und behält ihren Artikel. Ändere die Menge oder storniere die Bestellung.',
     line_not_found: 'Die Materialposition wurde nicht gefunden.',
     line_changed: 'Die Materialposition wurde inzwischen geändert. Versuche es noch einmal.',
     material_idempotency_conflict:

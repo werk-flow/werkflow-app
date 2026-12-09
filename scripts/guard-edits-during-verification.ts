@@ -37,6 +37,7 @@ function liveLockOwner(): { operation: string; startedAt: string } | undefined {
     process.kill(processId, 0);
     return { operation, startedAt };
   } catch {
+    // -- This advisory hook permits undecidable calls; the runner independently voids proof after input changes.
     return undefined;
   }
 }
@@ -57,6 +58,7 @@ try {
   if (!isJsonRecord(parsed)) process.exit(0);
   call = parsed;
 } catch {
+  // -- This advisory hook permits undecidable calls; the runner independently voids proof after input changes.
   process.exit(0);
 }
 

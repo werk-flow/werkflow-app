@@ -1,4 +1,4 @@
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { COLUMN_LABELS } from './column-labels';
 
 // The German names of the organization export (werk-flow/werkflow-planning#287):
@@ -17,6 +17,8 @@ type ExcludedTable =
   // another person's (werk-flow/werkflow-planning#527). Runs, their cost
   // ledger and the switch are WerkFlow's own usage state, not records. An
   // approval belongs to its author's thread; the change it ran is the record.
+  // A draft's provenance points into its author's thread; the offer's
+  // content and history are the record.
   | 'ai_threads'
   | 'ai_thread_items'
   | 'ai_runs'
@@ -24,6 +26,7 @@ type ExcludedTable =
   | 'ai_organization_settings'
   | 'ai_thread_files'
   | 'ai_approvals'
+  | 'ai_drafts'
   // Account-wide sign-in codes of a person, no business record.
   | 'email_change_challenges'
   // Rate-limit state of a person before any membership exists.
@@ -43,6 +46,10 @@ type ExcludedTable =
   | 'problem_report_signals'
   // A person's live signal that their target inputs changed: ids and a timestamp, no record.
   | 'employment_target_signals'
+  // The assignee's live equipment signal: ids and a timestamp, no business record.
+  | 'job_equipment_signals'
+  // Inventory view invalidation: organization id and timestamp, no business record.
+  | 'inventory_page_signals'
   // The read index of each approved correction: the span of each person's
   // facts, derived from the snapshots `time_correction_applications` exports.
   | 'time_correction_application_spans'
@@ -59,6 +66,11 @@ type ExcludedTable =
   // The staged lines of a wholesaler delivery: a working copy of the files,
   // dropped once taken over; the catalog holds what was taken over.
   | 'inventory_supplier_catalog_import_lines'
+  // The organization's wholesaler logins: sealed credentials for WerkFlow's
+  // own calls, not a record; no copy leaves the server (werk-flow/werkflow-planning#756).
+  | 'inventory_supplier_connections'
+  // A timestamp that tells an open „Großhändler“ page to read again.
+  | 'inventory_supplier_connection_signals'
   // Delivery state of Stripe's signals to WerkFlow's own billing: event ids,
   // no record of the organization.
   | 'werkflow_billing_signals'
@@ -142,6 +154,10 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   inventory_items: 'Lager_Artikel',
   inventory_locations: 'Lager_Lagerorte',
   inventory_movements: 'Lager_Bewegungen',
+  inventory_purchase_order_lines: 'Lager_Bestellpositionen',
+  inventory_purchase_orders: 'Lager_Bestellungen',
+  inventory_reservation_events: 'Lager_Reservierungsverlauf',
+  inventory_reservations: 'Lager_Reservierungen',
   inventory_stock_count_lines: 'Lager_Zählpositionen',
   inventory_stock_counts: 'Lager_Zählungen',
   inventory_stock_levels: 'Lager_Bestände',
@@ -187,13 +203,22 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   offer_acceptance_withdrawals: 'Angebote_Annahmen_zurückgenommen',
   offer_acceptances: 'Angebote_Annahmen',
   offer_events: 'Angebote_Verlauf',
+  offer_package_lines: 'Leistungspakete_Zeilen',
+  offer_package_versions: 'Leistungspakete_Fassungen',
+  offer_packages: 'Leistungspakete',
   offer_positions: 'Angebote_Positionen',
   offer_revisions: 'Angebote_Revisionen',
   offer_sections: 'Angebote_Titel',
+  offer_text_blocks: 'Textbausteine',
   offers: 'Angebote',
   on_call_shift_events: 'Bereitschaften_Ereignisse',
   on_call_shift_members: 'Bereitschaften_Personen',
   on_call_shifts: 'Bereitschaften',
+  order_change_lines: 'Nachtragsumfänge_Zeilen',
+  order_extra_events: 'Nachträge_Verlauf',
+  order_extra_offers: 'Nachtragsangebote',
+  order_extra_rate_agreements: 'Nachträge_nach_Aufwand',
+  order_extras: 'Nachträge',
   order_lines: 'Auftragsumfänge_Zeilen',
   orders: 'Auftragsumfänge',
   organization_capabilities: 'Organisation_Qualifikationen',
@@ -256,6 +281,8 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   sickness_report_events: 'Krankmeldungen_Ereignisse',
   sickness_reports: 'Krankmeldungen',
   site_access_proposals: 'Kunden_Zugangsvorschläge',
+  standby_allowance_rules: 'Zeiterfassung_Bereitschaftspauschale',
+  standby_working_time_rules: 'Zeiterfassung_Bereitschaftsregel',
   team_events: 'Teams_Ereignisse',
   team_memberships: 'Teams_Mitglieder',
   teams: 'Teams',
@@ -306,6 +333,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   work_billing_parties: 'Arbeit_Auftraggeber_und_Rechnungsempfänger',
   work_blocker_events: 'Arbeit_Hindernisse_Ereignisse',
   work_blockers: 'Arbeit_Hindernisse',
+  work_charging_bases: 'Arbeit_Abrechnungsgrundlagen',
   work_dependencies: 'Arbeit_Abhängigkeiten',
   work_dependency_events: 'Arbeit_Abhängigkeiten_Ereignisse',
   work_execution_events: 'Arbeit_Ausführung_Ereignisse',

@@ -1,12 +1,17 @@
 import 'server-only';
 
+import {
+  TIME_TRANSITION_KIND,
+  WORK_ARTIFACT_DRAFT_KIND,
+  fieldSyncEnvelopeSchema,
+} from '@werkflow/contracts/operations';
+import { INVALID, UNAVAILABLE } from '@werkflow/contracts/outcomes';
 import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
-import { INVALID, UNAVAILABLE } from './outcomes';
-import { TIME_TRANSITION_KIND, replayTimeTransition, type TimeTransitionVerdict } from './time-transition';
-import { WORK_ARTIFACT_DRAFT_KIND, replayWorkArtifactDraft } from './work-artifact-draft';
+import { replayTimeTransition, type TimeTransitionVerdict } from './time-transition';
+import { replayWorkArtifactDraft } from './work-artifact-draft';
 
 // A batch of field sync v1 operations in the envelope of decision record 0010.
 // Operations run in the order the device sent them, each as a fresh request:
@@ -14,24 +19,6 @@ import { WORK_ARTIFACT_DRAFT_KIND, replayWorkArtifactDraft } from './work-artifa
 // memberships, and object permission, lifecycle and closed periods are
 // established now, never taken from the device. An envelope's organization is
 // a hint: one that differs from the caller's is refused, never switched to.
-
-/** The most operations one request carries; a device sends a longer queue in several requests. */
-const FIELD_SYNC_BATCH_LIMIT = 50;
-
-const isoInstantSchema = z.iso.datetime({ offset: true }).transform((value) => new Date(value).toISOString());
-
-const envelopeSchema = z.strictObject({
-  operationId: uuidSchema,
-  kind: z.string().max(100),
-  capturedAt: isoInstantSchema,
-  sentAt: isoInstantSchema,
-  organizationId: uuidSchema,
-  payload: z.unknown(),
-});
-
-export const fieldSyncBatchSchema = z.strictObject({
-  operations: z.array(z.unknown()).min(1).max(FIELD_SYNC_BATCH_LIMIT),
-});
 
 export type FieldSyncOperationResult = TimeTransitionVerdict & { operationId: string | null };
 
@@ -41,13 +28,18 @@ function operationIdOf(value: unknown): string | null {
 }
 
 async function runOperation(context: ActionContext, raw: unknown): Promise<TimeTransitionVerdict> {
-  const parsed = envelopeSchema.safeParse(raw);
+  const parsed = fieldSyncEnvelopeSchema.safeParse(raw);
   if (!parsed.success) return INVALID;
   const envelope = parsed.data;
   // v1 names these kinds; any other is refused, never guessed.
   if (envelope.kind !== TIME_TRANSITION_KIND && envelope.kind !== WORK_ARTIFACT_DRAFT_KIND) return INVALID;
   if (envelope.organizationId !== context.orgId)
     return { outcome: 'rejected', code: 'organization_mismatch' };
+  if (
+    envelope.actorUserId !== undefined &&
+    envelope.actorUserId.toLowerCase() !== context.userId.toLowerCase()
+  )
+    return { outcome: 'retry', code: 'unauthenticated' };
   if (envelope.kind === WORK_ARTIFACT_DRAFT_KIND) return replayWorkArtifactDraft(context, envelope);
   return replayTimeTransition(
     { userId: context.userId, organizationId: context.orgId },

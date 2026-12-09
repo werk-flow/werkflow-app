@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 
 const organizationId = '10000000-0000-4000-8000-000000000001';
 const foreignOrg = '10000000-0000-4000-8000-000000000002';

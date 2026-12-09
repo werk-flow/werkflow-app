@@ -3,6 +3,7 @@ import { Scanner } from '@tailwindcss/oxide';
 import { existsSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { UNKNOWN_IMPORT_DEPENDENCY } from '../evidence/group-evidence';
+import { SCRIPT_UNIT_COVERAGE } from './unit-script-inputs';
 
 /** A component, unit, SQL or static group as the fast tier sees it. */
 export type FastTierGroup = { id: string; kind: string; files: readonly string[] };
@@ -16,9 +17,12 @@ export type FastTierPlan = {
   static: string[];
   lint: string[];
   reasons: Record<string, string>;
+  /** Groups with a concrete selecting input, including a file the unit suite exercises. */
+  pathSelections: ReadonlySet<string>;
 };
 
 const LINT = 'static:lint';
+const UNIT_SCRIPT_PATHS = new Set(SCRIPT_UNIT_COVERAGE.map(({ path }) => path));
 /**
  * The static gates a documentation-only diff runs: those that read documentation (`docs:check`, and
  * `test:coverage`, which reads the flow catalog), and the dependency audit, which decision 0009
@@ -69,6 +73,7 @@ export async function tailwindScan(
   try {
     compiled = await compile(stylesheet, { base: join(repositoryRoot, 'app'), onDependency() {} });
   } catch (error) {
+    // -- Undefined conservatively treats every file as scanned, so no affected checks are omitted.
     console.warn(
       `[fast-tier] app/globals.css does not compile, so every file counts as scanned: ${error instanceof Error ? error.message : error}`,
     );
@@ -122,9 +127,14 @@ const SQL_HARNESS = [
   'scripts/generate-supabase-types.ts',
   'scripts/seed-demo-data.ts',
 ];
-const GENERATED_TYPES = 'lib/supabase/database.types.ts';
+/** Fast-tier entry points beyond the groups' own test files. */
+export const FAST_TIER_GRAPH_ROOTS: readonly string[] = [...CONTRACT_HARNESS, ...SQL_HARNESS];
+
+const GENERATED_TYPES = 'packages/database-types/database.types.ts';
 /** The registries whose rows define the SQL groups and the component areas (ci-plan.ts, `REGISTRY_ROWS`). */
 const GROUP_REGISTRIES = ['lib/testing/selection/test-groups.ts', 'lib/testing/selection/component-areas.ts'];
+/** The registry whose rows are the SQL groups' file lists; its rows change only which SQL assertions run. */
+const SQL_FILE_LISTS = 'lib/testing/selection/sql-file-lists.ts';
 
 /**
  * Which component, unit, SQL and static groups a CI run needs for its diff, as `test:verify`
@@ -138,51 +148,89 @@ const GROUP_REGISTRIES = ['lib/testing/selection/test-groups.ts', 'lib/testing/s
  * in every plan; a diff of documentation alone runs only those that read it, the dependency audit
  * and Lint.
  */
-export function fastTierPlan(input: {
+type FastTierDiff = {
+  changedFiles: readonly string[] | undefined;
+  fullReason: string | undefined;
+  everyGroupOf: Readonly<Partial<Record<'ui' | 'sql' | 'static', string>>>;
+  rowChanges: readonly string[];
+};
+
+type FastTierInputs = {
+  subprocessInputs?: readonly string[];
   groups: readonly FastTierGroup[];
   graph: ReadonlyMap<string, readonly string[]>;
-  /** The files the change touches, or undefined when the diff could not be read. */
-  changedFiles: readonly string[] | undefined;
-  /** Why the browser plan runs every group (ci-plan.ts), or undefined. */
-  fullReason: string | undefined;
-  /** The kinds a tooling input takes whole, with the reason (ci-plan.ts, `toolingClass`). */
-  everyGroupOf: Readonly<Partial<Record<'ui' | 'sql' | 'static', string>>>;
-  /** The changed registries whose change stays inside their rows. */
-  rowChanges: readonly string[];
   /** `tailwindScan` of `app/globals.css`; undefined counts every file as scanned. */
   tailwindScans: ((file: string) => boolean) | undefined;
-}): FastTierPlan {
+};
+
+/** Reuse the import closures when planning more than one diff against a tree. */
+export function prepareFastTier(input: FastTierInputs): (diff: FastTierDiff) => FastTierPlan {
+  const componentHarness = closure(input.graph, CONTRACT_HARNESS);
+  const sqlHarness = closure(input.graph, SQL_HARNESS);
+  const componentAreas = input.groups
+    .filter((group) => group.kind === 'ui')
+    .map((group) => ({ group, imports: closure(input.graph, group.files) }));
+  const unitInputs = closure(input.graph, [
+    ...input.groups.filter((group) => group.kind === 'unit').flatMap((group) => group.files),
+    ...(input.subprocessInputs ?? []),
+  ]).files;
+  return (diff) =>
+    planFastTier({ ...input, ...diff }, componentHarness, sqlHarness, componentAreas, unitInputs);
+}
+
+/** @internal One-off entry point for planner contract tests. */
+export function fastTierPlan(input: FastTierInputs & FastTierDiff): FastTierPlan {
+  return prepareFastTier(input)(input);
+}
+
+function planFastTier(
+  input: FastTierInputs & FastTierDiff,
+  componentHarness: ReturnType<typeof closure>,
+  sqlHarness: ReturnType<typeof closure>,
+  componentAreas: readonly { group: FastTierGroup; imports: ReturnType<typeof closure> }[],
+  unitInputs: ReadonlySet<string>,
+): FastTierPlan {
   const reasons: Record<string, string> = {};
-  const take = (groups: readonly FastTierGroup[], reason: string): void => {
-    for (const group of groups) reasons[group.id] ??= reason;
+  const pathSelections = new Set<string>();
+  const take: Take = (groups, reason, matched = true) => {
+    for (const group of groups) {
+      reasons[group.id] ??= reason;
+      if (matched) pathSelections.add(group.id);
+    }
   };
   const ofKind = (kind: string): FastTierGroup[] => input.groups.filter((group) => group.kind === kind);
   const changed = input.changedFiles;
   const lint = input.groups.filter((group) => group.id === LINT);
   const gates = ofKind('static').filter((group) => group.id !== LINT);
-  take(ofKind('unit'), 'Unit suite: its convention tests read the repository at run time');
-  take(lint, 'Lint runs in every plan');
+  const unitFile = changed?.find(
+    (file) => unitInputs.has(file) || UNIT_SCRIPT_PATHS.has(file) || file === 'bunfig.toml',
+  );
+  if (unitFile) take(ofKind('unit'), `Unit tests or their inputs changed (${unitFile})`);
+  else take(ofKind('unit'), 'Unit suite: its convention tests read the repository at run time', false);
+  take(lint, 'Lint runs in every plan', false);
   if (changed === undefined || input.fullReason !== undefined) {
     const reason = input.fullReason ?? 'The diff against the base could not be read';
-    for (const kind of ['ui', 'sql']) take(ofKind(kind), reason);
-    take(gates, reason);
+    for (const kind of ['ui', 'sql']) take(ofKind(kind), reason, false);
+    take(gates, reason, false);
   } else {
     for (const [kind, reason] of Object.entries(input.everyGroupOf))
-      take(kind === 'static' ? gates : ofKind(kind), reason);
+      take(kind === 'static' ? gates : ofKind(kind), reason, false);
     const docsOnly = changed.length > 0 && changed.every(isDocsFile);
     take(
       docsOnly ? gates.filter((group) => DOCS_GATES.includes(group.id)) : gates,
       docsOnly ? 'Documentation changed' : 'Static gates run in every plan',
+      false,
     );
     // Tailwind reads Markdown under its sources too.
     const scans = input.tailwindScans;
     const restyled = changed.find((file) => !scans || scans(file));
-    if (restyled) take(ofKind('ui'), `Tailwind scans it for class names (${restyled})`);
+    if (restyled) take(ofKind('ui'), `Tailwind scans it for class names (${restyled})`, scans !== undefined);
     // Otherwise documentation reaches no bundle, database or component, so only code changes select them.
     const code = changed.filter((file) => !isDocsFile(file));
     const registry = input.rowChanges.find((file) => GROUP_REGISTRIES.includes(file));
-    selectComponents(ofKind('ui'), input.graph, code, registry, take);
-    selectSql(ofKind('sql'), input.graph, code, registry, take);
+    selectComponents(componentAreas, componentHarness, code, registry, take);
+    const sqlRegistries = [registry, ...input.rowChanges.filter((file) => file === SQL_FILE_LISTS)];
+    selectSql(ofKind('sql'), sqlHarness, code, sqlRegistries, take);
   }
   const selected = (kind: string): string[] =>
     input.groups.filter((group) => group.kind === kind && group.id in reasons).map((group) => group.id);
@@ -193,19 +241,20 @@ export function fastTierPlan(input: {
     static: gates.filter((group) => group.id in reasons).map((group) => group.id),
     lint: lint.map((group) => group.id),
     reasons,
+    pathSelections,
   };
 }
 
-type Take = (groups: readonly FastTierGroup[], reason: string) => void;
+type Take = (groups: readonly FastTierGroup[], reason: string, matched?: boolean) => void;
 
 function selectComponents(
-  areas: readonly FastTierGroup[],
-  graph: ReadonlyMap<string, readonly string[]>,
+  areas: readonly { group: FastTierGroup; imports: ReturnType<typeof closure> }[],
+  harness: ReturnType<typeof closure>,
   changed: readonly string[],
   registry: string | undefined,
   take: Take,
 ): void {
-  const harness = closure(graph, CONTRACT_HARNESS);
+  const groups = areas.map(({ group }) => group);
   const shared = changed.find(
     (file) =>
       harness.files.has(file) ||
@@ -214,32 +263,33 @@ function selectComponents(
       file === registry,
   );
   // An import loads a module, never documentation, so an unresolved one matters only beside a code change.
-  if (harness.unresolved && changed.length) take(areas, 'The contract bundle has an unresolved import');
-  if (shared) take(areas, `Contract bundle, runner, support or stylesheet changed (${shared})`);
-  for (const area of areas) {
-    const own = closure(graph, area.files);
-    const file = changed.find((candidate) => own.files.has(candidate));
-    if (file) take([area], `Its specs or what they import changed (${file})`);
-    else if (own.unresolved && changed.length) take([area], 'Its specs have an unresolved import');
+  if (harness.unresolved && changed.length)
+    take(groups, 'The contract bundle has an unresolved import', false);
+  if (shared) take(groups, `Contract bundle, runner, support or stylesheet changed (${shared})`);
+  for (const { group, imports } of areas) {
+    const file = changed.find((candidate) => imports.files.has(candidate));
+    if (file) take([group], `Its specs or what they import changed (${file})`);
+    else if (imports.unresolved && changed.length)
+      take([group], 'Its specs have an unresolved import', false);
   }
 }
 
 function selectSql(
   groups: readonly FastTierGroup[],
-  graph: ReadonlyMap<string, readonly string[]>,
+  harness: ReturnType<typeof closure>,
   changed: readonly string[],
-  registry: string | undefined,
+  registries: readonly (string | undefined)[],
   take: Take,
 ): void {
-  const harness = closure(graph, SQL_HARNESS);
-  if (harness.unresolved && changed.length) take(groups, "The SQL job's scripts have an unresolved import");
+  if (harness.unresolved && changed.length)
+    take(groups, "The SQL job's scripts have an unresolved import", false);
   for (const file of changed) {
     const owners = groups.filter((group) => group.files.includes(file));
     if (owners.length) take(owners, `Its assertions changed (${file})`);
     else if (
       file.startsWith('supabase/') ||
       file === GENERATED_TYPES ||
-      file === registry ||
+      registries.includes(file) ||
       harness.files.has(file)
     )
       take(groups, `Schema, generated types or the SQL job's scripts changed (${file})`);

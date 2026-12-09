@@ -219,7 +219,7 @@ function GlobalSearchPanel({ onNavigate }: { onNavigate: () => void }) {
             description={
               fieldWorker
                 ? 'Du findest deine Aufträge, Projekte und ihre Anlagen.'
-                : 'Du findest Kunden, Einsatzorte, Ansprechpartner, Aufträge, Projekte, Anfragen, Anlagen und Dokumente.'
+                : 'Du findest Kunden, Einsatzorte, Ansprechpartner, Aufträge, Projekte, Anfragen, Anlagen, Wartungsverträge und Dokumente.'
             }
           />
         ) : read.failure ? (
@@ -245,8 +245,7 @@ function GlobalSearchPanel({ onNavigate }: { onNavigate: () => void }) {
  * its own page. Full screen on a phone. Closing drops the query.
  */
 export function GlobalSearchDialog({ open, onOpenChange }: GlobalSearchDialogProps) {
-  // The shell's dialog sits outside the page's organization scope: a switch
-  // starts the panel afresh, so no hit of the previous organization stays.
+  // Reset as soon as the cookie scope changes, before the server props remount the shell.
   const { activeOrgId } = useOrganization();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

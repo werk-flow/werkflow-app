@@ -65,9 +65,12 @@ describe('A payroll code mapping', () => {
     );
   });
 
+  // A version from before the Bereitschaftspauschale was complete when saved: its Lohnart shows
+  // the proposal instead.
   test('shows a row a saved version lacks as empty, so the form refuses it instead of guessing', () => {
+    const earlierKeys = KEYS.filter((key) => key !== 'standby_allowance');
     fc.assert(
-      fc.property(completeCodesArbitrary, fc.subarray(KEYS, { minLength: 1 }), (codes, dropped) => {
+      fc.property(completeCodesArbitrary, fc.subarray(earlierKeys, { minLength: 1 }), (codes, dropped) => {
         const mappings = toPayrollCodeMappings(codes) ?? [];
         const stored = mappings.filter((_, index) => !dropped.includes(KEYS[index] ?? ''));
         const shown = payrollCodesByKey(stored);

@@ -13,11 +13,14 @@ import { SkeletonList } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { INVENTORY_ITEM_COLUMNS } from '@/components/inventar/inventory-table-columns';
+import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
+import type { RealtimeTable } from '@/lib/realtime/tables';
+import type { PurchaseOrderPage } from '@/lib/inventory/order-schemas';
 import { isServerRow, withPendingDraft } from '@/lib/inventory/pending-drafts';
 import type {
   InventoryLocation,
@@ -36,12 +39,22 @@ import {
   pendingItemRowCells,
 } from './inventory-item-row-parts';
 import { LocationsView } from './inventory-locations-view';
+import { PurchaseOrderListSkeleton } from './order-list-skeleton';
 import { InventorySummaryTiles } from './inventory-summary-tiles';
 import { useInventoryEditing } from './use-inventory-editing';
 import { useInventoryFilters } from './use-inventory-filters';
 
 // The history's code (date range, people, links, retry) loads only when its tab
 // opens, so the office's other tabs and every other page carry none of it.
+const PurchaseOrderListView = dynamic(
+  () => import('./order-list-view').then((mod) => mod.PurchaseOrderListView),
+  { loading: () => <PurchaseOrderListSkeleton /> },
+);
+// Only the office opens it, and only from the orders tab.
+const PurchaseOrderCreateDialog = lazyDialog(() =>
+  import('./order-create-dialog').then((mod) => mod.PurchaseOrderCreateDialog),
+);
+
 const InventoryMovementsView = dynamic(
   () => import('./inventory-movements-view').then((mod) => mod.InventoryMovementsView),
   {
@@ -54,34 +67,50 @@ const InventoryMovementsView = dynamic(
   },
 );
 
+/** The orders tab's page (null on every other tab) and its „Bestellung anlegen“. */
+type OrdersTabState = {
+  orders: PurchaseOrderPage | null;
+  onCreate: () => void;
+  /** The create dialog's module is still downloading. */
+  createPending: boolean;
+};
+
+/** The tables whose changes refresh the office's `/inventar`. */
+const OFFICE_INVENTORY_TABLES: readonly RealtimeTable[] = [
+  'inventory_categories',
+  'inventory_locations',
+  'inventory_suppliers',
+  'inventory_items',
+  'inventory_item_barcodes',
+  'inventory_stock_levels',
+  'inventory_import_batches',
+  'job_material_lines',
+  'inventory_movements',
+  'inventory_asset_instances',
+  // Orders are server-only; their writes and work cancellations (#849) touch the organization's signal row.
+  'inventory_page_signals',
+];
+
 type InventoryContentProps = {
   overview: InventoryOverview;
   /** The movement history's page; null on every other tab. */
   history: InventoryMovementPage | null;
+  /** The orders' page; null on every other tab. */
+  orders: PurchaseOrderPage | null;
 };
 
-export function InventoryContent({ overview, history }: InventoryContentProps) {
+export function InventoryContent({ overview, history, orders }: InventoryContentProps) {
   const navigation = useListNavigation();
   const query = overview.page.query;
   const filters = useInventoryFilters(query, navigation);
   const editing = useInventoryEditing(overview);
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [wholesalerImportOpen, setWholesalerImportOpen] = useState(false);
+  const [orderDialogOpen, setOrderDialogOpen] = useState(false);
+  // The dialog's module downloads on the first open; its button shows it is pending meanwhile.
+  const orderDialogWaiting = PurchaseOrderCreateDialog.useWaiting(orderDialogOpen);
 
-  useRealtimeRouterRefresh({
-    tables: [
-      'inventory_categories',
-      'inventory_locations',
-      'inventory_suppliers',
-      'inventory_items',
-      'inventory_item_barcodes',
-      'inventory_stock_levels',
-      'inventory_import_batches',
-      'job_material_lines',
-      'inventory_movements',
-      'inventory_asset_instances',
-    ],
-  });
+  useRealtimeRouterRefresh({ tables: OFFICE_INVENTORY_TABLES });
 
   const pageItems = useMemo(() => {
     const byId = new Map(overview.items.map((item) => [item.id, item]));
@@ -114,13 +143,14 @@ export function InventoryContent({ overview, history }: InventoryContentProps) {
         <InventoryTabs
           overview={overview}
           history={history}
+          ordersTab={{ orders, onCreate: () => setOrderDialogOpen(true), createPending: orderDialogWaiting }}
           navigation={navigation}
           filters={filters}
           editing={editing}
           filteredItems={filteredItems}
           plannedItems={plannedItems}
         />
-        {query.tab !== 'movements' && (
+        {query.tab !== 'movements' && query.tab !== 'orders' && (
           <ListPagination
             page={query.page}
             total={query.tab === 'locations' ? overview.locations.length : overview.page.total}
@@ -139,6 +169,12 @@ export function InventoryContent({ overview, history }: InventoryContentProps) {
         setImportDialogOpen={setImportDialogOpen}
         wholesalerImportOpen={wholesalerImportOpen}
         setWholesalerImportOpen={setWholesalerImportOpen}
+      />
+      <PurchaseOrderCreateDialog.Dialog
+        open={orderDialogOpen}
+        onOpenChange={setOrderDialogOpen}
+        suppliers={overview.suppliers}
+        locations={overview.locations}
       />
     </PageShell>
   );
@@ -177,10 +213,11 @@ function InventoryHeaderActions({
   );
 }
 
-/** The four tabs with the filter bar; the URL holds the open tab. */
+/** The five tabs with the filter bar; the URL holds the open tab. */
 function InventoryTabs({
   overview,
   history,
+  ordersTab,
   navigation,
   filters,
   editing,
@@ -189,6 +226,7 @@ function InventoryTabs({
 }: {
   overview: InventoryOverview;
   history: InventoryMovementPage | null;
+  ordersTab: OrdersTabState;
   navigation: ReturnType<typeof useListNavigation>;
   filters: ReturnType<typeof useInventoryFilters>;
   editing: ReturnType<typeof useInventoryEditing>;
@@ -201,19 +239,7 @@ function InventoryTabs({
       onValueChange={(tab) => navigation.navigate({ tab, page: 1 })}
       className="mt-4"
     >
-      {/* One row only where tabs and all four filters fit beside the sidebar; the history brings its own filters. */}
-      <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between">
-        <TabsList>
-          <TabsTrigger value="all">Alle Artikel</TabsTrigger>
-          <TabsTrigger value="locations">Lager</TabsTrigger>
-          <TabsTrigger value="planned">Geplant</TabsTrigger>
-          <TabsTrigger value="movements">Bewegungen</TabsTrigger>
-        </TabsList>
-
-        {overview.page.query.tab !== 'movements' && (
-          <InventoryFilterBar filters={filters} locations={overview.locations} />
-        )}
-      </div>
+      <InventoryTabList tab={overview.page.query.tab} filters={filters} locations={overview.locations} />
 
       <TabsContent value="all" className="mt-4" aria-busy={navigation.busy} inert={navigation.busy}>
         <InventoryTable
@@ -246,6 +272,18 @@ function InventoryTabs({
         />
       </TabsContent>
 
+      <TabsContent value="orders" className="mt-4">
+        {ordersTab.orders && (
+          <OrdersTab
+            orders={ordersTab.orders}
+            overview={overview}
+            navigation={navigation}
+            onCreate={ordersTab.onCreate}
+            createPending={ordersTab.createPending}
+          />
+        )}
+      </TabsContent>
+
       <TabsContent value="movements" className="mt-4">
         {history && (
           <InventoryMovementsView
@@ -259,6 +297,59 @@ function InventoryTabs({
         )}
       </TabsContent>
     </Tabs>
+  );
+}
+
+/** The tab row with the item filters beside it; the history and the orders bring their own filters. */
+function InventoryTabList({
+  tab,
+  filters,
+  locations,
+}: {
+  tab: InventoryOverview['page']['query']['tab'];
+  filters: ReturnType<typeof useInventoryFilters>;
+  locations: InventoryLocation[];
+}) {
+  return (
+    // One row only where tabs and all four filters fit beside the sidebar.
+    <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between">
+      <TabsList>
+        <TabsTrigger value="all">Alle Artikel</TabsTrigger>
+        <TabsTrigger value="locations">Lager</TabsTrigger>
+        <TabsTrigger value="planned">Geplant</TabsTrigger>
+        <TabsTrigger value="movements">Bewegungen</TabsTrigger>
+        <TabsTrigger value="orders">Bestellungen</TabsTrigger>
+      </TabsList>
+      {tab !== 'movements' && tab !== 'orders' && (
+        <InventoryFilterBar filters={filters} locations={locations} />
+      )}
+    </div>
+  );
+}
+
+function OrdersTab({
+  orders,
+  overview,
+  navigation,
+  onCreate,
+  createPending,
+}: {
+  orders: PurchaseOrderPage;
+  overview: InventoryOverview;
+  navigation: ReturnType<typeof useListNavigation>;
+  onCreate: () => void;
+  createPending: boolean;
+}) {
+  return (
+    <PurchaseOrderListView
+      orders={orders}
+      filter={overview.page.query}
+      suppliers={overview.suppliers}
+      page={overview.page.query.page}
+      navigation={navigation}
+      onCreate={onCreate}
+      createPending={createPending}
+    />
   );
 }
 

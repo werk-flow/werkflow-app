@@ -22,9 +22,15 @@ import {
 } from '../../../golden/support/steps/inventory';
 import { confirmed, openMenuItem } from '../../../golden/support/steps/shared';
 import { createAdminClient } from '../../../golden/support/db/shared';
+import { seedProject } from '../../../golden/support/db/work';
+import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { seedLeistung } from '../../../golden/support/db/price-catalog';
 import {
   createLeistungButton,
+  createPackageButton,
+  createTextBlockButton,
+  textBlockDialogLayer,
+  packageDialogLayer,
   leistungDialogLayer,
   leistungPriceDialogLayer,
   leistungRow,
@@ -330,6 +336,40 @@ export const INVENTORY_OPENERS = {
     },
     layer: materialPlanLayer,
   },
+  'inventory.job-material-reservation': {
+    trigger: async ({ page, world }) => {
+      // A project of its own with one planned line of its own, so no other audit's page gains a line.
+      const projectNumber = await surfaceFixture(world, 'inventory.reservation-project', async () => {
+        const number = `RES-${world.runId}`;
+        const projectId = await seedProject({
+          orgId: world.orgId,
+          actorId: world.users.admin.id,
+          projectNumber: number,
+          name: worldName('Neubau Reservierung', world.runId),
+        });
+        const { error } = await createAdminClient().rpc(
+          'plan_job_material',
+          rpcArgs('plan_job_material', {
+            p_organization_id: world.orgId,
+            p_actor_id: world.users.admin.id,
+            p_job_id: null,
+            p_project_id: projectId,
+            p_item_id: world.inventory.itemId,
+            p_planned_quantity: 2,
+            p_preferred_location_id: world.inventory.locationId,
+            p_notes: null,
+            p_source_kind: null,
+            p_source_id: null,
+          }),
+        );
+        if (error) throw new Error(`Failed to plan the reservation line: ${error.message}`);
+        return number;
+      });
+      await page.goto(`/auftraege/projekt/${projectNumber}`);
+      return page.getByRole('button', { name: 'Reservieren', exact: true }).first();
+    },
+    layer: (page) => page.getByRole('dialog', { name: 'Material reservieren', exact: true }),
+  },
   'inventory.location': {
     trigger: async ({ page }) => createLocationButton(page),
     layer: (page) => inventoryDialogLayer(page, 'createLocation'),
@@ -362,6 +402,17 @@ export const INVENTORY_OPENERS = {
       openMenuItem(seededItemActionsButton(context), inventoryRowActionItem(context.page, 'adjustStock')),
     layer: (page) => inventoryDialogLayer(page, 'adjustStock'),
     returnFocus: seededItemActionsButton,
+  },
+  'inventory.order-create': {
+    trigger: async ({ page }) => {
+      await page.goto('/inventar?tab=orders');
+      return page.getByRole('button', { name: 'Bestellung anlegen', exact: true }).first();
+    },
+    layer: (page) => page.getByRole('dialog', { name: 'Bestellung anlegen', exact: true }),
+  },
+  'inventory.order-cancel': {
+    trigger: async ({ page }) => page.getByRole('button', { name: 'Stornieren', exact: true }),
+    layer: (page) => page.getByRole('alertdialog', { name: /^Bestellung „.+“ stornieren\?$/ }),
   },
   'inventory.stock-count-discard': {
     trigger: async ({ page }) => page.getByRole('button', { name: 'Zählung verwerfen', exact: true }),
@@ -524,6 +575,14 @@ export const COMMERCIAL_OPENERS = {
   'commercial.leistung': {
     trigger: async ({ page }) => createLeistungButton(page),
     layer: (page) => leistungDialogLayer(page, 'create'),
+  },
+  'commercial.leistungspaket': {
+    trigger: async ({ page }) => createPackageButton(page),
+    layer: (page) => packageDialogLayer(page, 'create'),
+  },
+  'commercial.textbaustein': {
+    trigger: async ({ page }) => createTextBlockButton(page),
+    layer: (page) => textBlockDialogLayer(page),
   },
   'commercial.leistung-prices': {
     trigger: async (context) => {

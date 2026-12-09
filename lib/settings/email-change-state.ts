@@ -3,7 +3,7 @@ import 'server-only';
 import { getCachedUser } from '@/lib/data/cached';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database } from '@werkflow/database-types';
 import { transitionEmailChange } from '@/lib/settings/email-change-transition';
 import {
   type EmailChangeWizardState,

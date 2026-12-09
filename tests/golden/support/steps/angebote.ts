@@ -28,6 +28,41 @@ const LEISTUNG_DIALOGS = {
   edit: 'Leistung bearbeiten',
 } as const;
 
+/** The header button „Textbaustein anlegen“. */
+export function createTextBlockButton(page: Page): Locator {
+  return page.getByRole('main').getByRole('button', { name: 'Textbaustein anlegen', exact: true });
+}
+
+/** The dialog „Textbaustein anlegen“ as an open layer. */
+export function textBlockDialogLayer(page: Page): Locator {
+  return page.getByRole('dialog', { name: 'Textbaustein anlegen', exact: true });
+}
+
+/** „Textbaustein einfügen“ beside a field, named by the field it fills. */
+export function textBlockPicker(
+  page: Page,
+  field: 'Einleitung' | 'Schluss' | 'Beschreibung von Position 1.1',
+): Locator {
+  const name =
+    field === 'Einleitung'
+      ? 'Textbaustein in die Einleitung einfügen'
+      : field === 'Schluss'
+        ? 'Textbaustein in den Schluss einfügen'
+        : `Textbaustein in die ${field} einfügen`;
+  return page.getByRole('combobox', { name, exact: true });
+}
+
+/** The header button „Leistungspaket anlegen“. */
+export function createPackageButton(page: Page): Locator {
+  return page.getByRole('main').getByRole('button', { name: 'Leistungspaket anlegen', exact: true });
+}
+
+/** The Leistungspaket dialog as an open layer, named by its title. */
+export function packageDialogLayer(page: Page, dialog: 'create' | 'edit'): Locator {
+  const name = dialog === 'create' ? 'Leistungspaket anlegen' : 'Leistungspaket bearbeiten';
+  return page.getByRole('dialog', { name, exact: true });
+}
+
 /** The header button „Leistung anlegen“. */
 export function createLeistungButton(page: Page): Locator {
   return page.getByRole('main').getByRole('button', { name: LEISTUNGEN_COPY.createLeistung, exact: true });

@@ -38,7 +38,7 @@ import { BoardAbsencesContext, useIndexedBoardAbsences } from './board-absences-
 
 export type CalendarView = 'day' | 'week' | 'month';
 
-interface CalendarContainerProps {
+export interface CalendarContainerProps {
   organizationId: string;
   currentUserId: string;
   currentUserRole: OrgRole;
@@ -183,6 +183,7 @@ function useCalendarCommandKeys(
   overlays: CalendarOverlays,
   mutations: CalendarMutations,
   isAdminOrManager: boolean,
+  scrollContainerRef: React.RefObject<HTMLDivElement | null>,
 ): void {
   const { currentDate, view, setView } = viewState;
   const { setAddEntry, setHelpOpen } = overlays;
@@ -201,6 +202,7 @@ function useCalendarCommandKeys(
     onUndo: mutations.undoLast,
     onHelp: handleHelpShortcut,
     setDayZoom: viewState.setDayZoom,
+    scrollContainerRef,
   });
 }
 
@@ -233,7 +235,8 @@ function useScopedCalendarFlows(
     setEntries: range.updateEntries,
   });
 
-  useCalendarCommandKeys(viewState, overlays, mutations, isAdminOrManager);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  useCalendarCommandKeys(viewState, overlays, mutations, isAdminOrManager, scrollContainerRef);
 
   const viewScope = useCalendarViewScope({
     preferences,
@@ -264,7 +267,6 @@ function useScopedCalendarFlows(
 
   const showUnavailable = !isLoading && readiness.kind === 'unavailable';
   const calendarStale = readiness.kind === 'ready' && readiness.isStale;
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const verticalScroller = useCallback(() => scrollContainerRef.current, []);
   useCalendarStateMarker(scrollContainerRef, {
     readinessKind: readiness.kind,
@@ -391,6 +393,7 @@ function useCalendarShortcuts({
   onUndo,
   onHelp,
   setDayZoom,
+  scrollContainerRef,
 }: {
   view: CalendarView;
   setView: (view: CalendarView) => void;
@@ -403,12 +406,15 @@ function useCalendarShortcuts({
   onUndo: () => boolean;
   onHelp: () => void;
   setDayZoom: React.Dispatch<React.SetStateAction<number>>;
+  /** The calendar's scroller: a calendar its page hides (the office start's tasks pane) takes no key. */
+  scrollContainerRef: React.RefObject<HTMLDivElement | null>;
 }): void {
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       const { defaultPrevented, metaKey, ctrlKey, altKey } = event;
       const target = event.target instanceof Element ? event.target : null;
       if (!isCalendarShortcutKey({ defaultPrevented, metaKey, ctrlKey, altKey, target })) return;
+      if (!scrollContainerRef.current?.getClientRects().length) return;
       switch (event.key) {
         case 't':
           onToday();
@@ -449,5 +455,5 @@ function useCalendarShortcuts({
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [view, setView, onToday, onNext, onPrevious, onCreate, onUndo, onHelp, setDayZoom]);
+  }, [view, setView, onToday, onNext, onPrevious, onCreate, onUndo, onHelp, setDayZoom, scrollContainerRef]);
 }

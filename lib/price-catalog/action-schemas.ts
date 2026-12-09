@@ -1,8 +1,11 @@
 import { OFFERED_INVENTORY_UNITS } from '@/lib/inventory/units';
+import { INVOICE_TAX_RATES } from '@/lib/invoices/types';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import { MAX_CONDITION_LEISTUNG_PRICES, MAX_DISCOUNT_TENTHS } from './customer-conditions';
 import { MAX_PRICE_CENTS } from './money';
+import { MAX_PACKAGE_LINES } from './packages';
+import { MAX_TEXT_BLOCK_CHARACTERS, TEXT_BLOCK_KINDS } from './text-blocks';
 import { LEISTUNG_TAX_RATES, leistungKindSchema } from './types';
 
 // The inputs of the Leistung actions. The forms check the same limits before
@@ -52,9 +55,64 @@ export const recordCustomerConditionSchema = z.object({
     .refine((prices) => new Set(prices.map((price) => price.leistungId)).size === prices.length),
 });
 
+const quantity = z.string().regex(/^-?\d{1,9}(?:\.\d{1,3})?$/);
+
+/** A Paket line: an article or a Leistung with a quantity, or a free line with its own values. */
+const packageLineSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('article'), articleId: uuidSchema, quantity }),
+  z.object({ kind: z.literal('leistung'), leistungId: uuidSchema, quantity }),
+  z.object({
+    kind: z.literal('free'),
+    name: z.string().trim().min(1).max(200),
+    description: z.string().trim().max(2000),
+    unit: offeredUnitSchema,
+    quantity,
+    unitPriceCents: amountCents,
+    taxRateBasisPoints: z.literal(INVOICE_TAX_RATES),
+  }),
+]);
+
+/** A new version of a Paket; a new Paket names no id and version 0. */
+export const savePackageSchema = z
+  .object({
+    packageId: uuidSchema.nullable(),
+    /** The version the form was filled from: another session's version meanwhile refuses this one. */
+    expectedVersion: z.number().int().min(0),
+    /** One key per opening of the dialog: a retried press answers with the first version. */
+    attemptKey: uuidSchema,
+    name: z.string().trim().min(1).max(200),
+    lines: z.array(packageLineSchema).min(1).max(MAX_PACKAGE_LINES),
+  })
+  .refine((input) => (input.packageId === null) === (input.expectedVersion === 0));
+export const setPackageArchivedSchema = z.object({ packageId: uuidSchema, archived: z.boolean() });
+/** A Paket to insert into an offer, priced for the offer's customer. */
+export const readOfferPackageSchema = z.object({ offerId: uuidSchema, packageId: uuidSchema });
+
+/** A new Textbaustein, or the next version of one at the version its form was filled from. */
+export const saveTextBlockSchema = z
+  .object({
+    /** The organization that rendered the form: another active one meanwhile refuses the save. */
+    organizationId: uuidSchema,
+    textBlockId: uuidSchema.nullable(),
+    expectedVersion: z.number().int().min(0),
+    /** One key per text: a press repeated after a lost answer answers the first save. */
+    attemptKey: uuidSchema,
+    kind: z.enum(TEXT_BLOCK_KINDS),
+    name: z.string().trim().min(1).max(200),
+    body: z.string().trim().min(1).max(MAX_TEXT_BLOCK_CHARACTERS),
+  })
+  .refine((input) => (input.textBlockId === null) === (input.expectedVersion === 0));
+export const setTextBlockArchivedSchema = z.object({ textBlockId: uuidSchema, archived: z.boolean() });
+
 export type LeistungFieldsInput = z.input<typeof leistungFieldsSchema>;
 export type CreateLeistungInput = z.input<typeof createLeistungSchema>;
 export type UpdateLeistungInput = z.input<typeof updateLeistungSchema>;
 export type AddLeistungPriceInput = z.input<typeof addLeistungPriceSchema>;
 export type SetLeistungArchivedInput = z.input<typeof setLeistungArchivedSchema>;
 export type RecordCustomerConditionInput = z.input<typeof recordCustomerConditionSchema>;
+export type SavePackageInput = z.input<typeof savePackageSchema>;
+export type PackageLineInput = z.input<typeof packageLineSchema>;
+export type SetPackageArchivedInput = z.input<typeof setPackageArchivedSchema>;
+export type ReadOfferPackageInput = z.input<typeof readOfferPackageSchema>;
+export type SaveTextBlockInput = z.input<typeof saveTextBlockSchema>;
+export type SetTextBlockArchivedInput = z.input<typeof setTextBlockArchivedSchema>;

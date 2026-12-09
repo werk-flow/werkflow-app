@@ -111,6 +111,7 @@ async function saveRuleElsewhere(page: Page, saved: 'switched-on' | 'read-fails'
         : {
             breakMode: 'automatic',
             ...version,
+            standbyRules: [],
             breakPolicyHistory: [
               { breakMode: 'manual', ...version, effectiveFrom: '1970-01-01T00:00:00.000Z' },
               { breakMode: 'automatic', ...version, effectiveFrom: '2026-09-08T04:00:00.000Z' },

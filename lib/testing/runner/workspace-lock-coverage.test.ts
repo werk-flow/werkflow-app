@@ -1,5 +1,10 @@
 // Rule test: a package script that builds, runs tests or changes the local stack takes the workspace lock, and the hosted build stays plain.
 import { expect, test } from 'bun:test';
+import {
+  UNIT_PROGRESS_DEADLINE_MS,
+  UNIT_RUN_DEADLINE_MS,
+  UNIT_TEST_TIMEOUT_MS,
+} from '../../../scripts/unit-test-timeout.ts';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { z } from 'zod';
@@ -25,17 +30,21 @@ const LOCKED_SCRIPTS: readonly string[] = [
   'test:diagnostic:audit',
 ];
 
-function lockFindings(
-  scripts: Record<string, string>,
-  readRepositoryFile: (path: string) => string,
-): string[] {
-  const findings = Object.entries(scripts).flatMap(([name, command]) =>
+function rawCommandFindings(scripts: Record<string, string>): string[] {
+  return Object.entries(scripts).flatMap(([name, command]) =>
     RAW_SHARED_STATE_COMMAND.test(command)
       ? [
           `"${name}" runs "${command}" without the workspace lock. Call it from a script under scripts/ that wraps it in withWorkspaceTestLock.`,
         ]
       : [],
   );
+}
+
+function lockFindings(
+  scripts: Record<string, string>,
+  readRepositoryFile: (path: string) => string,
+): string[] {
+  const findings = rawCommandFindings(scripts);
   for (const name of LOCKED_SCRIPTS) {
     // A preload runs first and holds no lock; the script after it must take it.
     const file = /^bun(?:\s+--preload\s+\S+)*\s+(\S+\.ts)\b/.exec(scripts[name] ?? '')?.[1];
@@ -47,12 +56,27 @@ function lockFindings(
 }
 
 const readRepositoryFile = (path: string): string => readFileSync(resolve(repositoryRoot, path), 'utf8');
-const packageScripts = z
-  .object({ scripts: z.record(z.string(), z.string()) })
-  .parse(JSON.parse(readRepositoryFile('package.json'))).scripts;
+const scriptsOf = (manifest: string): Record<string, string> =>
+  z
+    .object({ scripts: z.record(z.string(), z.string()).default({}) })
+    .parse(JSON.parse(readRepositoryFile(manifest))).scripts;
+const packageScripts = scriptsOf('package.json');
+/** A workspace's scripts, named `<workspace>:<script>`; `bun run --cwd` reaches them from the root. */
+const workspaceScripts = Object.fromEntries(
+  [...new Bun.Glob('{apps,packages}/*/package.json').scanSync({ cwd: repositoryRoot })].flatMap((manifest) =>
+    Object.entries(scriptsOf(manifest)).map(([name, command]) => [`${manifest}:${name}`, command]),
+  ),
+);
 
 test('every package script that builds, tests or resets goes through the workspace lock', () => {
   expect(lockFindings(packageScripts, readRepositoryFile)).toEqual([]);
+});
+
+test('a workspace package runs no tests, build or stack reset outside the workspace lock', () => {
+  expect(rawCommandFindings(workspaceScripts)).toEqual([]);
+  expect(rawCommandFindings({ 'apps/mobile/package.json:test': 'bun test' })).toEqual([
+    '"apps/mobile/package.json:test" runs "bun test" without the workspace lock. Call it from a script under scripts/ that wraps it in withWorkspaceTestLock.',
+  ]);
 });
 
 test('a planted raw command or an unlocked runner is named with the way out', () => {
@@ -88,4 +112,9 @@ test('every bun test process loads the shared hang guard', () => {
   const runner = readRepositoryFile('scripts/run-unit-tests.ts').replace(/\s+/g, ' ');
   expect(runner).toContain("'--timeout', String(UNIT_TEST_TIMEOUT_MS)");
   expect(runner).toContain('runWatchedUnitTests(');
+});
+
+test('the suite deadlines give the per-test hang guard time to report first', () => {
+  expect(UNIT_PROGRESS_DEADLINE_MS).toBe(2 * UNIT_TEST_TIMEOUT_MS);
+  expect(UNIT_RUN_DEADLINE_MS).toBeGreaterThan(UNIT_PROGRESS_DEADLINE_MS);
 });

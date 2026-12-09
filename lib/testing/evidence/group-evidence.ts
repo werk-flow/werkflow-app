@@ -121,7 +121,71 @@ type ImportResolution = {
   unknownBareResolution: boolean;
   aliases: readonly string[];
   supportedRootAlias: boolean;
+  /** Each workspace package by name: its manifest, and every exported subpath with the source file it names. */
+  workspacePackages: ReadonlyMap<string, WorkspacePackage>;
 };
+
+type WorkspacePackage = { manifest: string; exports: ReadonlyMap<string, string> };
+
+const workspacePackageSchema = z.object({
+  name: z.string(),
+  exports: z.union([z.string(), z.record(z.string(), z.unknown())]).optional(),
+});
+
+/**
+ * The workspace packages under packages/ by name (decision 0013, "Monorepo"), so an import of
+ * `@werkflow/<name>` reaches the source file its export names. An export that is no plain path maps
+ * to nothing, and an import of it then qualifies broadly.
+ */
+function workspacePackages(repositoryRoot: string, files: readonly string[]): Map<string, WorkspacePackage> {
+  const packages = new Map<string, WorkspacePackage>();
+  for (const file of files) {
+    if (!/^packages\/[^/]+\/package\.json$/.test(file)) continue;
+    const manifest = workspacePackageSchema.safeParse(
+      JSON.parse(readFileSync(resolve(repositoryRoot, file), 'utf8')),
+    );
+    if (!manifest.success) continue;
+    const exports = manifest.data.exports ?? {};
+    const entries = typeof exports === 'string' ? { '.': exports } : exports;
+    const folder = posix.dirname(file);
+    packages.set(manifest.data.name, {
+      manifest: file,
+      // A conditional export has no one file; its subpath maps to none and qualifies broadly.
+      exports: new Map(
+        Object.entries(entries).flatMap(([subpath, target]) =>
+          typeof target === 'string' ? [[subpath, posix.join(folder, target)] as const] : [],
+        ),
+      ),
+    });
+  }
+  return packages;
+}
+
+/** The workspace package an import names, with the subpath it asks for, or undefined. */
+function workspaceImport(
+  resolution: ImportResolution,
+  name: string,
+): { package: WorkspacePackage; subpath: string } | undefined {
+  for (const [packageName, found] of resolution.workspacePackages)
+    if (name === packageName || name.startsWith(`${packageName}/`))
+      return { package: found, subpath: `.${name.slice(packageName.length)}` };
+  return undefined;
+}
+
+/**
+ * The files a workspace package import depends on: the source file its export names, unknown for
+ * an unexported subpath, and the manifest whose exports map the name, so an export remap reaches
+ * every importer. Empty for any other import.
+ */
+function workspaceImportFiles(resolution: ImportResolution, name: string): string[] {
+  const found = workspaceImport(resolution, name);
+  if (!found) return [];
+  const target = found.package.exports.get(found.subpath);
+  return [
+    target && resolution.available.has(target) ? target : UNKNOWN_IMPORT_DEPENDENCY,
+    found.package.manifest,
+  ];
+}
 
 const tsconfigSchema = z.object({
   extends: z.unknown().optional(),
@@ -152,7 +216,13 @@ function importResolution(repositoryRoot: string, files: readonly string[]): Imp
   const rootAliasTarget = rootAlias?.length === 1 ? rootAlias[0] : undefined;
   const supportedRootAlias =
     !config || (rootAliasTarget !== undefined && ['./*', '*'].includes(rootAliasTarget));
-  return { available, unknownBareResolution, aliases, supportedRootAlias };
+  return {
+    available,
+    unknownBareResolution,
+    aliases,
+    supportedRootAlias,
+    workspacePackages: workspacePackages(repositoryRoot, files),
+  };
 }
 
 function matchesAlias(aliases: readonly string[], name: string): boolean {
@@ -197,7 +267,7 @@ function resolveSourceImport(
   name: string,
 ): string | undefined {
   if (!name.startsWith('.') && !name.startsWith('@/')) {
-    if (name.startsWith('node:')) return undefined;
+    if (name.startsWith('node:') || workspaceImport(resolution, name)) return undefined;
     return resolution.unknownBareResolution || matchesAlias(resolution.aliases, name)
       ? UNKNOWN_IMPORT_DEPENDENCY
       : undefined;
@@ -227,27 +297,117 @@ function importSite(node: ts.Node): { argument: ts.Expression | undefined } | un
   return undefined;
 }
 
-function sourceFileImports(repositoryRoot: string, file: string, resolution: ImportResolution): string[] {
-  const source = ts.createSourceFile(
-    file,
-    readFileSync(resolve(repositoryRoot, file), 'utf8'),
-    ts.ScriptTarget.Latest,
-    true,
-  );
+// A leading block of ordinary static imports needs no syntax tree for the module body.
+const IMPORT_HEADER =
+  /^(?:\s+|\/\/[^\r\n\u2028\u2029]*|\/\*[\s\S]*?\*\/|(?:'use (?:server|client|strict)'|"use (?:server|client|strict)");|import\s+(?:(?:type\s+)?(?:[\w$]+(?:\s*,\s*)?)?(?:\*\s+as\s+[\w$]+|\{[^{}]*\})?\s+from\s+)?(?:'[^'\n\\]*'|"[^"\n\\]*");)+/;
+// Keep parsing the full tree if the body could contain a call, re-export, or escaped identifier.
+const IMPORT_SITE_TOKEN =
+  /\b(?:import|require|from)(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\r\n\u2028\u2029]*)*['"`(<?]|\\u/;
+
+function sourceFileImports(
+  repositoryRoot: string,
+  file: string,
+  resolution: ImportResolution,
+  runtimeOnly: boolean,
+): string[] {
+  const code = readFileSync(resolve(repositoryRoot, file), 'utf8');
+  const header = IMPORT_HEADER.exec(code)?.[0] ?? '';
+  if (!IMPORT_SITE_TOKEN.test(code.slice(header.length)) && (!runtimeOnly || !/\btype\b/.test(header))) {
+    const imported = ts.preProcessFile(header).importedFiles.flatMap(({ fileName }) => {
+      const dependency = resolveSourceImport(resolution, file, fileName);
+      return [
+        ...(dependency === undefined ? [] : [dependency]),
+        ...workspaceImportFiles(resolution, fileName),
+      ];
+    });
+    return [...new Set(imported)];
+  }
+
+  const source = ts.createSourceFile(file, code, {
+    languageVersion: ts.ScriptTarget.Latest,
+    jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+  });
   const imports = new Set<string>();
   function visit(node: ts.Node): void {
-    const site = importSite(node);
+    const site = runtimeOnly && isErasedImport(node) ? undefined : importSite(node);
     if (site) {
       const { argument } = site;
       if (argument && (ts.isStringLiteral(argument) || ts.isNoSubstitutionTemplateLiteral(argument))) {
         const dependency = resolveSourceImport(resolution, file, argument.text);
         if (dependency) imports.add(dependency);
+        for (const workspaceFile of workspaceImportFiles(resolution, argument.text))
+          imports.add(workspaceFile);
       } else imports.add(UNKNOWN_IMPORT_DEPENDENCY);
     }
     ts.forEachChild(node, visit);
   }
   visit(source);
   return [...imports];
+}
+
+function isErasedImport(node: ts.Node): boolean {
+  if (ts.isImportDeclaration(node)) return runtimeImportName(node) === undefined;
+  if (ts.isImportEqualsDeclaration(node)) return node.isTypeOnly;
+  return (
+    ts.isExportDeclaration(node) &&
+    (node.isTypeOnly ||
+      (node.exportClause !== undefined &&
+        ts.isNamedExports(node.exportClause) &&
+        node.exportClause.elements.length > 0 &&
+        node.exportClause.elements.every((item) => item.isTypeOnly)))
+  );
+}
+
+function runtimeImportName(node: ts.Node): string | undefined {
+  if (!ts.isImportDeclaration(node) || !ts.isStringLiteral(node.moduleSpecifier)) return undefined;
+  const clause = node.importClause;
+  if (clause?.isTypeOnly) return undefined;
+  const bindings = clause?.namedBindings;
+  if (
+    !clause?.name &&
+    bindings &&
+    ts.isNamedImports(bindings) &&
+    bindings.elements.length &&
+    bindings.elements.every((item) => item.isTypeOnly)
+  )
+    return undefined;
+  return node.moduleSpecifier.text;
+}
+
+/** Resolve runtime dependencies declared by scripts or loaded by their unit tests. */
+export function scriptTestImports(
+  repositoryRoot: string,
+  files: ReadonlySet<string>,
+  scripts: readonly string[],
+  tests: readonly string[],
+): Map<string, Set<string>> {
+  const resolution = importResolution(repositoryRoot, [...files]);
+  const testFiles = new Set(tests);
+  const imports = new Map<string, Set<string>>();
+  for (const file of new Set([...scripts, ...tests])) {
+    if (!files.has(file)) continue;
+    const source = ts.createSourceFile(
+      file,
+      readFileSync(resolve(repositoryRoot, file), 'utf8'),
+      ts.ScriptTarget.Latest,
+    );
+    const dependencies = new Set<string>();
+    const visit = (node: ts.Node): void => {
+      const argument = ts.isCallExpression(node) ? importSite(node)?.argument : undefined;
+      const name =
+        argument && (ts.isStringLiteral(argument) || ts.isNoSubstitutionTemplateLiteral(argument))
+          ? argument.text
+          : runtimeImportName(node);
+      const dependency = name === undefined ? undefined : resolveSourceImport(resolution, file, name);
+      if (dependency !== undefined) dependencies.add(dependency);
+      if (name !== undefined)
+        for (const workspaceFile of workspaceImportFiles(resolution, name)) dependencies.add(workspaceFile);
+      if (testFiles.has(file)) ts.forEachChild(node, visit);
+    };
+    source.statements.forEach(visit);
+    imports.set(file, dependencies);
+  }
+  return imports;
 }
 
 /**
@@ -259,6 +419,7 @@ export function sourceImportGraph(
   repositoryRoot: string,
   files: readonly string[],
   entries?: readonly string[],
+  mode: 'all' | 'runtime' = 'all',
 ): Map<string, string[]> {
   const resolution = importResolution(repositoryRoot, files);
   const graph = new Map<string, string[]>();
@@ -267,7 +428,7 @@ export function sourceImportGraph(
   for (const file of pending) {
     if (graph.has(file) || !/\.[cm]?[jt]sx?$/.test(file) || !existsSync(resolve(repositoryRoot, file)))
       continue;
-    const imports = sourceFileImports(repositoryRoot, file, resolution);
+    const imports = sourceFileImports(repositoryRoot, file, resolution, mode === 'runtime');
     graph.set(file, imports);
     if (entries) pending.push(...imports);
   }

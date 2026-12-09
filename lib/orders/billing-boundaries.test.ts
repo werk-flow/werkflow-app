@@ -24,3 +24,11 @@ test('only Admin and Büro save a billing step and read the review of their own 
 test('only Admin and Büro bill approved time of their own organization’s work, at the hours and time revision the server read; the reader for invoice drafts names no person', async () => {
   await runFixture('billing-time-boundaries');
 });
+
+test('only Admin and Büro bill their own organization’s work by its Abrechnungsgrundlage: the newest Festpreis by parts, time and material at the frozen rates; the reader for invoice drafts carries no cost', async () => {
+  await runFixture('billing-charging-basis-boundaries');
+});
+
+test('only Admin and Büro create an invoice from a work: one step of everything that remains, kept when its draft fails, and the same press opens it again', async () => {
+  await runFixture('invoice-from-work-boundaries');
+});

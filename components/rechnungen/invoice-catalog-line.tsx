@@ -19,8 +19,8 @@ import {
   INVOICE_LINE_SOURCE_LABELS,
   invoiceLineSourceKindSchema,
   lineSourceLabel,
+  type DraftLineSource,
   type InvoiceCatalogLine,
-  type InvoiceLineSource,
   type InvoiceLineSourceKind,
 } from '@/lib/invoices/line-sources';
 
@@ -82,7 +82,8 @@ export function InvoiceCatalogLine({
     void run(async () => {
       setError(null);
       const result = await readInvoiceLineSource({ kind, id }).catch(() => null);
-      setPicked('');
+      // A pick made while this one was read stays picked.
+      setPicked((current) => (current === id ? '' : current));
       if (!result?.success) {
         setError(result ? describeFailure(result.error, CATALOG_FAILURE_MESSAGES, ADD_FAILED) : ADD_FAILED);
         return;
@@ -141,8 +142,8 @@ export function InvoiceCatalogLine({
   );
 }
 
-/** Under a line from the catalog: where it came from, and whether that entry is archived now. */
-export function InvoiceLineSourceNote({ source }: { source: InvoiceLineSource }) {
+/** Under a line from the catalog or a billing step: where it came from, and whether that entry is archived now. */
+export function InvoiceLineSourceNote({ source }: { source: DraftLineSource }) {
   return (
     <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
       <span className="min-w-0 break-words">Aus {lineSourceLabel(source)}</span>

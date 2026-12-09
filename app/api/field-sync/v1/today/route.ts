@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 
 import { AuthUnavailableError } from '@/lib/auth/identity-errors';
+import { matchesIfNoneMatch } from '@/lib/field-sync/if-none-match';
 import { resolveFieldSyncContext } from '@/lib/field-sync/caller';
-import type { FieldSyncVerdict } from '@/lib/field-sync/outcomes';
+import type { FieldSyncVerdict } from '@werkflow/contracts/outcomes';
 import { readFieldSyncToday } from '@/lib/field-sync/today';
 import { logError } from '@/lib/logging';
 import { uuidSchema } from '@/lib/validation/uuid';
@@ -10,7 +11,7 @@ import { uuidSchema } from '@/lib/validation/uuid';
 // GET /api/field-sync/v1/today: the caller's own job visits on the current
 // Berlin day, which a phone keeps to read without signal (decision record
 // 0010, "Device data"). The answer is the snapshot of
-// lib/field-sync/today-snapshot.ts with its version as the ETag; a request
+// packages/contracts/src/today.ts with its version as the ETag; a request
 // whose `If-None-Match` names the current version gets `304`. The optional
 // `organizationId` query value is a hint: one that differs from the caller's
 // active organization is refused, never switched to. A request that fails
@@ -39,7 +40,7 @@ export async function GET(request: Request): Promise<NextResponse> {
     if (!read.success) return refuse(503, { outcome: 'retry', code: 'unavailable' });
     const etag = `"${read.today.version}"`;
     const headers = { ...PRIVATE_HEADERS, ETag: etag };
-    if (request.headers.get('if-none-match') === etag)
+    if (matchesIfNoneMatch(request.headers.get('if-none-match'), etag))
       return new NextResponse(null, { status: 304, headers });
     return NextResponse.json(read.today, { headers });
   } catch (error) {

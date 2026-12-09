@@ -1,3 +1,4 @@
+import { actionsPassedTree } from '../../lib/testing/ci/actions-reuse';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import {
@@ -29,13 +30,7 @@ import {
   resultFileName,
   type RunPlan,
 } from '../../lib/testing/ci/results';
-import {
-  ledgerAfterStart,
-  passedTree,
-  passedTreeActionsFilter,
-  passedTreeActionsQuery,
-  reusableReceipt,
-} from '../../lib/testing/ci/reuse';
+import { ledgerAfterStart, passedTree, reusableReceipt } from '../../lib/testing/ci/reuse';
 import {
   isStep,
   jobShards,
@@ -102,12 +97,11 @@ import { repository, run, step, verify } from './run';
 //                   host's files. `host`: Fast only, on the orchestrator's host: HOST_GROUPS and the
 //                   unit group's host files, without the build. Unset: the whole job.
 //   MIDNIGHT_PROOF_MINUTES       plan: passed on to scripts/ci-plan.ts; names the wait a proof run.
-// Measurement inputs (lib/testing/ci/measurement.ts). Optional; no gate reads them, and an unreadable one
-// warns and is recorded as unknown, never failing the job. Reuse reads the attempt: an unreadable one
-// reuses nothing, and a later attempt's receipt withdraws an earlier attempt's pass:
+// Measurement inputs (lib/testing/ci/measurement.ts). An unreadable input warns for measurement.
+// Reuse also reads the attempt: an unreadable one reuses nothing:
 //   CI_PRS          The pull requests the run serves: numbers separated by commas (a PR run's one, an
 //                   integration batch's, a push's landed PRs when the runner knows them), or GitHub's
-//                   merge-queue ref. Unset for a full run.
+//                   merge-queue ref. An unexplained expensive plan uses this to verify its PRs.
 //   CI_RUN_ATTEMPT  The run's attempt, 1 for the first (also when unset); a rerun counts up.
 //   CI_FIRST_ATTEMPT_CLASS  On a rerun: the class the job's failed first attempt was given
 //                   (docs/technical/testing.md, "Failures").
@@ -282,16 +276,14 @@ async function plannerOutputs(): Promise<Record<string, string>> {
 function passedTreeOnActions(): string | undefined {
   const repositoryName = environment.GITHUB_REPOSITORY;
   if (environment.GITHUB_ACTIONS !== 'true' || !repositoryName) return undefined;
-  const answer = spawnSync(
-    'gh',
-    ['api', passedTreeActionsQuery(repositoryName), '--jq', passedTreeActionsFilter(result.commit)],
-    { encoding: 'utf8' },
-  );
-  if (answer.status === 0) return answer.stdout.trim() || undefined;
-  console.info(
-    "::warning title=Merge queue::The merge queue's runs could not be read, so this push runs its jobs.",
-  );
-  return undefined;
+  return actionsPassedTree(repositoryName, result.commit, (args) => {
+    const answer = spawnSync('gh', args, { encoding: 'utf8' });
+    if (answer.status === 0) return answer.stdout;
+    console.info(
+      "::warning title=Merge queue::The merge queue's runs could not be read, so this push runs its jobs.",
+    );
+    return undefined;
+  });
 }
 
 // A CI runner appends every receipt. One from a changed checkout has no producer, so it is never
@@ -332,6 +324,7 @@ function commitOf(revision: string | undefined): string | undefined {
   try {
     return git('rev-parse', '--verify', '--quiet', `${revision}^{commit}`);
   } catch {
+    // -- Undefined denotes an unresolved commit; the planner cannot reuse evidence for it.
     return undefined;
   }
 }
@@ -339,6 +332,13 @@ function commitOf(revision: string | undefined): string | undefined {
 async function plan(): Promise<boolean> {
   // The ledger only saves work: when it fails, Plan plans the full work of its event and reuses nothing.
   const { ledger, planned: selection } = await planLedger(plannerOutputs);
+  if (selection.ci_cost_denial) {
+    const reason: unknown = JSON.parse(selection.ci_cost_denial);
+    if (typeof reason !== 'string' || !reason) throw new Error('Plan returned an unreadable CI cost denial.');
+    result.costDenial = reason;
+    console.error(reason);
+    return false;
+  }
   if ('unreadable' in ledger)
     console.info(`::warning title=Ledger::${ledger.unreadable}, so no result is reused.`);
   // A push reuses a passed run only for the same landing: the same tree, base commit and required work.
@@ -605,6 +605,7 @@ function fullRunMisses(results: readonly (CiResult | { unreadable: string })[]):
     const landed = treesSinceFullRun(history, fullRunsInLedger(ledger, new Date()));
     return unselectedFailures(failed, landedSelections(ledger, landed));
   } catch (error) {
+    // -- This optional measurement is explicitly unknown; job success is decided independently.
     console.info(
       `::warning title=Measurement::The full run's unselected failures cannot be counted (${JSON.stringify(error instanceof Error ? error.message : String(error))}), so the result records them as unknown.`,
     );
@@ -620,7 +621,13 @@ function check(): boolean {
   const results = readdirSync(ci.directory)
     .filter((file) => file.endsWith('.json') && !own.has(file))
     .map((file) => readResult(join(ci.directory, file)));
-  const verdict = checkRun({ run: ownRun, plan, results, scheduler: parseScheduler(environment.CI_NEEDS) });
+  const verdict = checkRun({
+    run: ownRun,
+    plan,
+    results,
+    scheduler: parseScheduler(environment.CI_NEEDS),
+    attempt: measured.attempt,
+  });
   for (const line of verdict.lines) console.info(line);
   if (!('unreadable' in plan)) {
     result.planReason = plan.planReason;
@@ -679,6 +686,7 @@ try {
   }
   passed = await bodies[ci.job]();
 } catch (error) {
+  // -- passed remains false on rejection; the result written below fails the job.
   console.error(`::error title=${ci.job}::${error instanceof Error ? error.message : String(error)}`);
 }
 // Before a result is published, the checkout must still hold the tree it names. If not, the job

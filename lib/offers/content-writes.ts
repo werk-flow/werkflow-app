@@ -35,12 +35,21 @@ const contentRefusal = writeRefusalFor(
     'article_not_found',
     'leistung_not_found',
     'price_condition_not_found',
+    'ai_thread_not_found',
+    'ai_attempt_key_taken',
   ]),
 );
 
 const savedContentSchema = z.object({ contentVersion: z.number().int().positive(), updatedAt: z.string() });
 
 type OfficeActor = { orgId: string; userId: string };
+
+/**
+ * A draft WerkFlow KI wrote for the actor: its thread and the tool call's row.
+ * The save then records the draft in the same transaction
+ * (supabase/migrations/20271204100000_record_where_a_ki_draft_came_from.sql).
+ */
+type AiDraftCall = { threadId: string; itemKey: string };
 
 const MANUAL = { kind: 'manuell', conditionId: null } as const;
 
@@ -69,10 +78,12 @@ function storedPriceSource(
  * the content version the input names, with the amounts the server computes.
  * A repeat under the same attempt key answers the first save. The answer names
  * the offer's transaction stamp, so the saving tab knows its Realtime echo.
+ * With `aiDraft`, the save is WerkFlow KI's draft and records where it came from.
  */
 export async function writeOfferContent(
   actor: OfficeActor,
   rawInput: SaveOfferContentInput,
+  aiDraft?: AiDraftCall,
 ): Promise<ActionResult<{ offerId: string; contentVersion: number; updatedAt: string }>> {
   const parsed = saveOfferContentSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
@@ -94,20 +105,28 @@ export async function writeOfferContent(
       return { ...values, purchaseCost: cost, priceSource };
     }),
   }));
-  const { data, error } = await createSupabaseAdminClient().rpc(
-    'save_offer_content',
-    rpcArgs('save_offer_content', {
-      p_actor_id: actor.userId,
-      p_organization_id: actor.orgId,
-      p_offer_id: input.offerId,
-      p_expected_content_version: input.expectedContentVersion,
-      p_attempt_key: input.attemptKey,
-      p_sections: sections,
-      // The save knows Bedarfs- and Alternativpositionen, Nachlässe and Zuschläge; save_offer_content
-      // refuses an older caller's save of an offer holding one.
-      p_totals: { ...content.totals, positionTypes: true, adjustments: true },
-    }),
-  );
+  const save = {
+    p_actor_id: actor.userId,
+    p_organization_id: actor.orgId,
+    p_offer_id: input.offerId,
+    p_expected_content_version: input.expectedContentVersion,
+    p_attempt_key: input.attemptKey,
+    p_sections: sections,
+    // The save knows Bedarfs- and Alternativpositionen, Nachlässe, Zuschläge and Pakete;
+    // save_offer_content refuses an older caller's save of an offer holding one.
+    p_totals: { ...content.totals, positionTypes: true, adjustments: true, packages: true },
+  };
+  const admin = createSupabaseAdminClient();
+  const { data, error } = aiDraft
+    ? await admin.rpc(
+        'save_ai_offer_draft',
+        rpcArgs('save_ai_offer_draft', {
+          ...save,
+          p_thread_id: aiDraft.threadId,
+          p_item_key: aiDraft.itemKey,
+        }),
+      )
+    : await admin.rpc('save_offer_content', rpcArgs('save_offer_content', save));
   const saved = savedContentSchema.safeParse(data);
   if (error || !saved.success) {
     return contentRefusal(error, 'save_failed', 'writeOfferContent: save_offer_content failed');

@@ -34,6 +34,7 @@ const MANUAL_RULE: BreakPolicy = {
   autoBreakDurationMinutes: 30,
   secondStep: null,
   breakPolicyHistory: [],
+  standbyRules: [],
 };
 
 function legacyEntry(id: string, entryType: 'clock_in' | 'clock_out', timestamp: string) {
@@ -84,8 +85,8 @@ async function runFixture(): Promise<void> {
         ),
       ),
   }));
-  mock.module('@/lib/time-corrections/actions', () => ({
-    getProvisionalTimeCorrectionProjection: async () => ({ entries: [], sources: [] }),
+  mock.module('@/lib/time-corrections/provisional-projection-read', () => ({
+    readProvisionalTimeCorrectionProjection: async () => ({ entries: [], sources: [] }),
   }));
   const { getTimeEntries } = await import('./entry-read-actions');
   const { buildWeeklyTimeData } = await import('./weekly');

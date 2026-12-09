@@ -13,7 +13,6 @@ import {
   MAX_SHARDS,
   planLog,
   TARGET_SHARD_SECONDS,
-  REGISTRY_ROWS,
   runnerModules as runnerModulesOf,
   scriptsCiRuns,
   type CiGroup,
@@ -443,14 +442,6 @@ test("a registry change inside its rows plans by diff, and one in the runner's l
   ]);
 });
 
-test('every registry row declaration names a top-level declaration of its module', () => {
-  const root = resolve(import.meta.dir, '../../..');
-  for (const [file, names] of Object.entries(REGISTRY_ROWS)) {
-    const source = readFileSync(join(root, file), 'utf8');
-    for (const name of names) expect(source).toMatch(new RegExp(`^(export )?const ${name}\\b`, 'm'));
-  }
-});
-
 test('files that cannot change how every group installs, builds or runs plan by diff', () => {
   for (const file of [
     'lib/testing/selection/surface-groups.ts',
@@ -707,6 +698,7 @@ test('the planner log prints every reason and file name as one JSON string, so a
     {
       fullReason: `Tooling input changed: ${forged}`,
       browser: [{ id: `golden:${forged}`, reason: `own test (${forged})` }],
+      pathSelections: new Set(),
       shards: [{ shard: 1, groups: `golden:${forged}` }],
       tooling: { everyGroup: undefined, browser: undefined, fast: {}, invoices: undefined, lintOnly: [] },
     },

@@ -73,6 +73,7 @@ function traceEvent(line: string): Record<string, unknown> | null {
     const value: unknown = JSON.parse(line);
     return isJsonRecord(value) ? value : null;
   } catch {
+    // -- Invalid trace lines supply no optional replay-stage notice and do not change the replay result.
     return null;
   }
 }
@@ -142,7 +143,7 @@ export function retainedTestStages(input: {
     const text = readZipEntry(readFileSync(resolve(directory, 'trace.zip')), 'test.trace');
     return text ? traceStages(text.toString('utf8')) : null;
   } catch {
-    // A damaged archive only costs the notice, never the replay.
+    // -- A damaged trace only removes the optional stage notice; the replay still runs.
     return null;
   }
 }

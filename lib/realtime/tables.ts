@@ -55,6 +55,7 @@ export const REALTIME_TABLES = [
   'client_sites',
   'client_site_roles',
   'offers',
+  'offer_text_blocks',
   'invoices',
   'document_deliveries',
   'site_access_proposals',
@@ -67,6 +68,7 @@ export const REALTIME_TABLES = [
   'maintenance_due_work',
   'on_call_shifts',
   'installed_equipment',
+  'job_equipment_signals',
   'service_cases',
   'jobs',
   'projects',
@@ -99,6 +101,7 @@ export const REALTIME_TABLES = [
   'inventory_items',
   'inventory_item_barcodes',
   'inventory_stock_levels',
+  'inventory_page_signals',
   'inventory_import_batches',
   'inventory_stock_counts',
   'job_material_lines',
@@ -107,6 +110,8 @@ export const REALTIME_TABLES = [
   'problem_report_signals',
   // The billing page's signal: a change of WerkFlow's subscription or invoices reaches the Admin's open page.
   'werkflow_billing_page_signals',
+  // The „Großhändler“ page's signal: a saved or removed wholesaler login reaches Admin's and Büro's open page.
+  'inventory_supplier_connection_signals',
 ] as const;
 
 export type RealtimeTable = (typeof REALTIME_TABLES)[number];
@@ -132,6 +137,7 @@ export const UNFILTERED_REALTIME_TABLES: readonly RealtimeTable[] = ['profiles']
 export const OWN_USER_REALTIME_TABLES: readonly RealtimeTable[] = [
   'problem_report_signals',
   'employment_target_signals',
+  'job_equipment_signals',
 ];
 
 // Published tables whose DEFAULT replica identity is already minimal:
@@ -178,6 +184,7 @@ export const TRANSACTION_STAMPED_TABLES: readonly RealtimeTable[] = [
   'job_instruction_items',
   'job_material_lines',
   'jobs',
+  'offer_text_blocks',
   'offers',
   'on_call_shifts',
   'organization_capabilities',

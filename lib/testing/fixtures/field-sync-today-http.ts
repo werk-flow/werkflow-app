@@ -9,7 +9,7 @@
 // instruction a new version; a failed read is a retry, never a shorter day.
 import assert from 'node:assert/strict';
 import { formatBerlinLocalDate, getLocalDayEnd, getLocalDayStart } from '@/lib/date-time/berlin';
-import { fieldSyncTodaySchema } from '@/lib/field-sync/today-snapshot';
+import { fieldSyncTodaySchema } from '@werkflow/contracts/today';
 import {
   CALLER_ID,
   ORGANIZATION_A,
@@ -241,9 +241,9 @@ function cookieRequest(query = '', headers: Record<string, string> = {}, site = 
   });
 }
 
-function bearerRequest(token = accessToken): Request {
+function bearerRequest(token = accessToken, headers: Record<string, string> = {}): Request {
   return new Request('http://localhost/api/field-sync/v1/today', {
-    headers: { authorization: `Bearer ${token}` },
+    headers: { authorization: `Bearer ${token}`, ...headers },
   });
 }
 
@@ -351,6 +351,13 @@ const notModified = await GET(cookieRequest('', { 'if-none-match': `"${snapshot.
 assert.equal(notModified.status, 304);
 assert.equal(notModified.headers.get('cache-control'), 'private, no-store');
 assert.equal(await notModified.text(), '');
+for (const condition of [`W/"${snapshot.version}"`, `"other,tag", "${snapshot.version}"`, '*']) {
+  assert.equal((await GET(cookieRequest('', { 'if-none-match': condition }))).status, 304);
+}
+await expectRefusal(await GET(bearerRequest('wrong-token', { 'if-none-match': '*' })), 401, {
+  outcome: 'retry',
+  code: 'unauthenticated',
+});
 const instruction = world.tables.job_instruction_items?.find(
   (item) => item.content === 'Druckprobe dokumentieren',
 );

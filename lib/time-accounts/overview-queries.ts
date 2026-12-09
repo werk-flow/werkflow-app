@@ -1,7 +1,8 @@
 import 'server-only';
 
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import type { Tables } from '@/lib/supabase/database.types';
+import type { Tables } from '@werkflow/database-types';
+import type { ActionContext } from '@/lib/org/action-context';
 import { readInBatches } from '@/lib/supabase/query-batches';
 import { requireAuth } from './access';
 import {
@@ -11,7 +12,7 @@ import {
 } from './period-results';
 import { requirePeriodRows } from './period-sources';
 import type { TimePeriodState } from './presentation';
-import { readRegion, type ReaderContext, requireRead, type TimeAccountRead } from './read-support';
+import { readRegion, requireRead, type TimeAccountRead } from './read-support';
 
 // The caller's own Zeitkonto: balance, newest account events and the periods
 // calculated for them. A month the preparation could not calculate for the
@@ -49,13 +50,19 @@ export const OVERVIEW_EVENT_LIMIT = 50;
 export const OVERVIEW_PERIOD_LIMIT = 24;
 
 export async function getTimeAccountOverview(): Promise<TimeAccountRead<TimeAccountOverview>> {
-  const context = await requireAuth();
+  return readOwnTimeAccountOverview(await requireAuth());
+}
+
+/** The caller's own Zeitkonto in their organization; the caller is established. */
+export async function readOwnTimeAccountOverview(
+  context: ActionContext,
+): Promise<TimeAccountRead<TimeAccountOverview>> {
   return readRegion('getTimeAccountOverview: account overview failed', () =>
     readTimeAccountOverview(context),
   );
 }
 
-async function readTimeAccountOverview(context: ReaderContext): Promise<TimeAccountOverview> {
+async function readTimeAccountOverview(context: ActionContext): Promise<TimeAccountOverview> {
   const admin = createSupabaseAdminClient();
   const employee = requireRead(
     await admin

@@ -74,7 +74,11 @@ export async function takeIdleMachineElsewhere(
   signal: AbortSignal,
   mine = workstationLabel(),
 ): Promise<string[]> {
-  const listed = await client.list({ purpose: 'werkflow-verify' }).catch(() => []);
+  const listed = await client
+    .list({ purpose: 'werkflow-verify' })
+    .catch(
+      () => /* -- Failed discovery offers no machines for eviction; it never grants permission to take one. */ [],
+    );
   const candidates = listed
     .filter(
       ({ state, labels }) => READY_STATES.has(state) && labels?.workstation && labels.workstation !== mine,

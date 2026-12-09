@@ -1,5 +1,5 @@
 import type { InviteRole } from '@/lib/invites/actions';
-import { Constants, type Database } from '@/lib/supabase/database.types';
+import { Constants, type Database } from '@werkflow/database-types';
 
 /** A member's role in an organization, as the database enum names it. */
 export type OrgRole = Database['public']['Enums']['org_role'];

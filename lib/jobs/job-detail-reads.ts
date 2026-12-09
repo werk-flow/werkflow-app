@@ -359,16 +359,37 @@ export type JobByNumber = {
   workLeads?: WorkLeadHoldingRow[];
   /** Present only when the job or its project holds an order (lib/orders/). */
   orders?: JobOrderPresence;
+  /** The office's alone: whether the job holds an Abrechnungsgrundlage (lib/orders/charging-basis.ts). */
+  hasChargingBasis?: boolean;
 };
+
+type JobReadContext = Pick<ActionContext, 'userId' | 'orgId' | 'isManagerOrAbove'>;
 
 /**
  * The job detail page's reader (`/auftraege/[jobNumber]`), and WerkFlow KI's
  * `auftrag_lesen`: the job of the caller's organization with this number, as
  * `readJobDetails` gives it to the caller's role.
  */
-export async function readJobByNumber(
-  context: Pick<ActionContext, 'userId' | 'orgId' | 'isManagerOrAbove'>,
+export function readJobByNumber(
+  context: JobReadContext,
   jobNumber: string,
+  operation: string,
+): Promise<ActionResult<JobByNumber>> {
+  return readJob(context, { column: 'job_number', value: jobNumber }, operation);
+}
+
+/** The same reader by the job's id: how WerkFlow KI loads the job a page names (B8). */
+export function readJobById(
+  context: JobReadContext,
+  jobId: string,
+  operation: string,
+): Promise<ActionResult<JobByNumber>> {
+  return readJob(context, { column: 'id', value: jobId }, operation);
+}
+
+async function readJob(
+  context: JobReadContext,
+  key: { column: 'job_number' | 'id'; value: string },
   operation: string,
 ): Promise<ActionResult<JobByNumber>> {
   const admin = createSupabaseAdminClient();
@@ -376,11 +397,12 @@ export async function readJobByNumber(
     .from('jobs')
     .select(`*, ${JOB_BILLING_PARTIES_EMBED}, ${JOB_WORK_LEADS_EMBED}, ${JOB_ORDERS_EMBED}`)
     .eq('organization_id', context.orgId)
-    .eq('job_number', jobNumber)
+    .eq(key.column, key.value)
     // Newest first, so the current version leads whatever cuts the list.
     .order('version', { referencedTable: 'work_billing_parties', ascending: false })
     .order('started_at', { referencedTable: 'work_leads', ascending: false })
     .order('id', { referencedTable: 'work_leads' })
+    .limit(1, { referencedTable: 'job_charging_bases' })
     .maybeSingle();
 
   // A failed read is a failure the page shows with a retry, never an absent job.
@@ -394,17 +416,23 @@ export async function readJobByNumber(
     work_leads: workLeads,
     job_orders: jobOrders,
     job_project: jobProject,
+    job_charging_bases: chargingBases,
+    job_extras: jobExtras,
     ...jobData
   } = jobRow;
   const orders = {
     job: (jobOrders?.length ?? 0) > 0,
     project: (jobProject?.project_orders.length ?? 0) > 0,
+    extras: (jobExtras?.length ?? 0) > 0,
   };
 
   const details = await readJobDetails({ admin, context, jobData, billingParties, operation });
   if (!details.success) return details;
   // Whether an order exists rides on the job read, so a job without one reads none.
-  const withOrders = orders.job || orders.project ? { ...details, orders } : details;
-  // The lead holdings ride on the job read for the office's page; a field worker never receives them.
-  return context.isManagerOrAbove ? { ...withOrders, workLeads } : withOrders;
+  const withOrders = orders.job || orders.project || orders.extras ? { ...details, orders } : details;
+  // The lead holdings and the charging basis's presence ride on the job read for the office's page;
+  // a field worker never receives them.
+  return context.isManagerOrAbove
+    ? { ...withOrders, workLeads, hasChargingBasis: (chargingBases?.length ?? 0) > 0 }
+    : withOrders;
 }
