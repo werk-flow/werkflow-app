@@ -75,7 +75,7 @@ test('a retry of an accepted start learns its machine after the budget closed; a
     within = false;
     throw new TypeError('fetch failed');
   });
-  expect(await client.create({ type: 'large' }, 'start-1').catch(() => null)).toBeNull();
+  await expect(client.create({ type: 'large' }, 'start-1')).rejects.toThrow('fetch failed');
   expect(await client.create({ type: 'large' }, 'start-1')).toBe('bx_accepted');
   // A refused key stays unasked: asking again with it asks the budget again.
   const refused = new BoatBudgetRefusal(OVER);
