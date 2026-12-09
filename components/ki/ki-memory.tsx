@@ -3,6 +3,7 @@
 import { BookmarkCheck } from 'lucide-react';
 import { useState } from 'react';
 
+import type { RealtimeTable } from '@/components/realtime/realtime-provider';
 import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
@@ -44,6 +45,19 @@ const SOURCE_LABELS: Record<PersonMemoryVersion['source'], string> = {
 const FIELD_ID = 'ki-memory-note';
 
 type Note = PersonMemory & { versions: PersonMemoryVersion[] };
+
+/**
+ * What the page reads: the note, and the caller's membership and access that
+ * its organization context reads first, so a suspension or a lost membership
+ * reads the page again.
+ */
+const MEMORY_LIVE_TABLES = [
+  'ai_memories',
+  'organization_members',
+  'employee_records',
+  'personnel_access_lifecycles',
+  'personnel_onboarding_requirements',
+] as const satisfies readonly RealtimeTable[];
 
 /**
  * The note's text, which the person edits and saves over the version they
@@ -206,7 +220,7 @@ export function KiMemory({
   // The listener stays outside the branch: a later save reads a failed region again.
   return (
     <div className="space-y-6">
-      <LiveRouteRefresh tables={['ai_memories']} />
+      <LiveRouteRefresh tables={MEMORY_LIVE_TABLES} />
       {shown ? (
         <MemoryContent organizationId={organizationId} note={shown} stale={note === null} onRetry={refresh} />
       ) : (
