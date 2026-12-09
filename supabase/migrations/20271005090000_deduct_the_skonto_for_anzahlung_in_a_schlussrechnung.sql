@@ -412,9 +412,11 @@ begin
       "taxCategory" text, "taxRateBasisPoints" integer, "percentBasisPoints" integer, "basisCents" bigint,
       "amountCents" bigint, "reasonCode" text, reason text);
   end if;
-  -- The original may have been filed later. A replay returns the original ID from the claimed request.
+  -- Freeze whether the original was filed at issue. A replay returns the original ID from the claim
+  -- even if another transaction filed it later.
   return public.issue_final_invoice(p_actor_id, p_organization_id, p_invoice_id, p_expected_version,
-    p_attempt_key, p_snapshot, p_expected_number, p_expected_issue_date, p_deductions, p_totals,
+    p_attempt_key, p_snapshot || jsonb_build_object('originalFiledAtIssue', p_original_document_id is not null),
+    p_expected_number, p_expected_issue_date, p_deductions, p_totals,
     p_original_document_id, p_original_storage_path, p_original_file_name, p_original_size_bytes,
     p_original_content_hash) || jsonb_build_object('originalDocumentId', p_original_document_id);
 end;

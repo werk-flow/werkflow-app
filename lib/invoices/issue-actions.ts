@@ -115,20 +115,21 @@ async function replayFinalIssue(
   admin: ReturnType<typeof createSupabaseAdminClient>,
   context: { userId: string; orgId: string },
   input: IssueInvoiceInput,
-  invoice: InvoiceDetail,
+  issuedInvoice?: ReadInvoice,
 ): Promise<IssueInvoiceResult | null> {
-  if (invoice.kind !== 'schlussrechnung' || invoice.invoiceNumber === null || invoice.cancels) return null;
   const { data: event, error } = await admin
     .from('invoice_events')
     .select('version')
     .eq('organization_id', context.orgId)
     .eq('actor_id', context.userId)
-    .eq('invoice_id', invoice.id)
+    .eq('invoice_id', input.invoiceId)
     .eq('attempt_key', input.attemptKey)
     .eq('event_type', 'issued')
     .maybeSingle();
   if (error) return refusal(error, 'issue_failed', 'issueInvoice: replay history read failed');
   if (!event) return null;
+  const invoice = issuedInvoice ?? (await readIssuedInvoice(context.orgId, input.invoiceId));
+  if (!invoice?.issue || invoice.kind !== 'schlussrechnung' || invoice.cancels) return null;
   if (
     event.version !== input.expectedVersion + 1 ||
     !sameInstalments(input.deductedInvoiceIds ?? null, invoice.deductions) ||
@@ -138,8 +139,8 @@ async function replayFinalIssue(
   }
   return {
     success: true,
-    invoiceNumber: invoice.invoiceNumber,
-    originalFiled: invoice.original !== null,
+    invoiceNumber: invoice.issue.invoiceNumber,
+    originalFiled: invoice.issue.snapshot.originalFiledAtIssue ?? invoice.original !== null,
   };
 }
 
@@ -187,14 +188,21 @@ export async function issueInvoice(rawInput: IssueInvoiceInput): Promise<IssueIn
       invoice.kind === 'schlussrechnung' &&
       !sameInstalments(input.deductedInvoiceIds ?? null, invoice.deductions)
     ) {
-      return { success: false, error: 'invoice_deductions_moved' };
+      return (
+        (await replayFinalIssue(admin, context, input)) ?? {
+          success: false,
+          error: 'invoice_deductions_moved',
+        }
+      );
     }
     // And the Skonto für Anzahlung it saw: a tier reached or lost since, or the office's removal, asks for a reload.
     if (
       invoice.kind === 'schlussrechnung' &&
       allowancePercentOf(invoice.allowances) !== (input.expectedSkontoBasisPoints ?? null)
     ) {
-      return { success: false, error: 'invoice_skonto_moved' };
+      return (
+        (await replayFinalIssue(admin, context, input)) ?? { success: false, error: 'invoice_skonto_moved' }
+      );
     }
     const missing = completenessFindings(invoice);
     if (missing.length > 0) return { success: false, error: 'invoice_check_failed', findings: missing };
@@ -251,8 +259,7 @@ async function issueChecked(
   }
   // Two overlapping copies of the same press can render different file IDs before one commits.
   if (issue.final && error?.message === 'attempt_changed') {
-    const invoice = await readIssuedInvoice(context.orgId, input.invoiceId);
-    const replay = invoice && (await replayFinalIssue(admin, context, input, invoice));
+    const replay = await replayFinalIssue(admin, context, input);
     if (replay) return replay;
   }
   if (error || !issued.success) return refusal(error, 'issue_failed', 'issueInvoice: issue_invoice failed');

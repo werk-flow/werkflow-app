@@ -334,6 +334,10 @@ begin
   perform pg_temp.expect_refusal('an issue retry with changed allowances', format(
     'select pg_temp.issue_final(%L, %L, 2, p_attempt_key => %L, p_expected_number => %L)',
     '[]', pg_temp.left_over(), v_attempt_key, v_expected_number), 'attempt_changed');
+  if (select issue_snapshot -> 'originalFiledAtIssue' from public.invoices
+      where id = pg_temp.id('final')) is distinct from 'false'::jsonb then
+    raise exception 'the first issue did not freeze that the original was pending';
+  end if;
   if (select (status, line_net_cents, tax_cents, gross_cents)::text from public.invoices
       where id = pg_temp.id('final')) is distinct from '(ausgestellt,57600,9192,66792)' then
     raise exception 'the Schlussrechnung was issued as % (answer %)',

@@ -369,15 +369,16 @@ await assertRefused(
 
 // The same press can recover a committed issue without rebuilding its render or its live tiers.
 const originalDocumentId = skontoCall?.args.p_original_document_id;
+const checkedSnapshot = skontoCall?.args.p_snapshot;
 assert.equal(typeof originalDocumentId, 'string');
-assert.equal(typeof skontoCall?.args.p_snapshot, 'object');
-issuedRead = {
+assert.ok(checkedSnapshot && typeof checkedSnapshot === 'object');
+const issuedFinal = {
   ...finalDraft(10000, 'anzahlungsrechnung'),
   status: 'ausgestellt',
   version: 3,
   invoiceNumber: 'RE-2037-001',
   issueDate: '2037-11-20',
-  issueSnapshot: skontoCall?.args.p_snapshot,
+  issueSnapshot: { ...checkedSnapshot, originalFiledAtIssue: true },
   original: { documentId: originalDocumentId, filed: true },
   deductions: [
     {
@@ -392,6 +393,7 @@ issuedRead = {
   ],
   allowances: [{ taxRateBasisPoints: 1900, percentBasisPoints: 200, basisCents: 10800, amountCents: 216 }],
 };
+issuedRead = issuedFinal;
 const issueEvent = {
   organization_id: ORGANIZATION_A,
   actor_id: CALLER_ID,
@@ -408,6 +410,7 @@ assert.deepEqual(await issueInvoice(retry), {
   invoiceNumber: 'RE-2037-001',
   originalFiled: true,
 });
+
 assert.deepEqual(
   world.rpcCalls.map((entry) => entry.name),
   ['get_invoice_with_billing_positions'],
@@ -428,12 +431,37 @@ assert.deepEqual(await issueInvoice(retry), { success: false, error: 'invoice_no
 
 // Two copies of the same press can render different file IDs before either sees the committed issue.
 world.tables.invoice_events = [issueEvent];
-const committedIssue = issuedRead;
 issuedRead = null;
 draft = finalDraft(10000, 'anzahlungsrechnung');
 const rpc = world.rpc;
 world.rpc = (call) => {
-  if (call.name === 'issue_final_invoice_with_allowances') issuedRead = committedIssue;
+  if (call.name === 'issue_final_invoice_with_allowances') issuedRead = issuedFinal;
+  return rpc(call);
+};
+assert.deepEqual(await issueInvoice(retry), {
+  success: true,
+  invoiceNumber: 'RE-2037-001',
+  originalFiled: true,
+});
+
+// Filing an original separately does not change the first issue's answer.
+issuedRead = {
+  ...issuedFinal,
+  issueSnapshot: { ...issuedFinal.issueSnapshot, originalFiledAtIssue: false },
+};
+assert.deepEqual(await issueInvoice(retry), {
+  success: true,
+  invoiceNumber: 'RE-2037-001',
+  originalFiled: false,
+});
+
+// Another order can change the live tiers after the first press commits and the retry reads its draft.
+issuedRead = null;
+world.rpc = (call) => {
+  if (call.name === 'get_work_skonto_terms') {
+    issuedRead = issuedFinal;
+    return { data: { orders: [{ tiers: SKONTO_TIERS }, { tiers: [] }], chargingBasis: null }, error: null };
+  }
   return rpc(call);
 };
 assert.deepEqual(await issueInvoice(retry), {

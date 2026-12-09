@@ -65,6 +65,8 @@ export const issueSnapshotSchema = z.object({
   }),
   /** The Rechnungsempfänger: the party the invoice is addressed to and who pays it. */
   buyer: z.object({ name: z.string(), address: postalAddressSchema }),
+  /** For a Schlussrechnung, whether its original was filed in the issuance transaction. */
+  originalFiledAtIssue: z.boolean().optional(),
 });
 export type IssueSnapshot = z.output<typeof issueSnapshotSchema>;
 
