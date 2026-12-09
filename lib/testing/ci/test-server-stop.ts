@@ -71,6 +71,7 @@ function observeListener(port: number): ListenerGroup | undefined {
       `::warning title=Test server::No process listens on port ${port}; only the server's own group is stopped.`,
     );
   } catch (error) {
+    // -- Listener discovery is optional; the caller still stops the server's own recorded process group.
     console.warn(
       `::warning title=Test server::The app listener on port ${port} could not be identified; only the server's own group is stopped. ${error instanceof Error ? error.message : String(error)}`,
     );

@@ -16,7 +16,7 @@ afterEach(() => {
     try {
       process.kill(-groupId, 'SIGKILL');
     } catch {
-      // The group already ended.
+      // -- Teardown tolerates a process group that has already exited; it cannot change the assertion result.
     }
   }
 });

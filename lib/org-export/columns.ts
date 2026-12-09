@@ -17,6 +17,8 @@ type ExcludedTable =
   // another person's (werk-flow/werkflow-planning#527). Runs, their cost
   // ledger and the switch are WerkFlow's own usage state, not records. An
   // approval belongs to its author's thread; the change it ran is the record.
+  // A draft's provenance points into its author's thread; the offer's
+  // content and history are the record.
   | 'ai_threads'
   | 'ai_thread_items'
   | 'ai_runs'
@@ -24,6 +26,7 @@ type ExcludedTable =
   | 'ai_organization_settings'
   | 'ai_thread_files'
   | 'ai_approvals'
+  | 'ai_drafts'
   // Account-wide sign-in codes of a person, no business record.
   | 'email_change_challenges'
   // Rate-limit state of a person before any membership exists.

@@ -17,8 +17,9 @@ type GitRead = (...args: string[]) => string;
  * The files the change touches since its merge base with the base commit, the changed
  * registries whose change stays inside their rows, and the effect of each changed dependency file;
  * undefined when git cannot say.
+ * @internal Tests exercise unreadable patch metadata without discarding a readable Git diff.
  */
-function changedSince(
+export function changedSince(
   git: GitRead,
   base: string,
   head: string,
@@ -44,6 +45,7 @@ function changedSince(
         : [],
     };
   } catch (error) {
+    // -- Undefined selects the conservative full plan rather than omitting unknown changes.
     console.warn(
       `[ci-plan] Cannot diff against ${JSON.stringify(base)}: ${JSON.stringify(error instanceof Error ? error.message : String(error))}`,
     );
@@ -58,6 +60,7 @@ function patchPaths(git: GitRead, commit: string): string[] {
     const { patchedDependencies } = patchManifest.parse(JSON.parse(git('show', `${commit}:package.json`)));
     return Object.values(patchedDependencies ?? {}).map((path) => path.replace(/^\.\//, ''));
   } catch {
+    // -- Unknown patch registration grants no cost exemption; changed patch paths still select the full plan.
     return [];
   }
 }
