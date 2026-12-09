@@ -43,6 +43,17 @@ export const KI_REPLAY = {
   missingAfterDraft: '1.2 Altheizkörper entsorgen',
   missingAfterRefine: '1.3 Anfahrtspauschale',
   missingAfterOnePrice: /^Preis fehlt: 1\.3 Anfahrtspauschale\./,
+  /** The offer's saved lines, name and net price in cents: after the draft and its refinement, and priced by hand. */
+  draftedLines: [
+    ['Heizkörper tauschen', 45_000],
+    ['Altheizkörper entsorgen', 0],
+    ['Anfahrtspauschale', 0],
+  ],
+  pricedLines: [
+    ['Heizkörper tauschen', 45_000],
+    ['Altheizkörper entsorgen', 6_000],
+    ['Anfahrtspauschale', 4_500],
+  ],
 } as const;
 
 /** The sidebar's entry of the chat page. */

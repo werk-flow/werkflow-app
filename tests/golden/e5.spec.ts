@@ -1,5 +1,5 @@
 import { expect, test } from './support/fixtures';
-import { kiJobFor, kiOfferFor, kiOrganizationFor } from './support/db/ki';
+import { kiJobFor, kiOfferFor, kiOfferSnapshot, kiOrganizationFor } from './support/db/ki';
 import { changeOfferPrice, offerEditor, saveOfferContent } from './support/steps/angebote';
 import { dismissDialog, pressKey } from './support/steps/interaction';
 import { openPage, openRolePage } from './support/streamed-content';
@@ -206,6 +206,9 @@ test.describe('E5 WerkFlow KI @E5', () => {
     });
     const label = kiDraftLabel(page);
     const missing = kiDraftMissingPrices(page);
+    // What the database holds of the offer, name and net price per line, in order.
+    const savedLines = async () =>
+      (await kiOfferSnapshot(ki, offer.id)).lines.map((line) => [line.name, line.unitPriceCents]);
     try {
       await test.step('„Mit KI erstellen“ entwirft, und eine zweite Nachricht im offenen Panel verfeinert den Entwurf', async () => {
         await page.goto(offer.route);
@@ -220,14 +223,20 @@ test.describe('E5 WerkFlow KI @E5', () => {
         await expect(label).toBeVisible();
         await expect(missing).toContainText(KI_REPLAY.missingAfterDraft);
         await expect(missing).toContainText(KI_REPLAY.missingAfterRefine);
+        expect(
+          await savedLines(),
+          'the refined draft is saved with the kept price and the free lines at 0 €',
+        ).toEqual(KI_REPLAY.draftedLines);
       });
 
       await test.step('Ein Abbruch sagt es im Panel und lässt das Angebot bearbeitbar', async () => {
+        const beforeFailure = await kiOfferSnapshot(ki, offer.id);
         await reopenKiPanel(page, KI_REPLAY.offerButton);
         await sendInKiPanel(page, KI_REPLAY.offerFailing);
         await expect(kiPanel(page).getByText(KI_REPLAY.offerFailure)).toBeVisible();
         await dismissDialog(kiPanel(page));
         await expect(label, 'the failed run leaves the draft as it was').toBeVisible();
+        expect(await kiOfferSnapshot(ki, offer.id), 'the failed run saves nothing').toEqual(beforeFailure);
       });
 
       await test.step('Von Hand eingetragene Preise beenden den KI-Entwurf', async () => {
@@ -240,6 +249,7 @@ test.describe('E5 WerkFlow KI @E5', () => {
         await changeOfferPrice(page, '1.3', '45,00');
         await saveOfferContent(page);
         await expect(label, 'a person who saved every price ends the draft').toBeHidden();
+        expect(await savedLines(), 'the prices typed by hand are saved').toEqual(KI_REPLAY.pricedLines);
       });
     } finally {
       await context.close();

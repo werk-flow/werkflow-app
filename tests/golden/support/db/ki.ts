@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import type { AiChatFile } from '../../../../lib/ai/thread-types';
@@ -407,4 +408,43 @@ export async function kiOfferFor(
     })
     .throwOnError();
   return { id: offerId, route: `/angebote/${offerId}` };
+}
+
+/** An offer's saved content as the database holds it: its content version and each line in order. */
+export type KiOfferSnapshot = {
+  contentVersion: number;
+  lines: Array<{ name: string; quantity: string | null; unitPriceCents: number | null }>;
+};
+
+const offerSnapshotSchema = z.object({
+  contentVersion: z.number().int(),
+  sections: z.array(
+    z.object({
+      positions: z.array(
+        z.object({
+          name: z.string(),
+          quantity: z.string().optional(),
+          unitPriceCents: z.number().int().optional(),
+        }),
+      ),
+    }),
+  ),
+});
+
+/** The offer's saved content through `get_offer`, the reader of its page, for the KI organization. */
+export async function kiOfferSnapshot(ki: KiOrganization, offerId: string): Promise<KiOfferSnapshot> {
+  const { data } = await createAdminClient()
+    .rpc('get_offer', { p_organization_id: ki.organizationId, p_offer_id: offerId })
+    .throwOnError();
+  const offer = offerSnapshotSchema.parse(data);
+  return {
+    contentVersion: offer.contentVersion,
+    lines: offer.sections.flatMap((section) =>
+      section.positions.map((line) => ({
+        name: line.name,
+        quantity: line.quantity ?? null,
+        unitPriceCents: line.unitPriceCents ?? null,
+      })),
+    ),
+  };
 }

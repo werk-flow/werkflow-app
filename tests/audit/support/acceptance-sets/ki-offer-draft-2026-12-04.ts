@@ -33,15 +33,13 @@ const base = {
   },
 } as const;
 
-/** The panel with the draft it wrote; a later width keeps the open panel. */
+/**
+ * The panel with the draft it wrote; a later width keeps the open panel. A page
+ * opened afresh shows a new chat, which drafts onto the offer's current version.
+ */
 async function draftedPanel(scope: Locator): Promise<void> {
   const page = scope.page();
   if (await kiPanel(page).isVisible()) return;
-  if (await kiDraftLabel(scope.page()).isVisible()) {
-    await page.getByRole('button', { name: KI_REPLAY.offerButton, exact: true }).click();
-    await expect(kiPanel(page).getByText(KI_REPLAY.offerTool)).toBeVisible();
-    return;
-  }
   await draftOfferWithKi(page);
 }
 
