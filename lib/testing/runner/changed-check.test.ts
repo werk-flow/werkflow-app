@@ -152,221 +152,70 @@ test('a convention test inherits the inputs of its scanner helper', () => {
   expect(plan.unitTests).toContain('./lib/conventions/server-action-first-frame.test.ts');
 });
 
-test.each([
-  "readdirSync('supabase/tests')",
-  "const files = new Bun.Glob('*.sql'); for await (const file of files.scan('supabase/tests')) {}",
-])('a directory walker needs an input glob and runs only on matching inputs (%s)', (source) => {
+test('a declared scan runs only on the inputs its globs match', () => {
   const scanner = 'lib/conventions/custom-scanner.test.ts';
-  const sources = new Map<string, string>([[scanner, source]]);
+  const sources = new Map([
+    [scanner, "// check:changed scans supabase/tests/*.sql\nreaddirSync('supabase/tests');"],
+  ]);
   const select = (file: string): string[] => changedCheckPlan([file], () => false, sources).unitTests;
-  expect(() => select('supabase/tests/orders.sql')).toThrow('Declare its inputs');
-  sources.set(
-    scanner,
-    `// check:changed scans supabase/tests/*.sql
-${source}`,
-  );
   expect(select('supabase/tests/orders.sql')).toEqual([`./${scanner}`]);
   expect(select('app/page.tsx')).toEqual([]);
 });
 
-test('a unit test outside lib/conventions that walks the repository needs an input glob', () => {
+test('a unit test outside lib/conventions runs for the inputs it declares', () => {
   // #912: a Server Action without a boundary fixture passed check:changed, as nothing selected the
   // boundary coverage test that walks the product folders.
   const walker = 'lib/security/boundary-coverage.test.ts';
-  const walk = `const repositoryRoot = resolve(import.meta.dir, '../..');
-for (const entry of readdirSync(resolve(repositoryRoot, 'lib'), { withFileTypes: true })) {}`;
-  const sources = new Map([[walker, walk]]);
+  const sources = new Map([
+    [walker, "// check:changed scans lib/**/*.ts\nreaddirSync(resolve(root, 'lib'));"],
+  ]);
   const select = (file: string): string[] => changedCheckPlan([file], () => false, sources).unitTests;
-  expect(() => select('lib/inventory/actions.ts')).toThrow('Declare its inputs');
-  sources.set(walker, `// check:changed scans lib/**/*.ts\n${walk}`);
   expect(select('lib/inventory/actions.ts')).toEqual([`./${walker}`]);
   expect(select('docs/README.md')).toEqual([]);
 });
 
-test('a unit test that walks the repository through a lib helper needs an input glob', () => {
+test.each([
+  ['an import', "import { routes } from './middle'; routes();"],
+  ['a dynamic import', "const { routes } = await import('./middle'); routes();"],
+  ['a require', "const { routes } = require('./middle'); routes();"],
+])('a test inherits the declaration of a helper it reaches through %s and other modules', (_, test) => {
   const sources = new Map([
     [
-      'lib/orders/walk.ts',
-      "import { readdirSync } from 'node:fs'; export function files() { return readdirSync('app'); }",
-    ],
-    [
-      'lib/orders/list.ts',
-      "import { readdirSync } from 'node:fs'; export function list(root) { return readdirSync(root); }",
-    ],
-  ]);
-  const select = (test: string, source: string): string[] => {
-    sources.set(test, source);
-    return changedCheckPlan(['lib/orders/reads.ts'], () => false, sources).unitTests;
-  };
-  expect(() => select('lib/orders/files.test.ts', "import { files } from './walk'; files();")).toThrow(
-    'lib/orders/files.test.ts walks repository files',
-  );
-  sources.delete('lib/orders/files.test.ts');
-  expect(() =>
-    select(
-      'lib/orders/list.test.ts',
-      "import { list } from './list'; list(resolve(import.meta.dir, '../..'));",
-    ),
-  ).toThrow('lib/orders/list.test.ts walks repository files');
-  expect(
-    select('lib/orders/list.test.ts', "import { list } from './list'; list(temporaryDirectory('x'));"),
-  ).toEqual([]);
-});
-
-test('a test inherits the declaration of a helper it reaches through other modules', () => {
-  const sources = new Map([
-    [
-      'lib/orders/helper.ts',
+      'lib/orders/helper.tsx',
       "// check:changed scans app/**\nexport function routes() { return readdirSync('app'); }",
     ],
     ['lib/orders/middle.ts', "export { routes } from './helper';"],
-    ['lib/orders/routes.test.ts', "import { routes } from './middle'; routes();"],
+    ['lib/orders/routes.test.ts', test],
   ]);
   const select = (file: string): string[] => changedCheckPlan([file], () => false, sources).unitTests;
   expect(select('app/x/page.tsx')).toEqual(['./lib/orders/routes.test.ts']);
   expect(select('components/x.tsx')).toEqual([]);
 });
 
-test('a module in an import cycle lists what its cycle lists, whichever test reads it first', () => {
-  const sources = new Map([
-    ['lib/orders/0.test.ts', "import { inside } from './first'; inside(mkdtempSync('x'));"],
-    [
-      'lib/orders/first.ts',
-      "import { b } from './second'; export function a() { return readdirSync('app'); } export function inside(folder) { return readdirSync(folder); }",
-    ],
-    ['lib/orders/second.ts', "import { a } from './first'; export function b() { return a(); }"],
-    ['lib/orders/a.test.ts', "import { b } from './second'; b();"],
-  ]);
-  expect(() => changedCheckPlan(['lib/orders/x.ts'], () => false, sources)).toThrow(
-    'lib/orders/a.test.ts walks repository files',
-  );
-});
-
-test.each([
-  [
-    'the functions',
-    "import { b, f } from './second'; export function a() { return readdirSync('app'); } export function c() { return b(); } export function e() { return f(); }",
-    "import { a, c } from './first'; export function b() { return a(); } export function f() { return c(); }",
-    "import { e } from './first'; e();",
-  ],
-  [
-    'the arguments',
-    "import { g, n } from './second'; export function inside(folder) { return readdirSync(folder); } export function h(folder) { return g(folder); } export function m(folder) { return n(folder); }",
-    "import { inside, h } from './first'; export function g(folder) { return inside(folder); } export function n(folder) { return h(folder); }",
-    "import { m } from './first'; m('app');",
-  ],
-])('a module rereads its import cycle until %s it lists stop growing', (_, first, second, test) => {
-  const sources = new Map([
-    ['lib/orders/0.test.ts', "import { first } from './first'; first;"],
-    ['lib/orders/first.ts', first],
-    ['lib/orders/second.ts', second],
-    ['lib/orders/z.test.ts', test],
-  ]);
-  expect(() => changedCheckPlan(['lib/orders/x.ts'], () => false, sources)).toThrow(
-    'lib/orders/z.test.ts walks repository files',
-  );
-});
-
-test('a cycle inside an import cycle settles only when no module in it grows', () => {
-  // b8 lists the repository through a chain b8 → c7 → b7 → … → b1 between two modules, which a
-  // single read of b follows one step at a time.
-  const steps = [1, 2, 3, 4, 5, 6, 7];
-  const sources = new Map([
-    ['lib/orders/t.test.ts', "import { a } from './a'; a();"],
-    [
-      'lib/orders/a.ts',
-      "import { m } from './m'; export function a0() {} export function a() { return m(); }",
-    ],
-    ['lib/orders/m.ts', "import { b8 } from './b'; export function m() { return b8(); }"],
-    [
-      'lib/orders/b.ts',
-      [
-        `import { a0 } from './a'; import { ${steps.map((step) => `c${step}`).join(', ')} } from './c';`,
-        "export function b1() { return readdirSync('app'); }",
-        ...steps.map((step) => `export function b${step + 1}() { return c${step}(); }`),
-      ].join('\n'),
-    ],
-    [
-      'lib/orders/c.ts',
-      [
-        `import { ${steps.map((step) => `b${step}`).join(', ')} } from './b';`,
-        ...steps.map((step) => `export function c${step}() { return b${step}(); }`),
-      ].join('\n'),
-    ],
-  ]);
-  expect(() => changedCheckPlan(['lib/orders/x.ts'], () => false, sources)).toThrow(
-    'lib/orders/t.test.ts walks repository files',
-  );
-});
-
-test.each([
-  ['a dynamic import', "const { routes } = await import('./helper'); routes();"],
-  ['an import of a .tsx module', "import { routes } from './helper'; routes();"],
-])('a unit test that walks the repository through %s needs an input glob', (_, test) => {
-  const sources = new Map([
-    ['lib/orders/helper.tsx', "export function routes() { return readdirSync('app'); }"],
-    ['lib/orders/routes.test.ts', test],
-  ]);
-  expect(() => changedCheckPlan(['lib/x.ts'], () => false, sources)).toThrow(
-    'lib/orders/routes.test.ts walks',
-  );
-});
-
-test('a test inherits the declaration of a helper it requires', () => {
-  const sources = new Map([
-    ['lib/orders/helper.ts', '// check:changed scans app/**\nexport const routes = [];'],
-    ['lib/orders/routes.test.ts', "const { routes } = require('./helper'); routes.length;"],
-  ]);
-  expect(changedCheckPlan(['app/x/page.tsx'], () => false, sources).unitTests).toEqual([
-    './lib/orders/routes.test.ts',
-  ]);
-});
-
-test('a unit test that walks the repository through a helper outside lib needs an input glob', () => {
+test('a test inherits the declaration of a helper outside lib and through an import cycle', () => {
   const sources = new Map([
     [
       'tests/audit/support/sets.ts',
-      "export function sets() { return readdirSync(join(__dirname, 'sets')); }",
+      "// check:changed scans tests/audit/support/sets/*.ts\nimport { named } from './names'; export const sets = () => readdirSync(join(__dirname, 'sets'));",
     ],
-    ['lib/testing/sets.test.ts', "import { sets } from '../../tests/audit/support/sets'; sets();"],
+    ['tests/audit/support/names.ts', "import { sets } from './sets'; export const named = () => sets();"],
+    ['lib/testing/sets.test.ts', "import { named } from '../../tests/audit/support/names'; named();"],
   ]);
-  expect(() => changedCheckPlan(['lib/x.ts'], () => false, sources)).toThrow(
-    'lib/testing/sets.test.ts walks',
-  );
+  expect(changedCheckPlan(['tests/audit/support/sets/new.ts'], () => false, sources).unitTests).toEqual([
+    './lib/testing/sets.test.ts',
+  ]);
 });
 
 test('a glob created in a scanner helper declares the inputs its importing test inherits', () => {
   const scanner = 'lib/conventions/custom-scanner.test.ts';
-  const helper = 'lib/conventions/order-files.ts';
-  const constructor = "import { Glob as FileGlob } from 'bun'; export const files = new FileGlob('*.ts');";
   const sources = new Map<string, string>([
     [scanner, "import { files } from './order-files'; for await (const file of files.scan('lib/orders')) {}"],
-    [helper, constructor],
-  ]);
-  const select = (): string[] => changedCheckPlan(['lib/orders/reads.ts'], () => false, sources).unitTests;
-  expect(select).toThrow('Declare its inputs');
-  sources.set(helper, `// check:changed scans lib/orders/*.ts\n${constructor}`);
-  expect(select()).toEqual([`./${scanner}`]);
-});
-
-test.each([
-  "import * as bun from 'bun'; export const files = new bun.Glob('*.ts');",
-  "import bun from 'bun'; export const files = new bun.Glob('*.ts');",
-])('a glob built through a namespace or default import of bun needs an input glob (%s)', (source) => {
-  const scanner = 'lib/conventions/custom-scanner.test.ts';
-  const sources = new Map([[scanner, source]]);
-  expect(() => changedCheckPlan(['lib/orders/reads.ts'], () => false, sources)).toThrow('Declare its inputs');
-});
-
-test('the scanner guard allows a lexical scan, a glob used for a single match and a value named glob', () => {
-  const scanner = 'lib/conventions/lexer.test.ts';
-  const sources = new Map([
     [
-      scanner,
-      "// Unlike Bun.Glob, this only reads text.\nconst scanner = ts.createScanner(version); scanner.scan();\nnew Bun.Glob('*.sql').match(file);\nconst grep = (glob) => search({ glob });",
+      'lib/conventions/order-files.ts',
+      "// check:changed scans lib/orders/*.ts\nimport { Glob } from 'bun'; export const files = new Glob('*.ts');",
     ],
   ]);
-  expect(changedCheckPlan(['supabase/tests/orders.sql'], () => false, sources).unitTests).toEqual([]);
+  expect(changedCheckPlan(['lib/orders/reads.ts'], () => false, sources).unitTests).toEqual([`./${scanner}`]);
 });
 
 test('a change to the assertion ratchet selects the test of its recorded counts', () => {

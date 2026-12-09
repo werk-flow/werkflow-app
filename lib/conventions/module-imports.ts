@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ts from 'typescript';
-import { resolveSpecifier } from './action-prechecks-scan';
+import { resolveSpecifier } from './module-specifier';
 import { repositoryRoot } from './product-sources';
 
 // How the convention scans that follow calls across files resolve an import:

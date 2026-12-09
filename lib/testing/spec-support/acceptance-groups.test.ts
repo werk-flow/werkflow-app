@@ -1,5 +1,5 @@
 // Rule test: every rendered acceptance capture runs in exactly one registered group, every open set file is loaded into exactly one group, and a group's spec imports only the dialog openers its captures use.
-// check:changed scans {app,components,hooks,lib,tests,scripts,supabase,public,eslint-rules}/**
+// check:changed scans {app,components,hooks,lib,tests,scripts,supabase,public,eslint-rules}/** apps/mobile/src/**/*.test.{ts,tsx}
 import { expect, test } from 'bun:test';
 import { Glob } from 'bun';
 import { readFileSync } from 'node:fs';

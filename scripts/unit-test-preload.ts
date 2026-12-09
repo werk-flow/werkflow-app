@@ -1,7 +1,9 @@
 import { afterAll, beforeEach, mock, setDefaultTimeout } from 'bun:test';
 import fc from 'fast-check';
 import { openSync, readFileSync, writeSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { PROPERTY_SEED_VARIABLE, propertyRunSettings } from '../lib/testing/property-runs';
+import { registerRepositoryListingGuard } from '../lib/testing/runner/repository-listing-guard';
 import { UNIT_PROGRESS_ENVIRONMENT } from '../lib/testing/runner/unit-run-watchdog';
 import { registerTemporaryDirectoryCleanup } from '../lib/testing/temporary-directory';
 import { restoreTestProperty } from '../lib/testing/test-properties';
@@ -111,6 +113,9 @@ function sameDescriptor(
 }
 
 function registerUnitGlobalGuard(): void {
+  // A test file that lists repository paths its globs do not declare fails with the leaking ones
+  // (lib/testing/runner/repository-listing-guard.ts).
+  const listingFailures = registerRepositoryListingGuard(resolve(import.meta.dir, '..'), mock.module);
   // Every file starts from this baseline. Restore a leak before the next file can read it.
   const originals = [
     ...snapshotGlobalProperties(globalThis, guardedGlobals),
@@ -120,6 +125,7 @@ function registerUnitGlobalGuard(): void {
   const failures: string[] = [];
   function checkPreviousFile(): boolean {
     if (previousFile === undefined) return true;
+    failures.push(...listingFailures(previousFile));
     const leaked: string[] = [];
     let restoredAll = true;
     for (const { target, key, name, descriptor } of originals) {
