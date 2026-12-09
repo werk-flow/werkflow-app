@@ -156,3 +156,68 @@ describe('structure probe output', () => {
     );
   });
 });
+
+/** Every number in a structure.json with more than three decimals or sixteen integer digits. */
+function longNumbers(json: string): number[] {
+  const numbers: number[] = [];
+  const walk = (value: unknown): void => {
+    if (typeof value === 'number') numbers.push(value);
+    else if (Array.isArray(value)) value.forEach(walk);
+    else if (typeof value === 'object' && value !== null) Object.values(value).forEach(walk);
+  };
+  walk(JSON.parse(json));
+  return numbers.filter((value) => !/^-?\d{1,16}(?:\.\d{1,3})?$/.test(String(value)));
+}
+
+describe('structure probe: no output number reads as a phone number', () => {
+  // The self-check's phone pattern reads „0.0645161290…“ as „0645 161290…“,
+  // and „1.012345678e+21“ as „012345678“. It needs a 0 or + before eight
+  // digits in a row; an integer part never starts with 0, so a number
+  // without an exponent and with three decimals at most can never match.
+  test('every number in a written structure.json has at most three decimals', () => {
+    for (const id of WRITTEN) {
+      expect({ id, long: longNumbers(readFileSync(join(output, id, 'structure.json'), 'utf8')) }).toEqual({
+        id,
+        long: [],
+      });
+    }
+  });
+
+  test('a document with a low kept share, a far-off word and a foreign phone number is written, the number as [TELEFON]', () => {
+    const input = join(workspace, 'ausland');
+    const foreignOutput = join(workspace, 'ausland-struktur');
+    mkdirSync(input);
+    writeFileSync(join(input, 'brief.pdf'), '');
+    const foreign = runProbe(input, foreignOutput, () => ({
+      ok: true,
+      document: fixtureDocument({
+        name: 'ausland',
+        type: 'unbekannt',
+        labels: [],
+        table: null,
+        rows: [
+          { y: 60, cells: [[50, 'Rechnung']] },
+          { y: 90, cells: [[50, 'Tel. +43 664 1234567']] },
+          { y: 120, cells: [[50, Array.from({ length: 24 }, () => 'xq').join(' ')]] },
+          // A large box that passes the self-check keeps its coordinates.
+          { y: 135, cells: [[1_000_000, 'xq']] },
+          // A box this wide would print as 1.012345678e+21.
+          { y: 150, cells: [[1.012345678e21, 'xq']] },
+        ],
+      }),
+    }));
+    const [outcome] = foreign.outcomes;
+    if (outcome?.status !== 'ok') throw new Error(`doc-001 was ${outcome?.status ?? 'missing'}`);
+    // Unrounded, 2 of 31 kept words is 0.06451612903225806: a phone shape to the self-check.
+    // The structure keeps the exact share for summary.md; only structure.json rounds it.
+    expect({ words: outcome.structure.words, keptShare: outcome.structure.keptShare }).toEqual({
+      words: 31,
+      keptShare: 2 / 31,
+    });
+    const json = readFileSync(join(foreignOutput, 'doc-001', 'structure.json'), 'utf8');
+    expect(json).toContain('"keptShare": 0.065,');
+    expect(json).toMatch(/"box":\[1000000,\d+,10000[1-9]\d,/);
+    expect(longNumbers(json)).toEqual([]);
+    expect(readFileSync(join(foreignOutput, 'doc-001', 'redacted.txt'), 'utf8')).toContain('Tel. [TELEFON]');
+  });
+});

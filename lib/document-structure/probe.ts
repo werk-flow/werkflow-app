@@ -1,9 +1,9 @@
 import { existsSync, lstatSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, relative } from 'node:path';
-import { selfCheckOutput } from '../export-profile/output-safety';
 import { analyzeDocument } from './analyze';
 import { extractImage, extractPdf, type Extraction } from './extract';
 import { structureJson, summaryMarkdown, type DocumentOutcome } from './render';
+import { withheldFindings } from './withheld';
 
 // Runs the structure probe over a folder of documents. Output documents are
 // named doc-NNN in the stable order of their relative paths, never by file
@@ -43,10 +43,6 @@ export function indexPathFor(output: string): string {
 
 const extractDocument: Extractor = (file, kind) => (kind === 'pdf' ? extractPdf(file) : extractImage(file));
 
-// Placeholders are the probe's own text: a [CODE:…] shape such as AA99AAAA9999
-// must not read as an IBAN to the self-check.
-const withoutPlaceholders = (text: string) => text.replace(/\[(?:CODE:[^\]\n]*|[A-Z?]+(?:-\d+)?)\]/g, '[]');
-
 export type ProbeResult = {
   outcomes: DocumentOutcome[];
   unsupported: Map<string, number>;
@@ -83,11 +79,8 @@ export function runProbe(input: string, output: string, extract: Extractor = ext
       { file: 'structure.json', text: structureJson(id, structure) },
       { file: 'redacted.txt', text: structure.redactedText },
     ];
-    const findings = selfCheckOutput(
-      files.map(({ file: name, text }) => ({ file: name, text: withoutPlaceholders(text) })),
-    );
-    if (findings.length > 0)
-      return { id, status: 'withheld', kinds: [...new Set(findings.map((finding) => finding.kind))].sort() };
+    const findings = withheldFindings(files);
+    if (findings.length > 0) return { id, status: 'withheld', findings };
     mkdirSync(join(output, id));
     for (const { file: name, text } of files) writeFileSync(join(output, id, name), text);
     return { id, status: 'ok', structure };
