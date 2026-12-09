@@ -14,6 +14,7 @@ import {
 } from '@/lib/testing/fixtures/rendered-pages';
 import { formatEuroCents } from './format';
 import type { BusinessDocument, DocumentSection } from './model';
+import { pageGeometry } from './page-geometry';
 
 const { renderBusinessDocument } = await import('./render');
 const { carryOverCents } = await import('./running-sums');
@@ -211,5 +212,54 @@ describe('a long offer’s running sums', () => {
         Buffer.from(await renderBusinessDocument(runningOffer)),
       ),
     ).toBe(true);
+  });
+});
+
+describe('the running sums on the narrowest following page', () => {
+  // Following stationery as narrow and low as its margins may leave the content.
+  const margins = { topMm: 70, rightMm: 29, bottomMm: 98, leftMm: 60 };
+  const narrow = (document: BusinessDocument): BusinessDocument => ({
+    ...document,
+    stationery: { firstPage: firstStationery, followingPages: { ...followingStationery, margins } },
+  });
+  const contentBottom = pageGeometry({ firstPage: firstStationery.margins, followingPages: margins }, 0)
+    .followingBox.bottom;
+
+  test('a Titel title with line breaks prints as one line, so its heading, carry-over and sum stay inside the page', async () => {
+    // As long as a Titel title may be, in lines a request could send but the editor's one-line field cannot.
+    const title = Array.from({ length: 28 }, (_, index) => `Titel${index + 1}`)
+      .join('\n')
+      .slice(0, 200);
+    const [first, second] = runningSections;
+    const sections = first && second ? [first, { ...second, title }] : [];
+    const pages = await readPages(await renderBusinessDocument(narrow({ ...runningOffer, sections })));
+    for (const [index, lines] of pages.entries()) {
+      if (index === 0) continue;
+      const below = lines.filter((line) => line.top > contentBottom && !line.text.startsWith('Seite '));
+      expect(
+        below.map((line) => line.text),
+        `Seite ${index + 1}`,
+      ).toEqual([]);
+    }
+    expect(pages.flat().some((line) => line.text.startsWith('2 Titel1 Titel2 Titel3'))).toBe(true);
+  });
+
+  test('a long Kunden-Nr. stays with its label in the page head', async () => {
+    const customerNumber = '550e8400-e29b-41d4-a716-446655440000';
+    // Offer numbers of every length around the break, so one of them puts the label at a line's end.
+    for (let digits = 1; digits <= 12; digits += 1) {
+      const head = [
+        { label: 'Angebot', value: `ANG-2026-${'1'.repeat(digits)}, Revision 1` },
+        { label: 'Kunden-Nr.', value: customerNumber },
+        { label: 'Datum', value: '12.11.2026' },
+      ];
+      const [, second = []] = await readPages(
+        await renderBusinessDocument(narrow({ ...runningOffer, metaRows: head, followingPageHead: head })),
+      );
+      expect(
+        second.some((line) => line.text.includes(`Kunden-Nr. ${customerNumber}`)),
+        String(digits),
+      ).toBe(true);
+    }
   });
 });

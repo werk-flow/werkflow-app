@@ -16,6 +16,7 @@ import {
   drawRule,
   MUTED,
   SECTION_LABEL_EXTRA,
+  sectionTitleText,
   SMALL_LEADING,
   SMALL_SIZE,
   wrap,
@@ -201,7 +202,8 @@ function positionFlow(
 function sectionFlow(section: DocumentSection, fonts: Fonts, textWidth: number): FlowItem[] {
   // A heading or subtotal label wraps before the amount column, which keeps room for the subtotal.
   const labelWidth = textWidth + SECTION_LABEL_EXTRA;
-  const titleLines = wrap(section.title, fonts.bold, 10, labelWidth);
+  const title = sectionTitleText(section.title);
+  const titleLines = wrap(title, fonts.bold, 10, labelWidth);
   const heading: FlowItem = {
     height: 24 + (titleLines.length - 1) * BODY_LEADING,
     keepWithNext: true,
@@ -216,7 +218,7 @@ function sectionFlow(section: DocumentSection, fonts: Fonts, textWidth: number):
     },
   };
   const labelLines = wrap(
-    ['Summe', section.number, section.title].filter(Boolean).join(' '),
+    ['Summe', section.number, title].filter(Boolean).join(' '),
     fonts.bold,
     BODY_SIZE,
     labelWidth,

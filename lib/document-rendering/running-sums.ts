@@ -11,6 +11,7 @@ import {
   drawRule,
   MUTED,
   SECTION_LABEL_EXTRA,
+  sectionTitleText,
   wrap,
   type FlowItem,
   type Fonts,
@@ -73,7 +74,7 @@ export function recapFlow(sections: DocumentSection[], fonts: Fonts, textWidth: 
       drawLeft(page, 'Zusammenstellung', columnsOf(box).textLeft, top + 16, fonts.bold, 10),
   };
   const rows = sections.map((section): FlowItem => {
-    const titleLines = wrap(section.title, fonts.regular, BODY_SIZE, labelWidth);
+    const titleLines = wrap(sectionTitleText(section.title), fonts.regular, BODY_SIZE, labelWidth);
     return {
       height: titleLines.length * BODY_LEADING + 2,
       keepWithNext: true,
@@ -95,14 +96,24 @@ export function recapFlow(sections: DocumentSection[], fonts: Fonts, textWidth: 
 const PAGE_HEAD_SIZE = 8;
 const PAGE_HEAD_LEADING = 11;
 
-/** The head of the following pages wrapped to `width`, and the height it takes from their content; none without rows. */
+/**
+ * The head of the following pages within `width`, and the height it takes
+ * from their content; none without rows. Lines break between rows, so a label
+ * stays with its value; only a row wider than the page wraps on its own.
+ */
 export function pageHeadLayout(
   rows: BusinessDocument['followingPageHead'],
   fonts: Fonts,
   width: number,
 ): { lines: string[]; height: number } {
-  const text = (rows ?? []).map((row) => `${row.label} ${row.value}`).join(' · ');
-  const lines = wrap(text, fonts.regular, PAGE_HEAD_SIZE, width).filter(Boolean);
+  const fits = (text: string) => fonts.regular.widthOfTextAtSize(text, PAGE_HEAD_SIZE) <= width;
+  const lines: string[] = [];
+  for (const row of rows ?? []) {
+    const text = `${row.label} ${row.value}`;
+    const last = lines.at(-1);
+    if (last !== undefined && fits(`${last} · ${text}`)) lines[lines.length - 1] = `${last} · ${text}`;
+    else lines.push(...wrap(text, fonts.regular, PAGE_HEAD_SIZE, width));
+  }
   return { lines, height: lines.length ? lines.length * PAGE_HEAD_LEADING + 8 : 0 };
 }
 
