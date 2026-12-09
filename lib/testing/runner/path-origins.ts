@@ -7,7 +7,7 @@ import ts from 'typescript';
  * parameter of an exported function (`parameter:<function>:<argument>`, which its caller decides),
  * or somewhere the file cannot tell.
  */
-export type Origin = 'repository' | 'outside' | 'unknown' | `parameter:${string}`;
+type Origin = 'repository' | 'outside' | 'unknown' | `parameter:${string}`;
 export type Origins = ReadonlySet<Origin>;
 
 export const DIRECTORY_READERS = new Set(['readdir', 'readdirSync', 'opendir', 'opendirSync']);
@@ -24,7 +24,7 @@ const IGNORED_FOLDERS = new Set(['.agent-logs', 'node_modules', 'test-results'])
 /** A name that holds the repository root when the file does not declare it. */
 const REPOSITORY_ROOT = 'repositoryRoot';
 
-export const NONE: Origins = new Set();
+const NONE: Origins = new Set();
 export const REPOSITORY: Origins = new Set(['repository']);
 const OUTSIDE: Origins = new Set(['outside']);
 export const UNKNOWN: Origins = new Set(['unknown']);
@@ -73,7 +73,7 @@ function isAssignment(node: ts.Node): node is ts.BinaryExpression {
   );
 }
 
-function hasModifier(node: ts.Node, kind: ts.SyntaxKind): boolean {
+export function hasModifier(node: ts.Node, kind: ts.SyntaxKind): boolean {
   return (
     ts.canHaveModifiers(node) && (ts.getModifiers(node) ?? []).some((modifier) => modifier.kind === kind)
   );
@@ -463,7 +463,7 @@ export class PathOrigins {
     const exported = name && ts.isIdentifier(name) ? (this.exports.get(name.text) ?? []) : [];
     // An exported function's caller, in another file, decides this parameter.
     const argument = [index, ...path].join('.');
-    const caller = new Set<Origin>(exported.map((as) => `parameter:${as}:${argument}`));
+    const caller = new Set(exported.map((as): Origin => `parameter:${as}:${argument}`));
     if (parameter.dotDotDotToken) return union(caller, UNKNOWN);
     // A default applies only where a call leaves the argument out; another file's call, its caller's.
     const defaults = parameter.initializer ? this.of(parameter.initializer, path) : NONE;
@@ -516,11 +516,48 @@ export class PathOrigins {
     return callee.text;
   }
 
-  /** The imported function `node` names, if the file imports it. */
+  /**
+   * The imported function `node` names, if the file imports it: by its own name, through a
+   * namespace, or held in a constant, an object property or a binding destructured from a namespace.
+   */
   importedCallee(node: ts.Expression): ImportedName | undefined {
-    if (ts.isIdentifier(node)) return importedName(this.declarationOf(node), undefined);
-    if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression))
-      return importedName(this.declarationOf(node.expression), node.name.text);
+    const expression = unwrapped(node);
+    if (ts.isIdentifier(expression)) return this.importedBinding(this.declarationOf(expression));
+    if (!ts.isPropertyAccessExpression(expression)) return undefined;
+    const { expression: receiver, name } = expression;
+    const named = ts.isIdentifier(receiver)
+      ? importedName(this.declarationOf(receiver), name.text)
+      : undefined;
+    if (named) return named;
+    const property = this.objectHeldBy(receiver)?.properties.find(
+      (candidate) => candidate.name !== undefined && nameText(candidate.name) === name.text,
+    );
+    if (property && ts.isPropertyAssignment(property))
+      return this.guarded(property, undefined, () => this.importedCallee(property.initializer));
+    if (property && ts.isShorthandPropertyAssignment(property))
+      return this.importedBinding(
+        this.checker.getShorthandAssignmentValueSymbol(property)?.declarations?.[0],
+      );
     return undefined;
+  }
+
+  /** The imported function an `export { name }` passes on, if the file imports it. */
+  exportedImport(element: ts.ExportSpecifier): ImportedName | undefined {
+    return this.importedBinding(this.checker.getExportSpecifierLocalTargetSymbol(element)?.declarations?.[0]);
+  }
+
+  private importedBinding(declaration: ts.Declaration | undefined): ImportedName | undefined {
+    const named = importedName(declaration, undefined);
+    if (named || !declaration) return named;
+    if (ts.isVariableDeclaration(declaration) && declaration.initializer) {
+      const { initializer } = declaration;
+      return this.guarded(declaration, undefined, () => this.importedCallee(initializer));
+    }
+    // `const { name } = module`, where `module` is a namespace import.
+    const holder = ts.isBindingElement(declaration) ? declaration.parent.parent : undefined;
+    const source = holder && ts.isVariableDeclaration(holder) ? holder.initializer : undefined;
+    return ts.isBindingElement(declaration) && source && ts.isIdentifier(source)
+      ? importedName(this.declarationOf(source), nameText(declaration.propertyName ?? declaration.name))
+      : undefined;
   }
 }

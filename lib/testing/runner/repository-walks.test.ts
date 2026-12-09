@@ -98,6 +98,26 @@ count(resolve(import.meta.dir, '../..'));`,
   ],
   ['a lister handed to an array method', `import { walk } from './walk'; [0].flatMap(walk);`],
   ['a lister held in an object', `import { walk } from './walk'; const steps = { routes: walk };`],
+  [
+    'a folder lister called through a constant',
+    `import { list } from './walk'; const read = list; read('app');`,
+  ],
+  [
+    'a folder lister called through an object property',
+    `import { list } from './walk'; const onDisk = { listUnder: list }; onDisk.listUnder('app');`,
+  ],
+  [
+    'a folder lister called through a shorthand property',
+    `import { list } from './walk'; const onDisk = { list }; onDisk.list('app');`,
+  ],
+  [
+    'a folder lister destructured from a namespace',
+    `import * as helpers from './walk'; const { list } = helpers; list('app');`,
+  ],
+  [
+    'git grep with an argument list built away from its call',
+    `const args = ['grep', '-l', 'x']; execFileSync('git', args);`,
+  ],
   ['a lister held in an array', `import { walk } from './walk'; const steps = [walk];`],
   ['a lister a function returns', `import { walk } from './walk'; function pick() { return walk; }`],
   ['git ls-files in the Bun shell through Bun.$', 'await Bun.$`git ls-files -z`;'],
@@ -311,6 +331,7 @@ expect(refusal('git ls-files')).toBe(undefined);`,
 test.each\`name
 \${'ls-files'}\`('%s', () => {});`,
   ],
+  ['a type-only import of a module that lists when it loads', `import type { Row } from './loads';`],
 ])('%s does not list repository files', (_, text) => {
   expect(lists(text)).toBe(false);
 });
@@ -423,6 +444,32 @@ test.each([
   ['a re-export of everything', `export * from './walk';`, 'walk'],
 ])('a lister exported through %s reaches its importers', (_, text, name) => {
   expect([...listingOf(text).functions]).toEqual([name]);
+});
+
+test.each([
+  ['a constant', `export const ROUTES = routes();`],
+  ['a statement', `routes();`],
+  ['a constructor argument', `export const ROUTES = new Promise(routes);`],
+])('a local lister %s calls when the module loads makes every importer a lister', (_, load) => {
+  expect(listingOf(`function routes() { return readdirSync('app'); } ${load}`).module).toBe(true);
+});
+
+test('a local lister the module only exports lists nothing when it loads', () => {
+  const listing = listingOf(`function routes() { return readdirSync('app'); } export { routes };`);
+  expect(listing.module).toBe(false);
+  expect([...listing.functions]).toEqual(['routes']);
+});
+
+test.each([
+  ['an export list', `import { list } from './walk'; export { list as read };`, 'read'],
+  ['a constant', `import { list } from './walk'; export const read = list;`, 'read'],
+  ['a default export', `import { list } from './walk'; export default list;`, 'default'],
+])('an imported folder lister exported through %s passes on its arguments', (_, text, name) => {
+  expect(listingOf(text).parameters).toEqual(new Map([[name, new Set(['0'])]]));
+});
+
+test('an imported lister a module exports under its own name lists for importers', () => {
+  expect([...listingOf(`import { walk } from './walk'; export { walk };`).functions]).toEqual(['walk']);
 });
 
 test('a re-export of a module that lists when it loads lists when it loads too', () => {

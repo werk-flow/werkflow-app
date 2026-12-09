@@ -267,6 +267,38 @@ test.each([
   );
 });
 
+test('a cycle inside an import cycle settles only when no module in it grows', () => {
+  // b8 lists the repository through a chain b8 → c7 → b7 → … → b1 between two modules, which a
+  // single read of b follows one step at a time.
+  const steps = [1, 2, 3, 4, 5, 6, 7];
+  const sources = new Map([
+    ['lib/orders/t.test.ts', "import { a } from './a'; a();"],
+    [
+      'lib/orders/a.ts',
+      "import { m } from './m'; export function a0() {} export function a() { return m(); }",
+    ],
+    ['lib/orders/m.ts', "import { b8 } from './b'; export function m() { return b8(); }"],
+    [
+      'lib/orders/b.ts',
+      [
+        `import { a0 } from './a'; import { ${steps.map((step) => `c${step}`).join(', ')} } from './c';`,
+        "export function b1() { return readdirSync('app'); }",
+        ...steps.map((step) => `export function b${step + 1}() { return c${step}(); }`),
+      ].join('\n'),
+    ],
+    [
+      'lib/orders/c.ts',
+      [
+        `import { ${steps.map((step) => `b${step}`).join(', ')} } from './b';`,
+        ...steps.map((step) => `export function c${step}() { return b${step}(); }`),
+      ].join('\n'),
+    ],
+  ]);
+  expect(() => changedCheckPlan(['lib/orders/x.ts'], () => false, sources)).toThrow(
+    'lib/orders/t.test.ts walks repository files',
+  );
+});
+
 test.each([
   ['a dynamic import', "const { routes } = await import('./helper'); routes();"],
   ['an import of a .tsx module', "import { routes } from './helper'; routes();"],

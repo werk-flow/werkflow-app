@@ -145,34 +145,42 @@ function indexOf(sources: ReadonlyMap<string, string>): SourceIndex {
     return repositoryListing(parsed(file, text), importedListing(file));
   };
   // An import cycle: a module still being read answers its listing so far. A listing that consulted
-  // an older open module is partial and stays unsettled; the oldest module of a cycle rereads until
-  // its listing stops growing.
+  // an older open module is partial: it stays unsettled, and the next read starts from it. The oldest
+  // module of a cycle rereads until a whole pass grows no listing in it.
   const settled = new Map<string, Listing>();
-  const open = new Map<string, Listing>();
+  const partial = new Map<string, Listing>();
   const reading: string[] = [];
   let oldest = Infinity;
+  let grew = false;
   const listingOf = (file: string): Listing => {
     const known = settled.get(file);
     if (known) return known;
     const at = reading.indexOf(file);
     if (at >= 0) {
       oldest = Math.min(oldest, at);
-      return open.get(file) ?? NO_LISTING;
+      return partial.get(file) ?? NO_LISTING;
     }
     const depth = reading.push(file) - 1;
-    const outer = oldest;
-    let listing = NO_LISTING;
+    const outer = { oldest, grew };
+    let listing = partial.get(file) ?? NO_LISTING;
+    let grown = false;
     for (let stable = false; !stable; ) {
-      open.set(file, listing);
+      partial.set(file, listing);
       oldest = Infinity;
+      grew = false;
       const next = listingFrom(file);
-      stable = oldest !== depth || sameListing(next, listing);
+      const pass = grew || !sameListing(next, listing);
+      grown ||= pass;
       listing = next;
+      stable = oldest !== depth || !pass;
     }
     reading.pop();
-    open.delete(file);
-    if (oldest >= depth) settled.set(file, listing);
-    oldest = Math.min(outer, oldest);
+    if (oldest >= depth) {
+      settled.set(file, listing);
+      partial.delete(file);
+    } else partial.set(file, listing);
+    oldest = Math.min(outer.oldest, oldest);
+    grew = outer.grew || grown;
     return listing;
   };
   const importedListing =

@@ -7,10 +7,12 @@ import {
   calleeName,
   dynamicImport,
   exportsOf,
+  hasModifier,
   nameText,
   namedFunction,
   union,
   unwrapped,
+  type ImportedName,
   type Origins,
 } from './path-origins';
 
@@ -67,7 +69,8 @@ function holderOf(node: ts.Node): Holder | undefined {
 /**
  * Whether `node` is a string that runs or names a git listing: a whole `git ls-files` command, or
  * the `ls-files`, `ls-tree` or `grep` subcommand of an argument list. `grep` alone is a git listing
- * only beside a `git` (a literal, or a name such as `GIT`), or handed to a call named for git.
+ * only beside a `git` (a literal, or a name such as `GIT`), handed to a call named for git, or first
+ * in an argument list of a file that names `'git'`.
  */
 function gitListing(node: ts.Node): GitListing | undefined {
   if (
@@ -90,7 +93,10 @@ function gitListing(node: ts.Node): GitListing | undefined {
         : [],
   );
   const holder = holderOf(node);
+  // An argument list built away from its call, as `const args = ['grep', …]`, in a file that runs git.
+  const leadsArguments = ts.isArrayLiteralExpression(node.parent) && node.parent.elements[0] === node;
   const namesGit =
+    (leadsArguments && /['"`]git['"`]/.test(node.getSourceFile().text)) ||
     siblings.some(
       (sibling) =>
         (ts.isStringLiteralLike(sibling) && sibling.text === 'git') ||
@@ -191,6 +197,22 @@ type CallNames = {
   listers: ReadonlySet<string>;
 };
 
+/** The names a declaration binds, also those an object pattern destructures. */
+function boundNames(name: ts.BindingName): string[] {
+  if (ts.isIdentifier(name)) return [name.text];
+  return ts.isObjectBindingPattern(name) ? name.elements.flatMap((element) => boundNames(element.name)) : [];
+}
+
+function identifiersIn(node: ts.Node): Set<string> {
+  const names = new Set<string>();
+  const visit = (child: ts.Node): void => {
+    if (ts.isIdentifier(child)) names.add(child.text);
+    ts.forEachChild(child, visit);
+  };
+  visit(node);
+  return names;
+}
+
 function callNamesOf(source: ts.SourceFile, imported: ImportedListing): CallNames {
   const readers = NAMES_LISTER.test(source.text);
   const listers = new Set<string>();
@@ -214,6 +236,8 @@ function callNamesOf(source: ts.SourceFile, imported: ImportedListing): CallName
       for (const element of bindings.elements) listers.add(element.name.text);
   }
   const bound: { name: string; target: string | undefined }[] = [];
+  // Constants that may hold an imported lister: `const list = walk`, `const options = { walk }`.
+  const holders: { names: string[]; mentions: Set<string> }[] = [];
   const collect = (node: ts.Node): void => {
     if ((ts.isImportSpecifier(node) || ts.isBindingElement(node)) && ts.isIdentifier(node.name)) {
       const target = node.propertyName ?? node.name;
@@ -236,10 +260,22 @@ function callNamesOf(source: ts.SourceFile, imported: ImportedListing): CallName
           : initializer;
       if (ts.isIdentifier(node.name))
         bound.push({ name: node.name.text, target: target && calleeName(target) });
+      if (!ts.isArrowFunction(initializer) && !ts.isFunctionExpression(initializer))
+        holders.push({ names: boundNames(node.name), mentions: identifiersIn(initializer) });
     }
     ts.forEachChild(node, collect);
   };
-  if (readers || source.text.includes('import(')) collect(source);
+  if (readers || imports || source.text.includes('import(')) collect(source);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const { names, mentions } of holders)
+      if ([...mentions].some((name) => listers.has(name)))
+        for (const name of names)
+          if (!listers.has(name)) {
+            listers.add(name);
+            grew = true;
+          }
+  }
   const aliases = new Set<string>();
   for (let grew = true; grew; ) {
     grew = false;
@@ -323,7 +359,7 @@ function heldAsValue(node: ts.Expression): boolean {
 /**
  * The reads of a reader or a lister handed on as a value, as in `folders.map(readdirSync)` or
  * `const list = walk`: a reader an array method hands its elements lists them; any other use the
- * file cannot follow.
+ * file cannot follow. A lister's calls through a constant or an object are judged as its own.
  */
 function valueReads(
   node: ts.Expression,
@@ -365,7 +401,13 @@ function ownerOf(node: ts.Node): string | undefined {
   return holder && namedFunction(holder) && ts.isIdentifier(holder.name) ? holder.name.text : undefined;
 }
 
-/** For each top-level function, the top-level functions it names, so it may call them. */
+/** The caller that stands for code that runs when the module loads; no function has this name. */
+const LOAD = '';
+
+/**
+ * For each top-level function, the top-level functions it names, so it may call them; under `LOAD`,
+ * those that code running when the module loads calls or hands to a call.
+ */
 function localCalls(source: ts.SourceFile): Map<string, Set<string>> {
   const functions = new Set<string>();
   for (const statement of source.statements) {
@@ -379,8 +421,10 @@ function localCalls(source: ts.SourceFile): Map<string, Set<string>> {
   const visit = (node: ts.Node): void => {
     if (ts.isIdentifier(node) && functions.has(node.text)) {
       const owner = ownerOf(node);
-      if (owner !== undefined && owner !== node.text)
-        calls.set(owner, new Set([...(calls.get(owner) ?? []), node.text]));
+      const called = ts.isCallExpression(node.parent) || ts.isNewExpression(node.parent);
+      const caller = owner ?? (called ? LOAD : undefined);
+      if (caller !== undefined && caller !== node.text)
+        calls.set(caller, new Set([...(calls.get(caller) ?? []), node.text]));
     }
     ts.forEachChild(node, visit);
   };
@@ -388,8 +432,8 @@ function localCalls(source: ts.SourceFile): Map<string, Set<string>> {
   return calls;
 }
 
-/** The names other files import the functions by that reach one of `owners` through the file's own calls. */
-function exportedReaching(source: ts.SourceFile, owners: ReadonlySet<string>): Set<string> {
+/** Whether a function, or `LOAD`, reaches one of `owners` through the file's own calls. */
+function reaching(source: ts.SourceFile, owners: ReadonlySet<string>): (start: string) => boolean {
   const calls = localCalls(source);
   const reaches = (start: string): boolean => {
     const seen = new Set<string>();
@@ -402,14 +446,42 @@ function exportedReaching(source: ts.SourceFile, owners: ReadonlySet<string>): S
     }
     return false;
   };
-  return new Set([...exportsOf(source)].flatMap(([local, exported]) => (reaches(local) ? exported : [])));
+  return reaches;
 }
 
-/** What the file re-exports from listing modules: `export { routes } from './helper'` or `export *`. */
-function reExports(source: ts.SourceFile, imported: ImportedListing): Listing {
+/** The imported functions the file exports under its own names, as `export { routes }` or `export default routes`. */
+function exportedImports(source: ts.SourceFile, origins: PathOrigins): [ImportedName, string][] {
+  const exported: [ImportedName | undefined, string][] = [];
+  for (const statement of source.statements) {
+    if (ts.isExportDeclaration(statement) && !statement.moduleSpecifier && statement.exportClause)
+      if (ts.isNamedExports(statement.exportClause))
+        for (const element of statement.exportClause.elements)
+          exported.push([origins.exportedImport(element), element.name.text]);
+    if (ts.isExportAssignment(statement))
+      exported.push([origins.importedCallee(statement.expression), 'default']);
+    if (ts.isVariableStatement(statement) && hasModifier(statement, ts.SyntaxKind.ExportKeyword))
+      for (const { name, initializer } of statement.declarationList.declarations)
+        if (initializer && ts.isIdentifier(name))
+          exported.push([origins.importedCallee(initializer), name.text]);
+  }
+  return exported.flatMap(([name, as]) => (name ? [[name, as]] : []));
+}
+
+/**
+ * What the file passes on from listing modules: `export { routes } from './helper'`, `export *`, or
+ * an imported function it exports under its own name.
+ */
+function reExports(source: ts.SourceFile, imported: ImportedListing, origins: PathOrigins): Listing {
   let loads = false;
   const functions = new Set<string>();
   const parameters = new Map<string, Set<string>>();
+  const passOn = (listing: Listing, original: string, exported: string): void => {
+    if (listing.functions.has(original)) functions.add(exported);
+    const selectors = listing.parameters.get(original);
+    if (selectors) parameters.set(exported, new Set([...(parameters.get(exported) ?? []), ...selectors]));
+  };
+  for (const [{ specifier, name }, exported] of exportedImports(source, origins))
+    passOn(imported(specifier), name, exported);
   for (const statement of source.statements) {
     if (
       !ts.isExportDeclaration(statement) ||
@@ -424,11 +496,7 @@ function reExports(source: ts.SourceFile, imported: ImportedListing): Listing {
       clause && ts.isNamedExports(clause)
         ? clause.elements.map((element) => [(element.propertyName ?? element.name).text, element.name.text])
         : [...new Set([...listing.functions, ...listing.parameters.keys()])].map((name) => [name, name]);
-    for (const [original, exported] of names) {
-      if (listing.functions.has(original)) functions.add(exported);
-      const selectors = listing.parameters.get(original);
-      if (selectors) parameters.set(exported, new Set([...(parameters.get(exported) ?? []), ...selectors]));
-    }
+    for (const [original, exported] of names) passOn(listing, original, exported);
   }
   return { repository: false, module: loads, functions, parameters };
 }
@@ -453,6 +521,7 @@ export function repositoryListing(source: ts.SourceFile, imported: ImportedListi
     // Loading a module that lists at load time lists, whatever the file calls.
     if (
       ts.isImportDeclaration(node) &&
+      !node.importClause?.isTypeOnly &&
       ts.isStringLiteral(node.moduleSpecifier) &&
       imported(node.moduleSpecifier.text).module
     )
@@ -467,7 +536,7 @@ export function repositoryListing(source: ts.SourceFile, imported: ImportedListi
     ts.forEachChild(node, visit);
   };
   visit(source);
-  const passed = reExports(source, imported);
+  const passed = reExports(source, imported, origins);
   const parameters = new Map<string, Set<string>>(
     [...passed.parameters].map(([fn, selectors]) => [fn, new Set(selectors)]),
   );
@@ -477,15 +546,16 @@ export function repositoryListing(source: ts.SourceFile, imported: ImportedListi
     parameters.set(fn, new Set([...(parameters.get(fn) ?? []), argument]));
   }
   const owners = reads.filter((read) => read.origins.has('repository')).map((read) => ownerOf(read.node));
+  const reaches = reaching(source, new Set(owners.filter((owner) => owner !== undefined)));
   return {
     // A read no value the file follows reaches, as one a destructuring assignment sets, may list anything.
     repository: reads.some(
       (read) => read.origins.size === 0 || read.origins.has('repository') || read.origins.has('unknown'),
     ),
-    module: passed.module || owners.includes(undefined),
+    module: passed.module || owners.includes(undefined) || reaches(LOAD),
     functions: new Set([
       ...passed.functions,
-      ...exportedReaching(source, new Set(owners.filter((owner) => owner !== undefined))),
+      ...[...exportsOf(source)].flatMap(([local, exported]) => (reaches(local) ? exported : [])),
     ]),
     parameters,
   };
