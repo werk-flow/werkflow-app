@@ -10,7 +10,8 @@ import { type MigrationDrift, driftLine } from '../local-stack/migration-drift';
 import { getSpawnFailureDetail } from '../runner/spawn-result';
 import { readBoatKey, withBoatKey, type BoatKeyReading } from './boat-key';
 import { type BoatUnavailable } from './boat-unavailable';
-import { gitEnvironment, runOnBoat, withRunFolder } from './verify-on-boat';
+import { gitEnvironment } from './git-environment';
+import { runOnBoat, withRunFolder } from './verify-on-boat';
 
 // `bun run types:generate -- --local` writes the types of this tree's migrations. Every worktree
 // of a workstation shares one local stack, which holds main's migrations and never a branch's
