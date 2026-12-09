@@ -90,3 +90,47 @@ export function InvoiceDeliverySkeleton() {
     </div>
   );
 }
+
+/** The release list's subtitle, which its route skeleton shows too. */
+export const INVOICE_RELEASE_SUBTITLE =
+  'Vorgelegte Rechnungen: unauffällige gemeinsam, auffällige einzeln freigeben.';
+
+/** The two groups of the release list, each with its heading and two rows. */
+export function ReleaseQueueSkeleton() {
+  return (
+    <div className="space-y-8" role="status" aria-label="Freigabe wird geladen">
+      <span className="sr-only">Freigabe wird geladen.</span>
+      {[0, 1].map((group) => (
+        <div key={group} className="space-y-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <Skeleton className="h-5 w-36" />
+              <Skeleton className="h-4 w-64 max-w-full" />
+            </div>
+            {group === 0 && <Skeleton className="h-11 w-60 sm:h-9" />}
+          </div>
+          <div className="space-y-2">
+            {[0, 1].map((row) => (
+              <Skeleton key={row} className="h-16 w-full rounded-lg" />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function InvoiceReleasePageSkeleton() {
+  return (
+    <PageShell>
+      <PageHeader
+        title="Freigabe"
+        subtitle={INVOICE_RELEASE_SUBTITLE}
+        breadcrumbs={[{ label: 'Rechnungen', href: '/rechnungen' }]}
+      />
+      <PageBody>
+        <ReleaseQueueSkeleton />
+      </PageBody>
+    </PageShell>
+  );
+}
