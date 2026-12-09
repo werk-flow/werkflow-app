@@ -35,7 +35,8 @@ test('the hold reads every page of its own run attempt with gh flags that keep t
 });
 
 test('a Fast that is queued, running or passed keeps the hold', () => {
-  for (const state of ['queued', 'running', 'success']) expect([state, decide(queueRun(state))]).toEqual([state, undefined]);
+  for (const state of ['queued', 'running', 'success'])
+    expect([state, decide(queueRun(state))]).toEqual([state, undefined]);
 });
 
 test('a Fast that ended failed, cancelled, skipped or timed out ends the hold and names the state', () => {
@@ -44,11 +45,14 @@ test('a Fast that ended failed, cancelled, skipped or timed out ends the hold an
 });
 
 test('a Plan that did not pass ends the hold even while Fast never started', () => {
-  expect(decide(queueRun('queued', 'failure'))).toBe('Plan ended failure, so no browser shard of this run can start.');
+  expect(decide(queueRun('queued', 'failure'))).toBe(
+    'Plan ended failure, so no browser shard of this run can start.',
+  );
 });
 
 test("a caller's run names the called jobs with its job's name, and Fast's end on a later page counts", () => {
-  const called = (jobs: Job[]): Job[] => jobs.map((entry) => ({ ...entry, name: `Full run / ${entry.name}` }));
+  const called = (jobs: Job[]): Job[] =>
+    jobs.map((entry) => ({ ...entry, name: `Full run / ${entry.name}` }));
   expect(decide([job('Decide', 'success')], called(queueRun('failure')))).toBe(
     'Full run / Fast ended failure, so no browser shard of this run can start.',
   );
@@ -65,7 +69,11 @@ test('an answer that cannot say how Fast ended keeps the hold', () => {
     ['one page, not the slurped pages', JSON.stringify({ jobs: queueRun('failure') })],
     ['no Fast', JSON.stringify([{ jobs: queueRun('failure').filter((entry) => entry.name !== 'Fast') }])],
     ['two Fast jobs', JSON.stringify([{ jobs: [...queueRun('failure'), job('Other / Fast', 'failure')] }])],
-    ['completed without a conclusion', JSON.stringify([{ jobs: [{ name: 'Fast', status: 'completed', conclusion: null }] }])],
+    [
+      'completed without a conclusion',
+      JSON.stringify([{ jobs: [{ name: 'Fast', status: 'completed', conclusion: null }] }]),
+    ],
   ];
-  for (const [name, body] of unreadable) expect([name, heldShardsUnreachable(RUN, () => body)]).toEqual([name, undefined]);
+  for (const [name, body] of unreadable)
+    expect([name, heldShardsUnreachable(RUN, () => body)]).toEqual([name, undefined]);
 });
