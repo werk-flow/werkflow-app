@@ -2,8 +2,11 @@ import { describe, expect, test } from 'bun:test';
 import {
   committedMigrations,
   type DatabaseFunction,
+  insideParentheses,
   latestDatabaseFunctions,
+  type Migration,
   outsideQuotes,
+  splitTopLevel,
 } from './database-functions';
 import uncheckedMemberReads from './unchecked-member-reads.json';
 
@@ -21,6 +24,11 @@ import uncheckedMemberReads from './unchecked-member-reads.json';
 // - in a stable or immutable function, which may not lock, asks
 //   app_private.p1_24_has_effective_access or p1_24_effective_access_state.
 //
+// The predicate asks about the row read: its person is the row's user_id, or
+// a value the statement sets the row's user_id equal to. An actor's check
+// beside a count of other members' rows checks none of them. The scan reads
+// dollar-quoted bodies only, so a SQL-standard (BEGIN ATOMIC) body is refused.
+//
 // A guard that calls the predicate reads no membership itself, so it passes.
 // Functions older than the rule wait in unchecked-member-reads.json, which
 // only shrinks (docs/technical/enforcement-ladder-backlog.md, "Effective
@@ -35,10 +43,56 @@ const MEMBER_READ_EXEMPTIONS: Readonly<Record<string, string>> = {
     'the prestart predicate: a person whose access has not started acts only on their own items (lib/org/self-service-context.ts)',
 };
 
-// Qualified, or bare under an older function's `search_path = public`.
-const MEMBERSHIP_READ = /(?:\bpublic\.|(?<![.\w]))organization_members\b/;
-const LOCKING_PREDICATE = /\bapp_private\.(?:effective_member_role|lock_member_actor)\s*\(/;
-const READ_ONLY_PREDICATE = /\bapp_private\.p1_24_(?:has_effective_access|effective_access_state)\s*\(/;
+// Qualified, or bare under an older function's `search_path = public`, with its alias.
+const MEMBERSHIP_READ =
+  /(?:\bpublic\s*\.\s*|(?<![.\w]))organization_members\b(?:\s+(?:as\s+)?([a-z_][a-z_0-9]*))?/g;
+const NOT_AN_ALIAS =
+  /^(?:where|join|inner|left|right|cross|full|on|using|for|order|group|limit|set|returning|natural|union|except|intersect|window|having)$/;
+const LOCKING_PREDICATE = /\bapp_private\s*\.\s*(?:effective_member_role|lock_member_actor)\s*\(/g;
+const READ_ONLY_PREDICATE =
+  /\bapp_private\s*\.\s*p1_24_(?:has_effective_access|effective_access_state)\s*\(/g;
+
+/** The text with whitespace removed around `.`, `=`, commas and parentheses. */
+const tight = (text: string): string => text.replace(/\s*([.=,()])\s*/g, '$1').trim();
+
+/** The person argument of each predicate call in the statement. */
+function askedPeople(statement: string, predicate: RegExp): string[] {
+  return [...statement.matchAll(predicate)].flatMap((call) => {
+    const person = splitTopLevel(insideParentheses(statement, call.index + call[0].length))[1];
+    return person ? [tight(person)] : [];
+  });
+}
+
+/** The names an `a = b` in the statement makes equal to `name`, itself included. */
+function equalTo(statement: string, name: string): Set<string> {
+  const pairs = [...tight(statement).matchAll(/(?<![\w.])([a-z_][\w.]*)=([a-z_][\w.]*)(?![\w.(])/g)];
+  const equal = new Set([name]);
+  for (let grown = true; grown; ) {
+    grown = false;
+    for (const [, left = '', right = ''] of pairs) {
+      for (const [from, to] of [
+        [left, right],
+        [right, left],
+      ] as const) {
+        if (equal.has(from) && !equal.has(to)) {
+          equal.add(to);
+          grown = true;
+        }
+      }
+    }
+  }
+  return equal;
+}
+
+/** Whether each membership row the statement reads is the person a predicate call asks about. */
+function asksAboutEveryRow(statement: string, predicate: RegExp): boolean {
+  const people = askedPeople(statement, predicate);
+  return [...statement.matchAll(MEMBERSHIP_READ)].every((read) => {
+    const alias = read[1] && !NOT_AN_ALIAS.test(read[1]) ? read[1] : null;
+    const user = equalTo(statement, alias ? `${alias}.user_id` : 'user_id');
+    return people.some((person) => user.has(person));
+  });
+}
 
 /** Functions with a membership read that does not ask the predicate, keyed by signature, with what to call. */
 function uncheckedReads(functions: readonly DatabaseFunction[]): Map<string, string> {
@@ -47,7 +101,7 @@ function uncheckedReads(functions: readonly DatabaseFunction[]): Map<string, str
     const predicate = fn.isReadOnly ? READ_ONLY_PREDICATE : LOCKING_PREDICATE;
     const unchecked = outsideQuotes(fn.body)
       .split(';')
-      .some((statement) => MEMBERSHIP_READ.test(statement) && !predicate.test(statement));
+      .some((statement) => !asksAboutEveryRow(statement, predicate));
     if (!unchecked) continue;
     problems.set(
       fn.signature,
@@ -57,6 +111,13 @@ function uncheckedReads(functions: readonly DatabaseFunction[]): Map<string, str
     );
   }
   return problems;
+}
+
+/** Migrations that define a function with a SQL-standard body, which the scan cannot read. */
+function unreadableBodies(migrations: readonly Migration[]): string[] {
+  return migrations
+    .filter(({ sql }) => /\bbegin\s+atomic\b/i.test(outsideQuotes(sql.replace(/--[^\n]*/g, ''))))
+    .map(({ file }) => file);
 }
 
 const planted = (sql: string): DatabaseFunction[] => latestDatabaseFunctions([{ file: 'planted.sql', sql }]);
@@ -78,6 +139,13 @@ describe('every membership read asks the effective-access predicate', () => {
     expect(stale, 'A function now asks the predicate: delete it from unchecked-member-reads.json').toEqual(
       [],
     );
+  });
+
+  test('every function body is one the scan reads', () => {
+    expect(
+      unreadableBodies(committedMigrations()),
+      'Write the function with a dollar-quoted body: the scan cannot read BEGIN ATOMIC',
+    ).toEqual([]);
   });
 });
 
@@ -156,6 +224,51 @@ describe('the probe catches the flagged code', () => {
       '  return v_holders; end $$;',
     ].join('\n');
     expect([...uncheckedReads(planted(withdrawal)).keys()]).toEqual(['public.withdraw(uuid, uuid)']);
+  });
+
+  test("the actor's check does not cover other members' rows in the same statement", () => {
+    const count = (check: string): string =>
+      [
+        'create function app_private.holders(p_organization_id uuid, p_actor_id uuid) returns bigint',
+        "language sql stable security definer set search_path = '' as $$",
+        '  select count(*) from public.organization_members member',
+        `    where member.organization_id = p_organization_id and ${check} $$;`,
+      ].join('\n');
+    expect([
+      ...uncheckedReads(
+        planted(count('app_private.p1_24_has_effective_access(p_organization_id, p_actor_id)')),
+      ).keys(),
+    ]).toEqual(['app_private.holders(uuid, uuid)']);
+    expect([
+      ...uncheckedReads(
+        planted(count('app_private.p1_24_has_effective_access(member.organization_id, member.user_id)')),
+      ).keys(),
+    ]).toEqual([]);
+    expect([
+      ...uncheckedReads(
+        planted(
+          count(
+            'member.user_id = p_actor_id and app_private.p1_24_has_effective_access(p_organization_id, p_actor_id)',
+          ),
+        ),
+      ).keys(),
+    ]).toEqual([]);
+  });
+
+  test('a spaced schema name counts, and a SQL-standard body is refused', () => {
+    const spaced = [
+      'create function app_private.spaced(p_organization_id uuid) returns bigint',
+      "language sql stable set search_path = '' as $$",
+      '  select count(*) from public . organization_members where organization_id = p_organization_id $$;',
+    ].join('\n');
+    expect([...uncheckedReads(planted(spaced)).keys()]).toEqual(['app_private.spaced(uuid)']);
+    const atomic = [
+      '-- begin atomic in a comment is no body',
+      'create function app_private.atomic(p_organization_id uuid) returns bigint language sql stable',
+      'begin atomic select count(*) from public.organization_members where organization_id = p_organization_id; end;',
+    ].join('\n');
+    expect(unreadableBodies([{ file: 'planted.sql', sql: atomic }])).toEqual(['planted.sql']);
+    expect(unreadableBodies([{ file: 'planted.sql', sql: '-- begin atomic\nselect 1;' }])).toEqual([]);
   });
 
   test('a stable reader passes with effective access, a bare table name counts, and a string reads nothing', () => {

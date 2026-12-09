@@ -38,12 +38,16 @@ begin
   where record.organization_id = p_organization_id and record.user_id = p_user_id;
   select member.role into v_role
   from public.organization_members member
-  where member.organization_id = p_organization_id
-    and member.user_id = p_user_id
-    -- The clock at the check, as a transition applies a due step: a step
-    -- that fell due after the transaction began is in effect.
-    and app_private.p1_24_has_effective_access(member.organization_id, member.user_id, clock_timestamp())
+  where member.organization_id = p_organization_id and member.user_id = p_user_id
   for share;
+  -- Its own statement, after the row lock: a wait for the lock ends with a
+  -- fresh snapshot, and the clock at this check decides a due scheduled step,
+  -- as a transition applies one.
+  if v_role is null
+    or not app_private.p1_24_has_effective_access(p_organization_id, p_user_id, clock_timestamp())
+  then
+    return null;
+  end if;
   return v_role;
 end;
 $$;

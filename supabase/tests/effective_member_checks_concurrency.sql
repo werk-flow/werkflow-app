@@ -78,16 +78,19 @@ select dblink_send_query('member_race_second', $create$
     'e8130000-0000-4000-8000-000000000110', 'Wettlauf-Team', null)
 $create$);
 
+-- The write either waits for the suspension or ends without waiting; the
+-- runner bounds the file, so no deadline of its own.
 do $$
 declare
   v_pid integer := (select pid from member_race_second_pid);
-  v_deadline timestamptz := clock_timestamp() + interval '10 seconds';
 begin
-  while cardinality(pg_blocking_pids(v_pid)) = 0 loop
-    if clock_timestamp() > v_deadline then
-      raise exception 'the team write never waited for the suspension under way';
-    end if;
+  while cardinality(pg_blocking_pids(v_pid)) = 0
+    and dblink_is_busy('member_race_second') = 1
+  loop
   end loop;
+  if cardinality(pg_blocking_pids(v_pid)) = 0 then
+    raise exception 'the team write never waited for the suspension under way';
+  end if;
 end $$;
 
 select dblink_exec('member_race_first', 'commit');
