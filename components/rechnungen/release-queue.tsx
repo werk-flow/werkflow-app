@@ -61,7 +61,22 @@ const NO_NOTICES: PressNotices = { failed: [], unfiled: [] };
  * reads the list again.
  */
 export function ReleaseQueue({ entries }: { entries: readonly ReleaseQueueEntry[] }) {
-  useRealtimeRouterRefresh({ tables: ['invoices', 'clients'] });
+  useRealtimeRouterRefresh({
+    tables: [
+      'clients',
+      'documents',
+      'employee_records',
+      'inventory_items',
+      'invoices',
+      'jobs',
+      'organization_members',
+      'personnel_access_lifecycles',
+      'personnel_onboarding_requirements',
+      'profiles',
+      'projects',
+      'service_cases',
+    ],
+  });
   const [notices, setNotices] = useState<PressNotices>(NO_NOTICES);
   const unremarkable = entries.filter((entry) => entry.reasons.length === 0);
   const unusual = entries.filter((entry) => entry.reasons.length > 0);
