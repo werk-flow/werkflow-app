@@ -45,6 +45,7 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
   generate_maintenance_due_work: 'app_private.generate_due_work_for_active_plan',
   get_user_admin_or_manager_org_ids: 'RLS policies',
   get_user_org_ids: 'RLS policies',
+  issue_final_invoice: 'issue_final_invoice_with_allowances',
   link_maintenance_due_visit: 'create_maintenance_visit_job',
   list_installed_equipment_lineage: 'list_open_maintenance_visit_findings',
   open_time_account: 'open_time_accounts',
