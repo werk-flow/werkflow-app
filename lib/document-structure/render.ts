@@ -10,16 +10,20 @@ export type DocumentOutcome =
   | { id: string; status: 'failed'; step: string; exitCode: number | null }
   | { id: string; status: 'withheld'; findings: WithheldFinding[] };
 
+// An integer stays as it is: multiplied by 1000 above 2^53 / 1000 it would lose digits.
+const roundedInSafeRange = (value: number) =>
+  Number.isInteger(value) ? value : Math.round(value * 1000) / 1000;
+
 /**
- * Every number as structure.json writes it: rounded to three decimals and
- * held within the safe integers, so it never takes an exponent. The
+ * Every number as structure.json writes it: held within the safe integers,
+ * a fraction rounded to three decimals, so it never takes an exponent. The
  * self-check reads „0.0645161290“ or „1.012345678e+21“ as a phone number;
  * one needs a 0 or + before eight digits in a row, and an integer part never
  * starts with 0.
  */
 const boundedNumber = (_key: string, value: unknown): unknown =>
   typeof value === 'number'
-    ? Math.round(Math.min(Math.max(value, Number.MIN_SAFE_INTEGER), Number.MAX_SAFE_INTEGER) * 1000) / 1000
+    ? roundedInSafeRange(Math.min(Math.max(value, Number.MIN_SAFE_INTEGER), Number.MAX_SAFE_INTEGER))
     : value;
 
 export function structureJson(id: string, structure: DocumentStructure): string {
