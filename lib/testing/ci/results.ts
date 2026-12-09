@@ -140,6 +140,7 @@ export function parseResult(text: string): CiResult | undefined {
     const parsed = ciResultSchema.safeParse(JSON.parse(text));
     return parsed.success ? parsed.data : undefined;
   } catch {
+    // -- Undefined denotes an invalid receipt and cannot count as a passing result.
     return undefined;
   }
 }

@@ -18,6 +18,11 @@ supabase/.temp/
 .next/
 node_modules/
 .agent-logs/
+# Expo's output in the phone app; Prettier reads only the root .gitignore, not apps/mobile's.
+apps/mobile/.expo/
+apps/mobile/expo-env.d.ts
+apps/mobile/android/
+apps/mobile/ios/
 
 # Agent tooling
 .claude/

@@ -7,6 +7,17 @@ export type ScriptUnitCoverage =
 /** Module tests name the delegation they exercise. Direct tests name the script they exercise. */
 export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   {
+    path: 'scripts/fails-first.ts',
+    coveredBy: [{ module: 'lib/testing/fails-first.ts', test: 'lib/testing/fails-first.test.ts' }],
+  },
+  {
+    path: 'scripts/review-mining/collect.ts',
+    coveredBy: [
+      { module: 'lib/review-mining/collect.ts', test: 'lib/review-mining/collect.test.ts' },
+      { module: 'lib/review-mining/github.ts', test: 'lib/review-mining/github.test.ts' },
+    ],
+  },
+  {
     path: 'scripts/replay-integration-cost.ts',
     coveredBy: [
       { module: 'lib/testing/selection/integration-cost.ts', test: 'lib/testing/ci/cost-guard.test.ts' },
@@ -18,6 +29,7 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
       { module: 'lib/security/staging-agent-keys.ts', test: 'lib/security/staging-agent-keys.test.ts' },
       { module: 'lib/security/browserbase.ts', test: 'lib/security/browserbase.test.ts' },
       { module: 'lib/security/production-access.ts', test: 'lib/security/production-access.test.ts' },
+      { module: 'lib/security/prod-key-file.ts', test: 'lib/security/prod-key-file.test.ts' },
     ],
   },
   {
@@ -151,6 +163,16 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   {
     path: 'scripts/dev-server.ts',
     coveredBy: [{ module: 'lib/testing/runner/app-port.ts', test: 'lib/testing/runner/app-port.test.ts' }],
+  },
+  {
+    path: 'scripts/mobile-run.ts',
+    coveredBy: [
+      { module: 'lib/mobile/native-project.ts', test: 'lib/mobile/native-project.test.ts' },
+      {
+        module: 'lib/testing/runner/workspace-test-lock.ts',
+        test: 'lib/testing/runner/workspace-test-lock.test.ts',
+      },
+    ],
   },
   {
     path: 'scripts/guard-edits-during-verification.ts',
@@ -311,6 +333,7 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     coveredBy: [
       { module: 'lib/testing/runner/setup-turn.ts', test: 'lib/testing/runner/setup-turn.test.ts' },
       { module: 'lib/testing/runner/machine-room.ts', test: 'lib/testing/runner/machine-room.test.ts' },
+      { module: 'lib/security/prod-key-file.ts', test: 'lib/security/prod-key-file.test.ts' },
     ],
   },
   {

@@ -48,6 +48,8 @@ const BOUNDED_PICKER_SITES: Readonly<Record<string, string>> = {
     'the parent units at the one site of the edited equipment',
   'components/anfragen/request-equipment-field.tsx::Anlage suchen…':
     'the active Anlagen at the one site the request names, read for that customer',
+  'components/inventar/order-create-dialog.tsx::Großhändler suchen …':
+    "the organization's suppliers, which the inventory overview reads completely",
   'components/service/service-case-list-content.tsx::Servicefälle nach Status filtern':
     'the fixed case statuses, not cases',
 };

@@ -10,8 +10,8 @@ export const CHANGED_CHECK_BASE = 'origin/main';
 
 const FORMATTED = /\.(?:ts|tsx|mts|cts|mjs|js|jsx|cjs|json|jsonc|css)$/;
 const LINTED = /\.(?:ts|tsx|mts|cts|mjs|js|jsx|cjs)$/;
-const UNIT_TEST = /^lib\/.+\.test\.(?:ts|tsx|mjs)$/;
-const SOURCE = /^(lib\/.+)\.(?:ts|tsx|mjs)$/;
+const UNIT_TEST = /^(?:lib|apps\/mobile\/src)\/.+\.test\.(?:ts|tsx|mjs)$/;
+const SOURCE = /^((?:lib|apps\/mobile\/src)\/.+)\.(?:ts|tsx|mjs)$/;
 const WORKSPACE_PACKAGE_FILE = /^packages\//;
 /** A fixture a unit test runs by its path (`Bun.spawn`), never by an import. */
 const SPAWNED_FIXTURE = /fixtures\/([\w.-]+\.tsx?)['"`]/g;
@@ -35,7 +35,7 @@ export type ChangedCheckPlan = {
  * from parts counts each fixture whose name the source spells as a string, or every fixture when it
  * names none.
  */
-function spawnedFixtures(source: string, fixtures: readonly string[]): string[] {
+export function spawnedFixtures(source: string, fixtures: readonly string[]): string[] {
   const spelled = [...source.matchAll(SPAWNED_FIXTURE)].map(([, name]) => `${FIXTURE_DIRECTORY}${name}`);
   if (!FIXTURE_FOLDER.test(source)) return spelled;
   const named = fixtures.filter((fixture) => {
@@ -47,7 +47,7 @@ function spawnedFixtures(source: string, fixtures: readonly string[]): string[] 
 }
 
 /** The fixture files directly under lib/testing/fixtures/. */
-function fixtureFiles(files: Iterable<string>): string[] {
+export function fixtureFiles(files: Iterable<string>): string[] {
   return [...files].filter(
     (file) =>
       file.startsWith(FIXTURE_DIRECTORY) && /^[\w.-]+\.tsx?$/.test(file.slice(FIXTURE_DIRECTORY.length)),

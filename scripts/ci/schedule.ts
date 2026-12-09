@@ -117,7 +117,7 @@ function fullRun(): FullRunDecision | { unreadable: string } {
         ...('headHasFullRun' in decision && decision.headHasFullRun === true ? { headHasFullRun: true } : {}),
       };
   } catch {
-    // Not JSON: no answer, below.
+    // -- The next return reports an unreadable decision; it cannot skip the scheduled run.
   }
   return { unreadable: `scripts/ci/full-run.ts due ended ${answer.status} without an answer` };
 }
