@@ -8171,6 +8171,7 @@ export type Database = {
           recorded_by: string | null;
           revision: number;
           scope: Json;
+          skonto_tier: Json | null;
           tax_cents: number;
         };
         Insert: {
@@ -8188,6 +8189,7 @@ export type Database = {
           recorded_by?: string | null;
           revision: number;
           scope: Json;
+          skonto_tier?: Json | null;
           tax_cents: number;
         };
         Update: {
@@ -8205,6 +8207,7 @@ export type Database = {
           recorded_by?: string | null;
           revision?: number;
           scope?: Json;
+          skonto_tier?: Json | null;
           tax_cents?: number;
         };
         Relationships: [
@@ -19726,6 +19729,43 @@ export type Database = {
           p_offer_id: string;
           p_organization_id: string;
           p_revision: number;
+          p_totals: Json;
+        };
+        Returns: Json;
+      };
+      accept_offer_with_document_and_skonto_choice: {
+        Args: {
+          p_accepted_by_name: string;
+          p_accepted_on: string;
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_channel: string;
+          p_chosen_options: string[];
+          p_document: Json;
+          p_expected_version: number;
+          p_note: string;
+          p_offer_id: string;
+          p_organization_id: string;
+          p_revision: number;
+          p_skonto_choice: Json;
+          p_totals: Json;
+        };
+        Returns: Json;
+      };
+      accept_offer_with_skonto_choice: {
+        Args: {
+          p_accepted_by_name: string;
+          p_accepted_on: string;
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_channel: string;
+          p_chosen_options: string[];
+          p_expected_version: number;
+          p_note: string;
+          p_offer_id: string;
+          p_organization_id: string;
+          p_revision: number;
+          p_skonto_choice: Json;
           p_totals: Json;
         };
         Returns: Json;
