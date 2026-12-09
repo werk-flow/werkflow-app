@@ -6,6 +6,7 @@ import {
   type WslGuard,
   claudeHooksDisabled,
   windowsGuardCommand,
+  windowsProfileFolder,
   withClaudeGuard,
   withCodexGuard,
   withWindowsClaudeGuard,
@@ -43,12 +44,11 @@ const targets = [
   { file: join(codexFolder, 'hooks.json'), next: withCodexGuard },
 ];
 
-/** A command's trimmed output, or undefined when it fails or prints nothing. */
-function output(command: string[]): string | undefined {
+/** A command's output, or undefined when it fails or cannot start. */
+function output(command: string[]): Buffer | undefined {
   try {
     const run = Bun.spawnSync(command, { cwd: '/', stderr: 'ignore' });
-    const text = run.stdout.toString().trim();
-    return run.exitCode === 0 && text ? text : undefined;
+    return run.exitCode === 0 ? run.stdout : undefined;
   } catch {
     // best-effort: a missing program is reported below as a machine without the Windows side.
     return undefined;
@@ -59,8 +59,10 @@ function output(command: string[]): string | undefined {
 const distro = process.env.WSL_DISTRO_NAME;
 const windows: { settings: string; guard: WslGuard } | undefined = (() => {
   if (!distro) return undefined;
-  const profile = output(['cmd.exe', '/d', '/c', 'echo %USERPROFILE%']);
-  const folder = profile && output(['wslpath', '-u', profile]);
+  const echoed = output(['cmd.exe', '/u', '/d', '/c', 'echo %USERPROFILE%']);
+  const profile = echoed && windowsProfileFolder(echoed);
+  // wslpath writes UTF-8, like every Linux program.
+  const folder = profile && output(['wslpath', '-u', profile])?.toString('utf8').trim();
   if (!folder || !existsSync(folder)) {
     console.error(
       'This is WSL, but Windows did not name its user folder (cmd.exe and wslpath), so the Claude sessions ' +

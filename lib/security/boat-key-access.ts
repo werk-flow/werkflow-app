@@ -548,13 +548,14 @@ function lineRefusal(
   depth: number,
   powerShell = false,
 ): Refusal | undefined {
-  // PowerShell expands a wildcard in a quoted path too; a shell only an unquoted one.
-  const globs = (word: ShellWord) => word.globs || (powerShell && /[*?[]/.test(word.text));
   const { home } = context;
   const secrets = secretFiles(home, context);
   // Refusals for trees too large to tell whether they hold `.env.live-backup`.
   const untold: Refusal[] = [];
   const liveBackups = (folder: string, depth: number) => liveBackupFiles(context, folder, depth, untold);
+  // PowerShell reads on after a block comment's `#>`; the shell reader would drop the rest at its `#`.
+  if (powerShell && command.includes('<#'))
+    return { why: 'the guard cannot read a PowerShell block comment (<# … #>).', secrets: [] };
   const reading = readShell(command);
   if (!reading)
     return /\.config\b/.test(command)
@@ -572,6 +573,10 @@ function lineRefusal(
   // Every read the line would make, so the refusal names each secret, not only the first.
   const refusals: Refusal[] = [];
   for (const words of commands) {
+    const run = innerCommand(words);
+    // PowerShell expands a quoted wildcard too; a shell and a Linux program wsl.exe starts do not.
+    const powerShellWords = powerShell && !run?.viaWsl;
+    const globs = (word: ShellWord) => word.globs || (powerShellWords && /[*?[]/.test(word.text));
     // Every word, redirection targets included: `cat < config.json` reads the file too. A search
     // pattern is text, not a path.
     const patterns = searchPatterns(words);
@@ -595,7 +600,6 @@ function lineRefusal(
           refusals.push({ why: `the pattern ${word.raw} matches ${holding(matched)}.`, secrets: matched });
       }
     }
-    const run = innerCommand(words);
     if (!run) continue;
     const flag = SHELLS.has(run.name) ? run.args.findIndex((arg) => SCRIPT_FLAG.test(arg.text)) : -1;
     const shellScript = flag === -1 ? undefined : run.args[flag + 1]?.text;
@@ -607,7 +611,7 @@ function lineRefusal(
     const operands = run.args.flatMap((arg) =>
       pathsOf(arg.text, folders, home).map((path) => (globs(arg) ? globRoot(path) : path)),
     );
-    const { listing, walked } = walkedFolders(run, operands, folders, context, powerShell && !run.viaWsl);
+    const { listing, walked } = walkedFolders(run, operands, folders, context, powerShellWords);
     if (listing) refusals.push(...listingRefusals(run.name, walked, secrets, home));
     if (!readsRecursively(run.name, run.args, run.viaXargs || viaXargs)) continue;
     const liveRoots = liveBackupRoots(run, operands, folders);
@@ -672,13 +676,12 @@ function merged(refusals: readonly Refusal[]): Refusal | undefined {
 }
 
 /**
- * Why a shell command may not run because it would read a guarded secret, or
- * undefined when it may. It refuses a command whose text names a secret file in
- * any spelling, an operand or glob that resolves to one, and a recursive read
- * of a folder that holds one, through launchers and `bash -c` scripts. A
- * command it cannot read refuses when it names a config folder. A PowerShell
- * line is read as a shell line whose backslashes are slashes: PowerShell reads
- * a backslash as a path separator, never as an escape.
+ * Why a shell command may not run because it would read a guarded secret, or undefined when it may.
+ * It refuses a command whose text names a secret file in any spelling, an operand or glob that
+ * resolves to one, and a recursive read of a folder that holds one, through launchers and `bash -c`
+ * scripts. A command it cannot read refuses when it names a config folder. A PowerShell line is read
+ * as a shell line whose backslashes are slashes: PowerShell reads a backslash as a path separator,
+ * never as an escape. A PowerShell line with a block comment is refused.
  */
 export function boatKeyCommandRefusal(
   command: string,

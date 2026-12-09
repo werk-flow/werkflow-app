@@ -1,3 +1,5 @@
+import { posix } from 'node:path';
+
 import { z } from '@/lib/zod';
 
 // The repository's read guard (.claude/hooks/refuse-boat-key-reads.ts) acts only in sessions opened
@@ -42,11 +44,15 @@ export type WslGuard = {
 const PLAIN_PATH = /^\/[\w./-]+$/;
 const PLAIN_NAME = /^[\w.-]+$/;
 
+/** The script next to the guard that runs it for Windows and answers each failure inside WSL with a deny. */
+const WINDOWS_RUNNER = 'refuse-boat-key-reads-from-windows.sh';
+
 /**
- * The command a Claude session on Windows runs: wsl.exe starts the guard in WSL with `--json`, so
- * a refusal is a deny answer on stdout whatever shell ran it. A guard that fails, is missing or runs
- * past its deadline exits non-zero, which `onFailure: 'block'` refuses. Each Linux path starts with
- * `//`: Git Bash turns a word that starts with one `/` into a Windows path, and drops one of two.
+ * The command a Claude session on Windows runs: wsl.exe starts the guard in WSL through
+ * {@link WINDOWS_RUNNER}, so a refusal, and a guard that fails, is missing or runs past its
+ * deadline, is a deny answer on stdout whatever shell ran it and whatever the client's version.
+ * `onFailure: 'block'` covers a wsl.exe that cannot start the script at all. Each Linux path starts
+ * with `//`: Git Bash turns a word that starts with one `/` into a Windows path, and drops one of two.
  */
 export function windowsGuardCommand(guard: WslGuard, deadlineSeconds = 15): string {
   const paths = [guard.timeout, guard.bun, guard.hook];
@@ -57,8 +63,19 @@ export function windowsGuardCommand(guard: WslGuard, deadlineSeconds = 15): stri
       `A path or name holds a character the Windows hook cannot pass on: ${[...names, ...paths].join(', ')}.`,
     );
   const [timeout, bun, hook] = paths.map((path) => `/${path}`);
+  const runner = `/${posix.join(posix.dirname(guard.hook), WINDOWS_RUNNER)}`;
   // `-u` runs the guard as the user who installed it, so it guards that user's home.
-  return `wsl.exe -d ${guard.distro} -u ${guard.user} -e ${timeout} -k 2 ${deadlineSeconds} ${bun} ${hook} --json`;
+  return `wsl.exe -d ${guard.distro} -u ${guard.user} -e //bin/sh ${runner} ${timeout} ${deadlineSeconds} ${bun} ${hook}`;
+}
+
+/**
+ * The Windows user folder from the output of `cmd.exe /u /c echo %USERPROFILE%`. `/u` makes cmd write
+ * UTF-16LE; without it, cmd writes the console's code page, which spells a folder such as
+ * `C:\Users\Jörg` with other letters. Undefined when Windows names no folder on a drive.
+ */
+export function windowsProfileFolder(output: Uint8Array): string | undefined {
+  const text = new TextDecoder('utf-16le').decode(output).trim();
+  return /^[a-z]:\\[^%\r\n]*$/i.test(text) ? text : undefined;
 }
 
 /** The rules Claude's file tools on Windows follow without the hook: the folder through either WSL share. */
@@ -80,10 +97,18 @@ const settingsFile = z.looseObject({
   hooks: z.looseObject({ PreToolUse: z.array(hookEntry).optional() }).optional(),
 });
 
-/** Whether a hook command is the Windows guard command this installer writes, for any checkout. */
+/**
+ * Whether a hook command is the Windows guard command this installer writes, for any checkout:
+ * through the runner script, or the guard alone as an earlier install wrote it.
+ */
 function windowsGuardEntry(command: string | undefined): boolean {
-  return /^wsl\.exe -d \S+ (?:-u \S+ )?-e \S+ -k 2 \d+ \S+ \S+\/\.claude\/hooks\/refuse-boat-key-reads\.ts --json$/.test(
-    command ?? '',
+  return (
+    /^wsl\.exe -d \S+ -u \S+ -e \/\/bin\/sh \S+\/refuse-boat-key-reads-from-windows\.sh \S+ \d+ \S+ \S+\/\.claude\/hooks\/refuse-boat-key-reads\.ts$/.test(
+      command ?? '',
+    ) ||
+    /^wsl\.exe -d \S+ (?:-u \S+ )?-e \S+ -k 2 \d+ \S+ \S+\/\.claude\/hooks\/refuse-boat-key-reads\.ts --json$/.test(
+      command ?? '',
+    )
   );
 }
 

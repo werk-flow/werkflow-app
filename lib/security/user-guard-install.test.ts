@@ -5,7 +5,7 @@ import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 import { z } from 'zod';
 
@@ -13,6 +13,7 @@ import {
   claudeHooksDisabled,
   guardCommand,
   windowsGuardCommand,
+  windowsProfileFolder,
   withClaudeGuard,
   withCodexGuard,
   withWindowsClaudeGuard,
@@ -171,8 +172,8 @@ test('Windows: the guard runs in WSL before Bash, PowerShell, Read, Grep and Glo
   for (const tool of ['Bash', 'PowerShell', 'Read', 'Grep', 'Glob'])
     expect(new RegExp(`^(?:${ours.matcher})$`).test(tool)).toBe(true);
   expect(ours.hooks[0]?.command).toBe(
-    'wsl.exe -d Ubuntu -u agent -e //usr/bin/timeout -k 2 15 //home/agent/.bun/bin/bun ' +
-      '//home/agent/code/werkflow-app/.claude/hooks/refuse-boat-key-reads.ts --json',
+    'wsl.exe -d Ubuntu -u agent -e //bin/sh //home/agent/code/werkflow-app/.claude/hooks/refuse-boat-key-reads-from-windows.sh ' +
+      '//usr/bin/timeout 15 //home/agent/.bun/bin/bun //home/agent/code/werkflow-app/.claude/hooks/refuse-boat-key-reads.ts',
   );
   expect(ours.hooks[0]?.onFailure).toBe('block');
   expect(withWindowsClaudeGuard(once, wslGuard)).toBe(once);
@@ -181,6 +182,25 @@ test('Windows: the guard runs in WSL before Bash, PowerShell, Read, Grep and Glo
     withWindowsClaudeGuard(once, { ...wslGuard, hook: '/elsewhere/.claude/hooks/refuse-boat-key-reads.ts' }),
   );
   expect(moved.hooks.PreToolUse).toHaveLength(1);
+  // The entry an earlier install wrote, which ran the guard without the runner script, is replaced too.
+  const earlier = JSON.stringify({
+    hooks: {
+      PreToolUse: [
+        {
+          matcher: 'Bash|PowerShell|Read|Grep|Glob',
+          hooks: [
+            {
+              type: 'command',
+              command:
+                'wsl.exe -d Ubuntu -u agent -e //usr/bin/timeout -k 2 15 //home/agent/.bun/bin/bun ' +
+                '//home/agent/code/werkflow-app/.claude/hooks/refuse-boat-key-reads.ts --json',
+            },
+          ],
+        },
+      ],
+    },
+  });
+  expect(read(withWindowsClaudeGuard(earlier, wslGuard)).hooks.PreToolUse).toEqual(settings.hooks.PreToolUse);
 });
 
 test('Windows: a path or name that Git Bash or PowerShell would read as syntax stops the install', () => {
@@ -195,7 +215,8 @@ test('Windows: a path or name that Git Bash or PowerShell would read as syntax s
 });
 
 // The part after `wsl.exe -d <distro> -u <user> -e` is what WSL runs; Linux reads each `//` path as `/`.
-test('Windows: the command WSL runs answers a refusal as a deny decision and refuses when the guard is missing', () => {
+// A Claude Code version without `onFailure` lets a failing hook through, so a failure in WSL answers deny.
+test('Windows: the command WSL runs answers a refusal, a broken guard and a missing Bun as a deny decision', () => {
   const real = {
     ...wslGuard,
     timeout: Bun.which('timeout') ?? '/usr/bin/timeout',
@@ -210,13 +231,33 @@ test('Windows: the command WSL runs answers a refusal as a deny decision and ref
   };
   const call = (command: string) =>
     JSON.stringify({ tool_name: 'PowerShell', tool_input: { command }, cwd: 'C:\\Users\\Erika' });
-  const refused = inWsl(real, call('wsl.exe cat ~/willert/guard-check'));
-  expect(refused.status).toBe(0);
-  expect(refused.stdout).toContain('"permissionDecision":"deny"');
+  const decision = z.object({
+    hookSpecificOutput: z.object({ permissionDecision: z.string(), permissionDecisionReason: z.string() }),
+  });
+  const denied = (run: { status: number | null; stdout: string }) => ({
+    status: run.status,
+    decision: decision.parse(JSON.parse(run.stdout)).hookSpecificOutput.permissionDecision,
+  });
+  expect(denied(inWsl(real, call('wsl.exe cat ~/willert/guard-check')))).toEqual({
+    status: 0,
+    decision: 'deny',
+  });
   const passed = inWsl(real, call('Get-ChildItem C:\\Users\\Erika'));
   expect({ status: passed.status, stdout: passed.stdout }).toEqual({ status: 0, stdout: '' });
-  const missing = inWsl({ ...real, hook: '/nowhere/refuse-boat-key-reads.ts' }, call('git status'));
-  expect(missing.status).not.toBe(0);
+  // WSL runs the runner script next to the guard, which answers a Bun it cannot start itself.
+  const runner = resolve(import.meta.dir, '../../.claude/hooks/refuse-boat-key-reads-from-windows.sh');
+  expect(windowsGuardCommand(real)).toContain(` /${runner} `);
+  const noBun = spawnSync('/bin/sh', [runner, real.timeout, '15', '/nowhere/bun', real.hook], {
+    input: call('git status'),
+    encoding: 'utf8',
+  });
+  expect(denied(noBun)).toEqual({ status: 0, decision: 'deny' });
+  // A guard file that is missing or a Bun that fails: each is a failure the runner answers itself.
+  for (const guard of [
+    { ...real, hook: resolve(dirname(real.hook), 'missing-guard.ts') },
+    { ...real, bun: Bun.which('false') ?? '/usr/bin/false' },
+  ])
+    expect(denied(inWsl(guard, call('git status'))), guard.bun).toEqual({ status: 0, decision: 'deny' });
 });
 
 test('an install keeps a custom hook that wraps the guard, on Windows and in WSL', () => {
@@ -228,4 +269,18 @@ test('an install keeps a custom hook that wraps the guard, on Windows and in WSL
     expect(
       read(installed).hooks.PreToolUse.flatMap((entry) => entry.hooks.map((each) => each.command)),
     ).toContain(wrapper);
+});
+
+// CodeRabbit on werk-flow/werkflow-app#897: cmd.exe writes the console's code page unless `/u` asks for
+// UTF-16LE, which spells a folder with umlauts differently.
+test('Windows: the user folder from cmd.exe /u keeps its letters, and no folder stops the install', () => {
+  const echoed = (text: string) => new Uint8Array(Buffer.from(text, 'utf16le'));
+  expect(windowsProfileFolder(echoed('C:\\Users\\Erika\r\n'))).toBe('C:\\Users\\Erika');
+  expect(windowsProfileFolder(echoed('\uFEFFC:\\Users\\Jörg Müßig\r\n'))).toBe('C:\\Users\\Jörg Müßig');
+  // The same folder in code page 850, as cmd.exe writes it without /u, is no folder.
+  expect(windowsProfileFolder(new Uint8Array(Buffer.from('C:\\Users\\J\x94rg\r\n', 'latin1')))).toBe(
+    undefined,
+  );
+  for (const text of ['%USERPROFILE%\r\n', '', '\r\n'])
+    expect(windowsProfileFolder(echoed(text)), JSON.stringify(text)).toBeUndefined();
 });

@@ -18,7 +18,8 @@ import { shellCommand } from '../../lib/testing/runner/edit-guard';
  *
  * With `--json` it refuses with Claude Code's deny answer on stdout and exit 0 instead: a Windows
  * session runs it through wsl.exe from Git Bash or PowerShell (lib/security/user-guard-install.ts),
- * and PowerShell may not pass exit 2 on. Any other failure still exits non-zero, which that hook blocks.
+ * and PowerShell may not pass exit 2 on. Any other failure still exits non-zero, which the Windows
+ * runner (refuse-boat-key-reads-from-windows.sh) answers with a deny decision too.
  */
 
 /** Refuses the call with the reason and ends the hook. */

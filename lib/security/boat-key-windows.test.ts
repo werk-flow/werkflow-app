@@ -257,3 +257,23 @@ test('a comma list of paths names each member to the direct check', () => {
   expect(powerShell('Get-ChildItem -LiteralPath:code,willert')).toContain('Willert');
   expect(powerShell('Get-ChildItem -LiteralPath code,scripts')).toBeUndefined();
 });
+
+// CodeRabbit on werk-flow/werkflow-app#897: a block comment hides the rest of a PowerShell line
+// from the shell reader, and a Linux program wsl.exe starts reads a quoted wildcard as text.
+test('a PowerShell block comment is refused, and a quoted wildcard after wsl.exe -e stays text', () => {
+  const powerShell = (command: string, cwd = windowsCwd) =>
+    boatKeyCommandRefusal(command, { ...context, cwd }, 'powershell');
+  // The folder's name alone already refuses; a listing of the home folder hid behind the comment.
+  expect(
+    powerShell("Get-ChildItem <# inventory #> -Recurse '\\\\wsl$\\Ubuntu\\home\\agent\\willert'"),
+  ).toContain('Willert');
+  for (const command of [
+    'Get-ChildItem <#x#> -Recurse \\\\wsl.localhost\\Ubuntu\\home\\agent',
+    'gci <# a\nb #> -r',
+  ])
+    expect(powerShell(command, '\\\\wsl$\\Ubuntu\\home\\agent'), command).toContain('block comment');
+  expect(powerShell('wsl.exe --cd /home/agent -e find code -name "*.ts"')).toBeUndefined();
+  expect(powerShell('wsl.exe --cd /home/agent -e find . -name "*.pdf"')).toContain('Willert');
+  // A native cmdlet still expands a quoted wildcard.
+  expect(powerShell("Get-ChildItem -Recurse '\\\\wsl$\\Ubuntu\\home\\agent\\w*'")).toContain('Willert');
+});
