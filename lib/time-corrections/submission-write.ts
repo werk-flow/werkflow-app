@@ -140,6 +140,8 @@ export function timeCorrectionFailureCode(message: string): TimeCorrectionRpcFai
     return 'time_correction_stale_source';
   // Another open request already covers this source.
   if (/time_correction_requests_open_scope_unique/.test(message)) return 'time_correction_already_open';
+  // Another correction call recorded this operation id while the request was being written.
+  if (/time_correction_events_operation_id_key/.test(message)) return 'time_correction_idempotency_conflict';
   return RPC_FAILURES.find((code) => message.includes(code)) ?? 'request_failed';
 }
 

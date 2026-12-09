@@ -40,18 +40,32 @@ insert into public.organization_members (organization_id, user_id, role)
 values
   ('71500000-0000-4000-8000-000000000010', '71500000-0000-4000-8000-000000000002', 'employee'),
   ('71500000-0000-4000-8000-000000000010', '71500000-0000-4000-8000-000000000003', 'employee');
-insert into public.time_periods (organization_id, period_start_date, period_end_date, prepared_by, state)
-values (
-  '71500000-0000-4000-8000-000000000010', '2026-09-01', '2026-09-30',
-  '71500000-0000-4000-8000-000000000001', 'closed'
+-- A closed September. Its close version only satisfies the closed state's
+-- constraint; the replica role skips the foreign keys to a calculation.
+set local session_replication_role = replica;
+insert into public.time_periods (
+  id, organization_id, period_start_date, period_end_date, prepared_by, state, current_close_version_id
+) values (
+  '71500000-0000-4000-8000-000000000030', '71500000-0000-4000-8000-000000000010', '2026-09-01', '2026-09-30',
+  '71500000-0000-4000-8000-000000000001', 'closed', '71500000-0000-4000-8000-000000000032'
 );
+insert into public.time_period_close_versions (
+  id, organization_id, period_id, calculation_id, closed_by, version, source_fingerprint,
+  opening_balance_total_minutes, period_delta_total_minutes, closing_balance_total_minutes
+) values (
+  '71500000-0000-4000-8000-000000000032', '71500000-0000-4000-8000-000000000010',
+  '71500000-0000-4000-8000-000000000030', '71500000-0000-4000-8000-000000000031',
+  '71500000-0000-4000-8000-000000000001', 1, repeat('a', 64), 0, 0, 0
+);
+set local session_replication_role = origin;
 
 create function pg_temp.file_request(
   p_actor_id uuid,
   p_operation_id uuid,
   p_reason text,
   p_request_hash text,
-  p_proposed_snapshot jsonb default '{"schemaVersion":1,"facts":[]}'::jsonb
+  p_proposed_snapshot jsonb default '{"schemaVersion":1,"facts":[]}'::jsonb,
+  p_before_snapshot jsonb default '{"schemaVersion":1,"facts":[]}'::jsonb
 ) returns jsonb language sql as $$
   select public.create_time_correction_request(
     p_organization_id => '71500000-0000-4000-8000-000000000010',
@@ -65,7 +79,7 @@ create function pg_temp.file_request(
     p_reason => p_reason,
     p_source_scope_key => repeat('a', 64),
     p_source_fingerprint => repeat('b', 64),
-    p_before_snapshot => '{"schemaVersion":1,"facts":[]}'::jsonb,
+    p_before_snapshot => p_before_snapshot,
     p_proposed_snapshot => p_proposed_snapshot,
     p_sources => '[]'::jsonb,
     p_request_hash => p_request_hash
@@ -181,6 +195,17 @@ begin
   if exists (select 1 from public.time_correction_events
       where operation_id = '71500000-0000-4000-8000-000000000023')
   then raise exception 'a refused proposal in a closed month left an event'; end if;
+  -- A deletion proposes nothing; its recorded fact in the closed month is refused too.
+  begin
+    perform pg_temp.file_request(
+      v_employee, '71500000-0000-4000-8000-000000000025', 'Doppelt gebucht', repeat('c', 64),
+      '{"schemaVersion":1,"facts":[]}'::jsonb,
+      '{"schemaVersion":1,"facts":[{"timestamp":"2026-09-15T06:00:00Z"}]}'::jsonb
+    );
+    raise exception 'a deletion in a closed month was filed';
+  exception when others then
+    if sqlerrm <> 'period_closed' then raise; end if;
+  end;
 
   -- A withdrawal's operation id is no filing to replay, even for its own actor.
   perform public.withdraw_time_correction(

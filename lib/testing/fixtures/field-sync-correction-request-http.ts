@@ -423,6 +423,11 @@ for (const [message, expected] of [
     'duplicate key value violates unique constraint "time_correction_requests_open_scope_unique"',
     { outcome: 'conflict', code: 'version_conflict' },
   ],
+  // Another correction call took the operation id while this request was written.
+  [
+    'duplicate key value violates unique constraint "time_correction_events_operation_id_key"',
+    { outcome: 'rejected', code: 'idempotency_conflict' },
+  ],
   ['time_correction_not_responsible', forbidden],
   ['connection reset', { outcome: 'retry', code: 'unavailable' }],
 ] as const) {

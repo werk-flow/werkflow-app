@@ -12,10 +12,11 @@
 -- no resend either. A new filing takes the organization's period order lock
 -- that close_time_period and reopen take
 -- (20261107230000_serialize_period_close_and_reopen_per_organization.sql) and
--- refuses a proposed fact in a closed month with `period_closed`, by the
--- close's own pending-correction rule. A close and a filing then see each
--- other: the close refuses while the request is open, or the request is
--- refused once the month is closed.
+-- refuses a recorded or proposed fact in a closed month with `period_closed`,
+-- by the Berlin month bounds the close's pending-correction rule uses. A
+-- deletion proposes no fact, so its recorded facts count too, as on
+-- application. A close then never closes under a filing in progress, and a
+-- filing after it is refused.
 --
 -- Expand-only: the wrapper's new parameter defaults to null, so the deployed
 -- build's 12-argument call resolves to it unchanged, and an operation filed
@@ -112,7 +113,8 @@ begin
       select 1
       from public.time_periods period
       cross join lateral jsonb_array_elements(
-        coalesce(p_proposed_snapshot -> 'facts', '[]'::jsonb)
+        coalesce(p_before_snapshot -> 'facts', '[]'::jsonb)
+          || coalesce(p_proposed_snapshot -> 'facts', '[]'::jsonb)
       ) fact
       where period.organization_id = p_organization_id
         and period.state = 'closed'

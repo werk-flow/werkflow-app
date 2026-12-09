@@ -463,3 +463,10 @@ Decided for werk-flow/werkflow-planning#715 after review. It refines [the phone 
 - **A month closed during the send.** The database function backs the closed-period refusal: a new request takes the lock a period close takes and refuses a proposed time in a closed month with `period_closed`. A close and a request then see each other; the close refuses while the request is open.
 - **An open request on the same source.** A new operation for a source another open request already covers answers `conflict` with `version_conflict`, never `retry`.
 - **Only the filing answers a resend.** An operation id a withdrawal or a decision used answers `rejected` with `idempotency_conflict`.
+
+## Amendment 2026-12-09: a deletion's recorded time in a closed month
+
+Decided for werk-flow/werkflow-planning#715 after review. It narrows [correction request refusals the database settles](#amendment-2026-12-09-correction-request-refusals-the-database-settles).
+
+- **Recorded facts count.** A deletion proposes no fact, so the database function checks the recorded facts of a new request too, as the application guard does. A request with either in a closed month answers `rejected` with `closed_period`.
+- **The close's own rule is unchanged.** The close's pending-correction check reads proposed facts only. A pending deletion therefore does not hold a close, and its approval is then refused by the application guard. Changing the close is outside this issue.
