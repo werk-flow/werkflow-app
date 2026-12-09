@@ -35,8 +35,9 @@
 --    the series a plain Rechnung takes, so a rollback's settings page and
 --    issue of a Rechnung keep working.
 --
--- Expand-only: two new tables, a nullable column with its key, new functions
--- and triggers, issue_invoice, cancel_invoice,
+-- Expand-only: two new tables, a nullable column with its key (not valid, so
+-- no scan of invoices; a later release validates it), new functions and
+-- triggers, issue_invoice, cancel_invoice,
 -- advance_invoice_series, get_invoice_settings and save_invoice_settings
 -- replaced with their signatures.
 -- Rollback: the previous release checks every issue under the number of the
@@ -151,7 +152,7 @@ select app_private.start_invoice_number_series(organization.id) from public.orga
 alter table public.invoices add column series_id uuid;
 -- @destructive: after release 7a6be1e7d6f0d90c39e5a47f0ff57d0b39b8a31a: that release writes series_id nowhere; every issue it makes runs through issue_invoice, whose trigger here names the series
 alter table public.invoices add constraint invoices_series_fk foreign key (series_id, organization_id)
-  references public.invoice_number_series (id, organization_id);
+  references public.invoice_number_series (id, organization_id) not valid;
 create index invoices_series_idx on public.invoices (series_id, organization_id) where series_id is not null;
 -- Every issued invoice took R4's one series. The guard of issued invoices refuses any change, this one too.
 alter table public.invoices disable trigger guard_issued_invoice;
@@ -160,8 +161,9 @@ from public.invoice_number_series series
 where series.organization_id = invoice.organization_id and invoice.status <> 'entwurf';
 alter table public.invoices enable trigger guard_issued_invoice;
 
--- The sequence and number of a series, as R4's for invoice_settings.
-create function app_private.next_invoice_sequence(p_series public.invoice_number_series, p_year integer)
+-- The sequence and number of a series, as R4's next_invoice_sequence and format_invoice_number for
+-- invoice_settings. New names, so the previous release's calls keep R4's signatures.
+create function app_private.next_series_invoice_sequence(p_series public.invoice_number_series, p_year integer)
 returns integer
 language sql
 immutable
@@ -172,7 +174,7 @@ as $$
     else p_series.next_number
   end;
 $$;
-create function app_private.format_invoice_number(
+create function app_private.format_series_invoice_number(
   p_series public.invoice_number_series,
   p_year integer,
   p_sequence integer
@@ -186,12 +188,12 @@ as $$
     || case when p_series.number_with_year then p_year::text || '-' else '' end
     || lpad(p_sequence::text, greatest(p_series.number_min_digits, length(p_sequence::text)), '0');
 $$;
-revoke all on function app_private.next_invoice_sequence(public.invoice_number_series, integer)
+revoke all on function app_private.next_series_invoice_sequence(public.invoice_number_series, integer)
   from public, anon, authenticated;
-revoke all on function app_private.format_invoice_number(public.invoice_number_series, integer, integer)
+revoke all on function app_private.format_series_invoice_number(public.invoice_number_series, integer, integer)
   from public, anon, authenticated;
-grant execute on function app_private.next_invoice_sequence(public.invoice_number_series, integer) to service_role;
-grant execute on function app_private.format_invoice_number(public.invoice_number_series, integer, integer)
+grant execute on function app_private.next_series_invoice_sequence(public.invoice_number_series, integer) to service_role;
+grant execute on function app_private.format_series_invoice_number(public.invoice_number_series, integer, integer)
   to service_role;
 
 -- Whether two prefixes could print the same number: one equals the other or extends it by digits and
@@ -251,13 +253,13 @@ begin
   then
     -- One step past the number an issued invoice of that year holds. The year never goes back: an
     -- earlier year's numbers are issued.
-    v_sequence := app_private.next_invoice_sequence(old, new.number_year);
+    v_sequence := app_private.next_series_invoice_sequence(old, new.number_year);
     if new.number_year is null or new.number_year < coalesce(old.number_year, new.number_year)
       or new.next_number is distinct from v_sequence + 1
       or not exists (
         select 1 from public.invoices invoice
         where invoice.organization_id = old.organization_id and invoice.series_id = old.id
-          and invoice.invoice_number = app_private.format_invoice_number(old, new.number_year, v_sequence)
+          and invoice.invoice_number = app_private.format_series_invoice_number(old, new.number_year, v_sequence)
           and invoice.status <> 'entwurf'
           and extract(year from invoice.issue_date) = new.number_year)
     then
@@ -439,10 +441,10 @@ begin
   select * into v_series from public.invoice_number_series series
   where series.id = new.series_id and series.organization_id = new.organization_id
   for update;
-  v_sequence := app_private.next_invoice_sequence(v_series, v_year);
+  v_sequence := app_private.next_series_invoice_sequence(v_series, v_year);
   if v_series.id is null or v_year < coalesce(v_series.number_year, v_year)
     or v_sequence >= 999999999
-    or new.invoice_number is distinct from app_private.format_invoice_number(v_series, v_year, v_sequence)
+    or new.invoice_number is distinct from app_private.format_series_invoice_number(v_series, v_year, v_sequence)
   then
     raise exception 'invoice_number_moved';
   end if;
@@ -532,8 +534,8 @@ begin
   -- midnight on New Year's Eve must not write the series back to the old year.
   v_issue_date := (clock_timestamp() at time zone 'Europe/Berlin')::date;
   v_year := extract(year from v_issue_date)::integer;
-  v_sequence := app_private.next_invoice_sequence(v_series, v_year);
-  v_number := app_private.format_invoice_number(v_series, v_year, v_sequence);
+  v_sequence := app_private.next_series_invoice_sequence(v_series, v_year);
+  v_number := app_private.format_series_invoice_number(v_series, v_year, v_sequence);
   if v_sequence >= 999999999 then
     raise exception 'invoice_numbers_exhausted';
   end if;
@@ -668,12 +670,12 @@ begin
   -- The day once the lock is held, as issue_invoice reads it, not when the transaction began.
   v_issue_date := (clock_timestamp() at time zone 'Europe/Berlin')::date;
   v_year := extract(year from v_issue_date)::integer;
-  v_sequence := app_private.next_invoice_sequence(v_series, v_year);
+  v_sequence := app_private.next_series_invoice_sequence(v_series, v_year);
   -- A used-up series has no number for the Stornorechnung; the server sends an empty number then.
   if v_sequence >= 999999999 then
     raise exception 'invoice_numbers_exhausted';
   end if;
-  v_number := app_private.format_invoice_number(v_series, v_year, v_sequence);
+  v_number := app_private.format_series_invoice_number(v_series, v_year, v_sequence);
   if v_issue_date is distinct from p_expected_issue_date or v_number is distinct from p_expected_number then
     raise exception 'invoice_number_moved';
   end if;
@@ -801,10 +803,10 @@ begin
   if not found then
     return null;
   end if;
-  v_sequence := app_private.next_invoice_sequence(v_series, v_year);
+  v_sequence := app_private.next_series_invoice_sequence(v_series, v_year);
   return jsonb_build_object(
     'nextInvoiceNumber', case when v_sequence < 999999999
-      then app_private.format_invoice_number(v_series, v_year, v_sequence) end,
+      then app_private.format_series_invoice_number(v_series, v_year, v_sequence) end,
     'releaseRequired', coalesce((
       select settings.release_required from public.invoice_settings settings
       where settings.organization_id = p_organization_id), false)
@@ -834,14 +836,14 @@ as $$
         'nextNumber', next.sequence,
         -- None once issue_invoice refuses the sequence: a used-up series advertises no number.
         'nextInvoiceNumber', case when next.sequence < 999999999
-          then app_private.format_invoice_number(series, next.year, next.sequence) end,
+          then app_private.format_series_invoice_number(series, next.year, next.sequence) end,
         'numbersFixed', series.first_issued_at is not null,
         'active', series.active,
         'version', series.version
       ) order by series.created_at, series.id)
       from public.invoice_number_series series
       cross join lateral (
-        select today.year, app_private.next_invoice_sequence(series, today.year) as sequence
+        select today.year, app_private.next_series_invoice_sequence(series, today.year) as sequence
         from (select extract(year from (now() at time zone 'Europe/Berlin'))::integer as year) today
       ) next
       where series.organization_id = p_organization_id), '[]'::jsonb),
@@ -1059,7 +1061,7 @@ begin
   join public.invoice_number_series series
     on series.id = map.series_id and series.organization_id = map.organization_id
   where map.organization_id = p_organization_id and map.kind = 'rechnung';
-  v_sequence := app_private.next_invoice_sequence(v_series, v_year);
+  v_sequence := app_private.next_series_invoice_sequence(v_series, v_year);
   return jsonb_build_object(
     'version', v_version,
     'numberPrefix', v_series.number_prefix,
@@ -1068,7 +1070,7 @@ begin
     'nextNumber', v_sequence,
     -- None once issue_invoice refuses the sequence: an exhausted series advertises no number.
     'nextInvoiceNumber', case when v_sequence < 999999999
-      then app_private.format_invoice_number(v_series, v_year, v_sequence) end,
+      then app_private.format_series_invoice_number(v_series, v_year, v_sequence) end,
     -- The Berlin year the preview is for; a save of the series read in another year is refused.
     'numberYear', v_year,
     'numbersFixed', v_series.first_issued_at is not null,

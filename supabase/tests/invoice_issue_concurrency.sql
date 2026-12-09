@@ -2,7 +2,7 @@
 -- invoice under it, and an issue whose transaction rolls back uses no number
 -- (migration 20270205090000_issue_invoices_with_gapless_numbers.sql), in
 -- each series of the organization
--- (migration 20271105100002_issue_each_invoice_kind_from_its_number_series.sql). The
+-- (migration 20271204100001_issue_each_invoice_kind_from_its_number_series.sql). The
 -- first session issues a draft and keeps its transaction open; the second
 -- session's issue, checked under the same number, waits for the series' row
 -- lock and, once the first commits, is refused invoice_number_moved without
