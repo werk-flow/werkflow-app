@@ -1,3 +1,4 @@
+import { readLimitedJson } from '../lib/http/response-body';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -23,12 +24,19 @@ import {
   writeRefusedOutcome,
 } from '../lib/security/staging-agent-keys';
 import { BROWSERBASE_API } from '../lib/security/browserbase';
+import {
+  namesProdKeyFile,
+  prodKeyEntries,
+  prodKeyOutcome,
+  unlinkProdKeyLinks,
+} from '../lib/security/prod-key-file';
 import { supabaseProjectRefs } from '../lib/security/production-access';
 import { STAGING_ORIGIN } from '../lib/testing/staging/boundary';
 
 /**
  * `bun run agent-access:check` proves that this machine's agent keys reach DEV, staging, the
- * Stripe sandbox and Browserbase, and nothing more (docs/technical/machine-setup.md, "Agent keys"). It prints each
+ * Stripe sandbox and Browserbase, and nothing more (docs/technical/machine-setup.md, "Agent keys"), and that
+ * no worktree of this repository holds the PROD key file or a link by its name. It prints each
  * check's name and `ok`, `failed` or `missing`, never a value or a response body, and exits 1 on
  * anything but `ok`. A failed write probe adds a line that names the condition that failed. A request that fails or times out fails its check. It sends a key only when the
  * key has its shape, so a live Stripe key never leaves the machine.
@@ -86,7 +94,7 @@ async function readOnlyModeOff(token: string, ref: string): Promise<Outcome> {
       await response.body?.cancel();
       return readOnlyModeOffOutcome(response.status, undefined);
     }
-    return readOnlyModeOffOutcome(200, await response.json());
+    return readOnlyModeOffOutcome(200, await readLimitedJson(response, 4 * 1024 * 1024));
   } catch {
     return { verdict: 'failed', reason: "DEV's read-only state could not be read" };
   }
@@ -107,7 +115,8 @@ async function writeRefused(token: string): Promise<Outcome> {
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ query: 'create temporary table agent_access_write_probe (id int)' }),
     });
-    if (response.status === 400) return [400, queryErrorSqlState(await response.json())];
+    if (response.status === 400)
+      return [400, queryErrorSqlState(await readLimitedJson(response, 4 * 1024 * 1024))];
     await response.body?.cancel();
     return [response.status, undefined];
   };
@@ -141,7 +150,7 @@ async function sandboxOnly(key: string): Promise<Verdict> {
       headers: { Authorization: `Bearer ${key}` },
     });
     if (!response.ok) return statusVerdict(response, () => 'failed');
-    return sandboxVerdict(await response.json());
+    return sandboxVerdict(await readLimitedJson(response, 4 * 1024 * 1024));
   });
 }
 
@@ -180,7 +189,7 @@ function readKeys(): StagingAgentKeys | undefined {
   try {
     return readStagingAgentKeys(home);
   } catch {
-    // The reader's error names only the file; the verdict says `failed`.
+    // -- Undefined produces a failed credential verdict, never an access-check pass.
     return undefined;
   }
 }
@@ -238,8 +247,9 @@ async function check(): Promise<boolean> {
     tokenVerdicts.set(token, verdict);
     return verdict;
   };
+  // The PROD key file is never read, in any case a case-insensitive volume resolves: its own check below fails on it.
   const envFiles = readdirSync(checkout)
-    .filter((name) => name.startsWith('.env'))
+    .filter((name) => name.startsWith('.env') && !namesProdKeyFile(name))
     .sort();
   for (const name of envFiles) {
     const tokens = envFileValues(join(checkout, name), 'SUPABASE_ACCESS_TOKEN');
@@ -262,6 +272,11 @@ async function check(): Promise<boolean> {
     const verdict = modeVerdict(join(checkout, name), 'file');
     if (verdict !== 'missing') lines.push([`${name} mode 600`, verdict]);
   }
+
+  lines.push([
+    'no PROD key file or link by its name in any worktree',
+    prodKeyOutcome(prodKeyEntries(checkout)),
+  ]);
 
   let passed = true;
   for (const [name, pending] of lines) {
@@ -315,5 +330,25 @@ function install(args: readonly string[]): boolean {
   return true;
 }
 
+/**
+ * `bun run prod-key:unlink` removes every link by the PROD key file's name from this repository's
+ * worktrees, without reading a target. A file by that name stays: it is the owner's to delete.
+ */
+function unlinkProdKey(): boolean {
+  const entries = prodKeyEntries(checkout);
+  if ('failed' in entries) {
+    console.error(`[agent-access] ${entries.failed}. Nothing was removed.`);
+    return false;
+  }
+  const { removed, failed } = unlinkProdKeyLinks(entries.links);
+  console.log(`[agent-access] removed ${removed.length} link(s) by the PROD key file's name.`);
+  for (const path of failed) console.error(`[agent-access] could not remove ${path}.`);
+  const outcome = prodKeyOutcome(prodKeyEntries(checkout));
+  if (outcome.verdict === 'failed') console.error(`[agent-access] still failed: ${outcome.reason}`);
+  return outcome.verdict === 'ok';
+}
+
 const [mode, ...args] = process.argv.slice(2);
-process.exitCode = (mode === 'install' ? install(args) : await check()) ? 0 : 1;
+const passed =
+  mode === 'install' ? install(args) : mode === 'unlink-prod-key' ? unlinkProdKey() : await check();
+process.exitCode = passed ? 0 : 1;

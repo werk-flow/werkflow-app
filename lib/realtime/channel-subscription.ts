@@ -14,7 +14,6 @@ type Channel = {
 type SubscriptionOptions = {
   topicPrefix: string;
   open: (topic: string, isCancelled: () => boolean) => Channel;
-  disconnectIfIdle: () => void;
   registry: ListenerRegistry;
   dataset: DOMStringMap;
 };
@@ -85,7 +84,6 @@ function watchDatabaseSubscription(
 export function startRealtimeSubscription({
   topicPrefix,
   open,
-  disconnectIfIdle,
   registry,
   dataset,
 }: SubscriptionOptions): () => void {
@@ -94,13 +92,12 @@ export function startRealtimeSubscription({
   let retry: ReturnType<typeof setTimeout> | undefined;
   let close: () => void;
 
+  // Leave only the channel. The browser client owns the shared socket: disconnecting
+  // it when this was the last channel would close it under a replacement provider
+  // whose channel is still being opened, such as after an organization switch.
   async function leaveChannel(channel: Channel) {
-    try {
-      const result = await channel.unsubscribe();
-      if (result === 'error') throw new Error('Realtime channel leave failed');
-    } finally {
-      if (stopped) disconnectIfIdle();
-    }
+    const result = await channel.unsubscribe();
+    if (result === 'error') throw new Error('Realtime channel leave failed');
   }
 
   function connect() {
@@ -123,8 +120,7 @@ export function startRealtimeSubscription({
           recovering = true;
           registry.dispatchAll();
         }
-        // Wait for the topic to be removed. removeChannel also disconnects
-        // the last socket, which prevents an immediate rejoin.
+        // Wait for the topic to be removed before rejoining.
         void leaveChannel(channel)
           .then(() => {
             if (stopped) return;
@@ -153,7 +149,6 @@ export function startRealtimeSubscription({
     stopped = true;
     clearTimeout(retry);
     close();
-    disconnectIfIdle();
     registry.leave();
     delete dataset.realtimeState;
     delete dataset.realtimePostgresState;

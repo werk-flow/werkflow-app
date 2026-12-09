@@ -3,13 +3,16 @@
 import { Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
 
+import { InvoiceFromWorkButton } from '@/components/auftraege/billing/invoice-from-work-button';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
+import { TextLink } from '@/components/ui/text-link';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { formatEuroCents } from '@/lib/document-rendering/format';
+import { billingReviewHref } from '@/lib/orders/billing-types';
 import {
   CHARGING_BASIS_KIND_LABELS,
   ORDER_CHANNEL_LABELS,
@@ -24,15 +27,16 @@ import { WorkChargingBasisDialog } from './work-charging-basis-dialog';
 import { SkontoTermsLine } from './work-skonto-terms';
 
 /**
- * Whether the work holds an order from an accepted offer (for a job, also
- * its project's): `unknown` while the order read failed.
+ * Whether the work holds an order from an accepted offer, `project` for a job
+ * whose project holds one: `unknown` while the order read failed.
  */
-type WorkOrderState = 'none' | 'present' | 'unknown';
+type WorkOrderState = 'none' | 'present' | 'project' | 'unknown';
 
 /**
  * „Abrechnungsgrundlage“ of a job or project for Admin and Büro: the newest
  * version is the work's order baseline, the older ones stay readable below
- * it. Only work confirmed without an order records one. Work with an order has
+ * it. Only work confirmed without an order records one, and reviews and bills
+ * by it („Abrechnung prüfen“, „Alles Offene abrechnen“). Work with an order has
  * its Auftragsumfang instead, and versions it kept from before read as
  * superseded; while the order read failed, the versions show without an
  * action and the orders section reports the failure.
@@ -59,23 +63,37 @@ export function WorkChargingBasisSection({
   if (order !== 'none' && !current) return null;
   return (
     <section aria-labelledby="work-charging-basis-title" className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <SectionTitle id="work-charging-basis-title">Abrechnungsgrundlage</SectionTitle>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <SectionTitle id="work-charging-basis-title" className="mr-auto">
+          Abrechnungsgrundlage
+        </SectionTitle>
         {order === 'none' && current && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={!hydrated}
-            onClick={() => setOpen(true)}
-          >
-            <Pencil className="size-4" />
-            Ändern
-          </Button>
+          <>
+            <TextLink href={billingReviewHref(target)}>Abrechnung prüfen</TextLink>
+            <InvoiceFromWorkButton work={target} />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!hydrated}
+              onClick={() => setOpen(true)}
+            >
+              <Pencil className="size-4" />
+              Ändern
+            </Button>
+          </>
+        )}
+        {/* The steps saved before the project's order superseded the version stay open for corrections. */}
+        {order === 'project' && current && (
+          <TextLink href={billingReviewHref(target)}>Abrechnung prüfen</TextLink>
         )}
       </div>
       {current ? (
-        <ChargingBasisVersions current={current} earlier={earlier} superseded={order === 'present'} />
+        <ChargingBasisVersions
+          current={current}
+          earlier={earlier}
+          superseded={order === 'present' || order === 'project'}
+        />
       ) : (
         <div className="space-y-3 rounded-lg border bg-card p-4 shadow-xs">
           <EmptyState size="compact" title="Keine Abrechnungsgrundlage erfasst." />

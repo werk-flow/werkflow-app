@@ -20,6 +20,7 @@ export const MANAGER_PHONE_ROUTES = [
   '/angebote',
   '/angebote/leistungen',
   '/angebote/leistungspakete',
+  '/angebote/textbausteine',
   '/rechnungen',
   '/rechnungen/freigabe',
   '/service/faelle',
@@ -63,6 +64,7 @@ export const DYNAMIC_PHONE_ROUTES = [
   '/service/wartung/vertraege/[coverageNumber]',
   '/zeiterfassung/perioden/[periodId]',
   '/inventar/zaehlung/[countId]',
+  '/inventar/bestellungen/[orderId]',
 ] as const;
 
 export const PHONE_REDIRECTS = [

@@ -63,6 +63,7 @@ function parsedJson(text: string): unknown {
     const value: unknown = JSON.parse(text);
     return value;
   } catch {
+    // -- The caller refuses an undefined payload instead of granting list-growth approval.
     return undefined;
   }
 }

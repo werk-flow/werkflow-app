@@ -222,6 +222,14 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     heading: 'Zählung',
   },
   {
+    id: 'bestellung',
+    role: 'admin',
+    covers: ['/inventar/bestellungen/[orderId]'],
+    route: async (_details, page, world) =>
+      (await detailDestination('/inventar/bestellungen/[orderId]', page, world, '')).route,
+    heading: 'Bestellung',
+  },
+  {
     id: 'angebote',
     role: 'admin',
     covers: ['/angebote'],
@@ -271,6 +279,13 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     role: 'admin',
     covers: ['/angebote/leistungspakete'],
     route: fixed('/angebote/leistungspakete'),
+    heading: 'Angebote',
+  },
+  {
+    id: 'angebote-textbausteine',
+    role: 'admin',
+    covers: ['/angebote/textbausteine'],
+    route: fixed('/angebote/textbausteine'),
     heading: 'Angebote',
   },
   {

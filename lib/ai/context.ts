@@ -148,7 +148,9 @@ export function serializedInput(
  * turn's message carries it; the saved message holds the person's words alone.
  */
 function subjectNote(subject: AiSubject): string {
-  return `(WerkFlow: Die Person hat den Auftrag mit der ID ${subject.id} geöffnet. Lies ihn mit auftrag_lesen und dieser ID als nummer.)`;
+  return subject.kind === 'auftrag'
+    ? `(WerkFlow: Die Person hat den Auftrag mit der ID ${subject.id} geöffnet. Lies ihn mit auftrag_lesen und dieser ID als nummer.)`
+    : `(WerkFlow: Die Person hat das Angebot mit der ID ${subject.id} geöffnet. Lies es mit angebot_lesen und dieser ID als nummer; positionen_entwerfen schreibt in dieses Angebot.)`;
 }
 
 /**

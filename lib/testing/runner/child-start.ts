@@ -32,6 +32,7 @@ export function thisEnvironmentId(environment: Environment): string | undefined 
   try {
     return readFileSync(join(home, 'userdata', 'environment-id'), 'utf8').trim() || undefined;
   } catch {
+    // -- Without a local environment id every named environment is conservatively measured as local.
     return undefined;
   }
 }
