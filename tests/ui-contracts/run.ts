@@ -392,6 +392,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/ai\/settings-actions$/ }, () => ({
               path: join(import.meta.dir, 'ai-settings-service-boundaries.ts'),
             }));
+            // „Was WerkFlow KI sich merkt“ saves through a held stand-in whose response renders the route.
+            builder.onResolve({ filter: /^@\/lib\/ai\/memory\/actions$/ }, () => ({
+              path: join(import.meta.dir, 'memory-service-boundaries.ts'),
+            }));
             builder.onResolve({ filter: /^@\/lib\/invoices\/actions$/ }, () => ({
               path: join(import.meta.dir, 'invoice-service-boundaries.ts'),
             }));
