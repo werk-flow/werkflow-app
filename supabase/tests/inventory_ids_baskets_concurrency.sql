@@ -45,7 +45,7 @@ begin
     opened_by, token_hash, expires_at) values
   ('c20b0000-0000-4000-8000-000000000010', 'nordrohr', 'c20b0000-0000-4000-8000-000000000030',
    'c20b0000-0000-4000-8000-000000000040', 'c20b0000-0000-4000-8000-000000000001',
-   encode(pg_catalog.sha256(convert_to('race-token', 'UTF8')), 'hex'), now() + interval '2 hours');
+   encode(pg_catalog.sha256(convert_to('race-token', 'UTF8')), 'hex'), now() + interval '45 minutes');
 end $$
 $setup$);
 
