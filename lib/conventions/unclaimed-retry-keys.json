@@ -89,6 +89,7 @@
   "public.revise_maintenance_plan(uuid, uuid, uuid, bigint, jsonb, text, uuid, uuid)",
   "public.revise_maintenance_plan_with_due_work(uuid, uuid, uuid, bigint, jsonb, text, uuid, uuid, date)",
   "public.revise_time_correction_request(uuid, uuid, uuid, bigint, text, text, text, jsonb, jsonb, jsonb)",
+  "public.save_ai_offer_draft(uuid, uuid, uuid, integer, uuid, jsonb, jsonb, uuid, text)",
   "public.save_billing_step(uuid, uuid, text, uuid, integer, uuid, uuid, jsonb, bigint)",
   "public.save_company_document_profile(uuid, uuid, integer, jsonb, uuid)",
   "public.save_invoice_draft(uuid, uuid, uuid, integer, uuid, jsonb, jsonb, jsonb)",
