@@ -5,6 +5,10 @@ import type { DraftLineSource } from './line-sources';
 // terms, lines and the totals the server computed
 // (supabase/migrations/20261219100000_keep_invoice_drafts_with_their_lines_and_totals.sql).
 
+/** The retryable refusal shared by invoice feedback and the sample download. */
+export const INVOICE_CHECK_UNAVAILABLE_MESSAGE =
+  'Die E-Rechnung konnte gerade nicht geprüft werden. Versuch es gleich noch einmal.';
+
 /** Every status the database check allows. `storniert`: an issued invoice a Stornorechnung cancels. */
 export const INVOICE_STATUSES = ['entwurf', 'ausgestellt', 'storniert'] as const;
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
