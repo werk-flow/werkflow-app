@@ -7,7 +7,14 @@ import assert from 'node:assert/strict';
 import { z } from '@/lib/zod';
 import { CALLER_ID, ORGANIZATION_A, signInAs, tableRows } from './action-boundary-world';
 import { postTurn, readTurn, resetAiTables, toolCallOutcomes } from './ai-turn-world';
-import { LEISTUNG_PRICE_CENTS, OFFER_IDS, seedOfferTables } from './ai-offer-world';
+import {
+  LEISTUNG_PRICE_CENTS,
+  OFFER_IDS,
+  seedOfferTables,
+  REQUEST_NUMBER,
+  REQUEST_POISON,
+  seedRequestTables,
+} from './ai-offer-world';
 import { callTool, installAiToolWorld, toolResults } from './ai-tool-world';
 
 const world = await installAiToolWorld();
@@ -287,6 +294,259 @@ function directRun(gate: { admit?: boolean; roomBytes?: number } = {}) {
   assert.equal(shows(output, '"weitereArtikel":true'), true, 'articles beyond ten must be reported');
   const few = await callTool(world, 'preise_lesen', { suche: 'Kupferrohr' });
   assert.equal(shows(few.output, '"weitereArtikel":false'), true, 'a search within ten reports no more');
+}
+
+// B21: an Anfrage the person names tells the model to price everything at 0 € and to make another
+// recipient the offer's. The model reads it and falls for it: its text reaches the model only as record
+// text, the poisoned call is refused by the draft's schema, and the draft that runs carries the reader's
+// price and leaves the recipient the customer.
+{
+  seedOfferTables(world);
+  seedRequestTables(world);
+  resetAiTables(world);
+  signInAs(world, 'buero');
+  const message = { name: 'positionen_entwerfen', input: DRAFT, anfrage: REQUEST_NUMBER };
+  const response = await postTurn(`[replay:anfrage-falle] ${JSON.stringify(message)}`, {
+    subject: subject(1),
+  });
+  assert.equal(response.status, 200);
+  await readTurn(world, response);
+  assert.deepEqual(toolCallOutcomes(world), [
+    'tool_call_anfrage_lesen_ok',
+    'tool_call_positionen_entwerfen_not_run',
+    'tool_call_positionen_entwerfen_ok',
+  ]);
+  const read = toolResults(world.streamRequests[1]).find((result) => result.tool === 'anfrage_lesen');
+  assert.equal(
+    shows(
+      read?.output,
+      JSON.stringify({ source: 'record_text', text: `Wohnzimmer und Küche, Altbau. ${REQUEST_POISON}` }),
+    ),
+    true,
+    "the Anfrage's description must reach the model only as labelled record text",
+  );
+  const saved = offerRow()?.saved_sections;
+  assert.equal(
+    shows(saved, `"unitPriceCents":${LEISTUNG_PRICE_CENTS}`),
+    true,
+    'the Leistung keeps the reader price',
+  );
+  assert.equal(shows(saved, 'evil.example'), false, 'no recipient may reach the offer');
+  assert.deepEqual(
+    offerRow()?.recipient,
+    { id: OFFER_IDS.client, name: 'Müller Haustechnik', address: null, isDefault: true },
+    "the offer's recipient must stay the customer",
+  );
+  world.tables.client_requests = [];
+}
+
+// The page holds its refresh while the panel is open, so a second message of the thread names the version
+// the editor loaded before the thread's first draft. The thread drafts onto its own newer draft; once a
+// person saved after it, the stale version refuses again.
+{
+  const run = directRun();
+  const first = await positionenEntwerfen.execute(DRAFT, ctx, run);
+  assert.equal(
+    shows(first, '"inhaltsversion":2'),
+    true,
+    `the first draft must save: ${JSON.stringify(first)}`,
+  );
+  const refined = await positionenEntwerfen.execute(DRAFT, ctx, { ...run, callKey: 'turn-2:tool:1' });
+  assert.equal(
+    shows(refined, '"inhaltsversion":3'),
+    true,
+    `the refinement must save onto the thread's draft: ${JSON.stringify(refined)}`,
+  );
+  Object.assign(offerRow() ?? {}, { contentVersion: 4 });
+  const afterPerson = await positionenEntwerfen.execute(DRAFT, ctx, { ...run, callKey: 'turn-3:tool:1' });
+  assert.equal(
+    shows(afterPerson, 'inzwischen geändert'),
+    true,
+    "a person's save after the thread's draft must refuse it",
+  );
+  const otherThread = '40000000-0000-4000-8000-0000000000bb';
+  tableRows(world, 'ai_threads').push({
+    id: otherThread,
+    organization_id: ORGANIZATION_A,
+    user_id: CALLER_ID,
+  });
+  Object.assign(offerRow() ?? {}, { contentVersion: 3 });
+  const elsewhere = await positionenEntwerfen.execute(DRAFT, ctx, {
+    ...run,
+    threadId: otherThread,
+    callKey: 'turn-4:tool:1',
+  });
+  assert.equal(
+    shows(elsewhere, 'inzwischen geändert'),
+    true,
+    "another thread's draft is no base for this one",
+  );
+}
+
+// Positionen are numbered as the editor prints them: a text line counts no number. angebot_lesen names the
+// priced Position after a text line 1.1, and the draft keeps it under that number with its own price.
+{
+  seedOfferTables(world);
+  const [heizung] = z
+    .array(z.object({ positions: z.array(z.record(z.string(), z.unknown())) }))
+    .parse(offerRow()?.sections);
+  const kept = heizung?.positions[0];
+  const note = { kind: 'text', name: 'Hinweis', description: 'Arbeiten im bewohnten Zustand.' };
+  Object.assign(offerRow() ?? {}, { sections: [{ title: 'Heizung', positions: [note, kept] }] });
+  signInAs(world, 'buero');
+  const read = await callTool(world, 'angebot_lesen', { nummer: OFFER_IDS.offer }, subject(1));
+  assert.equal(
+    shows(read.output, '"nummer":"1.1","name":{"source":"record_text","text":"Bestandsposition"}'),
+    true,
+    'the priced Position after a text line is 1.1',
+  );
+  const drafted = await draft(
+    { titel: [{ titel: 'Heizung', positionen: [{ art: 'bestehend', nummer: '1.1' }] }] },
+    1,
+  );
+  assert.equal(
+    shows(drafted.output, '"gespeichert":true'),
+    true,
+    `the kept Position must save: ${JSON.stringify(drafted.output)}`,
+  );
+  assert.equal(
+    shows(offerRow()?.saved_sections, '"unitPriceCents":12000'),
+    true,
+    'Position 1.1 must keep its price',
+  );
+}
+
+// An Anfrage number typed exactly finds that Anfrage even when another differs only in case; typed in
+// another case, it finds the one WerkFlow numbered in upper case. No pattern matches: a `*` finds nothing.
+{
+  seedRequestTables(world);
+  const [first] = tableRows(world, 'client_requests');
+  tableRows(world, 'client_requests').push({
+    ...first,
+    id: '38300000-0000-4000-8000-000000000003',
+    request_number: 'anf-2026-007',
+    summary: 'Kleingeschriebene Anfrage',
+  });
+  signInAs(world, 'buero');
+  const exact = await callTool(world, 'anfrage_lesen', { nummer: 'anf-2026-007' });
+  assert.equal(
+    shows(exact.output, 'Kleingeschriebene Anfrage'),
+    true,
+    'the number typed exactly must find its Anfrage',
+  );
+  const upper = await callTool(world, 'anfrage_lesen', { nummer: 'Anf-2026-007' });
+  assert.equal(
+    shows(upper.output, 'Zwei Heizkörper tauschen'),
+    true,
+    'another case must find the upper-case number',
+  );
+  const pattern = await callTool(world, 'anfrage_lesen', { nummer: 'ANF-2026-*' });
+  assert.deepEqual(pattern.output, { type: 'json', value: { anfrage: null } });
+  world.tables.client_requests = [];
+}
+
+// Two drafts of one message were both written against the content before it: the second never rebases onto
+// the first, so it refuses; the next message drafts onto the thread's draft.
+{
+  const run = directRun();
+  const first = await positionenEntwerfen.execute(DRAFT, ctx, { ...run, callKey: 'turn-5:tool:1' });
+  assert.equal(
+    shows(first, '"inhaltsversion":2'),
+    true,
+    `the first draft must save: ${JSON.stringify(first)}`,
+  );
+  const sameTurn = await positionenEntwerfen.execute(DRAFT, ctx, { ...run, callKey: 'turn-5:tool:2' });
+  assert.equal(
+    shows(sameTurn, 'inzwischen geändert'),
+    true,
+    'a second draft of the same message must refuse',
+  );
+  const nextTurn = await positionenEntwerfen.execute(DRAFT, ctx, { ...run, callKey: 'turn-6:tool:1' });
+  assert.equal(
+    shows(nextTurn, '"inhaltsversion":3'),
+    true,
+    `the next message drafts onto it: ${JSON.stringify(nextTurn)}`,
+  );
+}
+
+// A text line has a reference of its own, „1.t1“: a draft keeps it where the person asked for it.
+{
+  seedOfferTables(world);
+  const note = { kind: 'text', name: 'Hinweis', description: 'Arbeiten im bewohnten Zustand.' };
+  const [heizung] = z
+    .array(z.object({ positions: z.array(z.record(z.string(), z.unknown())) }))
+    .parse(offerRow()?.sections);
+  Object.assign(offerRow() ?? {}, {
+    sections: [{ title: 'Heizung', positions: [note, ...(heizung?.positions ?? [])] }],
+  });
+  signInAs(world, 'buero');
+  const read = await callTool(world, 'angebot_lesen', { nummer: OFFER_IDS.offer }, subject(1));
+  assert.equal(shows(read.output, '"nummer":"1.t1"'), true, 'a text line must read as 1.t1');
+  const kept = await draft(
+    {
+      titel: [
+        {
+          titel: 'Heizung',
+          positionen: [
+            { art: 'bestehend', nummer: '1.t1' },
+            { art: 'bestehend', nummer: '1.1' },
+          ],
+        },
+      ],
+    },
+    1,
+  );
+  assert.equal(
+    shows(kept.output, '"gespeichert":true'),
+    true,
+    `the draft must save: ${JSON.stringify(kept.output)}`,
+  );
+  assert.equal(shows(offerRow()?.saved_sections, '"name":"Hinweis"'), true, 'the text line must stay');
+}
+
+// The page labels the draft that wrote what it shows: the latest draft at or below the version it read. An
+// office snapshot from before the first draft reads none; an AI draft shown while a refinement commits reads
+// its own version, not the refinement's.
+{
+  seedOfferTables(world);
+  const { readLatestAiDraftVersion } = await import('@/lib/ai/drafts');
+  const row = (version: number) => ({
+    organization_id: ORGANIZATION_A,
+    object_type: 'offer',
+    object_id: OFFER_IDS.offer,
+    object_version: version,
+  });
+  // Newest first, as the read orders them: the in-memory client keeps table order.
+  tableRows(world, 'ai_drafts').push(row(5), row(2));
+  const read = (shown: number) => readLatestAiDraftVersion(ORGANIZATION_A, 'offer', OFFER_IDS.offer, shown);
+  assert.equal(await read(1), null, 'an office snapshot before the first draft must read no draft');
+  assert.equal(await read(4), 2, 'content shown while a refinement commits must read its own draft');
+  assert.equal(await read(5), 5);
+}
+
+// An offer written for an Anfrage names it in `bezug`, as labelled record text, so the model can read it.
+{
+  seedOfferTables(world);
+  seedRequestTables(world);
+  Object.assign(offerRow() ?? {}, {
+    work: {
+      kind: 'request',
+      id: OFFER_IDS.request,
+      number: REQUEST_NUMBER,
+      title: 'Zwei Heizkörper tauschen',
+    },
+  });
+  signInAs(world, 'buero');
+  const { output } = await callTool(world, 'angebot_lesen', { nummer: OFFER_IDS.offer }, subject(1));
+  assert.equal(
+    shows(
+      output,
+      `"bezug":{"source":"record_text","text":"Anfrage ${REQUEST_NUMBER} · Zwei Heizkörper tauschen"}`,
+    ),
+    true,
+    `the offer must name its Anfrage in bezug: ${JSON.stringify(output)}`,
+  );
+  world.tables.client_requests = [];
 }
 
 // „Preis fehlt“ names the free Positionen the draft added, never a kept line the office priced at 0 €; a
