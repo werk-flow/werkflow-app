@@ -96,15 +96,21 @@ function within(levels: readonly Level[], level: number, scope: number): boolean
   return false;
 }
 
-/** The query a position belongs to: its innermost enclosing subquery, or the statement. */
+/** The query a level belongs to: its innermost enclosing subquery, or the statement. */
+function queryOf(levels: readonly Level[], level: number): number {
+  let current = level;
+  while (current > 0 && !isSubquery(levels[current])) current = levels[current]?.parent ?? 0;
+  return current;
+}
+
+/** The query a position belongs to. */
 function queryAt(levels: readonly Level[], position: number): number {
   let level = 0;
   levels.forEach((candidate, index) => {
     if (candidate.start <= position && position < candidate.end && within(levels, index, level))
       level = index;
   });
-  while (level > 0 && !isSubquery(levels[level])) level = levels[level]?.parent ?? 0;
-  return level;
+  return queryOf(levels, level);
 }
 
 /**
@@ -119,10 +125,14 @@ function conjunctive(levels: readonly Level[], level: number): boolean {
   return true;
 }
 
-/** The names the query's own `a = b` equalities make equal to `name`, itself included. */
+/**
+ * The names the query's own `a = b` equalities make equal to `name`, itself
+ * included. A nested subquery may reuse an alias for its own rows, so its
+ * equalities stay its own.
+ */
 function equalTo(levels: readonly Level[], query: number, name: string): Set<string> {
   const pairs = levels
-    .filter((_, level) => within(levels, level, query) && conjunctive(levels, level))
+    .filter((_, level) => queryOf(levels, level) === query && conjunctive(levels, level))
     .flatMap((level) => [...tight(level.text).matchAll(/(?<![\w.])([a-z_][\w.]*)=([a-z_][\w.]*)(?![\w.])/g)]);
   const equal = new Set([name]);
   for (let grown = true; grown; ) {
@@ -393,6 +403,22 @@ describe('the probe catches the flagged code', () => {
         ),
       ).keys(),
     ]).toEqual(['app_private.siblings(uuid, uuid)']);
+    // Nor does a nested subquery that reuses the alias for the actor's own row.
+    expect([
+      ...uncheckedReads(
+        planted(
+          [
+            'create function app_private.managers(p_organization_id uuid, p_actor_id uuid) returns bigint',
+            "language sql stable security definer set search_path = '' as $$",
+            '  select count(*) from public.organization_members member',
+            "  where member.organization_id = p_organization_id and member.role in ('admin', 'buero')",
+            '    and exists (select 1 from public.organization_members member',
+            '      where member.organization_id = p_organization_id and member.user_id = p_actor_id',
+            '        and app_private.p1_24_has_effective_access(p_organization_id, p_actor_id)) $$;',
+          ].join('\n'),
+        ),
+      ).keys(),
+    ]).toEqual(['app_private.managers(uuid, uuid)']);
     // The access of the row's person in another organization says nothing of this one.
     expect([
       ...uncheckedReads(
