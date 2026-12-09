@@ -275,7 +275,7 @@ jobs:
 
   # A shard that started now could reach a group in the midnight start window, so the run waits
   # here. The wait is a job of its own: in a Browser job it would count against that job's timeout
-  # and end in a cancellation (#131). Once Plan or Fast ended without success no shard can start,
+  # and end in a cancellation (#131). Once Fast ended without success no shard can start,
   # so the wait passes at once and Check reports (lib/testing/ci/midnight-hold.ts).
   midnight:
     name: Midnight wait

@@ -4,18 +4,18 @@ import { heldShardsUnreachable } from './midnight-hold';
 const RUN = { repository: 'o/r', id: '48413991848', attempt: '2' };
 
 type Job = { name: string; status: string; conclusion: string | null };
-const job = (name: string, state: 'queued' | 'running' | string): Job =>
+const job = (name: string, state: string): Job =>
   state === 'queued' || state === 'running'
     ? { name, status: state === 'queued' ? 'queued' : 'in_progress', conclusion: null }
     : { name, status: 'completed', conclusion: state };
 
 /** The hold's answer when the attempt's jobs read as these pages. */
 const decide = (...pages: Job[][]): string | undefined =>
-  heldShardsUnreachable(RUN, () => JSON.stringify(pages.map((jobs) => ({ total_count: 99, jobs }))));
+  heldShardsUnreachable(RUN, () => JSON.stringify(pages.map((jobs) => ({ jobs }))));
 
 /** A queue run's jobs while the hold runs, with Fast in the given state. */
-const queueRun = (fast: string, plan = 'success'): Job[] => [
-  job('Plan', plan),
+const queueRun = (fast: string): Job[] => [
+  job('Plan', 'success'),
   job('Fast', fast),
   job('Component contracts 1', 'success'),
   job('Midnight wait', 'running'),
@@ -23,15 +23,14 @@ const queueRun = (fast: string, plan = 'success'): Job[] => [
 ];
 
 test('the hold reads every page of its own run attempt with gh flags that keep the raw answer', () => {
+  const reads: (readonly string[])[] = [];
   heldShardsUnreachable(RUN, (args) => {
-    expect(args).toEqual([
-      'api',
-      '--paginate',
-      '--slurp',
-      'repos/o/r/actions/runs/48413991848/attempts/2/jobs?per_page=100',
-    ]);
+    reads.push(args);
     return undefined;
   });
+  expect(reads).toEqual([
+    ['api', '--paginate', '--slurp', 'repos/o/r/actions/runs/48413991848/attempts/2/jobs?per_page=100'],
+  ]);
 });
 
 test('a Fast that is queued, running or passed keeps the hold', () => {
@@ -42,12 +41,6 @@ test('a Fast that is queued, running or passed keeps the hold', () => {
 test('a Fast that ended failed, cancelled, skipped or timed out ends the hold and names the state', () => {
   for (const state of ['failure', 'cancelled', 'skipped', 'timed_out'])
     expect(decide(queueRun(state))).toBe(`Fast ended ${state}, so no browser shard of this run can start.`);
-});
-
-test('a Plan that did not pass ends the hold even while Fast never started', () => {
-  expect(decide(queueRun('queued', 'failure'))).toBe(
-    'Plan ended failure, so no browser shard of this run can start.',
-  );
 });
 
 test("a caller's run names the called jobs with its job's name, and Fast's end on a later page counts", () => {

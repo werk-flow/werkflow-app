@@ -480,7 +480,8 @@ function shardsUnreachableOnActions(): string | undefined {
   const { GITHUB_REPOSITORY: repositoryName, GITHUB_RUN_ID: id, GITHUB_RUN_ATTEMPT: attempt } = environment;
   if (!repositoryName || !id || !attempt) return undefined;
   return heldShardsUnreachable({ repository: repositoryName, id, attempt }, (args) => {
-    const answer = spawnSync('gh', args, { encoding: 'utf8' });
+    // A hung read would stop the minute's tick; a timeout ends it with no status, which holds.
+    const answer = spawnSync('gh', args, { encoding: 'utf8', timeout: 30_000 });
     if (answer.status === 0) return answer.stdout;
     console.info("The run's jobs could not be read, so the hold continues.");
     return undefined;

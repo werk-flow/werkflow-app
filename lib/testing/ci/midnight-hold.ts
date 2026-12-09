@@ -7,17 +7,12 @@ const jobPages = z.array(
 );
 
 /**
- * The jobs before the hold that a Browser shard needs to pass (ci.yml's `browser` job), by their
- * names in ci.yml. A caller's run names them `<calling job> / <name>`.
- */
-const SHARD_PREREQUISITES = ['Plan', 'Fast'] as const;
-
-/**
  * Why this run's browser shards can no longer start, or undefined to keep holding. It reads the
- * run attempt's jobs on the Actions API: a Plan or Fast that concluded with anything but success
- * ends the hold, so `Check` reports at once instead of after the window (werk-flow/werkflow-planning#842).
- * A job still queued or running, a pass, an unreadable answer, or a name found other than exactly
- * once keeps holding: when in doubt, no browser group starts inside the window.
+ * run attempt's jobs on the Actions API: a Fast that concluded with anything but success ends the
+ * hold, so `Check` reports at once instead of after the window (werk-flow/werkflow-planning#842).
+ * Plan needs no read: the hold runs only after Plan passed. A Fast still queued or running, a pass,
+ * an unreadable answer, or `Fast` found other than exactly once keeps holding: when in doubt, no
+ * browser group starts inside the window. A caller's run names the job `<calling job> / Fast`.
  */
 export function heldShardsUnreachable(
   run: { repository: string; id: string; attempt: string },
@@ -40,11 +35,9 @@ export function heldShardsUnreachable(
   const pages = jobPages.safeParse(raw);
   if (!pages.success) return undefined;
   const jobs = pages.data.flatMap((page) => page.jobs);
-  for (const name of SHARD_PREREQUISITES) {
-    const matches = jobs.filter((job) => job.name === name || job.name.endsWith(` / ${name}`));
-    const job = matches.length === 1 ? matches[0] : undefined;
-    if (job?.status === 'completed' && job.conclusion !== null && job.conclusion !== 'success')
-      return `${job.name} ended ${job.conclusion}, so no browser shard of this run can start.`;
-  }
-  return undefined;
+  const matches = jobs.filter((job) => job.name === 'Fast' || job.name.endsWith(' / Fast'));
+  const fast = matches.length === 1 ? matches[0] : undefined;
+  return fast?.status === 'completed' && fast.conclusion !== null && fast.conclusion !== 'success'
+    ? `${fast.name} ended ${fast.conclusion}, so no browser shard of this run can start.`
+    : undefined;
 }
