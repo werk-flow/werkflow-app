@@ -1,3 +1,4 @@
+import { oneParagraph } from '@/lib/document-rendering/flow';
 import { formatAdjustmentMark } from '@/lib/document-rendering/format';
 import type {
   BusinessDocument,
@@ -65,7 +66,8 @@ function priced(amountCents: number | null | undefined): number {
 function offerHeadRows(offer: PrintedOffer, sending: { issuedOn: string; revision: number }) {
   return [
     { label: 'Angebot', value: `${offer.offerNumber}, Revision ${sending.revision}` },
-    ...(offer.customerNumber ? [{ label: 'Kunden-Nr.', value: offer.customerNumber }] : []),
+    // One paragraph on every page: a stored line break would stretch the first page's info block.
+    ...(offer.customerNumber ? [{ label: 'Kunden-Nr.', value: oneParagraph(offer.customerNumber) }] : []),
     { label: 'Datum', value: formatGermanDate(sending.issuedOn) },
   ];
 }

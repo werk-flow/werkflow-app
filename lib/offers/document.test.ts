@@ -289,6 +289,20 @@ test('every page of the offer heads with its number, the Kunden-Nr. and the date
   expect(without.metaRows.map((row) => row.label)).not.toContain('Kunden-Nr.');
 });
 
+test('a stored Kunden-Nr. with line breaks prints as one paragraph, so the first page keeps room for its content', async () => {
+  // As long as the customer form allows, in lines only a request outside the one-line field could store.
+  const customerNumber = Array(50).fill('1').join('\n');
+  const document = offerDocument({ ...offer, customerNumber }, letterhead, {
+    issuedOn: '2037-11-20',
+    revision: 1,
+  });
+  const printed = Array(50).fill('1').join(' ');
+  expect(document.metaRows.find((row) => row.label === 'Kunden-Nr.')?.value).toBe(printed);
+  expect(document.followingPageHead?.find((row) => row.label === 'Kunden-Nr.')?.value).toBe(printed);
+  const { renderBusinessDocument } = await import('@/lib/document-rendering/render');
+  expect((await renderBusinessDocument(document)).length).toBeGreaterThan(0);
+});
+
 // The tiers print as one plain term, never as a legal clause, before the office's closing text.
 test('the offer prints its Skonto für Anzahlung as one plain term before its closing text', () => {
   const tiers = [
