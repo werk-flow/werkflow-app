@@ -18,6 +18,7 @@ import {
 } from '../fixtures/ci-job-repository';
 import { type CiResult, readLedger, readResult, resultFileName, type RunPlan } from './results';
 import { plannedWork } from './run-plan';
+import { UNIT_TEST_TIMEOUT_MS } from '../../../scripts/unit-test-timeout';
 
 const ledgerOf = (path: string): CiResult[] => {
   const receipts = readLedger(path);
@@ -698,11 +699,11 @@ test("on GitHub Actions the midnight job ends its hold at once when the run's Fa
       join(stub, 'jobs.json'),
       JSON.stringify([{ jobs: [{ name: 'Fast', status: 'completed', conclusion: 'failure' }] }]),
     );
-    // A hold that ignored the failed Fast would sleep until 2100; the bound turns that into a failure.
+    // A hold that ignored the failed Fast would sleep until 2100; the unit hang guard ends it instead.
     const job = spawnSync(process.execPath, ['scripts/ci/job.ts', 'midnight'], {
       cwd: root,
       encoding: 'utf8',
-      timeout: 60_000,
+      timeout: UNIT_TEST_TIMEOUT_MS,
       env: {
         NODE_ENV: 'test',
         PATH: `${stub}:${process.env.PATH}`,
@@ -718,6 +719,7 @@ test("on GitHub Actions the midnight job ends its hold at once when the run's Fa
         GITHUB_RUN_ATTEMPT: '1',
       },
     });
+    expect(job.signal, 'the hold slept instead of ending on the failed Fast').toBeNull();
     const midnight = readResult(join(run, resultFileName('midnight', null)));
     expect([job.status, 'status' in midnight && midnight.status]).toEqual([0, 'passed']);
     expect(job.stdout).toContain('Fast ended failure, so no browser shard of this run can start.');
