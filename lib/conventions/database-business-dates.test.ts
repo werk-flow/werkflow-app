@@ -101,8 +101,6 @@ const LEGACY_BUSINESS_DATES: Readonly<Record<string, string>> = {
     'Budget month uses the transaction start; level 2 AI budget month migration pending.',
   'public.save_billing_step':
     'Commercial calendar values use the transaction start; level 2 commercial records migration pending.',
-  'public.save_invoice_settings':
-    'Commercial calendar values use the transaction start; level 2 commercial records migration pending.',
   'public.search_planning_options':
     'Planning and work decisions use a transaction-start day; level 2 planning and work migration pending.',
   'public.set_planning_occurrence_status':

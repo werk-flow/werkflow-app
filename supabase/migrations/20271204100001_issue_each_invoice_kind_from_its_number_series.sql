@@ -789,7 +789,7 @@ set search_path to ''
 as $$
 declare
   v_series public.invoice_number_series;
-  v_year constant integer := extract(year from (now() at time zone 'Europe/Berlin'))::integer;
+  v_year constant integer := extract(year from (clock_timestamp() at time zone 'Europe/Berlin'))::integer;
   v_sequence integer;
 begin
   select series.* into v_series
@@ -844,14 +844,14 @@ as $$
       from public.invoice_number_series series
       cross join lateral (
         select today.year, app_private.next_series_invoice_sequence(series, today.year) as sequence
-        from (select extract(year from (now() at time zone 'Europe/Berlin'))::integer as year) today
+        from (select extract(year from (clock_timestamp() at time zone 'Europe/Berlin'))::integer as year) today
       ) next
       where series.organization_id = p_organization_id), '[]'::jsonb),
     'kinds', coalesce((
       select jsonb_object_agg(map.kind, map.series_id) from public.invoice_kind_series map
       where map.organization_id = p_organization_id), '{}'::jsonb),
     -- The Berlin year the previews are for; a save of a series read in another year is refused.
-    'numberYear', extract(year from (now() at time zone 'Europe/Berlin'))::integer
+    'numberYear', extract(year from (clock_timestamp() at time zone 'Europe/Berlin'))::integer
   );
 $$;
 revoke all on function public.get_invoice_number_series(uuid) from public, anon, authenticated;
