@@ -75,7 +75,8 @@ export function windowsGuardCommand(guard: WslGuard, deadlineSeconds = 15): stri
  */
 export function windowsProfileFolder(output: Uint8Array): string | undefined {
   const text = new TextDecoder('utf-16le').decode(output).trim();
-  return /^[a-z]:\\[^%\r\n]*$/i.test(text) ? text : undefined;
+  // A `%` may be part of a folder name; an unset variable echoes as `%USERPROFILE%`, on no drive.
+  return /^[a-z]:\\[^\r\n]*$/i.test(text) ? text : undefined;
 }
 
 /** The rules Claude's file tools on Windows follow without the hook: the folder through either WSL share. */
@@ -99,11 +100,11 @@ const settingsFile = z.looseObject({
 
 /**
  * Whether a hook command is the Windows guard command this installer writes, for any checkout:
- * through the runner script, or the guard alone as an earlier install wrote it.
+ * through the runner script next to the guard, or the guard alone as an earlier install wrote it.
  */
 function windowsGuardEntry(command: string | undefined): boolean {
   return (
-    /^wsl\.exe -d \S+ -u \S+ -e \/\/bin\/sh \S+\/refuse-boat-key-reads-from-windows\.sh \S+ \d+ \S+ \S+\/\.claude\/hooks\/refuse-boat-key-reads\.ts$/.test(
+    /^wsl\.exe -d \S+ -u \S+ -e \/\/bin\/sh (\S+\/\.claude\/hooks)\/refuse-boat-key-reads-from-windows\.sh \S+ \d+ \S+ \1\/refuse-boat-key-reads\.ts$/.test(
       command ?? '',
     ) ||
     /^wsl\.exe -d \S+ (?:-u \S+ )?-e \S+ -k 2 \d+ \S+ \S+\/\.claude\/hooks\/refuse-boat-key-reads\.ts --json$/.test(

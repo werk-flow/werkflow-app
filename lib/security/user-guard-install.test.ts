@@ -262,13 +262,20 @@ test('Windows: the command WSL runs answers a refusal, a broken guard and a miss
 
 test('an install keeps a custom hook that wraps the guard, on Windows and in WSL', () => {
   const wrapper = `my-wrapper ${hook}`;
-  const existing = JSON.stringify({
-    hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: wrapper }] }] },
-  });
-  for (const installed of [withWindowsClaudeGuard(existing, wslGuard), withClaudeGuard(existing, hook)])
-    expect(
-      read(installed).hooks.PreToolUse.flatMap((entry) => entry.hooks.map((each) => each.command)),
-    ).toContain(wrapper);
+  // A runner of the same name that is not next to the guard is the owner's own.
+  const ownRunner =
+    'wsl.exe -d Ubuntu -u agent -e //bin/sh //home/agent/bin/refuse-boat-key-reads-from-windows.sh ' +
+    `//usr/bin/timeout 15 //home/agent/.bun/bin/bun /${hook}`;
+  for (const custom of [wrapper, ownRunner]) {
+    const existing = JSON.stringify({
+      hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: custom }] }] },
+    });
+    for (const installed of [withWindowsClaudeGuard(existing, wslGuard), withClaudeGuard(existing, hook)])
+      expect(
+        read(installed).hooks.PreToolUse.flatMap((entry) => entry.hooks.map((each) => each.command)),
+        custom,
+      ).toContain(custom);
+  }
 });
 
 // CodeRabbit on werk-flow/werkflow-app#897: cmd.exe writes the console's code page unless `/u` asks for
@@ -281,6 +288,8 @@ test('Windows: the user folder from cmd.exe /u keeps its letters, and no folder 
   expect(windowsProfileFolder(new Uint8Array(Buffer.from('C:\\Users\\J\x94rg\r\n', 'latin1')))).toBe(
     undefined,
   );
+  // `%` is a letter a folder name may hold.
+  expect(windowsProfileFolder(echoed('C:\\Users\\Erika 100%\r\n'))).toBe('C:\\Users\\Erika 100%');
   for (const text of ['%USERPROFILE%\r\n', '', '\r\n'])
     expect(windowsProfileFolder(echoed(text)), JSON.stringify(text)).toBeUndefined();
 });
