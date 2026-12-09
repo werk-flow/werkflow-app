@@ -296,9 +296,9 @@ $$;
 -- (lib/invoices/prepayment-skonto.ts; prepayment-skonto.property.test.ts holds the rule), and none when the
 -- office removed it. The work is locked before the draft, in the order a deleted work clears a draft's
 -- reference. Then it copies the deductions and issues through issue_final_invoice of 20270901100000, all in
--- one transaction; guard_final_invoice refuses allowances that are not the work's. A retry of the same
--- press: issue_invoice answers it with its first issue. Refusals: invalid_input, those of issue_invoice and
--- of guard_final_invoice.
+-- one transaction; guard_final_invoice refuses allowances that are not the work's. The claim ties
+-- the key to the full request. A matching retry answers the first issue. Refusals include
+-- invalid_input, attempt_changed and those of issue_invoice and guard_final_invoice.
 create function public.issue_final_invoice_with_allowances(
   p_actor_id uuid,
   p_organization_id uuid,
@@ -325,6 +325,7 @@ security invoker
 set search_path to ''
 as $$
 declare
+  v_first_attempt boolean;
   v_invoice public.invoices;
   v_job_id uuid;
   v_project_id uuid;
@@ -339,7 +340,20 @@ begin
     raise exception 'invalid_input';
   end if;
   perform app_private.lock_office_actor(p_organization_id, p_actor_id);
-  if (app_private.invoice_attempt(p_organization_id, p_actor_id, p_attempt_key)).id is null then
+  v_first_attempt := app_private.claim_write_attempt(p_organization_id, p_actor_id, p_attempt_key,
+    'issue_final_invoice_with_allowances', jsonb_build_object(
+      'invoiceId', p_invoice_id, 'expectedVersion', p_expected_version, 'snapshot', p_snapshot,
+      'expectedNumber', p_expected_number, 'expectedIssueDate', p_expected_issue_date,
+      'deductions', p_deductions, 'totals', p_totals, 'allowances', p_allowances,
+      'prepaymentSkontoRemoved', p_prepayment_skonto_removed, 'skontoTiers', p_skonto_tiers,
+      'originalDocumentId', p_original_document_id, 'originalStoragePath', p_original_storage_path,
+      'originalFileName', p_original_file_name, 'originalSizeBytes', p_original_size_bytes,
+      'originalContentHash', p_original_content_hash));
+  if v_first_attempt then
+    -- Older invoice functions use this lock and ledger. Refuse a key they already used.
+    if (app_private.invoice_attempt(p_organization_id, p_actor_id, p_attempt_key)).id is not null then
+      raise exception 'attempt_changed';
+    end if;
     -- The work's row first, held against a conversion that adds an order, then the draft's.
     select invoice.job_id, invoice.project_id into v_job_id, v_project_id from public.invoices invoice
     where invoice.id = p_invoice_id and invoice.organization_id = p_organization_id;
@@ -398,10 +412,11 @@ begin
       "taxCategory" text, "taxRateBasisPoints" integer, "percentBasisPoints" integer, "basisCents" bigint,
       "amountCents" bigint, "reasonCode" text, reason text);
   end if;
+  -- The original may have been filed later. A replay returns the original ID from the claimed request.
   return public.issue_final_invoice(p_actor_id, p_organization_id, p_invoice_id, p_expected_version,
     p_attempt_key, p_snapshot, p_expected_number, p_expected_issue_date, p_deductions, p_totals,
     p_original_document_id, p_original_storage_path, p_original_file_name, p_original_size_bytes,
-    p_original_content_hash);
+    p_original_content_hash) || jsonb_build_object('originalDocumentId', p_original_document_id);
 end;
 $$;
 revoke all on function public.issue_final_invoice_with_allowances(
@@ -415,7 +430,7 @@ grant execute on function public.issue_final_invoice_with_allowances(
 
 -- 1. Removes the Skonto from a Schlussrechnung draft, or takes it back, and writes a history entry at the
 -- draft's version, which it leaves as it is. A retry of the same press answers again. Refusals: invalid_input
--- (not a Schlussrechnung draft), not_authorized, invoice_not_found, invoice_not_draft, invoice_submitted.
+-- (not a Schlussrechnung draft), attempt_changed, not_authorized, invoice_not_found, invoice_not_draft.
 create function public.set_invoice_prepayment_skonto(
   p_actor_id uuid,
   p_organization_id uuid,
@@ -429,7 +444,7 @@ security invoker
 set search_path to ''
 as $$
 declare
-  v_earlier public.invoice_events;
+  v_first_attempt boolean;
   v_invoice public.invoices;
 begin
   if p_actor_id is null or p_organization_id is null or p_invoice_id is null or p_attempt_key is null
@@ -438,12 +453,11 @@ begin
     raise exception 'invalid_input';
   end if;
   perform app_private.lock_office_actor(p_organization_id, p_actor_id);
-  v_earlier := app_private.invoice_attempt(p_organization_id, p_actor_id, p_attempt_key);
-  if v_earlier.id is not null then
-    if v_earlier.event_type <> 'saved' or v_earlier.invoice_id <> p_invoice_id then
-      raise exception 'invalid_input';
-    end if;
-    return;
+  v_first_attempt := app_private.claim_write_attempt(p_organization_id, p_actor_id, p_attempt_key,
+    'set_invoice_prepayment_skonto', jsonb_build_object('invoiceId', p_invoice_id, 'removed', p_removed));
+  if not v_first_attempt then return; end if;
+  if (app_private.invoice_attempt(p_organization_id, p_actor_id, p_attempt_key)).id is not null then
+    raise exception 'attempt_changed';
   end if;
   select * into v_invoice from public.invoices invoice
   where invoice.organization_id = p_organization_id and invoice.id = p_invoice_id

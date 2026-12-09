@@ -109,11 +109,15 @@ const SKONTO_TIERS = [
 ];
 
 let draft = finalDraft(10000);
+let issuedRead: object | null = null;
 let skontoFromChargingBasis = false;
 world.rpc = ({ name, args }) => {
   if (name === 'get_invoice_with_billing_positions') {
     return {
-      data: args.p_organization_id === ORGANIZATION_A && args.p_invoice_id === invoiceId ? draft : null,
+      data:
+        args.p_organization_id === ORGANIZATION_A && args.p_invoice_id === invoiceId
+          ? (issuedRead ?? draft)
+          : null,
       error: null,
     };
   }
@@ -151,6 +155,9 @@ world.rpc = ({ name, args }) => {
       : { data: null, error: { code: 'P0001', message: 'invoice_not_found' } };
   }
   if (name === 'issue_final_invoice_with_allowances') {
+    if (issuedRead !== null) {
+      return { data: null, error: { code: 'P0001', message: 'attempt_changed' } };
+    }
     return {
       data: {
         invoiceNumber: args.p_expected_number,
@@ -359,3 +366,78 @@ await assertRefused(
   { success: false, error: 'invoice_not_found' },
   'one-call',
 );
+
+// The same press can recover a committed issue without rebuilding its render or its live tiers.
+const originalDocumentId = skontoCall?.args.p_original_document_id;
+assert.equal(typeof originalDocumentId, 'string');
+assert.equal(typeof skontoCall?.args.p_snapshot, 'object');
+issuedRead = {
+  ...finalDraft(10000, 'anzahlungsrechnung'),
+  status: 'ausgestellt',
+  version: 3,
+  invoiceNumber: 'RE-2037-001',
+  issueDate: '2037-11-20',
+  issueSnapshot: skontoCall?.args.p_snapshot,
+  original: { documentId: originalDocumentId, filed: true },
+  deductions: [
+    {
+      invoiceId: instalmentId,
+      invoiceNumber: 'RE-2037-000',
+      issueDate: '2037-11-01',
+      kind: 'anzahlungsrechnung',
+      taxRateBasisPoints: 1900,
+      netCents: 10000,
+      taxCents: 1900,
+    },
+  ],
+  allowances: [{ taxRateBasisPoints: 1900, percentBasisPoints: 200, basisCents: 10800, amountCents: 216 }],
+};
+const issueEvent = {
+  organization_id: ORGANIZATION_A,
+  actor_id: CALLER_ID,
+  invoice_id: invoiceId,
+  attempt_key: issueInput.attemptKey,
+  event_type: 'issued',
+  version: 3,
+};
+world.tables.invoice_events = [issueEvent];
+world.rpcCalls.length = 0;
+const retry = { ...issueInput, deductedInvoiceIds: [instalmentId], expectedSkontoBasisPoints: 200 };
+assert.deepEqual(await issueInvoice(retry), {
+  success: true,
+  invoiceNumber: 'RE-2037-001',
+  originalFiled: true,
+});
+assert.deepEqual(
+  world.rpcCalls.map((entry) => entry.name),
+  ['get_invoice_with_billing_positions'],
+);
+for (const changed of [
+  { ...retry, expectedVersion: 1 },
+  { ...retry, deductedInvoiceIds: [] },
+  { ...retry, expectedSkontoBasisPoints: null },
+]) {
+  assert.deepEqual(await issueInvoice(changed), { success: false, error: 'attempt_changed' });
+}
+assert.deepEqual(await issueInvoice({ ...retry, attemptKey: skontoInput.attemptKey }), {
+  success: false,
+  error: 'invoice_not_draft',
+});
+world.tables.invoice_events = [{ ...issueEvent, actor_id: foreignInvoiceId }];
+assert.deepEqual(await issueInvoice(retry), { success: false, error: 'invoice_not_draft' });
+
+// Two copies of the same press can render different file IDs before either sees the committed issue.
+world.tables.invoice_events = [issueEvent];
+const committedIssue = issuedRead;
+issuedRead = null;
+draft = finalDraft(10000, 'anzahlungsrechnung');
+const rpc = world.rpc;
+world.rpc = (call) => {
+  if (call.name === 'issue_final_invoice_with_allowances') issuedRead = committedIssue;
+  return rpc(call);
+};
+assert.deepEqual(await issueInvoice(retry), {
+  success: true,
+  invoiceNumber: 'RE-2037-001',
+  originalFiled: true,
+});

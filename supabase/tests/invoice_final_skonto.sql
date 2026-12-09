@@ -200,18 +200,21 @@ create function pg_temp.issue_final(
   p_actor uuid default '38300000-0000-4000-8000-000000000002',
   p_organization uuid default '38300000-0000-4000-8000-000000000010',
   p_removed boolean default false,
-  p_tiers jsonb default pg_temp.tiers()
+  p_tiers jsonb default pg_temp.tiers(),
+  p_attempt_key uuid default gen_random_uuid(),
+  p_expected_number text default pg_temp.next_number()
 ) returns jsonb language sql as $$
-  select public.issue_final_invoice_with_allowances(p_actor, p_organization, pg_temp.id('final'), p_version, gen_random_uuid(),
-    pg_temp.snapshot(), pg_temp.next_number(), (now() at time zone 'Europe/Berlin')::date, pg_temp.deductions(),
+  select public.issue_final_invoice_with_allowances(p_actor, p_organization, pg_temp.id('final'), p_version, p_attempt_key,
+    pg_temp.snapshot(), p_expected_number, (now() at time zone 'Europe/Berlin')::date, pg_temp.deductions(),
     p_totals, p_allowances, p_removed, p_tiers)
 $$;
 create function pg_temp.set_skonto(
   p_name text, p_removed boolean,
   p_actor uuid default '38300000-0000-4000-8000-000000000002',
-  p_organization uuid default '38300000-0000-4000-8000-000000000010'
+  p_organization uuid default '38300000-0000-4000-8000-000000000010',
+  p_attempt_key uuid default gen_random_uuid()
 ) returns void language sql as $$
-  select public.set_invoice_prepayment_skonto(p_actor, p_organization, pg_temp.id(p_name), gen_random_uuid(),
+  select public.set_invoice_prepayment_skonto(p_actor, p_organization, pg_temp.id(p_name), p_attempt_key,
     p_removed)
 $$;
 
@@ -259,15 +262,18 @@ from (values
 
 -- Removed, it is refused at issue; taken back, it issues with the totals after it. Either change leaves the
 -- draft's version, so an editor's save of the lines still applies, and writes its history entry.
-select pg_temp.set_skonto('final', true);
 do $$
+declare
+  v_attempt_key uuid := gen_random_uuid();
 begin
+  perform pg_temp.set_skonto('final', true, p_attempt_key => v_attempt_key);
+  perform pg_temp.set_skonto('final', true, p_attempt_key => v_attempt_key);
   if (select (prepayment_skonto_removed, version) from public.invoices where id = pg_temp.id('final'))
       is distinct from (true, 2)
-    or not exists (select 1 from public.invoice_events where invoice_id = pg_temp.id('final') and version = 2
+    or (select count(*) from public.invoice_events where invoice_id = pg_temp.id('final') and version = 2
       and event_type = 'saved' and payload = '{"prepaymentSkontoRemoved": true}'
-      and actor_id = '38300000-0000-4000-8000-000000000002') then
-    raise exception 'removing the Skonto did not keep the version with its history entry';
+      and actor_id = '38300000-0000-4000-8000-000000000002') <> 1 then
+    raise exception 'removing and replaying the Skonto did not keep the version with one history entry';
   end if;
 end;
 $$;
@@ -316,8 +322,18 @@ select pg_temp.expect_refusal('an issue prepared without the Skonto it has again
 
 do $$
 declare
-  v_answer jsonb := pg_temp.issue_final(pg_temp.skonto(), pg_temp.left_over(), 2);
+  v_attempt_key uuid := gen_random_uuid();
+  v_expected_number text := pg_temp.next_number();
+  v_answer jsonb := pg_temp.issue_final(pg_temp.skonto(), pg_temp.left_over(), 2,
+    p_attempt_key => v_attempt_key, p_expected_number => v_expected_number);
 begin
+  if pg_temp.issue_final(pg_temp.skonto(), pg_temp.left_over(), 2,
+      p_attempt_key => v_attempt_key, p_expected_number => v_expected_number) is distinct from v_answer then
+    raise exception 'replaying the Schlussrechnung issue did not return the first result';
+  end if;
+  perform pg_temp.expect_refusal('an issue retry with changed allowances', format(
+    'select pg_temp.issue_final(%L, %L, 2, p_attempt_key => %L, p_expected_number => %L)',
+    '[]', pg_temp.left_over(), v_attempt_key, v_expected_number), 'attempt_changed');
   if (select (status, line_net_cents, tax_cents, gross_cents)::text from public.invoices
       where id = pg_temp.id('final')) is distinct from '(ausgestellt,57600,9192,66792)' then
     raise exception 'the Schlussrechnung was issued as % (answer %)',
@@ -325,6 +341,10 @@ begin
   end if;
 end;
 $$;
+select pg_temp.expect_refusal('a Skonto removal retry with a changed removal flag', format(
+  'select pg_temp.set_skonto(%L, false, p_attempt_key => %L)', 'final',
+  (select attempt_key from public.invoice_events where invoice_id = pg_temp.id('final') and event_type = 'saved'
+    and payload = '{"prepaymentSkontoRemoved": true}')), 'attempt_changed');
 set constraints invoice_allowance_issued immediate;
 set constraints invoice_deduction_issued immediate;
 

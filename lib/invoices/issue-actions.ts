@@ -110,6 +110,39 @@ const issuedSchema = z.object({
   originalDocumentId: uuidSchema.nullable(),
 });
 
+/** Recover a committed press from its history and frozen invoice. The rendered file and live tiers were server inputs. */
+async function replayFinalIssue(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  context: { userId: string; orgId: string },
+  input: IssueInvoiceInput,
+  invoice: InvoiceDetail,
+): Promise<IssueInvoiceResult | null> {
+  if (invoice.kind !== 'schlussrechnung' || invoice.invoiceNumber === null || invoice.cancels) return null;
+  const { data: event, error } = await admin
+    .from('invoice_events')
+    .select('version')
+    .eq('organization_id', context.orgId)
+    .eq('actor_id', context.userId)
+    .eq('invoice_id', invoice.id)
+    .eq('attempt_key', input.attemptKey)
+    .eq('event_type', 'issued')
+    .maybeSingle();
+  if (error) return refusal(error, 'issue_failed', 'issueInvoice: replay history read failed');
+  if (!event) return null;
+  if (
+    event.version !== input.expectedVersion + 1 ||
+    !sameInstalments(input.deductedInvoiceIds ?? null, invoice.deductions) ||
+    allowancePercentOf(invoice.allowances) !== (input.expectedSkontoBasisPoints ?? null)
+  ) {
+    return { success: false, error: 'attempt_changed' };
+  }
+  return {
+    success: true,
+    invoiceNumber: invoice.invoiceNumber,
+    originalFiled: invoice.original !== null,
+  };
+}
+
 /**
  * Issues a checked draft: the next number of the series, frozen for good, its
  * original filed for ten years. A draft that fails the check stays a draft
@@ -128,12 +161,20 @@ export async function issueInvoice(rawInput: IssueInvoiceInput): Promise<IssueIn
     if (!invoice) return { success: false, error: 'invoice_not_found' };
     // Issued already: the function answers a retry of the same press with its first issue, else refuses.
     if (invoice.issue) {
+      if (invoice.kind === 'schlussrechnung') {
+        return (
+          (await replayFinalIssue(admin, context, input, invoice)) ?? {
+            success: false,
+            error: 'invoice_not_draft',
+          }
+        );
+      }
       const { snapshot, invoiceNumber, issueDate } = invoice.issue;
       return await issueChecked(
         admin,
         context,
         input,
-        { snapshot, final: finalIssueOf(invoice) },
+        { snapshot, final: null },
         { number: invoiceNumber, issueDate },
         null,
       );
@@ -178,7 +219,7 @@ export async function issueInvoice(rawInput: IssueInvoiceInput): Promise<IssueIn
 async function issueChecked(
   admin: ReturnType<typeof createSupabaseAdminClient>,
   context: { userId: string; orgId: string },
-  input: { invoiceId: string; expectedVersion: number; attemptKey: string },
+  input: IssueInvoiceInput,
   issue: { snapshot: IssueSnapshot; final: ReturnType<typeof finalIssueOf> },
   checked: NextIssue,
   stored: StoredOriginal | null,
@@ -207,6 +248,12 @@ async function issueChecked(
   const registeredOther = issued.success && issued.data.originalDocumentId !== stored?.documentId;
   if (stored && (isConfirmedWriteRefusal(error) || registeredOther)) {
     await discardInvoiceOriginal(context.orgId, stored);
+  }
+  // Two overlapping copies of the same press can render different file IDs before one commits.
+  if (issue.final && error?.message === 'attempt_changed') {
+    const invoice = await readIssuedInvoice(context.orgId, input.invoiceId);
+    const replay = invoice && (await replayFinalIssue(admin, context, input, invoice));
+    if (replay) return replay;
   }
   if (error || !issued.success) return refusal(error, 'issue_failed', 'issueInvoice: issue_invoice failed');
   return {
