@@ -24,7 +24,7 @@ import {
   type BatchReleaseInput,
   type ReleaseQueueEntry,
 } from '@/lib/invoices/batch-release';
-import { INVOICE_KIND_LABELS } from '@/lib/invoices/types';
+import { INVOICE_KIND_LABELS, MAX_DEDUCTED_INSTALMENTS } from '@/lib/invoices/types';
 import type { UnusualReason } from '@/lib/invoices/unusual';
 import { formatBerlinDateTime } from '@/lib/utils';
 import { INVOICE_FAILURE_MESSAGES } from './invoice-failure-messages';
@@ -35,11 +35,16 @@ const UNUSUAL_REASON_LABELS: Record<UnusualReason, string> = {
   credit_line: 'Sie enthält eine Gutschrift (negative Menge).',
   undeducted_instalments:
     'Die Schlussrechnung zieht Anzahlungen oder Abschläge des Vorhabens nicht ab, die an einen anderen Kunden oder Rechnungsempfänger gingen.',
+  too_many_instalments: `Die Schlussrechnung hat mehr als ${MAX_DEDUCTED_INSTALMENTS} Anzahlungen und Abschläge. Öffne sie, um die Abzüge zu prüfen.`,
   correction: 'Sie korrigiert eine stornierte Rechnung.',
   other_recipient: 'Der Rechnungsempfänger ist nicht der Kunde.',
 };
 
 const RELEASE_FAILED = INVOICE_FAILURE_MESSAGES.batch_release_failed ?? '';
+const ITEM_FAILURE_MESSAGES = {
+  ...INVOICE_FAILURE_MESSAGES,
+  release_set_changed: 'Die Liste hat sich geändert. Prüfe sie, bevor du erneut freigibst.',
+};
 
 /** A draft the last press did not issue, with why; it waits on in the list. */
 type ShownFailure = { id: string; clientName: string; reason: string };
@@ -130,9 +135,11 @@ function QueueRows({ entries }: { entries: readonly ReleaseQueueEntry[] }) {
                 <div className="min-w-0 text-sm font-medium">
                   <ClientRecipientLine clientName={entry.clientName} recipientName={entry.recipientName} />
                 </div>
-                <span className="shrink-0 text-sm font-medium tabular-nums">
-                  {formatEuroCents(entry.grossCents)}
-                </span>
+                {entry.grossCents !== null && (
+                  <span className="shrink-0 text-sm font-medium tabular-nums">
+                    {formatEuroCents(entry.grossCents)}
+                  </span>
+                )}
               </div>
               <p className="text-xs break-words text-muted-foreground">
                 {INVOICE_KIND_LABELS[entry.kind]} · vorgelegt
@@ -250,7 +257,7 @@ function shownFailuresOf(
     reason:
       failure.findings.length > 0
         ? `Die Prüfung fand fehlende Angaben (${failure.findings.map((finding) => finding.label).join(', ')}).`
-        : describeFailure(failure.error, INVOICE_FAILURE_MESSAGES, RELEASE_FAILED),
+        : describeFailure(failure.error, ITEM_FAILURE_MESSAGES, RELEASE_FAILED),
   }));
 }
 

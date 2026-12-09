@@ -27,8 +27,8 @@ export type ReleaseQueueEntry = {
   clientName: string;
   /** The Rechnungsempfänger when it is not the customer. */
   recipientName: string | null;
-  /** The gross total it would issue with, a Schlussrechnung's after its deductions. */
-  grossCents: number;
+  /** Gross after deductions, or null when there are more deductions than the reader returns. */
+  grossCents: number | null;
   /** A Schlussrechnung's instalments it deducts now; empty for any other kind. */
   deductedInvoiceIds: string[];
   /** Why it stands out; empty when it is unremarkable. */
@@ -57,7 +57,7 @@ export const batchReleaseSchema = z.object({
 });
 export type BatchReleaseInput = z.input<typeof batchReleaseSchema>;
 
-/** One draft the batch did not issue: it stays submitted, with the refusal or the rules' findings. */
+/** One draft the batch did not issue, with the refusal or the rules' findings. */
 export type BatchReleaseFailure = { invoiceId: string; error: string; findings: IssueFinding[] };
 
 export type BatchReleaseOutcome = {

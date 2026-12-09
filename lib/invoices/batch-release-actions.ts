@@ -50,7 +50,12 @@ export async function releaseUnremarkableInvoices(
       }),
     );
     if (fresh.some((entry, index) => !unchangedSince(entry, seen[index] ?? null))) {
-      return { success: false, error: 'release_set_changed' };
+      if (replayed.size === 0) return { success: false, error: 'release_set_changed' };
+      return {
+        success: true,
+        released: await readConfirmedIssues(context.orgId, replayed),
+        failed: fresh.map(({ invoiceId }) => ({ invoiceId, error: 'release_set_changed', findings: [] })),
+      };
     }
     const outcome: BatchReleaseOutcome = { released: [], failed: [] };
     for (const entry of pressed) {
@@ -88,6 +93,25 @@ async function replayedInvoices(
   const keyOf = new Map(pressed.map((entry) => [entry.invoiceId, entry.attemptKey]));
   return new Set(
     attempts.filter((attempt) => keyOf.get(attempt.invoiceId) === attempt.attemptKey).map((a) => a.invoiceId),
+  );
+}
+
+/** Reads the current original status of issues already matched to the caller's attempt keys. */
+async function readConfirmedIssues(
+  organizationId: string,
+  ids: ReadonlySet<string>,
+): Promise<BatchReleaseOutcome['released']> {
+  const invoices = await Promise.all([...ids].map((id) => readIssuedInvoice(organizationId, id)));
+  return invoices.flatMap((invoice) =>
+    invoice?.issue
+      ? [
+          {
+            invoiceId: invoice.id,
+            invoiceNumber: invoice.issue.invoiceNumber,
+            originalFiled: invoice.original?.filed ?? false,
+          },
+        ]
+      : [],
   );
 }
 
@@ -145,18 +169,7 @@ async function settledOutcome(
       context,
       pressed.filter((entry) => uncertain.has(entry.invoiceId)),
     );
-    const read = await Promise.all([...issued].map((id) => readIssuedInvoice(context.orgId, id)));
-    const confirmed = read.flatMap((invoice) =>
-      invoice?.issue
-        ? [
-            {
-              invoiceId: invoice.id,
-              invoiceNumber: invoice.issue.invoiceNumber,
-              originalFiled: invoice.original?.filed ?? false,
-            },
-          ]
-        : [],
-    );
+    const confirmed = await readConfirmedIssues(context.orgId, issued);
     const confirmedIds = new Set(confirmed.map((entry) => entry.invoiceId));
     // An issue still committing reads as none yet, so an unconfirmed one stays unclear, never „not issued“.
     return {

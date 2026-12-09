@@ -393,6 +393,25 @@ assert.deepEqual(
 );
 assert.deepEqual([checkedNumbers, stored], [[], []], 'the repeated press checked or stored again');
 
+// A replay still reports its unfiled original when a change refuses every fresh draft in the press.
+invoices.ready = { ...issuedAs(ids.ready), original: null };
+invoices.undated = waitingDraft(ids.undated, { version: 4 });
+answerWaiting(['late'], [[ids.ready, keys.ready]]);
+world.rpcCalls.length = 0;
+assert.deepEqual(
+  await releaseUnremarkableInvoices({ invoices: [...batch.invoices, pressed('late')] }),
+  {
+    success: true,
+    released: [{ invoiceId: ids.ready, invoiceNumber: 'RE-2037-007', originalFiled: false }],
+    failed: [
+      { invoiceId: ids.undated, error: 'release_set_changed', findings: [] },
+      { invoiceId: ids.late, error: 'release_set_changed', findings: [] },
+    ],
+  },
+  'a stale retry retains the issued invoice and refuses all fresh drafts',
+);
+assert.deepEqual([issueCalls(), checkedNumbers, stored], [[], [], []]);
+
 // Issued meanwhile by another Admin's press, under another key: the stale press issues nothing.
 answerWaiting(['undated', 'credit', 'late']);
 await assertChanged('a draft another Admin released', batch);

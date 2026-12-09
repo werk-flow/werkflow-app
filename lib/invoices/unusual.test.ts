@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
-import type { InvoiceDeductionEntry } from './types';
-import { unusualReasonsOf, type UnusualFacts, type UnusualReason } from './unusual';
+import { MAX_DEDUCTED_INSTALMENTS, type InvoiceDeductionEntry } from './types';
+import { issuedGrossCentsOf, unusualReasonsOf, type UnusualFacts, type UnusualReason } from './unusual';
 
 const invoiceId = '98300000-0000-4000-8000-000000000001';
 const customer = { id: '97300000-0000-4000-8000-000000000001', name: 'Erika Musterfrau' };
@@ -25,6 +25,7 @@ const plain: UnusualFacts = {
   kind: 'rechnung',
   lines: [line('1.500')],
   deductions: [],
+  deductibleCount: 0,
   nonDeductibleCount: 0,
   chain: [{ id: invoiceId, invoiceNumber: null, status: 'entwurf', kind: 'rechnung', issueDate: null }],
   client: customer,
@@ -111,4 +112,19 @@ test.each(cases)('%s', (_label, change, reasons) => {
 
 test('a non-final draft ignores deductions the reader may carry', () => {
   expect(unusualReasonsOf({ ...plain, lines: [line('1')], deductions: [deduction] })).toEqual([]);
+});
+
+test('a Schlussrechnung with one more deductible instalment than the reader can return stands out', () => {
+  const atLimit = {
+    ...plain,
+    kind: 'schlussrechnung',
+    lines: [line('200')],
+    deductions: Array.from({ length: MAX_DEDUCTED_INSTALMENTS }, () => deduction),
+    deductibleCount: MAX_DEDUCTED_INSTALMENTS,
+  } satisfies UnusualFacts;
+  const overflow = { ...atLimit, deductibleCount: MAX_DEDUCTED_INSTALMENTS + 1 };
+  expect(unusualReasonsOf(atLimit)).toEqual([]);
+  expect(issuedGrossCentsOf(atLimit)).toBe(523600);
+  expect(unusualReasonsOf(overflow)).toEqual(['too_many_instalments']);
+  expect(issuedGrossCentsOf(overflow)).toBeNull();
 });
