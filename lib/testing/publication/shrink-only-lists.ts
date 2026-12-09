@@ -78,6 +78,16 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     file: 'lib/security/boundary-coverage-exceptions.json',
     extract: { kind: 'json', path: ['missing'] },
   },
+  {
+    id: 'unclaimed retry keys',
+    file: 'lib/conventions/unclaimed-retry-keys.json',
+    extract: { kind: 'json', path: [] },
+  },
+  variable(
+    'reviewed unclaimed retry keys',
+    'lib/conventions/database-function-races.test.ts',
+    'RETRY_KEY_EXEMPTIONS',
+  ),
   variable(
     'client refresh visibility breaches',
     'lib/conventions/read-error-visibility.test.ts',

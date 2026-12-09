@@ -128,6 +128,7 @@ test('an employee gets the job, harness and memory tools; customers, articles an
     'artikel_finden',
     'lieferschein_lesen',
     'anfrage_anlegen',
+    'anfrage_lesen',
     'angebot_lesen',
     'preise_lesen',
     'positionen_entwerfen',

@@ -27,7 +27,14 @@ import {
   toolResults,
 } from './ai-tool-world';
 import { attachFile, chatRequests, extractionRequests, lieferscheinPdf } from './lieferscheine';
-import { LEISTUNG_PRICE_CENTS, OFFER_IDS, OFFER_NUMBER, seedOfferTables } from './ai-offer-world';
+import {
+  LEISTUNG_PRICE_CENTS,
+  OFFER_IDS,
+  OFFER_NUMBER,
+  REQUEST_NUMBER,
+  seedOfferTables,
+  seedRequestTables,
+} from './ai-offer-world';
 
 type Input = Record<string, unknown>;
 type AiToolName = (typeof RegisteredTools)[number]['name'];
@@ -452,6 +459,28 @@ const CASES = {
       world.tables.ai_memories = [];
     },
     suspendedMember: () => suspendedMember('merken', SKONTO_WEG),
+  },
+  anfrage_lesen: {
+    // A's Anfrage under the number both organizations use, in lower case; B's stays hidden, and the
+    // caller's phone and email never reach the model (B19).
+    async foreignOrganization() {
+      signInAs(world, 'buero');
+      seedRequestTables(world);
+      const { output } = await call('anfrage_lesen', { nummer: REQUEST_NUMBER.toLowerCase() });
+      assert.equal(shows(output, 'Zwei Heizkörper tauschen'), true);
+      assert.equal(shows(output, 'Fremde Anfrage'), false, "another organization's Anfrage must stay hidden");
+      assert.equal(shows(output, 'anna@example.test'), false, "the caller's email must stay out");
+      assert.equal(shows(output, '0170 5678'), false, "the caller's phone must stay out");
+      const foreignOnly = tableRows(world, 'client_requests').filter(
+        (row) => row.organization_id === ORGANIZATION_B,
+      );
+      world.tables.client_requests = foreignOnly;
+      const missing = await call('anfrage_lesen', { nummer: REQUEST_NUMBER });
+      assert.deepEqual(missing.output, { type: 'json', value: { anfrage: null } });
+      world.tables.client_requests = [];
+    },
+    lowerRole: () => notOfferedTo('anfrage_lesen', { nummer: REQUEST_NUMBER }, 'client_requests'),
+    suspendedMember: () => suspendedMember('anfrage_lesen', { nummer: REQUEST_NUMBER }),
   },
   angebot_lesen: {
     // B's offer under the same number, or named by its id from the panel, is never read.
