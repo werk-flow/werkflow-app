@@ -20,6 +20,7 @@ import {
   unselectedFailures,
 } from '../../lib/testing/ci/full-run';
 import { jobCost, measurementInputs } from '../../lib/testing/ci/measurement';
+import { heldShardsUnreachable } from '../../lib/testing/ci/midnight-hold';
 import { CI_EVENTS, CI_JOBS, type CiJob, partGroups, partOf } from '../../lib/testing/ci/dag';
 import { parseMirrorMessage } from '../../lib/testing/ci/mirror-message';
 import {
@@ -474,6 +475,18 @@ async function invoices(): Promise<boolean> {
   return everyGroupPassed();
 }
 
+/** Why this GitHub Actions run's browser shards can no longer start, or undefined to keep holding. */
+function shardsUnreachableOnActions(): string | undefined {
+  const { GITHUB_REPOSITORY: repositoryName, GITHUB_RUN_ID: id, GITHUB_RUN_ATTEMPT: attempt } = environment;
+  if (!repositoryName || !id || !attempt) return undefined;
+  return heldShardsUnreachable({ repository: repositoryName, id, attempt }, (args) => {
+    const answer = spawnSync('gh', args, { encoding: 'utf8' });
+    if (answer.status === 0) return answer.stdout;
+    console.info("The run's jobs could not be read, so the hold continues.");
+    return undefined;
+  });
+}
+
 async function midnight(): Promise<boolean> {
   const until = Date.parse(runPlan().outputs.midnight_until ?? '');
   if (Number.isNaN(until))
@@ -487,6 +500,11 @@ async function midnight(): Promise<boolean> {
     return false;
   }
   for (let left = until - Date.now(); left > 0; left = until - Date.now()) {
+    const unreachable = shardsUnreachableOnActions();
+    if (unreachable) {
+      console.info(`::notice title=Midnight wait::${unreachable} The hold ends now, so Check reports.`);
+      return true;
+    }
     console.info(`Waiting for the midnight start window: ${Math.ceil(left / 60_000)} min left.`);
     await Bun.sleep(Math.min(left, 60_000));
   }
