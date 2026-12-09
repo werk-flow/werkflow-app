@@ -6,6 +6,8 @@ import {
   type DatabaseFunction,
   latestDatabaseFunctions,
   type Migration,
+  openBlocks,
+  outerLevel,
   outsideQuotes,
   splitTopLevel,
 } from './database-functions';
@@ -141,21 +143,6 @@ const CALLEE = String.raw`(?:app_private|public)\.`;
 // What may precede the claim in its statement: it runs whenever the statement does.
 const STANDALONE_CLAIM = /^\s*(?:begin\s+)?(?:perform\s+|[a-z_][a-z_0-9]*\s*:=\s*)$/;
 
-/** The `if`, `case` and loop blocks still open at the end of `code`: a statement inside one may not run. */
-function openBlocks(code: string): number {
-  const count = (pattern: RegExp): number => code.match(pattern)?.length ?? 0;
-  // `end if` and `end loop` each hold the word they close. A `case` statement opens a statement and
-  // closes with `end case`; a `case` expression inside a statement closes with a bare `end`.
-  return (
-    count(/\bif\b/g) -
-    2 * count(/\bend\s+if\b/g) +
-    count(/\bloop\b/g) -
-    2 * count(/\bend\s+loop\b/g) +
-    count(/(?:^|;|\bthen\b|\belse\b|\bloop\b|\bbegin\b)\s*case\b/g) -
-    count(/\bend\s+case\b/g)
-  );
-}
-
 /** Whether a statement before `index`, on every path, guards `actor`: a raising guard, or a predicate whose false raises. */
 function actorCheckedBefore(code: string, index: number, actor: string): boolean {
   const call = String.raw`\s*\([^;]*\b${actor}\b`;
@@ -220,6 +207,7 @@ function stateReadAlias(read: string, table: string): string {
   )?.[1];
   return alias && !NOT_AN_ALIAS.test(alias) ? alias : table;
 }
+type SelectedState = { reference: string; column: string; variable: string };
 /** References to state columns of the first table, paired with the variables receiving them. */
 function selectedStates(
   selection: string,
@@ -227,7 +215,7 @@ function selectedStates(
   table: string,
   read: string,
   tail: string,
-): { reference: string; column: string; variable: string }[] {
+): SelectedState[] {
   const tableAlias = stateReadAlias(read, table);
   const variables = splitTopLevel(targets);
   return splitTopLevel(selection).flatMap((column, index) => {
@@ -253,33 +241,39 @@ function selectedStates(
 }
 /** The outer predicate only. A subquery cannot supply the outer write's comparison. */
 function statePredicate(statement: string): string | undefined {
-  let depth = 0;
-  const outer = statement.replace(/\(|\)|[^()]+/g, (part) => {
-    if (part === '(') depth += 1;
-    if (part === ')') depth = Math.max(0, depth - 1);
-    return part === '(' || part === ')' || depth > 0 ? ' '.repeat(part.length) : part;
-  });
-  return outer
+  return outerLevel(statement)
     .split(/\bwhere\b/)[1]
     ?.split(/\b(?:for|returning|order|group|limit|offset|then)\b/)[0]
     ?.trim();
 }
+/** The outer predicate's terms, with the table's qualifier removed and spaces dropped. */
+function selectorTerms(statement: string, qualifier: string): string[] {
+  return (statePredicate(statement) ?? '')
+    .replace(new RegExp(String.raw`\b${qualifier}\.`, 'g'), '')
+    .split(/\band\b/)
+    .map((term) => term.replace(/\s+/g, ''));
+}
 const STATE_SELECTOR = /^(?:id|organization_id)=[a-z_][a-z_0-9]*(?:\.[a-z_][a-z_0-9]*)?$/;
-/** Separate locks support plain id selectors, optionally narrowed by the same organization. */
+/** Plain id selectors, optionally narrowed by organization, on one source: another can empty the lock. */
 function stateRowsCovered(lock: string, read: string, table: string): boolean {
-  if (/\b(?:join|limit|offset|skip|union)\b/.test(lock)) return false;
-  const terms = (statement: string): string[] =>
-    (statePredicate(statement) ?? '')
-      .replace(new RegExp(String.raw`\b${stateReadAlias(statement, table)}\.`, 'g'), '')
-      .split(/\band\b/)
-      .map((term) => term.replace(/\s+/g, ''));
+  if (/\b(?:limit|offset|skip|union)\b/.test(lock)) return false;
+  const source = outerLevel(lock)
+    .split(/\bfrom\b/)[1]
+    ?.split(/\b(?:where|for|order|group)\b/)[0]
+    ?.trim();
+  if (!new RegExp(String.raw`^public\.${table}(?:\s+(?:as\s+)?[a-z_][a-z_0-9]*)?$`).test(source ?? ''))
+    return false;
+  const terms = (statement: string): string[] => selectorTerms(statement, stateReadAlias(statement, table));
   const held = terms(lock);
   const decided = terms(read.slice(read.search(/\bselect\b/)));
   const keyed = !/\bor\b/.test(read) && held.some((term) => term.startsWith('id='));
   return keyed && held.every((term) => STATE_SELECTOR.test(term) && decided.includes(term));
 }
-/** A later same-table write compares the state with the exact value it read. */
-function stateComparedOnWrite(tail: string, table: string, reference: string, column: string): boolean {
+/** A later same-table write compares the state with the exact value it read, on the plain id it read. */
+function stateComparedOnWrite(tail: string, read: string, table: string, state: SelectedState): boolean {
+  const readIds = selectorTerms(read, stateReadAlias(read, table)).filter(
+    (term) => term.startsWith('id=') && STATE_SELECTOR.test(term),
+  );
   const write = new RegExp(String.raw`\b(?:update|delete\s+from)\s+(?:public\.)?${table}\b[^;]*`, 'g');
   const writes = [...tail.matchAll(STATE_WRITE_GLOBAL)];
   // One guarded write cannot make a second, unguarded write safe.
@@ -296,8 +290,9 @@ function stateComparedOnWrite(tail: string, table: string, reference: string, co
       return (
         !!where &&
         !/\b(?:or|case)\b/.test(where) &&
+        selectorTerms(statement ?? '', alias).some((term) => readIds.includes(term)) &&
         new RegExp(
-          String.raw`(?:^|\band)\s*(?:${alias}\.)?${column}\s*=\s*${reference}(?=\s*(?:and\b|returning\b|$))`,
+          String.raw`(?:^|\band)\s*(?:${alias}\.)?${state.column}\s*=\s*${state.reference}(?=\s*(?:and\b|returning\b|$))`,
         ).test(where)
       );
     })
@@ -327,8 +322,9 @@ function unlockedStateDecisions(functions: readonly DatabaseFunction[]): Map<str
     const code = outsideQuotes(fn.body);
     for (const read of code.matchAll(SELECT_INTO)) {
       const [, selection = '', targets = '', table = ''] = read;
+      // A skipped row leaves the state null, and the later write waits for that row and writes.
       if (
-        locksTable(read[0], table, SHARE_OR_STRONGER) ||
+        (locksTable(read[0], table, SHARE_OR_STRONGER) && !/\bskip\s+locked\b/.test(read[0])) ||
         stateLockedBefore(code, read.index, table, read[0])
       )
         continue;
@@ -351,7 +347,7 @@ function unlockedStateDecisions(functions: readonly DatabaseFunction[]): Map<str
           (!decided && !simpleCase) ||
           (!fn.isTrigger &&
             !rereads.some((next) => STATE_WRITE.test(after.slice(next.index))) &&
-            stateComparedOnWrite(after, table, reference, column))
+            stateComparedOnWrite(after, read[0], table, { reference, column, variable }))
         )
           continue;
         problems.set(`${fn.signature}::${table}`, `${fn.file}: reads ${table} state before its lock`);
@@ -541,6 +537,8 @@ describe('the probes catch the flagged code', () => {
         lock.replace('old.invoice_id', 'new.invoice_id'),
         lock.replace('for share', 'limit 1 for share'),
         lock.replace('for share', 'for share skip locked'),
+        // S6: an empty second source leaves the cross product, and the lock, empty.
+        lock.replace('invoice where', 'invoice, public.invoice_lines line where'),
         lock.replace('where invoice.id', "where invoice.status <> 'entwurf' and invoice.id"),
         `if false then ${lock} end if;`,
       ].map((before) => sql(before)),
@@ -576,11 +574,16 @@ describe('the probes catch the flagged code', () => {
     const rejected = [
       sql(),
       sql({ read: `${read} for key share;` }),
+      // S8: a skipped row leaves v_status null, and the later write waits for it and writes.
+      sql({ read: `${read} for update skip locked;` }),
+      // S9: the comparison guards another row than the one the decision read.
+      sql({ write: compared.replace('id = p_id', 'id = v_id') }),
       sql({
         read: 'select job.status into v_status from public.jobs job join public.projects project on project.id = job.project_id where job.id = p_id for update of project;',
       }),
       sql({ after: lock }),
       sql({ before: `if p_status is null then ${lock} end if;` }),
+      sql({ before: lock.replace('job where', 'job, public.projects project where') }),
       sql({ before: `raise notice '${lock}';` }),
       sql({ before: `execute $q$${lock}$q$;` }),
       sql({ before: `-- ${lock}\n` }),
