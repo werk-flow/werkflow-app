@@ -226,6 +226,11 @@ export const INVENTORY_OPENERS = {
     trigger: async ({ page }) => wholesalerImportButton(page),
     layer: (page) => inventoryDialogLayer(page, 'importWholesaler'),
   },
+  'inventory.omd-refresh': {
+    trigger: async ({ page }) =>
+      page.getByRole('button', { name: 'Preise vom Großhandel holen', exact: true }),
+    layer: (page) => page.getByRole('dialog', { name: 'Preise vom Großhandel holen', exact: true }),
+  },
   'inventory.import': {
     trigger: async ({ page }) => csvImportButton(page),
     layer: (page) => inventoryDialogLayer(page, 'importCsv'),

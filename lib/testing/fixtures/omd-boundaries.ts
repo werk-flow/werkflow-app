@@ -1,0 +1,270 @@
+// The OMD price fetch's actions over the in-memory database and the local OMD
+// stand-in (werk-flow/werkflow-planning#770). A field worker is refused every
+// fetch before any database call; another organization's article, wholesaler
+// or batch is not found; a refused answer opens no batch and changes no row;
+// an answer is staged as one line of an omd batch, and no login, password or
+// customer number reaches a log. supabase/tests/inventory_supplier_catalog_prices.sql
+// proves what the database writes from such a batch. Synthetic data only.
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+
+import { startOmdStandIn } from '@/lib/testing/omd-stand-in';
+import {
+  CALLER_ID,
+  ORGANIZATION_A,
+  ORGANIZATION_B,
+  installActionWorld,
+  signInAs,
+  tableRows,
+} from './action-boundary-world';
+import { assertRefused } from './operations-boundary-refusals';
+
+const ownSupplierId = '77000000-0000-4000-8000-000000000030';
+const foreignSupplierId = '77000000-0000-4000-8000-000000000039';
+const ownItemId = '77000000-0000-4000-8000-000000000021';
+const missingItemId = '77000000-0000-4000-8000-000000000022';
+const refusedItemId = '77000000-0000-4000-8000-000000000023';
+const foreignItemId = '77000000-0000-4000-8000-000000000029';
+const ownImportId = '77000000-0000-4000-8000-000000000048';
+const foreignImportId = '77000000-0000-4000-8000-000000000049';
+const openedImportId = '77000000-0000-4000-8000-000000000047';
+
+const standIn = await startOmdStandIn();
+process.env.OMD_STAND_IN_URL = standIn.wholesaler.omd?.tokenUrl.replace(/\/token$/, '');
+process.env.OMD_CLIENTS = JSON.stringify({ nordrohr: standIn.login.clientId });
+process.env.WHOLESALER_ACCESS_KEY = `1:${randomBytes(32).toString('base64')}`;
+
+/** A preferred reference of an article; the embed is what the `!inner` join reads. */
+const reference = (organization: string, itemId: string, supplierId: string, articleNumber: string) => ({
+  organization_id: organization,
+  item_id: itemId,
+  supplier_id: supplierId,
+  supplier_article_number: articleNumber,
+  is_preferred: true,
+  item: [{ is_active: true }],
+});
+
+// The connection holds the stand-in's password sealed as Settings stores it; the key is made up per run.
+const world = installActionWorld({
+  inventory_suppliers: [
+    { id: ownSupplierId, organization_id: ORGANIZATION_A, name: 'Großhandel Nordrohr' },
+    { id: foreignSupplierId, organization_id: ORGANIZATION_B, name: 'Fremder Großhandel' },
+  ],
+  inventory_item_suppliers: [
+    reference(ORGANIZATION_A, ownItemId, ownSupplierId, 'NR-1801'),
+    reference(ORGANIZATION_A, refusedItemId, ownSupplierId, 'status-404'),
+    reference(ORGANIZATION_A, '77000000-0000-4000-8000-000000000024', ownSupplierId, 'NR-1802'),
+    reference(ORGANIZATION_B, foreignItemId, foreignSupplierId, 'NR-1801'),
+  ],
+  inventory_supplier_connections: [
+    {
+      organization_id: ORGANIZATION_A,
+      supplier_id: ownSupplierId,
+      wholesaler_key: 'nordrohr',
+      user_name: standIn.login.userName,
+      customer_number: standIn.login.customerNumber,
+      password_ciphertext: '',
+      password_key_version: 1,
+      client_secret_ciphertext: null,
+      client_secret_key_version: null,
+    },
+  ],
+  inventory_supplier_catalog_imports: [
+    {
+      id: ownImportId,
+      organization_id: ORGANIZATION_A,
+      supplier_id: ownSupplierId,
+      status: 'staging',
+      source: 'omd',
+      created_by: CALLER_ID,
+    },
+    {
+      id: foreignImportId,
+      organization_id: ORGANIZATION_B,
+      supplier_id: foreignSupplierId,
+      status: 'staging',
+      source: 'omd',
+      created_by: CALLER_ID,
+    },
+  ],
+  inventory_supplier_catalog_import_lines: [],
+});
+const { sealSecret } = await import('@/lib/wholesaler-access/secret-box');
+const sealed = sealSecret(standIn.login.password, {
+  organizationId: ORGANIZATION_A,
+  supplierId: ownSupplierId,
+  field: 'password',
+});
+assert.ok(sealed.ok);
+const [connection] = tableRows(world, 'inventory_supplier_connections');
+assert.ok(connection);
+connection.password_ciphertext = sealed.sealed.ciphertext;
+connection.password_key_version = sealed.sealed.keyVersion;
+
+const logged: string[] = [];
+const consoleError = console.error;
+console.error = (...values: unknown[]) => {
+  logged.push(
+    values.map((value) => (value instanceof Error ? value.message : JSON.stringify(value))).join(' '),
+  );
+};
+
+const omd = await import('@/lib/inventory/omd-actions');
+const { OMD_FAILURE_REASONS } = await import('@/lib/inventory/omd-schemas');
+
+try {
+  // A field worker never fetches a price, not even for the own wholesaler.
+  signInAs(world, 'employee');
+  await assertRefused(
+    world,
+    [
+      ['fetchOmdArticlePrice', () => omd.fetchOmdArticlePrice({ itemId: ownItemId })],
+      ['startOmdPriceRefresh', () => omd.startOmdPriceRefresh({ supplierId: ownSupplierId })],
+      [
+        'fetchOmdPriceRefreshPart',
+        () => omd.fetchOmdPriceRefreshPart({ importId: ownImportId, after: null }),
+      ],
+    ],
+    { success: false, error: 'not_authorized' },
+    'none',
+  );
+  assert.equal(standIn.requests.length, 0, 'a refused caller reached the wholesaler');
+
+  // Büro finds no article, wholesaler or batch of another organization, and asks the wholesaler nothing.
+  signInAs(world, 'buero');
+  await assertRefused(
+    world,
+    [['fetchOmdArticlePrice', () => omd.fetchOmdArticlePrice({ itemId: foreignItemId })]],
+    { success: false, error: 'no_reference' },
+    'reads',
+  );
+  await assertRefused(
+    world,
+    [['fetchOmdArticlePrice', () => omd.fetchOmdArticlePrice({ itemId: missingItemId })]],
+    { success: false, error: 'no_reference' },
+    'reads',
+  );
+  await assertRefused(
+    world,
+    [['startOmdPriceRefresh', () => omd.startOmdPriceRefresh({ supplierId: foreignSupplierId })]],
+    { success: false, error: 'supplier_not_found' },
+    'reads',
+  );
+  await assertRefused(
+    world,
+    [
+      [
+        'fetchOmdPriceRefreshPart',
+        () => omd.fetchOmdPriceRefreshPart({ importId: foreignImportId, after: null }),
+      ],
+    ],
+    { success: false, error: 'import_not_found' },
+    'reads',
+  );
+  assert.equal(standIn.requests.length, 0, 'a foreign id reached the wholesaler');
+
+  // A refused answer opens no batch and changes nothing.
+  await assertRefused(
+    world,
+    [['fetchOmdArticlePrice', () => omd.fetchOmdArticlePrice({ itemId: refusedItemId })]],
+    { success: false, error: 'not_found' },
+    'reads',
+  );
+
+  // An answer becomes one staged line of a new omd batch, priced per its quantity in integer cents.
+  world.rpc = ({ name }) => ({
+    data: name === 'open_supplier_catalog_batch' ? openedImportId : 1,
+    error: null,
+  });
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await omd.fetchOmdArticlePrice({ itemId: ownItemId }), {
+    success: true,
+    importId: openedImportId,
+    surcharged: [],
+  });
+  const [opened, staged] = world.rpcCalls;
+  assert.equal(opened?.name, 'open_supplier_catalog_batch');
+  assert.equal(opened?.args.p_source, 'omd');
+  assert.equal(opened?.args.p_supplier_id, ownSupplierId);
+  assert.equal(opened?.args.p_organization_id, ORGANIZATION_A);
+  assert.equal(staged?.name, 'stage_supplier_catalog_import_lines');
+  assert.deepEqual(staged?.args.p_lines, [
+    {
+      ordinal: 0,
+      kind: 'article',
+      file_name: 'OMD',
+      line_number: 1,
+      article_number: 'NR-1801',
+      name: 'Kupferrohr 15 mm',
+      name_addition: 'für Testanlagen',
+      unit_text: 'meter',
+      price_quantity: 100,
+      price_kind: 'net',
+      price_cents: 12345,
+      ean: '0000000000017',
+      main_product_group: '012',
+      product_group: '01234',
+      matchcode: 'KUPFER',
+      rebate_group: null,
+      reason_code: null,
+      reason: null,
+    },
+  ]);
+
+  // A part stages every answer, a refused one as its reason, after the article number it was given.
+  world.rpcCalls.length = 0;
+  const part = await omd.fetchOmdPriceRefreshPart({ importId: ownImportId, after: null });
+  assert.deepEqual(part, {
+    success: true,
+    outcome: {
+      read: 3,
+      staged: 2,
+      surcharged: [],
+      refused: [{ articleNumber: 'status-404', reason: OMD_FAILURE_REASONS.not_found }],
+      next: null,
+      stopped: null,
+    },
+  });
+  assert.equal(world.rpcCalls.length, 1);
+  const lines = world.rpcCalls[0]?.args.p_lines;
+  assert.ok(Array.isArray(lines));
+  assert.deepEqual(
+    lines.map((line: Record<string, unknown>) => [
+      line.ordinal,
+      line.kind,
+      line.article_number,
+      line.reason_code,
+    ]),
+    [
+      [0, 'article', 'NR-1801', null],
+      [1, 'rejection', 'status-404', 'not_found'],
+      [2, 'article', 'NR-1802', null],
+    ],
+  );
+
+  // A brake from the wholesaler ends the part: what arrived stays staged, nothing after it is asked.
+  tableRows(world, 'inventory_item_suppliers').splice(
+    1,
+    0,
+    reference(ORGANIZATION_A, '77000000-0000-4000-8000-000000000025', ownSupplierId, 'status-429'),
+  );
+  world.rpcCalls.length = 0;
+  const braked = await omd.fetchOmdPriceRefreshPart({ importId: ownImportId, after: null });
+  assert.ok(braked.success);
+  assert.equal(braked.outcome.stopped, 'throttled');
+  assert.equal(braked.outcome.next, null);
+
+  // The client logs only a fixed code, the status and the wholesaler key.
+  const leaked = logged.filter((line) =>
+    [
+      standIn.login.password,
+      standIn.login.userName,
+      standIn.login.customerNumber ?? '',
+      'invented-token',
+    ].some((secret) => line.includes(secret)),
+  );
+  assert.deepEqual(leaked, []);
+} finally {
+  console.error = consoleError;
+  await standIn.close();
+}

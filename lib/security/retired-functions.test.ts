@@ -93,6 +93,8 @@ const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
     'the deployed production build pages the Wartung workspace through it; read_maintenance_workspace_page replaced it, so drop it in the first migration after the next production release',
   list_open_request_attention:
     'the deployed production build reads open requests through it; read_manager_attention_sets replaced it, so drop it in the first migration after the next production release',
+  open_supplier_catalog_import:
+    'the deployed production build opens a wholesaler delivery through it; open_supplier_catalog_batch replaced it (werk-flow/werkflow-planning#770), so drop it in the first migration after the next production release',
   renew_employee_capability:
     'the deployed production build still calls it; drop it in the first migration after the next production release',
 };

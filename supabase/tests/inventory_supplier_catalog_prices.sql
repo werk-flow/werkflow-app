@@ -587,4 +587,211 @@ begin
 end;
 $$;
 
+-- An OMD fetch is a draft batch with source omd: the same preview and confirm
+-- write its catalog row and the dated price once, with source omd
+-- (werk-flow/werkflow-planning#770, migration
+-- 20270111100008_fetch_wholesaler_prices_over_open_masterdata.sql).
+reset role;
+-- 41 pipe in Meter (Nordrohr NR-1801), 42 bend in Stück that Nordrohr answers in Meter
+-- (NR-1802); 39 is a wholesaler of the other organization.
+insert into public.inventory_items (id, organization_id, name, item_type, unit) values
+('47700000-0000-4000-8000-000000000041', '47700000-0000-4000-8000-000000000010', 'Kupferrohr 18 mm', 'material', 'meter'),
+('47700000-0000-4000-8000-000000000042', '47700000-0000-4000-8000-000000000010', 'Rohrbogen 18 mm', 'material', 'piece');
+insert into public.inventory_suppliers (id, organization_id, name) values
+('47700000-0000-4000-8000-000000000039', '47700000-0000-4000-8000-000000000011', 'Fremder Großhandel');
+select public.save_inventory_item_supplier('47700000-0000-4000-8000-000000000010',
+  '47700000-0000-4000-8000-000000000002', '47700000-0000-4000-8000-000000000041', 'meter', null,
+  '47700000-0000-4000-8000-000000000030', null, 'NR-1801', null, 1, 1, true);
+select public.save_inventory_item_supplier('47700000-0000-4000-8000-000000000010',
+  '47700000-0000-4000-8000-000000000002', '47700000-0000-4000-8000-000000000042', 'piece', null,
+  '47700000-0000-4000-8000-000000000030', null, 'NR-1802', null, 1, 1, true);
+
+-- One OMD answer as the server stages it, and a refused one.
+create function pg_temp.omd_line(p_ordinal integer, p_number text, p_unit text, p_cents integer, p_quantity integer)
+returns jsonb language sql as $$
+  select jsonb_build_object(
+    'ordinal', p_ordinal, 'kind', 'article', 'file_name', 'OMD', 'line_number', p_ordinal + 1,
+    'article_number', p_number, 'name', 'Artikel ' || p_number, 'name_addition', '', 'unit_text', p_unit,
+    'price_quantity', p_quantity, 'price_kind', 'net', 'price_cents', p_cents
+  );
+$$;
+create function pg_temp.omd_refusal(p_ordinal integer, p_number text) returns jsonb language sql as $$
+  select jsonb_build_object(
+    'ordinal', p_ordinal, 'kind', 'rejection', 'file_name', 'OMD', 'line_number', p_ordinal + 1,
+    'article_number', p_number, 'reason_code', 'timeout',
+    'reason', 'Der Großhandel antwortet nicht. Die Preise bleiben unverändert.'
+  );
+$$;
+-- Opens, stages, previews and confirms one OMD batch of Nordrohr by Büro, as the dialog does; answers the confirm.
+create function pg_temp.confirmed_omd(p_lines jsonb) returns jsonb
+language plpgsql as $$
+declare
+  v_org constant uuid := '47700000-0000-4000-8000-000000000010';
+  v_buero constant uuid := '47700000-0000-4000-8000-000000000002';
+  v_import uuid;
+  v_prices jsonb;
+begin
+  v_import := public.open_supplier_catalog_batch(v_org, v_buero, '47700000-0000-4000-8000-000000000030',
+    array['OMD'], md5(random()::text) || md5(random()::text),
+    jsonb_build_object('format_version', 'OMD', 'supplier_text', 'Großhandel Nordrohr',
+      'date', (now() at time zone 'Europe/Berlin')::date, 'currency', 'EUR'),
+    '[]', '[]', 'omd');
+  perform public.stage_supplier_catalog_import_lines(v_org, v_buero, v_import, p_lines);
+  perform public.preview_supplier_catalog_import(v_org, v_buero, v_import);
+  v_prices := public.preview_supplier_catalog_import_prices(v_org, v_buero, v_import, null);
+  return public.confirm_supplier_catalog_import(v_org, v_buero, v_import, '{"meter":"meter"}',
+    v_prices->'rebates', v_prices->>'fingerprint') || jsonb_build_object('import_id', v_import);
+end;
+$$;
+grant execute on function pg_temp.omd_line(integer, text, text, integer, integer) to service_role;
+grant execute on function pg_temp.omd_refusal(integer, text) to service_role;
+grant execute on function pg_temp.confirmed_omd(jsonb) to service_role;
+
+do $$
+declare
+  v_function text;
+begin
+  foreach v_function in array array[
+    'public.open_supplier_catalog_batch(uuid,uuid,uuid,text[],text,jsonb,jsonb,jsonb,text)'
+  ] loop
+    if has_function_privilege('anon', v_function, 'EXECUTE')
+      or has_function_privilege('authenticated', v_function, 'EXECUTE') then
+      raise exception 'a client role can execute %', v_function;
+    end if;
+  end loop;
+end;
+$$;
+
+set local role service_role;
+
+-- No employee and no manager of another organization opens an OMD batch, and
+-- no batch opens for another organization's wholesaler or an unknown source.
+do $$
+begin
+  perform pg_temp.expect_refusal('an employee opens an OMD batch',
+    $f$select public.open_supplier_catalog_batch('47700000-0000-4000-8000-000000000010',
+      '47700000-0000-4000-8000-000000000003', '47700000-0000-4000-8000-000000000030', array['OMD'],
+      repeat('c', 64), null, '[]', '[]', 'omd')$f$, 'not_authorized');
+  perform pg_temp.expect_refusal('a manager of another organization opens an OMD batch',
+    $f$select public.open_supplier_catalog_batch('47700000-0000-4000-8000-000000000010',
+      '47700000-0000-4000-8000-000000000004', '47700000-0000-4000-8000-000000000030', array['OMD'],
+      repeat('c', 64), null, '[]', '[]', 'omd')$f$, 'not_authorized');
+  perform pg_temp.expect_refusal('an OMD batch for another organization''s wholesaler',
+    $f$select public.open_supplier_catalog_batch('47700000-0000-4000-8000-000000000010',
+      '47700000-0000-4000-8000-000000000002', '47700000-0000-4000-8000-000000000039', array['OMD'],
+      repeat('c', 64), null, '[]', '[]', 'omd')$f$, 'supplier_not_found');
+  perform pg_temp.expect_refusal('a batch of an unknown source',
+    $f$select public.open_supplier_catalog_batch('47700000-0000-4000-8000-000000000010',
+      '47700000-0000-4000-8000-000000000002', '47700000-0000-4000-8000-000000000030', array['OMD'],
+      repeat('c', 64), null, '[]', '[]', 'shop')$f$, 'invalid_input');
+  perform pg_temp.expect_refusal('a batch without a source',
+    $f$select public.open_supplier_catalog_batch('47700000-0000-4000-8000-000000000010',
+      '47700000-0000-4000-8000-000000000002', '47700000-0000-4000-8000-000000000030', array['OMD'],
+      repeat('c', 64), null, '[]', '[]', null)$f$, 'invalid_input');
+end;
+$$;
+
+-- The previous release's open still opens a delivery's batch.
+do $$
+declare
+  v_import uuid;
+begin
+  v_import := public.open_supplier_catalog_import('47700000-0000-4000-8000-000000000010',
+    '47700000-0000-4000-8000-000000000002', '47700000-0000-4000-8000-000000000030', array['lieferung'],
+    repeat('e', 64), null, '[]', '[]');
+  if (select source from public.inventory_supplier_catalog_imports where id = v_import) is distinct from 'datanorm' then
+    raise exception 'the eight-argument open opened a batch of another source';
+  end if;
+end;
+$$;
+
+-- A failed answer changes nothing: a batch of only a refusal writes no catalog row and no price.
+do $$
+declare
+  v_catalog_before bigint;
+  v_prices_before text := (select listing from pg_temp.price_rows);
+  v_result jsonb;
+begin
+  select count(*) into v_catalog_before from public.inventory_supplier_catalog_articles
+  where organization_id = '47700000-0000-4000-8000-000000000010';
+  v_result := pg_temp.confirmed_omd(jsonb_build_array(pg_temp.omd_refusal(0, 'NR-1801')));
+  if (v_result->>'rejected')::integer is distinct from 1 or (v_result->>'own_prices_changed')::integer is distinct from 0
+    or (select count(*) from public.inventory_supplier_catalog_articles
+      where organization_id = '47700000-0000-4000-8000-000000000010') is distinct from v_catalog_before
+    or (select listing from pg_temp.price_rows) is distinct from v_prices_before then
+    raise exception 'a refused OMD answer changed the catalog or a price: %', v_result;
+  end if;
+end;
+$$;
+
+-- An OMD answer writes the catalog row and the net price as the purchase price
+-- from today, source omd, once; a price in another unit than the article's is not taken.
+do $$
+declare
+  v_today date := (now() at time zone 'Europe/Berlin')::date;
+  v_first jsonb;
+  v_repeat jsonb;
+  v_again jsonb;
+  v_import uuid;
+begin
+  v_first := pg_temp.confirmed_omd(jsonb_build_array(
+    pg_temp.omd_line(0, 'NR-1801', 'meter', 45000, 100),
+    pg_temp.omd_line(1, 'NR-1802', 'meter', 1200, 1),
+    pg_temp.omd_line(2, 'NR-1804', 'meter', 3300, 10)
+  ));
+  v_import := (v_first->>'import_id')::uuid;
+  if (v_first->>'own_prices_changed')::integer is distinct from 1 or not exists (
+    select 1 from public.inventory_item_prices
+    where item_id = '47700000-0000-4000-8000-000000000041' and kind = 'purchase' and amount_cents = 45000
+      and price_quantity = 100 and valid_from = v_today and source = 'omd'
+  ) then
+    raise exception 'the OMD price was not written once with source omd: %', v_first;
+  end if;
+  if exists (select 1 from public.inventory_item_prices where item_id = '47700000-0000-4000-8000-000000000042') then
+    raise exception 'a price in Meter reached an article in Stück';
+  end if;
+  if not exists (
+    select 1 from public.inventory_supplier_catalog_articles
+    where organization_id = '47700000-0000-4000-8000-000000000010'
+      and supplier_id = '47700000-0000-4000-8000-000000000030' and article_number = 'NR-1801'
+      and price_kind = 'net' and price_cents = 45000 and unit = 'meter' and import_id = v_import
+      and delivery_date = v_today
+  ) then
+    raise exception 'the OMD answer wrote no catalog row';
+  end if;
+
+  -- A confirm sent twice writes once.
+  v_repeat := public.confirm_supplier_catalog_import('47700000-0000-4000-8000-000000000010',
+    '47700000-0000-4000-8000-000000000002', v_import, '{"meter":"meter"}', '{}', null);
+  -- The same price fetched again writes no second row.
+  v_again := pg_temp.confirmed_omd(jsonb_build_array(pg_temp.omd_line(0, 'NR-1801', 'meter', 45000, 100)));
+  if (v_repeat->>'already_confirmed')::boolean is not true
+    or (v_again->>'own_prices_changed')::integer is distinct from 0
+    or (select count(*) from public.inventory_item_prices
+      where item_id = '47700000-0000-4000-8000-000000000041' and source = 'omd') is distinct from 1 then
+    raise exception 'a repeated confirm or fetch wrote the OMD price again: % %', v_repeat, v_again;
+  end if;
+end;
+$$;
+
+-- An article adopted from a catalog row OMD wrote records its price with source omd.
+do $$
+declare
+  v_adopted jsonb;
+begin
+  v_adopted := public.adopt_supplier_catalog_article('47700000-0000-4000-8000-000000000010',
+    '47700000-0000-4000-8000-000000000002', (
+      select id from public.inventory_supplier_catalog_articles
+      where organization_id = '47700000-0000-4000-8000-000000000010' and article_number = 'NR-1804'
+    ));
+  if not exists (
+    select 1 from public.inventory_item_prices
+    where item_id = (v_adopted->>'item_id')::uuid and kind = 'purchase' and amount_cents = 3300
+      and price_quantity = 10 and source = 'omd'
+  ) then
+    raise exception 'the adopted OMD article''s price lacks source omd: %', v_adopted;
+  end if;
+end;
+$$;
+
 rollback;

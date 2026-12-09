@@ -87,13 +87,6 @@ const config: KnipConfig = {
         // The Leistung price reader (werk-flow/werkflow-planning#379) exists before
         // the offer calculation imports it. Remove this entry with that import.
         'lib/price-catalog/leistung-prices.ts!',
-        // OMD transport precedes its authorized caller (werk-flow/werkflow-planning#768).
-        // C21c removes this entry with its first import.
-        'lib/inventory/omd/client.ts!',
-        // The stored wholesaler login opens only for a shop or price call
-        // (werk-flow/werkflow-planning#756); remove this entry with IDS Connect's import
-        // (werk-flow/werkflow-planning#736).
-        'lib/wholesaler-access/connection-open.ts!',
         // Run by path: CI's e-invoice check (scripts/ci/job.ts) and the writer it starts.
         'lib/document-rendering/fixtures/{check,write}-reference-e-invoices.ts',
         // Recompiles the vendored EN 16931 rules (`bun run rules:en16931`); the

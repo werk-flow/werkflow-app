@@ -39,6 +39,7 @@ import {
   pendingItemRowCells,
 } from './inventory-item-row-parts';
 import { LocationsView } from './inventory-locations-view';
+import { OmdRefreshAction } from './omd-refresh-action';
 import { PurchaseOrderListSkeleton } from './order-list-skeleton';
 import { InventorySummaryTiles } from './inventory-summary-tiles';
 import { useInventoryEditing } from './use-inventory-editing';
@@ -131,6 +132,7 @@ export function InventoryContent({ overview, history, orders }: InventoryContent
           <InventoryHeaderActions
             onImport={() => setImportDialogOpen(true)}
             onWholesalerImport={() => setWholesalerImportOpen(true)}
+            suppliers={overview.suppliers}
             onCreateLocation={editing.location.openCreate}
             onCreateItem={editing.item.openCreate}
           />
@@ -183,11 +185,13 @@ export function InventoryContent({ overview, history, orders }: InventoryContent
 function InventoryHeaderActions({
   onImport,
   onWholesalerImport,
+  suppliers,
   onCreateLocation,
   onCreateItem,
 }: {
   onImport: () => void;
   onWholesalerImport: () => void;
+  suppliers: InventoryOverview['suppliers'];
   onCreateLocation: () => void;
   onCreateItem: () => void;
 }) {
@@ -201,6 +205,7 @@ function InventoryHeaderActions({
         <PackageSearch className="size-4" />
         Großhandel importieren
       </Button>
+      <OmdRefreshAction suppliers={suppliers} />
       <Button variant="outline" className="gap-2" onClick={onCreateLocation}>
         <Warehouse className="size-4" />
         Lager anlegen

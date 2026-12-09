@@ -52,6 +52,8 @@ const ALLOWED_SEPARATE_WRITES: Readonly<Record<string, string>> = {
     'Independent by design: each organization’s open session is clocked out on its own, best effort before sign-out; one refusal must not keep the others running.',
   'lib/org/delete-action.ts::deleteOrganization':
     'Ordered around storage: delete_organization_with_files deletes the organization and queues its listed files in one transaction; only after it committed does a second listing find a late upload, which queue_storage_purge adds, because a storage listing cannot join a transaction.',
+  'lib/inventory/omd-actions.ts::fetchOmdArticlePrice':
+    'A draft, as the wholesaler import’s open and staging calls: the open batch changes no catalog row and no price until its preview and confirm, and a staging that fails leaves it for the person’s next open to abandon.',
   'lib/org/join-request-actions.ts::requestOrganizationJoin':
     'Independent housekeeping: the rate-limit attempt must persist when the join request is refused.',
   'lib/time-accounts/actions.ts::generatePayrollExport':

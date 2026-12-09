@@ -65,8 +65,8 @@ export async function openWholesalerImport(
   if (!auth.success) return auth;
 
   const { data, error } = await createSupabaseAdminClient().rpc(
-    'open_supplier_catalog_import',
-    rpcArgs('open_supplier_catalog_import', {
+    'open_supplier_catalog_batch',
+    rpcArgs('open_supplier_catalog_batch', {
       p_organization_id: auth.context.orgId,
       p_actor_id: auth.context.userId,
       p_supplier_id: input.supplierId,
@@ -84,6 +84,8 @@ export async function openWholesalerImport(
         discount: group.discount,
       })),
       p_skipped: input.skipped,
+      // A delivery's files; lib/inventory/omd-actions.ts opens the 'omd' batches.
+      p_source: 'datanorm',
     }),
   );
   if (error) return refusal(error, 'save_failed', 'openWholesalerImport: open failed');

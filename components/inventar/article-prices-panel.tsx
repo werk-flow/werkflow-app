@@ -30,6 +30,7 @@ import { parseEuroCents } from '@/lib/price-catalog/money';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { formatGermanDate, parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
 import { ARTICLE_TERMS_FAILURE_MESSAGES } from './article-supplier-dialog';
+import { OmdArticleFetch } from './omd-refresh-dialog';
 import {
   ARTICLE_PRICE_STATE_BADGES,
   articlePriceState,
@@ -86,7 +87,8 @@ export function ArticlePricesPanel({
   const [attempted, setAttempted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { run, isPending } = usePendingTask();
-  useReportPending(isPending, onPendingChange);
+  const [omdPending, setOmdPending] = useState(false);
+  useReportPending(isPending || omdPending, onPendingChange);
   const errors = priceFormErrors(form);
   const shown: Partial<typeof errors> = attempted ? errors : {};
 
@@ -125,6 +127,7 @@ export function ArticlePricesPanel({
     <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
       <DialogBody className="space-y-6 py-1">
         <RecordedPrices prices={prices} priceDate={priceDate} />
+        <OmdArticleFetch itemId={itemId} onPendingChange={setOmdPending} />
         <ArticleNewPriceSection form={form} edit={edit} errors={shown} error={error} baseUnit={baseUnit} />
       </DialogBody>
       <DialogFooter>
