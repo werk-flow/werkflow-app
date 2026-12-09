@@ -244,13 +244,12 @@ export function evidenceFiles(repository: string): string[] {
     const run = `.agent-logs/playwright-runs/${key}`;
     const manifest = resolve(repository, run, 'manifest.json');
     if (!existsSync(manifest)) return [];
-    let target: string | undefined;
     try {
-      target = runTargetSchema.parse(JSON.parse(readFileSync(manifest, 'utf8'))).target;
+      if (runTargetSchema.parse(JSON.parse(readFileSync(manifest, 'utf8'))).target !== 'local') return [];
     } catch {
+      // -- An invalid local manifest contributes no run files to the upload; verification still runs on Boat.
       return [];
     }
-    if (target !== 'local') return [];
     return readdirSync(resolve(repository, run), { withFileTypes: true })
       .filter((entry) => entry.isFile() && RUN_FILE.test(entry.name))
       .map((entry) => `${run}/${entry.name}`);

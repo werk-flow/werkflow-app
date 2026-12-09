@@ -56,11 +56,13 @@ function takeIdleRecord(path: string): string | undefined {
   try {
     renameSync(path, taken);
   } catch {
+    // -- An unclaimed idle record grants no reuse; the caller provisions a machine instead.
     return undefined;
   }
   try {
     return recordSchema.parse(JSON.parse(readFileSync(taken, 'utf8'))).id;
   } catch {
+    // -- An invalid idle record grants no reuse; the caller provisions a machine instead.
     return undefined;
   } finally {
     rmSync(taken, { force: true });
@@ -76,6 +78,7 @@ function takeIdleRecords(folder: string, chosen: (name: string, ageMs: number) =
   try {
     names = readdirSync(folder);
   } catch {
+    // -- No readable idle directory means no reusable machines, never a successful verification.
     return [];
   }
   return names
@@ -85,6 +88,7 @@ function takeIdleRecords(folder: string, chosen: (name: string, ageMs: number) =
           ? [{ name, ageMs: Date.now() - statSync(join(folder, name)).mtimeMs }]
           : [];
       } catch {
+        // -- A vanished idle record offers no machine for reuse.
         return [];
       }
     })
@@ -94,11 +98,10 @@ function takeIdleRecords(folder: string, chosen: (name: string, ageMs: number) =
 
 /** Asks Boat to delete a machine no run will use; a refusal leaves it to its auto-stop. */
 async function deleteLeftover(client: BoatClient, id: string, log: (line: string) => void): Promise<void> {
-  await client
-    .delete(id)
-    .catch((error: unknown) =>
-      log(`Deleting the leftover Boat machine ${id} failed (${String(error)}); its auto-stop erases it.`),
-    );
+  await client.delete(id).catch((error: unknown) => {
+    // -- Cleanup failure is logged and the unused machine's configured auto-stop bounds its lifetime.
+    log(`Deleting the leftover Boat machine ${id} failed (${String(error)}); its auto-stop erases it.`);
+  });
 }
 
 /** Records machine `id` as idle for `checkout` and answers the record's path. */

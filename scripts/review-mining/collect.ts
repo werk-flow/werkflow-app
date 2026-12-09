@@ -34,7 +34,8 @@ console.log(
 // The run reads about three REST pages per PR, from the budget every agent shares; leave the others room.
 const { remaining, reset } = z
   .object({ resources: z.object({ core: z.object({ remaining: z.number(), reset: z.number() }) }) })
-  .parse(JSON.parse(execFileSync('gh', ['api', 'rate_limit'], { encoding: 'utf8' }))).resources.core;
+  .parse(JSON.parse(execFileSync('gh', ['api', '--paginate', 'rate_limit'], { encoding: 'utf8' })))
+  .resources.core;
 if (remaining < REST_FLOOR)
   throw new Error(
     `${remaining} GitHub REST calls remain; start again after ${new Date(reset * 1000).toISOString()}`,

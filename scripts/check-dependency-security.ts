@@ -1,3 +1,4 @@
+import { readLimitedText } from '../lib/http/response-body';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -12,20 +13,6 @@ const reportPath = resolve(
 );
 mkdirSync(resolve(reportPath, '..'), { recursive: true });
 
-async function readBounded(stream: ReadableStream<Uint8Array>): Promise<string> {
-  const reader = stream.getReader();
-  const chunks: Uint8Array[] = [];
-  let length = 0;
-  while (true) {
-    const result = await reader.read();
-    if (result.done) break;
-    length += result.value.length;
-    if (length > 8 * 1024 * 1024) throw new Error('Audit output exceeded its limit');
-    chunks.push(result.value);
-  }
-  return new TextDecoder().decode(Buffer.concat(chunks));
-}
-
 /**
  * scripts/verify.ts keeps a group's output in a log that CI uploads only on failure, so a passing
  * check reaches a reader through the job summary. A summary that cannot be written fails no gate.
@@ -38,6 +25,7 @@ function publishNotes(notes: readonly string[]): void {
     const items = notes.map((note) => `- ${note}\n`).join('');
     appendFileSync(summary, `### Dependency exceptions to clean up\n\n${items}\n`);
   } catch {
+    // -- The optional job-summary write cannot alter dependency validation or its exit code.
     console.error('[security:dependencies] the job summary could not take the notes');
   }
 }
@@ -54,8 +42,8 @@ await withWorkspaceTestLock({ operation: 'dependency security audit' }, async ()
   try {
     // Discard diagnostic text after bounded draining; never persist arbitrary registry responses.
     const [stdout, , exitCode] = await Promise.all([
-      readBounded(child.stdout),
-      readBounded(child.stderr),
+      readLimitedText(new Response(child.stdout), 8 * 1024 * 1024),
+      readLimitedText(new Response(child.stderr), 8 * 1024 * 1024),
       child.exited,
     ]);
     const result = inspectDependencyAudit({

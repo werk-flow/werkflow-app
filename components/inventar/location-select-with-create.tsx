@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from 'react';
 
+import { useFormDraft } from '@/hooks/use-form-draft';
 import { useServerAction } from '@/hooks/use-server-action';
 
 import { SelectWithCreate } from '@/components/ui/select-with-create';
@@ -93,14 +94,17 @@ function getCreateLocationErrorMessage(error: string): string {
   );
 }
 
+type QuickLocation = { name: string; description: string; locationType: InventoryLocationType };
+
+const EMPTY_LOCATION: QuickLocation = { name: '', description: '', locationType: 'room' };
+
 /** The quick-create form's values, its validation and the create call. */
 function useQuickLocationForm(
   onOpenChange: (open: boolean) => void,
   onCreated: (location: InventoryLocation) => void,
 ) {
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [locationType, setLocationType] = useState<InventoryLocationType>('room');
+  const { draft, edit, saved } = useFormDraft(() => EMPTY_LOCATION);
+  const { name, description, locationType } = draft;
   const [error, setError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   // The save completes after later renders; the parent's latest handler must
@@ -119,13 +123,10 @@ function useQuickLocationForm(
     setNameError(nameMessage ?? null);
     if (focusFirstInvalidField({ 'quick-location-name': nameMessage })) return;
     setError(null);
+    const sent = draft;
     void (async () => {
       // A thrown call (network, aborted request) must surface like a failed one.
-      const result = await runCreateLocation({
-        name,
-        description,
-        locationType,
-      }).catch(() => null);
+      const result = await runCreateLocation(sent).catch(() => null);
 
       if (!result?.success) {
         setError(getCreateLocationErrorMessage(result?.error ?? 'create_failed'));
@@ -133,20 +134,19 @@ function useQuickLocationForm(
       }
 
       onCreatedRef.current(result.location);
-      setName('');
-      setDescription('');
-      setLocationType('room');
+      // Text typed while the location was created stays for the next one.
+      saved(sent, EMPTY_LOCATION);
       onOpenChange(false);
     })();
   }
 
   return {
     name,
-    setName,
+    setName: (next: string) => edit({ name: next }),
     description,
-    setDescription,
+    setDescription: (next: string) => edit({ description: next }),
     locationType,
-    setLocationType,
+    setLocationType: (next: InventoryLocationType) => edit({ locationType: next }),
     error,
     nameError,
     isPending,

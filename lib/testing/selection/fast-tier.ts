@@ -73,6 +73,7 @@ export async function tailwindScan(
   try {
     compiled = await compile(stylesheet, { base: join(repositoryRoot, 'app'), onDependency() {} });
   } catch (error) {
+    // -- Undefined conservatively treats every file as scanned, so no affected checks are omitted.
     console.warn(
       `[fast-tier] app/globals.css does not compile, so every file counts as scanned: ${error instanceof Error ? error.message : error}`,
     );

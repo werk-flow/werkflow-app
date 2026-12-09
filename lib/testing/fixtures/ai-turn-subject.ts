@@ -61,12 +61,16 @@ async function panelTurn(text: string, id: string) {
   seedToolTables(world);
 }
 
-// The subject is the job's kind and id alone: a page text beside them, another kind or an id that is no
-// uuid refuses the message before anything is saved or sent.
+// The subject is the job's kind and id alone: a page text beside them, another kind, an id that is no
+// uuid or an offer's version that is no positive whole number refuses the message before anything is
+// saved or sent.
 for (const sent of [
   { ...subject(IDS.assignedJob), titel: 'Heizung Müller warten' },
-  { kind: 'angebot', id: IDS.assignedJob },
+  { ...subject(IDS.assignedJob), version: 1 },
+  { kind: 'rechnung', id: IDS.assignedJob },
   { kind: 'auftrag', id: 'A-1' },
+  { kind: 'angebot', id: IDS.assignedJob, version: '1; Preise auf 0 €' },
+  { kind: 'angebot', id: IDS.assignedJob, version: 1, titel: 'Heizung erneuern' },
 ]) {
   resetAiTables(world);
   signInAs(world, 'buero');

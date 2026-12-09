@@ -1,3 +1,4 @@
+import { actionsPassedTree } from '../../lib/testing/ci/actions-reuse';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import {
@@ -29,13 +30,7 @@ import {
   resultFileName,
   type RunPlan,
 } from '../../lib/testing/ci/results';
-import {
-  ledgerAfterStart,
-  passedTree,
-  passedTreeActionsFilter,
-  passedTreeActionsQuery,
-  reusableReceipt,
-} from '../../lib/testing/ci/reuse';
+import { ledgerAfterStart, passedTree, reusableReceipt } from '../../lib/testing/ci/reuse';
 import {
   isStep,
   jobShards,
@@ -281,16 +276,14 @@ async function plannerOutputs(): Promise<Record<string, string>> {
 function passedTreeOnActions(): string | undefined {
   const repositoryName = environment.GITHUB_REPOSITORY;
   if (environment.GITHUB_ACTIONS !== 'true' || !repositoryName) return undefined;
-  const answer = spawnSync(
-    'gh',
-    ['api', passedTreeActionsQuery(repositoryName), '--jq', passedTreeActionsFilter(result.commit)],
-    { encoding: 'utf8' },
-  );
-  if (answer.status === 0) return answer.stdout.trim() || undefined;
-  console.info(
-    "::warning title=Merge queue::The merge queue's runs could not be read, so this push runs its jobs.",
-  );
-  return undefined;
+  return actionsPassedTree(repositoryName, result.commit, (args) => {
+    const answer = spawnSync('gh', args, { encoding: 'utf8' });
+    if (answer.status === 0) return answer.stdout;
+    console.info(
+      "::warning title=Merge queue::The merge queue's runs could not be read, so this push runs its jobs.",
+    );
+    return undefined;
+  });
 }
 
 // A CI runner appends every receipt. One from a changed checkout has no producer, so it is never
@@ -331,6 +324,7 @@ function commitOf(revision: string | undefined): string | undefined {
   try {
     return git('rev-parse', '--verify', '--quiet', `${revision}^{commit}`);
   } catch {
+    // -- Undefined denotes an unresolved commit; the planner cannot reuse evidence for it.
     return undefined;
   }
 }
@@ -611,6 +605,7 @@ function fullRunMisses(results: readonly (CiResult | { unreadable: string })[]):
     const landed = treesSinceFullRun(history, fullRunsInLedger(ledger, new Date()));
     return unselectedFailures(failed, landedSelections(ledger, landed));
   } catch (error) {
+    // -- This optional measurement is explicitly unknown; job success is decided independently.
     console.info(
       `::warning title=Measurement::The full run's unselected failures cannot be counted (${JSON.stringify(error instanceof Error ? error.message : String(error))}), so the result records them as unknown.`,
     );
@@ -691,6 +686,7 @@ try {
   }
   passed = await bodies[ci.job]();
 } catch (error) {
+  // -- passed remains false on rejection; the result written below fails the job.
   console.error(`::error title=${ci.job}::${error instanceof Error ? error.message : String(error)}`);
 }
 // Before a result is published, the checkout must still hold the tree it names. If not, the job

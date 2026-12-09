@@ -3,6 +3,7 @@ import 'server-only';
 import type { ActionResult } from '@/lib/action-result';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { logError } from '@/lib/logging';
+import type { ActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { readInBatches } from '@/lib/supabase/query-batches';
 import { uuidSchema } from '@/lib/validation/uuid';
@@ -104,13 +105,27 @@ export async function readArticlePrices(
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const auth = await authenticateAndAuthorize();
   if (!auth.success) return { success: false, error: auth.error };
-  if (!auth.context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
+  return readArticlePricesAs(auth.context, parsed.data.articleIds, parsed.data.onDate);
+}
+
+/**
+ * `readArticlePrices` for a caller the server established without the
+ * session's active organization, such as a WerkFlow KI turn's.
+ */
+export async function readArticlePricesAs(
+  caller: ActionContext,
+  articleIds: readonly string[],
+  onDate: string,
+): Promise<ActionResult<{ prices: ArticlePrice[] }>> {
+  const parsed = readArticlePricesSchema.safeParse({ articleIds, onDate });
+  if (!parsed.success) return { success: false, error: 'invalid_input' };
+  if (!caller.isManagerOrAbove) return { success: false, error: 'not_authorized' };
   if (parsed.data.articleIds.length === 0) return { success: true, prices: [] };
 
   const admin = createSupabaseAdminClient();
   const { data, error } = await readInBatches(parsed.data.articleIds, (batch) =>
     admin.rpc('read_inventory_item_prices_on_day', {
-      p_organization_id: auth.context.orgId,
+      p_organization_id: caller.orgId,
       p_item_ids: [...batch],
       p_on_date: parsed.data.onDate,
     }),
