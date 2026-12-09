@@ -3,7 +3,9 @@
 -- actor or another organization is refused with
 -- time_correction_idempotency_conflict, and an operation filed without a hash
 -- (before the hash, or by the deployed build's 12-argument call) still
--- answers replayed.
+-- answers replayed. Only the filing event answers a resend: an id another
+-- correction call used is refused too. A new request with a fact in a closed
+-- month is refused with period_closed.
 begin;
 
 insert into auth.users (
@@ -38,12 +40,18 @@ insert into public.organization_members (organization_id, user_id, role)
 values
   ('71500000-0000-4000-8000-000000000010', '71500000-0000-4000-8000-000000000002', 'employee'),
   ('71500000-0000-4000-8000-000000000010', '71500000-0000-4000-8000-000000000003', 'employee');
+insert into public.time_periods (organization_id, period_start_date, period_end_date, prepared_by, state)
+values (
+  '71500000-0000-4000-8000-000000000010', '2026-09-01', '2026-09-30',
+  '71500000-0000-4000-8000-000000000001', 'closed'
+);
 
 create function pg_temp.file_request(
   p_actor_id uuid,
   p_operation_id uuid,
   p_reason text,
-  p_request_hash text
+  p_request_hash text,
+  p_proposed_snapshot jsonb default '{"schemaVersion":1,"facts":[]}'::jsonb
 ) returns jsonb language sql as $$
   select public.create_time_correction_request(
     p_organization_id => '71500000-0000-4000-8000-000000000010',
@@ -58,7 +66,7 @@ create function pg_temp.file_request(
     p_source_scope_key => repeat('a', 64),
     p_source_fingerprint => repeat('b', 64),
     p_before_snapshot => '{"schemaVersion":1,"facts":[]}'::jsonb,
-    p_proposed_snapshot => '{"schemaVersion":1,"facts":[]}'::jsonb,
+    p_proposed_snapshot => p_proposed_snapshot,
     p_sources => '[]'::jsonb,
     p_request_hash => p_request_hash
   );
@@ -159,6 +167,28 @@ begin
   exception when others then
     if sqlerrm <> 'time_correction_invalid_input' then raise; end if;
   end;
+
+  -- 23:30 in Berlin on the last day of the closed September: refused, nothing filed.
+  begin
+    perform pg_temp.file_request(
+      v_employee, '71500000-0000-4000-8000-000000000023', 'Einstempeln vergessen', repeat('c', 64),
+      '{"schemaVersion":1,"facts":[{"timestamp":"2026-09-30T21:30:00Z"}]}'::jsonb
+    );
+    raise exception 'a proposal in a closed month was filed';
+  exception when others then
+    if sqlerrm <> 'period_closed' then raise; end if;
+  end;
+  if exists (select 1 from public.time_correction_events
+      where operation_id = '71500000-0000-4000-8000-000000000023')
+  then raise exception 'a refused proposal in a closed month left an event'; end if;
+
+  -- A withdrawal's operation id is no filing to replay, even for its own actor.
+  perform public.withdraw_time_correction(
+    (v_first ->> 'requestId')::uuid, v_employee, '71500000-0000-4000-8000-000000000024'
+  );
+  if not pg_temp.refused_as_conflict(v_employee, '71500000-0000-4000-8000-000000000024', repeat('c', 64)) then
+    raise exception 'a withdrawal''s operation id was answered as a filing';
+  end if;
 end;
 $$;
 

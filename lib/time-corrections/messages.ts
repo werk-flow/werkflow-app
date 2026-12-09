@@ -38,5 +38,7 @@ export const TIME_CORRECTION_FAILURE_MESSAGES: Readonly<Partial<Record<string, s
     'Diese Zuordnung betrifft deine eigene Zeit und benötigt eine andere freigabeberechtigte Person.',
   time_correction_idempotency_conflict:
     'Diese Korrektur wurde schon mit anderen Angaben gesendet. Die frühere Fassung gilt, deine Änderungen sind nicht gespeichert.',
+  time_correction_already_open:
+    'Für diese Zeit ist schon eine Korrektur offen. Warte auf die Entscheidung oder zieh die offene Korrektur zurück.',
   request_failed: 'Die Korrektur konnte nicht gespeichert werden.',
 };

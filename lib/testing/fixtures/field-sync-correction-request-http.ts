@@ -418,6 +418,11 @@ for (const [message, expected] of [
   ['time_correction_source_stale_or_wrong_subject', { outcome: 'conflict', code: 'version_conflict' }],
   ['time_correction_timeline_changed', { outcome: 'conflict', code: 'version_conflict' }],
   ['time_correction_idempotency_conflict', { outcome: 'rejected', code: 'idempotency_conflict' }],
+  // A new operation for a source another open request already covers is no transient failure.
+  [
+    'duplicate key value violates unique constraint "time_correction_requests_open_scope_unique"',
+    { outcome: 'conflict', code: 'version_conflict' },
+  ],
   ['time_correction_not_responsible', forbidden],
   ['connection reset', { outcome: 'retry', code: 'unavailable' }],
 ] as const) {

@@ -54,6 +54,7 @@ const REFUSAL_VERDICTS: Record<TimeCorrectionSubmitRefusal, FieldSyncVerdict> = 
   time_correction_timeline_changed: STATE_MOVED,
   time_correction_stale_revision: STATE_MOVED,
   correction_timeline_conflict: STATE_MOVED,
+  time_correction_already_open: STATE_MOVED,
   time_correction_not_submitted: OFFICE_CHANGED,
   time_correction_not_withdrawable: OFFICE_CHANGED,
   responsibility_load_failed: UNAVAILABLE,

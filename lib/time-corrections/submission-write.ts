@@ -45,6 +45,7 @@ const RPC_FAILURES = [
   'time_correction_not_requester',
   'time_correction_multiple_application_sources',
   'time_correction_idempotency_conflict',
+  'time_correction_already_open',
   'period_closed',
 ] as const;
 
@@ -137,6 +138,8 @@ export function timeCorrectionFailureCode(message: string): TimeCorrectionRpcFai
   // A source that changed or was applied between the checks here and the function's lock.
   if (/time_correction_source_stale_or_wrong_subject|time_correction_source_already_applied/.test(message))
     return 'time_correction_stale_source';
+  // Another open request already covers this source.
+  if (/time_correction_requests_open_scope_unique/.test(message)) return 'time_correction_already_open';
   return RPC_FAILURES.find((code) => message.includes(code)) ?? 'request_failed';
 }
 

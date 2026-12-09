@@ -7,6 +7,16 @@
 -- writes its event itself, so the hash lives beside the event, keyed by the
 -- operation id. The request function itself stays unchanged.
 --
+-- The wrapper answers replayed only for the event that filed the request, so
+-- an operation id another correction call used (a withdrawal, a decision) is
+-- no resend either. A new filing takes the organization's period order lock
+-- that close_time_period and reopen take
+-- (20261107230000_serialize_period_close_and_reopen_per_organization.sql) and
+-- refuses a proposed fact in a closed month with `period_closed`, by the
+-- close's own pending-correction rule. A close and a filing then see each
+-- other: the close refuses while the request is open, or the request is
+-- refused once the month is closed.
+--
 -- Expand-only: the wrapper's new parameter defaults to null, so the deployed
 -- build's 12-argument call resolves to it unchanged, and an operation filed
 -- before this migration or without a hash keeps answering replayed.
@@ -55,6 +65,7 @@ set timezone to 'UTC'
 as $$
 declare
   v_existing public.time_correction_events%rowtype;
+  v_filed boolean;
   v_stored_hash text;
   v_result jsonb;
 begin
@@ -72,18 +83,45 @@ begin
   );
 
   -- An operation id names one actor's one submission. Another actor or
-  -- organization never learns that request's result, and other content is
-  -- no resend of it.
+  -- organization never learns that request's result, other content is no
+  -- resend of it, and neither is an id another correction call used.
   select * into v_existing from public.time_correction_events
   where operation_id = p_operation_id;
-  if found then
+  v_filed := found;
+  if v_filed then
     select request_hash into v_stored_hash
     from app_private.time_correction_request_hashes
     where operation_id = p_operation_id;
     if v_existing.actor_id is distinct from p_actor_id
       or v_existing.organization_id is distinct from p_organization_id
       or v_stored_hash <> p_request_hash
+      or v_existing.revision <> 1
+      or v_existing.event_type not in ('submitted', 'approved')
+      or not exists (
+        select 1 from public.time_correction_requests request
+        where request.id = v_existing.request_id and request.requested_by = p_actor_id
+      )
     then raise exception 'time_correction_idempotency_conflict'; end if;
+  else
+    -- A new request waits for a close or reopen of its organization's months,
+    -- and a close waits for it; then the closed months are settled.
+    perform pg_advisory_xact_lock(
+      hashtextextended(p_organization_id::text || ':p1-23-period-order', 0)
+    );
+    if exists (
+      select 1
+      from public.time_periods period
+      cross join lateral jsonb_array_elements(
+        coalesce(p_proposed_snapshot -> 'facts', '[]'::jsonb)
+      ) fact
+      where period.organization_id = p_organization_id
+        and period.state = 'closed'
+        and nullif(fact.value ->> 'timestamp', '') is not null
+        and (fact.value ->> 'timestamp')::timestamptz
+          >= (period.period_start_date::timestamp at time zone 'Europe/Berlin')
+        and (fact.value ->> 'timestamp')::timestamptz
+          < ((period.period_end_date + 1)::timestamp at time zone 'Europe/Berlin')
+    ) then raise exception 'period_closed'; end if;
   end if;
 
   perform app_private.lock_time_correction_sources(p_organization_id, p_sources);
@@ -93,6 +131,11 @@ begin
     p_source_fingerprint, p_before_snapshot, p_proposed_snapshot,
     p_sources, p_responsibility_snapshot
   );
+  -- Another correction call took the id after the lookup above: its event is
+  -- no filing of this request.
+  if (v_result ->> 'replayed')::boolean is true and not v_filed then
+    raise exception 'time_correction_idempotency_conflict';
+  end if;
   if p_request_hash is not null and (v_result ->> 'replayed')::boolean is not true then
     insert into app_private.time_correction_request_hashes (
       operation_id, organization_id, request_hash

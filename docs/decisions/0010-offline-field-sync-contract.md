@@ -454,3 +454,12 @@ Decided for werk-flow/werkflow-planning#715. This replaces "A field sync kind fo
 - **Refusals.** A proposal whose before or proposed time lies in a closed period answers `rejected` with `closed_period`, before anything is written, on the web too. A source or timeline that changed after capture answers `conflict` with `version_conflict`. A proposal that breaks a correction rule answers `rejected` with `invalid`. A read that cannot complete answers `retry`. The kind's map names every refusal of the core, so an unmapped one fails type checking.
 - **Idempotency.** The envelope's `operationId` is the request's operation id. The server stores a hash of the submitted content with it: the parsed payload and organization, never facts derived from recorded time, so an office change after the first send never makes a resend look new. The same id from the same person with the same hash answers `replayed`. Another hash, another person or another organization answers `rejected` with `idempotency_conflict`. An operation filed before the hash existed keeps answering `replayed`. The web action stores the same hash.
 - **Not added.** No outcome code, no read and no envelope field. The payload schema stays beside its kind in `lib/field-sync/`, as the other kinds' do, until the activity selection it builds on moves into `@werkflow/contracts`; the package names the kind.
+
+## Amendment 2026-12-09: correction request refusals the database settles
+
+Decided for werk-flow/werkflow-planning#715 after review. It refines [the phone files its own correction request](#amendment-2026-12-09-the-phone-files-its-own-correction-request).
+
+- **A coworker's fact.** A fact naming another person inside the caller's own request is a malformed proposal and answers `rejected` with `invalid`, as on the web. Another person's record, source or reassignment still answers `forbidden`.
+- **A month closed during the send.** The database function backs the closed-period refusal: a new request takes the lock a period close takes and refuses a proposed time in a closed month with `period_closed`. A close and a request then see each other; the close refuses while the request is open.
+- **An open request on the same source.** A new operation for a source another open request already covers answers `conflict` with `version_conflict`, never `retry`.
+- **Only the filing answers a resend.** An operation id a withdrawal or a decision used answers `rejected` with `idempotency_conflict`.
