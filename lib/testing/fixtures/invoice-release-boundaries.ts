@@ -192,7 +192,7 @@ try {
   });
   assert.deepEqual(
     world.rpcCalls.map((call) => call.name),
-    ['get_invoice_with_billing_positions', 'get_invoice_settings'],
+    ['get_invoice_with_billing_positions', 'get_invoice_next_number'],
   );
   assert.deepEqual(stored, []);
 } finally {

@@ -254,7 +254,7 @@ try {
   assert.deepEqual(await cancelInvoice(input), { success: false, error: 'invoice_check_unavailable' });
   assert.deepEqual(
     world.rpcCalls.map((call) => call.name),
-    ['get_invoice_with_billing_positions', 'get_invoice_settings'],
+    ['get_invoice_with_billing_positions', 'get_invoice_next_number'],
     'an unchecked invoice reached a write',
   );
   assert.equal(stored.length, 0, 'an unchecked invoice left a PDF behind');
