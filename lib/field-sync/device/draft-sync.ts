@@ -155,6 +155,7 @@ async function attach(draft: StoredDraft): Promise<{ outcome: string; code: stri
             capturedAt: draft.updatedAt,
             sentAt: new Date().toISOString(),
             organizationId: draft.organizationId,
+            actorUserId: draft.userId,
             payload: {
               artifactId: draft.id,
               revisionId: draft.revisionId,

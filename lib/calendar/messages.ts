@@ -22,6 +22,7 @@ import { TIME_VALIDATION_MESSAGES } from '@/lib/time-tracking/validation-message
 type CalendarActionErrorCode =
   | 'assessment_failed'
   | 'assign_failed'
+  | 'attempt_changed'
   | 'break_mode_automatic'
   | 'calendar_read_failed'
   | 'calendar_scope_changed'
@@ -221,6 +222,7 @@ const CALENDAR_MESSAGES = {
   request_not_pending: REQUEST_STATE,
   request_already_reviewed: REQUEST_STATE,
   period_closed: SHARED_FAILURE_MESSAGES.period_closed,
+  attempt_changed: SHARED_FAILURE_MESSAGES.attempt_changed,
   title_or_description_required: JOB_WRITE,
   job_number_required: JOB_WRITE,
   job_number_taken: 'Diese Auftragsnummer ist bereits vergeben. Öffne den Auftrag und wähle eine andere.',

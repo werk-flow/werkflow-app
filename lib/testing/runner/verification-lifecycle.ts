@@ -70,6 +70,7 @@ function pruneAfterReport(prune: () => string): void {
   try {
     console.info(`[verify] ${prune()}`);
   } catch (error) {
+    // -- Archive pruning follows publication and cannot change the recorded verification result.
     console.error(
       `[verify] Pruning the run archive failed; the report stands: ${error instanceof Error ? error.message : String(error)}`,
     );
