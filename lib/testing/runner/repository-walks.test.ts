@@ -24,8 +24,11 @@ const trackedFiles = repositoryListing(
 );
 /** A helper module `./loads` that lists when it loads. */
 const loads: Listing = { ...NO_LISTING, repository: true, module: true };
+/** A helper module `./default-walk` whose default export lists the repository. */
+const defaultWalk: Listing = { ...NO_LISTING, repository: true, functions: new Set(['default']) };
 const helpers = new Map([
   ['./walk', helper],
+  ['./default-walk', defaultWalk],
   ['./loads', loads],
   ['./tracked-files', trackedFiles],
 ]);
@@ -87,6 +90,43 @@ count(resolve(import.meta.dir, '../..'));`,
     `const args = ['ls-files', '-z']; execFileSync('git', args, { cwd: temporaryDirectory('x') });`,
   ],
   ['a folder a destructuring assignment sets', `let folder; ({ folder } = load()); readdirSync(folder);`],
+  ['a default export imported by its own name', `import walk from './default-walk'; walk();`],
+  ['a lister a dynamic import binds', `const { walk } = await import('./walk'); walk();`],
+  [
+    'a lister through a dynamically imported module',
+    `const helpers = await import('./walk'); helpers.walk();`,
+  ],
+  ['a lister handed to an array method', `import { walk } from './walk'; [0].flatMap(walk);`],
+  ['a lister held in an object', `import { walk } from './walk'; const steps = { routes: walk };`],
+  ['a lister held in an array', `import { walk } from './walk'; const steps = [walk];`],
+  ['a lister a function returns', `import { walk } from './walk'; function pick() { return walk; }`],
+  ['git ls-files in the Bun shell through Bun.$', 'await Bun.$`git ls-files -z`;'],
+  [
+    'git -C in the Bun shell, whatever folder the shell runs in',
+    "await $`git -C ../other ls-files`.cwd(temporaryDirectory('x'));",
+  ],
+  [
+    'a folder lister an array method hands repository folders',
+    `import { list } from './walk'; ['app', 'lib'].map(list);`,
+  ],
+  ['a lister held under another name', `import { walk } from './walk'; const routes = walk; routes();`],
+  ['a reader an array method hands repository folders', `['app', 'lib'].map(fs.readdirSync);`],
+  ['git ls-files in the Bun shell', 'await $`git ls-files -z`;'],
+  [
+    'a launcher imported under another name',
+    `import { execSync as sh } from 'node:child_process'; sh('git ls-files');`,
+  ],
+  ['a promisified launcher', `const run = promisify(exec); await run('git ls-files');`],
+  [
+    'git grep through a git wrapper',
+    `import { git } from './git'; git(repositoryRoot, ['grep', '-l', 'x']);`,
+  ],
+  ['git grep beside a constant naming git', `execFileSync(GIT, ['grep', '-l', 'x']);`],
+  [
+    'a git command with options before its subcommand',
+    `execSync('git --no-pager -c core.quotepath=off ls-files');`,
+  ],
+  ['a concatenated path that climbs', `const t = mkdtempSync('x'); readdirSync(t + '/../..');`],
   ['a reader held under another name', `const list = fs.readdirSync; const again = list; again(root);`],
   ['a path that climbs out of a temporary folder', `readdirSync(join(temporaryDirectory('x'), '..', '..'));`],
   ['an absolute path that climbs', `readdirSync('/home/../repo');`],
@@ -128,6 +168,14 @@ count(resolve(import.meta.dir, '../..'));`,
 
 test.each([
   ['a folder from mkdtempSync', `readdirSync(mkdtempSync(prefix));`],
+  [
+    'a folder lister held in an options object the file calls on temporary folders',
+    `import { list } from './walk'; const onDisk = { listUnder: list }; onDisk.listUnder(temporaryDirectory('x'));`,
+  ],
+  [
+    'a folder lister an array method hands temporary folders',
+    `import { list } from './walk'; [temporaryDirectory('x')].map(list);`,
+  ],
   [
     'a folder from temporaryDirectory, through a constant',
     `const root = temporaryDirectory('x'); readdirSync(join(root, 'out'));`,
@@ -217,6 +265,20 @@ expect(refusal('git ls-files')).toBe(undefined);`,
     'a git command a fixture list holds',
     `for (const command of ['git grep -n "supabase migration up" docs']) check(command);`,
   ],
+  ['a concatenated path under a temporary folder', `const t = mkdtempSync('x'); readdirSync(t + '/sub');`],
+  [
+    'git ls-files with the working directory in an options constant',
+    `const options = { cwd: mkdtempSync('x') }; execFileSync('git', ['ls-files'], options);`,
+  ],
+  [
+    'git ls-files in the Bun shell in a temporary folder',
+    "await Bun.$`git ls-files`.cwd(temporaryDirectory('x'));",
+  ],
+  ['a reader an array method hands temporary folders', `[temporaryDirectory('x')].map(fs.readdirSync);`],
+  [
+    'a reader a constant holds, called on a temporary folder',
+    `const list = fs.readdirSync; list(temporaryDirectory('x'));`,
+  ],
   ['a grep that is not git', `execFileSync('grep', ['-r', 'x', 'app']);`],
   [
     'the shared trackedFiles on a temporary repository',
@@ -238,6 +300,16 @@ expect(refusal('git ls-files')).toBe(undefined);`,
   [
     'a method on a temporary folder',
     `const root = temporaryDirectory('x'); readdirSync(root.replace('a', 'b'));`,
+  ],
+  [
+    'a folder an object takes from one it spreads',
+    `const base = { folder: temporaryDirectory('x') }; const options = { ...base }; readdirSync(options.folder);`,
+  ],
+  [
+    'a git subcommand in a table the test runner takes',
+    `import { test } from 'bun:test';
+test.each\`name
+\${'ls-files'}\`('%s', () => {});`,
   ],
 ])('%s does not list repository files', (_, text) => {
   expect(lists(text)).toBe(false);
@@ -337,4 +409,26 @@ test('a git listing handed to an imported wrapper, which names no folder, stays 
   );
   expect(listing.repository).toBe(true);
   expect(listing.functions.size).toBe(0);
+});
+
+test.each([
+  ['an export list', `function walk() { return readdirSync('app'); } export { walk as routes };`, 'routes'],
+  ['a default export', `export default function walk() { return readdirSync('app'); }`, 'default'],
+  [
+    'a default export of a name',
+    `function walk() { return readdirSync('app'); } export default walk;`,
+    'default',
+  ],
+  ['a re-export', `export { walk as routes } from './walk';`, 'routes'],
+  ['a re-export of everything', `export * from './walk';`, 'walk'],
+])('a lister exported through %s reaches its importers', (_, text, name) => {
+  expect([...listingOf(text).functions]).toEqual([name]);
+});
+
+test('a re-export of a module that lists when it loads lists when it loads too', () => {
+  expect(listingOf(`export * from './loads';`).module).toBe(true);
+});
+
+test('a re-export passes on the arguments the module lists', () => {
+  expect(listingOf(`export { list } from './walk';`).parameters).toEqual(new Map([['list', new Set(['0'])]]));
 });

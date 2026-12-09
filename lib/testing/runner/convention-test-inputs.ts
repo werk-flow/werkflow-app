@@ -13,7 +13,7 @@ const DIRECTORY = 'lib/conventions';
 const EXTENSIONS = ['.ts', '.tsx', '.mjs', '/index.ts', '/index.tsx', '/index.mjs'];
 const SOURCE = /\.(?:ts|tsx|mjs)$/;
 const TEST = /\.test\.(?:ts|tsx|mjs)$/;
-/** A unit test `check:changed` can select. */
+/** The files `bun run test:unit` runs (scripts/run-unit-tests.ts). */
 export const UNIT_TEST = /^(?:lib|apps\/mobile\/src)\/.+\.test\.(?:ts|tsx|mjs)$/;
 /** A call to one of these lists files by a pattern. */
 const TREE_READER = /^(?:glob(?:Sync)?|scanSync)$/;
@@ -26,7 +26,6 @@ const DECLARES = /^\/\/ check:changed scans /m;
 type Scan = {
   roots: ReadonlySet<string>;
   globs: readonly Bun.Glob[];
-  imports: readonly string[];
 };
 
 /** Dynamic roots and aliased calls may use any of the product roots. */
@@ -93,16 +92,28 @@ const SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)['"]([^'"\n]
 /** The repository files an import of `file` can name. */
 function importedFiles(file: string, text: string): string[] {
   return [...text.matchAll(SPECIFIER)].flatMap(([, specifier]) => {
-    const path = specifier === undefined ? undefined : resolveSpecifier(file, specifier);
-    if (!path?.startsWith('lib/')) return [];
+    const path = specifier === undefined ? null : resolveSpecifier(file, specifier);
+    if (path === null) return [];
     return SOURCE.test(path) ? [path] : EXTENSIONS.map((extension) => path + extension);
   });
+}
+
+/** Whether two listings of one module, the later read with more of its cycle known, agree. */
+function sameListing(first: Listing, second: Listing): boolean {
+  const selectors = (listing: Listing): number =>
+    [...listing.parameters.values()].reduce((total, set) => total + set.size, 0);
+  return (
+    first.repository === second.repository &&
+    first.module === second.module &&
+    first.functions.size === second.functions.size &&
+    selectors(first) === selectors(second)
+  );
 }
 
 type SourceIndex = {
   parsed: (file: string, text: string) => ts.SourceFile;
   importsOf: (file: string, text: string) => string[];
-  /** The listing of a lib module for its importers. */
+  /** The listing of a module for its importers. */
   listingOf: (file: string) => Listing;
   importedListing: (file: string) => ImportedListing;
 };
@@ -110,13 +121,11 @@ type SourceIndex = {
 /**
  * The parses, imports and listings of the files in `sources`, each made once. A module that
  * declares its inputs lists nothing for its importers, who inherit its declaration; so does the
- * product source walker, whose callers are selected by the roots they pass. A module in an import
- * cycle sees the modules still being read as listing nothing.
+ * product source walker, whose callers are selected by the roots they pass.
  */
 function indexOf(sources: ReadonlyMap<string, string>): SourceIndex {
   const parses = new Map<string, ts.SourceFile>();
   const imports = new Map<string, string[]>();
-  const listings = new Map<string, Listing>();
   const parsed = (file: string, text: string): ts.SourceFile => {
     const known = parses.get(file) ?? ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
     parses.set(file, known);
@@ -127,17 +136,43 @@ function indexOf(sources: ReadonlyMap<string, string>): SourceIndex {
     imports.set(file, known);
     return known;
   };
-  const listingOf = (file: string): Listing => {
-    const known = listings.get(file);
-    if (known) return known;
-    listings.set(file, NO_LISTING);
+  const listingFrom = (file: string): Listing => {
     const text = sources.get(file);
     if (text === undefined || file === `${DIRECTORY}/product-sources.ts` || DECLARES.test(text))
       return NO_LISTING;
     if (!NAMES_LISTER.test(text) && !importsOf(file, text).some((path) => listsForImporters(listingOf(path))))
       return NO_LISTING;
-    const listing = repositoryListing(parsed(file, text), importedListing(file));
-    listings.set(file, listing);
+    return repositoryListing(parsed(file, text), importedListing(file));
+  };
+  // An import cycle: a module still being read answers its listing so far. A listing that consulted
+  // an older open module is partial and stays unsettled; the oldest module of a cycle rereads until
+  // its listing stops growing.
+  const settled = new Map<string, Listing>();
+  const open = new Map<string, Listing>();
+  const reading: string[] = [];
+  let oldest = Infinity;
+  const listingOf = (file: string): Listing => {
+    const known = settled.get(file);
+    if (known) return known;
+    const at = reading.indexOf(file);
+    if (at >= 0) {
+      oldest = Math.min(oldest, at);
+      return open.get(file) ?? NO_LISTING;
+    }
+    const depth = reading.push(file) - 1;
+    const outer = oldest;
+    let listing = NO_LISTING;
+    for (let stable = false; !stable; ) {
+      open.set(file, listing);
+      oldest = Infinity;
+      const next = listingFrom(file);
+      stable = oldest !== depth || sameListing(next, listing);
+      listing = next;
+    }
+    reading.pop();
+    open.delete(file);
+    if (oldest >= depth) settled.set(file, listing);
+    oldest = Math.min(outer, oldest);
     return listing;
   };
   const importedListing =
@@ -184,14 +219,14 @@ function scanOf(file: string, text: string, index: SourceIndex): Scan {
       );
   }
 
-  return { roots, globs, imports: index.importsOf(file, text) };
+  return { roots, globs };
 }
 
 /**
  * The unit tests that scan a changed file: by a `// check:changed scans <globs>` declaration, or by
- * the product roots they pass to `listProductSources`, in the test or a lib helper it imports.
- * Throws for a unit test or lib/conventions helper that walks repository files without declaring
- * them. `sources` holds the unit tests and the lib modules they may import.
+ * the product roots they pass to `listProductSources`, in the test or a module it imports, directly
+ * or through others. Throws for a unit test or lib/conventions helper that walks repository files
+ * without declaring them. `sources` holds the unit tests and the modules they may import.
  */
 export function scannerTestsFor(changed: readonly string[], sources: ReadonlyMap<string, string>): string[] {
   if (changed.length === 0) return [];
@@ -215,17 +250,16 @@ export function scannerTestsFor(changed: readonly string[], sources: ReadonlyMap
     )
       affected.add(file);
   }
-  // A test that uses a scanner in a helper inherits that helper's inputs.
-  function reachesAffected(test: string): boolean {
-    const seen = new Set<string>();
-    const pending = [test];
-    for (const file of pending) {
-      if (affected.has(file)) return true;
-      if (seen.has(file)) continue;
-      seen.add(file);
-      pending.push(...(scans.get(file)?.imports ?? []));
+  // A file that imports a scanner, directly or through other modules, inherits its inputs.
+  const importers = new Map<string, string[]>();
+  for (const [file, source] of sources)
+    for (const path of index.importsOf(file, source)) {
+      const known = importers.get(path);
+      if (known) known.push(file);
+      else importers.set(path, [file]);
     }
-    return false;
-  }
-  return [...scans.keys()].filter((file) => TEST.test(file) && reachesAffected(file));
+  // A Set visits what it gains while it is iterated.
+  const reached = new Set(affected);
+  for (const file of reached) for (const importer of importers.get(file) ?? []) reached.add(importer);
+  return [...reached].filter((file) => TEST.test(file));
 }

@@ -213,6 +213,96 @@ test('a unit test that walks the repository through a lib helper needs an input 
   ).toEqual([]);
 });
 
+test('a test inherits the declaration of a helper it reaches through other modules', () => {
+  const sources = new Map([
+    [
+      'lib/orders/helper.ts',
+      "// check:changed scans app/**\nexport function routes() { return readdirSync('app'); }",
+    ],
+    ['lib/orders/middle.ts', "export { routes } from './helper';"],
+    ['lib/orders/routes.test.ts', "import { routes } from './middle'; routes();"],
+  ]);
+  const select = (file: string): string[] => changedCheckPlan([file], () => false, sources).unitTests;
+  expect(select('app/x/page.tsx')).toEqual(['./lib/orders/routes.test.ts']);
+  expect(select('components/x.tsx')).toEqual([]);
+});
+
+test('a module in an import cycle lists what its cycle lists, whichever test reads it first', () => {
+  const sources = new Map([
+    ['lib/orders/0.test.ts', "import { inside } from './first'; inside(mkdtempSync('x'));"],
+    [
+      'lib/orders/first.ts',
+      "import { b } from './second'; export function a() { return readdirSync('app'); } export function inside(folder) { return readdirSync(folder); }",
+    ],
+    ['lib/orders/second.ts', "import { a } from './first'; export function b() { return a(); }"],
+    ['lib/orders/a.test.ts', "import { b } from './second'; b();"],
+  ]);
+  expect(() => changedCheckPlan(['lib/orders/x.ts'], () => false, sources)).toThrow(
+    'lib/orders/a.test.ts walks repository files',
+  );
+});
+
+test.each([
+  [
+    'the functions',
+    "import { b, f } from './second'; export function a() { return readdirSync('app'); } export function c() { return b(); } export function e() { return f(); }",
+    "import { a, c } from './first'; export function b() { return a(); } export function f() { return c(); }",
+    "import { e } from './first'; e();",
+  ],
+  [
+    'the arguments',
+    "import { g, n } from './second'; export function inside(folder) { return readdirSync(folder); } export function h(folder) { return g(folder); } export function m(folder) { return n(folder); }",
+    "import { inside, h } from './first'; export function g(folder) { return inside(folder); } export function n(folder) { return h(folder); }",
+    "import { m } from './first'; m('app');",
+  ],
+])('a module rereads its import cycle until %s it lists stop growing', (_, first, second, test) => {
+  const sources = new Map([
+    ['lib/orders/0.test.ts', "import { first } from './first'; first;"],
+    ['lib/orders/first.ts', first],
+    ['lib/orders/second.ts', second],
+    ['lib/orders/z.test.ts', test],
+  ]);
+  expect(() => changedCheckPlan(['lib/orders/x.ts'], () => false, sources)).toThrow(
+    'lib/orders/z.test.ts walks repository files',
+  );
+});
+
+test.each([
+  ['a dynamic import', "const { routes } = await import('./helper'); routes();"],
+  ['an import of a .tsx module', "import { routes } from './helper'; routes();"],
+])('a unit test that walks the repository through %s needs an input glob', (_, test) => {
+  const sources = new Map([
+    ['lib/orders/helper.tsx', "export function routes() { return readdirSync('app'); }"],
+    ['lib/orders/routes.test.ts', test],
+  ]);
+  expect(() => changedCheckPlan(['lib/x.ts'], () => false, sources)).toThrow(
+    'lib/orders/routes.test.ts walks',
+  );
+});
+
+test('a test inherits the declaration of a helper it requires', () => {
+  const sources = new Map([
+    ['lib/orders/helper.ts', '// check:changed scans app/**\nexport const routes = [];'],
+    ['lib/orders/routes.test.ts', "const { routes } = require('./helper'); routes.length;"],
+  ]);
+  expect(changedCheckPlan(['app/x/page.tsx'], () => false, sources).unitTests).toEqual([
+    './lib/orders/routes.test.ts',
+  ]);
+});
+
+test('a unit test that walks the repository through a helper outside lib needs an input glob', () => {
+  const sources = new Map([
+    [
+      'tests/audit/support/sets.ts',
+      "export function sets() { return readdirSync(join(__dirname, 'sets')); }",
+    ],
+    ['lib/testing/sets.test.ts', "import { sets } from '../../tests/audit/support/sets'; sets();"],
+  ]);
+  expect(() => changedCheckPlan(['lib/x.ts'], () => false, sources)).toThrow(
+    'lib/testing/sets.test.ts walks',
+  );
+});
+
 test('a glob created in a scanner helper declares the inputs its importing test inherits', () => {
   const scanner = 'lib/conventions/custom-scanner.test.ts';
   const helper = 'lib/conventions/order-files.ts';

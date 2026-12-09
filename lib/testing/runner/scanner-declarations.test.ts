@@ -1,5 +1,5 @@
 // Rule test: every unit test in the repository that lists repository files declares what it scans, so check:changed selects it.
-// check:changed scans lib/**/*.{ts,tsx,mjs} apps/mobile/src/**/*.{ts,tsx}
+// check:changed scans lib/**/*.{ts,tsx,mjs} apps/mobile/src/**/*.{ts,tsx} {tests,scripts}/**/*.ts
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

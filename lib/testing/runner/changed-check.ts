@@ -4,13 +4,15 @@ import { UNKNOWN_IMPORT_DEPENDENCY, sourceImportGraph } from '../evidence/group-
 import { UNIT_TEST, scannerTestsFor } from './convention-test-inputs';
 import { errorCode } from './error-code';
 
-/** Git pathspecs of the sources selection reads: the unit tests and the lib modules they may import. */
+/** Git pathspecs of the sources selection reads: the unit tests and the modules they may import. */
 export const SELECTION_SOURCES = [
   'lib/*.ts',
   'lib/*.tsx',
   'lib/*.mjs',
-  'apps/mobile/src/*.test.ts',
-  'apps/mobile/src/*.test.tsx',
+  'apps/mobile/src/*.ts',
+  'apps/mobile/src/*.tsx',
+  'tests/*.ts',
+  'scripts/*.ts',
 ];
 
 /** The branch `check:changed` compares with: the merge base of HEAD and this ref. */
