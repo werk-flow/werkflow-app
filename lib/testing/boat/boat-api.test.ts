@@ -28,15 +28,31 @@ function recordingClient(budget: BoatBudget) {
 
 test('over the budget, no method of the client sends a start, and a create says why', async () => {
   const { client, requests } = recordingClient(overBudget);
+  const id = 'bx_00000000';
+  const signal = new AbortController().signal;
+  // Every method with arguments valid for its signature, so each reaches its first request; the
+  // type makes a new method fail to compile until it is added here.
+  const calls: Record<keyof typeof client, () => unknown> = {
+    withinBudget: () => client.withinBudget(),
+    create: () => client.create({ type: 'large' }, 'idempotency'),
+    sandbox: () => client.sandbox(id),
+    list: () => client.list({ purpose: 'werkflow-verify' }),
+    start: () => client.start(id, 'true'),
+    status: () => client.status(id, 7, { stdout: 0, stderr: 0 }),
+    stop: () => client.stop(id, 7),
+    upload: () => client.upload(id, '/home/user/run.tgz', new Uint8Array([1]), signal),
+    download: () => client.download(id, '/home/user/run.tgz', signal),
+    usage: () => client.usage(id),
+    delete: () => client.delete(id),
+    saveSnapshot: () => client.saveSnapshot(id, 'werkflow-verify'),
+    snapshotStatus: () => client.snapshotStatus('werkflow-verify'),
+  };
   const sent: Record<string, string[]> = {};
-  for (const [name, method] of Object.entries(client)) {
+  for (const [name, call] of Object.entries(calls)) {
     const before = requests.length;
-    // Arguments of every shape a method takes; a schema refusal of the empty answer is fine here.
-    // download takes its signal third, where status takes its offsets.
-    const signal = new AbortController().signal;
-    const third = name === 'download' ? signal : { stdout: 0, stderr: 0 };
+    // A schema refusal of the empty answer is fine here: the request went out.
     await Promise.resolve()
-      .then(() => Reflect.apply(method, client, ['bx_00000000', 'bx_00000000', third, signal]))
+      .then(call)
       .catch((error: unknown) => {
         if (name === 'create' || name === 'withinBudget') expect(error).toEqual(new BoatBudgetRefusal(OVER));
       });
@@ -50,14 +66,14 @@ test('over the budget, no method of the client sends a start, and a create says 
     sandbox: ['GET /api/v1/sandboxes/bx_00000000'],
     list: ['GET /api/v1/sandboxes'],
     start: ['POST /api/v1/sandboxes/bx_00000000/commands'],
-    status: ['GET /api/v1/sandboxes/bx_00000000/commands/bx_00000000'],
-    stop: ['DELETE /api/v1/sandboxes/bx_00000000/commands/bx_00000000'],
+    status: ['GET /api/v1/sandboxes/bx_00000000/commands/7'],
+    stop: ['DELETE /api/v1/sandboxes/bx_00000000/commands/7'],
     upload: ['POST /api/v1/sandboxes/bx_00000000/files/upload-url'],
     download: ['POST /api/v1/sandboxes/bx_00000000/files/download-url'],
     usage: ['GET /api/v1/sandboxes/bx_00000000/usage'],
     delete: ['DELETE /api/v1/sandboxes/bx_00000000'],
     saveSnapshot: ['POST /api/v1/saved-snapshots'],
-    snapshotStatus: ['GET /api/v1/saved-snapshots/bx_00000000'],
+    snapshotStatus: ['GET /api/v1/saved-snapshots/werkflow-verify'],
   });
 });
 
