@@ -825,6 +825,10 @@ stable
 security invoker
 set search_path to ''
 as $$
+  -- Keep every preview and the form's year on the same side of midnight.
+  with business_year as materialized (
+    select extract(year from (clock_timestamp() at time zone 'Europe/Berlin'))::integer as year
+  )
   select jsonb_build_object(
     'series', coalesce((
       select jsonb_agg(jsonb_build_object(
@@ -836,23 +840,23 @@ as $$
         'nextNumber', next.sequence,
         -- None once issue_invoice refuses the sequence: a used-up series advertises no number.
         'nextInvoiceNumber', case when next.sequence < 999999999
-          then app_private.format_series_invoice_number(series, next.year, next.sequence) end,
+          then app_private.format_series_invoice_number(series, business_year.year, next.sequence) end,
         'numbersFixed', series.first_issued_at is not null,
         'active', series.active,
         'version', series.version
       ) order by series.created_at, series.id)
       from public.invoice_number_series series
       cross join lateral (
-        select today.year, app_private.next_series_invoice_sequence(series, today.year) as sequence
-        from (select extract(year from (clock_timestamp() at time zone 'Europe/Berlin'))::integer as year) today
+        select app_private.next_series_invoice_sequence(series, business_year.year) as sequence
       ) next
       where series.organization_id = p_organization_id), '[]'::jsonb),
     'kinds', coalesce((
       select jsonb_object_agg(map.kind, map.series_id) from public.invoice_kind_series map
       where map.organization_id = p_organization_id), '{}'::jsonb),
     -- The Berlin year the previews are for; a save of a series read in another year is refused.
-    'numberYear', extract(year from (clock_timestamp() at time zone 'Europe/Berlin'))::integer
-  );
+    'numberYear', business_year.year
+  )
+  from business_year;
 $$;
 revoke all on function public.get_invoice_number_series(uuid) from public, anon, authenticated;
 grant execute on function public.get_invoice_number_series(uuid) to service_role;
@@ -1047,7 +1051,8 @@ declare
   v_settings public.invoice_settings;
   v_series public.invoice_number_series;
   v_version integer := 0;
-  v_year integer := extract(year from (now() at time zone 'Europe/Berlin'))::integer;
+  v_numbering constant jsonb := public.get_invoice_number_series(p_organization_id);
+  v_year constant integer := (v_numbering ->> 'numberYear')::integer;
   v_sequence integer;
 begin
   select * into v_settings from public.invoice_settings settings
@@ -1078,7 +1083,7 @@ begin
     'discountDays', v_settings.discount_days,
     'discountBasisPoints', v_settings.discount_basis_points,
     'releaseRequired', coalesce(v_settings.release_required, false),
-    'numbering', public.get_invoice_number_series(p_organization_id)
+    'numbering', v_numbering
   );
 end;
 $$;

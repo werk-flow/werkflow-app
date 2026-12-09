@@ -233,6 +233,7 @@ declare
 begin
   if v_settings #> '{numbering,kinds}' is distinct from pg_temp.kinds('kundendienst', 'standard')
     or (v_settings #>> '{numbering,numberYear}')::integer is distinct from v_year
+    or v_settings #> '{numbering,numberYear}' is distinct from v_settings -> 'numberYear'
     or v_settings ->> 'nextInvoiceNumber' is distinct from 'KD-0501'
     or (select jsonb_agg(series order by series ->> 'name')
         from jsonb_array_elements(v_settings #> '{numbering,series}') series)
