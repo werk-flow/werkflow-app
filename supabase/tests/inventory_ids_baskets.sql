@@ -68,7 +68,7 @@ create function pg_temp.open_basket(
   insert into public.inventory_ids_baskets (organization_id, wholesaler_key, supplier_id,
     job_id, project_id, location_id, opened_by, opened_at, token_hash, expires_at)
   values ('c20a0000-0000-4000-8000-000000000010', 'nordrohr', 'c20a0000-0000-4000-8000-000000000030',
-    job, project, location, opener, opened, pg_temp.hash(token), opened + interval '2 hours');
+    job, project, location, opener, opened, pg_temp.hash(token), opened + interval '45 minutes');
 $$;
 grant execute on function pg_temp.refusal(text), pg_temp.hash(text) to service_role;
 
@@ -116,14 +116,14 @@ begin
         opened_by, token_hash, expires_at)
       values ('c20a0000-0000-4000-8000-000000000010', 'nordrohr', 'c20a0000-0000-4000-8000-000000000030',
         'c20a0000-0000-4000-8000-000000000062', 'c20a0000-0000-4000-8000-000000000001',
-        pg_temp.hash('foreign-job'), now() + interval '2 hours')
+        pg_temp.hash('foreign-job'), now() + interval '45 minutes')
     $refused$), '') not like '%foreign key%'
     or coalesce(pg_temp.refusal($refused$
       insert into public.inventory_ids_baskets (organization_id, wholesaler_key, supplier_id, location_id,
         opened_by, token_hash, expires_at)
       values ('c20a0000-0000-4000-8000-000000000010', 'nordrohr', 'c20a0000-0000-4000-8000-000000000032',
         'c20a0000-0000-4000-8000-000000000040', 'c20a0000-0000-4000-8000-000000000001',
-        pg_temp.hash('foreign-supplier'), now() + interval '2 hours')
+        pg_temp.hash('foreign-supplier'), now() + interval '45 minutes')
     $refused$), '') not like '%foreign key%' then
     raise exception 'a basket referenced another organization''s job or supplier';
   end if;
@@ -144,7 +144,19 @@ insert into public.inventory_ids_baskets (organization_id, wholesaler_key, suppl
   opened_by, token_hash, expires_at) values
 ('c20a0000-0000-4000-8000-000000000011', 'nordrohr', 'c20a0000-0000-4000-8000-000000000032',
  'c20a0000-0000-4000-8000-000000000062', 'c20a0000-0000-4000-8000-000000000004',
- pg_temp.hash('foreign-token'), now() + interval '2 hours');
+ pg_temp.hash('foreign-token'), now() + interval '45 minutes');
+-- A return key lives at most 45 minutes: its path can reach the platform's request logs.
+do $expiry$ begin
+  if coalesce(pg_temp.refusal($refused$
+    insert into public.inventory_ids_baskets (organization_id, wholesaler_key, supplier_id, job_id,
+      opened_by, opened_at, token_hash, expires_at) values
+    ('c20a0000-0000-4000-8000-000000000010', 'nordrohr', 'c20a0000-0000-4000-8000-000000000030',
+     'c20a0000-0000-4000-8000-000000000060', 'c20a0000-0000-4000-8000-000000000001', now(),
+     pg_temp.hash('too-long-token'), now() + interval '46 minutes')
+  $refused$), '') not like '%inventory_ids_baskets_expiry%' then
+    raise exception 'a return key must expire within 45 minutes of the shop opening';
+  end if;
+end $expiry$;
 insert into public.inventory_page_signals (organization_id, updated_at) values
 ('c20a0000-0000-4000-8000-000000000010', now() - interval '1 day'),
 ('c20a0000-0000-4000-8000-000000000011', now() - interval '1 day')

@@ -7,8 +7,10 @@
 --    (job, project or Lager). The public route handler
 --    app/api/ids/warenkorb/[token]/route.ts trusts only the token and takes
 --    all five from the row, never from the post. The token works once and
---    for two hours: the shop opening (a later step of #736) writes the row
---    with its expiry, and receive_ids_basket claims it in one statement only
+--    for at most 45 minutes, which the expiry check enforces: its path can
+--    reach the platform's request logs, and IDS Connect has no other way back
+--    (owner, Owner queue 13 on werk-flow/werkflow-planning#15). The shop
+--    opening (a later step of #736) writes the row with its expiry, and receive_ids_basket claims it in one statement only
 --    while it is offen and unexpired.
 -- 2. A received basket is stored, not yet an order: header and lines as the
 --    parser kept them (no address, contact, long text or reference number;
@@ -49,7 +51,8 @@ create table public.inventory_ids_baskets (
   -- kein_zugriff: the opening user is no longer Admin or Büro with effective access.
   failure text check (failure in ('leer', 'unlesbar', 'zu_gross', 'kein_zugriff')),
   constraint inventory_ids_baskets_one_target check (num_nonnulls(job_id, project_id, location_id) = 1),
-  constraint inventory_ids_baskets_expiry check (expires_at > opened_at),
+  constraint inventory_ids_baskets_expiry check (
+    expires_at > opened_at and expires_at <= opened_at + interval '45 minutes'),
   constraint inventory_ids_baskets_receipt check ((state = 'offen') = (received_at is null)),
   constraint inventory_ids_baskets_failure check ((state = 'fehlgeschlagen') = (failure is not null)),
   constraint inventory_ids_baskets_content check (
