@@ -161,19 +161,28 @@ const CALLEE = String.raw`(?:app_private|public)\.`;
 // What may precede the claim in its statement: it runs whenever the statement does.
 const STANDALONE_CLAIM = /^\s*(?:begin\s+)?(?:perform\s+|[a-z_][a-z_0-9]*\s*:=\s*)$/;
 
-/** The `if` and loop blocks still open at the end of `code`: a statement inside one may not run. */
+/** The `if`, `case` and loop blocks still open at the end of `code`: a statement inside one may not run. */
 function openBlocks(code: string): number {
   const count = (pattern: RegExp): number => code.match(pattern)?.length ?? 0;
-  // `end if` and `end loop` each hold the word they close.
-  return count(/\bif\b/g) - 2 * count(/\bend\s+if\b/g) + count(/\bloop\b/g) - 2 * count(/\bend\s+loop\b/g);
+  // `end if` and `end loop` each hold the word they close. A `case` statement opens a statement and
+  // closes with `end case`; a `case` expression inside a statement closes with a bare `end`.
+  return (
+    count(/\bif\b/g) -
+    2 * count(/\bend\s+if\b/g) +
+    count(/\bloop\b/g) -
+    2 * count(/\bend\s+loop\b/g) +
+    count(/(?:^|;|\bthen\b|\belse\b|\bloop\b|\bbegin\b)\s*case\b/g) -
+    count(/\bend\s+case\b/g)
+  );
 }
 
 /** Whether a statement before `index`, on every path, guards `actor`: a raising guard, or a predicate whose false raises. */
 function actorCheckedBefore(code: string, index: number, actor: string): boolean {
   const call = String.raw`\s*\([^;]*\b${actor}\b`;
   const raising = new RegExp(String.raw`^\s*(?:begin\s+)?perform\s+${CALLEE}${GUARD}${call}`);
+  // The negated predicate is the whole condition: another term could let the actor through.
   const refusedPredicate = new RegExp(
-    String.raw`^\s*(?:begin\s+)?if\s+not\s+${CALLEE}${PREDICATE}${call}[^;]*\bthen\s+raise\b`,
+    String.raw`^\s*(?:begin\s+)?if\s+not\s+${CALLEE}${PREDICATE}\s*\([^;()]*\b${actor}\b[^;()]*\)\s*then\s+raise\b`,
   );
   let start = 0;
   for (const statement of code.slice(0, index).split(';')) {
@@ -405,10 +414,32 @@ describe('the probes catch the flagged code', () => {
         afterCheck: `; end if;\n${claim()}`,
       }),
     ).toBeUndefined();
+    // Another term in the condition lets a non-Admin through when it is false.
+    expect(
+      problem({
+        check:
+          "  if not app_private.is_org_admin(p_organization_id, p_actor_id) and p_material_discount_tenths = 0 then raise exception 'not_authorized'",
+        afterCheck: `; end if;\n${claim()}`,
+      }),
+    ).toBe('planted.sql: claims its attempt before it checks p_actor_id');
     // A claim on one branch leaves the other one unclaimed.
     expect(problem({ afterCheck: `  if p_material_discount_tenths = 0 then\n${claim()}\n  end if;` })).toBe(
       'planted.sql: claims its attempt on one branch only',
     );
+    // A claim inside a `case` statement branch runs on that branch only; one after `end case` always runs.
+    const guarded = '  perform app_private.lock_office_actor(p_organization_id, p_actor_id);';
+    expect(
+      problem({
+        check: guarded,
+        afterCheck: `  case when p_material_discount_tenths = 0 then null; else perform 1;\n${claim()}\n  end case;`,
+      }),
+    ).toBe('planted.sql: claims its attempt on one branch only');
+    expect(
+      problem({
+        check: guarded,
+        afterCheck: `  case when p_material_discount_tenths = 0 then null; else perform 1; end case;\n${claim()}`,
+      }),
+    ).toBeUndefined();
     // A claim inside an expression may be skipped as well.
     expect(
       problem({
