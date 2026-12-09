@@ -13,7 +13,7 @@
 // and again under the new number when another issue took that one first.
 // supabase/tests/invoice_issue.sql proves the functions.
 import assert from 'node:assert/strict';
-import { mock, setSystemTime } from 'bun:test';
+import { mock, setSystemTime, spyOn } from 'bun:test';
 import { extractText, getDocumentProxy } from 'unpdf';
 import { readEmbeddedInvoiceXml } from '@/lib/invoicing/embedded-xml';
 import {
@@ -67,8 +67,10 @@ setSystemTime(new Date(`${today}T10:00:00.000Z`));
 // The invoice number and Rechnungsdatum (CII format 102) of every XML the EN 16931 check read, in order.
 const checkedNumbers: string[] = [];
 // Captured before the mock, which rebinds the module's exports to the wrapper.
-const { checkEn16931 } = await import('@/lib/invoicing/check-en16931');
+const checker = await import('@/lib/invoicing/check-en16931');
+const { checkEn16931 } = checker;
 mock.module('@/lib/invoicing/check-en16931', () => ({
+  ...checker,
   checkEn16931: (xml: string) => {
     const number = /<rsm:ExchangedDocument>\s*<ram:ID>([^<]*)<\/ram:ID>/.exec(xml)?.[1] ?? '';
     const date = /<ram:IssueDateTime>\s*<udt:DateTimeString format="102">(\d{8})</.exec(xml)?.[1] ?? '';
@@ -248,8 +250,42 @@ await assertRefused(
 );
 assert.equal((await GET(foreignInvoiceId)).status, 404);
 
-// A draft the rules refuse stays a draft: no issue call, and the office reads what to fix.
+// A missing rule report is retryable and reaches neither storage nor the issuing transaction.
+const { default: SaxonJS } = await import('saxon-js');
+const missingReport = spyOn(SaxonJS, 'transform').mockResolvedValue({ principalResult: undefined });
+const checkLog = spyOn(console, 'error').mockImplementation(() => {});
+try {
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await issueInvoice(issueInput), { success: false, error: 'invoice_check_unavailable' });
+  assert.deepEqual(
+    world.rpcCalls.map((call) => call.name),
+    ['get_invoice_with_billing_positions', 'get_invoice_settings'],
+    'an unchecked invoice reached a write',
+  );
+  assert.equal(stored.length, 0, 'an unchecked invoice left a PDF behind');
+  checkLog.mockClear();
+  missingReport.mockRejectedValueOnce({
+    name: 'XError',
+    code: 'XPDY0002',
+    message: 'private invoice XML',
+    body: 'private invoice XML',
+  });
+  assert.deepEqual(await issueInvoice(issueInput), { success: false, error: 'invoice_check_unavailable' });
+  assert.deepEqual(
+    checkLog.mock.calls.find(([label]) => label === 'issueInvoice: rule check unavailable')?.[1],
+    {
+      name: 'XError',
+      code: 'XPDY0002',
+    },
+    'the redacted check log must retain the engine code without its body',
+  );
+} finally {
+  missingReport.mockRestore();
+  checkLog.mockRestore();
+  checkedNumbers.length = 0;
+}
 world.rpcCalls.length = 0;
+// A draft the rules refuse stays a draft: no issue call, and the office reads what to fix.
 const refused = await issueInvoice(issueInput);
 assert.equal(refused.success, false);
 assert.ok(!refused.success && 'findings' in refused, JSON.stringify(refused));
@@ -508,6 +544,23 @@ assert.deepEqual(await issueInvoice(issueInput), {
 assert.equal(stored.length, 0, 'an original was stored without its purge entry');
 assert.equal(world.rpcCalls.at(-1)?.args.p_original_document_id, undefined);
 world.rpc = queueing;
+
+// A pending original remains pending when the checker has no report; no additional PDF is stored.
+const unavailableOriginal = spyOn(SaxonJS, 'transform').mockResolvedValue({ principalResult: null });
+try {
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await fileInvoiceOriginal({ invoiceId }), {
+    success: false,
+    error: 'invoice_check_unavailable',
+  });
+  assert.deepEqual(
+    world.rpcCalls.map((call) => call.name),
+    ['get_invoice_with_billing_positions'],
+  );
+  assert.equal(stored.length, 0);
+} finally {
+  unavailableOriginal.mockRestore();
+}
 
 // „Beleg erstellen“ renders the stored invoice to the bytes its number was checked with; a filed original is left alone.
 const again = await fileInvoiceOriginal({ invoiceId });
