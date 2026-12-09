@@ -1,13 +1,15 @@
 // Rule test: no Boat machine starts past the budget. Every method of the client runs here over the
 // budget and names each request it sent, so a new method, or a new request of an old one, fails
-// this test until its author shows it starts no machine past the budget (owner decision 2026-12-04,
-// "Cap at $20 a month"). lib/conventions/boat-api-client.test.ts keeps every request in this client.
+// this test until its author shows it starts no machine past the budget (owner decision 2026-12-09:
+// the wallet may pay, auto top-up stays off). lib/conventions/boat-api-client.test.ts keeps every
+// request in this client.
 import { expect, test } from 'bun:test';
 
 import { boatClient } from './boat-api';
 import { type BoatBudget, BoatBudgetRefusal } from './boat-budget';
 
-const OVER = '$19.40 of the $20.00 Boat budget is spent this billing period.';
+const OVER =
+  "$20.00 of the plan's $20.00 of Boat time is used this billing period, and $0.60 is left with the wallet.";
 const overBudget: BoatBudget = () => ({ within: false, line: OVER });
 const withinBudget: BoatBudget = () => ({ within: true, line: 'room left' });
 

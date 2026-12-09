@@ -176,7 +176,8 @@ test('over the budget a run takes no kept machine and starts none; the kept one 
     () => undefined,
   );
   const calls = boat.calls.length;
-  const spent = '$19.10 of the $20.00 Boat budget is spent this billing period.';
+  const spent =
+    "$20.00 of the plan's $20.00 of Boat time is used this billing period, and $0.90 is left with the wallet.";
   const over = {
     ...boat.client,
     withinBudget: () => {

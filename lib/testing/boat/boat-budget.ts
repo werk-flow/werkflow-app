@@ -7,12 +7,12 @@ import { z } from '../../zod';
 
 import { gitEnvironment } from './git-environment';
 
-// The Boat budget (docs/technical/boat-budget.md): the owner capped Boat at the plan's
-// included $20 of machine time a billing period (2026-12-04), so nothing is paid from the wallet.
-// The machine that holds werkflow-planning's `boat-starts` lease reads the spend from Boat with its
-// own key and publishes it in that lease's state (ops/boat-starts.py). A run reads it from there,
-// without a key, before it starts or reuses a machine (boat-api.ts, machine-reuse.ts). A spend it
-// cannot read, or one older than FRESH_MS, counts as over the budget.
+// The Boat budget (docs/technical/boat-budget.md): once the plan's included machine time is used,
+// the wallet pays, and auto top-up stays off (owner decision 2026-12-09). Runs stop before that money
+// runs out. The machine that holds werkflow-planning's `boat-starts` lease reads the spend and the
+// wallet from Boat with its own key and publishes them in that lease's state (ops/boat-starts.py). A
+// run reads them from there, without a key, before it starts or reuses a machine (boat-api.ts,
+// machine-reuse.ts). A budget it cannot read, or one older than FRESH_MS, counts as over the budget.
 
 /** The lease's repository; the workstation's git credentials read it, as ops/lease.py does. */
 const LEASE_REMOTE = 'https://github.com/werk-flow/werkflow-planning.git';
@@ -27,10 +27,13 @@ const SKEW_MS = 2 * 60_000;
 const FETCH_MS = 20_000;
 
 const budgetSchema = z.object({
+  /** Dollars of the plan's included machine time used this billing period, of `cap`. */
   spent: z.number().nonnegative(),
   cap: z.number().positive(),
-  /** Where new starts and reuse stop, below the cap. */
-  stop_at: z.number().nonnegative(),
+  /** Dollars left to spend: the plan's unused part plus the wallet, below 0 during Boat's day of grace. */
+  left: z.number(),
+  /** New starts and reuse stop at this much left, for the runs already going. */
+  reserve: z.number().positive(),
   period_end: z.string().datetime({ offset: true }),
   read_at: z.string().datetime({ offset: true }),
   /** Why the last read failed; the spend beside it is then the last good one. */
@@ -58,7 +61,7 @@ function utc(stamp: string): string {
   return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
 }
 
-const dollars = (amount: number) => `$${amount.toFixed(2)}`;
+const dollars = (amount: number) => `${amount < 0 ? '-' : ''}$${Math.abs(amount).toFixed(2)}`;
 
 const UNREADABLE = 'a spend this run cannot read counts as over the budget';
 
@@ -72,23 +75,24 @@ export function budgetVerdict(lease: unknown, now: Date): BudgetVerdict {
     const why = failed.success ? ` (${failed.data.error})` : '';
     return { within: false, line: `the Boat budget was never read${why}; ${UNREADABLE}.` };
   }
-  const { spent, cap, stop_at: stopAt, period_end: periodEnd, read_at: readAt, error } = reading.data;
+  const { spent, cap, left, reserve, period_end: periodEnd, read_at: readAt, error } = reading.data;
+  const used = `${dollars(spent)} of the plan's ${dollars(cap)} of Boat time`;
   const ageMs = now.getTime() - Date.parse(readAt);
   if (!(ageMs <= FRESH_MS && ageMs >= -SKEW_MS))
     return {
       within: false,
-      line: `the Boat budget was last read at ${utc(readAt)}, not within the last ${FRESH_MS / 60_000} minutes, when ${dollars(spent)} of ${dollars(cap)} was spent in the billing period that ends on ${utc(periodEnd)}${error ? ` (${error})` : ''}; ${UNREADABLE}.`,
+      line: `the Boat budget was last read at ${utc(readAt)}, not within the last ${FRESH_MS / 60_000} minutes, when ${used} was used and ${dollars(left)} was left with the wallet in the billing period that ends on ${utc(periodEnd)}${error ? ` (${error})` : ''}; ${UNREADABLE}.`,
     };
   if (now.getTime() >= Date.parse(periodEnd))
     return {
       within: false,
-      line: `${dollars(spent)} of the ${dollars(cap)} Boat budget was spent in the billing period that ended on ${utc(periodEnd)}, and the next one's spend is not read yet; ${UNREADABLE}.`,
+      line: `${used} was used in the billing period that ended on ${utc(periodEnd)}, and the next one's spend is not read yet; ${UNREADABLE}.`,
     };
-  const spend = `${dollars(spent)} of the ${dollars(cap)} Boat budget is spent this billing period, which ends on ${utc(periodEnd)}`;
-  if (spent >= Math.min(stopAt, cap))
+  const spend = `${used} is used this billing period, which ends on ${utc(periodEnd)}, and ${dollars(left)} is left with the wallet`;
+  if (left <= reserve)
     return {
       within: false,
-      line: `${spend}. Boat starts and reuses no machine from ${dollars(stopAt)} until the period ends.`,
+      line: `${spend}. Boat starts and reuses no machine at ${dollars(reserve)} or less left, until the period ends or the wallet is topped up.`,
     };
   return { within: true, line: `${spend}.` };
 }

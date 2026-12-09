@@ -184,7 +184,8 @@ export function heldBackHere(id: string, untimed: boolean): boolean {
 
 /**
  * Why a run on this tree goes to no Boat machine: Boat runs only the final verify before
- * `gh pr ready`, on a committed tree, so the $20 budget lasts the month (owner decision 2026-12-04).
+ * `gh pr ready`, on a committed tree, so Boat's usage stays as small as it can (owner decisions
+ * 2026-12-04 and 2026-12-09).
  * Iterations run the cheap groups here, and the merge queue's run runs the heavy ones. Undefined when
  * no path differs from HEAD (`changedSinceHead`).
  */

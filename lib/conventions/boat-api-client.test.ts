@@ -1,6 +1,6 @@
 // Rule test: only lib/testing/boat/boat-api.ts names Boat's API, so every Boat request goes through
-// the client that asks the budget before a machine starts (owner decision 2026-12-04, "Cap at $20 a
-// month"; lib/testing/boat/boat-api.test.ts).
+// the client that asks the budget before a machine starts (owner decision 2026-12-09;
+// lib/testing/boat/boat-api.test.ts).
 // check:changed scans **/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,sh,py,yml,yaml}
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
