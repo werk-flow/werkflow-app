@@ -306,7 +306,7 @@ async function main(signal: AbortSignal): Promise<number> {
         `[werkflow-test] ${current.passed}/${current.total} passed; ${(Math.max(0, Date.now() - Date.parse(current.startedAt)) / 60_000).toFixed(1)} min; ${current.currentTestId ?? 'setup or teardown'}`,
       );
     } catch {
-      /* Manifest publication can race the first status tick. */
+      // -- A missing progress tick cannot change the runner exit or final result publication.
     }
   }, 60_000);
   const exitCode = await runWithLogCleanup({
@@ -466,6 +466,7 @@ function recordRunnerFailure(error: unknown): void {
       }));
       archiveRunOutputs(runKey);
     } catch (manifestError) {
+      // -- The runner failure is already the outcome; failed diagnostic publication must not replace it.
       console.error(`Could not record runner failure: ${String(manifestError)}`);
     }
   }

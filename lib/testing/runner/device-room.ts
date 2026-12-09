@@ -36,6 +36,7 @@ function bootedSimulators(run: Run): string[] {
   try {
     listing = JSON.parse(result.stdout);
   } catch {
+    // -- No verified booted device means admission must reserve room for a boot.
     return [];
   }
   const runtimes: unknown =

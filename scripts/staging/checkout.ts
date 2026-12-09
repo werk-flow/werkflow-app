@@ -36,7 +36,9 @@ export async function checkoutFailureDetails(
 
 async function checkoutSnapshot(page: Page, form: FrameLocator, submit: Locator): Promise<string> {
   const [controls, challenges] = await Promise.all([
-    checkoutControls(form, submit).catch(() => null),
+    checkoutControls(form, submit).catch(
+      () => /* -- Null marks incomplete diagnostics and prevents checkout readiness. */ null,
+    ),
     Promise.all(
       page.frames().map((frame) =>
         frame
@@ -49,7 +51,7 @@ async function checkoutSnapshot(page: Page, form: FrameLocator, submit: Locator)
               );
             }),
           )
-          .catch(() => null),
+          .catch(() => /* -- Null marks incomplete diagnostics and prevents checkout readiness. */ null),
       ),
     ),
   ]);

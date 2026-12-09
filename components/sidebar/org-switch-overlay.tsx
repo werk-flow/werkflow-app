@@ -198,6 +198,14 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
       ),
   ],
   [
+    '/angebote/textbausteine',
+    angebote(),
+    () =>
+      import('@/components/angebote/textbausteine/textbausteine-skeleton').then((m) =>
+        angebote(m.TextBlockPageSkeleton),
+      ),
+  ],
+  [
     '/angebote/leistungspakete',
     angebote(),
     () =>
