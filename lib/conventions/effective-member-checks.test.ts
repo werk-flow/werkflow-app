@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  bodyTag,
   committedMigrations,
   type DatabaseFunction,
   insideParentheses,
@@ -64,32 +65,43 @@ function askedMembers(statement: string, predicate: RegExp): { organization: str
   });
 }
 
-/** Each parenthesis level of the text, with the groups nested in it blanked. */
-function levels(text: string): string[] {
-  const found: string[] = [];
-  const open: { start: number; own: string[] }[] = [{ start: 0, own: [] }];
+/**
+ * The parenthesis levels of the text, each with its nested groups blanked, that
+ * neither hold an `or` themselves nor sit inside a level that does. A subquery
+ * filters its own rows, so an `or` around it does not reach its equalities.
+ */
+function conjunctiveLevels(text: string): string[] {
+  const own: string[][] = [[]];
+  const parent: number[] = [-1];
+  const open = [0];
   let from = 0;
   for (let index = 0; index < text.length; index += 1) {
     const char = text[index];
     if (char !== '(' && char !== ')') continue;
-    const current = open.at(-1);
-    current?.own.push(text.slice(from, index));
-    if (char === '(') open.push({ start: index, own: [] });
-    else if (open.length > 1) found.push(open.pop()?.own.join(' ') ?? '');
+    own[open.at(-1) ?? 0]?.push(text.slice(from, index));
+    if (char === '(') {
+      parent.push(open.at(-1) ?? 0);
+      open.push(own.push([]) - 1);
+    } else if (open.length > 1) open.pop();
     from = index + 1;
   }
-  open.at(-1)?.own.push(text.slice(from));
-  return [...found, ...open.map((level) => level.own.join(' '))];
+  own[open.at(-1) ?? 0]?.push(text.slice(from));
+  const texts = own.map((parts) => parts.join(' '));
+  const disjunctive = (level: number): boolean =>
+    level >= 0 &&
+    (/\bor\b/.test(texts[level] ?? '') ||
+      (!/^\s*(?:select|with)\b/.test(texts[level] ?? '') && disjunctive(parent[level] ?? -1)));
+  return texts.filter((_, level) => !disjunctive(level));
 }
 
 /**
  * The names an `a = b` in the statement makes equal to `name`, itself included.
- * An equality on a level that also holds an `or` may hold for some rows only, so it counts for none.
+ * An equality under an `or`, on its level or an enclosing one, may hold for some rows only, so it counts for none.
  */
 function equalTo(statement: string, name: string): Set<string> {
-  const pairs = levels(statement)
-    .filter((level) => !/\bor\b/.test(level))
-    .flatMap((level) => [...tight(level).matchAll(/(?<![\w.])([a-z_][\w.]*)=([a-z_][\w.]*)(?![\w.])/g)]);
+  const pairs = conjunctiveLevels(statement).flatMap((level) => [
+    ...tight(level).matchAll(/(?<![\w.])([a-z_][\w.]*)=([a-z_][\w.]*)(?![\w.])/g),
+  ]);
   const equal = new Set([name]);
   for (let grown = true; grown; ) {
     grown = false;
@@ -145,9 +157,11 @@ function unreadableBodies(migrations: readonly Migration[]): string[] {
     .filter(({ sql }) => {
       const text = withoutComments(sql);
       const code = outsideQuotes(text);
-      return [...code.matchAll(/\bcreate\s+(?:or\s+replace\s+)?function\b/gi)].some((create) => {
-        const end = code.indexOf(';', create.index);
-        return !/\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/.test(text.slice(create.index, end < 0 ? undefined : end));
+      return [...code.matchAll(/\bcreate\s+(?:or\s+replace\s+)?function\b[^(;]*\(/gi)].some((create) => {
+        const start = create.index + create[0].length;
+        const end = code.indexOf(';', start);
+        const definition = text.slice(start, end < 0 ? undefined : end);
+        return !bodyTag(definition, insideParentheses(definition, 0).length);
       });
     })
     .map(({ file }) => file);
@@ -296,6 +310,31 @@ describe('the probe catches the flagged code', () => {
         ),
       ).keys(),
     ]).toEqual(['app_private.holders(uuid, uuid)']);
+    // So does one grouped inside a branch of an `or`.
+    expect([
+      ...uncheckedReads(
+        planted(
+          count(
+            "((member.user_id = p_actor_id) or member.role = 'admin') and app_private.p1_24_has_effective_access(p_organization_id, p_actor_id)",
+          ),
+        ),
+      ).keys(),
+    ]).toEqual(['app_private.holders(uuid, uuid)']);
+    // A subquery's own equalities still hold beside an `or` outside it.
+    expect([
+      ...uncheckedReads(
+        planted(
+          [
+            'create function app_private.reviewer(p_organization_id uuid, p_actor_id uuid) returns boolean',
+            "language sql stable security definer set search_path = '' as $$",
+            '  select exists (select 1 from public.organization_members member',
+            '    where member.organization_id = p_organization_id and member.user_id = p_actor_id',
+            '      and app_private.p1_24_has_effective_access(p_organization_id, p_actor_id))',
+            '  or p_actor_id is null $$;',
+          ].join('\n'),
+        ),
+      ).keys(),
+    ]).toEqual([]);
     // The access of the row's person in another organization says nothing of this one.
     expect([
       ...uncheckedReads(
@@ -325,6 +364,13 @@ describe('the probe catches the flagged code', () => {
       'return (select count(*) from public.organization_members where organization_id = p_organization_id);',
     ].join('\n');
     expect(unreadableBodies([{ file: 'planted.sql', sql: returned }])).toEqual(['planted.sql']);
+    // A dollar-quoted parameter default is no body.
+    const defaulted = returned.replace(
+      '(p_organization_id uuid)',
+      '(p_organization_id uuid, p_role text default $$admin$$)',
+    );
+    expect(unreadableBodies([{ file: 'planted.sql', sql: defaulted }])).toEqual(['planted.sql']);
+    expect(planted(defaulted)).toEqual([]);
   });
 
   test('a stable reader passes with effective access, a bare table name counts, and a string reads nothing', () => {

@@ -141,6 +141,17 @@ const EVENT = new RegExp(
 const RENAME = /^\s*rename\s+to\s+([a-z_][a-z_0-9]*)/;
 const SET_SCHEMA = /^\s*set\s+schema\s+([a-z_][a-z_0-9]*)/;
 
+/**
+ * Where a definition's dollar-quoted body opens: the literal after `as`, past the
+ * parameter list, so a parameter default is no body. Null for a `begin atomic`,
+ * `return` or string body.
+ */
+export function bodyTag(definition: string, listEnd: number): { index: number; tag: string } | null {
+  const found = /\bas\s*(\$(?:[a-z_][a-z0-9_]*)?\$)/i.exec(definition.slice(listEnd));
+  const tag = found?.[1];
+  return found && tag ? { index: listEnd + found.index + found[0].length - tag.length, tag } : null;
+}
+
 const qualified = (name: string): string => (name.includes('.') ? name : `public.${name}`);
 
 /**
@@ -190,10 +201,10 @@ export function latestDatabaseFunctions(migrations: readonly Migration[]): Datab
         continue;
       }
       const after = sql.slice(start);
-      const tag = /\$(?:[a-z_][a-z0-9_]*)?\$/.exec(after);
+      const tag = bodyTag(after, list.length);
       if (!tag) continue;
-      const close = after.indexOf(tag[0], tag.index + tag[0].length);
-      const quotedBody = after.slice(tag.index + tag[0].length, close < 0 ? undefined : close);
+      const close = after.indexOf(tag.tag, tag.index + tag.tag.length);
+      const quotedBody = after.slice(tag.index + tag.tag.length, close < 0 ? undefined : close);
       // The attributes stand before the body, or after it in the same statement.
       const attributes = `${after.slice(list.length, tag.index)} ${after.slice(close < 0 ? after.length : close).split(';')[0] ?? ''}`;
       functions.set(signature, {
