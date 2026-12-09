@@ -82,7 +82,7 @@ test('a draft with a match lists it with its reasons and saves only on the secon
 
 // Invoice email validates before the server sees any personal data.
 test('an invalid invoice email marks and focuses its field without saving', async ({ page }) => {
-  await page.getByLabel('Name', { exact: true }).fill('Erika Musterfrau');
+  await page.getByLabel('Name').fill(draft.name);
   await page.getByLabel('Rechnungs-E-Mail').fill('kein Postfach');
   await page.getByRole('button', { name: 'Kunde erstellen' }).click();
   await expect(page.getByLabel('Rechnungs-E-Mail')).toBeFocused();
@@ -91,7 +91,7 @@ test('an invalid invoice email marks and focuses its field without saving', asyn
 });
 
 test('customer creation keeps an invoice mailbox independently of the post preference', async ({ page }) => {
-  await page.getByLabel('Name', { exact: true }).fill('Erika Musterfrau');
+  await page.getByLabel('Name').fill(draft.name);
   await page.getByLabel('Rechnungs-E-Mail').fill('rechnung@lindenhof.example');
   await page.getByRole('combobox', { name: 'Rechnungen', exact: true }).click();
   await page.getByRole('option', { name: 'Per Post', exact: true }).click();
