@@ -35,7 +35,7 @@
 -- manager role and the organization; accept_offer_with_skonto_choice checks
 -- the actor again.
 --
--- Expand-only: a nullable column, a NOT VALID check, two new functions, two
+-- Expand-only: a nullable column, a NOT VALID check, new recorders, two
 -- functions that keep their signatures and parameter names and answer as
 -- before, and two reads whose answers gain a key an older build ignores.
 --
@@ -55,7 +55,7 @@ comment on column public.offer_acceptances.skonto_tier is
 -- {"tier": <tier> | null}, the tier the customer ticked, null for a revision
 -- without tiers. SQL null is accept_offer's delegated call, which records no
 -- tier.
-create function public.accept_offer_with_skonto_choice(
+create function app_private.accept_offer_with_skonto_choice(
   p_actor_id uuid,
   p_organization_id uuid,
   p_offer_id uuid,
@@ -68,7 +68,8 @@ create function public.accept_offer_with_skonto_choice(
   p_note text,
   p_chosen_options text[],
   p_totals jsonb,
-  p_skonto_choice jsonb
+  p_skonto_choice jsonb,
+  p_first_attempt boolean
 )
 returns jsonb
 language plpgsql
@@ -114,11 +115,11 @@ begin
   for update;
   if not found then raise exception 'offer_not_found'; end if;
 
-  -- Under the row lock an earlier Annahme under this key has committed its event.
+  -- The matched claim identifies the committed Annahme under this key.
   select * into v_earlier from public.offer_events event
   where event.organization_id = p_organization_id and event.attempt_key = p_attempt_key;
-  if found then
-    if v_earlier.event_type <> 'accepted' or v_earlier.offer_id <> p_offer_id then
+  if not p_first_attempt or found then
+    if v_earlier.event_type is distinct from 'accepted' or v_earlier.offer_id is distinct from p_offer_id then
       raise exception 'invalid_input';
     end if;
     return jsonb_build_object('acceptanceId', v_earlier.payload ->> 'acceptanceId',
@@ -228,6 +229,46 @@ begin
     'updatedAt', v_updated_at, 'replay', false);
 end;
 $$;
+revoke all on function app_private.accept_offer_with_skonto_choice(uuid, uuid, uuid, integer, uuid, integer, text,
+  date, text, text, text[], jsonb, jsonb, boolean) from public, anon, authenticated;
+grant execute on function app_private.accept_offer_with_skonto_choice(uuid, uuid, uuid, integer, uuid, integer, text,
+  date, text, text, text[], jsonb, jsonb, boolean) to service_role;
+
+-- Each public operation claims the caller's key once, then shares the atomic recorder.
+create function public.accept_offer_with_skonto_choice(
+  p_actor_id uuid,
+  p_organization_id uuid,
+  p_offer_id uuid,
+  p_expected_version integer,
+  p_attempt_key uuid,
+  p_revision integer,
+  p_accepted_by_name text,
+  p_accepted_on date,
+  p_channel text,
+  p_note text,
+  p_chosen_options text[],
+  p_totals jsonb,
+  p_skonto_choice jsonb
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path to ''
+as $$
+declare
+  v_first_attempt boolean;
+begin
+  perform app_private.lock_office_actor(p_organization_id, p_actor_id);
+  v_first_attempt := app_private.claim_write_attempt(p_organization_id, p_actor_id, p_attempt_key,
+    'accept_offer_with_skonto_choice', jsonb_build_object(
+      'offerId', p_offer_id, 'expectedVersion', p_expected_version, 'revision', p_revision,
+      'acceptedByName', p_accepted_by_name, 'acceptedOn', p_accepted_on, 'channel', p_channel,
+      'note', p_note, 'chosenOptions', p_chosen_options, 'totals', p_totals, 'skontoChoice', p_skonto_choice));
+  return app_private.accept_offer_with_skonto_choice(p_actor_id, p_organization_id, p_offer_id,
+    p_expected_version, p_attempt_key, p_revision, p_accepted_by_name, p_accepted_on, p_channel, p_note,
+    p_chosen_options, p_totals, p_skonto_choice, v_first_attempt);
+end;
+$$;
 revoke all on function public.accept_offer_with_skonto_choice(uuid, uuid, uuid, integer, uuid, integer, text,
   date, text, text, text[], jsonb, jsonb) from public, anon, authenticated;
 grant execute on function public.accept_offer_with_skonto_choice(uuid, uuid, uuid, integer, uuid, integer, text,
@@ -291,7 +332,28 @@ declare
   v_counter integer := 1;
   v_constraint text;
   v_client_id uuid;
+  v_first_attempt boolean;
 begin
+  perform app_private.lock_office_actor(p_organization_id, p_actor_id);
+  v_first_attempt := app_private.claim_write_attempt(p_organization_id, p_actor_id, p_attempt_key,
+    'accept_offer_with_document_and_skonto_choice', jsonb_build_object(
+      'offerId', p_offer_id, 'expectedVersion', p_expected_version, 'revision', p_revision,
+      'acceptedByName', p_accepted_by_name, 'acceptedOn', p_accepted_on, 'channel', p_channel,
+      'note', p_note, 'chosenOptions', p_chosen_options, 'totals', p_totals,
+      -- A committed upload has no staging bytes on replay. Compare its recorded descriptor;
+      -- the server-generated copy path can differ while an earlier attempt is still committing.
+      'document', coalesce(p_document - 'storagePath', (
+        select jsonb_build_object('documentId', document.id, 'fileName', document.original_file_name,
+          'mimeType', document.mime_type, 'sizeBytes', document.size_bytes)
+        from public.offer_events event
+        join public.offer_acceptance_documents attached
+          on attached.organization_id = event.organization_id
+            and attached.acceptance_id::text = event.payload ->> 'acceptanceId'
+        join public.documents document on document.organization_id = attached.organization_id
+          and document.id = attached.document_id
+        where event.organization_id = p_organization_id and event.offer_id = p_offer_id
+          and event.attempt_key = p_attempt_key and event.event_type = 'accepted'
+      )), 'skontoChoice', p_skonto_choice));
   if p_document is not null and (
     jsonb_typeof(p_document) is distinct from 'object'
     or coalesce(p_document ->> 'documentId', '') !~ '^[0-9a-f-]{36}$'
@@ -302,10 +364,10 @@ begin
   ) then
     raise exception 'invalid_input';
   end if;
-  v_answer := public.accept_offer_with_skonto_choice(p_actor_id, p_organization_id, p_offer_id,
+  v_answer := app_private.accept_offer_with_skonto_choice(p_actor_id, p_organization_id, p_offer_id,
     p_expected_version, p_attempt_key, p_revision, p_accepted_by_name, p_accepted_on, p_channel, p_note,
-    p_chosen_options, p_totals, p_skonto_choice);
-  if p_document is null or (v_answer ->> 'replay')::boolean then
+    p_chosen_options, p_totals, p_skonto_choice, v_first_attempt);
+  if p_document is null or not v_first_attempt or (v_answer ->> 'replay')::boolean then
     return v_answer;
   end if;
 

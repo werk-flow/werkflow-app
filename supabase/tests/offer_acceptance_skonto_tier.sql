@@ -250,6 +250,64 @@ begin
 end;
 $$;
 
+-- Both recorders replay the same request and refuse a different tier under its key.
+do $$
+declare
+  v_function text;
+  v_offer uuid;
+  v_version integer;
+  v_key uuid;
+  v_document_id uuid := gen_random_uuid();
+  v_document jsonb;
+  v_statement text;
+  v_first jsonb;
+  v_replay jsonb;
+  v_refused boolean;
+begin
+  v_document := jsonb_build_object('documentId', v_document_id, 'fileName', 'Annahme Stufe.pdf',
+    'storagePath', '82100000-0000-4000-8000-000000000010/' || v_document_id || '/Annahme.pdf',
+    'mimeType', 'application/pdf', 'sizeBytes', 2048);
+  foreach v_function in array array['accept_offer_with_skonto_choice',
+    'accept_offer_with_document_and_skonto_choice'] loop
+    v_offer := pg_temp.sent_offer(v_function, pg_temp.tiers());
+    v_version := pg_temp.version(v_offer);
+    v_key := gen_random_uuid();
+    v_statement := format($call$select public.%I('82100000-0000-4000-8000-000000000002',
+      '82100000-0000-4000-8000-000000000010', $1, $2, $3, 1, 'Erika Musterfrau',
+      (now() at time zone 'Europe/Berlin')::date, 'unterschrift', '', '{}',
+      '{"netCents": 100000, "taxCents": 19000, "grossCents": 119000}', %s$4)$call$,
+      v_function, case when v_function = 'accept_offer_with_document_and_skonto_choice' then '$5, ' else '' end);
+    execute v_statement into v_first
+      using v_offer, v_version, v_key, jsonb_build_object('tier', pg_temp.fifty()), v_document;
+    execute v_statement into v_replay
+      using v_offer, v_version, v_key, jsonb_build_object('tier', pg_temp.fifty()), v_document;
+    if v_first ->> 'replay' is distinct from 'false'
+      or v_replay ->> 'replay' is distinct from 'true'
+      or v_first - 'replay' is distinct from v_replay - 'replay'
+      or (select count(*) from public.offer_acceptances where offer_id = v_offer) <> 1
+      or (select count(*) from public.offer_events where offer_id = v_offer and event_type = 'accepted') <> 1
+    then
+      raise exception '% did not replay the first Annahme exactly once', v_function;
+    end if;
+    v_refused := false;
+    begin
+      execute v_statement using v_offer, v_version, v_key,
+        jsonb_build_object('tier', pg_temp.twenty()), v_document;
+    exception when raise_exception then
+      if sqlerrm is distinct from 'attempt_changed' then raise; end if;
+      v_refused := true;
+    end;
+    if not v_refused or pg_temp.recorded_tier(v_offer) is distinct from pg_temp.fifty() then
+      raise exception '% accepted a changed tier under the same key', v_function;
+    end if;
+  end loop;
+  if (select count(*) from public.documents where id = v_document_id) <> 1
+    or (select count(*) from public.offer_acceptance_documents where document_id = v_document_id) <> 1 then
+    raise exception 'the repeated Annahme did not keep exactly one attached document';
+  end if;
+end;
+$$;
+
 -- The previous build's Annahme, which offered no choice, records none, also for a revision with tiers,
 -- through accept_offer_with_document and through accept_offer alike.
 do $$
