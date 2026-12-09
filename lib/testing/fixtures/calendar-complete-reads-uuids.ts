@@ -124,8 +124,8 @@ mock.module('@/lib/time-corrections/approved-projection', () => ({
     return approvedApplications;
   },
 }));
-mock.module('@/lib/time-corrections/actions', () => ({
-  getProvisionalTimeCorrectionProjection: async () => {
+mock.module('@/lib/time-corrections/provisional-projection-read', () => ({
+  readProvisionalTimeCorrectionProjection: async () => {
     startedProjections.add('provisional');
     if (provisionalFailure) throw new Error('Controlled provisional failure');
     return { entries: [], sources: [] };

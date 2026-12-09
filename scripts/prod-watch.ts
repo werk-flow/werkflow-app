@@ -23,6 +23,7 @@ async function main(): Promise<number> {
     try {
       saved = JSON.parse(readFileSync(statePath, 'utf8'));
     } catch {
+      // -- Lost saved state triggers conservative observation; it cannot declare a production check passed.
       console.log('production: the saved state is unreadable; this pass treats it as lost');
     }
   }

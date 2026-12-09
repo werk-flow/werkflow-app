@@ -104,6 +104,17 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
       "verified bearer identity or same-origin JSON cookie session; current operational membership selects organization and role; readFieldWorkPack checks the caller's assignment and projects only field data, with own time and material bookings; known assignment refusals remain forbidden during the read; bounded lists report overflow; private no-store responses and ETag checks after authorization",
     mustCall: ['resolveFieldSyncContext', 'readFieldWorkPack', 'fieldWorkPackSchema', 'withReadRequest'],
   },
+  'app/api/field-sync/v1/time/route.ts': {
+    authorization:
+      "verified bearer identity or same-origin JSON cookie session; an identity check that cannot complete answers retry; current operational membership selects organization and role, by the X-WerkFlow-Organization hint only among them; readOwnTime reads only the caller's own entries and Zeitkonto, also for Admin and Büro; a Berlin date range over its bound is invalid; a source that cannot be read answers retry; private no-store responses and ETag checks after authorization",
+    mustCall: [
+      'resolveFieldSyncContext',
+      'ownTimeRangeSchema',
+      'readOwnTime',
+      'ownTimeSchema',
+      'withReadRequest',
+    ],
+  },
   'app/api/field-sync/v1/today/route.ts': {
     authorization:
       "verified identity from an Authorization bearer token or, after the same-origin JSON guard, the cookie session; an identity check that cannot complete answers retry; the active organization from the current memberships, selected by the X-WerkFlow-Organization hint only among them, an organization hint naming another refused; reads only the caller's own scheduled visits on the Berlin day of jobs the caller is assigned to, with named field columns, every read scoped to that organization; private no-store responses",

@@ -27,6 +27,6 @@ Abrechnung prüfen
 Gastherme warten und Abgasmessung
 Abrechnung prüfen · A-2026-0101
 Noch kein Auftragsumfang
-Abgerechnet wird, was aus einem angenommenen Angebot in Arbeit übernommen ist.
+Abgerechnet wird, was aus einem angenommenen Angebot übernommen oder als Abrechnungsgrundlage erfasst ist.
 Zurück zur Arbeit
 Nicht eingestempelt

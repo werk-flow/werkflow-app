@@ -198,8 +198,10 @@ export function useOptimisticList<Item>({
     setOverlay((current) => {
       const next = new Map(current);
       next.delete(tempId);
+      const id = getIdRef.current(confirmed);
+      if (serverItemsRef.current.some((item) => getIdRef.current(item) === id)) return next;
       // Keep the confirmed row visible until the server list carries it.
-      next.set(getIdRef.current(confirmed), { kind: 'insert', item: confirmed, tempId });
+      next.set(id, { kind: 'insert', item: confirmed, tempId });
       return next;
     });
   }, []);

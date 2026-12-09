@@ -28,12 +28,12 @@ Wrong turn: publishing a ledger or a link table. Publish the mutable owning root
 ### Add a list
 
 1. A list a person pages through is server-paginated. Copy `lib/requests/list-page.ts` and `lib/requests/list-page-server.ts`: the URL state, then a service-only paging function (`list_request_page`) that applies search, filters, counts and order before the page boundary.
-2. A reader that needs every row reads through `readAllRows` or `readCompleteRows` and shows the overflow as a failure.
+2. Read complete lists through `readAllRows` or `readCompleteRows`. Fail on overflow. Scripts use `gh api --paginate` and streaming byte limits. Cursors include a unique tie-breaker in both order and boundary (`lib/conventions/script-read-bounds.test.ts`).
 3. Send every organization-sized id list through `readInBatches`.
 4. A picker of an organization-sized kind passes the whole `useJobEntityOptions` result to the registry select. A new need adds a kind or purpose in `lib/jobs/option-types.ts`, never a preloaded array.
 5. For a paging or search function, run `bun run test:verify --group sql:list-pagination`.
 
-Wrong turn: one `.select()` without pages. PostgREST cuts the response at its cap without an error, and the gateway rejects a long `.in()` query string.
+Wrong turn: unpaged `.select()`. PostgREST silently truncates. Long `.in()` URLs fail at the gateway.
 
 ### Add a reader
 
@@ -46,7 +46,7 @@ Wrong turn: a Server Action for a background read. One client's actions run one 
 
 ### Add a live view
 
-1. Use `useRealtimeRouterRefresh({ tables })` when server props stay the authority, `useLiveView({ tables, read })` when a client view owns the data.
+1. Use `useRealtimeRouterRefresh({ tables })` for server props, `useLiveView({ tables, read })` for client data. List every published source table (`lib/conventions/live-view-tables.test.ts`). Gaps (`lib/conventions/live-view-table-gaps.json`) only shrink.
 2. Seed the view with `initialData` and key the component by entity id.
 3. On a failed read, wrap the rows and their actions in `StaleRegion` while `isStale` is true.
 4. Build every dialog on the registry's `Dialog`, `AlertDialog` or `Sheet`, so reads suspend while it is open.
@@ -160,7 +160,7 @@ A surface that reads a window of data owns it through one typed range state. The
 
 The contract is the behavior of the two live-view hooks. A surface does not re-implement it. ESLint messages cite these rules by number.
 
-1. **The provider owns subscriptions.** Components consume the hooks and open no channels. Each hook owns one shared debounce across its tables. The recorded `onAuthStateChange` exception is `app/**/reset-password-form.tsx`, which must react to `PASSWORD_RECOVERY`.
+1. **The provider owns subscriptions.** Components use hooks, never channels. Unsubscribe channels without disconnecting the browser client's socket. Each hook debounces its tables together. The recorded `onAuthStateChange` exception is `app/**/reset-password-form.tsx`, which must react to `PASSWORD_RECOVERY`.
 2. **Focus and visibility catch-up belong to the provider.** A return to the tab after a minimum absence dispatches one coalesced catch-up. A shorter absence dispatches nothing, because the open socket delivered every event. A reconnect always catches up.
 3. **Server props are mount-time data for live components.** `initialData` seeds the first paint; after mount the reader is authoritative. Key a live component by entity id, or pass `resetKey` where a remount is not an option.
 4. **Mutations refresh route-first, then refetch.** Start `router.refresh()` and finish with `view.refresh()`. In the reverse order a stale server payload overwrites the fresh read.
@@ -187,4 +187,4 @@ Optional shell reads, such as the clock, active jobs and attention counts, never
 
 The organization provider publishes a new active organization only after the cookie write completes, and keeps its switch lock until matching server props arrive. A rejected write keeps the current scope with visible failure.
 
-The app layout keys all page content by the organization the server rendered (`OrganizationPageScope`). When the new organization's props arrive, every page's client state starts fresh. A confirmation from the previous organization's page, answering late, shows nowhere; its failure still shows, without a retry. Page code needs no reset of its own for a switch; a shell provider above the scope, such as the clock, resets through its `resetKey`. Enforced by `tests/ui-contracts/organization.spec.ts` and `lib/conventions/organization-page-scope.test.ts`.
+The app layout keys the entire client subtree below `OrganizationProvider` by the organization the server rendered (`OrganizationClientScope`). When its props arrive, pages, shell providers and Realtime listeners start fresh together. A late confirmation from the previous organization shows nowhere; its failure still shows, without a retry. Keep organization state inside this boundary. Browser storage and module caches outlive a remount and must scope tenant data by organization and person. Enforced by `tests/ui-contracts/organization.spec.ts` and `lib/conventions/organization-client-scope.test.ts`.

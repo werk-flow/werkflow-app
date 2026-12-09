@@ -42,6 +42,7 @@ export const OFFER_SQL_FILES: readonly string[] = [
   'work_charging_bases.sql',
   'work_charging_bases_concurrency.sql',
   'billing_step_time.sql',
+  'billing_charging_basis.sql',
   'order_extras.sql',
   'order_changes.sql',
   'order_extra_rates.sql',
@@ -69,7 +70,7 @@ export const INVOICE_CANCEL_SQL_FILES: readonly string[] = [
   'invoice_release_concurrency.sql',
 ];
 
-/** Rate limits and WerkFlow KI's threads, turn charges, tool rows, files and approvals (`sql:rate-limits`). */
+/** Rate limits and WerkFlow KI's threads, turn charges, tool rows, files, approvals and drafts (`sql:rate-limits`). */
 export const RATE_LIMIT_SQL_FILES: readonly string[] = [
   'rate_limits.sql',
   'ai_threads.sql',
@@ -77,6 +78,7 @@ export const RATE_LIMIT_SQL_FILES: readonly string[] = [
   'ai_tool_items.sql',
   'ai_thread_files.sql',
   'ai_approvals.sql',
+  'ai_drafts.sql',
 ];
 
 /** Stock, its movements and counts, article prices, the supplier catalog and job material (`sql:inventory-ledger`). */
@@ -86,6 +88,7 @@ export const INVENTORY_LEDGER_SQL_FILES: readonly string[] = [
   'inventory_transfers_concurrency.sql',
   'inventory_reservations.sql',
   'inventory_reservations_concurrency.sql',
+  'inventory_purchase_orders.sql',
   'inventory_atomic_writes.sql',
   'inventory_import_preview.sql',
   'inventory_stock_counts.sql',

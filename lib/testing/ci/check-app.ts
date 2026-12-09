@@ -384,7 +384,9 @@ async function ownStartOf(
         problem: `GitHub answered ${response.status} to the check run list (request ${response.headers.get('x-github-request-id') ?? 'unknown'})`,
       };
     // An unreadable body is no list, and the schema says so.
-    const answer: unknown = await response.json().catch(() => null);
+    const answer: unknown = await response
+      .json()
+      .catch(() => /* -- The next schema parse refuses null as an incomplete check-run list. */ null);
     const listed = listedSchema.safeParse(answer);
     if (!listed.success) return { problem: 'GitHub answered with no check run list' };
     runs.push(...listed.data.check_runs);
@@ -434,7 +436,9 @@ async function writeCheckRun(
       problem: `GitHub answered ${response.status} (request ${response.headers.get('x-github-request-id') ?? 'unknown'})`,
     };
   // An unreadable body is no check run, and confirmWritten says so.
-  const answer: unknown = await response.json().catch(() => null);
+  const answer: unknown = await response
+    .json()
+    .catch(() => /* -- confirmWritten refuses null as an unconfirmed check write. */ null);
   return confirmWritten(answer, input.request, input.appId, input.updated);
 }
 

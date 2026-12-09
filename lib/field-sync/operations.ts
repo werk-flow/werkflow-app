@@ -42,6 +42,11 @@ async function runOperation(context: ActionContext, raw: unknown): Promise<TimeT
     return INVALID;
   if (envelope.organizationId !== context.orgId)
     return { outcome: 'rejected', code: 'organization_mismatch' };
+  if (
+    envelope.actorUserId !== undefined &&
+    envelope.actorUserId.toLowerCase() !== context.userId.toLowerCase()
+  )
+    return { outcome: 'retry', code: 'unauthenticated' };
   if (envelope.kind === WORK_ARTIFACT_DRAFT_KIND) return replayWorkArtifactDraft(context, envelope);
   if (envelope.kind === DOCUMENT_REGISTER_KIND) return replayDocumentRegister(context, envelope);
   return replayTimeTransition(

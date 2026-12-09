@@ -101,6 +101,7 @@ const holderOf = (path: string): number | undefined => {
     const holder = Number(readFileSync(path, 'utf8'));
     return Number.isInteger(holder) && holder > 0 ? holder : undefined;
   } catch {
+    // -- An unreadable holder prevents lock takeover and returns a held-lock outcome.
     return undefined;
   }
 };
@@ -226,6 +227,7 @@ function runGroup(
       try {
         options.onSpawn?.();
       } catch {
+        // -- refused is set and the child is killed before returning, so this job cannot pass.
         refused = true;
         child.stdin?.end('stop\n');
         signalGroup('SIGKILL');
