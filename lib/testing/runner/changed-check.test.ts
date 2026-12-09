@@ -1,5 +1,5 @@
 // Rule test: a unit test that scans repository files declares its inputs, as the selector cannot infer them.
-// check:changed scans lib/conventions/**/*.{ts,tsx,mjs} lib/{field-sync,inventory,ai,jobs}/**/*.{ts,tsx} packages/contracts/**
+// check:changed scans **/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs} packages/contracts/**
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';

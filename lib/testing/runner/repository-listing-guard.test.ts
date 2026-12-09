@@ -61,22 +61,44 @@ test('a git pathspec may name a file the glob matches', () => {
 });
 
 test.each([
+  ['a recursive listing of a folder a ** glob covers', 'lib/**/*.test.ts', 'lib'],
+  ['a recursive listing of a folder without subfolders', 'supabase/migrations/*.sql', 'supabase/migrations'],
+])('a glob covers %s', (_, glob, folder) => {
+  expect(covers([glob], folder)).toBe(true);
+});
+
+test.each([
   ['ls-files with pathspecs after --', ['ls-files', '-z', '--', 'lib', 'app/*.ts'], ['/r/lib', '/r/app']],
   ['ls-files with plain pathspecs and an option value', ['ls-files', '-x', '*.md', 'docs'], ['/r/docs']],
   ['ls-files in the folder -C names', ['-C', 'sub', '--no-pager', 'ls-files'], ['/r/sub']],
-  ['ls-tree, whose first word names the tree', ['ls-tree', '-r', '--name-only', 'HEAD', 'lib'], ['/r/lib']],
+  [
+    'ls-tree -r, whose first word names the tree',
+    ['ls-tree', '-r', '--name-only', 'HEAD', 'lib'],
+    ['/r/lib'],
+  ],
   ['grep without pathspecs', ['grep', '-l', 'createClient'], ['/r']],
   ['grep with pathspecs after --', ['grep', '-l', 'x', '--', 'docs'], ['/r/docs']],
   ['a pathspec with magic', ['ls-files', ':(exclude)docs'], ['/r']],
   ['a command that lists nothing', ['status', '--short'], []],
-])('git lists the paths of %s', (_, args, paths) => {
-  expect(gitListedPaths(args, '/r')).toEqual(paths);
+])('git lists the paths of %s, and the folders below them', (_, args, paths) => {
+  expect(gitListedPaths(args, '/r')).toEqual(paths.map((path) => ({ path, recursive: true })));
 });
 
-test('a shell script and a git found by its path list like git itself', () => {
-  expect(commandListings(['sh', '-c', 'git ls-files lib | wc -l'], '/r')).toEqual(['/r/lib']);
-  expect(commandListings(['/usr/bin/git', 'ls-files'], '/r')).toEqual(['/r']);
-  expect(commandListings(['echo', 'git ls-files'], '/r')).toEqual([]);
+test('ls-tree without -r lists only the first level', () => {
+  expect(gitListedPaths(['ls-tree', '--name-only', 'HEAD', 'lib'], '/r')).toEqual([
+    { path: '/r/lib', recursive: false },
+  ]);
+});
+
+test.each([
+  ['a shell script', ['sh', '-c', 'git ls-files lib | wc -l'], ['/r/lib']],
+  ['a shell script after other options', ['bash', '-e', '-x', '-c', 'git ls-files lib'], ['/r/lib']],
+  ['a git found by its path', ['/usr/bin/git', 'ls-files'], ['/r']],
+  ['a git env runs', ['env', '-i', 'LC_ALL=C', 'git', 'ls-files', 'docs'], ['/r/docs']],
+  ['an echo of git', ['echo', 'git ls-files'], []],
+  ['a shell running a file', ['bash', 'script.sh', '-c'], []],
+])('%s lists like git itself', (_, words, paths) => {
+  expect(commandListings(words, '/r')).toEqual(paths.map((path) => ({ path, recursive: true })));
 });
 
 // Under an AI agent (CLAUDECODE, REPL_ID or AGENT set), Bun leaves out the `(pass)` lines, so the
@@ -120,10 +142,16 @@ export const documents = (root: string) => readdirSync(root + '/docs/technical')
 import { test } from 'bun:test';
 import { readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-test('lists its migrations', () => {
+import { $ } from 'bun';
+test('lists its migrations', async () => {
   readdirSync(root + '/supabase/migrations');
+  readdirSync(root + '/supabase/migrations', { recursive: true });
   execFileSync('git', ['ls-files', '--', 'supabase/migrations'], { cwd: root });
   [...new Bun.Glob('*.sql').scanSync({ cwd: root + '/supabase/migrations' })];
+  [...new Bun.Glob('{supabase/migrations/**/*.sql,node_modules/**}').scanSync({ cwd: root })];
+  $.cwd(root);
+  await $\`git ls-files supabase/migrations\`.quiet();
+  $.cwd(undefined);
 });`,
     ),
     probe(
@@ -188,17 +216,58 @@ test('walks', async () => { await readdir(root + '/public'); });`,
 import { $ } from 'bun';
 test('lists', async () => { await $\`git ls-files supabase/functions\`.cwd(root).quiet(); });`,
   );
-  const run = await runProbes(reading, listing, scanning, awaiting, shell);
+  const walking = probe(
+    folder,
+    'walking.test.ts',
+    `import { test } from 'bun:test';
+import { readdirSync } from 'node:fs';
+import { listProductSources } from ${JSON.stringify(join(repositoryRoot, 'lib/conventions/product-sources'))};
+test('walks after the product walker', () => { listProductSources(['hooks']); readdirSync(root + '/hooks'); });`,
+  );
+  const recursive = probe(
+    folder,
+    'recursive.test.ts',
+    `// check:changed scans supabase/migrations/*
+import { test } from 'bun:test';
+import { readdirSync } from 'node:fs';
+test('walks', () => { readdirSync(root + '/supabase', { recursive: true }); });`,
+  );
+  const copying = probe(
+    folder,
+    'copying.test.ts',
+    `import { test } from 'bun:test';
+import { cpSync } from 'node:fs';
+import { join } from 'node:path';
+test('copies', () => { cpSync(root + '/supabase/tests', join(${JSON.stringify(folder)}, 'copy'), { recursive: true }); });`,
+  );
+  const deep = probe(
+    folder,
+    'deep.test.ts',
+    `// check:changed scans supabase/migrations/* hooks/**
+import { test } from 'bun:test';
+test('scans', () => { [...new Bun.Glob('{hooks,supabase}/**/*.sql').scanSync({ cwd: root })]; });`,
+  );
+  const run = await runProbes(reading, listing, scanning, awaiting, shell, walking, recursive, copying, deep);
   expect(run.code, run.output).toBe(1);
+  expect(run.output).toContain(`[unit-listings] ${walking} lists hooks (readdirSync)`);
+  expect(run.output).toContain(
+    `[unit-listings] ${recursive} lists supabase and the folders below it (readdirSync), which no // check:changed scans glob covers at supabase/`,
+  );
+  expect(run.output).toContain(
+    `[unit-listings] ${copying} lists supabase/tests and the folders below it (cpSync)`,
+  );
+  expect(run.output).toContain(
+    `[unit-listings] ${deep} lists supabase and the folders below it (Glob.scanSync)`,
+  );
   expect(run.output).toContain(`[unit-listings] ${scanning} lists hooks (Glob.scanSync)`);
   expect(run.output).toContain(`[unit-listings] ${awaiting} lists public (readdir)`);
   expect(run.output).toContain(
-    `[unit-listings] ${shell} lists supabase/functions ($\`git ls-files supabase/functions\`)`,
+    `[unit-listings] ${shell} lists supabase/functions and the folders below it ($\`git ls-files supabase/functions\`)`,
   );
   expect(run.output).toContain(
     `[unit-listings] ${reading} lists supabase/migrations (readdirSync), which no // check:changed scans glob covers. Declare it, narrowed to what the test reads: // check:changed scans supabase/migrations/**`,
   );
   expect(run.output).toContain(
-    `[unit-listings] ${listing} lists supabase/tests (git: git ls-files -z supabase/tests)`,
+    `[unit-listings] ${listing} lists supabase/tests and the folders below it (git: git ls-files -z supabase/tests)`,
   );
 });

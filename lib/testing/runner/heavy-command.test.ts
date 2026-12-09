@@ -1,6 +1,6 @@
 // Rule test: a whole-repository tsc, a broad type-aware eslint and `next build` run only inside a
 // heavy slot (lib/testing/runner/heavy-slot.ts) or on Boat; a direct run is refused with the sanctioned command.
-// check:changed scans {components,lib,scripts,tests}/**
+// check:changed scans **/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
