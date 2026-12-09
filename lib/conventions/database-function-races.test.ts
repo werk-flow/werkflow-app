@@ -242,7 +242,12 @@ const SELECT_INTO =
 const STATE_WRITE = new RegExp(
   `${UPDATE.source}|\\b(?:insert\\s+into|delete\\s+from)\\s+(?:public\\.)?[a-z_][a-z_0-9]*\\b`,
 );
-
+function stateReadAlias(read: string, table: string): string {
+  const alias = new RegExp(String.raw`\bfrom\s+public\.${table}\s+(?:as\s+)?([a-z_][a-z_0-9]*)`).exec(
+    read,
+  )?.[1];
+  return alias && !NOT_AN_ALIAS.test(alias) ? alias : table;
+}
 /** References to state columns of the first table, paired with the variables receiving them. */
 function selectedStates(
   selection: string,
@@ -251,10 +256,7 @@ function selectedStates(
   read: string,
   tail: string,
 ): { reference: string; column: string; variable: string }[] {
-  const alias = new RegExp(String.raw`\bfrom\s+public\.${table}\s+(?:as\s+)?([a-z_][a-z_0-9]*)`).exec(
-    read,
-  )?.[1];
-  const tableAlias = alias && !NOT_AN_ALIAS.test(alias) ? alias : table;
+  const tableAlias = stateReadAlias(read, table);
   const variables = splitTopLevel(targets);
   return splitTopLevel(selection).flatMap((column, index) => {
     const variable = variables[index];
@@ -277,7 +279,6 @@ function selectedStates(
       : [];
   });
 }
-
 /** A later same-table write compares the state with the exact value it read. */
 function stateComparedOnWrite(tail: string, table: string, reference: string, column: string): boolean {
   const write = new RegExp(String.raw`\b(?:update|delete\s+from)\s+(?:public\.)?${table}\b[^;]*`, 'g');
@@ -289,18 +290,21 @@ function stateComparedOnWrite(tail: string, table: string, reference: string, co
       write.lastIndex = 0;
       const statement = write.exec(statementAt(tail, item.index))?.[0];
       const where = statement?.split(/\bwhere\b/)[1];
+      const target = new RegExp(
+        String.raw`^(?:update|delete\s+from)\s+(?:public\.)?${table}\b(?:\s+(?:as\s+)?([a-z_][a-z_0-9]*))?`,
+      ).exec(statement ?? '')?.[1];
+      const alias = target && !NOT_AN_ALIAS.test(target) ? target : table;
       return (
         !!where &&
         !/\bor\b/.test(where) &&
         new RegExp(
-          String.raw`(?:^|\band\s+)(?:[a-z_][a-z_0-9]*\.)?${column}\s*=\s*${reference}(?=\s*(?:and\b|returning\b|$))`,
+          String.raw`(?:^|\band)\s*(?:${alias}\.)?${column}\s*=\s*${reference}(?=\s*(?:and\b|returning\b|$))`,
         ).test(where)
       );
     })
   );
 }
 const STATE_WRITE_GLOBAL = new RegExp(STATE_WRITE.source, 'g');
-
 /** A top-level lock before the read protects the state, even when that read has no lock clause. */
 function stateLockedBefore(code: string, index: number, table: string): boolean {
   let start = 0;
@@ -310,12 +314,13 @@ function stateLockedBefore(code: string, index: number, table: string): boolean 
     .some((statement) => {
       const locked =
         openBlocks(code.slice(0, start) + statement.slice(0, statement.search(/\b(?:select|perform)\b/))) ===
-          0 && locksTable(statement, table, SHARE_OR_STRONGER);
+          0 &&
+        locksTable(statement, table, SHARE_OR_STRONGER) &&
+        !/\b(?:[a-z_][a-z_0-9]*_)?(?:status|state)\b/.test(statement.split(/\bwhere\b/)[1] ?? '');
       start += statement.length + 1;
       return locked;
     });
 }
-
 /** State-dependent writes and trigger guards whose first state read has no protecting lock. */
 function unlockedStateDecisions(functions: readonly DatabaseFunction[]): Map<string, string> {
   const problems = new Map<string, string>();
@@ -327,26 +332,24 @@ function unlockedStateDecisions(functions: readonly DatabaseFunction[]): Map<str
         continue;
       const after = code.slice(read.index + read[0].length);
       if (!STATE_WRITE.test(after) && !fn.isTrigger) continue;
-      for (const { reference, column, variable } of selectedStates(
-        selection,
-        targets,
-        table,
-        read[0],
-        after,
-      )) {
-        const replaced = [...after.matchAll(SELECT_INTO)].find(
-          (next) =>
-            openBlocks(code.slice(0, read.index + read[0].length + next.index)) === 0 &&
-            splitTopLevel(next[2] ?? '').includes(variable),
+      const states = selectedStates(selection, targets, table, read[0], after);
+      for (const { reference, column, variable } of states) {
+        const rereads = [...after.matchAll(SELECT_INTO)].filter((next) =>
+          splitTopLevel(next[2] ?? '').includes(variable),
+        );
+        const replaced = rereads.find(
+          (next) => openBlocks(code.slice(0, read.index + read[0].length + next.index)) === 0,
         );
         const tail = after.slice(0, replaced?.index);
-        const decided = [...tail.matchAll(/\b(?:if|when)\b([^;]*?)\bthen\b/g)].some((condition) =>
+        const decided = [...tail.matchAll(/\b(?:if|elsif|when)\b([^;]*?)\bthen\b/g)].some((condition) =>
           new RegExp(reference).test(condition[1] ?? ''),
         );
         const simpleCase = new RegExp(String.raw`\bcase\s+${reference}\s+when\b`).test(tail);
         if (
           (!decided && !simpleCase) ||
-          (!fn.isTrigger && stateComparedOnWrite(after, table, reference, column))
+          (!fn.isTrigger &&
+            !rereads.some((next) => STATE_WRITE.test(after.slice(next.index))) &&
+            stateComparedOnWrite(after, table, reference, column))
         )
           continue;
         problems.set(`${fn.signature}::${table}`, `${fn.file}: reads ${table} state before its lock`);
@@ -355,13 +358,10 @@ function unlockedStateDecisions(functions: readonly DatabaseFunction[]): Map<str
     // An EXISTS predicate checks state without a variable too. Locking only rows already matching
     // the predicate misses a row whose uncommitted update would make it match (app#539).
     for (const read of code.matchAll(
-      /\bif\s+(?:not\s+)?exists\s*\(\s*select\b[^;]*?\bfrom\s+public\.([a-z_][a-z_0-9]*)(?![a-z_0-9]|\s*\()[^;]*?\bthen\b/g,
+      /\b(?:if|elsif)\s+(?:not\s+)?exists\s*\(\s*select\b[^;]*?\bfrom\s+public\.([a-z_][a-z_0-9]*)(?![a-z_0-9]|\s*\()[^;]*?\bthen\b/g,
     )) {
       const table = read[1] ?? '';
-      const alias = new RegExp(String.raw`\bfrom\s+public\.${table}\s+(?:as\s+)?([a-z_][a-z_0-9]*)`).exec(
-        read[0],
-      )?.[1];
-      const qualifier = alias && !NOT_AN_ALIAS.test(alias) ? alias : table;
+      const qualifier = stateReadAlias(read[0], table);
       const field = String.raw`(?:[a-z_][a-z_0-9]*_)?(?:status|state)\b`;
       if (
         !new RegExp(String.raw`\b${qualifier}\.${field}`).test(read[0]) &&
@@ -378,7 +378,6 @@ function unlockedStateDecisions(functions: readonly DatabaseFunction[]): Map<str
   }
   return problems;
 }
-
 const planted = (sql: string): DatabaseFunction[] => latestDatabaseFunctions([{ file: 'planted.sql', sql }]);
 const committed = latestDatabaseFunctions(committedMigrations());
 
@@ -541,6 +540,14 @@ describe('the probes catch the flagged code', () => {
       'app_private.guard_issued_invoice_lines()::invoices',
     ]);
     expect(unlockedStateDecisions(planted(sql(lock))).size).toBe(0);
+    expect(
+      unlockedStateDecisions(
+        planted(sql(lock.replace('where invoice.id', "where invoice.status <> 'entwurf' and invoice.id"))),
+      ).size,
+    ).toBe(1);
+    expect(
+      unlockedStateDecisions(planted(sql('').replace('if exists', 'if false then null; elsif exists'))).size,
+    ).toBe(1);
     // Locking only a matching row can miss an uncommitted transition into the refused state.
     expect(unlockedStateDecisions(planted(sql('', 'for share'))).size).toBe(1);
     expect(unlockedStateDecisions(planted(sql(`if false then ${lock} end if;`))).size).toBe(1);
@@ -552,90 +559,80 @@ describe('the probes catch the flagged code', () => {
       before = '',
       after = '',
       write = 'update public.jobs set status = p_status where id = p_id;',
-    ): string =>
-      [
-        'create function public.state_write(p_id uuid, p_status text) returns void language plpgsql as $$',
-        'declare v_status text; v_job record; v_id uuid; begin',
-        before,
-        read,
-        "if v_status = 'fertig' then raise exception 'terminal'; end if;",
-        after,
-        write,
-        'end $$;',
-      ].join('\n');
+    ): string => `create function public.state_write(p_id uuid, p_status text) returns void language plpgsql as $$
+      declare v_status text; v_job record; v_id uuid; begin
+      ${before} ${read}
+      if v_status = 'fertig' then raise exception 'terminal'; end if;
+      ${after} ${write}
+      end $$;`;
     const read = 'select job.status into v_status from public.jobs job where job.id = p_id';
     const lock = 'perform 1 from public.jobs job where job.id = p_id for update;';
     const count = (source: string): number => unlockedStateDecisions(planted(source)).size;
-    expect(count(sql(`${read};`))).toBe(1);
-    for (const clause of ['for share', 'for update', 'for no key update', 'for update of job']) {
-      expect(count(sql(`${read} ${clause};`)), clause).toBe(0);
-    }
-    expect(count(sql(`${read} for key share;`))).toBe(1);
-    expect(
-      count(
-        sql(
-          'select job.status into v_status from public.jobs job join public.projects project on project.id = job.project_id where job.id = p_id for update of project;',
-        ),
-      ),
-    ).toBe(1);
-    expect(count(sql(`${read};`, lock))).toBe(0);
-    expect(count(sql(`${read};`, '', lock))).toBe(1);
-    expect(count(sql(`${read};`, `if p_status is null then ${lock} end if;`))).toBe(1);
-    expect(count(sql(`${read};`, `raise notice '${lock}';`))).toBe(1);
-    expect(count(sql(`${read};`, `execute $q$${lock}$q$;`))).toBe(1);
-    expect(count(sql(`${read};`, `-- ${lock}\n`))).toBe(1);
     const compared = 'update public.jobs set status = p_status where id = p_id and status = v_status;';
-    expect(count(sql(`${read};`, '', '', compared))).toBe(0);
-    expect(
-      count(sql(`${read};`, '', '', compared.replace('status = v_status', 'not (status = v_status)'))),
-    ).toBe(1);
-    expect(
-      count(sql(`${read};`, '', '', compared.replace('status = v_status', 'status = v_status is false'))),
-    ).toBe(1);
-    expect(count(sql(`${read};`, '', '', compared.replace('status = v_status', 'state = v_status')))).toBe(1);
-    expect(count(sql(`${read};`, '', '', compared.replace('and status', 'or status')))).toBe(1);
-    expect(count(sql(`${read};`, '', '', `${compared} insert into public.events (id) values (p_id);`))).toBe(
-      1,
-    );
-    expect(count(sql(`${read};`, '', '', 'return;'))).toBe(0);
-    expect(count(sql(`${read};`).replace("if v_status = 'fertig'", 'if p_id is null'))).toBe(0);
-    expect(count(sql(`${read}; ${read} for update;`))).toBe(0);
-    expect(
-      count(
-        sql(
-          'select job.id, job.status into v_id, v_status from public.jobs job; select id into v_id from public.projects;',
-        ),
+    const first = 'update public.jobs set status = p_status where status = v_status and id = p_id;';
+    const aliased =
+      'update public.jobs job set status = p_status where job.status = v_status and job.id = p_id;';
+    const rejected = [
+      sql(`${read};`),
+      sql(`${read} for key share;`),
+      sql(
+        'select job.status into v_status from public.jobs job join public.projects project on project.id = job.project_id where job.id = p_id for update of project;',
       ),
-    ).toBe(1);
-    expect(count(sql(`${read}; if p_status is null then ${read} for update; end if;`))).toBe(1);
-    expect(
-      count(
-        sql(`${read};`).replace(
-          "if v_status = 'fertig' then raise exception 'terminal'; end if;",
-          "case v_status when 'fertig' then raise exception 'terminal'; end case;",
-        ),
+      sql(`${read};`, '', lock),
+      sql(`${read};`, `if p_status is null then ${lock} end if;`),
+      sql(`${read};`, `raise notice '${lock}';`),
+      sql(`${read};`, `execute $q$${lock}$q$;`),
+      sql(`${read};`, `-- ${lock}\n`),
+      ...['not (status = v_status)', 'status = v_status is false', 'state = v_status'].map((term) =>
+        sql(`${read};`, '', '', compared.replace('status = v_status', term)),
       ),
-    ).toBe(1);
-    expect(
-      count(sql('select job.id, job.status into v_id, v_status from public.jobs job where job.id = p_id;')),
-    ).toBe(1);
-    expect(
-      count(
-        sql('select job.* into strict v_job from public.jobs job where job.id = p_id;').replaceAll(
-          'if v_status',
-          'if v_job.status',
-        ),
+      sql(`${read};`, '', '', compared.replace('and status', 'or status')),
+      sql(`${read};`, '', '', `${compared} insert into public.events (id) values (p_id);`),
+      sql(
+        `${read};`,
+        '',
+        '',
+        'update public.jobs job set status = p_status from public.projects project where job.id = p_id and project.status = v_status;',
       ),
-    ).toBe(1);
-    expect(
-      count(
-        sql('select * into v_job from public.jobs where id = p_id for share;').replaceAll(
-          'if v_status',
-          'if v_job.status',
-        ),
+      sql(`${read};`, '', `${read};`, compared),
+      sql(`${read};`, '', `if p_status is null then ${read}; end if;`, compared),
+      sql(`${read};`).replace(
+        "if v_status = 'fertig'",
+        "if p_id is null then null; elsif v_status = 'fertig'",
       ),
-    ).toBe(0);
-    expect(count(sql(`${read};`).replaceAll('job.status', 'job.execution_state'))).toBe(1);
+      sql(
+        'select job.id, job.status into v_id, v_status from public.jobs job; select id into v_id from public.projects;',
+      ),
+      sql(`${read}; if p_status is null then ${read} for update; end if;`),
+      sql(`${read};`).replace(
+        "if v_status = 'fertig' then raise exception 'terminal'; end if;",
+        "case v_status when 'fertig' then raise exception 'terminal'; end case;",
+      ),
+      sql('select job.id, job.status into v_id, v_status from public.jobs job where job.id = p_id;'),
+      sql('select job.* into strict v_job from public.jobs job where job.id = p_id;').replaceAll(
+        'if v_status',
+        'if v_job.status',
+      ),
+      sql(`${read};`).replaceAll('job.status', 'job.execution_state'),
+    ];
+    const accepted = [
+      ...['for share', 'for update', 'for no key update', 'for update of job'].map((clause) =>
+        sql(`${read} ${clause};`),
+      ),
+      sql(`${read};`, lock),
+      sql(`${read};`, '', '', compared),
+      sql(`${read};`, '', '', first),
+      sql(`${read};`, '', '', aliased),
+      sql(`${read};`, '', '', 'return;'),
+      sql(`${read};`).replace("if v_status = 'fertig'", 'if p_id is null'),
+      sql(`${read}; ${read} for update;`),
+      sql('select * into v_job from public.jobs where id = p_id for share;').replaceAll(
+        'if v_status',
+        'if v_job.status',
+      ),
+    ];
+    for (const source of rejected) expect(count(source), source).toBe(1);
+    for (const source of accepted) expect(count(source), source).toBe(0);
   });
 
   test('app#673: a repeat that compares only the customer fails; a claim after the actor check passes', () => {
