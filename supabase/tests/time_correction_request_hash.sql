@@ -65,7 +65,8 @@ create function pg_temp.file_request(
   p_reason text,
   p_request_hash text,
   p_proposed_snapshot jsonb default '{"schemaVersion":1,"facts":[]}'::jsonb,
-  p_before_snapshot jsonb default '{"schemaVersion":1,"facts":[]}'::jsonb
+  p_before_snapshot jsonb default '{"schemaVersion":1,"facts":[]}'::jsonb,
+  p_kind text default 'add'
 ) returns jsonb language sql as $$
   select public.create_time_correction_request(
     p_organization_id => '71500000-0000-4000-8000-000000000010',
@@ -75,7 +76,7 @@ create function pg_temp.file_request(
     ),
     p_actor_id => p_actor_id,
     p_operation_id => p_operation_id,
-    p_kind => 'add',
+    p_kind => p_kind,
     p_reason => p_reason,
     p_source_scope_key => repeat('a', 64),
     p_source_fingerprint => repeat('b', 64),
@@ -200,7 +201,8 @@ begin
     perform pg_temp.file_request(
       v_employee, '71500000-0000-4000-8000-000000000025', 'Doppelt gebucht', repeat('c', 64),
       '{"schemaVersion":1,"facts":[]}'::jsonb,
-      '{"schemaVersion":1,"facts":[{"timestamp":"2026-09-15T06:00:00Z"}]}'::jsonb
+      '{"schemaVersion":1,"facts":[{"timestamp":"2026-09-15T06:00:00Z"}]}'::jsonb,
+      'delete'
     );
     raise exception 'a deletion in a closed month was filed';
   exception when others then
