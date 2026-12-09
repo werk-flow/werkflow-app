@@ -71,6 +71,7 @@
     "agent-access:check": "bun scripts/agent-access-check.ts",
     "guards:install-user": "bun scripts/install-user-guards.ts",
     "agent-keys:install": "bun scripts/agent-access-check.ts install",
+    "prod-key:unlink": "bun scripts/agent-access-check.ts unlink-prod-key",
     "browserbase": "bun scripts/browserbase.ts",
     "staging:invoice": "bun scripts/staging/invoice.ts",
     "staging:smoke": "bun scripts/staging/smoke.ts",

@@ -22,7 +22,7 @@ function realPathOnDisk(path: string): string | undefined {
   try {
     return realpathSync.native(path);
   } catch {
-    // best-effort: a path that does not exist links nowhere; the plain path is still checked.
+    // -- A missing path links nowhere; the guard still checks the plain path.
     return undefined;
   }
 }

@@ -12,7 +12,7 @@ let call: unknown;
 try {
   call = JSON.parse(await Bun.stdin.text());
 } catch {
-  // An unreadable call is no shell command this hook can judge.
+  // -- An unreadable tool envelope supplies no shell command to this habit guard.
   process.exit(0);
 }
 const command =

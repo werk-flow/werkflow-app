@@ -102,6 +102,57 @@ export type Database = {
           },
         ];
       };
+      ai_drafts: {
+        Row: {
+          created_at: string;
+          id: string;
+          item_key: string;
+          object_id: string;
+          object_type: string;
+          object_version: number;
+          organization_id: string;
+          thread_id: string | null;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          item_key: string;
+          object_id: string;
+          object_type: string;
+          object_version: number;
+          organization_id: string;
+          thread_id?: string | null;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          item_key?: string;
+          object_id?: string;
+          object_type?: string;
+          object_version?: number;
+          organization_id?: string;
+          thread_id?: string | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_drafts_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ai_drafts_thread_id_fkey";
+            columns: ["thread_id"];
+            isOneToOne: false;
+            referencedRelation: "ai_threads";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       ai_organization_settings: {
         Row: {
           enabled: boolean;
@@ -25179,6 +25230,20 @@ export type Database = {
           p_source_fingerprint: string;
           p_source_scope_key: string;
           p_sources: Json;
+        };
+        Returns: Json;
+      };
+      save_ai_offer_draft: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_expected_content_version: number;
+          p_item_key: string;
+          p_offer_id: string;
+          p_organization_id: string;
+          p_sections: Json;
+          p_thread_id: string;
+          p_totals: Json;
         };
         Returns: Json;
       };

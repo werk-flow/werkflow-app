@@ -71,7 +71,7 @@ export const INVOICE_CANCEL_SQL_FILES: readonly string[] = [
   'invoice_release_concurrency.sql',
 ];
 
-/** Rate limits and WerkFlow KI's threads, turn charges, tool rows, files and approvals (`sql:rate-limits`). */
+/** Rate limits and WerkFlow KI's threads, turn charges, tool rows, files, approvals and drafts (`sql:rate-limits`). */
 export const RATE_LIMIT_SQL_FILES: readonly string[] = [
   'rate_limits.sql',
   'ai_threads.sql',
@@ -79,6 +79,7 @@ export const RATE_LIMIT_SQL_FILES: readonly string[] = [
   'ai_tool_items.sql',
   'ai_thread_files.sql',
   'ai_approvals.sql',
+  'ai_drafts.sql',
 ];
 
 /** Stock, its movements and counts, article prices, the supplier catalog and job material (`sql:inventory-ledger`). */

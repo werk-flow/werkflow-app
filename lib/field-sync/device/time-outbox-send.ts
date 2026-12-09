@@ -35,6 +35,7 @@ function envelopeOf(event: StoredTimeEvent, sentAt: Date): Record<string, unknow
     capturedAt: event.capturedAt,
     sentAt: sentAt.toISOString(),
     organizationId: event.organizationId,
+    actorUserId: event.userId,
     payload: {
       action: event.action,
       expectedSessionId: event.expected?.sessionId ?? null,
