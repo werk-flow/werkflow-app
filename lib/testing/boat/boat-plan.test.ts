@@ -210,7 +210,7 @@ test('a tree that differs from HEAD goes to no Boat machine: Boat runs only the 
   }
   expect(outcome).toEqual({
     unavailable:
-      'Boat runs only the final verify before `gh pr ready`, on a committed tree, and 1 paths differ from HEAD, such as edited.ts. Commit, or leave the heavy groups to CI.',
+      "Boat runs only the final verify before `gh pr ready`, on a committed tree, and 1 paths differ from HEAD, such as edited.ts. Commit, or leave the heavy groups to the merge queue's run.",
   });
   expect(reads()).toBe(1);
   expect(lines).toEqual([]);

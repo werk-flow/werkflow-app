@@ -29,7 +29,7 @@ const FETCH_MS = 20_000;
 const budgetSchema = z.object({
   spent: z.number().nonnegative(),
   cap: z.number().positive(),
-  /** Below the cap, so runs already going stay inside it. */
+  /** Where new starts and reuse stop, below the cap. */
   stop_at: z.number().nonnegative(),
   period_end: z.string().datetime({ offset: true }),
   read_at: z.string().datetime({ offset: true }),
@@ -77,18 +77,18 @@ export function budgetVerdict(lease: unknown, now: Date): BudgetVerdict {
   if (!(ageMs <= FRESH_MS && ageMs >= -SKEW_MS))
     return {
       within: false,
-      line: `the Boat budget was last read at ${utc(readAt)}, not within the last ${FRESH_MS / 60_000} minutes, when ${dollars(spent)} of ${dollars(cap)} was spent${error ? ` (${error})` : ''}; ${UNREADABLE}.`,
+      line: `the Boat budget was last read at ${utc(readAt)}, not within the last ${FRESH_MS / 60_000} minutes, when ${dollars(spent)} of ${dollars(cap)} was spent in the billing period that ends on ${utc(periodEnd)}${error ? ` (${error})` : ''}; ${UNREADABLE}.`,
     };
   if (now.getTime() >= Date.parse(periodEnd))
     return {
       within: false,
-      line: `the Boat billing period the budget names ended on ${utc(periodEnd)}, and the next one's spend is not read yet; ${UNREADABLE}.`,
+      line: `${dollars(spent)} of the ${dollars(cap)} Boat budget was spent in the billing period that ended on ${utc(periodEnd)}, and the next one's spend is not read yet; ${UNREADABLE}.`,
     };
   const spend = `${dollars(spent)} of the ${dollars(cap)} Boat budget is spent this billing period, which ends on ${utc(periodEnd)}`;
   if (spent >= Math.min(stopAt, cap))
     return {
       within: false,
-      line: `${spend}. Boat starts no machine from ${dollars(stopAt)}, so runs already going stay inside the budget.`,
+      line: `${spend}. Boat starts and reuses no machine from ${dollars(stopAt)} until the period ends.`,
     };
   return { within: true, line: `${spend}.` };
 }

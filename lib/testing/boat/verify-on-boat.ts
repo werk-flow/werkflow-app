@@ -185,12 +185,12 @@ export function heldBackHere(id: string, untimed: boolean): boolean {
 /**
  * Why a run on this tree goes to no Boat machine: Boat runs only the final verify before
  * `gh pr ready`, on a committed tree, so the $20 budget lasts the month (owner decision 2026-12-04).
- * Iterations run the cheap groups here, and CI runs the heavy ones on every push. Undefined when
+ * Iterations run the cheap groups here, and the merge queue's run runs the heavy ones. Undefined when
  * no path differs from HEAD (`changedSinceHead`).
  */
 export function uncommittedReason(changed: readonly string[]): string | undefined {
   if (!changed.length) return undefined;
-  return `Boat runs only the final verify before \`gh pr ready\`, on a committed tree, and ${changed.length} paths differ from HEAD, such as ${changed[0]}. Commit, or leave the heavy groups to CI.`;
+  return `Boat runs only the final verify before \`gh pr ready\`, on a committed tree, and ${changed.length} paths differ from HEAD, such as ${changed[0]}. Commit, or leave the heavy groups to the merge queue's run.`;
 }
 
 /** The first untracked file that may hold a credential or a local setting, which Boat never gets. */

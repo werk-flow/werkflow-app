@@ -142,11 +142,26 @@ function lineWithinBudget(budget: BoatBudget): string {
 }
 
 /**
+ * Asks `budget` once per idempotency key, before the key's first request: a retry with the same key
+ * is the same start, which Boat answers with the machine it already accepted, so it learns that
+ * machine's id even once the budget closed. A new key is a new start and asks again.
+ */
+function budgetPerStart(budget: BoatBudget): (idempotencyKey: string) => void {
+  const allowed = new Set<string>();
+  return (idempotencyKey) => {
+    if (allowed.has(idempotencyKey)) return;
+    lineWithinBudget(budget);
+    allowed.add(idempotencyKey);
+  };
+}
+
+/**
  * A client that signs every request with `key` and asks `budget` before it starts a machine;
  * `fetchImpl` is a test's stand-in for the network.
  */
 export function boatClient(key: string, budget: BoatBudget, fetchImpl: Fetch = fetch) {
   const withinBudget = () => lineWithinBudget(budget);
+  const startWithinBudget = budgetPerStart(budget);
   const call = <T>(
     method: string,
     path: string,
@@ -160,10 +175,10 @@ export function boatClient(key: string, budget: BoatBudget, fetchImpl: Fetch = f
     withinBudget,
     /**
      * Creates a sandbox and answers its id; with failFast Boat answers 503 at once when no machine is
-     * ready. Over the budget it throws BoatBudgetRefusal before any request.
+     * ready. Over the budget it throws BoatBudgetRefusal before the key's first request.
      */
     async create(request: Record<string, unknown>, idempotencyKey: string): Promise<string> {
-      withinBudget();
+      startWithinBudget(idempotencyKey);
       const body = { ...request, org: BOAT_ORG };
       const created = await call('POST', '/sandboxes', createdSchema, body, {
         'idempotency-key': idempotencyKey,

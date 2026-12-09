@@ -87,7 +87,7 @@ When Boat is [unavailable](#fallback), nothing runs: a block names the reason, w
 | Name | `werkflow-pc` on the PC (WSL user), `werkflow-mac` on the Mac, `werkflow-vm` on the headless Linux host |
 | Organization | `WerkFlow`; it bills the plan's included $20 a month. Runs stop at [the budget](boat-budget.md); auto top-up stays off. |
 | Expiry | 90 days |
-| Actions | Custom: exactly `sandbox.create`, `sandbox.read`, `sandbox.stop`, `sandbox.resume`, `sandbox.fork`, `sandbox.delete-own`, `exec`, `file.read`, `file.write`, `snapshot.read`, `snapshot.write`. The netcup VM's and the PC's keys add `account.read` for [the budget](boat-budget.md). No environment or sandbox restriction. |
+| Actions | Custom: exactly `sandbox.create`, `sandbox.read`, `sandbox.stop`, `sandbox.resume`, `sandbox.fork`, `sandbox.delete-own`, `exec`, `file.read`, `file.write`, `snapshot.read`, `snapshot.write`, and `account.read` for [the budget](boat-budget.md). Boat cannot edit a key's actions; changing them means new keys. No environment or sandbox restriction. |
 | File | `~/.config/werkflow/boat-api-key`, mode 600, folder mode 700, one line holding the key |
 | Expiry file | `~/.config/werkflow/boat-api-key.expires`, one ISO date |
 

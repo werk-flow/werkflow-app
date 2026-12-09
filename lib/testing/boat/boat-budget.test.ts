@@ -32,7 +32,7 @@ test('a fresh spend below the stop starts a machine and names the spend and the 
 
 test('at the stop, Boat starts nothing, and the line names the budget, the spend and the period end', () => {
   const line =
-    '$19.00 of the $20.00 Boat budget is spent this billing period, which ends on 2026-12-17 00:00 UTC. Boat starts no machine from $19.00, so runs already going stay inside the budget.';
+    '$19.00 of the $20.00 Boat budget is spent this billing period, which ends on 2026-12-17 00:00 UTC. Boat starts and reuses no machine from $19.00 until the period ends.';
   expect(budgetVerdict(lease(reading(19)), NOW)).toEqual({ within: false, line });
   expect(budgetVerdict(lease(reading(23.5)), NOW).within).toBe(false);
   // A stop the counter set above its cap still stops at the cap.
@@ -48,7 +48,7 @@ test('a spend read over 20 minutes ago counts as over the budget, with the last 
     ),
   ).toEqual({
     within: false,
-    line: 'the Boat budget was last read at 2026-12-05 09:39 UTC, not within the last 20 minutes, when $1.00 of $20.00 was spent (Boat answered 403 to the limits read); a spend this run cannot read counts as over the budget.',
+    line: 'the Boat budget was last read at 2026-12-05 09:39 UTC, not within the last 20 minutes, when $1.00 of $20.00 was spent in the billing period that ends on 2026-12-17 00:00 UTC (Boat answered 403 to the limits read); a spend this run cannot read counts as over the budget.',
   });
 });
 
@@ -58,7 +58,7 @@ test('a reading from beyond the clock or from an ended billing period counts as 
   const ended = { ...reading(1), period_end: '2026-12-05T10:00:00Z' };
   expect(budgetVerdict(lease(ended), NOW)).toEqual({
     within: false,
-    line: "the Boat billing period the budget names ended on 2026-12-05 10:00 UTC, and the next one's spend is not read yet; a spend this run cannot read counts as over the budget.",
+    line: "$1.00 of the $20.00 Boat budget was spent in the billing period that ended on 2026-12-05 10:00 UTC, and the next one's spend is not read yet; a spend this run cannot read counts as over the budget.",
   });
   expect(budgetVerdict(lease(ended), new Date(NOW.getTime() - 1)).within).toBe(true);
 });
