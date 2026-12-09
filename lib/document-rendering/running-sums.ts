@@ -10,8 +10,8 @@ import {
   drawRight,
   drawRule,
   MUTED,
+  oneParagraph,
   SECTION_LABEL_EXTRA,
-  sectionTitleText,
   wrap,
   type FlowItem,
   type Fonts,
@@ -74,7 +74,7 @@ export function recapFlow(sections: DocumentSection[], fonts: Fonts, textWidth: 
       drawLeft(page, 'Zusammenstellung', columnsOf(box).textLeft, top + 16, fonts.bold, 10),
   };
   const rows = sections.map((section): FlowItem => {
-    const titleLines = wrap(sectionTitleText(section.title), fonts.regular, BODY_SIZE, labelWidth);
+    const titleLines = wrap(oneParagraph(section.title), fonts.regular, BODY_SIZE, labelWidth);
     return {
       height: titleLines.length * BODY_LEADING + 2,
       keepWithNext: true,
@@ -98,8 +98,9 @@ const PAGE_HEAD_LEADING = 11;
 
 /**
  * The head of the following pages within `width`, and the height it takes
- * from their content; none without rows. Lines break between rows, so a label
- * stays with its value; only a row wider than the page wraps on its own.
+ * from their content; none without rows. Each value prints as one paragraph.
+ * Lines break between rows, so a label stays with its value; only a row wider
+ * than the page wraps on its own, its label beside the value's start.
  */
 export function pageHeadLayout(
   rows: BusinessDocument['followingPageHead'],
@@ -107,12 +108,22 @@ export function pageHeadLayout(
   width: number,
 ): { lines: string[]; height: number } {
   const fits = (text: string) => fonts.regular.widthOfTextAtSize(text, PAGE_HEAD_SIZE) <= width;
+  const wrapped = (text: string) => wrap(text, fonts.regular, PAGE_HEAD_SIZE, width);
+  const rowLines = (label: string, value: string) => {
+    const lines = wrapped(`${label} ${value}`);
+    if (lines.length < 2 || lines[0] !== label) return lines;
+    // The value's first word does not fit beside the label: cut it there, so the label never stands alone.
+    let cut = 1;
+    while (cut < value.length && fits(`${label} ${value.slice(0, cut + 1)}`)) cut += 1;
+    return [`${label} ${value.slice(0, cut)}`, ...wrapped(value.slice(cut))];
+  };
   const lines: string[] = [];
   for (const row of rows ?? []) {
-    const text = `${row.label} ${row.value}`;
+    const value = oneParagraph(row.value);
+    const text = `${row.label} ${value}`;
     const last = lines.at(-1);
     if (last !== undefined && fits(`${last} · ${text}`)) lines[lines.length - 1] = `${last} · ${text}`;
-    else lines.push(...wrap(text, fonts.regular, PAGE_HEAD_SIZE, width));
+    else lines.push(...rowLines(row.label, value));
   }
   return { lines, height: lines.length ? lines.length * PAGE_HEAD_LEADING + 8 : 0 };
 }

@@ -146,11 +146,11 @@ export function columnsOf(box: Box): {
 }
 
 /**
- * A section's title as one paragraph, as the editor's one-line field holds
- * it: a line break prints as a space. A title only as long as that field
- * allows then keeps its heading, sum label and recap row within a page.
+ * A one-line field's text as one paragraph, as its editor holds it: a line
+ * break prints as a space. A section title or a page-head value only as long
+ * as its field allows then keeps to the room its layout planned for it.
  */
-export const sectionTitleText = (title: string): string => title.replace(/\s+/g, ' ');
+export const oneParagraph = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
 /** The quantity and unit price columns beside the text, less room for an amount: where a label may run. */
 export const SECTION_LABEL_EXTRA = 70 + 72 - 4;

@@ -244,22 +244,65 @@ describe('the running sums on the narrowest following page', () => {
     expect(pages.flat().some((line) => line.text.startsWith('2 Titel1 Titel2 Titel3'))).toBe(true);
   });
 
-  test('a long Kunden-Nr. stays with its label in the page head', async () => {
-    const customerNumber = '550e8400-e29b-41d4-a716-446655440000';
-    // Offer numbers of every length around the break, so one of them puts the label at a line's end.
-    for (let digits = 1; digits <= 12; digits += 1) {
+  test('a long or multiline Kunden-Nr. stays with its label in the page head, above the table', async () => {
+    const twoPages: BusinessDocument = {
+      ...baseDocument([
+        {
+          number: '1',
+          title: 'Gewerk 1',
+          subtotalCents: 300000,
+          positions: Array.from({ length: 30 }, (_, index) => position(`1.${index + 1}`)),
+        },
+      ]),
+      runningSums: true,
+    };
+    // A UUID with offer numbers of every length around the break, so one of them puts the label at a
+    // line's end; a value wider than the line; a value with line breaks.
+    const cases: Array<[customerNumber: string, digits: number]> = [
+      ...Array.from({ length: 12 }, (_, index): [string, number] => [
+        '550e8400-e29b-41d4-a716-446655440000',
+        index + 1,
+      ]),
+      ['W'.repeat(100), 3],
+      ['AB-123\nCD-456\nEF-789', 3],
+    ];
+    for (const [customerNumber, digits] of cases) {
       const head = [
         { label: 'Angebot', value: `ANG-2026-${'1'.repeat(digits)}, Revision 1` },
         { label: 'Kunden-Nr.', value: customerNumber },
         { label: 'Datum', value: '12.11.2026' },
       ];
       const [, second = []] = await readPages(
-        await renderBusinessDocument(narrow({ ...runningOffer, metaRows: head, followingPageHead: head })),
+        await renderBusinessDocument(narrow({ ...twoPages, metaRows: head, followingPageHead: head })),
       );
-      expect(
-        second.some((line) => line.text.includes(`Kunden-Nr. ${customerNumber}`)),
-        String(digits),
-      ).toBe(true);
+      const tableTop = second.find((line) => line.text.startsWith('Pos. '))?.top ?? 0;
+      const headLines = second.filter((line) => line.top < tableTop).map((line) => line.text);
+      const label = `${customerNumber.slice(0, 8)} / ${digits}`;
+      expect(headLines, label).not.toContain('Kunden-Nr.');
+      expect(headLines.join(' '), label).toContain(
+        `Kunden-Nr. ${customerNumber.replace(/\s+/g, ' ').slice(0, 15)}`,
+      );
+      expect(headLines.join(' '), label).toContain('Datum 12.11.2026');
     }
+  });
+
+  test('a recap that fills the page leaves the totals in one piece', async () => {
+    const sections = Array.from({ length: 16 }, (_, index) => ({
+      number: String(index + 1),
+      title: `Gewerk ${index + 1}`,
+      subtotalCents: 10000,
+      positions: [position(`${index + 1}.1`)],
+    }));
+    const pages = await readPages(
+      await renderBusinessDocument(
+        narrow({ ...baseDocument(sections), runningSums: true, totals: runningTotals }),
+      ),
+    );
+    const pageWith = (prefix: string) =>
+      pages.findIndex((lines) => lines.some((line) => line.text.startsWith(prefix)));
+    expect(pageWith('Zusammenstellung')).toBeGreaterThan(-1);
+    expect(['USt.-Satz', '19 %', '7 %', 'Gesamt '].map(pageWith)).toEqual(
+      Array(4).fill(pageWith('USt.-Satz')),
+    );
   });
 });
