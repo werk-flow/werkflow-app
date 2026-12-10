@@ -230,6 +230,8 @@ assert.deepEqual(assignedDetails.job.client, {
   name: 'Familie Berger',
   clientType: 'privat',
   customerNumber: null,
+  invoiceEmail: null,
+  invoiceDelivery: 'email',
   email: null,
   phone: '+49 30 1234',
   address: null,

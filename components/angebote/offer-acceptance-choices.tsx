@@ -1,0 +1,112 @@
+'use client';
+
+import { Checkbox } from '@/components/ui/checkbox';
+import { Field } from '@/components/ui/field';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { formatAlternativeMark, formatEuroCents } from '@/lib/document-rendering/format';
+import type { OfferOption } from '@/lib/offers/accepted-scope';
+import { skontoTierText, type SkontoTier } from '@/lib/offers/skonto-tiers';
+
+// What the customer chose on the revision, as „Annahme erfassen“ records it:
+// the Bedarfs- and Alternativpositionen and the „Skonto für Anzahlung“ tier.
+
+/** The element id of the tier's select, which a press without a tier focuses. */
+export const ACCEPTANCE_SKONTO_TIER_FIELD = 'offer-accept-skonto-tier';
+
+function optionLabel(option: OfferOption): string {
+  const what =
+    option.kind === 'bedarf'
+      ? 'Bedarfsposition'
+      : formatAlternativeMark({ number: option.replaces.number, differenceCents: option.differenceCents });
+  return `${option.number} ${option.name} (${what}, ${formatEuroCents(option.amountCents)})`;
+}
+
+/** The choice after `option` is ticked or cleared: one Alternativposition per replaced Position. */
+function toggled(
+  options: readonly OfferOption[],
+  chosen: readonly string[],
+  option: OfferOption,
+  on: boolean,
+) {
+  if (!on) return chosen.filter((number) => number !== option.number);
+  const replaced = option.kind === 'alternative' ? option.replaces.number : null;
+  const others = chosen.filter((number) => {
+    const other = options.find((candidate) => candidate.number === number);
+    return !(replaced && other?.kind === 'alternative' && other.replaces.number === replaced);
+  });
+  return [...others, option.number];
+}
+
+/** The revision's Bedarfs- and Alternativpositionen to tick; one Alternativposition per replaced Position. */
+export function AcceptanceOptions({
+  options,
+  chosen,
+  disabled,
+  onChange,
+}: {
+  options: readonly OfferOption[];
+  chosen: readonly string[];
+  disabled: boolean;
+  onChange: (chosen: string[]) => void;
+}) {
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-medium">Gewählte Optionen</legend>
+      {options.map((option) => (
+        <div key={option.number} className="flex items-start gap-2">
+          <Checkbox
+            id={`offer-accept-option-${option.number}`}
+            checked={chosen.includes(option.number)}
+            disabled={disabled}
+            onCheckedChange={(checked) => onChange(toggled(options, chosen, option, checked === true))}
+          />
+          <Label
+            htmlFor={`offer-accept-option-${option.number}`}
+            className="text-sm font-normal wrap-anywhere"
+          >
+            {optionLabel(option)}
+          </Label>
+        </div>
+      ))}
+    </fieldset>
+  );
+}
+
+/** The „Skonto für Anzahlung“ tier the customer ticked on the revision; one of its tiers. */
+export function AcceptanceSkontoTier({
+  tiers,
+  tier,
+  error,
+  disabled,
+  onChange,
+}: {
+  /** At most MAX_SKONTO_TIERS, as the revision froze them. */
+  tiers: readonly SkontoTier[];
+  tier: SkontoTier | null;
+  error: string | undefined;
+  disabled: boolean;
+  onChange: (tier: SkontoTier | null) => void;
+}) {
+  const chosen = tier ? tiers.indexOf(tier) : -1;
+  return (
+    <Field label="Skonto für Anzahlung" htmlFor={ACCEPTANCE_SKONTO_TIER_FIELD} required error={error}>
+      <Select
+        value={chosen < 0 ? '' : String(chosen)}
+        disabled={disabled}
+        onValueChange={(value) => onChange(tiers[Number(value)] ?? null)}
+      >
+        <SelectTrigger id={ACCEPTANCE_SKONTO_TIER_FIELD} className="w-full">
+          <SelectValue placeholder="Angekreuzte Stufe auswählen" />
+        </SelectTrigger>
+        <SelectContent>
+          {tiers.map((option, index) => (
+            <SelectItem key={option.prepaymentShareBasisPoints} value={String(index)}>
+              {skontoTierText(option)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Field>
+  );
+}

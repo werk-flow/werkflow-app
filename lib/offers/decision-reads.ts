@@ -4,12 +4,14 @@ import { formatProfileName } from '@/lib/members/profile-name';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
-import { acceptedScopeSchema, revisionContentSchema, type RevisionContent } from './accepted-scope';
+import { acceptedScopeSchema, revisionContentSchema, type SentRevision } from './accepted-scope';
+import { skontoTierSchema, skontoTiersSchema } from './skonto-tiers';
 import { ACCEPTANCE_CHANNELS, type OfferDecisions } from './types';
 
 // The office's reads of an offer's decisions (get_offer_decisions, in the page's
-// one statement) and of a sent revision's frozen content, which the Annahme
-// dialog offers options from and the acceptance computes its totals from.
+// one statement) and of a sent revision's frozen content and tiers, which the
+// Annahme dialog offers options and tiers from and the acceptance computes its
+// totals from.
 // The caller has established Admin or Büro of the organization.
 
 const personSchema = z
@@ -26,6 +28,7 @@ const decisionsSchema = z.object({
       channel: z.enum(ACCEPTANCE_CHANNELS),
       note: z.string(),
       chosenOptions: z.array(z.string()),
+      skontoTier: skontoTierSchema.nullable(),
       scope: acceptedScopeSchema,
       netCents: z.number().int(),
       taxCents: z.number().int(),
@@ -74,15 +77,15 @@ export function decisionsOf(data: unknown): OfferDecisions {
   };
 }
 
-/** The frozen Titel and Positionen of sent revision `revision` of the organization's offer; null for none. */
-export async function readRevisionContent(
+/** Sent revision `revision` of the organization's offer as the Annahme reads it; null for none. */
+export async function readSentRevision(
   organizationId: string,
   offerId: string,
   revision: number,
-): Promise<RevisionContent | null> {
+): Promise<SentRevision | null> {
   const { data, error } = await createSupabaseAdminClient()
     .from('offer_revisions')
-    .select('content')
+    .select('content, skonto_tiers')
     .eq('organization_id', organizationId)
     .eq('offer_id', offerId)
     .eq('revision', revision)
@@ -90,6 +93,7 @@ export async function readRevisionContent(
   if (error) throw new Error('offer_revision_read_failed');
   if (!data) return null;
   const content = revisionContentSchema.safeParse(data.content);
-  if (!content.success) throw new Error('offer_revision_read_failed');
-  return content.data;
+  const skontoTiers = skontoTiersSchema.safeParse(data.skonto_tiers);
+  if (!content.success || !skontoTiers.success) throw new Error('offer_revision_read_failed');
+  return { content: content.data, skontoTiers: skontoTiers.data };
 }

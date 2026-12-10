@@ -105,7 +105,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               path: join(import.meta.dir, 'customer-service-boundaries.ts'),
             }));
             builder.onResolve({ filter: /^next\/navigation$/ }, (args) => {
-              if (args.importer.endsWith('create-client-dialog.tsx'))
+              if (
+                args.importer.endsWith('create-client-dialog.tsx') ||
+                args.importer.endsWith('edit-client-dialog.tsx')
+              )
                 return { path: join(import.meta.dir, 'customer-service-boundaries.ts') };
             });
             // The capture dialog saves and navigates through the request contract's stand-ins.
@@ -395,6 +398,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             // The WerkFlow KI card switches through a held stand-in whose response renders the route.
             builder.onResolve({ filter: /^@\/lib\/ai\/settings-actions$/ }, () => ({
               path: join(import.meta.dir, 'ai-settings-service-boundaries.ts'),
+            }));
+            // „Was WerkFlow KI sich merkt“ saves through a held stand-in whose response renders the route.
+            builder.onResolve({ filter: /^@\/lib\/ai\/memory\/actions$/ }, () => ({
+              path: join(import.meta.dir, 'memory-service-boundaries.ts'),
             }));
             builder.onResolve({ filter: /^@\/lib\/invoices\/actions$/ }, () => ({
               path: join(import.meta.dir, 'invoice-service-boundaries.ts'),

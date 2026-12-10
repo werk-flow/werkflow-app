@@ -1,3 +1,4 @@
+import { INVOICE_CHECK_UNAVAILABLE_MESSAGE } from '@/lib/invoices/types';
 import type { CompanyDocumentProfile } from '@/lib/company-profile/profile';
 import { readCompanyProfile, readOfferLetterhead } from '@/lib/company-profile/reads';
 import { getBusinessTodayIso } from '@/lib/date-time/berlin';
@@ -6,7 +7,7 @@ import { withReadRequest } from '@/lib/data/read-request-cache';
 import { renderEInvoicePdf } from '@/lib/document-rendering/e-invoice';
 import { invoiceDocument } from '@/lib/document-rendering/invoice-layout';
 import { calculateInvoice } from '@/lib/invoicing/calculate';
-import { checkEn16931, type En16931Finding } from '@/lib/invoicing/check-en16931';
+import { checkEn16931, En16931CheckError, type En16931Finding } from '@/lib/invoicing/check-en16931';
 import { sampleInvoice } from '@/lib/invoicing/sample-invoice';
 import { toEn16931 } from '@/lib/invoicing/to-en16931';
 import { payeeOf, profileFieldLabel, sellerOf } from '@/lib/invoices/issue-model';
@@ -43,6 +44,13 @@ export async function GET(request: Request): Promise<Response> {
   try {
     return await withReadRequest(request, sampleInvoiceResponse);
   } catch (error) {
+    if (error instanceof En16931CheckError) {
+      logError('sampleInvoicePdf: rule check unavailable', error.cause);
+      return new Response(INVOICE_CHECK_UNAVAILABLE_MESSAGE, {
+        status: 503,
+        headers: { ...privateHeaders, 'Content-Type': 'text/plain; charset=utf-8' },
+      });
+    }
     logError('sampleInvoicePdf: build, check or render failed', error);
     return Response.json({ error: 'render_failed' }, { status: 500, headers: privateHeaders });
   }

@@ -577,6 +577,17 @@ export const COMMERCIAL_OPENERS = {
     trigger: async (context) => releaseInvoiceButton(context, 'Zurückgeben'),
     layer: (page) => page.getByRole('dialog', { name: 'Rechnung zurückgeben?', exact: true }),
   },
+  'commercial.invoice-batch-release': {
+    trigger: async ({ page, world }) => {
+      const seed = invoiceReleaseSeed(world);
+      await surfaceFixture(world, seed.name, seed.create);
+      await page.goto('/rechnungen/freigabe');
+      const button = page.getByRole('main').getByRole('button', { name: /^Alle unauffälligen freigeben/ });
+      await expect(button).toBeVisible();
+      return button;
+    },
+    layer: (page) => page.getByRole('alertdialog', { name: /Rechnung(en)? freigeben\?$/ }),
+  },
   'commercial.leistung': {
     trigger: async ({ page }) => createLeistungButton(page),
     layer: (page) => leistungDialogLayer(page, 'create'),

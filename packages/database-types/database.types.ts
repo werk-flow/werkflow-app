@@ -153,6 +153,96 @@ export type Database = {
           },
         ];
       };
+      ai_memories: {
+        Row: {
+          content: string;
+          document: Database["public"]["Enums"]["ai_memory_document"];
+          id: string;
+          organization_id: string;
+          updated_at: string;
+          user_id: string | null;
+          version: number;
+        };
+        Insert: {
+          content?: string;
+          document: Database["public"]["Enums"]["ai_memory_document"];
+          id?: string;
+          organization_id: string;
+          updated_at?: string;
+          user_id?: string | null;
+          version?: number;
+        };
+        Update: {
+          content?: string;
+          document?: Database["public"]["Enums"]["ai_memory_document"];
+          id?: string;
+          organization_id?: string;
+          updated_at?: string;
+          user_id?: string | null;
+          version?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_memories_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ai_memories_user_id_organization_id_fkey";
+            columns: ["user_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organization_members";
+            referencedColumns: ["user_id", "organization_id"];
+          },
+        ];
+      };
+      ai_memory_versions: {
+        Row: {
+          content: string;
+          created_at: string;
+          memory_id: string;
+          organization_id: string;
+          source: string;
+          version: number;
+          via: Json | null;
+        };
+        Insert: {
+          content: string;
+          created_at?: string;
+          memory_id: string;
+          organization_id: string;
+          source: string;
+          version: number;
+          via?: Json | null;
+        };
+        Update: {
+          content?: string;
+          created_at?: string;
+          memory_id?: string;
+          organization_id?: string;
+          source?: string;
+          version?: number;
+          via?: Json | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_memory_versions_memory_id_fkey";
+            columns: ["memory_id"];
+            isOneToOne: false;
+            referencedRelation: "ai_memories";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ai_memory_versions_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       ai_organization_settings: {
         Row: {
           enabled: boolean;
@@ -1782,6 +1872,8 @@ export type Database = {
           customer_number: string | null;
           email: string | null;
           id: string;
+          invoice_delivery: string;
+          invoice_email: string | null;
           name: string;
           notes: string | null;
           organization_id: string;
@@ -1797,6 +1889,8 @@ export type Database = {
           customer_number?: string | null;
           email?: string | null;
           id?: string;
+          invoice_delivery?: string;
+          invoice_email?: string | null;
           name: string;
           notes?: string | null;
           organization_id: string;
@@ -1812,6 +1906,8 @@ export type Database = {
           customer_number?: string | null;
           email?: string | null;
           id?: string;
+          invoice_delivery?: string;
+          invoice_email?: string | null;
           name?: string;
           notes?: string | null;
           organization_id?: string;
@@ -8084,6 +8180,7 @@ export type Database = {
           recorded_by: string | null;
           revision: number;
           scope: Json;
+          skonto_tier: Json | null;
           tax_cents: number;
         };
         Insert: {
@@ -8101,6 +8198,7 @@ export type Database = {
           recorded_by?: string | null;
           revision: number;
           scope: Json;
+          skonto_tier?: Json | null;
           tax_cents: number;
         };
         Update: {
@@ -8118,6 +8216,7 @@ export type Database = {
           recorded_by?: string | null;
           revision?: number;
           scope?: Json;
+          skonto_tier?: Json | null;
           tax_cents?: number;
         };
         Relationships: [
@@ -19643,6 +19742,43 @@ export type Database = {
         };
         Returns: Json;
       };
+      accept_offer_with_document_and_skonto_choice: {
+        Args: {
+          p_accepted_by_name: string;
+          p_accepted_on: string;
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_channel: string;
+          p_chosen_options: string[];
+          p_document: Json;
+          p_expected_version: number;
+          p_note: string;
+          p_offer_id: string;
+          p_organization_id: string;
+          p_revision: number;
+          p_skonto_choice: Json;
+          p_totals: Json;
+        };
+        Returns: Json;
+      };
+      accept_offer_with_skonto_choice: {
+        Args: {
+          p_accepted_by_name: string;
+          p_accepted_on: string;
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_channel: string;
+          p_chosen_options: string[];
+          p_expected_version: number;
+          p_note: string;
+          p_offer_id: string;
+          p_organization_id: string;
+          p_revision: number;
+          p_skonto_choice: Json;
+          p_totals: Json;
+        };
+        Returns: Json;
+      };
       accept_site_access_proposal: {
         Args: {
           p_actor_id: string;
@@ -22646,6 +22782,14 @@ export type Database = {
         Args: { p_kind: string; p_organization_id: string; p_work_id: string };
         Returns: Json;
       };
+      get_work_billing_position_corrections: {
+        Args: {
+          p_organization_id: string;
+          p_work_id: string;
+          p_work_kind: string;
+        };
+        Returns: Json;
+      };
       get_work_charging_bases: {
         Args: { p_kind: string; p_organization_id: string; p_work_id: string };
         Returns: Json;
@@ -23282,6 +23426,17 @@ export type Database = {
         Args: { p_organization_id: string; p_query?: Json };
         Returns: Json;
       };
+      list_invoice_issue_attempts: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_keys: string[];
+          p_organization_id: string;
+        };
+        Returns: {
+          attempt_key: string;
+          invoice_id: string;
+        }[];
+      };
       list_invoice_page: {
         Args: {
           p_organization_id: string;
@@ -23471,6 +23626,15 @@ export type Database = {
       list_shortened_material_lines: {
         Args: { p_line_ids: string[]; p_organization_id: string };
         Returns: string[];
+      };
+      list_submitted_invoices: {
+        Args: { p_organization_id: string };
+        Returns: {
+          id: string;
+          submitted_at: string;
+          submitted_by_name: string;
+          version: number;
+        }[];
       };
       list_time_correction_history_page: {
         Args: {
@@ -24009,6 +24173,15 @@ export type Database = {
         Returns: Json;
       };
       read_organization_export_page: {
+        Args: {
+          p_after: Json;
+          p_limit: number;
+          p_organization_id: string;
+          p_table: string;
+        };
+        Returns: Json;
+      };
+      read_organization_export_page_with_invoice_delivery: {
         Args: {
           p_after: Json;
           p_limit: number;
@@ -25447,6 +25620,16 @@ export type Database = {
         };
         Returns: Json;
       };
+      save_person_memory: {
+        Args: {
+          p_content: string;
+          p_expected_version: number;
+          p_organization_id: string;
+          p_restore_version: number;
+          p_user_id: string;
+        };
+        Returns: number;
+      };
       save_personnel_onboarding_requirement: {
         Args: {
           p_actor_id: string;
@@ -25738,6 +25921,8 @@ export type Database = {
           customer_number: string | null;
           email: string | null;
           id: string;
+          invoice_delivery: string;
+          invoice_email: string | null;
           name: string;
           notes: string | null;
           organization_id: string;
@@ -26979,6 +27164,8 @@ export type Database = {
           customer_number: string | null;
           email: string | null;
           id: string;
+          invoice_delivery: string;
+          invoice_email: string | null;
           name: string;
           notes: string | null;
           organization_id: string;
@@ -27863,6 +28050,7 @@ export type Database = {
         | "denied"
         | "failed"
         | "expired";
+      ai_memory_document: "person" | "betrieb" | "regeln";
       ai_run_status: "reserved" | "succeeded" | "failed" | "cancelled";
       ai_thread_item_kind:
         | "user_message"
@@ -28561,6 +28749,7 @@ export const Constants = {
         "failed",
         "expired",
       ],
+      ai_memory_document: ["person", "betrieb", "regeln"],
       ai_run_status: ["reserved", "succeeded", "failed", "cancelled"],
       ai_thread_item_kind: [
         "user_message",
