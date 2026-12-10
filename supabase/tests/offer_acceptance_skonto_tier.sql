@@ -6,7 +6,7 @@
 -- „Keine Stufe angekreuzt“ records that the customer ticked none: the work
 -- gets no Skonto für Anzahlung from it, and it stays told apart from an
 -- Annahme recorded without a choice
--- (20271211120000_record_an_annahme_without_a_ticked_skonto_tier.sql).
+-- (20271211140000_record_an_annahme_without_a_ticked_skonto_tier.sql).
 begin;
 
 -- Every later migration must replace the recorders, preserving named calls from older builds.
