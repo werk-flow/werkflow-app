@@ -26,6 +26,13 @@ const folderId = id('f1');
 const [currentDoc, trashedDoc, personnelDoc, foreignDoc] = [id('d1'), id('d2'), id('d3'), id('d4')];
 const [dataPart, firstFilePart, secondFilePart, foreignPart] = [id('c1'), id('c2'), id('c3'), id('c4')];
 const exportId = id('e1');
+const customer = {
+  id: id('a4'),
+  organization_id: ORGANIZATION_A,
+  name: 'Beispielkunde',
+  invoice_email: 'invoice@example.com',
+  invoice_delivery: 'post',
+};
 const path = (organizationId: string, name: string) => `${organizationId}/${name}`;
 const missingPath = path(ORGANIZATION_A, 'd2/angebot.pdf');
 
@@ -98,6 +105,7 @@ const world = installActionWorld({
   ],
   organization_invites: [{ id: id('a2'), organization_id: ORGANIZATION_A, invite_code: 'INVITE-SECRET' }],
   profiles: [{ id: CALLER_ID, first_name: 'Kim', last_name: 'Berger', email: 'caller@example.test' }],
+  clients: [customer],
   document_folders: [
     {
       id: folderId,
@@ -228,19 +236,30 @@ const columns: Record<string, string[]> = {
   organizations: ['id', 'name', 'admin_id', 'unique_code'],
   organization_invites: ['id', 'organization_id', 'invite_code'],
   documents: ['id', 'organization_id', 'display_name', 'source_reference'],
+  clients: ['id', 'organization_id', 'name'],
 };
 world.rpc = ({ name, args }) => {
   assert.equal(args.p_actor_id ?? CALLER_ID, CALLER_ID, `${name} named another actor`);
-  if (name === 'read_organization_export_page')
+  if (
+    name === 'read_organization_export_page' ||
+    name === 'read_organization_export_page_with_invoice_delivery'
+  ) {
+    const table = String(args.p_table);
+    const baseColumns = columns[table] ?? ['id', 'organization_id'];
+    const selectedColumns =
+      table === 'clients' && name === 'read_organization_export_page_with_invoice_delivery'
+        ? [...baseColumns, 'invoice_email', 'invoice_delivery']
+        : baseColumns;
     return {
       data: {
-        columns: columns[String(args.p_table)] ?? ['id', 'organization_id'],
-        rows: tableRows(world, String(args.p_table)).filter(
-          (row) => row.organization_id === args.p_organization_id,
-        ),
+        columns: selectedColumns,
+        rows: tableRows(world, table)
+          .filter((row) => row.organization_id === args.p_organization_id)
+          .map((row) => Object.fromEntries(selectedColumns.map((column) => [column, row[column]]))),
       },
       error: null,
     };
+  }
   if (name === 'start_organization_export') return { data: exportId, error: null };
   if (
     args.p_organization_id !== ORGANIZATION_A ||
@@ -448,6 +467,12 @@ for (const foreign of [foreignDoc, ORGANIZATION_B, 'Fremd GmbH'])
 for (const secret of ['JOIN-SECRET-A', 'INVITE-SECRET', 'unique_code', 'invite_code'])
   assert.ok(!everything.includes(secret), `the export holds ${secret}`);
 assert.ok(entries.get('Daten/Dokumente.csv')?.startsWith('﻿ID;Organisation-ID;Anzeigename;Alte Nummer\r\n'));
+assert.equal(
+  entries.get('Daten/Kunden.csv'),
+  '\uFEFFID;Organisation-ID;Name;Rechnungs-E-Mail;Rechnungsversand\r\n' +
+    `${customer.id};${ORGANIZATION_A};${customer.name};invoice@example.com;post\r\n`,
+  'the customer CSV must include the invoice email and delivery preference',
+);
 assert.ok(manifest.includes('Personalakte, nur Admin'), 'the manifest lost the personnel class');
 // The plan holds the first version's file of a document that has a second one now: the manifest says so.
 assert.ok(
