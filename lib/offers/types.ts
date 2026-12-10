@@ -242,6 +242,8 @@ export type OfferAcceptance = {
   channel: AcceptanceChannel;
   note: string;
   chosenOptions: string[];
+  /** The „Skonto für Anzahlung“ tier the customer ticked; null when the revision had none, or none was recorded. */
+  skontoTier: SkontoTier | null;
   scope: AcceptedScopeSection[];
   totals: ScopeTotals;
   late: boolean;

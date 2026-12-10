@@ -788,6 +788,7 @@ test('an Annahme keeps the version it opened on and locks its fields; a retry ke
     acceptedByName: 'Erika Musterfrau',
     channel: 'telefon',
     chosenOptions: ['1.2'],
+    skontoTier: null,
   });
   await answerHeldWrite(page, 'save_failed');
   await expect(dialog.getByText('Das konnte nicht festgehalten werden. Versuche es erneut.')).toBeVisible();
@@ -812,6 +813,38 @@ test('an Annahme keeps the version it opened on and locks its fields; a retry ke
   const [first, unchanged, corrected] = await keys();
   expect(unchanged).toBe(first);
   expect(corrected).not.toBe(first);
+});
+
+// „Annahme erfassen“ of a revision with „Skonto für Anzahlung“: the tier the customer ticked is
+// required, so a press without it marks and focuses the field and sends nothing; the Annahme then
+// sends the picked tier.
+test('an Annahme of a revision with Skonto tiers needs the ticked tier and sends it', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.uiContractOfferSent = true;
+    window.uiContractOfferSkontoTiers = true;
+  });
+  await openContractFixture(page, 'offers');
+  await page.getByRole('button', { name: 'Annahme erfassen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Annahme von Revision 1 erfassen' });
+  await dialog.getByRole('textbox', { name: 'Angenommen von' }).fill('Erika Musterfrau');
+  await dialog.getByRole('combobox', { name: 'Angenommen per' }).click();
+  await page.getByRole('option', { name: 'Unterschriebenes Angebot', exact: true }).click();
+  const record = dialog.getByRole('button', { name: 'Annahme erfassen', exact: true });
+  await record.click();
+  await expect(dialog.getByText('Wähle die Stufe, die der Kunde angekreuzt hat.')).toBeVisible();
+  const tier = dialog.getByRole('combobox', { name: 'Skonto für Anzahlung' });
+  await expect(tier).toBeFocused();
+  expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(0);
+
+  await tier.click();
+  await page.getByRole('option', { name: '5 % Skonto bei 50 % Anzahlung', exact: true }).click();
+  await record.click();
+  await expectHeldWrite(page, 'accept-offer');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    acceptedByName: 'Erika Musterfrau',
+    channel: 'unterschrift',
+    skontoTier: { prepaymentShareBasisPoints: 5000, skontoBasisPoints: 500 },
+  });
 });
 
 // „Annahme erfassen“ with the signed copy: the file is stored before the Annahme is sent, which

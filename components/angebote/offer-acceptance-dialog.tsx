@@ -5,7 +5,6 @@ import { useRef, useState } from 'react';
 
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { DatePicker } from '@/components/ui/date-picker';
 import {
   Dialog,
@@ -20,7 +19,6 @@ import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { FileInput } from '@/components/ui/file-input';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useHydrated } from '@/hooks/use-hydrated';
@@ -29,16 +27,16 @@ import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
-import { formatAlternativeMark, formatEuroCents } from '@/lib/document-rendering/format';
+import { formatEuroCents } from '@/lib/document-rendering/format';
 import { stageDocumentUpload, type UploadFailureReason } from '@/lib/documents/upload-client';
 import {
   acceptedScopeTotals,
   offerOptions,
-  type OfferOption,
-  type RevisionContent,
   type ScopeTotals,
+  type SentRevision,
 } from '@/lib/offers/accepted-scope';
 import { acceptOffer } from '@/lib/offers/decision-actions';
+import type { SkontoTier } from '@/lib/offers/skonto-tiers';
 import {
   ACCEPTANCE_CHANNEL_LABELS,
   ACCEPTANCE_CHANNELS,
@@ -49,12 +47,18 @@ import {
 import { ownWrites } from '@/lib/realtime/own-writes';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { formatGermanDate, toLocalDateString } from '@/lib/utils';
+import {
+  ACCEPTANCE_SKONTO_TIER_FIELD,
+  AcceptanceOptions,
+  AcceptanceSkontoTier,
+} from './offer-acceptance-choices';
 import { DECISION_FAILED, DECISION_FAILURE_MESSAGES, OfferDraftClosingNote } from './offer-decision-reason';
 
 const FIELD = {
   name: 'offer-accept-name',
   date: 'offer-accept-date',
   channel: 'offer-accept-channel',
+  skontoTier: ACCEPTANCE_SKONTO_TIER_FIELD,
   note: 'offer-accept-note',
   document: 'offer-accept-document',
 } as const;
@@ -77,65 +81,38 @@ type AcceptableOffer = Pick<OfferDetail, 'id' | 'offerNumber' | 'version' | 'sta
 
 /**
  * „Annahme erfassen“ of the newest sent revision: who accepted it, on which
- * day and how, with the chosen Bedarfs- and Alternativpositionen. The office
- * states what it observed; WerkFlow checks no signature. Once the page shows
- * the decision (`content` null) the trigger goes, but an open dialog stays on
- * the content it opened with until its Annahme has settled and its banner shows.
+ * day and how, with the chosen Bedarfs- and Alternativpositionen and, when the
+ * revision offers „Skonto für Anzahlung“, the tier the customer ticked. The
+ * office states what it observed; WerkFlow checks no signature. Once the page
+ * shows the decision (`sent` null) the trigger goes, but an open dialog stays
+ * on the revision it opened with until its Annahme has settled and its banner
+ * shows.
  */
 export function AcceptOfferButton({
   offer,
   revision,
-  content,
+  sent,
 }: {
   offer: AcceptableOffer;
   revision: Pick<OfferRevision, 'revision' | 'sentOn' | 'validUntil'>;
-  /** The revision's content while the customer's decision is open; null once it is decided. */
-  content: RevisionContent | null;
+  /** The revision's content and tiers while the customer's decision is open; null once it is decided. */
+  sent: SentRevision | null;
 }) {
   const hydrated = useHydrated();
-  const [opened, setOpened] = useState<RevisionContent | null>(null);
+  const [opened, setOpened] = useState<SentRevision | null>(null);
   return (
     <>
-      {content && (
-        <Button type="button" disabled={!hydrated} onClick={() => setOpened(content)}>
+      {sent && (
+        <Button type="button" disabled={!hydrated} onClick={() => setOpened(sent)}>
           <CheckCircle2 className="size-4" />
           Annahme erfassen
         </Button>
       )}
       {opened && (
-        <AcceptOfferDialog
-          offer={offer}
-          revision={revision}
-          content={opened}
-          onClose={() => setOpened(null)}
-        />
+        <AcceptOfferDialog offer={offer} revision={revision} sent={opened} onClose={() => setOpened(null)} />
       )}
     </>
   );
-}
-
-function optionLabel(option: OfferOption): string {
-  const what =
-    option.kind === 'bedarf'
-      ? 'Bedarfsposition'
-      : formatAlternativeMark({ number: option.replaces.number, differenceCents: option.differenceCents });
-  return `${option.number} ${option.name} (${what}, ${formatEuroCents(option.amountCents)})`;
-}
-
-/** The choice after `option` is ticked or cleared: one Alternativposition per replaced Position. */
-function toggled(
-  options: readonly OfferOption[],
-  chosen: readonly string[],
-  option: OfferOption,
-  on: boolean,
-) {
-  if (!on) return chosen.filter((number) => number !== option.number);
-  const replaced = option.kind === 'alternative' ? option.replaces.number : null;
-  const others = chosen.filter((number) => {
-    const other = options.find((candidate) => candidate.number === number);
-    return !(replaced && other?.kind === 'alternative' && other.replaces.number === replaced);
-  });
-  return [...others, option.number];
 }
 
 type Revision = Pick<OfferRevision, 'revision' | 'sentOn' | 'validUntil'>;
@@ -144,20 +121,52 @@ type AcceptanceForm = {
   acceptedOn: string;
   channel: AcceptanceChannel | null;
   chosen: string[];
+  /** The tier the customer ticked; required when the revision offers tiers. */
+  skontoTier: SkontoTier | null;
   note: string;
   /** The signed copy or the customer's email; optional. */
   file: File | null;
 };
 type FieldErrors = {
-  [Id in typeof FIELD.name | typeof FIELD.date | typeof FIELD.channel]?: string | undefined;
+  [Id in typeof FIELD.name | typeof FIELD.date | typeof FIELD.channel | typeof FIELD.skontoTier]?:
+    | string
+    | undefined;
 };
 
 const KEEP_STAGED_UPLOAD_ERRORS = new Set(['save_outcome_unknown', 'unexpected_error', 'upload_failed']);
 
+/** A sentence on each field the Annahme still needs, in the form's order. */
+function acceptanceErrors(
+  form: AcceptanceForm,
+  { revision, skontoTiers }: { revision: Revision; skontoTiers: readonly SkontoTier[] },
+  today: string,
+): FieldErrors {
+  const { acceptedOn } = form;
+  return {
+    [FIELD.name]: form.name.trim() ? undefined : 'Trag ein, wer angenommen hat.',
+    [FIELD.date]: !acceptedOn
+      ? 'Wähle den Tag der Annahme.'
+      : acceptedOn > today
+        ? 'Die Annahme kann nicht in der Zukunft liegen.'
+        : acceptedOn < revision.sentOn
+          ? `Revision ${revision.revision} wurde erst am ${formatGermanDate(revision.sentOn)} gesendet.`
+          : undefined,
+    [FIELD.channel]: form.channel ? undefined : 'Wähle, wie angenommen wurde.',
+    [FIELD.skontoTier]:
+      skontoTiers.length === 0 || form.skontoTier
+        ? undefined
+        : 'Wähle die Stufe, die der Kunde angekreuzt hat.',
+  };
+}
+
 /** The form's values, its field errors once submitted, and the submit that records the Annahme. */
 function useAcceptOffer(
   offer: AcceptableOffer,
-  { revision, expectedVersion }: { revision: Revision; expectedVersion: number },
+  {
+    revision,
+    skontoTiers,
+    expectedVersion,
+  }: { revision: Revision; skontoTiers: readonly SkontoTier[]; expectedVersion: number },
   onClose: () => void,
 ) {
   const { showBanner } = useBanner();
@@ -170,6 +179,7 @@ function useAcceptOffer(
     acceptedOn: today,
     channel: null,
     chosen: [],
+    skontoTier: null,
     note: '',
     file: null,
   });
@@ -182,17 +192,7 @@ function useAcceptOffer(
   // The action's answer carries the page with the Annahme; the dialog stays pending until it is on screen.
   const settle = useSettleOnChange(offer.version);
   const { acceptedOn, channel } = form;
-  const errors: FieldErrors = {
-    [FIELD.name]: form.name.trim() ? undefined : 'Trag ein, wer angenommen hat.',
-    [FIELD.date]: !acceptedOn
-      ? 'Wähle den Tag der Annahme.'
-      : acceptedOn > today
-        ? 'Die Annahme kann nicht in der Zukunft liegen.'
-        : acceptedOn < revision.sentOn
-          ? `Revision ${revision.revision} wurde erst am ${formatGermanDate(revision.sentOn)} gesendet.`
-          : undefined,
-    [FIELD.channel]: channel ? undefined : 'Wähle, wie angenommen wurde.',
-  };
+  const errors = acceptanceErrors(form, { revision, skontoTiers }, today);
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     setAttempted(true);
@@ -220,6 +220,7 @@ function useAcceptOffer(
         channel,
         note: form.note,
         chosenOptions: form.chosen,
+        skontoTier: form.skontoTier,
         document,
       };
       const input = { ...values, attemptKey: attempt.keyFor(JSON.stringify(values)) };
@@ -245,17 +246,17 @@ function useAcceptOffer(
 function AcceptOfferDialog({
   offer,
   revision,
-  content,
+  sent,
   onClose,
 }: {
   offer: AcceptableOffer;
   revision: Revision;
-  content: RevisionContent;
+  sent: SentRevision;
   onClose: () => void;
 }) {
-  // The revision, its content and the version the office opened the dialog on: a page refresh while
-  // it is open never moves the choices to another revision; a changed offer refuses the Annahme.
-  const [opened] = useState(() => ({ revision, content, expectedVersion: offer.version }));
+  // The revision, its content and tiers and the version the office opened the dialog on: a page refresh
+  // while it is open never moves the choices to another revision; a changed offer refuses the Annahme.
+  const [opened] = useState(() => ({ revision, ...sent, expectedVersion: offer.version }));
   const { form, update, errors, error, isPending, submit } = useAcceptOffer(offer, opened, onClose);
   const options = offerOptions(opened.content);
   const totals = acceptedScopeTotals(opened.content, form.chosen);
@@ -294,6 +295,15 @@ function AcceptOfferDialog({
                 chosen={form.chosen}
                 disabled={isPending}
                 onChange={(chosen) => update({ chosen })}
+              />
+            )}
+            {opened.skontoTiers.length > 0 && (
+              <AcceptanceSkontoTier
+                tiers={opened.skontoTiers}
+                tier={form.skontoTier}
+                error={errors[FIELD.skontoTier]}
+                disabled={isPending}
+                onChange={(skontoTier) => update({ skontoTier })}
               />
             )}
             {totals && <ScopeTotalsLine totals={totals} />}
@@ -370,41 +380,6 @@ function AcceptanceFacts({
         </Field>
       </div>
     </>
-  );
-}
-
-/** The revision's Bedarfs- and Alternativpositionen to tick; one Alternativposition per replaced Position. */
-function AcceptanceOptions({
-  options,
-  chosen,
-  disabled,
-  onChange,
-}: {
-  options: readonly OfferOption[];
-  chosen: readonly string[];
-  disabled: boolean;
-  onChange: (chosen: string[]) => void;
-}) {
-  return (
-    <fieldset className="space-y-2">
-      <legend className="text-sm font-medium">Gewählte Optionen</legend>
-      {options.map((option) => (
-        <div key={option.number} className="flex items-start gap-2">
-          <Checkbox
-            id={`offer-accept-option-${option.number}`}
-            checked={chosen.includes(option.number)}
-            disabled={disabled}
-            onCheckedChange={(checked) => onChange(toggled(options, chosen, option, checked === true))}
-          />
-          <Label
-            htmlFor={`offer-accept-option-${option.number}`}
-            className="text-sm font-normal wrap-anywhere"
-          >
-            {optionLabel(option)}
-          </Label>
-        </div>
-      ))}
-    </fieldset>
   );
 }
 
