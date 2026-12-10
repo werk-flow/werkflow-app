@@ -16,6 +16,7 @@ import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import { saveBillingStep } from '@/lib/orders/billing-actions';
+import { ownWrites } from '@/lib/realtime/own-writes';
 import {
   festpreisAmountCents,
   festpreisKey,
@@ -89,10 +90,10 @@ function useStepSave(review: BillingReview, onSaved: () => void) {
         expectedSteps: review.steps.length,
         ...step,
       };
-      const result = await saveBillingStep({
-        ...values,
-        attemptKey: attempt.keyFor(JSON.stringify(values)),
-      }).catch(() => null);
+      // The save's stamp marks the Realtime echo of its billing review signal as this tab's own write.
+      const result = await ownWrites
+        .track(saveBillingStep({ ...values, attemptKey: attempt.keyFor(JSON.stringify(values)) }))
+        .catch(() => null);
       if (!result?.success) {
         setError(result ? describeFailure(result.error, SAVE_FAILURE_MESSAGES, SAVE_FAILED) : SAVE_FAILED);
         return;

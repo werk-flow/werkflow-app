@@ -19,11 +19,29 @@ import { rebateFieldId } from './use-wholesaler-import';
 // the office's rebate per rebate group, and each own article's price the
 // delivery changes, with the old and the new price per price quantity.
 
-function rebateDescription(group: WholesalerPricePreview['rebateGroups'][number]): string {
+/** Where the prices came from: a DATANORM delivery or an OMD fetch, in the preview's own words. */
+type PriceOrigin = 'delivery' | 'omd';
+const ORIGIN_WORDS: Record<PriceOrigin, { prices: string; unit: string; proposal: string }> = {
+  delivery: {
+    prices: 'die Preise der Lieferung',
+    unit: 'die Einheit der Lieferung',
+    proposal: 'laut Lieferung',
+  },
+  omd: {
+    prices: 'die Preise vom Großhandel',
+    unit: 'die Einheit beim Großhandel',
+    proposal: 'vom Großhandel',
+  },
+};
+
+function rebateDescription(
+  group: WholesalerPricePreview['rebateGroups'][number],
+  origin: PriceOrigin,
+): string {
   if (group.officeBasisPoints !== null)
     return `Gespeichert: ${formatRebatePercent(group.officeBasisPoints)} %`;
   if (group.deliveryBasisPoints !== null) {
-    return `Vorschlag laut Lieferung: ${formatRebatePercent(group.deliveryBasisPoints)} %`;
+    return `Vorschlag ${ORIGIN_WORDS[origin].proposal}: ${formatRebatePercent(group.deliveryBasisPoints)} %`;
   }
   return 'Ohne Rabatt bekommt ein Artikel mit Listenpreis keinen Einkaufspreis.';
 }
@@ -31,6 +49,7 @@ function rebateDescription(group: WholesalerPricePreview['rebateGroups'][number]
 /** The office's rebate per rebate group of the delivered own articles; leaving a field prices them again. */
 function RebateFields({
   prices,
+  origin,
   texts,
   errors,
   disabled,
@@ -38,6 +57,7 @@ function RebateFields({
   onCommit,
 }: {
   prices: WholesalerPricePreview;
+  origin: PriceOrigin;
   texts: Readonly<Record<string, string>>;
   errors: Readonly<Record<string, string | undefined>>;
   disabled: boolean;
@@ -51,7 +71,7 @@ function RebateFields({
           key={group.rebateGroup}
           label={`Rabatt in % für „${group.rebateGroup}“${group.text ? ` · ${group.text}` : ''}`}
           htmlFor={rebateFieldId(index)}
-          description={rebateDescription(group)}
+          description={rebateDescription(group, origin)}
           error={errors[rebateFieldId(index)]}
         >
           <Input
@@ -81,6 +101,7 @@ function changeText(change: WholesalerPriceChange): string {
 /** The rebates and the own articles' price changes of a wholesaler preview, for the office's unit choice. */
 export function WholesalerPriceChanges({
   prices,
+  origin,
   unitMapping,
   rebateTexts,
   rebateErrors,
@@ -89,6 +110,7 @@ export function WholesalerPriceChanges({
   onRebateCommit,
 }: {
   prices: WholesalerPricePreview;
+  origin: PriceOrigin;
   unitMapping: Readonly<Record<string, InventoryUnitCode | null>>;
   rebateTexts: Readonly<Record<string, string>>;
   rebateErrors: Readonly<Record<string, string | undefined>>;
@@ -103,14 +125,15 @@ export function WholesalerPriceChanges({
       <div className="space-y-1">
         <p className="text-sm font-medium">Preise eigener Artikel</p>
         <p className="text-sm text-muted-foreground">
-          Eigene Artikel, deren bevorzugter Lieferant dieser Großhändler ist, bekommen die Preise der
-          Lieferung als neue Preise
+          Eigene Artikel, deren bevorzugter Lieferant dieser Großhändler ist, bekommen{' '}
+          {ORIGIN_WORDS[origin].prices} als neue Preise
           {first ? ` ab ${formatGermanDate(first.validFrom)}` : ''}. Frühere Preise bleiben erhalten.
         </p>
       </div>
       {prices.rebateGroups.length > 0 && (
         <RebateFields
           prices={prices}
+          origin={origin}
           texts={rebateTexts}
           errors={rebateErrors}
           disabled={disabled}
@@ -136,8 +159,8 @@ export function WholesalerPriceChanges({
       {otherUnit.length > 0 && (
         <p className="text-sm text-warning-text">
           {otherUnit.length === 1
-            ? '1 Preis wird nicht übernommen, weil die Einheit der Lieferung nicht die Einheit des Artikels ist.'
-            : `${otherUnit.length} Preise werden nicht übernommen, weil die Einheit der Lieferung nicht die Einheit des Artikels ist.`}
+            ? `1 Preis wird nicht übernommen, weil ${ORIGIN_WORDS[origin].unit} nicht die Einheit des Artikels ist.`
+            : `${otherUnit.length} Preise werden nicht übernommen, weil ${ORIGIN_WORDS[origin].unit} nicht die Einheit des Artikels ist.`}
         </p>
       )}
     </section>

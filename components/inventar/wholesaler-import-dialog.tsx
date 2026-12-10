@@ -262,6 +262,7 @@ function PreviewStep({
         <UnitMappingFields wholesalerImport={wholesalerImport} preview={preview} />
       )}
       <WholesalerPriceChanges
+        origin="delivery"
         prices={preview.prices}
         unitMapping={wholesalerImport.unitMapping}
         rebateTexts={wholesalerImport.rebateTexts}

@@ -35,7 +35,7 @@ const admitted = (start: StartKind, reading: RoomReading, heavy: readonly number
   ).admitted;
 
 // The watch sets the floor at 10 % of RAM and raises it to 20 % while its alert is open or swap fills
-// (werk-flow/werkflow-planning ops/workstation-load.py). The costs are this module's: 4, 0.1, 0.5 and 3.5 GiB.
+// (werk-flow/werkflow-planning ops/workstation-load.py). The costs are this module's: 9, 0.1, 0.5 and 3.5 GiB.
 test('each machine admits a start exactly when its cost fits above the floor', () => {
   for (const [machine, floor] of [
     ['the PC, 15.6 GiB', 1.56],
@@ -46,13 +46,13 @@ test('each machine admits a start exactly when its cost fits above the floor', (
     ['the VM while its alert is open', 6.4],
   ] as const) {
     const at = (available: number): RoomReading => watched(available, floor);
-    // A further heavy command beside one that has used nothing yet: its own 4 GiB on top of the other's 4.
-    expect([machine, admitted('heavy', at(floor + 8.01), [0])]).toEqual([machine, true]);
-    expect([machine, admitted('heavy', at(floor + 7.99), [0])]).toEqual([machine, false]);
+    // A further heavy command beside one that has used nothing yet: its own 9 GiB on top of the other's 9.
+    expect([machine, admitted('heavy', at(floor + 18.01), [0])]).toEqual([machine, true]);
+    expect([machine, admitted('heavy', at(floor + 17.99), [0])]).toEqual([machine, false]);
     expect([machine, admitted('setup', at(floor + 0.11))]).toEqual([machine, true]);
     expect([machine, admitted('setup', at(floor + 0.09))]).toEqual([machine, false]);
-    expect([machine, admitted('thread', at(floor + 4.51))]).toEqual([machine, true]);
-    expect([machine, admitted('thread', at(floor + 4.49))]).toEqual([machine, false]);
+    expect([machine, admitted('thread', at(floor + 9.51))]).toEqual([machine, true]);
+    expect([machine, admitted('thread', at(floor + 9.49))]).toEqual([machine, false]);
     expect([machine, admitted('device', at(floor + 3.51))]).toEqual([machine, true]);
     expect([machine, admitted('device', at(floor + 3.49))]).toEqual([machine, false]);
   }
@@ -62,17 +62,17 @@ test('the overload of 2026-11-11 replayed: one heavy command at a time, and no s
   // 18 agent processes held 4.4 GiB and the stack up to 2.1, which left the 15.6 GiB PC at most 9.1.
   const incident = watched(9.1, 1.56);
   expect(admitted('heavy', incident)).toBe(true);
-  // The first command reserves 4 GiB as it starts: 5.1 of room is under the 5.56 a second one needs.
+  // The first command reserves 9 GiB as it starts: 0.1 of room is under the 10.56 a second one needs.
   expect(admitted('heavy', incident, [0])).toBe(false);
   expect(admission('heavy', incident, [0]).reason).toContain(
-    '5.1 GiB of room (9.1 available, 4.0 still reserved',
+    '0.1 GiB of room (9.1 available, 9.0 still reserved',
   );
-  expect(admitted('setup', incident, [0])).toBe(true);
-  // 5.6 available beside a command that still reserves its 4 GiB is 1.6 of room: under the floor plus 0.1.
-  expect(admitted('setup', watched(5.6, 1.56), [0])).toBe(false);
-  // The thread gate alone admitted the 18th agent; it refuses once less than 6.06 GiB is left.
-  expect(admitted('thread', incident)).toBe(true);
-  expect(admitted('thread', watched(6.0, 1.56))).toBe(false);
+  // A setup beside it needs the floor plus 0.1 above that reservation.
+  expect(admitted('setup', watched(10.7, 1.56), [0])).toBe(true);
+  expect(admitted('setup', watched(10.6, 1.56), [0])).toBe(false);
+  // The thread gate admitted the 18th agent; it now refuses under 11.06 GiB, a check:changed included.
+  expect(admitted('thread', incident)).toBe(false);
+  expect(admitted('thread', watched(11.1, 1.56))).toBe(true);
 });
 
 test('the only heavy command runs whenever the machine is not blocked, and says when it has no measured room', () => {
@@ -80,22 +80,22 @@ test('the only heavy command runs whenever the machine is not blocked, and says 
   const full = admission('heavy', watched(2, 1.56), []);
   expect(full).toMatchObject({ admitted: true, measured: false });
   expect(full.reason).toContain('It is the only heavy command, so it runs without measured room.');
-  expect(admission('heavy', watched(9, 1.56), [])).toMatchObject({ admitted: true, measured: true });
+  expect(admission('heavy', watched(11, 1.56), [])).toMatchObject({ admitted: true, measured: true });
   expect(admitted('heavy', watched(2, 1.56), [1])).toBe(false);
 });
 
 test('a running heavy command reserves only what it has not used yet, and a thread counts what it holds', () => {
-  // 7 GiB available beside a command that already holds 3.5 of its 4: 6.5 of room fits a second one (5.56).
-  expect(admitted('heavy', watched(7, 1.56), [3.5])).toBe(true);
-  expect(admitted('heavy', watched(7, 1.56), [0.5])).toBe(false);
+  // 11.5 GiB available beside a command that already holds 8.5 of its 9: 11 of room fits a second one (10.56).
+  expect(admitted('heavy', watched(11.5, 1.56), [8.5])).toBe(true);
+  expect(admitted('heavy', watched(11.5, 1.56), [1.5])).toBe(false);
   // A command past its estimate reserves nothing more and never adds room.
-  expect(admission('heavy', watched(7, 1.56), [6 * GIB]).reason).toContain('0.0 still reserved');
-  // Heavy commands aside: 3 GiB available while a check holds 3.5 is the same machine as 6.5 available.
-  expect(admitted('thread', watched(3, 1.56), [3.5])).toBe(true);
-  expect(admitted('thread', watched(3, 1.56), [2])).toBe(false);
-  // All of what a command holds counts, also past its 4 GiB estimate: it frees that much when it ends.
-  expect(admitted('thread', watched(2, 1.56), [5])).toBe(true);
-  expect(admitted('thread', watched(2, 1.56), [4])).toBe(false);
+  expect(admission('heavy', watched(11.5, 1.56), [10 * GIB]).reason).toContain('0.0 still reserved');
+  // Heavy commands aside: 3 GiB available while a check holds 8.5 is the same machine as 11.5 available.
+  expect(admitted('thread', watched(3, 1.56), [8.5])).toBe(true);
+  expect(admitted('thread', watched(3, 1.56), [7])).toBe(false);
+  // All of what a command holds counts, also past its 9 GiB estimate: it frees that much when it ends.
+  expect(admitted('thread', watched(2, 1.56), [10])).toBe(true);
+  expect(admitted('thread', watched(2, 1.56), [9])).toBe(false);
 });
 
 test('the overload of 2026-11-13 replayed: no simulator boot on the Mac with 3.1 GB available', () => {
@@ -104,8 +104,8 @@ test('the overload of 2026-11-13 replayed: no simulator boot on the Mac with 3.1
   expect(before.admitted).toBe(false);
   expect(before.reason).toContain('it needs 5.3: the floor of 1.8 and 3.5 for the device.');
   // A running heavy command's unused reservation counts against a boot, as against a second command.
-  expect(admitted('device', watched(9.4, 1.8), [0])).toBe(true);
-  expect(admitted('device', watched(9.2, 1.8), [0])).toBe(false);
+  expect(admitted('device', watched(14.4, 1.8), [0])).toBe(true);
+  expect(admitted('device', watched(14.2, 1.8), [0])).toBe(false);
 });
 
 test('a blocked machine takes no start of any kind', () => {
@@ -126,7 +126,7 @@ test('a thread waits for a 15-minute load under the normal line, however much me
   const busy = admission('thread', vm(29), []);
   expect(busy).toMatchObject({ admitted: false, measured: false, unwatched: false });
   expect(busy.reason).toBe(
-    "19.0 GiB available plus 0.0 held by heavy commands (no heavy command runs); a thread needs 7.7: the floor of 3.2, 4.0 for a check:changed and 0.5 for each agent. The 15-minute load is 29.0 on 16 cores; a thread needs it under 24.0, the load watch's normal line.",
+    "19.0 GiB available plus 0.0 held by heavy commands (no heavy command runs); a thread needs 12.7: the floor of 3.2, 9.0 for a check:changed and 0.5 for each agent. The 15-minute load is 29.0 on 16 cores; a thread needs it under 24.0, the load watch's normal line.",
   );
   expect(admitted('thread', vm(24))).toBe(false);
   expect(admitted('thread', vm(23.9))).toBe(true);
@@ -134,7 +134,7 @@ test('a thread waits for a 15-minute load under the normal line, however much me
   // 2.5 per core.
   for (const start of ['heavy', 'setup', 'device'] as const) expect(admitted(start, vm(29))).toBe(true);
   // Below the line, memory still decides.
-  expect(admitted('thread', watched(7.6, 3.2, null, { load: 10, cores: 16, normalLoad: 24 }))).toBe(false);
+  expect(admitted('thread', watched(12.6, 3.2, null, { load: 10, cores: 16, normalLoad: 24 }))).toBe(false);
 });
 
 test('the overload of 2026-11-17 replayed: above the normal line a further heavy command waits, however much memory is free', () => {
@@ -171,7 +171,7 @@ test('a macOS memory pressure of warn alone refuses nothing; the measured number
   expect(thread.admitted).toBe(false);
   expect(thread.reason).toStartWith('3.1 GiB available plus 0.0 held by heavy commands');
   expect(thread.reason).not.toContain('pressure');
-  expect(admitted('thread', mac(6.4, 'macOS reports memory pressure: warn'))).toBe(true);
+  expect(admitted('thread', mac(11.4, 'macOS reports memory pressure: warn'))).toBe(true);
   // Critical still blocks every start.
   expect(admitted('setup', mac(9, 'macOS reports memory pressure: critical'))).toBe(false);
 });

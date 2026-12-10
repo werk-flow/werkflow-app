@@ -636,6 +636,32 @@ export type Database = {
           },
         ];
       };
+      billing_review_signals: {
+        Row: {
+          id: string;
+          organization_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "billing_review_signals_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: true;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       billing_step_positions: {
         Row: {
           amount_cents: number;
@@ -5140,6 +5166,7 @@ export type Database = {
           rebates: Json | null;
           result: Json | null;
           skipped: Json;
+          source: string;
           status: string;
           supplier_id: string;
           supplier_text: string | null;
@@ -5161,6 +5188,7 @@ export type Database = {
           rebates?: Json | null;
           result?: Json | null;
           skipped?: Json;
+          source?: string;
           status?: string;
           supplier_id: string;
           supplier_text?: string | null;
@@ -5182,6 +5210,7 @@ export type Database = {
           rebates?: Json | null;
           result?: Json | null;
           skipped?: Json;
+          source?: string;
           status?: string;
           supplier_id?: string;
           supplier_text?: string | null;
@@ -23962,6 +23991,21 @@ export type Database = {
           p_project_id: string;
         };
         Returns: Json;
+      };
+      open_supplier_catalog_batch: {
+        Args: {
+          p_actor_id: string;
+          p_content_hash: string;
+          p_file_names: string[];
+          p_header: Json;
+          p_lines: Json;
+          p_organization_id: string;
+          p_rebate_groups: Json;
+          p_skipped: Json;
+          p_source: string;
+          p_supplier_id: string;
+        };
+        Returns: string;
       };
       open_supplier_catalog_import: {
         Args: {

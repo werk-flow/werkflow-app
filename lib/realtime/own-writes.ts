@@ -105,18 +105,39 @@ type OwnWriteRegistry = {
 function createOwnWriteRegistry(): OwnWriteRegistry {
   let saves: SaveRecord[] = [];
   const runningSaves = new Set<{ startedAt: number }>();
-  let held: Array<{ event: RealtimeChangeEvent; then: () => void }> = [];
+  // Each held event keeps its own deadline: OWN_SAVE_HOLD_MS after the newest save that ran when it
+  // arrived started. An earlier save's deadline never cuts a later save's echo short, and a later
+  // save never stretches the wait of an event that arrived before it.
+  let held: Array<{ event: RealtimeChangeEvent; then: () => void; deadline: number }> = [];
   // An event waits once. Every listener's copy of one event waits together; once released, the
   // event is judged and never held again for a newer save.
   const released = new WeakSet<RealtimeChangeEvent>();
   let releaseTimer: ReturnType<typeof setTimeout> | null = null;
-  const release = (): void => {
-    if (releaseTimer !== null) clearTimeout(releaseTimer);
-    releaseTimer = null;
-    const waiting = held;
-    held = [];
+  const judge = (waiting: typeof held): void => {
     for (const { event } of waiting) released.add(event);
     for (const { then } of waiting) then();
+  };
+  const schedule = (): void => {
+    if (releaseTimer !== null) clearTimeout(releaseTimer);
+    releaseTimer = null;
+    if (held.length === 0) return;
+    const next = Math.min(...held.map((entry) => entry.deadline));
+    releaseTimer = setTimeout(
+      () => {
+        const now = Date.now();
+        const due = held.filter((entry) => entry.deadline <= now);
+        held = held.filter((entry) => entry.deadline > now);
+        schedule();
+        judge(due);
+      },
+      Math.max(0, next - Date.now()),
+    );
+  };
+  const release = (): void => {
+    const waiting = held;
+    held = [];
+    schedule();
+    judge(waiting);
   };
   // A save older than the bound holds nothing; dropping it keeps a task that never settles from piling up.
   const holding = (now: number): boolean => {
@@ -145,8 +166,11 @@ function createOwnWriteRegistry(): OwnWriteRegistry {
     heldForSave: (event, then) => {
       if (!event.new || !STAMPED_TABLES.has(event.table) || released.has(event) || !holding(Date.now()))
         return false;
-      held.push({ event, then });
-      releaseTimer ??= setTimeout(release, OWN_SAVE_HOLD_MS);
+      // Never OWN_SAVE_HOLD_MS after the event: another writer's change that arrives late in a save
+      // must still meet the live target.
+      const newestStart = Math.max(...Array.from(runningSaves, (save) => save.startedAt));
+      held.push({ event, then, deadline: newestStart + OWN_SAVE_HOLD_MS });
+      schedule();
       return true;
     },
     covers: (event, now = Date.now()) => {
