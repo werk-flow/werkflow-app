@@ -9,7 +9,7 @@
 // or after a revoked membership are refused; a registration before the upload
 // writes nothing; the staged bytes stay until the database answered; a
 // document id registers once and a resend answers replayed, also after the
-// document was deleted.
+// document was deleted, and also when the deletion lands while the resend runs.
 import assert from 'node:assert/strict';
 import { S3Client, S3ServiceException } from '@aws-sdk/client-s3';
 import { setSystemTime, spyOn } from 'bun:test';
@@ -56,6 +56,7 @@ const world = installActionWorld({
 world.accessTokens = { [callerToken]: CALLER_ID, [coworkerToken]: COWORKER_ID };
 
 // The registration function as the database runs it: the document, its job link and its upload event.
+// An id a document holds, or held until its permanent deletion, is refused.
 const tableOf = (name: string): Record<string, unknown>[] => {
   const rows = world.tables[name];
   assert.ok(rows, `${name} is not in this fixture`);
@@ -65,7 +66,14 @@ world.rpc = ({ name, args }) => {
   if (name === 'list_profile_references') return listProfileReferencesInWorld(world, args);
   assert.equal(name, 'finalize_document_upload');
   const documentId = String(args.p_document_id);
-  if (tableOf('documents').some((row) => row.id === documentId))
+  const deletedHere = (row: Record<string, unknown>) =>
+    row.organization_id === args.p_organization_id &&
+    row.event_type === 'permanently_deleted' &&
+    z.object({ documentId: z.string() }).safeParse(row.event_payload).data?.documentId === documentId;
+  if (
+    tableOf('documents').some((row) => row.id === documentId) ||
+    tableOf('document_audit_events').some(deletedHere)
+  )
     return { data: null, error: { code: 'P0001', message: 'already_finalized' } };
   const now = '2026-12-05T08:00:00.000Z';
   const row = {
@@ -397,6 +405,13 @@ assert.deepEqual(await send(accepted), {
   outcome: 'accepted',
   code: 'accepted',
 });
+// The request part keeps the previous release's form, its digest and then its first time, so the
+// previous release still reads it after a rollback; the resends below compare only the digest.
+assert.match(
+  String(bucket.get(claimKey(documentId, 'request'))?.body),
+  /^[0-9a-f]{64}\n\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/,
+  'the request part left the previous release form',
+);
 assert.equal(registrations().length, 3);
 const registration = registrations()[2];
 assert.ok(registration);
@@ -584,6 +599,57 @@ assert.deepEqual(await state(lostAnswer), {
   body: { documentId: lostAnswer, state: 'registered' },
 });
 
+// The race the database closes (werk-flow/werkflow-planning#835): a resend found no earlier
+// registration, and only then did the first send commit and an Admin permanently delete the photo.
+// The database refuses the deleted id, the deletion's event proves this claim's photo, and the
+// resend answers replayed: no second registration, and its own copy and the staged bytes go.
+const deletedWhileSent = await stagedPhoto();
+nextRegistrationFails({ message: 'synthetic connection reset' });
+const deletedWhileSentRegistration = register({ documentId: deletedWhileSent });
+assert.deepEqual(await send(deletedWhileSentRegistration), {
+  operationId: deletedWhileSentRegistration.operationId,
+  ...unavailable,
+});
+const deletedWhileSentCopies = () =>
+  [...bucket.keys()].filter((key) => key.startsWith(`${ORGANIZATION_A}/${deletedWhileSent}/`));
+const copiesBefore = deletedWhileSentCopies();
+world.rpc = async (call) => {
+  if (call.name !== 'finalize_document_upload') return realRpc(call);
+  world.rpc = realRpc;
+  tableOf('document_audit_events').push({
+    id: id(),
+    organization_id: ORGANIZATION_A,
+    document_id: null,
+    actor_id: CALLER_ID,
+    event_type: 'permanently_deleted',
+    created_at: '2026-12-05T08:00:00.000Z',
+    event_payload: {
+      documentId: deletedWhileSent,
+      displayName: 'Heizraum.jpg',
+      storagePaths: [`${ORGANIZATION_A}/${deletedWhileSent}/${CALLER_ID}/${id()}-~foto`],
+    },
+  });
+  return realRpc(call);
+};
+const deletedWhileSentBefore = registrations().length;
+assert.deepEqual(await send(deletedWhileSentRegistration), {
+  operationId: deletedWhileSentRegistration.operationId,
+  outcome: 'replayed',
+  code: 'replayed',
+});
+assert.equal(registrations().length, deletedWhileSentBefore + 1, 'the resend never reached the registration');
+assert.equal(
+  tableOf('documents').some((row) => row.id === deletedWhileSent),
+  false,
+  'a resend racing the permanent deletion registered the deleted photo again',
+);
+assert.deepEqual(deletedWhileSentCopies(), copiesBefore, 'the refused resend kept its own copy');
+assert.equal(bucket.has(stagingKey(CALLER_ID, deletedWhileSent)), false, 'a replay kept the staged bytes');
+assert.deepEqual(await state(deletedWhileSent), {
+  status: 200,
+  body: { documentId: deletedWhileSent, state: 'registered' },
+});
+
 // The office needs no assignment: Büro claims a photo on any job of its organization.
 signInAs(world, 'buero');
 assert.equal((await ticket(photoRequest({ jobId: unassignedJobId }))).status, 200);
@@ -610,8 +676,9 @@ const takeover = register({ documentId: coworkerDocumentId });
 assert.deepEqual(await send(takeover), { operationId: takeover.operationId, ...forbidden });
 assert.deepEqual(await state(coworkerDocumentId), { status: 403, body: forbidden });
 assert.deepEqual(await ticket({ ...coworkerPhoto }), { status: 403, body: forbidden });
-// Two retryable answers, the registration, the id taken elsewhere, the lost answer and the coworker's.
-assert.equal(registrations().length, 6);
+// Two retryable answers, the registration, the id taken elsewhere, the lost answer, the raced send
+// and its refused resend, and the coworker's.
+assert.equal(registrations().length, 8);
 
 // A read that cannot complete is a retry, never a state or a refusal, and the staged bytes wait.
 failStorage(2);
