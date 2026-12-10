@@ -2,8 +2,13 @@ import { useRef } from 'react';
 import { abandonWholesalerImport } from '@/lib/inventory/wholesaler-import-actions';
 
 /** Drops an OMD draft the office leaves; a failure leaves it for the person's 12-hour sweep. */
+async function dropOmdDraft(importId: string): Promise<boolean> {
+  const dropped = await abandonWholesalerImport({ importId }).catch(() => null);
+  return dropped?.success ?? false;
+}
+
 export function abandonOmdDraft(importId: string): void {
-  void abandonWholesalerImport({ importId }).catch(() => null);
+  void dropOmdDraft(importId);
 }
 
 /**
