@@ -5,8 +5,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useOrganization } from '@/components/organization/organization-context';
 import { SectionError } from '@/components/ui/section-error';
 import { useClientRead } from '@/hooks/use-client-read';
+import { DRAFT_NO_ACCESS_KEPT_MS, isPastUnsentLimit } from '@werkflow/domain/draft-limits';
 import {
-  DRAFT_NO_ACCESS_KEPT_MS,
   changeDraftOnDevice,
   listDraftsOnDevice,
   type DraftHolder,
@@ -14,7 +14,6 @@ import {
 import {
   draftChangedOnDevice,
   draftSendProgress,
-  isPastUnsentLimit,
   keepDraftOpen,
   sendDraft,
   startDraftSync,

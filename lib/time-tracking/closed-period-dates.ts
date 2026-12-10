@@ -1,4 +1,4 @@
-import { formatBerlinLocalDate, getLocalDayStart } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate, getLocalDayStart } from '@werkflow/domain/berlin';
 import type { TimeEntry } from './types';
 
 /** A closed period of an organization: its first and last Europe/Berlin date, both inclusive. */

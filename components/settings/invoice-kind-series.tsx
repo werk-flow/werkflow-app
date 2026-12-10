@@ -10,7 +10,7 @@ import { Field } from '@/components/ui/field';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import type { InvoiceNumbering, KindSeries } from '@/lib/invoices/settings';
 import { setInvoiceKindSeries } from '@/lib/invoices/settings-actions';
 import { INVOICE_KIND_LABELS, INVOICE_KINDS } from '@/lib/invoices/types';

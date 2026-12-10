@@ -19,7 +19,7 @@ import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
 import { usePendingTask, useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import type { IssueFinding } from '@/lib/invoices/issue-model';
 import { INVOICE_RETURN_NOTE_MAX_LENGTH, type InvoiceRelease } from '@/lib/invoices/release';
 import { returnInvoiceToDraft, submitInvoiceForRelease } from '@/lib/invoices/release-actions';

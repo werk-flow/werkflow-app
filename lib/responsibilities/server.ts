@@ -6,7 +6,7 @@ import type { Tables } from '@werkflow/database-types';
 import { logReadFailure, memoizeRequestRead, logReadErrors } from '@/lib/data/read-request-cache';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { getMembershipAccessMode } from '@/lib/personnel/lifecycle';
 import {
   canHolderApproveTarget,

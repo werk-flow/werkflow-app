@@ -2,7 +2,7 @@
 
 import { Badge } from '@/components/ui/badge';
 import { MetadataSaveError, type MetadataField } from '@/components/shared/metadata-section';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { updateClient, type UpdateClientInput } from '@/lib/clients/actions';
 import { CLIENT_TYPE_LABELS, type Client } from '@/lib/jobs/types';
 import { Constants } from '@werkflow/database-types';

@@ -46,6 +46,7 @@ describe('structure probe isolation', () => {
 
   test('the probe imports only file, path, OS and argument builtins, and child_process in its spawn wrapper', () => {
     expect(graph.has('scripts/migration/structure-probe-self-test.ts')).toBe(true);
+    expect(graph.has('packages/domain/src/berlin.ts')).toBe(true);
     const offending = [...graph].flatMap(([file, { external }]) =>
       external
         .filter((specifier) => !ALLOWED_BUILTINS.has(specifier))

@@ -1,4 +1,4 @@
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 
 /** A banner a settings save shows: the answer to an unchanged form, or a refused save. */
 type SaveAnswer = { variant: 'info' | 'error'; message: string };

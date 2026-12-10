@@ -1,4 +1,4 @@
-import { getLocalDayStart } from '@/lib/date-time/berlin';
+import { getLocalDayStart } from '@werkflow/domain/berlin';
 import type { TimeSegmentKind } from '@/lib/time-tracking/types';
 import type { TimeCorrectionFact } from './types';
 

@@ -1,5 +1,5 @@
 import type { OfferLetterhead } from '@/lib/company-profile/letterhead';
-import { addLocalDays } from '@/lib/date-time/berlin';
+import { addLocalDays } from '@werkflow/domain/berlin';
 import { formatGermanDate } from '@/lib/utils';
 
 import type { BusinessDocument, DocumentPosition, DocumentTotals } from './model';

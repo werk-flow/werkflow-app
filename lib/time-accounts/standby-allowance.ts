@@ -3,7 +3,7 @@ import {
   formatBerlinLocalDate,
   getLocalWeekday,
   resolveBerlinWallTime,
-} from '@/lib/date-time/berlin';
+} from '@werkflow/domain/berlin';
 
 /**
  * The Bereitschaftspauschale (werk-flow/werkflow-planning#684): a flat amount

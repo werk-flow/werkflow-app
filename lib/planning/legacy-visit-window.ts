@@ -1,4 +1,4 @@
-import { addLocalDays, parseBerlinDateTimeInput, resolveBerlinWallTime } from '@/lib/date-time/berlin';
+import { addLocalDays, parseBerlinDateTimeInput, resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import type { MaterializedOccurrence } from './types';
 
 /** When a visit takes place: an instant range, or a range of Berlin days. */

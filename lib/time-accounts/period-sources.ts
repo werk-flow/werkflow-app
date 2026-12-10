@@ -8,7 +8,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 
 import { getCachedOrganizationCalendar } from '@/lib/data/cached';
-import { addLocalDays, resolveBerlinWallTime } from '@/lib/date-time/berlin';
+import { addLocalDays, resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { loadSchoolDaySpansByRecord } from '@/lib/personnel/school-day-server';
 import { loadActiveSicknessSpansByRecord } from '@/lib/sickness/server';
 import type { AdminClient } from '@/lib/supabase/admin';

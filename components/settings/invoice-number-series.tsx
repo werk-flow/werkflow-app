@@ -14,7 +14,7 @@ import { Field } from '@/components/ui/field';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { Input } from '@/components/ui/input';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import type { InvoiceNumbering, InvoiceNumberSeries, NumberSeriesValues } from '@/lib/invoices/settings';
 import { deleteInvoiceNumberSeries, saveInvoiceNumberSeries } from '@/lib/invoices/settings-actions';
 import { INVOICE_KIND_LABELS, INVOICE_KINDS, type InvoiceKind } from '@/lib/invoices/types';

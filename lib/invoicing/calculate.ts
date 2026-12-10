@@ -3,7 +3,7 @@
 // on the sum of that rate's line amounts (BR-CO-17), and the totals are sums
 // of those (BR-CO-10 to BR-CO-16). Integer cents throughout.
 
-import { addLocalDays } from '@/lib/date-time/berlin';
+import { addLocalDays } from '@werkflow/domain/berlin';
 import { lineAmountCents } from '@/lib/inventory/line-amount';
 
 import type {

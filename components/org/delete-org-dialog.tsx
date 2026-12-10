@@ -21,7 +21,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure, SHARED_FAILURE_MESSAGES } from '@/lib/action-messages';
+import { describeFailure, SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import { loadDocument } from '@/lib/navigation/document-load';
 import { deleteOrganization, type DeleteOrgResult } from '@/lib/org/delete-action';
 import type { OrganizationDeletionScope } from '@/lib/org/types';

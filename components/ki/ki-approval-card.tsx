@@ -7,7 +7,7 @@ import { ErrorText } from '@/components/ui/error-text';
 import { TextLink } from '@/components/ui/text-link';
 import { useServerAction } from '@/hooks/use-server-action';
 import { useWallClockTick } from '@/hooks/use-wall-clock-tick';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { type DecideKiChangesResult, decideKiChanges } from '@/lib/ai/approval-actions';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import type { AiApprovalCard, AiThreadRow, AiToolRow } from '@/lib/ai/thread-types';

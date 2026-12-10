@@ -12,7 +12,7 @@ import {
   type DispatchOverviewOccurrence,
   type DispatchRecipientView,
 } from '@/lib/dispatch/types';
-import { addLocalDays, getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { addLocalDays, getBusinessTodayIso } from '@werkflow/domain/berlin';
 
 export type DispatchPanelOpenChallenge = {
   entry: DispatchOverviewOccurrence;

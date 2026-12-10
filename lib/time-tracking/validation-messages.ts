@@ -1,4 +1,4 @@
-import type { FailureFacts, FailureSentence } from '@/lib/action-messages';
+import type { FailureFacts, FailureSentence } from '@werkflow/copy/action-messages';
 import { formatBerlin, formatBerlinTime } from '@/lib/utils';
 
 // The one home of the time rule sentences (lib/time-tracking/validation.ts).

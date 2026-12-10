@@ -9,8 +9,12 @@ import { PROPERTY_RUNS_VARIABLE, PROPERTY_SEED_VARIABLE } from '../lib/testing/p
 // with its counterexample. It runs through the unit runner, inside the workspace lock.
 const RANDOM_RUNS = '2000';
 const repositoryRoot = resolve(import.meta.dir, '..');
-const propertyTests = readdirSync(resolve(repositoryRoot, 'lib'), { recursive: true, encoding: 'utf8' })
-  .map((name) => `./lib/${name.split('\\').join('/')}`)
+const propertyTests = ['lib', 'packages']
+  .flatMap((root) =>
+    readdirSync(resolve(repositoryRoot, root), { recursive: true, encoding: 'utf8' }).map(
+      (name) => `./${root}/${name.split('\\').join('/')}`,
+    ),
+  )
   .filter((file) => file.endsWith('.property.test.ts'))
   .sort();
 const run = spawnSync(

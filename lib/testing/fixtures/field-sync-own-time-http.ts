@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { setSystemTime } from 'bun:test';
 import { ownTimeSchema } from '@werkflow/contracts/own-time';
-import { addLocalDays, getLocalDayEnd, getLocalDayStart } from '@/lib/date-time/berlin';
+import { addLocalDays, getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
 import {
   CALLER_ID,
   ORGANIZATION_A,

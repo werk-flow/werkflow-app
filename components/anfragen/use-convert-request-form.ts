@@ -5,7 +5,7 @@ import { useRef, useState } from 'react';
 import { useBanner } from '@/components/ui/banner';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSuggestedRecordNumber } from '@/hooks/use-suggested-record-number';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { convertRequestToJob, convertRequestToProject } from '@/lib/requests/actions';
 import { convertRequestToOffer } from '@/lib/requests/offer-conversion-actions';
 import { requestUrgencyToJobPriority, type ClientRequest } from '@/lib/requests/types';

@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { ErrorText } from '@/components/ui/error-text';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { useBusyIds } from '@/hooks/use-busy-id';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { formatFileSize } from '@/lib/documents/format';
 import { loadDocument } from '@/lib/navigation/document-load';
 import { downloadOrganizationExportPart } from '@/lib/org-export/actions';

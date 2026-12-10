@@ -2,14 +2,14 @@
 // updates, new breaks and removed breaks are applied one Server Action at a
 // time, and every applied step is rolled back when a later one is refused.
 
-import { SHARED_FAILURE_MESSAGES } from '@/lib/action-messages';
+import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import { addManualEntry, deleteEntry, updateEntry } from '@/lib/time-tracking/entry-write-actions';
 import {
   isDateInClosedPeriod,
   isEntryInClosedPeriod,
   type ClosedTimePeriod,
 } from '@/lib/time-tracking/closed-period-dates';
-import { formatBerlinLocalDate } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import type { TimeEntry, WorkSession } from '@/lib/time-tracking/types';
 import { closeEntryDetailsWithRequest, type EntryDetailsCommandContext } from './entry-details-commands';
 import { formatActionError } from './entry-details-labels';

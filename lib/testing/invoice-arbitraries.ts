@@ -1,14 +1,14 @@
 import fc from 'fast-check';
 import type { PriceQuantity } from '@/lib/inventory/line-amount';
 import { EMPTY_COMPANY_PROFILE_DETAILS } from '@/lib/company-profile/profile';
-import { addLocalDays } from '@/lib/date-time/berlin';
+import { addLocalDays } from '@werkflow/domain/berlin';
 import { calculateInvoice } from '@/lib/invoicing/calculate';
 import type { InvoiceDraft, InvoiceTax } from '@/lib/invoicing/model';
 import { STANDARD_RATE_INVOICE } from '@/lib/invoicing/fixtures/reference-invoices';
 import type { IssueSnapshot } from '@/lib/invoices/issue-model';
 import { INVOICE_LINE_SOURCE_KINDS, type InvoiceLineSource } from '@/lib/invoices/line-sources';
 import { INVOICE_TAX_RATES, type InvoiceLineValues, type InvoiceTerms } from '@/lib/invoices/types';
-import { berlinDateArbitrary } from './berlin-arbitraries';
+import { berlinDateArbitrary } from '@werkflow/domain/fixtures/berlin-arbitraries';
 
 /**
  * Inputs for property tests of invoice amounts, and an oracle for the one rounding rule of the

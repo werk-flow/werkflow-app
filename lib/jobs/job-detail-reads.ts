@@ -4,7 +4,7 @@ import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { toClientContact, toClientSite } from '@/lib/clients/relation-rows';
 import type { ClientContact, ClientSite } from '@/lib/clients/types';
 import { logReadFailure } from '@/lib/data/read-request-cache';
-import { formatBerlinLocalDate, getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate, getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { formatEmployeeRecordName } from '@/lib/personnel/types';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import {

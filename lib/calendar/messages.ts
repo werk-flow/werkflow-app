@@ -15,7 +15,7 @@
  * the calendar names a more specific next step.
  */
 
-import { describeFailure, SHARED_FAILURE_MESSAGES, type FailureFacts } from '@/lib/action-messages';
+import { describeFailure, SHARED_FAILURE_MESSAGES, type FailureFacts } from '@werkflow/copy/action-messages';
 import { TIME_VALIDATION_MESSAGES } from '@/lib/time-tracking/validation-messages';
 
 /** Codes returned by the actions the calendar calls (scanned by the unit test). */

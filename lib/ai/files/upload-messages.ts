@@ -1,4 +1,4 @@
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { AI_UPLOAD_LIMITS } from '@/lib/ai/limits';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 

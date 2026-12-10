@@ -3,7 +3,7 @@
 // ./actions.ts feed this from the owning domains. Unit-tested in
 // resolution.test.ts; browser specs assert the surface, not these rules.
 
-import { formatBerlinLocalDate } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import type { VacationRequest } from '@/lib/vacation/types';
 import {
   attentionItemKey,
