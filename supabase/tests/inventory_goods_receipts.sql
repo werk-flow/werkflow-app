@@ -42,7 +42,10 @@ values ('c19b0000-0000-4000-8000-000000000010', 'c19b0000-0000-4000-8000-0000000
   'c19b0000-0000-4000-8000-000000000060', 'NR-CU15', 'coil', 1, 50, true),
 -- 3 packs of tape hold 2 m: one pack is no whole number of millimetres.
   ('c19b0000-0000-4000-8000-000000000010', 'c19b0000-0000-4000-8000-000000000023',
-  'c19b0000-0000-4000-8000-000000000060', 'NR-DB15', 'package', 3, 2, true);
+  'c19b0000-0000-4000-8000-000000000060', 'NR-DB15', 'package', 3, 2, true),
+-- 10 rolls of the same tape hold 1 m: one roll is 0.1 m.
+  ('c19b0000-0000-4000-8000-000000000010', 'c19b0000-0000-4000-8000-000000000023',
+  'c19b0000-0000-4000-8000-000000000060', 'NR-DB15-R', 'roll', 10, 1, false);
 insert into public.inventory_locations (id, organization_id, name, location_type)
 values ('c19b0000-0000-4000-8000-000000000030', 'c19b0000-0000-4000-8000-000000000010', 'Hauptlager', 'storage'),
   ('c19b0000-0000-4000-8000-000000000032', 'c19b0000-0000-4000-8000-000000000011', 'Fremdlager', 'storage');
@@ -134,7 +137,7 @@ begin
   end if;
   if pg_temp.refusal(format('select public.book_goods_receipt(%L, %L, %L, %L, %L)', org, admin, f.lager_order,
       'c19b0000-0000-4000-8000-0000000000b1', jsonb_build_array(jsonb_build_object('orderLineId', f.lager_line,
-        'quantity', 49, 'unit', 'piece')))) is distinct from 'attempt_changed' then
+        'quantity', 49, 'unit', 'piece')))) is distinct from 'goods_receipt_idempotency_conflict' then
     raise exception 'a repeat with other lines must be refused';
   end if;
   if pg_temp.refusal(format('select public.book_goods_receipt(%L, %L, %L, gen_random_uuid(), %L)', org, admin,
@@ -235,6 +238,15 @@ begin
       is distinct from 2
     or (select state from public.inventory_purchase_orders where id = ordered) is distinct from 'geliefert' then
     raise exception 'split deliveries in the order''s unit must add up to the ordered base quantity';
+  end if;
+  ordered := public.create_purchase_order(org, admin, gen_random_uuid(), 'c19b0000-0000-4000-8000-000000000060',
+    null, null, 'c19b0000-0000-4000-8000-000000000030', 'bestellt', null, null, jsonb_build_array(
+      jsonb_build_object('supplierArticleNumber', 'NR-DB15-R', 'quantity', 1, 'unitText', 'Rolle', 'unit', 'roll')));
+  outcome := pg_temp.refusal(format('select public.book_goods_receipt(%L, %L, %L, gen_random_uuid(), %L)',
+    org, admin, ordered, jsonb_build_array(jsonb_build_object('supplierArticleNumber', 'NR-DB15-R',
+      'quantity', 1.001, 'unit', 'roll'))));
+  if outcome is distinct from 'receipt_exceeds_order' then
+    raise exception '1.001 rolls of 1 ordered must be refused, though 0.1001 m rounds to the ordered 0.1 m: %', outcome;
   end if;
 end $$;
 

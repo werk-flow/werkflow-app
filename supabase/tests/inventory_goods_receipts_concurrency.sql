@@ -2,8 +2,8 @@
 -- migration 20271020230000_book_goods_receipts.sql). The order row serializes
 -- its receipts: the second waits for the first, then sees what the first
 -- received, so together they never book more than ordered. A concurrent repeat
--- under the first receipt's operation id waits on its claim of that key and
--- then answers the first receipt. A receipt onto the job with two lines of one
+-- under the first receipt's operation id waits on its advisory lock and then
+-- answers the first receipt. A receipt onto the job with two lines of one
 -- article locks both lines before the article's reservation lock, so a
 -- reservation that holds the second line and then takes that lock never
 -- deadlocks with it.

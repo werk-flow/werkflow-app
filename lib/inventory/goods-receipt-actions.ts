@@ -30,6 +30,7 @@ const receiptRefusal = writeRefusalFor(
     'work_cancelled',
     'material_line_not_found',
     'material_line_cancelled',
+    'goods_receipt_idempotency_conflict',
   ]),
 );
 

@@ -54,7 +54,7 @@ function receiptMessages(target: PurchaseOrderDetail['target']['kind']) {
     material_line_not_found:
       'Eine Position ist auf dem Auftrag nicht mehr geplant. Buche die Ware in ein Lager.',
     material_line_cancelled: 'Eine Position wurde auf dem Auftrag entfernt. Buche die Ware in ein Lager.',
-    attempt_changed:
+    goods_receipt_idempotency_conflict:
       'Dieser Wareneingang wurde schon mit anderen Angaben gebucht. Schließe das Formular und prüfe die Wareneingänge.',
   };
 }

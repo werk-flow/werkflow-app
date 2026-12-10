@@ -146,6 +146,8 @@ function unlockedJobProjectCopies(functions: readonly DatabaseFunction[]): strin
 const RETRY_KEY_EXEMPTIONS: Readonly<Record<string, string>> = {
   'public.get_invoice_created_by_attempt(uuid, uuid, uuid)':
     'a read: it names the invoice an earlier attempt created and writes nothing',
+  'public.book_goods_receipt(uuid, uuid, uuid, uuid, jsonb, timestamp with time zone, text, text, text, uuid)':
+    'a SECURITY DEFINER write, which security_boundaries.sql forbids to reach claim_write_attempt (service_role executes it); under an advisory lock on its key it compares the full request and refuses a changed one (goods_receipt_idempotency_conflict)',
 };
 
 const RETRY_KEY = /^p_(?:[a-z_0-9]*attempt_key|idempotency_key|operation_id)$/;
