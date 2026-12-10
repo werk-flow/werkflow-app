@@ -40,11 +40,14 @@ function scoreReading(page: Page): ReadingScore {
   return {
     uprightWords: upright,
     sidewaysWords: shaped.length - upright,
-    // Summed in whole thousandths, so the same confidences in another order tie exactly.
+    // Summed in whole millionths, Tesseract's TSV precision, so the same
+    // confidences in another order give the same mean and none is rounded away.
     meanConfidence:
       confidences.length === 0
         ? 0
-        : confidences.reduce((sum, value) => sum + Math.round(value * 1000), 0) / confidences.length / 1000,
+        : confidences.reduce((sum, value) => sum + Math.round(value * 1_000_000), 0) /
+          confidences.length /
+          1_000_000,
   };
 }
 

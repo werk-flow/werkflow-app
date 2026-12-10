@@ -148,7 +148,7 @@ describe('structure probe rotation choice', () => {
     });
   });
 
-  test('the same confidences in another order tie, and OSD’s rotation wins', () => {
+  test('the same confidences in another order tie and OSD’s rotation wins; a mean higher in the fourth decimal wins', () => {
     const scores = [80, 90.003, 89.999, 90];
     const reading = (order: readonly number[]) =>
       pageOf(order.map((confidence) => word('Datum', confidence, 'upright')));
@@ -159,6 +159,16 @@ describe('structure probe rotation choice', () => {
       ).read,
     );
     expect(result.ok && result.page.ocr?.rotation).toBe(0);
+    // A higher mean in the fourth decimal still wins.
+    const closer = readUpright(
+      { rotation: 0, rotationConfidence: 4 },
+      fakeReader((rotation, contrastRaised) =>
+        contrastRaised || rotation > 90
+          ? EMPTY
+          : reading(rotation === 0 ? [90.000504, 89.999512] : [90.000488, 90.000488]),
+      ).read,
+    );
+    expect(closer.ok && closer.page.ocr?.rotation).toBe(90);
   });
 
   test('a failed read with the contrast raised keeps the best plain reading and records the failure', () => {
