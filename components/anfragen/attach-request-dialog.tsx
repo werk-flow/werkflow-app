@@ -23,7 +23,7 @@ import { SectionError } from '@/components/ui/section-error';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useReportPending } from '@/hooks/use-report-pending';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { attachRequestToWork } from '@/lib/requests/attach-actions';
 import { WORK_TARGET_KIND_LABELS, requestWorkHref, type RequestWorkTarget } from '@/lib/requests/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';

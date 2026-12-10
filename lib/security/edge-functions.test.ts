@@ -1,3 +1,4 @@
+// check:changed scans supabase/functions/** .github/scripts/deploy-edge-functions.sh .github/{workflows,held-workflows}/{staging,release,rollback}.yml
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

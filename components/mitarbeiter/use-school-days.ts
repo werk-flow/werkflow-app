@@ -5,7 +5,7 @@ import { useCallback, useState } from 'react';
 import { useBanner } from '@/components/ui/banner';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { logError } from '@/lib/logging';
 import { cancelSchoolDay } from '@/lib/personnel/school-day-actions';

@@ -18,7 +18,7 @@ import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { usePendingTask } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import type { ActionResult } from '@/lib/action-result';
 import type { JobEntityOption } from '@/lib/jobs/option-types';
 import type { SavePackageInput } from '@/lib/price-catalog/action-schemas';

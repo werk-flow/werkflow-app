@@ -68,7 +68,7 @@ async function render(draft: InvoiceDraft, letterhead: Letterhead): Promise<Uint
   if (!check.valid)
     throw new Error(`${draft.number} fails the EN 16931 rules: ${JSON.stringify(check.errors)}`);
   // A final invoice is titled as the app titles it.
-  const title = invoice.deductions.length ? 'Schlussrechnung' : undefined;
+  const title = invoice.deductions.length && invoice.typeCode === '380' ? 'Schlussrechnung' : undefined;
   return renderEInvoicePdf(invoiceDocument(invoice, letterhead, title), xml);
 }
 

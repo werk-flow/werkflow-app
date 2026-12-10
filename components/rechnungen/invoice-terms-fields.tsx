@@ -100,7 +100,7 @@ function PaymentFields({ form, onChange, errors, disabled }: Props) {
           />
         </Field>
         <Field
-          label="innerhalb Tagen"
+          label="Skontofrist in Tagen"
           htmlFor={TERM_FIELD_IDS.discountDays}
           error={errors[TERM_FIELD_IDS.discountDays]}
         >

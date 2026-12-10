@@ -1,7 +1,7 @@
 import { INVOICE_CHECK_UNAVAILABLE_MESSAGE } from '@/lib/invoices/types';
 import type { CompanyDocumentProfile } from '@/lib/company-profile/profile';
 import { readCompanyProfile, readOfferLetterhead } from '@/lib/company-profile/reads';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { getCachedMemberships } from '@/lib/data/cached';
 import { withReadRequest } from '@/lib/data/read-request-cache';
 import { renderEInvoicePdf } from '@/lib/document-rendering/e-invoice';

@@ -9,7 +9,7 @@ import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import { SectionTitle } from '@/components/shared/section-title';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { cancelPurchaseOrder } from '@/lib/inventory/order-actions';
 import {
   canCancelPurchaseOrder,

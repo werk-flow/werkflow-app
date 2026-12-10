@@ -1,0 +1,15 @@
+{
+  "name": "@werkflow/copy",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./action-messages": "./src/action-messages.ts",
+    "./field-sync": "./src/field-sync.ts"
+  },
+  "dependencies": {
+    "@werkflow/contracts": "workspace:*",
+    "@werkflow/domain": "workspace:*"
+  }
+}

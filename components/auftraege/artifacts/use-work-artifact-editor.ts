@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateA
 
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useClientRead } from '@/hooks/use-client-read';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import type { ActionResult } from '@/lib/action-result';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { requiredWorkArtifactFields, workArtifactFieldIssues } from '@/lib/work-artifacts/field-rules';

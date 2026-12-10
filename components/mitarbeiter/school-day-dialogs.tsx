@@ -20,8 +20,8 @@ import { Field } from '@/components/ui/field';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { describeFailure } from '@werkflow/copy/action-messages';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { logError } from '@/lib/logging';
 import { endSchoolDay } from '@/lib/personnel/school-day-actions';
 import {

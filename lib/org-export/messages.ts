@@ -1,4 +1,4 @@
-import type { SharedFailureCode } from '@/lib/action-result';
+import type { SharedFailureCode } from '@werkflow/contracts/action-result';
 
 // The failure codes of the organization export and their German sentences.
 // A part's stored failure reason reads through the same map.

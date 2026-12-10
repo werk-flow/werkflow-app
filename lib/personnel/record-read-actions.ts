@@ -4,7 +4,7 @@ import { logReadFailure } from '@/lib/data/read-request-cache';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import {
   hasPendingInviteEmbed,
   toEmployeeRecord,

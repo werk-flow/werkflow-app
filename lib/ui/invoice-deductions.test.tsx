@@ -13,6 +13,7 @@ const DRAFT: ComponentProps<typeof InvoiceDeductions>['invoice'] = {
   deductions: [],
   deductibleCount: 0,
   nonDeductibleCount: 1,
+  allowances: [],
   nonDeductible: [
     {
       invoiceNumber: 'AR-2027-004',

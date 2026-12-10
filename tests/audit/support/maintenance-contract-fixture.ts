@@ -1,4 +1,4 @@
-import { addLocalMonthsClamped, formatBerlinLocalDate } from '../../../lib/date-time/berlin';
+import { addLocalMonthsClamped, formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import {
   readMaintenanceContract,
   readContractPlanRevision,

@@ -1,4 +1,5 @@
 // Rule test: a detail page and its loading skeleton share their columns, and the columns follow the content width.
+// check:changed scans {app,components}/**/*.{ts,tsx}
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

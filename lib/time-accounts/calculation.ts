@@ -1,4 +1,4 @@
-import { addLocalDays, formatBerlinLocalDate, resolveBerlinWallTime } from '@/lib/date-time/berlin';
+import { addLocalDays, formatBerlinLocalDate, resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import {
   standbyCountsOn,
   standbyIsWorkingTime,

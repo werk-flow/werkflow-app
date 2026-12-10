@@ -5,7 +5,7 @@ import { useReportPending } from '@/hooks/use-report-pending';
 import { DialogBody, DialogFooter } from '@/components/ui/dialog';
 import { ErrorText } from '@/components/ui/error-text';
 import { useBanner } from '@/components/ui/banner';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { createProject, type CreateProjectInput } from '@/lib/projects/actions';
 import { type Job, type Project } from '@/lib/jobs/types';

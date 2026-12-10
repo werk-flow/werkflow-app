@@ -1,5 +1,5 @@
 import type { ActionFailure } from '@/lib/action-result';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import type { StrandedResponsibilityFailure } from '@/lib/members/actions';
 import { RESPONSIBILITY_LABELS, type OrganizationResponsibility } from '@/lib/responsibilities/types';
 

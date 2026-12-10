@@ -6,15 +6,15 @@ Rechnungen
 Rechnungen
 Rechnungsnummern und die Zahlungsbedingungen, mit denen ein neuer Rechnungsentwurf beginnt.
 Gilt für Haustechnik Krämer GmbH
-Nummernkreis und Zahlungsbedingungen
-Rechnungsnummern
-Die nächste Rechnung erhält die Nummer
-RE-2026-001
-.
-Präfix, Jahr, Stellen und nächste Nummer legst du einmal vor der ersten Rechnung fest, zum Beispiel um die Nummern deiner bisherigen Software fortzuführen. Kürzere Nummern beginnen mit Nullen.
-Präfix
-Mindestens Stellen
+Nummernkreise
+Jeder Nummernkreis vergibt seine Nummern lückenlos und nur einmal. Einen neuen Nummernkreis startest du mit der nächsten Nummer deiner bisherigen Software.
+Standard
 Nächste Nummer
-Jahr in der Nummer
-Die Nummer enthält das Jahr des Rechnungsdatums und beginnt jedes Jahr wieder bei 1.
+RE-2026-001
+·
+Für Rechnung, Anzahlungsrechnung, Abschlagsrechnung, Schlussrechnung
+Bearbeiten
+Nummernkreis hinzufügen
+Nummernkreis je Rechnungsart
+Jede Rechnung erhält ihre Nummer aus dem Nummernkreis ihrer Art. Eine Stornorechnung bleibt im Nummernkreis der Rechnung, die sie storniert.
 Nicht eingestempelt

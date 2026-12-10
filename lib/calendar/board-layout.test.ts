@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test';
-import * as berlin from '@/lib/date-time/berlin';
+import * as berlin from '@werkflow/domain/berlin';
 import { boardColumns, minutesOfDay, mondayOf, packLanes } from './board-layout';
 
 describe('board columns', () => {

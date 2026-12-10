@@ -1,7 +1,7 @@
 import type { MaintenanceNextAction, MaintenanceScopeOutcome } from '@/lib/maintenance/types';
 import type { WorkArtifactMeasurementUnit, WorkArtifactVisibility } from '@/lib/work-artifacts/types';
 import { WORK_ARTIFACT_UNIT_LABELS } from '@/lib/work-artifacts/types';
-import { formatBerlinLocalDate } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { formatBerlin, formatGermanDate } from '@/lib/utils';
 
 import type { ServiceReport } from './model';

@@ -9,7 +9,7 @@ import type {
 } from './types';
 import { DEFAULT_DAILY_TARGET_MINUTES } from '@/lib/personnel/targets';
 import { MANAGED_ROLES } from './types';
-import { getLocalDayEnd, getLocalDayStart, isSameLocalDay } from '@/lib/date-time/berlin';
+import { getLocalDayEnd, getLocalDayStart, isSameLocalDay } from '@werkflow/domain/berlin';
 import { getEffectiveTimeEntries } from './effective-entries';
 import { entryBusinessDate } from './closed-period-dates';
 import {

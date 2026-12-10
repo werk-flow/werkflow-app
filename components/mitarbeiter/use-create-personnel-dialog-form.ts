@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useBanner } from '@/components/ui/banner';
 import { useServerAction } from '@/hooks/use-server-action';
 import { useSuggestedRecordNumber } from '@/hooks/use-suggested-record-number';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { createPersonnelRecord } from '@/lib/personnel/actions';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 

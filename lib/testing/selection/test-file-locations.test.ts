@@ -1,11 +1,12 @@
-// Rule test: a file named like a test sits where a runner executes it; a unit test outside lib/ never runs.
+// Rule test: a file named like a test sits where a runner executes it; unit tests run under lib/ and packages/.
+// check:changed scans **/*[._]{test,spec}.{,c,m}{j,t}s{,x} **/.gitignore
 import { describe, expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 
-// bunfig.toml roots Bun's test discovery at lib/, and group unit:all
-// (test-groups.ts) lists lib/**/*.test.{ts,tsx,mjs} and the phone app's
-// apps/mobile/src/**/*.test.{ts,tsx}, which scripts/run-unit-tests.ts names. Playwright and
+// The unit runner and group unit:all (test-groups.ts) both list
+// lib/**/*.test.{ts,tsx,mjs}, packages/**/*.test.{ts,tsx,mjs} and the phone
+// app's apps/mobile/src/**/*.test.{ts,tsx}. Playwright and
 // tests/ui-contracts/run.ts read tests/**/*.spec.ts, and the group inventory of
 // `bun run test:coverage` checks that each spec belongs to a group. A file named
 // like a test anywhere else runs under no runner and passes by never failing.
@@ -13,7 +14,7 @@ import { resolve } from 'node:path';
 // here together with the group that executes it.
 const TEST_NAME = /[._](?:test|spec)\.[cm]?[jt]sx?$/;
 const RUNNER_LOCATIONS: ReadonlyArray<{ pattern: RegExp; runner: string }> = [
-  { pattern: /^lib\/.+\.test\.(?:ts|tsx|mjs)$/, runner: 'bun run test:unit, group unit:all' },
+  { pattern: /^(?:lib|packages)\/.+\.test\.(?:ts|tsx|mjs)$/, runner: 'bun run test:unit, group unit:all' },
   { pattern: /^apps\/mobile\/src\/.+\.test\.(?:ts|tsx)$/, runner: 'bun run test:unit, group unit:all' },
   {
     pattern: /^tests\/.+\.spec\.ts$/,
@@ -41,7 +42,7 @@ describe('test files sit where a runner executes them', () => {
   test('no test-named file lies outside the runner locations', () => {
     expect(
       misplacedTestFiles(listRepositoryFiles()),
-      `Move a unit test to lib/**/*.test.{ts,tsx,mjs} (the phone app's to apps/mobile/src/) and a browser spec to tests/**/*.spec.ts. Runners: ${RUNNER_LOCATIONS.map((location) => location.runner).join('; ')}.`,
+      `Move a unit test to lib/**/*.test.{ts,tsx,mjs} or packages/**/*.test.{ts,tsx,mjs} (the phone app's to apps/mobile/src/) and a browser spec to tests/**/*.spec.ts. Runners: ${RUNNER_LOCATIONS.map((location) => location.runner).join('; ')}.`,
     ).toEqual([]);
   });
 
@@ -57,6 +58,7 @@ describe('test files sit where a runner executes them', () => {
         'lib/jobs/actions.spec.ts',
         'app/page.spec.tsx',
         'lib/jobs/actions.test.ts',
+        'packages/domain/src/berlin.test.ts',
         'lib/ui/contracts.test.mjs',
         'lib/ui/button.test.tsx',
         'tests/golden/p1-01.spec.ts',

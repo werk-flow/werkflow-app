@@ -23,7 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
 import { useReportPending } from '@/hooks/use-report-pending';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { createPurchaseOrder } from '@/lib/inventory/order-actions';
 import { PURCHASE_ORDER_LINE_LIMIT, type PurchaseOrderTarget } from '@/lib/inventory/order-schemas';
 import { getInventoryUnitLabel } from '@/lib/inventory/types';

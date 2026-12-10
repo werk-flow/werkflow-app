@@ -5,7 +5,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { readCompleteRows, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { resolveActionContext, type ActionContext } from '@/lib/org/action-context';
-import { addLocalDays, getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { addLocalDays, getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { defaultCalendarWindow, parseIsoDateRange, type IsoDateRange } from '@/lib/calendar/date-range';
 import { loadSicknessCalendarPersonNames, loadSicknessReportsForRecord } from './server';
 import {

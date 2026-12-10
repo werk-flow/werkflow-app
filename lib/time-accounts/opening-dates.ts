@@ -1,5 +1,5 @@
 import { isValidIsoDate } from '@/lib/calendar/date-range';
-import { addLocalDays } from '@/lib/date-time/berlin';
+import { addLocalDays } from '@werkflow/domain/berlin';
 import { formatGermanDate } from '@/lib/utils';
 
 /**

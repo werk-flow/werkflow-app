@@ -1,5 +1,5 @@
 import { z } from '@/lib/zod';
-import { addLocalDays, splitTimedIntervalByBerlinDate } from '@/lib/date-time/berlin';
+import { addLocalDays, splitTimedIntervalByBerlinDate } from '@werkflow/domain/berlin';
 import { DEFAULT_DAILY_TARGET_MINUTES, type DailyTarget } from '@/lib/personnel/targets';
 import { evaluateCapacity } from './capacity';
 import type { DailyTargetsByRecord } from './server';

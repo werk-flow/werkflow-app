@@ -11,7 +11,7 @@ import { InlinePending } from '@/components/ui/inline-pending';
 import { Input } from '@/components/ui/input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { removeWholesalerConnection } from '@/lib/wholesaler-access/connection-actions';
 import type { SupplierOption, WholesalerConnectionView } from '@/lib/wholesaler-access/connection-input';
 import {

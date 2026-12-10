@@ -8,7 +8,7 @@
 // and the holiday calendar stand in.
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { EMPTY_HOLIDAY_CALENDAR } from '@/lib/personnel/targets';
 import { isJsonRecord } from '@/lib/supabase/json';
 import {

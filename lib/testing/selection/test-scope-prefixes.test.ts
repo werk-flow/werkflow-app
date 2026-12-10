@@ -1,4 +1,5 @@
 // Rule test: every scope prefix exists and every hook has one feature owner.
+// check:changed scans hooks/*.{ts,tsx}
 import { expect, test } from 'bun:test';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';

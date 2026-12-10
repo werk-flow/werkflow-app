@@ -2,12 +2,13 @@
 // #582's own, the local profile's are marked placeholders, each gap of the queue-wait check is
 // named per kind of executor, and only ci/profile.json on the fetched main picks the active one
 // (lib/testing/ci/profiles.ts).
+// check:changed scans .github/{workflows,held-workflows}/*.yml
 import { afterEach, expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { BERLIN_TIME_ZONE } from '../../date-time/berlin';
+import { BERLIN_TIME_ZONE } from '@werkflow/domain/berlin';
 import { z } from '../../zod';
 import { readWorkflow, workflowsFolder } from '../ci-workflow';
 import { CI_EVENTS, CI_JOBS } from './dag';

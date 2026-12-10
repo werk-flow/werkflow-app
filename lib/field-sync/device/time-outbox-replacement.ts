@@ -1,4 +1,4 @@
-import { getLocalDayStart } from '@/lib/date-time/berlin';
+import { getLocalDayStart } from '@werkflow/domain/berlin';
 import type { LiveClockState, TimeEntry } from '@/lib/time-tracking/types';
 import { correctionScope, type ClockDeviceView, type UnsentTimeEvent } from './time-outbox';
 

@@ -10,7 +10,7 @@ import { InlinePending } from '@/components/ui/inline-pending';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { useServerAction } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import type { AiOrganizationSwitch } from '@/lib/ai/settings';
 import { setAiEnabled } from '@/lib/ai/settings-actions';

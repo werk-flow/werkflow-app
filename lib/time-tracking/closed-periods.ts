@@ -5,7 +5,7 @@ import { logError } from '@/lib/logging';
 import type { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { isDateInClosedPeriod } from './closed-period-dates';
-import { formatBerlinLocalDate } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 
 /**
  * The SQLSTATE the database raises, with the message `period_closed`, for a

@@ -1,4 +1,4 @@
-import { addLocalDays, formatBerlinLocalDate } from '@/lib/date-time/berlin';
+import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { correctionDayOwner } from './timeline-validation';
 import type { TimeCorrectionFact, TimeCorrectionRequest, TimeCorrectionSnapshot } from './types';
 
