@@ -23,6 +23,7 @@ const ownSupplierId = '37500000-0000-4000-8000-000000000030';
 const foreignSupplierId = '37500000-0000-4000-8000-000000000039';
 const foreignImportId = '37500000-0000-4000-8000-000000000049';
 const ownImportId = '37500000-0000-4000-8000-000000000048';
+const ownOmdImportId = '37500000-0000-4000-8000-000000000047';
 const foreignCatalogId = '37500000-0000-4000-8000-000000000059';
 
 const world = installActionWorld({
@@ -31,8 +32,27 @@ const world = installActionWorld({
     { id: foreignSupplierId, organization_id: ORGANIZATION_B, name: 'Fremder Großhandel' },
   ],
   inventory_supplier_catalog_imports: [
-    { id: foreignImportId, organization_id: ORGANIZATION_B, status: 'confirmed', created_by: CALLER_ID },
-    { id: ownImportId, organization_id: ORGANIZATION_A, status: 'confirmed', created_by: CALLER_ID },
+    {
+      id: foreignImportId,
+      organization_id: ORGANIZATION_B,
+      status: 'confirmed',
+      source: 'datanorm',
+      created_by: CALLER_ID,
+    },
+    {
+      id: ownImportId,
+      organization_id: ORGANIZATION_A,
+      status: 'confirmed',
+      source: 'datanorm',
+      created_by: CALLER_ID,
+    },
+    {
+      id: ownOmdImportId,
+      organization_id: ORGANIZATION_A,
+      status: 'staging',
+      source: 'omd',
+      created_by: CALLER_ID,
+    },
   ],
   // A report longer than one part: 20 500 articles whose unit stayed unmapped.
   inventory_supplier_catalog_import_lines: Array.from({ length: 20_500 }, (_, ordinal) => ({
@@ -219,6 +239,20 @@ for (const call of [
   assert.equal(world.rpcCalls[0]?.args.p_organization_id, ORGANIZATION_A);
   assert.equal(world.rpcCalls[0]?.args.p_actor_id, CALLER_ID);
 }
+
+// An OMD batch takes no lines from the browser: only the server's own fetch stages into it
+// (omd-actions.ts), so its prices are the wholesaler's.
+await assertRefused(
+  world,
+  [
+    [
+      'stageWholesalerImportLines',
+      () => imports.stageWholesalerImportLines({ importId: ownOmdImportId, lines: [LINE] }),
+    ],
+  ],
+  { success: false, error: 'import_not_found' },
+  'reads',
+);
 
 // The confirm names the price preview the dialog shows, so it writes only those changes.
 world.rpcCalls.length = 0;

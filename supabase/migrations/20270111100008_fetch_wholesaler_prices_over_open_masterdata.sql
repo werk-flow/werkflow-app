@@ -9,8 +9,9 @@
 -- 2. inventory_item_prices accepts the source 'omd'. The widened check is
 --    added NOT VALID: every existing row passes the narrower old one.
 -- 3. public.open_supplier_catalog_batch opens a batch of a named source, as
---    public.open_supplier_catalog_import does; that one now opens a
---    'datanorm' batch through it, so the previous release's call stays.
+--    public.open_supplier_catalog_import does, and stages the lines it is
+--    given in the same call; that one now opens a 'datanorm' batch through
+--    it, so the previous release's call stays.
 -- 4. public.confirm_supplier_catalog_import, as in
 --    20261217090000_carry_imported_prices_to_own_articles.sql, records the own
 --    articles' prices with the batch's source instead of always 'datanorm'.
@@ -43,7 +44,8 @@ alter table public.inventory_item_prices
   check (source in ('manual', 'csv_import', 'datanorm', 'carried_over', 'omd')) not valid;
 
 -- 3. Opens a batch of p_source for one supplier of the organization, as in
--- 20261214090001_keep_a_supplier_catalog_beside_the_own_articles.sql.
+-- 20261214090001_keep_a_supplier_catalog_beside_the_own_articles.sql, and
+-- stages p_lines in it when given: one OMD answer opens and stages in one call.
 -- Refusals: not_authorized, supplier_not_found, invalid_input.
 create function public.open_supplier_catalog_batch(
   p_organization_id uuid,
@@ -54,7 +56,8 @@ create function public.open_supplier_catalog_batch(
   p_header jsonb,
   p_rebate_groups jsonb,
   p_skipped jsonb,
-  p_source text
+  p_source text,
+  p_lines jsonb
 )
 returns uuid
 language plpgsql
@@ -107,6 +110,9 @@ begin
   exception when check_violation or not_null_violation or invalid_datetime_format or datetime_field_overflow then
     raise exception 'invalid_input';
   end;
+  if p_lines is not null then
+    perform public.stage_supplier_catalog_import_lines(p_organization_id, p_actor_id, v_import_id, p_lines);
+  end if;
   return v_import_id;
 end;
 $$;
@@ -130,7 +136,7 @@ set search_path to ''
 as $$
   select public.open_supplier_catalog_batch(
     p_organization_id, p_actor_id, p_supplier_id, p_file_names, p_content_hash, p_header, p_rebate_groups,
-    p_skipped, 'datanorm'
+    p_skipped, 'datanorm', null
   );
 $$;
 
@@ -484,7 +490,7 @@ begin
 end;
 $$;
 
-revoke all on function public.open_supplier_catalog_batch(uuid, uuid, uuid, text[], text, jsonb, jsonb, jsonb, text)
+revoke all on function public.open_supplier_catalog_batch(uuid, uuid, uuid, text[], text, jsonb, jsonb, jsonb, text, jsonb)
   from public, anon, authenticated, service_role;
-grant execute on function public.open_supplier_catalog_batch(uuid, uuid, uuid, text[], text, jsonb, jsonb, jsonb, text)
+grant execute on function public.open_supplier_catalog_batch(uuid, uuid, uuid, text[], text, jsonb, jsonb, jsonb, text, jsonb)
   to service_role;

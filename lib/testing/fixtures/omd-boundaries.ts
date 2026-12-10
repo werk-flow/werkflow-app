@@ -182,13 +182,14 @@ try {
     importId: openedImportId,
     surcharged: [],
   });
-  const [opened, staged] = world.rpcCalls;
+  // The batch opens with its line in one call, so no half-written draft is left behind.
+  assert.equal(world.rpcCalls.length, 1);
+  const [opened] = world.rpcCalls;
   assert.equal(opened?.name, 'open_supplier_catalog_batch');
   assert.equal(opened?.args.p_source, 'omd');
   assert.equal(opened?.args.p_supplier_id, ownSupplierId);
   assert.equal(opened?.args.p_organization_id, ORGANIZATION_A);
-  assert.equal(staged?.name, 'stage_supplier_catalog_import_lines');
-  assert.deepEqual(staged?.args.p_lines, [
+  assert.deepEqual(opened?.args.p_lines, [
     {
       ordinal: 0,
       kind: 'article',
@@ -242,17 +243,56 @@ try {
     ],
   );
 
-  // A brake from the wholesaler ends the part: what arrived stays staged, nothing after it is asked.
+  // A brake from the wholesaler ends the part after its group: the group's other answers stay
+  // staged, even one that arrived after the brake, and the braked article stays as it is.
   tableRows(world, 'inventory_item_suppliers').splice(
     1,
     0,
     reference(ORGANIZATION_A, '77000000-0000-4000-8000-000000000025', ownSupplierId, 'status-429'),
   );
   world.rpcCalls.length = 0;
-  const braked = await omd.fetchOmdPriceRefreshPart({ importId: ownImportId, after: null });
-  assert.ok(braked.success);
-  assert.equal(braked.outcome.stopped, 'throttled');
-  assert.equal(braked.outcome.next, null);
+  assert.deepEqual(await omd.fetchOmdPriceRefreshPart({ importId: ownImportId, after: null }), {
+    success: true,
+    outcome: {
+      read: 4,
+      staged: 2,
+      surcharged: [],
+      refused: [{ articleNumber: 'status-404', reason: OMD_FAILURE_REASONS.not_found }],
+      next: null,
+      stopped: 'throttled',
+    },
+  });
+  const brakedLines = world.rpcCalls[0]?.args.p_lines;
+  assert.ok(Array.isArray(brakedLines));
+  assert.deepEqual(
+    brakedLines.map((line: Record<string, unknown>) => line.article_number),
+    ['NR-1801', 'status-404', 'NR-1802'],
+  );
+
+  // A connection that moves to another supplier between the action's two reads opens nothing
+  // for the supplier asked for: its login and customer number are the other supplier's.
+  const movedSupplierId = '77000000-0000-4000-8000-000000000033';
+  const moved = sealSecret(standIn.login.password, {
+    organizationId: ORGANIZATION_A,
+    supplierId: movedSupplierId,
+    field: 'password',
+  });
+  assert.ok(moved.ok);
+  connection.password_ciphertext = moved.sealed.ciphertext;
+  let supplierReads = 0;
+  Object.defineProperty(connection, 'supplier_id', {
+    configurable: true,
+    enumerable: true,
+    get: () => (++supplierReads > 1 ? movedSupplierId : ownSupplierId),
+  });
+  const asked = standIn.requests.length;
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await omd.fetchOmdArticlePrice({ itemId: ownItemId }), {
+    success: false,
+    error: 'not_connected',
+  });
+  assert.equal(world.rpcCalls.length, 0, 'a moved connection opened a batch');
+  assert.equal(standIn.requests.length, asked, 'a moved connection asked the wholesaler');
 
   // The client logs only a fixed code, the status and the wholesaler key.
   const leaked = logged.filter((line) =>

@@ -23592,6 +23592,7 @@ export type Database = {
           p_content_hash: string;
           p_file_names: string[];
           p_header: Json;
+          p_lines: Json;
           p_organization_id: string;
           p_rebate_groups: Json;
           p_skipped: Json;

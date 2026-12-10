@@ -104,6 +104,8 @@ async function openOmdAccess(
       : { success: false, error: 'not_connected' };
   }
   const { login } = opened;
+  // The connection may have moved to another supplier since the read above.
+  if (login.supplierId !== supplierId) return { success: false, error: 'not_connected' };
   const clientId = omdClientId(login.wholesaler.key);
   if (!login.wholesaler.omd || !clientId) return { success: false, error: 'connection_unavailable' };
   return {
@@ -161,11 +163,15 @@ function stagedLine(articleNumber: string, answer: ArticleAnswer, ordinal: numbe
   };
 }
 
-/** Opens a draft OMD batch for a supplier; its random hash never matches a delivery's, so no repeat warning. */
+/**
+ * Opens a draft OMD batch for a supplier with its first lines, in one call; its
+ * random hash never matches a delivery's, so no repeat warning.
+ */
 async function openOmdBatch(
   context: ActionContext,
   supplierId: string,
   supplierName: string,
+  lines: StagedImportLine[] | null,
 ): Promise<ActionResult<{ importId: string }>> {
   const { data, error } = await createSupabaseAdminClient().rpc(
     'open_supplier_catalog_batch',
@@ -185,6 +191,7 @@ async function openOmdBatch(
       p_rebate_groups: [],
       p_skipped: [],
       p_source: 'omd',
+      p_lines: lines,
     }),
   );
   if (error) return refusal(error, 'save_failed', 'openOmdBatch: open failed');
@@ -242,10 +249,10 @@ export async function fetchOmdArticlePrice(
   if (!access.success) return access;
   const answer = await fetchArticle(access.access, articleNumber);
   if (!answer.success) return answer;
-  const opened = await openOmdBatch(context, reference.supplier_id, access.access.supplierName);
+  const opened = await openOmdBatch(context, reference.supplier_id, access.access.supplierName, [
+    stagedLine(articleNumber, answer, 0),
+  ]);
   if (!opened.success) return opened;
-  const staged = await stageLines(context, opened.importId, [stagedLine(articleNumber, answer, 0)]);
-  if (!staged.success) return staged;
   return {
     success: true,
     importId: opened.importId,
@@ -303,7 +310,7 @@ export async function startOmdPriceRefresh(
   // The access must open before a batch exists, so a missing login changes nothing.
   const access = await openOmdAccess(context, supplier.id);
   if (!access.success) return access;
-  const opened = await openOmdBatch(context, supplier.id, access.access.supplierName);
+  const opened = await openOmdBatch(context, supplier.id, access.access.supplierName, null);
   return opened.success ? { success: true, importId: opened.importId, articles } : opened;
 }
 
@@ -322,14 +329,20 @@ async function fetchPart(
         answer: await fetchArticle(access, articleNumber),
       })),
     );
+    let stopped: OmdStop | null = null;
     for (const entry of fetched) {
       const code = entry.answer.success ? null : entry.answer.error;
-      // A refused login or a brake ends the part; its articles stay as they are.
-      if (code === 'access_denied' || code === 'throttled') return { answers, stopped: code };
+      // A refused login or a brake ends the part after this group, whose other answers
+      // still count; the refused article stays as it is.
+      if (code === 'access_denied' || code === 'throttled') {
+        stopped ??= code;
+        continue;
+      }
       timeoutsInARow = code === 'timeout' ? timeoutsInARow + 1 : 0;
       answers.push(entry);
-      if (timeoutsInARow >= TIMEOUTS_TO_STOP) return { answers, stopped: 'timeout' };
+      if (timeoutsInARow >= TIMEOUTS_TO_STOP) stopped ??= 'timeout';
     }
+    if (stopped) return { answers, stopped };
   }
   return { answers, stopped: null };
 }

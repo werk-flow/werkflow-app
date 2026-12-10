@@ -622,7 +622,7 @@ create function pg_temp.omd_refusal(p_ordinal integer, p_number text) returns js
     'reason', 'Der Großhandel antwortet nicht. Die Preise bleiben unverändert.'
   );
 $$;
--- Opens, stages, previews and confirms one OMD batch of Nordrohr by Büro, as the dialog does; answers the confirm.
+-- Opens with its lines, previews and confirms one OMD batch of Nordrohr by Büro, as the article fetch does; answers the confirm.
 create function pg_temp.confirmed_omd(p_lines jsonb) returns jsonb
 language plpgsql as $$
 declare
@@ -635,8 +635,7 @@ begin
     array['OMD'], md5(random()::text) || md5(random()::text),
     jsonb_build_object('format_version', 'OMD', 'supplier_text', 'Großhandel Nordrohr',
       'date', (now() at time zone 'Europe/Berlin')::date, 'currency', 'EUR'),
-    '[]', '[]', 'omd');
-  perform public.stage_supplier_catalog_import_lines(v_org, v_buero, v_import, p_lines);
+    '[]', '[]', 'omd', p_lines);
   perform public.preview_supplier_catalog_import(v_org, v_buero, v_import);
   v_prices := public.preview_supplier_catalog_import_prices(v_org, v_buero, v_import, null);
   return public.confirm_supplier_catalog_import(v_org, v_buero, v_import, '{"meter":"meter"}',
@@ -652,7 +651,7 @@ declare
   v_function text;
 begin
   foreach v_function in array array[
-    'public.open_supplier_catalog_batch(uuid,uuid,uuid,text[],text,jsonb,jsonb,jsonb,text)'
+    'public.open_supplier_catalog_batch(uuid,uuid,uuid,text[],text,jsonb,jsonb,jsonb,text,jsonb)'
   ] loop
     if has_function_privilege('anon', v_function, 'EXECUTE')
       or has_function_privilege('authenticated', v_function, 'EXECUTE') then
@@ -671,23 +670,39 @@ begin
   perform pg_temp.expect_refusal('an employee opens an OMD batch',
     $f$select public.open_supplier_catalog_batch('47700000-0000-4000-8000-000000000010',
       '47700000-0000-4000-8000-000000000003', '47700000-0000-4000-8000-000000000030', array['OMD'],
-      repeat('c', 64), null, '[]', '[]', 'omd')$f$, 'not_authorized');
+      repeat('c', 64), null, '[]', '[]', 'omd', null)$f$, 'not_authorized');
   perform pg_temp.expect_refusal('a manager of another organization opens an OMD batch',
     $f$select public.open_supplier_catalog_batch('47700000-0000-4000-8000-000000000010',
       '47700000-0000-4000-8000-000000000004', '47700000-0000-4000-8000-000000000030', array['OMD'],
-      repeat('c', 64), null, '[]', '[]', 'omd')$f$, 'not_authorized');
+      repeat('c', 64), null, '[]', '[]', 'omd', null)$f$, 'not_authorized');
   perform pg_temp.expect_refusal('an OMD batch for another organization''s wholesaler',
     $f$select public.open_supplier_catalog_batch('47700000-0000-4000-8000-000000000010',
       '47700000-0000-4000-8000-000000000002', '47700000-0000-4000-8000-000000000039', array['OMD'],
-      repeat('c', 64), null, '[]', '[]', 'omd')$f$, 'supplier_not_found');
+      repeat('c', 64), null, '[]', '[]', 'omd', null)$f$, 'supplier_not_found');
   perform pg_temp.expect_refusal('a batch of an unknown source',
     $f$select public.open_supplier_catalog_batch('47700000-0000-4000-8000-000000000010',
       '47700000-0000-4000-8000-000000000002', '47700000-0000-4000-8000-000000000030', array['OMD'],
-      repeat('c', 64), null, '[]', '[]', 'shop')$f$, 'invalid_input');
+      repeat('c', 64), null, '[]', '[]', 'shop', null)$f$, 'invalid_input');
   perform pg_temp.expect_refusal('a batch without a source',
     $f$select public.open_supplier_catalog_batch('47700000-0000-4000-8000-000000000010',
       '47700000-0000-4000-8000-000000000002', '47700000-0000-4000-8000-000000000030', array['OMD'],
-      repeat('c', 64), null, '[]', '[]', null)$f$, 'invalid_input');
+      repeat('c', 64), null, '[]', '[]', null, null)$f$, 'invalid_input');
+end;
+$$;
+
+-- Lines the staging refuses open no batch: the open and its lines are one write.
+do $$
+declare
+  v_before bigint;
+begin
+  select count(*) into v_before from public.inventory_supplier_catalog_imports;
+  perform pg_temp.expect_refusal('an OMD batch with lines that are no list',
+    $f$select public.open_supplier_catalog_batch('47700000-0000-4000-8000-000000000010',
+      '47700000-0000-4000-8000-000000000002', '47700000-0000-4000-8000-000000000030', array['OMD'],
+      repeat('c', 64), null, '[]', '[]', 'omd', '{}')$f$, 'invalid_input');
+  if (select count(*) from public.inventory_supplier_catalog_imports) is distinct from v_before then
+    raise exception 'refused lines left an OMD batch open';
+  end if;
 end;
 $$;
 
