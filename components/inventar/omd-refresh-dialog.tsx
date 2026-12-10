@@ -19,7 +19,7 @@ import { ListRow } from '@/components/ui/list-row';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useReportPending } from '@/hooks/use-report-pending';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import type { ActionFailure } from '@/lib/action-result';
 import {
   fetchOmdArticlePrice,

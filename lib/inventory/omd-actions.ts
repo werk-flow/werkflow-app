@@ -3,7 +3,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 
 import type { ActionResult } from '@/lib/action-result';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
 import { resolveManagerContext } from '@/lib/org/manager-context';
