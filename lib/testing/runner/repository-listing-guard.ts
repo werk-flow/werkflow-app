@@ -28,6 +28,8 @@ const GIT_LISTINGS = new Set(['ls-files', 'ls-tree', 'grep']);
 const GIT_VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env']);
 /** A pathspec that leaves files out instead of listing them: `:!lib/ai`, `:^x`, `:(exclude)x`. */
 const EXCLUDE = /^:(?:!|\^|\([^)]*\bexclude\b)/;
+/** The magic of a pathspec that starts at the repository's top folder: `:/x`, `:(top)x`. */
+const TOP_MAGIC = /^:(?:\/|\([^)]*\btop\b[^)]*\))/;
 /** A bundled short option set holding `-r`, such as `-r` or `-rz`. */
 const RECURSE = /^-[a-z]*r[a-z]*$/;
 /** Shell options that take the next word as their value. */
@@ -71,10 +73,14 @@ export function expandedBraces(glob: string): string[] {
   return [glob];
 }
 
-/** A folder or file a command lists, and whether it lists the folders below the path too. */
+/**
+ * A folder or file a command lists, whether it lists the folders below the path too, and the
+ * folders its exclusions leave out.
+ */
 interface Listing {
   path: string;
   recursive: boolean;
+  excluded: string[];
 }
 
 /** Bun's own Glob, before the guard watches it, so its own matching is never counted as a scan. */
@@ -118,11 +124,11 @@ function fixedPart(pattern: string): string {
 }
 
 /**
- * The folders or files a git command lists, given the words after `git` and the folder it runs
- * in: the fixed parts of its pathspecs, or the folder itself. Nothing when it lists nothing. Only
- * `ls-tree` without `-r` stops at the first level.
+ * The folders or files a git command lists, given the words after `git`, the folder it runs in
+ * and the repository's top folder: the fixed parts of its pathspecs, or the folder itself. Nothing
+ * when it lists nothing. Only `ls-tree` without `-r` stops at the first level.
  */
-export function gitListedPaths(args: readonly string[], cwd: string): Listing[] {
+export function gitListedPaths(args: readonly string[], cwd: string, top: string): Listing[] {
   let folder = cwd;
   let at = 0;
   for (; at < args.length && (args[at] ?? '').startsWith('-'); at++) {
@@ -146,12 +152,28 @@ export function gitListedPaths(args: readonly string[], cwd: string): Listing[] 
   const recursive = command !== 'ls-tree' || rest.some((word) => RECURSE.test(word));
   // An exclusion narrows what the other pathspecs list; alone, it lists the rest of the folder.
   const listed = pathspecs.filter((spec) => !EXCLUDE.test(spec));
-  const paths = listed.length === 0 ? [folder] : listed.map((spec) => pathspecFolder(spec, folder));
-  return paths.map((path) => ({ path, recursive }));
+  const excluded = pathspecs
+    .filter((spec) => EXCLUDE.test(spec))
+    .map((spec) => pathspecFolder(includedSpec(spec), folder, top));
+  const paths = listed.length === 0 ? [folder] : listed.map((spec) => pathspecFolder(spec, folder, top));
+  return paths.map((path) => ({ path, recursive, excluded }));
 }
 
-function pathspecFolder(spec: string, folder: string): string {
-  return spec.startsWith(':') ? folder : resolve(folder, fixedPart(spec));
+/** The pathspec an exclusion leaves out: `lib/ai` for `:!lib/ai`, `:/docs` for `:(exclude,top)docs`. */
+function includedSpec(exclusion: string): string {
+  const magic = /^:\(([^)]*)\)/.exec(exclusion);
+  if (!magic) return exclusion.slice(2);
+  return (/\btop\b/.test(magic[1] ?? '') ? ':/' : '') + exclusion.slice(magic[0].length);
+}
+
+/**
+ * The folder a pathspec lists: `:/x` and `:(top)x` start at the repository's top folder, other
+ * magic counts as the whole folder.
+ */
+function pathspecFolder(spec: string, folder: string, top: string): string {
+  if (!spec.startsWith(':')) return resolve(folder, fixedPart(spec));
+  const magic = TOP_MAGIC.exec(spec);
+  return magic ? resolve(top, fixedPart(spec.slice(magic[0].length))) : folder;
 }
 
 /** The words of a command a process launcher runs, and the folder it runs in. */
@@ -168,37 +190,39 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-/** The words of a command without the `env` that may run it and the variables `env` sets. */
-function withoutEnv(words: readonly string[]): readonly string[] {
-  if (basename(words[0] ?? '') !== 'env') return words;
+/**
+ * The words of a command without the `env` that may run it and the variables `env` sets, and the
+ * folder it runs in, which `env -C` may change.
+ */
+function withoutEnv(words: readonly string[], cwd: string): { words: readonly string[]; cwd: string } {
+  if (basename(words[0] ?? '') !== 'env') return { words, cwd };
   let at = 1;
-  for (let word = words[at] ?? ''; word.startsWith('-') || word.includes('='); word = words[at] ?? '')
+  let folder = cwd;
+  for (let word = words[at] ?? ''; word.startsWith('-') || word.includes('='); word = words[at] ?? '') {
+    if (word === '-C' || word === '--chdir') folder = resolve(folder, words[at + 1] ?? '.');
     at += ENV_VALUE_OPTIONS.has(word) ? 2 : 1;
-  return words.slice(at);
+  }
+  return { words: words.slice(at), cwd: folder };
 }
 
-/** What a command lists: a git listing, also one a shell script runs. */
-export function commandListings(words: readonly string[], cwd: string): Listing[] {
-  const [name = '', ...args] = withoutEnv(words);
-  if (basename(name) === 'git') return gitListedPaths(args, cwd);
+/** What a command lists, given the folder it runs in and the repository's top folder: a git listing, also one a shell script runs. */
+export function commandListings(command: readonly string[], folder: string, top: string): Listing[] {
+  const { words, cwd } = withoutEnv(command, folder);
+  const [name = '', ...args] = words;
+  if (basename(name) === 'git') return gitListedPaths(args, cwd, top);
   if (!SHELLS.has(basename(name))) return [];
   // The script follows the `-c` flag, which may come after other options: `bash -e -o pipefail -c '…'`.
   let at = 0;
   for (let word = args[at] ?? ''; /^[-+]/.test(word) && !SCRIPT_FLAG.test(word); word = args[at] ?? '')
     at += SHELL_VALUE_OPTIONS.has(word) ? 2 : 1;
   const script = SCRIPT_FLAG.test(args[at] ?? '') ? args[at + 1] : undefined;
-  return script === undefined ? [] : scriptListings(script, cwd);
+  return script === undefined ? [] : scriptListings(script, cwd, top);
 }
 
-function scriptListings(script: string, cwd: string): Listing[] {
+function scriptListings(script: string, cwd: string, top: string): Listing[] {
   return (readShell(script)?.commands ?? []).flatMap((command) => {
     const run = program(command);
-    return run?.name === 'git'
-      ? gitListedPaths(
-          run.args.map((word) => word.text),
-          cwd,
-        )
-      : [];
+    return run ? commandListings([run.name, ...run.args.map((word) => word.text)], cwd, top) : [];
   });
 }
 
@@ -217,6 +241,7 @@ interface Reading {
   namesFile?: boolean;
   recursive?: boolean;
   within?: string;
+  excluded?: readonly string[];
 }
 /** Checks one listing. */
 type Check = (target: unknown, how: string, reading?: Reading) => void;
@@ -251,16 +276,17 @@ class Listings {
   check: Check = (
     target,
     how,
-    { cwd = process.cwd(), namesFile = false, recursive = false, within } = {},
+    { cwd = process.cwd(), namesFile = false, recursive = false, within, excluded = [] } = {},
   ) => {
     const text = pathText(target);
     if (text === undefined) return;
-    const path = relative(this.repositoryRoot, resolve(cwd, text)).split(sep).join('/');
-    if (path === '..' || path.startsWith('../') || isAbsolute(path)) return;
+    const path = this.repositoryPath(resolve(cwd, text));
+    if (path === undefined) return;
     const file = Bun.main;
     // One failure names the file; the rest of an undeclared walk adds nothing to it.
     if (this.failures.has(file)) return;
-    const missed = this.missed(file, path, namesFile, recursive ? this.foldersUnder(path, within) : []);
+    const below = recursive ? this.foldersUnder(path, within, excluded) : [];
+    const missed = this.missed(file, path, namesFile, below);
     if (missed === undefined || (missed !== '' && this.isIgnored(missed))) return;
     if (this.productWalkerOnStack()) return;
     const shown = path === '' ? '.' : path;
@@ -270,6 +296,12 @@ class Listings {
       `[unit-listings] ${file} lists ${shown}${recursive ? ' and the folders below it' : ''} (${how}), which no // check:changed scans glob covers${where}. Declare it, narrowed to what the test reads: // check:changed scans ${glob}`,
     ]);
   };
+
+  /** A path relative to the repository, or nothing when it lies outside. */
+  private repositoryPath(absolute: string): string | undefined {
+    const path = relative(this.repositoryRoot, absolute).split(sep).join('/');
+    return path === '..' || path.startsWith('../') || isAbsolute(path) ? undefined : path;
+  }
 
   /**
    * The listed path no glob of `file` reaches, if any: a recursive listing of a folder lists each
@@ -290,16 +322,18 @@ class Listings {
   }
 
   /**
-   * The folders of tracked and untracked unignored files at or below `path`, those `within`
-   * (relative to `path`) can reach when it is given.
+   * The folders of tracked and untracked unignored files at or below `path`: those `within`
+   * (relative to `path`) can reach when it is given, and none at or below an excluded one.
    */
-  private foldersUnder(path: string, within?: string): string[] {
+  private foldersUnder(path: string, within: string | undefined, excluded: readonly string[]): string[] {
     this.folders ??= this.repositoryFolders();
     const prefix = path === '' ? '' : `${path}/`;
+    const left = excluded.flatMap((absolute) => this.repositoryPath(absolute) ?? []);
     return this.folders.filter(
       (folder) =>
         (folder === path || folder.startsWith(prefix)) &&
-        (within === undefined || reaches(within, folder.slice(prefix.length), false)),
+        (within === undefined || reaches(within, folder.slice(prefix.length), false)) &&
+        !left.some((out) => out === '' || folder === out || folder.startsWith(`${out}/`)),
     );
   }
 
@@ -437,14 +471,18 @@ function watchFileSystem(check: Check, mockModule: MockModule): void {
 }
 
 /** Git listings a process runs: every child_process launcher runs through Bun.spawn or Bun.spawnSync. */
-function watchLaunchers(check: Check): void {
+function watchLaunchers(check: Check, top: string): void {
   const launchers: ('spawn' | 'spawnSync')[] = ['spawn', 'spawnSync'];
   for (const name of launchers) {
     const real = Bun[name];
     Object.defineProperty(Bun, name, {
       value: (...args: unknown[]): unknown => {
         const command = launchedCommand(args);
-        if (command) checkListings(check, commandListings(command.words, command.cwd), command);
+        if (command)
+          checkListings(check, commandListings(command.words, command.cwd, top), {
+            how: `git: ${command.words.join(' ')}`,
+            cwd: command.cwd,
+          });
         return Reflect.apply(real, Bun, args);
       },
     });
@@ -452,10 +490,9 @@ function watchLaunchers(check: Check): void {
 }
 
 /** Checks a command's listings; a pathspec naming nothing on disk, such as a fixture's text, lists nothing. */
-function checkListings(check: Check, listings: Listing[], command: { words: string[]; cwd: string }): void {
-  for (const { path, recursive } of listings)
-    if (realFs.existsSync(path))
-      check(path, `git: ${command.words.join(' ')}`, { cwd: command.cwd, namesFile: true, recursive });
+function checkListings(check: Check, listings: Listing[], { how, cwd }: { how: string; cwd: string }): void {
+  for (const { path, recursive, excluded } of listings)
+    if (realFs.existsSync(path)) check(path, how, { cwd, namesFile: true, recursive, excluded });
 }
 
 /** Glob scans: one lists the fixed part of each pattern its braces spell out, under the folder it scans. */
@@ -483,7 +520,8 @@ function watchGlobs(check: Check): void {
           const within = pattern.slice(fixed.length).replace(/^\//, '');
           // A pattern past one segment lists the folders below that it can reach.
           const recursive = within.includes('/') || within.includes('**');
-          check(fixed, `Glob.${name}`, { cwd, recursive, within });
+          // A pattern without a glob names one file.
+          check(fixed, `Glob.${name}`, { cwd, recursive, within, namesFile: within === '' });
         }
         return Reflect.apply(real, this, [options]);
       },
@@ -492,11 +530,11 @@ function watchGlobs(check: Check): void {
   Object.defineProperty(Bun, 'Glob', { value: Glob });
 }
 
-/** An interpolated value as the shell receives it: each element one quoted word. */
+/** An interpolated value as the shell receives it: each element one quoted word, `{ raw }` as written. */
 function shellWords(value: unknown): string {
   return [value]
     .flat()
-    .map((word) => Bun.$.escape(String(word)))
+    .map((word) => (isRecord(word) && typeof word.raw === 'string' ? word.raw : Bun.$.escape(String(word))))
     .join(' ');
 }
 
@@ -504,41 +542,41 @@ function shellWords(value: unknown): string {
  * Git listings in the Bun shell, which runs in the folder `.cwd()` names before it starts, or else
  * the one `$.cwd()` set for every later shell.
  */
-function watchShell(check: Check): void {
+function watchShell(check: Check, top: string): void {
   const realShell = Bun.$;
   let shellCwd: string | undefined;
   const realSetCwd = realShell.cwd;
+  // `$.cwd()` answers the watched shell, so a shell started from its answer is seen too.
   const setDefaultCwd = (folder?: string): unknown => {
     shellCwd = folder;
-    return Reflect.apply(realSetCwd, realShell, [folder]);
+    Reflect.apply(realSetCwd, realShell, [folder]);
+    return watched;
   };
-  Object.defineProperty(Bun, '$', {
-    value: new Proxy(realShell, {
-      get: (target, property) => (property === 'cwd' ? setDefaultCwd : Reflect.get(target, property)),
-      apply(target, thisArgument, args: unknown[]) {
-        const shell: unknown = Reflect.apply(target, thisArgument, args);
-        const [strings, ...values] = args;
-        const parts = Array.isArray(strings) ? strings.filter((part) => typeof part === 'string') : [];
-        const script = parts
-          .map((part, index) => part + (index < values.length ? shellWords(values[index]) : ''))
-          .join('');
-        let cwd = shellCwd ?? process.cwd();
-        const setCwd = isRecord(shell) ? shell.cwd : undefined;
-        if (isRecord(shell) && typeof setCwd === 'function')
-          Object.defineProperty(shell, 'cwd', {
-            value: (folder: unknown): unknown => {
-              if (typeof folder === 'string') cwd = resolve(folder);
-              return Reflect.apply(setCwd, shell, [folder]);
-            },
-          });
-        queueMicrotask(() => {
-          for (const { path, recursive } of scriptListings(script, cwd))
-            if (realFs.existsSync(path)) check(path, `$\`${script}\``, { cwd, namesFile: true, recursive });
+  const watched = new Proxy(realShell, {
+    get: (target, property) => (property === 'cwd' ? setDefaultCwd : Reflect.get(target, property)),
+    apply(target, thisArgument, args: unknown[]) {
+      const shell: unknown = Reflect.apply(target, thisArgument, args);
+      const [strings, ...values] = args;
+      const parts = Array.isArray(strings) ? strings.filter((part) => typeof part === 'string') : [];
+      const script = parts
+        .map((part, index) => part + (index < values.length ? shellWords(values[index]) : ''))
+        .join('');
+      let cwd = shellCwd ?? process.cwd();
+      const setCwd = isRecord(shell) ? shell.cwd : undefined;
+      if (isRecord(shell) && typeof setCwd === 'function')
+        Object.defineProperty(shell, 'cwd', {
+          value: (folder: unknown): unknown => {
+            if (typeof folder === 'string') cwd = resolve(folder);
+            return Reflect.apply(setCwd, shell, [folder]);
+          },
         });
-        return shell;
-      },
-    }),
+      queueMicrotask(() =>
+        checkListings(check, scriptListings(script, cwd, top), { how: `$\`${script}\``, cwd }),
+      );
+      return shell;
+    },
   });
+  Object.defineProperty(Bun, '$', { value: watched });
 }
 
 /**
@@ -551,8 +589,8 @@ export function registerRepositoryListingGuard(
 ): (file: string) => string[] {
   const listings = new Listings(repositoryRoot);
   watchFileSystem(listings.check, mockModule);
-  watchLaunchers(listings.check);
+  watchLaunchers(listings.check, repositoryRoot);
   watchGlobs(listings.check);
-  watchShell(listings.check);
+  watchShell(listings.check, repositoryRoot);
   return listings.failuresOf;
 }
