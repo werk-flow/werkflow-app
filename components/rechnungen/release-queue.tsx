@@ -3,10 +3,11 @@
 import { Stamp } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 
 import { ClientRecipientLine } from '@/components/shared/client-recipient-line';
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
+import { AlertDialogBody } from '@/components/ui/alert-dialog';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -16,7 +17,7 @@ import { TextLink } from '@/components/ui/text-link';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
 import { releaseUnremarkableInvoices } from '@/lib/invoices/batch-release-actions';
 import {
   batchOf,
@@ -43,8 +44,6 @@ const UNUSUAL_REASON_LABELS: Record<UnusualReason, string> = {
 const RELEASE_FAILED = INVOICE_FAILURE_MESSAGES.batch_release_failed ?? '';
 const ITEM_FAILURE_MESSAGES = {
   ...INVOICE_FAILURE_MESSAGES,
-  invoice_skonto_moved:
-    'Öffne diese Schlussrechnung, prüfe das Skonto für Anzahlung und gib sie einzeln frei.',
   release_set_changed: 'Die Liste hat sich geändert. Prüfe sie, bevor du erneut freigibst.',
 };
 
@@ -163,6 +162,11 @@ function QueueRows({ entries }: { entries: readonly ReleaseQueueEntry[] }) {
                 {entry.submittedByName ? ` von ${entry.submittedByName}` : ''} am{' '}
                 {formatBerlinDateTime(entry.submittedAt)}
               </p>
+              {entry.skonto && (
+                <p className="text-xs text-muted-foreground">
+                  Skonto für Anzahlung: {formatSkonto(entry.skonto)}
+                </p>
+              )}
               {entry.reasons.length > 0 && (
                 <ul className="list-disc space-y-0.5 pl-5 text-sm text-warning-text">
                   {entry.reasons.map((reason) => (
@@ -178,13 +182,48 @@ function QueueRows({ entries }: { entries: readonly ReleaseQueueEntry[] }) {
   );
 }
 
+function formatSkonto(skonto: NonNullable<ReleaseQueueEntry['skonto']>): string {
+  return `${formatTaxRate(skonto.basisPoints)} · ${formatEuroCents(skonto.netCents)} netto`;
+}
+
+function BatchSkontoConfirmation({ entries }: { entries: readonly ReleaseQueueEntry[] }) {
+  const discounts = entries.flatMap(({ id, clientName, skonto }) =>
+    skonto === null ? [] : [{ id, clientName, skonto }],
+  );
+  if (discounts.length === 0) return null;
+  return (
+    <AlertDialogBody>
+      <p>Mit der Freigabe bestätigst du auch das Skonto für Anzahlung.</p>
+      <ul className="list-disc space-y-1 pl-5">
+        {discounts.map(({ id, clientName, skonto }) => (
+          <li key={id}>
+            {clientName}: {formatSkonto(skonto)}
+          </li>
+        ))}
+      </ul>
+    </AlertDialogBody>
+  );
+}
+
+function batchReleaseInputFor(entries: readonly ReleaseQueueEntry[]): BatchReleaseInput {
+  return {
+    invoices: entries.map((entry) => ({
+      invoiceId: entry.id,
+      expectedVersion: entry.version,
+      attemptKey: crypto.randomUUID(),
+      deductedInvoiceIds: entry.deductedInvoiceIds,
+      expectedSkontoBasisPoints: entry.skonto?.basisPoints ?? null,
+    })),
+  };
+}
+
 /**
  * „Alle unauffälligen freigeben (n)“. The confirmation fixes the batch it
  * shows and one attempt key per draft when it opens, so a press repeated
  * after a lost answer issues nothing twice.
  */
 function BatchReleaseButton({
-  batch,
+  batch: currentBatch,
   waiting,
   onNotices,
 }: {
@@ -196,26 +235,23 @@ function BatchReleaseButton({
   const router = useRouter();
   const { showBanner } = useBanner();
   const { run } = useServerAction(releaseUnremarkableInvoices);
-  const seen = useRef<{ entries: readonly ReleaseQueueEntry[]; input: BatchReleaseInput } | null>(null);
+  const [pressed, setPressed] = useState<{
+    entries: readonly ReleaseQueueEntry[];
+    waiting: number;
+    input: BatchReleaseInput;
+  } | null>(null);
+  const batch = pressed?.entries ?? currentBatch;
+  const remaining = (pressed?.waiting ?? waiting) - batch.length;
   const label =
-    batch.length < waiting
-      ? `Die ältesten ${batch.length} freigeben`
-      : `Alle unauffälligen freigeben (${batch.length})`;
+    currentBatch.length < waiting
+      ? `Die ältesten ${currentBatch.length} freigeben`
+      : `Alle unauffälligen freigeben (${currentBatch.length})`;
   return (
     <ConfirmActionDialog
       onOpenChange={(open) => {
-        if (!open) return;
-        seen.current = {
-          entries: batch,
-          input: {
-            invoices: batch.map((entry) => ({
-              invoiceId: entry.id,
-              expectedVersion: entry.version,
-              attemptKey: crypto.randomUUID(),
-              deductedInvoiceIds: entry.deductedInvoiceIds,
-            })),
-          },
-        };
+        setPressed(
+          open ? { entries: currentBatch, waiting, input: batchReleaseInputFor(currentBatch) } : null,
+        );
       }}
       trigger={
         <Button type="button">
@@ -230,16 +266,13 @@ function BatchReleaseButton({
             Jede Rechnung erhält ihre eigene Rechnungsnummer und das heutige Rechnungsdatum, in der
             Reihenfolge, in der sie vorgelegt wurden. Danach lässt sich keine mehr ändern oder löschen.
           </p>
-          {batch.length < waiting && (
-            <p className="mt-2">
-              Die übrigen {waiting - batch.length} gibst du danach mit einem weiteren Klick frei.
-            </p>
+          {remaining > 0 && (
+            <p className="mt-2">Die übrigen {remaining} gibst du danach mit einem weiteren Klick frei.</p>
           )}
         </>
       }
       confirmLabel="Freigeben"
       onConfirm={async () => {
-        const pressed = seen.current;
         if (!pressed) return RELEASE_FAILED;
         const result = await run(pressed.input).catch(() => null);
         if (!result) return INVOICE_FAILURE_MESSAGES.batch_release_lost ?? RELEASE_FAILED;
@@ -259,7 +292,9 @@ function BatchReleaseButton({
         router.refresh();
         return null;
       }}
-    />
+    >
+      <BatchSkontoConfirmation entries={batch} />
+    </ConfirmActionDialog>
   );
 }
 

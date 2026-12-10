@@ -1,12 +1,11 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import type { DialogAuditTarget } from '../../../lib/testing/selection/dialog-inventory';
+import type { DialogAuditTarget, DialogOpenerId } from '../../../lib/testing/selection/dialog-inventory';
 import type { SurfaceTest } from '../../../lib/testing/selection/surface-groups';
 import { dismissDialog, settled } from '../../golden/support/steps/interaction';
 import { inPageTab } from '../../golden/support/steps/shared';
 import { NARROW_ONLY_HIDDEN_FROM, narrowOnlyTab } from './narrow-only-tab';
 import { expectNoAxeViolations } from './axe';
 import type { DialogOpener } from './dialog-opener';
-import { DIALOG_OPENERS } from './dialog-openers';
 import {
   expectDialogFits,
   expectNoSidewaysOverflow,
@@ -187,10 +186,14 @@ async function noLayerOpen(page: Page): Promise<boolean> {
  * One test of a surface group: opens the page for the role, audits its default
  * view and tabs when the test owns them, then each of its dialogs from a
  * freshly loaded page, so no dialog inherits the state another one left.
+ * `openers` come from the modules under dialog-openers/ that the group's spec
+ * imports. A spec imports only the modules its dialogs use, so a changed
+ * helper of another area does not select its group (layout-groups.test.ts).
  */
 export async function auditSurfaceTest(
   session: Omit<SurfaceContext, 'route'>,
   piece: SurfaceTest,
+  openers: Partial<Record<DialogOpenerId, DialogOpener>>,
 ): Promise<void> {
   const { page, world, businessDate } = session;
   await page.setViewportSize(DESKTOP);
@@ -201,8 +204,9 @@ export async function auditSurfaceTest(
   for (const tab of piece.tabs) await auditPageTab(context, tab);
   let fresh = piece.tabs.length === 0;
   for (const dialog of piece.dialogs) {
-    const opener = DIALOG_OPENERS[dialog.opener];
-    if (!opener) throw new Error(`No opener implements ${dialog.opener}.`);
+    const opener = openers[dialog.opener];
+    if (!opener)
+      throw new Error(`The spec passes no opener for ${dialog.opener}; import its dialog-openers/ module.`);
     if (!fresh || !(await noLayerOpen(page))) {
       await page.setViewportSize(DESKTOP);
       await openSurface(page, destination);
