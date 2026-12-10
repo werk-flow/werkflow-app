@@ -22,8 +22,8 @@ Every worktree of a workstation tests against one local stack. It holds `main`'s
 
 - With a migration in your tree, `bun run test:verify` runs the SQL and browser groups on a fresh Boat stack, and `bun run types:generate -- --local` writes the types without changing the shared database.
 - `bun run stack:sync` applies `origin/main`'s pending migrations under the exclusive stack lock, from any worktree on any branch. Every SQL and browser run holds that lock shared, so a sync never migrates under one; it takes no workspace lock, which guards only one checkout. The worktree setup and `check:changed` run it and never wait for a run that holds the stack.
-- A trigger on the stack's migration ledger refuses every other writer, so `supabase migration up`, `db push --local` and `migration repair --local` fail and roll back their uncommitted work, in any shell and on any branch. A migration that commits before its ledger row (its own `commit;`, `create index concurrently`, `-- pg-delta: transaction=false`) keeps that schema, and `stack:sync` still reads the stack as `main`. A hook refuses them, a raw `supabase db reset` and `psql` with a migration file before they start.
-- `check:changed` fails while the stack holds a migration `main` lacks. Only a reset repairs that: tell your lead.
+- A trigger on the stack's migration ledger refuses every other writer, so `supabase migration up`, `db push --local` and `migration repair --local` fail and roll back their uncommitted work, in any shell and on any branch. A migration that commits before its ledger row (its own `commit;`, `create index concurrently`, `-- pg-delta: transaction=false`) keeps that schema, and `stack:sync` still reads the stack as `main`. An event trigger records it, as it records every schema change committed outside the sync. A hook refuses them, a raw `supabase db reset` and `psql` with a migration file before they start.
+- `check:changed` and every local SQL and browser plan fail while the stack holds a migration `main` lacks or a recorded schema change, naming it. Only a reset repairs that: tell your lead.
 
 ### Reset the shared stack
 
@@ -31,7 +31,7 @@ A reset deletes what every worktree on the machine keeps in the stack: retained 
 
 1. Announce it on the coordination issue, with the machine and the time.
 2. Wait until no run holds the stack. The command refuses while one does and names it.
-3. Run `bun run stack:reset -- --destroy-test-data`. It rebuilds the database from `origin/main`'s migrations and installs the ledger trigger.
+3. Run `bun run stack:reset -- --destroy-test-data`. It rebuilds the database from `origin/main`'s migrations and installs the guard triggers.
 4. Check that `bun run stack:sync` prints `The shared stack is at main`.
 5. Each worktree's next run seeds its own world. A run retained for diagnosis has lost its world: diagnose from its trace. Seed the owner's demo data again if you use it (`bun scripts/seed-demo-data.ts --target local`).
 

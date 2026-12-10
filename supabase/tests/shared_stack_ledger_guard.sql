@@ -2,7 +2,9 @@
 -- docs/technical/environments.md, "The migration rule"): outside the sync's session no INSERT,
 -- UPDATE, DELETE or TRUNCATE reaches supabase_migrations.schema_migrations, so a branch's
 -- `supabase migration up` rolls back; in the sync's session every one of them passes. The trigger
--- below is GUARD_SQL's, which lib/testing/local-stack/stack-sync.test.ts keeps equal.
+-- below is GUARD_SQL's, which lib/testing/local-stack/stack-sync.test.ts keeps equal. Its event
+-- trigger records each schema change committed outside the sync's session, with its object,
+-- session and time; one that rolls back or makes a temporary object leaves no row.
 -- Runs inside one transaction against the local stack and rolls back.
 begin;
 
@@ -19,6 +21,30 @@ create or replace trigger werkflow_main_only before insert or update or delete o
   for each row execute function supabase_migrations.werkflow_main_only();
 create or replace trigger werkflow_main_only_truncate before truncate on supabase_migrations.schema_migrations
   for each statement execute function supabase_migrations.werkflow_main_only();
+create table if not exists supabase_migrations.werkflow_stack_ddl (
+  id bigint generated always as identity primary key,
+  command_tag text not null,
+  object_type text,
+  object_identity text,
+  application_name text not null,
+  session_role text not null,
+  recorded_at timestamptz not null default clock_timestamp()
+);
+create or replace function supabase_migrations.werkflow_record_ddl() returns event_trigger
+language plpgsql security definer set search_path = '' as $record$
+begin
+  if current_setting('werkflow.stack_sync', true) = 'main' then
+    return;
+  end if;
+  insert into supabase_migrations.werkflow_stack_ddl (command_tag, object_type, object_identity, application_name, session_role)
+  select command.command_tag, command.object_type, command.object_identity, current_setting('application_name'), session_user
+  from pg_event_trigger_ddl_commands() command
+  where command.schema_name is distinct from 'pg_temp';
+end
+$record$;
+drop event trigger if exists werkflow_record_ddl;
+create event trigger werkflow_record_ddl on ddl_command_end execute function supabase_migrations.werkflow_record_ddl();
+alter event trigger werkflow_record_ddl enable always;
 
 -- A branch's session, with no setting and with any other value: every kind of write is refused.
 create function pg_temp.expect_refused(statement text) returns void language plpgsql as $$
@@ -62,8 +88,58 @@ begin
 end;
 $$;
 
--- The sync's session: every kind of write passes.
+-- A branch's session: each committed schema change is recorded with its object, session and time,
+-- under session_replication_role = replica too. One that rolls back and a temporary object leave
+-- no row, so a test that creates objects in its own transaction records nothing.
+set local werkflow.stack_sync = 'branch';
+create schema stack_ddl_probe;
+create or replace function stack_ddl_probe.branch_probe() returns integer language sql as 'select 1';
+savepoint before_rolled_back_probe;
+create or replace function stack_ddl_probe.rolled_back_probe() returns integer language sql as 'select 2';
+rollback to savepoint before_rolled_back_probe;
+create temporary table stack_ddl_temporary_probe (id integer);
+set local session_replication_role = replica;
+create or replace function stack_ddl_probe.replica_probe() returns integer language sql as 'select 3';
+set local session_replication_role = origin;
+do $$
+begin
+  if not exists (
+    select 1 from supabase_migrations.werkflow_stack_ddl
+    where command_tag = 'CREATE FUNCTION' and object_type = 'function'
+      and object_identity = 'stack_ddl_probe.branch_probe()'
+      and application_name = current_setting('application_name') and session_role = session_user
+      and recorded_at between now() and clock_timestamp()
+  ) then
+    raise exception 'a schema change outside the sync left no record of its object, session and time';
+  end if;
+  if not exists (
+    select 1 from supabase_migrations.werkflow_stack_ddl where object_identity = 'stack_ddl_probe.replica_probe()'
+  ) then
+    raise exception 'a schema change under session_replication_role = replica left no record';
+  end if;
+  if exists (
+    select 1 from supabase_migrations.werkflow_stack_ddl where object_identity = 'stack_ddl_probe.rolled_back_probe()'
+  ) then
+    raise exception 'a rolled-back schema change left a record';
+  end if;
+  if exists (
+    select 1 from supabase_migrations.werkflow_stack_ddl where object_identity like '%stack_ddl_temporary_probe%'
+  ) then
+    raise exception 'a temporary object left a record';
+  end if;
+end;
+$$;
+
+-- The sync's session: every kind of write passes, and its schema changes are not recorded.
 set local werkflow.stack_sync = 'main';
+create or replace function stack_ddl_probe.sync_probe() returns integer language sql as 'select 4';
+do $$
+begin
+  if exists (select 1 from supabase_migrations.werkflow_stack_ddl where object_identity = 'stack_ddl_probe.sync_probe()') then
+    raise exception 'the sync''s schema change left a record';
+  end if;
+end;
+$$;
 insert into supabase_migrations.schema_migrations (version, name, statements)
 values ('20991231000000', 'main_probe', array['select 1']);
 do $$
