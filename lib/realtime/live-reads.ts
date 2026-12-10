@@ -1,0 +1,109 @@
+/**
+ * Read coordination of one live view (hooks/use-live-view.ts). At most one
+ * read runs whose result may still commit, so results commit in request order
+ * and an older result never overwrites a newer one.
+ *
+ * - A request for the inputs of the read in flight does not abort it: the
+ *   server finishes the work it started, and exactly one follow-up read runs
+ *   when it settles. Requests made meanwhile join that follow-up.
+ * - An event request lets the read in flight commit: its data is newer than
+ *   the shown data, and a stream of events cannot starve the view.
+ * - A refresh request drops the result of the read in flight: that read may
+ *   have started before the save the refresh follows, and must not show the
+ *   state before it.
+ * - A request for other inputs (`readKey`) aborts the read in flight and reads
+ *   at once; the aborted result never commits.
+ */
+
+/** Why a read is requested: a Realtime event, or a caller that needs data newer than now. */
+export type LiveReadRequest = 'event' | 'refresh';
+
+export type LiveReadsOptions<Result> = {
+  read: (signal: AbortSignal) => Promise<Result>;
+  /** The inputs a read requested now reads for, such as a search. */
+  readKey: () => string;
+  /** True from the first read until no read runs or waits. */
+  reading: (on: boolean) => void;
+  commit: (result: Result) => void;
+  fail: (error: unknown) => void;
+};
+
+export type LiveReads = {
+  /** Resolves when a read that started after this request has settled or been discarded. */
+  request: (kind: LiveReadRequest) => Promise<void>;
+  /** Aborts the read in flight and drops its follow-up; neither commits. */
+  discard: () => void;
+};
+
+type InFlightRead = {
+  controller: AbortController;
+  readKey: string;
+  dropResult: boolean;
+  followUp: PromiseWithResolvers<void> | null;
+};
+
+export function createLiveReads<Result>(options: LiveReadsOptions<Result>): LiveReads {
+  let inFlight: InFlightRead | null = null;
+
+  const mayCommit = (read: InFlightRead): boolean =>
+    inFlight === read && !read.dropResult && read.readKey === options.readKey();
+
+  const run = async (read: InFlightRead): Promise<void> => {
+    try {
+      const result = await options.read(read.controller.signal);
+      if (mayCommit(read)) options.commit(result);
+    } catch (error) {
+      if (mayCommit(read)) options.fail(error);
+    }
+    // An aborted or discarded read handed its follow-up on and its marker off.
+    if (inFlight !== read) return;
+    inFlight = null;
+    if (!read.followUp) {
+      options.reading(false);
+      return;
+    }
+    const followUp = start(read.followUp);
+    // A dropped result answered nobody: its requesters wait for the follow-up.
+    if (read.dropResult) await followUp;
+  };
+
+  /** Runs a read now; `covers` resolves the requests the read answers. */
+  const start = async (covers: PromiseWithResolvers<void> | null): Promise<void> => {
+    const read: InFlightRead = {
+      controller: new AbortController(),
+      readKey: options.readKey(),
+      dropResult: false,
+      followUp: null,
+    };
+    inFlight = read;
+    options.reading(true);
+    try {
+      await run(read);
+    } finally {
+      covers?.resolve();
+    }
+  };
+
+  return {
+    request: (kind) => {
+      const current = inFlight;
+      if (current && current.readKey === options.readKey()) {
+        if (kind === 'refresh') current.dropResult = true;
+        current.followUp ??= Promise.withResolvers<void>();
+        return current.followUp.promise;
+      }
+      // Other inputs: the read in flight answers nothing any more.
+      current?.controller.abort();
+      const covers = current?.followUp ?? null;
+      if (current) current.followUp = null;
+      return start(covers);
+    },
+    discard: () => {
+      const current = inFlight;
+      inFlight = null;
+      current?.controller.abort();
+      current?.followUp?.resolve();
+      options.reading(false);
+    },
+  };
+}

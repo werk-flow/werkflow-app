@@ -173,7 +173,6 @@ function ServiceReportPage({
   const live = useLiveView({
     tables: ['maintenance_due_work', 'documents'],
     initialData: initial,
-    coalesceWhileReading: true,
     read: async ({ signal }) => {
       if (!activeOrgId) return { ok: false as const };
       const result = await readInBackground(

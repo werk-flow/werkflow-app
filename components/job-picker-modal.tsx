@@ -91,6 +91,8 @@ function useJobPickerState({
     // database searches and ranks today's own visits first; the list re-reads what it shows.
     read: ({ signal }) =>
       readJobPickerPage(signal, { organizationId, request: requestRef.current, mode, currentJobId }),
+    // A new search or length aborts the read for the old one.
+    readKey: `${request.limit}:${request.query}`,
     // Only read while the modal is open; each open triggers a fresh read.
     enabled: open,
     resetKey: organizationId,

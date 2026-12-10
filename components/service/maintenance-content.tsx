@@ -361,7 +361,6 @@ function MaintenanceWorkspaceView({
   const live = useLiveView({
     tables: ['maintenance_coverages', 'maintenance_plans', 'maintenance_due_work'],
     initialData: initial,
-    coalesceWhileReading: true,
     read: async ({ signal }) => {
       if (!activeOrgId) return { ok: false as const };
       const result = await readInBackground(

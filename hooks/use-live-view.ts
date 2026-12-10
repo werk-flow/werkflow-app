@@ -21,6 +21,7 @@ import {
   shouldScheduleRealtimeRefresh,
 } from '@/lib/realtime/events';
 import { logError } from '@/lib/logging';
+import { createLiveReads, type LiveReadRequest, type LiveReads } from '@/lib/realtime/live-reads';
 import { createTrailingScheduler, type TrailingScheduler } from '@/lib/realtime/scheduler';
 import { useAnyDialogOpen } from '@/components/ui/open-dialog-context';
 import { useHeldReadFlag, useLiveReadMarker, type LiveReadMarker } from '@/lib/ui/route-refresh-signal';
@@ -36,16 +37,12 @@ import { useRealtimeTables } from '@/hooks/use-realtime-tables';
  *   synthetic events — no surface registers its own listeners).
  * - One shared debounce at REALTIME_DEBOUNCE_MS across all tables of the
  *   surface, so a cross-table burst lands as a single read.
- * - Generation-guarded reads: data commits in generation order. An older
- *   successful result that arrives while the newer read is still pending is
- *   applied (it is fresher than the state); one that arrives after a newer
- *   success, or after an invalidation, is discarded. `isStale` and `error`
- *   follow the newest completed read, so a failed newer read cannot be
- *   overwritten by an older success and an older failure never hides a
- *   newer success. One client's Server Actions run one after another, so a
- *   newer read can wait in that queue for seconds: discarding the older
- *   result meanwhile would leave the surface on mount-time data, and
- *   applying an older failure would hide the newer result.
+ * - Ordered reads (lib/realtime/live-reads.ts): a read for the inputs of the
+ *   read in flight waits for it and runs once after it, so the server never
+ *   drops work it started and every save costs the same reads. A read for
+ *   other inputs (`readKey`) aborts the one in flight. Data, `isStale` and
+ *   `error` follow the newest committed read; an older result never
+ *   overwrites a newer one.
  * - Keep-last-known: a failed read keeps the previous data and marks the
  *   surface stale instead of clearing it.
  * - Dialog suspension: while any overlay is open (or `suspend` is true),
@@ -88,8 +85,13 @@ export type UseLiveViewOptions<T> = {
    * queue; one catch-up read fires when it turns false.
    */
   suspend?: boolean;
-  /** Let a same-scope event read finish, then catch up once for events received meanwhile. */
-  coalesceWhileReading?: boolean;
+  /**
+   * The read's inputs that change within one scope without a reset, such as a
+   * search the reader takes from a ref. A read for another `readKey` aborts
+   * the read in flight; a read for the same inputs waits for it and follows
+   * once. Omit it when the scope (`resetKey`, the component key) fixes every input.
+   */
+  readKey?: string;
   /**
    * Identity of the viewed scope (organization id, entity id). A change
    * discards in-flight reads and current data, then reads fresh. Prefer
@@ -113,11 +115,16 @@ export type LiveViewState<T> = {
   isStale: boolean;
   /** Error message from the last failed read, when the reader provided one. */
   error: string | null;
-  /** Immediate generation-guarded read; bypasses debounce and suspension. */
+  /**
+   * Reads now, bypassing debounce and suspension; resolves once a read that
+   * started after the call has settled. A read still in flight is not
+   * aborted, but its result is dropped: it may predate the caller's save.
+   */
   refresh: () => Promise<void>;
   /**
-   * Discards in-flight reads without starting a new one. Call before applying
-   * an optimistic local mutation so a stale response cannot overwrite it.
+   * Discards the read in flight and its follow-up without starting a new one.
+   * Call before applying an optimistic local mutation so a stale response
+   * cannot overwrite it.
    */
   invalidate: () => void;
   /**
@@ -156,22 +163,6 @@ function createMarkedScheduler(run: () => void, marker: LiveReadMarker): Trailin
   };
 }
 
-type ReadGuardRefs = {
-  generationRef: RefObject<number>;
-  floorGenerationRef: RefObject<number>;
-  dataGenerationRef: RefObject<number>;
-  statusGenerationRef: RefObject<number>;
-  readControllerRef: RefObject<AbortController | null>;
-};
-
-type ReaderRefs<T> = {
-  readRef: RefObject<UseLiveViewOptions<T>['read']>;
-  enabledRef: RefObject<boolean>;
-  invalidatedAtRef: RefObject<number>;
-  hasDataRef: RefObject<boolean>;
-  liveRead: LiveReadMarker;
-};
-
 type ReadStateSetters<T> = {
   setData: Dispatch<SetStateAction<T | undefined>>;
   setIsRefreshing: Dispatch<SetStateAction<boolean>>;
@@ -182,69 +173,49 @@ type ReadStateSetters<T> = {
 
 type DataSetters<T> = Omit<ReadStateSetters<T>, 'setIsRefreshing'>;
 
-/** One generation-guarded read: the contract above decides what each result may commit. */
-async function runGuardedRead<T>(
-  guards: ReadGuardRefs,
-  reader: ReaderRefs<T>,
+/** The view's reads: each committed result sets data or keeps it marked stale. */
+function createViewReads<T>(
+  refs: {
+    readRef: RefObject<UseLiveViewOptions<T>['read']>;
+    readKeyRef: RefObject<string>;
+    invalidatedAtRef: RefObject<number>;
+    hasDataRef: RefObject<boolean>;
+  },
+  liveRead: LiveReadMarker,
   setters: ReadStateSetters<T>,
-): Promise<void> {
-  const { generationRef, floorGenerationRef, dataGenerationRef, statusGenerationRef, readControllerRef } =
-    guards;
-  const { readRef, enabledRef, invalidatedAtRef, hasDataRef, liveRead } = reader;
+): LiveReads {
+  const { readRef, readKeyRef, invalidatedAtRef, hasDataRef } = refs;
   const { setData, setIsRefreshing, setIsStale, setError, setHasSettled } = setters;
-  if (!enabledRef.current) return;
-  const generation = ++generationRef.current;
-  readControllerRef.current?.abort();
-  const controller = new AbortController();
-  readControllerRef.current = controller;
-  liveRead.reading(true);
-  setIsRefreshing(true);
-  const obsolete = () => generation <= floorGenerationRef.current;
-  try {
-    const result = await readRef.current({
-      invalidatedAt: invalidatedAtRef.current,
-      signal: controller.signal,
-    });
-    if (obsolete()) return;
-    // A read cancelled by a newer one reports the abort as a failure when
-    // its transport honours the signal (the clock GET); that is not a
-    // failed read and must not flash an error before the newer read lands.
-    // A reader that ignored the abort and still returned data is applied.
-    if (!result.ok && controller.signal.aborted) return;
-    const newestCompleted = generation > statusGenerationRef.current;
-    if (newestCompleted) statusGenerationRef.current = generation;
-    if (result.ok) {
-      if (generation > dataGenerationRef.current) {
-        dataGenerationRef.current = generation;
+  return createLiveReads<LiveViewResult<T>>({
+    read: (signal) => readRef.current({ invalidatedAt: invalidatedAtRef.current, signal }),
+    readKey: () => readKeyRef.current,
+    reading: (on) => {
+      liveRead.reading(on);
+      setIsRefreshing(on);
+    },
+    commit: (result) => {
+      if (result.ok) {
         hasDataRef.current = true;
         setData(result.data);
-      }
-      if (newestCompleted) {
         setIsStale(false);
         setError(null);
+      } else {
+        // Keep-last-known: existing data stays visible, marked stale.
+        setIsStale(hasDataRef.current);
+        setError(result.error ?? null);
       }
-    } else if (newestCompleted) {
-      // Keep-last-known: existing data stays visible, marked stale.
-      setIsStale(hasDataRef.current);
-      setError(result.error ?? null);
-    }
-  } catch (readError) {
-    if (obsolete() || controller.signal.aborted || generation <= statusGenerationRef.current) return;
-    statusGenerationRef.current = generation;
-    logError('live_view.read_failed', readError);
-    setIsStale(hasDataRef.current);
-    // A thrown read carries no structured reason; clear any previous one so
-    // surfaces fall back to their own generic message instead of rendering
-    // an outdated error.
-    setError(null);
-  } finally {
-    if (readControllerRef.current === controller) readControllerRef.current = null;
-    if (generation === generationRef.current) {
-      liveRead.reading(false);
-      setIsRefreshing(false);
       setHasSettled(true);
-    }
-  }
+    },
+    fail: (readError) => {
+      logError('live_view.read_failed', readError);
+      setIsStale(hasDataRef.current);
+      // A thrown read carries no structured reason; clear any previous one so
+      // surfaces fall back to their own generic message instead of rendering
+      // an outdated error.
+      setError(null);
+      setHasSettled(true);
+    },
+  });
 }
 
 /**
@@ -288,33 +259,26 @@ function applyLocalEcho<T>(
   setters.setHasSettled(true);
 }
 
-/** Every read so far becomes obsolete, the one in flight aborts and a queued one is dropped. */
-function discardReads(
-  supersedeReads: () => void,
-  readControllerRef: RefObject<AbortController | null>,
-  clearTimer: () => void,
-): void {
-  supersedeReads();
-  readControllerRef.current?.abort();
-  readControllerRef.current = null;
-  clearTimer();
-}
-
-/** Callbacks that never change identity read the latest reader, filter and enabled flag. */
+/** Callbacks that never change identity read the latest reader, inputs, filter and enabled flag. */
 function useLatestOptions<T>(
-  refs: Pick<ReaderRefs<T>, 'readRef' | 'enabledRef'> & {
+  refs: {
+    readRef: RefObject<UseLiveViewOptions<T>['read']>;
+    readKeyRef: RefObject<string>;
     eventFilterRef: RefObject<UseLiveViewOptions<T>['eventFilter']>;
+    enabledRef: RefObject<boolean>;
   },
   options: {
     read: UseLiveViewOptions<T>['read'];
+    readKey: string;
     eventFilter: UseLiveViewOptions<T>['eventFilter'];
     enabled: boolean;
   },
 ): void {
-  const { readRef, eventFilterRef, enabledRef } = refs;
-  const { read, eventFilter, enabled } = options;
+  const { readRef, readKeyRef, eventFilterRef, enabledRef } = refs;
+  const { read, readKey, eventFilter, enabled } = options;
   useEffect(() => {
     readRef.current = read;
+    readKeyRef.current = readKey;
     eventFilterRef.current = eventFilter;
     enabledRef.current = enabled;
   });
@@ -330,7 +294,7 @@ type SchedulingRefs = {
 };
 
 type SchedulingInputs = {
-  runRead: () => Promise<void>;
+  runRead: (kind: LiveReadRequest) => Promise<void>;
   liveRead: LiveReadMarker;
   clearTimer: () => void;
   suspended: boolean;
@@ -371,7 +335,7 @@ function useEventReads(
         pendingWhileSuspendedRef.current = true;
         return;
       }
-      schedulerRef.current ??= createMarkedScheduler(() => void runRead(), liveRead);
+      schedulerRef.current ??= createMarkedScheduler(() => void runRead('event'), liveRead);
       schedulerRef.current.schedule();
     },
     [runRead, pendingWhileSuspendedRef, liveRead, enabledRef, invalidatedAtRef, suspendedRef, schedulerRef],
@@ -409,26 +373,19 @@ function useEventReads(
  * reads now, bypassing the debounce and the suspension.
  */
 function useScopeTeardown(
-  refs: {
-    readControllerRef: RefObject<AbortController | null>;
-    pendingWhileSuspendedRef: RefObject<boolean>;
-  },
-  actions: { clearTimer: () => void; supersedeReads: () => void; runRead: () => Promise<void> },
+  pendingWhileSuspendedRef: RefObject<boolean>,
+  actions: { discard: () => void; runRead: (kind: LiveReadRequest) => Promise<void> },
   scope: { enabled: boolean; resetKey: string | null },
 ): () => Promise<void> {
-  const { readControllerRef, pendingWhileSuspendedRef } = refs;
-  const { clearTimer, supersedeReads, runRead } = actions;
+  const { discard, runRead } = actions;
   const { enabled, resetKey } = scope;
 
-  useEffect(() => {
-    return () => discardReads(supersedeReads, readControllerRef, clearTimer);
-  }, [clearTimer, enabled, resetKey, supersedeReads, readControllerRef]);
+  useEffect(() => discard, [discard, enabled, resetKey]);
 
   return useCallback(async () => {
-    clearTimer();
     pendingWhileSuspendedRef.current = false;
-    await runRead();
-  }, [clearTimer, runRead, pendingWhileSuspendedRef]);
+    await runRead('refresh');
+  }, [runRead, pendingWhileSuspendedRef]);
 }
 
 /** The returned view keeps its identity until a value in it changes. */
@@ -461,59 +418,63 @@ function useViewState<T>(
 
 export function useLiveView<T>(options: UseLiveViewOptions<T>): LiveViewState<T> {
   const { tables, read, initialData, eventFilter, enabled = true, suspend = false } = options;
-  const { coalesceWhileReading = false, resetKey = null } = options;
+  const { readKey = '', resetKey = null } = options;
 
   const subscribe = useRealtimeSubscribe();
   const anyDialogOpen = useAnyDialogOpen();
 
   const [data, setData] = useState<T | undefined>(initialData);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const suspended = anyDialogOpen || suspend || (coalesceWhileReading && isRefreshing);
+  const suspended = anyDialogOpen || suspend;
   const [isStale, setIsStale] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Settled means at least one read completed (or server data made a read
   // unnecessary): isLoading must not stay true after a failed first read.
   const [hasSettled, setHasSettled] = useState(initialData !== undefined);
 
-  const generationRef = useRef(0);
-  // Results at or below the floor are obsolete (invalidation, reset, unmount).
-  // Data commits only above the last committed generation; stale/error follow
-  // the newest completed read.
-  const floorGenerationRef = useRef(0);
-  const dataGenerationRef = useRef(0);
-  const statusGenerationRef = useRef(0);
-  const readControllerRef = useRef<AbortController | null>(null);
   const schedulerRef = useRef<TrailingScheduler | null>(null);
   const pendingWhileSuspendedRef = useHeldReadFlag();
   const liveRead = useLiveReadMarker();
   const suspendedRef = useRef(suspended);
   const readRef = useRef(read);
+  const readKeyRef = useRef(readKey);
   const eventFilterRef = useRef(eventFilter);
   const hasDataRef = useRef(initialData !== undefined);
   const enabledRef = useRef(enabled);
   const invalidatedAtRef = useRef(0);
+  const [reads] = useState(() =>
+    createViewReads({ readRef, readKeyRef, invalidatedAtRef, hasDataRef }, liveRead, {
+      setData,
+      setIsRefreshing,
+      setIsStale,
+      setError,
+      setHasSettled,
+    }),
+  );
 
-  useLatestOptions({ readRef, eventFilterRef, enabledRef }, { read, eventFilter, enabled });
+  useLatestOptions(
+    { readRef, readKeyRef, eventFilterRef, enabledRef },
+    { read, readKey, eventFilter, enabled },
+  );
 
   const clearTimer = useCallback(() => {
     schedulerRef.current?.cancel();
   }, []);
 
-  /** Every read allocated so far becomes obsolete: its result must not commit. */
-  const supersedeReads = useCallback(() => {
-    floorGenerationRef.current = ++generationRef.current;
-    // A superseded read can no longer clear its own marker.
-    liveRead.reading(false);
-  }, [liveRead]);
+  /** The read in flight, its follow-up and a queued event read are dropped; none commits. */
+  const discard = useCallback(() => {
+    reads.discard();
+    clearTimer();
+  }, [reads, clearTimer]);
 
+  /** A read requested now also answers the events queued before it. */
   const runRead = useCallback(
-    () =>
-      runGuardedRead(
-        { generationRef, floorGenerationRef, dataGenerationRef, statusGenerationRef, readControllerRef },
-        { readRef, enabledRef, invalidatedAtRef, hasDataRef, liveRead },
-        { setData, setIsRefreshing, setIsStale, setError, setHasSettled },
-      ),
-    [liveRead],
+    async (kind: LiveReadRequest) => {
+      if (!enabledRef.current) return;
+      clearTimer();
+      await reads.request(kind);
+    },
+    [reads, clearTimer],
   );
 
   useEventReads(
@@ -528,27 +489,15 @@ export function useLiveView<T>(options: UseLiveViewOptions<T>): LiveViewState<T>
     if (!enabled) return;
     const step = nextResetStep(lastResetKeyRef, resetKey, initialData !== undefined);
     if (step === 'reset') {
-      supersedeReads();
-      clearTimer();
+      discard();
       pendingWhileSuspendedRef.current = false;
       discardViewData(hasDataRef, { setData, setIsStale, setError, setHasSettled });
     }
-    if (step !== 'skip') void runRead();
+    if (step !== 'skip') void runRead('refresh');
     // eslint-disable-next-line react-hooks/exhaustive-deps -- initialData is mount-time data only (freshness contract rule 3)
-  }, [enabled, resetKey, clearTimer, runRead, supersedeReads]);
+  }, [enabled, resetKey, discard, runRead]);
 
-  const refresh = useScopeTeardown(
-    { readControllerRef, pendingWhileSuspendedRef },
-    { clearTimer, supersedeReads, runRead },
-    { enabled, resetKey },
-  );
-
-  const invalidate = useCallback(() => {
-    discardReads(supersedeReads, readControllerRef, clearTimer);
-    // A discarded in-flight read can no longer clear this flag (its
-    // generation no longer matches), so settle it here.
-    setIsRefreshing(false);
-  }, [clearTimer, supersedeReads]);
+  const refresh = useScopeTeardown(pendingWhileSuspendedRef, { discard, runRead }, { enabled, resetKey });
 
   const setDataExternally = useCallback(
     (updater: (previous: T | undefined) => T | undefined) =>
@@ -558,6 +507,6 @@ export function useLiveView<T>(options: UseLiveViewOptions<T>): LiveViewState<T>
 
   return useViewState(
     { data, enabled, hasSettled, isRefreshing, isStale, error },
-    { refresh, invalidate, setDataExternally },
+    { refresh, invalidate: discard, setDataExternally },
   );
 }

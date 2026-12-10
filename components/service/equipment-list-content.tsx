@@ -348,7 +348,6 @@ function EquipmentListResults({
   const live = useLiveView({
     tables: ['installed_equipment'],
     initialData: initialPage,
-    coalesceWhileReading: true,
     read: async ({ signal }) => {
       if (!activeOrgId) return { ok: false as const };
       const result = await readInBackground(

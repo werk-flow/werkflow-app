@@ -110,7 +110,7 @@ import { MaintenanceBillingContractFixture } from './maintenance-billing-boundar
 import { MaintenanceSettingsContractFixture } from './maintenance-settings-boundaries';
 import { ServiceReportDeliveryContractFixture } from './service-report-delivery-boundaries';
 import { OfferDeliveryContractFixture } from './offer-delivery-boundaries';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { UnsentWorkHost } from '@/components/shared/unsent-work-host';
 
@@ -446,6 +446,7 @@ function SettlementFixture({
 
 function LiveViewEnableFixture(): React.JSX.Element {
   const [enabled, setEnabled] = useState(false);
+  const [search, setSearch] = useState('a');
   const [aborted, setAborted] = useState(0);
   const [requests, setRequests] = useState<
     Array<{ signal: AbortSignal; complete: () => void; fail: () => void }>
@@ -465,7 +466,16 @@ function LiveViewEnableFixture(): React.JSX.Element {
           },
         ]);
       }),
+    readKey: search,
   });
+  // A changed search reads at once, as the job picker does.
+  const { refresh } = view;
+  const readSearch = useRef(search);
+  useEffect(() => {
+    if (readSearch.current === search) return;
+    readSearch.current = search;
+    void refresh();
+  }, [search, refresh]);
   return (
     <section aria-label="Leseaktivierung">
       <button type="button" onClick={() => setEnabled((previous) => !previous)}>
@@ -473,6 +483,9 @@ function LiveViewEnableFixture(): React.JSX.Element {
       </button>
       <button type="button" onClick={() => void view.refresh()}>
         Erneut lesen
+      </button>
+      <button type="button" onClick={() => setSearch((previous) => (previous === 'a' ? 'b' : 'a'))}>
+        Suche ändern
       </button>
       <output aria-label="Lesevorgänge">{requests.length}</output>
       <output aria-label="Lesezustand">{view.isRefreshing ? 'Lädt' : 'Ruhend'}</output>

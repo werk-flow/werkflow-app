@@ -312,7 +312,6 @@ function ServiceCaseListResults({
   const live = useLiveView({
     tables: ['service_cases'],
     initialData: initialPage,
-    coalesceWhileReading: true,
     read: async ({ signal }) => {
       if (!activeOrgId) return { ok: false as const };
       const result = await readInBackground(

@@ -113,7 +113,6 @@ function useKundenLivePage({
     tables: searchQuery
       ? ['clients', 'client_contacts', 'client_sites', 'client_site_roles', 'installed_equipment']
       : ['clients', 'client_contacts', 'client_sites', 'client_site_roles'],
-    coalesceWhileReading: true,
     initialData: { clients: initialClients, total: initialTotal, settledCreations: [] },
     read: async ({ signal }) => {
       const settledCreations = [...confirmedCreations.current];
