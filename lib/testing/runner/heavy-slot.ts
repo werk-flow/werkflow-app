@@ -37,7 +37,10 @@ const GIB = 1024 ** 3;
 // filled swap and stalled the machine for 40 min.
 const MACHINE_LOAD_BYTES = 6 * GIB;
 
-/** The most heavy slots a machine's memory holds: two on the 16 GB PC, at least one. */
+/**
+ * The most heavy slots a machine's memory holds, at least one: one on the 16 GB PC and the 18 GB
+ * Mac, two on the 31 GiB VM.
+ */
 export function heavySlotCount(totalMemoryBytes: number): number {
   return Math.max(1, Math.floor((totalMemoryBytes - MACHINE_LOAD_BYTES) / START_COST.heavy));
 }
