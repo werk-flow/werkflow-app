@@ -220,6 +220,7 @@ language plpgsql security definer as $$
 declare
   v_before jsonb;
   v_after jsonb;
+  v_signal timestamptz;
   v_table text := case p_kind when 'job' then 'jobs' when 'project' then 'projects' end;
 begin
   execute format('alter table public.%I disable trigger %I', v_table, v_table || '_updated_at');
