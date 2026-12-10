@@ -58,15 +58,18 @@ function needsRotationTrial(osd: OsdReading | null, score: ReadingScore): boolea
 
 type Reading = { rotation: Rotation; contrastRaised: boolean; page: Page; score: ReadingScore };
 
-/** The reading with the most confident upright words, then the higher mean confidence; on a tie the earlier one. */
-function bestReading(readings: readonly [Reading, ...Reading[]]): Reading {
-  return readings.reduce((best, reading) =>
-    reading.score.uprightWords > best.score.uprightWords ||
-    (reading.score.uprightWords === best.score.uprightWords &&
-      reading.score.meanConfidence > best.score.meanConfidence)
-      ? reading
-      : best,
-  );
+/**
+ * The reading with the most confident upright words, then the higher mean
+ * confidence, then OSD's rotation; on a full tie the earlier one.
+ */
+function bestReading(readings: readonly [Reading, ...Reading[]], osdRotation: Rotation): Reading {
+  const better = (reading: Reading, best: Reading) =>
+    reading.score.uprightWords !== best.score.uprightWords
+      ? reading.score.uprightWords > best.score.uprightWords
+      : reading.score.meanConfidence !== best.score.meanConfidence
+        ? reading.score.meanConfidence > best.score.meanConfidence
+        : reading.rotation === osdRotation && best.rotation !== osdRotation;
+  return readings.reduce((best, reading) => (better(reading, best) ? reading : best));
 }
 
 const asRotation = (degrees: number | undefined): Rotation =>
@@ -90,7 +93,7 @@ export function readUpright<F extends { ok: false }>(
   ];
   const trial = needsRotationTrial(osd, readings[0].score);
   for (const contrastRaised of trial ? [false, true] : []) {
-    if (contrastRaised && bestReading(readings).score.uprightWords >= MIN_UPRIGHT_WORDS) break;
+    if (contrastRaised && bestReading(readings, osdRotation).score.uprightWords >= MIN_UPRIGHT_WORDS) break;
     for (const rotation of ROTATIONS) {
       if (rotation === osdRotation && !contrastRaised) continue;
       const result = read(rotation, contrastRaised);
@@ -98,7 +101,7 @@ export function readUpright<F extends { ok: false }>(
       readings.push({ rotation, contrastRaised, page: result.page, score: scoreReading(result.page) });
     }
   }
-  const chosen = bestReading(readings);
+  const chosen = bestReading(readings, osdRotation);
   return {
     ok: true,
     page: {

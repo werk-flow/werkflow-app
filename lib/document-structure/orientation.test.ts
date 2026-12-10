@@ -78,6 +78,19 @@ describe('structure probe rotation choice', () => {
     expect(sharperWins.ok && sharperWins.page.ocr?.rotation).toBe(90);
     const same = readUpright({ rotation: 270, rotationConfidence: 1 }, fakeReader(() => UPRIGHT).read);
     expect(same.ok && same.page.ocr).toMatchObject({ rotation: 270, rotationConfidence: 1 });
+    // A plain reading at 90° and a contrast-raised one at OSD's 270° tie: OSD's rotation wins across both rounds.
+    const thin = pageOf([word('Datum', 90, 'upright')]);
+    const acrossRounds = readUpright(
+      { rotation: 270, rotationConfidence: 1 },
+      fakeReader((rotation, contrastRaised) => (rotation === (contrastRaised ? 270 : 90) ? thin : EMPTY))
+        .read,
+    );
+    expect(acrossRounds.ok && acrossRounds.page.ocr).toEqual({
+      rotation: 270,
+      rotationConfidence: 1,
+      rotationChosenBy: 'trial',
+      contrastRaised: true,
+    });
   });
 
   test('a confident OSD answer with an upright reading is read once and recorded as OSD’s', () => {

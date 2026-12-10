@@ -13,8 +13,8 @@ import { filesUnder, runProbe } from '../../lib/document-structure/probe';
 import { isAllowedWord } from '../../lib/document-structure/redact';
 
 // The probe on real binaries: the synthetic documents as PDFs, as a scanned
-// PDF and as phone photos (one turned by its EXIF tag, six turned 90°, 180° or
-// 270° in their pixels with and without a tag, one dim and low in contrast),
+// PDF and as photos (one turned by its EXIF tag, six turned 90°, 180° or
+// 270° in their pixels with and without a tag, one word on its side, one dim),
 // probed into a fresh temporary folder that is removed afterwards.
 
 type SelfTestCheck = { name: string; ok: boolean };
@@ -152,6 +152,17 @@ function writeInputs(input: string): { expected: Map<string, string>; rotations:
       rotations.set(name, 360 - turn);
     }
   }
+  // One word on its side: too little for OSD, and the plain reading lies
+  // sideways, so only the trial turns it upright.
+  writeFileSync(
+    join(input, 'foto-ein-wort.png'),
+    convertImage(
+      raster('angebot', 200),
+      '-crop 500x120+100+400 +repage -bordercolor gray(100%) -border 80 -rotate 90 png:-'.split(' '),
+    ),
+  );
+  expected.set('foto-ein-wort.png', 'angebot');
+  rotations.set('foto-ein-wort.png', 270);
   // Dim and low in contrast: OSD and a plain reading find nothing.
   writeFileSync(
     join(input, 'foto-dunkel.jpg'),
