@@ -11,7 +11,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mock, spyOn } from 'bun:test';
-import { EMPTY_COMPANY_PROFILE_DETAILS } from '@/lib/company-profile/profile';
 import {
   CALLER_ID,
   ORGANIZATION_A,
@@ -23,9 +22,8 @@ import {
 import { companyProfileRow } from './company-profile-rows';
 import { assertRefused } from './operations-boundary-refusals';
 
-const invoiceId = '98200000-0000-4000-8000-000000000001';
+import { invoiceId, issuedDeliveryInvoice, originalId } from './invoice-delivery-rows';
 const foreignInvoiceId = '98200000-0000-4000-8000-000000000009';
-const originalId = '98200000-0000-4000-8000-000000000101';
 const foreignDocumentId = '98200000-0000-4000-8000-000000000109';
 const originalPath = `${ORGANIZATION_A}/${originalId}/Rechnung RE-2037-001.pdf`;
 const pdf = new TextEncoder().encode('%PDF-1.7 Rechnung RE-2037-001');
@@ -64,65 +62,7 @@ const { memoryOutbox } = await import('@/lib/delivery/memory-outbox');
 const { getInvoiceDeliveryDefaults, markInvoiceSentManually, retryInvoiceDelivery, sendInvoiceEmail } =
   await import('@/lib/invoices/delivery-actions');
 
-const issued = {
-  id: invoiceId,
-  invoiceNumber: 'RE-2037-001',
-  status: 'ausgestellt',
-  version: 3,
-  serviceStart: '2037-11-02',
-  serviceEnd: '2037-11-02',
-  paymentDueDays: 14,
-  discountDays: null,
-  discountBasisPoints: null,
-  orderReference: '',
-  buyerReference: '',
-  openingText: '',
-  closingText: '',
-  lineNetCents: 10800,
-  taxCents: 2052,
-  grossCents: 12852,
-  issueDate: '2037-11-20',
-  issueSnapshot: {
-    organizationName: 'Haustechnik Sonnenberg',
-    profile: { ...EMPTY_COMPANY_PROFILE_DETAILS, companyName: 'Haustechnik Sonnenberg GmbH' },
-    files: { logo: null, stationery_first: null, stationery_following: null },
-    buyer: {
-      name: 'Hausverwaltung Lindenhof GmbH',
-      address: { lines: ['Hofweg 1'], postalCode: '10117', city: 'Berlin', countryCode: 'DE' },
-    },
-  },
-  original: { documentId: originalId, filed: true },
-  cancels: null,
-  cancellationReason: null,
-  chain: [
-    {
-      id: invoiceId,
-      invoiceNumber: 'RE-2037-001',
-      status: 'ausgestellt',
-      kind: 'rechnung',
-      issueDate: '2037-11-20',
-    },
-  ],
-  client: { id: '97200000-0000-4000-8000-000000000001', name: 'Hausverwaltung Lindenhof GmbH' },
-  recipient: {
-    id: '97200000-0000-4000-8000-000000000001',
-    name: 'Hausverwaltung Lindenhof GmbH',
-    address: null,
-  },
-  work: null,
-  lines: [],
-  lineSources: [],
-  kind: 'rechnung',
-  instalments: [],
-  instalmentCount: 0,
-  deductions: [],
-  nonDeductible: [],
-  nonDeductibleCount: 0,
-  deductibleCount: 0,
-  deductible: [],
-  prepaymentSkontoRemoved: false,
-  allowances: [],
-};
+const issued = issuedDeliveryInvoice();
 
 // The database functions: one row per attempt key, a claim per attempt, a settle per claim.
 // A delivery keeps what the action forwarded, as the table does, and answers it on every attempt.
@@ -562,6 +502,7 @@ for (const leak of [
 }
 
 // Sending proposes the frozen recipient, not the current work customer.
+const fallbackRead = spyOn(await import('@/lib/delivery/recipient-email'), 'readRecipientEmail');
 issued.client.id = '97200000-0000-4000-8000-000000000099';
 for (const role of ['admin', 'buero'] as const) {
   signInAs(world, role);
@@ -575,10 +516,12 @@ for (const role of ['admin', 'buero'] as const) {
       invoice_delivery: 'post',
     },
   ];
+  fallbackRead.mockClear();
   let result = await getInvoiceDeliveryDefaults(invoiceId);
   assert.ok(result.success, JSON.stringify(result));
   assert.equal(result.defaults.recipient, 'rechnung@lindenhof.example');
   assert.equal(result.defaults.preferPost, true);
+  assert.equal(fallbackRead.mock.calls.length, 0, 'a valid invoice mailbox skips both fallback reads');
   world.tables.clients = [
     {
       id: clientId,
@@ -597,7 +540,7 @@ for (const role of ['admin', 'buero'] as const) {
       id: clientId,
       organization_id: ORGANIZATION_A,
       email: null,
-      invoice_email: null,
+      invoice_email: 'ungueltiges-postfach',
       invoice_delivery: 'email',
     },
     {
