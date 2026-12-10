@@ -1872,6 +1872,8 @@ export type Database = {
           customer_number: string | null;
           email: string | null;
           id: string;
+          invoice_delivery: string;
+          invoice_email: string | null;
           name: string;
           notes: string | null;
           organization_id: string;
@@ -1887,6 +1889,8 @@ export type Database = {
           customer_number?: string | null;
           email?: string | null;
           id?: string;
+          invoice_delivery?: string;
+          invoice_email?: string | null;
           name: string;
           notes?: string | null;
           organization_id: string;
@@ -1902,6 +1906,8 @@ export type Database = {
           customer_number?: string | null;
           email?: string | null;
           id?: string;
+          invoice_delivery?: string;
+          invoice_email?: string | null;
           name?: string;
           notes?: string | null;
           organization_id?: string;
@@ -24149,6 +24155,15 @@ export type Database = {
         };
         Returns: Json;
       };
+      read_organization_export_page_with_invoice_delivery: {
+        Args: {
+          p_after: Json;
+          p_limit: number;
+          p_organization_id: string;
+          p_table: string;
+        };
+        Returns: Json;
+      };
       read_time_correction_applications: {
         Args: {
           p_from?: string;
@@ -25880,6 +25895,8 @@ export type Database = {
           customer_number: string | null;
           email: string | null;
           id: string;
+          invoice_delivery: string;
+          invoice_email: string | null;
           name: string;
           notes: string | null;
           organization_id: string;
@@ -27121,6 +27138,8 @@ export type Database = {
           customer_number: string | null;
           email: string | null;
           id: string;
+          invoice_delivery: string;
+          invoice_email: string | null;
           name: string;
           notes: string | null;
           organization_id: string;
