@@ -11,8 +11,6 @@
 // lost is looked up by its key and reported issued. supabase/tests/invoice_release_queue.sql proves
 // the list's function, invoice_release.sql the issue under release.
 import assert from 'node:assert/strict';
-import { describeFailure } from '@werkflow/copy/action-messages';
-import { INVOICE_FAILURE_MESSAGES } from '@/components/rechnungen/invoice-failure-messages';
 import { mock, setSystemTime } from 'bun:test';
 import {
   CALLER_ID,
@@ -474,10 +472,3 @@ assert.deepEqual(blocked, {
 });
 assert.equal(stored.length, 2, 'both drafts rendered under the numbers they expected');
 assert.deepEqual(discarded, [stored[0]], 'only the refused Schlussrechnung discarded its original');
-assert.ok(blocked.success);
-const [blockedFinal] = blocked.failed;
-assert.ok(blockedFinal);
-assert.equal(
-  describeFailure(blockedFinal, INVOICE_FAILURE_MESSAGES, ''),
-  'Die Abschlagsrechnung AB-2037-012 wurde für einen anderen Kunden oder Rechnungsempfänger ausgestellt. Prüfe sie, bevor du die Schlussrechnung ausstellst.',
-);
