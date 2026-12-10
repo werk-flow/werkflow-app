@@ -39,7 +39,7 @@ const scopeSchema = z.array(
  * a word or a word's end, so „Heizkostenverteiler“ stays.
  */
 const PRICE_TEXT =
-  /€|\beuro?\b|\d\s*euro?\b|\beuro?\s*\d|\d\s*,[-–]|preis|rabatt|nachlass|skonto|zahlung|zahlbar|netto|brutto|mwst|umsatzsteuer|\bkosten|kosten\b|betrag|zuschlag|stundensatz|stundenlohn|verrechnungssatz/i;
+  /€|\beuro?\b|\d\s*euro?\b|\beuro?\s*\d|\d\s*,[-–]|preis|rabatt|nachlass|skonto|zahlung|zahlbar|netto|brutto|mwst|umsatzsteuer|\bkosten|kosten\b|betrag|zuschlag|(stundensatz|stundenlohn|verrechnungssatz)/i;
 
 // A flat rate („45,00 pauschal“) names a price, never a measurement. Beside the
 // inventory's units, a Nachweis names the settings a fitter reads on site
@@ -70,23 +70,32 @@ function fieldLine(line: z.infer<typeof lineSchema>): FieldScopeLine[] {
   if (line.kind === 'adjustment') return [];
   // A price marker may span several lines, such as „450\n\n,-“.
   const priceLines = new Set<number>();
+  const completePriceLines = new Set<number>();
+  const rateHeadingLines = new Set<number>();
   for (const match of line.description.matchAll(new RegExp(PRICE_TEXT, 'gi'))) {
     const first = line.description.slice(0, match.index).split(DESCRIPTION_LINE_BREAK).length - 1;
     const last = first + match[0].split(DESCRIPTION_LINE_BREAK).length - 1;
-    for (let index = first; index <= last; index++) priceLines.add(index);
+    for (let index = first; index <= last; index++) {
+      priceLines.add(index);
+      if (last > first) completePriceLines.add(index);
+      if (match[1] !== undefined) rateHeadingLines.add(index);
+    }
   }
+  let priceContinuation = false;
   const description = line.description
     .split(DESCRIPTION_LINE_BREAK)
-    .filter((text, index, texts) => {
-      if (priceLines.has(index) || hasPriceText(text)) return false;
-      // Only a label without an amount needs its neighboring amount-bearing line.
-      return ![texts[index - 1], texts[index + 1]].some(
-        (neighbor) =>
-          neighbor !== undefined &&
-          hasPriceText(neighbor) &&
-          !/\d/.test(neighbor) &&
-          hasPriceText(text, true),
-      );
+    .filter((text, index) => {
+      if (priceLines.has(index) || hasPriceText(text)) {
+        // A numbered rate heading still introduces rates; a completed price does not.
+        priceContinuation =
+          !completePriceLines.has(index) &&
+          (!/\d/.test(text) || rateHeadingLines.has(index)) &&
+          !hasPriceText(text.replace(new RegExp(PRICE_TEXT, 'gi'), ''));
+        return false;
+      }
+      if (priceContinuation && (text.trim() === '' || hasPriceText(text, true))) return false;
+      priceContinuation = false;
+      return true;
     })
     .join('\n');
   if (

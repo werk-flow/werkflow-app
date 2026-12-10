@@ -198,6 +198,26 @@ describe('the field scope of an order', () => {
     ['a non-breaking space', 'Rohr 12,50\u00a0m\nAnfahrt 45,00', 'Rohr 12,50\u00a0m'],
     ['only prices', 'Anfahrt 45,00\nMontage 85,00', ''],
     [
+      'multiple rate continuations',
+      'Rohr montieren\nStundensatz:\nMonteur 85\nHelfer 65\nAnlage prüfen',
+      'Rohr montieren\nAnlage prüfen',
+    ],
+    [
+      'a numbered rate heading',
+      'Rohr montieren\nStundensatz (Pos. 1):\nMonteur 85\nAnlage prüfen',
+      'Rohr montieren\nAnlage prüfen',
+    ],
+    [
+      'a blank rate separator',
+      'Rohr montieren\nStundensatz:\n\nMonteur 85\nAnlage prüfen',
+      'Rohr montieren\nAnlage prüfen',
+    ],
+    [
+      'work after a complete split price',
+      'Anfahrt 450\n,- zzgl. MwSt.\nKW 50: Anlage prüfen',
+      'KW 50: Anlage prüfen',
+    ],
+    [
       'a split suffix beside tax text',
       'Rohr montieren\nAnfahrt 450\n,- zzgl. MwSt.\nAnlage prüfen',
       'Rohr montieren\nAnlage prüfen',
