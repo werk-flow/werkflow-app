@@ -121,6 +121,7 @@ export function customerCreateDialog(page: Page): Locator {
   return page.getByRole('dialog').filter({ has: customerCreateHeading(page) });
 }
 
+/** Exact, so „E-Mail“ does not also match „Rechnungs-E-Mail“. */
 export function customerFormField(scope: Locator, field: keyof typeof CUSTOMER_FORM_FIELDS): Locator {
   return scope.getByLabel(CUSTOMER_FORM_FIELDS[field], { exact: true });
 }
