@@ -202,6 +202,7 @@ declare
   v_resolved jsonb := '[]'::jsonb;
   v_entry record;
   v_project_id uuid;
+  v_work_state text;
   v_item public.inventory_items;
   v_material public.job_material_lines;
   v_reservation public.inventory_reservations;
@@ -346,26 +347,23 @@ begin
   -- Straight onto the job: the work first and shared, as a take and a cancellation lock it, a
   -- job's project before the job; a job moved to another project meanwhile is refused.
   if exists (select 1 from jsonb_array_elements(v_resolved) entry where entry ->> 'locationId' is null) then
-    v_project_id := coalesce(v_order.project_id,
-      (select job.project_id from public.jobs job where job.id = v_order.job_id));
-    perform 1 from public.projects project
-    where project.organization_id = p_organization_id and project.id = v_project_id
-    for key share;
+    -- The state is read by the statement that locks it, so a running cancellation is seen.
     if v_order.job_id is not null then
-      perform 1 from public.jobs job
+      v_project_id := (select job.project_id from public.jobs job where job.id = v_order.job_id);
+      perform 1 from public.projects project
+      where project.organization_id = p_organization_id and project.id = v_project_id
+      for key share;
+      select job.execution_state into v_work_state from public.jobs job
       where job.id = v_order.job_id and job.organization_id = p_organization_id
         and job.project_id is not distinct from v_project_id
       for share;
       if not found then raise exception 'work_changed'; end if;
-      if exists (select 1 from public.jobs job where job.id = v_order.job_id and job.execution_state = 'cancelled') then
-        raise exception 'work_cancelled';
-      end if;
-    elsif exists (
-      select 1 from public.projects project
-      where project.id = v_order.project_id and project.execution_state_override = 'cancelled'
-    ) then
-      raise exception 'work_cancelled';
+    else
+      select project.execution_state_override into v_work_state from public.projects project
+      where project.id = v_order.project_id and project.organization_id = p_organization_id
+      for share;
     end if;
+    if v_work_state = 'cancelled' then raise exception 'work_cancelled'; end if;
   end if;
 
   insert into public.inventory_goods_receipts (organization_id, order_id, operation_id, request, source_kind,

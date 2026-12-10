@@ -13,16 +13,14 @@ import {
 } from './database-functions';
 import unclaimedRetryKeys from './unclaimed-retry-keys.json';
 
-// Tier 2 for row-lock and replay rules in docs/technical/code-quality.md, "Write related rows".
-// Scan the latest committed public and app_private definitions. Version bumps lock first or
-// compare the expected version, and take an expected-version or retry key (JSON versions count).
-// A trigger already acts on its statement's row and needs no key. Clock writes first lock the
-// employee record for update. Job-project copies hold for share or stronger against project moves.
-// Retry claims follow a raising actor guard, precede every return and run on every path as a
-// standalone perform or assignment. They bind the operation, actor and request to the key.
-// State decisions hold a share-or-stronger row lock or compare that same state on write.
-// unlocked-state-reads.json records older findings and reviewed indirect locks; it only shrinks.
-// Semantic races, such as a reviewed value overwritten or a changed preview booked, stay in review.
+// Tier 2 for row-lock and replay rules in docs/technical/code-quality.md, "Write related rows". Version bumps
+// lock first or compare the expected version, and take an expected-version or retry key (JSON versions
+// count). A trigger already acts on its statement's row and needs no key. Clock writes first lock the
+// employee record for update. Job-project copies hold for share or stronger against project moves. Retry
+// claims follow a raising actor guard, precede every return and run on every path as a standalone perform or
+// assignment. They bind the operation, actor and request to the key. State decisions hold a share-or-stronger
+// row lock or compare that same state on write. unlocked-state-reads.json records older findings and reviewed
+// indirect locks; it only shrinks. Semantic races, such as an overwritten reviewed value, stay in review.
 
 /** Reviewed version bumps, keyed `function::table`, with the reason the rule does not fit. Shrink only. */
 const VERSION_BUMP_EXEMPTIONS: Readonly<Record<string, string>> = {
