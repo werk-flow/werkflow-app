@@ -1,4 +1,5 @@
 // Rule test: a mutation step helper that returns a value returns the persisted row.
+// check:changed scans tests/golden/support/steps/**/*.ts tests/golden/support/spec-helpers/**/*.ts tests/audit/support/**/*.ts tests/golden/support/db/*
 import { describe, expect, test } from 'bun:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';

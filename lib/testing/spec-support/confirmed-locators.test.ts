@@ -1,4 +1,5 @@
 // Rule test: an outcome locator of the area modules reads the confirmed record only.
+// check:changed scans tests/{golden,audit}/support/**/*.ts tests/{golden,audit}/**/*.spec.ts
 import { describe, expect, test } from 'bun:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';

@@ -1,6 +1,7 @@
 // Rule test: Zeitkonto, Perioden and the payroll export never apply the
 // automatic break rule. They count recorded time only, so a change of the rule
 // (or a new step) can never move a prepared or closed period or an export.
+// check:changed scans lib/time-accounts/**/*.{ts,tsx} supabase/migrations/*.sql
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

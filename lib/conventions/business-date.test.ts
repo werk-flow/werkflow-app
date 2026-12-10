@@ -1,3 +1,4 @@
+// check:changed scans {app,components,hooks,lib}/** proxy.ts
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

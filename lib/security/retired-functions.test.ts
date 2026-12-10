@@ -1,3 +1,4 @@
+// check:changed scans supabase/migrations/*.sql {app,components,hooks,lib,packages}/**/*.{ts,tsx} supabase/functions/**/*.ts
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

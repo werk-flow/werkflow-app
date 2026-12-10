@@ -1,3 +1,4 @@
+// check:changed scans .github/**/*.{yml,yaml}
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
