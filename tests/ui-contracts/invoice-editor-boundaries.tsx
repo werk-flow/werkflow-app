@@ -230,7 +230,7 @@ const DELIVERIES: DeliveryList = {
   ],
 };
 
-/** „Versand“ as the invoice page renders it: a cancelled invoice gets no mail defaults. */
+/** „Versand“ as the invoice page renders it: only an issued invoice can send. */
 export function InvoiceDeliveriesContractFixture({
   cancelled,
   list = DELIVERIES,
@@ -246,16 +246,7 @@ export function InvoiceDeliveriesContractFixture({
           invoiceId="96000000-0000-4000-8000-000000000001"
           invoiceNumber="RE-2037-001"
           list={list}
-          defaults={
-            cancelled
-              ? null
-              : {
-                  preferPost: false,
-                  recipient: 'erika.musterfrau@lindenhof.example',
-                  subject: 'Rechnung RE-2037-001 – Haustechnik Sonnenberg GmbH',
-                  text: 'Guten Tag,',
-                }
-          }
+          sendMode={cancelled ? null : 'email'}
         />
       </main>
     </BannerProvider>

@@ -9,6 +9,7 @@ type FieldSyncCode =
   | 'accepted'
   | 'replayed'
   | 'forbidden'
+  | 'not_found'
   | 'organization_mismatch'
   | 'closed_period'
   | 'invalid'
@@ -19,7 +20,8 @@ type FieldSyncCode =
   | 'recovery_required'
   | 'correction_required'
   | 'unavailable'
-  | 'unauthenticated';
+  | 'unauthenticated'
+  | 'upload_missing';
 
 export type FieldSyncVerdict = { outcome: FieldSyncOutcome; code: FieldSyncCode };
 
