@@ -474,3 +474,9 @@ Decided for werk-flow/werkflow-planning#835. It closes the race the photo amendm
 - **Answers stay.** The server tells the caller's photo from another document by the deletion's audit event, as before: a deleted photo of the claim answers `replayed`, another document's id `rejected` with `idempotency_conflict`. That read only chooses the answer.
 - **The deletion read has no time bound.** An index of permanent deletions by organization and document id serves it. The claim keeps its digest and time, and a resend compares only the digest, so a claim stays readable by this release and the previous one across a deploy or a rollback.
 - **The web's upload** gets the same refusal when its finalize reaches the database, and answers it as a saved upload. A web finalize whose staged bytes are gone still answers `file_missing` before the database, as before.
+
+## Amendment 2026-12-10: opening job documents online
+
+`GET /api/field-sync/v1/jobs/{jobId}/documents` checks current membership and job assignment for every role. It signs the current files from the same bounded list the v1 work pack shows. The response in `@werkflow/contracts/work-pack` carries each document's id, name, and signed download URL, with the work pack's overflow flag.
+
+Each request signs fresh URLs using the [signed file lifetime](../technical/security.md#revocation-boundaries). The response is private and `no-store`. It omits the ETag so a client cannot receive a `304` and reuse expired URLs. The phone opens documents online and keeps their names in the offline work pack.
