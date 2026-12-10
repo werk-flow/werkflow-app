@@ -370,6 +370,10 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   { path: '.claude/hooks/refuse-account-sign-in.ts', tests: ['lib/security/account-sign-in.test.ts'] },
   { path: '.claude/hooks/refuse-boat-key-reads.ts', tests: ['lib/security/boat-key-access.test.ts'] },
   {
+    path: '.claude/hooks/refuse-boat-key-reads-from-windows.sh',
+    tests: ['lib/security/user-guard-install.test.ts'],
+  },
+  {
     path: '.claude/hooks/refuse-child-start-without-room.ts',
     tests: ['lib/testing/runner/child-start.test.ts'],
   },

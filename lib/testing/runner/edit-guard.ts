@@ -80,10 +80,11 @@ const SHARED_STATE_COMMANDS: readonly { pattern: RegExp; name: string; effect: s
 /**
  * The command of a shell call. Codex reports every shell command, its
  * `exec_command` included, as `Bash` with `tool_input.command`; `cmd` is read
- * too when `command` is absent, as defense in depth.
+ * too when `command` is absent, as defense in depth. Claude Code on Windows
+ * also runs commands through its `PowerShell` tool.
  */
 export function shellCommand(call: GuardedToolCall): string | undefined {
-  if (call.tool_name !== 'Bash') return undefined;
+  if (call.tool_name !== 'Bash' && call.tool_name !== 'PowerShell') return undefined;
   const input = call.tool_input;
   if (!isJsonRecord(input)) return undefined;
   return text(input.command) ?? text(input.cmd);
