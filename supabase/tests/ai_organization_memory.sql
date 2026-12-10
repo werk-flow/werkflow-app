@@ -3,8 +3,9 @@
 -- employee, a foreign organization's member and a suspended Büro member are refused; a proposal
 -- waits, ten at most per document, and a repeat of its call proposes nothing new; a take-over
 -- writes exactly its line as a version naming the proposal, a rejection changes nothing, and
--- both end it; an expired or decided proposal cannot be decided, nor taken over once the line it
--- replaces is gone; a document stays under the
+-- both end it, and a repeat of its call queues nothing again; an expired or decided proposal cannot
+-- be decided, nor taken over once the line it replaces is gone or while WerkFlow KI is off; a
+-- reviewer never reads the proposer's thread or call; a document stays under the
 -- 2,000 bytes a turn loads; Aufgaben reads the waiting proposals. Runs in one transaction and rolls back.
 begin;
 
@@ -101,6 +102,19 @@ begin
   return visible;
 end;
 $$;
+-- Whether `p_user` reads a proposer's thread and call: never, as no reader needs them.
+create function pg_temp.reads_proposer_call(p_user uuid) returns boolean language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', p_user, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  perform proposal.thread_id, proposal.call_key from public.ai_memory_proposals proposal;
+  execute 'reset role';
+  return true;
+exception when insufficient_privilege then
+  -- The failed read's subtransaction takes the role back with it.
+  return false;
+end;
+$$;
 grant execute on function pg_temp.refusal(text), pg_temp.propose(text, text, text),
   pg_temp.decide(text, text, uuid, boolean), pg_temp.visible(uuid) to service_role;
 
@@ -146,9 +160,15 @@ begin
   if pg_temp.propose('ae710000-0000-4000-8000-000000000002', 'call-off', 'Aus') is distinct from 'ai_disabled' then
     raise exception 'A proposal was taken while WerkFlow KI is switched off';
   end if;
+  if pg_temp.decide('ae710000-0000-4000-8000-000000000010', 'ae710000-0000-4000-8000-000000000001',
+      (select id from public.ai_memory_proposals where call_key = 'call-1'), true) is distinct from 'ai_disabled' then
+    raise exception 'A proposal was taken over while WerkFlow KI is switched off';
+  end if;
 end;
 $$;
 reset role;
+select public.set_ai_organization_enabled('ae710000-0000-4000-8000-000000000010',
+  'ae710000-0000-4000-8000-000000000001', true);
 
 -- Admin and Büro read the queue and the documents; an employee and a foreign Admin read none.
 do $$
@@ -161,6 +181,9 @@ begin
   if pg_temp.visible('ae710000-0000-4000-8000-000000000004') is distinct from '0 | 0 | 0'
     or pg_temp.visible('ae710000-0000-4000-8000-000000000003') is distinct from '0 | 0 | 0' then
     raise exception 'An employee or a foreign organization reads the organization memory';
+  end if;
+  if pg_temp.reads_proposer_call('ae710000-0000-4000-8000-000000000001') then
+    raise exception 'A reviewer reads the proposer''s thread and call';
   end if;
 end;
 $$;
@@ -207,11 +230,18 @@ begin
       is distinct from 'ai_memory_proposal_not_found' then
     raise exception 'A decided proposal was taken over again';
   end if;
-  if pg_temp.decide(v_org, 'ae710000-0000-4000-8000-000000000002', v_second, false) is not null
-    or exists (select 1 from public.ai_memory_proposals where id = v_second)
+  v_refusal := pg_temp.decide(v_org, 'ae710000-0000-4000-8000-000000000002', v_second, false);
+  if v_refusal is not null
+    or exists (select 1 from public.ai_memory_proposals where id = v_second and expires_at > now())
     or (select version from public.ai_memories where organization_id = v_org::uuid and document = 'regeln')
       is distinct from 1 then
-    raise exception 'A rejection changed the document or left the proposal waiting';
+    raise exception 'A rejection changed the document or left the proposal waiting: %', v_refusal;
+  end if;
+  -- A repeat of a decided proposal's call queues nothing again.
+  if pg_temp.propose('ae710000-0000-4000-8000-000000000001', 'call-2', 'Regel 2') is not null
+    or (select count(*) from public.ai_memory_proposals
+        where organization_id = v_org::uuid and call_key = 'call-2' and expires_at > now()) is distinct from 0 then
+    raise exception 'A repeat of a rejected proposal''s call queued it again';
   end if;
   if pg_temp.decide(v_org, 'ae710000-0000-4000-8000-000000000002',
       (select id from public.ai_memory_proposals where call_key = 'call-3'), true)
@@ -264,6 +294,14 @@ begin
         and document = 'regeln') is distinct from 'Regel 1 3' then
     raise exception 'Admin or Büro could not write a document or take back a version';
   end if;
+  -- A line as long as a document, whatever its JSON escaping takes, can be proposed for removal.
+  if pg_temp.refusal(format(v_save, v_org, 'ae710000-0000-4000-8000-000000000001', 'regeln', 3,
+      repeat('"', 2000), 'null')) is not null
+    or pg_temp.refusal(format('select public.propose_organization_memory(%L, %L, %L, %L, %L, %L)', v_org,
+      'ae710000-0000-4000-8000-000000000002', 'ae710000-0000-4000-8000-000000000020', 'call-quotes', 'regeln',
+      jsonb_build_object('aktion', 'entfernen', 'alt', repeat('"', 2000)))) is not null then
+    raise exception 'A document-long line of quotes could not be proposed for removal';
+  end if;
 end;
 $$;
 reset role;
@@ -273,8 +311,6 @@ insert into public.personnel_access_lifecycles (organization_id, employee_record
 values ('ae710000-0000-4000-8000-000000000010', (select id from public.employee_records
   where organization_id = 'ae710000-0000-4000-8000-000000000010' and user_id = 'ae710000-0000-4000-8000-000000000005'),
   'suspended', now());
-select public.set_ai_organization_enabled('ae710000-0000-4000-8000-000000000010',
-  'ae710000-0000-4000-8000-000000000001', true);
 set local role service_role;
 do $$
 begin

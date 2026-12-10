@@ -9,9 +9,9 @@
 -- themselves or take back one of its kept versions. Every write is a version
 -- through app_private.write_ai_memory.
 --
--- Lock order of every writer: the KI switch (a proposal only), the member's
--- membership, the document, then a proposal. Access and a proposal's expiry
--- are read again after the last lock.
+-- Lock order of every writer: the KI switch, the member's membership, the
+-- document, then a proposal. Access, the switch (for WerkFlow KI's own
+-- changes) and a proposal's expiry are read again after the last lock.
 
 -- What a turn loads of each organization document, and so what a writer keeps it under:
 -- below the 4,000 bytes the table allows (lib/ai/memory/note.ts holds the same number).
@@ -19,14 +19,22 @@ create function app_private.organization_memory_cap()
 returns integer language sql immutable set search_path = '' as $$ select 2000 $$;
 revoke all on function app_private.organization_memory_cap() from public, anon, authenticated, service_role;
 
--- A change WerkFlow KI proposed to an organization document, waiting for its review. A decided
--- proposal is deleted: a taken-over change lives on as the document's version, which names it.
+-- A change WerkFlow KI proposed to an organization document, waiting for its review until it
+-- expires. A decision ends it by expiring it now: a taken-over change lives on as the document's
+-- version, which names it, and the row keeps its call until the daily job deletes it, so a repeat
+-- of that call queues nothing again.
 create table public.ai_memory_proposals (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references public.organizations (id) on delete cascade,
   document public.ai_memory_document not null check (document <> 'person'),
-  -- One change of the line rule of app_private.changed_person_memory: aktion, alt, neu.
-  change jsonb not null check (jsonb_typeof(change) = 'object' and octet_length(change::text) <= 2500),
+  -- One change of the line rule of app_private.changed_person_memory: aktion, alt, neu, each line
+  -- at most a document's 2,000 bytes as stored, whatever its JSON escaping takes.
+  change jsonb not null check (
+    jsonb_typeof(change) = 'object'
+    and change - array['aktion', 'alt', 'neu'] = '{}'::jsonb
+    and octet_length(coalesce(change ->> 'alt', '')) <= 2000
+    and octet_length(coalesce(change ->> 'neu', '')) <= 2000
+  ),
   proposed_by uuid not null,
   -- The proposing call, so a repeat of it proposes nothing new. Private to the proposer's thread:
   -- no reader returns them.
@@ -64,15 +72,18 @@ create policy ai_memory_versions_select_organization_layer on public.ai_memory_v
     )
   );
 revoke all on table public.ai_memory_proposals from public, anon, authenticated, service_role;
-grant select on table public.ai_memory_proposals to authenticated, service_role;
+-- A reviewer reads what the review shows, never the proposer's thread or call.
+grant select (id, organization_id, document, change, created_at, expires_at)
+  on table public.ai_memory_proposals to authenticated;
+grant select on table public.ai_memory_proposals to service_role;
 
 -- An expired proposal goes the day after; no reader shows it before.
 select cron.schedule('werkflow-ai-memory-proposal-expiry', '41 3 * * *',
   'delete from public.ai_memory_proposals where expires_at < now()');
 
 -- The organization document, created empty on first use and locked for the write that follows,
--- after the member's membership. Refuses ai_actor_without_access without effective access and
--- not_authorized for an employee, both read after the document's lock.
+-- after the KI switch and the member's membership. Refuses ai_actor_without_access without
+-- effective access and not_authorized for an employee, both read after the document's lock.
 create function app_private.lock_organization_memory(
   p_organization_id uuid, p_user_id uuid, p_document public.ai_memory_document
 )
@@ -82,6 +93,10 @@ declare
   v_memory public.ai_memories;
 begin
   if p_document is null or p_document = 'person' then raise exception 'invalid_input'; end if;
+  -- Held to the end, so a caller's later read of the switch stays what it reads.
+  perform 1 from public.ai_organization_settings setting
+  where setting.organization_id = p_organization_id
+  for share;
   select member.role into v_role from public.organization_members member
   where member.organization_id = p_organization_id and member.user_id = p_user_id
   for share;
@@ -103,12 +118,23 @@ $$;
 revoke all on function app_private.lock_organization_memory(uuid, uuid, public.ai_memory_document)
   from public, anon, authenticated, service_role;
 
--- An open page follows its proposals through their document, the owning root that is published.
-create function app_private.touch_ai_memory(p_memory_id uuid)
-returns void language sql security definer set search_path = '' as $$
-  update public.ai_memories memory set updated_at = now() where memory.id = p_memory_id;
+-- Whether WerkFlow KI is on for the organization; read after lock_organization_memory held the switch.
+create function app_private.ai_organization_memory_enabled(p_organization_id uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.ai_organization_settings setting
+    where setting.organization_id = p_organization_id and setting.enabled
+  );
 $$;
-revoke all on function app_private.touch_ai_memory(uuid) from public, anon, authenticated, service_role;
+revoke all on function app_private.ai_organization_memory_enabled(uuid) from public, anon, authenticated, service_role;
+
+-- An open page follows its proposals through their document, the owning root that is published.
+create function app_private.touch_ai_memory(p_organization_id uuid, p_memory_id uuid)
+returns void language sql security definer set search_path = '' as $$
+  update public.ai_memories memory set updated_at = now()
+  where memory.organization_id = p_organization_id and memory.id = p_memory_id;
+$$;
+revoke all on function app_private.touch_ai_memory(uuid, uuid) from public, anon, authenticated, service_role;
 
 -- `betrieb_merken`'s write: one proposed change, waiting for review, from an Admin's or Büro
 -- member's turn while WerkFlow KI is on. A repeat of the call returns its first proposal.
@@ -124,19 +150,16 @@ create function public.propose_organization_memory(
 )
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare
-  v_enabled boolean;
   v_memory public.ai_memories;
   v_id uuid;
 begin
   if jsonb_typeof(p_change) is distinct from 'object' or p_thread_id is null or p_call_key is null then
     raise exception 'invalid_input';
   end if;
-  perform 1 from public.ai_organization_settings setting
-  where setting.organization_id = p_organization_id and setting.enabled
-  for share;
-  v_enabled := found;
   v_memory := app_private.lock_organization_memory(p_organization_id, p_user_id, p_document);
-  if not v_enabled then raise exception 'ai_disabled'; end if;
+  if not app_private.ai_organization_memory_enabled(p_organization_id) then
+    raise exception 'ai_disabled';
+  end if;
   select proposal.id into v_id from public.ai_memory_proposals proposal
   where proposal.organization_id = p_organization_id and proposal.thread_id = p_thread_id
     and proposal.call_key = p_call_key;
@@ -151,7 +174,7 @@ begin
   insert into public.ai_memory_proposals (organization_id, document, change, proposed_by, thread_id, call_key)
   values (p_organization_id, p_document, p_change, p_user_id, p_thread_id, p_call_key)
   returning id into v_id;
-  perform app_private.touch_ai_memory(v_memory.id);
+  perform app_private.touch_ai_memory(p_organization_id, v_memory.id);
   return v_id;
 end;
 $$;
@@ -161,10 +184,10 @@ grant execute on function public.propose_organization_memory(uuid, uuid, uuid, t
   to service_role;
 
 -- An Admin's or Büro member's review: take the proposal over, which applies its change to the
--- document as it is now, or reject it. Either way the proposal is gone. Returns the document's
+-- document as it is now, or reject it. Either way the proposal ends. Returns the document's
 -- version. Refusals: ai_actor_without_access, not_authorized, ai_memory_proposal_not_found
--- (decided, expired or another organization's), and for a take-over ai_memory_changed (its line
--- is gone) and ai_memory_too_large, which leave it waiting.
+-- (decided, expired or another organization's), and for a take-over ai_disabled (WerkFlow KI is
+-- off), ai_memory_changed (its line is gone) and ai_memory_too_large, which leave it waiting.
 create function public.decide_organization_memory_proposal(
   p_organization_id uuid,
   p_user_id uuid,
@@ -190,6 +213,9 @@ begin
   for update;
   if not found then raise exception 'ai_memory_proposal_not_found'; end if;
   if p_approve then
+    if not app_private.ai_organization_memory_enabled(p_organization_id) then
+      raise exception 'ai_disabled';
+    end if;
     v_content := app_private.changed_person_memory(v_memory.content, v_proposal.change);
     if octet_length(v_content) > app_private.organization_memory_cap() then
       raise exception 'ai_memory_too_large';
@@ -198,9 +224,9 @@ begin
       pg_catalog.jsonb_build_object('agent', 'werkflow_ki', 'proposalId', v_proposal.id,
         'proposedBy', v_proposal.proposed_by, 'approvedBy', p_user_id));
   else
-    perform app_private.touch_ai_memory(v_memory.id);
+    perform app_private.touch_ai_memory(p_organization_id, v_memory.id);
   end if;
-  delete from public.ai_memory_proposals proposal where proposal.id = v_proposal.id;
+  update public.ai_memory_proposals proposal set expires_at = now() where proposal.id = v_proposal.id;
   return v_memory.version;
 end;
 $$;
@@ -249,7 +275,8 @@ grant execute on function public.save_organization_memory(uuid, uuid, public.ai_
   to service_role;
 
 -- read_office_attention_sets of 20271002090000, with the organization's waiting memory proposals,
--- soonest expiry first, for Admin and Büro (the only callers): each one of them reviews them.
+-- soonest expiry first, while WerkFlow KI is on, for Admin and Büro (the only callers): each one of
+-- them reviews them.
 create or replace function public.read_office_attention_sets(p_organization_id uuid, p_user_id uuid, p_limit integer)
 returns jsonb
 language sql
@@ -285,6 +312,11 @@ as $$
         select proposal.id, proposal.document, proposal.expires_at
         from public.ai_memory_proposals proposal
         where proposal.organization_id = p_organization_id and proposal.expires_at > now()
+          -- Switched off, a proposal cannot be taken over, so it is no task.
+          and exists (
+            select from public.ai_organization_settings setting
+            where setting.organization_id = p_organization_id and setting.enabled
+          )
         order by proposal.expires_at, proposal.id
         limit p_limit + 1
       ) waiting

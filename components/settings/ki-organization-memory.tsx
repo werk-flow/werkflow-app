@@ -42,6 +42,7 @@ import { formatBerlinDateTime } from '@/lib/utils';
 const REVIEW_FAILED = 'Der Vorschlag konnte nicht entschieden werden. Versuch es noch einmal.';
 const REVIEW_FAILURES = {
   proposal_gone: 'Dieser Vorschlag ist schon entschieden oder abgelaufen.',
+  ai_disabled: `${AI_PRODUCT_NAME} ist ausgeschaltet. Schalte sie ein, um den Vorschlag zu übernehmen, oder lehne ihn ab.`,
   memory_changed: 'Diese Zeile steht nicht mehr im Text. Lehne den Vorschlag ab.',
   memory_too_large: 'Der Text würde zu lang. Entferne zuerst eine Zeile oder lehne den Vorschlag ab.',
   not_authorized: 'Nur Admin und Büro entscheiden über Vorschläge.',

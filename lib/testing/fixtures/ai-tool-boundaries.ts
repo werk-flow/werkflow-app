@@ -718,3 +718,39 @@ for (const cases of Object.values(CASES)) {
   );
   assert.deepEqual(toolCallOutcomes(world), ['tool_call_auftrag_lesen_failed']);
 }
+
+// `betrieb_merken` writes a proposal only when the turn still admits it and the answer has room to
+// report it: one written after a stop, a switch-off or a lowered role, or one the harness reports as
+// refused, would wait unseen in the queue.
+{
+  const { betriebMerken } = await import('@/lib/ai/tools/betrieb-merken');
+  const ctx = { userId: CALLER_ID, orgId: ORGANIZATION_A, role: 'buero', isManagerOrAbove: true } as const;
+  const run = (gate: { admit: boolean; roomBytes: number }) =>
+    ({
+      threadId: THREAD_ID,
+      callKey: 'turn-1:tool:1',
+      subject: null,
+      beforeSequence: 1,
+      signal: new AbortController().signal,
+      progress: () => undefined,
+      canCallModel: () => false,
+      remainingResultBytes: () => gate.roomBytes,
+      admit: async () => gate.admit,
+      modelCall: async () => 'over_cap' as const,
+    }) as const;
+  resetAiTables(world);
+  seedOrganizationRules();
+  signInAs(world, 'buero');
+  const stopped = await betriebMerken.execute(RULE_PROPOSED, ctx, run({ admit: false, roomBytes: 32_000 }));
+  assert.deepEqual(stopped, { status: 'failed' });
+  const full = await betriebMerken.execute(RULE_PROPOSED, ctx, run({ admit: true, roomBytes: 0 }));
+  assert.equal(full.status, 'refused');
+  assert.deepEqual(
+    tableRows(world, 'ai_memory_proposals'),
+    [],
+    'a proposal the turn may not make or cannot report must never be written',
+  );
+  const admitted = await betriebMerken.execute(RULE_PROPOSED, ctx, run({ admit: true, roomBytes: 32_000 }));
+  assert.equal(admitted.status, 'ok', `an admitted proposal must be written: ${JSON.stringify(admitted)}`);
+  assert.equal(tableRows(world, 'ai_memory_proposals').length, 1);
+}

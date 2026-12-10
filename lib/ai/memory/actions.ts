@@ -44,6 +44,7 @@ export type DecideMemoryProposalResult = ActionResult<
   | 'not_authorized'
   | 'invalid_input'
   | 'proposal_gone'
+  | 'ai_disabled'
   | 'memory_changed'
   | 'memory_too_large'
   | 'update_failed'
@@ -77,6 +78,7 @@ const REFUSALS: Readonly<
     | 'memory_version_gone'
     | 'memory_too_large'
     | 'proposal_gone'
+    | 'ai_disabled'
   >
 > = {
   ai_actor_without_access: 'not_a_member',
@@ -85,6 +87,7 @@ const REFUSALS: Readonly<
   ai_memory_version_not_found: 'memory_version_gone',
   ai_memory_too_large: 'memory_too_large',
   ai_memory_proposal_not_found: 'proposal_gone',
+  ai_disabled: 'ai_disabled',
 };
 
 /** Saves the caller's note as `content`, or as the text of one of its kept versions. */
@@ -108,7 +111,8 @@ export async function savePersonMemory(input: z.input<typeof saveSchema>): Promi
     const refusal = REFUSALS[error.message];
     // A version the retention job removed leaves the note's version as it was: the page reads its list again.
     if (refusal === 'memory_version_gone') revalidatePath('/ki/gedaechtnis');
-    if (refusal && refusal !== 'proposal_gone') return { success: false, error: refusal };
+    if (refusal && refusal !== 'proposal_gone' && refusal !== 'ai_disabled')
+      return { success: false, error: refusal };
     logError('savePersonMemory: note write failed', error);
     return { success: false, error: 'update_failed' };
   }
@@ -149,7 +153,8 @@ export async function saveOrganizationMemory(
   revalidatePath(ORGANIZATION_MEMORY_PATH);
   if (!error) return { success: true, version: data };
   const refusal = REFUSALS[error.message];
-  if (refusal && refusal !== 'proposal_gone') return { success: false, error: refusal };
+  if (refusal && refusal !== 'proposal_gone' && refusal !== 'ai_disabled')
+    return { success: false, error: refusal };
   logError('saveOrganizationMemory: memory write failed', error);
   return { success: false, error: 'update_failed' };
 }

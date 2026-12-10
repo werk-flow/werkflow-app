@@ -21,6 +21,10 @@ const REFUSALS = {
   too_large: 'Das Wissen des Betriebs ist voll. Admin oder Büro müssen zuerst eine Zeile entfernen.',
 } as const;
 
+/** What the model reads back once the proposal waits. */
+const RECEIPT = { vorschlag: 'wartet auf Admin oder Büro' };
+const RECEIPT_BYTES = new TextEncoder().encode(JSON.stringify(RECEIPT)).length;
+
 const PROPOSAL_REFUSALS: Readonly<Record<string, string>> = {
   ai_memory_proposals_full: 'Es warten schon zehn Vorschläge. Admin oder Büro müssen sie zuerst prüfen.',
 };
@@ -46,6 +50,14 @@ export const betriebMerken = defineTool({
     if (memory === 'load_failed') return { status: 'failed' };
     const changed = changedNote(memory[dokument], change, ORGANIZATION_MEMORY_CAP_BYTES);
     if ('refused' in changed) return { status: 'refused', message: REFUSALS[changed.refused] };
+    // A proposal the answer could not report, or one after a stop, a switch-off or a lowered role
+    // during the read, would wait unseen: it is never written.
+    if (run.remainingResultBytes() < RECEIPT_BYTES)
+      return {
+        status: 'refused',
+        message: 'Diese Antwort hat keinen Platz mehr. Frag in einer neuen Nachricht.',
+      };
+    if (!(await run.admit())) return { status: 'failed' };
     const { error } = await admin
       .rpc(
         'propose_organization_memory',
@@ -59,7 +71,7 @@ export const betriebMerken = defineTool({
         }),
       )
       .abortSignal(run.signal);
-    if (!error) return { status: 'ok', value: { vorschlag: 'wartet auf Admin oder Büro' } };
+    if (!error) return { status: 'ok', value: RECEIPT };
     const message = PROPOSAL_REFUSALS[error.message];
     if (message) return { status: 'refused', message };
     if (error.message === 'not_authorized' || error.message === 'ai_actor_without_access')

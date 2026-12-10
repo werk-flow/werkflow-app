@@ -37,7 +37,9 @@ async function Content() {
   const memory = await readOrganizationMemoryPage(auth.context);
   // A failed read still renders the editors' host, so a refresh that fails keeps the drafts.
   return (
+    // Keyed by organization: a switch starts the drafts and the last read anew, never carrying them over.
     <KiOrganizationMemory
+      key={auth.context.orgId}
       organizationId={auth.context.orgId}
       memory={memory === 'load_failed' ? null : memory}
     />

@@ -62,6 +62,8 @@ const AUFGABEN_OVERVIEW_TABLES = [
   'organization_responsibility_configurations',
   'organization_responsibility_assignments',
   'organization_responsibility_delegations',
+  // WerkFlow KI's proposals for the organization's memory: queuing or deciding one touches its document.
+  'ai_memories',
 ] as const;
 
 /** Clears the dot of one notification, or of every one when `sourceId` is null. */
