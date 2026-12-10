@@ -138,14 +138,17 @@ export async function createInvoiceDraftFromStep(
     if (!reviewed.positions.some((position) => position.stepId === input.stepId))
       return { success: false, error: 'billing_step_not_found' };
     const positions = positionsToDraft(reviewed.positions, held, input.stepId, input.kind, corrections);
-    if (positions === 'nothing_billable') return { success: false, error: 'billing_step_not_billable' };
-    if (positions === 'all_held') {
+    if (positions === 'nothing_billable' || positions === 'all_held') {
       // The first press of an overlapping retry may have committed after the lookup above.
       const committed = await draftOfAttempt(orgId, userId, input.attemptKey);
       if (committed === 'load_failed') return loadFailed;
       return committed
         ? { success: true, invoiceId: committed }
-        : { success: false, error: 'billing_position_invoiced' };
+        : {
+            success: false,
+            error:
+              positions === 'nothing_billable' ? 'billing_step_not_billable' : 'billing_position_invoiced',
+          };
     }
     // A unit or VAT rate a line does not take, or an amount beyond the line rule's range.
     const lines = positions.map(invoiceLineOfPosition);
