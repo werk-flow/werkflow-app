@@ -132,8 +132,13 @@ test('a step another person saved keeps the draft; the own accepted step starts 
   await decide(page, 'Kupferrohr 15 mm', 'Abrechenbar');
   const pipeQuantity = row(page, 'Kupferrohr 15 mm').getByRole('textbox', { name: 'Menge (m)' });
   await pipeQuantity.fill('5');
+  const montage = row(page, '2.1 Montagepauschale');
+  await expect(montage.getByText('Offen 8 Std.', { exact: true })).toBeVisible();
+  // The refresh another session's step of order lines alone starts (save_billing_step writes the
+  // work's row the route listens to, supabase/tests/billing_steps.sql) shows what remains.
   await page.getByRole('button', { name: 'Fremden Schritt laden', exact: true }).click();
   await expect(visibleText(page, 'Schritt 2', true)).toBeVisible();
+  await expect(montage.getByText('Offen 6 Std.', { exact: true })).toBeVisible();
   await expect(pipeQuantity).toHaveValue('5');
 
   await save(page).click();

@@ -329,15 +329,26 @@ select pg_temp.expect_refusal('a step on another organization''s work',
   'select pg_temp.save(jsonb_build_array(pg_temp.ordered(''1.2'', ''1'')), 1, gen_random_uuid(), null,
     ''39200000-0000-4000-8000-000000000004'', ''39200000-0000-4000-8000-000000000011'')', 'work_not_found');
 
--- Step 2: the rest of the ordered pipe, and the Montage excluded as Gewährleistung.
+-- Step 2: the rest of the ordered pipe, and the Montage excluded as Gewährleistung. Order lines alone
+-- change no published row of their own, so the step writes the job's row in the same call: jobs is
+-- on the Realtime publication, and another session's open review reloads and shows what remains
+-- (werk-flow/werkflow-planning#800).
 do $$
 declare
+  v_before tid := (select ctid from public.jobs where id = pg_temp.id('job'));
   v_answer jsonb := pg_temp.save(jsonb_build_array(pg_temp.ordered('1.2', '7.5'),
     pg_temp.ordered('2.1', '1', 'excluded', 'Gewährleistung')), 1);
 begin
   insert into ids values ('step2', (v_answer ->> 'stepId')::uuid);
   if v_answer ->> 'number' is distinct from '2' then
     raise exception 'the second step answered %', v_answer;
+  end if;
+  if (select ctid from public.jobs where id = pg_temp.id('job')) = v_before then
+    raise exception 'a step of order lines alone must write its job''s row, which the open review listens to';
+  end if;
+  if not exists (select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'jobs') then
+    raise exception 'jobs must stay on the Realtime publication the open review listens to';
   end if;
 end;
 $$;

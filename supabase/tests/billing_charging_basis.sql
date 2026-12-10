@@ -371,6 +371,30 @@ begin
   end loop;
 end;
 $$;
+-- A step of the project's order line alone writes the project's row in the same call: projects is on
+-- the Realtime publication, so another session's open review of the project reloads and shows what
+-- remains (werk-flow/werkflow-planning#800).
+do $$
+declare
+  v_before tid := (select ctid from public.projects where id = pg_temp.id('ordered-project'));
+begin
+  perform public.save_billing_step('39450000-0000-4000-8000-000000000002', '39450000-0000-4000-8000-000000000010',
+    'project', pg_temp.id('ordered-project'), 0, gen_random_uuid(), null, (
+      select jsonb_agg(jsonb_build_object('sourceKind', 'auftragsumfang', 'sourceId', line.id, 'quantity', '1',
+        'decision', 'billable', 'unitPriceCents', line.unit_price_cents, 'priceQuantity', line.price_quantity,
+        'taxRateBasisPoints', line.tax_rate_basis_points, 'amountCents', 0))
+      from public.order_lines line
+      join public.orders work_order on work_order.id = line.order_id
+      where work_order.project_id = pg_temp.id('ordered-project')));
+  if (select ctid from public.projects where id = pg_temp.id('ordered-project')) = v_before then
+    raise exception 'a step of order lines alone must write its project''s row, which the open review listens to';
+  end if;
+  if not exists (select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'projects') then
+    raise exception 'projects must stay on the Realtime publication the open review listens to';
+  end if;
+end;
+$$;
 -- An order of the work itself supersedes the Festpreis it kept from before: no new part of it.
 select pg_temp.basis('superseded', pg_temp.id('ordered'), 1, 'festpreis', 48000);
 select pg_temp.expect_refusal('a part of a Festpreis an order superseded, reviewed on that basis',
