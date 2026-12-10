@@ -106,7 +106,7 @@ export function useWeeklyTimeData({
       ...DAILY_TARGET_LIVE_TABLES,
     ],
     eventFilter: (event) => isCorrectionEventFor(event, userId ? [userId] : []),
-    read: async ({ signal }): Promise<LiveViewResult<WeekSnapshot>> => {
+    read: async ({ signal, isCurrent }): Promise<LiveViewResult<WeekSnapshot>> => {
       // Recompute week bounds fresh on every read so we never use stale dates
       const { monday, sunday } = getWeekBounds();
 
@@ -135,7 +135,8 @@ export function useWeeklyTimeData({
       const nextTargets = targetsResult.success
         ? targetsResult.targets
         : targetsOfWeek(lastKnownTargetsRef.current, monday);
-      lastKnownTargetsRef.current = nextTargets;
+      // A dropped read's targets never show, so they never become the fallback either.
+      if (isCurrent()) lastKnownTargetsRef.current = nextTargets;
 
       const weekData = buildWeeklyTimeData(result.entries || [], monday, livePolicy, nextTargets);
       return { ok: true, data: weekSnapshotOf(weekData, nextTargets, monday, !targetsResult.success) };

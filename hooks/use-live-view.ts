@@ -69,7 +69,10 @@ export type UseLiveViewOptions<T> = {
   read: (request: {
     invalidatedAt: number;
     signal: AbortSignal;
-    /** False once the result can no longer commit: aborted, discarded or dropped for a newer read. */
+    /**
+     * False once the result can no longer commit: aborted, discarded or dropped for a newer read.
+     * A dropped read still completes, so a reader writes a ref or state only while this is true.
+     */
     isCurrent: () => boolean;
   }) => Promise<LiveViewResult<T>>;
   /**

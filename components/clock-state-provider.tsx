@@ -263,7 +263,8 @@ function useClockServerView(activeOrgId: string | null, viewerId: string | null)
       readStartRef.current = from;
       const result = await fetchCurrentClockState(activeOrgId, signal);
       if (result.success) {
-        readAtRef.current = startedAt;
+        // A dropped read's answer never shows, so the outbox must not expect its session version.
+        if (isCurrent()) readAtRef.current = startedAt;
         return { ok: true, data: { state: result.state, from } };
       }
       // A read that fails without network is no answer: the shown clock keeps waiting (shown-clock-rule.ts).
