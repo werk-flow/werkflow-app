@@ -4,7 +4,7 @@
 -- office removes and takes it back only on its own Schlussrechnung draft; a field worker and another
 -- organization do nothing; a Stornorechnung reads the allowances of the invoice it cancels; the issue with
 -- allowances takes the next number of the Schlussrechnung kind's series, and its Storno stays in that series
--- (migrations 20271204110002_deduct_the_skonto_for_anzahlung_in_a_schlussrechnung.sql and
+-- (migrations 20271204110003_deduct_the_skonto_for_anzahlung_in_a_schlussrechnung.sql and
 -- 20271204110001_issue_each_invoice_kind_from_its_number_series.sql).
 begin;
 
@@ -364,7 +364,7 @@ begin
   end if;
   if (select (invoice_number, series_id) from public.invoices where id = pg_temp.id('final'))
       is distinct from ('SR-041'::text, pg_temp.id('final_series'))
-    or (select next_number from public.invoice_number_series where id = pg_temp.id('final_series')) <> 42
+    or (select next_number from public.invoice_number_series where id = pg_temp.id('final_series')) is distinct from 42
     or exists (select 1 from public.invoices where id in (pg_temp.id('anzahlung'), pg_temp.id('abschlag'))
       and series_id is distinct from pg_temp.id('standard_series'))
   then
