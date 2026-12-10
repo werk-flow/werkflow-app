@@ -109,6 +109,8 @@ const draft = {
   nonDeductibleCount: 0,
   deductibleCount: 0,
   deductible: [],
+  prepaymentSkontoRemoved: false,
+  allowances: [],
 };
 const settings = {
   version: 1,

@@ -161,6 +161,8 @@ export type InventoryOverview = {
   items: InventoryOverviewItem[];
   /** The supplier references and prices of the listed items, for the article dialog. */
   articleTerms: ArticleTermsPage;
+  /** Whether this deployment offers a wholesaler with an OMD price service; none in production yet. */
+  omdOffered: boolean;
   summary: {
     totalItems: number;
     stockedItems: number;

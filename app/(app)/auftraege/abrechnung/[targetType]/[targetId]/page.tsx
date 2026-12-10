@@ -15,9 +15,11 @@ export default async function BillingReviewRoute({
   const result = await readBillingReview({ targetType: kind, targetId });
   return (
     <>
-      {/* Material, time, Nachträge, charging bases and offer conversions refresh the review. */}
+      {/* Material, time, Nachträge, charging bases, offer conversions and every billing step
+          (save_billing_step touches its organization's billing_review_signals row) refresh the review. */}
       <LiveRouteRefresh
         tables={[
+          'billing_review_signals',
           'job_material_lines',
           'time_entries',
           'time_segments',

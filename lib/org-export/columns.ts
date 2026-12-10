@@ -54,6 +54,8 @@ type ExcludedTable =
   | 'job_equipment_signals'
   // Inventory view invalidation: organization id and timestamp, no business record.
   | 'inventory_page_signals'
+  // Billing review invalidation: organization id and timestamp, no business record.
+  | 'billing_review_signals'
   // The read index of each approved correction: the span of each person's
   // facts, derived from the snapshots `time_correction_applications` exports.
   | 'time_correction_application_spans'
@@ -184,6 +186,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   inventory_supplier_rebate_groups: 'Lager_Rabattgruppen',
   inventory_supplier_rebates: 'Lager_Rabatte',
   inventory_suppliers: 'Lager_Lieferanten',
+  invoice_allowances: 'Rechnungen_Skonto_für_Anzahlung',
   invoice_deductions: 'Rechnungen_Abzüge',
   invoice_events: 'Rechnungen_Verlauf',
   invoice_kind_series: 'Rechnungen_Nummernkreise_je_Art',

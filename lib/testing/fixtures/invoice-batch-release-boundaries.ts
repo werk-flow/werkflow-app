@@ -127,6 +127,8 @@ function waitingDraft(id: string, change: Record<string, unknown> = {}) {
     nonDeductibleCount: 0,
     deductibleCount: 0,
     deductible: [],
+    prepaymentSkontoRemoved: false,
+    allowances: [],
     ...change,
   };
 }

@@ -104,9 +104,18 @@ export const invoiceDraftArbitrary: fc.Arbitrary<InvoiceDraft> = fc
  * invoice core computed them at its issue, so an instalment may have rates the work lacks.
  */
 export const finalInvoiceDraftArbitrary: fc.Arbitrary<InvoiceDraft> = fc
-  .tuple(invoiceDraftArbitrary, fc.array(invoiceDraftArbitrary, { maxLength: 6 }))
-  .map(([work, instalments]) => ({
+  .tuple(
+    invoiceDraftArbitrary,
+    fc.array(invoiceDraftArbitrary, { maxLength: 6 }),
+    // A Skonto für Anzahlung, or none.
+    fc.option(fc.integer({ min: 1, max: 10_000 }), { nil: null }),
+  )
+  .map(([work, instalments, skonto]) => ({
     ...work,
+    allowance:
+      skonto === null
+        ? null
+        : { percentBasisPoints: skonto, reasonCode: '95', reason: 'Skonto für Anzahlung' },
     deductions: instalments.map((instalment, index) => ({
       invoice: { number: `RE-2026-${String(index + 10).padStart(4, '0')}`, issueDate: '2026-10-01' },
       name: `Abzug Abschlagsrechnung ${index + 1}`,

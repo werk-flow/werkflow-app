@@ -11,13 +11,14 @@ export const ARTICLE_PRICE_KINDS = ['purchase', 'sale'] as const;
 export type ArticlePriceKind = (typeof ARTICLE_PRICE_KINDS)[number];
 
 /** Where a price came from; `carried_over` is the single price an article carried before dated prices. */
-export const ARTICLE_PRICE_ORIGINS = ['manual', 'csv_import', 'datanorm', 'carried_over'] as const;
+export const ARTICLE_PRICE_ORIGINS = ['manual', 'csv_import', 'datanorm', 'omd', 'carried_over'] as const;
 export type ArticlePriceOrigin = (typeof ARTICLE_PRICE_ORIGINS)[number];
 
 export const ARTICLE_PRICE_ORIGIN_LABELS: Record<ArticlePriceOrigin, string> = {
   manual: 'Von Hand',
   csv_import: 'CSV-Import',
   datanorm: 'DATANORM',
+  omd: 'OMD',
   carried_over: 'Übernommen',
 };
 

@@ -157,6 +157,23 @@ function lineItem(line: CalculatedInvoice['lines'][number]): XmlNode {
   };
 }
 
+/** BG-20: a document-level allowance with its base, percentage, reason and VAT row, in CII's order. */
+function allowanceCharge(allowance: CalculatedInvoice['allowances'][number]): XmlNode {
+  return {
+    'ram:ChargeIndicator': { 'udt:Indicator': 'false' },
+    'ram:CalculationPercent': basisPointsText(allowance.percentBasisPoints),
+    'ram:BasisAmount': amount(allowance.basisCents),
+    'ram:ActualAmount': amount(allowance.amountCents),
+    'ram:ReasonCode': allowance.reasonCode,
+    'ram:Reason': allowance.reason,
+    'ram:CategoryTradeTax': {
+      'ram:TypeCode': 'VAT',
+      'ram:CategoryCode': allowance.tax.category,
+      'ram:RateApplicablePercent': basisPointsText(taxRateBasisPoints(allowance.tax)),
+    },
+  };
+}
+
 /** BG-16 with BG-17 (credit transfer), BG-18 (card) or BG-19's debited account side; none without a payment. */
 function paymentMeans(payment: CalculatedInvoice['payment']): XmlNode {
   if (!payment) return {};
@@ -176,7 +193,7 @@ function paymentMeans(payment: CalculatedInvoice['payment']): XmlNode {
 }
 
 /**
- * BT-90, BG-16, BG-23, BG-14, BT-20 with BT-89, BG-22 and BG-3 (one or more): how much is
+ * BT-90, BG-16, BG-23, BG-14, BG-20, BT-20 with BT-89, BG-22 and BG-3 (one or more): how much is
  * owed, for what, and how it is paid. A credit transfer and its terms appear
  * only while an amount is due; a direct debit and a card are named also when
  * they settled it.
@@ -204,6 +221,9 @@ function headerSettlement(invoice: CalculatedInvoice): XmlNode {
           },
         }
       : {}),
+    ...(invoice.allowances.length
+      ? { 'ram:SpecifiedTradeAllowanceCharge': invoice.allowances.map(allowanceCharge) }
+      : {}),
     ...(owed || debit
       ? {
           'ram:SpecifiedTradePaymentTerms': {
@@ -215,7 +235,8 @@ function headerSettlement(invoice: CalculatedInvoice): XmlNode {
       : {}),
     'ram:SpecifiedTradeSettlementHeaderMonetarySummation': {
       'ram:LineTotalAmount': amount(totals.lineNetCents),
-      'ram:TaxBasisTotalAmount': amount(totals.lineNetCents),
+      ...(invoice.allowances.length ? { 'ram:AllowanceTotalAmount': amount(totals.allowanceCents) } : {}),
+      'ram:TaxBasisTotalAmount': amount(totals.taxBasisCents),
       'ram:TaxTotalAmount': { '@currencyID': invoice.currency, '#': amount(totals.taxCents) },
       'ram:GrandTotalAmount': amount(totals.grossCents),
       ...(totals.paidCents ? { 'ram:TotalPrepaidAmount': amount(totals.paidCents) } : {}),

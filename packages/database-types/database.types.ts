@@ -636,6 +636,32 @@ export type Database = {
           },
         ];
       };
+      billing_review_signals: {
+        Row: {
+          id: string;
+          organization_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "billing_review_signals_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: true;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       billing_step_positions: {
         Row: {
           amount_cents: number;
@@ -5140,6 +5166,7 @@ export type Database = {
           rebates: Json | null;
           result: Json | null;
           skipped: Json;
+          source: string;
           status: string;
           supplier_id: string;
           supplier_text: string | null;
@@ -5161,6 +5188,7 @@ export type Database = {
           rebates?: Json | null;
           result?: Json | null;
           skipped?: Json;
+          source?: string;
           status?: string;
           supplier_id: string;
           supplier_text?: string | null;
@@ -5182,6 +5210,7 @@ export type Database = {
           rebates?: Json | null;
           result?: Json | null;
           skipped?: Json;
+          source?: string;
           status?: string;
           supplier_id?: string;
           supplier_text?: string | null;
@@ -5463,6 +5492,60 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "inventory_suppliers_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      invoice_allowances: {
+        Row: {
+          amount_cents: number;
+          basis_cents: number;
+          id: string;
+          invoice_id: string;
+          organization_id: string;
+          percent_basis_points: number;
+          reason: string;
+          reason_code: string;
+          tax_category: string;
+          tax_rate_basis_points: number;
+        };
+        Insert: {
+          amount_cents: number;
+          basis_cents: number;
+          id?: string;
+          invoice_id: string;
+          organization_id: string;
+          percent_basis_points: number;
+          reason: string;
+          reason_code: string;
+          tax_category: string;
+          tax_rate_basis_points: number;
+        };
+        Update: {
+          amount_cents?: number;
+          basis_cents?: number;
+          id?: string;
+          invoice_id?: string;
+          organization_id?: string;
+          percent_basis_points?: number;
+          reason?: string;
+          reason_code?: string;
+          tax_category?: string;
+          tax_rate_basis_points?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "invoice_allowances_invoice_fk";
+            columns: ["invoice_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "invoices";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "invoice_allowances_organization_id_fkey";
             columns: ["organization_id"];
             isOneToOne: false;
             referencedRelation: "organizations";
@@ -5849,6 +5932,7 @@ export type Database = {
           organization_id: string;
           original_document_id: string | null;
           payment_due_days: number;
+          prepayment_skonto_removed: boolean;
           project_id: string | null;
           recipient_client_id: string;
           series_id: string | null;
@@ -5891,6 +5975,7 @@ export type Database = {
           organization_id: string;
           original_document_id?: string | null;
           payment_due_days?: number;
+          prepayment_skonto_removed?: boolean;
           project_id?: string | null;
           recipient_client_id: string;
           series_id?: string | null;
@@ -5933,6 +6018,7 @@ export type Database = {
           organization_id?: string;
           original_document_id?: string | null;
           payment_due_days?: number;
+          prepayment_skonto_removed?: boolean;
           project_id?: string | null;
           recipient_client_id?: string;
           series_id?: string | null;
@@ -23049,6 +23135,29 @@ export type Database = {
         };
         Returns: Json;
       };
+      issue_final_invoice_with_allowances: {
+        Args: {
+          p_actor_id: string;
+          p_allowances: Json;
+          p_attempt_key: string;
+          p_deductions: Json;
+          p_expected_issue_date: string;
+          p_expected_number: string;
+          p_expected_version: number;
+          p_invoice_id: string;
+          p_organization_id: string;
+          p_original_content_hash?: string;
+          p_original_document_id?: string;
+          p_original_file_name?: string;
+          p_original_size_bytes?: number;
+          p_original_storage_path?: string;
+          p_prepayment_skonto_removed: boolean;
+          p_skonto_tiers: Json;
+          p_snapshot: Json;
+          p_totals: Json;
+        };
+        Returns: Json;
+      };
       issue_invoice: {
         Args: {
           p_actor_id: string;
@@ -23868,6 +23977,21 @@ export type Database = {
           p_project_id: string;
         };
         Returns: Json;
+      };
+      open_supplier_catalog_batch: {
+        Args: {
+          p_actor_id: string;
+          p_content_hash: string;
+          p_file_names: string[];
+          p_header: Json;
+          p_lines: Json;
+          p_organization_id: string;
+          p_rebate_groups: Json;
+          p_skipped: Json;
+          p_source: string;
+          p_supplier_id: string;
+        };
+        Returns: string;
       };
       open_supplier_catalog_import: {
         Args: {
@@ -26246,6 +26370,16 @@ export type Database = {
       };
       set_invoice_kind_series: {
         Args: { p_actor_id: string; p_kinds: Json; p_organization_id: string };
+        Returns: undefined;
+      };
+      set_invoice_prepayment_skonto: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_invoice_id: string;
+          p_organization_id: string;
+          p_removed: boolean;
+        };
         Returns: undefined;
       };
       set_invoice_release_required: {

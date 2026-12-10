@@ -173,8 +173,8 @@ async function obtainOmdToken(
 
 /**
  * One login and one article read, no retry, token cache or persistent state.
- * C21c must authorize organization, supplier and manager role before reading the
- * login and passing its server-owned known-wholesaler list to this helper.
+ * The caller (lib/inventory/omd-actions.ts) authorizes organization, supplier and
+ * manager role before it opens the login and passes the server-owned wholesaler.
  * The caller supplies its transport explicitly; no mutable global is read here.
  */
 export async function fetchOmdArticle(input: {
@@ -220,8 +220,7 @@ export async function fetchOmdArticle(input: {
   productUrl.pathname = `${productUrl.pathname.replace(/\/$/, '')}/bySupplierPID`;
   productUrl.searchParams.set('supplierPid', input.articleNumber);
   productUrl.searchParams.set('datapackage', 'basic|prices|descriptions');
-  // C21c must keep customer numbers in request URLs out of traces before wiring
-  // this caller if tracing is enabled. Today instrumentation.ts sets only TZ.
+  // The customer number stays out of every trace and log: ./transport-tracing.test.ts.
   if (input.login.customerNumber) productUrl.searchParams.set('customerId', input.login.customerNumber);
   const reply = await requestOmd(
     productUrl,
