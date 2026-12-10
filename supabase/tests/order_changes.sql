@@ -190,11 +190,11 @@ declare
 begin
   execute format('alter table public.%I disable trigger %I', v_table, v_table || '_updated_at');
   execute format('update public.%I set updated_at = %L where id = $1 and organization_id = $2',
-    v_table, '2030-01-01T10:00:00Z') using p_work, '39500000-0000-4000-8000-000000000010'::uuid;
+    v_table, now() - interval '10 days') using p_work, '39500000-0000-4000-8000-000000000010'::uuid;
   execute format('alter table public.%I enable trigger %I', v_table, v_table || '_updated_at');
   execute format('select to_jsonb(work) from public.%I work where id = $1', v_table) into v_before using p_work;
   alter table public.billing_review_signals disable trigger billing_review_signals_updated_at;
-  update public.billing_review_signals set updated_at = '2030-01-01T10:00:00Z'
+  update public.billing_review_signals set updated_at = now() - interval '10 days'
   where organization_id = '39500000-0000-4000-8000-000000000010';
   alter table public.billing_review_signals enable trigger billing_review_signals_updated_at;
   perform pg_temp.decide(p_extra, 'released');
