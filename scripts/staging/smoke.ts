@@ -78,6 +78,7 @@ try {
   subscriptionId = await journey();
   passed = true;
 } catch (error) {
+  // -- passed remains false and determines the journey's failing exit code below.
   kit.log('smoke failed', { reason: failureLine(kit, error) });
 } finally {
   passed = (await cleanUp(kit, runId)) && passed;

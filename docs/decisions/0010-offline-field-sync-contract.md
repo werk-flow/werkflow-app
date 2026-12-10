@@ -428,3 +428,19 @@ Decided for werk-flow/werkflow-planning#693, so the native app ([decision 0013](
 Every list has an explicit bound and an overflow flag. A source that cannot be read completely fails the request, never becoming an empty list. `confirmedAt` is the server's read time. `validUntil` is the next Berlin midnight, except while the caller has an open time session on that job: then it is the later of midnight and the session start plus 24 hours. This is the one exception to the day rule, as accepted in decision 0013.
 
 The response is private with `no-store`. Its content version is its ETag; unchanged content answers `304`, after authorization. Read time does not change that version. A read has no operation id or replay outcome.
+
+## Amendment 2026-12-04: reading the caller's own time
+
+`GET /api/field-sync/v1/time?from=&to=` reads the caller's own time entries for a range of Berlin dates and their own Zeitkonto, as the employee's `Verlauf` and `Zeitkonto` pages show them, through the same readers. Admin and Büro also read only their own time here. The shape lives in `@werkflow/contracts/own-time`.
+
+- **Range.** `from` and `to` are Berlin dates in order, at most 62 days with both ends included. Any other range answers `rejected` with `invalid`. No other query value widens the read.
+- **Entries.** Each entry has its approval `status`, the open `Zeitkorrektur` that would change it, and `inClosedPeriod` when a closed period holds its day. The device never computes a Berlin date for that.
+- **Zeitkonto.** As on the page: the balance, the caller's months among the organization's newest 24 calculated months with a flag when the organization has older ones, and the newest 50 account events with a flag for older events.
+- **Freshness.** A source that cannot be read completely fails the request with `retry` and `unavailable`, never as an empty list. The response is private and `no-store`. Its content version is its weak ETag, and unchanged content answers `304` after authorization. Read time does not change that version. A read has no operation id or replay outcome.
+- **Device.** The read adds no exception to [device data](#device-data).
+
+## Amendment 2026-12-04: an operation waits for its recorded person
+
+The v1 envelope accepts an optional UUID `actorUserId`, the person who recorded the operation. For every named kind, the server compares it with the authenticated cookie or bearer caller before running the kind. A mismatch writes nothing and answers `retry` with `unauthenticated`, as the report draft's author check does. The device keeps the work for its person. An omitted hint preserves earlier clients' behavior.
+
+The web time outbox and report draft sender name their stored holder in this field. It is a server safety net beneath the device's binding of each send to its person, organization and session generation ([0013, a shared phone](0013-native-mobile-app.md#a-shared-phone-each-send-is-bound-to-its-person)). It grants no permission and changes no payload or idempotency hash. Identity and attribution still come from the authenticated caller. The route boundary and sender tests enforce this at Tier 2.

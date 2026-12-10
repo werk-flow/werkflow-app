@@ -66,12 +66,13 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve(
               {
                 filter:
-                  /^(?:@\/lib\/offers\/(?:send-|decision-)?actions|@\/lib\/orders\/actions|@\/lib\/invoices\/line-source-actions|@\/lib\/price-catalog\/package-actions|next\/navigation)$/,
+                  /^(?:@\/lib\/offers\/(?:send-|decision-)?actions|@\/lib\/orders\/actions|@\/lib\/invoices\/line-source-actions|@\/lib\/price-catalog\/(?:package|text-block)-actions|next\/navigation)$/,
               },
               (args) => {
                 if (
                   args.path === '@/lib/offers/actions' ||
                   args.path === '@/lib/price-catalog/package-actions' ||
+                  args.path === '@/lib/price-catalog/text-block-actions' ||
                   args.path === '@/lib/offers/decision-actions' ||
                   (args.path === '@/lib/orders/actions' &&
                     args.importer.endsWith('offer-conversion-dialog.tsx')) ||
@@ -390,6 +391,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             // The WerkFlow KI card switches through a held stand-in whose response renders the route.
             builder.onResolve({ filter: /^@\/lib\/ai\/settings-actions$/ }, () => ({
               path: join(import.meta.dir, 'ai-settings-service-boundaries.ts'),
+            }));
+            // „Was WerkFlow KI sich merkt“ saves through a held stand-in whose response renders the route.
+            builder.onResolve({ filter: /^@\/lib\/ai\/memory\/actions$/ }, () => ({
+              path: join(import.meta.dir, 'memory-service-boundaries.ts'),
             }));
             builder.onResolve({ filter: /^@\/lib\/invoices\/actions$/ }, () => ({
               path: join(import.meta.dir, 'invoice-service-boundaries.ts'),

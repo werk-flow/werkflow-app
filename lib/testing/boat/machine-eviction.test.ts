@@ -1,5 +1,5 @@
 // Rule test: at the shared machine limit, a run deletes another workstation's kept machine only once
-// that machine has waited over 10 minutes and the run took its idle mark; never a machine a run uses,
+// that machine has waited over 3 minutes and the run took its idle mark; never a machine a run uses,
 // never one of its own workstation's, never one kept without a mark (werk-flow/werkflow-planning#415).
 import { expect, test } from 'bun:test';
 import { existsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
@@ -8,8 +8,12 @@ import { join } from 'node:path';
 import { z } from '../../zod';
 
 import { boatClient } from './boat-api';
+import { type BoatBudget } from './boat-budget';
 import { MARK_IDLE, claimKeptMachine, takeIdleMachineElsewhere, workstationLabel } from './machine-eviction';
 import { temporaryDirectory } from '../temporary-directory';
+
+/** A budget with room left: these tests start machines without asking werkflow-planning. */
+const withinBudget: BoatBudget = () => ({ within: true, line: '$1.00 of the $20.00 Boat budget is spent.' });
 
 const MINE = workstationLabel('this-workstation');
 const OTHER = workstationLabel('other-workstation');
@@ -42,7 +46,7 @@ function fakeBoat(machines: Record<string, Kept>, refuseList = false) {
       return [id, folder];
     }),
   );
-  const client = boatClient('boat_secret', async (url, init) => {
+  const client = boatClient('boat_secret', withinBudget, async (url, init) => {
     const { pathname } = new URL(url);
     const method = init?.method ?? 'GET';
     const id = /\/sandboxes\/(bx_\w+)/.exec(pathname)?.[1] ?? '';
@@ -86,12 +90,12 @@ function fakeBoat(machines: Record<string, Kept>, refuseList = false) {
 
 const signal = new AbortController().signal;
 
-test("only another workstation's machine idle over 10 minutes is taken, the one Boat stops soonest first", async () => {
+test("only another workstation's machine idle over 3 minutes is taken, the one Boat stops soonest first", async () => {
   const boat = fakeBoat({
     bx_mine0001: { workstation: MINE, idleSeconds: 3_600 },
     bx_nolabel1: { idleSeconds: 3_600 },
     bx_running1: { workstation: OTHER },
-    bx_recent01: { workstation: OTHER, idleSeconds: 540, archiveAfter: '2026-11-13T10:00:00Z' },
+    bx_recent01: { workstation: OTHER, idleSeconds: 170, archiveAfter: '2026-11-13T10:00:00Z' },
     bx_starting: { workstation: OTHER, idleSeconds: 3_600, state: 'provisioning' },
     bx_later001: { workstation: OTHER, idleSeconds: 900, archiveAfter: '2026-11-13T12:00:00Z' },
     bx_sooner01: { workstation: OTHER, idleSeconds: 700, archiveAfter: '2026-11-13T11:00:00Z' },
@@ -104,7 +108,7 @@ test("only another workstation's machine idle over 10 minutes is taken, the one 
 test('a machine a run uses, or none waiting long enough, leaves the limit standing', async () => {
   const boat = fakeBoat({
     bx_running1: { workstation: OTHER },
-    bx_recent01: { workstation: OTHER, idleSeconds: 599 },
+    bx_recent01: { workstation: OTHER, idleSeconds: 179 },
   });
   expect(await takeIdleMachineElsewhere(boat.client, signal, MINE)).toEqual([]);
   expect(await takeIdleMachineElsewhere(fakeBoat({}, true).client, signal, MINE)).toEqual([]);

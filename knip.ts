@@ -50,6 +50,8 @@ const config: KnipConfig = {
         'lib/testing/fixtures/*.{ts,tsx}',
         'scripts/*.ts!',
         'scripts/migration/*.ts!',
+        // The review-finding collector, run by the mistake-mining skill.
+        'scripts/review-mining/*.ts!',
         // The staging journeys and their cleanup, run by package scripts (scripts/staging/kit.ts).
         'scripts/staging/{smoke,invoice,cleanup}.ts!',
         // MCP servers Claude Code and Codex start by path (docs/technical/machine-setup.md, step 4).
@@ -85,6 +87,9 @@ const config: KnipConfig = {
         // The Leistung price reader (werk-flow/werkflow-planning#379) exists before
         // the offer calculation imports it. Remove this entry with that import.
         'lib/price-catalog/leistung-prices.ts!',
+        // OMD transport precedes its authorized caller (werk-flow/werkflow-planning#768).
+        // C21c removes this entry with its first import.
+        'lib/inventory/omd/client.ts!',
         // The stored wholesaler login opens only for a shop or price call
         // (werk-flow/werkflow-planning#756); remove this entry with IDS Connect's import
         // (werk-flow/werkflow-planning#736).

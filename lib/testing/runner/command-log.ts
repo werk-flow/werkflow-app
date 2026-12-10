@@ -19,7 +19,7 @@ export async function runWithLogCleanup<T>(input: {
       try {
         input.reportSecondaryFailure(error);
       } catch {
-        /* Best-effort secondary report. */
+        // -- Secondary diagnostic failure must not replace the primary command failure, which still propagates.
       }
     }
   }

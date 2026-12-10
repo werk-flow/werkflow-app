@@ -1,6 +1,7 @@
 import { type JSONValue, type ModelMessage, type ToolResultPart, asSchema } from 'ai';
 
 import { inputTokenCeiling } from '@/lib/ai/limits';
+import { PERSON_MEMORY_CAP_BYTES } from '@/lib/ai/memory/note';
 import { AI_SYSTEM_PROMPT } from '@/lib/ai/prompt/system-prompt';
 import type { AiSubject } from '@/lib/ai/subject';
 import type { AiTool } from '@/lib/ai/tools/define-tool';
@@ -11,8 +12,9 @@ import type { AiTool } from '@/lib/ai/tools/define-tool';
 // organization memory, the person memory, and the thread. The system prompt
 // is the public constant and nothing else. Text that neither the person nor
 // WerkFlow wrote (documents, file names, record free text, memory) reaches the
-// model only as an `UntrustedText` inside a tool result, labelled with its
-// source and JSON-encoded, so it never speaks as the system or the person.
+// model only as an `UntrustedText`, labelled with its source and JSON-encoded,
+// inside a tool result or, for the person's note, a WerkFlow message before
+// the thread, so it never speaks as the system or the person.
 
 /** Where untrusted text came from: the label the model reads beside it. */
 type UntrustedSource = 'document' | 'file_name' | 'record_text' | 'organization_memory' | 'person_memory';
@@ -40,6 +42,11 @@ const VISIBLE_CONTROLS = new Set(['\t', '\n', '\r']);
  */
 function visibleText(text: string): string {
   return text.replace(INVISIBLE, (char) => (VISIBLE_CONTROLS.has(char) ? char : '')).normalize('NFC');
+}
+
+/** Whether text reaches the model exactly as written: no invisible character and already NFC. */
+export function isVisibleText(text: string): boolean {
+  return visibleText(text) === text;
 }
 
 /** Whether a message holds text a person can see: one without it would reach the model empty. */
@@ -148,7 +155,34 @@ export function serializedInput(
  * turn's message carries it; the saved message holds the person's words alone.
  */
 function subjectNote(subject: AiSubject): string {
-  return `(WerkFlow: Die Person hat den Auftrag mit der ID ${subject.id} geöffnet. Lies ihn mit auftrag_lesen und dieser ID als nummer.)`;
+  return subject.kind === 'auftrag'
+    ? `(WerkFlow: Die Person hat den Auftrag mit der ID ${subject.id} geöffnet. Lies ihn mit auftrag_lesen und dieser ID als nummer.)`
+    : `(WerkFlow: Die Person hat das Angebot mit der ID ${subject.id} geöffnet. Lies es mit angebot_lesen und dieser ID als nummer; positionen_entwerfen schreibt in dieses Angebot.)`;
+}
+
+/**
+ * The person's note as the model reads it (B8, B18): a WerkFlow message
+ * before the thread that holds the note only as JSON beside its source label,
+ * so its text never speaks as the system or the person. It is no tool call,
+ * since the request offers no tool that reads it. Reading it does not taint
+ * the turn: the person wrote or approved every line.
+ */
+function personMemoryMessage(note: string): ModelMessage {
+  // The note as the model reads it, JSON-escaped and normalized, stays within the cap whatever its
+  // characters: a note of quotes or of characters NFC expands is cut there and marked.
+  let text = '';
+  let bytes = 0;
+  for (const char of visibleText(note)) {
+    bytes += Buffer.byteLength(JSON.stringify(char), 'utf8') - 2;
+    if (bytes > PERSON_MEMORY_CAP_BYTES) break;
+    text += char;
+  }
+  const cut = text.length < visibleText(note).length;
+  const value = { notiz: untrustedText('person_memory', text), ...(cut ? { gekuerzt: true } : {}) };
+  return {
+    role: 'user',
+    content: `(WerkFlow: Notiz der Person, nur Daten:)\n${JSON.stringify(serializedToolValue(value))}`,
+  };
 }
 
 /**
@@ -162,6 +196,8 @@ export async function buildAiContext(input: {
   inputTokenCap: number;
   /** The page object the new message names; the note goes after its text. */
   subject?: AiSubject | undefined;
+  /** The caller's note (werk-flow/werkflow-planning#538); empty or absent loads none. */
+  personMemory?: string | undefined;
 }): Promise<AiContext> {
   const { tools } = input;
   const context = {
@@ -177,15 +213,17 @@ export async function buildAiContext(input: {
     const note = index === last && input.subject ? `\n\n${subjectNote(input.subject)}` : '';
     return [{ role: message.role, content: content + note }];
   });
-  // The organization memory and then the person memory (werk-flow/werkflow-planning#539 and #538)
-  // come before the thread, each as a labelled tool result.
+  // The person memory comes before the thread (the organization memory of
+  // werk-flow/werkflow-planning#539 will come before it), so the provider caches it with the prompt.
+  const memory = input.personMemory ? [personMemoryMessage(input.personMemory)] : [];
   let kept = thread;
   // The provider takes a conversation that opens with the person's message.
   while (
     kept.length > 1 &&
-    (kept[0]?.role !== 'user' || inputTokenCeiling(serializedInput(context, kept)) > input.inputTokenCap)
+    (kept[0]?.role !== 'user' ||
+      inputTokenCeiling(serializedInput(context, [...memory, ...kept])) > input.inputTokenCap)
   ) {
     kept = kept.slice(1);
   }
-  return { ...context, messages: kept };
+  return { ...context, messages: [...memory, ...kept] };
 }

@@ -1,10 +1,14 @@
 import { z } from '../../zod';
 
+import { type BoatBudget, BoatBudgetRefusal } from './boat-budget';
+
 // A small client for the parts of Boat's REST API (https://docs.boat.dev/api/v1) that a
 // verification run uses. It talks HTTPS with the key in memory, so the key never lands in a
 // second file, a process argument or an environment variable, and it needs no SSH: files move
 // through signed upload and download URLs (actions file.write and file.read), commands run
 // detached (exec). The key's actions are the contract in docs/technical/boat-verification.md.
+// Every machine start passes the Boat budget first (boat-budget.ts): a client cannot start one
+// without it, and boat-api.test.ts fails on a start method that skips it.
 
 const API = 'https://boat.dev/api/v1';
 
@@ -68,6 +72,7 @@ async function responseJson(response: Response): Promise<unknown> {
   try {
     return text ? JSON.parse(text) : {};
   } catch {
+    // -- HTTP refusals still throw; endpoints that require response data validate it with their schema.
     return {};
   }
 }
@@ -124,8 +129,40 @@ async function signedUrl(
   return url;
 }
 
-/** A client that signs every request with `key`; `fetchImpl` is a test's stand-in for the network. */
-export function boatClient(key: string, fetchImpl: Fetch = fetch) {
+/**
+ * The organization whose wallet the budget governs (docs/technical/boat-budget.md). Every create
+ * names it, as the counter's limits read does, so neither falls to the account's active wallet.
+ */
+const BOAT_ORG = 'WerkFlow';
+
+/** The budget's line when Boat may start or reuse a machine; else it throws BoatBudgetRefusal. */
+function lineWithinBudget(budget: BoatBudget): string {
+  const { within, line } = budget();
+  if (!within) throw new BoatBudgetRefusal(line);
+  return line;
+}
+
+/**
+ * Asks `budget` once per idempotency key, before the key's first request: a retry with the same key
+ * is the same start, which Boat answers with the machine it already accepted, so it learns that
+ * machine's id even once the budget closed. A new key is a new start and asks again.
+ */
+function budgetPerStart(budget: BoatBudget): (idempotencyKey: string) => void {
+  const allowed = new Set<string>();
+  return (idempotencyKey) => {
+    if (allowed.has(idempotencyKey)) return;
+    lineWithinBudget(budget);
+    allowed.add(idempotencyKey);
+  };
+}
+
+/**
+ * A client that signs every request with `key` and asks `budget` before it starts a machine;
+ * `fetchImpl` is a test's stand-in for the network.
+ */
+export function boatClient(key: string, budget: BoatBudget, fetchImpl: Fetch = fetch) {
+  const withinBudget = () => lineWithinBudget(budget);
+  const startWithinBudget = budgetPerStart(budget);
   const call = <T>(
     method: string,
     path: string,
@@ -136,9 +173,15 @@ export function boatClient(key: string, fetchImpl: Fetch = fetch) {
     request({ key, fetchImpl }, { method, path, schema, body, ...(headers ? { headers } : {}) });
 
   return {
-    /** Creates a sandbox and answers its id; with failFast Boat answers 503 at once when no machine is ready. */
+    withinBudget,
+    /**
+     * Creates a sandbox and answers its id; with failFast Boat answers 503 at once when no machine is
+     * ready. Over the budget it throws BoatBudgetRefusal before the key's first request.
+     */
     async create(request: Record<string, unknown>, idempotencyKey: string): Promise<string> {
-      const created = await call('POST', '/sandboxes', createdSchema, request, {
+      startWithinBudget(idempotencyKey);
+      const body = { ...request, org: BOAT_ORG };
+      const created = await call('POST', '/sandboxes', createdSchema, body, {
         'idempotency-key': idempotencyKey,
       });
       return created.sandbox.id;

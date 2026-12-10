@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import type { useBusyIds } from '@/hooks/use-busy-id';
+import { useFormDraft } from '@/hooks/use-form-draft';
 import { useBanner } from '@/components/ui/banner';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Button } from '@/components/ui/button';
@@ -28,11 +29,14 @@ type DefinitionFieldErrors = {
   warningDays?: string | undefined;
 };
 
+type DefinitionDraft = { kind: CapabilityKind; name: string; warningDays: string };
+
+const FIRST_DEFINITION: DefinitionDraft = { kind: 'skill', name: '', warningDays: '30' };
+
 type DefinitionCreation = {
-  kind: CapabilityKind;
-  definitionName: string;
-  warningDays: string;
-  setDefinitionName: (name: string) => void;
+  /** The form's values as the user pressed „Anlegen“. */
+  sent: DefinitionDraft;
+  saved: (sent: DefinitionDraft, next: DefinitionDraft) => void;
   setDefinitionError: (error: string | null) => void;
   setDefinitionFieldErrors: (errors: DefinitionFieldErrors) => void;
   runAction: ReturnType<typeof useBusyIds>['run'];
@@ -42,16 +46,15 @@ type DefinitionCreation = {
 
 /** Validates the definition form and creates the capability. */
 async function createDefinition({
-  kind,
-  definitionName,
-  warningDays,
-  setDefinitionName,
+  sent,
+  saved,
   setDefinitionError,
   setDefinitionFieldErrors,
   runAction,
   refresh,
   showBanner,
 }: DefinitionCreation) {
+  const { kind, name: definitionName, warningDays } = sent;
   setDefinitionError(null);
   const expiryWarningDays = kind === 'certification' ? parseDecimalInput(warningDays) : 0;
   const nextFieldErrors = {
@@ -84,7 +87,8 @@ async function createDefinition({
         );
         return;
       }
-      setDefinitionName('');
+      // The next term keeps its kind; a name typed while this one was created stays.
+      saved(sent, { ...sent, name: '' });
       showBanner({
         variant: 'success',
         message: 'Der Begriff wurde angelegt.',
@@ -136,9 +140,8 @@ export function QualificationManagementDefinitionForm({
   refresh,
 }: QualificationManagementDefinitionFormProps) {
   const { showBanner } = useBanner();
-  const [kind, setKind] = useState<CapabilityKind>('skill');
-  const [definitionName, setDefinitionName] = useState('');
-  const [warningDays, setWarningDays] = useState('30');
+  const definition = useFormDraft(() => FIRST_DEFINITION);
+  const { kind, name: definitionName, warningDays } = definition.draft;
   const [definitionError, setDefinitionError] = useState<string | null>(null);
   const [definitionFieldErrors, setDefinitionFieldErrors] = useState<DefinitionFieldErrors>({});
 
@@ -146,7 +149,7 @@ export function QualificationManagementDefinitionForm({
     // The four columns follow the section's width, not the screen's: beside the
     // sidebar a tablet screen leaves too little room for them.
     <Card className="grid grid-cols-1 gap-3 p-4 @xl/qualifications:grid-cols-[180px_minmax(0,1fr)_180px_auto]">
-      <CapabilityKindField kind={kind} setKind={setKind} />
+      <CapabilityKindField kind={kind} setKind={(next) => definition.edit({ kind: next })} />
       <Field
         label="Name"
         htmlFor="capability-name"
@@ -156,7 +159,7 @@ export function QualificationManagementDefinitionForm({
       >
         <Input
           value={definitionName}
-          onChange={(event) => setDefinitionName(event.target.value)}
+          onChange={(event) => definition.edit({ name: event.target.value })}
           placeholder="z. B. Wärmepumpen-Inbetriebnahme"
           maxLength={160}
         />
@@ -170,7 +173,7 @@ export function QualificationManagementDefinitionForm({
         <QuantityStepper
           min={0}
           value={kind === 'skill' ? '0' : warningDays}
-          onChange={setWarningDays}
+          onChange={(next) => definition.edit({ warningDays: next })}
           disabled={kind === 'skill'}
         />
       </Field>
@@ -179,10 +182,8 @@ export function QualificationManagementDefinitionForm({
         disabled={anyBusy}
         onClick={() =>
           createDefinition({
-            kind,
-            definitionName,
-            warningDays,
-            setDefinitionName,
+            sent: definition.draft,
+            saved: definition.saved,
             setDefinitionError,
             setDefinitionFieldErrors,
             runAction,

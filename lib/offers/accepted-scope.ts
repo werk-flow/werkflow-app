@@ -2,6 +2,7 @@ import { PRICE_QUANTITIES } from '@/lib/inventory/article-price-terms';
 import { INVOICE_TAX_RATES } from '@/lib/invoices/types';
 import { z } from '@/lib/zod';
 import { offerAmounts } from './amounts';
+import type { SkontoTier } from './skonto-tiers';
 import type { OfferAdjustmentPosition } from './types';
 
 // The Auftragsumfang of an Annahme: the accepted revision's Titel and
@@ -63,6 +64,9 @@ export const revisionContentSchema = z.array(
   }),
 );
 export type RevisionContent = z.infer<typeof revisionContentSchema>;
+
+/** A sent revision as the Annahme reads it: its frozen content and its „Skonto für Anzahlung“ tiers. */
+export type SentRevision = { content: RevisionContent; skontoTiers: SkontoTier[] };
 
 /** offer_acceptances.scope: the kept lines, a chosen option marked with what it replaces. */
 export const acceptedScopeSchema = z.array(

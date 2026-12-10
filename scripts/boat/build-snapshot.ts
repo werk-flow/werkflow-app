@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { boatClient } from '../../lib/testing/boat/boat-api';
+import { boatBudget } from '../../lib/testing/boat/boat-budget';
 import { readBoatKey } from '../../lib/testing/boat/boat-key';
 import { createMachine, deleteMachine, machineUsage, runScript } from '../../lib/testing/boat/boat-machine';
 import { SNAPSHOT_NAME } from '../../lib/testing/boat/verify-on-boat';
@@ -17,7 +18,7 @@ const log = (line: string) => console.log(`[boat:snapshot] ${line}`);
 const reading = readBoatKey();
 if (reading.kind !== 'usable')
   throw new Error(reading.kind === 'absent' ? 'No Boat key on this workstation.' : reading.reason);
-const client = boatClient(reading.key);
+const client = boatClient(reading.key, boatBudget);
 const seedCommit = execFileSync('git', ['rev-parse', 'origin/main'], {
   cwd: repository,
   encoding: 'utf8',

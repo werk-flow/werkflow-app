@@ -28,6 +28,8 @@ import { seedLeistung } from '../../../golden/support/db/price-catalog';
 import {
   createLeistungButton,
   createPackageButton,
+  createTextBlockButton,
+  textBlockDialogLayer,
   packageDialogLayer,
   leistungDialogLayer,
   leistungPriceDialogLayer,
@@ -401,6 +403,17 @@ export const INVENTORY_OPENERS = {
     layer: (page) => inventoryDialogLayer(page, 'adjustStock'),
     returnFocus: seededItemActionsButton,
   },
+  'inventory.order-create': {
+    trigger: async ({ page }) => {
+      await page.goto('/inventar?tab=orders');
+      return page.getByRole('button', { name: 'Bestellung anlegen', exact: true }).first();
+    },
+    layer: (page) => page.getByRole('dialog', { name: 'Bestellung anlegen', exact: true }),
+  },
+  'inventory.order-cancel': {
+    trigger: async ({ page }) => page.getByRole('button', { name: 'Stornieren', exact: true }),
+    layer: (page) => page.getByRole('alertdialog', { name: /^Bestellung „.+“ stornieren\?$/ }),
+  },
   'inventory.stock-count-discard': {
     trigger: async ({ page }) => page.getByRole('button', { name: 'Zählung verwerfen', exact: true }),
     layer: (page) => page.getByRole('alertdialog', { name: 'Zählung verwerfen?', exact: true }),
@@ -559,6 +572,17 @@ export const COMMERCIAL_OPENERS = {
     trigger: async (context) => releaseInvoiceButton(context, 'Zurückgeben'),
     layer: (page) => page.getByRole('dialog', { name: 'Rechnung zurückgeben?', exact: true }),
   },
+  'commercial.invoice-batch-release': {
+    trigger: async ({ page, world }) => {
+      const seed = invoiceReleaseSeed(world);
+      await surfaceFixture(world, seed.name, seed.create);
+      await page.goto('/rechnungen/freigabe');
+      const button = page.getByRole('main').getByRole('button', { name: /^Alle unauffälligen freigeben/ });
+      await expect(button).toBeVisible();
+      return button;
+    },
+    layer: (page) => page.getByRole('alertdialog', { name: /Rechnung(en)? freigeben\?$/ }),
+  },
   'commercial.leistung': {
     trigger: async ({ page }) => createLeistungButton(page),
     layer: (page) => leistungDialogLayer(page, 'create'),
@@ -566,6 +590,10 @@ export const COMMERCIAL_OPENERS = {
   'commercial.leistungspaket': {
     trigger: async ({ page }) => createPackageButton(page),
     layer: (page) => packageDialogLayer(page, 'create'),
+  },
+  'commercial.textbaustein': {
+    trigger: async ({ page }) => createTextBlockButton(page),
+    layer: (page) => textBlockDialogLayer(page),
   },
   'commercial.leistung-prices': {
     trigger: async (context) => {
