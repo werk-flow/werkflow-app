@@ -69,6 +69,7 @@ export async function releaseUnremarkableInvoices(
         outcome.failed.push(refusal);
         continue;
       }
+      // The single release checks the confirmed instalments and Skonto against its own read.
       const result = await issueInvoice(entry);
       if (result.success) {
         const { invoiceNumber, originalFiled } = result;

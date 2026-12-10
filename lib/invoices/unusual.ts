@@ -1,4 +1,5 @@
 import { draftAmounts } from './amounts';
+import { allowancePercentOf } from './prepayment-skonto';
 import { MAX_DEDUCTED_INSTALMENTS, type InvoiceDetail } from './types';
 
 // Which submitted invoice stands out in the Admin's release list, and why
@@ -25,6 +26,7 @@ export type UnusualFacts = Pick<
   | 'kind'
   | 'lines'
   | 'deductions'
+  | 'allowances'
   | 'deductibleCount'
   | 'nonDeductibleCount'
   | 'chain'
@@ -32,13 +34,14 @@ export type UnusualFacts = Pick<
   | 'recipient'
 >;
 
-/** Gross after deductions, or null when the reader could not supply all deductions. */
+/** Gross after Skonto and deductions, or null when the reader could not supply all deductions. */
 export function issuedGrossCentsOf(
-  invoice: Pick<UnusualFacts, 'kind' | 'lines' | 'deductions' | 'deductibleCount'>,
+  invoice: Pick<UnusualFacts, 'kind' | 'lines' | 'deductions' | 'allowances' | 'deductibleCount'>,
 ): number | null {
-  if (invoice.kind === 'schlussrechnung' && invoice.deductibleCount > MAX_DEDUCTED_INSTALMENTS) return null;
-  const deductions = invoice.kind === 'schlussrechnung' ? invoice.deductions : [];
-  return draftAmounts(invoice.lines, deductions).totals.grossCents;
+  if (invoice.kind !== 'schlussrechnung') return draftAmounts(invoice.lines).totals.grossCents;
+  if (invoice.deductibleCount > MAX_DEDUCTED_INSTALMENTS) return null;
+  return draftAmounts(invoice.lines, invoice.deductions, allowancePercentOf(invoice.allowances)).totals
+    .grossCents;
 }
 
 /** Why the draft stands out, in the order of UNUSUAL_REASONS; empty when it is unremarkable. */

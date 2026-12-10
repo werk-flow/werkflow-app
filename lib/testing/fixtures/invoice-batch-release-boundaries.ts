@@ -296,7 +296,11 @@ async function assertChanged(label: string, input: BatchReleaseInput): Promise<v
     { success: false, error: 'release_set_changed' },
     label,
   );
-  assert.deepEqual(issueCalls(), [], `${label} issued`);
+  assert.deepEqual(
+    world.rpcCalls.filter(({ name }) => name.startsWith('issue_')),
+    [],
+    `${label} issued`,
+  );
 }
 
 // A field worker and Büro reach nothing.
@@ -521,7 +525,7 @@ for (const { conflictRead, blocker } of [
   );
 }
 
-// With a reached Skonto tier, batch release directs the Admin to individual release.
+// A reached Skonto tier needs the same confirmation as an individual release.
 const depositId = '98300000-0000-4000-8000-000000000006';
 invoices.final = waitingDraft(ids.final, {
   kind: 'schlussrechnung',
@@ -546,15 +550,59 @@ for (const terms of [
 ]) {
   answerWaiting(['final']);
   const answer = world.rpc;
-  world.rpc = (call) =>
-    call.name === 'get_work_skonto_terms' && call.args.p_organization_id === ORGANIZATION_A
-      ? { data: terms, error: null }
-      : answer(call);
+  world.rpc = (call) => {
+    if (call.name === 'get_work_skonto_terms' && call.args.p_organization_id === ORGANIZATION_A) {
+      return { data: terms, error: null };
+    }
+    if (call.name === 'issue_final_invoice_with_work_skonto') {
+      return issuedAnswer(call.args.p_original_document_id ?? null);
+    }
+    return answer(call);
+  };
+  const draft = pressed('final', 3, [depositId]);
+  for (const confirmation of [draft, { ...draft, expectedSkontoBasisPoints: 100 }]) {
+    world.rpcCalls.length = 0;
+    assert.deepEqual(await releaseUnremarkableInvoices({ invoices: [confirmation] }), {
+      success: true,
+      released: [],
+      failed: [{ invoiceId: ids.final, error: 'invoice_skonto_moved', findings: [] }],
+    });
+    assert.ok(!world.rpcCalls.some(({ name }) => name.startsWith('issue_')));
+  }
+
+  const confirmed = { invoices: [{ ...draft, expectedSkontoBasisPoints: 200 }] };
+  for (const role of ['buero', 'employee'] as const) {
+    signInAs(world, role);
+    await assertRefused(
+      world,
+      [[`confirmed batch Skonto as ${role}`, () => releaseUnremarkableInvoices(confirmed)]],
+      { success: false, error: 'not_authorized' },
+      'none',
+    );
+  }
+  signInAs(world, 'admin', ORGANIZATION_B);
+  await assertChanged('a confirmed Skonto in another organization', confirmed);
+  signInAs(world, 'admin');
   world.rpcCalls.length = 0;
-  assert.deepEqual(await releaseUnremarkableInvoices({ invoices: [pressed('final', 3, [depositId])] }), {
+  assert.deepEqual(await releaseUnremarkableInvoices(confirmed), {
     success: true,
-    released: [],
-    failed: [{ invoiceId: ids.final, error: 'invoice_skonto_moved', findings: [] }],
+    released: [{ invoiceId: ids.final, invoiceNumber: 'RE-2037-007', originalFiled: true }],
+    failed: [],
   });
-  assert.ok(!world.rpcCalls.some(({ name }) => name.startsWith('issue_')));
+  const calls = world.rpcCalls.filter(({ name }) => name.startsWith('issue_'));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]?.name, 'issue_final_invoice_with_work_skonto');
+  assert.deepEqual(calls[0]?.args.p_allowances, [
+    {
+      taxRateBasisPoints: 1900,
+      percentBasisPoints: 200,
+      basisCents: 72000,
+      amountCents: 1440,
+      taxCategory: 'S',
+      reasonCode: '95',
+      reason: 'Skonto für Anzahlung',
+    },
+  ]);
+  assert.deepEqual(calls[0]?.args.p_skonto_tiers, tiers);
+  assert.deepEqual(calls[0]?.args.p_totals, { lineNetCents: 60560, taxCents: 11506, grossCents: 72066 });
 }
