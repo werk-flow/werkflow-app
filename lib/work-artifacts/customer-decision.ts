@@ -1,12 +1,12 @@
-import type { WorkArtifactActionRow, WorkArtifactActionType, WorkArtifactDetail } from './types';
+import { CUSTOMER_DECISION_TYPES } from '@werkflow/contracts/customer-decision';
+import type { WorkArtifactActionRow, WorkArtifactDetail } from './types';
 
-/** The customer's answer to a customer-facing revision; a revision holds at most one. */
-export const CUSTOMER_DECISION_TYPES = [
-  'customer_acknowledged',
-  'customer_reserved',
-  'customer_refused',
-] as const satisfies readonly WorkArtifactActionType[];
+export { CUSTOMER_DECISION_TYPES, customerDecisionNeedsReason } from '@werkflow/contracts/customer-decision';
 
+/**
+ * The customer's answer to a customer-facing revision; a revision holds at
+ * most one. The record functions' parameter types keep each a database action type.
+ */
 export type CustomerDecisionType = (typeof CUSTOMER_DECISION_TYPES)[number];
 
 export const CUSTOMER_DECISION_LABELS: Readonly<Record<CustomerDecisionType, string>> = {
@@ -14,11 +14,6 @@ export const CUSTOMER_DECISION_LABELS: Readonly<Record<CustomerDecisionType, str
   customer_reserved: 'Mit Vorbehalt bestätigt',
   customer_refused: 'Abgelehnt',
 };
-
-/** A refusal or a reservation states the customer's reason. */
-export function customerDecisionNeedsReason(decision: CustomerDecisionType): boolean {
-  return decision !== 'customer_acknowledged';
-}
 
 export function isCustomerDecisionType(value: string): value is CustomerDecisionType {
   return CUSTOMER_DECISION_TYPES.some((type) => type === value);

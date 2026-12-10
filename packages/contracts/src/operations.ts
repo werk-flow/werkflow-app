@@ -17,6 +17,8 @@ export const WORK_ARTIFACT_DRAFT_KIND = 'work_artifact.draft';
 export const DOCUMENT_REGISTER_KIND = 'document.register';
 /** A `Zeitkorrektur` of the person's own recorded time, filed for the office to decide. */
 export const TIME_CORRECTION_REQUEST_KIND = 'time.correction_request';
+/** The customer's decision and signature on the exact Arbeitsnachweis revision they saw. */
+export const WORK_ARTIFACT_CUSTOMER_DECISION_KIND = 'work_artifact.customer_decision';
 
 /** The most operations one request carries; a device sends a longer queue in several requests. */
 const FIELD_SYNC_BATCH_LIMIT = 50;

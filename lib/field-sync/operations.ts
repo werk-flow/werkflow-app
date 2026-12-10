@@ -4,6 +4,7 @@ import {
   DOCUMENT_REGISTER_KIND,
   TIME_CORRECTION_REQUEST_KIND,
   TIME_TRANSITION_KIND,
+  WORK_ARTIFACT_CUSTOMER_DECISION_KIND,
   WORK_ARTIFACT_DRAFT_KIND,
   fieldSyncEnvelopeSchema,
 } from '@werkflow/contracts/operations';
@@ -15,6 +16,7 @@ import type { ActionContext } from '@/lib/org/action-context';
 import { replayDocumentRegister } from './document-register';
 import { replayTimeCorrectionRequest } from './time-correction-request';
 import { replayTimeTransition, type TimeTransitionVerdict } from './time-transition';
+import { replayWorkArtifactCustomerDecision } from './work-artifact-customer-decision';
 import { replayWorkArtifactDraft } from './work-artifact-draft';
 
 // A batch of field sync v1 operations in the envelope of decision record 0010.
@@ -40,6 +42,7 @@ async function runOperation(context: ActionContext, raw: unknown): Promise<TimeT
     envelope.kind !== TIME_TRANSITION_KIND &&
     envelope.kind !== WORK_ARTIFACT_DRAFT_KIND &&
     envelope.kind !== DOCUMENT_REGISTER_KIND &&
+    envelope.kind !== WORK_ARTIFACT_CUSTOMER_DECISION_KIND &&
     envelope.kind !== TIME_CORRECTION_REQUEST_KIND
   )
     return INVALID;
@@ -52,6 +55,8 @@ async function runOperation(context: ActionContext, raw: unknown): Promise<TimeT
     return { outcome: 'retry', code: 'unauthenticated' };
   if (envelope.kind === WORK_ARTIFACT_DRAFT_KIND) return replayWorkArtifactDraft(context, envelope);
   if (envelope.kind === DOCUMENT_REGISTER_KIND) return replayDocumentRegister(context, envelope);
+  if (envelope.kind === WORK_ARTIFACT_CUSTOMER_DECISION_KIND)
+    return replayWorkArtifactCustomerDecision(context, envelope);
   if (envelope.kind === TIME_CORRECTION_REQUEST_KIND) return replayTimeCorrectionRequest(context, envelope);
   return replayTimeTransition(
     { userId: context.userId, organizationId: context.orgId },
