@@ -340,11 +340,12 @@ select pg_temp.expect_refusal('a step on another organization''s work',
 -- review reads again (werk-flow/werkflow-planning#800). This proves the database signal, not its
 -- delivery to a browser. The job's row stays as it was: its updated_at is the fallback completion
 -- day that ages the job's Übergabe and the order of the Übergabe tasks (lib/attention/handover-tasks.ts).
-update public.billing_review_signals set updated_at = now() - interval '1 hour'
-where organization_id = '39200000-0000-4000-8000-000000000010';
 do $$
 declare
   v_before tid := (select ctid from public.jobs where id = pg_temp.id('job'));
+  -- Step 1 created the signal row; this step must write a new version of it.
+  v_signal_before tid := (select ctid from public.billing_review_signals
+    where organization_id = '39200000-0000-4000-8000-000000000010');
   v_answer jsonb := pg_temp.save(jsonb_build_array(pg_temp.ordered('1.2', '7.5'),
     pg_temp.ordered('2.1', '1', 'excluded', 'Gewährleistung')), 1);
   v_signal public.billing_review_signals;
@@ -358,7 +359,9 @@ begin
   end if;
   select * into v_signal from public.billing_review_signals
   where organization_id = '39200000-0000-4000-8000-000000000010';
-  if v_signal.updated_at is distinct from now() then
+  if v_signal_before is null or (select ctid from public.billing_review_signals
+      where organization_id = '39200000-0000-4000-8000-000000000010') is not distinct from v_signal_before
+    or v_signal.updated_at is distinct from now() then
     raise exception 'a step of order lines alone must touch its organization''s billing review signal, it holds %',
       to_jsonb(v_signal);
   end if;

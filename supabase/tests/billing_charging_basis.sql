@@ -375,11 +375,12 @@ $$;
 -- same call, so another session's open review of the project reads again (werk-flow/werkflow-planning#800).
 -- The project's row stays as it was: its updated_at is the fallback completion day that ages the
 -- project's Übergabe and the order of the Übergabe tasks (lib/attention/handover-tasks.ts).
-update public.billing_review_signals set updated_at = now() - interval '1 hour'
-where organization_id = '39450000-0000-4000-8000-000000000010';
 do $$
 declare
   v_before tid := (select ctid from public.projects where id = pg_temp.id('ordered-project'));
+  -- The earlier steps of this file created the signal row; this step must write a new version of it.
+  v_signal_before tid := (select ctid from public.billing_review_signals
+    where organization_id = '39450000-0000-4000-8000-000000000010');
 begin
   perform public.save_billing_step('39450000-0000-4000-8000-000000000002', '39450000-0000-4000-8000-000000000010',
     'project', pg_temp.id('ordered-project'), 0, gen_random_uuid(), null, (
@@ -392,8 +393,8 @@ begin
   if (select ctid from public.projects where id = pg_temp.id('ordered-project')) is distinct from v_before then
     raise exception 'a step must leave its project''s row, whose updated_at ages its Übergabe, alone';
   end if;
-  if (select updated_at from public.billing_review_signals
-      where organization_id = '39450000-0000-4000-8000-000000000010') is distinct from now() then
+  if v_signal_before is null or (select ctid from public.billing_review_signals
+      where organization_id = '39450000-0000-4000-8000-000000000010') is not distinct from v_signal_before then
     raise exception 'a step of a project''s order lines alone must touch its organization''s billing review signal';
   end if;
 end;
