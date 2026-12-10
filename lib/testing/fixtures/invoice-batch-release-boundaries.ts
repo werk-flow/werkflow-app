@@ -11,6 +11,8 @@
 // lost is looked up by its key and reported issued. supabase/tests/invoice_release_queue.sql proves
 // the list's function, invoice_release.sql the issue under release.
 import assert from 'node:assert/strict';
+import { describeFailure } from '@werkflow/copy/action-messages';
+import { INVOICE_FAILURE_MESSAGES } from '@/components/rechnungen/invoice-failure-messages';
 import { mock, setSystemTime } from 'bun:test';
 import {
   CALLER_ID,
@@ -46,9 +48,13 @@ const keys = {
 const clientId = '97300000-0000-4000-8000-000000000001';
 
 const stored: string[] = [];
+const discarded: string[] = [];
 const realStorage = await import('@/lib/storage/r2');
 mock.module('@/lib/storage/r2', () => ({
   ...realStorage,
+  discardStorageObjects: async ({ paths }: { paths: string[] }) => {
+    discarded.push(...paths);
+  },
   putStorageObject: async ({ path }: { path: string }) => {
     stored.push(path);
     return { created: true };
@@ -435,3 +441,43 @@ assert.deepEqual(lost, {
   released: [{ invoiceId: ids.late, invoiceNumber: 'RE-2037-007', originalFiled: true }],
   failed: [],
 });
+
+// An Abschlag to another recipient commits after the batch's reads. The
+// database names it in the refusal and the next draft still issues.
+invoices.final = waitingDraft(ids.final, {
+  kind: 'schlussrechnung',
+  work: { kind: 'job', id: '95200000-0000-4000-8000-000000000001', number: 'K-50', title: 'Heizung Neubau' },
+});
+invoices.ready = waitingDraft(ids.ready);
+answerWaiting(['final', 'ready']);
+const answerWithoutConflict = world.rpc;
+world.rpc = (call) =>
+  call.name === 'issue_final_invoice_with_allowances'
+    ? {
+        data: null,
+        error: { code: 'P0001', message: 'invoice_other_recipient_instalment', details: 'AB-2037-012' },
+      }
+    : answerWithoutConflict(call);
+stored.length = 0;
+const blocked = await releaseUnremarkableInvoices({ invoices: [pressed('final'), pressed('ready')] });
+assert.deepEqual(blocked, {
+  success: true,
+  released: [{ invoiceId: ids.ready, invoiceNumber: 'RE-2037-007', originalFiled: true }],
+  failed: [
+    {
+      invoiceId: ids.final,
+      error: 'invoice_other_recipient_instalment',
+      blockingInstalmentNumber: 'AB-2037-012',
+      findings: [],
+    },
+  ],
+});
+assert.equal(stored.length, 2, 'both drafts rendered under the numbers they expected');
+assert.deepEqual(discarded, [stored[0]], 'only the refused Schlussrechnung discarded its original');
+assert.ok(blocked.success);
+const [blockedFinal] = blocked.failed;
+assert.ok(blockedFinal);
+assert.equal(
+  describeFailure(blockedFinal, INVOICE_FAILURE_MESSAGES, ''),
+  'Die Abschlagsrechnung AB-2037-012 wurde für einen anderen Kunden oder Rechnungsempfänger ausgestellt. Prüfe sie, bevor du die Schlussrechnung ausstellst.',
+);

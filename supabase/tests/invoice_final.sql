@@ -101,7 +101,7 @@ from (values
   ('late', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'abschlagsrechnung'),
   ('project', 'project', '38100000-0000-4000-8000-000000000060'::uuid, 'abschlagsrechnung'),
   ('earlier', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'abschlagsrechnung'),
-  ('readdressed', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'abschlagsrechnung'),
+  ('readdressed', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'anzahlungsrechnung'),
   ('final', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'schlussrechnung'),
   ('small', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'schlussrechnung'),
   ('second', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'schlussrechnung'),
@@ -114,12 +114,15 @@ select pg_temp.expect_refusal('a Schlussrechnung without work', format('select p
   '38100000-0000-4000-8000-000000000010', '38100000-0000-4000-8000-000000000020'), 'invoice_work_required');
 
 -- An Abschlag billed to the job's earlier customer, before the job moved to the present one.
-update public.invoices set client_id = '38100000-0000-4000-8000-000000000021',
-  recipient_client_id = '38100000-0000-4000-8000-000000000021'
+update public.invoices set client_id = '38100000-0000-4000-8000-000000000021'
 where id = pg_temp.id('earlier');
--- An Abschlag of the same customer addressed to an earlier Rechnungsempfänger.
+-- An Anzahlung of the same customer addressed to an earlier Rechnungsempfänger.
 update public.invoices set recipient_client_id = '38100000-0000-4000-8000-000000000021'
 where id = pg_temp.id('readdressed');
+
+-- Another work's Abschlag never blocks the job's Schlussrechnung, even with a different recipient.
+update public.invoices set recipient_client_id = '38100000-0000-4000-8000-000000000021'
+where id = pg_temp.id('project');
 
 -- Lines at the server's amounts: 19 % only, or 19 % and 7 %.
 create function pg_temp.fill(p_name text, p_lines jsonb, p_totals jsonb) returns integer language sql as $$
@@ -261,6 +264,16 @@ begin
 end;
 $$;
 
+-- The customer alone can differ, even with the same Rechnungsempfänger. Cancelling that Abschlag
+-- frees the Schlussrechnung. Another recipient's Anzahlung remains visible and undeducted.
+select pg_temp.expect_refusal('an issued Abschlag of the earlier customer with the same recipient',
+  'select pg_temp.issue_final(''final'', pg_temp.copy(), pg_temp.left_over())',
+  'invoice_other_recipient_instalment');
+select public.cancel_invoice('38100000-0000-4000-8000-000000000002', '38100000-0000-4000-8000-000000000010',
+  pg_temp.id('earlier'), gen_random_uuid(), 'Falscher Kunde', false,
+  public.get_invoice_settings('38100000-0000-4000-8000-000000000010') ->> 'nextInvoiceNumber',
+  (clock_timestamp() at time zone 'Europe/Berlin')::date);
+
 -- a. The copy is exactly the work's instalments as issued, through the function and by a direct issue.
 select pg_temp.expect_refusal(label, statement, refusal)
 from (values
@@ -286,7 +299,7 @@ from (values
   ('a copy with the earlier customer''s Abschlag', format('select pg_temp.issue_final(%L, pg_temp.copy() || jsonb_build_array(%L::jsonb), %L)',
     'final', pg_temp.deduction('earlier', 1900, 100000, 19000),
     '{"lineNetCents":110000,"taxCents":19700,"grossCents":129700}'), 'invoice_deductions_moved'),
-  ('a copy with the Abschlag to an earlier Rechnungsempfänger', format('select pg_temp.issue_final(%L, pg_temp.copy() || jsonb_build_array(%L::jsonb), %L)',
+  ('a copy with the Anzahlung to an earlier Rechnungsempfänger', format('select pg_temp.issue_final(%L, pg_temp.copy() || jsonb_build_array(%L::jsonb), %L)',
     'final', pg_temp.deduction('readdressed', 1900, 100000, 19000),
     '{"lineNetCents":110000,"taxCents":19700,"grossCents":129700}'), 'invoice_deductions_moved'),
   ('totals that are not the lines less the deductions', format('select pg_temp.issue_final(%L, pg_temp.copy(), %L)',

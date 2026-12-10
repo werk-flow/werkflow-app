@@ -95,7 +95,7 @@ export function IssueInvoiceButton({
             onFindings(result.findings);
             return null;
           }
-          return describeFailure(result.error, INVOICE_FAILURE_MESSAGES, ISSUE_FAILED);
+          return describeFailure(result, INVOICE_FAILURE_MESSAGES, ISSUE_FAILED);
         }
         showBanner({
           variant: result.originalFiled ? 'success' : 'info',

@@ -70,7 +70,14 @@ export async function releaseUnremarkableInvoices(
         outcome.released.push({ invoiceId: entry.invoiceId, invoiceNumber, originalFiled });
       } else {
         const findings = 'findings' in result ? result.findings : [];
-        outcome.failed.push({ invoiceId: entry.invoiceId, error: result.error, findings });
+        outcome.failed.push({
+          invoiceId: entry.invoiceId,
+          error: result.error,
+          findings,
+          ...('blockingInstalmentNumber' in result && {
+            blockingInstalmentNumber: result.blockingInstalmentNumber,
+          }),
+        });
       }
     }
     return { success: true, ...(await settledOutcome(context, pressed, outcome)) };
