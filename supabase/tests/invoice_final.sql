@@ -286,22 +286,37 @@ $$;
 -- The oldest standing Abschlag blocks first, whether its customer or recipient differs.
 -- Cancel both in turn. The successful issue below still leaves the other recipient's Anzahlung undeducted.
 select pg_temp.issue('newer');
+select pg_temp.expect_refusal('the lower id when both Abschläge have the same issue time',
+  'select pg_temp.issue_final(''final'', pg_temp.copy(), pg_temp.left_over())',
+  'invoice_other_recipient_instalment', (
+    select invoice_number from public.invoices
+    where organization_id = '38100000-0000-4000-8000-000000000010' and id = pg_temp.id('earlier')
+  ));
+
+-- Model an earlier transaction in this rolled-back fixture: the higher id was issued first.
+reset role;
+set local session_replication_role = replica;
+update public.invoices set issued_at = issued_at - interval '1 minute'
+where organization_id = '38100000-0000-4000-8000-000000000010' and id = pg_temp.id('newer');
+set local session_replication_role = origin;
+set local role service_role;
+
 do $$
 declare
   v_org constant uuid := '38100000-0000-4000-8000-000000000010';
   v_name text;
   v_number text;
 begin
-  foreach v_name in array array['earlier', 'newer'] loop
+  foreach v_name in array array['newer', 'earlier'] loop
     select invoice_number into strict v_number from public.invoices
     where organization_id = v_org and id = pg_temp.id(v_name);
+    perform pg_temp.expect_refusal('the oldest standing Abschlag',
+      'select pg_temp.issue_final(''final'', pg_temp.copy(), pg_temp.left_over())',
+      'invoice_other_recipient_instalment', v_number);
     if public.get_invoice_with_billing_positions(v_org, pg_temp.id('final')) ->> 'blockingInstalmentNumber'
       is distinct from v_number then
       raise exception 'the server read must name the % standing Abschlag (%)', v_name, v_number;
     end if;
-    perform pg_temp.expect_refusal('the ' || v_name || ' standing Abschlag',
-      'select pg_temp.issue_final(''final'', pg_temp.copy(), pg_temp.left_over())',
-      'invoice_other_recipient_instalment', v_number);
     perform public.cancel_invoice('38100000-0000-4000-8000-000000000002', v_org,
       pg_temp.id(v_name), gen_random_uuid(), 'Falscher Rechnungsempfänger', false,
       public.get_invoice_settings(v_org) ->> 'nextInvoiceNumber',
