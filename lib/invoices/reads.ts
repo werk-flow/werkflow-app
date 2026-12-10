@@ -162,6 +162,7 @@ const invoiceSchema = z.object({
       }),
     )
     .max(MAX_DEDUCTED_INSTALMENTS * INVOICE_TAX_RATES.length),
+  blockingInstalmentNumber: z.string().nullable().default(null),
   nonDeductibleCount: z.number().int().nonnegative(),
   nonDeductible: z
     .array(
@@ -264,7 +265,7 @@ type IssueFacts = { invoiceNumber: string; issueDate: string; snapshot: IssueSna
 export async function readIssuedInvoice(
   organizationId: string,
   invoiceId: string,
-): Promise<(InvoiceDetail & { issue: IssueFacts | null }) | null> {
+): Promise<(InvoiceDetail & { issue: IssueFacts | null; blockingInstalmentNumber?: string | null }) | null> {
   const selected = await createSupabaseAdminClient().rpc('get_invoice_with_billing_positions', {
     p_organization_id: organizationId,
     p_invoice_id: invoiceId,
@@ -333,6 +334,7 @@ export async function readInvoice(organizationId: string, invoiceId: string): Pr
   const invoice = await readIssuedInvoice(organizationId, invoiceId);
   if (!invoice) return null;
   const { issue, ...detail } = invoice;
+  delete detail.blockingInstalmentNumber;
   if (!issue) return detail;
   // An issued invoice names the recipient as it was issued to, not as the customer reads now.
   const { name, address } = issue.snapshot.buyer;

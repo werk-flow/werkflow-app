@@ -1,3 +1,24 @@
+-- The oldest standing Abschlag for another buyer of the same work.
+create function app_private.other_recipient_progress_invoice_number(p_invoice public.invoices)
+returns text
+language sql stable security invoker
+set search_path to ''
+as $$
+  select instalment.invoice_number
+  from public.invoices instalment
+  where instalment.organization_id = p_invoice.organization_id
+    and (instalment.job_id = p_invoice.job_id or instalment.project_id = p_invoice.project_id)
+    and instalment.kind = 'abschlagsrechnung' and instalment.status = 'ausgestellt'
+    and instalment.cancels_invoice_id is null
+    and (instalment.client_id is distinct from p_invoice.client_id
+      or instalment.recipient_client_id is distinct from p_invoice.recipient_client_id)
+  order by instalment.issued_at, instalment.id
+  limit 1;
+$$;
+revoke all on function app_private.other_recipient_progress_invoice_number(public.invoices)
+  from public, anon, authenticated;
+grant execute on function app_private.other_recipient_progress_invoice_number(public.invoices) to service_role;
+
 -- Restate the Schlussrechnung guard from 20271204110005. A standing
 -- Abschlagsrechnung of the same work to a different customer or recipient
 -- blocks issue and supplies its number in the refusal detail.
@@ -50,17 +71,8 @@ begin
   end if;
   -- Issues and cancellations take the organization's invoice_settings lock even across number series.
   -- Read after that lock, without taking an invoice row lock in the reverse order of cancellation.
-  select instalment.invoice_number into v_other_recipient_number
-  from public.invoices instalment
-  where instalment.organization_id = new.organization_id
-    and (instalment.job_id = new.job_id or instalment.project_id = new.project_id)
-    and instalment.kind = 'abschlagsrechnung' and instalment.status = 'ausgestellt'
-    and instalment.cancels_invoice_id is null
-    and (instalment.client_id is distinct from new.client_id
-      or instalment.recipient_client_id is distinct from new.recipient_client_id)
-  order by instalment.issued_at, instalment.id
-  limit 1;
-  if found then
+  v_other_recipient_number := app_private.other_recipient_progress_invoice_number(new);
+  if v_other_recipient_number is not null then
     raise exception 'invoice_other_recipient_instalment' using detail = v_other_recipient_number;
   end if;
   if (select count(*) from public.invoices instalment
@@ -169,4 +181,43 @@ begin
   end if;
   return new;
 end;
+$$;
+
+-- Extend the existing server read so the batch can name a blocker beyond the display page.
+create or replace function public.get_invoice_with_billing_positions(p_organization_id uuid, p_invoice_id uuid)
+returns jsonb language sql stable security invoker set search_path = '' as $$
+  select detail.answer || jsonb_build_object('lineSources', coalesce((
+    select jsonb_agg(case
+        when position.id is not null then jsonb_build_object('kind', 'billing_position', 'id', position.id,
+          'number', step.number::text, 'name', position.name, 'archived', false)
+        else detail.answer -> 'lineSources' -> (line.ordinal - 1)::integer
+      end order by line.ordinal)
+    from (
+      select own.billing_position_id, row_number() over (order by own.position) as ordinal
+      from public.invoice_lines own
+      where own.invoice_id = p_invoice_id and own.organization_id = p_organization_id
+    ) line
+    left join public.billing_step_positions position
+      on position.id = line.billing_position_id and position.organization_id = p_organization_id
+    left join public.billing_steps step on step.id = position.step_id and step.organization_id = p_organization_id
+  ), '[]'),
+  'blockingInstalmentNumber', case
+    when invoice.kind = 'schlussrechnung' and invoice.status = 'entwurf' and invoice.cancels_invoice_id is null
+      then app_private.other_recipient_progress_invoice_number(invoice)
+  end,
+  'prepaymentSkontoRemoved', invoice.prepayment_skonto_removed,
+  'allowances', coalesce((
+    select jsonb_agg(jsonb_build_object(
+        'taxRateBasisPoints', allowance.tax_rate_basis_points,
+        'percentBasisPoints', allowance.percent_basis_points,
+        'basisCents', allowance.basis_cents,
+        'amountCents', allowance.amount_cents
+      ) order by allowance.tax_rate_basis_points desc)
+    from public.invoice_allowances allowance
+    where allowance.organization_id = p_organization_id
+      and allowance.invoice_id = coalesce(invoice.cancels_invoice_id, invoice.id)
+  ), '[]'))
+  from (select public.get_invoice_with_line_sources(p_organization_id, p_invoice_id) as answer) detail
+  join public.invoices invoice on invoice.id = p_invoice_id and invoice.organization_id = p_organization_id
+  where detail.answer is not null;
 $$;

@@ -21,7 +21,7 @@ import {
 } from './action-boundary-world';
 import { EMPTY_COMPANY_PROFILE_DETAILS } from '@/lib/company-profile/profile';
 import { companyProfileRow } from './company-profile-rows';
-import type { BatchReleaseInput } from '@/lib/invoices/batch-release';
+import type { BatchReleaseInput, BatchReleaseOutcome } from '@/lib/invoices/batch-release';
 import { assertRefused } from './operations-boundary-refusals';
 
 const ids = {
@@ -458,7 +458,7 @@ world.rpc = (call) =>
     : answerWithoutConflict(call);
 stored.length = 0;
 const blocked = await releaseUnremarkableInvoices({ invoices: [pressed('final'), pressed('ready')] });
-assert.deepEqual(blocked, {
+const expectedBlocked: BatchReleaseOutcome & { success: true } = {
   success: true,
   released: [{ invoiceId: ids.ready, invoiceNumber: 'RE-2037-007', originalFiled: true }],
   failed: [
@@ -469,13 +469,23 @@ assert.deepEqual(blocked, {
       findings: [],
     },
   ],
-});
+};
+assert.deepEqual(blocked, expectedBlocked);
 assert.equal(stored.length, 2, 'both drafts rendered under the numbers they expected');
 assert.deepEqual(discarded, [stored[0]], 'only the refused Schlussrechnung discarded its original');
 
-// A newer Abschlag also keeps its reason when it arrives before the per-draft read.
+// An Abschlag beyond the display cap still keeps its reason when it arrives before the per-draft read.
 // The first batch read still rejects a changed confirmation as a whole.
-for (const conflictRead of [1, 2]) {
+const earlierPrepayments = Array.from({ length: 101 }, (_, index) => ({
+  kind: 'anzahlungsrechnung',
+  invoiceNumber: `AZ-2037-${index + 1}`,
+  recipientName: 'Erika Musterfrau',
+}));
+for (const { conflictRead, blocker } of [
+  { conflictRead: 1, blocker: 'AB-2037-012' },
+  { conflictRead: 2, blocker: 'AB-2037-012' },
+  { conflictRead: 2, blocker: null },
+]) {
   answerWaiting(['final', 'ready']);
   const answerWaitingDraft = world.rpc;
   let finalReads = 0;
@@ -488,10 +498,9 @@ for (const conflictRead of [1, 2]) {
       return {
         data: {
           ...invoices.final,
-          nonDeductibleCount: 1,
-          nonDeductible: [
-            { kind: 'abschlagsrechnung', invoiceNumber: 'AB-2037-012', recipientName: 'Erika Musterfrau' },
-          ],
+          nonDeductibleCount: earlierPrepayments.length + (blocker ? 1 : 0),
+          nonDeductible: earlierPrepayments.slice(0, 100),
+          blockingInstalmentNumber: blocker,
         },
         error: null,
       };
@@ -500,7 +509,10 @@ for (const conflictRead of [1, 2]) {
   };
   world.rpcCalls.length = 0;
   const outcome = await releaseUnremarkableInvoices({ invoices: [pressed('final'), pressed('ready')] });
-  assert.deepEqual(outcome, conflictRead === 1 ? { success: false, error: 'release_set_changed' } : blocked);
+  const expected: BatchReleaseOutcome & { success: true } = blocker
+    ? expectedBlocked
+    : { ...expectedBlocked, failed: [{ invoiceId: ids.final, error: 'invoice_unusual', findings: [] }] };
+  assert.deepEqual(outcome, conflictRead === 1 ? { success: false, error: 'release_set_changed' } : expected);
   assert.deepEqual(
     world.rpcCalls
       .filter(({ name }) => name === 'issue_final_invoice_with_allowances' || name === 'issue_invoice')

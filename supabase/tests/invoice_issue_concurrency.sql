@@ -519,18 +519,22 @@ create temporary table other_recipient_issue on commit drop as
 select number from dblink('issue_race_first',
   pg_temp.issue_statement('38070000-0000-4000-8000-000000000109', 5, null, 'KD-')) as issued(number text);
 
+create temporary table final_recipient_race_day on commit drop as
+select (clock_timestamp() at time zone 'Europe/Berlin')::date as day;
+
 select dblink_send_query('issue_race_second', format($issue$
   select public.issue_final_invoice_with_allowances(
     '38070000-0000-4000-8000-000000000001', '38070000-0000-4000-8000-000000000010',
     '38070000-0000-4000-8000-000000000110', 1, gen_random_uuid(),
     '{"organizationName":"Haustechnik Sonnenberg","profile":{},"files":{},"buyer":{}}',
-    %L, (clock_timestamp() at time zone 'Europe/Berlin')::date, '[]',
+    %L, %L::date, '[]',
     '{"lineNetCents":7200,"taxCents":1368,"grossCents":8568}', '[]', false, '[]') ->> 'invoiceNumber'
-$issue$, (select next_number from final_recipient_read)));
+$issue$, (select next_number from final_recipient_read), (select day from final_recipient_race_day)));
 
 do $$
 declare
   v_pid integer := (select pid from issue_race_second_pid);
+  v_deadline timestamptz := clock_timestamp() + interval '10 seconds';
 begin
   if (select non_deductible_count from final_recipient_read) is distinct from 0 then
     raise exception 'the batch read already saw a conflicting Abschlag';
@@ -539,6 +543,10 @@ begin
     if dblink_is_busy('issue_race_second') = 0 then
       raise exception 'the Schlussrechnung finished without waiting for the other recipient''s Abschlag';
     end if;
+    if clock_timestamp() > v_deadline then
+      raise exception 'the Schlussrechnung never waited for the other recipient''s Abschlag';
+    end if;
+    perform pg_sleep(0.01);
   end loop;
 end $$;
 
@@ -554,6 +562,10 @@ begin
   select number into v_final_number from dblink_get_result('issue_race_second', false) as result(number text);
   v_message := dblink_error_message('issue_race_second');
   perform * from dblink_get_result('issue_race_second', false) as done(number text);
+  if (clock_timestamp() at time zone 'Europe/Berlin')::date
+    is distinct from (select day from final_recipient_race_day) then
+    raise exception 'the race crossed Berlin midnight, so its refusal proves nothing; run it again';
+  end if;
   if v_final_number is not null or position('invoice_other_recipient_instalment' in coalesce(v_message, '')) = 0
     or v_blocking_number is null or position(v_blocking_number in coalesce(v_message, '')) = 0 then
     raise exception 'the Schlussrechnung took % and answered %, expected a refusal naming %',

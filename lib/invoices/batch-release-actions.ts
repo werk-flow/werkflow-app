@@ -157,12 +157,12 @@ async function refusalBeforeIssue(
     const invoice = await readIssuedInvoice(organizationId, pressed.invoiceId);
     // A draft gone or issued meanwhile is issueInvoice's to refuse.
     if (!invoice || invoice.status !== 'entwurf' || unusualReasonsOf(invoice).length === 0) return null;
-    const blockingInstalment = invoice.nonDeductible.find(({ kind }) => kind === 'abschlagsrechnung');
-    return blockingInstalment
+    const { blockingInstalmentNumber = null } = invoice;
+    return blockingInstalmentNumber !== null
       ? {
           ...failedDraft,
           error: 'invoice_other_recipient_instalment',
-          blockingInstalmentNumber: blockingInstalment.invoiceNumber,
+          blockingInstalmentNumber,
         }
       : { ...failedDraft, error: 'invoice_unusual' };
   } catch (error) {
