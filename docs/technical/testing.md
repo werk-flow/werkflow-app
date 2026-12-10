@@ -79,7 +79,7 @@ Each browser group has a `changeTrigger` (`lib/testing/selection/change-triggers
 - **Lab groups** use the same triggers except shared test support.
 - **Permission groups** use their scopes. Auth and dependency changes add `audit:security:account`.
 - **Other groups** run nightly and in release mode.
-- A spec or support file selects the groups that import it.
+- A spec or support file selects the groups that import it. In CI, a change only to the rows of a registry in `REGISTRY_ROWS` (`ci-plan.ts`) selects no importing group; a registry the runner loads runs the runner integration pilots, and main's full run covers the rest.
 - Captures and layout sweeps can run for changes to their tests or rendered inputs. Wall-clock groups require full runs or `--group`.
 - CI always carries the unit suite and selects SQL and component groups by their inputs (`fast-tier.ts`).
 - **Selection coverage (Tier 2).** Fast's `test:coverage` requires a concrete source trigger and a selecting path per group. Fallbacks earn no credit. Scripts need a checked unit mapping or a job input. Exceptions name a verified group route or a source reason in `lib/testing/selection/selection-coverage.ts`.
