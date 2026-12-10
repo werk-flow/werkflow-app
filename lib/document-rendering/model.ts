@@ -90,6 +90,14 @@ export type BusinessDocument = {
   recipientLines: string[];
   title: string;
   metaRows: Array<{ label: string; value: string }>;
+  /** Printed in one line at the head of every page after the first, such as the number, the Kunden-Nr. and the date. */
+  followingPageHead?: Array<{ label: string; value: string }>;
+  /**
+   * Prints the running sum of the amounts in the sum („Übertrag“) at the foot
+   * of each page the table continues from and at the head of the next, and,
+   * for two or more sections, each section's sum before the totals.
+   */
+  runningSums?: boolean;
   openingText: string;
   sections: DocumentSection[];
   /** Null for a document without amounts, such as a service report: no totals block prints. */

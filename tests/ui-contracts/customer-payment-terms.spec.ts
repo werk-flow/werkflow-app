@@ -20,13 +20,13 @@ test('a Skonto past the Zahlungsziel marks its field and sends nothing', async (
   await expect(dialog.getByRole('textbox', { name: 'Zahlungsziel in Tagen' })).toHaveValue('');
   await dialog.getByRole('textbox', { name: 'Zahlungsziel in Tagen' }).fill('14');
   await dialog.getByRole('textbox', { name: 'Skonto in %' }).fill('2');
-  await dialog.getByRole('textbox', { name: 'innerhalb Tagen' }).fill('20');
+  await dialog.getByRole('textbox', { name: 'Skontofrist in Tagen' }).fill('20');
   const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
   await save.click();
   await expect(
     dialog.getByText('Gib die Skontofrist in Tagen an, höchstens bis zum Zahlungsziel.'),
   ).toBeVisible();
-  await expect(dialog.getByRole('textbox', { name: 'innerhalb Tagen' })).toBeFocused();
+  await expect(dialog.getByRole('textbox', { name: 'Skontofrist in Tagen' })).toBeFocused();
   await expect(save).toBeEnabled();
   expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
 });
@@ -40,7 +40,7 @@ test('a save holds the dialog, keeps its values after a refusal and settles once
   const due = dialog.getByRole('textbox', { name: 'Zahlungsziel in Tagen' });
   await due.fill('30');
   await dialog.getByRole('textbox', { name: 'Skonto in %' }).fill('2');
-  await dialog.getByRole('textbox', { name: 'innerhalb Tagen' }).fill('10');
+  await dialog.getByRole('textbox', { name: 'Skontofrist in Tagen' }).fill('10');
   const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
   await save.click();
   await expectHeldWrite(page, 'saveCustomerPaymentTerms');

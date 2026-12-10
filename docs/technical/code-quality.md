@@ -65,6 +65,8 @@ A user action that changes more than one row, or one row plus its history, audit
 4. Prove it in SQL as `supabase/tests/closed_period_writes.sql` does: a refused later step changes nothing, success works, a foreign organization is refused, the grants hold.
 5. A function that writes a job's visits or team keeps the [job team and visit plan](data-model.md#job-team-and-visit-plan) rules; add the path to `supabase/tests/job_plan_bridge.sql`.
 
+A confirm, discard, remove, book or submit of reviewed rows takes the shown revision, preview digest or row ids and passes it to the write predicate (`lib/conventions/reviewed-set-actions.test.ts`). Keep the client’s opening snapshot; compare it under the write’s locks.
+
 A write that depends on a state the action read (a status, a version, a quantity) filters on that state, so a change in between leaves zero rows and the action reports it stale. A save of one key in a shared JSON document sets that key in one call and never writes back the document it read.
 
 Wrong turn: consecutive writes with a compensating delete on failure. The delete can be refused too, by append-only history or an `on delete restrict` reference, and the half-applied state stays.
