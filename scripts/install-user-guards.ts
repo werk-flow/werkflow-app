@@ -50,7 +50,7 @@ function output(command: string[]): Buffer | undefined {
     const run = Bun.spawnSync(command, { cwd: '/', stderr: 'ignore' });
     return run.exitCode === 0 ? run.stdout : undefined;
   } catch {
-    // best-effort: a missing program is reported below as a machine without the Windows side.
+    // -- A missing program counts as no answer, which the caller below refuses with exit 1.
     return undefined;
   }
 }
