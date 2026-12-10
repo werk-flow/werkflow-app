@@ -26,6 +26,8 @@ const DETAIL: Omit<InvoiceDetail, keyof InvoiceTerms | 'lines'> = {
   deductions: [],
   nonDeductible: [],
   nonDeductibleCount: 0,
+  allowances: [],
+  prepaymentSkonto: null,
   deductibleCount: 0,
   version: 1,
   issueDate: null,

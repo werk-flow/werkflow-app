@@ -184,6 +184,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   inventory_supplier_rebate_groups: 'Lager_Rabattgruppen',
   inventory_supplier_rebates: 'Lager_Rabatte',
   inventory_suppliers: 'Lager_Lieferanten',
+  invoice_allowances: 'Rechnungen_Skonto_für_Anzahlung',
   invoice_deductions: 'Rechnungen_Abzüge',
   invoice_events: 'Rechnungen_Verlauf',
   invoice_kind_series: 'Rechnungen_Nummernkreise_je_Art',

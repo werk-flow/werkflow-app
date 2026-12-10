@@ -57,6 +57,7 @@ const INVOICE: Parameters<typeof invoiceDraftOf>[0] = {
   cancels: null,
   cancellationReason: null,
   deductions: [],
+  allowances: [],
 };
 
 /** An Anzahlung at 19 % and an Abschlag at 19 % and 7 %, as a Schlussrechnung freezes them. */
