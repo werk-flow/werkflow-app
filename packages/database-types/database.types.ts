@@ -26893,6 +26893,7 @@ export type Database = {
           p_actor_id: string;
           p_item_id: string;
           p_job_id: string;
+          p_line_id?: string;
           p_location_id: string;
           p_notes: string;
           p_operation_id?: string;

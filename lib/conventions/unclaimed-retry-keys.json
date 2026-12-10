@@ -113,7 +113,6 @@
   "public.start_offer_revision(uuid, uuid, uuid, integer, uuid)",
   "public.submit_invoice(uuid, uuid, uuid, integer, uuid)",
   "public.submit_time_account_adjustment(uuid, uuid, bigint, time_account_adjustment_kind, integer, date, text, uuid, uuid, text)",
-  "public.take_unplanned_inventory_material(uuid, uuid, uuid, uuid, uuid, uuid, numeric, text, text, uuid)",
   "public.transfer_inventory_stock(uuid, uuid, uuid, uuid, uuid, numeric, text, uuid)",
   "public.transition_installed_equipment(uuid, uuid, bigint, installed_equipment_state, timestamp with time zone, text, uuid, uuid)",
   "public.transition_maintenance_plan(uuid, uuid, bigint, maintenance_plan_status, text, uuid, uuid)",

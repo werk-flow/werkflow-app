@@ -43,3 +43,43 @@ export const materialSearchSchema = z.strictObject({
   nextCursor: uuidSchema.nullable(),
 });
 export type MaterialSearch = z.infer<typeof materialSearchSchema>;
+
+/** One id, one line: an id is compared in its canonical lowercase form, as Postgres stores it. */
+const idSchema = uuidSchema.transform((value) => value.toLowerCase());
+/** A quantity in the article's base unit, as the web's material dialog books it. */
+const bookingQuantitySchema = z.number().finite().positive();
+const bookingNoteSchema = z.string().trim().max(2000).nullable();
+
+/**
+ * The payload of `material.booking`: a take, use or return on a job's
+ * material line (decision record 0010, the material booking amendment). A
+ * take with `itemId` takes an article the job never planned onto a new line
+ * whose id the device made, `lineId`; a take with `itemId: null` books on the
+ * existing line `lineId`. A use and a return name a line of the caller's job,
+ * also one an earlier take of the device created.
+ */
+export const materialBookingPayloadSchema = z.discriminatedUnion('action', [
+  z.strictObject({
+    action: z.literal('take'),
+    jobId: idSchema,
+    lineId: idSchema,
+    itemId: idSchema.nullable(),
+    locationId: idSchema,
+    quantity: bookingQuantitySchema,
+    note: bookingNoteSchema,
+  }),
+  z.strictObject({
+    action: z.literal('use'),
+    lineId: idSchema,
+    quantity: bookingQuantitySchema,
+    note: bookingNoteSchema,
+  }),
+  z.strictObject({
+    action: z.literal('return'),
+    lineId: idSchema,
+    locationId: idSchema,
+    quantity: bookingQuantitySchema,
+    note: bookingNoteSchema,
+  }),
+]);
+export type MaterialBookingPayload = z.infer<typeof materialBookingPayloadSchema>;
