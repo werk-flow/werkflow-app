@@ -185,6 +185,51 @@ describe('the field scope of an order', () => {
     ]);
   });
 
+  test.each([
+    [
+      'a price between work lines',
+      'Rohr montieren\nAnfahrt 45,00\nAnlage prüfen',
+      'Rohr montieren\nAnlage prüfen',
+    ],
+    ['a price first', 'Anfahrt 45,00\nAnlage prüfen', 'Anlage prüfen'],
+    ['a price last', 'Anlage prüfen\nAnfahrt 45,00', 'Anlage prüfen'],
+    ['a unit on the next line', 'Anfahrt 45,00\nKW 50: Anlage prüfen', 'KW 50: Anlage prüfen'],
+    ['measurements', 'Rohr 12,50 m\nAnfahrt 45,00\nVorlauf 55,00 °C', 'Rohr 12,50 m\nVorlauf 55,00 °C'],
+    ['a non-breaking space', 'Rohr 12,50\u00a0m\nAnfahrt 45,00', 'Rohr 12,50\u00a0m'],
+    ['only prices', 'Anfahrt 45,00\nMontage 85,00', ''],
+  ])('keeps only description lines without prices: %s', (_label, description, expected) => {
+    for (const kind of ['free', 'text']) {
+      const scope = fieldScopeFrom([
+        {
+          offerNumber: 'ANG-2026-021',
+          workKind: 'job',
+          change: true,
+          sections: [
+            {
+              number: '1',
+              title: 'Montage',
+              lines: [
+                {
+                  kind,
+                  number: '1.1',
+                  name: 'Heizkreis prüfen',
+                  description,
+                  quantity: '1.000',
+                  unitLabel: 'Stk.',
+                },
+              ],
+            },
+          ],
+        },
+      ]);
+      if (kind === 'text' && expected === '') {
+        expect(scope[0]?.sections).toEqual([]);
+      } else {
+        expect(scope[0]?.sections[0]?.lines[0]?.description).toBe(expected);
+      }
+    }
+  });
+
   test('refuses a malformed answer instead of showing a part of it', () => {
     expect(() => fieldScopeFrom([{ offerNumber: 'ANG-2026-014' }])).toThrow('work_scope_read_failed');
   });

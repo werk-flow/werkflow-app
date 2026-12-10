@@ -6,7 +6,7 @@ import type { FieldScopeLine, FieldScopeOrder } from './types';
 // changes: the answer of get_work_scope, which already holds no price column
 // and no Nachlass, parsed into FieldScopeOrder. Every text the office wrote passes the same check
 // here too: a text line about money and a Position named after money are left
-// out, a Position's description about money is left empty, and a Titel named
+// out, description lines about money are removed, and a Titel named
 // after money shows only its number. The field sees what to do, never what it costs.
 
 const scopeLineSchema = z.object({
@@ -65,9 +65,15 @@ function hasPriceText(text: string): boolean {
 
 function fieldLine(line: z.infer<typeof lineSchema>): FieldScopeLine[] {
   if (line.kind === 'adjustment') return [];
-  const moneyDescription = hasPriceText(line.description);
-  if (hasPriceText(line.name) || (line.kind === 'text' && moneyDescription)) return [];
-  const description = moneyDescription ? '' : line.description;
+  const description = line.description
+    .split(/\r\n|\n|\r/)
+    .filter((text) => !hasPriceText(text))
+    .join('\n');
+  if (
+    hasPriceText(line.name) ||
+    (line.kind === 'text' && description.trim() === '' && hasPriceText(line.description))
+  )
+    return [];
   if (line.kind === 'text') return [{ kind: 'text', name: line.name, description }];
   if (line.number === null || line.quantity === null || line.unitLabel === null) return [];
   return [
