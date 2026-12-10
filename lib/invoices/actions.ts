@@ -2,6 +2,11 @@
 
 import type { ActionResult } from '@/lib/action-result';
 import { logError } from '@/lib/logging';
+import { readWorkSkontoTerms } from '@/lib/offers/reads';
+import type { ActionContext } from '@/lib/org/action-context';
+import { resolveManagerContext } from '@/lib/org/manager-context';
+import { readWorkOrders } from '@/lib/orders/reads';
+import type { WorkLeadTarget } from '@/lib/projects/work-lead-types';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';
@@ -16,7 +21,9 @@ import {
   type SetPrepaymentSkontoInput,
 } from './action-schemas';
 import { draftAmountsOrNull, storedDraftLines } from './amounts';
-import { resolveManagerContext } from '@/lib/org/manager-context';
+import { draftOfAttempt } from './draft-attempt';
+import { prepaymentDraftLines } from './prepayment-draft';
+import type { InvoiceLineValues } from './types';
 
 // Admin and Büro keep the invoices. Every action resolves the caller's
 // organization and manager role on the server and passes only those; the
@@ -39,6 +46,74 @@ const refusal = writeRefusalFor(
   ]),
 );
 
+type DraftCaller = Pick<ActionContext, 'orgId' | 'userId'>;
+type ParsedDraftInput = ReturnType<typeof createInvoiceSchema.parse>;
+
+async function createEmptyInvoiceDraft(
+  { orgId, userId }: DraftCaller,
+  input: ParsedDraftInput,
+): Promise<ActionResult<{ invoiceId: string }>> {
+  const { data, error } = await createSupabaseAdminClient().rpc(
+    'create_invoice',
+    rpcArgs('create_invoice', {
+      p_actor_id: userId,
+      p_organization_id: orgId,
+      p_attempt_key: input.attemptKey,
+      p_client_id: input.clientId,
+      p_work_kind: input.work?.kind ?? null,
+      p_work_id: input.work?.id ?? null,
+      p_kind: input.kind,
+    }),
+  );
+  if (error || !data) return refusal(error, 'save_failed', 'createInvoice: create_invoice failed');
+  return { success: true, invoiceId: data };
+}
+
+async function readDepositLines(work: WorkLeadTarget): Promise<ActionResult<{ lines: InvoiceLineValues[] }>> {
+  const terms = await readWorkSkontoTerms(work);
+  if (!terms.success) {
+    // Conflicting orders have no agreed choice to prefill.
+    if (terms.error !== 'skonto_terms_conflict') return terms;
+    return { success: true, lines: [] };
+  }
+  if (!terms.chosenTier) return { success: true, lines: [] };
+  const workOrders = await readWorkOrders(work);
+  if (!workOrders.success) return workOrders;
+  const lines = prepaymentDraftLines(workOrders.orders, terms.chosenTier.prepaymentShareBasisPoints);
+  if (!lines) return { success: false, error: 'invoice_too_many_lines' };
+  return { success: true, lines };
+}
+
+async function createDepositDraft(
+  caller: DraftCaller,
+  input: ParsedDraftInput,
+  work: WorkLeadTarget,
+): Promise<ActionResult<{ invoiceId: string }>> {
+  const { orgId, userId } = caller;
+  const earlier = await draftOfAttempt(orgId, userId, input.attemptKey);
+  if (earlier === 'load_failed') return { success: false, error: 'load_failed' };
+  if (earlier) return { success: true, invoiceId: earlier };
+
+  const prepared = await readDepositLines(work);
+  if (!prepared.success) return prepared;
+  if (prepared.lines.length === 0) return createEmptyInvoiceDraft(caller, input);
+  const amounts = draftAmountsOrNull(prepared.lines);
+  if (!amounts) return { success: false, error: 'save_failed' };
+  const { data, error } = await createSupabaseAdminClient().rpc('create_prefilled_deposit_invoice', {
+    p_actor_id: userId,
+    p_organization_id: orgId,
+    p_attempt_key: input.attemptKey,
+    p_client_id: input.clientId,
+    p_work_kind: work.targetType,
+    p_work_id: work.targetId,
+    p_lines: storedDraftLines(prepared.lines, amounts),
+    p_totals: amounts.totals,
+  });
+  if (error || !data)
+    return refusal(error, 'save_failed', 'createInvoice: create_prefilled_deposit_invoice failed');
+  return { success: true, invoiceId: data };
+}
+
 /**
  * Creates a draft of a kind for a customer, optionally for one of its jobs,
  * projects or Servicefälle; an instalment always for one of its jobs or projects.
@@ -52,21 +127,13 @@ export async function createInvoice(
   try {
     const caller = await resolveManagerContext();
     if (!caller.success) return caller;
-    const { orgId, userId } = caller.context;
-    const { data, error } = await createSupabaseAdminClient().rpc(
-      'create_invoice',
-      rpcArgs('create_invoice', {
-        p_actor_id: userId,
-        p_organization_id: orgId,
-        p_attempt_key: input.attemptKey,
-        p_client_id: input.clientId,
-        p_work_kind: input.work?.kind ?? null,
-        p_work_id: input.work?.id ?? null,
-        p_kind: input.kind,
-      }),
-    );
-    if (error || !data) return refusal(error, 'save_failed', 'createInvoice: create_invoice failed');
-    return { success: true, invoiceId: data };
+    if (input.kind === 'anzahlungsrechnung' && input.work && input.work.kind !== 'service_case') {
+      return await createDepositDraft(caller.context, input, {
+        targetType: input.work.kind,
+        targetId: input.work.id,
+      });
+    }
+    return await createEmptyInvoiceDraft(caller.context, input);
   } catch (error) {
     logError('createInvoice: unexpected error', error);
     return { success: false, error: 'unexpected_error' };

@@ -168,6 +168,8 @@ export type InvoiceAllowanceEntry = {
   amountCents: number;
 };
 
+export const MAX_INVOICE_UNIT_PRICE_CENTS = 100_000_000;
+
 /** One line as the editor and the database keep it. */
 export type InvoiceLineValues = {
   name: string;

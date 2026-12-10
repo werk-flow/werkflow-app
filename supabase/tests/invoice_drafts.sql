@@ -380,6 +380,69 @@ select pg_temp.expect_refusal('delete the history as owner',
   'delete from public.invoice_events where organization_id = ''38050000-0000-4000-8000-000000000010''',
   'event_ledger_history_immutable');
 
+-- The server prefill writes an ordinary, unnumbered draft. Replaying a create
+-- returns the original draft and never inserts or replaces its lines.
+do $$
+declare
+  v_actor uuid := '38050000-0000-4000-8000-000000000002';
+  v_org uuid := '38050000-0000-4000-8000-000000000010';
+  v_client uuid := '38050000-0000-4000-8000-000000000020';
+  v_job uuid := '38050000-0000-4000-8000-000000000050';
+  v_attempt uuid := gen_random_uuid();
+  v_invalid_attempt uuid := gen_random_uuid();
+  v_id uuid;
+  v_retry uuid;
+  v_lines jsonb := '[{"name":"Anzahlung 30 % gemäß Angebot ANG-2037-001","description":"","quantity":"1","unit":"flat_rate","unitPriceCents":3001,"priceQuantity":1,"taxRateBasisPoints":1900,"taxCategory":"S","netCents":3001}]';
+  v_totals jsonb := '{"lineNetCents":3001,"taxCents":570,"grossCents":3571}';
+begin
+  if has_function_privilege('authenticated', 'public.create_prefilled_deposit_invoice(uuid,uuid,uuid,uuid,text,uuid,jsonb,jsonb)', 'EXECUTE')
+    or has_function_privilege('anon', 'public.create_prefilled_deposit_invoice(uuid,uuid,uuid,uuid,text,uuid,jsonb,jsonb)', 'EXECUTE') then
+    raise exception 'a browser role can execute the deposit prefill function';
+  end if;
+  set local role service_role;
+  perform pg_temp.expect_refusal('prefill as employee', format(
+    'select public.create_prefilled_deposit_invoice(%L, %L, %L, %L, %L, %L, %L, %L)',
+    '38050000-0000-4000-8000-000000000003', v_org, v_attempt, v_client, 'job', v_job, v_lines, v_totals
+  ), 'not_authorized');
+  perform pg_temp.expect_refusal('prefill with another organization''s job', format(
+    'select public.create_prefilled_deposit_invoice(%L, %L, %L, %L, %L, %L, %L, %L)',
+    v_actor, v_org, v_attempt, v_client, 'job', '38050000-0000-4000-8000-000000000059', v_lines, v_totals
+  ), 'work_not_found');
+  v_id := public.create_prefilled_deposit_invoice(v_actor, v_org, v_attempt, v_client, 'job', v_job,
+    v_lines, v_totals);
+  v_retry := public.create_prefilled_deposit_invoice(v_actor, v_org, v_attempt, v_client, 'job', v_job,
+    jsonb_set(v_lines, '{0,name}', '"Changed"'), v_totals);
+  if v_id is null or v_retry is distinct from v_id then
+    raise exception 'a retried deposit create did not return its first draft';
+  end if;
+  if not exists (
+    select 1 from public.invoices invoice where invoice.organization_id = v_org and invoice.id = v_id
+      and invoice.kind = 'anzahlungsrechnung' and invoice.status = 'entwurf' and invoice.version = 1
+      and invoice.invoice_number is null and invoice.line_net_cents = 3001
+      and invoice.tax_cents = 570 and invoice.gross_cents = 3571
+  ) then
+    raise exception 'the prefilled deposit did not start as an unnumbered draft with its computed totals';
+  end if;
+  if (select count(*) from public.invoice_lines where organization_id = v_org and invoice_id = v_id)
+    is distinct from 1::bigint or not exists (
+      select 1 from public.invoice_lines where organization_id = v_org and invoice_id = v_id
+        and name = 'Anzahlung 30 % gemäß Angebot ANG-2037-001' and net_cents = 3001 and tax_rate_basis_points = 1900
+    ) then
+    raise exception 'the deposit prefill or its replay changed the expected line';
+  end if;
+  perform pg_temp.expect_refusal('prefill with an invalid line', format(
+    'select public.create_prefilled_deposit_invoice(%L, %L, %L, %L, %L, %L, %L, %L)',
+    v_actor, v_org, v_invalid_attempt, v_client, 'job', v_job, jsonb_set(v_lines, '{0,name}', '""'), v_totals
+  ), '23514');
+  if exists (select 1 from public.invoice_events where organization_id = v_org and attempt_key = v_invalid_attempt)
+    or (select count(*) from public.invoices where organization_id = v_org and kind = 'anzahlungsrechnung')
+      is distinct from 1::bigint then
+    raise exception 'a refused prefill left a deposit draft or a creation event behind';
+  end if;
+  reset role;
+end;
+$$;
+
 -- Deleting an organization removes its invoices with their lines and history.
 delete from public.organizations where id = '38050000-0000-4000-8000-000000000010';
 do $$
