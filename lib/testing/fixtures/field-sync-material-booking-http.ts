@@ -80,7 +80,12 @@ const world = installActionWorld({
     line(foreignLine, { organization_id: ORGANIZATION_B, job_id: foreignJob, project_id: null }),
     line(removedLine, { status: 'cancelled', taken_quantity: 2 }),
     line(unitChangedLine, { status: 'taken', taken_quantity: 3, unit_changed: true }),
-    line(unassignedRemovedLine, { job_id: unassignedJob, project_id: null, status: 'cancelled', taken_quantity: 1 }),
+    line(unassignedRemovedLine, {
+      job_id: unassignedJob,
+      project_id: null,
+      status: 'cancelled',
+      taken_quantity: 1,
+    }),
   ],
   inventory_movements: [],
   job_material_use_events: [],

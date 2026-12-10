@@ -67,7 +67,7 @@ function accessError(code: string): AccessError {
 function movementError(label: string, error: { code?: string; message?: string }): MovementError {
   const message = error.message ?? '';
   if (message === 'return_exceeds_taken') return 'return_exceeds_taken';
-  // An unplanned take claims its id (20271211120000): another take under it changed the claim.
+  // An unplanned take claims its id (20271211120001): another take under it changed the claim.
   if (message === 'material_idempotency_conflict' || message === 'attempt_changed')
     return 'material_idempotency_conflict';
   if (message === 'material_line_item_changed') return 'line_changed';
@@ -135,7 +135,7 @@ export async function recordMovement(
   return { success: true, quantityAfter: toNumber(movement.quantity_after) };
 }
 
-// The refusals of take_unplanned_inventory_material (20271211120000) passed on as they are.
+// The refusals of take_unplanned_inventory_material (20271211120001) passed on as they are.
 const UNPLANNED_TAKE_REFUSALS = [
   'not_authorized',
   'invalid_input',

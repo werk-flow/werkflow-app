@@ -262,7 +262,7 @@ begin
       end case;
       raise exception 'no refusal';
     exception when others then
-      -- An unplanned take claims its id (20271211120000): another unplanned take under it changed the claim.
+      -- An unplanned take claims its id (20271211120001): another unplanned take under it changed the claim.
       if sqlerrm is distinct from (case when v_refusal in ('unplanned quantity', 'unplanned note')
         then 'attempt_changed' else 'material_idempotency_conflict' end)
       then
