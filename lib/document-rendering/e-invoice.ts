@@ -1,3 +1,4 @@
+// check:changed scans lib/document-rendering/color/sRGB-v2-micro.icc
 import 'server-only';
 
 import { createHash } from 'node:crypto';

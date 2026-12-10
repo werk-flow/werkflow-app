@@ -4,6 +4,7 @@
 // area's routes change (werk-flow/werkflow-app#485: two office routes added a field cold-start
 // request). The organization-switch overlay reaches each area's skeleton through `import()`.
 // The registries in components/ui/ and components/shared/ are the shell's own parts and stay.
+// check:changed scans {components,hooks,lib,packages}/**/*.{ts,tsx}
 import { describe, expect, test } from 'bun:test';
 import ts from 'typescript';
 import {

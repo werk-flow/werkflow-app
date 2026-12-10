@@ -1,10 +1,11 @@
+import type { FailureSentence } from '@werkflow/copy/action-messages';
 import { INVOICE_CHECK_UNAVAILABLE_MESSAGE } from '@/lib/invoices/types';
 
 // The German sentence of each refusal the invoice actions answer
 // (lib/invoices/actions.ts, issue-actions.ts, cancel-actions.ts, release-actions.ts,
 // batch-release-actions.ts). Shared codes take their sentence from
 // lib/action-messages.ts.
-export const INVOICE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
+export const INVOICE_FAILURE_MESSAGES = {
   client_not_found: 'Den Kunden gibt es nicht mehr. Wähle einen anderen.',
   client_archived: 'Der Kunde ist archiviert. Stelle ihn zuerst wieder her oder wähle einen anderen.',
   work_not_found: 'Das gewählte Vorhaben gehört nicht zu diesem Kunden. Wähle es neu.',
@@ -18,6 +19,10 @@ export const INVOICE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
     'Diese Rechnung hat keinen Auftrag und kein Projekt mehr. Einen Entwurf kannst du löschen, eine ausgestellte Rechnung nur stornieren.',
   invoice_final_issued:
     'Für diesen Auftrag oder dieses Projekt steht schon eine Schlussrechnung. Storniere sie zuerst, wenn noch etwas abzurechnen ist.',
+  invoice_other_recipient_instalment: ({ blockingInstalmentNumber }) => {
+    const number = typeof blockingInstalmentNumber === 'string' ? ` ${blockingInstalmentNumber}` : '';
+    return `Die Abschlagsrechnung${number} wurde für einen anderen Kunden oder Rechnungsempfänger ausgestellt. Prüfe sie, bevor du die Schlussrechnung ausstellst.`;
+  },
   invoice_deductions_moved:
     'Inzwischen wurde eine Anzahlung oder ein Abschlag dieses Auftrags ausgestellt oder storniert. Lade die Seite neu und prüfe die Abzüge.',
   invoice_skonto_moved:
@@ -48,10 +53,10 @@ export const INVOICE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   return_failed: 'Die Rechnung konnte nicht zurückgegeben werden. Bitte versuche es erneut.',
   release_set_changed:
     'Inzwischen wurde eine dieser Rechnungen freigegeben, zurückgegeben oder geändert. Schließe den Dialog, prüfe die Liste und gib erneut frei.',
-  invoice_unusual: 'Die Rechnung fällt inzwischen auf. Öffne sie und gib sie einzeln frei oder zurück.',
+  invoice_unusual: 'Die Rechnung fällt inzwischen auf. Öffne sie und prüfe, was sich geändert hat.',
   issue_unconfirmed: 'Ob die Rechnung ausgestellt wurde, ist unklar. Öffne sie und prüfe ihren Status.',
   batch_release_failed: 'Die Rechnungen konnten nicht freigegeben werden. Bitte versuche es erneut.',
   batch_release_lost:
     'Die Antwort ist nicht angekommen. Drücke noch einmal „Freigeben“: Schon ausgestellte Rechnungen werden nicht doppelt ausgestellt.',
   original_failed: 'Der Beleg konnte nicht erstellt werden. Bitte versuche es in einem Moment erneut.',
-};
+} satisfies Readonly<Record<string, string | FailureSentence>>;

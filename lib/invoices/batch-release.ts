@@ -58,7 +58,12 @@ export const batchReleaseSchema = z.object({
 export type BatchReleaseInput = z.input<typeof batchReleaseSchema>;
 
 /** One draft the batch did not issue, with the refusal or the rules' findings. */
-export type BatchReleaseFailure = { invoiceId: string; error: string; findings: IssueFinding[] };
+export type BatchReleaseFailure = {
+  invoiceId: string;
+  error: string;
+  findings: IssueFinding[];
+  blockingInstalmentNumber?: string;
+};
 
 export type BatchReleaseOutcome = {
   /** Each issued draft; `originalFiled` false asks for „Beleg erstellen“ on its page. */

@@ -1,4 +1,5 @@
 // check:changed scans tests/audit/support/dialog-openers/*
+// check:changed scans tests/audit/support/open-layer.ts
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

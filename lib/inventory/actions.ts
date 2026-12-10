@@ -27,6 +27,7 @@ import type {
 } from './types';
 import { INVENTORY_PICKER_PAGE_SIZE, toInventoryLocation, toNumber } from './types';
 import { loadInventoryPickerOptions } from './catalog-reads';
+import { readWebJobMaterialPicker } from './field-material-read';
 import { getJobContext, getProjectContext } from './job-project-access';
 import { readProjectMaterialSummary } from './material-line-reads';
 import { materialLineChanges, planMaterialLine } from './material-line-writes';
@@ -187,15 +188,7 @@ export async function getInventoryPickerOptionsForJob(
   const auth = await getAuthContext();
   if (!auth.success) return auth;
 
-  const admin = createSupabaseAdminClient();
-  const jobContext = await getJobContext(auth.context, jobId);
-  if (!jobContext.success) return jobContext;
-
-  return loadInventoryPickerOptions(admin, auth.context.orgId, auth.context.isManagerOrAbove, {
-    searchTerm,
-    itemLimit: INVENTORY_PICKER_PAGE_SIZE,
-    exactItemId,
-  });
+  return readWebJobMaterialPicker(auth.context, jobId, { searchTerm, exactItemId });
 }
 
 export async function createInventoryLocation(

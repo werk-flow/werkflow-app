@@ -1,3 +1,4 @@
+// check:changed scans lib/testing/selection/group-durations.json
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { z } from 'zod';

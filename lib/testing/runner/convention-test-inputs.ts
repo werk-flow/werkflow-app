@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import { importedFiles } from '../../conventions/module-specifier';
-import { PRODUCT_ROOTS, productSourceRoot } from '../../conventions/product-sources';
+import { PRODUCT_ROOTS, productSourceRoot } from '../../conventions/product-source-root';
 import { declaredGlobs } from './repository-listing-guard';
 
 const PRODUCT_WALKER_FILE = 'lib/conventions/product-sources.ts';

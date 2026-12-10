@@ -458,6 +458,14 @@ Decided for werk-flow/werkflow-planning#714 (review point A5, agreed with E16 on
 - **New codes.** `not_found` and `upload_missing`. The web device never sends `document.register`, since it uploads through the document Server Actions, so it receives neither; the native client owns their copy.
 - **Drafts.** A registered photo is an undeleted document of the job that the caller uploaded, so `work_artifact.draft` accepts it unchanged.
 
+## Amendment 2026-12-10: recent material and online catalog search
+
+Decided for werk-flow/werkflow-planning#716. The phone can keep the caller's recently taken or used articles alongside the planned material on the work pack. Catalog search requires a connection. The phone binds the recent list to its user and organization and clears it when it clears the work pack on sign-out, organization switch or revoked access.
+
+- `GET /api/field-sync/v1/material/recent` answers with active articles from the caller's recent takes and uses, newest first. It reports `overflow` when more articles match than the phone can keep or when the booking read exceeds its limit.
+- `GET /api/field-sync/v1/material/search?q=&cursor=` searches active articles by name, SKU, manufacturer or barcode. Send `nextCursor` with the same query to continue. Start a new search without a cursor when the text changes. A null cursor in the answer marks the end.
+- Both reads resolve the caller and current role before reading the active organization. A named organization outside the caller's memberships is refused. Article details come from the web picker. The answers include stock at active Lager. Supplier and billability details are office-only. Prices and booking costs are absent for every role. Both reads use private `no-store` and weak ETags.
+
 ## Amendment 2026-12-10: the database refuses a permanently deleted photo
 
 Decided for werk-flow/werkflow-planning#835. It closes the race the photo amendment left open: a resend whose check found no earlier registration, and that reached the database only after the first send committed and an Admin permanently deleted the photo, registered it again.

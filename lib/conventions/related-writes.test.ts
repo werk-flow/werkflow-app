@@ -1,3 +1,4 @@
+// check:changed scans {components,hooks,packages}/**/*.{ts,tsx}
 import { describe, expect, test } from 'bun:test';
 import ts from 'typescript';
 import {

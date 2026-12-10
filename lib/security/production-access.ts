@@ -1,3 +1,4 @@
+// check:changed scans docs/technical/environments.md
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';

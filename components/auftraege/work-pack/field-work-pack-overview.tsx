@@ -37,6 +37,7 @@ export function FieldWorkPackOverview({
 
   useRealtimeRouterRefresh({
     tables: [
+      'work_artifacts',
       'jobs',
       'job_equipment_signals',
       'projects',
