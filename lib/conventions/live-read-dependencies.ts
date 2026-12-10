@@ -41,6 +41,13 @@ export class LiveReadDependencies {
     for (const fn of this.sql.get(name) ?? []) {
       for (const match of fn.body.matchAll(/\b(?:from|join)\s+(?:public\.)?([a-z_][a-z_0-9]*)/g)) {
         if (match[1] && this.published.has(match[1])) tables.add(match[1]);
+        // Nachtrag ledgers stay unpublished. Every decision caller touches its Nachweis,
+        // which also reaches field readers without granting them the office billing signal.
+        if (
+          match[1] &&
+          ['order_extras', 'order_change_lines', 'order_extra_rate_agreements'].includes(match[1])
+        )
+          tables.add('work_artifacts');
       }
       for (const match of fn.body.matchAll(/\b((?:public|app_private)\.[a-z_][a-z_0-9]*)\s*\(/g)) {
         if (match[1]) this.sqlTables(match[1], tables, visited);

@@ -180,6 +180,36 @@ create function pg_temp.change_material() returns bigint language sql as $$
 $$;
 grant execute on function pg_temp.change_material() to service_role;
 
+-- Tier 2: a decision must not restart the completion fallback or reorder an Übergabe.
+create function pg_temp.release_without_aging(p_extra uuid, p_kind text, p_work uuid) returns void
+language plpgsql security definer as $$
+declare
+  v_before jsonb;
+  v_after jsonb;
+  v_table text := case p_kind when 'job' then 'jobs' when 'project' then 'projects' end;
+begin
+  execute format('alter table public.%I disable trigger %I', v_table, v_table || '_updated_at');
+  execute format('update public.%I set updated_at = %L where id = $1 and organization_id = $2',
+    v_table, '2030-01-01T10:00:00Z') using p_work, '39500000-0000-4000-8000-000000000010'::uuid;
+  execute format('alter table public.%I enable trigger %I', v_table, v_table || '_updated_at');
+  execute format('select to_jsonb(work) from public.%I work where id = $1', v_table) into v_before using p_work;
+  alter table public.billing_review_signals disable trigger billing_review_signals_updated_at;
+  update public.billing_review_signals set updated_at = '2030-01-01T10:00:00Z'
+  where organization_id = '39500000-0000-4000-8000-000000000010';
+  alter table public.billing_review_signals enable trigger billing_review_signals_updated_at;
+  perform pg_temp.decide(p_extra, 'released');
+  execute format('select to_jsonb(work) from public.%I work where id = $1', v_table) into v_after using p_work;
+  if v_before is null or v_after is distinct from v_before then
+    raise exception 'a Nachtrag decision leaves the % row and handover age unchanged', p_kind;
+  end if;
+  if (select updated_at from public.billing_review_signals
+      where organization_id = '39500000-0000-4000-8000-000000000010') is distinct from now() then
+    raise exception 'a Nachtrag decision touches the billing review signal';
+  end if;
+end;
+$$;
+grant execute on function pg_temp.release_without_aging(uuid, text, uuid) to service_role;
+
 set local role service_role;
 
 -- The base offer for the job becomes its order; a submitted Nachweis on the job opens a Nachtrag.
@@ -349,7 +379,7 @@ do $$
 declare
   v_scope jsonb;
 begin
-  perform pg_temp.decide(pg_temp.id('extra'), 'released');
+  perform pg_temp.release_without_aging(pg_temp.id('extra'), 'job', '39500000-0000-4000-8000-000000000050');
   if pg_temp.change_material() is distinct from 2
     or (select planned_quantity from public.job_material_lines
       where item_id = '39500000-0000-4000-8000-000000000041' and source_kind = 'order_change_line'
@@ -475,7 +505,7 @@ begin
   v_change := jsonb_build_array(jsonb_build_object('change', true, 'offerNumber', v_change_number));
   perform pg_temp.send_and_accept(v_change_offer, pg_temp.change_content(),
     '{"netCents": 48125, "taxCents": 8769, "grossCents": 56894}', gen_random_uuid());
-  perform pg_temp.decide(v_extra, 'released');
+  perform pg_temp.release_without_aging(v_extra, 'project', v_project);
   if jsonb_array_length(public.get_work_scope('39500000-0000-4000-8000-000000000010', 'job',
       '39500000-0000-4000-8000-000000000060')) is distinct from 2
     or jsonb_array_length(public.get_work_scope('39500000-0000-4000-8000-000000000010', 'project', v_project))

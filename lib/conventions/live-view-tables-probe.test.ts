@@ -12,6 +12,21 @@ function plantedProbe(sources: Record<string, string>, sql = '') {
   });
 }
 
+test('a Nachtrag scope read requires its Nachweis invalidation source', () => {
+  const sql = `create function public.get_scope() returns jsonb language sql as $$
+    select jsonb_agg(extra) from public.order_extras extra;
+  $$;`;
+  const source = `function View() { useLiveView({ tables: ['jobs'], read: () => admin.rpc('get_scope') }); }`;
+  const findings = plantedProbe({ 'components/view.tsx': source }, sql).scan('components/view.tsx');
+  expect(findings.map((finding) => finding.missing)).toEqual([['work_artifacts']]);
+  expect(
+    plantedProbe(
+      { 'components/view.tsx': source.replace("['jobs']", "['jobs', 'work_artifacts']") },
+      sql,
+    ).scan('components/view.tsx'),
+  ).toEqual([]);
+});
+
 // Minimal offence from app#674 before 34b599359: the removal block reads a
 // member's role, while DETAIL_REFRESH_TABLES lacks organization_members.
 const removalOffence = {

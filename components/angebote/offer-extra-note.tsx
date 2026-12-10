@@ -1,4 +1,5 @@
 import { OfferWorkLink } from '@/components/angebote/offer-work-link';
+import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
 import type { OfferExtra } from '@/lib/orders/types';
 
 /**
@@ -8,6 +9,7 @@ import type { OfferExtra } from '@/lib/orders/types';
 export function OfferExtraNote({ extra }: { extra: OfferExtra }) {
   return (
     <div className="space-y-1 rounded-lg border bg-card p-4 text-sm shadow-xs wrap-anywhere">
+      <LiveRouteRefresh tables={['work_artifacts']} />
       <p className="font-medium">{`Nachtragsangebot zum Nachtrag „${extra.title}“`}</p>
       <p className="text-muted-foreground">
         {'Auf '}
