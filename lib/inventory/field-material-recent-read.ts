@@ -60,11 +60,20 @@ export async function readFieldMaterialRecent(
   }
   // An incomplete history cannot establish the latest use of each article.
   if (takes.overflow || uses.overflow) return { success: true, recent: { items: [], overflow: true } };
-  const newestFirst = [...takes.data, ...uses.data].toSorted(
-    (left, right) =>
-      Date.parse(right.created_at) - Date.parse(left.created_at) || left.item_id.localeCompare(right.item_id),
-  );
-  const ids = [...new Set(newestFirst.map(({ item_id }) => item_id))];
+  // Date.parse compares offsets correctly but drops the precision below a millisecond.
+  const newestFirst = [...takes.data, ...uses.data]
+    .map(({ item_id, created_at }) => ({
+      itemId: item_id,
+      milliseconds: Date.parse(created_at),
+      remainingMicroseconds: Number((/\.\d{3}(\d{1,3})/.exec(created_at)?.[1] ?? '').padEnd(3, '0')),
+    }))
+    .toSorted(
+      (left, right) =>
+        right.milliseconds - left.milliseconds ||
+        right.remainingMicroseconds - left.remainingMicroseconds ||
+        left.itemId.localeCompare(right.itemId),
+    );
+  const ids = [...new Set(newestFirst.map(({ itemId }) => itemId))];
   const result = await readFieldMaterialSelection(context, ids.slice(0, RECENT_ARTICLE_LIMIT));
   if (!result.success) return result;
   return { success: true, recent: { items: result.items, overflow: ids.length > RECENT_ARTICLE_LIMIT } };

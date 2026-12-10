@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 
 test.each([
   ['recent', 'recent material contains only the caller’s active articles in the window and reports overflow'],
+  ['precision', 'recent material keeps the newer article when bookings share the last millisecond'],
   ['search', 'material search pages through every active match of the caller’s organization'],
   [
     'permissions',

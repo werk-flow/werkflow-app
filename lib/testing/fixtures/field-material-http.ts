@@ -192,6 +192,19 @@ async function proveRecent(): Promise<void> {
   assert.equal(paged.overflow, false);
 }
 
+async function proveRecentBookingPrecision(): Promise<void> {
+  world.tables.inventory_movements = [
+    ...Array.from({ length: 49 }, (_, index) => event(index + 1, { created_at: NOW })),
+    event(50, { created_at: '2026-12-10T09:00:00.1231Z' }),
+  ];
+  world.tables.job_material_use_events = [event(51, { created_at: '2026-12-10T09:00:00.123200+00:00' })];
+
+  const result = materialRecentSchema.parse(await body(await recent.GET(request('recent'))));
+  assert.equal(result.overflow, true);
+  assert.equal(result.items.length, 50);
+  assert.equal(result.items.at(-1)?.id, id(51), 'the newer booking gets the final slot');
+}
+
 async function proveSearch(): Promise<void> {
   const first = materialSearchSchema.parse(await body(await search.GET(request('search?q=Ventil'))));
   assert.equal(first.items.length, 50);
@@ -282,6 +295,7 @@ async function provePermissions(): Promise<void> {
 
 const scenario = process.argv[2];
 if (scenario === 'recent') await proveRecent();
+else if (scenario === 'precision') await proveRecentBookingPrecision();
 else if (scenario === 'search') await proveSearch();
 else if (scenario === 'permissions') await provePermissions();
 else throw new Error('Unknown material boundary scenario');
