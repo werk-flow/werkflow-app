@@ -1,4 +1,5 @@
 // Rule test: the next/font variables sit on <html>, so the Tailwind font tokens resolve to Geist.
+// check:changed scans app/globals.css app/layout.tsx
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

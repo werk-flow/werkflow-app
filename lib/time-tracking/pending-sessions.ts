@@ -1,5 +1,5 @@
 import type { TimeEntryRow } from './types';
-import { formatBerlinLocalDate } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 
 /**
  * Pending time entries reach the database in one insert per manual submission

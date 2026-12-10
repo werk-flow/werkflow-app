@@ -185,6 +185,44 @@ export const FINAL_INVOICE: InvoiceDraft = {
 };
 
 /**
+ * The same Schlussrechnung with a Skonto für Anzahlung of 2 %: a document
+ * allowance (BG-20) per VAT rate on the whole work's net, each rounded once,
+ * before the instalments are deducted. The VAT per rate follows from the
+ * reduced net.
+ */
+export const FINAL_INVOICE_WITH_SKONTO: InvoiceDraft = {
+  ...FINAL_INVOICE,
+  number: 'RE-2026-0007',
+  allowance: { percentBasisPoints: 200, reasonCode: '95', reason: 'Skonto für Anzahlung' },
+};
+
+/**
+ * Its Stornorechnung (384): the work's lines and the deductions negated, so
+ * the same percentage makes each allowance negative too.
+ */
+export const FINAL_STORNO_WITH_SKONTO: InvoiceDraft = {
+  ...FINAL_INVOICE_WITH_SKONTO,
+  typeCode: '384',
+  number: 'RE-2026-0008',
+  precedingInvoice: {
+    number: FINAL_INVOICE_WITH_SKONTO.number,
+    issueDate: FINAL_INVOICE_WITH_SKONTO.issueDate,
+  },
+  paymentTerms: { dueInDays: 0, discount: null },
+  payee: null,
+  notes: ['Grund der Stornierung: Falscher Rechnungsempfänger'],
+  lines: FINAL_INVOICE.lines.map((entry) => ({ ...entry, quantity: `-${entry.quantity}` })),
+  deductions: (FINAL_INVOICE.deductions ?? []).map((deduction) => ({
+    ...deduction,
+    amounts: deduction.amounts.map((amount) => ({
+      ...amount,
+      basisCents: -amount.basisCents,
+      taxCents: -amount.taxCents,
+    })),
+  })),
+};
+
+/**
  * A software seller under § 19 UStG, billing a month of its subscription: a
  * sole trader with a Steuernummer only, no USt-IdNr. and no register entry,
  * identified by its SEPA creditor ID (BT-29 without scheme, BR-CO-26).
@@ -243,6 +281,8 @@ export const REFERENCE_INVOICES = {
   PREPAYMENT_INVOICE,
   PARTIAL_INVOICE,
   FINAL_INVOICE,
+  FINAL_INVOICE_WITH_SKONTO,
+  FINAL_STORNO_WITH_SKONTO,
   DIRECT_DEBIT_INVOICE,
   CARD_INVOICE,
 };

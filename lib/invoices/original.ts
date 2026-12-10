@@ -6,7 +6,7 @@ import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { offerLetterhead, type LetterheadFiles } from '@/lib/company-profile/letterhead';
 import { COMPANY_FILE_KINDS } from '@/lib/company-profile/profile';
 import { readCompanyFile } from '@/lib/company-profile/reads';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { renderEInvoicePdf } from '@/lib/document-rendering/e-invoice';
 import { invoiceDocument } from '@/lib/document-rendering/invoice-layout';
 import type { BusinessDocument } from '@/lib/document-rendering/model';
@@ -32,7 +32,7 @@ import {
   type IssueSnapshot,
 } from './issue-model';
 import { issuesInvoices } from './release';
-import { readInvoiceSettings } from './settings-reads';
+import { readNextInvoiceNumber } from './settings-reads';
 import { INVOICE_KIND_LABELS, type InvoiceDetail, type InvoiceKind, type InvoiceStatus } from './types';
 
 // The original of an issued invoice: the ZUGFeRD PDF/A-3 rendered from the
@@ -176,8 +176,9 @@ function isMovedNumber(result: ActionResult): boolean {
 }
 
 /**
- * Checks `invoice` under the number and Berlin day the series gives the next
- * invoice now, stores the original rendered under them, and hands both and
+ * Checks `invoice` under the number and Berlin day its series gives it now
+ * (the series of `numberedFrom`: the draft's kind's, or for a Stornorechnung
+ * the cancelled invoice's), stores the original rendered under them, and hands both and
  * the stored original (null when the storage failed) to `issue`, whose
  * database function issues only that number on that day. When
  * it answers `invoice_number_moved` because another issue took the number
@@ -186,6 +187,7 @@ function isMovedNumber(result: ActionResult): boolean {
  */
 export async function issueUnderCheckedNumber<Result extends ActionResult>(
   caller: { orgId: string; role: OrgRole },
+  numberedFrom: string,
   invoice: Parameters<typeof checkedIssueOriginal>[1],
   snapshot: IssueSnapshot,
   issue: (next: NextIssue, original: StoredOriginal | null) => Promise<Result>,
@@ -193,7 +195,7 @@ export async function issueUnderCheckedNumber<Result extends ActionResult>(
   const organizationId = caller.orgId;
   for (let attempt = 1; ; attempt += 1) {
     const issueDate = getBusinessTodayIso();
-    const { nextInvoiceNumber, releaseRequired } = await readInvoiceSettings(organizationId);
+    const { nextInvoiceNumber, releaseRequired } = await readNextInvoiceNumber(organizationId, numberedFrom);
     // Büro stores no original while only the Admin issues; the database refuses it under the series' lock too.
     if (!issuesInvoices(caller.role === 'admin' ? 'admin' : 'buero', releaseRequired)) {
       return { success: false, error: 'invoice_release_required' };
@@ -222,17 +224,18 @@ export async function issueUnderCheckedNumber<Result extends ActionResult>(
 
 /**
  * The issue's check without the issue: the EN 16931 rules and the PDF/A-3
- * under the number and Berlin day the series would give the invoice now,
+ * under the number and Berlin day its kind's series would give the draft `invoiceId` now,
  * so only a draft that would issue is submitted for release. Nothing is stored.
  */
 export async function checkUnderNextNumber(
   organizationId: string,
+  invoiceId: string,
   invoice: Parameters<typeof checkedIssueOriginal>[1],
   snapshot: IssueSnapshot,
 ): Promise<
   { success: true } | InvoiceCheckFailure | ActionFailure<'invoice_incomplete' | 'invoice_numbers_exhausted'>
 > {
-  const { nextInvoiceNumber } = await readInvoiceSettings(organizationId);
+  const { nextInvoiceNumber } = await readNextInvoiceNumber(organizationId, invoiceId);
   if (nextInvoiceNumber === null) return { success: false, error: 'invoice_numbers_exhausted' };
   const next = { number: nextInvoiceNumber, issueDate: getBusinessTodayIso() };
   const original = await checkedIssueOriginal(organizationId, invoice, snapshot, next);

@@ -19,7 +19,7 @@ import { ErrorText } from '@/components/ui/error-text';
 import { useBanner } from '@/components/ui/banner';
 import { createOptimisticChannel } from '@/hooks/use-optimistic-channel';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { createClient, type CreateClientInput } from '@/lib/clients/actions';
 import type { ClientMatchList } from '@/lib/clients/types';
 import type { Client, ClientType, CreateClientResult } from '@/lib/jobs/types';

@@ -7,7 +7,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { useReportPending } from '@/hooks/use-report-pending';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { requestOrganizationJoin } from '@/lib/org/join-request-actions';
 import type { OwnJoinRequest } from '@/lib/org/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';

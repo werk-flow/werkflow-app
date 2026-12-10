@@ -19,7 +19,7 @@ import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
 import { usePendingTask } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { cancelInvoice } from '@/lib/invoices/cancel-actions';
 import { CANCELLATION_REASON_MAX_LENGTH, cancellationReasonProblem } from '@/lib/invoices/cancel-model';
 import type { IssueFinding } from '@/lib/invoices/issue-model';

@@ -24,7 +24,7 @@ import { Field } from '@/components/ui/field';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { SectionError } from '@/components/ui/section-error';
 import { Textarea } from '@/components/ui/textarea';
-import { describeFailure, SHARED_FAILURE_MESSAGES } from '@/lib/action-messages';
+import { describeFailure, SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import { calendarRefusalMessage } from '@/lib/calendar/messages';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { setJobParkingContext, type ParkingResponsibleOption } from '@/lib/parking/actions';

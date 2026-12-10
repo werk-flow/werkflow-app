@@ -17,7 +17,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useServerAction } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { type SavePersonMemoryResult, savePersonMemory } from '@/lib/ai/memory/actions';
 import { PERSON_MEMORY_CAP_BYTES, noteBytes } from '@/lib/ai/memory/note';
 import type { PersonMemory, PersonMemoryVersion } from '@/lib/ai/memory/person-memory';

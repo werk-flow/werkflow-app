@@ -65,8 +65,8 @@ export async function openWholesalerImport(
   if (!auth.success) return auth;
 
   const { data, error } = await createSupabaseAdminClient().rpc(
-    'open_supplier_catalog_import',
-    rpcArgs('open_supplier_catalog_import', {
+    'open_supplier_catalog_batch',
+    rpcArgs('open_supplier_catalog_batch', {
       p_organization_id: auth.context.orgId,
       p_actor_id: auth.context.userId,
       p_supplier_id: input.supplierId,
@@ -84,6 +84,9 @@ export async function openWholesalerImport(
         discount: group.discount,
       })),
       p_skipped: input.skipped,
+      // A delivery's files; lib/inventory/omd-actions.ts opens the 'omd' batches.
+      p_source: 'datanorm',
+      p_lines: null,
     }),
   );
   if (error) return refusal(error, 'save_failed', 'openWholesalerImport: open failed');
@@ -98,8 +101,23 @@ export async function stageWholesalerImportLines(
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const auth = await resolveManagerContext();
   if (!auth.success) return auth;
+  const admin = createSupabaseAdminClient();
 
-  const { error } = await createSupabaseAdminClient().rpc(
+  // An OMD batch holds only the answers the server fetched itself (omd-actions.ts),
+  // never lines from the browser. A batch's source never changes after it opens.
+  const { data: batch, error: batchError } = await admin
+    .from('inventory_supplier_catalog_imports')
+    .select('source')
+    .eq('organization_id', auth.context.orgId)
+    .eq('id', parsed.data.importId)
+    .maybeSingle();
+  if (batchError) {
+    logError('stageWholesalerImportLines: batch read failed', batchError);
+    return { success: false, error: 'load_failed' };
+  }
+  if (batch && batch.source !== 'datanorm') return { success: false, error: 'import_not_found' };
+
+  const { error } = await admin.rpc(
     'stage_supplier_catalog_import_lines',
     rpcArgs('stage_supplier_catalog_import_lines', {
       p_organization_id: auth.context.orgId,

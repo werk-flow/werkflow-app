@@ -3,7 +3,7 @@ import fc from 'fast-check';
 import type { InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
 import { correctionFact } from '@/lib/testing/time-correction-arbitraries';
 import { berlinMonth } from '@/lib/testing/time-account-arbitraries';
-import { addLocalDays } from '@/lib/date-time/berlin';
+import { addLocalDays } from '@werkflow/domain/berlin';
 import type { TimePeriodPreparationPayload } from './period-sources';
 import {
   eventMinutesBetween,

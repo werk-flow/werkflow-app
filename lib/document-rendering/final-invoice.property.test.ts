@@ -6,8 +6,9 @@ import { finalInvoiceDraftArbitrary, xmlAmountsOf } from '@/lib/testing/invoice-
 import { invoiceDocument } from './invoice-layout';
 
 // Property test (docs/technical/testing.md, "Property tests") of a final invoice's PDF
-// (docs/features/commercial-and-finance.md, "Schlussrechnung"): the whole work, each deduction with
-// its VAT as issued and the amount due print exactly as its embedded e-invoice states them.
+// (docs/features/commercial-and-finance.md, "Schlussrechnung"): the whole work, any Skonto für
+// Anzahlung, each deduction with its VAT as issued and the amount due print exactly as its embedded
+// e-invoice states them.
 
 const LETTERHEAD = {
   sender: { name: '', addressLines: [], logo: null },
@@ -29,15 +30,31 @@ describe('A final invoice', () => {
         expect(xmlAmountsOf(xml, 'LineTotalAmount').slice(0, -1)).toEqual(
           final.lines.map((line) => line.netCents),
         );
-        const printedDeductions = document.sections[1]?.positions.flatMap((position) =>
-          position.kind === 'adjustment' ? [position.amountCents] : [],
+        const sectionOf = (title: string) => document.sections.find((section) => section.title === title);
+        const adjustments = (title: string) =>
+          sectionOf(title)?.positions.flatMap((position) =>
+            position.kind === 'adjustment' ? [position.amountCents] : [],
+          ) ?? [];
+        expect(adjustments('Abzüge')).toEqual(deductionLines.map((line) => line.netCents));
+        // Each allowance (BG-20) prints negated, and the e-invoice states its sum (BT-107).
+        expect(adjustments('Skonto für Anzahlung')).toEqual(
+          final.allowances.map((allowance) => -allowance.amountCents),
         );
-        expect(printedDeductions ?? []).toEqual(deductionLines.map((line) => line.netCents));
+        expect(xmlAmountsOf(xml, 'ActualAmount')).toEqual(final.allowances.map((row) => row.amountCents));
+        expect(xmlAmountsOf(xml, 'AllowanceTotalAmount')).toEqual(
+          final.allowances.length ? [final.totals.allowanceCents] : [],
+        );
+        expect([document.totals?.netCents]).toEqual(xmlAmountsOf(xml, 'TaxBasisTotalAmount'));
         // The remainder per rate, printed and in the VAT breakdown, and the totals.
         expect(document.totals?.byRate.map((row) => row.vatCents)).toEqual(
           xmlAmountsOf(xml, 'CalculatedAmount'),
         );
-        expect(document.totals?.byRate.map((row) => row.netCents)).toEqual(xmlAmountsOf(xml, 'BasisAmount'));
+        // BasisAmount is each VAT row's (BT-116), then each allowance's base (BT-93).
+        const bases = xmlAmountsOf(xml, 'BasisAmount');
+        expect(document.totals?.byRate.map((row) => row.netCents)).toEqual(
+          bases.slice(0, final.taxSubtotals.length),
+        );
+        expect(bases.slice(final.taxSubtotals.length)).toEqual(final.allowances.map((row) => row.basisCents));
         expect([document.totals?.vatCents]).toEqual(xmlAmountsOf(xml, 'TaxTotalAmount'));
         expect([document.totals?.grossCents]).toEqual(xmlAmountsOf(xml, 'GrandTotalAmount'));
         // The printed whole work's VAT less the deducted VAT is the e-invoice's VAT.

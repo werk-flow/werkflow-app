@@ -1,4 +1,4 @@
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 
 /** Schedule-owned failure sentences; shared codes come from `describeFailure`. */
 export const SCHEDULE_ERROR_MESSAGES = {

@@ -7,7 +7,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { normalizeOptionalText } from '@/lib/validation/text';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import {
   CAPABILITY_KINDS,
   CONFIRMATION_STATUSES,

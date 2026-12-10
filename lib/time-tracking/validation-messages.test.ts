@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { describeFailure, SHARED_FAILURE_MESSAGES } from '@/lib/action-messages';
+import { describeFailure, SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import type { TimeEntry, ValidationResult } from './types';
 import { validateDayEntrySequence, validateManualEntries, validateTimestampUpdate } from './validation';
 import {

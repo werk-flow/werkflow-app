@@ -8,7 +8,7 @@ Write each test at its boundary while building the behavior.
 
 ### Choose the boundary for a rule
 
-1. A calculation or a pure rule: a unit test beside its module under `lib/`.
+1. A calculation or a pure rule: a unit test beside its module.
 2. A permission, grant or history rule: a rolled-back SQL transaction in `supabase/tests/`, a failure message per invariant, NULL-safe comparisons, only its organizations' rows (`lib/conventions/sql-test-assertions.test.ts`).
 3. A Server Action's authorization: a boundary fixture on `lib/testing/fixtures/action-boundary-world.ts`.
 4. A shared control, pending feedback or a held write: a contract in `tests/ui-contracts/`.
@@ -44,7 +44,7 @@ Money, time and date rules get property tests of their spec's invariants.
 3. `bun run test:plan` shows why each group runs.
 4. Once, committed, before `gh pr ready`: `bun run test:verify` ([on Boat](boat-verification.md)).
 
-Declare custom convention scan inputs with repository-relative globs in `// check:changed scans <globs>`.
+Unit tests declare files they list or read: `// check:changed scans <globs>` (Tier 2, `lib/testing/runner/repository-listing-guard.ts`).
 
 ### Wait for a long run
 

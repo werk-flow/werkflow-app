@@ -1,6 +1,6 @@
 'use server';
 
-import type { ActionResult } from '@/lib/action-result';
+import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { En16931CheckError } from '@/lib/invoicing/check-en16931';
 import { logError } from '@/lib/logging';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -26,6 +26,7 @@ import {
 } from './original';
 import { readIssuedInvoice } from './reads';
 import { draftAmounts } from './amounts';
+import { allowancePercentOf, storedAllowances } from './prepayment-skonto';
 import type { InvoiceDetail } from './types';
 
 // „Ausstellen“ (supabase/migrations/20270205090000_issue_invoices_with_gapless_numbers.sql).
@@ -51,6 +52,7 @@ const refusal = writeRefusalFor(
     'invoice_numbers_exhausted',
     'invoice_final_issued',
     'invoice_deductions_moved',
+    'invoice_skonto_moved',
     'invoice_final_negative',
     'invoice_deductions_exceeded',
     'invoice_release_required',
@@ -71,12 +73,18 @@ function sameInstalments(ids: readonly string[] | null, deductions: InvoiceDetai
 }
 
 /**
- * What a Schlussrechnung's issue copies besides the number: each deduction as
- * the server computed it, and the totals left after them; null for any other kind.
+ * What a Schlussrechnung's issue copies besides the number: its Skonto für
+ * Anzahlung and each deduction as the server computed them, and the totals
+ * left after them; null for any other kind.
  */
 function finalIssueOf(invoice: InvoiceDetail) {
   if (invoice.kind !== 'schlussrechnung') return null;
   return {
+    p_allowances: toJson(storedAllowances(invoice.allowances)),
+    // The removal they were computed under; another session's change since then is refused.
+    p_prepayment_skonto_removed: invoice.prepaymentSkonto?.removed ?? false,
+    // And the work's tiers they came from, null when its orders disagree; an order converted since is refused.
+    p_skonto_tiers: invoice.prepaymentSkonto?.conflict ? null : toJson(invoice.prepaymentSkonto?.tiers ?? []),
     p_deductions: toJson(
       invoice.deductions.map(({ invoiceId, taxRateBasisPoints, netCents, taxCents }) => ({
         invoiceId,
@@ -86,13 +94,16 @@ function finalIssueOf(invoice: InvoiceDetail) {
         taxCents,
       })),
     ),
-    p_totals: toJson(draftAmounts(invoice.lines, invoice.deductions).totals),
+    p_totals: toJson(
+      draftAmounts(invoice.lines, invoice.deductions, allowancePercentOf(invoice.allowances)).totals,
+    ),
   };
 }
 
 export type IssueInvoiceResult =
   | ActionResult<{ invoiceNumber: string; originalFiled: boolean }>
-  | InvoiceCheckFailure;
+  | InvoiceCheckFailure
+  | (ActionFailure<'invoice_other_recipient_instalment'> & { blockingInstalmentNumber: string });
 
 const issuedSchema = z.object({
   invoiceNumber: z.string(),
@@ -100,6 +111,40 @@ const issuedSchema = z.object({
   version: z.number().int(),
   originalDocumentId: uuidSchema.nullable(),
 });
+
+/** Recover a committed press from its history and frozen invoice. The rendered file and live tiers were server inputs. */
+async function replayFinalIssue(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  context: { userId: string; orgId: string },
+  input: IssueInvoiceInput,
+  issuedInvoice?: ReadInvoice,
+): Promise<IssueInvoiceResult | null> {
+  const { data: event, error } = await admin
+    .from('invoice_events')
+    .select('version')
+    .eq('organization_id', context.orgId)
+    .eq('actor_id', context.userId)
+    .eq('invoice_id', input.invoiceId)
+    .eq('attempt_key', input.attemptKey)
+    .eq('event_type', 'issued')
+    .maybeSingle();
+  if (error) return refusal(error, 'issue_failed', 'issueInvoice: replay history read failed');
+  if (!event) return null;
+  const invoice = issuedInvoice ?? (await readIssuedInvoice(context.orgId, input.invoiceId));
+  if (!invoice?.issue || invoice.kind !== 'schlussrechnung' || invoice.cancels) return null;
+  if (
+    event.version !== input.expectedVersion + 1 ||
+    !sameInstalments(input.deductedInvoiceIds ?? null, invoice.deductions) ||
+    allowancePercentOf(invoice.allowances) !== (input.expectedSkontoBasisPoints ?? null)
+  ) {
+    return { success: false, error: 'attempt_changed' };
+  }
+  return {
+    success: true,
+    invoiceNumber: invoice.issue.invoiceNumber,
+    originalFiled: invoice.issue.snapshot.originalFiledAtIssue ?? invoice.original !== null,
+  };
+}
 
 /**
  * Issues a checked draft: the next number of the series, frozen for good, its
@@ -119,12 +164,20 @@ export async function issueInvoice(rawInput: IssueInvoiceInput): Promise<IssueIn
     if (!invoice) return { success: false, error: 'invoice_not_found' };
     // Issued already: the function answers a retry of the same press with its first issue, else refuses.
     if (invoice.issue) {
+      if (invoice.kind === 'schlussrechnung') {
+        return (
+          (await replayFinalIssue(admin, context, input, invoice)) ?? {
+            success: false,
+            error: 'invoice_not_draft',
+          }
+        );
+      }
       const { snapshot, invoiceNumber, issueDate } = invoice.issue;
       return await issueChecked(
         admin,
         context,
         input,
-        { snapshot, final: finalIssueOf(invoice) },
+        { snapshot, final: null },
         { number: invoiceNumber, issueDate },
         null,
       );
@@ -137,14 +190,28 @@ export async function issueInvoice(rawInput: IssueInvoiceInput): Promise<IssueIn
       invoice.kind === 'schlussrechnung' &&
       !sameInstalments(input.deductedInvoiceIds ?? null, invoice.deductions)
     ) {
-      return { success: false, error: 'invoice_deductions_moved' };
+      return (
+        (await replayFinalIssue(admin, context, input)) ?? {
+          success: false,
+          error: 'invoice_deductions_moved',
+        }
+      );
+    }
+    // And the Skonto für Anzahlung it saw: a tier reached or lost since, or the office's removal, asks for a reload.
+    if (
+      invoice.kind === 'schlussrechnung' &&
+      allowancePercentOf(invoice.allowances) !== (input.expectedSkontoBasisPoints ?? null)
+    ) {
+      return (
+        (await replayFinalIssue(admin, context, input)) ?? { success: false, error: 'invoice_skonto_moved' }
+      );
     }
     const missing = completenessFindings(invoice);
     if (missing.length > 0) return { success: false, error: 'invoice_check_failed', findings: missing };
     const snapshot = await readIssueSnapshot(admin, context, invoice);
     if (!snapshot) return { success: false, error: 'load_failed' };
     const final = finalIssueOf(invoice);
-    return await issueUnderCheckedNumber(context, invoice, snapshot, (next, stored) =>
+    return await issueUnderCheckedNumber(context, input.invoiceId, invoice, snapshot, (next, stored) =>
       issueChecked(admin, context, input, { snapshot, final }, next, stored),
     );
   } catch (error) {
@@ -166,7 +233,7 @@ export async function issueInvoice(rawInput: IssueInvoiceInput): Promise<IssueIn
 async function issueChecked(
   admin: ReturnType<typeof createSupabaseAdminClient>,
   context: { userId: string; orgId: string },
-  input: { invoiceId: string; expectedVersion: number; attemptKey: string },
+  input: IssueInvoiceInput,
   issue: { snapshot: IssueSnapshot; final: ReturnType<typeof finalIssueOf> },
   checked: NextIssue,
   stored: StoredOriginal | null,
@@ -189,12 +256,29 @@ async function issueChecked(
     }),
   };
   const { data, error } = issue.final
-    ? await admin.rpc('issue_final_invoice', { ...args, ...issue.final })
+    ? await admin.rpc('issue_final_invoice_with_allowances', { ...args, ...issue.final })
     : await admin.rpc('issue_invoice', args);
   const issued = issuedSchema.safeParse(data);
   const registeredOther = issued.success && issued.data.originalDocumentId !== stored?.documentId;
   if (stored && (isConfirmedWriteRefusal(error) || registeredOther)) {
     await discardInvoiceOriginal(context.orgId, stored);
+  }
+  // Two overlapping copies of the same press can render different file IDs before one commits.
+  if (issue.final && error?.message === 'attempt_changed') {
+    const replay = await replayFinalIssue(admin, context, input);
+    if (replay) return replay;
+  }
+  if (error?.code === 'P0001' && error.message === 'invoice_other_recipient_instalment') {
+    // The guard supplies one invoice number from this organization's work.
+    const number = z
+      .string()
+      .regex(/^[A-Za-z0-9._/-]{1,35}$/)
+      .safeParse(error.details);
+    return {
+      success: false,
+      error: 'invoice_other_recipient_instalment',
+      ...(number.success ? { blockingInstalmentNumber: number.data } : {}),
+    };
   }
   if (error || !issued.success) return refusal(error, 'issue_failed', 'issueInvoice: issue_invoice failed');
   return {

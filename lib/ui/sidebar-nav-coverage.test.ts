@@ -1,3 +1,5 @@
+// check:changed scans app/(app)/**/page.tsx
+// check:changed scans components/sidebar/sidebar-profile-card.tsx
 import { expect, test } from 'bun:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';

@@ -418,6 +418,9 @@ describe('test-hygiene scope', () => {
     for (const file of [
       UNIT,
       'lib/probe/probe.test.mjs',
+      'packages/domain/src/probe.test.ts',
+      'packages/domain/src/probe.test.tsx',
+      'packages/domain/src/probe.test.mjs',
       SPEC,
       CONTRACT,
       'tests/audit/wave-1/probe.spec.ts',

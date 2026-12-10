@@ -15,7 +15,7 @@ import { SectionError } from '@/components/ui/section-error';
 import { TextLink } from '@/components/ui/text-link';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import { releaseUnremarkableInvoices } from '@/lib/invoices/batch-release-actions';
 import {
@@ -272,7 +272,7 @@ function shownFailuresOf(
     reason:
       failure.findings.length > 0
         ? `Die Prüfung fand fehlende Angaben (${failure.findings.map((finding) => finding.label).join(', ')}).`
-        : describeFailure(failure.error, ITEM_FAILURE_MESSAGES, RELEASE_FAILED),
+        : describeFailure(failure, ITEM_FAILURE_MESSAGES, RELEASE_FAILED),
   }));
 }
 

@@ -25,7 +25,7 @@ import type { OrgMemberOption } from '@/components/auftraege/shared/employee-mul
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { useServerAction } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { endWorkLead, nameWorkLead } from '@/lib/projects/work-lead-actions';
 import {
   WORK_LEAD_ERROR_MESSAGES,

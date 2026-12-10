@@ -8,7 +8,7 @@ import { ListRow } from '@/components/ui/list-row';
 import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import type { ActionResult } from '@/lib/action-result';
 import {
   approveOrganizationJoinRequest,

@@ -3,7 +3,7 @@ import 'server-only';
 import { z } from '@/lib/zod';
 
 import type { ActionFailure } from '@/lib/action-result';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { logError } from '@/lib/logging';
 import { resolveActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';

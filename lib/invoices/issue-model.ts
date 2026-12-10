@@ -7,6 +7,7 @@ import { formatEuroCents, formatTaxRate } from '@/lib/document-rendering/format'
 import { formatGermanDate } from '@/lib/utils';
 import { z } from '@/lib/zod';
 import { coreDeductionsOf, invoiceTaxOf } from './amounts';
+import { allowancePercentOf, coreAllowanceOf } from './prepayment-skonto';
 import {
   INVOICE_KIND_LABELS,
   type InvoiceDeductionEntry,
@@ -64,6 +65,8 @@ export const issueSnapshotSchema = z.object({
   }),
   /** The Rechnungsempfänger: the party the invoice is addressed to and who pays it. */
   buyer: z.object({ name: z.string(), address: postalAddressSchema }),
+  /** For a Schlussrechnung, whether its original was filed in the issuance transaction. */
+  originalFiledAtIssue: z.boolean().optional(),
 });
 export type IssueSnapshot = z.output<typeof issueSnapshotSchema>;
 
@@ -193,6 +196,7 @@ type IssuedFacts = Pick<
   | 'cancels'
   | 'cancellationReason'
   | 'deductions'
+  | 'allowances'
 >;
 
 /**
@@ -228,6 +232,8 @@ export function invoiceDraftOf(
     precedingInvoice: cancels ? { number: cancels.invoiceNumber, issueDate: cancels.issueDate } : null,
     // A Stornorechnung of a Schlussrechnung negates its deductions with its lines.
     deductions: coreDeductionsOf(invoice.deductions, cancels ? -1 : 1),
+    // Its Skonto für Anzahlung: the same percentage, so on its negated lines it is negated too.
+    allowance: coreAllowanceOf(allowancePercentOf(invoice.allowances)),
     paymentTerms: {
       dueInDays: invoice.paymentDueDays,
       discount:

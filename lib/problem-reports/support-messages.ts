@@ -1,4 +1,4 @@
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { PROBLEM_REPORT_FILE_FAILURE_MESSAGES } from './messages';
 import type { ProblemReportBucket, ProblemReportScrubState } from './types';
 

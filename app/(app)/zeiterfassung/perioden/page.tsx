@@ -5,7 +5,7 @@ import { SubpageHeader } from '@/components/shared/subpage-header';
 import { TimePeriodList } from '@/components/zeiterfassung/time-period-list';
 import { TimePeriodPrepareForm } from '@/components/zeiterfassung/time-period-prepare-form';
 import { getTimeAccountAccess } from '@/lib/time-accounts/actions';
-import { addLocalMonthsClamped, getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { addLocalMonthsClamped, getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { getTimePeriods } from '@/lib/time-accounts/queries';
 import { TIME_PERIOD_LIST_LIVE_TABLES } from '@/lib/time-accounts/live-tables';
 

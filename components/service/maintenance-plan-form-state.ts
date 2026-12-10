@@ -1,4 +1,4 @@
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { maintenanceFirstDueDateError } from '@/lib/maintenance/first-due-date';
 import type {
   MaintenanceNextDueBasis,

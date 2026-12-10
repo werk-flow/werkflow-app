@@ -1,5 +1,6 @@
 // A dependency change runs what the packages it moves can break: every group for the app's, the
 // browser's or the stack's, a sample for a development tool, Lint and the static gates for lint and types.
+// check:changed scans **/*.{ts,tsx,mjs,js,cjs} package.json
 import { expect, test } from 'bun:test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';

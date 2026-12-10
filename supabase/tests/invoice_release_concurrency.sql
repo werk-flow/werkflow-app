@@ -43,9 +43,11 @@ begin
   insert into public.organizations (id, name, admin_id, unique_code) values
   ('38130000-0000-4000-8000-000000000010', 'Haustechnik Sonnenberg Freigaberennen',
    '38130000-0000-4000-8000-000000000001', 'RELRACE');
-  insert into public.invoice_settings (organization_id, number_prefix, number_with_year, number_min_digits,
-    next_number, release_required)
-  values ('38130000-0000-4000-8000-000000000010', 'RE-', false, 3, 1, true);
+  insert into public.invoice_settings (organization_id, release_required)
+  values ('38130000-0000-4000-8000-000000000010', true);
+  -- „Standard“ without the year: RE-001 on.
+  update public.invoice_number_series set number_with_year = false
+  where organization_id = '38130000-0000-4000-8000-000000000010';
   insert into public.clients (id, organization_id, name, client_type, address) values
   ('38130000-0000-4000-8000-000000000020', '38130000-0000-4000-8000-000000000010',
    'Hausverwaltung Lindenhof GmbH', 'gewerblich', 'Hofweg 1, 10117 Berlin');

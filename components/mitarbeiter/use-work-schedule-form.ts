@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useBanner } from '@/components/ui/banner';
 import { addWorkSchedule, updateWorkSchedule } from '@/lib/personnel/actions';
 import type { WorkSchedule } from '@/lib/personnel/schedule';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { SCHEDULE_ERROR_MESSAGES, getScheduleErrorMessage } from './work-schedule-format';
 

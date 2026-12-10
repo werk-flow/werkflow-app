@@ -2,7 +2,7 @@
 
 import type { ActionResult } from '@/lib/action-result';
 import { getWorkBillingParties } from '@/lib/billing-parties/server';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { logError } from '@/lib/logging';
 import { requireServiceManager, type ServiceManagerContext } from '@/lib/service-cases/manager-context';
 import { uuidSchema } from '@/lib/validation/uuid';

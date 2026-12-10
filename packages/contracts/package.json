@@ -7,6 +7,7 @@
     "./src/zod-members.ts"
   ],
   "exports": {
+    "./material": "./src/material.ts",
     "./operations": "./src/operations.ts",
     "./outcomes": "./src/outcomes.ts",
     "./own-time": "./src/own-time.ts",
@@ -14,6 +15,7 @@
     "./uuid": "./src/uuid.ts",
     "./zod": "./src/zod.ts",
     "./zod-members": "./src/zod-members.ts",
+    "./action-result": "./src/action-result.ts",
     "./uploads": "./src/uploads.ts",
     "./work-pack": "./src/work-pack.ts"
   },

@@ -5,7 +5,7 @@ import { AlertCircle } from 'lucide-react';
 import { StandaloneScreen, StandaloneTitle } from '@/components/shared/standalone-screen';
 import { Button } from '@/components/ui/button';
 import { SignOutAndRedirectButton } from './sign-out-redirect-button';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { INVITE_MISMATCH_COOKIE } from '@/lib/invites/redemption-refusal';
 import { isUuid } from '@/lib/validation/uuid';
 

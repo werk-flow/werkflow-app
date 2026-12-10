@@ -1,5 +1,5 @@
 import { readOfferLetterhead } from '@/lib/company-profile/reads';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { getCachedMemberships } from '@/lib/data/cached';
 import { renderBusinessDocument } from '@/lib/document-rendering/render';
 import { sampleOffer } from '@/lib/document-rendering/sample-offer';

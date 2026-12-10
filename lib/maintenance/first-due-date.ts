@@ -1,4 +1,4 @@
-import { addLocalMonthsClamped } from '@/lib/date-time/berlin';
+import { addLocalMonthsClamped } from '@werkflow/domain/berlin';
 
 /** The create bound is shared by server validation and the pre-filled plan's field feedback. */
 export function maintenanceFirstDueDateError(firstDueDate: string, today: string): string | null {

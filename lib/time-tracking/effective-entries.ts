@@ -1,6 +1,6 @@
 import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
 import type { TimeEntry } from './types';
-import { isSameLocalDay } from '@/lib/date-time/berlin';
+import { isSameLocalDay } from '@werkflow/domain/berlin';
 
 type EffectiveEntryOptions = {
   referenceDate?: Date;

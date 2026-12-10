@@ -1,3 +1,4 @@
+// check:changed scans scripts/seed-demo-data.ts
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

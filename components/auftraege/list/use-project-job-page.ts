@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { readInBackground } from '@/lib/data/background-read-client';
 import type { ProjectJobPageResult } from '@/lib/jobs/list-actions';
 import type { Job, ProjectWithDetails } from '@/lib/jobs/types';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 
 /** The project job page's own failures; the shared codes come from `describeFailure`. */
 const PROJECT_JOB_PAGE_MESSAGES = {

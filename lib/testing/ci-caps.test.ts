@@ -1,6 +1,7 @@
 // The caps that keep GitHub Actions near 9,000 job-minutes a day and well under the account's 60
 // concurrent jobs (docs/technical/testing.md, "CI"). Each assertion names the cap a later edit of a
 // workflow would remove.
+// check:changed scans .github/{workflows,held-workflows}/*.{yml,yaml}
 import { expect, test } from 'bun:test';
 import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';

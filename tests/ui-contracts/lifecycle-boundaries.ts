@@ -83,6 +83,7 @@ declare global {
       | 'article-terms'
       | 'inventory-import'
       | 'wholesaler-import'
+      | 'omd-refresh'
       | 'supplier-catalog'
       | 'inventory-movements'
       | 'leistungen'

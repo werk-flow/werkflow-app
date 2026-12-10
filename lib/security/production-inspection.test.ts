@@ -1,4 +1,5 @@
 // Rule test: `bun run prod:inspect` reads PROD's structure, never a table row.
+// check:changed scans scripts/inspect-production.ts
 import { Database } from 'bun:sqlite';
 import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';

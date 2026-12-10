@@ -25,8 +25,8 @@ import { RowActionsMenu, type RowActionMenuItem } from '@/components/ui/row-acti
 import { useServerAction } from '@/hooks/use-server-action';
 import { useSettleOnChange, type SettleOnChange } from '@/hooks/use-settle-on-change';
 import { useWallClockTick } from '@/hooks/use-wall-clock-tick';
-import { describeFailure } from '@/lib/action-messages';
-import { addLocalDays } from '@/lib/date-time/berlin';
+import { describeFailure } from '@werkflow/copy/action-messages';
+import { addLocalDays } from '@werkflow/domain/berlin';
 import { endOnCallShift } from '@/lib/on-call/actions';
 import { shiftPhase } from '@/lib/on-call/rules';
 import type { OnCallShift, OnCallWeekView } from '@/lib/on-call/types';

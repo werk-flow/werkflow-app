@@ -1,3 +1,4 @@
+// check:changed scans supabase/migrations/*.sql
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

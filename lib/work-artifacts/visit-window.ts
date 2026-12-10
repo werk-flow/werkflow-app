@@ -1,4 +1,4 @@
-import { isSameLocalDay } from '@/lib/date-time/berlin';
+import { isSameLocalDay } from '@werkflow/domain/berlin';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { getEffectiveTimeEntries } from '@/lib/time-tracking/effective-entries';
 import { calculateWorkSessions } from '@/lib/time-tracking/work-sessions';

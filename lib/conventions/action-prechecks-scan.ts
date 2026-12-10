@@ -1,5 +1,5 @@
-import { posix } from 'node:path';
 import ts from 'typescript';
+import { resolveSpecifier } from './module-specifier';
 import type { ActionPrecheck, ExportReference } from '@/lib/ui/action-prechecks';
 
 // The pure scanner behind lib/conventions/action-prechecks.test.ts. It reads
@@ -31,13 +31,6 @@ const MINIMUM_REASON_LENGTH = 30;
 
 function withoutExtension(path: string): string {
   return path.replace(/\.(tsx?|mjs)$/, '');
-}
-
-/** The repository path (without extension) an `@/` or relative specifier names, or null for a package. */
-export function resolveSpecifier(fromFile: string, specifier: string): string | null {
-  if (specifier.startsWith('@/')) return specifier.slice(2);
-  if (specifier.startsWith('.')) return posix.normalize(posix.join(posix.dirname(fromFile), specifier));
-  return null;
 }
 
 function collectImport(path: string, node: ts.ImportDeclaration, imports: ImportedName[]): void {

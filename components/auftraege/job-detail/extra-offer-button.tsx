@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { createExtraOffer } from '@/lib/orders/extra-actions';
 import type { OfficeOrderExtra } from '@/lib/orders/extra-types';
 

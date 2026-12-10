@@ -8,6 +8,7 @@ import { InvoiceEditor } from '@/components/rechnungen/invoice-editor';
 import { DeleteInvoiceDraftButton, InvoiceFacts } from '@/components/rechnungen/invoice-header';
 import { InvoiceDeductions } from '@/components/rechnungen/invoice-deductions';
 import { InvoiceInstalments } from '@/components/rechnungen/invoice-instalments';
+import { InvoicePrepaymentSkonto } from '@/components/rechnungen/invoice-prepayment-skonto';
 import { IssuedInvoiceOriginal } from '@/components/rechnungen/invoice-issue';
 import { InvoiceReleaseNotice, ReturnInvoiceButton } from '@/components/rechnungen/invoice-release';
 import { InvoiceStatusBadge } from '@/components/rechnungen/invoices-list';
@@ -95,6 +96,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ invoic
               <InvoiceFacts invoice={invoice} />
               <InvoiceInstalments invoice={invoice} />
               <InvoiceEditor invoice={invoice} action={draftActionOf(role, release)} />
+              <InvoicePrepaymentSkonto invoice={invoice} editable={release.submission === null} />
               <InvoiceDeductions invoice={invoice} />
             </div>
           </PageBody>

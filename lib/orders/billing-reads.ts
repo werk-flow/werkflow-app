@@ -1,7 +1,7 @@
 import 'server-only';
 
 import type { ActionResult } from '@/lib/action-result';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { loggedRead, logReadFailure } from '@/lib/data/read-request-cache';
 import { PRICE_QUANTITIES } from '@/lib/inventory/article-price-terms';
 import { readArticlePrices, type ArticlePrice } from '@/lib/inventory/article-prices';

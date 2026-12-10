@@ -1,4 +1,4 @@
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import type { EffectiveResponsibilityHolder } from '@/lib/responsibilities/resolution';
 import { formatResponsibilityPersonName, type ResponsibilityPerson } from '@/lib/responsibilities/types';
 import { ROLE_LABELS } from '@/lib/roles';

@@ -1,4 +1,4 @@
-import { describeFailure, SHARED_FAILURE_MESSAGES } from '@/lib/action-messages';
+import { describeFailure, SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 
 export const ERROR_MESSAGES = {
   content_required: 'Bitte gib einen Text für den Punkt ein.',
