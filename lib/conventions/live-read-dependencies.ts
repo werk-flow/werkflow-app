@@ -45,7 +45,7 @@ export class LiveReadDependencies {
         // which also reaches field readers without granting them the office billing signal.
         if (
           match[1] &&
-          ['order_extras', 'order_change_lines', 'order_extra_rate_agreements'].includes(match[1])
+          ['order_change_lines', 'order_extra_rate_agreements'].includes(match[1])
         )
           tables.add('work_artifacts');
       }

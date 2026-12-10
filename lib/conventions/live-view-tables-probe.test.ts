@@ -14,7 +14,7 @@ function plantedProbe(sources: Record<string, string>, sql = '') {
 
 test('a Nachtrag scope read requires its Nachweis invalidation source', () => {
   const sql = `create function public.get_scope() returns jsonb language sql as $$
-    select jsonb_agg(extra) from public.order_extras extra;
+    select jsonb_agg(line) from public.order_change_lines line;
   $$;`;
   const source = `function View() { useLiveView({ tables: ['jobs'], read: () => admin.rpc('get_scope') }); }`;
   const findings = plantedProbe({ 'components/view.tsx': source }, sql).scan('components/view.tsx');
