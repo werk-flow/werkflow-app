@@ -911,37 +911,52 @@ begin
 end;
 $$;
 
--- An article fetch leaves the same person's bulk refresh of today open in
--- another tab, and that refresh stages its next part; an OMD open sweeps only
--- the person's OMD drafts of an earlier fetch day.
+-- An article fetch leaves the same person's bulk refresh open in another tab,
+-- also one it started before midnight, and that refresh stages its next part;
+-- an OMD open sweeps only the person's OMD drafts opened more than 12 hours ago.
+reset role;
+create temp table omd_drafts (label text primary key, id uuid not null);
+grant all on omd_drafts to service_role;
+set local role service_role;
+do $$
+declare
+  v_today date := (clock_timestamp() at time zone 'Europe/Berlin')::date;
+begin
+  insert into omd_drafts
+  select label, public.open_supplier_catalog_batch('47700000-0000-4000-8000-000000000010',
+    '47700000-0000-4000-8000-000000000002', '47700000-0000-4000-8000-000000000030',
+    array['OMD'], md5(random()::text) || md5(random()::text),
+    jsonb_build_object('format_version', 'OMD', 'supplier_text', 'Großhandel Nordrohr',
+      'date', v_today - 1, 'currency', 'EUR'),
+    '[]', '[]', 'omd', null)
+  from unnest(array['closed tab', 'bulk before midnight']) label;
+end;
+$$;
+reset role;
+update public.inventory_supplier_catalog_imports set created_at = clock_timestamp() - interval '13 hours'
+where organization_id = '47700000-0000-4000-8000-000000000010'
+  and id = (select id from omd_drafts where label = 'closed tab');
+update public.inventory_supplier_catalog_imports set created_at = clock_timestamp() - interval '1 hour'
+where organization_id = '47700000-0000-4000-8000-000000000010'
+  and id = (select id from omd_drafts where label = 'bulk before midnight');
+set local role service_role;
 do $$
 declare
   v_org constant uuid := '47700000-0000-4000-8000-000000000010';
   v_buero constant uuid := '47700000-0000-4000-8000-000000000002';
-  v_today date := (now() at time zone 'Europe/Berlin')::date;
-  v_stale uuid;
-  v_bulk uuid;
+  v_closed uuid := (select id from omd_drafts where label = 'closed tab');
+  v_bulk uuid := (select id from omd_drafts where label = 'bulk before midnight');
   v_article uuid;
 begin
-  v_stale := public.open_supplier_catalog_batch(v_org, v_buero, '47700000-0000-4000-8000-000000000030',
-    array['OMD'], md5(random()::text) || md5(random()::text),
-    jsonb_build_object('format_version', 'OMD', 'supplier_text', 'Großhandel Nordrohr',
-      'date', v_today - 1, 'currency', 'EUR'),
-    '[]', '[]', 'omd', null);
-  v_bulk := public.open_supplier_catalog_batch(v_org, v_buero, '47700000-0000-4000-8000-000000000030',
-    array['OMD'], md5(random()::text) || md5(random()::text),
-    jsonb_build_object('format_version', 'OMD', 'supplier_text', 'Großhandel Nordrohr',
-      'date', v_today, 'currency', 'EUR'),
-    '[]', '[]', 'omd', null);
   v_article := public.open_supplier_catalog_batch(v_org, v_buero, '47700000-0000-4000-8000-000000000030',
     array['OMD'], md5(random()::text) || md5(random()::text),
     jsonb_build_object('format_version', 'OMD', 'supplier_text', 'Großhandel Nordrohr',
-      'date', v_today, 'currency', 'EUR'),
+      'date', (clock_timestamp() at time zone 'Europe/Berlin')::date, 'currency', 'EUR'),
     '[]', '[]', 'omd', jsonb_build_array(pg_temp.omd_line(0, 'NR-1801', 'meter', 45000, 100)));
 
   if (select status from public.inventory_supplier_catalog_imports
-      where organization_id = v_org and id = v_stale) is distinct from 'abandoned' then
-    raise exception 'an OMD open kept the person''s draft of an earlier fetch day';
+      where organization_id = v_org and id = v_closed) is distinct from 'abandoned' then
+    raise exception 'an OMD open kept the person''s draft opened more than 12 hours ago';
   end if;
   if (select status from public.inventory_supplier_catalog_imports
       where organization_id = v_org and id = v_bulk) is distinct from 'staging'
