@@ -14,6 +14,7 @@ import type { ActionContext } from '@/lib/org/action-context';
 import { resolveManagerContext } from '@/lib/org/manager-context';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
+import { readInvoiceMailDefaults, type InvoiceMailDefaults } from './delivery-defaults';
 import { readIssuedInvoice } from './reads';
 
 // „Per E-Mail senden“, „Erneut senden“ and „Als manuell versendet markieren“
@@ -105,5 +106,24 @@ export async function markInvoiceSentManually(
   } catch (error) {
     logError('markInvoiceSentManually: unexpected error', error);
     return { success: false, error: 'unexpected_error' };
+  }
+}
+
+/** The send form reads the frozen recipient's current delivery proposal on opening. */
+export async function getInvoiceDeliveryDefaults(
+  rawInvoiceId: string,
+): Promise<ActionResult<{ defaults: InvoiceMailDefaults }>> {
+  const parsed = uuidSchema.safeParse(rawInvoiceId);
+  if (!parsed.success) return { success: false, error: 'invalid_input' };
+  try {
+    const caller = await resolveManagerContext();
+    if (!caller.success) return caller;
+    const invoice = await readIssuedInvoice(caller.context.orgId, parsed.data);
+    if (!invoice) return { success: false, error: 'invoice_not_found' };
+    if (invoice.status !== 'ausgestellt') return { success: false, error: 'invoice_not_issued' };
+    return { success: true, defaults: await readInvoiceMailDefaults(caller.context, invoice) };
+  } catch (error) {
+    logError('getInvoiceDeliveryDefaults: read failed', error);
+    return { success: false, error: 'load_failed' };
   }
 }

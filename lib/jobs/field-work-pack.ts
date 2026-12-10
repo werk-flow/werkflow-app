@@ -33,6 +33,8 @@ export function projectFieldClient(client: Client): Client {
     name: client.name,
     clientType: client.clientType,
     customerNumber: null,
+    invoiceEmail: null,
+    invoiceDelivery: 'email',
     email: null,
     phone: client.phone,
     address: null,

@@ -42,9 +42,13 @@ async function readPage(
   table: string,
   after: JsonRow | null,
 ): Promise<TableRows> {
+  const pageReader =
+    table === 'clients'
+      ? 'read_organization_export_page_with_invoice_delivery'
+      : 'read_organization_export_page';
   const { data, error } = await admin.rpc(
-    'read_organization_export_page',
-    rpcArgs('read_organization_export_page', {
+    pageReader,
+    rpcArgs(pageReader, {
       p_organization_id: organizationId,
       p_table: table,
       p_after: after === null ? null : toJson(after),

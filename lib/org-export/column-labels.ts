@@ -292,6 +292,8 @@ export const COLUMN_LABELS: Record<LabeledColumn, string> = {
   effective_from_date: 'Wirksam ab (Datum)',
   effective_on: 'Wirksam zum',
   email: 'E-Mail',
+  invoice_email: 'Rechnungs-E-Mail',
+  invoice_delivery: 'Rechnungsversand',
   email_subject: 'E-Mail-Betreff',
   emergency_contact_name: 'Notfallkontakt',
   emergency_contact_phone: 'Notfalltelefon',

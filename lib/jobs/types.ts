@@ -1,3 +1,4 @@
+import { INVOICE_DELIVERY_OPTIONS, type InvoiceDelivery } from '@/lib/clients/types';
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import type { ProfileReference } from '@/lib/profile-reference';
 import type { Database } from '@werkflow/database-types';
@@ -40,6 +41,8 @@ export type Client = {
   name: string;
   clientType: ClientType;
   customerNumber: string | null;
+  invoiceEmail: string | null;
+  invoiceDelivery: InvoiceDelivery;
   email: string | null;
   phone: string | null;
   address: string | null;
@@ -312,6 +315,12 @@ export function toClient(row: ClientRow): Client {
     name: row.name,
     clientType: row.client_type,
     customerNumber: row.customer_number,
+    invoiceEmail: row.invoice_email ?? null,
+    invoiceDelivery: constrainedValue(
+      INVOICE_DELIVERY_OPTIONS,
+      row.invoice_delivery ?? 'email',
+      'clients.invoice_delivery',
+    ),
     email: row.email,
     phone: row.phone,
     address: row.address,
