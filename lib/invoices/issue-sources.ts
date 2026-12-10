@@ -4,6 +4,7 @@ import { readCompanyProfile } from '@/lib/company-profile/reads';
 import { getCachedMemberships } from '@/lib/data/cached';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { draftAmounts } from './amounts';
+import { allowancePercentOf, skontoBasisPointsOf } from './prepayment-skonto';
 import { postalAddressOf, type IssueFinding, type IssueSnapshot } from './issue-model';
 import { billsWorkChain, INVOICE_KIND_LABELS, MAX_DEDUCTED_INSTALMENTS, type InvoiceDetail } from './types';
 
@@ -18,10 +19,26 @@ function finalFindings(invoice: InvoiceDetail): IssueFinding[] {
       },
     ];
   }
+  // A tier reached whose amounts could not be computed never issues without them.
+  if (skontoBasisPointsOf(invoice.prepaymentSkonto) !== null && invoice.allowances.length === 0) {
+    return [{ label: 'Skonto für Anzahlung: Es lässt sich für diese Beträge nicht berechnen', href: null }];
+  }
   // Its Stornorechnung would ask the customer to pay, so a negative Schlussrechnung could never be cancelled.
-  return draftAmounts(invoice.lines, invoice.deductions).totals.grossCents < 0
-    ? [{ label: 'Positionen, die die abgezogenen Anzahlungen und Abschläge mindestens decken', href: null }]
-    : [];
+  const skonto = allowancePercentOf(invoice.allowances);
+  if (draftAmounts(invoice.lines, invoice.deductions, skonto).totals.grossCents >= 0) return [];
+  // Only the Skonto für Anzahlung takes it below zero: the office removes it, the lines are right.
+  if (skonto !== null && draftAmounts(invoice.lines, invoice.deductions).totals.grossCents >= 0) {
+    return [
+      {
+        label:
+          'Skonto für Anzahlung: Es macht die Schlussrechnung negativ. Entferne es für diese Schlussrechnung',
+        href: null,
+      },
+    ];
+  }
+  return [
+    { label: 'Positionen, die die abgezogenen Anzahlungen und Abschläge mindestens decken', href: null },
+  ];
 }
 
 // What a draft is issued from: its own lines and terms, one read of the

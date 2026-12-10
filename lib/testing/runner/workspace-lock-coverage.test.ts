@@ -1,4 +1,5 @@
 // Rule test: a package script that builds, runs tests or changes the local stack takes the workspace lock, and the hosted build stays plain.
+// check:changed scans package.json {apps,packages}/*/package.json
 import { expect, test } from 'bun:test';
 import {
   UNIT_PROGRESS_DEADLINE_MS,

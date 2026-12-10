@@ -30,6 +30,7 @@ import { parseEuroCents } from '@/lib/price-catalog/money';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { formatGermanDate, parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
 import { ARTICLE_TERMS_FAILURE_MESSAGES } from './article-supplier-dialog';
+import { OmdArticleFetch } from './omd-refresh-dialog';
 import {
   ARTICLE_PRICE_STATE_BADGES,
   articlePriceState,
@@ -68,9 +69,11 @@ export function ArticlePricesPanel({
   baseUnit,
   prices,
   priceDate,
+  canFetchOmd,
   onAdd,
   onClose,
   onPendingChange,
+  onOmdDraftChange,
 }: {
   itemId: string;
   baseUnit: string;
@@ -78,15 +81,19 @@ export function ArticlePricesPanel({
   prices: ArticlePriceEntry[] | null;
   /** The Berlin day the prices were read for. */
   priceDate: string;
+  /** Whether the wholesaler can be asked: an OMD service is offered and the article has a preferred article number. */
+  canFetchOmd: boolean;
   onAdd: (input: AddArticlePriceInput) => Promise<ActionResult<{ priceId: string }> | null>;
   onClose: () => void;
   onPendingChange: (pending: boolean) => void;
+  onOmdDraftChange: (importId: string | null) => void;
 }) {
   const { draft: form, edit, saved } = useFormDraft(() => emptyPriceForm(priceDate));
   const [attempted, setAttempted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { run, isPending } = usePendingTask();
-  useReportPending(isPending, onPendingChange);
+  const [omdPending, setOmdPending] = useState(false);
+  useReportPending(isPending || omdPending, onPendingChange);
   const errors = priceFormErrors(form);
   const shown: Partial<typeof errors> = attempted ? errors : {};
 
@@ -125,10 +132,13 @@ export function ArticlePricesPanel({
     <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
       <DialogBody className="space-y-6 py-1">
         <RecordedPrices prices={prices} priceDate={priceDate} />
+        {canFetchOmd && (
+          <OmdArticleFetch itemId={itemId} onPendingChange={setOmdPending} onDraftChange={onOmdDraftChange} />
+        )}
         <ArticleNewPriceSection form={form} edit={edit} errors={shown} error={error} baseUnit={baseUnit} />
       </DialogBody>
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
+        <Button type="button" variant="outline" onClick={onClose} disabled={isPending || omdPending}>
           Schließen
         </Button>
         <Button type="submit" pending={isPending} disabled={isPending}>

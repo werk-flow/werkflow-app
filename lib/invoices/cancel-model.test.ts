@@ -71,6 +71,7 @@ function issued(lines: InvoiceLineValues[], buyerReference = '', orderReference 
     cancels: null,
     cancellationReason: null,
     deductions: [],
+    allowances: [],
   };
   const draft = invoiceDraftOf(
     { ...facts, lines: lines.map((entry) => ({ ...entry, netCents: 0, source: null })) },
@@ -160,6 +161,8 @@ describe('stornoOf', () => {
     );
     expect(calculated.totals).toEqual({
       lineNetCents: storno.lineNetCents,
+      allowanceCents: 0,
+      taxBasisCents: storno.lineNetCents,
       taxCents: storno.taxCents,
       grossCents: storno.grossCents,
       paidCents: 0,

@@ -1,3 +1,4 @@
+// check:changed scans components/kalender/**/*.tsx
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

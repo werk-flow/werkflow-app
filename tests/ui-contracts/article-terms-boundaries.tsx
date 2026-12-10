@@ -16,6 +16,8 @@ declare global {
     /** While set, a price write waits until a test calls it. */
     uiContractArticleTermsReleasePrice: (() => void) | null;
     uiContractArticleTermsHoldPrice: boolean;
+    /** Whether the deployment offers OMD, so the „Preise“ tab can ask the wholesaler. */
+    uiContractArticleTermsOmdOffered: boolean;
   }
 }
 
@@ -23,6 +25,7 @@ export function initializeArticleTermsBoundary(): void {
   window.uiContractArticleTermsWrites = [];
   window.uiContractArticleTermsReleasePrice = null;
   window.uiContractArticleTermsHoldPrice = false;
+  window.uiContractArticleTermsOmdOffered = false;
 }
 
 const PRICE_DATE = '2026-11-13';
@@ -192,6 +195,7 @@ export function ArticleTermsContractFixture(): React.JSX.Element {
           locations={[]}
           savedArticle={open.item}
           articleTerms={open.terms}
+          omdOffered={window.uiContractArticleTermsOmdOffered}
           articleWrites={recordingWrites}
           isSaving={false}
           error={null}

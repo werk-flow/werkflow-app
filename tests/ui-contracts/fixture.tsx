@@ -82,6 +82,8 @@ import {
 import { initializeInventoryUnitBoundary, InventoryUnitContractFixture } from './inventory-unit-boundaries';
 import { InventoryStockCountContractFixture } from './inventory-stock-count-fixture';
 import { ArticleTermsContractFixture, initializeArticleTermsBoundary } from './article-terms-boundaries';
+import { initializeOmdBoundary } from './omd-boundaries';
+import { OmdRefreshContractFixture } from './omd-refresh-fixture';
 import {
   initializeInventoryMovementsBoundary,
   InventoryMovementsContractFixture,
@@ -167,6 +169,7 @@ initializeInventoryUnitBoundary();
 initializeArticleTermsBoundary();
 initializeInventoryImportBoundary();
 initializeWholesalerImportBoundary();
+initializeOmdBoundary();
 initializeSupplierCatalogBoundary();
 initializeInventoryMovementsBoundary();
 initializeLeistungenBoundary();
@@ -659,7 +662,13 @@ createRoot(root).render(
   ) : window.uiContractFixture === 'inventory-unit' ? (
     <InventoryUnitContractFixture />
   ) : window.uiContractFixture === 'article-terms' ? (
-    <ArticleTermsContractFixture />
+    <BannerProvider>
+      <ArticleTermsContractFixture />
+    </BannerProvider>
+  ) : window.uiContractFixture === 'omd-refresh' ? (
+    <BannerProvider>
+      <OmdRefreshContractFixture />
+    </BannerProvider>
   ) : window.uiContractFixture === 'inventory-import' ? (
     <BannerProvider>
       <InventoryImportContractFixture />

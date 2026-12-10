@@ -52,6 +52,8 @@ const DRAFT: InvoiceDetail = {
   deductions: [],
   nonDeductible: [],
   nonDeductibleCount: 0,
+  allowances: [],
+  prepaymentSkonto: null,
   deductibleCount: 0,
   version: 1,
   issueDate: null,

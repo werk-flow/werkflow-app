@@ -1,6 +1,6 @@
 import { posix } from 'node:path';
 import ts from 'typescript';
-import { resolveSpecifier } from './action-prechecks-scan';
+import { resolveSpecifier } from './module-specifier';
 
 // The pure scanner behind lib/security/boundary-coverage.test.ts. It reads
 // source texts only, so the test can plant a defect without touching the tree.

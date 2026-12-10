@@ -37,6 +37,7 @@ const storedArbitrary = fc
     cancels: null,
     cancellationReason: null,
     deductions: [],
+    allowances: [],
   }));
 
 const ISSUE = { number: 'RE-2037-001', issueDate: '2037-11-20' };

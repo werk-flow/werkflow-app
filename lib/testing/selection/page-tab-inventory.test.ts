@@ -1,4 +1,5 @@
 // Rule test: every in-page tab set on an inventoried page is in the tab inventory.
+// check:changed scans {app,components}/**/*.{ts,tsx}
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 import ts from 'typescript';

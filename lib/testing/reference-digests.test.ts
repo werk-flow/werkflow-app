@@ -1,4 +1,5 @@
 // Rule test: a moved digest fails with the fix it needs, and a re-key moves only the key.
+// check:changed scans lib/testing/workload-archive/**
 import { cpSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { expect, test } from 'bun:test';

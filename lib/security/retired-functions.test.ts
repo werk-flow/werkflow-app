@@ -1,3 +1,4 @@
+// check:changed scans supabase/migrations/*.sql {app,components,hooks,lib,packages}/**/*.{ts,tsx} supabase/functions/**/*.ts
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -46,6 +47,7 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
   generate_maintenance_due_work: 'app_private.generate_due_work_for_active_plan',
   get_user_admin_or_manager_org_ids: 'RLS policies',
   get_user_org_ids: 'RLS policies',
+  issue_final_invoice: 'issue_final_invoice_with_allowances',
   link_maintenance_due_visit: 'create_maintenance_visit_job',
   list_installed_equipment_lineage: 'list_open_maintenance_visit_findings',
   open_time_account: 'open_time_accounts',
@@ -98,6 +100,8 @@ const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
     'the deployed production build pages the Wartung workspace through it; read_maintenance_workspace_page replaced it, so drop it in the first migration after the next production release',
   list_open_request_attention:
     'the deployed production build reads open requests through it; read_manager_attention_sets replaced it, so drop it in the first migration after the next production release',
+  open_supplier_catalog_import:
+    'the deployed production build opens a wholesaler delivery through it; open_supplier_catalog_batch replaced it (werk-flow/werkflow-planning#770), so drop it in the first migration after the next production release',
   renew_employee_capability:
     'the deployed production build still calls it; drop it in the first migration after the next production release',
 };

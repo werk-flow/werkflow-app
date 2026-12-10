@@ -1,3 +1,4 @@
+// check:changed scans app/**/route.{ts,tsx,js,jsx,mjs}
 import { describe, expect, test } from 'bun:test';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

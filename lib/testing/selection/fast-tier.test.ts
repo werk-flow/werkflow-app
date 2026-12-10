@@ -1,4 +1,5 @@
 // A CI run's cheap groups are the ones its diff can break, and all of a kind when it cannot tell.
+// check:changed scans **
 import { expect, spyOn, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';

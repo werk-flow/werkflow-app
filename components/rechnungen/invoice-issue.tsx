@@ -15,6 +15,7 @@ import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { fileInvoiceOriginal, issueInvoice } from '@/lib/invoices/issue-actions';
 import type { IssueFinding } from '@/lib/invoices/issue-model';
+import { allowancePercentOf } from '@/lib/invoices/prepayment-skonto';
 import type { InvoiceDetail } from '@/lib/invoices/types';
 import { formatGermanDate } from '@/lib/utils';
 import { INVOICE_FAILURE_MESSAGES } from './invoice-failure-messages';
@@ -33,7 +34,7 @@ export function IssueInvoiceButton({
   onFindings,
   releasing = false,
 }: {
-  invoice: Pick<InvoiceDetail, 'id' | 'version' | 'kind' | 'deductions'>;
+  invoice: Pick<InvoiceDetail, 'id' | 'version' | 'kind' | 'deductions' | 'allowances'>;
   /** The editor holds changes the draft does not have yet. */
   unsaved: boolean;
   onFindings: (findings: IssueFinding[]) => void;
@@ -44,11 +45,12 @@ export function IssueInvoiceButton({
   const { showBanner } = useBanner();
   const [attemptKey] = useState(() => crypto.randomUUID());
   const { run } = useServerAction(issueInvoice);
-  // The draft's version and a Schlussrechnung's instalments as the office saw them when it opened the
-  // confirmation, not after a refresh.
-  const seen = useRef<{ version: number; deductions: string[] }>({
+  // The draft's version and a Schlussrechnung's instalments and Skonto as the office saw them when it
+  // opened the confirmation, not after a refresh.
+  const seen = useRef<{ version: number; deductions: string[]; skonto: number | null }>({
     version: invoice.version,
     deductions: [],
+    skonto: null,
   });
   return (
     <ConfirmActionDialog
@@ -57,6 +59,7 @@ export function IssueInvoiceButton({
           seen.current = {
             version: invoice.version,
             deductions: [...new Set(invoice.deductions.map((entry) => entry.invoiceId))],
+            skonto: allowancePercentOf(invoice.allowances),
           };
         }
       }}
@@ -81,7 +84,10 @@ export function IssueInvoiceButton({
           expectedVersion: seen.current.version,
           attemptKey,
           // A Schlussrechnung deducts what the page showed, or the server asks for a reload.
-          ...(invoice.kind === 'schlussrechnung' && { deductedInvoiceIds: seen.current.deductions }),
+          ...(invoice.kind === 'schlussrechnung' && {
+            deductedInvoiceIds: seen.current.deductions,
+            expectedSkontoBasisPoints: seen.current.skonto,
+          }),
         }).catch(() => null);
         if (!result) return ISSUE_FAILED;
         if (!result.success) {
