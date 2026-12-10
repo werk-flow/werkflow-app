@@ -122,7 +122,8 @@ export function customerCreateDialog(page: Page): Locator {
 }
 
 export function customerFormField(scope: Locator, field: keyof typeof CUSTOMER_FORM_FIELDS): Locator {
-  return scope.getByLabel(CUSTOMER_FORM_FIELDS[field]);
+  // „E-Mail“ is also the end of „Rechnungs-E-Mail“, so the email field matches its label exactly.
+  return scope.getByLabel(CUSTOMER_FORM_FIELDS[field], { exact: field === 'email' });
 }
 
 /** Fields of the contact, follow-up, preference and contact-warning dialogs, by their DOM id. */
