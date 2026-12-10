@@ -110,7 +110,16 @@ export function continuationCalls(top: ts.Expression, checker?: ts.TypeChecker):
   const binding = boundIdentifier(top);
   if (!binding) return [];
   const symbol = checker?.getSymbolAtLocation(binding);
-  if (checker && !symbol) return [];
+  const declaration = symbol?.valueDeclaration;
+  // Mutable bindings can name several executed builders. Their filters must
+  // stay inline with each mutation; syntax-only callers keep their old walk.
+  if (
+    checker &&
+    (!declaration ||
+      !ts.isVariableDeclaration(declaration) ||
+      (declaration.parent.flags & ts.NodeFlags.Const) === 0)
+  )
+    return [];
   const scope = enclosingFunction(top) ?? top.getSourceFile();
   const calls: ChainCall[] = [];
   ts.forEachChild(scope, function visit(node) {

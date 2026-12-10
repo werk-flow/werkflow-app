@@ -159,7 +159,9 @@ function sqlCompares(
     const code = outerLevel(outsideQuotes(statement));
     if (!SQL_WRITE.test(code)) return [];
     const where = /\bwhere\b/.exec(code)?.index;
-    return where === undefined ? [] : [statement.slice(where)];
+    if (where === undefined) return [];
+    const returning = /\breturning\b/.exec(code.slice(where))?.index;
+    return [statement.slice(where, returning === undefined ? undefined : where + returning)];
   });
   const predicates = [...refusals, ...writes];
   // A JSON object containing a revision is not itself that revision. Compare

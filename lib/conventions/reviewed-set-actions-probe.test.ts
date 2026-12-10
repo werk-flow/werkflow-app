@@ -262,3 +262,24 @@ test('qualified or repeated casts still leave an id-only JSON extraction', () =>
     expect(scan(query, database)).toEqual(finding);
   }
 });
+
+test('a rebound builder cannot borrow a later mutation filter', () => {
+  const query = `let q = db.from('items').delete();
+    await q.eq('id', parsed.data.importId);
+    q = db.from('items').delete();
+    await q.eq('id', parsed.data.importId).eq('digest', parsed.data.priceFingerprint);`;
+  expect(scan(action(query))).toEqual(finding);
+  const inline = `let q = db.from('items').delete().eq('digest', parsed.data.priceFingerprint);
+    await q.eq('id', parsed.data.importId);
+    q = db.from('items').delete().eq('digest', parsed.data.priceFingerprint);
+    await q.eq('id', parsed.data.importId);`;
+  expect(scan(action(inline))).toEqual([]);
+});
+
+test('a RETURNING comparison is an answer, not the mutation predicate', () => {
+  const database = (where: string, returning: string): string =>
+    `create function public.confirm_supplier_catalog_import(p_import_id uuid, p_price_fingerprint text) returns boolean language sql as $$ update public.items set price = 1 where ${where} returning ${returning} $$;`;
+  const query = action(write('parsed.data.priceFingerprint'));
+  expect(scan(query, database('id = p_import_id', 'digest = p_price_fingerprint'))).toEqual(finding);
+  expect(scan(query, database('id = p_import_id and digest = p_price_fingerprint', 'true'))).toEqual([]);
+});

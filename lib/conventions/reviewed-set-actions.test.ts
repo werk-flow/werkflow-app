@@ -44,7 +44,7 @@ const findings = unguardedReviewedSetActions(
 test('confirm, discard, remove, book and submit actions write the rows the user reviewed', () => {
   expect(
     findings.filter((key) => !(key in EXISTING_REVIEWED_SET_GAPS) && !(key in REVIEWED_ACTION_EXEMPTIONS)),
-    'Take an expected revision, preview digest or shown ids in the input schema and pass it to the write predicate (docs/technical/code-quality.md#write-related-rows).',
+    'Take an expected revision, preview digest or shown ids in the input schema and pass it to the write predicate. Put filters inline on mutations bound to mutable variables (docs/technical/code-quality.md#write-related-rows).',
   ).toEqual([]);
 });
 test('resolved reviewed-set gaps leave the shrinking list', () => {
