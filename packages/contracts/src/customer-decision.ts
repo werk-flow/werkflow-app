@@ -8,7 +8,11 @@ import { z } from './zod';
 // revision holds at most one decision.
 
 /** The customer's answer to a customer-facing revision. */
-export const CUSTOMER_DECISION_TYPES = ['customer_acknowledged', 'customer_reserved', 'customer_refused'] as const;
+export const CUSTOMER_DECISION_TYPES = [
+  'customer_acknowledged',
+  'customer_reserved',
+  'customer_refused',
+] as const;
 
 type CustomerDecisionType = (typeof CUSTOMER_DECISION_TYPES)[number];
 

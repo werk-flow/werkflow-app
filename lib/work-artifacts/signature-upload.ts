@@ -16,12 +16,12 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 type SignatureTarget = { kind: 'job'; jobId: string } | { kind: 'project'; projectId: string };
 
 /** The work an artifact of the caller's organization documents; the upload goes to it. */
-export async function signatureUploadTarget(
+export async function readSignatureUploadTarget(
   context: ActionContext,
   artifactId: string,
 ): Promise<ActionResult<{ target: SignatureTarget }, 'load_failed' | 'work_artifact_not_found'>> {
   const { data: artifact, error } = await loggedRead(
-    'signatureUploadTarget: work_artifacts read failed',
+    'readSignatureUploadTarget: work_artifacts read failed',
     createSupabaseAdminClient()
       .from('work_artifacts')
       .select('job_id, project_id')
@@ -98,7 +98,7 @@ export async function createPhoneSignatureUploadTicket(
     signature: { artifactId: string; revisionId: string };
   },
 ): Promise<PhoneSignatureTicketResult> {
-  const target = await signatureUploadTarget(context, request.signature.artifactId);
+  const target = await readSignatureUploadTarget(context, request.signature.artifactId);
   if (!target.success) return target;
   // The phone documents jobs; a project's Arbeitsnachweis, or another job's, is not this upload's.
   if (target.target.kind !== 'job' || target.target.jobId !== request.jobId)

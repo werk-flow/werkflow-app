@@ -6,7 +6,7 @@ import type { DocumentUploadTicketResult } from '@/lib/documents/types';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
-import { reserveSignatureUpload, signatureUploadTarget } from './signature-upload';
+import { reserveSignatureUpload, readSignatureUploadTarget } from './signature-upload';
 
 // The signature upload of an Arbeitsnachweis. It lives apart from actions.ts,
 // which the work-evidence fixtures load without the document actions.
@@ -26,7 +26,7 @@ export async function createWorkArtifactSignatureUploadTicket(
   const { artifactId, ...file } = parsed.data;
   const auth = await authenticateAndAuthorize();
   if (!auth.success) return auth;
-  const target = await signatureUploadTarget(auth.context, artifactId);
+  const target = await readSignatureUploadTarget(auth.context, artifactId);
   if (!target.success) return target;
   const ticket = await createDocumentUploadTicket({ ...target.target, ...file });
   if (!ticket.success) return ticket;

@@ -55,7 +55,7 @@ type CustomerDecisionResult = ActionResult<
   CustomerDecisionRefusal
 >;
 
-function refusalOf(error: { message?: string }): CustomerDecisionRefusal {
+function decisionRefusalOf(error: { message?: string }): CustomerDecisionRefusal {
   const known = REFUSALS.find((code) => code === error.message);
   if (known) return known;
   logError('recordCustomerDecision: record failed', error);
@@ -109,9 +109,10 @@ export async function recordCustomerDecision(
             p_signature_document_id: input.signature?.documentId ?? null,
           }),
         );
-  if (error) return { success: false, error: refusalOf(error) };
+  if (error) return { success: false, error: decisionRefusalOf(error) };
   const status = isJsonRecord(data) ? statusSchema.safeParse(data.status) : null;
-  if (!isJsonRecord(data) || !status?.success) return { success: false, error: 'work_artifact_action_failed' };
+  if (!isJsonRecord(data) || !status?.success)
+    return { success: false, error: 'work_artifact_action_failed' };
   revalidateWorkEvidenceViews();
   return {
     success: true,

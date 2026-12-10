@@ -126,7 +126,7 @@ do $$
 declare
   v_org constant uuid := '71800000-0000-4000-8000-000000000010';
   v_worker constant uuid := '71800000-0000-4000-8000-000000000002';
-  v_content constant jsonb := '{"summary":"Anlage geprüft","performedWork":"Brenner gereinigt","visitStartedAt":"2026-12-01T06:00:00Z","visitEndedAt":"2026-12-01T07:00:00Z"}';
+  v_content constant jsonb := '{"summary":"Anlage geprüft","performedWork":"Brenner gereinigt","visitStartedAt":"2037-12-01T06:00:00Z","visitEndedAt":"2037-12-01T07:00:00Z"}';
   v_report record;
 begin
   for v_report in select * from (values
@@ -232,9 +232,9 @@ begin
     pg_temp.decide_sql(2, '71800000-0000-4000-8000-000000000090', '71800000-0000-4000-8000-000000000060',
       '71800000-0000-4000-8000-000000000061'), 'work_artifact_is_voided');
   if exists (select 1 from public.work_artifact_actions where id = '71800000-0000-4000-8000-000000000090')
-    or pg_temp.decisions_on('71800000-0000-4000-8000-000000000041') <> 0
-    or pg_temp.decisions_on('71800000-0000-4000-8000-000000000051') <> 0
-    or pg_temp.decisions_on('71800000-0000-4000-8000-000000000052') <> 0
+    or pg_temp.decisions_on('71800000-0000-4000-8000-000000000041') is distinct from 0
+    or pg_temp.decisions_on('71800000-0000-4000-8000-000000000051') is distinct from 0
+    or pg_temp.decisions_on('71800000-0000-4000-8000-000000000052') is distinct from 0
   then raise exception 'a refused decision recorded an action'; end if;
 end;
 $$;
@@ -268,7 +268,7 @@ begin
     pg_temp.decide_sql(2, '71800000-0000-4000-8000-000000000091', '71800000-0000-4000-8000-000000000070',
       '71800000-0000-4000-8000-000000000071', '71800000-0000-4000-8000-000000000092',
       '71800000-0000-4000-8000-000000000084'), 'work_artifact_signature_upload_missing');
-  if pg_temp.decisions_on('71800000-0000-4000-8000-000000000071') <> 0 then
+  if pg_temp.decisions_on('71800000-0000-4000-8000-000000000071') is distinct from 0 then
     raise exception 'a refused signature left a decision on the revision';
   end if;
 end;
@@ -306,8 +306,8 @@ begin
   v_result := pg_temp.decide(2, '71800000-0000-4000-8000-000000000094', '71800000-0000-4000-8000-000000000030',
     '71800000-0000-4000-8000-000000000031', null, '71800000-0000-4000-8000-000000000095',
     '71800000-0000-4000-8000-000000000081');
-  if not (v_result->>'duplicate')::boolean or (v_result->>'version')::bigint <> v_version
-    or pg_temp.decisions_on('71800000-0000-4000-8000-000000000031') <> 3
+  if not (v_result->>'duplicate')::boolean or (v_result->>'version')::bigint is distinct from v_version
+    or pg_temp.decisions_on('71800000-0000-4000-8000-000000000031') is distinct from 3
   then raise exception 'a resend recorded again or answered another result: %', v_result; end if;
 
   perform pg_temp.expect_refusal('the same operation id with another reason', format(
@@ -324,8 +324,8 @@ begin
   perform pg_temp.expect_refusal('an operation id another action holds',
     pg_temp.decide_sql(2, '71800000-0000-4000-8000-000000000093', '71800000-0000-4000-8000-000000000070',
       '71800000-0000-4000-8000-000000000071'), 'work_artifact_action_idempotency_conflict');
-  if pg_temp.decisions_on('71800000-0000-4000-8000-000000000031') <> 3
-    or pg_temp.decisions_on('71800000-0000-4000-8000-000000000071') <> 0
+  if pg_temp.decisions_on('71800000-0000-4000-8000-000000000031') is distinct from 3
+    or pg_temp.decisions_on('71800000-0000-4000-8000-000000000071') is distinct from 0
   then raise exception 'a refused resend or second decision wrote an action'; end if;
 
   -- The office corrects the decided report with a new revision; the resend still answers replayed.
@@ -335,7 +335,7 @@ begin
     p_revision_id => '71800000-0000-4000-8000-000000000032',
     p_job_id => '71800000-0000-4000-8000-000000000020', p_project_id => null, p_kind => 'work_report',
     p_visibility => 'customer_facing', p_title => 'Arbeitsbericht',
-    p_content => '{"summary":"Anlage geprüft","performedWork":"Brenner gereinigt und Ventil getauscht","visitStartedAt":"2026-12-01T06:00:00Z","visitEndedAt":"2026-12-01T07:00:00Z"}'::jsonb,
+    p_content => '{"summary":"Anlage geprüft","performedWork":"Brenner gereinigt und Ventil getauscht","visitStartedAt":"2037-12-01T06:00:00Z","visitEndedAt":"2037-12-01T07:00:00Z"}'::jsonb,
     p_captured_at => now(), p_correction_reason => 'Ventiltausch ergänzt',
     p_corrects_revision_id => '71800000-0000-4000-8000-000000000031',
     p_expected_version => (select version from public.work_artifacts where id = '71800000-0000-4000-8000-000000000030'),
@@ -343,7 +343,7 @@ begin
   v_result := pg_temp.decide(2, '71800000-0000-4000-8000-000000000094', '71800000-0000-4000-8000-000000000030',
     '71800000-0000-4000-8000-000000000031', null, '71800000-0000-4000-8000-000000000095',
     '71800000-0000-4000-8000-000000000081');
-  if not (v_result->>'duplicate')::boolean or pg_temp.decisions_on('71800000-0000-4000-8000-000000000032') <> 0
+  if not (v_result->>'duplicate')::boolean or pg_temp.decisions_on('71800000-0000-4000-8000-000000000032') is distinct from 0
   then raise exception 'a resend after a later revision did not answer replayed: %', v_result; end if;
 end;
 $$;
