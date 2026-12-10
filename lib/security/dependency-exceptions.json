@@ -89,6 +89,57 @@
         "Re-reviewed on 2026-12-03 for the workspace packages @werkflow/database-types and @werkflow/contracts (werk-flow/werkflow-planning#693), which add only zod 4.6.7, already a dependency, and no other package: bun pm why minimatch@10.2.6 still shows only @oclif/core 4.14.0 and readdir-glob 3.0.0, both under the dev dependency browse 0.12.0.",
         "Re-reviewed on 2026-12-04 for werk-flow/werkflow-planning#695: the Expo SDK 58 app in apps/mobile with expo, expo-router, react-native 0.88.1 and their packages, and React 19.3.0 for both apps: bun pm why minimatch@10.2.6 shows @oclif/core 4.14.0 and readdir-glob 3.0.0 under the dev dependency browse 0.12.0, and @expo/fingerprint 0.22.0 under expo 58.1.1 of the workspace @werkflow/mobile. @expo/fingerprint loads minimatch only in build/utils/Path.js to match ignore paths and has no escape() call; Metro bundles no part of it."
       ]
+    },
+    {
+      "package": "css-what",
+      "version": "6.2.2",
+      "advisory": "https://github.com/advisories/GHSA-4x64-245j-54h4",
+      "severity": "moderate",
+      "paths": ["css-what"],
+      "reviewedOn": "2026-12-10",
+      "expiresOn": "2027-01-09",
+      "rationale": "css-what before 8.1.0: raw CSS structural delimiters accepted and re-emitted in selectors (scope escape, CSS injection in consumers). css-what 6.2.2 is installed only through the dev dependency browse 0.12.0, the Browserbase CLI agents run on their own machines (browse -> node-html-markdown 1.3.0 -> node-html-parser 6.1.13 -> css-select 5.2.2 -> css-what). css-what parses and serializes CSS selector strings; css-select calls it only from node-html-parser's querySelector, querySelectorAll and closest, and neither node-html-markdown nor any code in this repository calls those, so no selector string, from a page or anyone else, reaches css-what, and nothing of it enters the deployed application. Only css-what 8.1.0 fixes it, an ESM-only major version css-select 5 (^6.1.0) does not accept; the newest node-html-parser 9.0.17 still requires css-select ^5.1.0, and Bun has no nested override. Decided by the agent on 2026-12-10 under the CI alert werk-flow/werkflow-app#930, a Tier 3 decision on the verified dev-only path that never calls the parser, as for the minimatch exceptions under browse; an agent may renew it for 30 days after a re-review while every path stays inside browse and nothing calls a selector API. Remove it as soon as the chain accepts css-what 8.1.0.",
+      "evidence": [
+        "https://github.com/advisories/GHSA-4x64-245j-54h4",
+        "GitHub advisory database: published 2026-12-10, affects css-what below 8.1.0; bun audit in the main release run 48457693686 on 1eb8cee26 reported it as moderate.",
+        "bun pm why css-what on 2026-12-10: css-what 6.2.2 <- css-select 5.2.2 <- node-html-parser 6.1.13 <- node-html-markdown 1.3.0 <- browse 0.12.0, a dev dependency; no other path.",
+        "grep on 2026-12-10: node-html-parser calls css-select only in querySelector, querySelectorAll and closest; node-html-markdown dist calls none of them, and no file outside node_modules imports css-what, css-select, node-html-parser or node-html-markdown.",
+        "npm registry on 2026-12-10: css-what 8.1.0 is the first fixed and latest version (type module); css-select 7.0.0 requires css-what ^8.0.0, but node-html-parser 9.0.17 still requires css-select ^5.1.0 and node-html-markdown 2.0.0 requires node-html-parser ^6.1.13."
+      ]
+    },
+    {
+      "package": "css-what",
+      "version": "6.2.2",
+      "advisory": "https://github.com/advisories/GHSA-2xp8-p559-r942",
+      "severity": "moderate",
+      "paths": ["css-what"],
+      "reviewedOn": "2026-12-10",
+      "expiresOn": "2027-01-09",
+      "rationale": "css-what before 8.1.0: deeply nested selectors overflow the parser call stack. css-what 6.2.2 is installed only through the dev dependency browse 0.12.0, the Browserbase CLI agents run on their own machines (browse -> node-html-markdown 1.3.0 -> node-html-parser 6.1.13 -> css-select 5.2.2 -> css-what). css-what parses and serializes CSS selector strings; css-select calls it only from node-html-parser's querySelector, querySelectorAll and closest, and neither node-html-markdown nor any code in this repository calls those, so no selector string, from a page or anyone else, reaches css-what, and nothing of it enters the deployed application. Only css-what 8.1.0 fixes it, an ESM-only major version css-select 5 (^6.1.0) does not accept; the newest node-html-parser 9.0.17 still requires css-select ^5.1.0, and Bun has no nested override. Decided by the agent on 2026-12-10 under the CI alert werk-flow/werkflow-app#930, a Tier 3 decision on the verified dev-only path that never calls the parser, as for the minimatch exceptions under browse; an agent may renew it for 30 days after a re-review while every path stays inside browse and nothing calls a selector API. Remove it as soon as the chain accepts css-what 8.1.0.",
+      "evidence": [
+        "https://github.com/advisories/GHSA-2xp8-p559-r942",
+        "GitHub advisory database: published 2026-12-10, affects css-what below 8.1.0; bun audit in the main release run 48457693686 on 1eb8cee26 reported it as moderate.",
+        "bun pm why css-what on 2026-12-10: css-what 6.2.2 <- css-select 5.2.2 <- node-html-parser 6.1.13 <- node-html-markdown 1.3.0 <- browse 0.12.0, a dev dependency; no other path.",
+        "grep on 2026-12-10: node-html-parser calls css-select only in querySelector, querySelectorAll and closest; node-html-markdown dist calls none of them, and no file outside node_modules imports css-what, css-select, node-html-parser or node-html-markdown.",
+        "npm registry on 2026-12-10: css-what 8.1.0 is the first fixed and latest version (type module); css-select 7.0.0 requires css-what ^8.0.0, but node-html-parser 9.0.17 still requires css-select ^5.1.0 and node-html-markdown 2.0.0 requires node-html-parser ^6.1.13."
+      ]
+    },
+    {
+      "package": "css-what",
+      "version": "6.2.2",
+      "advisory": "https://github.com/advisories/GHSA-9j36-46c5-8qff",
+      "severity": "moderate",
+      "paths": ["css-what"],
+      "reviewedOn": "2026-12-10",
+      "expiresOn": "2027-01-09",
+      "rationale": "css-what before 8.1.0: serializing deeply nested selector ASTs exhausts the call stack. css-what 6.2.2 is installed only through the dev dependency browse 0.12.0, the Browserbase CLI agents run on their own machines (browse -> node-html-markdown 1.3.0 -> node-html-parser 6.1.13 -> css-select 5.2.2 -> css-what). css-what parses and serializes CSS selector strings; css-select calls it only from node-html-parser's querySelector, querySelectorAll and closest, and neither node-html-markdown nor any code in this repository calls those, so no selector string, from a page or anyone else, reaches css-what, and nothing of it enters the deployed application. Only css-what 8.1.0 fixes it, an ESM-only major version css-select 5 (^6.1.0) does not accept; the newest node-html-parser 9.0.17 still requires css-select ^5.1.0, and Bun has no nested override. Decided by the agent on 2026-12-10 under the CI alert werk-flow/werkflow-app#930, a Tier 3 decision on the verified dev-only path that never calls the parser, as for the minimatch exceptions under browse; an agent may renew it for 30 days after a re-review while every path stays inside browse and nothing calls a selector API. Remove it as soon as the chain accepts css-what 8.1.0.",
+      "evidence": [
+        "https://github.com/advisories/GHSA-9j36-46c5-8qff",
+        "GitHub advisory database: published 2026-12-10, affects css-what below 8.1.0; bun audit in the main release run 48457693686 on 1eb8cee26 reported it as moderate.",
+        "bun pm why css-what on 2026-12-10: css-what 6.2.2 <- css-select 5.2.2 <- node-html-parser 6.1.13 <- node-html-markdown 1.3.0 <- browse 0.12.0, a dev dependency; no other path.",
+        "grep on 2026-12-10: node-html-parser calls css-select only in querySelector, querySelectorAll and closest; node-html-markdown dist calls none of them, and no file outside node_modules imports css-what, css-select, node-html-parser or node-html-markdown.",
+        "npm registry on 2026-12-10: css-what 8.1.0 is the first fixed and latest version (type module); css-select 7.0.0 requires css-what ^8.0.0, but node-html-parser 9.0.17 still requires css-select ^5.1.0 and node-html-markdown 2.0.0 requires node-html-parser ^6.1.13."
+      ]
     }
   ]
 }
