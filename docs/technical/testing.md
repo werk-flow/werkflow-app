@@ -44,7 +44,7 @@ Money, time and date rules get property tests of their spec's invariants.
 3. `bun run test:plan` shows why each group runs.
 4. Once, committed, before `gh pr ready`: `bun run test:verify` ([on Boat](boat-verification.md)).
 
-A unit test listing repository files declares them: `// check:changed scans <globs>` (Tier 2, `lib/testing/runner/repository-listing-guard.ts`).
+Unit tests declare files they list: `// check:changed scans <globs>` (Tier 2, `lib/testing/runner/repository-listing-guard.ts`).
 
 ### Wait for a long run
 
