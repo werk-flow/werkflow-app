@@ -189,10 +189,12 @@ import { readdirSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
+import { $ } from 'bun';
 import { listProductSources } from ${JSON.stringify(join(repositoryRoot, 'lib/conventions/product-sources'))};
 import { documents } from './helper';
-test('lists a temporary and an ignored folder, through a declaring helper and the product walker, and no missing path', async () => {
+test('lists a temporary and an ignored folder, through a declaring helper and the product walker, and no missing path or unstarted shell', async () => {
   readdirSync(tmpdir());
+  void $\`git ls-files supabase/tests\`.cwd(root);
   await readdir(root + '/node_modules/.bin');
   documents(root);
   listProductSources(['hooks']);
@@ -301,7 +303,23 @@ test('lists', async () => { await $\`git ls-files \${{ raw: 'supabase/templates'
 import { test } from 'bun:test';
 test('scans', () => { [...new Bun.Glob('tests/*/support/*.ts').scanSync({ cwd: root })]; });`,
   );
+  const matching = probe(
+    folder,
+    'matching.test.ts',
+    `// check:changed scans tests/**/*.ts
+import { test } from 'bun:test';
+test('scans', () => { [...new Bun.Glob('tests/**/*.json').scanSync({ cwd: root })]; });`,
+  );
+  const matchingAsync = probe(
+    folder,
+    'matching-async.test.ts',
+    `// check:changed scans tests/golden/*.ts
+import { test } from 'bun:test';
+test('scans', async () => { await Array.fromAsync(new Bun.Glob('golden/*.json').scan(root + '/tests')); });`,
+  );
   const run = await runProbes(
+    matching,
+    matchingAsync,
     reading,
     listing,
     scanning,
@@ -323,6 +341,12 @@ test('scans', () => { [...new Bun.Glob('tests/*/support/*.ts').scanSync({ cwd: r
     `[unit-listings] ${segments} lists tests and the folders below it (Glob.scanSync), which no // check:changed scans glob covers at tests/`,
   );
   expect(run.code, run.output).toBe(1);
+  expect(run.output).toContain(
+    `[unit-listings] ${matching} lists tests/golden/route-renders.json (Glob.scanSync), which no // check:changed scans glob matches. Declare it, narrowed to what the test reads: // check:changed scans tests/**/*.json`,
+  );
+  expect(run.output).toContain(
+    `[unit-listings] ${matchingAsync} lists tests/golden/route-renders.json (Glob.scan), which no // check:changed scans glob matches. Declare it, narrowed to what the test reads: // check:changed scans tests/golden/*.json`,
+  );
   expect(run.output).toContain(`[unit-listings] ${walking} lists hooks (readdirSync)`);
   expect(run.output).toContain(
     `[unit-listings] ${recursive} lists supabase and the folders below it (readdirSync), which no // check:changed scans glob covers at supabase/`,

@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as fsPromises from 'node:fs/promises';
-import { basename, isAbsolute, relative, resolve, sep } from 'node:path';
+import { basename, isAbsolute, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { importedFiles } from '../../conventions/module-specifier';
 import { SCRIPT_FLAG, SHELLS, program, readShell } from '../../security/shell-words';
@@ -12,12 +12,14 @@ import { SCRIPT_FLAG, SHELLS, program, readShell } from '../../security/shell-wo
 // read, Glob scan and git listing the running test file makes, directly or through any module, and
 // fails the file when one lists a repository path that neither the file's globs nor those of a
 // module it imports reach. A recursive listing (a recursive read or copy, a git listing, a `**`
-// scan) needs a glob that reaches each folder below its path. A path outside the repository, such
-// as a temporary folder, or one .gitignore ignores is no tracked file and needs no declaration.
+// scan) needs a glob that reaches each folder below its path, and each file a Glob scan returns
+// needs a glob that matches it. A path outside the repository, such as a temporary folder, or one
+// .gitignore ignores is no tracked file and needs no declaration.
 //
 // Its limits: a listing in a child process that does not load the preload goes unseen, and one a
-// test leaves running after its file ends counts against the next file. `fs.glob` goes unwatched:
-// the repository's Node types do not declare it, so no test can call it.
+// test leaves running after its file ends counts against the next file. `fs.glob` and the Bun
+// shell's `run()` go unwatched: the repository's Node and Bun types do not declare them, so no test
+// can call them.
 
 /** A declaration of the repository files a file lists. */
 const DECLARATION = /^\/\/ check:changed scans (.+)$/gm;
@@ -245,6 +247,14 @@ interface Reading {
 }
 /** Checks one listing. */
 type Check = (target: unknown, how: string, reading?: Reading) => void;
+/** A Glob scan: its method, the folder it scans and its pattern. */
+interface Scan {
+  how: string;
+  cwd: string;
+  pattern: string;
+}
+/** Checks one path a Glob scan returned. */
+type CheckScanned = (path: string, scan: Scan) => void;
 type MockModule = (name: string, factory: () => Record<string, unknown>) => unknown;
 
 const realFs = { ...fs };
@@ -294,6 +304,23 @@ class Listings {
     const glob = path === '' ? '**' : `${path}/**`;
     this.failures.set(file, [
       `[unit-listings] ${file} lists ${shown}${recursive ? ' and the folders below it' : ''} (${how}), which no // check:changed scans glob covers${where}. Declare it, narrowed to what the test reads: // check:changed scans ${glob}`,
+    ]);
+  };
+
+  /**
+   * A file a Glob scan returned needs a glob that matches it, as selection matches a changed file
+   * (convention-test-inputs.ts); reaching its folder is not enough.
+   */
+  checkScanned: CheckScanned = (scanned, { how, cwd, pattern }) => {
+    const absolute = resolve(cwd, scanned);
+    const path = this.repositoryPath(absolute);
+    const file = Bun.main;
+    if (path === undefined || this.failures.has(file)) return;
+    if (this.inheritedGlobs(file).some((glob) => matches(glob, path))) return;
+    if (this.isIgnored(path)) return;
+    const glob = posix.join(this.repositoryPath(resolve(cwd)) ?? '', pattern);
+    this.failures.set(file, [
+      `[unit-listings] ${file} lists ${path} (${how}), which no // check:changed scans glob matches. Declare it, narrowed to what the test reads: // check:changed scans ${glob}`,
     ]);
   };
 
@@ -495,8 +522,11 @@ function checkListings(check: Check, listings: Listing[], { how, cwd }: { how: s
     if (realFs.existsSync(path)) check(path, how, { cwd, namesFile: true, recursive, excluded });
 }
 
-/** Glob scans: one lists the fixed part of each pattern its braces spell out, under the folder it scans. */
-function watchGlobs(check: Check): void {
+/**
+ * Glob scans: one lists the fixed part of each pattern its braces spell out, under the folder it
+ * scans, and each path it returns.
+ */
+function watchGlobs(check: Check, checkScanned: CheckScanned): void {
   const patterns = new WeakMap<Bun.Glob, string>();
   class Glob extends RealGlob {
     constructor(pattern: string) {
@@ -504,29 +534,43 @@ function watchGlobs(check: Check): void {
       patterns.set(this, pattern);
     }
   }
-  const scans: ('scan' | 'scanSync')[] = ['scan', 'scanSync'];
-  for (const name of scans) {
-    const real = RealGlob.prototype[name];
-    Object.defineProperty(RealGlob.prototype, name, {
-      value: function (this: Bun.Glob, options?: unknown): unknown {
-        const cwd =
-          typeof options === 'string'
-            ? options
-            : isRecord(options) && typeof options.cwd === 'string'
-              ? options.cwd
-              : process.cwd();
-        for (const pattern of expandedBraces(patterns.get(this) ?? '')) {
-          const fixed = fixedPart(pattern);
-          const within = pattern.slice(fixed.length).replace(/^\//, '');
-          // A pattern past one segment lists the folders below that it can reach.
-          const recursive = within.includes('/') || within.includes('**');
-          // A pattern without a glob names one file.
-          check(fixed, `Glob.${name}`, { cwd, recursive, within, namesFile: within === '' });
-        }
-        return Reflect.apply(real, this, [options]);
-      },
-    });
+  const listed = (glob: Bun.Glob, how: string, options?: string | Bun.GlobScanOptions): Scan => {
+    const cwd = typeof options === 'string' ? options : (options?.cwd ?? process.cwd());
+    const pattern = patterns.get(glob) ?? '';
+    for (const part of expandedBraces(pattern)) {
+      const fixed = fixedPart(part);
+      const within = part.slice(fixed.length).replace(/^\//, '');
+      // A pattern past one segment lists the folders below that it can reach.
+      const recursive = within.includes('/') || within.includes('**');
+      // A pattern without a glob names one file.
+      check(fixed, how, { cwd, recursive, within, namesFile: within === '' });
+    }
+    return { how, cwd, pattern };
+  };
+  function* checked(paths: Iterable<string>, scan: Scan): Generator<string> {
+    for (const path of paths) {
+      checkScanned(path, scan);
+      yield path;
+    }
   }
+  async function* checkedAsync(paths: AsyncIterable<string>, scan: Scan): AsyncGenerator<string> {
+    for await (const path of paths) {
+      checkScanned(path, scan);
+      yield path;
+    }
+  }
+  const realScanSync = RealGlob.prototype.scanSync;
+  const realScan = RealGlob.prototype.scan;
+  Object.defineProperty(RealGlob.prototype, 'scanSync', {
+    value: function (this: Bun.Glob, options?: string | Bun.GlobScanOptions): IterableIterator<string> {
+      return checked(realScanSync.call(this, options), listed(this, 'Glob.scanSync', options));
+    },
+  });
+  Object.defineProperty(RealGlob.prototype, 'scan', {
+    value: function (this: Bun.Glob, options?: string | Bun.GlobScanOptions): AsyncIterableIterator<string> {
+      return checkedAsync(realScan.call(this, options), listed(this, 'Glob.scan', options));
+    },
+  });
   Object.defineProperty(Bun, 'Glob', { value: Glob });
 }
 
@@ -540,7 +584,8 @@ function shellWords(value: unknown): string {
 
 /**
  * Git listings in the Bun shell, which runs in the folder `.cwd()` names before it starts, or else
- * the one `$.cwd()` set for every later shell.
+ * the one `$.cwd()` set for every later shell. A command starts through `then`, which awaiting it
+ * and its `text()`, `json()` and other readers call; one built and never started lists nothing.
  */
 function watchShell(check: Check, top: string): void {
   const realShell = Bun.$;
@@ -570,9 +615,14 @@ function watchShell(check: Check, top: string): void {
             return Reflect.apply(setCwd, shell, [folder]);
           },
         });
-      queueMicrotask(() =>
-        checkListings(check, scriptListings(script, cwd, top), { how: `$\`${script}\``, cwd }),
-      );
+      const start = isRecord(shell) ? shell.then : undefined;
+      if (isRecord(shell) && typeof start === 'function')
+        Object.defineProperty(shell, 'then', {
+          value: (...callbacks: unknown[]): unknown => {
+            checkListings(check, scriptListings(script, cwd, top), { how: `$\`${script}\``, cwd });
+            return Reflect.apply(start, shell, callbacks);
+          },
+        });
       return shell;
     },
   });
@@ -590,7 +640,7 @@ export function registerRepositoryListingGuard(
   const listings = new Listings(repositoryRoot);
   watchFileSystem(listings.check, mockModule);
   watchLaunchers(listings.check, repositoryRoot);
-  watchGlobs(listings.check);
+  watchGlobs(listings.check, listings.checkScanned);
   watchShell(listings.check, repositoryRoot);
   return listings.failuresOf;
 }
