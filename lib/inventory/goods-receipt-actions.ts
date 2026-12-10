@@ -9,7 +9,7 @@ import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';
 import { bookGoodsReceiptInputSchema, type BookGoodsReceiptInput } from './goods-receipt-schemas';
 
-// Admin and Büro book what arrived of an order (migration 20271020230000).
+// Admin and Büro book what arrived of an order (migration 20271204110003).
 // book_goods_receipt rechecks the role and finds the order, its lines and the
 // Lager only inside the caller's organization.
 

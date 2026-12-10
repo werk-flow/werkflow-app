@@ -1,7 +1,7 @@
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 
-// Goods receipt of an order from a wholesaler (migration 20271020230000): the
+// Goods receipt of an order from a wholesaler (migration 20271204110003): the
 // office's input and the receipt history the order page shows. Admin and Büro
 // only; employees never reach them.
 

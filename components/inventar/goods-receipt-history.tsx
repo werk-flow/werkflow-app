@@ -1,4 +1,5 @@
 import { ListRow } from '@/components/ui/list-row';
+import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
 import type { GoodsReceipt } from '@/lib/inventory/goods-receipt-schemas';
 import { formatInventoryQuantity } from '@/lib/inventory/types';
@@ -9,10 +10,17 @@ export function GoodsReceiptHistory({
   receipts,
   workLabel,
 }: {
-  receipts: GoodsReceipt[];
+  /** Null when the history's read failed. */
+  receipts: GoodsReceipt[] | null;
   /** The order's job or project, for lines booked straight onto it. */
   workLabel: string;
 }) {
+  if (receipts === null)
+    return (
+      <RegionLoadError title="Die Wareneingänge konnten nicht geladen werden">
+        Die Bestellung und ihre Positionen sind aktuell. Versuche es noch einmal.
+      </RegionLoadError>
+    );
   if (receipts.length === 0) return null;
   return (
     <section className="space-y-3" aria-labelledby="order-receipts">

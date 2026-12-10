@@ -26,7 +26,8 @@
 --    reference (KI-18, werk-flow/werkflow-planning#544): it never commits,
 --    takes only transaction-scoped locks, and every refusal is a named
 --    exception that rolls the caller back. A repeat under the same operation
---    id, or of the same source, books once.
+--    id, or of the same source, books once; another person's repeat under
+--    the operation id is refused.
 -- 5. The caller names the order lines it showed with what they had received;
 --    a receipt against lines that changed since is refused.
 
@@ -229,14 +230,25 @@ begin
   then
     raise exception 'invalid_input';
   end if;
+  if exists (select 1 from jsonb_array_elements(p_expected_received_lines) shown
+    where jsonb_typeof(shown) <> 'object' or coalesce(shown ->> 'orderLineId', '') !~ v_uuid
+      or jsonb_typeof(shown -> 'receivedBaseQuantity') is distinct from 'number')
+  then
+    raise exception 'invalid_input';
+  end if;
+  -- The shown ids spelled as the database spells them, so an id in capitals names its line.
+  p_expected_received_lines := (select jsonb_agg(jsonb_build_object(
+      'orderLineId', (shown.value ->> 'orderLineId')::uuid, 'receivedBaseQuantity', shown.value -> 'receivedBaseQuantity')
+      order by shown.ordinality)
+    from jsonb_array_elements(p_expected_received_lines) with ordinality shown(value, ordinality));
 
   perform app_private.lock_inventory_manager(p_organization_id, p_actor_id);
   if not app_private.p1_24_has_effective_access(p_organization_id, p_actor_id) then
     raise exception 'not_authorized';
   end if;
 
-  -- A repeat answers the first receipt when it sent exactly the same; two concurrent calls
-  -- wait for each other here. Checked before any live state, which may have changed since.
+  -- A repeat answers the first receipt when the same person sent exactly the same; two
+  -- concurrent calls wait for each other here. Checked before any live state, which may have changed since.
   -- Not app_private.claim_write_attempt: service_role executes it, and a definer reaches no
   -- step any role executes (security.md, "Add a privileged function", point 1 (a)).
   -- The time in UTC, so a retry from a session in another time zone sends the same request.
@@ -250,7 +262,7 @@ begin
   select * into v_existing from public.inventory_goods_receipts receipt
   where receipt.organization_id = p_organization_id and receipt.operation_id = p_operation_id;
   if found then
-    if v_existing.request = v_request then return v_existing.id; end if;
+    if v_existing.request = v_request and v_existing.created_by = p_actor_id then return v_existing.id; end if;
     raise exception 'goods_receipt_idempotency_conflict';
   end if;
   if p_source_id is not null then
@@ -284,7 +296,7 @@ begin
       'receivedBaseQuantity', line.received_quantity_in_base_unit) order by shown.ordinality), '[]'::jsonb)
     from jsonb_array_elements(p_expected_received_lines) with ordinality shown(value, ordinality)
     join public.inventory_purchase_order_lines line
-      on line.id::text = shown.value ->> 'orderLineId'
+      on line.id = (shown.value ->> 'orderLineId')::uuid
       and line.order_id = v_order.id and line.organization_id = p_organization_id)
   then
     raise exception 'receipt_order_changed';
@@ -382,9 +394,16 @@ begin
       for share;
       if not found then raise exception 'work_changed'; end if;
     else
-      select project.execution_state_override into v_work_state from public.projects project
+      -- Without an override the project's state follows its jobs, so they are locked as well:
+      -- the cancellation of its last running job is seen.
+      perform 1 from public.projects project
       where project.id = v_order.project_id and project.organization_id = p_organization_id
       for share;
+      perform 1 from public.jobs job
+      where job.project_id = v_order.project_id and job.organization_id = p_organization_id
+      order by job.id
+      for share;
+      v_work_state := app_private.resolve_project_execution_state(v_order.project_id);
     end if;
     if v_work_state = 'cancelled' then raise exception 'work_cancelled'; end if;
   end if;

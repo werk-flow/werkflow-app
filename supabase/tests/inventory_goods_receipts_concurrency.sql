@@ -1,5 +1,5 @@
 -- Two receipts of one order at the same time (werk-flow/werkflow-planning#769,
--- migration 20271020230000_book_goods_receipts.sql). The order row serializes
+-- migration 20271204110003_book_goods_receipts.sql). The order row serializes
 -- its receipts: the second waits for the first, then sees that the line it
 -- showed has received since, so together they never book more than ordered. A concurrent repeat
 -- under the first receipt's operation id waits on its advisory lock and then

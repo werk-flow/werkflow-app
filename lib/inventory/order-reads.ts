@@ -228,7 +228,7 @@ export async function readPurchaseOrder(
     readOrderGoodsReceipts(admin, orgId, row.id),
   ]);
   if (!state || !target || !row.supplier || !names || hasRecordedUse === null || !receipts) {
-    logError('readPurchaseOrder: unexpected order shape, or names, use or receipts read failed');
+    logError('readPurchaseOrder: unexpected order shape, or names, use or Lager read failed');
     return { success: false, error: 'load_failed' };
   }
   return {

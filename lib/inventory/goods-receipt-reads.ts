@@ -8,18 +8,19 @@ import type { GoodsReceipt } from './goods-receipt-schemas';
 import { toNumber } from './types';
 
 // The receipt history of one order and the Lager a receipt can go to
-// (migration 20271020230000). Both receipt tables are server-only; the caller
+// (migration 20271204110003). Both receipt tables are server-only; the caller
 // resolved Admin or Büro, and every read keeps the organization filter.
 
 /**
  * An order's receipts, oldest first, with their lines, and the organization's
- * active Lager by name; null when a read fails.
+ * active Lager by name. The receipts are null when their read fails, the whole
+ * answer when the Lager read fails.
  */
 export async function readOrderGoodsReceipts(
   admin: AdminClient,
   orgId: string,
   orderId: string,
-): Promise<{ receipts: GoodsReceipt[]; locations: Array<{ id: string; name: string }> } | null> {
+): Promise<{ receipts: GoodsReceipt[] | null; locations: Array<{ id: string; name: string }> } | null> {
   const [receiptsRead, linesRead, locationsRead] = await Promise.all([
     readCompleteRows(
       (from, to) =>
@@ -60,13 +61,17 @@ export async function readOrderGoodsReceipts(
       LIST_ROW_CAP,
     ),
   ]);
-  const failure = receiptsRead.error ?? linesRead.error ?? locationsRead.error;
-  if (failure) {
-    logError('readOrderGoodsReceipts: read failed', failure);
+  if (locationsRead.error) {
+    logError('readOrderGoodsReceipts: Lager read failed', locationsRead.error);
     return null;
   }
-  const names = await readProfileNamesById(receiptsRead.data.map((receipt) => receipt.created_by));
-  if (!names) return null;
+  // The history only grows; one that outgrows its read fails alone and leaves the order usable.
+  const failure = receiptsRead.error ?? linesRead.error;
+  if (failure) logError('readOrderGoodsReceipts: receipt read failed', failure);
+  const names = failure
+    ? null
+    : await readProfileNamesById(receiptsRead.data.map((receipt) => receipt.created_by));
+  if (!names) return { receipts: null, locations: locationsRead.data };
   return {
     receipts: receiptsRead.data.map((receipt) => ({
       id: receipt.id,

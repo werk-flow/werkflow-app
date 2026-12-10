@@ -19,7 +19,7 @@ import { Input } from '@/components/ui/input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useReportPending } from '@/hooks/use-report-pending';
 import { usePendingTask } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { bookGoodsReceipt } from '@/lib/inventory/goods-receipt-actions';
 import type { PurchaseOrderDetail, PurchaseOrderLine } from '@/lib/inventory/order-schemas';
 import { formatInventoryQuantity, getInventoryUnitLabel } from '@/lib/inventory/types';

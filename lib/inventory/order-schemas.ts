@@ -133,8 +133,8 @@ export type PurchaseOrderDetail = {
   /** Material the order planned was used on its job: „Stornieren“ would be refused. */
   hasRecordedUse: boolean;
   lines: PurchaseOrderLine[];
-  /** What arrived, oldest first. */
-  receipts: GoodsReceipt[];
+  /** What arrived, oldest first; null when its read failed, so the order still shows. */
+  receipts: GoodsReceipt[] | null;
   /** The organization's active Lager a receipt can go to. */
   locations: Array<{ id: string; name: string }>;
 };

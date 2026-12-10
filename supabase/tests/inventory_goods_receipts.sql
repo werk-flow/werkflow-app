@@ -146,6 +146,11 @@ begin
         'quantity', 49, 'unit', 'piece')), shown)) is distinct from 'goods_receipt_idempotency_conflict' then
     raise exception 'a repeat with other lines must be refused';
   end if;
+  if pg_temp.refusal(format('select public.book_goods_receipt(%L, %L, %L, %L, %L, %L, %L, %L)', org,
+      'c19b0000-0000-4000-8000-000000000004', f.lager_order, 'c19b0000-0000-4000-8000-0000000000b1', lines, shown,
+      '2037-03-02 09:30+01', 'LS-1001')) is distinct from 'goods_receipt_idempotency_conflict' then
+    raise exception 'another person''s repeat under the operation id must be refused';
+  end if;
   if pg_temp.refusal(format('select public.book_goods_receipt(%L, %L, %L, gen_random_uuid(), %L, pg_temp.shown(%3$L))', org, admin,
       f.lager_order, lines)) is distinct from 'order_not_receivable' then
     raise exception 'a delivered order must take no further receipt';
@@ -160,6 +165,8 @@ declare
   f receipt_fixture := pg_temp.fixture();
   fitting_to_lager constant jsonb := jsonb_build_object('orderLineId', (pg_temp.fixture()).fitting_line,
     'quantity', 2, 'unit', 'piece', 'locationId', 'c19b0000-0000-4000-8000-000000000030');
+  movements_before constant bigint := (select count(*) from public.inventory_movements
+    where organization_id = 'c19b0000-0000-4000-8000-000000000010');
   outcome text;
 begin
   outcome := pg_temp.refusal(format('select public.book_goods_receipt(%L, %L, %L, gen_random_uuid(), %L, pg_temp.shown(%3$L))',
@@ -186,7 +193,15 @@ begin
       is distinct from 'receipt_unit_mismatch' then
     raise exception 'a unit the line counts in neither way must be refused';
   end if;
-  if pg_temp.stock('c19b0000-0000-4000-8000-000000000020') is distinct from 50
+  -- 7 and then 6 of the 12 open: the first entry has booked its stock when the second is refused.
+  outcome := pg_temp.refusal(format('select public.book_goods_receipt(%L, %L, %L, gen_random_uuid(), %L, pg_temp.shown(%3$L))',
+    org, admin, f.job_order, jsonb_build_array(
+      jsonb_set(fitting_to_lager, '{quantity}', '7'), jsonb_set(fitting_to_lager, '{quantity}', '6'))));
+  if outcome is distinct from 'receipt_exceeds_order' then
+    raise exception 'two entries of one line beyond what is open must be refused: %', outcome;
+  end if;
+  if (select count(*) from public.inventory_movements where organization_id = org) is distinct from movements_before
+    or pg_temp.stock('c19b0000-0000-4000-8000-000000000020') is distinct from 50
     or exists (select 1 from public.inventory_goods_receipts where order_id = f.job_order)
     or (select state from public.inventory_purchase_orders where id = f.job_order) is distinct from 'bestellt'
     or exists (select 1 from public.inventory_purchase_order_lines
@@ -318,6 +333,23 @@ declare
     from public.inventory_purchase_order_lines where id = (pg_temp.fixture()).pipe_line);
   premise jsonb;
 begin
+  if pg_temp.refusal(format('select public.book_goods_receipt(%L, %L, %L, gen_random_uuid(), %L, %L)',
+      org, admin, f.job_order, one_meter,
+      jsonb_build_array(jsonb_build_object('orderLineId', '{bad}', 'receivedBaseQuantity', 0))))
+      is distinct from 'invalid_input' then
+    raise exception 'a shown line without an id must be refused as input';
+  end if;
+  -- An id in capitals names the same line; the booking is rolled back here.
+  begin
+    perform public.book_goods_receipt(org, admin, f.job_order, gen_random_uuid(), one_meter,
+      jsonb_build_array(jsonb_build_object('orderLineId', upper(f.pipe_line::text),
+        'receivedBaseQuantity', received_before)));
+    raise exception 'booked_in_capitals';
+  exception when raise_exception then
+    if sqlerrm is distinct from 'booked_in_capitals' then
+      raise exception 'a shown id in capitals must name its line: %', sqlerrm;
+    end if;
+  end;
   foreach premise in array array[
     jsonb_build_array(jsonb_build_object('orderLineId', f.pipe_line, 'receivedBaseQuantity', received_before + 1)),
     jsonb_build_array(jsonb_build_object('orderLineId', f.fitting_line, 'receivedBaseQuantity', 12)),
@@ -395,6 +427,48 @@ begin
         'unit', 'meter', 'locationId', 'c19b0000-0000-4000-8000-000000000030')), 'lieferschein', note))
       is distinct from 'goods_receipt_source_conflict' then
     raise exception 'the same delivery note with other lines must be refused';
+  end if;
+end $$;
+
+-- A project whose every job is cancelled is cancelled without an override: nothing goes straight
+-- onto it, a Lager still takes the delivery, and an active job opens it again.
+do $$
+declare
+  org constant uuid := 'c19b0000-0000-4000-8000-000000000010';
+  admin constant uuid := 'c19b0000-0000-4000-8000-000000000001';
+  project constant uuid := 'c19b0000-0000-4000-8000-000000000070';
+  fitting constant jsonb := jsonb_build_object('itemId', 'c19b0000-0000-4000-8000-000000000020', 'quantity', 2,
+    'unitText', 'Stück', 'unit', 'piece');
+  ordered uuid;
+  line uuid;
+  outcome text;
+begin
+  insert into public.projects (id, organization_id, name, project_number, created_by)
+  values (project, org, 'Sanierung Lindenweg', 'P-C19B-1', admin);
+  insert into public.jobs (id, organization_id, title, project_id, created_by)
+  values ('c19b0000-0000-4000-8000-000000000071', org, 'Bad Dachgeschoss', project, admin);
+  ordered := public.create_purchase_order(org, admin, gen_random_uuid(), 'c19b0000-0000-4000-8000-000000000060',
+    null, project, null, 'bestellt', null, null, jsonb_build_array(fitting));
+  line := (select id from public.inventory_purchase_order_lines where order_id = ordered);
+  perform set_config('app.work_execution_write', 'true', true);
+  update public.jobs set execution_state = 'cancelled' where id = 'c19b0000-0000-4000-8000-000000000071';
+  outcome := pg_temp.refusal(format('select public.book_goods_receipt(%L, %L, %L, gen_random_uuid(), %L, pg_temp.shown(%3$L))',
+    org, admin, ordered, jsonb_build_array(jsonb_build_object('orderLineId', line, 'quantity', 1, 'unit', 'piece'))));
+  if outcome is distinct from 'work_cancelled' then
+    raise exception 'a receipt straight onto a project whose jobs are all cancelled must be refused: %', outcome;
+  end if;
+  outcome := pg_temp.refusal(format('select public.book_goods_receipt(%L, %L, %L, gen_random_uuid(), %L, pg_temp.shown(%3$L))',
+    org, admin, ordered, jsonb_build_array(jsonb_build_object('orderLineId', line, 'quantity', 1, 'unit', 'piece',
+      'locationId', 'c19b0000-0000-4000-8000-000000000030'))));
+  if outcome is distinct from 'booked' then
+    raise exception 'a Lager must still take the delivery of cancelled work: %', outcome;
+  end if;
+  insert into public.jobs (id, organization_id, title, project_id, created_by)
+  values ('c19b0000-0000-4000-8000-000000000072', org, 'Bad Keller', project, admin);
+  outcome := pg_temp.refusal(format('select public.book_goods_receipt(%L, %L, %L, gen_random_uuid(), %L, pg_temp.shown(%3$L))',
+    org, admin, ordered, jsonb_build_array(jsonb_build_object('orderLineId', line, 'quantity', 1, 'unit', 'piece'))));
+  if outcome is distinct from 'booked' then
+    raise exception 'a project with an active job must take a receipt straight onto it: %', outcome;
   end if;
 end $$;
 

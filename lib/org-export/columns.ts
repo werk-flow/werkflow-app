@@ -397,6 +397,16 @@ function listed(lists: Record<string, readonly string[]>, table: ExportTable, co
   );
 }
 
+/**
+ * Labels for a column that names another kind of record in one table than in
+ * the dictionary: `order_id` is a job scope elsewhere, a wholesaler order here.
+ */
+const TABLE_COLUMN_LABELS: Partial<Record<ExportTable, Readonly<Record<string, string>>>> = {
+  inventory_goods_receipt_lines: { order_line_id: 'Bestellposition (ID)' },
+  inventory_goods_receipts: { order_id: 'Bestellung (ID)' },
+  inventory_purchase_order_lines: { order_id: 'Bestellung (ID)' },
+};
+
 /** One exported column: its database name and its German name. */
 export type ExportedColumn = { column: string; label: string };
 
@@ -408,6 +418,8 @@ export type ExportedColumn = { column: string; label: string };
 export function exportedColumns(table: ExportTable, columns: readonly string[]): ExportedColumn[] {
   return columns.flatMap((column) => {
     if (listed(SECRET_COLUMNS, table, column) || listed(RETIRED_COLUMNS, table, column)) return [];
+    const tableLabel = TABLE_COLUMN_LABELS[table]?.[column];
+    if (tableLabel) return [{ column, label: tableLabel }];
     if (!isLabeledColumn(column)) throw new Error('export_dictionary_incomplete');
     return [{ column, label: COLUMN_LABELS[column] }];
   });
