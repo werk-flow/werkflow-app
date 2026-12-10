@@ -149,13 +149,13 @@ describe('structure probe rotation choice', () => {
   });
 
   test('the same confidences in another order tie, and OSD’s rotation wins', () => {
-    const scores = [60.1, 61.2, 62.3];
+    const scores = [80, 90.003, 89.999, 90];
     const reading = (order: readonly number[]) =>
       pageOf(order.map((confidence) => word('Datum', confidence, 'upright')));
     const result = readUpright(
       { rotation: 0, rotationConfidence: 4 },
       fakeReader((rotation, contrastRaised) =>
-        contrastRaised || rotation > 90 ? EMPTY : reading(rotation === 0 ? scores.toReversed() : scores),
+        contrastRaised || rotation > 90 ? EMPTY : reading(rotation === 0 ? scores : scores.toReversed()),
       ).read,
     );
     expect(result.ok && result.page.ocr?.rotation).toBe(0);
@@ -172,6 +172,16 @@ describe('structure probe rotation choice', () => {
     });
     expect(calls).toEqual(['0', '90', '180', '270', '0+']);
     expect(result.ok && result.page).toMatchObject({
+      blocks: thin.blocks,
+      ocr: { rotation: 270, rotationChosenBy: 'trial', contrast: 'failed' },
+    });
+    // A good raised reading before the failure does not count: the round is incomplete.
+    const raisedThenFailed = readUpright(null, (rotation, contrastRaised) =>
+      contrastRaised && rotation === 90
+        ? failure
+        : { ok: true, page: contrastRaised ? UPRIGHT : rotation === 270 ? thin : EMPTY },
+    );
+    expect(raisedThenFailed.ok && raisedThenFailed.page).toMatchObject({
       blocks: thin.blocks,
       ocr: { rotation: 270, rotationChosenBy: 'trial', contrast: 'failed' },
     });

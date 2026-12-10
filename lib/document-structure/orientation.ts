@@ -40,11 +40,11 @@ function scoreReading(page: Page): ReadingScore {
   return {
     uprightWords: upright,
     sidewaysWords: shaped.length - upright,
-    // Rounded, so the same confidences in another order tie exactly.
+    // Summed in whole thousandths, so the same confidences in another order tie exactly.
     meanConfidence:
       confidences.length === 0
         ? 0
-        : Math.round((confidences.reduce((sum, value) => sum + value, 0) / confidences.length) * 1000) / 1000,
+        : confidences.reduce((sum, value) => sum + Math.round(value * 1000), 0) / confidences.length / 1000,
   };
 }
 
@@ -100,6 +100,7 @@ export function readUpright<F extends { ok: false }>(
   let contrastFailed = false;
   for (const contrastRaised of trial ? [false, true] : []) {
     if (contrastRaised && bestReading(readings, osdRotation).score.uprightWords >= MIN_UPRIGHT_WORDS) break;
+    const round: Reading[] = [];
     for (const rotation of ROTATIONS) {
       if (rotation === osdRotation && !contrastRaised) continue;
       const result = read(rotation, contrastRaised);
@@ -108,8 +109,10 @@ export function readUpright<F extends { ok: false }>(
         contrastFailed = true;
         break;
       }
-      readings.push({ rotation, contrastRaised, page: result.page, score: scoreReading(result.page) });
+      round.push({ rotation, contrastRaised, page: result.page, score: scoreReading(result.page) });
     }
+    // A contrast round counts only whole: the reading it lost might have won.
+    if (!contrastFailed) readings.push(...round);
   }
   const chosen = bestReading(readings, osdRotation);
   return {
