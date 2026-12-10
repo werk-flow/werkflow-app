@@ -93,11 +93,25 @@ async function claimPartOnce(
   return { text: await readClaimPart(caller, documentId, part), created: false };
 }
 
-/** The `request` part: a registration's content, without the file name in clear, as the claim outlives the document. */
+/** A registration's content, without the file name in clear: the claim outlives the document. */
 function registrationDigest(photo: { jobId: string; fileName: string }): string {
   return createHash('sha256')
     .update(JSON.stringify([photo.jobId, photo.fileName]))
     .digest('hex');
+}
+
+/**
+ * The `request` part: the digest, then the time it was first asked for. Only
+ * the previous release reads the time, so after a rollback it still parses a
+ * claim this release wrote.
+ */
+function requestText(digest: string): string {
+  return `${digest}\n${new Date().toISOString()}`;
+}
+
+/** The digest of a `request` part, its first line. */
+function requestDigest(text: string | null): string | undefined {
+  return text?.split('\n')[0];
 }
 
 async function isRegistered(caller: ActionContext, documentId: string): Promise<boolean> {
@@ -350,8 +364,8 @@ export async function registerJobPhoto(
     if (owner === null) return { success: false, error: 'upload_missing' };
     if (owner !== caller.userId) return { success: false, error: 'not_authorized' };
     const digest = registrationDigest(photo);
-    const requested = await claimPartOnce(caller, documentId, 'request', digest);
-    if (requested.text !== digest) return { success: false, error: 'idempotency_conflict' };
+    const requested = await claimPartOnce(caller, documentId, 'request', requestText(digest));
+    if (requestDigest(requested.text) !== digest) return { success: false, error: 'idempotency_conflict' };
     if (await isRegistered(caller, documentId)) return { success: true, replayed: true };
     resend = !requested.created;
   } catch (error) {

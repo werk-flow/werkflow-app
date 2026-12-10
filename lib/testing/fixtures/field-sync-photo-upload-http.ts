@@ -405,6 +405,13 @@ assert.deepEqual(await send(accepted), {
   outcome: 'accepted',
   code: 'accepted',
 });
+// The request part keeps the previous release's form, its digest and then its first time, so the
+// previous release still reads it after a rollback; the resends below compare only the digest.
+assert.match(
+  String(bucket.get(claimKey(documentId, 'request'))?.body),
+  /^[0-9a-f]{64}\n\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/,
+  'the request part left the previous release form',
+);
 assert.equal(registrations().length, 3);
 const registration = registrations()[2];
 assert.ok(registration);
