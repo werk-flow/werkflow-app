@@ -23,7 +23,8 @@
 --    signature stay one write with every check that function makes.
 --
 -- 3. A signature action on any path refuses a document a phone reserved for
---    another revision, Arbeitsnachweis or person.
+--    another revision, Arbeitsnachweis or person, and the document's first
+--    link must name that Arbeitsnachweis's job.
 --
 -- Expand-only: a new nullable column, new functions and a trigger that binds
 -- only reservations this release writes; no deployed call changes.
@@ -144,8 +145,15 @@ begin
     document_id, organization_id, artifact_id, revision_id, created_by
   ) values (p_document_id, p_organization_id, p_artifact_id, p_revision_id, p_actor_id)
   on conflict (document_id) do nothing;
-  -- A concurrent first reservation of the same id committed meanwhile.
-  if not found then raise exception 'work_artifact_signature_upload_taken'; end if;
+  if found then return; end if;
+  -- A concurrent first reservation of the id committed meanwhile: the same
+  -- person's for the same revision is this one.
+  select * into v_upload from public.work_artifact_signature_uploads upload
+  where upload.document_id = p_document_id;
+  if v_upload.organization_id = p_organization_id and v_upload.artifact_id = p_artifact_id
+    and v_upload.revision_id is not distinct from p_revision_id and v_upload.created_by = p_actor_id
+  then return; end if;
+  raise exception 'work_artifact_signature_upload_taken';
 end;
 $$;
 
@@ -180,6 +188,35 @@ revoke all on function app_private.guard_revision_signature_reservation() from p
 create trigger work_artifact_actions_revision_signature_reservation
 before insert on public.work_artifact_actions
 for each row execute function app_private.guard_revision_signature_reservation();
+
+-- A phone signature registers on its Arbeitsnachweis's job only: the first
+-- link of a document a phone reserved for a revision names that artifact's
+-- job, so a registration against another job of the same person never makes
+-- the signature readable there. Later links an office adds stay as they are.
+create function app_private.guard_revision_signature_first_link()
+returns trigger
+language plpgsql
+security definer
+set search_path to ''
+as $$
+begin
+  if exists (
+    select 1 from public.work_artifact_signature_uploads upload
+    join public.work_artifacts artifact on artifact.id = upload.artifact_id
+    where upload.document_id = new.document_id and upload.revision_id is not null
+      and new.job_id is distinct from artifact.job_id
+  ) and not exists (
+    select 1 from public.document_links link where link.document_id = new.document_id
+  ) then raise exception 'work_artifact_signature_not_reserved'; end if;
+  return new;
+end;
+$$;
+
+revoke all on function app_private.guard_revision_signature_first_link() from public, anon, authenticated;
+
+create trigger document_links_revision_signature_first_link
+before insert on public.document_links
+for each row execute function app_private.guard_revision_signature_first_link();
 
 -- The step behind the operation's claim. A resend of the operation answers
 -- the recorded decision, by its actor in its organization, also after the

@@ -34,12 +34,16 @@ insert into public.organization_members (organization_id, user_id, role) values
 
 insert into public.jobs (id, organization_id, title, job_number, created_by) values
 ('71800000-0000-4000-8000-000000000020', '71800000-0000-4000-8000-000000000010',
- 'Heizungswartung', 'C17-1', '71800000-0000-4000-8000-000000000001');
+ 'Heizungswartung', 'C17-1', '71800000-0000-4000-8000-000000000001'),
+('71800000-0000-4000-8000-000000000021', '71800000-0000-4000-8000-000000000010',
+ 'Badsanierung', 'C17-2', '71800000-0000-4000-8000-000000000001');
 insert into public.job_assignments (organization_id, job_id, user_id, assigned_by) values
 ('71800000-0000-4000-8000-000000000010', '71800000-0000-4000-8000-000000000020',
  '71800000-0000-4000-8000-000000000002', '71800000-0000-4000-8000-000000000001'),
 ('71800000-0000-4000-8000-000000000010', '71800000-0000-4000-8000-000000000020',
- '71800000-0000-4000-8000-000000000003', '71800000-0000-4000-8000-000000000001');
+ '71800000-0000-4000-8000-000000000003', '71800000-0000-4000-8000-000000000001'),
+('71800000-0000-4000-8000-000000000010', '71800000-0000-4000-8000-000000000021',
+ '71800000-0000-4000-8000-000000000002', '71800000-0000-4000-8000-000000000001');
 
 -- Runs one call and requires the named refusal.
 create function pg_temp.expect_refusal(p_label text, p_statement text, p_refusal text) returns void
@@ -103,16 +107,18 @@ language sql immutable as $$
 $$;
 grant execute on function pg_temp.reserve_sql(int, text, text, text) to service_role;
 
--- A registered signature photo of the job, uploaded by `p_actor`.
-create function pg_temp.register(p_actor int, p_document_id text) returns void
+-- A registered signature photo of the job (by default C17-1), uploaded by `p_actor`.
+create function pg_temp.register(
+  p_actor int, p_document_id text, p_job_id text default '71800000-0000-4000-8000-000000000020'
+) returns void
 language sql as $$
   select null from public.finalize_document_upload(('71800000-0000-4000-8000-00000000000' || p_actor)::uuid,
     '71800000-0000-4000-8000-000000000010', p_document_id::uuid, null,
     '71800000-0000-4000-8000-000000000010/' || p_document_id || '/unterschrift.png',
     'Unterschrift-' || p_document_id || '.png', 'Unterschrift-' || p_document_id || '.png', 'photo', 'image/png', 20,
-    'job', '71800000-0000-4000-8000-000000000020')
+    'job', p_job_id::uuid)
 $$;
-grant execute on function pg_temp.register(int, text) to service_role;
+grant execute on function pg_temp.register(int, text, text) to service_role;
 
 create function pg_temp.decisions_on(p_revision_id text) returns bigint
 language sql stable as $$
@@ -366,13 +372,24 @@ $$;
 -- Ids another path wrote: a new decision whose signature action id an
 -- earlier action holds, and a first phone claim of an id a web decision holds,
 -- are refused and write nothing. A phone signature reserved for revision 71
--- is refused on the later revision 72, also from the web.
+-- never registers on another job, and is refused on the later revision 72,
+-- also from the web.
 do $$
 begin
   perform public.reserve_work_artifact_revision_signature_upload('71800000-0000-4000-8000-000000000002',
     '71800000-0000-4000-8000-000000000010', '71800000-0000-4000-8000-000000000070',
     '71800000-0000-4000-8000-000000000071', '71800000-0000-4000-8000-000000000085');
   perform pg_temp.register(2, '71800000-0000-4000-8000-000000000085');
+  -- The person's signature for revision 71 never registers on their other job.
+  perform public.reserve_work_artifact_revision_signature_upload('71800000-0000-4000-8000-000000000002',
+    '71800000-0000-4000-8000-000000000010', '71800000-0000-4000-8000-000000000070',
+    '71800000-0000-4000-8000-000000000071', '71800000-0000-4000-8000-000000000086');
+  perform pg_temp.expect_refusal('a phone signature registered on another job of the person',
+    'select pg_temp.register(2, ''71800000-0000-4000-8000-000000000086'', ''71800000-0000-4000-8000-000000000021'')',
+    'link_failed');
+  if exists (select 1 from public.documents where id = '71800000-0000-4000-8000-000000000086') then
+    raise exception 'a signature registered on another job';
+  end if;
   perform pg_temp.expect_refusal('a new decision with a signature action id another action holds',
     pg_temp.decide_sql(2, '71800000-0000-4000-8000-000000000097', '71800000-0000-4000-8000-000000000070',
       '71800000-0000-4000-8000-000000000071', '71800000-0000-4000-8000-000000000093',

@@ -82,11 +82,12 @@ type PhoneSignatureTicketResult = ActionResult<
 >;
 
 /**
- * A phone's signature upload: the device-made document id is reserved for the
- * revision the customer signs, then gets the job photo ticket of the same id,
- * so it uploads and registers as a photo of the artifact's job. A renewed
- * ticket finds its reservation. A revision the caller may not record a
- * decision on gets no ticket, and neither does an artifact of another job.
+ * A phone's signature upload: the device-made document id gets the job photo
+ * ticket of the artifact's job, then is reserved for the revision the customer
+ * signs, so it uploads and registers as a photo of that job. The photo claim
+ * comes first: an id another person holds is refused before any reservation
+ * is written. A renewed ticket finds both. A revision the caller may not
+ * record a decision on gets no ticket, and neither does an artifact of another job.
  */
 export async function createPhoneSignatureUploadTicket(
   context: ActionContext,
@@ -103,6 +104,8 @@ export async function createPhoneSignatureUploadTicket(
   // The phone documents jobs; a project's Arbeitsnachweis, or another job's, is not this upload's.
   if (target.target.kind !== 'job' || target.target.jobId !== request.jobId)
     return { success: false, error: 'work_artifact_not_found' };
+  const ticket = await reserveJobPhotoUpload(context, request);
+  if (!ticket.success) return ticket;
   const { error } = await createSupabaseAdminClient().rpc('reserve_work_artifact_revision_signature_upload', {
     p_actor_id: context.userId,
     p_organization_id: context.orgId,
@@ -116,5 +119,5 @@ export async function createPhoneSignatureUploadTicket(
     logError('createPhoneSignatureUploadTicket: reservation failed', error);
     return { success: false, error: 'work_artifact_action_failed' };
   }
-  return reserveJobPhotoUpload(context, request);
+  return ticket;
 }

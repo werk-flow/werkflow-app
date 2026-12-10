@@ -28,7 +28,7 @@ import {
 import { installInMemoryBucket } from './in-memory-bucket';
 
 setSystemTime(new Date('2026-12-10T09:00:00.000Z'));
-installInMemoryBucket();
+const bucket = installInMemoryBucket();
 const COWORKER_ID = '71800000-0000-4000-8000-000000000002';
 const jobId = '71800000-0000-4000-8000-000000000020';
 const otherJobId = '71800000-0000-4000-8000-000000000021';
@@ -447,10 +447,21 @@ const notFound = { status: 404, body: { outcome: 'rejected', code: 'not_found' }
 assert.deepEqual(await ticket(signatureTicket(foreign, { jobId: foreignJobId })), notFound);
 // A signature ticket names the Arbeitsnachweis's own job.
 assert.deepEqual(await ticket(signatureTicket(coworkerSigned, { jobId: otherJobId })), notFound);
-// An id another person, revision or document holds gets no ticket.
+// An id another person reserved, or the caller for another revision, or a document holds, gets no ticket.
 const taken = { status: 409, body: { outcome: 'rejected', code: 'idempotency_conflict' } };
 assert.deepEqual(await ticket(signatureTicket(coworkerSigned, { documentId: coworkerSignature })), taken);
 assert.deepEqual(await ticket(signatureTicket(coworkerSigned, { documentId: signatureId })), taken);
+// An id a coworker's photo ticket claimed is refused as for a photo, before any reservation.
+const coworkerPhoto = id();
+bucket.set(`${ORGANIZATION_A}/upload-claims/${coworkerPhoto}/owner`, {
+  body: COWORKER_ID,
+  contentType: 'text/plain',
+});
+assert.deepEqual(await ticket(signatureTicket(coworkerSigned, { documentId: coworkerPhoto })), {
+  status: 403,
+  body: forbidden,
+});
+assert.equal(reservations.has(coworkerPhoto), false, 'a refused photo claim left a signature reservation');
 
 // The person who took the decision: a coworker's session on the same phone leaves it waiting.
 const othersDecision = decision(coworkerSigned, { recorderId: COWORKER_ID });
