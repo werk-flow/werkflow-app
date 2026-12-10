@@ -116,6 +116,51 @@ test('the echo of a save that arrives before its response refreshes nothing', as
   expect(await navigation()).toEqual(['refresh', 'refresh', 'refresh']);
 });
 
+test('a colleague’s change late in a long own save refreshes once the save’s hold ends, within the live target', async ({
+  page,
+}) => {
+  assertWorkspaceTestLock();
+  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
+  if (!bundle) throw new Error('Run through the UI contract runner');
+  await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
+  const url = 'http://localhost/ui-contracts';
+  await page.route(url, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<html lang="de"><body><div id="root"></div></body></html>',
+    }),
+  );
+  await page.goto(url);
+  await page.evaluate(() => {
+    window.uiContractFixture = 'route-refresh';
+  });
+  await page.addScriptTag({ path: bundle });
+  await page.evaluate(() => window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' }));
+  await page.clock.runFor(151);
+  await page.evaluate(() => window.routeRefreshContract.complete(0, 'erster Stand'));
+  await expect(page.getByLabel('Serverstand')).toHaveText('erster Stand');
+  const navigation = () => page.evaluate(() => window.uiContractServices.navigation);
+  expect(await navigation()).toEqual(['refresh']);
+
+  // This tab's save runs past the one-second hold; the colleague's change arrives 900 ms into it.
+  await page.evaluate(() => window.routeRefreshContract.startSave());
+  await page.clock.runFor(900);
+  await page.evaluate(() =>
+    window.calendarContract.emit('clients', {
+      id: 'client-colleague',
+      updated_at: '2026-09-08T10:00:01.900001+00:00',
+    }),
+  );
+  // The hold ends one second after the save started, 100 ms after the change; the refresh follows
+  // its 150 ms debounce, so the change shows within the two-second live target.
+  await page.clock.runFor(100 + 151);
+  expect(await navigation()).toEqual(['refresh', 'refresh']);
+  await page.evaluate(() => window.routeRefreshContract.complete(1, 'Stand der Kollegin'));
+  await expect(page.getByLabel('Serverstand')).toHaveText('Stand der Kollegin');
+  await page.evaluate(() => window.routeRefreshContract.finishSave({ success: true }));
+});
+
 test('a no-event deadline waits for the dialog to close and catches up exactly once', async ({ page }) => {
   assertWorkspaceTestLock();
   const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
