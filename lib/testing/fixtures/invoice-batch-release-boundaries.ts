@@ -472,3 +472,39 @@ assert.deepEqual(blocked, {
 });
 assert.equal(stored.length, 2, 'both drafts rendered under the numbers they expected');
 assert.deepEqual(discarded, [stored[0]], 'only the refused Schlussrechnung discarded its original');
+
+// A newer Abschlag also keeps its reason when it arrives before the per-draft read.
+// The first batch read still rejects a changed confirmation as a whole.
+for (const conflictRead of [1, 2]) {
+  answerWaiting(['final', 'ready']);
+  const answerWaitingDraft = world.rpc;
+  let finalReads = 0;
+  world.rpc = (call) => {
+    if (
+      call.name === 'get_invoice_with_billing_positions' &&
+      call.args.p_invoice_id === ids.final &&
+      ++finalReads >= conflictRead
+    ) {
+      return {
+        data: {
+          ...invoices.final,
+          nonDeductibleCount: 1,
+          nonDeductible: [
+            { kind: 'abschlagsrechnung', invoiceNumber: 'AB-2037-012', recipientName: 'Erika Musterfrau' },
+          ],
+        },
+        error: null,
+      };
+    }
+    return answerWaitingDraft(call);
+  };
+  world.rpcCalls.length = 0;
+  const outcome = await releaseUnremarkableInvoices({ invoices: [pressed('final'), pressed('ready')] });
+  assert.deepEqual(outcome, conflictRead === 1 ? { success: false, error: 'release_set_changed' } : blocked);
+  assert.deepEqual(
+    world.rpcCalls
+      .filter(({ name }) => name === 'issue_final_invoice_with_allowances' || name === 'issue_invoice')
+      .map(({ args }) => args.p_invoice_id),
+    conflictRead === 1 ? [] : [ids.ready],
+  );
+}

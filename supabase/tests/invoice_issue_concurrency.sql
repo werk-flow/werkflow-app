@@ -531,14 +531,13 @@ $issue$, (select next_number from final_recipient_read)));
 do $$
 declare
   v_pid integer := (select pid from issue_race_second_pid);
-  v_deadline timestamptz := clock_timestamp() + interval '10 seconds';
 begin
   if (select non_deductible_count from final_recipient_read) is distinct from 0 then
     raise exception 'the batch read already saw a conflicting Abschlag';
   end if;
   while cardinality(pg_blocking_pids(v_pid)) = 0 loop
-    if clock_timestamp() > v_deadline then
-      raise exception 'the Schlussrechnung never waited for the other recipient''s Abschlag';
+    if dblink_is_busy('issue_race_second') = 0 then
+      raise exception 'the Schlussrechnung finished without waiting for the other recipient''s Abschlag';
     end if;
   end loop;
 end $$;

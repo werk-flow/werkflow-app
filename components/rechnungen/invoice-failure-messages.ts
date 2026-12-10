@@ -53,7 +53,7 @@ export const INVOICE_FAILURE_MESSAGES = {
   return_failed: 'Die Rechnung konnte nicht zurückgegeben werden. Bitte versuche es erneut.',
   release_set_changed:
     'Inzwischen wurde eine dieser Rechnungen freigegeben, zurückgegeben oder geändert. Schließe den Dialog, prüfe die Liste und gib erneut frei.',
-  invoice_unusual: 'Die Rechnung fällt inzwischen auf. Öffne sie und gib sie einzeln frei oder zurück.',
+  invoice_unusual: 'Die Rechnung fällt inzwischen auf. Öffne sie und prüfe, was sich geändert hat.',
   issue_unconfirmed: 'Ob die Rechnung ausgestellt wurde, ist unklar. Öffne sie und prüfe ihren Status.',
   batch_release_failed: 'Die Rechnungen konnten nicht freigegeben werden. Bitte versuche es erneut.',
   batch_release_lost:
