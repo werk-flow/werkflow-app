@@ -140,8 +140,10 @@ export function timeCorrectionFailureCode(message: string): TimeCorrectionRpcFai
     return 'time_correction_stale_source';
   // Another open request already covers this source.
   if (/time_correction_requests_open_scope_unique/.test(message)) return 'time_correction_already_open';
-  // Another correction call recorded this operation id while the request was being written.
-  if (/time_correction_events_operation_id_key/.test(message)) return 'time_correction_idempotency_conflict';
+  // Another correction call, here or in another organization, recorded this operation id while
+  // the request or its immediate application was being written.
+  if (/time_correction_(?:events|applications)_operation_id_key/.test(message))
+    return 'time_correction_idempotency_conflict';
   // The attempt claim of app_private.claim_write_attempt: another request or actor under this operation id.
   if (/\battempt_changed\b/.test(message)) return 'time_correction_idempotency_conflict';
   return RPC_FAILURES.find((code) => message.includes(code)) ?? 'request_failed';

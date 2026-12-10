@@ -250,7 +250,39 @@ begin
       'public.create_time_correction_request(uuid, uuid, uuid, uuid, text, text, text, text, jsonb, jsonb, jsonb, jsonb, jsonb)',
       'execute')
   then raise exception 'the correction request wrapper has the wrong grants'; end if;
+  if (select prosecdef from pg_proc where oid = 'public.create_time_correction_request(uuid, uuid, uuid, uuid, text, text, text, text, jsonb, jsonb, jsonb, jsonb, jsonb)'::regprocedure)
+  then raise exception 'the claiming wrapper runs as its owner'; end if;
+  -- The filing step is the only way past the request function, which the
+  -- service role still cannot call.
+  if has_function_privilege('anon',
+      'app_private.file_time_correction_request(uuid, uuid, uuid, uuid, text, text, text, text, jsonb, jsonb, jsonb, jsonb)',
+      'execute')
+    or has_function_privilege('authenticated',
+      'app_private.file_time_correction_request(uuid, uuid, uuid, uuid, text, text, text, text, jsonb, jsonb, jsonb, jsonb)',
+      'execute')
+    or has_function_privilege('service_role',
+      'app_private.p1_22_create_time_correction_request_impl(uuid, uuid, uuid, uuid, text, text, text, text, jsonb, jsonb, jsonb, jsonb)',
+      'execute')
+  then raise exception 'the filing step or the request function has the wrong grants'; end if;
 end;
 $$;
+
+-- A direct call of the filing step skips only the claim: it still refuses a
+-- caller outside the organization.
+set local role service_role;
+do $$
+begin
+  perform app_private.file_time_correction_request(
+    '71500000-0000-4000-8000-000000000010', '71500000-0000-4000-8000-000000000011',
+    '71500000-0000-4000-8000-0000000000ff', '71500000-0000-4000-8000-0000000000fe',
+    'add', 'Fremder Aufruf', 'scope', repeat('a', 64),
+    '{"schemaVersion":1,"facts":[]}', '{"schemaVersion":1,"facts":[]}', '[]', '{}'
+  );
+  raise exception 'the filing step filed for a caller outside the organization';
+exception when others then
+  if sqlerrm <> 'time_correction_not_a_member' then raise; end if;
+end;
+$$;
+reset role;
 
 rollback;

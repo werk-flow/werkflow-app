@@ -472,6 +472,11 @@ for (const [message, expected] of [
     'duplicate key value violates unique constraint "time_correction_events_operation_id_key"',
     { outcome: 'rejected', code: 'idempotency_conflict' },
   ],
+  // An immediate application under an operation id another organization's call took meanwhile.
+  [
+    'duplicate key value violates unique constraint "time_correction_applications_operation_id_key"',
+    { outcome: 'rejected', code: 'idempotency_conflict' },
+  ],
   ['time_correction_not_responsible', forbidden],
   ['connection reset', { outcome: 'retry', code: 'unavailable' }],
 ] as const) {
