@@ -126,6 +126,12 @@ test('a read comparison alone does not guard the later write', () => {
       sql('perform 1 from public.items where digest = p_price_fingerprint;'),
     ),
   ).toEqual(finding);
+  expect(
+    scan(
+      action(write('parsed.data.priceFingerprint')),
+      sql('perform 1 from public.items where digest = p_price_fingerprint for update;'),
+    ),
+  ).toEqual(finding);
 });
 
 test('a direct update or delete uses the input revision as a filter, not an assignment', () => {
@@ -224,4 +230,35 @@ test('a JSON key named where cannot turn a revision assignment into a filter', (
   const query = action(`await db.rpc('remove_rows', { p_input: parsed.data });`);
   const database = `create function public.remove_rows(p_input jsonb) returns void language sql as $$ update public.items set note = p_input ->> 'where', digest = p_input ->> 'priceFingerprint' where id = (p_input ->> 'importId')::uuid $$;`;
   expect(scan(query, database)).toEqual(finding);
+});
+
+test('a later exception cannot turn an earlier notice branch into a refusal', () => {
+  const database = sql(
+    "if p_price_fingerprint is distinct from v_digest then raise notice 'changed'; end if; if v_id is null then raise exception 'missing'; end if;",
+  );
+  expect(scan(action(write('parsed.data.priceFingerprint')), database)).toEqual(finding);
+});
+
+test('a shadowed builder cannot lend its filters to the outer mutation', () => {
+  const query = `const removing = db.from('items').delete();
+    { const removing = db.from('items').delete(); await removing.eq('revision', parsed.data.priceFingerprint); }
+    await removing.eq('id', parsed.data.importId);`;
+  expect(scan(action(query))).toEqual(finding);
+});
+
+test('an assignment subquery cannot supply the mutation predicate', () => {
+  const query = action(`await db.rpc('remove_rows', { p_input: parsed.data });`);
+  const database = `create function public.remove_rows(p_input jsonb) returns void language sql as $$ update public.items set label = (select label from public.labels where digest = p_input ->> 'priceFingerprint') where batch_id = p_input ->> 'importId' $$;`;
+  expect(scan(query, database)).toEqual(finding);
+});
+
+test('qualified or repeated casts still leave an id-only JSON extraction', () => {
+  const query = action(`await db.rpc('remove_rows', { p_input: parsed.data });`);
+  for (const expression of [
+    "p_input::pg_catalog.jsonb ->> 'importId'",
+    "(p_input::jsonb)::pg_catalog.jsonb ->> 'importId'",
+  ]) {
+    const database = `create function public.remove_rows(p_input jsonb) returns void language sql as $$ delete from public.items where batch_id = ${expression} $$;`;
+    expect(scan(query, database)).toEqual(finding);
+  }
 });

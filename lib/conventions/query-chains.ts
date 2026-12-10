@@ -79,8 +79,8 @@ export function chainCalls(start: ts.Expression): { calls: ChainCall[]; top: ts.
   }
 }
 
-/** The identifier a chain's end is bound to: `let query = …` or `query = …`. */
-export function boundName(top: ts.Expression): string | undefined {
+/** The binding identifier of a builder chain, including reassignment. */
+function boundIdentifier(top: ts.Expression): ts.Identifier | undefined {
   const parent = top.parent;
   if (
     parent &&
@@ -88,7 +88,7 @@ export function boundName(top: ts.Expression): string | undefined {
     parent.initializer === top &&
     ts.isIdentifier(parent.name)
   )
-    return parent.name.text;
+    return parent.name;
   if (
     parent &&
     ts.isBinaryExpression(parent) &&
@@ -96,21 +96,29 @@ export function boundName(top: ts.Expression): string | undefined {
     parent.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
     ts.isIdentifier(parent.left)
   )
-    return parent.left.text;
+    return parent.left;
   return undefined;
 }
 
-/** Builder variables continued after the chain: `let query = admin.from(…)…; query = query.eq(…)`. */
-export function continuationCalls(top: ts.Expression): ChainCall[] {
-  const name = boundName(top);
-  if (!name) return [];
+/** The identifier a chain's end is bound to: `let query = …` or `query = …`. */
+export function boundName(top: ts.Expression): string | undefined {
+  return boundIdentifier(top)?.text;
+}
+
+/** Builder continuations; a source program can supply its checker to distinguish shadowed bindings. */
+export function continuationCalls(top: ts.Expression, checker?: ts.TypeChecker): ChainCall[] {
+  const binding = boundIdentifier(top);
+  if (!binding) return [];
+  const symbol = checker?.getSymbolAtLocation(binding);
+  if (checker && !symbol) return [];
   const scope = enclosingFunction(top) ?? top.getSourceFile();
   const calls: ChainCall[] = [];
   ts.forEachChild(scope, function visit(node) {
     if (
       ts.isPropertyAccessExpression(node) &&
       ts.isIdentifier(node.expression) &&
-      node.expression.text === name &&
+      node.expression.text === binding.text &&
+      (!checker || checker.getSymbolAtLocation(node.expression) === symbol) &&
       node.parent &&
       ts.isCallExpression(node.parent) &&
       node.parent.expression === node

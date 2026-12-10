@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { outsideQuotes, type DatabaseFunction } from './database-functions';
+import { outerLevel, outsideQuotes, type DatabaseFunction } from './database-functions';
 import { liveValueDeclaration, liveViewProgram } from './live-view-program';
 import { type SourceHost } from './module-imports';
 import { chainCalls, continuationCalls, stringValue, unwrap } from './query-chains';
@@ -14,6 +14,8 @@ const PREMISE =
   /^(?:expected[A-Z_].*|(?:preview|price|reviewed|shown).*(?:Digest|Hash|Fingerprint|Ids)|(?:version|revision)|(?:shown|reviewed|selected)?[A-Za-z]*Ids)$/;
 const READ_RPC =
   /^(?:get|list|read|load|find|search|preview|check|is|has|can|count|resolve|evaluate|calculate|compute)_/;
+const SQL_WRITE =
+  /\b(?:insert\s+into|update\s+(?:only\s+)?[a-z_][a-z_0-9.]*\s+(?:(?:as\s+)?[a-z_][a-z_0-9]*\s+)?set|delete\s+from)\b/;
 
 type Origin = { schema: ts.Expression; path: string[] };
 type Scope = { checker: ts.TypeChecker; parameters: ReadonlySet<ts.Declaration> };
@@ -141,13 +143,10 @@ function sqlCompares(
     if (body.slice(match.index, match.index + 2) === '->')
       body = body.slice(0, match.index) + match[0] + body.slice(match.index + match[0].length);
   }
-  const firstWrite =
-    /\b(?:insert\s+into|update\s+(?:only\s+)?[a-z_][a-z_0-9.]*\s+(?:(?:as\s+)?[a-z_][a-z_0-9]*\s+)?set|delete\s+from)\b/.exec(
-      executable,
-    )?.index ?? body.length;
+  const firstWrite = SQL_WRITE.exec(executable)?.index ?? body.length;
   const refusals = [
     ...executable.matchAll(
-      /\b(?:if|elsif)\b([\s\S]*?)\bthen\b\s*(raise\s+exception\b|return\b(?!\s+(?:next|query)\b))/g,
+      /\b(?:if|elsif)\b((?:(?!\bthen\b)[^;])*)\bthen\b\s*(raise\s+exception\b|return\b(?!\s+(?:next|query)\b))/g,
     ),
   ]
     .filter((match) => match[2] !== 'return' || match.index < firstWrite)
@@ -157,8 +156,8 @@ function sqlCompares(
       return body.slice(start, start + condition.length);
     });
   const writes = body.split(';').flatMap((statement) => {
-    const code = outsideQuotes(statement);
-    if (!/\b(?:update|delete\s+from)\b/.test(code)) return [];
+    const code = outerLevel(outsideQuotes(statement));
+    if (!SQL_WRITE.test(code)) return [];
     const where = /\bwhere\b/.exec(code)?.index;
     return where === undefined ? [] : [statement.slice(where)];
   });
@@ -180,7 +179,7 @@ function sqlCompares(
       ),
   ];
   return expressions.some((expression) => {
-    const suffix = String.raw`\s*(?:\)\s*)*(?:::\s*[a-z_][a-z_0-9]*(?:\[\])?\s*)?`;
+    const suffix = String.raw`\s*(?:(?:\)|::\s*[a-z_][a-z_0-9.]*(?:\[\])?)\s*)*`;
     const operand = String.raw`\b${expression}${expression === parameter ? '\\b' : ''}(?!${suffix}(?:->|#>|\[))`;
     const compared = String.raw`(?:=|<>|!=|is\s+(?:not\s+)?distinct\s+from)`;
     return predicates.some((predicate) =>
@@ -239,7 +238,7 @@ function filteredWrite(call: ts.CallExpression, scope: Scope): boolean | undefin
   )
     return undefined;
   const chain = chainCalls(call);
-  const calls = [...chain.calls, ...continuationCalls(chain.top)];
+  const calls = [...chain.calls, ...continuationCalls(chain.top, scope.checker)];
   return calls.some(
     ({ method, call: filter }) =>
       /^(?:eq|in|match)$/.test(method) &&
