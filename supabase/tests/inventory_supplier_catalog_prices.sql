@@ -590,7 +590,7 @@ $$;
 -- An OMD fetch is a draft batch with source omd: the same preview and confirm
 -- write its catalog row and the dated price once, with source omd
 -- (werk-flow/werkflow-planning#770, migration
--- 20271204110003_fetch_wholesaler_prices_over_open_masterdata.sql).
+-- 20271204110005_fetch_wholesaler_prices_over_open_masterdata.sql).
 reset role;
 -- 41 pipe in Meter (Nordrohr NR-1801), 42 bend in Stück that Nordrohr answers in Meter
 -- (NR-1802); 39 is a wholesaler of the other organization.
@@ -907,6 +907,53 @@ begin
       and amount_cents = 2500 and source = 'omd'
   ) then
     raise exception 'the article adopted after a matching OMD answer lacks source omd: %', v_adopted;
+  end if;
+end;
+$$;
+
+-- An article fetch leaves the same person's bulk refresh of today open in
+-- another tab, and that refresh stages its next part; an OMD open sweeps only
+-- the person's OMD drafts of an earlier fetch day.
+do $$
+declare
+  v_org constant uuid := '47700000-0000-4000-8000-000000000010';
+  v_buero constant uuid := '47700000-0000-4000-8000-000000000002';
+  v_today date := (now() at time zone 'Europe/Berlin')::date;
+  v_stale uuid;
+  v_bulk uuid;
+  v_article uuid;
+begin
+  v_stale := public.open_supplier_catalog_batch(v_org, v_buero, '47700000-0000-4000-8000-000000000030',
+    array['OMD'], md5(random()::text) || md5(random()::text),
+    jsonb_build_object('format_version', 'OMD', 'supplier_text', 'Großhandel Nordrohr',
+      'date', v_today - 1, 'currency', 'EUR'),
+    '[]', '[]', 'omd', null);
+  v_bulk := public.open_supplier_catalog_batch(v_org, v_buero, '47700000-0000-4000-8000-000000000030',
+    array['OMD'], md5(random()::text) || md5(random()::text),
+    jsonb_build_object('format_version', 'OMD', 'supplier_text', 'Großhandel Nordrohr',
+      'date', v_today, 'currency', 'EUR'),
+    '[]', '[]', 'omd', null);
+  v_article := public.open_supplier_catalog_batch(v_org, v_buero, '47700000-0000-4000-8000-000000000030',
+    array['OMD'], md5(random()::text) || md5(random()::text),
+    jsonb_build_object('format_version', 'OMD', 'supplier_text', 'Großhandel Nordrohr',
+      'date', v_today, 'currency', 'EUR'),
+    '[]', '[]', 'omd', jsonb_build_array(pg_temp.omd_line(0, 'NR-1801', 'meter', 45000, 100)));
+
+  if (select status from public.inventory_supplier_catalog_imports
+      where organization_id = v_org and id = v_stale) is distinct from 'abandoned' then
+    raise exception 'an OMD open kept the person''s draft of an earlier fetch day';
+  end if;
+  if (select status from public.inventory_supplier_catalog_imports
+      where organization_id = v_org and id = v_bulk) is distinct from 'staging'
+    or (select status from public.inventory_supplier_catalog_imports
+      where organization_id = v_org and id = v_article) is distinct from 'staging' then
+    raise exception 'an article fetch abandoned a bulk refresh open in another tab';
+  end if;
+  perform public.stage_supplier_catalog_import_lines(v_org, v_buero, v_bulk,
+    jsonb_build_array(pg_temp.omd_line(0, 'NR-1802', 'meter', 1200, 1)));
+  if not exists (select 1 from public.inventory_supplier_catalog_import_lines
+      where organization_id = v_org and import_id = v_bulk and article_number = 'NR-1802') then
+    raise exception 'the bulk refresh could not stage its next part';
   end if;
 end;
 $$;

@@ -11,8 +11,9 @@
 -- 3. public.open_supplier_catalog_batch opens a batch of a named source, as
 --    public.open_supplier_catalog_import does, and stages the lines it is
 --    given in the same call; that one now opens a 'datanorm' batch through
---    it, so the previous release's call stays. An open abandons only the
---    caller's open batch of the same source.
+--    it, so the previous release's call stays. A delivery abandons only the
+--    caller's open delivery; an OMD fetch only the caller's OMD drafts of an
+--    earlier fetch day.
 -- 4. public.confirm_supplier_catalog_import, as in
 --    20261217090000_carry_imported_prices_to_own_articles.sql, records the own
 --    articles' prices with the batch's source instead of always 'datanorm',
@@ -68,6 +69,7 @@ set search_path to ''
 as $$
 declare
   v_import_id uuid;
+  v_today date := (now() at time zone 'Europe/Berlin')::date;
 begin
   perform app_private.lock_inventory_manager(p_organization_id, p_actor_id);
   perform 1 from public.inventory_suppliers supplier
@@ -80,9 +82,13 @@ begin
     raise exception 'invalid_input';
   end if;
 
-  -- Two opens by one person run one after the other, so the second abandons
-  -- the first's batch of the same source instead of keeping a second open one.
-  -- An OMD fetch leaves a delivery preview open in another tab, and the other way round.
+  -- Two opens by one person run one after the other. A delivery abandons the
+  -- person's open delivery instead of keeping a second one. An OMD draft
+  -- belongs to the article or refresh that fetched it, whose dialog abandons
+  -- it when it fetches again, discards or closes; an OMD open sweeps only the
+  -- person's drafts of an earlier fetch day, left by a closed tab. So an
+  -- article fetch, a bulk refresh in another tab and a delivery preview each
+  -- stay open beside the others.
   perform pg_advisory_xact_lock(
     hashtextextended('supplier_catalog_import:' || p_organization_id::text || ':' || p_actor_id::text, 0)
   );
@@ -93,6 +99,7 @@ begin
     update public.inventory_supplier_catalog_imports batch set status = 'abandoned'
     where batch.organization_id = p_organization_id and batch.created_by = p_actor_id
       and batch.status in ('staging', 'previewed') and batch.source = p_source
+      and (p_source <> 'omd' or batch.delivery_date < v_today)
     returning batch.id
   )
   delete from public.inventory_supplier_catalog_import_lines line

@@ -246,11 +246,16 @@ try {
 
   // A brake from the wholesaler ends the part after its group: the group's other answers stay
   // staged, even one that arrived after the brake, and the braked article stays as it is
-  // but is reported, so the batch's report names every article the refresh asked for.
-  tableRows(world, 'inventory_item_suppliers').splice(
+  // but is reported, so the batch's report names every article the refresh asked for. The
+  // progress counts only the articles asked for, not NR-1803 after the braked group.
+  const references = tableRows(world, 'inventory_item_suppliers');
+  references.splice(
     1,
     0,
     reference(ORGANIZATION_A, '77000000-0000-4000-8000-000000000025', ownSupplierId, 'status-429'),
+  );
+  references.push(
+    reference(ORGANIZATION_A, '77000000-0000-4000-8000-000000000026', ownSupplierId, 'NR-1803'),
   );
   world.rpcCalls.length = 0;
   assert.deepEqual(await omd.fetchOmdPriceRefreshPart({ importId: ownImportId, after: null, timeouts: 0 }), {

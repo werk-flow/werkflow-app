@@ -14,7 +14,7 @@ import type { KnownWholesaler } from '@/lib/wholesaler-access/known-wholesalers'
 import { openWholesalerLogin } from '@/lib/wholesaler-access/connection-open';
 import { z } from '@/lib/zod';
 import { fetchOmdArticle, type OmdLogin, type OmdWholesaler } from './omd/client';
-import { stopAfterAnswer } from './omd/part-stop';
+import { fetchInGroups } from './omd/part-stop';
 import {
   OMD_FAILURE_REASONS,
   OMD_REFRESH_PART_ARTICLES,
@@ -25,7 +25,6 @@ import {
   type OmdPartOutcome,
   type OmdRefreshInput,
   type OmdRefreshPartInput,
-  type OmdStop,
 } from './omd-schemas';
 import type { StagedImportLine } from './wholesaler-import-schemas';
 
@@ -42,9 +41,6 @@ import type { StagedImportLine } from './wholesaler-import-schemas';
 // Tracing: an OMD request URL carries the customer number and the article
 // number. No instrumentation in use records an outbound URL;
 // lib/inventory/omd/transport-tracing.test.ts fails when one is added.
-
-/** Parallel OMD calls of one part, per organization and wholesaler. */
-const PART_CONCURRENCY = 4;
 
 const refusal = writeRefusalFor(new Set(['not_authorized', 'supplier_not_found', 'import_not_found']));
 
@@ -314,42 +310,6 @@ export async function startOmdPriceRefresh(
 }
 
 /**
- * Fetches the article numbers in parallel groups, stopping after a group with a
- * refused login, a brake or the third timeout in a row, counted on from the
- * previous part's `timeoutsInARow`. Every answer of the group stays, a refused one too.
- */
-async function fetchPart(
-  access: OpenedOmd,
-  numbers: readonly string[],
-  timeoutsBefore: number,
-): Promise<{
-  answers: { articleNumber: string; answer: ArticleAnswer }[];
-  stopped: OmdStop | null;
-  timeoutsInARow: number;
-}> {
-  const answers: { articleNumber: string; answer: ArticleAnswer }[] = [];
-  let timeoutsInARow = timeoutsBefore;
-  for (let start = 0; start < numbers.length; start += PART_CONCURRENCY) {
-    const group = numbers.slice(start, start + PART_CONCURRENCY);
-    const fetched = await Promise.all(
-      group.map(async (articleNumber) => ({
-        articleNumber,
-        answer: await fetchArticle(access, articleNumber),
-      })),
-    );
-    let stopped: OmdStop | null = null;
-    for (const entry of fetched) {
-      const verdict = stopAfterAnswer(entry.answer.success ? null : entry.answer.error, timeoutsInARow);
-      timeoutsInARow = verdict.timeoutsInARow;
-      stopped ??= verdict.stop;
-      answers.push(entry);
-    }
-    if (stopped) return { answers, stopped, timeoutsInARow };
-  }
-  return { answers, stopped: null, timeoutsInARow };
-}
-
-/**
  * Fetches the next part of a bulk refresh, at most 25 own articles after the
  * article number `after`, and stages each answer, or its refusal, in the
  * caller's draft OMD batch. Answers the outcome and where the next part starts.
@@ -411,17 +371,24 @@ export async function fetchOmdPriceRefreshPart(
 
   const access = await openOmdAccess(context, batch.supplier_id);
   if (!access.success) return access;
-  const { answers, stopped, timeoutsInARow } = await fetchPart(access.access, numbers, parsed.data.timeouts);
+  const { answers, stopped, timeoutsInARow } = await fetchInGroups(
+    numbers,
+    parsed.data.timeouts,
+    (articleNumber) => fetchArticle(access.access, articleNumber),
+  );
   const staged = await stageLines(
     context,
     parsed.data.importId,
     answers.map((entry, index) => stagedLine(entry.articleNumber, entry.answer, firstOrdinal + index)),
   );
   if (!staged.success) return staged;
+  // A stopped part counts only the own articles whose number it asked for.
+  const asked = new Set(answers.map((entry) => entry.articleNumber));
   return {
     success: true,
     outcome: {
-      read: rows.length,
+      read: rows.filter((row) => row.supplier_article_number && asked.has(row.supplier_article_number))
+        .length,
       staged: answers.filter((entry) => entry.answer.success).length,
       surcharged: answers.flatMap((entry) =>
         entry.answer.success && entry.answer.hasRawMaterialSurcharge ? [entry.articleNumber] : [],

@@ -1,5 +1,5 @@
 import type { ActionResult } from '@/lib/action-result';
-import type { OmdPartOutcome } from '@/lib/inventory/omd-schemas';
+import type { OmdPartOutcome, OmdRefreshPartInput } from '@/lib/inventory/omd-schemas';
 
 // The OMD price fetch asks a wholesaler from the server only; no contract
 // reaches one. Every fetch is refused here, unless a test lets the stand
@@ -12,6 +12,8 @@ type OmdContract = {
   /** Keeps the article fetch waiting until `release` is called. */
   held: boolean;
   release: (() => void) | null;
+  /** Each part's input, in the order the dialog asked. */
+  parts: OmdRefreshPartInput[];
 };
 
 declare global {
@@ -21,7 +23,7 @@ declare global {
 }
 
 export function initializeOmdBoundary(): void {
-  window.uiContractOmd = { answers: false, held: false, release: null };
+  window.uiContractOmd = { answers: false, held: false, release: null, parts: [] };
 }
 
 const refused = { success: false, error: 'connection_unavailable' } as const;
@@ -39,13 +41,27 @@ export async function fetchOmdArticlePrice(): Promise<
 }
 
 export async function startOmdPriceRefresh(): Promise<ActionResult<{ importId: string; articles: number }>> {
-  return window.uiContractOmd.answers ? { success: true, importId: 'omd-refresh', articles: 4 } : refused;
+  return window.uiContractOmd.answers ? { success: true, importId: 'omd-refresh', articles: 8 } : refused;
 }
 
-export async function fetchOmdPriceRefreshPart(): Promise<ActionResult<{ outcome: OmdPartOutcome }>> {
-  if (!window.uiContractOmd.answers) return refused;
+/** Two parts of 4 articles; the first ends on two timeouts in a row. */
+export async function fetchOmdPriceRefreshPart(
+  input: OmdRefreshPartInput,
+): Promise<ActionResult<{ outcome: OmdPartOutcome }>> {
+  const contract = window.uiContractOmd;
+  if (!contract.answers) return refused;
+  contract.parts.push(input);
+  const first = input.after === null;
   return {
     success: true,
-    outcome: { read: 4, staged: 4, surcharged: [], refused: [], next: null, stopped: null, timeouts: 0 },
+    outcome: {
+      read: 4,
+      staged: first ? 2 : 4,
+      surcharged: [],
+      refused: [],
+      next: first ? 'NR-1504' : null,
+      stopped: null,
+      timeouts: first ? 2 : 0,
+    },
   };
 }

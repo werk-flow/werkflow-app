@@ -3,8 +3,9 @@ import { openContractFixture } from './open-fixture';
 
 // Prices from a wholesaler's Open Masterdata service (docs/features/inventory.md,
 // "Prices"): while an article's fetch runs its dialog stays open, and an
-// accepted fetch confirms with a Banner. The bulk refresh closes on success
-// and keeps a failed confirm open with its preview and sentence.
+// accepted fetch confirms with a Banner. The bulk refresh hands each part the
+// timeout streak the previous part ended with, closes on success and keeps a
+// failed confirm open with its preview and sentence.
 
 const CONFIRMED = 'Übernommen. 3 Preise eigener Artikel gelten ab heute.';
 
@@ -54,6 +55,12 @@ test('the bulk refresh keeps a failed confirm open with its preview, and closes 
   await page.getByRole('option', { name: 'Großhandel Nordrohr', exact: true }).click();
   await dialog.getByRole('button', { name: 'Preise abfragen', exact: true }).click();
   const accept = dialog.getByRole('button', { name: 'Übernehmen', exact: true });
+  await expect(accept).toBeVisible();
+  // The second part counts on from the two timeouts the first one ended with.
+  expect(await page.evaluate(() => window.uiContractOmd.parts)).toEqual([
+    { importId: 'omd-refresh', after: null, timeouts: 0 },
+    { importId: 'omd-refresh', after: 'NR-1504', timeouts: 2 },
+  ]);
   await accept.click();
   await expect(dialog.getByRole('alert')).toBeVisible();
   await expect(

@@ -37,7 +37,7 @@ export type OmdStop = 'access_denied' | 'throttled' | 'timeout';
 
 /** The article numbers a part asked for, by what came back. */
 export type OmdPartOutcome = {
-  /** Rows of the own articles this part read, for the progress. */
+  /** Own articles whose wholesaler number this part asked for, for the progress. */
   read: number;
   /** Article numbers whose answer was staged. */
   staged: number;
