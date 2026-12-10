@@ -5,7 +5,8 @@
 -- writes exactly its line as a version naming the proposal, a rejection changes nothing, and
 -- both end it, and a repeat of its call queues nothing again; an expired or decided proposal cannot
 -- be decided, nor taken over once the line it replaces is gone or while WerkFlow KI is off; a
--- reviewer never reads the proposer's thread or call; a document stays under the
+-- reviewer reads only waiting proposals, never the proposer's thread or call; access counts at the
+-- time after the locks; a document stays under the
 -- 2,000 bytes a turn loads; Aufgaben reads the waiting proposals. Runs in one transaction and rolls back.
 begin;
 
@@ -268,6 +269,16 @@ end;
 $$;
 reset role;
 
+-- A reviewer reads only the waiting proposals: a decided or expired one keeps its call but is never shown.
+do $$
+begin
+  if pg_temp.visible('ae710000-0000-4000-8000-000000000001') is distinct from '1 | 1 | 8' then
+    raise exception 'A reviewer reads a decided or expired proposal: %',
+      pg_temp.visible('ae710000-0000-4000-8000-000000000001');
+  end if;
+end;
+$$;
+
 -- Admin and Büro write a document by hand or take back a kept version, under the 2,000 bytes a turn loads.
 set local role service_role;
 do $$
@@ -337,5 +348,28 @@ begin
   end if;
 end;
 $$;
+
+-- Access is read at the time after the locks: a Büro member whose scheduled suspension falls due after
+-- the transaction started (scheduled_for is clock_timestamp(), past now()) takes nothing over. Read at
+-- now(), the transaction's start, the suspension is still ahead and the take-over would run.
+insert into public.personnel_access_lifecycles (
+  organization_id, employee_record_id, state, state_effective_at, scheduled_state, scheduled_for
+)
+values ('ae710000-0000-4000-8000-000000000010', (select id from public.employee_records
+  where organization_id = 'ae710000-0000-4000-8000-000000000010' and user_id = 'ae710000-0000-4000-8000-000000000002'),
+  'active', now(), 'suspended', clock_timestamp());
+set local role service_role;
+do $$
+declare
+  v_refusal text := pg_temp.decide('ae710000-0000-4000-8000-000000000010', 'ae710000-0000-4000-8000-000000000002',
+    (select id from public.ai_memory_proposals where call_key = 'call-4'), true);
+begin
+  if v_refusal is distinct from 'ai_actor_without_access' then
+    raise exception 'A scheduled suspension due after the transaction started let a Büro member take over: %',
+      v_refusal;
+  end if;
+end;
+$$;
+reset role;
 
 rollback;

@@ -2,13 +2,14 @@
 // in `./actions`: the changes WerkFlow KI proposed that wait for their
 // author's confirmation and have not expired (werk-flow/werkflow-planning#536),
 // and the changes to the organization's memory it proposed, which any Admin or
-// Büro member reviews on the settings page (#539). The database returns them
+// Büro member reviews with its diff here and decides on the settings page (#539). The database returns them
 // with the office's pending sets (`./manager-sets`), so they cost no backend request.
 
 import {
   ORGANIZATION_DOCUMENT_LABELS,
   ORGANIZATION_DOCUMENTS,
   ORGANIZATION_MEMORY_PATH,
+  personMemoryChange,
 } from '@/lib/ai/memory/note';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import { isAiReleasedFor } from '@/lib/ai/release-gate';
@@ -30,6 +31,8 @@ const pendingApprovalRowSchema = z.object({
 const memoryProposalRowSchema = z.object({
   id: uuidSchema,
   document: z.enum(ORGANIZATION_DOCUMENTS),
+  // A stored change the tool's rule no longer reads fails the set, never shows as a shorter list.
+  change: personMemoryChange,
   expires_at: z.string(),
 });
 
@@ -76,6 +79,7 @@ export async function deriveKiApprovalTasks(
       agentName: AI_PRODUCT_NAME,
       href: ORGANIZATION_MEMORY_PATH,
       expiresAt: row.expires_at,
+      diff: { alt: row.change.alt ?? null, neu: row.change.neu ?? null },
     }),
   );
   return { tasks: [...approvals, ...proposals], failed: false };

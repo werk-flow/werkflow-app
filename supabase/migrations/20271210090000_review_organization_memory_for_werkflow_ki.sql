@@ -51,10 +51,14 @@ create index ai_memory_proposals_member_fk_idx on public.ai_memory_proposals (pr
 create index ai_memory_proposals_waiting_idx on public.ai_memory_proposals (organization_id, document, expires_at);
 
 alter table public.ai_memory_proposals enable row level security;
--- Admin and Büro with effective access read the organization layer, its versions and its proposals.
+-- Admin and Büro with effective access read the organization layer, its versions and its waiting
+-- proposals; an ended one is kept only for its call, never shown.
 create policy ai_memory_proposals_select_managers on public.ai_memory_proposals
   for select to authenticated
-  using (organization_id in (select app_private.get_user_admin_or_manager_org_ids((select auth.uid()))));
+  using (
+    expires_at > now()
+    and organization_id in (select app_private.get_user_admin_or_manager_org_ids((select auth.uid())))
+  );
 create policy ai_memories_select_organization_layer on public.ai_memories
   for select to authenticated
   using (
@@ -109,7 +113,8 @@ begin
   where memory.organization_id = p_organization_id and memory.document = p_document
     and memory.user_id is null
   for update;
-  if not app_private.p1_24_has_effective_access(p_organization_id, p_user_id) then
+  -- At the time after the locks, not the transaction's start: a suspension due while they waited counts.
+  if not app_private.p1_24_has_effective_access(p_organization_id, p_user_id, p_at => pg_catalog.clock_timestamp()) then
     raise exception 'ai_actor_without_access';
   end if;
   if v_role not in ('admin', 'buero') then raise exception 'not_authorized'; end if;
@@ -310,7 +315,7 @@ as $$
     'ai_memory_proposals', coalesce((
       select pg_catalog.jsonb_agg(pg_catalog.to_jsonb(waiting) order by waiting.expires_at, waiting.id)
       from (
-        select proposal.id, proposal.document, proposal.expires_at
+        select proposal.id, proposal.document, proposal.change, proposal.expires_at
         from public.ai_memory_proposals proposal
         where proposal.organization_id = p_organization_id and proposal.expires_at > now()
         order by proposal.expires_at, proposal.id
