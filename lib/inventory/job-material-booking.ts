@@ -277,7 +277,7 @@ export async function returnJobMaterialAs(
     lineId: string;
     locationId: string;
     quantity: number;
-    reason: string | null | undefined;
+    reason?: string | null | undefined;
   },
 ): Promise<ActionResult<{ quantityAfter: number }, JobMaterialBookingError>> {
   const quantity = normalizeQuantity(input.quantity);
@@ -337,7 +337,7 @@ export async function returnJobMaterialAs(
  */
 export async function recordJobMaterialUseAs(
   context: ActionContext,
-  input: { operationId: string; lineId: string; quantity: number; note: string | null | undefined },
+  input: { operationId: string; lineId: string; quantity: number; note?: string | null | undefined },
 ): Promise<ActionResult<{ usedQuantity: number }, JobMaterialBookingError>> {
   const quantity = normalizeQuantity(input.quantity);
   if (quantity <= 0) return { success: false, error: 'quantity_required' };

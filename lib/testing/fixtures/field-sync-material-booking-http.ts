@@ -301,7 +301,7 @@ const take = (overrides: Record<string, unknown> = {}) => ({
   note: null,
   ...overrides,
 });
-const use = (overrides: Record<string, unknown> = {}) => ({
+const usage = (overrides: Record<string, unknown> = {}) => ({
   action: 'use',
   lineId: deviceLine,
   quantity: 1,
@@ -378,7 +378,7 @@ const idempotencyConflict = { outcome: 'rejected', code: 'idempotency_conflict' 
 signInAs(world, 'employee');
 const batch = [
   operation(take({ lineId: deviceLine, itemId: item, quantity: 4, note: 'Nachgekauft' })),
-  operation(use({ quantity: 2 })),
+  operation(usage({ quantity: 2 })),
   operation(giveBack({ quantity: 1 })),
 ];
 assert.deepEqual(
@@ -414,7 +414,7 @@ assert.deepEqual(
 );
 for (const [index, payload] of [
   [0, take({ lineId: deviceLine, itemId: item, quantity: 3, note: 'Nachgekauft' })],
-  [1, use({ quantity: 1 })],
+  [1, usage({ quantity: 1 })],
   [2, giveBack({ quantity: 2 })],
 ] as const) {
   const resent = { ...batch[index], payload };
@@ -438,7 +438,7 @@ const webBookings = [
       }),
   },
   {
-    payload: use({ lineId: plannedLine, quantity: 1, note: 'Heizkörper' }),
+    payload: usage({ lineId: plannedLine, quantity: 1, note: 'Heizkörper' }),
     web: (operationId: string) =>
       recordJobMaterialUse({ operationId, lineId: plannedLine, quantity: 1, note: 'Heizkörper' }),
   },
@@ -473,10 +473,10 @@ world.rpcCalls.length = 0;
 const beforeRefusals = serverState();
 for (const [payload, expected] of [
   [take({ jobId: unassignedJob, lineId: id(), itemId: item }), forbidden],
-  [use({ lineId: projectLine }), forbidden],
+  [usage({ lineId: projectLine }), forbidden],
   [giveBack({ lineId: projectLine }), forbidden],
   [take({ lineId: projectLine }), notFound],
-  [use({ lineId: foreignLine }), notFound],
+  [usage({ lineId: foreignLine }), notFound],
   [giveBack({ lineId: foreignLine }), notFound],
   [take({ lineId: foreignLine }), notFound],
   [take({ jobId: foreignJob, lineId: id(), itemId: item }), notFound],
@@ -496,9 +496,9 @@ assert.equal(world.rpcCalls.length, 0, 'a refused booking reached a database fun
 //    line is an idempotency_conflict. None changes the server.
 for (const [payload, expected] of [
   [take({ lineId: removedLine }), officeChanged],
-  [use({ lineId: removedLine }), officeChanged],
-  [use({ lineId: unitChangedLine }), officeChanged],
-  [use({ quantity: 5 }), stateMoved],
+  [usage({ lineId: removedLine }), officeChanged],
+  [usage({ lineId: unitChangedLine }), officeChanged],
+  [usage({ quantity: 5 }), stateMoved],
   [giveBack({ quantity: 5 }), stateMoved],
   [take({ quantity: 50 }), stateMoved],
   [take({ lineId: plannedLine, itemId: item }), idempotencyConflict],
@@ -524,7 +524,7 @@ assert.deepEqual(await viaBoth(foreignEnvelope), {
 for (const payload of [
   take({ quantity: 0 }),
   take({ price: 100 }),
-  use({ locationId: lager }),
+  usage({ locationId: lager }),
   giveBack({ action: 'correct' }),
 ]) {
   const refused = operation(payload);
@@ -549,7 +549,7 @@ assert.equal(serverState(), beforeRefusals);
 // 7. A read that cannot complete is a retry, never a refusal, and the rest of the batch waits.
 for (const table of ['inventory_movements', 'job_material_lines', 'job_assignments']) {
   world.failingTables.add(table);
-  const unread = operation(use());
+  const unread = operation(usage());
   const waiting = operation(take());
   assert.deepEqual(await sendAll(cookieRequest({ operations: [unread, waiting] })), [
     { operationId: unread.operationId, outcome: 'retry', code: 'unavailable' },
@@ -565,7 +565,7 @@ for (const [message, payload, expected] of [
   ['material_line_item_changed', take(), officeChanged],
   ['attempt_changed', take({ lineId: id(), itemId: item }), idempotencyConflict],
   ['not_authorized', take({ lineId: id(), itemId: item }), forbidden],
-  ['material_line_not_found', use(), notFound],
+  ['material_line_not_found', usage(), notFound],
   ['connection reset', giveBack(), { outcome: 'retry', code: 'unavailable' }],
 ] as const) {
   rpcFailure = message;

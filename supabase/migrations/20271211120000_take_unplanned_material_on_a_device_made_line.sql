@@ -187,6 +187,7 @@ grant execute on function app_private.book_unplanned_inventory_take(uuid, uuid, 
 
 -- Checks the actor, claims the operation id for the sent take and books it
 -- through app_private.book_unplanned_inventory_take.
+-- @destructive: after release cce2b5d1aa230c29121a73a74f5102d9c96cfabc: that release passes only the first 10 parameters by name, which keep their names and order; p_line_id defaults to null
 create function public.take_unplanned_inventory_material(
   p_organization_id uuid,
   p_actor_id uuid,

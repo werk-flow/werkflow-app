@@ -4,7 +4,6 @@ import { revalidatePath } from 'next/cache';
 
 import type { ActionResult } from '@/lib/action-result';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import type { AdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';
 import { loggedRead } from '@/lib/data/read-request-cache';
@@ -25,7 +24,7 @@ import type {
   ProjectMaterialSummary,
   JobMaterialLine,
 } from './types';
-import { INVENTORY_PICKER_PAGE_SIZE, toInventoryLocation, toNumber } from './types';
+import { INVENTORY_PICKER_PAGE_SIZE, toInventoryLocation } from './types';
 import { loadInventoryPickerOptions } from './catalog-reads';
 import { readWebJobMaterialPicker } from './field-material-read';
 import { getJobContext, getProjectContext } from './job-project-access';
