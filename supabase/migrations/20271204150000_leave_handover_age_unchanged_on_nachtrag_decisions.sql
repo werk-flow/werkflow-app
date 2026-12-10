@@ -119,10 +119,10 @@ begin
     v_extra.lead_state, v_extra.decision, v_extra.price_status, v_extra.amount_cents,
     p_actor_id, p_attempt_key, v_extra.version
   );
+  perform app_private.touch_order_change_work(p_organization_id, p_extra_id);
   if v_step = 'released' then
     perform app_private.plan_order_change_material(p_organization_id, p_actor_id, p_extra_id);
   end if;
-  perform app_private.touch_order_change_work(p_organization_id, p_extra_id);
   update public.work_artifacts artifact set updated_at = now()
   where artifact.id = v_artifact_id and artifact.organization_id = p_organization_id;
   perform app_private.signal_order_change(p_organization_id);
@@ -191,10 +191,10 @@ begin
     'Nachtragsangebot ' || v_offer_number || ' angenommen', v_extra.lead_state, v_extra.decision,
     v_extra.price_status, v_extra.amount_cents, new.recorded_by, v_extra.version
   );
+  perform app_private.touch_order_change_work(new.organization_id, v_extra.id);
   if v_extra.decision = 'released' then
     perform app_private.plan_order_change_material(new.organization_id, new.recorded_by, v_extra.id);
   end if;
-  perform app_private.touch_order_change_work(new.organization_id, v_extra.id);
   update public.work_artifacts artifact set updated_at = now()
   where artifact.organization_id = new.organization_id and artifact.id = v_extra.work_artifact_id;
   perform app_private.signal_order_change(new.organization_id);
@@ -203,47 +203,6 @@ end;
 $$;
 revoke all on function app_private.record_order_change() from public, anon, authenticated;
 
--- Moving invalidation after planning must retain the old job-before-project lock order.
--- Rebuilt from 20271020130000; only the early job lock is new.
-create or replace function app_private.plan_order_change_material(
-  p_organization_id uuid,
-  p_actor_id uuid,
-  p_extra_id uuid
-)
-returns void
-language plpgsql
-security invoker
-set search_path to ''
-as $$
-declare
-  v_extra public.order_extras;
-  v_line record;
-begin
-  select * into strict v_extra from public.order_extras extra
-  where extra.organization_id = p_organization_id and extra.id = p_extra_id;
-  perform 1 from public.jobs job
-  where job.organization_id = p_organization_id and job.id = v_extra.job_id
-  for no key update;
-  for v_line in
-    select line.id, line.item_id, line.quantity
-    from public.order_extra_offers link
-    join public.offer_acceptances acceptance
-      on acceptance.organization_id = p_organization_id and acceptance.offer_id = link.offer_id
-    join public.order_change_lines line
-      on line.organization_id = p_organization_id and line.acceptance_id = acceptance.id
-    join public.inventory_items item on item.organization_id = p_organization_id and item.id = line.item_id
-    where link.organization_id = p_organization_id and link.order_extra_id = p_extra_id
-      and link.evidence_revision_id = v_extra.evidence_revision_id
-      and line.unit = item.unit and line.quantity > 0
-    order by acceptance.created_at, line.position
-  loop
-    perform public.plan_job_material(p_organization_id, p_actor_id, v_extra.job_id, v_extra.project_id,
-      v_line.item_id, v_line.quantity, null, null, 'order_change_line', v_line.id);
-  end loop;
-end;
-$$;
-revoke all on function app_private.plan_order_change_material(uuid, uuid, uuid)
-  from public, anon, authenticated, service_role;
 
 -- Rebuilt from 20271020150000; signal after the artifact's lead-refresh triggers here too.
 create or replace function public.agree_order_extra_time_and_material(

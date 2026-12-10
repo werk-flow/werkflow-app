@@ -20,6 +20,8 @@ declare
   v_body text;
   v_artifact integer;
   v_signal integer;
+  v_lock integer;
+  v_material integer;
 begin
   for v_function in
     select routine.oid, routine.proname from pg_proc routine
@@ -31,8 +33,13 @@ begin
     v_body := lower(pg_get_functiondef(v_function.oid));
     v_artifact := position('update public.work_artifacts' in v_body);
     v_signal := position('perform app_private.signal_order_change' in v_body);
+    v_lock := position('perform app_private.touch_order_change_work' in v_body);
+    v_material := position('perform app_private.plan_order_change_material' in v_body);
     if v_artifact = 0 or v_signal <= v_artifact then
       raise exception '% signals only after artifact triggers to prevent a lead/signal deadlock', v_function.proname;
+    end if;
+    if v_material > 0 and (v_lock = 0 or v_lock > v_material) then
+      raise exception '% locks the job and lead before planning Nachtrag material', v_function.proname;
     end if;
   end loop;
 end;
