@@ -173,7 +173,7 @@ export const config = {
     '/onboarding/:path*',
     '/upgrade/:path*',
     '/kennzahlen',
-    '/ki',
+    '/ki/:path*',
     '/verify',
     '/forgot-password',
     '/reset-password',

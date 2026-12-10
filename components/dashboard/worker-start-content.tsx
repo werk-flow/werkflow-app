@@ -3,7 +3,7 @@
 import { memo, useCallback, useState, type ReactElement } from 'react';
 
 import { useBusinessDayRefresh } from '@/hooks/use-business-day-refresh';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { useOnline } from '@/lib/field-sync/device/shown-clock';
 import { workerStartClockView } from './worker-start-clock';
 import { useWorkerStartDay } from './worker-start-day';

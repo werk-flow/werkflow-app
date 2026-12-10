@@ -12,7 +12,7 @@ import {
   formatBerlinDateTimeInput,
   parseBerlinDateTimeInput,
   tomorrowMorningInBerlin,
-} from '@/lib/date-time/berlin';
+} from '@werkflow/domain/berlin';
 import type {
   ClientFollowUp,
   CustomerRelationshipBundle,

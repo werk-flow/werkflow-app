@@ -67,8 +67,6 @@ const LEGACY_BUSINESS_DATES: Readonly<Record<string, string>> = {
     'Maintenance and on-call decisions use a transaction-start day; level 2 maintenance and on-call migration pending.',
   'public.generate_request_number':
     'Commercial calendar values use the transaction start; level 2 commercial records migration pending.',
-  'public.get_invoice_settings':
-    'Commercial calendar values use the transaction start; level 2 commercial records migration pending.',
   'public.get_order_extra_rate_inputs':
     'Commercial calendar values use the transaction start; level 2 commercial records migration pending.',
   'public.get_organization_deletion_scope':
@@ -100,8 +98,6 @@ const LEGACY_BUSINESS_DATES: Readonly<Record<string, string>> = {
   'public.reserve_ai_run':
     'Budget month uses the transaction start; level 2 AI budget month migration pending.',
   'public.save_billing_step':
-    'Commercial calendar values use the transaction start; level 2 commercial records migration pending.',
-  'public.save_invoice_settings':
     'Commercial calendar values use the transaction start; level 2 commercial records migration pending.',
   'public.search_planning_options':
     'Planning and work decisions use a transaction-start day; level 2 planning and work migration pending.',

@@ -19,7 +19,7 @@ import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { DELIVERY_LIMITS, type DeliveryMailDefaults } from '@/lib/delivery/delivery-types';
 import { markInvoiceSentManually, sendInvoiceEmail } from '@/lib/invoices/delivery-actions';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
@@ -102,7 +102,15 @@ export function SendInvoiceEmailDialog({
 }
 
 /** „Als manuell versendet markieren“: the office sent the invoice itself; WerkFlow sends nothing. */
-export function ManualDeliveryDialog({ invoiceId, onClose }: { invoiceId: string; onClose: () => void }) {
+export function ManualDeliveryDialog({
+  invoiceId,
+  onClose,
+  onEmail,
+}: {
+  invoiceId: string;
+  onClose: () => void;
+  onEmail: () => void;
+}) {
   const router = useRouter();
   const { showBanner } = useBanner();
   const { run, isPending } = useServerAction(markInvoiceSentManually);
@@ -146,6 +154,9 @@ export function ManualDeliveryDialog({ invoiceId, onClose }: { invoiceId: string
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
               Abbrechen
+            </Button>
+            <Button type="button" variant="outline" disabled={isPending} onClick={onEmail}>
+              Per E-Mail senden
             </Button>
             <Button type="submit" pending={isPending} disabled={isPending}>
               Als versendet markieren

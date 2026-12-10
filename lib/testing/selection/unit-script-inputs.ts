@@ -29,6 +29,7 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
       { module: 'lib/security/staging-agent-keys.ts', test: 'lib/security/staging-agent-keys.test.ts' },
       { module: 'lib/security/browserbase.ts', test: 'lib/security/browserbase.test.ts' },
       { module: 'lib/security/production-access.ts', test: 'lib/security/production-access.test.ts' },
+      { module: 'lib/security/prod-key-file.ts', test: 'lib/security/prod-key-file.test.ts' },
     ],
   },
   {
@@ -332,6 +333,7 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     coveredBy: [
       { module: 'lib/testing/runner/setup-turn.ts', test: 'lib/testing/runner/setup-turn.test.ts' },
       { module: 'lib/testing/runner/machine-room.ts', test: 'lib/testing/runner/machine-room.test.ts' },
+      { module: 'lib/security/prod-key-file.ts', test: 'lib/security/prod-key-file.test.ts' },
     ],
   },
   {
@@ -367,6 +369,10 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   { path: 'scripts/unit-test-timeout.ts', tests: ['lib/testing/runner/workspace-lock-coverage.test.ts'] },
   { path: '.claude/hooks/refuse-account-sign-in.ts', tests: ['lib/security/account-sign-in.test.ts'] },
   { path: '.claude/hooks/refuse-boat-key-reads.ts', tests: ['lib/security/boat-key-access.test.ts'] },
+  {
+    path: '.claude/hooks/refuse-boat-key-reads-from-windows.sh',
+    tests: ['lib/security/user-guard-install.test.ts'],
+  },
   {
     path: '.claude/hooks/refuse-child-start-without-room.ts',
     tests: ['lib/testing/runner/child-start.test.ts'],

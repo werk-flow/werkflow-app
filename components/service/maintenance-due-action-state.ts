@@ -1,4 +1,4 @@
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import {
   completeMaintenanceDueWork,
   createMaintenanceVisit,

@@ -88,12 +88,12 @@ The test groups run against the Supabase CLI's Docker composition: Docker Engine
 
 ## Env-file ownership
 
-`.env.local` selects the backend. Next.js loads none of its gitignored backups: `.env.local-stack-backup`, `.env.dev-backup`, `.env.live-backup`.
+`.env.local` selects the backend. Next.js loads no gitignored `-backup` file.
 
 ```bash
 bun run env:local  # the local Supabase stack (application tests)
 bun run env:dev    # the cloud dev backend (canary, live inspection)
-bun run env:prod   # PRODUCTION (loud warning; no tests)
+bun run env:prod   # PRODUCTION (owner)
 ```
 
 ## Which tool reaches what
@@ -140,8 +140,8 @@ T3 Code gives every thread its own worktree and runs `scripts/setup-worktree.ts`
 
 ## Work on production
 
-- A production-local session is the owner's: `bun run env:prod`, do the task, `bun run env:dev`. No tests or bulk scripts in between.
-- Owner demo data: `bun scripts/seed-demo-data.ts --target local|dev|prod` (PROD adds `--confirm-prod`) recreates the demo organizations, never the beta partner's; `local` also creates the owner. Each run generates the members' password. To sign in to `bun run dev` as one, seed DEV with your own `DEMO_MEMBER_PASSWORD` and run `bun run env:dev` first; PROD refuses one.
+- Production-local sessions are the owner's, in the root checkout: once `bun run prod-key:unlink` passes, restore `.env.live-backup` (mode 600), `bun run env:prod`, work, `bun run env:dev`; once that succeeds, delete it. No tests or bulk scripts.
+- Owner demo data: `bun scripts/seed-demo-data.ts --target local|dev|prod` (PROD adds `--confirm-prod`) recreates the demo organizations, never the beta partner's; `local` also creates the owner. To sign in to `bun run dev` as one, seed DEV with your own `DEMO_MEMBER_PASSWORD` and run `bun run env:dev` first; PROD refuses one.
 
 ## Release and rollback
 

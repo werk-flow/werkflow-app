@@ -22,7 +22,7 @@ import { listProductSources, repositoryRoot } from '../conventions/product-sourc
  * columns' (a stored column computed by the function).
  */
 const SQL_CALLERS: Readonly<Record<string, string>> = {
-  accept_offer: 'accept_offer_with_document',
+  accept_offer_with_skonto_choice: 'accept_offer_with_document_and_skonto_choice',
   acknowledge_personnel_item_review_base: 'acknowledge_personnel_item',
   apply_work_template_unserialized: 'apply_work_template',
   close_time_period_p1_23_base: 'close_time_period',
@@ -38,6 +38,7 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
   finalize_work_artifact_export: 'export_work_artifact',
   'app_private.generate_due_work_for_active_plan': 'create_maintenance_plan_with_due_work',
   get_invoice: 'get_invoice_with_line_sources',
+  get_invoice_number_series: 'get_invoice_settings',
   get_invoice_with_line_sources: 'get_invoice_with_billing_positions',
   get_offer_decisions: 'get_offer_with_revisions',
   get_offer_with_costs: 'get_offer_with_revisions',
@@ -83,6 +84,10 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
 
 /** Function -> why it stays although the current build does not call it. */
 const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
+  accept_offer:
+    'the deployed production build’s accept_offer_with_document called it until 20271204110000, which keeps its signature for older callers; it records an Annahme without a tier through accept_offer_with_skonto_choice, so drop it in the first migration after the next production release (werk-flow/werkflow-planning#821)',
+  accept_offer_with_document:
+    'the deployed production build records an Annahme through it; accept_offer_with_document_and_skonto_choice replaced it (werk-flow/werkflow-planning#821), so drop it in the first migration after the next production release',
   complete_maintenance_due_work:
     'the deployed production build completes maintenance through it; complete_maintenance_visit replaced it, so drop it in the first migration after the next production release',
   create_organization_with_defaults:

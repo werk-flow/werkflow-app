@@ -1,4 +1,4 @@
-import type { DstResolution } from '@/lib/planning/types';
+import type { DstResolution } from './dst-resolution';
 
 /**
  * The one home of the Europe/Berlin zone. Business dates, wall times and

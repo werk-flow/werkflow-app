@@ -12,9 +12,12 @@ export type PersonalDataKind =
   | 'salutation_and_name'
   | 'person_name';
 
+/** What the self-check calls a phone number. The structure probe's redaction masks every match. */
+export const PHONE_SHAPE = /(?:\+\d{2}|\b00\d{2}|\(0\d{2,5}\)|\b0\d{2,5})[\s/-]*\d[\d\s/-]{4,}\d/gu;
+
 const PATTERNS: readonly (readonly [PersonalDataKind, RegExp])[] = [
   ['email', /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu],
-  ['phone', /(?:\+\d{2}|\b00\d{2}|\(0\d{2,5}\)|\b0\d{2,5})[\s/-]*\d[\d\s/-]{4,}\d/gu],
+  ['phone', PHONE_SHAPE],
   ['iban', /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,4})?\b/gu],
   [
     'street_address',
@@ -47,7 +50,8 @@ const COMMON_NAMES = new Set(
   ).split(' '),
 );
 
-export type PersonalDataFinding = { kind: PersonalDataKind; index: number };
+/** `index` and `length` locate the match in the NFC form of the text. */
+export type PersonalDataFinding = { kind: PersonalDataKind; index: number; length: number };
 
 /** True when every letter is X or x and every digit is 9: a masked shape carries no value. */
 function isMaskedShape(text: string): boolean {
@@ -61,11 +65,12 @@ export function findPersonalDataLike(text: string): PersonalDataFinding[] {
   const findings: PersonalDataFinding[] = [];
   for (const [kind, pattern] of PATTERNS) {
     for (const match of normalized.matchAll(pattern)) {
-      if (!isMaskedShape(match[0])) findings.push({ kind, index: match.index });
+      if (!isMaskedShape(match[0])) findings.push({ kind, index: match.index, length: match[0].length });
     }
   }
   for (const word of normalized.matchAll(/[\p{L}\p{M}]+/gu)) {
-    if (COMMON_NAMES.has(asListedName(word[0]))) findings.push({ kind: 'person_name', index: word.index });
+    if (COMMON_NAMES.has(asListedName(word[0])))
+      findings.push({ kind: 'person_name', index: word.index, length: word[0].length });
   }
   return findings.sort((first, second) => first.index - second.index);
 }

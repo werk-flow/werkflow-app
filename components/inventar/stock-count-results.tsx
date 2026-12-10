@@ -8,7 +8,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
 import { useServerAction } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { formatProfileName } from '@/lib/members/profile-name';
 import { reviewStockCount, type StockCount, type StockCountLine } from '@/lib/inventory/stock-count';
 import { bookInventoryStockCount, reviewInventoryStockCount } from '@/lib/inventory/stock-count-actions';

@@ -6,7 +6,7 @@ import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { offerLetterhead } from '@/lib/company-profile/letterhead';
 import type { CompanyFileKind, CompanyProfileDetails } from '@/lib/company-profile/profile';
 import { readCompanyProfile, readLetterheadFiles } from '@/lib/company-profile/reads';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { getCachedMemberships } from '@/lib/data/cached';
 import { renderBusinessDocument } from '@/lib/document-rendering/render';
 import { buildDocumentStoragePath } from '@/lib/documents/storage-path';
@@ -21,7 +21,7 @@ import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import { sendOfferSchema, type SendOfferInput } from './action-schemas';
 import { offerDocument } from './document';
-import { readOffer, readOfferRevisions } from './reads';
+import { readCustomerNumber, readOffer, readOfferRevisions } from './reads';
 import type { OfferDetail } from './types';
 
 // „Als gesendet festhalten“ (supabase/migrations/20270601090000_send_an_offer_and_keep_each_sent_revision.sql).
@@ -44,6 +44,7 @@ type RenderedSnapshot = {
   profile: CompanyProfileDetails;
   files: Record<CompanyFileKind, { path: string; mimeType: string } | null>;
   clientName: string;
+  customerNumber: string | null;
   site: { name: string; address: string } | null;
   openingText: string;
   closingText: string;
@@ -69,17 +70,20 @@ export async function renderOfferPdf(
   issuedOn: string,
 ): Promise<RenderedOffer | null> {
   const admin = createSupabaseAdminClient();
-  const [stored, memberships, revisions] = await Promise.all([
+  const [stored, memberships, revisions, customerNumber] = await Promise.all([
     readCompanyProfile(admin, context),
     getCachedMemberships(context.userId),
     readOfferRevisions(context.orgId, offer.id),
+    readCustomerNumber(context.orgId, offer.client.id),
   ]);
   const organization = memberships.find((membership) => membership.orgId === context.orgId);
   if (!stored.success || !organization) return null;
   const files = await readLetterheadFiles(context.orgId, stored.filePaths);
   const letterhead = offerLetterhead(stored.profile.details, files, organization.name);
   const revision = revisions.length + 1;
-  const bytes = await renderBusinessDocument(offerDocument(offer, letterhead, { issuedOn, revision }));
+  const bytes = await renderBusinessDocument(
+    offerDocument({ ...offer, customerNumber }, letterhead, { issuedOn, revision }),
+  );
   return {
     bytes,
     revision,
@@ -88,6 +92,7 @@ export async function renderOfferPdf(
       profile: stored.profile.details,
       files: stored.filePaths,
       clientName: offer.client.name,
+      customerNumber,
       site: offer.site && { name: offer.site.name, address: offer.site.address },
       openingText: offer.openingText,
       closingText: offer.closingText,

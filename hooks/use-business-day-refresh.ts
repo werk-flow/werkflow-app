@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { startWallClockInterval } from '@/hooks/use-wall-clock-tick';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 
 /**
  * Wall-clock companion to the live-view primitive: fires `refresh` when the

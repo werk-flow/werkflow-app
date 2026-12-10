@@ -15,15 +15,16 @@ import type { TestWorld } from '../world';
 const convertedSchema = z.object({ workId: z.string() });
 
 /**
- * Seeds an offer titled `<title> <runId>`, with its „Skonto für Anzahlung“ if given, accepted and
- * converted into a new job; answers the offer's id.
+ * Seeds an offer titled `<title> <runId>`, with its „Skonto für Anzahlung“ and the ticked tier if
+ * given, accepted and converted into a new job; answers the offer's id.
  */
 export async function seedConvertedOffer(
   world: TestWorld,
   title: string,
   skontoTiers: readonly SkontoTier[] = [],
+  skontoTier?: SkontoTier,
 ): Promise<string> {
-  const offerId = await seedDecidedOffer(world, title, 'angenommen', skontoTiers);
+  const offerId = await seedDecidedOffer(world, title, 'angenommen', skontoTiers, skontoTier);
   const { data } = await createAdminClient()
     .rpc('convert_offer_to_work', {
       p_actor_id: world.users.buero.id,

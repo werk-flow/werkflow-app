@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 
 import type { ActionResult } from '@/lib/action-result';
+import { En16931CheckError } from '@/lib/invoicing/check-en16931';
 import { logError } from '@/lib/logging';
 import { resolveActionContext } from '@/lib/org/action-context';
 import { resolveManagerContext } from '@/lib/org/manager-context';
@@ -73,7 +74,7 @@ export async function submitInvoiceForRelease(
       if (missing.length > 0) return { success: false, error: 'invoice_check_failed', findings: missing };
       const snapshot = await readIssueSnapshot(admin, context, invoice);
       if (!snapshot) return { success: false, error: 'load_failed' };
-      const checked = await checkUnderNextNumber(context.orgId, invoice, snapshot);
+      const checked = await checkUnderNextNumber(context.orgId, input.invoiceId, invoice, snapshot);
       if (!checked.success) return checked;
     }
     const { data, error } = await admin.rpc('submit_invoice', {
@@ -89,6 +90,10 @@ export async function submitInvoiceForRelease(
     }
     return { success: true, version: version.data };
   } catch (error) {
+    if (error instanceof En16931CheckError) {
+      logError('submitInvoiceForRelease: rule check unavailable', error.cause);
+      return { success: false, error: 'invoice_check_unavailable' };
+    }
     logError('submitInvoiceForRelease: unexpected error', error);
     return { success: false, error: 'unexpected_error' };
   }

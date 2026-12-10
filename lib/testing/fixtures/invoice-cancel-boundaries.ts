@@ -13,7 +13,7 @@
 // nothing.
 // supabase/tests/invoice_cancel.sql proves the function.
 import assert from 'node:assert/strict';
-import { mock, setSystemTime } from 'bun:test';
+import { mock, setSystemTime, spyOn } from 'bun:test';
 import { extractText, getDocumentProxy } from 'unpdf';
 import { EMPTY_COMPANY_PROFILE_DETAILS } from '@/lib/company-profile/profile';
 import { readEmbeddedInvoiceXml } from '@/lib/invoicing/embedded-xml';
@@ -182,7 +182,7 @@ const storno = {
   ],
 };
 const input = { invoiceId, attemptKey, reason: '  Falscher Rechnungsempfänger ', correct: false };
-/** The series as get_invoice_settings answers it: the check renders the Stornorechnung under its next number. */
+/** The series as get_invoice_next_number answers it: the check renders the Stornorechnung under its next number. */
 const settings = {
   version: 2,
   numberPrefix: 'RE-',
@@ -243,8 +243,41 @@ await assertRefused(
 world.rpc = ({ name }) => {
   if (name === 'get_invoice_with_billing_positions')
     return { data: { ...original, issueSnapshot: snapshot('') }, error: null };
-  return { data: name === 'get_invoice_settings' ? settings : null, error: null };
+  return { data: name === 'get_invoice_next_number' ? settings : null, error: null };
 };
+// A missing rule report is retryable and reaches neither storage nor the issuing transaction.
+const { default: SaxonJS } = await import('saxon-js');
+const missingReport = spyOn(SaxonJS, 'transform').mockResolvedValue({ principalResult: undefined });
+const checkLog = spyOn(console, 'error').mockImplementation(() => {});
+try {
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await cancelInvoice(input), { success: false, error: 'invoice_check_unavailable' });
+  assert.deepEqual(
+    world.rpcCalls.map((call) => call.name),
+    ['get_invoice_with_billing_positions', 'get_invoice_next_number'],
+    'an unchecked invoice reached a write',
+  );
+  assert.equal(stored.length, 0, 'an unchecked invoice left a PDF behind');
+  checkLog.mockClear();
+  missingReport.mockRejectedValueOnce({
+    name: 'XError',
+    code: 'XPDY0002',
+    message: 'private invoice XML',
+    body: 'private invoice XML',
+  });
+  assert.deepEqual(await cancelInvoice(input), { success: false, error: 'invoice_check_unavailable' });
+  assert.deepEqual(
+    checkLog.mock.calls.find(([label]) => label === 'cancelInvoice: rule check unavailable')?.[1],
+    {
+      name: 'XError',
+      code: 'XPDY0002',
+    },
+    'the redacted check log must retain the engine code without its body',
+  );
+} finally {
+  missingReport.mockRestore();
+  checkLog.mockRestore();
+}
 world.rpcCalls.length = 0;
 const refused = await cancelInvoice(input);
 assert.ok(
@@ -257,7 +290,7 @@ assert.ok(
 );
 assert.deepEqual(
   world.rpcCalls.map((call) => call.name),
-  ['get_invoice_with_billing_positions', 'get_invoice_settings'],
+  ['get_invoice_with_billing_positions', 'get_invoice_next_number'],
   'a refused Stornorechnung reached the cancel',
 );
 
@@ -293,7 +326,7 @@ world.rpc = ({ name, args }) => {
       error: null,
     };
   }
-  return { data: name === 'get_invoice_settings' ? settings : null, error: null };
+  return { data: name === 'get_invoice_next_number' ? settings : null, error: null };
 };
 world.rpcCalls.length = 0;
 assert.deepEqual(await cancelInvoice(input), {
@@ -306,10 +339,15 @@ assert.deepEqual(
   world.rpcCalls.map((call) => [call.name, call.args.p_organization_id, call.args.p_actor_id ?? null]),
   [
     ['get_invoice_with_billing_positions', ORGANIZATION_A, null],
-    ['get_invoice_settings', ORGANIZATION_A, null],
+    ['get_invoice_next_number', ORGANIZATION_A, null],
     ['queue_storage_purge', ORGANIZATION_A, null],
     ['cancel_invoice', ORGANIZATION_A, CALLER_ID],
   ],
+);
+// The Stornorechnung is checked under the next number of the cancelled invoice's series.
+assert.equal(
+  world.rpcCalls.find((call) => call.name === 'get_invoice_next_number')?.args.p_invoice_id,
+  invoiceId,
 );
 // The cancelled invoice's route renders again, Storniert.
 assert.deepEqual(revalidatedPaths, [`/rechnungen/${invoiceId}`]);
@@ -370,7 +408,7 @@ numberMoves = 2;
 world.rpcCalls.length = 0;
 const moved = await cancelInvoice({ ...input, attemptKey: crypto.randomUUID() });
 assert.equal(moved.success, true, JSON.stringify(moved));
-assert.equal(world.rpcCalls.filter((call) => call.name === 'get_invoice_settings').length, 3);
+assert.equal(world.rpcCalls.filter((call) => call.name === 'get_invoice_next_number').length, 3);
 assert.equal(world.rpcCalls.filter((call) => call.name === 'cancel_invoice').length, 3);
 // The originals of the two moved numbers are discarded; the cancel registers the third. Each was queued for the
 // purge first, so the discarded two go after its delay even where their discard fails.
@@ -397,7 +435,7 @@ assert.deepEqual(revalidatedPaths, []);
 // number, and its refusal reaches the office as such, not as a moved number.
 const checkedRpc = world.rpc;
 world.rpc = (call) => {
-  if (call.name === 'get_invoice_settings')
+  if (call.name === 'get_invoice_next_number')
     return { data: { ...settings, nextInvoiceNumber: null }, error: null };
   if (call.name === 'cancel_invoice') {
     return { data: null, error: { code: 'P0001', message: 'invoice_numbers_exhausted' } };

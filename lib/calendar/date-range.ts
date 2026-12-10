@@ -1,4 +1,4 @@
-import { addLocalDays, addLocalMonthsClamped, getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { addLocalDays, addLocalMonthsClamped, getBusinessTodayIso } from '@werkflow/domain/berlin';
 
 /**
  * Boundary parser for calendar date windows that reach server actions as

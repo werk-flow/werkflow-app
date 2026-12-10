@@ -12,7 +12,7 @@ import { InlinePending } from '@/components/ui/inline-pending';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useSuggestedDate } from '@/components/zeiterfassung/time-account-date-field';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import { centsToEuroInput, parseEuroCents } from '@/lib/price-catalog/money';
 import {

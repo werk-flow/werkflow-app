@@ -423,7 +423,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ],
   ['offers', sql.OFFER_SQL_FILES, ['commercial', 'customers']],
   ['invoice-drafts', sql.INVOICE_DRAFT_SQL_FILES, ['commercial', 'customers']],
-  ['invoice-issue', ['invoice_issue.sql', 'invoice_issue_concurrency.sql'], ['commercial', 'documents']],
+  ['invoice-issue', sql.INVOICE_ISSUE_SQL_FILES, ['commercial', 'documents']],
   ['document-deliveries', ['document_deliveries.sql'], ['commercial', 'documents']],
   ['invoice-cancel', sql.INVOICE_CANCEL_SQL_FILES, ['commercial', 'documents']],
   [
@@ -494,6 +494,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
       'email_change_boundaries.sql',
       'event_ledger_boundaries.sql',
       'realtime_deletions.sql',
+      'write_attempts.sql',
     ],
     ['*'],
   ],
@@ -551,7 +552,9 @@ export function getTestGroups(repositoryRoot: string): TestGroup[] {
       id: 'unit:all',
       kind: 'unit',
       files: [
-        ...listTestFiles(repositoryRoot, 'lib', /\.test\.(?:ts|tsx|mjs)$/),
+        ...['lib', 'packages'].flatMap((root) =>
+          listTestFiles(repositoryRoot, root, /\.test\.(?:ts|tsx|mjs)$/),
+        ),
         // The phone app's pure modules (docs/technical/architecture.md, "Phone app").
         ...listTestFiles(repositoryRoot, 'apps/mobile/src', /\.test\.(?:ts|tsx)$/),
       ],

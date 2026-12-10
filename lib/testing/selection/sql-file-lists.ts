@@ -34,6 +34,7 @@ export const OFFER_SQL_FILES: readonly string[] = [
   'offer_skonto_tiers.sql',
   'offer_acceptance.sql',
   'offer_acceptance_document.sql',
+  'offer_acceptance_skonto_tier.sql',
   'offer_conversion.sql',
   'offer_conversion_concurrency.sql',
   'billing_steps.sql',
@@ -59,8 +60,19 @@ export const INVOICE_DRAFT_SQL_FILES: readonly string[] = [
 ];
 
 /**
- * An invoice's Storno and correction, its kind, a Schlussrechnung's deductions, and who issues and cancels
- * while invoices need release (`sql:invoice-cancel`).
+ * An invoice's issue, its original, and its number series, under concurrency and as the previous release
+ * calls them (`sql:invoice-issue`).
+ */
+export const INVOICE_ISSUE_SQL_FILES: readonly string[] = [
+  'invoice_issue.sql',
+  'invoice_issue_concurrency.sql',
+  'invoice_number_series.sql',
+  'invoice_number_series_rollback.sql',
+];
+
+/**
+ * An invoice's Storno and correction, its kind, a Schlussrechnung's deductions, who issues and cancels
+ * while invoices need release, and the Admin's release list (`sql:invoice-cancel`).
  */
 export const INVOICE_CANCEL_SQL_FILES: readonly string[] = [
   'invoice_cancel.sql',
@@ -68,9 +80,10 @@ export const INVOICE_CANCEL_SQL_FILES: readonly string[] = [
   'invoice_final.sql',
   'invoice_release.sql',
   'invoice_release_concurrency.sql',
+  'invoice_release_queue.sql',
 ];
 
-/** Rate limits and WerkFlow KI's threads, turn charges, tool rows, files, approvals and drafts (`sql:rate-limits`). */
+/** Rate limits and WerkFlow KI's threads, turn charges, tool rows, files, approvals, drafts and notes (`sql:rate-limits`). */
 export const RATE_LIMIT_SQL_FILES: readonly string[] = [
   'rate_limits.sql',
   'ai_threads.sql',
@@ -79,11 +92,13 @@ export const RATE_LIMIT_SQL_FILES: readonly string[] = [
   'ai_thread_files.sql',
   'ai_approvals.sql',
   'ai_drafts.sql',
+  'ai_memories.sql',
 ];
 
 /** Stock, its movements and counts, article prices, the supplier catalog and job material (`sql:inventory-ledger`). */
 export const INVENTORY_LEDGER_SQL_FILES: readonly string[] = [
   'inventory_ledger.sql',
+  'inventory_project_signals.sql',
   'inventory_transfers.sql',
   'inventory_transfers_concurrency.sql',
   'inventory_reservations.sql',

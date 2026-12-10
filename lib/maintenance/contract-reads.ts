@@ -1,7 +1,7 @@
 import 'server-only';
 
 import type { ActionResult } from '@/lib/action-result';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { logError } from '@/lib/logging';
 import { requireServiceManager, type ServiceManagerContext } from '@/lib/service-cases/manager-context';
 import type { Tables } from '@werkflow/database-types';

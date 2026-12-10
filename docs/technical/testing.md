@@ -8,7 +8,7 @@ Write each test at its boundary while building the behavior.
 
 ### Choose the boundary for a rule
 
-1. A calculation or a pure rule: a unit test beside its module under `lib/`.
+1. A calculation or a pure rule: a unit test beside its module.
 2. A permission, grant or history rule: a rolled-back SQL transaction in `supabase/tests/`, a failure message per invariant, NULL-safe comparisons, only its organizations' rows (`lib/conventions/sql-test-assertions.test.ts`).
 3. A Server Action's authorization: a boundary fixture on `lib/testing/fixtures/action-boundary-world.ts`.
 4. A shared control, pending feedback or a held write: a contract in `tests/ui-contracts/`.
@@ -39,10 +39,10 @@ Money, time and date rules get property tests of their spec's invariants.
 
 ### Run checks while you work
 
-1. After each edit, run `bun run test:unit <path>`, `bun run test:ui <spec>`, or `bun run test:verify --group <id>`.
-2. Before pushing, run `bun run check:changed` on your changes since the merge base, uncommitted too. After merging `main`, run `bun run test:unit`.
+1. After each edit, run `bun run test:unit <path>` or `bun run test:ui <spec>`. Heavy groups run committed, or in [the merge queue](boat-budget.md#spend-less).
+2. Before pushing, run `bun run check:changed` on changes since the merge base, uncommitted too. After merging `main`, run `bun run test:unit`.
 3. `bun run test:plan` shows why each group runs.
-4. Run the plan with `bun run test:verify` ([on Boat](boat-verification.md) with a key).
+4. Once, committed, before `gh pr ready`: `bun run test:verify` ([on Boat](boat-verification.md)).
 
 Declare custom convention scan inputs with repository-relative globs in `// check:changed scans <globs>`.
 

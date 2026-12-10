@@ -26,8 +26,8 @@ import {
   type SicknessAbsenceType,
 } from '@/lib/sickness/types';
 import { cn, toLocalDateString } from '@/lib/utils';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
-import { describeFailure } from '@/lib/action-messages';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 

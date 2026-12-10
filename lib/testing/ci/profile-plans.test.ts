@@ -10,7 +10,7 @@ import {
   formatBerlinLocalDateTime,
   getLocalWeekday,
   resolveBerlinWallTime,
-} from '../../date-time/berlin';
+} from '@werkflow/domain/berlin';
 import { ciBrowserHoldUntil } from '../runner/group-schedule';
 import {
   type CiGroup,

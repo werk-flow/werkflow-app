@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { addLocalDays } from '../../../../lib/date-time/berlin';
+import { addLocalDays } from '@werkflow/domain/berlin';
 import { formatSicknessRange } from '../../../../lib/sickness/types';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import type { DialogOpenerId } from '../../../../lib/testing/selection/dialog-inventory';

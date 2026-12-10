@@ -32,8 +32,8 @@ Before writing code, decide whether it needs to exist. If so, first reuse repo c
 | --- | --- |
 | Validate an id | `uuidSchema` or `isUuid` from `lib/validation/uuid.ts`, in a package from `@werkflow/contracts/uuid`. `z.uuid()` rejects real production ids. |
 | Return a result | `ActionResult` or `ActionFailure` in `lib/action-result.ts`. A failure names a snake_case code; extra facts are typed fields beside it. |
-| Say a failure in German | `describeFailure` in `lib/action-messages.ts`. A shared code has its one sentence there; a surface lists only its own codes. A failure that names facts uses a `FailureSentence`, as `lib/time-tracking/validation-messages.ts` does. |
-| "Today", zone, date arithmetic | `lib/date-time/berlin.ts`; `getBusinessTodayIso` for a business decision. |
+| Say a failure in German | `describeFailure` in `packages/copy/src/action-messages.ts`. A shared code has its one sentence there; a surface lists only its own codes. A failure that names facts uses a `FailureSentence`, as `lib/time-tracking/validation-messages.ts` does. |
+| "Today", zone, date arithmetic | `packages/domain/src/berlin.ts`; `getBusinessTodayIso` for a business decision. |
 | A date or time label | `formatBerlin` and its siblings in `lib/utils.ts`; `formatLocalCalendarDay` for a picker's local day. |
 | Running minutes, a render tick | `liveMinutes` in `lib/time-tracking/helpers.ts`; `useWallClockTick` in `hooks/use-wall-clock-tick.ts`. |
 | Pages and id lists | `lib/supabase/query-batches.ts`. |
@@ -59,11 +59,13 @@ Wrong turn: an `as` cast or a `!` to quiet the compiler. The strict flag points 
 
 A user action that changes more than one row, or one row plus its history, audit, stock or link rows, changes all of them in one database function call. A refusal at any step then leaves nothing applied.
 
-1. Copy `supabase/migrations/20261003110000_apply_time_entry_batches_atomically.sql`. The action authorizes and passes only server-resolved values. The function locks the rows, repeats the state checks, raises the action's failure code, pins `search_path`, and grants execute to `service_role` only. A version bump locks its row first and takes the expected version or a retry key; `lib/conventions/database-function-races.test.ts` fails one that does not, and names the locks clock and job-project writes need.
+1. Copy `supabase/migrations/20261003110000_apply_time_entry_batches_atomically.sql`. The action authorizes and passes only server-resolved values. The function locks the rows, repeats the state checks, raises the action's failure code, pins `search_path`, and grants execute to `service_role` only. A version bump locks its row first and takes the expected version or a retry key; `lib/conventions/database-function-races.test.ts` fails one that does not, and names the locks clock and job-project writes need. A function that takes a retry key claims it after its actor check and before any `return`, with `app_private.claim_write_attempt` and the request as `jsonb`: a repeat then answers the first result, and a changed request raises `attempt_changed`. The same test fails a function without the claim; `lib/conventions/unclaimed-retry-keys.json` lists the older ones and only shrinks.
 2. Call it through `rpcArgs` (`lib/supabase/rpc-args.ts`). Map refusals with `writeRefusalFor` or `rowWriteResultFor` (`lib/supabase/write-refusal.ts`).
 3. Keep every side effect of the old sequence: history and audit rows, published-table writes, cache tags.
 4. Prove it in SQL as `supabase/tests/closed_period_writes.sql` does: a refused later step changes nothing, success works, a foreign organization is refused, the grants hold.
 5. A function that writes a job's visits or team keeps the [job team and visit plan](data-model.md#job-team-and-visit-plan) rules; add the path to `supabase/tests/job_plan_bridge.sql`.
+
+A confirm, discard, remove, book or submit of reviewed rows takes the shown revision, preview digest or row ids and passes it to the write predicate (`lib/conventions/reviewed-set-actions.test.ts`). Keep the client’s opening snapshot; compare it under the write’s locks.
 
 A write that depends on a state the action read (a status, a version, a quantity) filters on that state, so a change in between leaves zero rows and the action reports it stale. A save of one key in a shared JSON document sets that key in one call and never writes back the document it read.
 

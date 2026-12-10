@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import fc from 'fast-check';
-import { addLocalDays } from '@/lib/date-time/berlin';
+import { addLocalDays } from '@werkflow/domain/berlin';
 import { isMaintenanceDueForAufgaben } from './overdue';
 
 test('an open due item remains in Aufgaben exactly through the organization’s inclusive Berlin-day window', () => {

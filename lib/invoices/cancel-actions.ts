@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import type { ActionResult } from '@/lib/action-result';
+import { En16931CheckError } from '@/lib/invoicing/check-en16931';
 import { logError } from '@/lib/logging';
 import { resolveManagerContext } from '@/lib/org/manager-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -152,6 +153,7 @@ export async function cancelInvoice(rawInput: CancelInvoiceInput): Promise<Cance
           )
         : await issueUnderCheckedNumber(
             context,
+            input.invoiceId,
             { ...stornoOf({ ...original, ...issue }, input.reason), recipient: original.recipient },
             issue.snapshot,
             (next, stored) => cancelChecked(context, input, next, stored),
@@ -160,6 +162,10 @@ export async function cancelInvoice(rawInput: CancelInvoiceInput): Promise<Cance
     if (result.success) revalidatePath(`/rechnungen/${input.invoiceId}`);
     return result;
   } catch (error) {
+    if (error instanceof En16931CheckError) {
+      logError('cancelInvoice: rule check unavailable', error.cause);
+      return { success: false, error: 'invoice_check_unavailable' };
+    }
     logError('cancelInvoice: unexpected error', error);
     return { success: false, error: 'unexpected_error' };
   }

@@ -3,7 +3,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import type { OwnTime, OwnTimeRange } from '@werkflow/contracts/own-time';
 import type { ActionResult } from '@/lib/action-result';
-import { getLocalDayEnd, getLocalDayStart } from '@/lib/date-time/berlin';
+import { getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
 import type { ActionContext } from '@/lib/org/action-context';
 import { readOwnTimeAccountOverview, type TimeAccountOverview } from '@/lib/time-accounts/overview-queries';
 import { type ClosedTimePeriod, isEntryInClosedPeriod } from './closed-period-dates';

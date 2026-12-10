@@ -13,7 +13,7 @@
 // and again under the new number when another issue took that one first.
 // supabase/tests/invoice_issue.sql proves the functions.
 import assert from 'node:assert/strict';
-import { mock, setSystemTime } from 'bun:test';
+import { mock, setSystemTime, spyOn } from 'bun:test';
 import { extractText, getDocumentProxy } from 'unpdf';
 import { readEmbeddedInvoiceXml } from '@/lib/invoicing/embedded-xml';
 import {
@@ -67,8 +67,10 @@ setSystemTime(new Date(`${today}T10:00:00.000Z`));
 // The invoice number and Rechnungsdatum (CII format 102) of every XML the EN 16931 check read, in order.
 const checkedNumbers: string[] = [];
 // Captured before the mock, which rebinds the module's exports to the wrapper.
-const { checkEn16931 } = await import('@/lib/invoicing/check-en16931');
+const checker = await import('@/lib/invoicing/check-en16931');
+const { checkEn16931 } = checker;
 mock.module('@/lib/invoicing/check-en16931', () => ({
+  ...checker,
   checkEn16931: (xml: string) => {
     const number = /<rsm:ExchangedDocument>\s*<ram:ID>([^<]*)<\/ram:ID>/.exec(xml)?.[1] ?? '';
     const date = /<ram:IssueDateTime>\s*<udt:DateTimeString format="102">(\d{8})</.exec(xml)?.[1] ?? '';
@@ -147,7 +149,7 @@ const draft = {
   ],
 };
 const issueInput = { invoiceId, expectedVersion: 2, attemptKey };
-/** The series as get_invoice_settings answers it for the caller's organization; nextInvoiceNumber moves on each issue. */
+/** The series as get_invoice_next_number answers it for the caller's organization; nextInvoiceNumber moves on each issue. */
 let nextInvoiceNumber = 'RE-2037-001';
 const settingsOf = (organizationId: unknown) =>
   organizationId === ORGANIZATION_A
@@ -181,11 +183,6 @@ await assertRefused(
           organizationId: ORGANIZATION_A,
           expectedVersion: 0,
           settings: {
-            numberPrefix: 'RE-',
-            numberWithYear: true,
-            numberMinDigits: 3,
-            nextNumber: 1,
-            numberYear: 2037,
             paymentDueDays: 14,
             discountDays: null,
             discountBasisPoints: null,
@@ -200,7 +197,7 @@ world.adminClientRequests = 0;
 assert.equal((await GET(invoiceId)).status, 403);
 assert.equal(world.adminClientRequests, 0, 'a refused preview reached the database');
 
-// Büro saves no settings: only an Admin sets the series.
+// Büro saves no settings: only an Admin sets the default terms.
 signInAs(world, 'buero');
 await assertRefused(
   world,
@@ -212,11 +209,6 @@ await assertRefused(
           organizationId: ORGANIZATION_A,
           expectedVersion: 0,
           settings: {
-            numberPrefix: 'RE-',
-            numberWithYear: true,
-            numberMinDigits: 3,
-            nextNumber: 1,
-            numberYear: 2037,
             paymentDueDays: 14,
             discountDays: null,
             discountBasisPoints: null,
@@ -230,7 +222,7 @@ await assertRefused(
 
 // Another organization's invoice reads as none: the one read, no write.
 world.rpc = ({ name, args }) => {
-  if (name === 'get_invoice_settings') return { data: settingsOf(args.p_organization_id), error: null };
+  if (name === 'get_invoice_next_number') return { data: settingsOf(args.p_organization_id), error: null };
   return name === 'get_invoice_with_billing_positions' &&
     args.p_invoice_id === invoiceId &&
     args.p_organization_id === ORGANIZATION_A
@@ -248,8 +240,42 @@ await assertRefused(
 );
 assert.equal((await GET(foreignInvoiceId)).status, 404);
 
-// A draft the rules refuse stays a draft: no issue call, and the office reads what to fix.
+// A missing rule report is retryable and reaches neither storage nor the issuing transaction.
+const { default: SaxonJS } = await import('saxon-js');
+const missingReport = spyOn(SaxonJS, 'transform').mockResolvedValue({ principalResult: undefined });
+const checkLog = spyOn(console, 'error').mockImplementation(() => {});
+try {
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await issueInvoice(issueInput), { success: false, error: 'invoice_check_unavailable' });
+  assert.deepEqual(
+    world.rpcCalls.map((call) => call.name),
+    ['get_invoice_with_billing_positions', 'get_invoice_next_number'],
+    'an unchecked invoice reached a write',
+  );
+  assert.equal(stored.length, 0, 'an unchecked invoice left a PDF behind');
+  checkLog.mockClear();
+  missingReport.mockRejectedValueOnce({
+    name: 'XError',
+    code: 'XPDY0002',
+    message: 'private invoice XML',
+    body: 'private invoice XML',
+  });
+  assert.deepEqual(await issueInvoice(issueInput), { success: false, error: 'invoice_check_unavailable' });
+  assert.deepEqual(
+    checkLog.mock.calls.find(([label]) => label === 'issueInvoice: rule check unavailable')?.[1],
+    {
+      name: 'XError',
+      code: 'XPDY0002',
+    },
+    'the redacted check log must retain the engine code without its body',
+  );
+} finally {
+  missingReport.mockRestore();
+  checkLog.mockRestore();
+  checkedNumbers.length = 0;
+}
 world.rpcCalls.length = 0;
+// A draft the rules refuse stays a draft: no issue call, and the office reads what to fix.
 const refused = await issueInvoice(issueInput);
 assert.equal(refused.success, false);
 assert.ok(!refused.success && 'findings' in refused, JSON.stringify(refused));
@@ -264,7 +290,7 @@ assert.ok(
 );
 assert.deepEqual(
   world.rpcCalls.map((call) => call.name),
-  ['get_invoice_with_billing_positions', 'get_invoice_settings'],
+  ['get_invoice_with_billing_positions', 'get_invoice_next_number'],
   'a refused draft reached the issue',
 );
 // The rules read the draft under the number it would take, never under a placeholder.
@@ -292,7 +318,7 @@ world.tables.company_document_profiles = [
 // refuses it as used up.
 world.rpc = ({ name, args }) => {
   if (name === 'get_invoice_with_billing_positions') return { data: draft, error: null };
-  if (name === 'get_invoice_settings') {
+  if (name === 'get_invoice_next_number') {
     return { data: { ...settingsOf(args.p_organization_id), nextInvoiceNumber: null }, error: null };
   }
   if (name === 'issue_invoice') {
@@ -307,7 +333,7 @@ assert.deepEqual(
   world.rpcCalls.map((call) => [call.name, call.args.p_expected_number ?? null]),
   [
     ['get_invoice_with_billing_positions', null],
-    ['get_invoice_settings', null],
+    ['get_invoice_next_number', null],
     ['issue_invoice', ''],
   ],
 );
@@ -319,7 +345,7 @@ let numberMoves = 0;
 const documentId = '96100000-0000-4000-8000-000000000001';
 world.rpc = ({ name, args }) => {
   if (name === 'get_invoice_with_billing_positions') return { data: issued ?? draft, error: null };
-  if (name === 'get_invoice_settings') return { data: settingsOf(args.p_organization_id), error: null };
+  if (name === 'get_invoice_next_number') return { data: settingsOf(args.p_organization_id), error: null };
   if (name === 'issue_invoice') {
     if (issued)
       return {
@@ -388,16 +414,22 @@ assert.deepEqual(
   world.rpcCalls.map((call) => [call.name, call.args.p_organization_id, call.args.p_actor_id ?? null]),
   [
     ['get_invoice_with_billing_positions', ORGANIZATION_A, null],
-    ['get_invoice_settings', ORGANIZATION_A, null],
+    ['get_invoice_next_number', ORGANIZATION_A, null],
     ['queue_storage_purge', ORGANIZATION_A, null],
     ['issue_invoice', ORGANIZATION_A, CALLER_ID],
-    ['get_invoice_settings', ORGANIZATION_A, null],
+    ['get_invoice_next_number', ORGANIZATION_A, null],
     ['queue_storage_purge', ORGANIZATION_A, null],
     ['issue_invoice', ORGANIZATION_A, CALLER_ID],
-    ['get_invoice_settings', ORGANIZATION_A, null],
+    ['get_invoice_next_number', ORGANIZATION_A, null],
     ['queue_storage_purge', ORGANIZATION_A, null],
     ['issue_invoice', ORGANIZATION_A, CALLER_ID],
   ],
+);
+// Each check reads the number of the draft's own series.
+assert.ok(
+  world.rpcCalls
+    .filter((call) => call.name === 'get_invoice_next_number')
+    .every((call) => call.args.p_invoice_id === invoiceId),
 );
 // Each original was queued for the purge before its bytes were stored, so the two no issue registered are
 // deleted after the purge's delay even where their discard below fails.
@@ -453,7 +485,7 @@ assert.equal(stored.length, 0);
 const answerIssued = world.rpc;
 world.rpc = (call) => {
   if (call.name === 'get_invoice_with_billing_positions') return { data: draft, error: null };
-  if (call.name === 'get_invoice_settings') {
+  if (call.name === 'get_invoice_next_number') {
     return { data: { ...settingsOf(call.args.p_organization_id), nextInvoiceNumber: null }, error: null };
   }
   return answerIssued(call);
@@ -472,7 +504,7 @@ assert.deepEqual(
   ]),
   [
     ['get_invoice_with_billing_positions', null, null],
-    ['get_invoice_settings', null, null],
+    ['get_invoice_next_number', null, null],
     ['issue_invoice', '', attemptKey],
   ],
 );
@@ -508,6 +540,23 @@ assert.deepEqual(await issueInvoice(issueInput), {
 assert.equal(stored.length, 0, 'an original was stored without its purge entry');
 assert.equal(world.rpcCalls.at(-1)?.args.p_original_document_id, undefined);
 world.rpc = queueing;
+
+// A pending original remains pending when the checker has no report; no additional PDF is stored.
+const unavailableOriginal = spyOn(SaxonJS, 'transform').mockResolvedValue({ principalResult: null });
+try {
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await fileInvoiceOriginal({ invoiceId }), {
+    success: false,
+    error: 'invoice_check_unavailable',
+  });
+  assert.deepEqual(
+    world.rpcCalls.map((call) => call.name),
+    ['get_invoice_with_billing_positions'],
+  );
+  assert.equal(stored.length, 0);
+} finally {
+  unavailableOriginal.mockRestore();
+}
 
 // „Beleg erstellen“ renders the stored invoice to the bytes its number was checked with; a filed original is left alone.
 const again = await fileInvoiceOriginal({ invoiceId });
@@ -546,11 +595,6 @@ await assertRefused(
           organizationId: ORGANIZATION_B,
           expectedVersion: 0,
           settings: {
-            numberPrefix: 'RG',
-            numberWithYear: false,
-            numberMinDigits: 5,
-            nextNumber: 10234,
-            numberYear: 2037,
             paymentDueDays: 30,
             discountDays: null,
             discountBasisPoints: null,
@@ -570,11 +614,6 @@ assert.deepEqual(
     organizationId: ORGANIZATION_A,
     expectedVersion: 0,
     settings: {
-      numberPrefix: 'RG',
-      numberWithYear: false,
-      numberMinDigits: 5,
-      nextNumber: 10234,
-      numberYear: 2037,
       paymentDueDays: 30,
       discountDays: 7,
       discountBasisPoints: 200,

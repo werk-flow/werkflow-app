@@ -2,7 +2,7 @@ import 'server-only';
 
 import { recordText } from '@/lib/ai/context';
 import { defineTool } from '@/lib/ai/tools/define-tool';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import { readArticlePricesAs } from '@/lib/inventory/article-prices';
 import { loadJobEntityOptions } from '@/lib/jobs/option-server';

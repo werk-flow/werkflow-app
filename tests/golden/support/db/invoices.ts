@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { EMPTY_COMPANY_PROFILE_DETAILS } from '../../../../lib/company-profile/profile';
-import { getBusinessTodayIso } from '../../../../lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { createAdminClient } from './shared';
 
@@ -62,8 +62,26 @@ async function fileStandIn(scope: InvoiceSeedScope, invoiceId: string, number: s
     .throwOnError();
 }
 
-/** A saved draft at version 2 of its own customer `customerName`, written by `actorId`. */
-async function seedFilledDraft(scope: InvoiceSeedScope & { customerName: string }): Promise<string> {
+/** The credit line `credit` adds: −0,5 h × 72,00 € at 19 %. */
+const CREDIT_LINE = {
+  name: 'Gutschrift Anfahrt',
+  description: '',
+  quantity: '-0.5',
+  unit: 'hour',
+  unitPriceCents: 7200,
+  priceQuantity: 1,
+  taxCategory: 'S',
+  taxRateBasisPoints: 1900,
+  netCents: -3600,
+};
+
+/**
+ * A saved draft at version 2 of its own customer `customerName`, written by
+ * `actorId`; with `credit`, a credit line follows its one line.
+ */
+async function seedFilledDraft(
+  scope: InvoiceSeedScope & { customerName: string; credit?: boolean },
+): Promise<string> {
   const admin = createAdminClient();
   const { orgId, actorId: actor } = scope;
   const clientId = randomUUID();
@@ -120,8 +138,11 @@ async function seedFilledDraft(scope: InvoiceSeedScope & { customerName: string 
           taxRateBasisPoints: 1900,
           netCents: 10800,
         },
+        ...(scope.credit ? [CREDIT_LINE] : []),
       ],
-      p_totals: { lineNetCents: 10800, taxCents: 2052, grossCents: 12852 },
+      p_totals: scope.credit
+        ? { lineNetCents: 7200, taxCents: 1368, grossCents: 8568 }
+        : { lineNetCents: 10800, taxCents: 2052, grossCents: 12852 },
     })
     .throwOnError();
   return invoiceFixtureField({ invoiceId }, 'invoiceId');
@@ -141,7 +162,7 @@ export async function setInvoiceReleaseRequiredDirectly(orgId: string, required:
 
 /** A draft Büro submitted for release, left waiting while the setting is off again. */
 export async function seedSubmittedInvoice(
-  scope: InvoiceSeedScope & { customerName: string },
+  scope: InvoiceSeedScope & { customerName: string; credit?: boolean },
 ): Promise<string> {
   const invoiceId = await seedFilledDraft(scope);
   await setInvoiceReleaseRequiredDirectly(scope.orgId, true);

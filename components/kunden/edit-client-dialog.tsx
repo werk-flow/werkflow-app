@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
+  DialogBody,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -15,11 +16,13 @@ import {
 import { ErrorText } from '@/components/ui/error-text';
 import { useBanner } from '@/components/ui/banner';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { updateClient, type UpdateClientInput } from '@/lib/clients/actions';
 import type { Client, ClientType } from '@/lib/jobs/types';
+import { invoiceEmailError } from '@/lib/clients/invoice-delivery';
+import type { InvoiceDelivery } from '@/lib/clients/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { ClientFormFields } from './client-form-fields';
+import { ClientFormFields, type ClientFormValues } from './client-form-fields';
 
 const ERROR_MESSAGES: Record<string, string> = {
   not_authorized: 'Du bist nicht berechtigt, Kunden zu verwalten.',
@@ -37,14 +40,42 @@ interface EditClientDialogProps {
   onSaved?: () => void;
 }
 
-/** The edit form's state, refilled on every opening, and its submit. */
+function clientEditInput(
+  { name, clientType, email, phone, address, notes, invoiceEmail, invoiceDelivery }: ClientFormValues,
+  original: ClientFormValues,
+): UpdateClientInput {
+  return {
+    name: name.trim(),
+    clientType,
+    ...(invoiceEmail.trim() !== original.invoiceEmail.trim() ? { invoiceEmail: invoiceEmail.trim() } : {}),
+    ...(invoiceDelivery !== original.invoiceDelivery ? { invoiceDelivery } : {}),
+    ...(email.trim() ? { email: email.trim() } : {}),
+    ...(phone.trim() ? { phone: phone.trim() } : {}),
+    ...(address.trim() ? { address: address.trim() } : {}),
+    ...(notes.trim() ? { notes: notes.trim() } : {}),
+  };
+}
+
+function clientEditDraft(client: Client): { values: ClientFormValues; original: ClientFormValues } {
+  const values: ClientFormValues = {
+    name: client.name,
+    clientType: client.clientType,
+    email: client.email ?? '',
+    phone: client.phone ?? '',
+    address: client.address ?? '',
+    notes: client.notes ?? '',
+    invoiceEmail: client.invoiceEmail ?? '',
+    invoiceDelivery: client.invoiceDelivery,
+  };
+  return { values, original: values };
+}
+
+/** The edit form keeps its opening snapshot when another session refreshes the client. */
 function useEditClientForm({ client, open, onOpenChange, onSaved }: EditClientDialogProps) {
-  const [name, setName] = useState(client.name);
-  const [clientType, setClientType] = useState<ClientType>(client.clientType);
-  const [email, setEmail] = useState(client.email ?? '');
-  const [phone, setPhone] = useState(client.phone ?? '');
-  const [address, setAddress] = useState(client.address ?? '');
-  const [notes, setNotes] = useState(client.notes ?? '');
+  const [draft, setDraft] = useState(() => clientEditDraft(client));
+  const { values, original } = draft;
+  const change = <Field extends keyof ClientFormValues>(field: Field, value: ClientFormValues[Field]) =>
+    setDraft({ ...draft, values: { ...values, [field]: value } });
   const { run: runUpdate, isPending: isLoading } = useServerAction(updateClient);
   const [error, setError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
@@ -58,12 +89,7 @@ function useEditClientForm({ client, open, onOpenChange, onSaved }: EditClientDi
   if (open !== resetFor.open || client.id !== resetFor.clientId) {
     setResetFor({ open, clientId: client.id });
     if (open) {
-      setName(client.name);
-      setClientType(client.clientType);
-      setEmail(client.email ?? '');
-      setPhone(client.phone ?? '');
-      setAddress(client.address ?? '');
-      setNotes(client.notes ?? '');
+      setDraft(clientEditDraft(client));
       setError(null);
       setNameError(null);
       setHasAttemptedSubmit(false);
@@ -74,19 +100,16 @@ function useEditClientForm({ client, open, onOpenChange, onSaved }: EditClientDi
     e.preventDefault();
     setHasAttemptedSubmit(true);
     setError(null);
-    const nextNameError = name.trim() ? undefined : 'Bitte gib einen Namen ein.';
+    const nextNameError = values.name.trim() ? undefined : 'Bitte gib einen Namen ein.';
     setNameError(nextNameError ?? null);
-    if (focusFirstInvalidField({ 'edit-client-name': nextNameError })) return;
+    const errors = {
+      'edit-client-name': nextNameError,
+      'edit-client-invoice-email': invoiceEmailError(values.invoiceEmail),
+    };
+    if (focusFirstInvalidField(errors)) return;
 
     try {
-      const input: UpdateClientInput = {
-        name: name.trim(),
-        clientType,
-        ...(email.trim() ? { email: email.trim() } : {}),
-        ...(phone.trim() ? { phone: phone.trim() } : {}),
-        ...(address.trim() ? { address: address.trim() } : {}),
-        ...(notes.trim() ? { notes: notes.trim() } : {}),
-      };
+      const input = clientEditInput(values, original);
 
       const result = await runUpdate(client.id, input);
 
@@ -104,12 +127,22 @@ function useEditClientForm({ client, open, onOpenChange, onSaved }: EditClientDi
   };
 
   return {
-    values: { name, clientType, email, phone, address, notes },
-    setters: { setName, setClientType, setEmail, setPhone, setAddress, setNotes },
+    values,
+    setters: {
+      setName: (value: string) => change('name', value),
+      setClientType: (value: ClientType) => change('clientType', value),
+      setEmail: (value: string) => change('email', value),
+      setPhone: (value: string) => change('phone', value),
+      setAddress: (value: string) => change('address', value),
+      setNotes: (value: string) => change('notes', value),
+      setInvoiceEmail: (value: string) => change('invoiceEmail', value),
+      setInvoiceDelivery: (value: InvoiceDelivery) => change('invoiceDelivery', value),
+    },
     isLoading,
     error,
     nameError,
     setNameError,
+    invoiceEmailError: hasAttemptedSubmit ? invoiceEmailError(values.invoiceEmail) : undefined,
     showNameError: hasAttemptedSubmit && nameError,
     handleSubmit,
   };
@@ -127,12 +160,15 @@ export function EditClientDialog(props: EditClientDialogProps) {
           <DialogTitle>Kunde bearbeiten</DialogTitle>
           <DialogDescription>Ändere die Daten des Kunden.</DialogDescription>
         </DialogHeader>
-        <form onSubmit={form.handleSubmit} noValidate>
-          <div className="grid gap-4 py-4">
+        <form onSubmit={form.handleSubmit} className="contents" noValidate>
+          <DialogBody className="grid gap-4 py-4">
             <ClientFormFields
               idPrefix="edit-client"
               values={values}
               nameError={form.showNameError || undefined}
+              invoiceEmailError={form.invoiceEmailError}
+              onInvoiceEmailChange={setters.setInvoiceEmail}
+              onInvoiceDeliveryChange={setters.setInvoiceDelivery}
               disabled={isLoading}
               onNameChange={(value) => {
                 setters.setName(value);
@@ -145,7 +181,7 @@ export function EditClientDialog(props: EditClientDialogProps) {
               onNotesChange={setters.setNotes}
             />
             <ErrorText>{form.error}</ErrorText>
-          </div>
+          </DialogBody>
           <DialogFooter>
             <Button pending={isLoading} type="submit" disabled={isLoading}>
               {isLoading ? 'Wird gespeichert…' : 'Speichern'}

@@ -15,13 +15,14 @@
  * the calendar names a more specific next step.
  */
 
-import { describeFailure, SHARED_FAILURE_MESSAGES, type FailureFacts } from '@/lib/action-messages';
+import { describeFailure, SHARED_FAILURE_MESSAGES, type FailureFacts } from '@werkflow/copy/action-messages';
 import { TIME_VALIDATION_MESSAGES } from '@/lib/time-tracking/validation-messages';
 
 /** Codes returned by the actions the calendar calls (scanned by the unit test). */
 type CalendarActionErrorCode =
   | 'assessment_failed'
   | 'assign_failed'
+  | 'attempt_changed'
   | 'break_mode_automatic'
   | 'calendar_read_failed'
   | 'calendar_scope_changed'
@@ -221,6 +222,7 @@ const CALENDAR_MESSAGES = {
   request_not_pending: REQUEST_STATE,
   request_already_reviewed: REQUEST_STATE,
   period_closed: SHARED_FAILURE_MESSAGES.period_closed,
+  attempt_changed: SHARED_FAILURE_MESSAGES.attempt_changed,
   title_or_description_required: JOB_WRITE,
   job_number_required: JOB_WRITE,
   job_number_taken: 'Diese Auftragsnummer ist bereits vergeben. Öffne den Auftrag und wähle eine andere.',

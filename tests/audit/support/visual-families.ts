@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import type { InventoriedRoute } from '../../../lib/testing/selection/mobile-route-inventory';
 import type { StandaloneRoute } from '../../../lib/testing/selection/standalone-route-inventory';
 import { formatRefusalDate } from '../../../lib/calendar/messages';
-import { getBusinessTodayIso } from '../../../lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import {
   CALENDAR_PAGE_TITLE,
   calendarStepButton,
@@ -80,6 +80,8 @@ export type AppFamily = {
   heading: string;
   /** The record's own heading below an area heading. */
   title?: string;
+  /** Visible body text that proves the region loaded successfully. */
+  readyText?: RegExp;
   /**
    * The calendar of the populated week: its preparation plans the visual jobs,
    * so it runs after every other family (`APP_FAMILY_RUN_ORDER`), and its
@@ -258,6 +260,14 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     heading: 'Rechnungsentwurf',
   },
   {
+    id: 'rechnungen-freigabe',
+    role: 'admin',
+    covers: ['/rechnungen/freigabe'],
+    route: fixed('/rechnungen/freigabe'),
+    heading: 'Freigabe',
+    readyText: /^(Keine Rechnung wartet auf Freigabe|Unauffällig \(\d+\))$/,
+  },
+  {
     id: 'angebote-leistungen',
     role: 'admin',
     covers: ['/angebote/leistungen'],
@@ -295,10 +305,10 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     heading: 'Wochenzahlen',
   },
   {
-    // The audit world's organization is not released for WerkFlow KI, so the page says so.
+    // The audit world's organization is not released for WerkFlow KI, so each of its pages says so.
     id: 'ki',
     role: 'admin',
-    covers: ['/ki'],
+    covers: ['/ki', '/ki/gedaechtnis'],
     route: fixed('/ki'),
     heading: 'WerkFlow KI',
   },

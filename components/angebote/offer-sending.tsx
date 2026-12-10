@@ -21,8 +21,8 @@ import { SectionError } from '@/components/ui/section-error';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
-import { describeFailure } from '@/lib/action-messages';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { describeFailure } from '@werkflow/copy/action-messages';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { sendOffer } from '@/lib/offers/send-actions';
 import {
   OFFER_CHANNEL_LABELS,

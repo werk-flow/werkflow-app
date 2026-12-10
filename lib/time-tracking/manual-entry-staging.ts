@@ -2,7 +2,7 @@ import 'server-only';
 import { readJobAssignmentOfUser, readOrganizationJob } from '@/lib/jobs/job-access-reads';
 import type { OrgRole } from '@/lib/roles';
 import type { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { formatBerlinLocalDate, getBusinessTodayIso, getLocalDayEnd } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate, getBusinessTodayIso, getLocalDayEnd } from '@werkflow/domain/berlin';
 import type { z } from '@/lib/zod';
 import { getUserEntriesForDay, verifyCurrentMembership } from './action-access';
 import type { addManualEntryInputSchema } from './action-schemas';

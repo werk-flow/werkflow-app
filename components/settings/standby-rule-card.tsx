@@ -11,7 +11,7 @@ import { InlinePending } from '@/components/ui/inline-pending';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useSuggestedDate } from '@/components/zeiterfassung/time-account-date-field';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { saveStandbyRule } from '@/lib/time-tracking/standby-rule-actions';
 import type { StandbyRuleHistoryLine, StandbyRuleSettings } from '@/lib/time-tracking/standby-rule-read';
 import { formatBerlinDateTime, formatGermanDate, toLocalDateString } from '@/lib/utils';

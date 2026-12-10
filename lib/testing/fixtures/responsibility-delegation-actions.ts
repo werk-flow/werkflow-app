@@ -5,7 +5,7 @@
 // it from its first day; a running one ends today; one that is over writes
 // nothing; another organization's window is not found.
 import assert from 'node:assert/strict';
-import { addLocalDays, getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { addLocalDays, getBusinessTodayIso } from '@werkflow/domain/berlin';
 import {
   CALLER_ID,
   ORGANIZATION_A,
