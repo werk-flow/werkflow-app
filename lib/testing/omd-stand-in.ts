@@ -112,7 +112,10 @@ function sendProduct(response: ServerResponse, scenario: string | null): void {
         commodityGroupId: '01234',
         matchcode: 'KUPFER',
       },
-      descriptions: { shorttext1: 'Kupferrohr 15 mm', shorttext2: 'für Testanlagen' },
+      descriptions: {
+        shorttext1: 'Kupferrohr 15 mm',
+        shorttext2: scenario === 'nul-text' ? 'für\u0000Testanlagen' : 'für Testanlagen',
+      },
       prices:
         scenario === 'no-price'
           ? {}

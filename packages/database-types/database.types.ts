@@ -5140,6 +5140,7 @@ export type Database = {
           rebates: Json | null;
           result: Json | null;
           skipped: Json;
+          source: string;
           status: string;
           supplier_id: string;
           supplier_text: string | null;
@@ -5161,6 +5162,7 @@ export type Database = {
           rebates?: Json | null;
           result?: Json | null;
           skipped?: Json;
+          source?: string;
           status?: string;
           supplier_id: string;
           supplier_text?: string | null;
@@ -5182,6 +5184,7 @@ export type Database = {
           rebates?: Json | null;
           result?: Json | null;
           skipped?: Json;
+          source?: string;
           status?: string;
           supplier_id?: string;
           supplier_text?: string | null;
@@ -23948,6 +23951,21 @@ export type Database = {
           p_project_id: string;
         };
         Returns: Json;
+      };
+      open_supplier_catalog_batch: {
+        Args: {
+          p_actor_id: string;
+          p_content_hash: string;
+          p_file_names: string[];
+          p_header: Json;
+          p_lines: Json;
+          p_organization_id: string;
+          p_rebate_groups: Json;
+          p_skipped: Json;
+          p_source: string;
+          p_supplier_id: string;
+        };
+        Returns: string;
       };
       open_supplier_catalog_import: {
         Args: {
