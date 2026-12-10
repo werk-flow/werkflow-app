@@ -4,7 +4,7 @@ import { useState } from 'react';
 
 import { usePlanningWarningConfirmation } from '@/components/kalender/planning-warning-dialog';
 import { usePlanningOptions } from '@/hooks/use-planning-options';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { logError } from '@/lib/logging';
 import { handOverPersonnelWork } from '@/lib/personnel/handover-actions';
 import type { PlanningConflictApproval } from '@/lib/planning/conflict-acknowledgement';

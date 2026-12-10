@@ -2,7 +2,7 @@
 
 import { useEffect, useImperativeHandle, type Ref } from 'react';
 
-import { SHARED_FAILURE_MESSAGES } from '@/lib/action-messages';
+import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import { buildTimelineFacts, closedPeriodRowKeys, type TimelineFact } from '@/lib/time-corrections/timeline';
 import type { ClosedTimePeriod } from '@/lib/time-tracking/closed-period-dates';
 import { CorrectionTimelineFields } from './time-correction-dialog-timeline';

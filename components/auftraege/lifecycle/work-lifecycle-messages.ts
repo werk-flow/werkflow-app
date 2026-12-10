@@ -1,4 +1,4 @@
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 
 const ERROR_MESSAGES = {
   work_transition_stale_version:

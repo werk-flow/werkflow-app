@@ -22,7 +22,7 @@ import {
 } from '@/lib/maintenance/types';
 import type { ServiceCaseClientOption } from '@/lib/service-cases/types';
 import { maintenanceFirstDueDateError } from '@/lib/maintenance/first-due-date';
-import { getBusinessTodayIso, formatBerlinLocalDate } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso, formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { contractOptionLabel } from './maintenance-plan-contract-dialog';
 import type { MaintenancePlanFormController } from './use-maintenance-plan-form';
 import { parseIsoLocalDate } from '@/lib/utils';

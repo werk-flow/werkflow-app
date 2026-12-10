@@ -1,6 +1,6 @@
 import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
-import { addLocalDays } from '@/lib/date-time/berlin';
+import { addLocalDays } from '@werkflow/domain/berlin';
 
 // A person's open work: the open jobs they hold, on the job's team or on one
 // of its visits that has not started. The personnel process counts it, the

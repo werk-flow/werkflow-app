@@ -1684,7 +1684,7 @@
         "backend": "local"
       },
       "counts": {
-        "requests": { "reference": 51, "tolerance": 1 },
+        "requests": { "reference": 49, "tolerance": 1 },
         "routeRenders": { "reference": 1, "tolerance": 0 },
         "echoRenders": { "reference": 1, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
@@ -2108,6 +2108,14 @@
           "fromDigest": "b226be9602e374b37085120d3736cde2f381bb3bd8f1fae55e547d15e170793b",
           "toDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
           "reason": "werk-flow/werkflow-planning#693 moved the generated database types to packages/database-types: only the type import path of the workload files changed, so the seeded rows stay the same."
+        },
+        {
+          "kind": "ratchet",
+          "target": "requests",
+          "from": { "reference": 51, "tolerance": 1 },
+          "to": { "reference": 49, "tolerance": 1 },
+          "runKeys": ["2026-12-04T182220514Z-2042d1"],
+          "reason": "werk-flow/werkflow-planning#694 moves the Berlin date helpers, draft limits and failure copy into workspace packages that declare sideEffects, so Turbopack folds them into fewer client chunks: the office cold start loads 33 scripts instead of 36 (49 requests instead of 51). The fresh run shows the same 92 backend requests, one route render and the same API, data and document reads, so no read became staler."
         }
       ]
     },

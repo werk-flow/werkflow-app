@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { formatBerlinLocalDate } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { readCompleteRows } from '@/lib/supabase/query-batches';
 import { suggestTimeAccountStartDate } from './opening-dates';

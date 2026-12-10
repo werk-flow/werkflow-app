@@ -18,13 +18,13 @@ import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import type { SettleOnChange } from '@/hooks/use-settle-on-change';
 import { usePendingTask } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import {
   addLocalDays,
   formatBerlinDateTimeInput,
   parseBerlinDateTimeInput,
   tomorrowMorningInBerlin,
-} from '@/lib/date-time/berlin';
+} from '@werkflow/domain/berlin';
 import { changeOnCallShift, planOnCallShift } from '@/lib/on-call/actions';
 import { startToSave } from '@/lib/on-call/rules';
 import type { OnCallPerson, OnCallShift } from '@/lib/on-call/types';

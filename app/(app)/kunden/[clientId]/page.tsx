@@ -22,7 +22,7 @@ import { logError } from '@/lib/logging';
 import { readOfferPage } from '@/lib/offers/reads';
 import { readCustomerConditions } from '@/lib/price-catalog/customer-prices';
 import { readCustomerPaymentTerms } from '@/lib/invoices/customer-payment-terms-reads';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import KundenDetailLoading from './loading';
 
 /** The newest offers the customer's page lists; a link opens the rest. */

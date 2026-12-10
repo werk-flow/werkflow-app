@@ -16,7 +16,7 @@ import {
 import { ErrorText } from '@/components/ui/error-text';
 import { useBanner } from '@/components/ui/banner';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { updateClient, type UpdateClientInput } from '@/lib/clients/actions';
 import type { Client, ClientType } from '@/lib/jobs/types';
 import { invoiceEmailError } from '@/lib/clients/invoice-delivery';

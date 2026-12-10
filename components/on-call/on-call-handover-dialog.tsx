@@ -20,12 +20,12 @@ import { SearchableSelect } from '@/components/ui/searchable-select';
 import type { SettleOnChange } from '@/hooks/use-settle-on-change';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useWallClockTick } from '@/hooks/use-wall-clock-tick';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import {
   formatBerlinDateTimeInput,
   parseBerlinDateTimeInput,
   tomorrowMorningInBerlin,
-} from '@/lib/date-time/berlin';
+} from '@werkflow/domain/berlin';
 import { handOverOnCallShift } from '@/lib/on-call/actions';
 import type { OnCallPerson, OnCallShift } from '@/lib/on-call/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';

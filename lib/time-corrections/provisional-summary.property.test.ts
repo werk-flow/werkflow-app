@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
-import { berlinDateArbitrary, berlinMidnightMs } from '@/lib/testing/berlin-arbitraries';
+import { berlinDateArbitrary, berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import {
   DAY_MINUTES,
   MINUTE_MS,

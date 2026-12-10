@@ -6,7 +6,7 @@ import { useBanner } from '@/components/ui/banner';
 import { createTeam, updateTeam } from '@/lib/qualifications/actions';
 import type { Team } from '@/lib/qualifications/types';
 import type { useOptimisticList } from '@/hooks/use-optimistic-list';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
 type TeamOptimisticList = Pick<

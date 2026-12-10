@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { getBusinessTodayIso } from '../../lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { decideOutputFolder, type OutputDecision } from '../../lib/export-profile/output-safety';
 import { indexPathFor, runProbe } from '../../lib/document-structure/probe';
 import { withheldKinds } from '../../lib/document-structure/render';

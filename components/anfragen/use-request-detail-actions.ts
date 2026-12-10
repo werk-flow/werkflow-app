@@ -7,7 +7,7 @@ import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange, type SettleOnChange } from '@/hooks/use-settle-on-change';
 import { promoteCallerToClient, reopenClientRequest, updateClientRequest } from '@/lib/requests/actions';
 import type { CallerMatch, ClientRequest } from '@/lib/requests/types';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { useAttemptKey } from './use-attempt-key';
 

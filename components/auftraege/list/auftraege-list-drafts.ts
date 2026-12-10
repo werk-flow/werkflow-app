@@ -1,4 +1,4 @@
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import type { CreateJobInput } from '@/lib/jobs/actions';
 import type { Job, ProjectWithDetails } from '@/lib/jobs/types';
 import type { CreateProjectInput } from '@/lib/projects/actions';

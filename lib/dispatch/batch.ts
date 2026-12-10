@@ -3,8 +3,8 @@
 // applies all-or-nothing; this module only computes the target schedule.
 
 import type { ActionFailure } from '@/lib/action-result';
-import { addLocalDays, formatBerlinLocalDateTime, resolveBerlinWallTime } from '@/lib/date-time/berlin';
-import type { DstResolution } from '@/lib/planning/types';
+import { addLocalDays, formatBerlinLocalDateTime, resolveBerlinWallTime } from '@werkflow/domain/berlin';
+import type { DstResolution } from '@werkflow/domain/dst-resolution';
 
 export type BatchSourceOccurrence = {
   occurrenceId: string;

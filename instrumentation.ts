@@ -1,4 +1,4 @@
-import { BERLIN_TIME_ZONE } from './lib/date-time/berlin';
+import { BERLIN_TIME_ZONE } from '@werkflow/domain/berlin';
 
 /**
  * Runs once when a server process starts (Next.js instrumentation). WerkFlow has

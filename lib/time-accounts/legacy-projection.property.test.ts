@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
-import { berlinMidnightMs } from '@/lib/testing/berlin-arbitraries';
+import { berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import { berlinMonth, legacyEntriesAround, yearMonthArbitrary } from '@/lib/testing/time-account-arbitraries';
 import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
 import type { TimeEntry } from '@/lib/time-tracking/types';

@@ -17,7 +17,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { usePendingTask } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import type { ActionResult } from '@/lib/action-result';
 import type { SaveArticleSupplierInput } from '@/lib/inventory/action-schemas';
 import type { ArticleSupplierReference } from '@/lib/inventory/article-price-terms';

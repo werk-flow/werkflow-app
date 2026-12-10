@@ -10,7 +10,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import type { Tables } from '@werkflow/database-types';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
-import { getLocalDayEnd, getLocalDayStart } from '@/lib/date-time/berlin';
+import { getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
 import { getEffectiveTimeEntries } from '@/lib/time-tracking/effective-entries';
 import { deriveCurrentClockState } from '@/lib/time-tracking/helpers';
 import {

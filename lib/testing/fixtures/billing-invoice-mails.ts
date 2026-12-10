@@ -232,7 +232,7 @@ Object.assign(process.env, {
 const { createFakeStripeGateway } = await import('./fake-stripe-gateway');
 const { signalFamilyFor } = await import('@/lib/werkflow-billing/signals/dispatch');
 const { reconcileWerkflowBilling } = await import('@/lib/werkflow-billing/reconciliation');
-const { formatBerlinLocalDate } = await import('@/lib/date-time/berlin');
+const { formatBerlinLocalDate } = await import('@werkflow/domain/berlin');
 const { GET } = await import('../../../app/api/werkflow-billing-reconciliation/route');
 
 const DAY = 86_400;

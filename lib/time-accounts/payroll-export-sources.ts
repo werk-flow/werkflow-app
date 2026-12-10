@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { addLocalDays } from '@/lib/date-time/berlin';
+import { addLocalDays } from '@werkflow/domain/berlin';
 import type { AdminClient } from '@/lib/supabase/admin';
 import type { Tables } from '@werkflow/database-types';
 import { readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';

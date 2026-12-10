@@ -1,6 +1,6 @@
 import 'server-only';
 import { logReadFailure } from '@/lib/data/read-request-cache';
-import { addLocalDays, formatBerlinLocalDateTime, resolveBerlinWallTime } from '@/lib/date-time/berlin';
+import { addLocalDays, formatBerlinLocalDateTime, resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { loadOccurrenceDispatchStates } from '@/lib/dispatch/server';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, mapInWindows, readAllRows } from '@/lib/supabase/query-batches';

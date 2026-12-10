@@ -1,5 +1,5 @@
 'use client';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { focusFirstInvalidField, REASON_MIN_3_MESSAGE } from '@/lib/ui/field-validation';
 
 import { useState, type ReactElement } from 'react';
@@ -25,7 +25,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
 import { useServerAction } from '@/hooks/use-server-action';
 import { createCustomerFollowUp } from '@/lib/customer-relationships/actions';
-import { parseBerlinDateTimeInput, tomorrowMorningInBerlin } from '@/lib/date-time/berlin';
+import { parseBerlinDateTimeInput, tomorrowMorningInBerlin } from '@werkflow/domain/berlin';
 import { linkServiceCaseRelation } from '@/lib/service-cases/actions';
 import {
   SERVICE_CASE_RELATION_LABELS,

@@ -22,7 +22,7 @@ import {
 } from '@/lib/qualifications/types';
 import { parseDecimalInput } from '@/lib/ui/decimal';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 
 type DefinitionFieldErrors = {
   name?: string | undefined;

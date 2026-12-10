@@ -1,5 +1,5 @@
 import type { Database } from '@werkflow/database-types';
-import { formatBerlinLocalDate } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 
 export type WorkScheduleRow = Database['public']['Tables']['work_schedules']['Row'];
 

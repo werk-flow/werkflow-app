@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { chargingInputsSchema, resolveChargingPricing } from '../../../../lib/orders/charging-basis';
 import { toJson } from '../../../../lib/supabase/json';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
-import { getBusinessTodayIso } from '../../../../lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { readOfferWork, seedConvertedOffer } from './offer-conversions';
 import { seedLeistung } from './price-catalog';
 import { createAdminClient, persisted, type Persisted } from './shared';
