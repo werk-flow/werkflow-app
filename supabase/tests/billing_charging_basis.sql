@@ -371,9 +371,12 @@ begin
   end loop;
 end;
 $$;
--- A step of the project's order line alone writes the project's row in the same call: projects is on
--- the Realtime publication, so another session's open review of the project reloads and shows what
--- remains (werk-flow/werkflow-planning#800).
+-- A step of the project's order line alone touches its organization's billing review signal in the
+-- same call, so another session's open review of the project reads again (werk-flow/werkflow-planning#800).
+-- The project's row stays as it was: its updated_at is the fallback completion day that ages the
+-- project's Übergabe and the order of the Übergabe tasks (lib/attention/handover-tasks.ts).
+update public.billing_review_signals set updated_at = now() - interval '1 hour'
+where organization_id = '39450000-0000-4000-8000-000000000010';
 do $$
 declare
   v_before tid := (select ctid from public.projects where id = pg_temp.id('ordered-project'));
@@ -386,12 +389,12 @@ begin
       from public.order_lines line
       join public.orders work_order on work_order.id = line.order_id
       where work_order.project_id = pg_temp.id('ordered-project')));
-  if (select ctid from public.projects where id = pg_temp.id('ordered-project')) = v_before then
-    raise exception 'a step of order lines alone must write its project''s row, which the open review listens to';
+  if (select ctid from public.projects where id = pg_temp.id('ordered-project')) is distinct from v_before then
+    raise exception 'a step must leave its project''s row, whose updated_at ages its Übergabe, alone';
   end if;
-  if not exists (select 1 from pg_publication_tables
-    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'projects') then
-    raise exception 'projects must stay on the Realtime publication the open review listens to';
+  if (select updated_at from public.billing_review_signals
+      where organization_id = '39450000-0000-4000-8000-000000000010') is distinct from now() then
+    raise exception 'a step of a project''s order lines alone must touch its organization''s billing review signal';
   end if;
 end;
 $$;

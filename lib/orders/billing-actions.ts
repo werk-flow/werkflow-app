@@ -52,19 +52,20 @@ import {
 const savedSchema = z.object({
   stepId: uuidSchema,
   number: z.number().int().positive(),
-  workId: uuidSchema.optional(),
-  updatedAt: z.string().nullable().optional(),
+  signalId: uuidSchema.optional(),
+  updatedAt: z.string().optional(),
 });
 
 /**
- * A saved step. A step that wrote its work's row returns the work and its
- * transaction stamp, so the saving tab knows the Realtime echo of its own write.
+ * A saved step. A new step returns its organization's billing review signal
+ * and its transaction stamp, so the saving tab knows the Realtime echo of its
+ * own write; a replayed step returns neither.
  */
 type SavedStep = {
   stepId: string;
   number: number;
-  workId?: string | undefined;
-  updatedAt?: string | null | undefined;
+  signalId?: string | undefined;
+  updatedAt?: string | undefined;
 };
 
 const refusal = writeRefusalFor(

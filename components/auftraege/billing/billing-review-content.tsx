@@ -90,7 +90,7 @@ function useStepSave(review: BillingReview, onSaved: () => void) {
         expectedSteps: review.steps.length,
         ...step,
       };
-      // The save's stamp marks the Realtime echo of its work's row as this tab's own write.
+      // The save's stamp marks the Realtime echo of its billing review signal as this tab's own write.
       const result = await ownWrites
         .track(saveBillingStep({ ...values, attemptKey: attempt.keyFor(JSON.stringify(values)) }))
         .catch(() => null);

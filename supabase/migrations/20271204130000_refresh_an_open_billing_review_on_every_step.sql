@@ -7,26 +7,58 @@
 -- another session's open review kept the old remaining quantities until a
 -- reload; its save was refused with billing_changed („Lade die Seite neu“).
 -- billing_steps stays an unpublished ledger without a client grant: the
--- realtime doc publishes the mutable owning root, never a ledger.
+-- realtime doc publishes no ledger.
 --
--- save_billing_step, rebuilt from 20271105120000 (main's newest body): after
--- every check, a new step that wrote no material line writes its work's row,
--- the job or the project, in the same call, so the row's Realtime UPDATE
--- reloads every open review of the organization, as touch_order_change_work
--- does for a Nachtrag's decision. A step that wrote a material line already
--- reached them and leaves the work's row alone: it holds its material lines,
--- and a job edit that moves the job to another project takes the job's row
--- before its material lines, so taking the job's row here could deadlock.
--- Taken last, the work's row follows the order_extras share lock, as
--- decide_order_extra takes the Nachtrag before the job. A repeated press
--- answers its first step before this and writes nothing. The answer adds
--- workId and updatedAt, the work's transaction stamp (null without the write),
--- so the saving tab knows its own echo. The signature stays the released one,
--- and the previous build reads only stepId and number.
+-- 1. billing_review_signals: one row per organization, a timestamp that tells
+--    an open billing review to read again, as werkflow_billing_page_signals
+--    does for the billing page. It carries no business meaning: a step leaves
+--    the work's row, and so the updated_at that ages and orders an Übergabe
+--    (lib/attention/handover-tasks.ts), untouched. Admin and Büro read it; no
+--    client writes it. An organization's deletion skips the per-row notice.
+-- 2. save_billing_step, rebuilt from 20271105120000 (main's newest body):
+--    every new step touches its organization's signal row last, in the same
+--    call, and answers its id and stamp, so the saving tab knows its own echo.
+--    Only a step writes the row, under the organization's billing lock, so the
+--    row lock waits for nothing else. A repeated press answers its first step
+--    before this and writes nothing. The signature stays the released one, and
+--    the previous build reads only stepId and number.
 --
 -- Prevention: Tier 2, supabase/tests/billing_steps.sql (a job's step of order
--- lines alone writes its row, a material step does not) and
--- supabase/tests/billing_charging_basis.sql (a project's).
+-- lines alone touches the signal and leaves the job's row alone, the signal's
+-- readers) and supabase/tests/billing_charging_basis.sql (a project's).
+create table public.billing_review_signals (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null unique references public.organizations (id) on delete cascade,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.billing_review_signals enable row level security;
+
+create policy billing_review_signals_office_select on public.billing_review_signals
+  for select to authenticated
+  using (organization_id in (select app_private.get_user_admin_or_manager_org_ids((select auth.uid()))));
+
+revoke all on table public.billing_review_signals from public, anon, authenticated, service_role;
+grant select on table public.billing_review_signals to authenticated, service_role;
+grant insert, update on table public.billing_review_signals to service_role;
+
+-- Every version carries its transaction's start time, so the saving tab knows its own echo
+-- (TRANSACTION_STAMPED_TABLES in lib/realtime/tables.ts).
+create trigger billing_review_signals_updated_at before update on public.billing_review_signals
+  for each row execute function public.update_updated_at_column();
+
+create unique index billing_review_signals_replident_idx
+  on public.billing_review_signals (id, organization_id);
+alter table public.billing_review_signals
+  replica identity using index billing_review_signals_replident_idx;
+alter publication supabase_realtime add table public.billing_review_signals;
+-- An organization's deletion skips the per-row notice (20270111100001).
+create trigger emit_realtime_deletion after delete on public.billing_review_signals
+  for each row
+  when (not coalesce(old.organization_id::text = any (pg_catalog.string_to_array(
+    pg_catalog.current_setting('app.deleting_organization_ids', true), ',')), false))
+  execute function app_private.emit_realtime_deletion();
+
 create or replace function public.save_billing_step(
   p_actor_id uuid,
   p_organization_id uuid,
@@ -51,7 +83,7 @@ declare
   v_has_time boolean;
   v_has_order boolean;
   v_superseded boolean;
-  v_material_lines integer;
+  v_signal_id uuid;
   v_updated_at timestamptz;
 begin
   if p_actor_id is null or p_organization_id is null or p_work_id is null or p_attempt_key is null
@@ -519,29 +551,16 @@ begin
   )) total
   where line.organization_id = p_organization_id and line.id = total.source_id;
 
-  get diagnostics v_material_lines = row_count;
+  -- Every open review of the organization reads again on this signal, also after a step of order
+  -- lines, Nachtrag lines or a Festpreis part alone (werk-flow/werkflow-planning#800). The work's
+  -- row stays as it is: its updated_at ages and orders an Übergabe.
+  insert into public.billing_review_signals (organization_id) values (p_organization_id)
+  on conflict (organization_id) do update set updated_at = excluded.updated_at
+  returning id, updated_at into v_signal_id, v_updated_at;
 
-  -- Every open review of the organization listens to the published material lines and work rows
-  -- (werk-flow/werkflow-planning#800). A step that wrote no material line writes its work's row, so
-  -- a step of order lines, Nachtrag lines or a Festpreis part alone reaches them too. A step that
-  -- wrote one leaves the work's row alone: it holds its material lines, and a job edit that moves
-  -- the job takes the job's row before its material lines (update_job_with_assignments).
-  if v_material_lines = 0 then
-    if p_kind = 'job' then
-      update public.jobs job set updated_at = now()
-      where job.organization_id = p_organization_id and job.id = p_work_id
-      returning job.updated_at into v_updated_at;
-    else
-      update public.projects project set updated_at = now()
-      where project.organization_id = p_organization_id and project.id = p_work_id
-      returning project.updated_at into v_updated_at;
-    end if;
-  end if;
-
-  -- updatedAt is the work's transaction stamp when this step wrote its row, so the saving tab knows
-  -- the Realtime echo of its own write.
+  -- The signal's id and stamp let the saving tab know the Realtime echo of its own write.
   return jsonb_build_object('stepId', v_step_id, 'number', v_count + 1, 'replay', false,
-    'workId', p_work_id, 'updatedAt', v_updated_at);
+    'signalId', v_signal_id, 'updatedAt', v_updated_at);
 end;
 $$;
 revoke all on function public.save_billing_step(uuid, uuid, text, uuid, integer, uuid, uuid, jsonb, bigint)

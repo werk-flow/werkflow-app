@@ -146,7 +146,10 @@ function createOwnWriteRegistry(): OwnWriteRegistry {
       if (!event.new || !STAMPED_TABLES.has(event.table) || released.has(event) || !holding(Date.now()))
         return false;
       held.push({ event, then });
-      releaseTimer ??= setTimeout(release, OWN_SAVE_HOLD_MS);
+      // The hold ends OWN_SAVE_HOLD_MS after the newest running save started, never that long after
+      // the event: another writer's change arrives late in a save and must still meet the live target.
+      const newestStart = Math.max(...Array.from(runningSaves, (save) => save.startedAt));
+      releaseTimer ??= setTimeout(release, Math.max(0, newestStart + OWN_SAVE_HOLD_MS - Date.now()));
       return true;
     },
     covers: (event, now = Date.now()) => {

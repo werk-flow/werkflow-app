@@ -16,9 +16,10 @@ export default async function BillingReviewRoute({
   return (
     <>
       {/* Material, time, Nachträge, charging bases, offer conversions and every billing step
-          (save_billing_step writes its job's or project's row) refresh the review. */}
+          (save_billing_step touches its organization's billing_review_signals row) refresh the review. */}
       <LiveRouteRefresh
         tables={[
+          'billing_review_signals',
           'job_material_lines',
           'time_entries',
           'time_segments',
