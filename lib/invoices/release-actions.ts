@@ -74,7 +74,7 @@ export async function submitInvoiceForRelease(
       if (missing.length > 0) return { success: false, error: 'invoice_check_failed', findings: missing };
       const snapshot = await readIssueSnapshot(admin, context, invoice);
       if (!snapshot) return { success: false, error: 'load_failed' };
-      const checked = await checkUnderNextNumber(context.orgId, invoice, snapshot);
+      const checked = await checkUnderNextNumber(context.orgId, input.invoiceId, invoice, snapshot);
       if (!checked.success) return checked;
     }
     const { data, error } = await admin.rpc('submit_invoice', {
