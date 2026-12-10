@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as fsPromises from 'node:fs/promises';
 import { basename, isAbsolute, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { importedFiles } from '../../conventions/module-specifier';
+import { codeImportedFiles, importedFiles } from '../../conventions/module-specifier';
 import { PRODUCT_ROOTS, type ProductRoot, productSourceRoot } from '../../conventions/product-source-root';
 import { SCRIPT_FLAG, SHELLS, program, readShell } from '../../security/shell-words';
 
@@ -252,9 +252,17 @@ function scriptListings(script: string, cwd: string, top: string): Listing[] {
 
 function pathText(path: unknown): string | undefined {
   if (typeof path === 'string') return path;
-  // A URL of another scheme names no local path; the real reader reports it.
-  if (path instanceof URL) return path.protocol === 'file:' ? fileURLToPath(path) : undefined;
+  if (path instanceof URL) return localPath(path);
   return Buffer.isBuffer(path) ? path.toString() : undefined;
+}
+
+function localPath(url: URL): string | undefined {
+  try {
+    return fileURLToPath(url);
+  } catch {
+    // -- A URL that names no local file reads nothing here; the real reader reports it as it would.
+    return undefined;
+  }
 }
 
 /**
@@ -305,6 +313,8 @@ class Listings {
   private readonly ignored = new Map<string, boolean>();
   private readonly allowed = new Set<string>();
   private readonly closures = new Map<string, Set<string>>();
+  private readonly codeImports = new Map<string, string[]>();
+  private readonly codeClosures = new Map<string, Set<string>>();
   /** The product roots the walker listed for each test file, which selection picks it by. */
   private readonly walkedRoots = new Map<string, Set<ProductRoot>>();
   /** The (test file, path) pairs whose reads were checked. */
@@ -359,7 +369,7 @@ class Listings {
 
   /**
    * A read of one tracked or unignored file needs what selects the test when that file changes: a
-   * glob that matches it, the file's own import closure, a product root the file walked, or its
+   * glob that matches it, a module the file's code imports, a product root the file walked, or its
    * path spelled in the test's source (namesFileOutsideLib). Each (test file, path) is checked once.
    */
   checkRead: CheckRead = (target, how) => {
@@ -373,7 +383,7 @@ class Listings {
     if (this.failures.has(file)) return;
     const path = this.repositoryPath(absolute);
     if (path === undefined || !this.repositoryFiles().files.has(path)) return;
-    if (this.closureOf(file).has(absolute)) return;
+    if (this.codeClosureOf(file).has(absolute)) return;
     if (this.inheritedGlobs(file).some((glob) => matches(glob, path))) return;
     const root = productSourceRoot(path);
     if (root !== undefined && this.walkedRoots.get(file)?.has(root)) return;
@@ -456,15 +466,24 @@ class Listings {
     return known;
   };
 
-  /** The modules `file` imports, as absolute paths of files on disk. */
+  /** The modules `file` may import, as selection reads them, as absolute paths of files on disk. */
   private importsOf(file: string): string[] {
-    const known =
-      this.imports.get(file) ??
-      importedFiles(file, sourceText(file))
-        .map((path) => (isAbsolute(path) ? path : resolve(this.repositoryRoot, path)))
-        .filter(realFs.existsSync);
+    const known = this.imports.get(file) ?? this.onDisk(importedFiles(file, sourceText(file)));
     this.imports.set(file, known);
     return known;
+  }
+
+  /** The modules the code of `file` imports, as absolute paths of files on disk. */
+  private codeImportsOf(file: string): string[] {
+    const known = this.codeImports.get(file) ?? this.onDisk(codeImportedFiles(file, sourceText(file)));
+    this.codeImports.set(file, known);
+    return known;
+  }
+
+  private onDisk(paths: readonly string[]): string[] {
+    return paths
+      .map((path) => (isAbsolute(path) ? path : resolve(this.repositoryRoot, path)))
+      .filter(realFs.existsSync);
   }
 
   /**
@@ -480,15 +499,17 @@ class Listings {
     return globs;
   }
 
-  /** `file` and the modules it imports, directly or through others, as absolute paths. */
+  /** `file` and the modules it may import, directly or through others, as selection inherits globs. */
   private closureOf(file: string): Set<string> {
-    const known = this.closures.get(file);
-    if (known) return known;
-    const reached = new Set([file]);
-    // A Set visits what it gains while it is iterated.
-    for (const source of reached) for (const imported of this.importsOf(source)) reached.add(imported);
-    this.closures.set(file, reached);
-    return reached;
+    return closure(file, this.closures, (source) => this.importsOf(source));
+  }
+
+  /**
+   * `file` and the modules its code imports, directly or through others: an import a fixture string
+   * only spells is no dependency, so reading that module needs a declaration.
+   */
+  private codeClosureOf(file: string): Set<string> {
+    return closure(file, this.codeClosures, (source) => this.codeImportsOf(source));
   }
 
   /**
@@ -518,6 +539,21 @@ class Listings {
     }
     return false;
   }
+}
+
+/** `file` and what `importsOf` reaches from it, directly or through others, kept in `known`. */
+function closure(
+  file: string,
+  known: Map<string, Set<string>>,
+  importsOf: (source: string) => readonly string[],
+): Set<string> {
+  const cached = known.get(file);
+  if (cached) return cached;
+  const reached = new Set([file]);
+  // A Set visits what it gains while it is iterated.
+  for (const source of reached) for (const imported of importsOf(source)) reached.add(imported);
+  known.set(file, reached);
+  return reached;
 }
 
 function isFolder(path: string): boolean {

@@ -426,6 +426,7 @@ test('reads what selects it', async () => {
   readFileSync(${JSON.stringify(temporary)});
   await Bun.file(root + '/node_modules/typescript/package.json').text();
   await promises.readFile(new URL('https://example.test/x')).catch(() => undefined);
+  await promises.readFile(new URL('file:///tmp/a%2Fa')).catch(() => undefined);
   await new File(['not a path'], ['AGENTS', 'md'].join('.')).text();
 });`,
   );
@@ -515,6 +516,18 @@ test('streams', () => { createReadStream(root + '/package.json').destroy(); });`
 import { readFile } from 'node:fs';
 test('reads with a callback', async () => { await new Promise((done) => readFile(root + '/package.json', done)); });`,
   );
+  const errorCode = relative(folder, join(repositoryRoot, 'lib/testing/runner/error-code'));
+  const spelledImport = probe(
+    folder,
+    'spelled-import.test.ts',
+    `import { test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+const fixture = "import { errorCode } from './${errorCode}';";
+test('reads a module only a fixture string imports', () => {
+  void fixture;
+  readFileSync(root + '/lib/testing/runner/error-code.ts');
+});`,
+  );
   const run = await runProbes(
     reading,
     rereading,
@@ -526,6 +539,7 @@ test('reads with a callback', async () => { await new Promise((done) => readFile
     namedInLib,
     streaming,
     calling,
+    spelledImport,
   );
   expect(run.code, run.output).toBe(1);
   expect(run.output).not.toContain(`${reading} reads package.json`);
@@ -533,6 +547,9 @@ test('reads with a callback', async () => { await new Promise((done) => readFile
   expect(run.output).toContain(`[unit-reads] ${listed} reads hooks/use-active-jobs.ts (readFileSync)`);
   expect(run.output).toContain(
     `[unit-reads] ${namedInLib} reads lib/testing/runner/error-code.ts (readFileSync)`,
+  );
+  expect(run.output).toContain(
+    `[unit-reads] ${spelledImport} reads lib/testing/runner/error-code.ts (readFileSync)`,
   );
   expect(run.output).toContain(`[unit-reads] ${streaming} reads package.json (createReadStream)`);
   expect(run.output).toContain(`[unit-reads] ${calling} reads package.json (readFile)`);

@@ -17,9 +17,39 @@ export function resolveSpecifier(fromFile: string, specifier: string): string | 
 
 /** The repository files an import in `file`, a repository path, can name. */
 export function importedFiles(file: string, text: string): string[] {
-  return [...text.matchAll(SPECIFIER)].flatMap(([, specifier]) => {
-    const path = specifier === undefined ? null : resolveSpecifier(file, specifier);
+  return specifiedFiles(
+    file,
+    [...text.matchAll(SPECIFIER)].flatMap(([, specifier]) => specifier ?? []),
+  );
+}
+
+/** The repository files the module specifiers of `file` can name. */
+function specifiedFiles(file: string, specifiers: readonly string[]): string[] {
+  return specifiers.flatMap((specifier) => {
+    const path = resolveSpecifier(file, specifier);
     if (path === null) return [];
     return SOURCE.test(path) ? [path] : EXTENSIONS.map((extension) => path + extension);
   });
+}
+
+const transpilers = {
+  ts: new Bun.Transpiler({ loader: 'ts' }),
+  tsx: new Bun.Transpiler({ loader: 'tsx' }),
+  js: new Bun.Transpiler({ loader: 'js' }),
+};
+
+/**
+ * The repository files the code of `file` imports, statically, dynamically or by `require`: unlike
+ * importedFiles, an import a string or a comment only spells is none.
+ */
+export function codeImportedFiles(file: string, text: string): string[] {
+  const transpiler = file.endsWith('.tsx')
+    ? transpilers.tsx
+    : /\.[cm]?js$/.test(file)
+      ? transpilers.js
+      : transpilers.ts;
+  return specifiedFiles(
+    file,
+    transpiler.scanImports(text).map(({ path }) => path),
+  );
 }
