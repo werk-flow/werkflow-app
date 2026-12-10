@@ -72,7 +72,8 @@ export type BasketRefusal =
   | 'too_many_lines'
   | 'invalid_line';
 
-type TextRule = { maxLength: number; overflow: 'cut' | 'refuse' };
+// An identifier keeps its inner spaces: the catalog matches article numbers exactly.
+type TextRule = { maxLength: number; overflow: 'cut' | 'refuse'; identifier?: true };
 type DecimalRule = { scale: number; min: bigint; minExclusive: boolean; max: bigint };
 
 const HEADER_FIELDS: Record<string, { key: keyof BasketHeader; rule: TextRule | 'week' | 'year' | 'date' }> =
@@ -121,7 +122,7 @@ const LINE_TEXT_FIELDS: Record<
   { key: 'kind' | 'articleNumber' | 'unitCode' | 'shortText' | 'notice' | 'errorText'; rule: TextRule }
 > = {
   ItemChara: { key: 'kind', rule: { maxLength: 20, overflow: 'refuse' } },
-  ArtNo: { key: 'articleNumber', rule: { maxLength: 100, overflow: 'refuse' } },
+  ArtNo: { key: 'articleNumber', rule: { maxLength: 100, overflow: 'refuse', identifier: true } },
   QU: { key: 'unitCode', rule: { maxLength: 10, overflow: 'refuse' } },
   Kurztext: { key: 'shortText', rule: { maxLength: 500, overflow: 'cut' } },
   Hinweis: { key: 'notice', rule: { maxLength: 1000, overflow: 'cut' } },
@@ -147,8 +148,18 @@ function normalizeText(raw: string): string | null {
   return text === '' ? null : text;
 }
 
+// xs:integer allows a leading plus and leading zeros; the kept value is the plain number.
+function readInteger(text: string, digits: number): string | null {
+  const match = /^([+-]?)(\d+)$/.exec(text);
+  if (!match) return null;
+  const value = match[2]?.replace(/^0+(?=\d)/, '') ?? '';
+  if (value.length > digits) return null;
+  return match[1] === '-' && value !== '0' ? `-${value}` : value;
+}
+
 function keepText(raw: string, rule: TextRule): string | null {
-  const text = normalizeText(raw);
+  const trimmed = raw.trim();
+  const text = rule.identifier ? (trimmed === '' ? null : trimmed) : normalizeText(raw);
   if (text === null || text.length <= rule.maxLength) return text;
   if (rule.overflow === 'refuse') throw new Refused('invalid_line');
   // Never cut a character in half: a lone surrogate is no valid JSON text for the database.
@@ -171,14 +182,16 @@ function keepHeaderValue(raw: string, rule: TextRule | 'week' | 'year' | 'date')
   if (typeof rule !== 'string') return keepText(raw, rule);
   const text = normalizeText(raw);
   if (text === null) return null;
+  if (rule === 'date') {
+    // xs:date, with an optional time zone
+    if (!/^\d{4}-\d{2}-\d{2}(?:Z|[+-]\d{2}:\d{2})?$/.test(text)) throw new Refused('invalid_line');
+    return text;
+  }
+  const value = readInteger(text, rule === 'week' ? 2 : 4);
   const valid =
-    rule === 'date'
-      ? /^\d{4}-\d{2}-\d{2}(?:Z|[+-]\d{2}:\d{2})?$/.test(text) // xs:date, with an optional time zone
-      : rule === 'week'
-        ? /^\d{1,2}$/.test(text) && Number(text) >= 1 && Number(text) <= 53
-        : /^\d{4}$/.test(text);
+    value !== null && (rule === 'week' ? Number(value) >= 1 && Number(value) <= 53 : value.length === 4);
   if (!valid) throw new Refused('invalid_line');
-  return text;
+  return value;
 }
 
 function readFlag(raw: string): boolean {
@@ -293,8 +306,9 @@ function keepLineField(line: DraftLine, field: string, raw: string): void {
   else if (decimal) line[decimal.key] = keepDecimal(raw, decimal.rule);
   else if (flag) line[flag] = readFlag(raw);
   else if (field === 'Fehlercode') {
-    const code = normalizeText(raw);
-    if (code !== null && !/^-?\d{1,9}$/.test(code)) throw new Refused('invalid_line');
+    const text = normalizeText(raw);
+    const code = text === null ? null : readInteger(text, 9);
+    if (text !== null && code === null) throw new Refused('invalid_line');
     line.errorCode = code;
   }
 }

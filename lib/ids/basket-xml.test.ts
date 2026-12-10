@@ -162,6 +162,30 @@ describe('A received basket', () => {
     ).toBe('invalid_line');
   });
 
+  test('keeps the inner spaces of an article number, which the catalog matches exactly', () => {
+    const read = readBasketXml(
+      basket(
+        item('<ArtNo> AB  42 </ArtNo><Qty>1</Qty><QU>PCE</QU>') +
+          item('<ArtNo>AB 42</ArtNo><Qty>1</Qty><QU>PCE</QU>'),
+      ),
+    );
+    expect(read.ok && read.basket.lines.map((line) => line.articleNumber)).toEqual(['AB  42', 'AB 42']);
+  });
+
+  test('reads the integer forms xs:integer allows as the plain number', () => {
+    const read = readBasketXml(
+      basket(
+        item(`${LINE}<Fehlercode>+01</Fehlercode>`),
+        '<OrderInfo><DeliveryWeek>+04</DeliveryWeek><DeliveryYear>+2027</DeliveryYear></OrderInfo>',
+      ),
+    );
+    expect(read.ok && [read.basket.header.deliveryWeek, read.basket.header.deliveryYear]).toEqual([
+      '4',
+      '2027',
+    ]);
+    expect(read.ok && read.basket.lines[0]?.errorCode).toBe('1');
+  });
+
   test('keeps only the text of a field itself, never an element nested in it', () => {
     const read = readBasketXml(
       basket(item(`${LINE}<Kurztext>Rohr<Langtext>Ausführlich</Langtext> 15 mm</Kurztext>`)),
@@ -217,5 +241,12 @@ describe('A refused basket', () => {
     expect(refusal(basket(item(LINE), '<OrderInfo><DeliveryWeek>54</DeliveryWeek></OrderInfo>'))).toBe(
       'invalid_line',
     );
+    for (const bad of [
+      '<DeliveryWeek>+54</DeliveryWeek>',
+      '<DeliveryWeek>0</DeliveryWeek>',
+      '<DeliveryYear>27</DeliveryYear>',
+    ]) {
+      expect(refusal(basket(item(LINE), `<OrderInfo>${bad}</OrderInfo>`)), bad).toBe('invalid_line');
+    }
   });
 });
