@@ -26,7 +26,14 @@ const REFUSAL =
   'and neither changes this database (docs/technical/environments.md, The migration rule).';
 
 const GUARD_TRIGGERS = ['werkflow_main_only', 'werkflow_main_only_truncate'] as const;
-const DDL_TRIGGER = 'werkflow_record_ddl';
+const DDL_FUNCTION = 'werkflow_record_ddl';
+/** The record's event triggers: one for created and altered objects, one for dropped ones. */
+const DDL_TRIGGERS = [
+  ['werkflow_record_ddl', 'ddl_command_end'],
+  ['werkflow_record_drop', 'sql_drop'],
+] as const;
+/** An object bound to a temporary table, such as a policy, names it in its identity. */
+const ON_TEMPORARY = "'% on pg_temp.%'";
 
 /**
  * Installs the ledger trigger, again and again without harm. The Supabase CLI records a migration
@@ -37,10 +44,11 @@ const DDL_TRIGGER = 'werkflow_record_ddl';
  * the hook refuses that route, and the event trigger below records what passes it.
  * The CLI prints the message and drops the hint, so the message carries the sanctioned commands.
  *
- * The event trigger records each schema change a session other than the sync commits: a function
- * body pasted into psql, a migration statement committed before its ledger row. Its row belongs to
+ * The event triggers record each schema change a session other than the sync commits, a drop
+ * included: a function body pasted into psql, a migration statement committed before its ledger
+ * row. A grant names no object, so each row keeps the start of its statement too. A row belongs to
  * the statement's transaction, so a test that rolls its objects back records nothing, and temporary
- * objects, which end with their session, are left out. Supabase's supautils skips an event trigger
+ * objects and those bound to a temporary table, which end with their session, are left out. Supabase's supautils skips an event trigger
  * that `postgres` owns for its reserved roles, so the platform's own services (Realtime's daily
  * partitions, Auth and Storage migrations) and PostgREST's request roles record nothing either.
  * `enable always` keeps it firing under `session_replication_role = replica`.
@@ -67,28 +75,40 @@ create table if not exists ${STACK_DDL_TABLE} (
   object_identity text,
   application_name text not null,
   session_role text not null,
+  statement text,
   recorded_at timestamptz not null default clock_timestamp()
 );
-create or replace function supabase_migrations.${DDL_TRIGGER}() returns event_trigger
+create or replace function supabase_migrations.${DDL_FUNCTION}() returns event_trigger
 language plpgsql security definer set search_path = '' as $record$
 begin
   if current_setting('werkflow.stack_sync', true) = 'main' then
     return;
   end if;
-  insert into ${STACK_DDL_TABLE} (command_tag, object_type, object_identity, application_name, session_role)
-  select command.command_tag, command.object_type, command.object_identity, current_setting('application_name'), session_user
-  from pg_event_trigger_ddl_commands() command
-  where command.schema_name is distinct from 'pg_temp';
+  if tg_event = 'sql_drop' then
+    insert into ${STACK_DDL_TABLE} (command_tag, object_type, object_identity, application_name, session_role, statement)
+    select tg_tag, dropped.object_type, dropped.object_identity, current_setting('application_name'), session_user, left(current_query(), 500)
+    from pg_event_trigger_dropped_objects() dropped
+    where dropped.original and not dropped.is_temporary
+      and coalesce(dropped.object_identity, '') not like ${ON_TEMPORARY};
+  else
+    insert into ${STACK_DDL_TABLE} (command_tag, object_type, object_identity, application_name, session_role, statement)
+    select command.command_tag, command.object_type, command.object_identity, current_setting('application_name'), session_user, left(current_query(), 500)
+    from pg_event_trigger_ddl_commands() command
+    where command.schema_name is distinct from 'pg_temp'
+      and coalesce(command.object_identity, '') not like ${ON_TEMPORARY};
+  end if;
 end
 $record$;
-drop event trigger if exists ${DDL_TRIGGER};
-create event trigger ${DDL_TRIGGER} on ddl_command_end execute function supabase_migrations.${DDL_TRIGGER}();
-alter event trigger ${DDL_TRIGGER} enable always;
+${DDL_TRIGGERS.map(
+  ([name, event]) => `drop event trigger if exists ${name};
+create event trigger ${name} on ${event} execute function supabase_migrations.${DDL_FUNCTION}();
+alter event trigger ${name} enable always;`,
+).join('\n')}
 commit;
 `;
 
-/** Answers `t` when both ledger triggers and the DDL record trigger exist and fire, in a read-only session. */
-export const GUARD_QUERY = `select (select count(*) from pg_trigger where tgrelid = 'supabase_migrations.schema_migrations'::regclass and tgname in (${GUARD_TRIGGERS.map((name) => `'${name}'`).join(', ')}) and tgenabled = 'O') = ${GUARD_TRIGGERS.length} and exists (select 1 from pg_event_trigger where evtname = '${DDL_TRIGGER}' and evtenabled = 'A')`;
+/** Answers `t` when both ledger triggers and both DDL record triggers exist and fire, in a read-only session. */
+export const GUARD_QUERY = `select (select count(*) from pg_trigger where tgrelid = 'supabase_migrations.schema_migrations'::regclass and tgname in (${GUARD_TRIGGERS.map((name) => `'${name}'`).join(', ')}) and tgenabled = 'O') = ${GUARD_TRIGGERS.length} and (select count(*) from pg_event_trigger where evtname in (${DDL_TRIGGERS.map(([name]) => `'${name}'`).join(', ')}) and evtenabled = 'A') = ${DDL_TRIGGERS.length}`;
 
 /** Where the reset's steps live. */
 const RESET_DOC = 'the supabase-live-workflow skill, "Reset the shared stack"';
@@ -111,6 +131,10 @@ const RESET_LINES = [
   `the reset is announced first and runs when no worktree holds the stack (${RESET_DOC}).`,
 ];
 
+/** The first words of a recorded statement, for a change that names no single object. */
+const statementStart = (statement: string | null) =>
+  (statement ?? 'statement not recorded').replace(/\s+/g, ' ').trim().slice(0, 120);
+
 /**
  * The lines naming each schema change committed outside the sync, none when the record is empty. A
  * sync cannot restore them: the ledger still reads as main, so it has nothing to apply.
@@ -123,7 +147,7 @@ function schemaChangeLines(ddl: readonly StackDdl[]): string[] {
       .slice(0, 5)
       .map(
         (change) =>
-          `  ${change.commandTag} ${change.objectIdentity ?? change.objectType ?? ''} by ${change.sessionRole} (${change.applicationName || 'no application_name'}) at ${change.recordedAt}`,
+          `  ${change.commandTag} ${change.objectIdentity ?? `${change.objectType ?? ''} (${statementStart(change.statement)})`} by ${change.sessionRole} (${change.applicationName || 'no application_name'}) at ${change.recordedAt}`,
       ),
     ...(ddl.length > 5 ? [`  and ${ddl.length - 5} more in ${STACK_DDL_TABLE}`] : []),
     "A sync cannot restore them, because the migration ledger still reads as main. The reset rebuilds main's definitions",

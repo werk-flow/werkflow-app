@@ -33,6 +33,7 @@ const pasted = {
   applicationName: 'psql',
   sessionRole: 'postgres',
   recordedAt: '2026-12-10T09:14:03.512+00:00',
+  statement: 'create or replace function public.save_billing_step(p_job uuid, p_step jsonb) returns void',
 };
 
 test('a stack that matches main is current, and one that lacks merged migrations takes them', () => {
@@ -123,15 +124,23 @@ test('a schema change committed outside the sync refuses the sync, naming its ob
   expect(syncDecision({ ...none, treeOnly: ['merged_one'] }, [pasted]).kind).toBe('ahead');
   // A grant names no single object.
   const grant = syncDecision(none, [
-    { ...pasted, commandTag: 'GRANT', objectType: 'FUNCTION', objectIdentity: null },
+    {
+      ...pasted,
+      commandTag: 'GRANT',
+      objectType: 'TABLE',
+      objectIdentity: null,
+      statement: 'grant select\n  on public.invoices to anon;',
+    },
   ]);
-  expect(grant.kind === 'ahead' && grant.lines.join('\n')).toContain('GRANT FUNCTION by postgres (psql)');
+  expect(grant.kind === 'ahead' && grant.lines.join('\n')).toContain(
+    'GRANT TABLE (grant select on public.invoices to anon;) by postgres (psql)',
+  );
   const many = syncDecision(
     none,
     Array.from({ length: 7 }, () => pasted),
   );
   expect(many.kind === 'ahead' && many.lines.join('\n')).toContain(
-    'and 2 more in supabase_migrations.werkflow_stack_ddl',
+    'and 2 more in supabase_migrations.werkflow_schema_changes',
   );
   const unreadable = syncDecision(none, undefined);
   expect(unreadable.kind === 'unreadable' && unreadable.lines.join('\n')).toContain(
@@ -176,9 +185,16 @@ test('the record trigger skips the sync session and keeps firing, and the sync i
   expect(GUARD_SQL).toContain(
     'on ddl_command_end execute function supabase_migrations.werkflow_record_ddl()',
   );
+  // Drops reach the record through sql_drop: ddl_command_end lists no dropped object.
+  expect(GUARD_SQL).toContain(
+    'create event trigger werkflow_record_drop on sql_drop execute function supabase_migrations.werkflow_record_ddl()',
+  );
   expect(GUARD_SQL).toContain('alter event trigger werkflow_record_ddl enable always');
+  expect(GUARD_SQL).toContain('alter event trigger werkflow_record_drop enable always');
   expect(GUARD_SQL).toContain("where command.schema_name is distinct from 'pg_temp'");
-  expect(GUARD_QUERY).toContain("evtname = 'werkflow_record_ddl' and evtenabled = 'A'");
+  expect(GUARD_QUERY).toContain(
+    "evtname in ('werkflow_record_ddl', 'werkflow_record_drop') and evtenabled = 'A') = 2",
+  );
   const script = read('scripts/local-stack.ts');
   expect(script).toContain('sql(GUARD_SQL, SYNC_OPTIONS)');
   expect(script).toContain('PGOPTIONS: SYNC_OPTIONS');
