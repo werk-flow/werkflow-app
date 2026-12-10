@@ -24,8 +24,12 @@
 --
 -- Expand-only: a new nullable column and new functions; no deployed call changes.
 
+alter table public.work_artifact_signature_uploads add column revision_id uuid;
+-- Every existing row's revision_id is null, so nothing needs validating.
+-- @destructive: after release cce2b5d1aa230c29121a73a74f5102d9c96cfabc: the key binds only the new column, which that release never writes
 alter table public.work_artifact_signature_uploads
-  add column revision_id uuid references public.work_artifact_revisions (id) on delete cascade;
+  add constraint work_artifact_signature_uploads_revision_id_fkey
+  foreign key (revision_id) references public.work_artifact_revisions (id) on delete cascade not valid;
 create index work_artifact_signature_uploads_revision_id_idx
   on public.work_artifact_signature_uploads (revision_id);
 

@@ -1,7 +1,10 @@
-import { CUSTOMER_DECISION_TYPES } from '@werkflow/contracts/customer-decision';
+import { CUSTOMER_DECISION_TYPES as CONTRACT_DECISION_TYPES } from '@werkflow/contracts/customer-decision';
 import type { WorkArtifactActionRow, WorkArtifactDetail } from './types';
 
-export { CUSTOMER_DECISION_TYPES, customerDecisionNeedsReason } from '@werkflow/contracts/customer-decision';
+export { customerDecisionNeedsReason } from '@werkflow/contracts/customer-decision';
+
+/** The decisions the dialog offers: the contract's, which the phone's operation shares. */
+export const CUSTOMER_DECISION_TYPES = CONTRACT_DECISION_TYPES;
 
 /**
  * The customer's answer to a customer-facing revision; a revision holds at

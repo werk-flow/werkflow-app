@@ -142,38 +142,32 @@ function revisionRefusal(args: Record<string, unknown>): string | null {
   return null;
 }
 
-let decisionFailure: string | null = null;
-world.rpc = ({ name, args }) => {
-  if (name === 'list_profile_references') return listProfileReferencesInWorld(world, args);
-  if (name === 'reserve_work_artifact_revision_signature_upload') {
-    const refusal = revisionRefusal(args);
-    if (refusal) return failure(refusal);
-    const documentId = String(args.p_document_id);
-    const held = reservations.get(documentId);
-    const wanted = {
-      artifactId: String(args.p_artifact_id),
-      revisionId: String(args.p_revision_id),
-      actorId: String(args.p_actor_id),
-    };
-    if (held)
-      return JSON.stringify(held) === JSON.stringify(wanted)
-        ? { data: null, error: null }
-        : failure('work_artifact_signature_upload_taken');
-    if (registered.has(documentId)) return failure('work_artifact_signature_upload_taken');
-    reservations.set(documentId, wanted);
-    return { data: null, error: null };
-  }
-  const recordsDecision =
-    name === 'record_work_artifact_customer_decision_operation' ||
-    name === 'record_work_artifact_customer_decision';
-  assert.ok(recordsDecision, `unexpected database function ${name}`);
-  if (decisionFailure) return failure(decisionFailure);
-  const actionId = String(args.p_operation_id ?? args.p_decision_action_id);
-  const actorId = String(args.p_actor_id);
-  // The claim: one actor and one request per operation id. A refused write rolls its claim back.
-  const claimed = name === 'record_work_artifact_customer_decision_operation';
+type Args = Record<string, unknown>;
+
+/** reserve_work_artifact_revision_signature_upload: idempotent for its person and revision. */
+function reserveRevisionSignature(args: Args) {
+  const refusal = revisionRefusal(args);
+  if (refusal) return failure(refusal);
+  const documentId = String(args.p_document_id);
+  const held = reservations.get(documentId);
+  const wanted = {
+    artifactId: String(args.p_artifact_id),
+    revisionId: String(args.p_revision_id),
+    actorId: String(args.p_actor_id),
+  };
+  if (held)
+    return JSON.stringify(held) === JSON.stringify(wanted)
+      ? { data: null, error: null }
+      : failure('work_artifact_signature_upload_taken');
+  if (registered.has(documentId)) return failure('work_artifact_signature_upload_taken');
+  reservations.set(documentId, wanted);
+  return { data: null, error: null };
+}
+
+/** The claimed request: the payload without the server's wording and capture method. */
+function claimedRequest(args: Args): string {
   const signer = z.record(z.string(), z.unknown()).parse(args.p_customer_context);
-  const request = JSON.stringify(
+  return JSON.stringify(
     canonicalize({
       artifactId: args.p_artifact_id,
       revisionId: args.p_revision_id,
@@ -183,7 +177,32 @@ world.rpc = ({ name, args }) => {
       signature: [args.p_signature_action_id, args.p_signature_document_id],
     }),
   );
-  const claim = claimed ? claims.get(actionId) : undefined;
+}
+
+/** The phone step's signature refusal: the caller's own upload, reserved for this revision and registered. */
+function signatureRefusal(args: Args, artifactId: string): string | null {
+  const signatureId = args.p_signature_document_id;
+  if (typeof signatureId !== 'string') return null;
+  const reservation = reservations.get(signatureId);
+  if (
+    reservation?.actorId !== args.p_actor_id ||
+    reservation.revisionId !== args.p_revision_id ||
+    reservation.artifactId !== artifactId
+  )
+    return 'work_artifact_signature_not_reserved';
+  return registered.has(signatureId) ? null : 'work_artifact_signature_upload_missing';
+}
+
+let decisionFailure: string | null = null;
+
+/** The web's record function and the phone's operation function, with their idempotency. */
+function recordDecision(phone: boolean, args: Args) {
+  if (decisionFailure) return failure(decisionFailure);
+  const actionId = String(args.p_operation_id ?? args.p_decision_action_id);
+  const actorId = String(args.p_actor_id);
+  // The claim: one actor and one request per operation id. A refused write rolls its claim back.
+  const request = claimedRequest(args);
+  const claim = phone ? claims.get(actionId) : undefined;
   if (claim && (claim.actorId !== actorId || claim.request !== request)) return failure('attempt_changed');
   const row = artifactRow(String(args.p_artifact_id), String(args.p_organization_id));
   const existing = actions.find((action) => action.id === actionId);
@@ -195,38 +214,26 @@ world.rpc = ({ name, args }) => {
   const refusal = revisionRefusal(args);
   if (refusal) return failure(refusal);
   assert.ok(row);
-  if (name === 'record_work_artifact_customer_decision' && row.version !== args.p_expected_version)
-    return failure('work_artifact_stale_version');
-  const signatureId = args.p_signature_document_id;
-  if (typeof signatureId === 'string' && name === 'record_work_artifact_customer_decision_operation') {
-    const reservation = reservations.get(signatureId);
-    if (
-      !reservation ||
-      reservation.actorId !== actorId ||
-      reservation.revisionId !== args.p_revision_id ||
-      reservation.artifactId !== row.id
-    )
-      return failure('work_artifact_signature_not_reserved');
-    if (!registered.has(signatureId)) return failure('work_artifact_signature_upload_missing');
-  }
-  actions.push({
-    id: actionId,
-    artifactId: row.id,
-    revisionId: String(args.p_revision_id),
-    type: String(args.p_decision),
-    actorId,
-  });
-  if (typeof args.p_signature_action_id === 'string')
-    actions.push({
-      id: args.p_signature_action_id,
-      artifactId: row.id,
-      revisionId: String(args.p_revision_id),
-      type: 'signature_captured',
-      actorId,
-    });
-  row.version = Number(row.version) + (typeof args.p_signature_action_id === 'string' ? 2 : 1);
-  if (claimed) claims.set(actionId, { actorId, request });
+  const artifactId = String(row.id);
+  if (!phone && row.version !== args.p_expected_version) return failure('work_artifact_stale_version');
+  const unsigned = phone ? signatureRefusal(args, artifactId) : null;
+  if (unsigned) return failure(unsigned);
+  const revisionId = String(args.p_revision_id);
+  actions.push({ id: actionId, artifactId, revisionId, type: String(args.p_decision), actorId });
+  const signatureActionId = args.p_signature_action_id;
+  if (typeof signatureActionId === 'string')
+    actions.push({ id: signatureActionId, artifactId, revisionId, type: 'signature_captured', actorId });
+  row.version = Number(row.version) + (typeof signatureActionId === 'string' ? 2 : 1);
+  if (phone) claims.set(actionId, { actorId, request });
   return { data: { actionId, version: row.version, status: row.status, duplicate: false }, error: null };
+}
+
+world.rpc = ({ name, args }) => {
+  if (name === 'list_profile_references') return listProfileReferencesInWorld(world, args);
+  if (name === 'reserve_work_artifact_revision_signature_upload') return reserveRevisionSignature(args);
+  if (name === 'record_work_artifact_customer_decision_operation') return recordDecision(true, args);
+  assert.equal(name, 'record_work_artifact_customer_decision', `unexpected database function ${name}`);
+  return recordDecision(false, args);
 };
 
 const { POST: postOperations } = await import('@/app/api/field-sync/v1/operations/route');
@@ -279,7 +286,8 @@ async function send(operation: Record<string, unknown>): Promise<unknown> {
 async function ticket(body: Record<string, unknown>): Promise<{ status: number; body: unknown }> {
   const viaBearer = await postTicket(bearer(UPLOADS_URL, body));
   const viaCookie = await postTicket(cookie(UPLOADS_URL, body));
-  const answer = { status: viaBearer.status, body: await viaBearer.json() };
+  const answered: unknown = await viaBearer.json();
+  const answer = { status: viaBearer.status, body: answered };
   assert.equal(viaCookie.status, answer.status, 'bearer and cookie reach different tickets');
   if (answer.status !== 200) assert.deepEqual(await viaCookie.json(), answer.body);
   return answer;
@@ -522,6 +530,6 @@ for (const [message, expected] of [
 ] as const) {
   decisionFailure = message;
   const refused = decision(coworkerSigned);
-  assert.deepEqual(await send(refused), verdict(refused, ...expected), message);
+  assert.deepEqual(await send(refused), verdict(refused, expected[0], expected[1]), message);
 }
 decisionFailure = null;
