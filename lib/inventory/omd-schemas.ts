@@ -1,6 +1,7 @@
 import { z } from '@/lib/zod';
 import { boundedText } from '@/lib/validation/text';
 import { uuidSchema } from '@/lib/validation/uuid';
+import { TIMEOUTS_TO_STOP } from './omd/part-stop';
 import type { OmdFailureCode } from './omd/product';
 
 // The boundary of the OMD price fetch (werk-flow/werkflow-planning#770): the
@@ -22,10 +23,16 @@ export const omdRefreshPartInputSchema = z.object({
   importId: uuidSchema,
   /** The last article number of the previous part; null for the first part. */
   after: boundedText(200).nullable(),
+  /** The timeouts in a row the previous part ended with; 0 for the first part. */
+  timeouts: z
+    .number()
+    .int()
+    .min(0)
+    .max(TIMEOUTS_TO_STOP - 1),
 });
 export type OmdRefreshPartInput = z.infer<typeof omdRefreshPartInputSchema>;
 
-/** Why a part stopped before its last article; the articles after it stay unchanged. */
+/** Why a refresh stopped before its last article; the articles after it stay unchanged. */
 export type OmdStop = 'access_denied' | 'throttled' | 'timeout';
 
 /** The article numbers a part asked for, by what came back. */
@@ -41,6 +48,8 @@ export type OmdPartOutcome = {
   /** The last article number of this part, for the next; null after the last part. */
   next: string | null;
   stopped: OmdStop | null;
+  /** The timeouts in a row this part ended with, for the next part. */
+  timeouts: number;
 };
 
 const UNREADABLE = 'Die Antwort des Großhandels ist nicht lesbar.';

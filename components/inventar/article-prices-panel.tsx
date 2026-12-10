@@ -134,7 +134,7 @@ export function ArticlePricesPanel({
         <ArticleNewPriceSection form={form} edit={edit} errors={shown} error={error} baseUnit={baseUnit} />
       </DialogBody>
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
+        <Button type="button" variant="outline" onClick={onClose} disabled={isPending || omdPending}>
           Schließen
         </Button>
         <Button type="submit" pending={isPending} disabled={isPending}>

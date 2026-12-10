@@ -11,10 +11,12 @@
 -- 3. public.open_supplier_catalog_batch opens a batch of a named source, as
 --    public.open_supplier_catalog_import does, and stages the lines it is
 --    given in the same call; that one now opens a 'datanorm' batch through
---    it, so the previous release's call stays.
+--    it, so the previous release's call stays. An open abandons only the
+--    caller's open batch of the same source.
 -- 4. public.confirm_supplier_catalog_import, as in
 --    20261217090000_carry_imported_prices_to_own_articles.sql, records the own
---    articles' prices with the batch's source instead of always 'datanorm'.
+--    articles' prices with the batch's source instead of always 'datanorm',
+--    and an OMD batch dates every catalog row it answered, changed or not.
 -- 5. public.adopt_supplier_catalog_article, as there, records the adopted
 --    article's first prices with the source of the batch that last wrote its
 --    catalog row.
@@ -79,7 +81,8 @@ begin
   end if;
 
   -- Two opens by one person run one after the other, so the second abandons
-  -- the first's batch instead of keeping a second open one.
+  -- the first's batch of the same source instead of keeping a second open one.
+  -- An OMD fetch leaves a delivery preview open in another tab, and the other way round.
   perform pg_advisory_xact_lock(
     hashtextextended('supplier_catalog_import:' || p_organization_id::text || ':' || p_actor_id::text, 0)
   );
@@ -89,7 +92,7 @@ begin
   with abandoned as (
     update public.inventory_supplier_catalog_imports batch set status = 'abandoned'
     where batch.organization_id = p_organization_id and batch.created_by = p_actor_id
-      and batch.status in ('staging', 'previewed')
+      and batch.status in ('staging', 'previewed') and batch.source = p_source
     returning batch.id
   )
   delete from public.inventory_supplier_catalog_import_lines line
@@ -278,7 +281,9 @@ begin
     delivery_date = excluded.delivery_date,
     import_id = excluded.import_id,
     updated_at = now()
-  where (
+  -- An OMD answer is today's price even when it matches the row, so the row
+  -- records its date and batch, and an adopted article's price names OMD.
+  where v_import.source = 'omd' or (
     catalog.name, catalog.name_addition, catalog.unit, catalog.unit_text, catalog.price_quantity,
     catalog.price_kind, catalog.price_cents, catalog.rebate_group, catalog.main_product_group,
     catalog.product_group, catalog.ean, catalog.matchcode

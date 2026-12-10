@@ -1,0 +1,70 @@
+import { expect, test, type Page } from '@playwright/test';
+import { openContractFixture } from './open-fixture';
+
+// Prices from a wholesaler's Open Masterdata service (docs/features/inventory.md,
+// "Prices"): while an article's fetch runs its dialog stays open, and an
+// accepted fetch confirms with a Banner. The bulk refresh closes on success
+// and keeps a failed confirm open with its preview and sentence.
+
+const CONFIRMED = 'Übernommen. 3 Preise eigener Artikel gelten ab heute.';
+
+// An open dialog hides the page's Banner from the accessibility tree, not from view.
+const confirmedBanner = (page: Page) =>
+  page.getByRole('alert', { includeHidden: true }).filter({ hasText: CONFIRMED });
+
+test('the article dialog stays open while its OMD fetch runs, and the accepted price confirms with a Banner', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'article-terms', { stylesheet: true });
+  await page.evaluate(() => {
+    window.uiContractArticleTermsOmdOffered = true;
+    window.uiContractOmd.answers = true;
+    window.uiContractOmd.held = true;
+  });
+  await page.getByRole('button', { name: 'Artikel mit Preisen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Artikel bearbeiten' });
+  await dialog.getByRole('tab', { name: 'Preise', exact: true }).click();
+  const close = dialog
+    .getByLabel('Preise', { exact: true })
+    .getByRole('button', { name: 'Schließen', exact: true });
+  const fetch = dialog.getByRole('region', { name: 'Preis beim Großhandel' });
+  await fetch.getByRole('button', { name: 'Beim Großhandel abrufen', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.uiContractOmd.release !== null)).toBe(true);
+  await expect(close).toBeDisabled();
+
+  await page.evaluate(() => window.uiContractOmd.release?.());
+  await expect(close).toBeEnabled();
+  await fetch.getByRole('button', { name: 'Übernehmen', exact: true }).click();
+  await expect(confirmedBanner(page)).toBeVisible();
+  await expect(fetch.getByText(CONFIRMED)).toHaveCount(0);
+  await expect(fetch.getByRole('button', { name: 'Beim Großhandel abrufen', exact: true })).toBeVisible();
+});
+
+test('the bulk refresh keeps a failed confirm open with its preview, and closes with a Banner on success', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'omd-refresh', { stylesheet: true });
+  await page.evaluate(() => {
+    window.uiContractOmd.answers = true;
+    window.uiContractWholesalerImport.confirmError = 'save_failed';
+  });
+  await page.getByRole('button', { name: 'Preise vom Großhandel holen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Preise vom Großhandel holen' });
+  await dialog.getByRole('combobox', { name: 'Großhändler' }).click();
+  await page.getByRole('option', { name: 'Großhandel Nordrohr', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Preise abfragen', exact: true }).click();
+  const accept = dialog.getByRole('button', { name: 'Übernehmen', exact: true });
+  await accept.click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(
+    dialog.getByText('Vorschau der Preise von Großhandel Nordrohr. Noch ist nichts übernommen.', {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(accept).toBeEnabled();
+  await expect(confirmedBanner(page)).toHaveCount(0);
+
+  await accept.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(confirmedBanner(page)).toBeVisible();
+});

@@ -122,7 +122,7 @@ try {
       ['startOmdPriceRefresh', () => omd.startOmdPriceRefresh({ supplierId: ownSupplierId })],
       [
         'fetchOmdPriceRefreshPart',
-        () => omd.fetchOmdPriceRefreshPart({ importId: ownImportId, after: null }),
+        () => omd.fetchOmdPriceRefreshPart({ importId: ownImportId, after: null, timeouts: 0 }),
       ],
     ],
     { success: false, error: 'not_authorized' },
@@ -155,7 +155,7 @@ try {
     [
       [
         'fetchOmdPriceRefreshPart',
-        () => omd.fetchOmdPriceRefreshPart({ importId: foreignImportId, after: null }),
+        () => omd.fetchOmdPriceRefreshPart({ importId: foreignImportId, after: null, timeouts: 0 }),
       ],
     ],
     { success: false, error: 'import_not_found' },
@@ -214,7 +214,7 @@ try {
 
   // A part stages every answer, a refused one as its reason, after the article number it was given.
   world.rpcCalls.length = 0;
-  const part = await omd.fetchOmdPriceRefreshPart({ importId: ownImportId, after: null });
+  const part = await omd.fetchOmdPriceRefreshPart({ importId: ownImportId, after: null, timeouts: 0 });
   assert.deepEqual(part, {
     success: true,
     outcome: {
@@ -224,6 +224,7 @@ try {
       refused: [{ articleNumber: 'status-404', reason: OMD_FAILURE_REASONS.not_found }],
       next: null,
       stopped: null,
+      timeouts: 0,
     },
   });
   assert.equal(world.rpcCalls.length, 1);
@@ -244,29 +245,34 @@ try {
   );
 
   // A brake from the wholesaler ends the part after its group: the group's other answers stay
-  // staged, even one that arrived after the brake, and the braked article stays as it is.
+  // staged, even one that arrived after the brake, and the braked article stays as it is
+  // but is reported, so the batch's report names every article the refresh asked for.
   tableRows(world, 'inventory_item_suppliers').splice(
     1,
     0,
     reference(ORGANIZATION_A, '77000000-0000-4000-8000-000000000025', ownSupplierId, 'status-429'),
   );
   world.rpcCalls.length = 0;
-  assert.deepEqual(await omd.fetchOmdPriceRefreshPart({ importId: ownImportId, after: null }), {
+  assert.deepEqual(await omd.fetchOmdPriceRefreshPart({ importId: ownImportId, after: null, timeouts: 0 }), {
     success: true,
     outcome: {
       read: 4,
       staged: 2,
       surcharged: [],
-      refused: [{ articleNumber: 'status-404', reason: OMD_FAILURE_REASONS.not_found }],
+      refused: [
+        { articleNumber: 'status-429', reason: OMD_FAILURE_REASONS.throttled },
+        { articleNumber: 'status-404', reason: OMD_FAILURE_REASONS.not_found },
+      ],
       next: null,
       stopped: 'throttled',
+      timeouts: 0,
     },
   });
   const brakedLines = world.rpcCalls[0]?.args.p_lines;
   assert.ok(Array.isArray(brakedLines));
   assert.deepEqual(
     brakedLines.map((line: Record<string, unknown>) => line.article_number),
-    ['NR-1801', 'status-404', 'NR-1802'],
+    ['NR-1801', 'status-429', 'status-404', 'NR-1802'],
   );
 
   // A connection that moves to another supplier between the action's two reads opens nothing

@@ -590,7 +590,7 @@ $$;
 -- An OMD fetch is a draft batch with source omd: the same preview and confirm
 -- write its catalog row and the dated price once, with source omd
 -- (werk-flow/werkflow-planning#770, migration
--- 20270111100008_fetch_wholesaler_prices_over_open_masterdata.sql).
+-- 20271204110003_fetch_wholesaler_prices_over_open_masterdata.sql).
 reset role;
 -- 41 pipe in Meter (Nordrohr NR-1801), 42 bend in Stück that Nordrohr answers in Meter
 -- (NR-1802); 39 is a wholesaler of the other organization.
@@ -853,6 +853,60 @@ begin
       and rebate_group = 'OMD-SAVED' and rebate_basis_points = 1500
   ) then
     raise exception 'an OMD confirm cleared a saved rebate';
+  end if;
+end;
+$$;
+
+-- An OMD fetch leaves the same person's delivery preview open in another tab,
+-- and an OMD answer that matches an older delivery's catalog row still dates
+-- the row today and names its batch, so the article adopted from it records omd.
+do $$
+declare
+  v_org constant uuid := '47700000-0000-4000-8000-000000000010';
+  v_buero constant uuid := '47700000-0000-4000-8000-000000000002';
+  v_today date := (now() at time zone 'Europe/Berlin')::date;
+  v_delivery uuid;
+  v_prices jsonb;
+  v_omd jsonb;
+  v_adopted jsonb;
+begin
+  v_delivery := public.open_supplier_catalog_batch(v_org, v_buero, '47700000-0000-4000-8000-000000000030',
+    array['DATANORM.001'], md5(random()::text) || md5(random()::text),
+    jsonb_build_object('format_version', '4', 'supplier_text', 'Großhandel Nordrohr',
+      'date', '2026-01-02', 'currency', 'EUR'),
+    '[]', '[]', 'datanorm', jsonb_build_array(pg_temp.omd_line(0, 'NR-1806', 'meter', 2500, 1)));
+  perform public.preview_supplier_catalog_import(v_org, v_buero, v_delivery);
+  v_prices := public.preview_supplier_catalog_import_prices(v_org, v_buero, v_delivery, null);
+
+  perform pg_temp.confirmed_omd(jsonb_build_array(pg_temp.omd_line(0, 'NR-1807', 'meter', 100, 1)));
+  if (select status from public.inventory_supplier_catalog_imports
+      where organization_id = v_org and id = v_delivery) is distinct from 'previewed'
+    or not exists (select 1 from public.inventory_supplier_catalog_import_lines
+      where organization_id = v_org and import_id = v_delivery) then
+    raise exception 'an OMD fetch discarded an open delivery preview';
+  end if;
+  perform public.confirm_supplier_catalog_import(v_org, v_buero, v_delivery, '{"meter":"meter"}',
+    v_prices->'rebates', v_prices->>'fingerprint');
+
+  v_omd := pg_temp.confirmed_omd(jsonb_build_array(pg_temp.omd_line(0, 'NR-1806', 'meter', 2500, 1)));
+  if not exists (
+    select 1 from public.inventory_supplier_catalog_articles
+    where organization_id = v_org and supplier_id = '47700000-0000-4000-8000-000000000030'
+      and article_number = 'NR-1806' and import_id = (v_omd->>'import_id')::uuid
+      and delivery_date = v_today
+  ) then
+    raise exception 'an OMD answer matching a delivery''s row kept the delivery''s date and batch';
+  end if;
+  v_adopted := public.adopt_supplier_catalog_article(v_org, v_buero, (
+    select id from public.inventory_supplier_catalog_articles
+    where organization_id = v_org and article_number = 'NR-1806'
+  ));
+  if not exists (
+    select 1 from public.inventory_item_prices
+    where organization_id = v_org and item_id = (v_adopted->>'item_id')::uuid
+      and amount_cents = 2500 and source = 'omd'
+  ) then
+    raise exception 'the article adopted after a matching OMD answer lacks source omd: %', v_adopted;
   end if;
 end;
 $$;

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 
+import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -39,7 +40,7 @@ import type {
   WholesalerPricePreview,
 } from '@/lib/inventory/wholesaler-import-schemas';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { ImportCountGrid, RevealedImportRows } from './inventory-import-outcomes';
+import { RevealedImportRows } from './inventory-import-outcomes';
 import { WholesalerPriceChanges } from './wholesaler-price-changes';
 
 // Prices from a wholesaler's Open Masterdata service (werk-flow/werkflow-planning#770):
@@ -199,17 +200,16 @@ function omdResultText(result: WholesalerImportResult): string {
     : `Übernommen. ${result.ownPricesChanged} Preise eigener Artikel gelten ab heute.`;
 }
 
-/** The article fetch's state: the fetched preview, the result line and the failure. */
+/** The article fetch's state: the fetched preview and the failure; a confirm's result shows as a Banner. */
 function useOmdArticleFetch(itemId: string) {
+  const { showBanner } = useBanner();
   const [preview, setPreview] = useState<OmdPreview | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { run, isPending } = usePendingTask();
 
   const fetchPrice = () =>
     run(async () => {
       setError(null);
-      setMessage(null);
       if (preview) abandon(preview.importId);
       setPreview(null);
       const fetched = await fetchOmdArticlePrice({ itemId }).catch(() => null);
@@ -232,7 +232,7 @@ function useOmdArticleFetch(itemId: string) {
       const next = await confirmBatch(shown);
       if ('result' in next) {
         setPreview(null);
-        setMessage(omdResultText(next.result));
+        showBanner({ variant: 'success', message: omdResultText(next.result) });
         return;
       }
       if ('preview' in next) setPreview(next.preview);
@@ -244,7 +244,7 @@ function useOmdArticleFetch(itemId: string) {
     setPreview(null);
   };
 
-  return { preview, message, error, isPending, fetchPrice, confirm, discard };
+  return { preview, error, isPending, fetchPrice, confirm, discard };
 }
 
 /**
@@ -258,7 +258,7 @@ export function OmdArticleFetch({
   itemId: string;
   onPendingChange: (pending: boolean) => void;
 }) {
-  const { preview, message, error, isPending, fetchPrice, confirm, discard } = useOmdArticleFetch(itemId);
+  const { preview, error, isPending, fetchPrice, confirm, discard } = useOmdArticleFetch(itemId);
   useReportPending(isPending, onPendingChange);
   return (
     <section className="space-y-3 border-t pt-4" aria-label="Preis beim Großhandel">
@@ -289,20 +289,12 @@ export function OmdArticleFetch({
           </Button>
         )}
       </div>
-      {message && (
-        <p className="text-sm text-muted-foreground" role="status">
-          {message}
-        </p>
-      )}
       <ErrorText>{error}</ErrorText>
     </section>
   );
 }
 
-type RefreshStep =
-  | { kind: 'choose' }
-  | { kind: 'preview'; preview: OmdPreview; supplierId: string }
-  | { kind: 'result'; result: WholesalerImportResult };
+type RefreshStep = { kind: 'choose' } | { kind: 'preview'; preview: OmdPreview; supplierId: string };
 
 /** Asks the wholesaler part by part, reporting the progress; the preview, or the failure's sentence. */
 async function fetchAllParts(
@@ -319,11 +311,13 @@ async function fetchAllParts(
   };
   let read = 0;
   let after: string | null = null;
+  let timeouts = 0;
   onProgress(read, articles);
   do {
     const part: Awaited<ReturnType<typeof fetchOmdPriceRefreshPart>> | null = await fetchOmdPriceRefreshPart({
       importId,
       after,
+      timeouts,
     }).catch(() => null);
     if (!part?.success) {
       abandon(importId);
@@ -335,6 +329,7 @@ async function fetchAllParts(
     extras.refused.push(...outcome.refused);
     extras.stopped = outcome.stopped;
     after = outcome.next;
+    timeouts = outcome.timeouts;
     onProgress(Math.min(read, articles), articles);
   } while (after !== null);
   return previewOmdBatch(importId, extras);
@@ -342,6 +337,7 @@ async function fetchAllParts(
 
 /** The bulk refresh's state: the step, the chosen wholesaler, the progress and the failure. */
 function useOmdRefresh(onOpenChange: (open: boolean) => void) {
+  const { showBanner } = useBanner();
   const [step, setStep] = useState<RefreshStep>({ kind: 'choose' });
   const [supplierId, setSupplierId] = useState('');
   const [attempted, setAttempted] = useState(false);
@@ -350,9 +346,7 @@ function useOmdRefresh(onOpenChange: (open: boolean) => void) {
   const { run, isPending } = usePendingTask();
   const errors = { 'omd-refresh-supplier': supplierId ? undefined : 'Wähle den Großhändler.' };
 
-  const close = (next: boolean) => {
-    if (next) return onOpenChange(true);
-    if (step.kind === 'preview') abandon(step.preview.importId);
+  const reset = () => {
     setStep({ kind: 'choose' });
     setSupplierId('');
     setAttempted(false);
@@ -361,11 +355,20 @@ function useOmdRefresh(onOpenChange: (open: boolean) => void) {
     onOpenChange(false);
   };
 
+  const close = (next: boolean) => {
+    if (next) return onOpenChange(true);
+    if (step.kind === 'preview') abandon(step.preview.importId);
+    reset();
+  };
+
   const confirmShown = (shown: Extract<RefreshStep, { kind: 'preview' }>) =>
     run(async () => {
       setError(null);
       const next = await confirmBatch(shown.preview);
-      if ('result' in next) return setStep({ kind: 'result', result: next.result });
+      if ('result' in next) {
+        showBanner({ variant: 'success', message: omdResultText(next.result) });
+        return reset();
+      }
       if ('preview' in next) setStep({ ...shown, preview: next.preview });
       setError(next.error);
     });
@@ -384,7 +387,6 @@ function useOmdRefresh(onOpenChange: (open: boolean) => void) {
   };
 
   const submit = () => {
-    if (step.kind === 'result') return close(false);
     if (step.kind === 'preview') return confirmShown(step);
     return fetchChosen();
   };
@@ -398,11 +400,10 @@ type OmdRefresh = ReturnType<typeof useOmdRefresh>;
 function refreshDescription(step: RefreshStep, supplierName: (id: string) => string): string {
   if (step.kind === 'preview')
     return `Vorschau der Preise von ${supplierName(step.supplierId)}. Noch ist nichts übernommen.`;
-  if (step.kind === 'result') return omdResultText(step.result);
   return 'Fragt die heutigen Preise aller Artikel ab, deren bevorzugter Lieferant dieser Großhändler ist.';
 }
 
-/** The chosen wholesaler, the preview or the result, with the progress and the failure. */
+/** The chosen wholesaler or the preview, with the progress and the failure. */
 function OmdRefreshBody({
   refresh,
   suppliers,
@@ -427,16 +428,6 @@ function OmdRefreshBody({
         </Field>
       )}
       {step.kind === 'preview' && <OmdPreviewView preview={step.preview} />}
-      {step.kind === 'result' && (
-        <ImportCountGrid
-          counts={[
-            { label: 'Preise eigener Artikel', value: step.result.ownPricesChanged },
-            { label: 'Neu im Katalog', value: step.result.created },
-            { label: 'Geändert im Katalog', value: step.result.changed },
-            { label: 'Ohne neuen Preis', value: step.result.rejected },
-          ]}
-        />
-      )}
       {progress && (
         <p className="text-sm text-muted-foreground" role="status">
           Die Preise werden abgefragt … {progress.read.toLocaleString('de-DE')} von{' '}
@@ -478,18 +469,11 @@ export function OmdRefreshDialog({
         >
           <OmdRefreshBody refresh={refresh} suppliers={suppliers} />
           <DialogFooter>
-            {step.kind !== 'result' && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => refresh.close(false)}
-                disabled={isPending}
-              >
-                {step.kind === 'preview' ? 'Verwerfen' : 'Abbrechen'}
-              </Button>
-            )}
+            <Button type="button" variant="outline" onClick={() => refresh.close(false)} disabled={isPending}>
+              {step.kind === 'preview' ? 'Verwerfen' : 'Abbrechen'}
+            </Button>
             <Button type="submit" pending={isPending} disabled={isPending}>
-              {step.kind === 'choose' ? 'Preise abfragen' : step.kind === 'preview' ? 'Übernehmen' : 'Fertig'}
+              {step.kind === 'preview' ? 'Übernehmen' : 'Preise abfragen'}
             </Button>
           </DialogFooter>
         </form>

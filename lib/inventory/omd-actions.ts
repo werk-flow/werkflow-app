@@ -14,6 +14,7 @@ import type { KnownWholesaler } from '@/lib/wholesaler-access/known-wholesalers'
 import { openWholesalerLogin } from '@/lib/wholesaler-access/connection-open';
 import { z } from '@/lib/zod';
 import { fetchOmdArticle, type OmdLogin, type OmdWholesaler } from './omd/client';
+import { stopAfterAnswer } from './omd/part-stop';
 import {
   OMD_FAILURE_REASONS,
   OMD_REFRESH_PART_ARTICLES,
@@ -44,8 +45,6 @@ import type { StagedImportLine } from './wholesaler-import-schemas';
 
 /** Parallel OMD calls of one part, per organization and wholesaler. */
 const PART_CONCURRENCY = 4;
-/** Timeouts in a row after which a part stops instead of waiting on every article. */
-const TIMEOUTS_TO_STOP = 3;
 
 const refusal = writeRefusalFor(new Set(['not_authorized', 'supplier_not_found', 'import_not_found']));
 
@@ -314,13 +313,22 @@ export async function startOmdPriceRefresh(
   return opened.success ? { success: true, importId: opened.importId, articles } : opened;
 }
 
-/** Fetches the article numbers in parallel groups, stopping early on a refused login, a brake or repeated timeouts. */
+/**
+ * Fetches the article numbers in parallel groups, stopping after a group with a
+ * refused login, a brake or the third timeout in a row, counted on from the
+ * previous part's `timeoutsInARow`. Every answer of the group stays, a refused one too.
+ */
 async function fetchPart(
   access: OpenedOmd,
   numbers: readonly string[],
-): Promise<{ answers: { articleNumber: string; answer: ArticleAnswer }[]; stopped: OmdStop | null }> {
+  timeoutsBefore: number,
+): Promise<{
+  answers: { articleNumber: string; answer: ArticleAnswer }[];
+  stopped: OmdStop | null;
+  timeoutsInARow: number;
+}> {
   const answers: { articleNumber: string; answer: ArticleAnswer }[] = [];
-  let timeoutsInARow = 0;
+  let timeoutsInARow = timeoutsBefore;
   for (let start = 0; start < numbers.length; start += PART_CONCURRENCY) {
     const group = numbers.slice(start, start + PART_CONCURRENCY);
     const fetched = await Promise.all(
@@ -331,20 +339,14 @@ async function fetchPart(
     );
     let stopped: OmdStop | null = null;
     for (const entry of fetched) {
-      const code = entry.answer.success ? null : entry.answer.error;
-      // A refused login or a brake ends the part after this group, whose other answers
-      // still count; the refused article stays as it is.
-      if (code === 'access_denied' || code === 'throttled') {
-        stopped ??= code;
-        continue;
-      }
-      timeoutsInARow = code === 'timeout' ? timeoutsInARow + 1 : 0;
+      const verdict = stopAfterAnswer(entry.answer.success ? null : entry.answer.error, timeoutsInARow);
+      timeoutsInARow = verdict.timeoutsInARow;
+      stopped ??= verdict.stop;
       answers.push(entry);
-      if (timeoutsInARow >= TIMEOUTS_TO_STOP) stopped ??= 'timeout';
     }
-    if (stopped) return { answers, stopped };
+    if (stopped) return { answers, stopped, timeoutsInARow };
   }
-  return { answers, stopped: null };
+  return { answers, stopped: null, timeoutsInARow };
 }
 
 /**
@@ -409,7 +411,7 @@ export async function fetchOmdPriceRefreshPart(
 
   const access = await openOmdAccess(context, batch.supplier_id);
   if (!access.success) return access;
-  const { answers, stopped } = await fetchPart(access.access, numbers);
+  const { answers, stopped, timeoutsInARow } = await fetchPart(access.access, numbers, parsed.data.timeouts);
   const staged = await stageLines(
     context,
     parsed.data.importId,
@@ -431,6 +433,7 @@ export async function fetchOmdPriceRefreshPart(
       ),
       next: stopped ? null : next,
       stopped,
+      timeouts: timeoutsInARow,
     },
   };
 }
