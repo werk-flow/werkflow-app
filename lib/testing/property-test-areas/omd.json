@@ -1,0 +1,7 @@
+{
+  "area": "Open Masterdata price staging",
+  "rule": "decimal euro prices become integer cents, rounded once half away from zero without a float",
+  "roots": ["lib/inventory/omd/staged-line.ts"],
+  "covered": ["lib/inventory/omd/staged-line.ts"],
+  "exempt": {}
+}

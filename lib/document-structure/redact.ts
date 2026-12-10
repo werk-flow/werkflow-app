@@ -1,3 +1,4 @@
+import { PHONE_SHAPE } from '../export-profile/personal-data';
 import { ALLOW_LIST_ENTRIES } from './allow-list';
 import { DENY_LIST_ENTRIES } from './deny-list';
 import { FIELD_LABELS, isHeaderRow, labelKey, TABLE_HEADER_WORDS } from './labels';
@@ -37,7 +38,13 @@ const SHAPES: readonly (readonly [string, RegExp])[] = [
     /(?:https?:\/\/|www\.)\S+|(?<![\p{L}\p{N}@.-])[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.(?:de|com|net|org|eu|info|biz|at|ch|io|app|online|shop)(?![\p{L}\p{N}])(?:\/\S*)?/gu,
   ],
   ['[IBAN]', /(?<![\p{L}\p{N}])[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,3})?(?![\p{L}\p{N}])/gu],
-  ['[TELEFON]', /(?:\+\s?49|\(0\d{2,5}\)|(?<![\p{L}\p{N}])0\d{1,5})[\s/()–-]*\d[\d\s/()–-]{4,}\d(?!\p{N})/gu],
+  // Every number the self-check calls a phone number, and the wider forms below.
+  ['[TELEFON]', PHONE_SHAPE],
+  // Any country code, a „(0)“, a dash or a run of short groups with six digits at least.
+  [
+    '[TELEFON]',
+    /(?:\+\s?\d{1,3}|\(0\d{2,5}\)|(?<![\p{L}\p{N}])0\d{1,5})[\s/()–-]*\d[\d\s/()–-]{4,}\d(?!\p{N})/gu,
+  ],
   [
     '[ADRESSE]',
     new RegExp(
@@ -84,19 +91,30 @@ function split(token: string): Parts {
   return { leading, core, trailing };
 }
 
-/** An order or customer code as its shape: letters A, digits 9, punctuation kept. */
-function codeShape(core: string): string {
-  const shape = [...core.replace(/\s/gu, '')]
+/**
+ * A value as its shape: every letter A, every digit 9, whitespace a space,
+ * plain punctuation kept, any other character ?. It tells only which
+ * characters are letters, digits or punctuation.
+ */
+export function characterShape(value: string): string {
+  return [...value]
     .map((character) =>
       /\p{L}/u.test(character)
         ? 'A'
         : /\p{N}/u.test(character)
           ? '9'
-          : SAFE_PUNCTUATION.test(character)
-            ? character
-            : '?',
+          : /\s/u.test(character)
+            ? ' '
+            : SAFE_PUNCTUATION.test(character)
+              ? character
+              : '?',
     )
     .join('');
+}
+
+/** An order or customer code as its shape. */
+function codeShape(core: string): string {
+  const shape = characterShape(core.replace(/\s/gu, ''));
   return `[CODE:${shape.length > 24 ? `${shape.slice(0, 24)}…` : shape}]`;
 }
 
@@ -120,8 +138,19 @@ function endsNameRun({ core, trailing }: Parts): boolean {
 }
 
 type ShapeHit = { first: number; last: number; text: string };
+type ShapePart = { placeholder: string; start: number; end: number };
+type ShapeSpan = { first: number; last: number; parts: ShapePart[] };
 
-/** The contact, bank and address spans of one row, each a token range with its placeholder. */
+const clashes = (one: ShapePart, other: ShapePart) => one.start < other.end && other.start < one.end;
+
+/**
+ * The contact, bank and address spans of one row, each a token range with
+ * its placeholders. Values that share a token without sharing a character
+ * keep a placeholder each („info@example.test,+49 1234567“). A match over
+ * another's characters is that value again: a phone match extends a phone
+ * span („0123 4567 – 89“) or cuts the tail of another value, any other
+ * is dropped.
+ */
 function shapeHits(tokens: readonly string[]): ShapeHit[] {
   const starts: number[] = [];
   let line = '';
@@ -130,26 +159,61 @@ function shapeHits(tokens: readonly string[]): ShapeHit[] {
     line = line === '' ? token : `${line} ${token}`;
   }
   const tokenAt = (offset: number) => starts.findLastIndex((start) => start <= offset);
-  const claimed = new Set<number>();
-  const hits: ShapeHit[] = [];
+  let spans: ShapeSpan[] = [];
   for (const [placeholder, pattern] of SHAPES) {
     for (const match of line.normalize('NFC').matchAll(pattern)) {
-      if (placeholder === '[TELEFON]' && (match[0].match(/\d/g) ?? []).length < 6) continue;
-      const first = tokenAt(match.index);
-      const last = tokenAt(match.index + match[0].length - 1);
-      const range = Array.from({ length: last - first + 1 }, (_, offset) => first + offset);
-      if (range.some((index) => claimed.has(index))) continue;
-      range.forEach((index) => claimed.add(index));
-      const before = line.slice(starts[first] ?? 0, match.index);
-      const after = line.slice(
-        match.index + match[0].length,
-        (starts[last] ?? 0) + (tokens[last] ?? '').length,
+      if (pattern !== PHONE_SHAPE && placeholder === '[TELEFON]' && (match[0].match(/\d/g) ?? []).length < 6)
+        continue;
+      const part = { placeholder, start: match.index, end: match.index + match[0].length };
+      const first = tokenAt(part.start);
+      const last = tokenAt(part.end - 1);
+      const overlapping = spans.filter((span) => span.first <= last && first <= span.last);
+      const others = overlapping.flatMap((span) => span.parts);
+      const clashing = others.filter((other) => clashes(other, part));
+      const isPhone = placeholder === '[TELEFON]';
+      // A phone number glued to another value's tail, with no space before it and running past
+      // its end, cuts that value short: „www.example.test,+49 1234567“. One that starts a token
+      // (an IBAN) or ends inside the value (info+491234567@example.test) is part of it.
+      const glued = isPhone && (starts[first] ?? 0) < part.start;
+      const cut = clashing.filter(
+        (other) =>
+          glued && other.placeholder !== placeholder && other.start < part.start && other.end < part.end,
       );
-      const keep = (edge: string) => (SAFE_PUNCTUATION.test(edge) ? edge : '');
-      hits.push({ first, last, text: `${keep(before)}${placeholder}${keep(after)}` });
+      const extended = clashing.filter((other) => isPhone && other.placeholder === placeholder);
+      if (cut.length + extended.length < clashing.length) continue;
+      for (const other of cut) {
+        other.end = part.start;
+        while (other.end > other.start + 1 && SAFE_PUNCTUATION.test(line.charAt(other.end - 1)))
+          other.end -= 1;
+      }
+      const merged = {
+        placeholder,
+        start: Math.min(part.start, ...extended.map((other) => other.start)),
+        end: Math.max(part.end, ...extended.map((other) => other.end)),
+      };
+      spans = [
+        ...spans.filter((span) => !overlapping.includes(span)),
+        {
+          first: Math.min(first, ...overlapping.map((span) => span.first)),
+          last: Math.max(last, ...overlapping.map((span) => span.last)),
+          parts: [...others.filter((other) => !extended.includes(other)), merged].sort(
+            (one, other) => one.start - other.start,
+          ),
+        },
+      ];
     }
   }
-  return hits;
+  const keep = (edge: string) => (SAFE_PUNCTUATION.test(edge) ? edge : '');
+  return spans.map(({ first, last, parts }) => {
+    let text = '';
+    let cursor = starts[first] ?? 0;
+    for (const part of parts) {
+      text += `${keep(line.slice(cursor, part.start))}${part.placeholder}`;
+      cursor = part.end;
+    }
+    text += keep(line.slice(cursor, (starts[last] ?? 0) + (tokens[last] ?? '').length));
+    return { first, last, text };
+  });
 }
 
 /** A five-digit number and the capitalized word after it in the same cell. */
@@ -214,7 +278,8 @@ function redactToken(
   });
   const normalized = normalizeWord(parts.core);
   const isMarker = MARKERS.has(normalized) || TWO_WORD_MARKERS.has(`${previous} ${normalized}`);
-  if (plzAndOrt(tokens, index, nextInCell)) {
+  // Only a next token no contact or address shape claimed: „12345 Lindenweg 12“ is no PLZ and Ort.
+  if (out[index + 1] === undefined && plzAndOrt(tokens, index, nextInCell)) {
     const next = split(tokens[index + 1] ?? '');
     out[index + 1] = { text: `${next.leading}[ORT]${next.trailing}`, kept: false, counted: true };
     state.namesLeft = 0;

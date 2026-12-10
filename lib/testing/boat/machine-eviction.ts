@@ -16,7 +16,7 @@ const PRISTINE = '/var/lib/werkflow-pristine';
 /** Present only while a wiped machine waits; its modification time is the moment the wait began. */
 const IDLE_MARK = `${PRISTINE}/idle`;
 /** How long another workstation's kept machine must have waited before a run at the limit takes it. */
-const EVICT_AFTER_MINUTES = 10;
+const EVICT_AFTER_MINUTES = 3;
 
 /** The label that ties a machine to its workstation, without naming it. */
 export function workstationLabel(host = hostname()): string {
@@ -74,7 +74,11 @@ export async function takeIdleMachineElsewhere(
   signal: AbortSignal,
   mine = workstationLabel(),
 ): Promise<string[]> {
-  const listed = await client.list({ purpose: 'werkflow-verify' }).catch(() => []);
+  const listed = await client
+    .list({ purpose: 'werkflow-verify' })
+    .catch(
+      () => /* -- Failed discovery offers no machines for eviction; it never grants permission to take one. */ [],
+    );
   const candidates = listed
     .filter(
       ({ state, labels }) => READY_STATES.has(state) && labels?.workstation && labels.workstation !== mine,

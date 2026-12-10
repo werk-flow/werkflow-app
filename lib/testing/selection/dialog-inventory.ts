@@ -111,9 +111,17 @@ export const DIALOG_INVENTORY = {
   'components/rechnungen/invoice-release.tsx#ReturnInvoiceDialog|Rechnung zurückgeben?': {
     audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-return' }],
   },
+  "components/rechnungen/release-queue.tsx#BatchReleaseButton|{batch.length === 1 ? 'Eine Rechnung freigeben?' : `${batch.length} Rechnungen freigeben?`}":
+    {
+      audits: [{ route: '/rechnungen/freigabe', role: 'admin', opener: 'commercial.invoice-batch-release' }],
+    },
   "components/angebote/leistungen/leistung-dialog.tsx#LeistungDialog|{entry ? 'Leistung bearbeiten' : 'Leistung anlegen'}":
     {
       audits: [{ route: '/angebote/leistungen', role: 'admin', opener: 'commercial.leistung' }],
+    },
+  "components/angebote/textbausteine/textbaustein-dialog.tsx#TextBlockDialog|{entry ? 'Textbaustein bearbeiten' : 'Textbaustein anlegen'}":
+    {
+      audits: [{ route: '/angebote/textbausteine', role: 'admin', opener: 'commercial.textbaustein' }],
     },
   "components/angebote/leistungspakete/leistungspaket-dialog.tsx#PackageDialog|{entry ? 'Leistungspaket bearbeiten' : 'Leistungspaket anlegen'}":
     {
@@ -289,6 +297,12 @@ export const DIALOG_INVENTORY = {
     audits: [
       { route: '/inventar/zaehlung/[countId]', role: 'admin', opener: 'inventory.stock-count-discard' },
     ],
+  },
+  'components/inventar/order-create-dialog.tsx#PurchaseOrderCreateDialog|': {
+    audits: [{ route: '/inventar', role: 'admin', opener: 'inventory.order-create' }],
+  },
+  'components/inventar/order-detail-view.tsx#CancelOrder|{`Bestellung „${orderTitle(order)}“ stornieren?`}': {
+    audits: [{ route: '/inventar/bestellungen/[orderId]', role: 'admin', opener: 'inventory.order-cancel' }],
   },
   'components/inventar/inventory-stock-adjustment-dialog.tsx#StockAdjustmentDialog|Bestand ändern': {
     audits: [{ route: '/inventar', role: 'admin', opener: 'inventory.stock-adjustment' }],

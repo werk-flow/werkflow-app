@@ -25,6 +25,7 @@ Angebote
 Angebote
 Leistungen
 Leistungspakete
+Textbausteine
 Angebote
 Jedes Angebot mit Kunde, Rechnungsempfänger und Gültigkeit.
 Angebot anlegen

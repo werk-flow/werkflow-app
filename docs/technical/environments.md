@@ -88,12 +88,12 @@ The test groups run against the Supabase CLI's Docker composition: Docker Engine
 
 ## Env-file ownership
 
-`.env.local` selects the backend. Next.js loads none of its gitignored backups: `.env.local-stack-backup`, `.env.dev-backup`, `.env.live-backup`.
+`.env.local` selects the backend. Next.js loads no gitignored `-backup` file.
 
 ```bash
 bun run env:local  # the local Supabase stack (application tests)
 bun run env:dev    # the cloud dev backend (canary, live inspection)
-bun run env:prod   # PRODUCTION (loud warning; no tests)
+bun run env:prod   # PRODUCTION (owner)
 ```
 
 ## Which tool reaches what
@@ -119,7 +119,7 @@ Agents never read PROD data through any tool: results reach the model provider; 
 2. A migration that creates a table follows [add a table](security.md#add-a-table).
 3. DEV receives a migration only when its PR merges to `main`: `.github/workflows/staging.yml` runs `supabase db push --include-all`, deploys the edge functions, then that commit to staging. Never apply a migration to DEV by hand. `bun run migrations:check` and the canary fail when DEV's history diverges. `bun run advisors:check` fails on an advisor finding without a reviewed exception, and on an exception the advisor no longer reports.
 4. PROD receives migrations only through the `release` workflow, once DEV's ledger holds each ([Release and rollback](#release-and-rollback)). Never link, push or apply a migration to PROD by hand.
-5. Migrations are expand-only within a release, so the previous release's code, and an Instant Rollback to it, work against the new schema. Add the replacement first. A drop or rename waits until a release has replaced the build that used the object. `lib/security/destructive-migrations.test.ts` fails a statement the previous code may not survive unless the comment directly above it reads `-- @destructive: after release <production commit>: <reason>`. A CHECK on an existing table is added `not valid`, so the push scans no existing rows; the same test fails one without it. A changed signature or return shape of a called function is a review point.
+5. Migrations are expand-only: the previous release and an Instant Rollback must work against the new schema. Add the replacement first. A drop or rename waits until a release has replaced the build that used the object. `bun run migrations:order` checks new files through `lib/testing/local-stack/migration-compatibility.ts`. It refuses a statement the previous code may not survive, including a changed function signature or parameter name, unless the comment directly above it reads `-- @destructive: after release <production commit>: <reason>`. CHECK and foreign-key constraints on existing tables require `not valid`, even with a marker, to skip existing-row scans. Function bodies and return shapes stay review points.
 6. Product code tolerates values it does not know yet, such as an enum value a newer release writes. The [backlog](enforcement-ladder-backlog.md) lists the reads that do not yet. A release that writes a new value to one of them is not rollback-safe, and its PR says so.
 7. Never edit the `*baseline*` repair migrations.
 8. A Realtime transport change has no expand step: pause writes, drain requests from the old app, change the database, deploy the compatible app, make open tabs reload, verify an authorized receiver, then reopen writes.
@@ -140,8 +140,8 @@ T3 Code gives every thread its own worktree and runs `scripts/setup-worktree.ts`
 
 ## Work on production
 
-- A production-local session is the owner's: `bun run env:prod`, do the task, `bun run env:dev`. No tests or bulk scripts in between.
-- Owner demo data: `bun scripts/seed-demo-data.ts --target local|dev|prod` (PROD adds `--confirm-prod`) recreates the demo organizations, never the beta partner's; `local` also creates the owner. Each run generates the members' password. To sign in to `bun run dev` as one, seed DEV with your own `DEMO_MEMBER_PASSWORD` and run `bun run env:dev` first; PROD refuses one.
+- Production-local sessions are the owner's, in the root checkout: once `bun run prod-key:unlink` passes, restore `.env.live-backup` (mode 600), `bun run env:prod`, work, `bun run env:dev`; once that succeeds, delete it. No tests or bulk scripts.
+- Owner demo data: `bun scripts/seed-demo-data.ts --target local|dev|prod` (PROD adds `--confirm-prod`) recreates the demo organizations, never the beta partner's; `local` also creates the owner. To sign in to `bun run dev` as one, seed DEV with your own `DEMO_MEMBER_PASSWORD` and run `bun run env:dev` first; PROD refuses one.
 
 ## Release and rollback
 

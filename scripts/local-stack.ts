@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { gitEnvironment } from '../lib/testing/boat/verify-on-boat';
+import { gitEnvironment } from '../lib/testing/boat/git-environment';
 import { readMigrationDrift } from '../lib/testing/local-stack/migration-drift';
 import {
   GUARD_QUERY,

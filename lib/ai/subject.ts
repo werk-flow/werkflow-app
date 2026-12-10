@@ -9,6 +9,17 @@ export const AI_SUBJECT_TASKS = {
     about: 'Deine Fragen beziehen sich auf diesen Auftrag.',
     task: 'Fasse diesen Auftrag zusammen.',
   },
+  angebot: {
+    button: 'Mit KI erstellen',
+    about: 'Der Entwurf landet in diesem Angebot. Preise kommen aus deinem Katalog.',
+    task: 'Entwirf Titel und Positionen für dieses Angebot.',
+  },
 } as const;
 
-export type AiSubject = { kind: keyof typeof AI_SUBJECT_TASKS; id: string };
+/**
+ * A page object by kind and id. An offer names the content version its editor
+ * loaded while nothing is unsaved: a draft writes only onto that version.
+ */
+export type AiSubject =
+  | { kind: 'auftrag'; id: string }
+  | { kind: 'angebot'; id: string; version?: number | undefined };

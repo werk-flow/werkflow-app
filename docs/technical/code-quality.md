@@ -2,7 +2,7 @@
 
 This doc owns virtue 4 in `AGENTS.md`: how to reach good code, the deletion pass and the independent review. The `typescript-best-practices` skill owns the type patterns. Lint, the compiler and the tests under `lib/conventions/` enforce the mechanical rules; their messages name the fix.
 
-`bun run typecheck` and `check:changed` type-check with TypeScript 7 (the `typescript7` package). TypeScript 5 (`typescript`) stays for the tools that need its JavaScript API: typescript-eslint's typed rules, Next's build-time check and the source scanners under `lib/`.
+`typecheck` and `check:changed` use TypeScript 7. TypeScript 5 stays for tools that need its JavaScript API: typescript-eslint, Next and source scanners.
 
 ## How to work
 
@@ -59,7 +59,7 @@ Wrong turn: an `as` cast or a `!` to quiet the compiler. The strict flag points 
 
 A user action that changes more than one row, or one row plus its history, audit, stock or link rows, changes all of them in one database function call. A refusal at any step then leaves nothing applied.
 
-1. Copy `supabase/migrations/20261003110000_apply_time_entry_batches_atomically.sql`. The action authorizes and passes only server-resolved values. The function locks the rows, repeats the state checks, raises the action's failure code, pins `search_path`, and grants execute to `service_role` only. A version bump locks its row first and takes the expected version or a retry key; `lib/conventions/database-function-races.test.ts` fails one that does not, and names the locks clock and job-project writes need.
+1. Copy `supabase/migrations/20261003110000_apply_time_entry_batches_atomically.sql`. The action authorizes and passes only server-resolved values. The function locks the rows, repeats the state checks, raises the action's failure code, pins `search_path`, and grants execute to `service_role` only. A version bump locks its row first and takes the expected version or a retry key; `lib/conventions/database-function-races.test.ts` fails one that does not, and names the locks clock and job-project writes need. A function that takes a retry key claims it after its actor check and before any `return`, with `app_private.claim_write_attempt` and the request as `jsonb`: a repeat then answers the first result, and a changed request raises `attempt_changed`. The same test fails a function without the claim; `lib/conventions/unclaimed-retry-keys.json` lists the older ones and only shrinks.
 2. Call it through `rpcArgs` (`lib/supabase/rpc-args.ts`). Map refusals with `writeRefusalFor` or `rowWriteResultFor` (`lib/supabase/write-refusal.ts`).
 3. Keep every side effect of the old sequence: history and audit rows, published-table writes, cache tags.
 4. Prove it in SQL as `supabase/tests/closed_period_writes.sql` does: a refused later step changes nothing, success works, a foreign organization is refused, the grants hold.
@@ -71,7 +71,7 @@ Wrong turn: consecutive writes with a compensating delete on failure. The delete
 
 ### Show every failure
 
-A failed Supabase read becomes a failure the page shows with a retry (`SectionError`, `RegionLoadError`), never `[]`, `{}` or a missing row. A `loggedRead` site maps its error to `load_failed` before any missing-row guard, so „nicht gefunden“ means absence only. A `catch` that only logs names its best-effort reason.
+A failed read shows a retry (`SectionError`, `RegionLoadError`), never empty data. After mount, a failed refresh keeps the region, its retry and open editors mounted (`lib/conventions/read-error-visibility.test.ts`). A `loggedRead` site maps its error to `load_failed` before any missing-row guard, so „nicht gefunden“ means absence only. A `catch` that only logs names its best-effort reason. A tooling catch that returns success or only logs fails `tooling/no-fail-open-catch` in `eslint-rules/tooling-catch-rules.mjs`. Rethrow, return failure or exit nonzero; a safe fallback carries a `-- reason` comment inside its handler.
 
 ### Finish the change
 
@@ -89,7 +89,7 @@ Wrong turn: code kept for possible future scope. Every later agent reads, mainta
 - Write to `console` in product code. Log through `logError`; a component shows the failure.
 - Write related rows in consecutive statements, or repair a failed step with a compensating write.
 - Copy a helper or a type into a second file.
-- Read the runtime's local date for a business decision.
+- Read the runtime's local date for a business decision. SQL calendar decisions use `clock_timestamp()` in `Europe/Berlin`, after the decision's locks. `lib/conventions/database-business-dates.test.ts` refuses direct calendar conversions of session-local or transaction-start clocks.
 - Build a React `key` from a mapped or joined collection. A remount for fresh data uses a `resetKey`.
 - Exempt or suppress a size limit to fit new code. Split the function.
 - Suppress a rule without a `-- reason`.

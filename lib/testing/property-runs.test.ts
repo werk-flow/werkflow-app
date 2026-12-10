@@ -1,11 +1,32 @@
 import { describe, expect, test } from 'bun:test';
+import { spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { PINNED_PROPERTY_RUNS, PINNED_PROPERTY_SEED, propertyRunSettings } from './property-runs';
+import { temporaryDirectory } from './temporary-directory';
 
 const noRandom = (): number => {
   throw new Error('a pinned run draws no random seed');
 };
 
 describe('property run settings', () => {
+  test('the replay command preserves the random seed and a run count above the manual default', () => {
+    const probe = join(temporaryDirectory('property-replay-'), 'probe.test.ts');
+    writeFileSync(probe, 'import { test } from "bun:test"; test("preload probe", () => {});');
+    const run = spawnSync(process.execPath, ['test', probe], {
+      cwd: resolve(import.meta.dir, '../..'),
+      encoding: 'utf8',
+      env: { ...process.env, WERKFLOW_PROPERTY_SEED: 'random', WERKFLOW_PROPERTY_RUNS: '2100' },
+    });
+    const output = run.stdout + run.stderr;
+    expect(run.status, output).toBe(0);
+    const seed = output.match(/\[properties\] seed (\d+), 2100 runs per property/)?.[1];
+    expect(seed).toBeDefined();
+    expect(output).toContain(
+      `Replay: WERKFLOW_PROPERTY_RUNS=2100 WERKFLOW_PROPERTY_SEED=${seed} bun run test:properties`,
+    );
+  });
+
   test('pin the seed and run count when nothing is set, so a pull request run never flakes', () => {
     expect(propertyRunSettings({}, noRandom)).toEqual({
       seed: PINNED_PROPERTY_SEED,

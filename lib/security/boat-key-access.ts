@@ -2,6 +2,7 @@ import { type Dirent, readdirSync } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { globReaches, globRoot, within } from './path-reach';
+import { PROD_KEY_FILE } from './prod-key-file';
 import { listerNamesFolder, listsRecursively } from './recursive-listers';
 import { type ShellWord, SCRIPT_FLAG, SHELLS, program, readShell } from './shell-words';
 
@@ -39,8 +40,6 @@ type GuardedSecret = {
   namesPrivate?: boolean;
 };
 
-/** The file that holds a checkout's PROD keys. It has this name in any checkout, so no home path fixes it. */
-const LIVE_BACKUP = '.env.live-backup';
 const LIVE_BACKUP_SECRET: GuardedSecret = {
   files: [],
   holds: 'PROD keys',
@@ -145,7 +144,7 @@ function secretsUnder(files: readonly SecretFile[], folder: string): GuardedSecr
 
 /** The guarded file or folder a path names or lies in, or any file named `.env.live-backup`. */
 function secretAt(files: readonly SecretFile[], path: string): GuardedSecret | undefined {
-  if (basename(path) === LIVE_BACKUP) return LIVE_BACKUP_SECRET;
+  if (basename(path) === PROD_KEY_FILE) return LIVE_BACKUP_SECRET;
   return files.find((file) => within(path, file.path))?.secret;
 }
 
@@ -311,7 +310,7 @@ export function liveBackupsOnDisk(folder: string, depth: number): string[] | und
       if (error instanceof Error && 'code' in error && UNREACHABLE.has(String(error.code))) continue;
       return undefined;
     }
-    if (entries.some((entry) => entry.name === LIVE_BACKUP)) found.push(join(dir, LIVE_BACKUP));
+    if (entries.some((entry) => entry.name === PROD_KEY_FILE)) found.push(join(dir, PROD_KEY_FILE));
     if (level >= depth) continue;
     for (const entry of entries)
       if (entry.isSymbolicLink() || (entry.isDirectory() && !UNWALKED.has(entry.name)))
@@ -386,7 +385,7 @@ function globIncludesLiveBackup(glob: string, caseless = false): boolean {
   const pattern = caseless ? glob.toLowerCase() : glob;
   if (pattern.startsWith('!')) return false;
   if (slashInBraces(pattern)) return true;
-  return new Bun.Glob(pattern.slice(pattern.lastIndexOf('/') + 1)).match(LIVE_BACKUP);
+  return new Bun.Glob(pattern.slice(pattern.lastIndexOf('/') + 1)).match(PROD_KEY_FILE);
 }
 
 /** Whether a search tool's arguments skip git-ignored files for `.env.live-backup`. */
@@ -731,7 +730,7 @@ export function boatKeyToolRefusal(
     if (cannotTell) return refusalText(cannotTell);
     // ripgrep follows a root that is a link: search below the link and below its target.
     const searched =
-      basename(path) === LIVE_BACKUP
+      basename(path) === PROD_KEY_FILE
         ? [LIVE_BACKUP_SECRET]
         : [
             ...new Set(

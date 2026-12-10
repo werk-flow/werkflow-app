@@ -74,7 +74,9 @@ async function expectAppFamily(
     // The sample PDF frame replaces its skeleton on this page, with no dialog trigger to settle before.
     if (framedPage) await expect(documentViewerFrame(main, 'Musterangebot')).toBeVisible();
     await settleShell(page, shellSettlePlan(framedPage ? 'framed-page' : 'page').whenReady);
-    await settlePage(page, pageBody(main));
+    const body = pageBody(main);
+    await settlePage(page, body);
+    if (family.readyText) await expect(body.getByText(family.readyText)).toBeVisible();
   };
   await expectFamilyReferences(page, family.id, open, replacements, {
     calendarWeek: Boolean(family.calendarWeek ?? family.embeddedCalendar),
