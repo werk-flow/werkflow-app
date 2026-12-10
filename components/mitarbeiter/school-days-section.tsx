@@ -26,7 +26,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { SectionError } from '@/components/ui/section-error';
 import { Skeleton } from '@/components/ui/skeleton';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { describeSchoolDay, type SchoolDay } from '@/lib/personnel/school-days';
 import type { EmploymentCondition } from '@/lib/personnel/types';
 

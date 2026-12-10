@@ -41,7 +41,7 @@ const selectionSources = testSelectionSourcesOf(
   present,
   (file) => readFileSync(resolve(repositoryRoot, file), 'utf8'),
 );
-// A workspace package has no tests beside its files: its importers' tests prove it.
+// Select package tests and the app tests that reach their changed modules.
 const importGraph = changed.some((file) => file.startsWith('packages/'))
   ? unitTestImportGraph(
       repositoryRoot,

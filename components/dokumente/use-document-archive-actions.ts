@@ -1,6 +1,6 @@
 'use client';
 
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { fileDocument, updateDocumentOrigin, updateDocumentRetention } from '@/lib/documents/actions';
 import type {
   DocumentOrigin,

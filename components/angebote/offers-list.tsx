@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { ListRow } from '@/components/ui/list-row';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import {
   isOfferExpired,
   OFFER_STATUS_LABELS,

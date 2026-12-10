@@ -7,7 +7,7 @@ import 'server-only';
 
 import { getJobMaterialLines } from '@/lib/inventory/actions';
 import { fingerprintSnapshot } from '@/lib/planning/capacity';
-import { addLocalDays, formatBerlinLocalDateTime, resolveBerlinWallTime } from '@/lib/date-time/berlin';
+import { addLocalDays, formatBerlinLocalDateTime, resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import type { AdminClient } from '@/lib/supabase/admin';
 import type { Database } from '@werkflow/database-types';

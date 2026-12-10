@@ -4,7 +4,7 @@
 // another test file. Import the action under test only after `installActionWorld`.
 import { mock } from 'bun:test';
 import { AuthApiError } from '@supabase/supabase-js';
-import { addLocalDays, formatBerlinLocalDate } from '@/lib/date-time/berlin';
+import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { getAuftraegePreferencesFromJson } from '@/lib/jobs/auftraege-table-columns';
 import { getMembershipAccessMode, type PersonnelAccessState } from '@/lib/personnel/lifecycle';
 import { createInMemoryAdmin, type BeforeWrite, type InMemoryTables } from './in-memory-admin';

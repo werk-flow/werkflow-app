@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { getBusinessTodayIso } from '../../../lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { rpcArgs } from '../../../lib/supabase/rpc-args';
 import { createAdminClient } from '../../golden/support/db/shared';
 import type { TestWorld } from '../../golden/support/world';

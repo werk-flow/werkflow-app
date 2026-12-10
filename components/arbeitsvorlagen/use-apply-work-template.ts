@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useBanner } from '@/components/ui/banner';
 import { useClientRead, type ReadFailure } from '@/hooks/use-client-read';
 import { usePendingTask } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { readInBackground } from '@/lib/data/background-read-client';
 import type { AssignmentApproval, AssignmentEvaluation } from '@/lib/qualifications/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';

@@ -12,7 +12,7 @@ import { ErrorText } from '@/components/ui/error-text';
 import { SectionError } from '@/components/ui/section-error';
 import { TextLink } from '@/components/ui/text-link';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { fileInvoiceOriginal, issueInvoice } from '@/lib/invoices/issue-actions';
 import type { IssueFinding } from '@/lib/invoices/issue-model';
 import type { InvoiceDetail } from '@/lib/invoices/types';

@@ -1,4 +1,4 @@
-import { addLocalDays, getLocalWeekday } from '../date-time/berlin';
+import { addLocalDays, getLocalWeekday } from '@werkflow/domain/berlin';
 
 /** Check each date first two weeks ahead, then weekly and on its last three days. */
 const WINDOW_OFFSETS = [1, 2, 3, 7, 14];

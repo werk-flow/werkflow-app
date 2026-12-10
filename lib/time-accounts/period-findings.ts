@@ -3,7 +3,7 @@ import 'server-only';
 // P1-23 period findings: the integrity, review and warning findings of one
 // employee's period, pushed in the order prepare_time_period stores them.
 
-import { formatBerlinLocalDate } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { hasUnclosedLegacySequence } from '@/lib/time-accounts/legacy-projection';
 import { isTimeCorrectionSnapshot } from '@/lib/time-corrections/types';
 import { hasScheduleTargets, roundSecondsToMinutes } from './calculation';

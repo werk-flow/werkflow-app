@@ -1,7 +1,9 @@
 // check:changed scans lib/export-profile/*.ts scripts/migration/profile-export.ts
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
+import { repositoryRoot } from '../conventions/product-sources';
+import { repositorySources, resolveModuleFile } from '../conventions/module-imports';
 import { decideOutputFolder, selfCheckOutput } from './output-safety';
 import { exportLabel, maskShape, type PersonalDataKind } from './personal-data';
 import { temporaryDirectory } from '../testing/temporary-directory';
@@ -138,25 +140,36 @@ describe('output safety: masking', () => {
 describe('export profiler: no network', () => {
   // Rule test: the profiler imports only local modules and Node built-ins
   // without network access, so the export cannot leave the machine through it.
-  test('every import is relative or an offline Node built-in', () => {
+  test('every import reaches repository source or an offline Node built-in', () => {
     const allowed = new Set(['node:fs', 'node:path', 'node:os', 'node:crypto', 'node:zlib', 'node:util']);
     const folder = resolve(import.meta.dir);
     const sources = [
       ...readdirSync(folder)
         .filter((name) => name.endsWith('.ts') && !name.includes('.test.'))
         .map((name) => join(folder, name)),
-      resolve(folder, '../../scripts/migration/profile-export.ts'),
+      resolve(repositoryRoot, 'scripts/migration/profile-export.ts'),
     ];
     const offending: string[] = [];
+    const checked = new Set<string>();
     for (const source of sources) {
+      if (checked.has(source)) continue;
+      checked.add(source);
       const text = readFileSync(source, 'utf8');
       for (const match of text.matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)) {
         const specifier = match[1] ?? '';
+        if (specifier.startsWith('@werkflow/')) {
+          const resolved = resolveModuleFile(relative(repositoryRoot, source), specifier, repositorySources);
+          if (resolved !== null) {
+            sources.push(resolve(repositoryRoot, resolved));
+            continue;
+          }
+        }
         if (!specifier.startsWith('.') && !allowed.has(specifier)) offending.push(`${source}: ${specifier}`);
       }
       if (/\bfetch\s*\(|\bBun\.(?:connect|listen|serve)\b|WebSocket/.test(text))
         offending.push(`${source}: network call`);
     }
+    expect(checked.has(resolve(repositoryRoot, 'packages/domain/src/berlin.ts'))).toBe(true);
     expect(offending).toEqual([]);
   });
 });

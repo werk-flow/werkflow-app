@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
-import { addLocalDays } from '@/lib/date-time/berlin';
+import { addLocalDays } from '@werkflow/domain/berlin';
 import type { Tables } from '@werkflow/database-types';
-import { berlinMidnightMs } from '@/lib/testing/berlin-arbitraries';
+import { berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import { berlinMonth, yearMonthArbitrary } from '@/lib/testing/time-account-arbitraries';
 import { PAYROLL_CODE_ROWS } from './payroll-mapping';
 

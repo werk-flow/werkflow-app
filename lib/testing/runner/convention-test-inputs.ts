@@ -7,7 +7,7 @@ const PRODUCT_WALKER_FILE = 'lib/conventions/product-sources.ts';
 const PRODUCT_WALKER = 'listProductSources';
 const TEST = /\.test\.(?:ts|tsx|mjs)$/;
 /** The files `bun run test:unit` runs (scripts/run-unit-tests.ts). */
-export const UNIT_TEST = /^(?:lib|apps\/mobile\/src)\/.+\.test\.(?:ts|tsx|mjs)$/;
+export const UNIT_TEST = /^(?:lib|packages|apps\/mobile\/src)\/.+\.test\.(?:ts|tsx|mjs)$/;
 /** Dynamic roots and aliased calls may use any of the product roots. */
 function productRootsAt(identifier: ts.Identifier): readonly string[] {
   const parent = identifier.parent;

@@ -1,4 +1,4 @@
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { withReadRequest } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
 import { readOffer } from '@/lib/offers/reads';

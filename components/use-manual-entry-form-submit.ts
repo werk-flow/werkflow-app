@@ -4,7 +4,11 @@ import { useRef, useState } from 'react';
 
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useBanner } from '@/components/ui/banner';
-import { describeFailure, SHARED_FAILURE_MESSAGES, type FailureSentence } from '@/lib/action-messages';
+import {
+  describeFailure,
+  SHARED_FAILURE_MESSAGES,
+  type FailureSentence,
+} from '@werkflow/copy/action-messages';
 import { getTimeEntries } from '@/lib/time-tracking/entry-read-actions';
 import { addManualEntry } from '@/lib/time-tracking/entry-write-actions';
 import { validateManualEntries } from '@/lib/time-tracking/validation';

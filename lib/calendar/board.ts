@@ -7,7 +7,7 @@ import {
   formatBerlinLocalDate,
   resolveBerlinWallTime,
   splitTimedIntervalByBerlinDate,
-} from '@/lib/date-time/berlin';
+} from '@werkflow/domain/berlin';
 
 /**
  * The board context (P1-24a): what the calendar needs beyond the window's

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { monthGridRange, monthWeeks } from '../../calendar/month-layout';
-import { addLocalDays } from '../../date-time/berlin';
+import { addLocalDays } from '@werkflow/domain/berlin';
 import { ownedBerlinDateAtOffset } from '../../../tests/golden/support/date-ownership';
 import { businessYearOffset, monthDragOffsets } from './run-day-dates';
 

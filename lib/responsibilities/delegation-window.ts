@@ -1,4 +1,4 @@
-import { formatBerlinLocalDate } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { formatGermanDate } from '@/lib/utils';
 
 // Where a delegation window stands on a business date, and the date from

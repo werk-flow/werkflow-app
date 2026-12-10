@@ -39,6 +39,7 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
   finalize_work_artifact_export: 'export_work_artifact',
   'app_private.generate_due_work_for_active_plan': 'create_maintenance_plan_with_due_work',
   get_invoice: 'get_invoice_with_line_sources',
+  get_invoice_number_series: 'get_invoice_settings',
   get_invoice_with_line_sources: 'get_invoice_with_billing_positions',
   get_offer_decisions: 'get_offer_with_revisions',
   get_offer_with_costs: 'get_offer_with_revisions',

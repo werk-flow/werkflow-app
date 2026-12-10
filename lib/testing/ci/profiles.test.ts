@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { BERLIN_TIME_ZONE } from '../../date-time/berlin';
+import { BERLIN_TIME_ZONE } from '@werkflow/domain/berlin';
 import { z } from '../../zod';
 import { readWorkflow, workflowsFolder } from '../ci-workflow';
 import { CI_EVENTS, CI_JOBS } from './dag';

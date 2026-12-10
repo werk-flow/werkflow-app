@@ -29,7 +29,7 @@ import {
 import { toSupplierReference } from './delivery-articles';
 import { readItemReservations, sumReservations, type StockReservation } from './reservation-reads';
 import { inventoryStockFacts } from './stock-facts';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import type { Database } from '@werkflow/database-types';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';

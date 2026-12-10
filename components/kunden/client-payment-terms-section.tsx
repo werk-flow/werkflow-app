@@ -23,7 +23,7 @@ import { InlinePending } from '@/components/ui/inline-pending';
 import { Input } from '@/components/ui/input';
 import { usePendingTask, useServerAction } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import type { ActionResult } from '@/lib/action-result';
 import {
   paymentTermsLabel,
@@ -113,7 +113,11 @@ function OwnTermsFields({
           onChange={(event) => onChange({ ...form, discountPercent: event.target.value })}
         />
       </Field>
-      <Field label="innerhalb Tagen" htmlFor={FIELD_IDS.discountDays} error={errors[FIELD_IDS.discountDays]}>
+      <Field
+        label="Skontofrist in Tagen"
+        htmlFor={FIELD_IDS.discountDays}
+        error={errors[FIELD_IDS.discountDays]}
+      >
         <Input
           inputMode="numeric"
           autoComplete="off"

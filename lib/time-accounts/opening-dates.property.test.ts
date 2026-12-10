@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
-import { berlinDateArbitrary, daysInMonth } from '@/lib/testing/berlin-arbitraries';
+import { berlinDateArbitrary, daysInMonth } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import { canCorrectOpeningDate, earliestOpeningDate, suggestTimeAccountStartDate } from './opening-dates';
 
 // Property tests (docs/technical/testing.md, "Property tests") of docs/features/time-tracking.md,

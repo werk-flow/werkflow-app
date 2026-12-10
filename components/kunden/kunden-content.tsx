@@ -27,7 +27,7 @@ import {
   type CustomerListView,
 } from '@/lib/clients/list-page';
 import { UsableContent } from '@/components/shared/usable-content';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { restoreClient } from '@/lib/clients/actions';
 import type { Client } from '@/lib/jobs/types';
 

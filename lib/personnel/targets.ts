@@ -7,7 +7,7 @@
 
 import { z } from '@/lib/zod';
 
-import { formatBerlinLocalDate } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import type { RealtimeTable } from '@/lib/realtime/tables';
 import type { EmploymentCondition } from '@/lib/personnel/types';
 import { getEffectiveCondition } from '@/lib/personnel/types';

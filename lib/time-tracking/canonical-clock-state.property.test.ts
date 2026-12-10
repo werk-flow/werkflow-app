@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
-import { berlinInstantMsArbitrary } from '@/lib/testing/berlin-arbitraries';
+import { berlinInstantMsArbitrary } from '@werkflow/domain/fixtures/berlin-arbitraries';
 
 const { sessionNeedsRecovery } = await import('./canonical-clock-state');
 

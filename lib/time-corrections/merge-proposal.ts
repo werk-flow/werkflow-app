@@ -1,5 +1,5 @@
 import type { ActionResult } from '@/lib/action-result';
-import { getLocalDayStart } from '@/lib/date-time/berlin';
+import { getLocalDayStart } from '@werkflow/domain/berlin';
 import { isSameActivitySelection } from '@/lib/time-tracking/clock-actions';
 import type { TimeActivitySelection } from '@/lib/time-tracking/types';
 import { correctionDayOwner } from './timeline-validation';

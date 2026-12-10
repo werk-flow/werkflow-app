@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
 import { calculateInvoice } from '@/lib/invoicing/calculate';
-import { berlinInstantMsArbitrary } from '@/lib/testing/berlin-arbitraries';
+import { berlinInstantMsArbitrary } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import { billingFailureCode } from './failure';
 import { assertStripeAmounts, werkflowInvoiceDraft, werkflowStornoDrafts } from './invoice-model';
 import type { WerkflowSeller } from './seller';

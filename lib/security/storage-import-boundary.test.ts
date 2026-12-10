@@ -181,6 +181,8 @@ test('an erased type import is not a server-only runtime boundary', () => {
 // below are the only callers of putStorageObject; a new caller fails until it
 // is reviewed here, and an entry without a caller fails as stale.
 const GENERATED_FILE_WRITERS: Record<string, string> = {
+  'lib/documents/job-photo-upload.ts':
+    "A phone photo's upload claim: the claiming person's id, a digest of the registration's job and file name, and an empty registered mark, all server-made, at server-derived keys and written only where none is; never bytes the device sent.",
   'lib/invoices/original.ts':
     "An issued invoice's ZUGFeRD original, rendered from the caller organization's invoice row and its issue snapshot after the office check.",
   'lib/offers/sending.ts':

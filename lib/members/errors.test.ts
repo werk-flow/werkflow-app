@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { SHARED_FAILURE_MESSAGES } from '@/lib/action-messages';
+import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import { getMemberActionErrorMessage, getResponsibilityRemovalBlockMessage } from './errors';
 
 const FALLBACK_MESSAGE = 'Die Änderung konnte nicht gespeichert werden.';

@@ -16,7 +16,7 @@ import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/setti
 import type { OrganizationHolidayCalendar } from '@/lib/personnel/targets';
 import type { CalendarPreferences } from '@/lib/calendar/preferences';
 import { isCalendarShortcutKey } from '@/lib/calendar/shortcut-guard';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { toLocalDateString } from '@/lib/utils';
 import { CalendarBody } from './calendar-body';
 import { CalendarDialogs } from './calendar-dialogs';

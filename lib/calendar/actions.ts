@@ -19,7 +19,7 @@ import {
   absenceVisitWindow,
   type AbsenceAffectedVisits,
 } from './absence-visits-types';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { logError } from '@/lib/logging';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { TimeEntry, EntryChangeRequestMap } from '@/lib/time-tracking/types';

@@ -9,6 +9,9 @@ export const SELECTION_SOURCES = [
   'lib/*.ts',
   'lib/*.tsx',
   'lib/*.mjs',
+  'packages/*.ts',
+  'packages/*.tsx',
+  'packages/*.mjs',
   'apps/mobile/src/*.ts',
   'apps/mobile/src/*.tsx',
   'tests/*.ts',
@@ -20,7 +23,7 @@ export const CHANGED_CHECK_BASE = 'origin/main';
 
 const FORMATTED = /\.(?:ts|tsx|mts|cts|mjs|js|jsx|cjs|json|jsonc|css)$/;
 const LINTED = /\.(?:ts|tsx|mts|cts|mjs|js|jsx|cjs)$/;
-const SOURCE = /^((?:lib|apps\/mobile\/src)\/.+)\.(?:ts|tsx|mjs)$/;
+const SOURCE = /^((?:lib|packages|apps\/mobile\/src)\/.+)\.(?:ts|tsx|mjs)$/;
 const WORKSPACE_PACKAGE_FILE = /^packages\//;
 /** A fixture a unit test runs by its path (`Bun.spawn`), never by an import. */
 const SPAWNED_FIXTURE = /fixtures\/([\w.-]+\.tsx?)['"`]/g;
