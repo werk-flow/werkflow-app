@@ -61,6 +61,7 @@ function landedSince(commit: string): Landed | undefined {
       .filter(Boolean);
     return { files, isDocs };
   } catch {
+    // -- Undefined makes the full-run decision conservative when the diff cannot be read.
     return undefined;
   }
 }

@@ -102,6 +102,147 @@ export type Database = {
           },
         ];
       };
+      ai_drafts: {
+        Row: {
+          created_at: string;
+          id: string;
+          item_key: string;
+          object_id: string;
+          object_type: string;
+          object_version: number;
+          organization_id: string;
+          thread_id: string | null;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          item_key: string;
+          object_id: string;
+          object_type: string;
+          object_version: number;
+          organization_id: string;
+          thread_id?: string | null;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          item_key?: string;
+          object_id?: string;
+          object_type?: string;
+          object_version?: number;
+          organization_id?: string;
+          thread_id?: string | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_drafts_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ai_drafts_thread_id_fkey";
+            columns: ["thread_id"];
+            isOneToOne: false;
+            referencedRelation: "ai_threads";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      ai_memories: {
+        Row: {
+          content: string;
+          document: Database["public"]["Enums"]["ai_memory_document"];
+          id: string;
+          organization_id: string;
+          updated_at: string;
+          user_id: string | null;
+          version: number;
+        };
+        Insert: {
+          content?: string;
+          document: Database["public"]["Enums"]["ai_memory_document"];
+          id?: string;
+          organization_id: string;
+          updated_at?: string;
+          user_id?: string | null;
+          version?: number;
+        };
+        Update: {
+          content?: string;
+          document?: Database["public"]["Enums"]["ai_memory_document"];
+          id?: string;
+          organization_id?: string;
+          updated_at?: string;
+          user_id?: string | null;
+          version?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_memories_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ai_memories_user_id_organization_id_fkey";
+            columns: ["user_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organization_members";
+            referencedColumns: ["user_id", "organization_id"];
+          },
+        ];
+      };
+      ai_memory_versions: {
+        Row: {
+          content: string;
+          created_at: string;
+          memory_id: string;
+          organization_id: string;
+          source: string;
+          version: number;
+          via: Json | null;
+        };
+        Insert: {
+          content: string;
+          created_at?: string;
+          memory_id: string;
+          organization_id: string;
+          source: string;
+          version: number;
+          via?: Json | null;
+        };
+        Update: {
+          content?: string;
+          created_at?: string;
+          memory_id?: string;
+          organization_id?: string;
+          source?: string;
+          version?: number;
+          via?: Json | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_memory_versions_memory_id_fkey";
+            columns: ["memory_id"];
+            isOneToOne: false;
+            referencedRelation: "ai_memories";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ai_memory_versions_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       ai_organization_settings: {
         Row: {
           enabled: boolean;
@@ -6107,6 +6248,45 @@ export type Database = {
           },
         ];
       };
+      job_equipment_signals: {
+        Row: {
+          assignment_id: string;
+          id: string;
+          organization_id: string;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          assignment_id: string;
+          id?: string;
+          organization_id: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          assignment_id?: string;
+          id?: string;
+          organization_id?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "job_equipment_signals_assignment_id_organization_id_fkey";
+            columns: ["assignment_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "job_assignments";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "job_equipment_signals_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       job_instruction_item_dependencies: {
         Row: {
           created_at: string;
@@ -8142,6 +8322,7 @@ export type Database = {
           recorded_by: string | null;
           revision: number;
           scope: Json;
+          skonto_tier: Json | null;
           tax_cents: number;
         };
         Insert: {
@@ -8159,6 +8340,7 @@ export type Database = {
           recorded_by?: string | null;
           revision: number;
           scope: Json;
+          skonto_tier?: Json | null;
           tax_cents: number;
         };
         Update: {
@@ -8176,6 +8358,7 @@ export type Database = {
           recorded_by?: string | null;
           revision?: number;
           scope?: Json;
+          skonto_tier?: Json | null;
           tax_cents?: number;
         };
         Relationships: [
@@ -8721,6 +8904,62 @@ export type Database = {
           },
           {
             foreignKeyName: "offer_sections_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      offer_text_blocks: {
+        Row: {
+          archived_at: string | null;
+          attempt_key: string;
+          body: string;
+          create_attempt_key: string;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          kind: string;
+          name: string;
+          organization_id: string;
+          updated_at: string;
+          updated_by: string | null;
+          version: number;
+        };
+        Insert: {
+          archived_at?: string | null;
+          attempt_key: string;
+          body: string;
+          create_attempt_key: string;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          kind: string;
+          name: string;
+          organization_id: string;
+          updated_at?: string;
+          updated_by?: string | null;
+          version?: number;
+        };
+        Update: {
+          archived_at?: string | null;
+          attempt_key?: string;
+          body?: string;
+          create_attempt_key?: string;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          kind?: string;
+          name?: string;
+          organization_id?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+          version?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "offer_text_blocks_organization_id_fkey";
             columns: ["organization_id"];
             isOneToOne: false;
             referencedRelation: "organizations";
@@ -19645,6 +19884,43 @@ export type Database = {
         };
         Returns: Json;
       };
+      accept_offer_with_document_and_skonto_choice: {
+        Args: {
+          p_accepted_by_name: string;
+          p_accepted_on: string;
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_channel: string;
+          p_chosen_options: string[];
+          p_document: Json;
+          p_expected_version: number;
+          p_note: string;
+          p_offer_id: string;
+          p_organization_id: string;
+          p_revision: number;
+          p_skonto_choice: Json;
+          p_totals: Json;
+        };
+        Returns: Json;
+      };
+      accept_offer_with_skonto_choice: {
+        Args: {
+          p_accepted_by_name: string;
+          p_accepted_on: string;
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_channel: string;
+          p_chosen_options: string[];
+          p_expected_version: number;
+          p_note: string;
+          p_offer_id: string;
+          p_organization_id: string;
+          p_revision: number;
+          p_skonto_choice: Json;
+          p_totals: Json;
+        };
+        Returns: Json;
+      };
       accept_site_access_proposal: {
         Args: {
           p_actor_id: string;
@@ -23299,6 +23575,17 @@ export type Database = {
         Args: { p_organization_id: string; p_query?: Json };
         Returns: Json;
       };
+      list_invoice_issue_attempts: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_keys: string[];
+          p_organization_id: string;
+        };
+        Returns: {
+          attempt_key: string;
+          invoice_id: string;
+        }[];
+      };
       list_invoice_page: {
         Args: {
           p_organization_id: string;
@@ -23364,6 +23651,17 @@ export type Database = {
       };
       list_offer_revisions: {
         Args: { p_offer_id: string; p_organization_id: string };
+        Returns: Json;
+      };
+      list_offer_text_block_page: {
+        Args: {
+          p_kind?: string;
+          p_organization_id: string;
+          p_page?: number;
+          p_page_size?: number;
+          p_search?: string;
+          p_view?: string;
+        };
         Returns: Json;
       };
       list_open_maintenance_visit_findings: {
@@ -23477,6 +23775,15 @@ export type Database = {
       list_shortened_material_lines: {
         Args: { p_line_ids: string[]; p_organization_id: string };
         Returns: string[];
+      };
+      list_submitted_invoices: {
+        Args: { p_organization_id: string };
+        Returns: {
+          id: string;
+          submitted_at: string;
+          submitted_by_name: string;
+          version: number;
+        }[];
       };
       list_time_correction_history_page: {
         Args: {
@@ -25202,6 +25509,20 @@ export type Database = {
         };
         Returns: Json;
       };
+      save_ai_offer_draft: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_expected_content_version: number;
+          p_item_key: string;
+          p_offer_id: string;
+          p_organization_id: string;
+          p_sections: Json;
+          p_thread_id: string;
+          p_totals: Json;
+        };
+        Returns: Json;
+      };
       save_billing_step: {
         Args: {
           p_actor_id: string;
@@ -25411,6 +25732,29 @@ export type Database = {
         };
         Returns: Json;
       };
+      save_offer_text_block: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_body: string;
+          p_expected_version: number;
+          p_kind: string;
+          p_name: string;
+          p_organization_id: string;
+          p_text_block_id: string;
+        };
+        Returns: Json;
+      };
+      save_person_memory: {
+        Args: {
+          p_content: string;
+          p_expected_version: number;
+          p_organization_id: string;
+          p_restore_version: number;
+          p_user_id: string;
+        };
+        Returns: number;
+      };
       save_personnel_onboarding_requirement: {
         Args: {
           p_actor_id: string;
@@ -25565,6 +25909,15 @@ export type Database = {
       };
       search_offer_package_options: {
         Args: {
+          p_offset?: number;
+          p_organization_id: string;
+          p_search?: string;
+        };
+        Returns: Json;
+      };
+      search_offer_text_block_options: {
+        Args: {
+          p_kind: string;
           p_offset?: number;
           p_organization_id: string;
           p_search?: string;
@@ -27818,6 +28171,7 @@ export type Database = {
         | "denied"
         | "failed"
         | "expired";
+      ai_memory_document: "person" | "betrieb" | "regeln";
       ai_run_status: "reserved" | "succeeded" | "failed" | "cancelled";
       ai_thread_item_kind:
         | "user_message"
@@ -28516,6 +28870,7 @@ export const Constants = {
         "failed",
         "expired",
       ],
+      ai_memory_document: ["person", "betrieb", "regeln"],
       ai_run_status: ["reserved", "succeeded", "failed", "cancelled"],
       ai_thread_item_kind: [
         "user_message",

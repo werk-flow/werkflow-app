@@ -5,11 +5,18 @@ import { z } from '@/lib/zod';
 // The shapes the chat page reads (lib/ai/thread-reads.ts) and renders
 // (components/ki/), and the inputs of its background reads.
 
-/** A panel's page object as a message names it (lib/ai/subject.ts, B8): its kind and id, no other key. */
-export const aiSubjectSchema = z.strictObject({
-  kind: z.literal('auftrag'),
-  id: uuidSchema,
-}) satisfies z.ZodType<AiSubject>;
+/**
+ * A panel's page object as a message names it (lib/ai/subject.ts, B8): its kind
+ * and id, and an offer's loaded content version; no text and no other key.
+ */
+export const aiSubjectSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('auftrag'), id: uuidSchema }),
+  z.strictObject({
+    kind: z.literal('angebot'),
+    id: uuidSchema,
+    version: z.number().int().positive().max(2_147_483_647).optional(),
+  }),
+]) satisfies z.ZodType<AiSubject>;
 
 export type AiThreadSummary = { id: string; title: string | null; updatedAt: string };
 
@@ -69,7 +76,10 @@ export type AiApprovalCard = {
   state: AiApprovalState;
   expiresAt: string;
   title: string;
-  fields: { label: string; value: string }[];
+  /** A note's change marks its removed and added lines. */
+  fields: { label: string; value: string; change?: 'added' | 'removed' | undefined }[];
+  /** A change of the person's note, which the card words as remembering rather than creating. */
+  kind?: 'memory' | undefined;
   result: { label: string; href: string } | null;
 };
 

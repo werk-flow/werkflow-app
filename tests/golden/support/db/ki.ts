@@ -1,6 +1,9 @@
+import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import type { AiChatFile } from '../../../../lib/ai/thread-types';
+import { offerContentArgument } from '../../../../lib/offers/amounts';
+import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { testAiOrganizationId } from '../../../../lib/testing/ai-test-organization';
 import {
   createOrganizationWithSettings,
@@ -328,4 +331,232 @@ export async function kiCapturedAnfrage(world: TestWorld): Promise<{ route: stri
   const { requestId } = await seedKiApproval(await kiOrganizationFor(world), 'executed');
   if (!requestId) throw new Error('The approved KI change captured no Anfrage.');
   return { route: `/anfragen/${requestId}` };
+}
+
+const SKONTO = 'Ich schreibe Angebote immer mit 2 % Skonto.';
+const NOTE_VERSIONS = [
+  SKONTO,
+  `${SKONTO}\nIch arbeite meist in Stuttgart-Vaihingen.`,
+  `${SKONTO}\nKurze Antworten, bitte.`,
+];
+
+/**
+ * The person's note on „Was WerkFlow KI sich merkt“ (werk-flow/werkflow-planning#538):
+ * none for the employee, three saved versions for Büro, and for the admin the
+ * same three taken back to the first. A repeat writes only what an earlier run left out.
+ */
+export async function kiMemoryPage(world: TestWorld, role: KiRole): Promise<{ route: string }> {
+  const ki = await kiOrganizationFor(world);
+  const admin = createAdminClient();
+  const member = { p_organization_id: ki.organizationId, p_user_id: ki.users[role].id };
+  const { data } = await admin
+    .from('ai_memories')
+    .select('version')
+    .eq('organization_id', ki.organizationId)
+    .eq('user_id', ki.users[role].id)
+    .maybeSingle()
+    .throwOnError();
+  const writes = role === 'employee' ? [] : [...NOTE_VERSIONS, ...(role === 'admin' ? [1] : [])];
+  // Each write is the note's next version, so a seed cut short goes on from the version it reached.
+  const done = data?.version ?? 0;
+  for (const [index, write] of writes.slice(done).entries())
+    await admin
+      .rpc(
+        'save_person_memory',
+        rpcArgs('save_person_memory', {
+          ...member,
+          p_expected_version: done + index,
+          p_content: typeof write === 'string' ? write : null,
+          p_restore_version: typeof write === 'number' ? write : null,
+        }),
+      )
+      .throwOnError();
+  return { route: '/ki/gedaechtnis' };
+}
+
+/**
+ * The Büro member's turn in which WerkFlow KI proposed to change their note, still
+ * waiting for them: the card shows the removed and the added line. A repeat finds it.
+ */
+export async function kiThreadWithMemoryCard(world: TestWorld): Promise<{ route: string }> {
+  const ki = await kiOrganizationFor(world);
+  await kiMemoryPage(world, 'buero');
+  const admin = createAdminClient();
+  const author = { p_organization_id: ki.organizationId, p_user_id: ki.users.buero.id };
+  const threadId = seededUuid(`${ki.users.buero.id}:memory-card`);
+  const command = seededUuid(`${threadId}:command`);
+  const { data } = await admin
+    .rpc('start_ai_turn', {
+      ...author,
+      p_thread_id: threadId,
+      p_title: 'Skonto',
+      p_command_id: command,
+      p_text: 'Merk dir: Angebote ab jetzt mit 3 % Skonto.',
+      p_reserve_micro_usd: 1000,
+    })
+    .single()
+    .throwOnError();
+  if (data.verdict === 'started' && data.run_id && data.answer_item_id) {
+    const change = { aktion: 'ersetzen', alt: SKONTO, neu: 'Ich schreibe Angebote immer mit 3 % Skonto.' };
+    await admin
+      .rpc('record_ai_approval', {
+        ...author,
+        p_run_id: data.run_id,
+        p_item_key: `${command}:tool:1`,
+        p_tool_call_id: 'toolu_memory',
+        p_tool_name: 'merken',
+        p_arguments: change,
+        p_body: {
+          revision: 2,
+          label: 'Merken',
+          control: 'confirm',
+          outcome: 'ok',
+          approval: {
+            title: 'Was WerkFlow KI sich merkt',
+            kind: 'memory',
+            fields: [
+              { label: 'Entfällt', value: change.alt, change: 'removed' },
+              { label: 'Neu', value: change.neu, change: 'added' },
+            ],
+          },
+        },
+        p_ledger_key: `${command}:tool:1`,
+        p_model_id: 'seed',
+        p_prompt_version: 'seed',
+        p_outcome: 'tool_call_merken_ok',
+      })
+      .throwOnError();
+    await admin
+      .rpc('update_ai_thread_item', {
+        ...author,
+        p_item_id: data.answer_item_id,
+        p_status: 'complete',
+        p_body: { text: 'Ich ändere deine Notiz, sobald du bestätigst.' },
+      })
+      .throwOnError();
+    await admin
+      .rpc('settle_ai_run', {
+        p_organization_id: ki.organizationId,
+        p_run_id: data.run_id,
+        p_status: 'succeeded',
+      })
+      .throwOnError();
+  }
+  return { route: `/ki?chat=${threadId}` };
+}
+
+/** The offer's one priced Position before a draft: two radiators at 450 € each, which a draft keeps as 1.1. */
+const KI_OFFER_POSITION = {
+  kind: 'free',
+  name: 'Heizkörper tauschen',
+  description: 'Zwei Plattenheizkörper Typ 22 im Wohnzimmer',
+  positionType: { kind: 'normal' },
+  quantity: '2',
+  unit: 'piece',
+  unitPriceCents: 45_000,
+  priceQuantity: 1,
+  taxRateBasisPoints: 1900,
+  source: null,
+  cost: null,
+  priceSource: { kind: 'manuell' },
+  packageSource: null,
+} as const;
+
+/**
+ * An offer in „Entwurf“ of the KI organization's customer with one priced
+ * Position, made once per `purpose` and run through the offer write
+ * functions, so each journey or capture drafts into its own offer.
+ */
+export async function kiOfferFor(
+  ki: KiOrganization,
+  purpose: string,
+): Promise<{ id: string; route: string }> {
+  const admin = createAdminClient();
+  const clientId = seededUuid(`${ki.organizationId}:ki-offer-client`);
+  await admin
+    .from('clients')
+    .upsert(
+      { id: clientId, organization_id: ki.organizationId, name: 'Familie Berger', client_type: 'privat' },
+      { onConflict: 'id', ignoreDuplicates: true },
+    )
+    .throwOnError();
+  const { data: offerId } = await admin
+    .rpc(
+      'create_offer',
+      rpcArgs('create_offer', {
+        p_actor_id: ki.users.buero.id,
+        p_organization_id: ki.organizationId,
+        p_attempt_key: seededUuid(`${ki.organizationId}:ki-offer:${purpose}`),
+        p_title: 'Heizkörper im Wohnzimmer tauschen',
+        p_client_id: clientId,
+        p_site_id: null,
+        p_contact_id: null,
+        p_work_kind: null,
+        p_work_id: null,
+      }),
+    )
+    .throwOnError();
+  if (!offerId) throw new Error('The KI offer was not created.');
+  const content = offerContentArgument([{ title: 'Heizung', positions: [KI_OFFER_POSITION] }]);
+  if (!content) throw new Error('The KI offer content does not compute.');
+  // As writeOfferContent sends it: the cost goes as purchaseCost.
+  const sections = content.sections.map((section) => ({
+    ...section,
+    positions: section.positions.map((position) => {
+      if (position.kind !== 'free') return position;
+      const { cost, ...values } = position;
+      return { ...values, purchaseCost: cost };
+    }),
+  }));
+  await admin
+    .rpc('save_offer_content', {
+      p_actor_id: ki.users.buero.id,
+      p_organization_id: ki.organizationId,
+      p_offer_id: offerId,
+      p_expected_content_version: 1,
+      p_attempt_key: seededUuid(`${ki.organizationId}:ki-offer-content:${purpose}`),
+      p_sections: sections,
+      p_totals: { ...content.totals, positionTypes: true, adjustments: true, packages: true },
+    })
+    .throwOnError();
+  return { id: offerId, route: `/angebote/${offerId}` };
+}
+
+/** An offer's saved content as the database holds it: its content version and each line in order. */
+export type KiOfferSnapshot = {
+  contentVersion: number;
+  lines: Array<{ name: string; quantity: string | null; unitPriceCents: number | null }>;
+};
+
+const offerSnapshotSchema = z.object({
+  contentVersion: z.number().int(),
+  sections: z.array(
+    z.object({
+      positions: z.array(
+        z.object({
+          name: z.string(),
+          quantity: z.string().optional(),
+          unitPriceCents: z.number().int().optional(),
+        }),
+      ),
+    }),
+  ),
+});
+
+/** The offer's saved content through `get_offer`, the reader of its page, for the KI organization. */
+export async function kiOfferSnapshot(ki: KiOrganization, offerId: string): Promise<KiOfferSnapshot> {
+  const { data } = await createAdminClient()
+    .rpc('get_offer', { p_organization_id: ki.organizationId, p_offer_id: offerId })
+    .throwOnError();
+  const offer = offerSnapshotSchema.parse(data);
+  return {
+    contentVersion: offer.contentVersion,
+    lines: offer.sections.flatMap((section) =>
+      section.positions.map((line) => ({
+        name: line.name,
+        quantity: line.quantity ?? null,
+        unitPriceCents: line.unitPriceCents ?? null,
+      })),
+    ),
+  };
 }

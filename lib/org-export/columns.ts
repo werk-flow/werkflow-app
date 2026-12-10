@@ -17,6 +17,8 @@ type ExcludedTable =
   // another person's (werk-flow/werkflow-planning#527). Runs, their cost
   // ledger and the switch are WerkFlow's own usage state, not records. An
   // approval belongs to its author's thread; the change it ran is the record.
+  // A draft's provenance points into its author's thread; the offer's
+  // content and history are the record.
   | 'ai_threads'
   | 'ai_thread_items'
   | 'ai_runs'
@@ -24,6 +26,11 @@ type ExcludedTable =
   | 'ai_organization_settings'
   | 'ai_thread_files'
   | 'ai_approvals'
+  | 'ai_drafts'
+  // A person's note is private to them like their threads (werk-flow/werkflow-planning#538); the
+  // organization layer's documents share the tables and join the export with their writers (#539).
+  | 'ai_memories'
+  | 'ai_memory_versions'
   // Account-wide sign-in codes of a person, no business record.
   | 'email_change_challenges'
   // Rate-limit state of a person before any membership exists.
@@ -43,6 +50,8 @@ type ExcludedTable =
   | 'problem_report_signals'
   // A person's live signal that their target inputs changed: ids and a timestamp, no record.
   | 'employment_target_signals'
+  // The assignee's live equipment signal: ids and a timestamp, no business record.
+  | 'job_equipment_signals'
   // Inventory view invalidation: organization id and timestamp, no business record.
   | 'inventory_page_signals'
   // The read index of each approved correction: the span of each person's
@@ -206,6 +215,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   offer_positions: 'Angebote_Positionen',
   offer_revisions: 'Angebote_Revisionen',
   offer_sections: 'Angebote_Titel',
+  offer_text_blocks: 'Textbausteine',
   offers: 'Angebote',
   on_call_shift_events: 'Bereitschaften_Ereignisse',
   on_call_shift_members: 'Bereitschaften_Personen',

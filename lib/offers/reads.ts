@@ -14,7 +14,7 @@ import { z } from '@/lib/zod';
 import { signPriceSource } from '@/lib/price-catalog/price-source-proof';
 import { positionCostSchema, storedSectionSchema } from './action-schemas';
 import { decisionsOf } from './decision-reads';
-import { skontoTiersSchema, type SkontoTier } from './skonto-tiers';
+import { skontoTierSchema, skontoTiersSchema, type SkontoTier } from './skonto-tiers';
 import type { OfferListQuery, OfferPage } from './list-page';
 import {
   OFFER_CHANNELS,
@@ -308,24 +308,34 @@ export async function readOfferWithRevisions(
 // (get_work_skonto_terms in
 // supabase/migrations/20271020140000_record_skonto_tiers_with_the_charging_basis.sql).
 // Unlike the readers above, it establishes the caller itself, as E2c calls it.
-// E2a computes no deduction and picks no tier: the Schlussrechnung picks the
-// tier the work's Anzahlungsrechnungen reached.
+// E2a computes no deduction: the Schlussrechnung picks the tier the work's
+// Anzahlungsrechnungen reached, among the tiers answered here.
 
 /**
  * A job's or project's Skonto terms. `tiers` ordered by share, empty when
- * none were agreed. `source`: `angebot` when they are the accepted revision's
- * of the work's orders; `abrechnungsgrundlage` when they are the newest
- * version's of the charging basis of work without an order; null for work
- * without either.
+ * none were agreed. `source`: `angebot` when they come from the Annahme of
+ * the work's orders: the one tier the customer ticked, else, for an Annahme
+ * without one, the accepted revision's tiers (20271105130000);
+ * `abrechnungsgrundlage` when they are the newest version's of the charging
+ * basis of work without an order; null for work without either.
  */
 type WorkSkontoTerms = {
   tiers: SkontoTier[];
   source: 'angebot' | 'abrechnungsgrundlage' | null;
+  /**
+   * The tier the customer ticked at the Annahme, when every order of the
+   * work ticked it. Null for work without an order, an Annahme of a revision
+   * without tiers or of the previous build, or orders that did not all tick
+   * one: then `tiers` holds what the Schlussrechnung may pick from.
+   */
+  chosenTier: SkontoTier | null;
 };
 
 const workSkontoTermsSchema = z
   .object({
-    orders: z.array(z.object({ tiers: skontoTiersSchema })),
+    orders: z.array(
+      z.object({ tiers: skontoTiersSchema, chosenTier: skontoTierSchema.nullable().default(null) }),
+    ),
     /** Null without a version, or when an order superseded the charging basis. */
     chargingBasis: z.object({ tiers: skontoTiersSchema }).nullable(),
   })
@@ -335,7 +345,7 @@ const workSkontoTermsSchema = z
  * The Skonto terms of a job or project of the caller's organization, for
  * Admin and Büro: E2c's Schlussrechnung (werk-flow/werkflow-planning#650)
  * deducts by them, and the work's page shows them. `work_not_found` for any
- * other work. Its orders' accepted revisions agree on one list of tiers; when
+ * other work. Its orders' Annahmen agree on one list of tiers; when
  * two orders' differ, `skonto_terms_conflict`, so no deduction rests on a
  * guess.
  */
@@ -359,12 +369,17 @@ export async function readWorkSkontoTerms(rawWork: WorkLeadTarget): Promise<Acti
   if (!first) {
     const { chargingBasis } = answer.data;
     return chargingBasis
-      ? { success: true, tiers: chargingBasis.tiers, source: 'abrechnungsgrundlage' }
-      : { success: true, tiers: [], source: null };
+      ? { success: true, tiers: chargingBasis.tiers, source: 'abrechnungsgrundlage', chosenTier: null }
+      : { success: true, tiers: [], source: null, chosenTier: null };
   }
   const agreed = JSON.stringify(first.tiers);
   if (others.some((order) => JSON.stringify(order.tiers) !== agreed)) {
     return { success: false, error: 'skonto_terms_conflict' };
   }
-  return { success: true, tiers: first.tiers, source: 'angebot' };
+  // Orders that agree on their tiers but not all on a ticked one tick none together.
+  const ticked = JSON.stringify(first.chosenTier);
+  const chosenTier = others.every((order) => JSON.stringify(order.chosenTier) === ticked)
+    ? first.chosenTier
+    : null;
+  return { success: true, tiers: first.tiers, source: 'angebot', chosenTier };
 }

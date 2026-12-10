@@ -8,7 +8,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import type { InvoiceLineSourceKind } from '@/lib/invoices/line-sources';
 import type { OfferCalculation, PositionFigures } from '@/lib/offers/calculation';
@@ -29,6 +28,7 @@ import { OfferPackagePicker } from './offer-package-picker';
 import { PositionCostFields } from './offer-position-cost-fields';
 import { PositionPackageNote, PositionPriceSourceNote } from './offer-price-source-note';
 import { PositionTypeFields } from './offer-position-type-fields';
+import { PositionDescriptionField } from './offer-position-description';
 
 type Errors = Record<string, string | undefined>;
 
@@ -367,15 +367,13 @@ function PositionFields({
             disabled={disabled}
           />
         </Field>
-        <Field label="Beschreibung" htmlFor={`${fieldId('name')}-description`}>
-          <Textarea
-            value={position.description}
-            onChange={(event) => onChange({ ...position, description: event.target.value })}
-            maxLength={4000}
-            rows={2}
-            disabled={disabled}
-          />
-        </Field>
+        <PositionDescriptionField
+          id={`${fieldId('name')}-description`}
+          label={label}
+          position={position}
+          onChange={onChange}
+          disabled={disabled}
+        />
       </div>
       {position.kind === 'adjustment' && (
         <AdjustmentFields

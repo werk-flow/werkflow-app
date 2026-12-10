@@ -87,9 +87,10 @@ export async function runScript(
   let failures = 0;
   for (;;) {
     if (signal?.aborted) {
-      await client
-        .stop(id, processId)
-        .catch((error: unknown) => machine.log(`Stopping the command on ${id} failed: ${String(error)}.`));
+      await client.stop(id, processId).catch((error: unknown) => {
+        // -- Stop failure is logged before the interrupted run still throws below.
+        machine.log(`Stopping the command on ${id} failed: ${String(error)}.`);
+      });
       throw new Error('The run was interrupted.');
     }
     let status;
@@ -115,7 +116,11 @@ export async function runScript(
 
 /** The machine's cost so far, or undefined when Boat does not answer. */
 export async function machineUsage(machine: Machine): Promise<BoatUsage | undefined> {
-  const usage = await machine.client.usage(machine.id).catch(() => null);
+  const usage = await machine.client
+    .usage(machine.id)
+    .catch(
+      () => /* -- Usage is optional cost reporting and cannot turn a failed verification into a pass. */ null,
+    );
   return usage ?? undefined;
 }
 
@@ -141,12 +146,14 @@ export async function deleteMachine(machine: Machine, confirmMs = DELETION_WAIT_
           return;
         }
       } catch (error) {
+        // -- A 404 confirms the machine was already deleted; all other errors propagate.
         if (error instanceof BoatError && error.status === 404) return;
         throw error;
       }
       await sleep(POLL_MS);
     }
   } catch (error) {
+    // -- Deletion failure is logged and the machine's configured auto-stop bounds its lifetime.
     log(
       `Deleting Boat machine ${id} failed: ${error instanceof Error ? error.message : String(error)}. Its auto-stop erases it.`,
     );

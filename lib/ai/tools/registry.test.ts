@@ -45,6 +45,7 @@ function planted(input: z.ZodType, ran: string[] = []): Defined {
 /** A planted tool reads no thread and calls no model. */
 const run = {
   threadId: '40000000-0000-4000-8000-000000000001',
+  callKey: '41000000-0000-4000-8000-000000000001:tool:1',
   subject: null,
   beforeSequence: 1,
   signal: new AbortController().signal,
@@ -111,9 +112,15 @@ test('a tool refuses a role it does not serve and an input with an extra key bef
   expect(await tool.execute({ suche: 'Rohr' }, caller('admin'), run)).toEqual({ status: 'ok', value: null });
 });
 
-test('an employee gets the job and harness tools; customers, articles and Lieferscheine stay with Admin and Büro (B6)', () => {
+test('an employee gets the job, harness and memory tools; customers, articles and Lieferscheine stay with Admin and Büro (B6)', () => {
   const names = (role: ActionContext['role']) => aiToolsFor(role).map((tool) => tool.name);
-  expect(names('employee')).toEqual(['auftraege_finden', 'auftrag_lesen', 'frage_stellen', 'plan_zeigen']);
+  expect(names('employee')).toEqual([
+    'auftraege_finden',
+    'auftrag_lesen',
+    'frage_stellen',
+    'plan_zeigen',
+    'merken',
+  ]);
   expect(names('buero')).toEqual([
     'auftraege_finden',
     'auftrag_lesen',
@@ -121,25 +128,35 @@ test('an employee gets the job and harness tools; customers, articles and Liefer
     'artikel_finden',
     'lieferschein_lesen',
     'anfrage_anlegen',
+    'anfrage_lesen',
+    'angebot_lesen',
+    'preise_lesen',
+    'positionen_entwerfen',
     'frage_stellen',
     'plan_zeigen',
+    'merken',
   ]);
   expect(names('admin')).toEqual(names('buero'));
-  expect(AI_TOOLS.some((tool) => tool.writesMemory)).toBe(false);
+  // The memory write is the one tool B10 removes from a tainted turn, and it only proposes.
+  expect(AI_TOOLS.filter((tool) => tool.writesMemory).map((tool) => [tool.name, tool.control])).toEqual([
+    ['merken', 'confirm'],
+  ]);
 });
 
-test('a change asks first: exactly the confirm tools run an approved change, under the approval and into its history (B7)', () => {
+test('a change asks first or is a draft: a confirm tool runs under its approval, a draft under its call, each into its history (B7, B20)', () => {
+  const IDEMPOTENCY = { read: 'not_needed', confirm: 'approval_key', draft: 'call_key' } as const;
   for (const tool of AI_TOOLS) {
-    const confirms = tool.control === 'confirm';
     expect([tool.name, tool.approved !== undefined, tool.idempotency, tool.audit]).toEqual([
       tool.name,
-      confirms,
-      confirms ? 'approval_key' : 'not_needed',
-      confirms ? 'domain_history' : 'ledger',
+      tool.control === 'confirm',
+      IDEMPOTENCY[tool.control],
+      tool.control === 'read' ? 'ledger' : 'domain_history',
     ]);
   }
   expect(AI_TOOLS.filter((tool) => tool.control !== 'read').map((tool) => tool.name)).toEqual([
     'anfrage_anlegen',
+    'positionen_entwerfen',
+    'merken',
   ]);
 });
 
@@ -173,4 +190,8 @@ test("a panel's message names its job by id alone, and the model loads the job t
 
 test('a WerkFlow KI change runs once, only as its approving author, and never denied, expired, changed or replayed', async () => {
   await runFixture('ai-approvals');
+});
+
+test("an offer draft writes only onto the editor's version, prices only from the reader, answers a repeat once, and sets no price or recipient the offer asks for", async () => {
+  await runFixture('ai-offer-draft');
 });

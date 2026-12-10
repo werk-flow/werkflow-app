@@ -275,7 +275,8 @@ jobs:
 
   # A shard that started now could reach a group in the midnight start window, so the run waits
   # here. The wait is a job of its own: in a Browser job it would count against that job's timeout
-  # and end in a cancellation (#131).
+  # and end in a cancellation (#131). Once Fast ended without success no shard can start,
+  # so the wait passes at once and Check reports (lib/testing/ci/midnight-hold.ts).
   midnight:
     name: Midnight wait
     needs: plan
@@ -283,10 +284,16 @@ jobs:
     runs-on: ubuntu-24.04
     # Above the longest hold, CI_MIDNIGHT_HOLD_MAX_MS; a test keeps the two in step.
     timeout-minutes: 110
+    # Reads this run's jobs once a minute.
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/ci-job
+        env:
+          GH_TOKEN: ${{ github.token }}
         with:
           job: midnight
 

@@ -1,0 +1,44 @@
+// Rule test: every published source of a live read has an invalidation subscription.
+// check:changed scans app/**/*.ts app/**/*.tsx components/**/*.ts components/**/*.tsx hooks/**/*.ts lib/**/*.ts supabase/migrations/*.sql
+import { expect, test } from 'bun:test';
+import { committedMigrations, latestDatabaseFunctions } from './database-functions';
+import { liveTableProbe } from './live-view-tables-scan';
+import { repositorySources } from './module-imports';
+import { listProductSources } from './product-sources';
+import { REALTIME_TABLES } from '@/lib/realtime/tables';
+import gaps from './live-view-table-gaps.json';
+
+const findings = (() => {
+  const files = listProductSources();
+  const probe = liveTableProbe({
+    files,
+    host: repositorySources,
+    published: REALTIME_TABLES,
+    functions: latestDatabaseFunctions(committedMigrations()),
+  });
+
+  return probe.scanAll();
+})();
+const recorded: Readonly<Record<string, readonly string[]>> = gaps;
+test('live views subscribe to every published table their readers use', () => {
+  expect(
+    findings.flatMap((finding) =>
+      finding.missing
+        .filter((table) => !recorded[finding.site]?.includes(table))
+        .map((table) => `${finding.file}:${finding.line} ${finding.hook}: add ${table} to tables`),
+    ),
+    'Add each missing published table to tables. Existing exceptions only shrink; see docs/technical/realtime-and-caching.md#add-a-live-view.',
+  ).toEqual([]);
+});
+
+test('resolved live-table gaps leave the shrinking baseline', () => {
+  const current = new Map(findings.map((finding) => [finding.site, finding.missing]));
+  expect(
+    Object.entries(recorded).flatMap(([site, tables]) =>
+      tables
+        .filter((table) => !current.get(site)?.includes(table))
+        .map((table) => `${site}: remove ${table}`),
+    ),
+    'Remove resolved entries from live-view-table-gaps.json.',
+  ).toEqual([]);
+});

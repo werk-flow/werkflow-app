@@ -1,3 +1,4 @@
+import { actionsPassedTree } from '../../lib/testing/ci/actions-reuse';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import {
@@ -19,6 +20,7 @@ import {
   unselectedFailures,
 } from '../../lib/testing/ci/full-run';
 import { jobCost, measurementInputs } from '../../lib/testing/ci/measurement';
+import { heldShardsUnreachable } from '../../lib/testing/ci/midnight-hold';
 import { CI_EVENTS, CI_JOBS, type CiJob, partGroups, partOf } from '../../lib/testing/ci/dag';
 import { parseMirrorMessage } from '../../lib/testing/ci/mirror-message';
 import {
@@ -29,13 +31,7 @@ import {
   resultFileName,
   type RunPlan,
 } from '../../lib/testing/ci/results';
-import {
-  ledgerAfterStart,
-  passedTree,
-  passedTreeActionsFilter,
-  passedTreeActionsQuery,
-  reusableReceipt,
-} from '../../lib/testing/ci/reuse';
+import { ledgerAfterStart, passedTree, reusableReceipt } from '../../lib/testing/ci/reuse';
 import {
   isStep,
   jobShards,
@@ -281,16 +277,14 @@ async function plannerOutputs(): Promise<Record<string, string>> {
 function passedTreeOnActions(): string | undefined {
   const repositoryName = environment.GITHUB_REPOSITORY;
   if (environment.GITHUB_ACTIONS !== 'true' || !repositoryName) return undefined;
-  const answer = spawnSync(
-    'gh',
-    ['api', passedTreeActionsQuery(repositoryName), '--jq', passedTreeActionsFilter(result.commit)],
-    { encoding: 'utf8' },
-  );
-  if (answer.status === 0) return answer.stdout.trim() || undefined;
-  console.info(
-    "::warning title=Merge queue::The merge queue's runs could not be read, so this push runs its jobs.",
-  );
-  return undefined;
+  return actionsPassedTree(repositoryName, result.commit, (args) => {
+    const answer = spawnSync('gh', args, { encoding: 'utf8' });
+    if (answer.status === 0) return answer.stdout;
+    console.info(
+      "::warning title=Merge queue::The merge queue's runs could not be read, so this push runs its jobs.",
+    );
+    return undefined;
+  });
 }
 
 // A CI runner appends every receipt. One from a changed checkout has no producer, so it is never
@@ -331,6 +325,7 @@ function commitOf(revision: string | undefined): string | undefined {
   try {
     return git('rev-parse', '--verify', '--quiet', `${revision}^{commit}`);
   } catch {
+    // -- Undefined denotes an unresolved commit; the planner cannot reuse evidence for it.
     return undefined;
   }
 }
@@ -480,6 +475,19 @@ async function invoices(): Promise<boolean> {
   return everyGroupPassed();
 }
 
+/** Why this GitHub Actions run's browser shards can no longer start, or undefined to keep holding. */
+function shardsUnreachableOnActions(): string | undefined {
+  const { GITHUB_REPOSITORY: repositoryName, GITHUB_RUN_ID: id, GITHUB_RUN_ATTEMPT: attempt } = environment;
+  if (!repositoryName || !id || !attempt) return undefined;
+  return heldShardsUnreachable({ repository: repositoryName, id, attempt }, (args) => {
+    // A hung read would stop the minute's tick; a timeout ends it with no status, which holds.
+    const answer = spawnSync('gh', args, { encoding: 'utf8', timeout: 30_000 });
+    if (answer.status === 0) return answer.stdout;
+    console.info("The run's jobs could not be read, so the hold continues.");
+    return undefined;
+  });
+}
+
 async function midnight(): Promise<boolean> {
   const until = Date.parse(runPlan().outputs.midnight_until ?? '');
   if (Number.isNaN(until))
@@ -493,6 +501,11 @@ async function midnight(): Promise<boolean> {
     return false;
   }
   for (let left = until - Date.now(); left > 0; left = until - Date.now()) {
+    const unreachable = shardsUnreachableOnActions();
+    if (unreachable) {
+      console.info(`::notice title=Midnight wait::${unreachable} The hold ends now, so Check reports.`);
+      return true;
+    }
     console.info(`Waiting for the midnight start window: ${Math.ceil(left / 60_000)} min left.`);
     await Bun.sleep(Math.min(left, 60_000));
   }
@@ -611,6 +624,7 @@ function fullRunMisses(results: readonly (CiResult | { unreadable: string })[]):
     const landed = treesSinceFullRun(history, fullRunsInLedger(ledger, new Date()));
     return unselectedFailures(failed, landedSelections(ledger, landed));
   } catch (error) {
+    // -- This optional measurement is explicitly unknown; job success is decided independently.
     console.info(
       `::warning title=Measurement::The full run's unselected failures cannot be counted (${JSON.stringify(error instanceof Error ? error.message : String(error))}), so the result records them as unknown.`,
     );
@@ -691,6 +705,7 @@ try {
   }
   passed = await bodies[ci.job]();
 } catch (error) {
+  // -- passed remains false on rejection; the result written below fails the job.
   console.error(`::error title=${ci.job}::${error instanceof Error ? error.message : String(error)}`);
 }
 // Before a result is published, the checkout must still hold the tree it names. If not, the job

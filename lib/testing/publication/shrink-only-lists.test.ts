@@ -33,6 +33,7 @@ function publicationBase(): string {
     try {
       return git('merge-base', 'HEAD', ref).trim();
     } catch {
+      // -- Try the next publication ref; exhausting all refs throws instead of approving growth.
       // merge-base exits non-zero for a ref this clone lacks: try the next one.
     }
   }

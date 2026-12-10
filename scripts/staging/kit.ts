@@ -1,3 +1,4 @@
+import { readLimitedText } from '../../lib/http/response-body';
 import { randomBytes } from 'node:crypto';
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -141,7 +142,7 @@ async function json(response: Response, step: string): Promise<unknown> {
     await response.body?.cancel();
     throw new StagingFailure(`${step} answered ${response.status}.`);
   }
-  const text = await response.text();
+  const text = await readLimitedText(response, 4 * 1024 * 1024);
   try {
     return JSON.parse(text);
   } catch {
@@ -390,7 +391,12 @@ export async function withStagingBrowser<T>(kit: Kit, journey: (page: Page) => P
     const strays = strayPageCloser<Request, Page>({
       pageOf,
       journeyPage: () => own.page,
-      close: (stray) => void stray.close().catch(() => undefined),
+      close: (stray) =>
+        void stray
+          .close()
+          .catch(
+            () => /* -- Closing an unrelated stray tab cannot determine the journey result. */ undefined,
+          ),
     });
     context.on('page', () => strays.pageOpened());
     const secret = kit.keys.VERCEL_STAGING_BYPASS_SECRET;
@@ -421,7 +427,12 @@ export async function withStagingBrowser<T>(kit: Kit, journey: (page: Page) => P
         );
       } catch {
         // A failed fetch's error lists the request's headers, the bypass among them: dropped unread.
-        await route.abort('failed').catch(() => undefined);
+        await route
+          .abort('failed')
+          .catch(
+            () =>
+              /* -- The failed route is aborted; an already ended route cannot become a successful response. */ undefined,
+          );
       }
     });
     // Realtime's socket passes no request route: DEV's project only.
@@ -474,6 +485,7 @@ function pageOf(request: Request): Page | null {
   try {
     return request.frame().page();
   } catch {
+    // -- A service-worker request has no page; it cannot be selected as a stray page to close.
     return null;
   }
 }
@@ -564,7 +576,7 @@ export async function waitFor<T>(
       )
       .toBe(true);
   } catch {
-    // The poll's own message quotes the last answer; the failure names what it waited for.
+    // -- The check below throws a sanitized failure when polling produced no answer.
   }
   const { answer } = seen;
   if (answer === null) throw new StagingFailure(`No ${waitingFor} within ${timeoutMs / 1000} s.`);

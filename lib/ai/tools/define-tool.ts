@@ -43,10 +43,15 @@ export type AiToolResult =
 
 /**
  * What a confirm tool's card shows (B7): a title and the validated values,
- * each as the person reads it, never model prose. The change waits for the
+ * each as the person reads it, never model prose; a note's change shows its
+ * removed and added lines as a diff (`memory`). The change waits for the
  * person's approval (lib/ai/approvals.ts).
  */
-export type AiApprovalProposal = { title: string; fields: { label: string; value: string }[] };
+export type AiApprovalProposal = {
+  title: string;
+  fields: { label: string; value: string; change?: 'added' | 'removed' }[];
+  kind?: 'memory';
+};
 
 /** Ledgers one model call of a tool at its usage and outcome; false when the ledger could not take it. */
 export type AiModelCallRecord = (
@@ -59,6 +64,11 @@ export type AiModelCallRecord = (
 export type AiToolRun = {
   /** The turn's thread, whose author is the caller. */
   threadId: string;
+  /**
+   * The call's row in the thread, which is also its ledger key: a draft tool
+   * keys its write by it, so a repeat of the call answers the first write.
+   */
+  callKey: string;
   /** The page object the turn's message names (B8), from the request, never from the model; or null. */
   subject: AiSubject | null;
   /**
@@ -113,8 +123,11 @@ type AiToolSpec<Name extends string, Input> = {
   shows?: 'question' | 'todo_list';
   /** Where the call is recorded: a read writes only the run ledger's row; a change also its object's history (B19). */
   audit: 'ledger' | 'domain_history';
-  /** A read repeats safely; a confirmed change runs under its approval's id. */
-  idempotency: 'not_needed' | 'approval_key';
+  /**
+   * A read repeats safely; a confirmed change runs under its approval's id; a
+   * draft writes under its call's key (`callKey`).
+   */
+  idempotency: 'not_needed' | 'approval_key' | 'call_key';
   dataClasses: readonly AiToolDataClass[];
   /** A memory write is removed for the rest of a turn that read untrusted text (B10). */
   writesMemory: boolean;
