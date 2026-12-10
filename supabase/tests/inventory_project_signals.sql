@@ -56,10 +56,16 @@ begin
       ('c2400000-0000-4000-8000-000000000051', 'c2400000-0000-4000-8000-000000000010', 'Endmontage', 'c2400000-0000-4000-8000-000000000001', 'c2400000-0000-4000-8000-000000000040'),
       ('c2400000-0000-4000-8000-000000000052', 'c2400000-0000-4000-8000-000000000010', 'Einzelauftrag', 'c2400000-0000-4000-8000-000000000001', null),
       ('c2400000-0000-4000-8000-000000000059', 'c2400000-0000-4000-8000-000000000011', 'Fremder Auftrag', 'c2400000-0000-4000-8000-000000000002', 'c2400000-0000-4000-8000-000000000045');
-    insert into public.inventory_page_signals (organization_id)
-      values ('c2400000-0000-4000-8000-000000000010'), ('c2400000-0000-4000-8000-000000000011')
-      on conflict do nothing;
   $setup$);
+
+  -- A signal only updates its organization's row, so each organization has one from its creation on.
+  step := 'a new organization has its signal row';
+  if (select count from dblink('project_signal_setup', $read$
+    select count(*) from public.inventory_page_signals where organization_id in
+      ('c2400000-0000-4000-8000-000000000010', 'c2400000-0000-4000-8000-000000000011')
+  $read$) as facts(count bigint)) is distinct from 2 then
+    raise exception 'creating an organization must create its signal row';
+  end if;
 
   step := 'test helpers';
   perform dblink_exec('project_signal_test', $helper$
@@ -184,21 +190,22 @@ begin
     raise exception 'the commit must signal after the signal row lock is released';
   end if;
 
-  -- An organization's deletion holds its row and then waits for the job's row,
-  -- so the commit's first signal must not wait for the organization's key.
-  -- An ordinary organization edit never conflicts with that key, so it signals.
+  -- An organization's deletion or settings save holds its row FOR UPDATE, and
+  -- a deletion then waits for the job's row: the commit's signal must neither
+  -- wait for the organization's row nor be lost while another session holds it.
   for scenario in select * from (values
-    ('for update', false, 'an organization held for deletion never blocks the first signal'),
-    ('for no key update', true, 'an organization edit leaves the first signal')
-  ) holds(lock_mode, expected, invariant) loop
+    ('for update', 'an organization held for deletion or a settings save neither blocks nor loses the signal'),
+    ('for no key update', 'an organization edit neither blocks nor loses the signal')
+  ) holds(lock_mode, invariant) loop
     step := scenario.invariant;
-    -- Reattaching signals at its own commit, so the signal row goes afterwards.
+    -- Reattaching signals at its own commit, so the sentinel is set afterwards.
     perform dblink_exec('project_signal_setup', $reset$
       update public.jobs set project_id = 'c2400000-0000-4000-8000-000000000040'
         where id = 'c2400000-0000-4000-8000-000000000050';
     $reset$);
     perform dblink_exec('project_signal_setup', $reset$
-      delete from public.inventory_page_signals where organization_id = 'c2400000-0000-4000-8000-000000000010';
+      update public.inventory_page_signals set updated_at = '2000-01-01'
+        where organization_id = 'c2400000-0000-4000-8000-000000000010';
     $reset$);
     perform dblink_exec('project_signal_holder', 'begin');
     perform * from dblink('project_signal_holder', format(
@@ -217,14 +224,36 @@ begin
     perform * from dblink_get_result('project_signal_test') as committed(status text);
     perform * from dblink_get_result('project_signal_test') as done(status text);
     perform dblink_exec('project_signal_holder', 'rollback');
-    select present into signalled from dblink('project_signal_setup', $read$
-      select exists (select 1 from public.inventory_page_signals
-        where organization_id = 'c2400000-0000-4000-8000-000000000010')
-    $read$) as facts(present boolean);
-    if signalled is distinct from scenario.expected then
-      raise exception 'expected a first signal: %, got: %', scenario.expected, signalled;
+    select changed into signalled from dblink('project_signal_setup', $read$
+      select updated_at <> '2000-01-01'::timestamptz from public.inventory_page_signals
+      where organization_id = 'c2400000-0000-4000-8000-000000000010'
+    $read$) as facts(changed boolean);
+    if signalled is distinct from true then
+      raise exception 'the detach must signal while another session holds the organization';
     end if;
   end loop;
+
+  -- The real deletion: it holds the organization, cascades and waits for a
+  -- job another session detaches. That commit's signal must not wait for the
+  -- deletion in turn, so the deletion completes once the detach commits.
+  step := 'an organization deletion waiting for a detach completes';
+  perform dblink_exec('project_signal_holder', $detach$
+    begin;
+    update public.jobs set project_id = null where id = 'c2400000-0000-4000-8000-000000000059';
+  $detach$);
+  perform dblink_send_query('project_signal_test', $delete$
+    with removed as (delete from public.organizations where id = 'c2400000-0000-4000-8000-000000000011' returning id)
+    select count(*) from removed
+  $delete$);
+  while not holder_pid = any(pg_blocking_pids(test_pid)) loop
+    if dblink_is_busy('project_signal_test') = 0 then
+      raise exception 'the deletion must wait for the detached job';
+    end if;
+  end loop;
+  perform dblink_exec('project_signal_holder', 'commit');
+  select count into deleted from dblink_get_result('project_signal_test') as removed(count bigint);
+  perform * from dblink_get_result('project_signal_test') as done(count bigint);
+  if deleted is distinct from 1 then raise exception 'the deletion must remove its organization'; end if;
 exception when others then
   get stacked diagnostics message = message_text;
   begin

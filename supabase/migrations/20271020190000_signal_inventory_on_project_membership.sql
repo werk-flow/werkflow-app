@@ -5,9 +5,25 @@
 -- Keep one owner of signal coalescing for membership, execution events and
 -- metadata. The deferred triggers take the signal row lock only at commit,
 -- after the mutation's row locks, and write each organization's signal once.
--- The organization's key lock skips a row its deletion holds: that deletion
--- waits for the mutation's rows, so waiting for it in turn would deadlock the
--- first signal's foreign-key check, and a deleted organization has no page.
+-- Every organization has its signal row from its creation on, so a signal
+-- only updates that row and never checks the organization's key: an insert's
+-- key check would wait for an organization row held FOR UPDATE (its deletion,
+-- which waits for the mutation's rows, or a settings save) and could deadlock.
+insert into public.inventory_page_signals (organization_id)
+  select organization.id from public.organizations organization
+  on conflict (organization_id) do nothing;
+
+create or replace function app_private.seed_inventory_page_signal()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  insert into public.inventory_page_signals (organization_id) values (new.id)
+    on conflict (organization_id) do nothing;
+  return null;
+end $$;
+revoke all on function app_private.seed_inventory_page_signal() from public, anon, authenticated, service_role;
+create trigger organizations_seed_inventory_page_signal after insert on public.organizations
+  for each row execute function app_private.seed_inventory_page_signal();
+
 create or replace function app_private.signal_inventory_page()
 returns trigger language plpgsql security definer set search_path = '' as $$
 declare
@@ -22,11 +38,8 @@ begin
   end if;
   if tg_op = 'DELETE' then v_organization_id := old.organization_id;
   else v_organization_id := new.organization_id; end if;
-  insert into public.inventory_page_signals (organization_id)
-    select organization.id from public.organizations organization where organization.id = v_organization_id
-      for key share skip locked
-    on conflict (organization_id) do update set updated_at = excluded.updated_at
-    where public.inventory_page_signals.updated_at is distinct from excluded.updated_at;
+  update public.inventory_page_signals set updated_at = now()
+    where organization_id = v_organization_id and updated_at is distinct from now();
   return null;
 end $$;
 revoke all on function app_private.signal_inventory_page() from public, anon, authenticated, service_role;
