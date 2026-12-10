@@ -87,6 +87,31 @@ export function insideParentheses(text: string, start: number): string {
   return text.slice(start);
 }
 
+/** The `if`, `case` and loop blocks still open at the end of `code`: a statement inside one may not run. */
+export function openBlocks(code: string): number {
+  const count = (pattern: RegExp): number => code.match(pattern)?.length ?? 0;
+  // `end if` and `end loop` each hold the word they close. A `case` statement opens a statement and
+  // closes with `end case`; a `case` expression inside a statement closes with a bare `end`.
+  return (
+    count(/\bif\b/g) -
+    2 * count(/\bend\s+if\b/g) +
+    count(/\bloop\b/g) -
+    2 * count(/\bend\s+loop\b/g) +
+    count(/(?:^|;|\bthen\b|\belse\b|\bloop\b|\bbegin\b)\s*case\b/g) -
+    count(/\bend\s+case\b/g)
+  );
+}
+
+/** The statement with every parenthesized part blanked: a subquery adds no outer source or term. */
+export function outerLevel(statement: string): string {
+  let depth = 0;
+  return statement.replace(/\(|\)|[^()]+/g, (part) => {
+    if (part === '(') depth += 1;
+    if (part === ')') depth = Math.max(0, depth - 1);
+    return part === '(' || part === ')' || depth > 0 ? ' '.repeat(part.length) : part;
+  });
+}
+
 /** The comma-separated parts outside parentheses and quotes: `numeric(10,2)` and `default ','` stay whole. */
 export function splitTopLevel(text: string): string[] {
   const code = outsideQuotes(text);
