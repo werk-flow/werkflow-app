@@ -372,8 +372,8 @@ $$;
 -- Ids another path wrote: a new decision whose signature action id an
 -- earlier action holds, and a first phone claim of an id a web decision holds,
 -- are refused and write nothing. A phone signature reserved for revision 71
--- never registers on another job, and is refused on the later revision 72,
--- also from the web.
+-- never registers on another job, though the office may move it there
+-- afterwards, and is refused on the later revision 72, also from the web.
 do $$
 begin
   perform public.reserve_work_artifact_revision_signature_upload('71800000-0000-4000-8000-000000000002',
@@ -390,6 +390,19 @@ begin
   if exists (select 1 from public.documents where id = '71800000-0000-4000-8000-000000000086') then
     raise exception 'a signature registered on another job';
   end if;
+  -- After its registration, the office may still move a signature's only link to another job.
+  perform public.reserve_work_artifact_revision_signature_upload('71800000-0000-4000-8000-000000000002',
+    '71800000-0000-4000-8000-000000000010', '71800000-0000-4000-8000-000000000070',
+    '71800000-0000-4000-8000-000000000071', '71800000-0000-4000-8000-000000000087');
+  perform pg_temp.register(2, '71800000-0000-4000-8000-000000000087');
+  perform public.update_document_links('71800000-0000-4000-8000-000000000001',
+    '71800000-0000-4000-8000-000000000010', '71800000-0000-4000-8000-000000000087',
+    array(select id from public.document_links where document_id = '71800000-0000-4000-8000-000000000087'),
+    array['71800000-0000-4000-8000-000000000021']::uuid[], null, null, null, null, null, null);
+  if (select array_agg(job_id) from public.document_links
+      where document_id = '71800000-0000-4000-8000-000000000087')
+    is distinct from array['71800000-0000-4000-8000-000000000021']::uuid[]
+  then raise exception 'the office could not move a registered signature to another job'; end if;
   perform pg_temp.expect_refusal('a new decision with a signature action id another action holds',
     pg_temp.decide_sql(2, '71800000-0000-4000-8000-000000000097', '71800000-0000-4000-8000-000000000070',
       '71800000-0000-4000-8000-000000000071', '71800000-0000-4000-8000-000000000093',

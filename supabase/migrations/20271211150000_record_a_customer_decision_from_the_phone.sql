@@ -129,6 +129,10 @@ begin
     p_organization_id, p_actor_id, v_artifact, p_revision_id
   );
 
+  -- The registration's lock of the id: a registration either committed before
+  -- and is seen below, or waits until this reservation committed and its
+  -- link meets the reservation.
+  perform app_private.lock_document_id(p_document_id);
   select * into v_upload from public.work_artifact_signature_uploads upload
   where upload.document_id = p_document_id
   for update;
@@ -189,10 +193,10 @@ create trigger work_artifact_actions_revision_signature_reservation
 before insert on public.work_artifact_actions
 for each row execute function app_private.guard_revision_signature_reservation();
 
--- A phone signature registers on its Arbeitsnachweis's job only: the first
--- link of a document a phone reserved for a revision names that artifact's
+-- A phone signature registers on its Arbeitsnachweis's job only: the link its
+-- registration writes, before the upload's audit event, names that artifact's
 -- job, so a registration against another job of the same person never makes
--- the signature readable there. Later links an office adds stay as they are.
+-- the signature readable there. Links an office edits later stay as they are.
 create function app_private.guard_revision_signature_first_link()
 returns trigger
 language plpgsql
@@ -206,7 +210,8 @@ begin
     where upload.document_id = new.document_id and upload.revision_id is not null
       and new.job_id is distinct from artifact.job_id
   ) and not exists (
-    select 1 from public.document_links link where link.document_id = new.document_id
+    select 1 from public.document_audit_events event
+    where event.document_id = new.document_id and event.event_type = 'uploaded'
   ) then raise exception 'work_artifact_signature_not_reserved'; end if;
   return new;
 end;
