@@ -32,12 +32,17 @@ values ('c19b0000-0000-4000-8000-000000000020', 'c19b0000-0000-4000-8000-0000000
   ('c19b0000-0000-4000-8000-000000000021', 'c19b0000-0000-4000-8000-000000000010',
   'Kupferrohr 15 mm', 'material', 'meter'),
   ('c19b0000-0000-4000-8000-000000000022', 'c19b0000-0000-4000-8000-000000000010',
-  'Isolierschlauch 15 mm', 'material', 'meter');
+  'Isolierschlauch 15 mm', 'material', 'meter'),
+  ('c19b0000-0000-4000-8000-000000000023', 'c19b0000-0000-4000-8000-000000000010',
+  'Dämmband 15 mm', 'material', 'meter');
 -- Nordrohr sells the pipe as rings: 1 Ring = 50 m.
 insert into public.inventory_item_suppliers (organization_id, item_id, supplier_id, supplier_article_number,
   purchase_unit, pack_quantity, base_quantity, is_preferred)
 values ('c19b0000-0000-4000-8000-000000000010', 'c19b0000-0000-4000-8000-000000000021',
-  'c19b0000-0000-4000-8000-000000000060', 'NR-CU15', 'coil', 1, 50, true);
+  'c19b0000-0000-4000-8000-000000000060', 'NR-CU15', 'coil', 1, 50, true),
+-- 3 packs of tape hold 2 m: one pack is no whole number of millimetres.
+  ('c19b0000-0000-4000-8000-000000000010', 'c19b0000-0000-4000-8000-000000000023',
+  'c19b0000-0000-4000-8000-000000000060', 'NR-DB15', 'package', 3, 2, true);
 insert into public.inventory_locations (id, organization_id, name, location_type)
 values ('c19b0000-0000-4000-8000-000000000030', 'c19b0000-0000-4000-8000-000000000010', 'Hauptlager', 'storage'),
   ('c19b0000-0000-4000-8000-000000000032', 'c19b0000-0000-4000-8000-000000000011', 'Fremdlager', 'storage');
@@ -205,6 +210,34 @@ begin
   end if;
 end $$;
 
+-- Three packs that hold 2 m, delivered one at a time in the order's unit, arrive as exactly 2 m.
+do $$
+declare
+  org constant uuid := 'c19b0000-0000-4000-8000-000000000010';
+  admin constant uuid := 'c19b0000-0000-4000-8000-000000000001';
+  tape constant uuid := 'c19b0000-0000-4000-8000-000000000023';
+  ordered uuid;
+  outcome text;
+begin
+  ordered := public.create_purchase_order(org, admin, gen_random_uuid(), 'c19b0000-0000-4000-8000-000000000060',
+    null, null, 'c19b0000-0000-4000-8000-000000000030', 'bestellt', null, null, jsonb_build_array(
+      jsonb_build_object('supplierArticleNumber', 'NR-DB15', 'quantity', 3, 'unitText', 'Pak', 'unit', 'package')));
+  for pack in 1..3 loop
+    outcome := pg_temp.refusal(format('select public.book_goods_receipt(%L, %L, %L, gen_random_uuid(), %L)',
+      org, admin, ordered, jsonb_build_array(jsonb_build_object('supplierArticleNumber', 'NR-DB15',
+        'quantity', 1, 'unit', 'package'))));
+    if outcome is distinct from 'booked' then
+      raise exception 'pack % of 3 must arrive: %', pack, outcome;
+    end if;
+  end loop;
+  if pg_temp.stock(tape) is distinct from 2
+    or (select received_quantity_in_base_unit from public.inventory_purchase_order_lines where order_id = ordered)
+      is distinct from 2
+    or (select state from public.inventory_purchase_orders where id = ordered) is distinct from 'geliefert' then
+    raise exception 'split deliveries in the order''s unit must add up to the ordered base quantity';
+  end if;
+end $$;
+
 -- Straight onto the job: the line counts it as taken without a Lager, and releases what it then holds too much.
 do $$
 declare
@@ -263,7 +296,7 @@ declare
 begin
   perform public.book_goods_receipt(org, admin, f.job_order, gen_random_uuid(),
     jsonb_build_array(jsonb_build_object('supplierArticleNumber', 'NR-CU15', 'quantity', 1, 'unit', 'coil',
-      'unitText', 'RI')), null, 'LS-1002', 'bad eg  LINDENWEG');
+      'unitText', 'RI')), null, 'LS-1002', E'\tbad eg \t LINDENWEG\n');
   if (pg_temp.material(f.pipe_line)).taken_quantity is distinct from 50
     or pg_temp.stock('c19b0000-0000-4000-8000-000000000021') is distinct from 0
     or exists (select 1 from public.inventory_movements where item_id = 'c19b0000-0000-4000-8000-000000000021') then
@@ -385,6 +418,14 @@ begin
   if pg_temp.refusal(format('update public.inventory_purchase_order_lines set received_quantity_in_base_unit = 13
       where id = %L', f.fitting_line)) is distinct from 'receipt_exceeds_order' then
     raise exception 'an order line must refuse more received than ordered for every writer';
+  end if;
+  if pg_temp.refusal(format('insert into public.inventory_purchase_order_lines (organization_id, order_id,
+      position, item_id, short_text, quantity, unit_text, unit, quantity_in_base_unit, base_unit,
+      received_quantity_in_base_unit)
+      select organization_id, order_id, 99, item_id, short_text, quantity, unit_text, unit, quantity_in_base_unit,
+        base_unit, quantity_in_base_unit + 1
+      from public.inventory_purchase_order_lines where id = %L', f.fitting_line)) is distinct from 'receipt_exceeds_order' then
+    raise exception 'an order line must not be written with more received than ordered';
   end if;
   if pg_temp.refusal(format('update public.inventory_goods_receipts set kommission = %L where order_id = %L',
       'Bad OG', f.job_order)) is distinct from 'inventory_ledger_append_only'

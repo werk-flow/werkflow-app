@@ -49,7 +49,7 @@ end;
 $$;
 revoke all on function app_private.refuse_receipt_beyond_order() from public, anon, authenticated, service_role;
 create trigger refuse_receipt_beyond_order
-before update of received_quantity_in_base_unit, quantity_in_base_unit on public.inventory_purchase_order_lines
+before insert or update of received_quantity_in_base_unit, quantity_in_base_unit on public.inventory_purchase_order_lines
 for each row execute function app_private.refuse_receipt_beyond_order();
 
 create table public.inventory_goods_receipts (
@@ -197,6 +197,7 @@ declare
   v_quantity numeric;
   v_unit text;
   v_base numeric;
+  v_prior numeric;
   v_location_id uuid;
   v_resolved jsonb := '[]'::jsonb;
   v_entry record;
@@ -207,7 +208,8 @@ declare
   v_excess numeric(12,3);
   v_cut numeric(12,3);
   v_movement_id uuid;
-  v_kommission text := nullif(btrim(coalesce(p_kommission, '')), '');
+  -- Any run of whitespace, tabs too, counts as one space.
+  v_kommission text := nullif(btrim(regexp_replace(coalesce(p_kommission, ''), '\s+', ' ', 'g')), '');
   v_uuid constant text := '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$';
 begin
   if p_order_id is null or p_operation_id is null
@@ -260,8 +262,7 @@ begin
   if not found then raise exception 'order_not_found'; end if;
   if v_order.state not in ('bestellt', 'teilweise_geliefert') then raise exception 'order_not_receivable'; end if;
   if v_kommission is not null and v_order.kommission is not null
-    and lower(regexp_replace(v_kommission, '\s+', ' ', 'g'))
-      <> lower(regexp_replace(v_order.kommission, '\s+', ' ', 'g'))
+    and lower(v_kommission) <> lower(btrim(regexp_replace(v_order.kommission, '\s+', ' ', 'g')))
   then
     raise exception 'receipt_kommission_mismatch';
   end if;
@@ -311,7 +312,17 @@ begin
     if v_unit = v_order_line.base_unit then
       v_base := v_quantity;
     elsif v_unit = v_order_line.unit then
-      v_base := round(v_quantity * v_order_line.quantity_in_base_unit / v_order_line.quantity, 3);
+      -- Rounded on the running total in the order unit, earlier receipts and lines of this one
+      -- included, so split deliveries of a pack that holds a fraction add up to the ordered base.
+      select coalesce(sum(receipt_line.quantity), 0) into v_prior
+      from public.inventory_goods_receipt_lines receipt_line
+      where receipt_line.order_line_id = v_order_line.id and receipt_line.organization_id = p_organization_id
+        and receipt_line.unit = v_order_line.unit;
+      v_prior := v_prior + coalesce((select sum((entry ->> 'quantity')::numeric)
+        from jsonb_array_elements(v_resolved) entry
+        where (entry ->> 'orderLineId')::uuid = v_order_line.id and entry ->> 'unit' = v_order_line.unit), 0);
+      v_base := round((v_prior + v_quantity) * v_order_line.quantity_in_base_unit / v_order_line.quantity, 3)
+        - round(v_prior * v_order_line.quantity_in_base_unit / v_order_line.quantity, 3);
     else
       raise exception 'receipt_unit_mismatch' using detail = v_position::text;
     end if;
