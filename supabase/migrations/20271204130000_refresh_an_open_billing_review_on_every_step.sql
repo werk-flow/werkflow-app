@@ -10,16 +10,23 @@
 -- realtime doc publishes the mutable owning root, never a ledger.
 --
 -- save_billing_step, rebuilt from 20271105120000 (main's newest body): after
--- every check, a new step writes its work's row, the job or the project, in
--- the same call, so the row's Realtime UPDATE reloads every open review of
--- the organization. A repeated press answers its first step before this and
--- writes nothing. The write takes the work's row after the step's other locks
--- and holds it to commit; the organization's billing lock already orders two
--- steps. The signature stays the released one, so the previous build's calls
--- keep working.
+-- every check, a new step that wrote no material line writes its work's row,
+-- the job or the project, in the same call, so the row's Realtime UPDATE
+-- reloads every open review of the organization, as touch_order_change_work
+-- does for a Nachtrag's decision. A step that wrote a material line already
+-- reached them and leaves the work's row alone: it holds its material lines,
+-- and a job edit that moves the job to another project takes the job's row
+-- before its material lines, so taking the job's row here could deadlock.
+-- Taken last, the work's row follows the order_extras share lock, as
+-- decide_order_extra takes the Nachtrag before the job. A repeated press
+-- answers its first step before this and writes nothing. The answer adds
+-- workId and updatedAt, the work's transaction stamp (null without the write),
+-- so the saving tab knows its own echo. The signature stays the released one,
+-- and the previous build reads only stepId and number.
 --
 -- Prevention: Tier 2, supabase/tests/billing_steps.sql (a job's step of order
--- lines alone) and supabase/tests/billing_charging_basis.sql (a project's).
+-- lines alone writes its row, a material step does not) and
+-- supabase/tests/billing_charging_basis.sql (a project's).
 create or replace function public.save_billing_step(
   p_actor_id uuid,
   p_organization_id uuid,
@@ -44,6 +51,8 @@ declare
   v_has_time boolean;
   v_has_order boolean;
   v_superseded boolean;
+  v_material_lines integer;
+  v_updated_at timestamptz;
 begin
   if p_actor_id is null or p_organization_id is null or p_work_id is null or p_attempt_key is null
     or p_expected_steps is null or p_kind is null or p_kind not in ('job', 'project')
@@ -510,18 +519,29 @@ begin
   )) total
   where line.organization_id = p_organization_id and line.id = total.source_id;
 
-  -- The work's row is the published row every open review of the organization listens to: one
-  -- write per step, in this call, also when the step hands on only order lines, Nachtrag lines or
-  -- a Festpreis part (werk-flow/werkflow-planning#800).
-  if p_kind = 'job' then
-    update public.jobs job set updated_at = now()
-    where job.organization_id = p_organization_id and job.id = p_work_id;
-  else
-    update public.projects project set updated_at = now()
-    where project.organization_id = p_organization_id and project.id = p_work_id;
+  get diagnostics v_material_lines = row_count;
+
+  -- Every open review of the organization listens to the published material lines and work rows
+  -- (werk-flow/werkflow-planning#800). A step that wrote no material line writes its work's row, so
+  -- a step of order lines, Nachtrag lines or a Festpreis part alone reaches them too. A step that
+  -- wrote one leaves the work's row alone: it holds its material lines, and a job edit that moves
+  -- the job takes the job's row before its material lines (update_job_with_assignments).
+  if v_material_lines = 0 then
+    if p_kind = 'job' then
+      update public.jobs job set updated_at = now()
+      where job.organization_id = p_organization_id and job.id = p_work_id
+      returning job.updated_at into v_updated_at;
+    else
+      update public.projects project set updated_at = now()
+      where project.organization_id = p_organization_id and project.id = p_work_id
+      returning project.updated_at into v_updated_at;
+    end if;
   end if;
 
-  return jsonb_build_object('stepId', v_step_id, 'number', v_count + 1, 'replay', false);
+  -- updatedAt is the work's transaction stamp when this step wrote its row, so the saving tab knows
+  -- the Realtime echo of its own write.
+  return jsonb_build_object('stepId', v_step_id, 'number', v_count + 1, 'replay', false,
+    'workId', p_work_id, 'updatedAt', v_updated_at);
 end;
 $$;
 revoke all on function public.save_billing_step(uuid, uuid, text, uuid, integer, uuid, uuid, jsonb, bigint)

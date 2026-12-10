@@ -186,9 +186,12 @@ end;
 $$;
 
 -- Step 1: the boiler, 5 of 12,5 m ordered pipe, the credit, 10 m used pipe billable and 2,5 m
--- excluded with its cost.
+-- excluded with its cost. Its material line is the published row an open review hears, so the step
+-- leaves the job's row alone: a job edit that moves the job takes the job's row before its material
+-- lines, and this step holds them.
 do $$
 declare
+  v_job_row tid := (select ctid from public.jobs where id = pg_temp.id('job'));
   v_answer jsonb := pg_temp.save(jsonb_build_array(pg_temp.ordered('1.1', '1'), pg_temp.ordered('1.2', '5'),
     pg_temp.ordered('1.3', '-1'), pg_temp.material('10', 'billable', null, 800),
     pg_temp.material('2.5', 'excluded', 'Gewährleistung', 800)), 0, '39200000-0000-4000-8000-000000000101');
@@ -202,6 +205,10 @@ begin
     or v_step.created_by is distinct from '39200000-0000-4000-8000-000000000002'
     or v_step.corrects_step_id is not null then
     raise exception 'the first step answered % and was written as %', v_answer, to_jsonb(v_step);
+  end if;
+  if (select ctid from public.jobs where id = pg_temp.id('job')) is distinct from v_job_row
+    or v_answer ->> 'updatedAt' is not null then
+    raise exception 'a step that wrote a material line must leave its job''s row alone, it answered %', v_answer;
   end if;
   select array_agg(position.position || ' ' || position.name || ' ' || position.quantity || ' '
       || position.unit_label || ' ' || position.decision || ' ' || coalesce(position.exclusion_reason, '-') || ' '
@@ -345,6 +352,12 @@ begin
   end if;
   if (select ctid from public.jobs where id = pg_temp.id('job')) = v_before then
     raise exception 'a step of order lines alone must write its job''s row, which the open review listens to';
+  end if;
+  -- The answer names the work and its transaction stamp, so the saving tab knows its own echo.
+  if (v_answer ->> 'workId')::uuid is distinct from pg_temp.id('job')
+    or (v_answer ->> 'updatedAt')::timestamptz is distinct from (select updated_at from public.jobs where id = pg_temp.id('job'))
+  then
+    raise exception 'a step that wrote its job''s row must answer the job and its stamp, it answered %', v_answer;
   end if;
   if not exists (select 1 from pg_publication_tables
     where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'jobs') then

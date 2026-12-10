@@ -134,8 +134,8 @@ test('a step another person saved keeps the draft; the own accepted step starts 
   await pipeQuantity.fill('5');
   const montage = row(page, '2.1 Montagepauschale');
   await expect(montage.getByText('Offen 8 Std.', { exact: true })).toBeVisible();
-  // The refresh another session's step of order lines alone starts (save_billing_step writes the
-  // work's row the route listens to, supabase/tests/billing_steps.sql) shows what remains.
+  // New review data with another person's step of order lines alone shows what remains and keeps
+  // the draft. That the step reaches the route at all is supabase/tests/billing_steps.sql's proof.
   await page.getByRole('button', { name: 'Fremden Schritt laden', exact: true }).click();
   await expect(visibleText(page, 'Schritt 2', true)).toBeVisible();
   await expect(montage.getByText('Offen 6 Std.', { exact: true })).toBeVisible();

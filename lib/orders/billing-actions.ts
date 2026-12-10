@@ -49,7 +49,23 @@ import {
 // the amount the office named, which the database holds to what remains.
 // Migrations 20271001090000, 20271001190000 and 20271105120000.
 
-const savedSchema = z.object({ stepId: uuidSchema, number: z.number().int().positive() });
+const savedSchema = z.object({
+  stepId: uuidSchema,
+  number: z.number().int().positive(),
+  workId: uuidSchema.optional(),
+  updatedAt: z.string().nullable().optional(),
+});
+
+/**
+ * A saved step. A step that wrote its work's row returns the work and its
+ * transaction stamp, so the saving tab knows the Realtime echo of its own write.
+ */
+type SavedStep = {
+  stepId: string;
+  number: number;
+  workId?: string | undefined;
+  updatedAt?: string | null | undefined;
+};
 
 const refusal = writeRefusalFor(
   new Set([
@@ -235,9 +251,9 @@ async function freezeStep(
   context: ActionContext,
   input: Input,
   review: BillingReview,
-): Promise<ActionResult<{ stepId: string; number: number }>> {
+): Promise<ActionResult<SavedStep>> {
   const positions = positionsOf(review, input);
-  let result: ActionResult<{ stepId: string; number: number }>;
+  let result: ActionResult<SavedStep>;
   // A press retried after a lost answer may name a source the review no longer lists, such as a
   // Nachtrag disputed since: the step it saved answers it.
   if ('success' in positions) {
@@ -271,9 +287,7 @@ async function freezeStep(
  * Freezes one billing step of a job or project with an order or an
  * Abrechnungsgrundlage: new decisions, or a correction of a step.
  */
-export async function saveBillingStep(
-  rawInput: SaveBillingStepInput,
-): Promise<ActionResult<{ stepId: string; number: number }>> {
+export async function saveBillingStep(rawInput: SaveBillingStepInput): Promise<ActionResult<SavedStep>> {
   const parsed = saveBillingStepSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const input = parsed.data;
@@ -318,7 +332,7 @@ async function stepOfAttempt(
   context: ActionContext,
   work: BillingWork,
   attemptKey: string,
-): Promise<ActionResult<{ stepId: string; number: number }> | null> {
+): Promise<ActionResult<SavedStep> | null> {
   const { data, error } = await loggedRead(
     'billing step of an attempt: billing_steps read failed',
     createSupabaseAdminClient()
@@ -346,7 +360,7 @@ async function stepOfAttempt(
  */
 export async function saveRemainingBillingStep(
   rawInput: z.input<typeof remainingStepSchema>,
-): Promise<ActionResult<{ stepId: string; number: number }>> {
+): Promise<ActionResult<SavedStep>> {
   const parsed = remainingStepSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const { work, attemptKey } = parsed.data;
