@@ -4,7 +4,7 @@
 -- office removes and takes it back only on its own Schlussrechnung draft; a field worker and another
 -- organization do nothing; a Stornorechnung reads the allowances of the invoice it cancels; the issue with
 -- allowances takes the next number of the Schlussrechnung kind's series, and its Storno stays in that series
--- (migrations 20271204110003_deduct_the_skonto_for_anzahlung_in_a_schlussrechnung.sql and
+-- (migrations 20271204110005_deduct_the_skonto_for_anzahlung_in_a_schlussrechnung.sql and
 -- 20271204110001_issue_each_invoice_kind_from_its_number_series.sql).
 begin;
 
