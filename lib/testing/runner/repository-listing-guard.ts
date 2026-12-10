@@ -26,6 +26,14 @@ const GLOB_CHARACTER = /[*?[{]/;
 const GIT_LISTINGS = new Set(['ls-files', 'ls-tree', 'grep']);
 /** Git's own options that take the next word as their value. */
 const GIT_VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env']);
+/** A pathspec that leaves files out instead of listing them: `:!lib/ai`, `:^x`, `:(exclude)x`. */
+const EXCLUDE = /^:(?:!|\^|\([^)]*\bexclude\b)/;
+/** A bundled short option set holding `-r`, such as `-r` or `-rz`. */
+const RECURSE = /^-[a-z]*r[a-z]*$/;
+/** Shell options that take the next word as their value. */
+const SHELL_VALUE_OPTIONS = new Set(['-o', '+o', '-O', '+O']);
+/** `env` options that take the next word as their value. */
+const ENV_VALUE_OPTIONS = new Set(['-u', '--unset', '-C', '--chdir']);
 /** `ls-files` and `ls-tree` options that take the next word as their value, not a pathspec. */
 const LISTING_VALUE_OPTIONS = new Set(['-x', '-X', '--exclude', '--exclude-from', '--with-tree', '--format']);
 /**
@@ -64,21 +72,32 @@ export function expandedBraces(glob: string): string[] {
 }
 
 /** A folder or file a command lists, and whether it lists the folders below the path too. */
-export interface Listing {
+interface Listing {
   path: string;
   recursive: boolean;
 }
 
+/** Bun's own Glob, before the guard watches it, so its own matching is never counted as a scan. */
+const RealGlob = Bun.Glob;
+const compiled = new Map<string, Bun.Glob>();
+
+/** Whether a glob matches `text`, compiling each glob once. */
+function matches(glob: string, text: string): boolean {
+  const known = compiled.get(glob) ?? new RealGlob(glob);
+  compiled.set(glob, known);
+  return known.match(text);
+}
+
 /** Whether a brace-free glob matches a path under `path` ('' is the repository root), or `path` itself when it may name a file. */
 function reaches(glob: string, path: string, namesFile: boolean): boolean {
-  if (namesFile && path !== '' && new Bun.Glob(glob).match(path)) return true;
+  if (namesFile && path !== '' && matches(glob, path)) return true;
   const segments = glob.split('/');
   const parts = path === '' ? [] : path.split('/');
   for (const [index, part] of parts.entries()) {
     const segment = segments[index];
     if (segment === undefined) return false;
     if (segment === '**') return true;
-    if (!new Bun.Glob(segment).match(part)) return false;
+    if (!matches(segment, part)) return false;
   }
   return segments.length > parts.length;
 }
@@ -124,8 +143,10 @@ export function gitListedPaths(args: readonly string[], cwd: string): Listing[] 
   // `ls-tree <tree-ish> <path>…` names the tree first; `grep` takes pathspecs only after `--`.
   const pathspecs =
     separator >= 0 ? rest.slice(separator + 1) : command === 'ls-tree' ? positional.slice(1) : positional;
-  const recursive = command !== 'ls-tree' || rest.includes('-r');
-  const paths = pathspecs.length === 0 ? [folder] : pathspecs.map((spec) => pathspecFolder(spec, folder));
+  const recursive = command !== 'ls-tree' || rest.some((word) => RECURSE.test(word));
+  // An exclusion narrows what the other pathspecs list; alone, it lists the rest of the folder.
+  const listed = pathspecs.filter((spec) => !EXCLUDE.test(spec));
+  const paths = listed.length === 0 ? [folder] : listed.map((spec) => pathspecFolder(spec, folder));
   return paths.map((path) => ({ path, recursive }));
 }
 
@@ -150,8 +171,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /** The words of a command without the `env` that may run it and the variables `env` sets. */
 function withoutEnv(words: readonly string[]): readonly string[] {
   if (basename(words[0] ?? '') !== 'env') return words;
-  const program = words.findIndex((word, index) => index > 0 && !word.startsWith('-') && !word.includes('='));
-  return program < 0 ? [] : words.slice(program);
+  let at = 1;
+  for (let word = words[at] ?? ''; word.startsWith('-') || word.includes('='); word = words[at] ?? '')
+    at += ENV_VALUE_OPTIONS.has(word) ? 2 : 1;
+  return words.slice(at);
 }
 
 /** What a command lists: a git listing, also one a shell script runs. */
@@ -159,9 +182,11 @@ export function commandListings(words: readonly string[], cwd: string): Listing[
   const [name = '', ...args] = withoutEnv(words);
   if (basename(name) === 'git') return gitListedPaths(args, cwd);
   if (!SHELLS.has(basename(name))) return [];
-  // The script follows the `-c` flag, which may come after other options: `bash -e -c '…'`.
-  const flag = args.findIndex((word) => !word.startsWith('-') || SCRIPT_FLAG.test(word));
-  const script = SCRIPT_FLAG.test(args[flag] ?? '') ? args[flag + 1] : undefined;
+  // The script follows the `-c` flag, which may come after other options: `bash -e -o pipefail -c '…'`.
+  let at = 0;
+  for (let word = args[at] ?? ''; /^[-+]/.test(word) && !SCRIPT_FLAG.test(word); word = args[at] ?? '')
+    at += SHELL_VALUE_OPTIONS.has(word) ? 2 : 1;
+  const script = SCRIPT_FLAG.test(args[at] ?? '') ? args[at + 1] : undefined;
   return script === undefined ? [] : scriptListings(script, cwd);
 }
 
@@ -185,12 +210,13 @@ function pathText(path: unknown): string | undefined {
 
 /**
  * How a listing reads its path: in which folder, whether the path may name a file, as a git
- * pathspec can, and whether it lists the folders below too.
+ * pathspec can, whether it lists the folders below too, and the glob that limits which.
  */
 interface Reading {
   cwd?: string;
   namesFile?: boolean;
   recursive?: boolean;
+  within?: string;
 }
 /** Checks one listing. */
 type Check = (target: unknown, how: string, reading?: Reading) => void;
@@ -222,7 +248,11 @@ class Listings {
 
   constructor(private readonly repositoryRoot: string) {}
 
-  check: Check = (target, how, { cwd = process.cwd(), namesFile = false, recursive = false } = {}) => {
+  check: Check = (
+    target,
+    how,
+    { cwd = process.cwd(), namesFile = false, recursive = false, within } = {},
+  ) => {
     const text = pathText(target);
     if (text === undefined) return;
     const path = relative(this.repositoryRoot, resolve(cwd, text)).split(sep).join('/');
@@ -230,9 +260,9 @@ class Listings {
     const file = Bun.main;
     // One failure names the file; the rest of an undeclared walk adds nothing to it.
     if (this.failures.has(file)) return;
-    const missed = this.missed(file, path, namesFile, recursive);
-    if (missed === undefined || this.productWalkerOnStack()) return;
-    if (missed !== '' && this.isIgnored(missed)) return;
+    const missed = this.missed(file, path, namesFile, recursive ? this.foldersUnder(path, within) : []);
+    if (missed === undefined || (missed !== '' && this.isIgnored(missed))) return;
+    if (this.productWalkerOnStack()) return;
     const shown = path === '' ? '.' : path;
     const where = missed === path ? '' : ` at ${missed}`;
     const glob = path === '' ? '**' : `${path}/**`;
@@ -245,8 +275,7 @@ class Listings {
    * The listed path no glob of `file` reaches, if any: a recursive listing of a folder lists each
    * folder below it, one of a file lists just the file.
    */
-  private missed(file: string, path: string, namesFile: boolean, recursive: boolean): string | undefined {
-    const below = recursive ? this.foldersUnder(path) : [];
+  private missed(file: string, path: string, namesFile: boolean, below: string[]): string | undefined {
     if (below.length > 0) return below.find((folder) => !this.covered(file, folder, false));
     return this.covered(file, path, namesFile) ? undefined : path;
   }
@@ -260,10 +289,18 @@ class Listings {
     return true;
   }
 
-  /** The folders of tracked and untracked unignored files at or below `path`. */
-  private foldersUnder(path: string): string[] {
+  /**
+   * The folders of tracked and untracked unignored files at or below `path`, those `within`
+   * (relative to `path`) can reach when it is given.
+   */
+  private foldersUnder(path: string, within?: string): string[] {
     this.folders ??= this.repositoryFolders();
-    return this.folders.filter((folder) => path === '' || folder === path || folder.startsWith(`${path}/`));
+    const prefix = path === '' ? '' : `${path}/`;
+    return this.folders.filter(
+      (folder) =>
+        (folder === path || folder.startsWith(prefix)) &&
+        (within === undefined || reaches(within, folder.slice(prefix.length), false)),
+    );
   }
 
   private repositoryFolders(): string[] {
@@ -312,7 +349,8 @@ class Listings {
     const reached = new Set([file]);
     // A Set visits what it gains while it is iterated.
     for (const source of reached) for (const imported of this.importsOf(source)) reached.add(imported);
-    const globs = [...reached].flatMap(this.globsOf);
+    // Spelled out once here, so each check expands nothing.
+    const globs = [...reached].flatMap(this.globsOf).flatMap(expandedBraces);
     this.inherited.set(file, globs);
     return globs;
   }
@@ -346,6 +384,15 @@ class Listings {
   }
 }
 
+function isFolder(path: string): boolean {
+  try {
+    return realFs.statSync(path).isDirectory();
+  } catch {
+    // -- A source the guard cannot read lists nothing here; the copy itself reports the error.
+    return false;
+  }
+}
+
 /** Whether a read's options ask for the folders below too. */
 function recursiveOption(options: unknown): boolean {
   return isRecord(options) && options.recursive === true;
@@ -364,7 +411,7 @@ function watchFileSystem(check: Check, mockModule: MockModule): void {
     (how: string, real: (...args: never[]) => unknown) =>
     (...args: unknown[]): unknown => {
       const source = pathText(args[0]);
-      if (source !== undefined && realFs.statSync(source, { throwIfNoEntry: false })?.isDirectory())
+      if (source !== undefined && isFolder(source))
         check(source, how, { recursive: recursiveOption(args[2]) });
       return Reflect.apply(real, undefined, args);
     };
@@ -414,7 +461,6 @@ function checkListings(check: Check, listings: Listing[], command: { words: stri
 /** Glob scans: one lists the fixed part of each pattern its braces spell out, under the folder it scans. */
 function watchGlobs(check: Check): void {
   const patterns = new WeakMap<Bun.Glob, string>();
-  const RealGlob = Bun.Glob;
   class Glob extends RealGlob {
     constructor(pattern: string) {
       super(pattern);
@@ -432,13 +478,26 @@ function watchGlobs(check: Check): void {
             : isRecord(options) && typeof options.cwd === 'string'
               ? options.cwd
               : process.cwd();
-        for (const pattern of expandedBraces(patterns.get(this) ?? ''))
-          check(fixedPart(pattern), `Glob.${name}`, { cwd, recursive: pattern.includes('**') });
+        for (const pattern of expandedBraces(patterns.get(this) ?? '')) {
+          const fixed = fixedPart(pattern);
+          const within = pattern.slice(fixed.length).replace(/^\//, '');
+          // A pattern past one segment lists the folders below that it can reach.
+          const recursive = within.includes('/') || within.includes('**');
+          check(fixed, `Glob.${name}`, { cwd, recursive, within });
+        }
         return Reflect.apply(real, this, [options]);
       },
     });
   }
   Object.defineProperty(Bun, 'Glob', { value: Glob });
+}
+
+/** An interpolated value as the shell receives it: each element one quoted word. */
+function shellWords(value: unknown): string {
+  return [value]
+    .flat()
+    .map((word) => Bun.$.escape(String(word)))
+    .join(' ');
 }
 
 /**
@@ -461,7 +520,7 @@ function watchShell(check: Check): void {
         const [strings, ...values] = args;
         const parts = Array.isArray(strings) ? strings.filter((part) => typeof part === 'string') : [];
         const script = parts
-          .map((part, index) => part + (index < values.length ? [values[index]].flat().join(' ') : ''))
+          .map((part, index) => part + (index < values.length ? shellWords(values[index]) : ''))
           .join('');
         let cwd = shellCwd ?? process.cwd();
         const setCwd = isRecord(shell) ? shell.cwd : undefined;
