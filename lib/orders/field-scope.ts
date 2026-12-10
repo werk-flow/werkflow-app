@@ -53,9 +53,12 @@ const MEASUREMENT_UNITS = new Set<string>([
   ...['bar', 'mbar', 'pa', 'hpa', 'kpa', 'mm', 'cm', 'kw', 'kwh', 'w', 'v', 'hz', 'grad', '°c', 'k', 'min'],
 ]);
 
-function hasPriceText(text: string): boolean {
+const DESCRIPTION_LINE_BREAK = /\r\n|[\n\r\u2028\u2029]/;
+
+function hasPriceText(text: string, includeWholeAmounts = false): boolean {
   if (PRICE_TEXT.test(text)) return true;
-  return [...text.matchAll(/\d+,\d{2}(?!\d)/g)].some((amount) => {
+  const amounts = includeWholeAmounts ? /\d+(?:,\d{2})?(?!\d)/g : /\d+,\d{2}(?!\d)/g;
+  return [...text.matchAll(amounts)].some((amount) => {
     const following = text.slice(amount.index + amount[0].length);
     // The unit stands on the amount's own line: a word on the next line is no unit.
     const unit = /^[ \t\u00a0\u202f]*([\p{L}\p{N}_°]+)/u.exec(following)?.[1];
@@ -65,20 +68,24 @@ function hasPriceText(text: string): boolean {
 
 function fieldLine(line: z.infer<typeof lineSchema>): FieldScopeLine[] {
   if (line.kind === 'adjustment') return [];
+  // A price marker may span several lines, such as „450\n\n,-“.
+  const priceLines = new Set<number>();
+  for (const match of line.description.matchAll(new RegExp(PRICE_TEXT, 'gi'))) {
+    const first = line.description.slice(0, match.index).split(DESCRIPTION_LINE_BREAK).length - 1;
+    const last = first + match[0].split(DESCRIPTION_LINE_BREAK).length - 1;
+    for (let index = first; index <= last; index++) priceLines.add(index);
+  }
   const description = line.description
-    .split(/\r\n|[\n\r\u2028\u2029]/)
+    .split(DESCRIPTION_LINE_BREAK)
     .filter((text, index, texts) => {
-      if (hasPriceText(text)) return false;
-      const previous = texts[index - 1];
-      const next = texts[index + 1];
-      // Keep the existing price rule's matches across line breaks, such as „450\n,-“.
-      if (previous !== undefined && !hasPriceText(previous) && hasPriceText(`${previous}\n${text}`))
-        return false;
-      if (next !== undefined && !hasPriceText(next) && hasPriceText(`${text}\n${next}`)) return false;
-      // A standalone amount beside a price label belongs to that price entry.
-      return !(
-        /^\s*[+-]?\d[\d.,]*\s*$/.test(text) &&
-        [previous, next].some((neighbor) => neighbor !== undefined && hasPriceText(neighbor))
+      if (priceLines.has(index) || hasPriceText(text)) return false;
+      // Only a label without an amount needs its neighboring amount-bearing line.
+      return ![texts[index - 1], texts[index + 1]].some(
+        (neighbor) =>
+          neighbor !== undefined &&
+          hasPriceText(neighbor) &&
+          !/\d/.test(neighbor) &&
+          hasPriceText(text, true),
       );
     })
     .join('\n');

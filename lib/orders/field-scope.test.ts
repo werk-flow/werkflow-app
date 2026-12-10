@@ -198,6 +198,26 @@ describe('the field scope of an order', () => {
     ['a non-breaking space', 'Rohr 12,50\u00a0m\nAnfahrt 45,00', 'Rohr 12,50\u00a0m'],
     ['only prices', 'Anfahrt 45,00\nMontage 85,00', ''],
     [
+      'a split suffix beside tax text',
+      'Rohr montieren\nAnfahrt 450\n,- zzgl. MwSt.\nAnlage prüfen',
+      'Rohr montieren\nAnlage prüfen',
+    ],
+    [
+      'a split suffix across a blank line',
+      'Rohr montieren\nAnfahrt 450\n\n,-\nAnlage prüfen',
+      'Rohr montieren\nAnlage prüfen',
+    ],
+    [
+      'a rate with a trade label',
+      'Rohr montieren\nStundensatz:\nMonteur 85\nAnlage prüfen',
+      'Rohr montieren\nAnlage prüfen',
+    ],
+    [
+      'a part number beside a complete price',
+      'Ersatzteilnummer\n12345678\nAnfahrt 45,00',
+      'Ersatzteilnummer\n12345678',
+    ],
+    [
       'a split price suffix',
       'Rohr montieren\nAnfahrt 450\n,-\nAnlage prüfen',
       'Rohr montieren\nAnlage prüfen',
