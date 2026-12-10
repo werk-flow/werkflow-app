@@ -80,6 +80,8 @@ export type AppFamily = {
   heading: string;
   /** The record's own heading below an area heading. */
   title?: string;
+  /** Visible body text that proves the region loaded successfully. */
+  readyText?: RegExp;
   /**
    * The calendar of the populated week: its preparation plans the visual jobs,
    * so it runs after every other family (`APP_FAMILY_RUN_ORDER`), and its
@@ -256,6 +258,14 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     covers: ['/rechnungen/[invoiceId]'],
     route: (details) => `/rechnungen/${details.invoiceId}`,
     heading: 'Rechnungsentwurf',
+  },
+  {
+    id: 'rechnungen-freigabe',
+    role: 'admin',
+    covers: ['/rechnungen/freigabe'],
+    route: fixed('/rechnungen/freigabe'),
+    heading: 'Freigabe',
+    readyText: /^(Keine Rechnung wartet auf Freigabe|Unauffällig \(\d+\))$/,
   },
   {
     id: 'angebote-leistungen',

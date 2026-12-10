@@ -6,7 +6,7 @@
 // database's refusals reach the office as their codes.
 // supabase/tests/invoice_release.sql proves the functions.
 import assert from 'node:assert/strict';
-import { mock, setSystemTime } from 'bun:test';
+import { mock, setSystemTime, spyOn } from 'bun:test';
 import {
   CALLER_ID,
   ORGANIZATION_A,
@@ -39,8 +39,10 @@ setSystemTime(new Date(`${today}T10:00:00.000Z`));
 
 // The invoice number and Rechnungsdatum of every XML the EN 16931 check read, in order.
 const checkedNumbers: string[] = [];
-const { checkEn16931 } = await import('@/lib/invoicing/check-en16931');
+const checker = await import('@/lib/invoicing/check-en16931');
+const { checkEn16931 } = checker;
 mock.module('@/lib/invoicing/check-en16931', () => ({
+  ...checker,
   checkEn16931: (xml: string) => {
     const number = /<rsm:ExchangedDocument>\s*<ram:ID>([^<]*)<\/ram:ID>/.exec(xml)?.[1] ?? '';
     checkedNumbers.push(number);
@@ -181,8 +183,26 @@ await assertRefused(
   'one-call',
 );
 
-// A draft the rules refuse is not submitted, and the office reads what to fix.
+// An unavailable rule report keeps submission retryable and writes no state or PDF.
+const { default: SaxonJS } = await import('saxon-js');
+const missingReport = spyOn(SaxonJS, 'transform').mockResolvedValue({ principalResult: null });
+try {
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await submitInvoiceForRelease(submitInput), {
+    success: false,
+    error: 'invoice_check_unavailable',
+  });
+  assert.deepEqual(
+    world.rpcCalls.map((call) => call.name),
+    ['get_invoice_with_billing_positions', 'get_invoice_settings'],
+  );
+  assert.deepEqual(stored, []);
+} finally {
+  missingReport.mockRestore();
+  checkedNumbers.length = 0;
+}
 world.rpcCalls.length = 0;
+// A draft the rules refuse is not submitted, and the office reads what to fix.
 const refused = await submitInvoiceForRelease(submitInput);
 assert.ok(!refused.success && 'findings' in refused && refused.findings.length > 0, JSON.stringify(refused));
 assert.deepEqual(

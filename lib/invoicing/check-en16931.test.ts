@@ -1,11 +1,11 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 import { calculateInvoice } from './calculate';
 import { BROKEN_INVOICES } from './fixtures/broken-invoices';
 import { importLoadingSaxon } from './fixtures/saxon-import';
-import { REFERENCE_INVOICES } from './fixtures/reference-invoices';
+import { REFERENCE_INVOICES, STANDARD_RATE_INVOICE } from './fixtures/reference-invoices';
 import { EN16931_CII_RULES } from './rules/manifest';
 import { toEn16931 } from './to-en16931';
 
@@ -18,6 +18,7 @@ const sha256 = (path: string) =>
     .update(readFileSync(new URL(path, import.meta.url)))
     .digest('hex');
 
+const { default: SaxonJS } = await importLoadingSaxon(() => import('saxon-js'));
 const { checkEn16931 } = await importLoadingSaxon(() => import('./check-en16931'));
 
 describe('checkEn16931', () => {
@@ -46,7 +47,54 @@ describe('checkEn16931', () => {
     });
   }
 
+  test('a missing transform report refuses the check with a typed error before XPath reads it', async () => {
+    const transform = spyOn(SaxonJS, 'transform').mockResolvedValue({ principalResult: undefined });
+    const xpath = spyOn(SaxonJS.XPath, 'evaluate');
+    try {
+      await expect(checkEn16931(toEn16931(calculateInvoice(STANDARD_RATE_INVOICE)))).rejects.toMatchObject({
+        name: 'En16931CheckError',
+        code: 'en16931_check_unavailable',
+      });
+      expect(xpath).not.toHaveBeenCalled();
+    } finally {
+      transform.mockRestore();
+      xpath.mockRestore();
+    }
+  });
+
+  test('a transform exception becomes a typed check failure', async () => {
+    const cause = Object.assign(new Error('missing context'), { code: 'XPDY0002' });
+    const transform = spyOn(SaxonJS, 'transform').mockRejectedValue(cause);
+    try {
+      await expect(checkEn16931('<Invoice/>')).rejects.toMatchObject({
+        name: 'En16931CheckError',
+        code: 'en16931_check_unavailable',
+        cause,
+      });
+    } finally {
+      transform.mockRestore();
+    }
+  });
+
+  test('concurrent checks of different invoices keep their complete reports', async () => {
+    const brokenXml = BROKEN_INVOICES.slice(0, 2).map((broken) => {
+      const xml = toEn16931(calculateInvoice(broken.draft));
+      return broken.tamper ? broken.tamper(xml) : xml;
+    });
+    expect(brokenXml).toHaveLength(2);
+    const xmls = [toEn16931(calculateInvoice(STANDARD_RATE_INVOICE)), ...brokenXml];
+    const sequential = [];
+    for (const xml of xmls) sequential.push(await checkEn16931(xml));
+    expect(sequential[0]?.valid).toBe(true);
+    expect(sequential[1]?.valid).toBe(false);
+    expect(sequential[2]?.valid).toBe(false);
+    expect(sequential[1]).not.toEqual(sequential[2]);
+    expect(await Promise.all(xmls.map((xml) => checkEn16931(xml)))).toEqual(sequential);
+  });
+
   test('XML the rules cannot read is never valid', async () => {
+    await expect(checkEn16931('')).rejects.toMatchObject({ name: 'En16931CheckError' });
+    await expect(checkEn16931('  ')).rejects.toMatchObject({ name: 'En16931CheckError' });
     await expect(checkEn16931('<Invoice xmlns="urn:example:not-cii"/>')).rejects.toThrow();
     await expect(checkEn16931('<rsm:CrossIndustryInvoice')).rejects.toThrow();
     // A fragment fires element rules but is no invoice.
