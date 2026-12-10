@@ -65,6 +65,13 @@ describe('structure probe isolation', () => {
     expect(offending.map(([file]) => file)).toEqual([]);
   });
 
+  test('every ImageMagick call on a document page forbids a disk or mapped pixel cache', () => {
+    const extract = graph.get('lib/document-structure/extract.ts')?.source ?? '';
+    expect(extract).toContain("const MEMORY_ONLY = ['-limit', 'disk', '0', '-limit', 'map', '0'] as const;");
+    expect(extract).toContain('runBinary(magick, [...MEMORY_ONLY, ...args], image)');
+    expect(extract.match(/runBinary\(\s*magick\b/g)).toHaveLength(1);
+  });
+
   test('the spawn wrapper refuses every binary that is not on its exact list', () => {
     for (const name of [
       'sh',

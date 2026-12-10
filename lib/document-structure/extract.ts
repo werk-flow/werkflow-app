@@ -76,10 +76,13 @@ export function extractImage(file: string): Extraction {
   return read.ok ? { ok: true, document: { kind: 'image', pages: [read.page] } } : read;
 }
 
-// A dim, unevenly lit phone photo: grey, a median against sensor noise, each
-// pixel divided by the blurred page around it (evens out the light), then
-// stretched to full black and white.
+// A dim, unevenly lit phone photo: at most 6 MP (so a 12 MP photo fits a
+// 256 MiB ImageMagick memory policy without a disk cache), grey, a median
+// against sensor noise, each pixel divided by the blurred page around it
+// (evens out the light), then stretched to full black and white.
 const RAISE_CONTRAST = [
+  '-resize',
+  '6000000@>',
   '-colorspace',
   'Gray',
   '-statistic',
@@ -96,9 +99,16 @@ const RAISE_CONTRAST = [
   '-normalize',
 ] as const;
 
+// ImageMagick spills its pixel cache to a temporary file when a large page
+// outgrows its memory limit, which would put a customer's page on disk. With
+// no disk or mapped cache it fails instead.
+const MEMORY_ONLY = ['-limit', 'disk', '0', '-limit', 'map', '0'] as const;
+
 function ocrPage(source: { bytes: Buffer; format: 'png' | 'jpeg' }, pageNumber: number): PageResult {
   const magick = imageMagick();
-  const upright = runBinary(magick, [`${source.format}:-`, '-auto-orient', 'png:-'], source.bytes);
+  const transform = (args: readonly string[], image: Buffer) =>
+    runBinary(magick, [...MEMORY_ONLY, ...args], image);
+  const upright = transform([`${source.format}:-`, '-auto-orient', 'png:-'], source.bytes);
   if (!upright.ok) return extractionFailure('imagemagick', upright);
   // A page with too little text has no orientation; OSD then fails.
   const osd = runBinary('tesseract', ['stdin', 'stdout', '--psm', '0'], upright.stdout);
@@ -107,14 +117,14 @@ function ocrPage(source: { bytes: Buffer; format: 'png' | 'jpeg' }, pageNumber: 
     let image = upright.stdout;
     if (contrastRaised) {
       if (raised === null) {
-        const result = runBinary(magick, ['png:-', ...RAISE_CONTRAST, 'png:-'], image);
+        const result = transform(['png:-', ...RAISE_CONTRAST, 'png:-'], image);
         if (!result.ok) return extractionFailure('imagemagick', result);
         raised = result.stdout;
       }
       image = raised;
     }
     if (rotation !== 0) {
-      const rotated = runBinary(magick, ['png:-', '-rotate', String(rotation), 'png:-'], image);
+      const rotated = transform(['png:-', '-rotate', String(rotation), 'png:-'], image);
       if (!rotated.ok) return extractionFailure('imagemagick', rotated);
       image = rotated.stdout;
     }
