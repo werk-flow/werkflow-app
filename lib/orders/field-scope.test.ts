@@ -197,6 +197,23 @@ describe('the field scope of an order', () => {
     ['measurements', 'Rohr 12,50 m\nAnfahrt 45,00\nVorlauf 55,00 °C', 'Rohr 12,50 m\nVorlauf 55,00 °C'],
     ['a non-breaking space', 'Rohr 12,50\u00a0m\nAnfahrt 45,00', 'Rohr 12,50\u00a0m'],
     ['only prices', 'Anfahrt 45,00\nMontage 85,00', ''],
+    [
+      'a split price suffix',
+      'Rohr montieren\nAnfahrt 450\n,-\nAnlage prüfen',
+      'Rohr montieren\nAnlage prüfen',
+    ],
+    ['a split price label', 'Festpreis\n450', ''],
+    ['a standalone rate', 'Anlage prüfen\nStundensatz:\n85', 'Anlage prüfen'],
+    [
+      'Unicode line separators',
+      'Rohr montieren\u2028Anfahrt 45,00\u2028Anlage prüfen',
+      'Rohr montieren\nAnlage prüfen',
+    ],
+    [
+      'Unicode paragraph separators',
+      'Rohr montieren\u2029Anfahrt 45,00\u2029Anlage prüfen',
+      'Rohr montieren\nAnlage prüfen',
+    ],
   ])('keeps only description lines without prices: %s', (_label, description, expected) => {
     for (const kind of ['free', 'text']) {
       const scope = fieldScopeFrom([

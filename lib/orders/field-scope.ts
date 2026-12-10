@@ -66,8 +66,21 @@ function hasPriceText(text: string): boolean {
 function fieldLine(line: z.infer<typeof lineSchema>): FieldScopeLine[] {
   if (line.kind === 'adjustment') return [];
   const description = line.description
-    .split(/\r\n|\n|\r/)
-    .filter((text) => !hasPriceText(text))
+    .split(/\r\n|[\n\r\u2028\u2029]/)
+    .filter((text, index, texts) => {
+      if (hasPriceText(text)) return false;
+      const previous = texts[index - 1];
+      const next = texts[index + 1];
+      // Keep the existing price rule's matches across line breaks, such as „450\n,-“.
+      if (previous !== undefined && !hasPriceText(previous) && hasPriceText(`${previous}\n${text}`))
+        return false;
+      if (next !== undefined && !hasPriceText(next) && hasPriceText(`${text}\n${next}`)) return false;
+      // A standalone amount beside a price label belongs to that price entry.
+      return !(
+        /^\s*[+-]?\d[\d.,]*\s*$/.test(text) &&
+        [previous, next].some((neighbor) => neighbor !== undefined && hasPriceText(neighbor))
+      );
+    })
     .join('\n');
   if (
     hasPriceText(line.name) ||
