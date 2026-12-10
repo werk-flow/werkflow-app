@@ -268,7 +268,7 @@ begin
     if not found then raise exception 'ai_memory_version_not_found'; end if;
   end if;
   -- Composed as the model reads it (NFC), so every line can be named exactly in a proposal.
-  v_content := pg_catalog.normalize(v_content, NFC);
+  v_content := pg_catalog.normalize(v_content, 'NFC');
   if octet_length(v_content) > app_private.organization_memory_cap() then
     raise exception 'ai_memory_too_large';
   end if;

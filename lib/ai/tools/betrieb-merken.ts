@@ -42,15 +42,15 @@ export const betriebMerken = defineTool({
   dataClasses: [],
   writesMemory: true,
   async execute({ dokument, ...written }, ctx, run) {
-    // A reviewer reads each line as the model wrote it: nothing hidden may reorder it (B8).
-    if ([written.alt, written.neu].some((line) => line !== undefined && !isVisibleText(line)))
-      return { status: 'refused', message: 'Die Zeile enthält unsichtbare Zeichen.' };
     // Composed as the documents are stored and as the model reads them (NFC), so a line matches.
     const change = {
       ...written,
       ...(written.alt === undefined ? {} : { alt: written.alt.normalize('NFC') }),
       ...(written.neu === undefined ? {} : { neu: written.neu.normalize('NFC') }),
     };
+    // A reviewer reads each line as the model wrote it: nothing hidden may reorder it (B8).
+    if ([change.alt, change.neu].some((line) => line !== undefined && !isVisibleText(line)))
+      return { status: 'refused', message: 'Die Zeile enthält unsichtbare Zeichen.' };
     const admin = createSupabaseAdminClient();
     const memory = await readOrganizationMemory(admin, ctx.orgId, run.signal);
     if (memory === 'load_failed') return { status: 'failed' };

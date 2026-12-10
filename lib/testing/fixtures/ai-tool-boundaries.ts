@@ -753,4 +753,17 @@ for (const cases of Object.values(CASES)) {
   const admitted = await betriebMerken.execute(RULE_PROPOSED, ctx, run({ admit: true, roomBytes: 32_000 }));
   assert.equal(admitted.status, 'ok', `an admitted proposal must be written: ${JSON.stringify(admitted)}`);
   assert.equal(tableRows(world, 'ai_memory_proposals').length, 1);
+  // A line the model writes decomposed („Cafe“ and a combining accent) is a visible line: it is
+  // proposed composed, as the documents are stored and as the model reads them.
+  const decomposed = await betriebMerken.execute(
+    { dokument: 'regeln', aktion: 'hinzufuegen', neu: 'Cafe\u0301 nur bis 17 Uhr' },
+    ctx,
+    { ...run({ admit: true, roomBytes: 32_000 }), callKey: 'turn-1:tool:2' },
+  );
+  assert.equal(decomposed.status, 'ok', `a decomposed line must be proposed: ${JSON.stringify(decomposed)}`);
+  assert.deepEqual(
+    tableRows(world, 'ai_memory_proposals').at(-1)?.change,
+    { aktion: 'hinzufuegen', neu: 'Caf\u00e9 nur bis 17 Uhr' },
+    'a proposed line must be stored composed (NFC)',
+  );
 }
