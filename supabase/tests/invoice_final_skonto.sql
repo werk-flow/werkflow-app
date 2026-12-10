@@ -61,6 +61,10 @@ begin
         'public.issue_final_invoice_with_allowances(uuid,uuid,uuid,integer,uuid,jsonb,text,date,jsonb,jsonb,jsonb,boolean,jsonb,uuid,text,text,bigint,text)',
         'EXECUTE')
       or has_function_privilege(v_role,
+        'public.issue_final_invoice_with_work_skonto(uuid,uuid,uuid,integer,uuid,jsonb,text,date,jsonb,jsonb,jsonb,boolean,jsonb,uuid,text,text,bigint,text)',
+        'EXECUTE')
+
+      or has_function_privilege(v_role,
         'public.set_invoice_prepayment_skonto(uuid,uuid,uuid,uuid,boolean)', 'EXECUTE')
       or has_table_privilege(v_role, 'public.invoice_allowances', 'SELECT')
       or has_table_privilege(v_role, 'public.invoice_allowances', 'INSERT') then
@@ -484,17 +488,24 @@ begin
     raise exception 'the draft did not read the initial charging-basis tiers';
   end if;
 
+  -- A previous build can still issue with its order-only request. Ask for the wrong number so
+  -- the old contract reaches the number check without issuing the fixture's only final draft.
+  perform pg_temp.expect_refusal('the previous build reaches the number check with no offer tiers', format(
+    'select public.issue_final_invoice_with_allowances(%L,%L,%L,2,%L,%L,%L,%L,%L,%L,%L,false,%L)',
+    v_actor, v_org, v_final, v_attempt, pg_temp.snapshot(), 'WRONG-001', v_today, v_deductions,
+    '{"lineNetCents":80000,"taxCents":15200,"grossCents":95200}', '[]', '[]'), 'invoice_number_moved');
+
   perform public.record_work_charging_basis(v_actor, v_org, 'job', v_job, 1, gen_random_uuid(), 'festpreis',
     'Erika Musterfrau', v_today, 'telefon', '', 100000, 'Heizung tauschen', null, 'Skonto geändert', v_new_tiers);
   perform pg_temp.expect_refusal('an issue prepared with superseded charging-basis tiers', format(
-    'select public.issue_final_invoice_with_allowances(%L,%L,%L,2,%L,%L,%L,%L,%L,%L,%L,false,%L)',
+    'select public.issue_final_invoice_with_work_skonto(%L,%L,%L,2,%L,%L,%L,%L,%L,%L,%L,false,%L)',
     v_actor, v_org, v_final, v_attempt, pg_temp.snapshot(), v_next_number, v_today, v_deductions,
     '{"lineNetCents":78000,"taxCents":14820,"grossCents":92820}',
     jsonb_build_array(pg_temp.allowance(1900, 200, 100000, 2000)), v_read_tiers), 'invoice_skonto_moved');
 
   -- The same draft, number and attempt can issue with the refreshed 3 % tier. The 50 % tier is not reached.
   v_read_tiers := public.get_work_skonto_terms(v_org, 'job', v_job) #> '{chargingBasis,tiers}';
-  perform public.issue_final_invoice_with_allowances(v_actor, v_org, v_final, 2, v_attempt,
+  perform public.issue_final_invoice_with_work_skonto(v_actor, v_org, v_final, 2, v_attempt,
     pg_temp.snapshot(), v_next_number, v_today, v_deductions,
     '{"lineNetCents":77000,"taxCents":14630,"grossCents":91630}',
     jsonb_build_array(pg_temp.allowance(1900, 300, 100000, 3000)), false, v_read_tiers);

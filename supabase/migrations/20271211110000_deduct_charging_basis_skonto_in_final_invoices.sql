@@ -1,9 +1,50 @@
--- The allowance-aware issue uses the same tiers as the draft. It holds the work
--- against a new charging basis or order until issuance finishes. A changed tier
--- list refuses the prepared issue with invoice_skonto_moved. The RPC keeps its
--- signature and delegates numbering, deductions and buyer checks as before.
+-- Older builds keep their order-only terms contract. The current build checks the
+-- same work terms as its draft, including a charging basis when it still applies.
+-- Both entry points claim their request in the same retry ledger and share the issue transaction.
 
-create or replace function public.issue_final_invoice_with_allowances(
+-- The same request fields bind a retry to the issue each entry point prepared.
+create function app_private.final_invoice_issue_request(
+  p_invoice_id uuid,
+  p_expected_version integer,
+  p_snapshot jsonb,
+  p_expected_number text,
+  p_expected_issue_date date,
+  p_deductions jsonb,
+  p_totals jsonb,
+  p_allowances jsonb,
+  p_prepayment_skonto_removed boolean,
+  p_skonto_tiers jsonb,
+  p_original_document_id uuid,
+  p_original_storage_path text,
+  p_original_file_name text,
+  p_original_size_bytes bigint,
+  p_original_content_hash text
+)
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'invoiceId', p_invoice_id, 'expectedVersion', p_expected_version, 'snapshot', p_snapshot,
+    'expectedNumber', p_expected_number, 'expectedIssueDate', p_expected_issue_date,
+    'deductions', p_deductions, 'totals', p_totals, 'allowances', p_allowances,
+    'prepaymentSkontoRemoved', p_prepayment_skonto_removed, 'skontoTiers', p_skonto_tiers,
+    'originalDocumentId', p_original_document_id, 'originalStoragePath', p_original_storage_path,
+    'originalFileName', p_original_file_name, 'originalSizeBytes', p_original_size_bytes,
+    'originalContentHash', p_original_content_hash);
+$$;
+revoke all on function app_private.final_invoice_issue_request(
+  uuid, integer, jsonb, text, date, jsonb, jsonb, jsonb, boolean, jsonb, uuid, text, text, bigint, text
+) from public, anon, authenticated;
+grant execute on function app_private.final_invoice_issue_request(
+  uuid, integer, jsonb, text, date, jsonb, jsonb, jsonb, boolean, jsonb, uuid, text, text, bigint, text
+) to service_role;
+
+-- Both entry points call this after locking the actor and claiming the retry key.
+create function app_private.issue_final_with_skonto_terms(
+  p_include_charging_basis boolean,
+  p_first_attempt boolean,
   p_actor_id uuid,
   p_organization_id uuid,
   p_invoice_id uuid,
@@ -29,7 +70,6 @@ security invoker
 set search_path to ''
 as $$
 declare
-  v_first_attempt boolean;
   v_invoice public.invoices;
   v_job_id uuid;
   v_project_id uuid;
@@ -40,22 +80,7 @@ declare
   v_prepaid bigint;
   v_percent integer;
 begin
-  if p_actor_id is null or p_organization_id is null or p_attempt_key is null
-    or jsonb_typeof(p_allowances) is distinct from 'array' or p_prepayment_skonto_removed is null
-  then
-    raise exception 'invalid_input';
-  end if;
-  perform app_private.lock_office_actor(p_organization_id, p_actor_id);
-  v_first_attempt := app_private.claim_write_attempt(p_organization_id, p_actor_id, p_attempt_key,
-    'issue_final_invoice_with_allowances', jsonb_build_object(
-      'invoiceId', p_invoice_id, 'expectedVersion', p_expected_version, 'snapshot', p_snapshot,
-      'expectedNumber', p_expected_number, 'expectedIssueDate', p_expected_issue_date,
-      'deductions', p_deductions, 'totals', p_totals, 'allowances', p_allowances,
-      'prepaymentSkontoRemoved', p_prepayment_skonto_removed, 'skontoTiers', p_skonto_tiers,
-      'originalDocumentId', p_original_document_id, 'originalStoragePath', p_original_storage_path,
-      'originalFileName', p_original_file_name, 'originalSizeBytes', p_original_size_bytes,
-      'originalContentHash', p_original_content_hash));
-  if v_first_attempt then
+  if p_first_attempt then
     -- Older invoice functions use this lock and ledger. Refuse a key they already used.
     if (app_private.invoice_attempt(p_organization_id, p_actor_id, p_attempt_key)).id is not null then
       raise exception 'attempt_changed';
@@ -63,7 +88,8 @@ begin
     -- The work's row first, held against a conversion that adds an order, then the draft's.
     select invoice.job_id, invoice.project_id into v_job_id, v_project_id from public.invoices invoice
     where invoice.id = p_invoice_id and invoice.organization_id = p_organization_id;
-    select job.project_id into v_parent_project_id from public.jobs job
+    select case when p_include_charging_basis then job.project_id end into v_parent_project_id
+    from public.jobs job
     where job.id = v_job_id and job.organization_id = p_organization_id for share;
     -- A project order can supersede its job's charging basis. The basis writer also locks job then parent.
     perform 1 from public.projects project
@@ -84,7 +110,9 @@ begin
       case when v_invoice.job_id is not null then 'job' else 'project' end,
       coalesce(v_invoice.job_id, v_invoice.project_id));
     select case when count(distinct terms.value -> 'tiers') > 1 then null
-        else coalesce((array_agg(terms.value -> 'tiers'))[1], v_terms #> '{chargingBasis,tiers}', '[]'::jsonb) end
+        else coalesce((array_agg(terms.value -> 'tiers'))[1],
+          case when p_include_charging_basis then v_terms #> '{chargingBasis,tiers}' end, '[]'::jsonb)
+      end
     into v_tiers
     from jsonb_array_elements(coalesce(v_terms -> 'orders', '[]'::jsonb)) terms;
     if v_tiers is distinct from p_skonto_tiers then
@@ -131,11 +159,121 @@ begin
     p_original_content_hash) || jsonb_build_object('originalDocumentId', p_original_document_id);
 end;
 $$;
+revoke all on function app_private.issue_final_with_skonto_terms(
+  boolean, boolean, uuid, uuid, uuid, integer, uuid, jsonb, text, date, jsonb, jsonb, jsonb, boolean, jsonb, uuid, text,
+  text, bigint, text
+) from public, anon, authenticated;
+grant execute on function app_private.issue_final_with_skonto_terms(
+  boolean, boolean, uuid, uuid, uuid, integer, uuid, jsonb, text, date, jsonb, jsonb, jsonb, boolean, jsonb, uuid, text,
+  text, bigint, text
+) to service_role;
+
+create or replace function public.issue_final_invoice_with_allowances(
+  p_actor_id uuid,
+  p_organization_id uuid,
+  p_invoice_id uuid,
+  p_expected_version integer,
+  p_attempt_key uuid,
+  p_snapshot jsonb,
+  p_expected_number text,
+  p_expected_issue_date date,
+  p_deductions jsonb,
+  p_totals jsonb,
+  p_allowances jsonb,
+  p_prepayment_skonto_removed boolean,
+  p_skonto_tiers jsonb,
+  p_original_document_id uuid default null,
+  p_original_storage_path text default null,
+  p_original_file_name text default null,
+  p_original_size_bytes bigint default null,
+  p_original_content_hash text default null
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_first_attempt boolean;
+begin
+  if p_actor_id is null or p_organization_id is null or p_attempt_key is null
+    or jsonb_typeof(p_allowances) is distinct from 'array' or p_prepayment_skonto_removed is null
+  then
+    raise exception 'invalid_input';
+  end if;
+  perform app_private.lock_office_actor(p_organization_id, p_actor_id);
+  v_first_attempt := app_private.claim_write_attempt(p_organization_id, p_actor_id, p_attempt_key,
+    'issue_final_invoice_with_allowances', app_private.final_invoice_issue_request(
+      p_invoice_id, p_expected_version, p_snapshot, p_expected_number, p_expected_issue_date,
+      p_deductions, p_totals, p_allowances, p_prepayment_skonto_removed, p_skonto_tiers,
+      p_original_document_id, p_original_storage_path, p_original_file_name, p_original_size_bytes,
+      p_original_content_hash));
+  return app_private.issue_final_with_skonto_terms(false, v_first_attempt, p_actor_id, p_organization_id,
+    p_invoice_id, p_expected_version, p_attempt_key, p_snapshot, p_expected_number, p_expected_issue_date,
+    p_deductions, p_totals, p_allowances, p_prepayment_skonto_removed, p_skonto_tiers, p_original_document_id,
+    p_original_storage_path, p_original_file_name, p_original_size_bytes, p_original_content_hash);
+end;
+$$;
 revoke all on function public.issue_final_invoice_with_allowances(
   uuid, uuid, uuid, integer, uuid, jsonb, text, date, jsonb, jsonb, jsonb, boolean, jsonb, uuid, text, text, bigint,
   text
 ) from public, anon, authenticated;
 grant execute on function public.issue_final_invoice_with_allowances(
+  uuid, uuid, uuid, integer, uuid, jsonb, text, date, jsonb, jsonb, jsonb, boolean, jsonb, uuid, text, text, bigint,
+  text
+) to service_role;
+
+create function public.issue_final_invoice_with_work_skonto(
+  p_actor_id uuid,
+  p_organization_id uuid,
+  p_invoice_id uuid,
+  p_expected_version integer,
+  p_attempt_key uuid,
+  p_snapshot jsonb,
+  p_expected_number text,
+  p_expected_issue_date date,
+  p_deductions jsonb,
+  p_totals jsonb,
+  p_allowances jsonb,
+  p_prepayment_skonto_removed boolean,
+  p_skonto_tiers jsonb,
+  p_original_document_id uuid default null,
+  p_original_storage_path text default null,
+  p_original_file_name text default null,
+  p_original_size_bytes bigint default null,
+  p_original_content_hash text default null
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_first_attempt boolean;
+begin
+  if p_actor_id is null or p_organization_id is null or p_attempt_key is null
+    or jsonb_typeof(p_allowances) is distinct from 'array' or p_prepayment_skonto_removed is null
+  then
+    raise exception 'invalid_input';
+  end if;
+  perform app_private.lock_office_actor(p_organization_id, p_actor_id);
+  v_first_attempt := app_private.claim_write_attempt(p_organization_id, p_actor_id, p_attempt_key,
+    'issue_final_invoice_with_work_skonto', app_private.final_invoice_issue_request(
+      p_invoice_id, p_expected_version, p_snapshot, p_expected_number, p_expected_issue_date,
+      p_deductions, p_totals, p_allowances, p_prepayment_skonto_removed, p_skonto_tiers,
+      p_original_document_id, p_original_storage_path, p_original_file_name, p_original_size_bytes,
+      p_original_content_hash));
+  return app_private.issue_final_with_skonto_terms(true, v_first_attempt, p_actor_id, p_organization_id,
+    p_invoice_id, p_expected_version, p_attempt_key, p_snapshot, p_expected_number, p_expected_issue_date,
+    p_deductions, p_totals, p_allowances, p_prepayment_skonto_removed, p_skonto_tiers, p_original_document_id,
+    p_original_storage_path, p_original_file_name, p_original_size_bytes, p_original_content_hash);
+end;
+$$;
+revoke all on function public.issue_final_invoice_with_work_skonto(
+  uuid, uuid, uuid, integer, uuid, jsonb, text, date, jsonb, jsonb, jsonb, boolean, jsonb, uuid, text, text, bigint,
+  text
+) from public, anon, authenticated;
+grant execute on function public.issue_final_invoice_with_work_skonto(
   uuid, uuid, uuid, integer, uuid, jsonb, text, date, jsonb, jsonb, jsonb, boolean, jsonb, uuid, text, text, bigint,
   text
 ) to service_role;

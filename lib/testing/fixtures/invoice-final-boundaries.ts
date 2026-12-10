@@ -14,6 +14,11 @@ import { assertRefused } from './operations-boundary-refusals';
 
 const invoiceId = '98200000-0000-4000-8000-000000000001';
 const foreignInvoiceId = '98200000-0000-4000-8000-000000000009';
+// The fixture also runs against the previous build in the fails-first check.
+const finalIssueRpcs = new Set([
+  'issue_final_invoice_with_allowances',
+  'issue_final_invoice_with_work_skonto',
+]);
 const instalmentId = '98200000-0000-4000-8000-000000000002';
 const clientId = '97200000-0000-4000-8000-000000000001';
 const issueInput = { invoiceId, expectedVersion: 2, attemptKey: '99200000-0000-4000-8000-000000000001' };
@@ -147,7 +152,7 @@ world.rpc = ({ name, args }) => {
       ? { data: null, error: null }
       : { data: null, error: { code: 'P0001', message: 'invoice_not_found' } };
   }
-  if (name === 'issue_final_invoice_with_allowances') {
+  if (finalIssueRpcs.has(name)) {
     if (issuedRead !== null) {
       return { data: null, error: { code: 'P0001', message: 'attempt_changed' } };
     }
@@ -219,7 +224,7 @@ assert.deepEqual(await issueInvoice({ ...issueInput, deductedInvoiceIds: [instal
   invoiceNumber: 'SR-2037-041',
   originalFiled: true,
 });
-const issued = world.rpcCalls.filter((call) => call.name === 'issue_final_invoice_with_allowances');
+const issued = world.rpcCalls.filter((call) => finalIssueRpcs.has(call.name));
 assert.equal(issued.length, 1);
 assert.ok(
   !world.rpcCalls.some((call) => call.name === 'issue_invoice'),
@@ -273,7 +278,7 @@ assert.deepEqual(
   await issueInvoice({ ...issueInput, deductedInvoiceIds: [instalmentId], expectedSkontoBasisPoints: 200 }),
   { success: true, invoiceNumber: 'SR-2037-041', originalFiled: true },
 );
-const skontoCall = world.rpcCalls.find((entry) => entry.name === 'issue_final_invoice_with_allowances');
+const skontoCall = world.rpcCalls.find((entry) => finalIssueRpcs.has(entry.name));
 // Numbered from the Schlussrechnung's own series, read for this draft.
 assert.deepEqual(
   world.rpcCalls
@@ -317,7 +322,7 @@ assert.ok(
   'findings' in credit && credit.findings.some((finding) => finding.label.startsWith('Skonto für Anzahlung')),
   JSON.stringify(credit),
 );
-assert.ok(!world.rpcCalls.some((entry) => entry.name === 'issue_final_invoice_with_allowances'));
+assert.ok(!world.rpcCalls.some((entry) => finalIssueRpcs.has(entry.name)));
 
 // Removed by the office: nothing comes off, and the issue confirms none.
 draft = finalDraft(10000, 'anzahlungsrechnung', true);
@@ -332,7 +337,7 @@ assert.equal(
     .success,
   true,
 );
-const removedCall = world.rpcCalls.find((entry) => entry.name === 'issue_final_invoice_with_allowances');
+const removedCall = world.rpcCalls.find((entry) => finalIssueRpcs.has(entry.name));
 assert.deepEqual([removedCall?.args.p_allowances, removedCall?.args.p_prepayment_skonto_removed], [[], true]);
 
 // Admin and Büro both issue using the charging basis's reached tier when the work has no order.
@@ -347,7 +352,7 @@ for (const role of ['admin', 'buero'] satisfies ('admin' | 'buero')[]) {
     role + ' issues with the reached charging-basis tier',
   );
   const chargingBasisCall = world.rpcCalls.find(
-    (entry) => entry.name === 'issue_final_invoice_with_allowances',
+    (entry) => entry.name === 'issue_final_invoice_with_work_skonto',
   );
   assert.deepEqual(JSON.parse(JSON.stringify(chargingBasisCall?.args.p_skonto_tiers)), SKONTO_TIERS);
   assert.deepEqual(chargingBasisCall?.args.p_allowances, skontoCall?.args.p_allowances);
@@ -459,7 +464,7 @@ issuedRead = null;
 draft = finalDraft(10000, 'anzahlungsrechnung');
 const rpc = world.rpc;
 world.rpc = (call) => {
-  if (call.name === 'issue_final_invoice_with_allowances') issuedRead = issuedFinal;
+  if (finalIssueRpcs.has(call.name)) issuedRead = issuedFinal;
   return rpc(call);
 };
 assert.deepEqual(await issueInvoice(retry), {
