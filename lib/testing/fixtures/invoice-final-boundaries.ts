@@ -121,22 +121,13 @@ world.rpc = ({ name, args }) => {
       error: null,
     };
   }
-  if (name === 'get_invoice_settings') {
+  // The Schlussrechnung kind's own series, which N1's read answers for this draft only.
+  if (name === 'get_invoice_next_number') {
     return {
-      data: {
-        version: 1,
-        numberPrefix: 'RE-',
-        numberWithYear: true,
-        numberMinDigits: 3,
-        nextNumber: 1,
-        numberYear: 2037,
-        nextInvoiceNumber: 'RE-2037-001',
-        numbersFixed: false,
-        paymentDueDays: 14,
-        discountDays: null,
-        discountBasisPoints: null,
-        releaseRequired: false,
-      },
+      data:
+        args.p_organization_id === ORGANIZATION_A && args.p_invoice_id === invoiceId
+          ? { nextInvoiceNumber: 'SR-2037-041', releaseRequired: false }
+          : null,
       error: null,
     };
   }
@@ -221,7 +212,7 @@ for (const input of [
 world.rpcCalls.length = 0;
 assert.deepEqual(await issueInvoice({ ...issueInput, deductedInvoiceIds: [instalmentId] }), {
   success: true,
-  invoiceNumber: 'RE-2037-001',
+  invoiceNumber: 'SR-2037-041',
   originalFiled: true,
 });
 const issued = world.rpcCalls.filter((call) => call.name === 'issue_final_invoice_with_allowances');
@@ -276,9 +267,17 @@ assert.deepEqual(
 world.rpcCalls.length = 0;
 assert.deepEqual(
   await issueInvoice({ ...issueInput, deductedInvoiceIds: [instalmentId], expectedSkontoBasisPoints: 200 }),
-  { success: true, invoiceNumber: 'RE-2037-001', originalFiled: true },
+  { success: true, invoiceNumber: 'SR-2037-041', originalFiled: true },
 );
 const skontoCall = world.rpcCalls.find((entry) => entry.name === 'issue_final_invoice_with_allowances');
+// Numbered from the Schlussrechnung's own series, read for this draft.
+assert.deepEqual(
+  world.rpcCalls
+    .filter((entry) => entry.name === 'get_invoice_next_number')
+    .map((entry) => [entry.args.p_organization_id, entry.args.p_invoice_id]),
+  [[ORGANIZATION_A, invoiceId]],
+);
+assert.equal(skontoCall?.args.p_expected_number, 'SR-2037-041');
 // Computed while the Skonto stood: a removal since then is refused under the draft's lock.
 assert.equal(skontoCall?.args.p_prepayment_skonto_removed, false);
 // And the work's tiers it came from: an order converted since then is refused under the work's lock.
@@ -339,7 +338,7 @@ draft = finalDraft(10000, 'anzahlungsrechnung');
 world.rpcCalls.length = 0;
 assert.deepEqual(
   await issueInvoice({ ...issueInput, deductedInvoiceIds: [instalmentId], expectedSkontoBasisPoints: null }),
-  { success: true, invoiceNumber: 'RE-2037-001', originalFiled: true },
+  { success: true, invoiceNumber: 'SR-2037-041', originalFiled: true },
 );
 const chargingBasisCall = world.rpcCalls.find(
   (entry) => entry.name === 'issue_final_invoice_with_allowances',
@@ -376,7 +375,7 @@ const issuedFinal = {
   ...finalDraft(10000, 'anzahlungsrechnung'),
   status: 'ausgestellt',
   version: 3,
-  invoiceNumber: 'RE-2037-001',
+  invoiceNumber: 'SR-2037-041',
   issueDate: '2037-11-20',
   issueSnapshot: { ...checkedSnapshot, originalFiledAtIssue: true },
   original: { documentId: originalDocumentId, filed: true },
@@ -407,7 +406,7 @@ world.rpcCalls.length = 0;
 const retry = { ...issueInput, deductedInvoiceIds: [instalmentId], expectedSkontoBasisPoints: 200 };
 assert.deepEqual(await issueInvoice(retry), {
   success: true,
-  invoiceNumber: 'RE-2037-001',
+  invoiceNumber: 'SR-2037-041',
   originalFiled: true,
 });
 
@@ -440,7 +439,7 @@ world.rpc = (call) => {
 };
 assert.deepEqual(await issueInvoice(retry), {
   success: true,
-  invoiceNumber: 'RE-2037-001',
+  invoiceNumber: 'SR-2037-041',
   originalFiled: true,
 });
 
@@ -451,7 +450,7 @@ issuedRead = {
 };
 assert.deepEqual(await issueInvoice(retry), {
   success: true,
-  invoiceNumber: 'RE-2037-001',
+  invoiceNumber: 'SR-2037-041',
   originalFiled: false,
 });
 
@@ -466,6 +465,6 @@ world.rpc = (call) => {
 };
 assert.deepEqual(await issueInvoice(retry), {
   success: true,
-  invoiceNumber: 'RE-2037-001',
+  invoiceNumber: 'SR-2037-041',
   originalFiled: true,
 });

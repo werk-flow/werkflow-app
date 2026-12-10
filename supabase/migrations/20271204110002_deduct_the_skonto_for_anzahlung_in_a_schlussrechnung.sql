@@ -299,7 +299,9 @@ $$;
 -- (lib/invoices/prepayment-skonto.ts; prepayment-skonto.property.test.ts holds the rule), and none when the
 -- office removed it. The work is locked before the draft, in the order a deleted work clears a draft's
 -- reference. Then it copies the deductions and issues through issue_final_invoice of 20270901100000, all in
--- one transaction; guard_final_invoice refuses allowances that are not the work's. The claim ties
+-- one transaction, whose issue_invoice (20271204110001) takes the organization's lock, then the
+-- Schlussrechnung kind's series, and numbers from that series; guard_final_invoice refuses allowances that
+-- are not the work's, under the organization's lock the issue already holds. The claim ties
 -- the key to the full request. A matching retry answers the first issue. Refusals include
 -- invalid_input, attempt_changed and those of issue_invoice and guard_final_invoice.
 create function public.issue_final_invoice_with_allowances(

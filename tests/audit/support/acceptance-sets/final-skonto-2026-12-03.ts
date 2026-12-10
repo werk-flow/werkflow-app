@@ -111,8 +111,8 @@ async function finalDraft(world: TestWorld, title: string, removed: boolean): Pr
   if (!order.job_id || !order.jobs.client_id) throw new Error('The converted offer has no job.');
   const work = { jobId: order.job_id, clientId: order.jobs.client_id };
   const anzahlungId = await savedDraft(world, work, 'anzahlungsrechnung', ANZAHLUNG);
-  const { data: series } = await admin
-    .rpc('get_invoice_settings', { p_organization_id: world.orgId })
+  const { data: next } = await admin
+    .rpc('get_invoice_next_number', { p_organization_id: world.orgId, p_invoice_id: anzahlungId })
     .throwOnError();
   await admin
     .rpc('issue_invoice', {
@@ -122,7 +122,7 @@ async function finalDraft(world: TestWorld, title: string, removed: boolean): Pr
       p_expected_version: 2,
       p_attempt_key: randomUUID(),
       p_snapshot: INVOICE_SEED_SNAPSHOT,
-      p_expected_number: invoiceFixtureField(series, 'nextInvoiceNumber'),
+      p_expected_number: invoiceFixtureField(next, 'nextInvoiceNumber'),
       p_expected_issue_date: getBusinessTodayIso(),
     })
     .throwOnError();

@@ -60,6 +60,17 @@ export const INVOICE_DRAFT_SQL_FILES: readonly string[] = [
 ];
 
 /**
+ * An invoice's issue, its original, and its number series, under concurrency and as the previous release
+ * calls them (`sql:invoice-issue`).
+ */
+export const INVOICE_ISSUE_SQL_FILES: readonly string[] = [
+  'invoice_issue.sql',
+  'invoice_issue_concurrency.sql',
+  'invoice_number_series.sql',
+  'invoice_number_series_rollback.sql',
+];
+
+/**
  * An invoice's Storno and correction, its kind, a Schlussrechnung's deductions and Skonto für Anzahlung, who
  * issues and cancels while invoices need release, and the Admin's release list (`sql:invoice-cancel`).
  */

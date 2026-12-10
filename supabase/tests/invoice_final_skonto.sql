@@ -2,8 +2,10 @@
 -- rounded half away from zero, copied when it takes its number and never changed; a changed amount, base,
 -- rate or percentage, an allowance the office removed and totals that ignore it are refused at issue; the
 -- office removes and takes it back only on its own Schlussrechnung draft; a field worker and another
--- organization do nothing; a Stornorechnung reads the allowances of the invoice it cancels
--- (migration 20271005090000_deduct_the_skonto_for_anzahlung_in_a_schlussrechnung.sql).
+-- organization do nothing; a Stornorechnung reads the allowances of the invoice it cancels; the issue with
+-- allowances takes the next number of the Schlussrechnung kind's series, and its Storno stays in that series
+-- (migrations 20271204110002_deduct_the_skonto_for_anzahlung_in_a_schlussrechnung.sql and
+-- 20271204110001_issue_each_invoice_kind_from_its_number_series.sql).
 begin;
 
 insert into auth.users (
@@ -129,6 +131,17 @@ insert into ids values ('plain', public.create_invoice('38300000-0000-4000-8000-
   '38300000-0000-4000-8000-000000000010', gen_random_uuid(), '38300000-0000-4000-8000-000000000020', null, null,
   'rechnung'));
 
+-- The Schlussrechnung kind issues from its own series, the other kinds from „Standard“: the issue with
+-- allowances takes its number there, under that series' lock, and its Storno stays in it.
+insert into ids values ('final_series', (public.save_invoice_number_series('38300000-0000-4000-8000-000000000001',
+  '38300000-0000-4000-8000-000000000010', null, null, '{"name": "Schlussrechnungen", "numberPrefix": "SR-",
+  "numberWithYear": false, "numberMinDigits": 3, "nextNumber": 41, "numberYear": 2000, "active": true}') ->> 'id')::uuid);
+insert into ids select 'standard_series', series_id from public.invoice_kind_series
+where organization_id = '38300000-0000-4000-8000-000000000010' and kind = 'rechnung';
+select public.set_invoice_kind_series('38300000-0000-4000-8000-000000000001', '38300000-0000-4000-8000-000000000010',
+  jsonb_build_object('rechnung', pg_temp.id('standard_series'), 'anzahlungsrechnung', pg_temp.id('standard_series'),
+    'abschlagsrechnung', pg_temp.id('standard_series'), 'schlussrechnung', pg_temp.id('final_series')));
+
 create function pg_temp.line(p_net bigint, p_rate integer) returns jsonb language sql as $$
   select jsonb_build_object('name', 'Leistung', 'description', '', 'quantity', '1', 'unit', 'flat_rate',
     'unitPriceCents', p_net, 'priceQuantity', 1, 'taxCategory', 'S', 'taxRateBasisPoints', p_rate, 'netCents', p_net)
@@ -159,8 +172,10 @@ create function pg_temp.snapshot() returns jsonb language sql as $$
     "buyer":{"name":"Hausverwaltung Lindenhof GmbH","address":{"lines":["Hofweg 1"],"postalCode":"10117",
     "city":"Berlin","countryCode":"DE"}}}'::jsonb
 $$;
-create function pg_temp.next_number() returns text language sql as $$
-  select public.get_invoice_settings('38300000-0000-4000-8000-000000000010') ->> 'nextInvoiceNumber'
+-- The number the issue of p_name, or the Storno of an issued p_name, would take now.
+create function pg_temp.next_number(p_name text) returns text language sql as $$
+  select public.get_invoice_next_number('38300000-0000-4000-8000-000000000010', pg_temp.id(p_name))
+    ->> 'nextInvoiceNumber'
 $$;
 do $$
 declare
@@ -168,7 +183,7 @@ declare
 begin
   foreach v_name in array array['anzahlung', 'abschlag'] loop
     perform public.issue_invoice('38300000-0000-4000-8000-000000000002', '38300000-0000-4000-8000-000000000010',
-      pg_temp.id(v_name), 2, gen_random_uuid(), pg_temp.snapshot(), pg_temp.next_number(),
+      pg_temp.id(v_name), 2, gen_random_uuid(), pg_temp.snapshot(), pg_temp.next_number(v_name),
       (now() at time zone 'Europe/Berlin')::date);
   end loop;
 end;
@@ -202,7 +217,7 @@ create function pg_temp.issue_final(
   p_removed boolean default false,
   p_tiers jsonb default pg_temp.tiers(),
   p_attempt_key uuid default gen_random_uuid(),
-  p_expected_number text default pg_temp.next_number()
+  p_expected_number text default pg_temp.next_number('final')
 ) returns jsonb language sql as $$
   select public.issue_final_invoice_with_allowances(p_actor, p_organization, pg_temp.id('final'), p_version, p_attempt_key,
     pg_temp.snapshot(), p_expected_number, (now() at time zone 'Europe/Berlin')::date, pg_temp.deductions(),
@@ -297,7 +312,7 @@ from (values
 ) as cases(label, allowances, totals);
 -- A draft Anzahlung named among the deductions earns no tier: the copy never takes it.
 select pg_temp.expect_refusal('the 50 % tier through a draft Anzahlung', format(
-  'select public.issue_final_invoice_with_allowances(%L, %L, %L, 2, gen_random_uuid(), pg_temp.snapshot(), pg_temp.next_number(),
+  'select public.issue_final_invoice_with_allowances(%L, %L, %L, 2, gen_random_uuid(), pg_temp.snapshot(), pg_temp.next_number(''final''),
     (now() at time zone ''Europe/Berlin'')::date, pg_temp.deductions() || %L::jsonb, %L, %L, false, pg_temp.tiers())',
   '38300000-0000-4000-8000-000000000002', '38300000-0000-4000-8000-000000000010', pg_temp.id('final'),
   jsonb_build_array(jsonb_build_object('invoiceId', pg_temp.id('drafted'), 'taxCategory', 'S',
@@ -319,11 +334,15 @@ select pg_temp.expect_refusal('an issue prepared without the Skonto it has again
   'select pg_temp.issue_final(%L, %L, 2, %L, %L, true)', '[]',
   '{"lineNetCents":60000,"taxCents":9600,"grossCents":69600}', '38300000-0000-4000-8000-000000000002',
   '38300000-0000-4000-8000-000000000010'), 'invoice_skonto_moved');
+-- Numbered from the series a plain Rechnung takes, as the settings' legacy fields answer it: refused.
+select pg_temp.expect_refusal('a Schlussrechnung numbered from the Rechnung''s series', format(
+  'select pg_temp.issue_final(%L, %L, 2, p_expected_number => %L)', pg_temp.skonto(), pg_temp.left_over(),
+  pg_temp.next_number('plain')), 'invoice_number_moved');
 
 do $$
 declare
   v_attempt_key uuid := gen_random_uuid();
-  v_expected_number text := pg_temp.next_number();
+  v_expected_number text := pg_temp.next_number('final');
   v_answer jsonb := pg_temp.issue_final(pg_temp.skonto(), pg_temp.left_over(), 2,
     p_attempt_key => v_attempt_key, p_expected_number => v_expected_number);
 begin
@@ -342,6 +361,15 @@ begin
       where id = pg_temp.id('final')) is distinct from '(ausgestellt,57600,9192,66792)' then
     raise exception 'the Schlussrechnung was issued as % (answer %)',
       (select to_jsonb(invoice) from public.invoices invoice where invoice.id = pg_temp.id('final')), v_answer;
+  end if;
+  if (select (invoice_number, series_id) from public.invoices where id = pg_temp.id('final'))
+      is distinct from ('SR-041'::text, pg_temp.id('final_series'))
+    or (select next_number from public.invoice_number_series where id = pg_temp.id('final_series')) <> 42
+    or exists (select 1 from public.invoices where id in (pg_temp.id('anzahlung'), pg_temp.id('abschlag'))
+      and series_id is distinct from pg_temp.id('standard_series'))
+  then
+    raise exception 'the Schlussrechnung did not take the next number of its kind''s series: %',
+      (select to_jsonb(invoice) from public.invoices invoice where invoice.id = pg_temp.id('final'));
   end if;
 end;
 $$;
@@ -393,9 +421,13 @@ begin
     raise exception 'another organization read the Schlussrechnung''s Skonto';
   end if;
   perform public.cancel_invoice('38300000-0000-4000-8000-000000000002', '38300000-0000-4000-8000-000000000010',
-    pg_temp.id('final'), gen_random_uuid(), 'Falscher Rechnungsempfänger', false, pg_temp.next_number(),
+    pg_temp.id('final'), gen_random_uuid(), 'Falscher Rechnungsempfänger', false, pg_temp.next_number('final'),
     (now() at time zone 'Europe/Berlin')::date);
   select id into v_storno from public.invoices where cancels_invoice_id = pg_temp.id('final');
+  if (select (invoice_number, series_id) from public.invoices where id = v_storno)
+      is distinct from ('SR-042'::text, pg_temp.id('final_series')) then
+    raise exception 'the Stornorechnung left the Schlussrechnung''s series';
+  end if;
   if public.get_invoice_with_billing_positions('38300000-0000-4000-8000-000000000010', v_storno) -> 'allowances'
       is distinct from v_expected
     or exists (select 1 from public.invoice_allowances where invoice_id = v_storno) then

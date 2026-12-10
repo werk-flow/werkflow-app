@@ -11,7 +11,7 @@ import type { InvoiceAllowanceEntry, InvoiceDeductionEntry } from './types';
 // the whole work's net per VAT rate before the instalments are deducted
 // (lib/invoicing/calculate.ts); at issue the database checks that percentage
 // against the tiers and the amounts against the lines, mirroring this rule
-// (supabase/migrations/20271005090000_deduct_the_skonto_for_anzahlung_in_a_schlussrechnung.sql).
+// (supabase/migrations/20271204110002_deduct_the_skonto_for_anzahlung_in_a_schlussrechnung.sql).
 
 /** BT-98 and BT-97 of the allowance; the database admits only this pair. */
 const PREPAYMENT_SKONTO_REASON = { reasonCode: '95', reason: 'Skonto für Anzahlung' } as const;

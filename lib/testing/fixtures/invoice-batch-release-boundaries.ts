@@ -232,7 +232,7 @@ function answerWaiting(
       const listed = name === 'list_submitted_invoices' || name === 'list_invoice_issue_attempts';
       return { data: listed ? [] : null, error: null };
     }
-    if (name === 'get_invoice_settings') return { data: settings, error: null };
+    if (name === 'get_invoice_next_number') return { data: settings, error: null };
     if (name === 'list_submitted_invoices') {
       return {
         data: waiting.map((name, index) => ({
