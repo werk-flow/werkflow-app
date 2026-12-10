@@ -177,7 +177,8 @@ export async function takeUnplannedMaterial(
       p_reason: cleanText(input.reason) ?? input.defaultReason,
       p_notes: cleanText(input.reason),
       p_operation_id: input.operationId,
-      p_line_id: input.lineId,
+      // The web's take names no line and calls the function as it always has.
+      ...(input.lineId === null ? {} : { p_line_id: input.lineId }),
     }),
   );
   if (error) {
