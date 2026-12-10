@@ -252,7 +252,8 @@ function scriptListings(script: string, cwd: string, top: string): Listing[] {
 
 function pathText(path: unknown): string | undefined {
   if (typeof path === 'string') return path;
-  if (path instanceof URL) return fileURLToPath(path);
+  // A URL of another scheme names no local path; the real reader reports it.
+  if (path instanceof URL) return path.protocol === 'file:' ? fileURLToPath(path) : undefined;
   return Buffer.isBuffer(path) ? path.toString() : undefined;
 }
 
@@ -427,6 +428,11 @@ class Listings {
     const run = realSpawnSync(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
       cwd: this.repositoryRoot,
     });
+    // Without the list every repository read would pass unchecked.
+    if (run.exitCode !== 0)
+      throw new Error(
+        `[unit-listings] git ls-files failed in ${this.repositoryRoot}: ${run.stderr.toString().trim()}`,
+      );
     const files = new Set(run.stdout.toString().split('\0').filter(Boolean));
     const folders = new Set(['']);
     for (const listed of files) {

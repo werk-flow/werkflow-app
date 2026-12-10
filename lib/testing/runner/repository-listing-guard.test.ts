@@ -132,9 +132,16 @@ const probeEnvironment = Object.fromEntries(
 
 /** Runs probe test files through the unit runner, which loads the preload and its guard. */
 async function runProbes(...probes: string[]): Promise<{ code: number; output: string }> {
+  return runProbesWith({}, ...probes);
+}
+
+async function runProbesWith(
+  environment: Record<string, string>,
+  ...probes: string[]
+): Promise<{ code: number; output: string }> {
   const child = Bun.spawn([process.execPath, 'scripts/run-unit-tests.ts', ...probes], {
     cwd: repositoryRoot,
-    env: probeEnvironment,
+    env: { ...probeEnvironment, ...environment },
     stdout: 'pipe',
     stderr: 'pipe',
   });
@@ -418,6 +425,7 @@ test('reads what selects it', async () => {
   readFileSync(join(root, 'docs/technical/testing.md'));
   readFileSync(${JSON.stringify(temporary)});
   await Bun.file(root + '/node_modules/typescript/package.json').text();
+  await promises.readFile(new URL('https://example.test/x')).catch(() => undefined);
   await new File(['not a path'], ['AGENTS', 'md'].join('.')).text();
 });`,
   );
@@ -537,4 +545,18 @@ test('reads with a callback', async () => { await new Promise((done) => readFile
   expect(run.output).toContain(`[unit-reads] ${awaiting} reads supabase/config.toml (readFile)`);
   expect(run.output).toContain(`[unit-reads] ${promised} reads package.json (readFile)`);
   expect(run.output).toContain(`[unit-reads] ${walked} reads components/ui/button.tsx (readFileSync)`);
+});
+
+test('a read fails its file when git cannot list the repository files, instead of passing unchecked', async () => {
+  const folder = temporaryDirectory('read-guard-git-');
+  const reading = probe(
+    folder,
+    'reading.test.ts',
+    `import { test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+test('reads', () => { readFileSync(root + '/package.json', 'utf8'); });`,
+  );
+  const run = await runProbesWith({ GIT_DIR: join(folder, 'no-repository') }, reading);
+  expect(run.code, run.output).toBe(1);
+  expect(run.output).toContain('[unit-listings] git ls-files failed');
 });
