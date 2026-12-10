@@ -107,7 +107,7 @@ language sql as $$
   select null from public.finalize_document_upload(('71800000-0000-4000-8000-00000000000' || p_actor)::uuid,
     '71800000-0000-4000-8000-000000000010', p_document_id::uuid, null,
     '71800000-0000-4000-8000-000000000010/' || p_document_id || '/unterschrift.png',
-    'Unterschrift.png', 'Unterschrift.png', 'photo', 'image/png', 20,
+    'Unterschrift-' || p_document_id || '.png', 'Unterschrift-' || p_document_id || '.png', 'photo', 'image/png', 20,
     'job', '71800000-0000-4000-8000-000000000020')
 $$;
 grant execute on function pg_temp.register(int, text) to service_role;
