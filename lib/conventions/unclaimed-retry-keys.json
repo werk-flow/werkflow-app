@@ -43,7 +43,6 @@
   "public.create_purchase_order(uuid, uuid, uuid, uuid, uuid, uuid, uuid, text, text, text, jsonb)",
   "public.create_service_case(uuid, uuid, jsonb, uuid, uuid)",
   "public.create_time_account_policy_version(uuid, uuid, text, boolean, date, time_absence_treatment, time_absence_treatment, time, time, jsonb, jsonb, jsonb, uuid, uuid, text)",
-  "public.create_time_correction_request(uuid, uuid, uuid, uuid, text, text, text, text, jsonb, jsonb, jsonb, jsonb)",
   "public.decide_order_extra(uuid, uuid, uuid, integer, uuid, text, text, bigint)",
   "public.decide_time_account_adjustment(uuid, uuid, bigint, time_period_finding_decision, text, uuid, uuid)",
   "public.decide_time_correction(uuid, uuid, uuid, bigint, text, text, jsonb)",

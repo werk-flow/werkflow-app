@@ -475,6 +475,40 @@ Decided for werk-flow/werkflow-planning#835. It closes the race the photo amendm
 - **The deletion read has no time bound.** An index of permanent deletions by organization and document id serves it. The claim keeps its digest and time, and a resend compares only the digest, so a claim stays readable by this release and the previous one across a deploy or a rollback.
 - **The web's upload** gets the same refusal when its finalize reaches the database, and answers it as a saved upload. A web finalize whose staged bytes are gone still answers `file_missing` before the database, as before.
 
+## Amendment 2026-12-09: the phone files its own correction request
+
+Decided for werk-flow/werkflow-planning#715. This replaces "A field sync kind for correction requests, which the native client needs, waits for V2" in the [late events amendment](#amendment-2026-11-09-late-offline-time-events-need-the-users-correction-request). The `Zeitkorrektur` a `correction_required` answer offers is filed through this kind on the native client.
+
+- **Kind.** `time.correction_request` files one `Zeitkorrektur` of the caller's own recorded time for the office to decide. Its payload is the web action's input without the organization and the operation id: the subject's employee record, the correction kind, the reason, the source or calendar boundaries, and the proposed facts. The web's Server Action and the kind call one core with an established caller, so the same input files the same request.
+- **Own time only.** The subject must be the caller's own employee record, for every role. A reassignment, another person's record, fact or source, and a foreign organization's record answer `rejected` with `forbidden`. Admin and Büro still file for others on the web.
+- **Refusals.** A proposal whose before or proposed time lies in a closed period answers `rejected` with `closed_period`, before anything is written, on the web too. A source or timeline that changed after capture answers `conflict` with `version_conflict`. A proposal that breaks a correction rule answers `rejected` with `invalid`. A read that cannot complete answers `retry`. The kind's map names every refusal of the core, so an unmapped one fails type checking.
+- **Idempotency.** The envelope's `operationId` is the request's operation id. The server stores a hash of the submitted content with it: the parsed payload and organization, never facts derived from recorded time, so an office change after the first send never makes a resend look new. The same id from the same person with the same hash answers `replayed`. Another hash, another person or another organization answers `rejected` with `idempotency_conflict`. An operation filed before the hash existed keeps answering `replayed`. The web action stores the same hash.
+- **Not added.** No outcome code, no read and no envelope field. The payload schema stays beside its kind in `lib/field-sync/`, as the other kinds' do, until the activity selection it builds on moves into `@werkflow/contracts`; the package names the kind.
+
+## Amendment 2026-12-09: correction request refusals the database settles
+
+Decided for werk-flow/werkflow-planning#715 after review. It refines [the phone files its own correction request](#amendment-2026-12-09-the-phone-files-its-own-correction-request).
+
+- **A coworker's fact.** A fact naming another person inside the caller's own request is a malformed proposal and answers `rejected` with `invalid`, as on the web. Another person's record, source or reassignment still answers `forbidden`.
+- **A month closed during the send.** The database function backs the closed-period refusal: a new request takes the lock a period close takes and refuses a proposed time in a closed month with `period_closed`. A close and a request then see each other; the close refuses while the request is open.
+- **An open request on the same source.** A new operation for a source another open request already covers answers `conflict` with `version_conflict`, never `retry`.
+- **Only the filing answers a resend.** An operation id a withdrawal or a decision used answers `rejected` with `idempotency_conflict`.
+
+## Amendment 2026-12-09: a deletion's recorded time in a closed month
+
+Decided for werk-flow/werkflow-planning#715 after review. It narrows [correction request refusals the database settles](#amendment-2026-12-09-correction-request-refusals-the-database-settles).
+
+- **Recorded facts count.** A deletion proposes no fact, so the database function checks the recorded facts of a new request too, as the application guard does. A request with either in a closed month answers `rejected` with `closed_period`.
+- **The close's own rule is unchanged.** The close's pending-correction check reads proposed facts only. A pending deletion therefore does not hold a close, and its approval is then refused by the application guard. Changing the close is outside this issue.
+
+## Amendment 2026-12-10: the correction request claims its operation id
+
+Decided for werk-flow/werkflow-planning#715 with the E7 lead. It replaces the stored hash of [the phone files its own correction request](#amendment-2026-12-09-the-phone-files-its-own-correction-request), "Idempotency".
+
+- **The claim.** The database function claims the operation id with the shared write attempt claim after its actor check, as every write function with a retry key does ([code quality](../technical/code-quality.md), "Write related rows"). Its request is the submitted content without the organization, the actor and the operation id: the subject's employee record, the correction kind, the reason, the source, the proposed facts and the calendar boundaries. The same request from the same person answers `replayed`. Another request or another person under that id answers `rejected` with `idempotency_conflict`, and the web shows the same sentence as before.
+- **Earlier operations.** An operation filed before the claim existed has none. Its resend claims the id and meets the stored request, so it still answers `replayed`, and only to its own person.
+- **A read that cannot complete.** A failed read of the subject's employee record or membership answers `retry` with `unavailable`, never `forbidden`.
+
 ## Amendment 2026-12-10: booking material on a job's line
 
 Decided for werk-flow/werkflow-planning#717. The phone books a take, use or return of material, also without signal, through the cores of the web's material dialog (`lib/inventory/job-material-booking.ts`): the same checks, refusals and database functions.
