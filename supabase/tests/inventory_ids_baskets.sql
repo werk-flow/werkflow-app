@@ -1,5 +1,5 @@
 -- The baskets a wholesaler shop returns through IDS Connect
--- (werk-flow/werkflow-planning#829, migration 20271020200000_receive_ids_baskets.sql):
+-- (werk-flow/werkflow-planning#829, migration 20271204110004_receive_ids_baskets.sql):
 -- the table is server-only and keeps every reference inside its organization;
 -- receive_ids_basket stores a post once, under the token's row alone, never for
 -- an unknown, used or expired token, and stores no content when the opening

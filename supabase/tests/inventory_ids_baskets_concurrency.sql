@@ -1,5 +1,5 @@
 -- Two concurrent posts of one IDS Connect token store one basket
--- (werk-flow/werkflow-planning#829, migration 20271020200000_receive_ids_baskets.sql).
+-- (werk-flow/werkflow-planning#829, migration 20271204110004_receive_ids_baskets.sql).
 -- The first session claims the basket and keeps its transaction open. The
 -- second session's post waits on that claim itself; once the first commits,
 -- the second matches nothing and answers unbekannt, and the stored basket is
