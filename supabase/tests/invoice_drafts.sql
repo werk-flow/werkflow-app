@@ -380,6 +380,117 @@ select pg_temp.expect_refusal('delete the history as owner',
   'delete from public.invoice_events where organization_id = ''38050000-0000-4000-8000-000000000010''',
   'event_ledger_history_immutable');
 
+savepoint deposit_prefill;
+
+-- The server prefill writes an ordinary, unnumbered draft. Replaying a create
+-- returns the original draft and never inserts or replaces its lines.
+do $$
+declare
+  v_actor uuid := '38050000-0000-4000-8000-000000000002';
+  v_org uuid := '38050000-0000-4000-8000-000000000010';
+  v_client uuid := '38050000-0000-4000-8000-000000000020';
+  v_job uuid := '38050000-0000-4000-8000-000000000050';
+  v_attempt uuid := gen_random_uuid();
+  v_invalid_attempt uuid := gen_random_uuid();
+  v_id uuid;
+  v_offer uuid;
+  v_document uuid := gen_random_uuid();
+  v_version integer;
+  v_order uuid;
+  v_scope jsonb;
+  v_tier jsonb := '{"prepaymentShareBasisPoints":3000,"skontoBasisPoints":300}';
+  v_retry uuid;
+  v_lines jsonb := '[{"name":"Anzahlung 30 % gemäß Angebot ANG-2037-001","description":"","quantity":"1","unit":"flat_rate","unitPriceCents":3001,"priceQuantity":1,"taxRateBasisPoints":1900,"taxCategory":"S","netCents":3001}]';
+  v_totals jsonb := '{"lineNetCents":3001,"taxCents":570,"grossCents":3571}';
+begin
+  if has_function_privilege('authenticated', 'public.create_prefilled_deposit_invoice(uuid,uuid,uuid,uuid,text,uuid,jsonb,jsonb,jsonb)', 'EXECUTE')
+    or has_function_privilege('anon', 'public.create_prefilled_deposit_invoice(uuid,uuid,uuid,uuid,text,uuid,jsonb,jsonb,jsonb)', 'EXECUTE') then
+    raise exception 'a browser role can execute the deposit prefill function';
+  end if;
+  set local role service_role;
+  perform pg_temp.expect_refusal('prefill as employee', format(
+    'select public.create_prefilled_deposit_invoice(%L, %L, %L, %L, %L, %L, %L, %L, %L)',
+    '38050000-0000-4000-8000-000000000003', v_org, v_attempt, v_client, 'job', v_job, null, v_lines, v_totals
+  ), 'not_authorized');
+  perform pg_temp.expect_refusal('prefill with another organization''s job', format(
+    'select public.create_prefilled_deposit_invoice(%L, %L, %L, %L, %L, %L, %L, %L, %L)',
+    v_actor, v_org, v_attempt, v_client, 'job', '38050000-0000-4000-8000-000000000059', null, v_lines, v_totals
+  ), 'work_not_found');
+  v_offer := public.create_offer(v_actor, v_org, gen_random_uuid(), 'Heizung tauschen',
+    v_client, null, null, 'job', v_job);
+  perform public.update_offer(v_actor, v_org, v_offer, 1, gen_random_uuid(), 'Heizung tauschen', null, null, null,
+    (now() at time zone 'Europe/Berlin')::date + 30, '', '', v_actor, jsonb_build_array(v_tier));
+  perform public.save_offer_content(v_actor, v_org, v_offer, 1, gen_random_uuid(),
+    '[{"title":"Montage","netCents":10001,"positions":[{"kind":"free","name":"Montage",
+      "description":"","quantity":"1","unit":"piece","unitLabel":"Stk.","unitPriceCents":10001,
+      "priceQuantity":1,"taxRateBasisPoints":1900,"amountCents":10001,
+      "positionType":{"kind":"normal"}}]}]'::jsonb,
+    '{"netCents":10001,"taxCents":1900,"grossCents":11901,"positionTypes":true}');
+  select version into v_version from public.offers where organization_id = v_org and id = v_offer;
+  perform public.send_offer(v_actor, v_org, v_offer, v_version,
+    (select content_version from public.offers where organization_id = v_org and id = v_offer),
+    gen_random_uuid(), 'post', (now() at time zone 'Europe/Berlin')::date, 'Hausverwaltung Lindenhof GmbH',
+    'Hofweg 1, 10117 Berlin', '{"positionTypes":true,"adjustments":true,"skontoTiers":true}', v_document,
+    v_org || '/' || v_document || '/Angebot.pdf', 'Angebot.pdf', 2048, repeat('c', 64));
+  select version into v_version from public.offers where organization_id = v_org and id = v_offer;
+  perform public.accept_offer_with_skonto_choice(v_actor, v_org, v_offer, v_version, gen_random_uuid(),
+    1, 'Erika Musterfrau', (now() at time zone 'Europe/Berlin')::date, 'unterschrift', '', '{}',
+    '{"netCents":10001,"taxCents":1900,"grossCents":11901}', jsonb_build_object('tier', v_tier));
+  select version into v_version from public.offers where organization_id = v_org and id = v_offer;
+  v_order := (public.convert_offer_to_work(v_actor, v_org, v_offer, v_version,
+    gen_random_uuid(), 'offer_work', 'Heizung tauschen') ->> 'orderId')::uuid;
+  v_scope := jsonb_build_object('chosenTier', v_tier, 'sourceIds', jsonb_build_array(v_order));
+
+  perform pg_temp.expect_refusal('prefill with an old tier', format(
+    'select public.create_prefilled_deposit_invoice(%L, %L, %L, %L, %L, %L, %L, %L, %L)',
+    v_actor, v_org, v_attempt, v_client, 'job', v_job, null, '[]', v_totals
+  ), 'invoice_deposit_changed');
+  perform pg_temp.expect_refusal('prefill with an old scope', format(
+    'select public.create_prefilled_deposit_invoice(%L, %L, %L, %L, %L, %L, %L, %L, %L)',
+    v_actor, v_org, v_attempt, v_client, 'job', v_job, jsonb_set(v_scope, '{sourceIds}', '[]'), v_lines, v_totals
+  ), 'invoice_deposit_changed');
+  v_id := public.create_prefilled_deposit_invoice(v_actor, v_org, v_attempt, v_client, 'job', v_job,
+    v_scope, v_lines, v_totals);
+  v_retry := public.create_prefilled_deposit_invoice(v_actor, v_org, v_attempt, v_client, 'job', v_job,
+    null, '[]', '{"lineNetCents":0,"taxCents":0,"grossCents":0}');
+  perform pg_temp.expect_refusal('prefill retry with changed work', format(
+    'select public.create_prefilled_deposit_invoice(%L, %L, %L, %L, %L, %L, %L, %L, %L)',
+    v_actor, v_org, v_attempt, v_client, 'job', '38050000-0000-4000-8000-000000000051', null, '[]', v_totals
+  ), 'attempt_changed');
+  if v_id is null or v_retry is distinct from v_id then
+    raise exception 'a retried deposit create did not return its first draft';
+  end if;
+  if not exists (
+    select 1 from public.invoices invoice where invoice.organization_id = v_org and invoice.id = v_id
+      and invoice.kind = 'anzahlungsrechnung' and invoice.status = 'entwurf' and invoice.version = 1
+      and invoice.invoice_number is null and invoice.line_net_cents = 3001
+      and invoice.tax_cents = 570 and invoice.gross_cents = 3571
+  ) then
+    raise exception 'the prefilled deposit did not start as an unnumbered draft with its computed totals';
+  end if;
+  if (select count(*) from public.invoice_lines where organization_id = v_org and invoice_id = v_id)
+    is distinct from 1::bigint or not exists (
+      select 1 from public.invoice_lines where organization_id = v_org and invoice_id = v_id
+        and name = 'Anzahlung 30 % gemäß Angebot ANG-2037-001' and net_cents = 3001 and tax_rate_basis_points = 1900
+    ) then
+    raise exception 'the deposit prefill or its replay changed the expected line';
+  end if;
+  perform pg_temp.expect_refusal('prefill with an invalid line', format(
+    'select public.create_prefilled_deposit_invoice(%L, %L, %L, %L, %L, %L, %L, %L, %L)',
+    v_actor, v_org, v_invalid_attempt, v_client, 'job', v_job, v_scope, jsonb_set(v_lines, '{0,name}', '""'), v_totals
+  ), '23514');
+  if exists (select 1 from public.invoice_events where organization_id = v_org and attempt_key = v_invalid_attempt)
+    or (select count(*) from public.invoices where organization_id = v_org and kind = 'anzahlungsrechnung')
+      is distinct from 1::bigint then
+    raise exception 'a refused prefill left a deposit draft or a creation event behind';
+  end if;
+  reset role;
+end;
+$$;
+
+rollback to savepoint deposit_prefill;
+release savepoint deposit_prefill;
+
 -- Deleting an organization removes its invoices with their lines and history.
 delete from public.organizations where id = '38050000-0000-4000-8000-000000000010';
 do $$

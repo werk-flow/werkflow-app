@@ -12,6 +12,7 @@ import { writeRefusalFor } from '@/lib/supabase/write-refusal';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import { draftAmountsOrNull, storedDraftLines } from './amounts';
+import { draftOfAttempt } from './draft-attempt';
 import { readHeldBillingPositions } from './billing-position-reads';
 import {
   billingPositionCorrectionsSchema,
@@ -87,24 +88,6 @@ async function readPositionCorrections(orgId: string, work: BillingWork) {
 }
 
 const loadFailed: ActionFailure = { success: false, error: 'load_failed' };
-
-/** The draft the caller's press created; null for none, `load_failed` for a failed read. */
-async function draftOfAttempt(
-  orgId: string,
-  userId: string,
-  attemptKey: string,
-): Promise<string | null | 'load_failed'> {
-  const { data, error } = await createSupabaseAdminClient().rpc('get_invoice_created_by_attempt', {
-    p_organization_id: orgId,
-    p_actor_id: userId,
-    p_attempt_key: attemptKey,
-  });
-  if (error) {
-    logError('createInvoiceDraftFromStep: get_invoice_created_by_attempt failed', error);
-    return 'load_failed';
-  }
-  return data;
-}
 
 /**
  * A draft of a plain Rechnung or Abschlagsrechnung from the step's billable

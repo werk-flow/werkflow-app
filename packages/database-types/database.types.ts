@@ -21796,6 +21796,20 @@ export type Database = {
         };
         Returns: string[];
       };
+      create_prefilled_deposit_invoice: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_client_id: string;
+          p_expected_scope: Json;
+          p_lines: Json;
+          p_organization_id: string;
+          p_totals: Json;
+          p_work_id: string;
+          p_work_kind: string;
+        };
+        Returns: string;
+      };
       create_project_with_template: {
         Args: {
           p_actor_id: string;
