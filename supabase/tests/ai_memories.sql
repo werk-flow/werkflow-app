@@ -243,6 +243,62 @@ end;
 $$;
 
 -- A suspended member writes nothing; a removed member's note goes with their membership.
+savepoint suspension_after_transaction_start;
+set local role service_role;
+do $$
+declare
+  v_org constant uuid := 'ae700000-0000-4000-8000-000000000010';
+  v_author constant uuid := 'ae700000-0000-4000-8000-000000000002';
+  v_thread constant uuid := 'ae700000-0000-4000-8000-000000000020';
+  v_run uuid;
+begin
+  select started.run_id into v_run
+  from public.start_ai_turn(v_org, v_author, v_thread, 'Merken',
+    'suspension-turn', 'Merk dir das', 1000000) started;
+  perform public.record_ai_approval(v_org, v_author, v_run, 'suspension-turn:tool:1', 'toolu_suspension',
+    'merken', '{"aktion":"hinzufuegen","neu":"Neue Notiz"}',
+    '{"revision":2,"label":"Merken","control":"confirm","outcome":"ok","approval":{"title":"Notiz","fields":[]}}',
+    'ledger:suspension', 'claude-haiku-5-5', 'v1', 'tool_call_merken_ok');
+  perform public.settle_ai_run(v_org, v_run, 'succeeded');
+end;
+$$;
+reset role;
+
+-- Only scheduled_for is compared to the access check's clock.
+insert into public.personnel_access_lifecycles (
+  organization_id, employee_record_id, state, state_effective_at, scheduled_state, scheduled_for
+)
+select organization_id, id, 'active', now(), 'suspended', pg_catalog.clock_timestamp()
+from public.employee_records
+where organization_id = 'ae700000-0000-4000-8000-000000000010' and user_id = 'ae700000-0000-4000-8000-000000000002';
+
+set local role service_role;
+do $$
+declare
+  v_org constant uuid := 'ae700000-0000-4000-8000-000000000010';
+  v_author constant uuid := 'ae700000-0000-4000-8000-000000000002';
+  v_thread constant uuid := 'ae700000-0000-4000-8000-000000000020';
+  v_arguments jsonb := (select jsonb_build_object(id::text, '{"aktion":"hinzufuegen","neu":"Neue Notiz"}'::jsonb)
+    from public.ai_approvals
+    where organization_id = v_org and thread_id = v_thread and item_key = 'suspension-turn:tool:1');
+  v_save_refusal text;
+  v_approval_refusal text;
+begin
+  v_save_refusal := pg_temp.save(v_org, v_author, 15, 'Gesperrt', null);
+  begin
+    perform public.decide_ai_card(v_org, v_author, v_thread, 'approve', v_arguments);
+  exception when raise_exception then
+    v_approval_refusal := sqlerrm;
+  end;
+  if v_save_refusal is distinct from 'ai_actor_without_access'
+    or v_approval_refusal is distinct from 'ai_actor_without_access' then
+    raise exception 'A suspension due after transaction start must block both note writes (save %, approval %)',
+      v_save_refusal, v_approval_refusal;
+  end if;
+end;
+$$;
+rollback to savepoint suspension_after_transaction_start;
+
 insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
 values ('ae700000-0000-4000-8000-000000000011', (select id from public.employee_records
   where organization_id = 'ae700000-0000-4000-8000-000000000011' and user_id = 'ae700000-0000-4000-8000-000000000002'),
