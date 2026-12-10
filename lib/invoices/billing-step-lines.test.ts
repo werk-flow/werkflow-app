@@ -180,8 +180,48 @@ describe('a draft takes each billable position no other invoice bills', () => {
       'nothing_billable',
     ],
   ] as const)('%s', (_label, taken, stepId, kind, expected) => {
-    expect(ids(positionsToDraft(positions, taken, stepId, kind))).toEqual(
+    expect(ids(positionsToDraft(positions, taken, stepId, kind, []))).toEqual(
       typeof expected === 'string' ? expected : [...expected],
     );
+  });
+});
+
+describe('a draft bills only the quantity corrections left on the original position', () => {
+  test.each(['rechnung', 'abschlagsrechnung', 'schlussrechnung'] as const)(
+    '%s nets multiple hand-backs and never drafts the correction separately',
+    (kind) => {
+      const original = position('80');
+      const corrections = [
+        { positionId: position('81').id, correctsPositionId: original.id, quantity: '-0.500' },
+        { positionId: position('82').id, correctsPositionId: original.id, quantity: '-0.375' },
+      ];
+      const result = positionsToDraft(
+        [
+          original,
+          position('81', { stepId: STEP_2, quantity: '-0.500' }),
+          position('82', { stepId: STEP_2, quantity: '-0.375' }),
+        ],
+        [],
+        STEP_1,
+        kind,
+        corrections,
+      );
+      expect(result).toEqual([{ ...original, quantity: '1.625', amountCents: 2031 }]);
+      expect(
+        positionsToDraft([original], [], STEP_1, kind, [
+          { positionId: position('81').id, correctsPositionId: original.id, quantity: '-2.500' },
+        ]),
+      ).toBe('nothing_billable');
+    },
+  );
+
+  test('an unlinked negative position remains a credit and a corrected credit keeps its sign', () => {
+    const original = position('80', { quantity: '-2.500', amountCents: -3125 });
+    expect(
+      positionsToDraft([original], [], STEP_1, 'rechnung', [
+        { positionId: position('81').id, correctsPositionId: original.id, quantity: '1.000' },
+      ]),
+    ).toEqual([{ ...original, quantity: '-1.5', amountCents: -1875 }]);
+    expect(positionsToDraft([original], [], STEP_1, 'rechnung', [])).toEqual([original]);
   });
 });

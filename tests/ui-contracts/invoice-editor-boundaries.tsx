@@ -250,6 +250,7 @@ export function InvoiceDeliveriesContractFixture({
             cancelled
               ? null
               : {
+                  preferPost: false,
                   recipient: 'erika.musterfrau@lindenhof.example',
                   subject: 'Rechnung RE-2037-001 – Haustechnik Sonnenberg GmbH',
                   text: 'Guten Tag,',

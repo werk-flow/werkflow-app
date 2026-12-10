@@ -61,7 +61,7 @@ type CiJobSpec = {
   prepare: readonly PrepareStep[];
   /** Its whole time, setup included, as ci.yml's `timeout-minutes`; every runner ends it then. */
   timeoutMinutes: number;
-  /** Whether it reads GitHub with the run's token (GH_TOKEN): the queue's runs, open PRs' migrations, labels. */
+  /** Whether it reads GitHub with the run's token (GH_TOKEN): the queue's runs, open PRs' migrations, labels, the held run's jobs. */
   githubToken: boolean;
   /**
    * Whether a passed result for an identical tree, group list and list-growth approval stands for
@@ -129,7 +129,7 @@ export const CI_DAG: Readonly<Record<CiJob, CiJobSpec>> = {
     reusable: false,
     prepare: ['install'],
     timeoutMinutes: 110,
-    githubToken: false,
+    githubToken: true,
   },
   // A shard serves the fast job's build, so it needs that job instead of polling for it.
   browser: {

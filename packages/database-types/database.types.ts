@@ -1872,6 +1872,8 @@ export type Database = {
           customer_number: string | null;
           email: string | null;
           id: string;
+          invoice_delivery: string;
+          invoice_email: string | null;
           name: string;
           notes: string | null;
           organization_id: string;
@@ -1887,6 +1889,8 @@ export type Database = {
           customer_number?: string | null;
           email?: string | null;
           id?: string;
+          invoice_delivery?: string;
+          invoice_email?: string | null;
           name: string;
           notes?: string | null;
           organization_id: string;
@@ -1902,6 +1906,8 @@ export type Database = {
           customer_number?: string | null;
           email?: string | null;
           id?: string;
+          invoice_delivery?: string;
+          invoice_email?: string | null;
           name?: string;
           notes?: string | null;
           organization_id?: string;
@@ -22895,6 +22901,14 @@ export type Database = {
         Args: { p_kind: string; p_organization_id: string; p_work_id: string };
         Returns: Json;
       };
+      get_work_billing_position_corrections: {
+        Args: {
+          p_organization_id: string;
+          p_work_id: string;
+          p_work_kind: string;
+        };
+        Returns: Json;
+      };
       get_work_charging_bases: {
         Args: { p_kind: string; p_organization_id: string; p_work_id: string };
         Returns: Json;
@@ -24263,6 +24277,15 @@ export type Database = {
         Returns: Json;
       };
       read_organization_export_page: {
+        Args: {
+          p_after: Json;
+          p_limit: number;
+          p_organization_id: string;
+          p_table: string;
+        };
+        Returns: Json;
+      };
+      read_organization_export_page_with_invoice_delivery: {
         Args: {
           p_after: Json;
           p_limit: number;
@@ -26012,6 +26035,8 @@ export type Database = {
           customer_number: string | null;
           email: string | null;
           id: string;
+          invoice_delivery: string;
+          invoice_email: string | null;
           name: string;
           notes: string | null;
           organization_id: string;
@@ -27257,6 +27282,8 @@ export type Database = {
           customer_number: string | null;
           email: string | null;
           id: string;
+          invoice_delivery: string;
+          invoice_email: string | null;
           name: string;
           notes: string | null;
           organization_id: string;
