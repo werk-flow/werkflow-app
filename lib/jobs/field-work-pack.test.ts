@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   isFieldWorkPackReadOnly,
   projectFieldWorkPackJob,
+  projectFieldClient,
   sanitizeFieldInstructionItems,
 } from './field-work-pack';
 import type { JobInstructionItemWithDetails, JobWithDetails } from './types';
@@ -59,6 +60,8 @@ describe('field work pack projection', () => {
         name: 'Beispiel GmbH',
         clientType: 'gewerblich',
         customerNumber: null,
+        invoiceEmail: 'billing-secret@lindenhof.example',
+        invoiceDelivery: 'post',
         phone: '+49123456',
         email: 'office@example.test',
         address: null,
@@ -262,4 +265,25 @@ describe('field work pack projection', () => {
     expect(isTerminalWorkExecutionState('handed_over')).toBe(true);
     expect(isTerminalWorkExecutionState('cancelled')).toBe(true);
   });
+});
+
+// A field worker's customer projection never carries the invoice mailbox or preference.
+test('assigned work hides the customer invoice delivery details', () => {
+  const client = projectFieldClient({
+    id: 'customer',
+    organizationId: 'organization',
+    name: 'Erika Musterfrau',
+    clientType: 'privat',
+    customerNumber: null,
+    email: null,
+    phone: null,
+    invoiceEmail: 'billing-secret@lindenhof.example',
+    invoiceDelivery: 'post',
+    address: null,
+    notes: null,
+    createdAt: STAMP,
+    updatedAt: STAMP,
+  });
+  expect(client.invoiceEmail).toBeNull();
+  expect(client.invoiceDelivery).toBe('email');
 });

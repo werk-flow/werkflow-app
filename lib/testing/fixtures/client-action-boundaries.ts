@@ -179,3 +179,72 @@ assert.deepEqual(await createClient({ name: 'Neukundin', clientType: 'privat', p
   matches: [{ clientId: foreignClientId, clientName: 'Fremder Kunde', matchedOn: ['phone'] }],
   moreMatches: false,
 });
+
+// Invoice delivery details stay on the manager-only customer record.
+signInAs(world, 'employee');
+await assertRefused(
+  world,
+  [
+    [
+      'invoice delivery save',
+      () =>
+        updateClient(ownClientId, { invoiceEmail: 'rechnung@lindenhof.example', invoiceDelivery: 'post' }),
+    ],
+  ],
+  { success: false, error: 'not_authorized' },
+  'none',
+);
+signInAs(world, 'buero');
+await assertRefused(
+  world,
+  [
+    [
+      'foreign invoice delivery save',
+      () => updateClient(foreignClientId, { invoiceEmail: 'rechnung@lindenhof.example' }),
+    ],
+  ],
+  { success: false, error: 'client_not_found' },
+  'reads',
+);
+for (const invoiceEmail of [
+  'kein Postfach',
+  'a@example.com,b@example.com',
+  'a'.repeat(250) + '@example.com',
+  'a'.repeat(65) + '@example.com',
+]) {
+  assert.deepEqual(
+    await createClient({ name: 'Invoice address', clientType: 'privat', invoiceEmail }, true),
+    { success: false, error: 'invalid_input' },
+  );
+  assert.deepEqual(await updateClient(ownClientId, { invoiceEmail }), {
+    success: false,
+    error: 'invalid_input',
+  });
+}
+world.rpc = ({ name, args }) => {
+  assert.equal(name, 'update_client_master');
+  assert.equal(args.p_organization_id, ORGANIZATION_A);
+  assert.deepEqual(args.p_changes, { invoice_email: null, invoice_delivery: 'email' });
+  return {
+    data: {
+      id: ownClientId,
+      organization_id: ORGANIZATION_A,
+      invoice_email: null,
+      invoice_delivery: 'email',
+    },
+    error: null,
+  };
+};
+assert.ok((await updateClient(ownClientId, { invoiceEmail: '', invoiceDelivery: 'email' })).success);
+const deliveryClient = await createClient(
+  {
+    name: 'Invoice address',
+    clientType: 'privat',
+    invoiceEmail: ' rechnung@lindenhof.example ',
+    invoiceDelivery: 'post',
+  },
+  true,
+);
+assert.ok(deliveryClient.success);
+assert.equal(deliveryClient.client.invoiceEmail, 'rechnung@lindenhof.example');
+assert.equal(deliveryClient.client.invoiceDelivery, 'post');

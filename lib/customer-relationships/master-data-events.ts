@@ -28,6 +28,8 @@ const FIELD_LABELS: Record<string, string> = {
   customer_number: 'Kundennummer',
   address: 'Adresse',
   email: 'E-Mail',
+  invoice_email: 'Rechnungs-E-Mail',
+  invoice_delivery: 'Rechnungsversand',
   phone: 'Telefon',
   street: 'Straße',
   postal_code: 'PLZ',
@@ -80,6 +82,8 @@ const CLIENT_TYPES = ['privat', 'gewerblich'] as const;
 
 function shownValue(field: string, value: string | null): string {
   if (value === null || value.trim() === '') return 'leer';
+  if (field === 'invoice_delivery' && (value === 'email' || value === 'post'))
+    return value === 'email' ? '„Per E-Mail“' : '„Per Post“';
   // A type a later release adds shows as stored.
   const clientType = field === 'client_type' ? CLIENT_TYPES.find((type) => type === value) : undefined;
   if (clientType) return `„${CLIENT_TYPE_LABELS[clientType]}“`;
