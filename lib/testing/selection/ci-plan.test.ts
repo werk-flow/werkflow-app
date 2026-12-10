@@ -1,5 +1,5 @@
 // CI runs the browser groups a change can break, and everything when it cannot tell.
-// check:changed scans .github/actions/** .github/{workflows,held-workflows}/* package.json tests/{ui-contracts,golden}/**/*.spec.ts lib/**/*.test.{ts,tsx,mjs} apps/mobile/src/**/*.test.{ts,tsx}
+// check:changed scans .github/actions/** .github/{workflows,held-workflows}/* package.json tests/{ui-contracts,golden}/**/*.spec.ts {lib,packages}/**/*.test.{ts,tsx,mjs} apps/mobile/src/**/*.test.{ts,tsx}
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

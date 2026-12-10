@@ -1,5 +1,5 @@
 // Rule test: every spec file is a registered group with its scopes.
-// check:changed scans tests/{ui-contracts,golden,audit}/**/*.spec.ts lib/**/*.test.{ts,tsx,mjs} apps/mobile/src/**/*.test.{ts,tsx}
+// check:changed scans tests/{ui-contracts,golden,audit}/**/*.spec.ts {lib,packages}/**/*.test.{ts,tsx,mjs} apps/mobile/src/**/*.test.{ts,tsx}
 import { describe, expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';

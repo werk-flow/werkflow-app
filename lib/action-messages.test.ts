@@ -1,4 +1,4 @@
-// check:changed scans {app,components,hooks,lib,supabase/migrations}/**
+// check:changed scans {app,components,hooks,lib,packages,supabase/migrations}/**
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
