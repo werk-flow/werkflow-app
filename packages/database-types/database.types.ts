@@ -21989,6 +21989,7 @@ export type Database = {
           p_organization_id: string;
           p_proposed_snapshot: Json;
           p_reason: string;
+          p_request?: Json;
           p_responsibility_snapshot?: Json;
           p_source_fingerprint: string;
           p_source_scope_key: string;
