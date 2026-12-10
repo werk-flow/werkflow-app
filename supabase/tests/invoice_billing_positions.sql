@@ -407,8 +407,8 @@ from (values
 ) as cases(label, kind, lines);
 
 -- The server reads job 50's two steps. Before its Schlussrechnung is created, a correction of step 2 that
--- credits the Spülung is frozen as step 3: the Schlussrechnung that would miss the credit is refused. A
--- Rechnung of one step takes only that step's positions and does not count the work's steps.
+-- hands back the Spülung is frozen as step 3: the Schlussrechnung read before that hand-back is refused. A
+-- Rechnung also checks corrections under the billing-step lock, without requiring the step count.
 reset role;
 set local session_replication_role = replica;
 insert into public.billing_steps (id, organization_id, job_id, number, corrects_step_id, attempt_key, created_by)
@@ -419,7 +419,8 @@ insert into public.billing_step_positions (id, organization_id, step_id, positio
   name, unit, unit_label, quantity, decision, exclusion_reason, unit_price_cents, price_quantity,
   tax_rate_basis_points, amount_cents) values
 ('46200000-0000-4000-8000-000000000088', '46200000-0000-4000-8000-000000000010',
- '46200000-0000-4000-8000-000000000073', 1, 'auftragsumfang', gen_random_uuid(), 'Spülung', 'flat_rate',
+ '46200000-0000-4000-8000-000000000073', 1, 'auftragsumfang',
+ (select order_line_id from public.billing_step_positions where id = '46200000-0000-4000-8000-000000000086'), 'Spülung', 'flat_rate',
  'psch', -1.000, 'billable', null, 15000, 1, 1900, -15000);
 set local session_replication_role = origin;
 set local role service_role;
@@ -433,7 +434,7 @@ select pg_temp.expect_refusal('a Schlussrechnung that counts no step', format('s
   ''schlussrechnung'', %L, p_expected => 0)', pg_temp.lines('83', '85')), 'invalid_input');
 insert into ids values ('one_step', pg_temp.from_step('72', 'rechnung', pg_temp.lines('84'), p_expected => 3));
 -- The refused press, repeated with the same key after the steps are read again, creates the draft.
-insert into ids values ('schluss', pg_temp.from_step('71', 'schlussrechnung', pg_temp.lines('83', '85', '88'),
+insert into ids values ('schluss', pg_temp.from_step('71', 'schlussrechnung', pg_temp.lines('83', '85'),
   '46200000-0000-4000-8000-000000000102', p_expected => 3));
 select pg_temp.expect_refusal(label, format('select pg_temp.from_step(''71'', %L, %L)', kind, lines),
   'billing_position_invoiced')
@@ -445,9 +446,9 @@ do $$
 begin
   if pg_temp.holders('83') is distinct from array['abschlag', 'schluss']
     or pg_temp.holders('85') is distinct from array['schluss']
-    or pg_temp.holders('88') is distinct from array['schluss']
+    or pg_temp.holders('88') is distinct from array[]::text[]
     or (select kind from public.invoices where id = pg_temp.id('schluss')) is distinct from 'schlussrechnung' then
-    raise exception 'the Schlussrechnung must take the deducted Montage, the Inbetriebnahme and step 3''s credit, holders %',
+    raise exception 'the Schlussrechnung must take the deducted Montage and the Inbetriebnahme, never the hand-back, holders %',
       pg_temp.holders('83');
   end if;
   -- A retried press finds the draft it created, only as its own actor.
@@ -461,4 +462,84 @@ begin
 end;
 $$;
 
+-- A fresh original on job 51, returned in two parts. Different people on one job are distinct
+-- private sources; the reader must return only correction ids, original ids and quantities.
+reset role;
+set local session_replication_role = replica;
+insert into public.billing_steps (id, organization_id, job_id, number, corrects_step_id, attempt_key, created_by)
+select ('46200000-0000-4000-8000-0000000000' || suffix)::uuid,
+  '46200000-0000-4000-8000-000000000010', '46200000-0000-4000-8000-000000000051', number,
+  case when number > 2 then '46200000-0000-4000-8000-000000000074'::uuid end,
+  gen_random_uuid(), '46200000-0000-4000-8000-000000000002'
+from (values ('74', 2), ('75', 3), ('76', 4)) seed(suffix, number);
+insert into public.billing_step_positions (id, organization_id, step_id, position, source_kind,
+  time_job_id, time_user_id, name, unit, unit_label, quantity, decision, unit_price_cents,
+  price_quantity, tax_rate_basis_points, amount_cents)
+select ('46200000-0000-4000-8000-0000000000' || suffix)::uuid,
+  '46200000-0000-4000-8000-000000000010',
+  ('46200000-0000-4000-8000-0000000000' || step)::uuid, position, 'time',
+  '46200000-0000-4000-8000-000000000051',
+  ('46200000-0000-4000-8000-00000000000' || person)::uuid,
+  'Arbeitszeit', 'hour', 'Std', quantity, 'billable', 1000, 1, 1900, amount
+from (values
+  ('91', '74', 1, '1', 2.500, 2500),
+  ('92', '74', 2, '2', 2.500, 2500),
+  ('93', '75', 1, '1', -0.500, -500),
+  ('94', '76', 1, '1', -0.375, -375),
+  ('95', '75', 2, '2', -2.500, -2500)
+) seed(suffix, step, position, person, quantity, amount);
+set local session_replication_role = origin;
+set local role service_role;
+do $$
+declare
+  v_links jsonb;
+begin
+  v_links := public.get_work_billing_position_corrections('46200000-0000-4000-8000-000000000010',
+    'job', '46200000-0000-4000-8000-000000000051');
+  if v_links is distinct from '[
+    {"positionId":"46200000-0000-4000-8000-000000000093","correctsPositionId":"46200000-0000-4000-8000-000000000091","quantity":"-0.500"},
+    {"positionId":"46200000-0000-4000-8000-000000000095","correctsPositionId":"46200000-0000-4000-8000-000000000092","quantity":"-2.500"},
+    {"positionId":"46200000-0000-4000-8000-000000000094","correctsPositionId":"46200000-0000-4000-8000-000000000091","quantity":"-0.375"}
+  ]'::jsonb then
+    raise exception 'corrections must match the private source, with no person or cost in the answer: %', v_links;
+  end if;
+  if public.get_work_billing_position_corrections('46200000-0000-4000-8000-000000000011',
+      'job', '46200000-0000-4000-8000-000000000051') is distinct from '[]'::jsonb
+    or public.get_work_billing_position_corrections('46200000-0000-4000-8000-000000000010',
+      'job', '46200000-0000-4000-8000-000000000059') is distinct from '[]'::jsonb then
+    raise exception 'a foreign organization must read no correction';
+  end if;
+end;
+$$;
+select pg_temp.expect_refusal('an original quantity before either correction',
+  format('select pg_temp.from_step(''74'', ''rechnung'', %L)', pg_temp.lines('91')), 'billing_changed');
+select pg_temp.expect_refusal('a fully returned original',
+  format('select pg_temp.from_step(''74'', ''rechnung'', %L)', pg_temp.lines('92')), 'billing_changed');
+select pg_temp.expect_refusal('a correction drafted as a standalone credit',
+  format('select pg_temp.from_step(''75'', ''rechnung'', %L)', pg_temp.lines('93')), 'billing_position_not_found');
+select pg_temp.expect_refusal('a Schlussrechnung billing more than the net quantity',
+  format('select pg_temp.from_step(''74'', ''schlussrechnung'', %L)', pg_temp.lines('91')), 'billing_changed');
+insert into ids values ('net_of_corrections', pg_temp.from_step('74', 'rechnung',
+  jsonb_build_array(pg_temp.line('91') || '{"quantity":"1.625","netCents":1625}'::jsonb)));
+do $$
+begin
+  if (select quantity from public.invoice_lines where invoice_id = pg_temp.id('net_of_corrections')) is distinct from 1.625 then
+    raise exception 'a draft must bill only the net quantity';
+  end if;
+end;
+$$;
+-- Client roles, an employee included, cannot call the correction reader at all.
+set local role authenticated;
+select pg_temp.expect_refusal('an employee correction read',
+  'select public.get_work_billing_position_corrections(''46200000-0000-4000-8000-000000000010'',
+    ''job'', ''46200000-0000-4000-8000-000000000051'')', '42501');
+reset role;
+do $$
+begin
+  if has_function_privilege('anon', 'public.get_work_billing_position_corrections(uuid,text,uuid)', 'EXECUTE')
+    or has_function_privilege('authenticated', 'public.get_work_billing_position_corrections(uuid,text,uuid)', 'EXECUTE') then
+    raise exception 'only service_role reads billing correction links';
+  end if;
+end;
+$$;
 rollback;
