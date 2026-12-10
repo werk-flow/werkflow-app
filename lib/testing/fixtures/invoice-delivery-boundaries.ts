@@ -11,6 +11,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mock, spyOn } from 'bun:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { EMPTY_COMPANY_PROFILE_DETAILS } from '@/lib/company-profile/profile';
 import {
   CALLER_ID,
@@ -560,6 +562,7 @@ for (const leak of [
 }
 
 // Sending proposes the frozen recipient, not the current work customer.
+const fallbackRead = spyOn(await import('@/lib/delivery/recipient-email'), 'readRecipientEmail');
 issued.client.id = '97200000-0000-4000-8000-000000000099';
 for (const role of ['admin', 'buero'] as const) {
   signInAs(world, role);
@@ -573,10 +576,12 @@ for (const role of ['admin', 'buero'] as const) {
       invoice_delivery: 'post',
     },
   ];
+  fallbackRead.mockClear();
   let result = await getInvoiceDeliveryDefaults(invoiceId);
   assert.ok(result.success, JSON.stringify(result));
   assert.equal(result.defaults.recipient, 'rechnung@lindenhof.example');
   assert.equal(result.defaults.preferPost, true);
+  assert.equal(fallbackRead.mock.calls.length, 0, 'a valid invoice mailbox skips both fallback reads');
   world.tables.clients = [
     {
       id: clientId,
@@ -595,7 +600,7 @@ for (const role of ['admin', 'buero'] as const) {
       id: clientId,
       organization_id: ORGANIZATION_A,
       email: null,
-      invoice_email: null,
+      invoice_email: 'ungueltiges-postfach',
       invoice_delivery: 'email',
     },
     {
@@ -622,3 +627,51 @@ for (const role of ['admin', 'buero'] as const) {
 }
 world.failingTables.add('clients');
 assert.deepEqual(await getInvoiceDeliveryDefaults(invoiceId), { success: false, error: 'load_failed' });
+
+// A failed defaults read leaves the issued invoice's real delivery section usable.
+const { readIssuedInvoice } = await import('@/lib/invoices/reads');
+const invoice = await readIssuedInvoice(ORGANIZATION_A, invoiceId);
+assert.ok(invoice);
+const originalRpc = world.rpc;
+world.rpc = (call) =>
+  call.name === 'list_document_deliveries'
+    ? {
+        data: {
+          total: 1,
+          rows: [
+            {
+              id: crypto.randomUUID(),
+              channel: 'manual',
+              state: 'sent',
+              recipient: null,
+              subject: null,
+              note: 'Per Post am 20.11.',
+              attempts: 1,
+              failureCode: null,
+              outcomeUnknown: false,
+              createdAt: '2037-11-20T12:00:00Z',
+              sentAt: '2037-11-20T12:00:00Z',
+              createdBy: null,
+              retryFrom: null,
+              retryUntil: null,
+            },
+          ],
+        },
+        error: null,
+      }
+    : originalRpc(call);
+mock.module('next/navigation', () => ({
+  useRouter: () => ({ refresh: () => {} }),
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => `/rechnungen/${invoiceId}`,
+}));
+const { InvoiceDeliverySection } = await import('@/components/rechnungen/invoice-delivery-section');
+const { BannerProvider } = await import('@/components/ui/banner');
+const section = await InvoiceDeliverySection({
+  caller: { userId: CALLER_ID, orgId: ORGANIZATION_A, isManagerOrAbove: true },
+  invoice,
+});
+const markup = renderToStaticMarkup(createElement(BannerProvider, null, section));
+assert.match(markup, /Manuell versendet: Per Post am 20\.11\./, 'history survives the defaults failure');
+assert.match(markup, /Als manuell versendet markieren/);
+assert.match(markup, /Per E-Mail senden/);
