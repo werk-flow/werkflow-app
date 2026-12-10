@@ -13,7 +13,9 @@ import { surfaceFixture } from '../surface-fixtures';
 // work converted from it shows that one tier beside its Auftragsumfang. Each
 // state owns its offer, named after a street no other set uses. The dialog
 // before the change is the round capture of `commercial.offer-acceptance`,
-// whose offer carries no tiers.
+// whose offer carries no tiers. werk-flow/werkflow-planning#834 adds
+// „Keine Stufe angekreuzt“: picked in the dialog, named on the accepted offer,
+// and the converted work without Skonto für Anzahlung.
 
 const TIERS: readonly SkontoTier[] = [
   { prepaymentShareBasisPoints: 2000, skontoBasisPoints: 200 },
@@ -23,6 +25,8 @@ const FIFTY: SkontoTier = { prepaymentShareBasisPoints: 5000, skontoBasisPoints:
 const OPEN = 'Heizung Quittenweg';
 const ACCEPTED = 'Bad Quittenweg';
 const ORDERED = 'Lüftung Quittenweg';
+const ACCEPTED_NONE = 'Bad Sanddornweg';
+const ORDERED_NONE = 'Lüftung Sanddornweg';
 
 async function openOffer(world: TestWorld): Promise<SurfaceDestination> {
   const offerId = await surfaceFixture(world, 'acceptance.annahme-skonto-tier.open', () =>
@@ -43,6 +47,34 @@ async function orderedJob(world: TestWorld): Promise<SurfaceDestination> {
     convertedJobNumber(world, await seedConvertedOffer(world, ORDERED, TIERS, FIFTY)),
   );
   return { route: `/auftraege/${encodeURIComponent(jobNumber)}`, heading: `${ORDERED} ${world.runId}` };
+}
+
+async function acceptedNoneTicked(world: TestWorld): Promise<SurfaceDestination> {
+  const offerId = await surfaceFixture(world, 'acceptance.annahme-skonto-tier.accepted-none', () =>
+    seedDecidedOffer(world, ACCEPTED_NONE, 'angenommen', TIERS, 'keine'),
+  );
+  return { route: `/angebote/${offerId}`, heading: `${ACCEPTED_NONE} ${world.runId}` };
+}
+
+async function orderedNoneTicked(world: TestWorld): Promise<SurfaceDestination> {
+  const jobNumber = await surfaceFixture(world, 'acceptance.annahme-skonto-tier.ordered-none', async () =>
+    convertedJobNumber(world, await seedConvertedOffer(world, ORDERED_NONE, TIERS, 'keine')),
+  );
+  return { route: `/auftraege/${encodeURIComponent(jobNumber)}`, heading: `${ORDERED_NONE} ${world.runId}` };
+}
+
+/**
+ * „Keine Stufe angekreuzt“ picked in the Annahme dialog's „Skonto für Anzahlung“. Each width runs this
+ * again in the same dialog, which keeps the pick.
+ */
+async function noneTicked(scope: Locator): Promise<void> {
+  const tier = scope.getByRole('combobox', { name: 'Skonto für Anzahlung' });
+  await tier.scrollIntoViewIfNeeded();
+  if (!(await tier.textContent())?.includes('Keine Stufe angekreuzt')) {
+    await tier.click();
+    await scope.page().getByRole('option', { name: 'Keine Stufe angekreuzt', exact: true }).click();
+  }
+  await expect(tier).toHaveText('Keine Stufe angekreuzt');
 }
 
 /** Scrolls the Annahme dialog to its „Skonto für Anzahlung“. */
@@ -74,6 +106,25 @@ function roleCaptures(role: 'admin' | 'buero'): OpenSet['captures'] {
   return [
     { id: `${role}-annahme-stufe`, ...open, view: dialog, act: showTier },
     { id: `${role}-annahme-stufe-fehler`, ...open, view: dialog, act: missingTier },
+    { id: `${role}-annahme-keine-stufe`, ...open, view: dialog, act: noneTicked },
+    {
+      id: `${role}-annahme-keine-stufe-erfasst`,
+      role,
+      route: '/angebote/[offerId]',
+      destination: acceptedNoneTicked,
+      ...both,
+      view: { kind: 'page' },
+      reveal: 'Auftragsumfang',
+    },
+    {
+      id: `${role}-auftrag-ohne-skonto`,
+      role,
+      route: '/auftraege/[jobNumber]',
+      destination: orderedNoneTicked,
+      ...both,
+      view: { kind: 'page' },
+      reveal: 'Auftragsumfang',
+    },
     {
       id: `${role}-annahme-erfasst`,
       role,
