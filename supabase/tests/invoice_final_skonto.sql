@@ -437,6 +437,80 @@ end;
 $$;
 reset role;
 
+-- A job billed on an Abrechnungsgrundlage deducts its reached tier. A newer version published after
+-- the read refuses the prepared issue before it can take a number or freeze an allowance.
+insert into public.jobs (id, organization_id, client_id, title, job_number, status, created_by)
+values ('38300000-0000-4000-8000-000000000051', '38300000-0000-4000-8000-000000000010',
+  '38300000-0000-4000-8000-000000000020', 'Heizung tauschen', 'S-51', 'nicht_bearbeitet',
+  '38300000-0000-4000-8000-000000000001');
+
+set constraints invoice_allowance_issued, invoice_deduction_issued deferred;
+set local role service_role;
+do $$
+declare
+  v_actor constant uuid := '38300000-0000-4000-8000-000000000002';
+  v_org constant uuid := '38300000-0000-4000-8000-000000000010';
+  v_job constant uuid := '38300000-0000-4000-8000-000000000051';
+  v_client constant uuid := '38300000-0000-4000-8000-000000000020';
+  v_today constant date := (clock_timestamp() at time zone 'Europe/Berlin')::date;
+  v_initial_tiers constant jsonb := pg_temp.tiers();
+  v_new_tiers constant jsonb := '[{"prepaymentShareBasisPoints":1000,"skontoBasisPoints":300},
+    {"prepaymentShareBasisPoints":5000,"skontoBasisPoints":500}]';
+  v_deposit uuid;
+  v_final uuid;
+  v_deductions jsonb;
+  v_read_tiers jsonb;
+  v_next_number text;
+  v_attempt uuid := gen_random_uuid();
+  v_header constant jsonb := '{"serviceStart":"2037-11-02","serviceEnd":"2037-11-30","paymentDueDays":14,
+    "discountDays":null,"discountBasisPoints":null,"orderReference":"","buyerReference":"","openingText":"",
+    "closingText":""}';
+begin
+  perform public.record_work_charging_basis(v_actor, v_org, 'job', v_job, 0, gen_random_uuid(), 'festpreis',
+    'Erika Musterfrau', v_today, 'telefon', '', 100000, 'Heizung tauschen', null, null, v_initial_tiers);
+  v_deposit := public.create_invoice(v_actor, v_org, gen_random_uuid(), v_client, 'job', v_job, 'anzahlungsrechnung');
+  v_final := public.create_invoice(v_actor, v_org, gen_random_uuid(), v_client, 'job', v_job, 'schlussrechnung');
+  perform public.save_invoice_draft(v_actor, v_org, v_deposit, 1, gen_random_uuid(), v_header,
+    jsonb_build_array(pg_temp.line(20000, 1900)), '{"lineNetCents":20000,"taxCents":3800,"grossCents":23800}');
+  perform public.issue_invoice(v_actor, v_org, v_deposit, 2, gen_random_uuid(), pg_temp.snapshot(),
+    public.get_invoice_next_number(v_org, v_deposit) ->> 'nextInvoiceNumber', v_today);
+  perform public.save_invoice_draft(v_actor, v_org, v_final, 1, gen_random_uuid(), v_header,
+    jsonb_build_array(pg_temp.line(100000, 1900)), '{"lineNetCents":100000,"taxCents":19000,"grossCents":119000}');
+  v_deductions := jsonb_build_array(jsonb_build_object('invoiceId', v_deposit, 'taxCategory', 'S',
+    'taxRateBasisPoints', 1900, 'netCents', 20000, 'taxCents', 3800));
+  v_read_tiers := public.get_work_skonto_terms(v_org, 'job', v_job) #> '{chargingBasis,tiers}';
+  v_next_number := public.get_invoice_next_number(v_org, v_final) ->> 'nextInvoiceNumber';
+  if v_read_tiers is distinct from v_initial_tiers then
+    raise exception 'the draft did not read the initial charging-basis tiers';
+  end if;
+
+  perform public.record_work_charging_basis(v_actor, v_org, 'job', v_job, 1, gen_random_uuid(), 'festpreis',
+    'Erika Musterfrau', v_today, 'telefon', '', 100000, 'Heizung tauschen', null, 'Skonto geändert', v_new_tiers);
+  perform pg_temp.expect_refusal('an issue prepared with superseded charging-basis tiers', format(
+    'select public.issue_final_invoice_with_allowances(%L,%L,%L,2,%L,%L,%L,%L,%L,%L,%L,false,%L)',
+    v_actor, v_org, v_final, v_attempt, pg_temp.snapshot(), v_next_number, v_today, v_deductions,
+    '{"lineNetCents":78000,"taxCents":14820,"grossCents":92820}',
+    jsonb_build_array(pg_temp.allowance(1900, 200, 100000, 2000)), v_read_tiers), 'invoice_skonto_moved');
+
+  -- The same draft, number and attempt can issue with the refreshed 3 % tier. The 50 % tier is not reached.
+  v_read_tiers := public.get_work_skonto_terms(v_org, 'job', v_job) #> '{chargingBasis,tiers}';
+  perform public.issue_final_invoice_with_allowances(v_actor, v_org, v_final, 2, v_attempt,
+    pg_temp.snapshot(), v_next_number, v_today, v_deductions,
+    '{"lineNetCents":77000,"taxCents":14630,"grossCents":91630}',
+    jsonb_build_array(pg_temp.allowance(1900, 300, 100000, 3000)), false, v_read_tiers);
+  if (select (invoice.status, invoice.invoice_number, invoice.gross_cents) from public.invoices invoice
+      where invoice.id = v_final and invoice.organization_id = v_org)
+      is distinct from ('ausgestellt'::text, v_next_number, 91630::bigint)
+    or (select allowance.amount_cents from public.invoice_allowances allowance
+      where allowance.invoice_id = v_final and allowance.organization_id = v_org
+        and allowance.percent_basis_points = 300) is distinct from 3000::bigint then
+    raise exception 'the Schlussrechnung did not freeze the reached charging-basis tier';
+  end if;
+end;
+$$;
+reset role;
+set constraints invoice_allowance_issued, invoice_deduction_issued immediate;
+
 -- Deleting the organization removes its frozen allowances with its invoices.
 delete from public.organizations where id = '38300000-0000-4000-8000-000000000010';
 do $$
