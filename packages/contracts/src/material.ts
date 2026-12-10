@@ -46,8 +46,12 @@ export type MaterialSearch = z.infer<typeof materialSearchSchema>;
 
 /** One id, one line: an id is compared in its canonical lowercase form, as Postgres stores it. */
 const idSchema = uuidSchema.transform((value) => value.toLowerCase());
-/** A quantity in the article's base unit, as the web's material dialog books it. */
-const bookingQuantitySchema = z.number().finite().positive();
+/**
+ * A quantity in the article's base unit, as the web's material dialog books
+ * it. The ledger's `numeric(12,3)` holds nine integer digits; a larger one
+ * could never book and would hold the device's queue as a retry.
+ */
+const bookingQuantitySchema = z.number().finite().positive().max(999_999_999);
 const bookingNoteSchema = z.string().trim().max(2000).nullable();
 
 /**

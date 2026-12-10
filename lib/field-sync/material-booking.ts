@@ -96,6 +96,12 @@ export async function replayMaterialBooking(
   const bookedBefore = await materialOperationBooked(context, operation.operationId);
   if (bookedBefore === null) return UNAVAILABLE;
   const result = await book(context, operation.operationId, payload.data);
-  if (!result.success) return REFUSAL_VERDICTS[result.error];
+  if (!result.success) {
+    // A booked line's article never changes, so a booked id that meets
+    // another article carries another request, not an office change.
+    if (bookedBefore && result.error === 'line_changed')
+      return REFUSAL_VERDICTS.material_idempotency_conflict;
+    return REFUSAL_VERDICTS[result.error];
+  }
   return bookedBefore ? { outcome: 'replayed', code: 'replayed' } : { outcome: 'accepted', code: 'accepted' };
 }

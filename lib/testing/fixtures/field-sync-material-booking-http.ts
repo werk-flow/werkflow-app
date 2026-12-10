@@ -40,6 +40,7 @@ const removedLine = '71700000-0000-4000-8000-000000000013';
 const unitChangedLine = '71700000-0000-4000-8000-000000000014';
 const deviceLine = '71700000-0000-4000-8000-000000000015';
 const unassignedRemovedLine = '71700000-0000-4000-8000-000000000016';
+const untakenLine = '71700000-0000-4000-8000-000000000017';
 const accessToken = 'fixture-access-token';
 
 function line(id: string, overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -76,6 +77,7 @@ const world = installActionWorld({
   ],
   job_material_lines: [
     line(plannedLine),
+    line(untakenLine),
     line(projectLine, { job_id: null }),
     line(foreignLine, { organization_id: ORGANIZATION_B, job_id: foreignJob, project_id: null }),
     line(removedLine, { status: 'cancelled', taken_quantity: 2 }),
@@ -425,6 +427,7 @@ assert.deepEqual(
 for (const [index, payload] of [
   [0, take({ lineId: deviceLine, itemId: item, newLine: true, quantity: 3, note: 'Nachgekauft' })],
   [1, usage({ quantity: 1 })],
+  [1, usage({ itemId: id() })],
   [2, giveBack({ quantity: 2 })],
 ] as const) {
   const resent = { ...batch[index], payload };
@@ -528,6 +531,17 @@ for (const [payload, expected] of [
 }
 assert.equal(serverState(), beforeRefusals, 'a refused or conflicted booking changed the server');
 
+// A phone use on a line that took nothing never reaches the use function:
+// that line's article may still change before the function would book it.
+world.rpcCalls.length = 0;
+const untaken = operation(usage({ lineId: untakenLine }));
+assert.deepEqual(await viaBoth(untaken), { operationId: untaken.operationId, ...stateMoved });
+assert.equal(
+  world.rpcCalls.filter((call) => call.name === 'record_job_material_use').length,
+  0,
+  'a use on a line that took nothing reached the use function',
+);
+
 // 6. The envelope's organization is a hint, never a switch; a payload outside
 //    the contract is invalid; a revoked membership refuses the whole request.
 const foreignEnvelope = operation(take(), { organizationId: ORGANIZATION_B });
@@ -538,6 +552,7 @@ assert.deepEqual(await viaBoth(foreignEnvelope), {
 });
 for (const payload of [
   take({ quantity: 0 }),
+  take({ quantity: 1_000_000_000 }),
   take({ price: 100 }),
   usage({ locationId: lager }),
   giveBack({ action: 'correct' }),

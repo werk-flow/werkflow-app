@@ -349,10 +349,7 @@ export async function recordJobMaterialUseAs(
     lineId: string;
     quantity: number;
     note?: string | null | undefined;
-    /**
-     * The article the device saw. A line's article changes only before its
-     * first take or return, and a use needs a take, so this read holds.
-     */
+    /** The article the device saw; a line that holds another refuses the use. */
     expectedItemId?: string | null;
   },
 ): Promise<ActionResult<{ usedQuantity: number }, JobMaterialBookingError>> {
@@ -364,7 +361,7 @@ export async function recordJobMaterialUseAs(
     'recordJobMaterialUse: job_material_lines read failed',
     admin
       .from('job_material_lines')
-      .select('id, job_id, project_id, item_id, status')
+      .select('id, job_id, project_id, item_id, status, taken_quantity')
       .eq('id', input.lineId)
       .eq('organization_id', context.orgId)
       .maybeSingle(),
@@ -382,8 +379,14 @@ export async function recordJobMaterialUseAs(
   if (!access.success) return { success: false, error: accessError(access.error) };
   // Only a caller who may act on the line learns that the office removed it.
   if (line.status === 'cancelled') return { success: false, error: 'line_cancelled' };
-  if (input.expectedItemId && input.expectedItemId !== line.item_id)
-    return { success: false, error: 'line_changed' };
+  if (input.expectedItemId) {
+    // A line's article changes only while nothing was taken or returned (the
+    // filtered update in updateJobMaterialLine), and taken_quantity only grows.
+    // So the article of a line that took something is the one the use books;
+    // a line that took nothing has nothing to use, the database's answer too.
+    if (toNumber(line.taken_quantity) <= 0) return { success: false, error: 'use_exceeds_taken' };
+    if (input.expectedItemId !== line.item_id) return { success: false, error: 'line_changed' };
+  }
 
   const { data, error } = await admin.rpc(
     'record_job_material_use',
