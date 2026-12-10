@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { buildAiContext } from '@/lib/ai/context';
-import { PERSON_MEMORY_CAP_BYTES } from '@/lib/ai/memory/note';
+import { ORGANIZATION_MEMORY_CAP_BYTES, PERSON_MEMORY_CAP_BYTES } from '@/lib/ai/memory/note';
 import { AI_SYSTEM_PROMPT } from '@/lib/ai/prompt/system-prompt';
 import { ROLE_LABELS, isOrgRole } from '@/lib/roles';
 import { growthProblems, listEntries, SHRINK_ONLY_LISTS } from '@/lib/testing/publication/shrink-only-lists';
@@ -27,26 +27,38 @@ async function measuredBudget(): Promise<unknown> {
     }),
   );
   const thread = [{ role: 'user', text: 'Hallo' }] as const;
-  // The most the person's note adds before the thread, as the model reads it: notes at the cap of
-  // plain text, line breaks, quotes and backslashes (JSON escapes them) and a character NFC expands.
-  const notes = ['x', 'x\n', '"', '\\', '\uFB2C'].map((unit) =>
-    unit.repeat(Math.floor(PERSON_MEMORY_CAP_BYTES / Buffer.byteLength(unit, 'utf8'))),
-  );
-  const memoryBytes = await Promise.all(
-    notes.map(async (personMemory) => {
-      const context = await buildAiContext({ tools: [], thread, inputTokenCap: Infinity, personMemory });
-      const [memory] = context.messages;
-      return typeof memory?.content === 'string' ? Buffer.byteLength(memory.content, 'utf8') : 0;
-    }),
-  );
+  // The most a memory adds before the thread, as the model reads it: notes at the cap of plain
+  // text, line breaks, quotes and backslashes (JSON escapes them) and a character NFC expands.
+  const notesAt = (cap: number) =>
+    ['x', 'x\n', '"', '\\', '\uFB2C'].map((unit) =>
+      unit.repeat(Math.floor(cap / Buffer.byteLength(unit, 'utf8'))),
+    );
+  const largest = async (memories: Partial<Parameters<typeof buildAiContext>[0]>[]) => {
+    const contexts = await Promise.all(
+      memories.map((memory) => buildAiContext({ tools: [], thread, inputTokenCap: Infinity, ...memory })),
+    );
+    return Math.max(
+      ...contexts.map(({ messages: [first] }) =>
+        typeof first?.content === 'string' ? Buffer.byteLength(first.content, 'utf8') : 0,
+      ),
+    );
+  };
   return {
     systemPrompt: Buffer.byteLength(AI_SYSTEM_PROMPT, 'utf8'),
     toolDefinitions: Object.fromEntries(toolDefinitions),
-    personMemoryAtCap: Math.max(...memoryBytes),
+    // Both organization documents at their cap.
+    organizationMemoryAtCap: await largest(
+      notesAt(ORGANIZATION_MEMORY_CAP_BYTES).map((note) => ({
+        organizationMemory: { betrieb: note, regeln: note },
+      })),
+    ),
+    personMemoryAtCap: await largest(
+      notesAt(PERSON_MEMORY_CAP_BYTES).map((personMemory) => ({ personMemory })),
+    ),
   };
 }
 
-test('the agent context budget holds the measured sizes of the system prompt, each role’s tools and the person memory at its cap', async () => {
+test('the agent context budget holds the measured sizes of the system prompt, each role’s tools and the organization and person memory at their caps', async () => {
   expect(
     JSON.parse(budgetText),
     `Write the measured sizes into ${BUDGET_FILE}. More bytes than main needs the owner's \`approved: context growth\`.`,

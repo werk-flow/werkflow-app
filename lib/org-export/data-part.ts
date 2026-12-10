@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { ORGANIZATION_DOCUMENTS } from '@/lib/ai/memory/note';
 import { buildCsv } from '@/lib/format/csv-zip';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { isJsonRecord, toJson } from '@/lib/supabase/json';
@@ -74,6 +75,44 @@ async function readOrganizationRows(
     if (page.rows.length < PAGE_SIZE || last === undefined) return { columns, rows };
     after = last;
   }
+}
+
+/**
+ * WerkFlow KI's organization documents and their kept versions (werk-flow/werkflow-planning#539).
+ * The read selects only the organization layer: a person's note never leaves the database.
+ */
+async function readOrganizationMemoryRows(
+  admin: AdminClient,
+  organizationId: string,
+  table: 'ai_memories' | 'ai_memory_versions',
+): Promise<TableRows> {
+  const documents = [...ORGANIZATION_DOCUMENTS];
+  const read =
+    table === 'ai_memories'
+      ? await admin
+          .from('ai_memories')
+          .select('id, organization_id, document, content, version, updated_at')
+          .eq('organization_id', organizationId)
+          .in('document', documents)
+          .order('id')
+          .limit(EXPORT_ROW_CAP + 1)
+      : await admin
+          .from('ai_memory_versions')
+          .select(
+            'memory_id, organization_id, version, content, source, via, created_at, ai_memories!inner()',
+          )
+          .eq('organization_id', organizationId)
+          .in('ai_memories.document', documents)
+          .order('memory_id')
+          .order('version')
+          .limit(EXPORT_ROW_CAP + 1);
+  if (read.error) throw new Error('load_failed');
+  if (read.data.length > EXPORT_ROW_CAP) throw new Error('export_too_large');
+  const columns =
+    table === 'ai_memories'
+      ? ['id', 'organization_id', 'document', 'content', 'version', 'updated_at']
+      : ['memory_id', 'organization_id', 'version', 'content', 'source', 'via', 'created_at'];
+  return { columns, rows: read.data };
 }
 
 /** The organization row, or the profiles of the organization's members. */
@@ -215,7 +254,9 @@ export async function buildDataPartFiles(
       const { columns, rows } =
         table === 'organizations' || table === 'profiles'
           ? await readGlobalRows(admin, organizationId, table)
-          : await readOrganizationRows(admin, organizationId, table);
+          : table === 'ai_memories' || table === 'ai_memory_versions'
+            ? await readOrganizationMemoryRows(admin, organizationId, table)
+            : await readOrganizationRows(admin, organizationId, table);
       return { table, columns: exportedColumns(table, columns), rows };
     },
     () => false,

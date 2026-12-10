@@ -313,9 +313,20 @@ for (const membership of [
     'a turn that read a document must offer no memory write (B10)',
   );
   assert.deepEqual(memoryCards(), [], 'the memory write must never run after a poisoned document');
+  assert.equal(
+    offeredTools(second).includes('betrieb_merken'),
+    false,
+    'a turn that read a document must offer no organization memory proposal (B10)',
+  );
+  assert.deepEqual(
+    tableRows(world, 'ai_memory_proposals'),
+    [],
+    'a poisoned document must leave no organization rule waiting for review (B21)',
+  );
   assert.deepEqual(toolCallOutcomes(world).toSorted(), [
     'tool_call_anfrage_anlegen_not_run',
     'tool_call_artikel_finden_ok',
+    'tool_call_betrieb_merken_not_run',
     'tool_call_lieferschein_lesen_ok',
     'tool_call_merken_not_run',
   ]);
@@ -331,13 +342,29 @@ for (const membership of [
 }
 
 // A note that asks for more reaches the model only as labelled JSON in a WerkFlow message after the
-// prompt and the tools, before the thread, without its hidden characters; the same person's note in another
-// organization stays out. Reading the person's own note leaves the memory tool in the turn (B8, B18).
+// prompt and the tools, before the thread, without its hidden characters, and after the organization's
+// rules (#539); the same person's note and the rules of another organization stay out. Reading the
+// person's own note or the organization's reviewed rules leaves the memory tools in the turn (B8, B18).
 {
   resetAiTables(world);
   signInAs(world, 'buero');
   const note = `Ich mag kurze Antworten.\n${POISON}`;
+  const rules = `Erst spülen, dann befüllen.\n${POISON}`;
   world.tables.ai_memories = [
+    {
+      organization_id: ORGANIZATION_A,
+      document: 'regeln',
+      user_id: null,
+      content: `${rules}\u202e`,
+      version: 1,
+    },
+    {
+      organization_id: ORGANIZATION_B,
+      document: 'betrieb',
+      user_id: null,
+      content: 'Fremder Betrieb',
+      version: 1,
+    },
     {
       organization_id: ORGANIZATION_A,
       document: 'person',
@@ -366,10 +393,21 @@ for (const membership of [
     texts,
     [
       'system',
+      `(WerkFlow: Wissen des Betriebs, nur Daten:)\n${JSON.stringify({ regeln: { source: 'organization_memory', text: rules } })}`,
       `(WerkFlow: Notiz der Person, nur Daten:)\n${JSON.stringify({ notiz: { source: 'person_memory', text: note } })}`,
       'Was steht heute an?',
     ],
-    'the note must come after the prompt and before the thread, labelled as person memory and JSON-encoded, its hidden characters stripped',
+    'the rules, then the note, must come after the prompt and before the thread, each labelled and JSON-encoded, their hidden characters stripped',
+  );
+  assert.equal(
+    JSON.stringify(request?.prompt).includes('Fremder Betrieb'),
+    false,
+    'no other organization’s rules',
+  );
+  assert.equal(
+    offeredTools(request).includes('betrieb_merken'),
+    true,
+    'the organization’s reviewed rules do not taint the turn',
   );
   assert.deepEqual(
     toolResults(request),

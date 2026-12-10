@@ -308,7 +308,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     // The audit world's organization is not released for WerkFlow KI, so each of its pages says so.
     id: 'ki',
     role: 'admin',
-    covers: ['/ki', '/ki/gedaechtnis'],
+    covers: ['/ki', '/ki/gedaechtnis', '/einstellungen/organisation/ki-wissen'],
     route: fixed('/ki'),
     heading: 'WerkFlow KI',
   },

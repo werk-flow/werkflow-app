@@ -24,7 +24,8 @@ export type PersonMemoryVersion = {
 };
 
 const SOURCES = new Set<string>(['person', 'revert', 'ki']);
-const isSource = (value: string): value is PersonMemoryVersion['source'] => SOURCES.has(value);
+/** Whether a stored version's source is one the pages name. */
+export const isSource = (value: string): value is PersonMemoryVersion['source'] => SOURCES.has(value);
 
 /** The note of the member in the organization, read as the server. */
 export async function readPersonMemory(

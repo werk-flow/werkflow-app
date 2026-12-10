@@ -281,6 +281,8 @@ export type AttentionTask =
     }
   // A change WerkFlow KI proposed that waits for its author's confirmation
   // until it expires (werk-flow/werkflow-planning#536): only the author sees it.
+  // A proposed change of the organization's memory (#539) waits for any Admin
+  // or Büro member, who reviews it on the settings page.
   | {
       sourceType: 'ki_approval';
       sourceId: string;

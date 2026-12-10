@@ -18,7 +18,7 @@ import { useBusyIds } from '@/hooks/use-busy-id';
 import { useServerAction } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@/lib/action-messages';
-import { type SavePersonMemoryResult, savePersonMemory } from '@/lib/ai/memory/actions';
+import { type SaveMemoryResult, savePersonMemory } from '@/lib/ai/memory/actions';
 import { PERSON_MEMORY_CAP_BYTES, noteBytes } from '@/lib/ai/memory/note';
 import type { PersonMemory, PersonMemoryVersion } from '@/lib/ai/memory/person-memory';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
@@ -27,31 +27,52 @@ import { formatBerlinDateTime } from '@/lib/utils';
 
 // „Was WerkFlow KI sich merkt“ (werk-flow/werkflow-planning#538): the person
 // reads their note, writes it themselves, or takes back a kept version. The
-// page follows a save from another tab or an approved card live.
+// page follows a save from another tab or an approved card live. The settings
+// page of the organization's memory (#539) edits its documents with the same
+// editor and versions.
 
-const SAVE_FAILED = 'Die Notiz konnte nicht gespeichert werden. Versuch es noch einmal.';
-const SAVE_FAILURES = {
-  memory_changed:
-    'Die Notiz wurde inzwischen anders gespeichert. Lade die gespeicherte Fassung und ändere sie dann.',
+export type Note = PersonMemory & { versions: PersonMemoryVersion[] };
+
+/** How a page saves its note: new text, or a kept version back, over the version it saw. */
+type NoteSave = (
+  input: { expectedVersion: number; content: string } | { expectedVersion: number; restoreVersion: number },
+) => Promise<SaveMemoryResult>;
+
+/** What a page calls its note: the field's id and label, the note's cap, its noun and its sources. */
+export type NoteCopy = {
+  id: string;
+  label: string;
+  cap: number;
+  /** „Die Notiz“, as the messages start. */
+  noun: string;
+  sources: Record<PersonMemoryVersion['source'], string>;
+};
+
+const PERSON_NOTE: NoteCopy = {
+  id: 'ki-memory-note',
+  label: 'Deine Notiz',
+  cap: PERSON_MEMORY_CAP_BYTES,
+  noun: 'Die Notiz',
+  sources: {
+    person: 'Von dir geschrieben',
+    revert: 'Von dir zurückgeholt',
+    ki: `Von ${AI_PRODUCT_NAME}, von dir bestätigt`,
+  },
+};
+
+const saveFailures = (noun: string) => ({
+  memory_changed: `${noun} wurde inzwischen anders gespeichert. Lade die gespeicherte Fassung und ändere sie dann.`,
   memory_version_gone: 'Diese Fassung gibt es nicht mehr.',
-  memory_too_large: 'Die Notiz ist zu lang. Kürze sie.',
-  update_failed: SAVE_FAILED,
-};
-const SOURCE_LABELS: Record<PersonMemoryVersion['source'], string> = {
-  person: 'Von dir geschrieben',
-  revert: 'Von dir zurückgeholt',
-  ki: `Von ${AI_PRODUCT_NAME}, von dir bestätigt`,
-};
-const FIELD_ID = 'ki-memory-note';
-
-type Note = PersonMemory & { versions: PersonMemoryVersion[] };
+  memory_too_large: `${noun} ist zu lang. Kürze sie.`,
+  update_failed: `${noun} konnte nicht gespeichert werden. Versuch es noch einmal.`,
+});
 
 /**
  * What the page reads: the note, and the caller's membership and access that
  * its organization context reads first, so a suspension or a lost membership
  * reads the page again.
  */
-const MEMORY_LIVE_TABLES = [
+export const MEMORY_LIVE_TABLES = [
   'ai_memories',
   'organization_members',
   'employee_records',
@@ -64,13 +85,22 @@ const MEMORY_LIVE_TABLES = [
  * saw. A note saved elsewhere replaces a draft nobody touched; a draft being
  * edited stays, says that the note changed, and its save is refused as stale.
  */
-function NoteEditor({ organizationId, note }: { organizationId: string; note: Note }): React.JSX.Element {
+export function NoteEditor({
+  note,
+  onSave,
+  copy,
+}: {
+  note: Note;
+  onSave: NoteSave;
+  copy: NoteCopy;
+}): React.JSX.Element {
   const settle = useSettleOnChange(note.version);
-  const save = useServerAction(async (input: Parameters<typeof savePersonMemory>[0]) => {
+  const failures = saveFailures(copy.noun);
+  const save = useServerAction(async (input: { expectedVersion: number; content: string }) => {
     // Marked before the write: the refreshed note may land before the answer does.
     const since = settle.markChange();
-    const result = await savePersonMemory(input).catch(
-      (): SavePersonMemoryResult => ({ success: false, error: 'update_failed' }),
+    const result = await onSave(input).catch(
+      (): SaveMemoryResult => ({ success: false, error: 'update_failed' }),
     );
     if (result.success) await settle(since);
     return result;
@@ -88,31 +118,31 @@ function NoteEditor({ organizationId, note }: { organizationId: string; note: No
     setBase({ content: note.content, version: note.version });
     setDraft(note.content);
   }
-  const used = Math.ceil((noteBytes(draft) / PERSON_MEMORY_CAP_BYTES) * 100);
-  const tooLong = used > 100 ? 'Die Notiz ist zu lang. Kürze sie.' : undefined;
+  const used = Math.ceil((noteBytes(draft) / copy.cap) * 100);
+  const tooLong = used > 100 ? failures.memory_too_large : undefined;
 
   async function submit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    if (focusFirstInvalidField({ [FIELD_ID]: tooLong })) return;
+    if (focusFirstInvalidField({ [copy.id]: tooLong })) return;
     const content = draft;
     // Typing during the save is an edit of the saved text; a refused save leaves the draft edited.
     setEdited(false);
-    const result = await save.run({ organizationId, expectedVersion: base.version, content });
+    const result = await save.run({ expectedVersion: base.version, content });
     if (result.success) setBase({ content, version: result.version });
     else setEdited(true);
-    setFailure(result.success ? null : describeFailure(result.error, SAVE_FAILURES, SAVE_FAILED));
+    setFailure(result.success ? null : describeFailure(result.error, failures, failures.update_failed));
   }
 
   return (
     <form className="space-y-3" onSubmit={(event) => void submit(event)}>
       <Field
-        htmlFor={FIELD_ID}
-        label="Deine Notiz"
+        htmlFor={copy.id}
+        label={copy.label}
         description={`Eine Sache pro Zeile. Zu ${used} % voll.`}
         error={tooLong}
       >
         <Textarea
-          id={FIELD_ID}
+          id={copy.id}
           value={draft}
           rows={8}
           onChange={(event) => {
@@ -122,21 +152,14 @@ function NoteEditor({ organizationId, note }: { organizationId: string; note: No
         />
       </Field>
       {newer && !save.isPending && (
-        <div className="flex flex-wrap items-center gap-2 text-sm text-warning-text">
-          <p>Die Notiz wurde inzwischen anders gespeichert.</p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setBase({ content: note.content, version: note.version });
-              setDraft(note.content);
-              setEdited(false);
-            }}
-          >
-            Gespeicherte Fassung laden
-          </Button>
-        </div>
+        <ChangedElsewhere
+          noun={copy.noun}
+          onLoad={() => {
+            setBase({ content: note.content, version: note.version });
+            setDraft(note.content);
+            setEdited(false);
+          }}
+        />
       )}
       <div className="flex justify-end">
         <Button type="submit" pending={save.isPending}>
@@ -148,29 +171,48 @@ function NoteEditor({ organizationId, note }: { organizationId: string; note: No
   );
 }
 
+/** Says that the note was saved elsewhere while the person edits it, and loads the saved text. */
+function ChangedElsewhere({ noun, onLoad }: { noun: string; onLoad: () => void }): React.JSX.Element {
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm text-warning-text">
+      <p>{noun} wurde inzwischen anders gespeichert.</p>
+      <Button type="button" variant="outline" size="sm" onClick={onLoad}>
+        Gespeicherte Fassung laden
+      </Button>
+    </div>
+  );
+}
+
 /** The kept versions, newest first; each but the current can be taken back. */
-function NoteVersions({ organizationId, note }: { organizationId: string; note: Note }): React.JSX.Element {
+export function NoteVersions({
+  note,
+  onSave,
+  copy,
+}: {
+  note: Note;
+  onSave: NoteSave;
+  copy: NoteCopy;
+}): React.JSX.Element {
   const settle = useSettleOnChange(note.version);
+  const failures = saveFailures(copy.noun);
   const busy = useBusyIds<string>();
   const [failure, setFailure] = useState<string | null>(null);
 
   async function restore(version: number): Promise<void> {
     const result = await busy.run(String(version), async () => {
       const since = settle.markChange();
-      const saved = await savePersonMemory({
-        organizationId,
-        expectedVersion: note.version,
-        restoreVersion: version,
-      }).catch((): SavePersonMemoryResult => ({ success: false, error: 'update_failed' }));
+      const saved = await onSave({ expectedVersion: note.version, restoreVersion: version }).catch(
+        (): SaveMemoryResult => ({ success: false, error: 'update_failed' }),
+      );
       if (saved.success) await settle(since);
       return saved;
     });
-    setFailure(result.success ? null : describeFailure(result.error, SAVE_FAILURES, SAVE_FAILED));
+    setFailure(result.success ? null : describeFailure(result.error, failures, failures.update_failed));
   }
 
   return (
-    <section aria-labelledby="ki-memory-versions" className="space-y-3">
-      <SectionTitle as="h2" id="ki-memory-versions">
+    <section aria-labelledby={`${copy.id}-versions`} className="space-y-3">
+      <SectionTitle as="h2" id={`${copy.id}-versions`}>
         Frühere Fassungen
       </SectionTitle>
       <ol className="space-y-3">
@@ -178,7 +220,7 @@ function NoteVersions({ organizationId, note }: { organizationId: string; note: 
           <li key={kept.version} className="space-y-2 rounded-lg border bg-card p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm text-muted-foreground">
-                {formatBerlinDateTime(kept.createdAt)} · {SOURCE_LABELS[kept.source]}
+                {formatBerlinDateTime(kept.createdAt)} · {copy.sources[kept.source]}
               </p>
               {kept.version === note.version ? (
                 <p className="text-sm text-muted-foreground">Aktuell</p>
@@ -244,6 +286,7 @@ function MemoryContent({
   stale: boolean;
   onRetry: () => void;
 }): React.JSX.Element {
+  const save: NoteSave = (input) => savePersonMemory({ organizationId, ...input });
   return (
     <>
       <p className="text-sm text-muted-foreground">
@@ -258,8 +301,8 @@ function MemoryContent({
             description="Sag im Chat zum Beispiel: „Merk dir, dass ich Angebote immer mit Skonto schreibe.“ Oder schreib die Notiz hier selbst."
           />
         )}
-        <NoteEditor organizationId={organizationId} note={note} />
-        {note.versions.length > 0 && <NoteVersions organizationId={organizationId} note={note} />}
+        <NoteEditor note={note} onSave={save} copy={PERSON_NOTE} />
+        {note.versions.length > 0 && <NoteVersions note={note} onSave={save} copy={PERSON_NOTE} />}
       </StaleRegion>
     </>
   );

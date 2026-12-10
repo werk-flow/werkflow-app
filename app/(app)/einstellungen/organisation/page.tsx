@@ -3,7 +3,11 @@ import { redirect } from 'next/navigation';
 import { AiSettingsCard } from '@/components/settings/ai-settings-card';
 import { OrganizationSettingsForm } from '@/components/settings/organization-settings-form';
 import { RegionLoadError } from '@/components/shared/region-load-error';
+import { ORGANIZATION_MEMORY_PATH } from '@/lib/ai/memory/note';
+import { AI_PRODUCT_NAME } from '@/lib/ai/name';
+import { isAiReleasedFor } from '@/lib/ai/release-gate';
 import { readAiOrganizationSwitch } from '@/lib/ai/settings';
+import { TextLink } from '@/components/ui/text-link';
 import { readOrganizationDeletionScope } from '@/lib/org/deletion-scope';
 import { readSettingsSectionMembership } from '@/lib/settings/section-access';
 import { getCachedMemberCount } from '@/lib/data/cached';
@@ -50,7 +54,13 @@ export default async function OrganizationSettingsPage() {
       }}
       deletionScope={deletionScope && (deletionScope.success ? deletionScope.scope : deletionScope.error)}
       aiSettings={
-        aiSwitch ? <AiSettingsCard organizationId={activeMembership.orgId} state={aiSwitch} /> : null
+        <>
+          {aiSwitch ? <AiSettingsCard organizationId={activeMembership.orgId} state={aiSwitch} /> : null}
+          {/* Admin and Büro reach what WerkFlow KI knows about the organization (#539) from here. */}
+          {isAiReleasedFor(activeMembership.orgId) ? (
+            <TextLink href={ORGANIZATION_MEMORY_PATH}>Was {AI_PRODUCT_NAME} über den Betrieb weiß</TextLink>
+          ) : null}
+        </>
       }
     />
   );

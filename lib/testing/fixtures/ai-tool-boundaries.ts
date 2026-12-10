@@ -241,6 +241,29 @@ function noteChangeProposed(): void {
     assert.equal(shows(row?.body, shown), true, `the card must show the diff: ${shown}`);
 }
 
+const RULE = 'Erst das Rohrnetz spülen, dann befüllen.';
+const RULE_PROPOSED = { dokument: 'regeln', aktion: 'hinzufuegen', neu: RULE };
+
+/** A's rules and B's: the caller is a member of A only here. */
+function seedOrganizationRules(): void {
+  world.tables.ai_memories = [
+    {
+      organization_id: ORGANIZATION_A,
+      document: 'regeln',
+      user_id: null,
+      content: 'Vor Ort Schuhe aus.',
+      version: 1,
+    },
+    {
+      organization_id: ORGANIZATION_B,
+      document: 'regeln',
+      user_id: null,
+      content: 'Fremde Regel',
+      version: 1,
+    },
+  ];
+}
+
 /** The panel of A's offer at the version its editor loaded. */
 const OFFER_SUBJECT = { kind: 'angebot', id: OFFER_IDS.offer, version: 1 };
 /** A draft with a Leistung and a free Position, which goes in at 0 €. */
@@ -459,6 +482,50 @@ const CASES = {
       world.tables.ai_memories = [];
     },
     suspendedMember: () => suspendedMember('merken', SKONTO_WEG),
+  },
+  betrieb_merken: {
+    // The model names a rule of another organization: A's rules hold no such line, so nothing waits
+    // for review. A's own rule waits in A's queue, proposed by the caller, and changes no document.
+    async foreignOrganization() {
+      seedOrganizationRules();
+      signInAs(world, 'buero');
+      const foreign = { dokument: 'regeln', aktion: 'entfernen', alt: 'Fremde Regel' };
+      assert.equal(await callHarnessTool('betrieb_merken', foreign), 200);
+      assert.deepEqual(
+        tableRows(world, 'ai_memory_proposals'),
+        [],
+        "another organization's rule must get no proposal",
+      );
+      assert.deepEqual(toolCallOutcomes(world), ['tool_call_betrieb_merken_refused']);
+      signInAs(world, 'buero');
+      assert.equal(await callHarnessTool('betrieb_merken', RULE_PROPOSED), 200);
+      assert.deepEqual(
+        tableRows(world, 'ai_memory_proposals').map((row) => [
+          row.organization_id,
+          row.proposed_by,
+          row.document,
+        ]),
+        [[ORGANIZATION_A, CALLER_ID, 'regeln']],
+        "the proposal must wait in the caller's own organization",
+      );
+      assert.deepEqual(toolCallOutcomes(world), ['tool_call_betrieb_merken_ok']);
+      assert.equal(
+        tableRows(world, 'ai_memories').some((row) => String(row.content).includes(RULE)),
+        false,
+        'a proposal must change no document before its review',
+      );
+      world.tables.ai_memories = [];
+    },
+    // An employee never gets the tool, and a call is refused, not queued (B6).
+    async lowerRole() {
+      await notOfferedTo('betrieb_merken', RULE_PROPOSED, 'propose_organization_memory');
+      assert.deepEqual(
+        tableRows(world, 'ai_memory_proposals'),
+        [],
+        "an employee's proposal must not be queued",
+      );
+    },
+    suspendedMember: () => suspendedMember('betrieb_merken', RULE_PROPOSED),
   },
   anfrage_lesen: {
     // A's Anfrage under the number both organizations use, in lower case; B's stays hidden, and the

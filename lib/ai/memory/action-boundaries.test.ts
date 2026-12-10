@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 
 // The action needs module mocks for identity, cookies and the database, which
 // would leak into other test files; the fixture runs it in its own process.
-test('a person writes only their own note, in an organization they are an active member of', async () => {
+test('a person writes only their own note, and Admin and Büro alone review and write the organization memory, in an organization they are an active member of', async () => {
   const child = Bun.spawn(
     [process.execPath, resolve(import.meta.dir, '../../testing/fixtures/ai-memory-action-boundaries.ts')],
     { cwd: resolve(import.meta.dir, '../../..'), stdout: 'pipe', stderr: 'pipe' },

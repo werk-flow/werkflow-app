@@ -2,10 +2,11 @@ import 'server-only';
 
 // The pending office sets of a manager's attention derivation, read in one
 // call (read_office_attention_sets, migration
-// 20271002090000_hold_waiting_ki_changes_in_aufgaben.sql): the open requests, the
+// 20271210090000_review_organization_memory_for_werkflow_ki.sql): the open requests, the
 // field workers' open access proposals, the open jobs whose visits are over,
 // the configured open due maintenance candidates, and the caller's own
-// WerkFlow KI changes that wait for their confirmation. `./actions` starts the
+// WerkFlow KI changes that wait for their confirmation, and the organization's
+// waiting WerkFlow KI memory proposals. `./actions` starts the
 // read once per derivation and hands the promise to every derivation that
 // needs it, so the access proposal, overdue job and due maintenance tasks add
 // no backend request (lab.office.cold-start).
@@ -20,7 +21,11 @@ import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import { openExtraSetSchema, type OpenExtraRow } from './extra-tasks';
 import { overdueJobSetSchema, type OverdueJobRow } from './job-tasks';
-import { pendingApprovalSetSchema, type PendingApprovalRow } from './ki-approval-tasks';
+import {
+  type MemoryProposalRow,
+  pendingApprovalSetSchema,
+  type PendingApprovalRow,
+} from './ki-approval-tasks';
 import { dueMaintenanceSetSchema, type DueMaintenanceRow } from './maintenance-due-tasks';
 
 // Every column is non-null but the number, the owner and the callback.
@@ -68,6 +73,7 @@ export type ManagerAttentionSetsRead = Promise<
       orderExtras: OpenExtraRow[];
       maintenanceLookaheadDays: number;
       kiApprovals: PendingApprovalRow[];
+      kiMemoryProposals: MemoryProposalRow[];
     }
   | { failed: true }
 >;
@@ -83,6 +89,7 @@ export async function readManagerAttentionSets(context: ActionContext): ManagerA
       orderExtras: [],
       maintenanceLookaheadDays: 14,
       kiApprovals: [],
+      kiMemoryProposals: [],
     };
   }
   const { data, error } = await createSupabaseAdminClient().rpc('read_office_attention_sets', {
@@ -109,5 +116,6 @@ export async function readManagerAttentionSets(context: ActionContext): ManagerA
     orderExtras: parsed.data.order_extras,
     maintenanceLookaheadDays: parsed.data.maintenance_lookahead_days,
     kiApprovals: parsed.data.ai_approvals,
+    kiMemoryProposals: parsed.data.ai_memory_proposals,
   };
 }

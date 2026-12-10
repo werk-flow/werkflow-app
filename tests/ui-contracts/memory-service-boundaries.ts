@@ -1,7 +1,7 @@
 // Isolated stand-in for `@/lib/ai/memory/actions`: „Was WerkFlow KI sich merkt“
 // reads this note as route props, a save waits in the write gate until the
 // spec answers it, and the route render its response carries follows at once.
-import type { SavePersonMemoryResult, savePersonMemory as save } from '@/lib/ai/memory/actions';
+import type { SaveMemoryResult, savePersonMemory as save } from '@/lib/ai/memory/actions';
 import type { PersonMemory, PersonMemoryVersion } from '@/lib/ai/memory/person-memory';
 import { holdWrite } from './held-write-boundary';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
@@ -28,7 +28,7 @@ window.uiContractMemory = {
 };
 
 /** Writes the note over the version it names, as save_person_memory does, and renders the route. */
-export async function savePersonMemory(input: Parameters<typeof save>[0]): Promise<SavePersonMemoryResult> {
+export async function savePersonMemory(input: Parameters<typeof save>[0]): Promise<SaveMemoryResult> {
   const refusal = await holdWrite('save-person-memory', input);
   if (refusal === 'update_failed') return { success: false, error: 'update_failed' };
   if (refusal !== null) throw new Error(`Unknown refusal ${refusal}`);
