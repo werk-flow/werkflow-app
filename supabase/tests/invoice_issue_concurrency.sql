@@ -546,7 +546,6 @@ begin
     if clock_timestamp() > v_deadline then
       raise exception 'the Schlussrechnung never waited for the other recipient''s Abschlag';
     end if;
-    perform pg_sleep(0.01);
   end loop;
 end $$;
 
