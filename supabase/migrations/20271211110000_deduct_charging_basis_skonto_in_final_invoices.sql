@@ -91,10 +91,20 @@ begin
     select case when p_include_charging_basis then job.project_id end into v_parent_project_id
     from public.jobs job
     where job.id = v_job_id and job.organization_id = p_organization_id for share;
-    -- A project order can supersede its job's charging basis. The basis writer also locks job then parent.
     perform 1 from public.projects project
-    where project.id in (v_project_id, v_parent_project_id) and project.organization_id = p_organization_id
-    for share;
+    where project.id = v_project_id and project.organization_id = p_organization_id for share;
+    if v_parent_project_id is not null then
+      -- A parent's order supersedes the job's charging basis. Conversion holds FOR UPDATE.
+      -- A customer edit holds NO KEY UPDATE and can wait for this job. KEY SHARE lets it
+      -- proceed, and NOWAIT also avoids waiting on a parent deletion that needs the job.
+      begin
+        perform 1 from public.projects project
+        where project.id = v_parent_project_id and project.organization_id = p_organization_id
+        for key share nowait;
+      exception when lock_not_available then
+        raise exception 'invoice_skonto_moved';
+      end;
+    end if;
     v_invoice := app_private.lock_invoice_draft(p_organization_id, p_invoice_id, p_expected_version);
     if v_invoice.kind <> 'schlussrechnung' or v_invoice.cancels_invoice_id is not null then
       raise exception 'invalid_input';

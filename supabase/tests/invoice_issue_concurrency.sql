@@ -481,10 +481,13 @@ select dblink_exec('issue_race_setup', $setup$
   insert into public.clients (id, organization_id, name, client_type, address) values
     ('38070000-0000-4000-8000-000000000021', '38070000-0000-4000-8000-000000000010',
       'Erika Musterfrau', 'privat', 'Ringstraße 2, 10115 Berlin');
-  insert into public.jobs (id, organization_id, title, job_number, client_id, status, created_by)
+  insert into public.projects (id, organization_id, name, project_number, client_id, created_by)
+  values ('38070000-0000-4000-8000-000000000051', '38070000-0000-4000-8000-000000000010',
+    'Heizung Neubau', 'P-51', '38070000-0000-4000-8000-000000000020', '38070000-0000-4000-8000-000000000001');
+  insert into public.jobs (id, organization_id, title, job_number, client_id, status, created_by, project_id)
   values ('38070000-0000-4000-8000-000000000050', '38070000-0000-4000-8000-000000000010',
     'Heizung Neubau', 'K-50', '38070000-0000-4000-8000-000000000020', 'nicht_bearbeitet',
-    '38070000-0000-4000-8000-000000000001');
+    '38070000-0000-4000-8000-000000000001', '38070000-0000-4000-8000-000000000051');
   insert into public.invoices (id, organization_id, kind, job_id, client_id, recipient_client_id,
     service_start, service_end, line_net_cents, tax_cents, gross_cents, created_by, updated_by)
   select draft.id, '38070000-0000-4000-8000-000000000010', draft.kind,
@@ -504,6 +507,50 @@ select dblink_exec('issue_race_setup', $setup$
     where organization_id = '38070000-0000-4000-8000-000000000010' and name = 'Kundendienst')
   where organization_id = '38070000-0000-4000-8000-000000000010' and kind = 'abschlagsrechnung';
 $setup$);
+
+-- update_project_with_jobs takes NO KEY UPDATE on the parent before updating jobs. Issuance must
+-- reach the number check without waiting while that lock is held. An order conversion takes UPDATE
+-- instead: issuance must refuse promptly so it can re-read the terms after that transaction finishes.
+do $$
+declare
+  v_pid integer := (select pid from issue_race_second_pid);
+  v_deadline timestamptz;
+  v_lock text;
+  v_expected text;
+  v_message text;
+begin
+  for v_lock, v_expected in values ('no key update', 'invoice_number_moved'), ('update', 'invoice_skonto_moved') loop
+    perform dblink_exec('issue_race_first', 'begin');
+    perform * from dblink('issue_race_first', format(
+      'select id from public.projects where id = %L for %s', '38070000-0000-4000-8000-000000000051', v_lock
+    )) as parent(id uuid);
+    perform dblink_send_query('issue_race_second', $issue$
+      select public.issue_final_invoice_with_work_skonto(
+        '38070000-0000-4000-8000-000000000001', '38070000-0000-4000-8000-000000000010',
+        '38070000-0000-4000-8000-000000000110', 1, gen_random_uuid(),
+        '{"organizationName":"Haustechnik Sonnenberg","profile":{},"files":{},"buyer":{}}',
+        'WRONG-001', (clock_timestamp() at time zone 'Europe/Berlin')::date, '[]',
+        '{"lineNetCents":7200,"taxCents":1368,"grossCents":8568}', '[]', false, '[]') ->> 'invoiceNumber'
+    $issue$);
+    v_deadline := clock_timestamp() + interval '10 seconds';
+    while dblink_is_busy('issue_race_second') <> 0 loop
+      if cardinality(pg_blocking_pids(v_pid)) > 0 then
+        raise exception 'issuance waited for the parent project under %', v_lock;
+      end if;
+      if clock_timestamp() > v_deadline then
+        raise exception 'issuance did not finish under the parent project''s % lock', v_lock;
+      end if;
+    end loop;
+    perform * from dblink_get_result('issue_race_second', false) as result(number text);
+    v_message := dblink_error_message('issue_race_second');
+    perform * from dblink_get_result('issue_race_second', false) as done(number text);
+    perform dblink_exec('issue_race_first', 'rollback');
+    if position(v_expected in coalesce(v_message, '')) = 0 then
+      raise exception 'issuance under the parent project''s % lock answered % instead of %',
+        v_lock, v_message, v_expected;
+    end if;
+  end loop;
+end $$;
 
 create temporary table final_recipient_read on commit drop as
 select * from dblink('issue_race_second', $read$
