@@ -183,7 +183,9 @@ export function scriptsCiRuns(
  * and scope prefixes, dialogs, phone routes. A row changes which groups exist or what they open, not
  * how every group runs, so a change inside these alone plans by diff: a new group's spec selects
  * it, the runner integration pilots run, and the SQL and static jobs take every registered group.
- * What a diff misses runs in main's full run within hours. Every other statement of these modules
+ * A row selects no browser group that merely imports its registry; until werk-flow/werkflow-app#863
+ * one dialog or route row ran every layout sweep and acceptance group. What a diff misses runs in
+ * main's full run within hours. Every other statement of these modules
  * stays runner logic. As runner logic, rows ran every browser group for 13 of 45 merged PRs
  * (werk-flow/werkflow-planning#294), and again when rows moved to modules of their own that were
  * not listed here (werk-flow/werkflow-app#863).
@@ -522,7 +524,11 @@ function planCiDiff(
       ...browserGroups.map((group) => ({ id: group.id, reason: fullReason ?? 'Full run' })),
       ...wallClockSteps,
     ]);
-  const changed = input.changedFiles.filter((file) => !tooling.lintOnly.includes(file));
+  // A row-only registry change selects no browser group through the groups that import the registry:
+  // the page, tab or dialog a row adds selects its own sweep (surface-closure.ts).
+  const changed = input.changedFiles.filter(
+    (file) => !tooling.lintOnly.includes(file) && !input.rowChanges.includes(file),
+  );
   // Every browser group's support counts as shared; the plan then never runs a wall-clock group.
   const request: Parameters<typeof select>[0] = {
     mode: 'change',

@@ -443,6 +443,20 @@ test("a registry change inside its rows plans by diff, and one in the runner's l
   ]);
 });
 
+// One dialog row selected every layout sweep and acceptance group that imports the inventory until
+// werk-flow/werkflow-app#863; the dialog's own component selects its sweep.
+test('a row-only registry change selects no browser group that merely imports the registry', () => {
+  const inventory = 'lib/testing/selection/dialog-inventory.ts';
+  const sweep: CiGroup = {
+    ...group('audit:layout:work', 'tests/audit/layout/surfaces-work.spec.ts', ['*'], 'release-only'),
+    executionInputs: ['tests/audit/layout/surfaces-work.spec.ts', inventory],
+  };
+  const plan = (rowChanges: string[]): string[] =>
+    ids(planFor([inventory], { groups: [...groups, sweep], rowChanges }));
+  expect(plan([inventory])).toEqual([]);
+  expect(plan([])).toEqual(['golden:gg-00', 'audit:layout:work']);
+});
+
 test('files that cannot change how every group installs, builds or runs plan by diff', () => {
   for (const file of [
     'lib/testing/selection/surface-groups.ts',
